@@ -8667,6 +8667,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                      ? std::max(st.delta, restoration_restart_radius())
                                      : opts_.trust_region_max;
     ropts.trust_region_max = std::max(opts_.trust_region_max, ropts.trust_region_initial);
+    const double phase_radius = ropts.trust_region_initial;
+    ropts.trust_region_initial = std::min(phase_radius, cand.radius_limit);
     // FROM THE EFFECTIVE CAP: a caller's
     // max_iterations bounds the whole solve, restoration included, so the
     // sub-driver gets what is left of the CALLER's ceiling and not what is left
@@ -9367,6 +9369,16 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     bool go_on_over_every_row = false;
     std::optional<Vec> lower_x; // over every row, with its evaluation in engine units
     NlpEval lower_ev;
+    // AFTER AN ESCAPE the phase starts again with half the distance, in the largest component, from
+    // the refuted point to the lower one, so that its first step cannot reach the refuted point.
+    // With the phase's own radius it can walk back up to that point and be refuted there until the
+    // escapes are spent. This is a rule of experience and not a proof: the radius may grow, and
+    // nothing keeps a later step from going back.
+    const auto escape_radius = [&](const Vec &lower) {
+        return std::max(0.5 * (lower - reading.x).lpNorm<Eigen::Infinity>(),
+                        opts_.trust_region_min);
+    };
+    double lower_radius = std::numeric_limits<double>::infinity();
     while (rs.status == SolveStatus::kOptimal && reading.x.allFinite() && reading.kkt.finite &&
            !(reading.kkt.feasibility <= opts_.common.feasibility_tol) &&
            priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
@@ -9592,6 +9604,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         if (resto_rows) {
             go_on_over_every_row = true;
             lower_x = so.x_escape;
+            lower_radius = escape_radius(so.x_escape);
             lower_ev = std::move(ev_escape);
             break;
         }
@@ -9600,6 +9613,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                experimental_.restoration_proximity,
                                phase_wrapper->regularized_curvature(), bridge.infinite_bound());
         phase_wrapper = &*escape_restart;
+        ropts.trust_region_initial = std::min(phase_radius, escape_radius(so.x_escape));
         rs = run_phase(*escape_restart, left, false);
         fold_phase(rs, *escape_restart);
         reading = read_phase();
@@ -9713,10 +9727,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // The entry stays open: no exit event, no entry count; the escapes spent so far carry.
         st.resto.escapes_carry = escapes_this_entry;
         if (go_on_over_every_row) {
-            return enter_restoration(st, mj, seam, bridge, iter,
-                                     lower_x ? RestorationCandidate{&*lower_x, nullptr, &lower_ev}
-                                             : RestorationCandidate{&x_r, nullptr, &ev_r},
-                                     /*all_rows=*/true);
+            return enter_restoration(
+                st, mj, seam, bridge, iter,
+                lower_x ? RestorationCandidate{&*lower_x, nullptr, &lower_ev, lower_radius}
+                        : RestorationCandidate{&x_r, nullptr, &ev_r},
+                /*all_rows=*/true);
         }
         // From the requesting iterate: a measured candidate's bundle was consumed above.
         return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{},

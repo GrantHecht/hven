@@ -1408,6 +1408,59 @@ TEST(SqpSecondOrderCertificateEscapes, ThreeCompletedEscapesInOneEntry) {
     EXPECT_GE(rx.counters.diagnostics.restoration_second_order_escapes, 1);
 }
 
+// THE WAY BACK. cE1 = (2 - x1 - x2)/4 and cI = (x2^2 - x1^2)/8 + 3/4 (x2 - 1), x1 <= 3 and
+// 1 <= x2 <= 2. The only feasible point is (1, 1). At (-1, 1) the violation is 1/2 and has slope 0
+// along x1, and it falls on both sides of the kink of cI: the check refutes the point and hands
+// over (x1, 1) with a violation of about 0.1. A phase that starts there with radius 1 walks back to
+// (-1, 1), every time. x3 = 0 is stated @p copies times: stated twice, one of the two is set aside
+// and holds where the check refutes, so that restoration goes on from the lower point over every
+// row.
+FnModel way_back(Index copies) {
+    FnModel m(3, 1 + copies, 1);
+    m.lo_(1) = 1.0;
+    m.up_(0) = 3.0;
+    m.up_(1) = 2.0;
+    m.x0_ << -2.0, 0.0, 0.0;
+    m.f = [](const Vec &x) {
+        return -0.5 * x(0) * x(0) + 1.5 * x(1) * x(1) + 0.5 * x(2) * x(2) + x(0) + 4 * x(1);
+    };
+    m.grad = [](const Vec &x) { return Vec{{1 - x(0), 3 * x(1) + 4, x(2)}}; };
+    m.ce = [copies](const Vec &x) {
+        Vec c = Vec::Constant(1 + copies, x(2));
+        c(0) = (2 - x(0) - x(1)) / 4;
+        return c;
+    };
+    m.je = [copies](const Vec &) {
+        Mat J = Mat::Zero(1 + copies, 3);
+        J.col(2).setOnes();
+        J.row(0) << -0.25, -0.25, 0.0;
+        return J;
+    };
+    m.ci = [](const Vec &x) { return Vec{{(x(1) * x(1) - x(0) * x(0)) / 8 + 0.75 * (x(1) - 1)}}; };
+    m.ji = [](const Vec &x) { return Mat{{-x(0) / 4, x(1) / 4 + 0.75, 0.0}}; };
+    m.hess = [](const Vec &, double o, const Vec &, const Vec &li) {
+        return Mat{{-o - li(0) / 4, 0.0, 0.0}, {0.0, 3 * o + li(0) / 4, 0.0}, {0.0, 0.0, o}};
+    };
+    return m;
+}
+
+TEST_P(SqpSecondOrderCertificate, TheRestartedPhaseDoesNotWalkBackToTheRefutedPoint) {
+    for (const Index copies : {Index{1}, Index{2}}) {
+        SCOPED_TRACE(copies);
+        SqpOptions o = options(GetParam());
+        o.trust_region_initial = 10.0;
+        o.advanced.equality_basis = true;
+        const SqpResult r = solve(way_back(copies), o);
+        ASSERT_EQ(r.equality_basis.dropped_rows.size(), copies > 1 ? 1U : 0U) << "premise";
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.x(0), 1.0, 1e-5);
+        EXPECT_NEAR(r.x(1), 1.0, 1e-5);
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 0);
+        expect_partition(r.counters);
+    }
+}
+
 // The check's first column difference (quasi-Newton dense tier) evaluates the Jacobian at
 // x_r + 2^-26 e1 with x_r = (0, 3): a point nothing else visits. A model that acts there lands a
 // stop or a deadline INSIDE the check.

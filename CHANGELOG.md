@@ -308,6 +308,15 @@ reads the first level-2 heading as the release's version. At the release it beco
   An exception of any type out of the model during the check was read as a failed evaluation. Only
   `EvaluationError` is now; any other exception propagates out of `solve()` unchanged, as from
   every other evaluation, and `last_result()` includes the work the check had done.
+- **Changed: a restoration phase that starts again at a lower point starts with a smaller radius.**
+  When the second-order check refutes the point where a restoration phase ended, it hands over a
+  point nearby with a lower violation, and the phase starts again there. It started with the same
+  radius as before and could walk back to the refuted point each time, until the restarts were
+  spent and the solve ended `kInfeasible` with `kRestorationSecondOrderRefuted`. The radius is now
+  at most half the distance between the two points, or `trust_region_min` if that is larger. The
+  first step can then not go back; a later one still can. A solve whose restoration does not start
+  again in this way is unchanged. One that does can end at another point than before, or with
+  another status.
 - **Fixed: a point moved onto its variable bounds is measured there.** Where the Hessian or a
   Jacobian is not finite at an iterate that is outside its bounds by rounding only, the solve moves
   the iterate onto them. It then went on with the residuals of the point before the move. If the

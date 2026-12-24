@@ -2197,6 +2197,8 @@ class SqpSolverImpl {
         /// The full measurement at `x` (engine units) from which the phase goes on over every row:
         /// it starts there without comparing the violation with the entry's, and evaluates nothing.
         const NlpEval *continue_from = nullptr;
+        /// With `continue_from` after an escape: an upper limit for the phase's initial radius.
+        double radius_limit = std::numeric_limits<double>::infinity();
     };
 
     /// @brief The restoration phase.
@@ -2216,10 +2218,12 @@ class SqpSolverImpl {
     ///               the call's own retry after a retained-rows phase left
     ///               the full violation no lower than at entry. False at every request site.
     /// @return What the phase decided.
-    RestorationOutcome enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                         NlpModelAssembly &bridge, Index iter,
-                                         RestorationCandidate cand = {nullptr, nullptr, nullptr},
-                                         bool all_rows = false);
+    RestorationOutcome
+    enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                      NlpModelAssembly &bridge, Index iter,
+                      RestorationCandidate cand = {nullptr, nullptr, nullptr,
+                                                   std::numeric_limits<double>::infinity()},
+                      bool all_rows = false);
 
     /// @brief One major: the KKT measurement of the iterate it starts at,
     ///        through to the history row it emits.
