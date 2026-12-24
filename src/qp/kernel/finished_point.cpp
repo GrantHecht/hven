@@ -100,7 +100,7 @@ Solve::Work Solve::judge_finished_point() {
     y.assign(at(m_), 0.0);
     z.assign(n, 0.0);
     FinishedPoint &f = out_.finished.emplace();
-    f.caps = cert::read_terminal_caps(point, y, z);
+    f.caps = cert::read_terminal_caps(point, y, z, kept_.caps);
     rows_met_ = f.caps.rows.holds;
     rows_met_at_ = x_;
 #ifdef HVEN_TESTING

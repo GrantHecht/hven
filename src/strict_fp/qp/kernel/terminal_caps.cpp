@@ -400,8 +400,8 @@ HVEN_CERT_NOINLINE Index columns_body(const TerminalPoint &p, const SparseColumn
 
 // ---- the tests by column ----
 
-// Why a row has lost its multiplier.
-enum class Dropped : std::uint8_t { kNo, kSign, kDistance };
+using Dropped = CapsWork::Dropped;
+using Held = CapsWork::Held;
 
 // Step (a). `lost` receives |y_i| of what is set to 0. Returns the first row whose y is not finite,
 // -1 if there is none.
@@ -482,10 +482,6 @@ HVEN_CERT_NOINLINE Lost share_body(const SparseColumns &a, Index j, std::span<co
     }
     return out;
 }
-
-// What a working row holds among the columns that have a test: it has no entry there, or its
-// multiplier is within the rounding of each, or beyond that of one.
-enum class Held : std::uint8_t { kNothing, kWithinRounding, kBeyondRounding };
 
 // The test of every column. `over` is by how much the worst one is beyond its limit, a NaN if it
 // has none. `weak` is 1 for each row and becomes 0 where its multiplier is no small one in some
@@ -690,6 +686,12 @@ TerminalCaps without(TerminalCaps out, Index label, std::span<double> y, std::sp
     return out;
 }
 
+// The vector as a new one of this length would be.
+template <class T> std::vector<T> &anew(std::vector<T> &v, std::size_t size, T value = {}) {
+    v.assign(size, value);
+    return v;
+}
+
 // Whether every column passes with these multipliers. The numbers of the test are kept nowhere.
 bool columns_pass(const TerminalPoint &p, const SparseColumns &a, std::span<const double> gradient,
                   std::span<const double> gradient_error, std::span<const double> y) {
@@ -707,22 +709,22 @@ bool columns_pass(const TerminalPoint &p, const SparseColumns &a, std::span<cons
 }
 
 // The tests by column. `out` holds what needs x only, `value` the caller's matrix.
-TerminalCaps read_by_column(const TerminalPoint &p, std::span<const double> value,
-                            std::span<double> y, std::span<double> z, TerminalCaps out) {
+TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::span<double> z,
+                            TerminalCaps out, CapsWork &work) {
     const std::size_t n = p.x.size();
     const std::size_t m = y.size();
     const TerminalCaps without_multipliers = out;
-    const SparseColumns a{p.columns.rows, p.columns.start, p.columns.row, value};
-    std::vector<double> gradient(n + m, 0.0); // by label; that of a slack is 0
-    std::vector<double> gradient_error(n);
-    std::vector<double> w(n + m);
-    std::vector<double> distance(m);
-    std::vector<double> lost(m);
-    std::vector<Dropped> why(m, Dropped::kNo);
-    std::vector<std::uint8_t> off(m);
-    std::vector<std::uint8_t> beyond_rounding(m);
-    std::vector<std::uint8_t> weak(m, 1);
-    std::vector<Held> held(m, Held::kNothing);
+    const SparseColumns a{p.columns.rows, p.columns.start, p.columns.row, work.value};
+    auto &gradient = anew(work.gradient, n + m); // by label; that of a slack is 0
+    auto &gradient_error = anew(work.gradient_error, n);
+    auto &w = anew(work.w, n + m);
+    auto &distance = anew(work.distance, m);
+    auto &lost = anew(work.lost, m);
+    auto &why = anew(work.why, m, Dropped::kNo);
+    auto &off = anew(work.off, m);
+    auto &beyond_rounding = anew(work.beyond_rounding, m);
+    auto &weak = anew(work.weak, m, std::uint8_t{1});
+    auto &held = anew(work.held, m, Held::kNothing);
 
     Index bad = -1;
     {
@@ -774,19 +776,14 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<const double> valu
 }
 
 // Everything but the set of the failed tests.
-TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<double> z) {
+TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<double> z,
+                      CapsWork &work) {
     const std::size_t n = p.x.size();
     const std::size_t m = y.size();
     TerminalCaps out;
-    // Every work array stands before a guard does.
-    std::vector<double> value(p.columns.value.size());
-    std::vector<double> row_max(m);
-    std::vector<double> gradient(n + m, 0.0); // by label; that of a slack is 0
-    std::vector<double> gradient_error(n);
-    std::vector<double> w(n + m);
-    std::vector<double> side(m);
-    std::vector<double> distance(m);
-    std::vector<std::uint8_t> mark(m);
+    // No work array is made under a guard.
+    auto &value = anew(work.value, p.columns.value.size());
+    auto &row_max = anew(work.row_max, m);
 
     Defect defect;
     {
@@ -819,8 +816,14 @@ TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<dou
         unscale_body(p, value, row_max);
     }
     if (p.dual_rule != DualRule::kOneScale) {
-        return read_by_column(p, value, y, z, out);
+        return read_by_column(p, y, z, out, work);
     }
+    auto &gradient = anew(work.gradient, n + m); // by label; that of a slack is 0
+    auto &gradient_error = anew(work.gradient_error, n);
+    auto &w = anew(work.w, n + m);
+    auto &side = anew(work.side, m);
+    auto &distance = anew(work.distance, m);
+    auto &mark = anew(work.mark, m);
     {
         const FpEnvGuard guard;
         bad = rows_body(p, y, row_max, out);
@@ -850,12 +853,18 @@ TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<dou
 } // namespace
 
 TerminalCaps read_terminal_caps(const TerminalPoint &p, std::span<double> y, std::span<double> z) {
+    CapsWork work;
+    return read_terminal_caps(p, y, z, work);
+}
+
+TerminalCaps read_terminal_caps(const TerminalPoint &p, std::span<double> y, std::span<double> z,
+                                CapsWork &work) {
     check_point(p, y, z);
     std::fill(y.begin(), y.end(), 0.0);
     std::fill(z.begin(), z.end(), 0.0);
     TerminalCaps out;
     if (FpEnvGuard::supported()) {
-        out = read_all(p, y, z);
+        out = read_all(p, y, z, work);
     }
     const auto see_failed = [&](bool holds, Cap cap) {
         if (!holds) {

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <vector>
 
 #include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/basis_certificate.h>
@@ -243,6 +244,31 @@ struct TerminalCaps {
     [[nodiscard]] bool passed() const { return outcome == CapsOutcome::kPassed; }
 };
 
+/// The storage of read_terminal_caps(), for a caller that reads more than one point. Nothing of a
+/// reading is left in it for the next one.
+struct CapsWork {
+    /// Why a row has lost its multiplier.
+    enum class Dropped : std::uint8_t { kNo, kSign, kDistance };
+    /// What a working row holds among the columns that have a test: it has no entry there, or its
+    /// multiplier is within the rounding of each, or beyond that of one.
+    enum class Held : std::uint8_t { kNothing, kWithinRounding, kBeyondRounding };
+
+    std::vector<double> value; ///< the caller's matrix, by columns
+    std::vector<double> row_max;
+    std::vector<double> gradient;
+    std::vector<double> gradient_error;
+    std::vector<double> w;
+    std::vector<double> side;
+    std::vector<double> distance;
+    std::vector<double> lost;
+    std::vector<Dropped> why;
+    std::vector<std::uint8_t> mark;
+    std::vector<std::uint8_t> off;
+    std::vector<std::uint8_t> beyond_rounding;
+    std::vector<std::uint8_t> weak;
+    std::vector<Held> held;
+};
+
 /// Forms the multipliers of the point and reads the tests, all of them. With kOneScale:
 ///   (i)   y_i = 2^exponent_i price_i, in one operation; 0 where the slack is basic or superbasic.
 ///   (ii)  The wrong-signed part of each y_i: of a working row whose sides differ, the part against
@@ -319,6 +345,10 @@ struct TerminalCaps {
 /// all.
 /// @throws std::invalid_argument if the sizes differ, or if the starts of H, `rows` or `columns` do
 /// not begin at 0 or decrease, or an index in `rows` or `columns` does not exist
+///
+/// `work` gives the vectors that the reading needs. They are written anew before they are read.
+[[nodiscard]] TerminalCaps read_terminal_caps(const TerminalPoint &point, std::span<double> y,
+                                              std::span<double> z, CapsWork &work);
 [[nodiscard]] TerminalCaps read_terminal_caps(const TerminalPoint &point, std::span<double> y,
                                               std::span<double> z);
 
