@@ -970,6 +970,15 @@ void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one);
 ///              overwritten, and every other field sums.
 void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one);
 
+/// @brief Adds the work and the diagnostics of one subproblem's answer to a solve's running
+///        total, the two folds below included.
+/// @param total The running total, updated in place.
+/// @param one   The counters of the answer. Called for the major's answer, the retry re-solve, the
+///              SOC re-solve and each elastic rung. `k0_reused` and the acceptance and
+///              second-order censuses are not here: the driver reads them where it judges the
+///              answer.
+void accumulate_qp_counters(SqpCounters &total, const QpCounters &one);
+
 /// @brief Folds one walk QP solve's degeneracy-perturbation and cycle-proof memory counters
 ///        (`perturb_activations`, `perturb_resets`, `perturb_resumes`, `cycle_events`,
 ///        `cycle_stops`, `point_memory_holds`) into the SQP solve's diagnostics fields of the same
