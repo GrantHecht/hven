@@ -863,6 +863,98 @@ TEST_F(BasisLayerSeams, AStartThatCannotReadItsShortBasisEnds) {
     EXPECT_EQ(fresh.factor().counters().lu_out_of_storage, 1);
 }
 
+// The selection of a short basis names each row and column once, but gives a slack up, or a place
+// to a slack that is basic already.
+TEST_F(BasisLayerSeams, AShortBasisIsNotCompletedAgainstItsOwnLabels) {
+    // Basic: the slack 4 of the first row and x0, columns 0 and 1 of the selection.
+    const std::vector<S> seed{S::kBasic, S::kNonbasic, S::kNonbasic, S::kNonbasic,
+                              S::kBasic, S::kNonbasic, S::kNonbasic};
+    const auto place = [](std::vector<Index> &order, Index what) {
+        return std::find(order.begin(), order.end(), what);
+    };
+    struct Case {
+        const char *name;
+        std::function<void(Seam::Positions &)> make;
+    };
+    const std::vector<Case> cases{
+        {"the slack is given up",
+         [&](Seam::Positions &at) {
+             at.flagged = {static_cast<Index>(place(at.column, 0) - at.column.begin())};
+         }},
+        {"a column gives its place to the basic slack",
+         [&](Seam::Positions &at) {
+             const auto k = place(at.column, 1) - at.column.begin();
+             std::iter_swap(at.row.begin() + k, place(at.row, 0));
+             at.flagged = {static_cast<Index>(k)};
+         }},
+        {"the row without a pivot is the one of the basic slack",
+         [&](Seam::Positions &at) { std::iter_swap(at.row.end() - 1, place(at.row, 0)); }},
+    };
+    for (const Case &c : cases) {
+        SCOPED_TRACE(c.name);
+        Seam::reset();
+        Seam::on_positions = [&](Seam::Positions &at) {
+            if (at.object == Seam::Object::kRank) {
+                c.make(at);
+            }
+        };
+        BasisLayer fresh;
+#ifdef NDEBUG
+        const LayerOutcome out = fresh.start(t.p.view(), t.box(), seed, t.point());
+        EXPECT_EQ(out.event, LayerEvent::kStatus);
+        EXPECT_EQ(out.reason, BasisReason::kLuContractViolation);
+        EXPECT_TRUE(out.repaired.empty());
+        EXPECT_EQ(fresh.factor().counters().lu_contract_violation, 1);
+        EXPECT_EQ(fresh.counters().repair_events, 0);
+        EXPECT_EQ(fresh.counters().seed_completed, 0);
+        EXPECT_EQ(labels_of(fresh), (Labels{4, 5, 6}));
+        EXPECT_EQ(fresh.state(0), S::kSuperbasic);
+        EXPECT_EQ(fresh.violation(), "");
+#else
+        EXPECT_DEATH((void)fresh.start(t.p.view(), t.box(), seed, t.point()), "partition");
+#endif
+    }
+}
+
+// A position out of range ends a start and a re-basis before anything is written with it.
+TEST_F(BasisLayerSeams, AWrongPositionEndsAStartAndARebasis) {
+    const auto wrong = [](Seam::Positions &at) {
+        if (at.object == Seam::Object::kRank) {
+            at.row.front() = 1 << 20;
+        }
+    };
+    const std::vector<S> shorter{S::kBasic,    S::kNonbasic, S::kNonbasic, S::kNonbasic,
+                                 S::kNonbasic, S::kNonbasic, S::kNonbasic};
+    Seam::on_positions = wrong;
+    BasisLayer fresh;
+    Scene near(Problem::from_rows({{1.0, 1.0, 0.0}, {1.0, 1.0 + 0x1p-20, 1.0}}));
+    const std::vector<S> seed{S::kBasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic};
+#ifdef NDEBUG
+    LayerOutcome out = fresh.start(t.p.view(), t.box(), shorter, t.point());
+    EXPECT_EQ(out.event, LayerEvent::kStatus);
+    EXPECT_EQ(out.reason, BasisReason::kLuContractViolation);
+    EXPECT_EQ(labels_of(fresh), (Labels{4, 5, 6}));
+    EXPECT_EQ(fresh.violation(), "");
+
+    Seam::reset();
+    start_with_a_repair(layer);
+    Seam::on_positions = wrong;
+    out = layer.start(near.p.view(), near.box(), seed, near.point());
+    EXPECT_EQ(out.event, LayerEvent::kStatus);
+    EXPECT_EQ(out.reason, BasisReason::kLuContractViolation);
+    EXPECT_FALSE(out.rebased);
+    EXPECT_EQ(labels_of(layer), (Labels{0, 1}));
+    EXPECT_EQ(layer.factor().counters().lu_contract_violation, 1);
+    EXPECT_EQ(layer.violation(), "");
+#else
+    EXPECT_DEATH((void)fresh.start(t.p.view(), t.box(), shorter, t.point()), "contract");
+    Seam::reset();
+    start_with_a_repair(layer);
+    Seam::on_positions = wrong;
+    EXPECT_DEATH((void)layer.start(near.p.view(), near.box(), seed, near.point()), "contract");
+#endif
+}
+
 TEST_F(BasisLayerSeams, ARebasisThatCannotBeReadKeepsTheBasisOrEnds) {
     Scene near(Problem::from_rows({{1.0, 1.0, 0.0}, {1.0, 1.0 + 0x1p-20, 1.0}}));
     const std::vector<S> seed{S::kBasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic};

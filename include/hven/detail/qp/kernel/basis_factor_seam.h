@@ -45,6 +45,16 @@ struct BasisFactorSeam {
         double norm;
     };
 
+    /// The positions that the library gives for its last factorization: of position k the row and
+    /// the column, the positions it flags, and the column of the smallest diagonal, -1 if none.
+    struct Positions {
+        Object object = Object::kRank; ///< a rectangular pivot selection is of kRank too
+        std::vector<basis::Index> row;
+        std::vector<basis::Index> column;
+        std::vector<basis::Index> flagged;
+        basis::Index smallest = -1;
+    };
+
     /// What the library is asked for; `entry` is the ladder entry, 0 on kRank.
     struct Request {
         Object object;
@@ -60,6 +70,8 @@ struct BasisFactorSeam {
     static inline thread_local std::function<void(Update &)> on_update{};
     /// Answers a rectangular pivot selection in the library's place: kNonFinite or kOutOfStorage.
     static inline thread_local std::function<std::optional<Status>()> on_select{};
+    /// May alter the positions before they are checked. The library's own arrays stay as they are.
+    static inline thread_local std::function<void(Positions &)> on_positions{};
     /// May alter a defined condition reading on its way to the caller.
     static inline thread_local std::function<void(double &)> on_condition{};
     /// Asked before a certified reading is made: true refutes the basis.
@@ -70,6 +82,7 @@ struct BasisFactorSeam {
         on_solve = nullptr;
         on_update = nullptr;
         on_select = nullptr;
+        on_positions = nullptr;
         on_condition = nullptr;
         refutes = nullptr;
     }
