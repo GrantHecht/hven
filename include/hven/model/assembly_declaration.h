@@ -41,8 +41,8 @@ namespace hven {
 /// type records a declaration verbatim and merges nothing.
 struct VariableBound {
     int index = 0;
-    double lower = -std::numeric_limits<double>::infinity();
-    double upper = std::numeric_limits<double>::infinity();
+    double lower = -kInfinity; // not infinity(): see core/types.h
+    double upper = kInfinity;
 
     friend bool operator==(const VariableBound &, const VariableBound &) = default;
 };

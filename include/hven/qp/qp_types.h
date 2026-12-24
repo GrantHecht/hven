@@ -189,7 +189,7 @@ struct QpOptions {
     /// +inf — never negative (it would silently cross lo_eff/up_eff behind an
     /// assert a Release build compiles out), never NaN (read as "disabled", a
     /// meaning only +inf has).
-    double trust_region_radius = std::numeric_limits<double>::infinity();
+    double trust_region_radius = kInfinity; // not infinity(): see core/types.h
 
     /// Keep the walk's working set linearly independent. False disables the check.
     ///
