@@ -55,7 +55,7 @@ set(_hven_strict_fp_vendored_targets lusol)
 # options come last, so a forbidden flag earlier on the line is overridden; one in these
 # properties is refused anyway, because it states an intent the exception forbids.
 set(_hven_strict_fp_forbidden_regex
-    "(^|[ ;:])(-ffast-math|-Ofast|-ffp-contract=(fast|on|fast-honor-pragmas)|-funsafe-math-optimizations|-fassociative-math|-freciprocal-math|-fno-signed-zeros|-ffinite-math-only|-fapprox-func|-ffp-model=(fast|aggressive)|-fno-honor-nans|-fno-honor-infinities|[/-]fp:fast|/clang:-ffast-math)($|[ ;])")
+    "(^|[ ;:])(-ffast-math|-Ofast|-ffp-contract=(fast|on|fast-honor-pragmas)|-funsafe-math-optimizations|-fassociative-math|-freciprocal-math|-fno-signed-zeros|-ffinite-math-only|-fapprox-func|-ffp-model=(fast|aggressive|precise)|-fno-honor-nans|-fno-honor-infinities|[/-]fp:(fast|precise|contract|except-))($|[ ;>])")
 
 function(hven_strict_fp_options out)
     if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
