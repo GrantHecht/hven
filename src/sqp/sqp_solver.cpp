@@ -9371,14 +9371,36 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // the direction. One check is counted, whatever it took.
         const bool every_row = !resto_rows || dropped > opts_.common.feasibility_tol;
         detail::SecondOrderCheckResult so = run_check(every_row);
-        if (!every_row && so.outcome == detail::SecondOrderOutcome::kRefuted) {
+        const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
+        const bool escape_left =
+            escapes_this_entry < opts_.advanced.max_restoration_escapes && left > 0;
+        // BUT A LOWER POINT IS KEPT: the point that refuted the retained rows can lie lower over
+        // every row too, beyond a rise, where this one is a local minimum over every row. It is
+        // kept if and only if the violation over every row, in the caller's units, is strictly
+        // below the one here; a tie, or a value there that is not finite, is not. The phase then
+        // goes on from it over every row, and what that ends with is tested like any other end. THE
+        // END OF THE LOOP rests on the limits, not on the descent: a kept point is an escape, and
+        // the run over every row has no retained rows, so an entry keeps one at most.
+        const auto lower_over_every_row = [&] {
+            NlpEval rows = reading.ev;
+            seam.to_caller_scale(rows);
+            const double h_here = constraint_violation_l1(rows);
+            ++c.diagnostics.evals_values; // attempted
+            const double h_there = detail::restoration_violation_l1(bridge.model(), so.x_escape);
+            if (!(h_there < h_here)) {
+                return false;
+            }
+            so.h0 = h_here;
+            so.h_escape = h_there;
+            return true;
+        };
+        if (!every_row && so.outcome == detail::SecondOrderOutcome::kRefuted &&
+            !(escape_left && lower_over_every_row())) {
             so = run_check(true);
         }
         ++c.diagnostics.restoration_second_order_checks;
-        const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
         const bool refuted = so.outcome == detail::SecondOrderOutcome::kRefuted;
-        const bool can_escape =
-            refuted && escapes_this_entry < opts_.advanced.max_restoration_escapes && left > 0;
+        const bool can_escape = refuted && escape_left;
         NlpEval ev_escape;
         bool escape_evaluated = false;
         if (can_escape) {
