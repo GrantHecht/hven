@@ -136,7 +136,7 @@ struct KernelWorkspace::Impl {
     SolveVectors vectors;
     OptimalityState optimality; // its vectors
     KernelResult result;        // the same
-    basis::BasisFactor crash;   // the storage of the seeded start's factorization
+    CrashWork crash;            // the storage of the choice of the start
     cert::CapsWork caps;        // that of the tests of the finished point
 };
 

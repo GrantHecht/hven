@@ -249,7 +249,7 @@ bool Solve::set_start(const KernelStart &start) {
     }
     StartingLabels &labels = labels_;
     if (start.kind == StartKind::kCold) {
-        labels = cold_crash(p_.matrix(), p_.box(), x_);
+        cold_crash(p_.matrix(), p_.box(), x_, kept_.crash, labels);
     } else {
         labels = start.labels;
     }
@@ -272,7 +272,8 @@ bool Solve::set_start(const KernelStart &start) {
             seeded_crash(p_.matrix(), p_.box(), x_, labels, options_.basis, kept_.crash);
         count_.seed_crash_failed += crash.failed ? 1 : 0;
         failure = crash.reason;
-        labels = std::move(crash.labels);
+        std::swap(labels, crash.labels);
+        kept_.crash.labels = std::move(crash.labels);
     }
     chosen_ = labels.state;
     side_ = labels.side;
