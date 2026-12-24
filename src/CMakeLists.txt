@@ -62,6 +62,7 @@ endif()
 # --- model: the provider-side problem contract and the engines' problem forms ---------------
 target_sources(hven PRIVATE
     model/assembly_declaration.cpp
+    model/bound_digest.cpp       # bound_digest.h: the bound digest of hven's own calls
     model/nlp.cpp
     model/nlp_adapter.cpp
     model/nlp_model_assembly.cpp
@@ -309,7 +310,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 93. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 94. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
 # OUT of the PCH on the unmeasured-default footing: it runs at most once per solve, at an infeasible
@@ -346,10 +347,11 @@ endif()
 # qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp, qp/kernel/reduced_hessian_run.cpp,
 # qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
 # qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise; its connection to
-# QpProblem added sqp/kernel_qp_adapter.cpp, likewise). Every source since the 29th has stayed OUT
+# QpProblem added sqp/kernel_qp_adapter.cpp, likewise; the library's own bound digest added
+# model/bound_digest.cpp, OUT of the PCH on the unmeasured-default footing). Every source since the 29th has stayed OUT
 # of the PCH on the unmeasured-default footing; the per-source history is in docs/build.md,
 # "History: the source count".
-set(_hven_expected_source_count 93)
+set(_hven_expected_source_count 94)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
     math(EXPR _hven_expected_source_count

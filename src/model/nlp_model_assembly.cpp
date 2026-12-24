@@ -16,6 +16,8 @@
 #include <hven/model/claim_space.h>
 #include <hven/model/structure_identity.h>
 
+#include "bound_digest.h"
+
 using namespace hven::detail;
 
 namespace hven {
@@ -389,7 +391,7 @@ NlpModelAssembly::LaidStructures NlpModelAssembly::lay(int partition_count) cons
     laid.key_.claim_digest =
         claim_stream_digest(laid.declaration_, laid.kkt_claim_rows_, laid.kkt_claim_cols_);
     laid.key_.partition_count = partition_count;
-    laid.key_.bound_digest = materialized_bound_digest(laid.declaration_);
+    laid.key_.bound_digest = library_bound_digest(laid.declaration_);
 
     return laid;
 }
