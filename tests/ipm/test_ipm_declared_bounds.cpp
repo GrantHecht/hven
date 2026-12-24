@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -305,4 +306,161 @@ TEST(IpmDeclaredBounds, TheBestIterateIsOrderedByTheDeclaredBoundsToo) {
     ASSERT_NE(r.status, SolveStatus::kOptimal) << "the limit does not bind";
     ASSERT_TRUE(r.returned_best_iterate);
     EXPECT_LE(model->violation(r.x), std::max(least, options.common.feasibility_tol));
+}
+
+// ---- the cap on the move ----------------------------------------------------
+
+namespace {
+
+// The bounds the barrier sees for b <= x <= upper after one iteration under @p options.
+hven::detail::BoundSet moved_bounds(double b, double upper, IpmOptions options) {
+    options.common.max_iterations = 1;
+    const auto model = std::make_shared<ShiftedBound>(b, upper);
+    const auto program = hven::detail::make_nlp_program(model);
+    hven::IpmSolver solver(options);
+    solver.solve(hven::detail::problem_ref(*program), model->start());
+    return program->variable_bound_set();
+}
+
+} // namespace
+
+TEST(IpmBoundRelaxation, TheMoveIsCappedAndLeavesTheDeclaredBoundStrictlyInside) {
+    for (const double factor : {1e-8, 1e-2}) {
+        for (const double tolerance : {1e-6, 1e-3, 1e-9}) {
+            for (const double magnitude : {0.3, 1.0, 50.0, 1e3, 1e6, 1e8, 1e10, 1e12, 1e15}) {
+                for (const double b : {magnitude, -magnitude}) {
+                    SCOPED_TRACE("factor " + std::to_string(factor) + " tolerance " +
+                                 std::to_string(tolerance) + " b " + std::to_string(b));
+                    IpmOptions options;
+                    options.bound_relax_factor = factor;
+                    options.common.feasibility_tol = tolerance;
+                    const double cap = std::min(1e-4, options.common.feasibility_tol);
+                    const double shift = factor * std::max(1.0, magnitude);
+                    const double upper = b + std::max(1.0, magnitude);
+                    const auto set = moved_bounds(b, upper, options);
+                    ASSERT_EQ(set.lower_val_.size(), 1);
+                    ASSERT_EQ(set.upper_val_.size(), 1);
+                    const double down = b - set.lower_val_[0];
+                    const double up = set.upper_val_[0] - upper;
+                    EXPECT_GT(down, 0.0);
+                    EXPECT_GT(up, 0.0);
+                    // At most the cap, unless one unit in the last place is more than that.
+                    EXPECT_LE(down, std::max(cap, b - std::nextafter(b, -kInfinity)));
+                    EXPECT_LE(up, std::max(cap, std::nextafter(upper, kInfinity) - upper));
+                    if (shift < cap)
+                        EXPECT_EQ(set.lower_val_[0], b - shift) << "the uncapped move";
+                }
+            }
+        }
+    }
+    IpmOptions verbatim;
+    verbatim.bound_relax_factor = 0.0;
+    EXPECT_EQ(moved_bounds(1e8, kInfinity, verbatim).lower_val_[0], 1e8);
+}
+
+TEST(IpmBoundRelaxation, EqualOrNearlyEqualLargeBoundsKeepAnInterior) {
+    for (const double b : {1e8, 1e10, 1e12, 1e15}) {
+        double upper = b;
+        for (int ulps = 0; ulps < 3; ++ulps, upper = std::nextafter(upper, kInfinity)) {
+            SCOPED_TRACE("b " + std::to_string(b) + " ulps " + std::to_string(ulps));
+            IpmOptions options;
+            options.fixed_variable_treatment = IpmFixedVariableTreatment::kRelaxBounds;
+            const auto set = moved_bounds(b, upper, options);
+            ASSERT_EQ(set.lower_val_.size(), 1);
+            EXPECT_LT(set.lower_val_[0], b);
+            EXPECT_GT(set.upper_val_[0], upper);
+            // The start keeps strictly inside that interior, however few numbers it holds.
+            // From outside either bound, so that each side of the box is the one that holds.
+            const auto model = std::make_shared<ShiftedBound>(b, upper);
+            for (const double x0 : {b - 10.0, upper + 10.0}) {
+                hven::IpmSolver solver(options);
+                hven::Problem problem(model);
+                const IpmResult r = solver.solve(problem, (Vec(2) << x0, x0 - b).finished());
+                EXPECT_NE(r.status, SolveStatus::kNumericalError) << x0 - b << ' ' << r.message;
+            }
+        }
+    }
+}
+
+TEST(IpmBoundRelaxation, TheCapHoldsForAFixedVariableToo) {
+    IpmOptions options;
+    options.fixed_variable_treatment = IpmFixedVariableTreatment::kRelaxBounds;
+    for (const double tolerance : {1e-6, 1e-8}) {
+        options.common.feasibility_tol = tolerance;
+        for (const double b : {1e3, -1e6, 1e8, -1e10}) {
+            SCOPED_TRACE("tolerance " + std::to_string(tolerance) + " b " + std::to_string(b));
+            const auto set = moved_bounds(b, b, options);
+            ASSERT_EQ(set.lower_val_.size(), 1);
+            ASSERT_EQ(set.upper_val_.size(), 1);
+            EXPECT_LE(b - set.lower_val_[0],
+                      std::max(tolerance, b - std::nextafter(b, -kInfinity)));
+            EXPECT_LE(set.upper_val_[0] - b, std::max(tolerance, std::nextafter(b, kInfinity) - b));
+        }
+    }
+}
+
+TEST(IpmBoundRelaxation, LargeActiveBoundsConvergeToTheDeclaredSolution) {
+    for (const double b : {1.0, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8}) {
+        SCOPED_TRACE("b = " + std::to_string(b));
+        const auto model = std::make_shared<ShiftedBound>(b);
+        const IpmResult r = solve(model, IpmOptions{});
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.f, 9.0, 1e-5);
+        EXPECT_LE(r.feasibility, 1e-6);
+    }
+    const auto infeasible = std::make_shared<LinearInOne>(1e8, 1e8 - 0.5);
+    EXPECT_EQ(solve(infeasible, IpmOptions{}).status, SolveStatus::kInfeasible);
+}
+
+TEST(IpmBoundRelaxation, ATightFeasibilityToleranceStaysAttainable) {
+    // min x, x >= 1: the uncapped move is 1e-8, more than the tolerance.
+    IpmOptions options;
+    options.common.feasibility_tol = 1e-9;
+    const auto model = std::make_shared<LinearInOne>(1.0);
+    const IpmResult r = solve(model, options);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_LE(model->violation(r.x), 1e-9);
+}
+
+TEST(IpmBoundRelaxation, AnotherFeasibilityToleranceMovesTheBoundsWithoutAnotherAnalysis) {
+    // A fixed variable under the default treatment: re-classifying would lay the system again.
+    class FixedAndBounded final : public hven::Nlp {
+      public:
+        hven::NlpDimensions dimensions() const override {
+            hven::NlpDimensions d;
+            d.n = 2;
+            d.hessian_nonzeros = 1;
+            return d;
+        }
+        void bounds(VecRef xl, VecRef xu, VecRef, VecRef) const override {
+            xl << 1e6, 2.0;
+            xu << kInfinity, 2.0;
+        }
+        double eval_f(ConstVecRef x) const override { return x[0] - 1e6 + x[1]; }
+        void eval_grad_f(ConstVecRef, VecRef g) const override { g << 1.0, 1.0; }
+        void eval_g(ConstVecRef, VecRef) const override {}
+        void jacobian_structure(IndexVecRef, IndexVecRef) const override {}
+        void eval_jacobian(ConstVecRef, VecRef) const override {}
+        void hessian_structure(IndexVecRef rows, IndexVecRef cols) const override {
+            rows[0] = cols[0] = 0;
+        }
+        void eval_hessian(ConstVecRef, double, ConstVecRef, VecRef v) const override { v[0] = 0; }
+    };
+    const auto program = hven::detail::make_nlp_program(std::make_shared<FixedAndBounded>());
+    const Vec x0 = (Vec(2) << 1e6 + 1.0, 2.0).finished();
+    hven::IpmSolver solver;
+    const IpmResult first = solver.solve(hven::detail::problem_ref(*program), x0);
+    EXPECT_EQ(first.status, SolveStatus::kOptimal) << first.message;
+    const double loose = 1e6 - program->variable_bound_set().lower_val_[0];
+    IpmOptions tight = solver.options();
+    tight.common.feasibility_tol = 1e-8;
+    solver.set_options(tight);
+    const IpmResult second = solver.solve(hven::detail::problem_ref(*program), x0);
+    const double close = 1e6 - program->variable_bound_set().lower_val_[0];
+    EXPECT_LE(loose, 1e-6);
+    EXPECT_GT(loose, 5e-7);
+    EXPECT_LE(close, 1e-8);
+    EXPECT_GT(close, 0.0);
+    EXPECT_EQ(second.kkt_analyses_total, first.kkt_analyses_total);
+    EXPECT_LE(1e6 - second.x[0], allowed(second.status, tight));
 }

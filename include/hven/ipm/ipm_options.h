@@ -473,12 +473,15 @@ struct IpmOptions {
     ///
     /// Default `kMakeParameter`. Read once per solve.
     IpmFixedVariableTreatment fixed_variable_treatment = IpmFixedVariableTreatment::kMakeParameter;
-    /// Every finite variable bound moves outward by this factor times max(1, |bound|) before the
-    /// solve. 0 records bounds verbatim; kRelaxBounds requires > 0.
+    /// Every finite variable bound moves outward by this factor times max(1, |bound|), at most by
+    /// min(1e-4, common.feasibility_tol), before the solve. 0 records bounds verbatim; kRelaxBounds
+    /// requires > 0.
     ///
     /// Every finite variable bound is moved outward by this factor times
-    /// max(1, |bound|) before the solve (Ipopt's bound_relax_factor); 0 records
-    /// bounds verbatim. Read once per solve. Default 1e-8. Must be in
+    /// max(1, |bound|) before the solve (Ipopt's bound_relax_factor), but by at
+    /// most min(1e-4, common.feasibility_tol) whatever the factor; 0 records bounds
+    /// verbatim. The result's status, feasibility and bound multipliers refer to
+    /// the declared bounds. Read once per solve. Default 1e-8. Must be in
     /// [0, 1e-2].
     double bound_relax_factor = 1.0e-8;
 

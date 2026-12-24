@@ -408,12 +408,15 @@
       "\n"                                                                                         \
       "Default `kMakeParameter`. Read once per solve.")                                            \
     X(bound_relax_factor, r_closed(0.0, 0.01),                                                     \
-      "Every finite variable bound moves outward by this factor times max(1, |bound|) before "     \
-      "the solve. 0 records bounds verbatim; kRelaxBounds requires > 0.\n"                         \
+      "Every finite variable bound moves outward by this factor times max(1, |bound|), at most by "\
+      "min(1e-4, common.feasibility_tol), before the solve. 0 records bounds verbatim; "           \
+      "kRelaxBounds requires > 0.\n"                                                               \
       "\n"                                                                                         \
       "Every finite variable bound is moved outward by this factor times\n"                        \
-      "max(1, |bound|) before the solve (Ipopt's bound_relax_factor); 0 records\n"                 \
-      "bounds verbatim. Read once per solve. Default 1e-8. Must be in\n"                           \
+      "max(1, |bound|) before the solve (Ipopt's bound_relax_factor), but by at\n"                 \
+      "most min(1e-4, common.feasibility_tol) whatever the factor; 0 records bounds\n"             \
+      "verbatim. The result's status, feasibility and bound multipliers refer to\n"                \
+      "the declared bounds. Read once per solve. Default 1e-8. Must be in\n"                       \
       "[0, 1e-2].")                                                                                \
     X(objective_scale, r_gt(0.0),                                                                  \
       "Objective scale factor applied at evaluation. Default 1. Must be finite\n"                  \

@@ -581,14 +581,15 @@ void hven::detail::IpmSolverImpl::push_initial_point_interior(EigenRef<Eigen::Ve
 
     // Lower pushes first, then upper, matching the reference order. A two-sided
     // variable takes p_L + p_U <= 2*kappa2*(u-l) of its own interval, so with
-    // kappa2 below one half the projections cannot cross each other.
+    // kappa2 below one half the projections cannot cross each other. Bounds a few units in the last
+    // place apart leave a push that rounds to nothing: the point still ends strictly between them.
     for (int k = 0; k < nl; k++) {
         const int i = b.lower_idx_[k];
         const double l = b.lower_val_[k];
         double p = kappa1 * std::max(1.0, std::abs(l));
         if (upper[i] < kInf)
             p = std::min(p, kappa2 * (upper[i] - l));
-        x[i] = std::max(x[i], l + p);
+        x[i] = std::max(x[i], std::max(l + p, std::nextafter(l, kInf)));
     }
     for (int k = 0; k < nu; k++) {
         const int i = b.upper_idx_[k];
@@ -596,7 +597,7 @@ void hven::detail::IpmSolverImpl::push_initial_point_interior(EigenRef<Eigen::Ve
         double p = kappa1 * std::max(1.0, std::abs(u));
         if (lower[i] > -kInf)
             p = std::min(p, kappa2 * (u - lower[i]));
-        x[i] = std::min(x[i], u - p);
+        x[i] = std::min(x[i], std::min(u - p, std::nextafter(u, -kInf)));
     }
 
     // Multipliers seeded from the barrier parameter and the (now interior)
@@ -8680,7 +8681,8 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // short-circuit inside it.
     this->result_.fixed_variable_treatment = opts_.fixed_variable_treatment;
     const bool treatment_rebuilt = this->nlp_->configure_variable_treatment(
-        opts_.fixed_variable_treatment, opts_.bound_relax_factor);
+        opts_.fixed_variable_treatment, opts_.bound_relax_factor,
+        std::min(kMaxBoundShift, opts_.common.feasibility_tol));
     if (treatment_rebuilt || !this->analysis_matches(*this->nlp_)) {
         // Both conjuncts are kept rather than folded into the epoch test
         // alone: a treatment that rebuilt anything re-laid, so the two agree

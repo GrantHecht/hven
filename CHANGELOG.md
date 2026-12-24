@@ -194,13 +194,38 @@ reads the first level-2 heading as the release's version. At the release it beco
   `optimal` now also needs the declared variable bounds within `common.feasibility_tol`, and
   `acceptable` needs them within `termination.acceptable_inequality_tol` (or `feasibility_tol`,
   where that is the larger). The best iterate of `common.return_best`, `best_iterate` and
-  `kStopReturnBest` is ordered by the same violation. A solve whose bounds were moved too far now
-  goes on and ends `acceptable`, `stalled` or at a limit, and its message says by how much the point
-  violates a declared bound. `SolveResult::feasibility` always included this violation, so you can
-  recognize an affected result of an earlier release: `feasibility` above `feasibility_tol` on an
-  `optimal` solve. Solves whose finite bounds are all at most 99 in magnitude keep their iterates
-  and results at the default tolerance and relaxation. The `feasibility` columns of the console, the
-  trace and `history` and the `convergence` block keep their meaning, the constraint rows only.
+  `kStopReturnBest` is ordered by the same violation. The next entry caps the move at that
+  tolerance, so below `|bound|` about 1e10 the move alone no longer costs a solve its `optimal`;
+  where a point fails this test alone, the message says by how much it violates a declared bound.
+  `SolveResult::feasibility` always included this violation, so you can recognize an affected result
+  of an earlier release: `feasibility` above `feasibility_tol` on an `optimal` solve. Solves whose
+  finite bounds are all at most 99 in magnitude keep their iterates and results at the default
+  tolerance and relaxation. The `feasibility` columns of the console, the trace and `history` and
+  the `convergence` block keep their meaning, the constraint rows only.
+- **Changed: `bound_relax_factor` moves no variable bound by more than `common.feasibility_tol`**
+  (nor by more than 1e-4). This is a change of solve paths at default options for problems with
+  `|bound|` above about 100. The solver moves every finite bound outward by the factor times
+  `max(1, |bound|)`; without a cap it moved a bound of 1e8 by 1. Ipopt caps the same move at its
+  `constr_viol_tol`. Such problems now converge to the bound you declared: `x` and `f` differ from
+  earlier releases by what the old move was worth, iteration counts change, and some solves that
+  converged end otherwise, or the reverse. Solves whose bounds are all smaller keep every bit at the
+  default options.
+
+  The cap also holds for a factor you set: a larger one moves no bound further. No option restores
+  the uncapped move. With a feasibility tolerance below 1e-8 every bound moves by less than before,
+  so `optimal` stays attainable there: the old move of 1e-8 alone would put a point outside such a
+  tolerance.
+
+  Where the cap is smaller than the spacing of the numbers at the bound (at the default tolerance
+  from `|bound|` about 1e10 on) the bound moves by one such spacing, so equal bounds under
+  `IpmFixedVariableTreatment::kRelaxBounds` always keep an interior. From `|bound|` about 1e9 on the
+  numbers are too coarse for the default tolerances: a solve with an active bound usually ends
+  `acceptable`, and from about 1e11 on `stalled` or at the iteration limit. Those solves used to end
+  `optimal` at a point outside the bound.
+
+  A problem whose bounds and rows leave no strictly feasible point can now end `stalled` where it
+  ended `optimal`: the wide move used to give it an interior. An infeasible problem with bounds from
+  about 1e7 on often runs to the iteration limit instead of ending `infeasible`.
 - **Fixed: two reporting errors of `common.return_best`, and of a callback that returns
   `CallbackAction::kStopReturnBest`, after a restoration phase.** The callback action reaches the
   first one with every option at its default. When a phase
