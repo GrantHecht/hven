@@ -6,9 +6,13 @@
 //   g + H x + Ae'lambda_e + Ai'lambda_i = z,  lambda_i >= 0,  z >= 0 at a lower bound.
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <numeric>
 #include <random>
@@ -18,8 +22,11 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
+
+#include "qp/support/fp_mode.h"
 
 namespace {
 
@@ -998,6 +1005,230 @@ TEST(KernelQpAdapter, WhatIsNoProblemThrows) {
     options.feasibility_tol = 0.0;
     EXPECT_THROW(KernelQpAdapter{options}, std::invalid_argument);
 }
+
+// ---- the floating-point mode of the caller ---------------------------------------------------
+
+// Every call of holds() and excess() is in a member function of the implementation, and those are
+// entered at one place, behind the guard.
+TEST(KernelQpAdapterMode, TheReadingAgainstZeroIsAskedUnderTheGuardOnly) {
+    std::ifstream in(std::filesystem::path(HVEN_SQP_SOLVER_SOURCE).parent_path() /
+                     "kernel_qp_adapter.cpp");
+    ASSERT_TRUE(in.good());
+    std::string function; // the line on which the present definition begins
+    std::string before;
+    int asked = 0;
+    int entered = 0;
+    for (std::string line; std::getline(in, line);) {
+        line = line.substr(0, line.find("//"));
+        if (!line.empty() && std::isalpha(static_cast<unsigned char>(line[0])) != 0 &&
+            line.find('(') != std::string::npos) {
+            function = line;
+        }
+        if (line.find("holds()") != std::string::npos ||
+            line.find("excess()") != std::string::npos) {
+            ++asked;
+            EXPECT_NE(function.find("KernelQpAdapter::Impl::"), std::string::npos) << line;
+        }
+        if (line.find("impl_->answer(") != std::string::npos) {
+            ++entered;
+            EXPECT_EQ(before, "    const cert::SolveFpGuard guard;");
+        }
+        EXPECT_EQ(line.find("impl_->solve("), std::string::npos);
+        before = line;
+    }
+    EXPECT_EQ(asked, 5);
+    EXPECT_EQ(entered, 1);
+}
+
+// The solver has no guard of its own around the adapter: it reads the answer's `against_zero`.
+TEST(KernelQpAdapterMode, TheSolverDoesNotAskTheReadingAgainstZero) {
+    std::ifstream in{std::filesystem::path(HVEN_SQP_SOLVER_SOURCE)};
+    ASSERT_TRUE(in.good());
+    int lines = 0;
+    for (std::string line; std::getline(in, line); ++lines) {
+        line = line.substr(0, line.find("//"));
+        EXPECT_EQ(line.find("holds()"), std::string::npos) << line;
+        EXPECT_EQ(line.find("excess()"), std::string::npos) << line;
+    }
+    EXPECT_GT(lines, 0);
+}
+
+#ifdef HVEN_TEST_HAS_FP_MODE
+
+constexpr double kEta = 0x1p-1074; // the smallest double above 0
+
+// Each test asks twice, in the default mode and by a caller that flushes subnormal numbers to 0,
+// and wants the same answer.
+class KernelQpAdapterMode : public ::testing::TestWithParam<unsigned> {
+  protected:
+    void SetUp() override {
+        if (!cert::FpEnvGuard::supported()) {
+            GTEST_SKIP() << "no guard for this environment";
+        }
+        ASSERT_EQ(fp_mode::in(GetParam(), fp_mode::flushes), GetParam() == fp_mode::kFlushing);
+    }
+    static KernelQpAnswer solve(const KernelQpRequest &request) {
+        KernelQpAdapter adapter{QpOptions{}};
+        return fp_mode::in(GetParam(), [&] { return adapter.solve(request); });
+    }
+};
+INSTANTIATE_TEST_SUITE_P(Caller, KernelQpAdapterMode,
+                         ::testing::Values(fp_mode::kPlain, fp_mode::kFlushing),
+                         [](const auto &mode) {
+                             return mode.param == fp_mode::kPlain ? "Plain" : "Flushing";
+                         });
+
+TEST_P(KernelQpAdapterMode, ARowThatZeroMissesByTheSmallestNumberIsMissed) {
+    for (const bool equality : {true, false}) {
+        SCOPED_TRACE(equality);
+        Problem p({3.0}, {0.0}, {2.0});
+        p.hessian({{-2.0}});
+        QpSolution step;
+        step.x = vec({2.0});
+        step.lambda_e = Vec::Zero(equality ? 1 : 0);
+        step.lambda_i = Vec::Zero(equality ? 0 : 1);
+        if (equality) {
+            p.equalities({{0.0}}, {kEta});
+        } else {
+            p.inequalities({{0.0}}, {-kEta});
+        }
+        const double miss = fp_mode::in(GetParam(), [&] { return row_miss_at_zero(p.qp); });
+        EXPECT_EQ(miss, kEta);
+        const StepAgainstZero rule =
+            fp_mode::in(GetParam(), [&] { return step_against_zero(p.qp, step); });
+        EXPECT_EQ(rule, StepAgainstZero::kZeroMissesRow);
+    }
+}
+
+TEST_P(KernelQpAdapterMode, AZeroOutsideTheBoxIsNoReference) {
+    for (const double side : {kEta, -kEta}) {
+        Problem p({3.0}, {side > 0.0 ? kEta : -2.0}, {side > 0.0 ? 2.0 : -kEta});
+        p.hessian({{-2.0}});
+        QpSolution step;
+        step.x = vec({2.0});
+        step.lambda_e = step.lambda_i = Vec(0);
+        const StepAgainstZero rule =
+            fp_mode::in(GetParam(), [&] { return step_against_zero(p.qp, step); });
+        EXPECT_EQ(rule, StepAgainstZero::kZeroOutsideBox);
+    }
+}
+
+TEST_P(KernelQpAdapterMode, TheZeroStepIsActiveOnlyWhereASideIsZero) {
+    Problem p({3.0, 5.0}, {-kEta, 0.0}, {2.0, kEta});
+    p.inequalities({{0.0, 0.0}, {0.0, 0.0}}, {kEta, 0.0});
+    QpSolution step;
+    step.lambda_e = Vec(0);
+    step.lambda_i = vec({1.0, 1.0});
+    fp_mode::in(GetParam(), [&] { make_zero_step(p.qp, step); });
+    EXPECT_EQ(step.bound_state, (std::vector<B>{B::kFree, B::kAtLower}));
+    EXPECT_EQ(step.ineq_active, (Bools{false, true}));
+    EXPECT_EQ(list(step.z), (Doubles{0.0, 5.0}));
+}
+
+// z = 1 + 2^-60 is no double. The guard does not touch the rounding mode, so it is the caller's.
+TEST_P(KernelQpAdapterMode, TheZeroStepRoundsAsItsCaller) {
+    Problem p({1.0}, {0.0}, {1.0});
+    p.equalities({{0x1p-60}}, {0.0});
+    QpSolution step;
+    step.lambda_e = vec({1.0});
+    step.lambda_i = Vec(0);
+    fp_mode::in(GetParam(), [&] { make_zero_step(p.qp, step); });
+    EXPECT_EQ(step.z(0), 1.0);
+    fp_mode::in(GetParam() | fp_mode::kUpward, [&] { make_zero_step(p.qp, step); });
+    EXPECT_EQ(step.z(0), 1.0 + kEps);
+}
+
+TEST_P(KernelQpAdapterMode, AWindowOffByTheSmallestNumberIsElsewhere) {
+    const Problem p({1.0, 1.0}, {-5.0, -5.0}, {5.0, 5.0});
+    QpSolution seed;
+    seed.x = vec({0.0, kEta});
+    const KernelQpAnswer a = solve({.qp = p.qp, .seed = &seed, .radius = 2.0});
+    EXPECT_EQ(a.refusal, Refusal::kWindowElsewhere);
+    EXPECT_EQ(a.solves, 0);
+}
+
+TEST_P(KernelQpAdapterMode, AWindowThatCutsOffTheSmallestNumberCuts) {
+    Problem p({1.0}, {-kEta}, {0.0});
+    const KernelQpAnswer point = solve({.qp = p.qp, .radius = 0.0});
+    ASSERT_TRUE(point.usable()) << to_string(point.refusal);
+    EXPECT_TRUE(point.window_cuts);
+    EXPECT_EQ(point.solution.tr_active, Bools{true}); // held by the window, not by the bound
+    EXPECT_EQ(point.solution.bound_state[0], B::kFree);
+    EXPECT_EQ(point.solution.z(0), 0.0);
+    p.inequalities({{1.0}}, {-1.0});
+    const KernelQpAnswer none = solve({.qp = p.qp, .radius = 0.0});
+    ASSERT_EQ(none.solution.status, QpStatus::kInfeasible);
+    EXPECT_TRUE(none.window_cuts);
+}
+
+TEST_P(KernelQpAdapterMode, TwoBoundsWithTheSmallestDistanceAreTwo) {
+    const Problem p({1.0}, {0.0}, {kEta});
+    const KernelQpAnswer a = solve({.qp = p.qp});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(a.solution.bound_state[0], B::kAtLower);
+}
+
+TEST_P(KernelQpAdapterMode, ANegativeEntryOfHIsNotConvex) {
+    Problem p({1.0}, {0.0}, {1.0});
+    p.hessian({{-kEta}});
+    const KernelQpAnswer a = solve({.qp = p.qp});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal); // x = 0, where the slope is 1
+    EXPECT_EQ(a.solution.second_order.value, QpSecondOrder::kUnverified);
+}
+
+TEST_P(KernelQpAdapterMode, ANegativeRadiusIsRefused) {
+    const Problem p({1.0}, {0.0}, {1.0});
+    EXPECT_THROW((void)solve({.qp = p.qp, .radius = -kEta}), std::invalid_argument);
+}
+
+// The mode is that of the caller again, whatever it was and however the call ends.
+TEST_P(KernelQpAdapterMode, TheControlWordComesBack) {
+    const Problem p({1.0}, {0.0}, {1.0});
+    QpSolution step;
+    step.x = vec({1.0});
+    step.lambda_e = step.lambda_i = Vec(0);
+    for (const unsigned rounding : {0U, fp_mode::kUpward}) {
+        const std::array<unsigned, 6> words = fp_mode::in(GetParam() | rounding, [&] {
+            constexpr unsigned kControl = ~0x3FU; // without the exception flags
+            KernelQpAdapter adapter{QpOptions{}};
+            std::array<unsigned, 6> w{_mm_getcsr() & kControl};
+            (void)adapter.solve({.qp = p.qp});
+            w[1] = _mm_getcsr() & kControl;
+            try {
+                (void)adapter.solve({.qp = p.qp, .radius = -1.0});
+            } catch (const std::invalid_argument &) {
+                w[2] = _mm_getcsr() & kControl;
+            }
+            (void)row_miss_at_zero(p.qp);
+            w[3] = _mm_getcsr() & kControl;
+            (void)step_against_zero(p.qp, step);
+            w[4] = _mm_getcsr() & kControl;
+            make_zero_step(p.qp, step);
+            w[5] = _mm_getcsr() & kControl;
+            return w;
+        });
+        for (const unsigned w : words) {
+            EXPECT_EQ(w, words[0]);
+        }
+    }
+}
+
+// The kernel's tests are made for rounding to nearest. The adapter does not set that mode for it,
+// and so there is no answer, as without a guard here.
+TEST_P(KernelQpAdapterMode, ACallerThatRoundsUpwardGetsNoAnswer) {
+    const Problem p({1.0}, {0.0}, {1.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer a =
+        fp_mode::in(GetParam() | fp_mode::kUpward, [&] { return adapter.solve({.qp = p.qp}); });
+    EXPECT_EQ(a.refusal, Refusal::kKernelDefect);
+    EXPECT_EQ(a.reason, kernel::KernelReason::kFpEnvironmentUnsupported);
+    EXPECT_EQ(a.solves, 1);
+    EXPECT_TRUE(adapter.solve({.qp = p.qp}).usable());
+}
+
+#endif // HVEN_TEST_HAS_FP_MODE
 
 TEST(KernelQpAdapter, EveryRefusalHasAName) {
     std::vector<std::string> names;

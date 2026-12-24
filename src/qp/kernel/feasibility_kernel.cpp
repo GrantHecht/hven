@@ -1032,6 +1032,7 @@ bool Solve::certify_infeasible() {
         count.side_missing += side_missing ? 1 : 0;
         count.limit_missing += limit_missing ? 1 : 0;
         if (side_missing || limit_missing) {
+            check_mode(); // both functions on the derived sides compare numbers in it
             derive_sides();
             in.lower = derived_->lower;
             in.upper = derived_->upper;
@@ -1043,6 +1044,7 @@ bool Solve::certify_infeasible() {
                 certified = reading.verdict == cert::FarkasVerdict::kCertified;
                 count.certified = certified ? 1 : 0;
                 if (side_missing) {
+                    check_mode();
                     open_variable_ = reading.refusal == cert::FarkasRefusal::kAbsentSide
                                          ? static_cast<Index>(reading.column)
                                          : cert::largest_derived_term(rows(), y, p_.verifier_lower,

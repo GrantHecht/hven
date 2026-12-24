@@ -978,6 +978,40 @@ TEST_F(FeasibilityKernelSeams, AModeChangedInsideTheSolveIsSeen) {
         }
     }
 }
+
+// x_k = x_{k-1} / 10 for three free variables, x_0 in [0, 1] and x_3 >= 1: the proof needs sides
+// derived from the rows. Flushing is switched on in the last basis solve before it. There is no
+// trace, whose events would test the mode. No side is derived in that mode.
+TEST_F(FeasibilityKernelSeams, NoSideIsDerivedInALostMode) {
+    q = Qp(
+        {{-0.1, 1.0, 0.0, 0.0}, {0.0, -0.1, 1.0, 0.0}, {0.0, 0.0, -0.1, 1.0}, {0.0, 0.0, 0.0, 1.0}},
+        {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}, {1.0, kInf}},
+        {{0.0, 1.0}, {-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}});
+    traced = false;
+    row_limit_margin = true;
+    int last = 0;
+    Seam::on_solve = [&](Seam::Solve, std::span<double>) { ++last; };
+    KernelResult r = solve();
+    ASSERT_EQ(r.reason, KernelReason::kFarkasCertificate);
+    ASSERT_EQ(r.derived_sides.derived, 1);
+    ASSERT_EQ(r.derived_sides.side_missing, 1);
+
+    int solves = 0;
+    Seam::on_solve = [&](Seam::Solve, std::span<double>) {
+        if (++solves == last) {
+            _mm_setcsr(_mm_getcsr() | 0x8040U);
+        }
+    };
+    const unsigned before = _mm_getcsr();
+    r = solve();
+    const unsigned after = _mm_getcsr();
+    _mm_setcsr(before);
+    EXPECT_EQ(solves, last);
+    EXPECT_EQ(after, before);
+    EXPECT_EQ(r.reason, KernelReason::kFpEnvironmentUnsupported);
+    EXPECT_EQ(r.derived_sides.side_missing, 1);
+    EXPECT_EQ(r.derived_sides.derived, 0);
+}
 #endif
 
 } // namespace

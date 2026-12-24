@@ -29,6 +29,7 @@
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/dual_limits.h>
 #include <hven/detail/qp/kernel/farkas_margin.h>
+#include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/multiplier_bound.h>
@@ -40,16 +41,22 @@
 #include <hven/detail/qp/kernel/release_ledger.h>
 #include <hven/detail/qp/kernel/terminal_caps.h>
 
+#include "qp/support/kernel_test_support.h"
+
 namespace {
 constexpr unsigned kFlushToZero = 0x8000U;
 bool armed = false;
 int calls = 0;   // of new and delete while armed
 int guarded = 0; // those that found flushing off
+int change = 0;  // the call that switches flushing on, or 0
 
 void count() {
     if (armed) {
         ++calls;
         guarded += (_mm_getcsr() & kFlushToZero) == 0 ? 1 : 0;
+        if (calls == change) {
+            _mm_setcsr(_mm_getcsr() | 0x8040U);
+        }
     }
 }
 } // namespace
@@ -213,6 +220,52 @@ TEST_F(StrictAllocation, TheSidesDerivedFromABlock) {
     EXPECT_EQ(out.sides, 4);
     EXPECT_GT(n.calls, 0);
     EXPECT_EQ(n.guarded, 0);
+}
+
+// The kernel looks for the variable that lacks a side only in its own mode. operator new switches
+// flushing on, at each of its calls in turn. The solve derives sides once, needs them, and ends
+// right after its only proof has failed. So where a lost mode is reported and the sides had been
+// derived, it was lost between the two, and seen before the search.
+TEST_F(StrictAllocation, AModeLostWhileSidesAreDerivedIsSeen) {
+    using namespace hven::detail::kernel;
+    const hven::kernel_test::Qp q(
+        {{-0.1, 1.0, 0.0, 0.0}, {0.0, -0.1, 1.0, 0.0}, {0.0, 0.0, -0.1, 1.0}, {0.0, 0.0, 0.0, 1.0}},
+        {{0.0, 0.0},
+         {0.0, 0.0},
+         {0.0, 0.0},
+         {1e-3 + 1.5e-9, std::numeric_limits<double>::infinity()}},
+        {{0.0, 1.0},
+         {-hven::kernel_test::kInf, hven::kernel_test::kInf},
+         {-hven::kernel_test::kInf, hven::kernel_test::kInf},
+         {-hven::kernel_test::kInf, hven::kernel_test::kInf}});
+    KernelOptions options;
+    options.move_row_sides = false;
+    KernelResult r;
+    const auto solve_changing_at = [&](int call) {
+        change = call;
+        const unsigned before = _mm_getcsr();
+        calls = 0;
+        armed = true;
+        r = find_feasible_point(q.input(), {}, options);
+        armed = false;
+        _mm_setcsr(before);
+        change = 0;
+        return calls;
+    };
+    const int all = solve_changing_at(0);
+    ASSERT_EQ(r.reason, KernelReason::kInfeasibleUncertified);
+    ASSERT_EQ(r.derived_sides.side_missing, 1);
+    ASSERT_EQ(r.derived_sides.derived, 1);
+    ASSERT_GE(r.derived_sides.open_variable, 0);
+    int seen = 0;
+    for (int call = 1; call <= all; ++call) {
+        (void)solve_changing_at(call);
+        if (r.reason == KernelReason::kFpEnvironmentUnsupported && r.derived_sides.derived == 1) {
+            ++seen;
+            EXPECT_EQ(r.derived_sides.refused_end, 0);
+        }
+    }
+    EXPECT_GT(seen, 0);
 }
 
 TEST_F(StrictAllocation, TheDescentCertificate) {

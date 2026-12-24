@@ -54,6 +54,17 @@
 /// that were dropped, and dual_sign does not. Nothing of this applies to an answer of the walk, or
 /// without `inexact`.
 ///
+/// THE FLOATING-POINT MODE. KernelQpAdapter::solve and the three functions on a step below switch
+/// flushing of subnormal numbers off for their time, whatever the mode of the caller is, and put
+/// the caller's control word back, also if they throw. The constructor does not: its tests of the
+/// options run in the caller's mode. A floating-point exception that is raised in
+/// KernelQpAdapter::solve or make_zero_step is not reported; row_miss_at_zero and step_against_zero
+/// can leave its flag set (on AArch64). The adapter does not test the mode again: if code that is
+/// called from here changes it, an allocation function for instance, only the kernel notices.
+/// Nothing of this is about the data: what was flushed before the call stays lost.
+/// KernelQpAdapter::solve does not set the rounding mode: the kernel gives no answer to a caller
+/// who does not round to nearest.
+///
 /// Not in a build with HVEN_FP_MODE=FAST, like the kernel.
 
 namespace hven::detail {
@@ -167,6 +178,10 @@ struct ZeroStepReading {
     double missed = 0.0;
     double value_hi = std::numeric_limits<double>::infinity(); ///< the smallest double >= q(x)
     double allowance = 0.0;
+    // Both compute in the floating-point mode of the calling thread. holds() is the exact
+    // comparison only where subnormal numbers are not flushed; under flushing it can hold, and
+    // excess() can be 0, though value_hi is above the allowance. The adapter calls them with
+    // flushing off and reports the outcome in KernelQpAnswer::against_zero.
     [[nodiscard]] bool holds() const { return value_hi <= allowance; }
     [[nodiscard]] double excess() const { return value_hi - allowance; }
 };
