@@ -665,6 +665,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's mode
   comes back after each call. What was flushed before the call stays lost.
 
+#### Both engines
+
+- **Fixed: `SolveResult::g` lost digits with a large row bound.** The engines work on
+  `g(x) - bound`, and the value was formed again by adding the bound: for `1 <= g(x) <= 1e19` a
+  solve that ended at `g(x) = 1` reported 0, and with a bound of 1e10 the error was 9e-8. `g` is now
+  the model's own value wherever the returned `x` is the last point the engine evaluated, which is
+  so at every `kOptimal` exit; no model call is added. Other exits (an iteration limit or a stop
+  after a rejected trial step, a best iterate returned) keep the former value where it is not. The
+  same holds for `g` of the iteration event and of `best_iterate`, which is the result's `g` where
+  the two are at the same `x`.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP

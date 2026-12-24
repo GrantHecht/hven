@@ -10642,8 +10642,8 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
     const bool want_rows = payload_requests(iteration_payload_, IterationPayload::kConstraints) &&
                            mj.event_rows_measured;
     if (want_rows) {
-        detail::compose_event_rows(callback_rows_, mj.event_ce, mj.event_ci, event_g_scratch_,
-                                   event_violation_scratch_);
+        detail::compose_event_rows(callback_rows_, mj.event_x, mj.event_ce, mj.event_ci,
+                                   event_g_scratch_, event_violation_scratch_);
     } else {
         event_g_scratch_.resize(0);
         event_violation_scratch_.resize(0);
@@ -15200,7 +15200,7 @@ void SqpSolverImpl::attach_best_iterate(const SolveState &st, SolveStatus status
     sweep_negative_face_prices(lambda_i, discarded);
     // Into the row space by the event's own maps.
     detail::compose_event_lambda(callback_rows_, st.mb.rows_lambda_e, lambda_i, best.lambda);
-    detail::compose_event_rows(callback_rows_, st.mb.rows_ce, st.mb.rows_ci, best.g,
+    detail::compose_event_rows(callback_rows_, best.x, st.mb.rows_ce, st.mb.rows_ci, best.g,
                                best.row_violation);
     detail::split_bound_multipliers(best.z, best.z_lower, best.z_upper);
 }

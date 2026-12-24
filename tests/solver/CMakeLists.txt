@@ -35,6 +35,7 @@ set(_hven_solver_sources
     test_solver_reentry.cpp
     test_stop_token.cpp
     test_qp_subproblems_doc.cpp
+    test_result_row_values.cpp
     test_threads.cpp
 )
 

@@ -13,6 +13,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/counting_nlp.h>
 #include <hven/detail/model/make_nlp_program.h>
@@ -356,7 +357,7 @@ class ProblemState {
     // engine's.
     void report(SolveResult &result) const {
         const auto &rows = engine_rows(result);
-        map_rows(rows.lambda_e, rows.lambda_i, rows.ce, rows.ci, result.lambda, result.g);
+        map_rows(result.x, rows.lambda_e, rows.lambda_i, rows.ce, rows.ci, result.lambda, result.g);
         // Last: both points are now final, in the problem's row space.
         carry_returned_point_diagnostics(result);
     }
@@ -364,10 +365,11 @@ class ProblemState {
     // The engines' row blocks as row values and row violation in the problem's
     // row space (an event's or best_iterate's `g` and `violation`); both empty
     // when the blocks are not at the problem's row counts.
-    void compose_row_values_into(const Vec &ce, const Vec &ci, Vec &g, Vec &violation) const {
+    void compose_row_values_into(const Vec &x, const Vec &ce, const Vec &ci, Vec &g,
+                                 Vec &violation) const {
         if (kind_ == Kind::kNlp) {
             const NlpProblemModel &model = *nlp_model_;
-            map_row_values(model, ce, ci, g);
+            map_row_values(model, x, ce, ci, g);
             if (g.size() == 0 && model.num_declared_rows() != 0) {
                 violation.resize(0);
                 return;
@@ -427,8 +429,8 @@ class ProblemState {
 
     static double positive_part(double v) { return std::isnan(v) ? v : std::max(v, 0.0); }
 
-    void map_rows(const Vec &lambda_e, const Vec &lambda_i, const Vec &ce, const Vec &ci,
-                  Vec &lambda, Vec &g) const {
+    void map_rows(const Vec &x, const Vec &lambda_e, const Vec &lambda_i, const Vec &ce,
+                  const Vec &ci, Vec &lambda, Vec &g) const {
         const Index m = num_constraints();
         if (kind_ == Kind::kNlp) {
             const NlpProblemModel &model = *nlp_model_;
@@ -439,7 +441,7 @@ class ProblemState {
             } else {
                 lambda.resize(0);
             }
-            map_row_values(model, ce, ci, g);
+            map_row_values(model, x, ce, ci, g);
             return;
         }
         if (lambda_e.size() + lambda_i.size() == m) {
@@ -644,17 +646,19 @@ class ProblemState {
         return (kind_ == Kind::kPieces || kind_ == Kind::kProgram) && program_ != nullptr;
     }
 
-    // g in the problem's row space from the engine's measured residuals, each
-    // row through its kind's shift: equality g = c_E + g_lower; upper-bounded
-    // g = c_I + g_upper; lower-bounded g = g_lower - c_I; range g = c_I(upper
-    // part) + g_upper. Two roundings apart from g(x) itself (the engine's shift out and this map's
-    // shift back).
+    // g in the problem's row space at the point x the engine measured its residuals at: the
+    // problem's own values where the model still holds them for this x, which is where the engine
+    // evaluated last. Otherwise from the residuals, each row through its kind's shift: equality
+    // g = c_E + g_lower; upper-bounded g = c_I + g_upper; lower-bounded g = g_lower - c_I; range
+    // g = c_I(upper part) + g_upper. That is two roundings apart from g(x) (the engine's shift out
+    // and this map's shift back), each of the bound's magnitude.
     //
     // THE RULE FOR AN UNMEASURED ROW. A free row is passed to no engine, so no
     // engine measures it: its entry is NaN (unmeasured) and is never evaluated.
     // The engine's blocks are empty where it could not measure its returned
     // point, and then g is empty. Otherwise g is m long.
-    static void map_row_values(const NlpProblemModel &model, const Vec &ce, const Vec &ci, Vec &g) {
+    static void map_row_values(const NlpProblemModel &model, const Vec &x, const Vec &ce,
+                               const Vec &ci, Vec &g) {
         const NlpRowClassification &rows = model.rows();
         const int m = model.num_declared_rows();
         if (ce.size() != model.me() || ci.size() != model.mi()) {
@@ -679,6 +683,14 @@ class ProblemState {
             case NlpRowKind::kFree:
                 g[r] = std::numeric_limits<double>::quiet_NaN();
                 break;
+            }
+        }
+        if (const Vec *const measured = model.cached_rows(x); measured != nullptr) {
+            for (int r = 0; r < m; ++r) {
+                // A repeated evaluation at x that failed does not take a measured value away.
+                if (!std::isnan(g[r]) && detail::is_finite((*measured)[r])) {
+                    g[r] = (*measured)[r];
+                }
             }
         }
     }
@@ -1006,9 +1018,9 @@ void ProblemAccess::compose_rows_into(const Problem &problem, const Vec &lambda_
     ProblemAccess::state(problem).compose_rows_into(lambda_e, lambda_i, out);
 }
 
-void ProblemAccess::compose_row_values_into(const Problem &problem, const Vec &ce, const Vec &ci,
-                                            Vec &g, Vec &violation) {
-    ProblemAccess::state(problem).compose_row_values_into(ce, ci, g, violation);
+void ProblemAccess::compose_row_values_into(const Problem &problem, const Vec &x, const Vec &ce,
+                                            const Vec &ci, Vec &g, Vec &violation) {
+    ProblemAccess::state(problem).compose_row_values_into(x, ce, ci, g, violation);
 }
 
 void ProblemAccess::concatenated_row_values(const Vec &ce, const Vec &ci, Vec &g, Vec &violation) {

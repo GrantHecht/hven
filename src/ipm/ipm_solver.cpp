@@ -3221,7 +3221,8 @@ void hven::detail::IpmSolverImpl::publish_phase_best(bool recorded) {
     snap.x = std::move(pt.x);
     snap.z = std::move(pt.z);
     detail::compose_event_lambda(this->callback_rows_, pt.lambda_e, pt.lambda_i, snap.lambda);
-    detail::compose_event_rows(this->callback_rows_, pt.ce, pt.ci, snap.g, snap.row_violation);
+    detail::compose_event_rows(this->callback_rows_, snap.x, pt.ce, pt.ci, snap.g,
+                               snap.row_violation);
     snap.z_lower = std::move(pt.z_lower);
     snap.z_upper = std::move(pt.z_upper);
     snap.ipm = rec.ipm;
@@ -3579,7 +3580,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
     const Eigen::VectorXd &event_lambda = want_vectors ? this->event_lambda_scratch_ : no_vector;
     const Eigen::VectorXd &event_z = want_vectors ? z_declared : no_vector;
     if (rows_out) {
-        detail::compose_event_rows(this->callback_rows_, pt.ce, pt.ci, this->event_g_scratch_,
+        detail::compose_event_rows(this->callback_rows_, pt.x, pt.ce, pt.ci, this->event_g_scratch_,
                                    this->event_violation_scratch_);
     }
     const Eigen::VectorXd &event_g = rows_out ? this->event_g_scratch_ : no_vector;

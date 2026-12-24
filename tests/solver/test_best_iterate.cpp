@@ -23,6 +23,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -802,19 +803,37 @@ TEST(BestIterate, TheReturnedPointsDiagnosticsAreOneStoredValue) {
     EXPECT_TRUE(same_scalar(r.best_iterate->stationarity, r.stationarity));
     EXPECT_TRUE(same_scalar(r.best_iterate->feasibility, r.feasibility));
     EXPECT_TRUE(same_scalar(r.best_iterate->complementarity, r.complementarity));
-    // A different point, multiplier, bound price or row value: two measurements, both kept.
-    for (int which = 0; which < 4; ++which) {
+    // A different point, multiplier or bound price: two measurements, both kept.
+    for (int which = 0; which < 3; ++which) {
         SolveResult other = r;
         other.best_iterate = best;
         Eigen::VectorXd &v = which == 0   ? other.best_iterate->x
                              : which == 1 ? other.best_iterate->lambda
-                             : which == 2 ? other.best_iterate->z
-                                          : other.best_iterate->g;
+                                          : other.best_iterate->z;
         v[0] = std::nextafter(v[0], 1e300);
         hven::detail::carry_returned_point_diagnostics(other);
         EXPECT_TRUE(same_scalar(other.best_iterate->stationarity, 9e-3)) << which;
         EXPECT_TRUE(same_scalar(other.best_iterate->complementarity, 7e-5)) << which;
     }
+    // One point has one row value, the result's, whatever the multipliers are; a row the result has
+    // no value for keeps its own.
+    const double measured = std::nextafter(4.0, 5.0);
+    for (const bool same_prices : {true, false}) {
+        SolveResult other = r;
+        other.best_iterate = best;
+        other.best_iterate->g[0] = measured;
+        if (!same_prices)
+            other.best_iterate->lambda[0] = -0.25;
+        hven::detail::carry_returned_point_diagnostics(other);
+        EXPECT_EQ(other.best_iterate->g[0], 4.0);
+        EXPECT_TRUE(same_scalar(other.best_iterate->stationarity, same_prices ? 1e-3 : 9e-3));
+    }
+    SolveResult unmeasured = r;
+    unmeasured.best_iterate = best;
+    unmeasured.g[0] = std::numeric_limits<double>::quiet_NaN();
+    hven::detail::carry_returned_point_diagnostics(unmeasured);
+    EXPECT_EQ(unmeasured.best_iterate->g[0], 4.0);
+    EXPECT_TRUE(same_scalar(unmeasured.best_iterate->stationarity, 9e-3));
     // No best iterate: nothing to carry.
     SolveResult none = r;
     none.best_iterate.reset();

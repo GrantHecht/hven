@@ -311,6 +311,12 @@ class NlpProblemModel final : public NlpModel {
     ///        solve entry: between solves the problem's values may change.
     void invalidate_cache() const;
 
+    /// @brief g(x) as the problem returned it, one value per declared row, or nullptr where the
+    ///        cache does not hold it at @p x. Never calls the problem.
+    const Vec *cached_rows(const Vec &x) const {
+        return g_valid_ && x_cache_.size() == x.size() && x_cache_ == x ? &g_cache_ : nullptr;
+    }
+
     /// @brief The row classification decided at construction.
     const NlpRowClassification &rows() const { return rows_; }
     /// @brief The declared bound each native inequality row was formed against, one entry per

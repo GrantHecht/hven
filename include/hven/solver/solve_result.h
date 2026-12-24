@@ -277,7 +277,8 @@ struct SolveResult {
     /// Its `stationarity`, `feasibility` and `complementarity` are in the caller's variables
     /// and units under every scaling, measured at the multipliers it exports (SQP: after the
     /// export's sign repair). Where it describes exactly the primary point (`x`, `lambda`,
-    /// `z`, `g` equal) they are the primary's own stored values.
+    /// `z`, `g` equal) they are the primary's own stored values. At the primary's `x` its `g` is
+    /// the primary's, except that a row the primary has no value for (NaN) keeps the one measured.
     std::optional<IterationSnapshot> best_iterate;
 
     /// @brief SQP engine only (the interior-point engine leaves it false). True
@@ -399,7 +400,11 @@ struct SolveResult {
 
     /// @brief Row values at @ref x in the same row space as @ref lambda: g(x) for an
     ///        Nlp problem, [c_E(x); c_I(x)] for a pieces problem, mapped from the
-    ///        engine's own measurement (no callback is made to report it). A free
+    ///        engine's own measurement (no callback is made to report it). For an
+    ///        Nlp problem it is the problem's own value to the last bit where x is the
+    ///        point the engine evaluated last, as at every kOptimal exit; elsewhere (most
+    ///        exits that return an earlier point) it is formed from the measured
+    ///        g(x) - bound and carries the rounding of the bound. A free
     ///        Nlp row, which no engine measures, reads NaN (unmeasured); it is
     ///        never evaluated. EMPTY when the engine's row blocks are unmeasured --
     ///        never a zero vector, which would read as a feasible point.
