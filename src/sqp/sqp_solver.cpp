@@ -2753,6 +2753,8 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
                                 const detail::KernelQpRequest &request,
                                 detail::SideKernelCounts &count, bool infeasible_is_failure,
                                 detail::InnerFailures *failures) {
+    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; `count` has its calls and
+    // ends (elastic_kernel_counts(), correction_kernel_counts()).
     detail::KernelQpAnswer a =
         detail::inner_kernel(place, failures, adapter, [&] { return adapter.solve(request); });
     ++count.asked;
@@ -2785,8 +2787,6 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                                         const detail::DualSignUnits *units,
                                         detail::InnerFailures *failures, bool &taken_refused) {
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
-    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; elastic_kernel_counts() has
-    // its calls and ends.
     SideAnswer a = solve_side_on_kernel(detail::InnerPlace::kElasticKernel, kernel.adapter,
                                         {.qp = qp,
                                          .seed = &seed,
@@ -8784,8 +8784,6 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(const SolveState &st, const
     const detail::QpInexactBounds bounds = inexact_bounds();
     // The value of the model at 0 is no reference: the correction has other sides than the
     // subproblem whose step it corrects, and 0 misses them. No stop flag, as for the walk's.
-    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; correction_kernel_counts()
-    // has its calls and ends.
     // Only the main subproblem looks for a way down where its second order is not verified
     // (SolveState::looks_for_descent), so a correction does not.
     SideAnswer a = solve_side_on_kernel(
