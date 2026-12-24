@@ -26,6 +26,16 @@
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
 
+// A function that sets the floating-point mode does no arithmetic: the compiler could move it
+// across the change. The work is in a second function, called out of line.
+#if defined(__GNUC__) || defined(__clang__)
+#define HVEN_ADAPTER_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#define HVEN_ADAPTER_NOINLINE __declspec(noinline)
+#else
+#define HVEN_ADAPTER_NOINLINE
+#endif
+
 namespace hven::detail {
 
 namespace {
@@ -336,8 +346,10 @@ ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
     return out;
 }
 
+namespace {
+
 // The activity of a row at 0 is 0. A NaN is a miss.
-double row_miss_at_zero(const QpProblem &qp) {
+HVEN_ADAPTER_NOINLINE double row_miss(const QpProblem &qp) {
     double miss = 0.0;
     for (Index i = 0; i < qp.me(); ++i) {
         const double v = std::abs(qp.be(i));
@@ -350,25 +362,17 @@ double row_miss_at_zero(const QpProblem &qp) {
     return miss;
 }
 
-StepAgainstZero step_against_zero(const QpProblem &qp, const QpSolution &answer) {
+// The sizes are those of the problem.
+HVEN_ADAPTER_NOINLINE StepAgainstZero judge_step(const QpProblem &qp, const QpSolution &answer) {
     const Vec &p = answer.x;
-    if (p.size() != qp.n() || answer.lambda_e.size() != qp.me() ||
-        answer.lambda_i.size() != qp.mi()) {
-        throw std::invalid_argument(fmt::format("step_against_zero: x, lambda_e and lambda_i have "
-                                                "the sizes {}, {} and {}, expected {}, "
-                                                "{} and {}",
-                                                p.size(), answer.lambda_e.size(),
-                                                answer.lambda_i.size(), qp.n(), qp.me(), qp.mi()));
-    }
     for (Index j = 0; j < qp.n(); ++j) {
         if (!(qp.lower(j) <= 0.0 && 0.0 <= qp.upper(j))) {
             return StepAgainstZero::kZeroOutsideBox;
         }
     }
-    if (row_miss_at_zero(qp) != 0.0) {
+    if (row_miss(qp) != 0.0) {
         return StepAgainstZero::kZeroMissesRow;
     }
-    const cert::FpEnvGuard guard;
     ExactAccumulator twice; // 2 q(p) less twice the errors
     ExactAccumulator one;   // a single term, for its sign
     const auto subtract_twice = [&twice](std::initializer_list<double> f, bool negate = false) {
@@ -450,7 +454,7 @@ StepAgainstZero step_against_zero(const QpProblem &qp, const QpSolution &answer)
                                                 : StepAgainstZero::kNotAbove;
 }
 
-void make_zero_step(const QpProblem &qp, QpSolution &answer) {
+HVEN_ADAPTER_NOINLINE void write_zero_step(const QpProblem &qp, QpSolution &answer) {
     answer.x.setZero(qp.n());
     answer.z = qp.g + qp.Ae.transpose() * answer.lambda_e + qp.Ai.transpose() * answer.lambda_i;
     answer.bound_state.assign(at(qp.n()), BoundState::kFree);
@@ -471,6 +475,32 @@ void make_zero_step(const QpProblem &qp, QpSolution &answer) {
     for (Index i = 0; i < qp.mi(); ++i) {
         answer.ineq_active[at(i)] = qp.bi(i) == 0.0 && answer.lambda_i(i) > 0.0;
     }
+}
+
+} // namespace
+
+double row_miss_at_zero(const QpProblem &qp) {
+    const cert::FpEnvGuard guard;
+    return row_miss(qp);
+}
+
+StepAgainstZero step_against_zero(const QpProblem &qp, const QpSolution &answer) {
+    if (answer.x.size() != qp.n() || answer.lambda_e.size() != qp.me() ||
+        answer.lambda_i.size() != qp.mi()) {
+        throw std::invalid_argument(
+            fmt::format("step_against_zero: x, lambda_e and lambda_i have the sizes {}, {} and {}, "
+                        "expected {}, {} and {}",
+                        answer.x.size(), answer.lambda_e.size(), answer.lambda_i.size(), qp.n(),
+                        qp.me(), qp.mi()));
+    }
+    const cert::FpEnvGuard guard;
+    return judge_step(qp, answer);
+}
+
+// This guard and the one of KernelQpAdapter::solve leave the rounding mode as it is.
+void make_zero_step(const QpProblem &qp, QpSolution &answer) {
+    const cert::SolveFpGuard guard;
+    write_zero_step(qp, answer);
 }
 
 struct KernelQpAdapter::Impl {
@@ -507,6 +537,8 @@ struct KernelQpAdapter::Impl {
         factorizations = 0;
     }
 
+    // KernelQpAdapter::solve in the mode that it has set.
+    HVEN_ADAPTER_NOINLINE KernelQpAnswer answer(const KernelQpRequest &request);
     Refusal solve(const KernelQpRequest &request, KernelQpAnswer &answer);
     KernelStart first_start(const Call &c, std::optional<Kept> &&last) const;
     Refusal run(Call &c, const KernelStart &start, KernelResult &r, QpSolution &s);
@@ -727,6 +759,7 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     kernel::KernelOptions o;
     o.max_iterations = static_cast<KIndex>(options.max_iterations.value_or(0));
     o.stop = c.request.stop;
+    // No trace: the kernel would call it in the mode of this file, not in that of the caller.
     if (!layer.has_value()) {
         layer.emplace(o.basis);
         factorizations = 0;
@@ -1089,7 +1122,7 @@ KernelQpAdapter::~KernelQpAdapter() = default;
 KernelQpAdapter::KernelQpAdapter(KernelQpAdapter &&) noexcept = default;
 KernelQpAdapter &KernelQpAdapter::operator=(KernelQpAdapter &&) noexcept = default;
 
-KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
+KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
     if (!(request.radius >= 0.0)) {
         throw std::invalid_argument(
             fmt::format("KernelQpAdapter::solve: the radius must be >= 0, got {}", request.radius));
@@ -1106,12 +1139,12 @@ KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
     }
 
     KernelQpAnswer answer;
-    const KernelQpCounters before = impl_->count;
+    const KernelQpCounters before = count;
     try {
-        answer.refusal = impl_->solve(request, answer);
+        answer.refusal = solve(request, answer);
     } catch (...) {
-        impl_->forget();
-        impl_->count = before;
+        forget();
+        count = before;
         throw;
     }
     if (!answer.usable()) {
@@ -1120,7 +1153,6 @@ KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
         answer.against_zero =
             answer.zero.holds() ? ZeroComparison::kHolds : ZeroComparison::kUnproved;
     }
-    KernelQpCounters &count = impl_->count;
     ++count.asked;
     if (!answer.usable()) {
         ++count.refused[static_cast<std::size_t>(answer.refusal)];
@@ -1130,6 +1162,11 @@ KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
                                                           : count.infeasible);
     }
     return answer;
+}
+
+KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
+    const cert::SolveFpGuard guard;
+    return impl_->answer(request);
 }
 
 const KernelQpCounters &KernelQpAdapter::counters() const noexcept { return impl_->count; }

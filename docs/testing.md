@@ -1939,7 +1939,7 @@ promoted second-order correction. The rows of both engines say `kWalk`, the conf
 ## A seventeenth seam, on the QP kernel behind the QpProblem interface (0.2.3)
 
 `hven/detail/sqp/kernel_qp_adapter_seam.h` holds `KernelQpAdapterSeam`: two per-thread hooks, compiled only
-under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`, `KernelQpAdapterSigns.*`, and
+under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`, `KernelQpAdapterSigns.*`, `KernelQpAdapterModeSeams.*`, and
 `ActiveSetKernelDriverSeams.*` for what the SQP driver does without an answer of the kernel). It sits in
 `src/sqp/kernel_qp_adapter.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 

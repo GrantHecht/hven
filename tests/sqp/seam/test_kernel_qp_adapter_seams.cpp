@@ -9,13 +9,17 @@
 #include <limits>
 #include <numeric>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
+
+#include "qp/support/fp_mode.h"
 
 namespace {
 
@@ -931,5 +935,167 @@ TEST_F(KernelQpAdapterSigns, TheNextSolveGoesOnFromTheLabels) {
     ASSERT_TRUE(a.usable()) << to_string(a.refusal);
     EXPECT_EQ(a.start, kernel::StartKind::kWarm);
 }
+
+// ---- the floating-point mode of the caller ---------------------------------------------------
+
+#ifdef HVEN_TEST_HAS_FP_MODE
+
+constexpr double kEta = 0x1p-1074; // the smallest double above 0
+
+// The fixture's own numbers are ordinary. Each test asks in the default mode and as a caller that
+// flushes subnormal numbers to 0.
+class KernelQpAdapterModeSeams : public KernelQpAdapterSigns {
+  protected:
+    void SetUp() override {
+        KernelQpAdapterSigns::SetUp();
+        if (!cert::FpEnvGuard::supported()) {
+            GTEST_SKIP() << "no guard for this environment";
+        }
+        ASSERT_TRUE(fp_mode::in(fp_mode::kFlushing, fp_mode::flushes));
+    }
+    // One variable without rows.
+    static QpProblem one(double g, double lower, double upper) {
+        QpProblem q;
+        q.g = Vec::Constant(1, g);
+        q.H = SpMatRM(1, 1);
+        q.Ae = SpMatRM(0, 1);
+        q.be = Vec(0);
+        q.Ai = SpMatRM(0, 1);
+        q.bi = Vec(0);
+        q.lower = Vec::Constant(1, lower);
+        q.upper = Vec::Constant(1, upper);
+        return q;
+    }
+    // `judge` sees the answer of a new adapter for each mode.
+    template <class F> static void in_both(const KernelQpRequest &request, F &&judge) {
+        for (const unsigned mode : {fp_mode::kPlain, fp_mode::kFlushing}) {
+            SCOPED_TRACE(mode);
+            KernelQpAdapter asked{QpOptions{}};
+            const KernelQpAnswer a = fp_mode::in(mode, [&] { return asked.solve(request); });
+            judge(a, asked.counters());
+        }
+    }
+};
+
+// min x on [0, 1], and the first end is said to be at eta: the value there is above that at 0.
+TEST_F(KernelQpAdapterModeSeams, AValueAboveZeroByTheSmallestNumberIsAbove) {
+    const QpProblem q = one(1.0, 0.0, 1.0);
+    Seam::on_result = [](int solve, KernelResult &r) {
+        if (solve == 1) {
+            r.x[0] = kEta;
+        }
+    };
+    in_both({.qp = q}, [](const KernelQpAnswer &a, const KernelQpCounters &c) {
+        ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+        EXPECT_EQ(a.solves, 2);
+        EXPECT_EQ(a.solution.x(0), 0.0);
+        EXPECT_EQ(a.against_zero, ZeroComparison::kHolds);
+        EXPECT_EQ(a.zero_first_excess, kEta);
+        EXPECT_EQ(c.zero_failed, 1);
+        EXPECT_EQ(c.zero_repaired, 1);
+        EXPECT_EQ(c.zero_excess_convex, kEta);
+    });
+}
+
+// 0 misses the row by eta: no reference that refuses an answer, and no promise about it either.
+TEST_F(KernelQpAdapterModeSeams, AZeroThatMissesARowByTheSmallestNumberRefusesNothing) {
+    p.qp.be(0) = kEta;
+    KernelResult first;
+    Seam::on_result = [&first](int solve, KernelResult &r) {
+        if (solve == 1) {
+            first = r;
+            return;
+        }
+        const auto factor = r.factor;
+        r = first;
+        r.factor = factor;
+    };
+    in_both({.qp = p.qp, .seed = &p.seed}, [](const KernelQpAnswer &a, const KernelQpCounters &c) {
+        ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+        EXPECT_EQ(a.solves, 2);
+        EXPECT_EQ(a.zero.missed, kEta);
+        EXPECT_EQ(a.against_zero, ZeroComparison::kUnproved);
+        EXPECT_EQ(c.zero_given_unproved, 1);
+    });
+}
+
+// x >= 3 and x <= 5 on [0, 1]. The weight of the loose row is -eta, which is no weight of a proof.
+TEST_F(KernelQpAdapterModeSeams, ANegativeWeightOfAProofIsNegative) {
+    QpProblem q = one(1.0, 0.0, 1.0);
+    q.Ai = SpMatRM(2, 1);
+    q.Ai.insert(0, 0) = 1.0;
+    q.Ai.insert(1, 0) = -1.0;
+    q.bi = Vec(2);
+    q.bi << 5.0, -3.0;
+    Seam::on_result = [](int, KernelResult &r) { r.multipliers[0] = -kEta; };
+    in_both({.qp = q}, [](const KernelQpAnswer &a, const KernelQpCounters &) {
+        EXPECT_EQ(a.refusal, Refusal::kProofRejected);
+        EXPECT_EQ(a.proof_i.size(), 0);
+    });
+}
+
+// min -x on [0, eta], ended at 0 with the multiplier -1. A bound of its own has a sign, a fixed
+// variable has none.
+TEST_F(KernelQpAdapterModeSeams, AWrongSignBetweenTwoBoundsIsNotOptimal) {
+    const QpProblem q = one(-1.0, 0.0, kEta);
+    Seam::on_result = [](int, KernelResult &r) {
+        r.status = KernelStatus::kOptimal;
+        r.x = {0.0};
+        r.labels.state = {kernel::LabelState::kNonbasic};
+        r.labels.side = {kernel::NonbasicSide::kLower};
+        r.bound_multipliers = {-1.0};
+    };
+    in_both({.qp = q}, [](const KernelQpAnswer &a, const KernelQpCounters &) {
+        EXPECT_NE(a.solution.status, QpStatus::kOptimal);
+    });
+}
+
+TEST_F(KernelQpAdapterModeSeams, AVariableOffItsSideByTheSmallestNumberIsNotLetGo) {
+    end_at(kEta, kernel::NonbasicSide::kLower);
+    in_both({.qp = qp, .inexact = &bounds, .compare_with_zero = false},
+            [](const KernelQpAnswer &a, const KernelQpCounters &c) {
+                EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+                EXPECT_EQ(c.signs_off_side, 1);
+                EXPECT_EQ(c.signs_freed, 0);
+            });
+}
+
+// x3 >= 0 has no other side and the multiplier -eta: what it could gain has no limit.
+TEST_F(KernelQpAdapterModeSeams, AMultiplierOfTheSmallestSizeHasASign) {
+    widen(-kEta, 0.0, kInf);
+    const auto end = Seam::on_result;
+    Seam::on_result = [end](int solve, KernelResult &r) {
+        end(solve, r);
+        r.x.push_back(0.0);
+        r.labels.state.push_back(kernel::LabelState::kNonbasic);
+        r.labels.side.push_back(kernel::NonbasicSide::kLower);
+        r.bound_multipliers.push_back(-kEta);
+    };
+    in_both({.qp = qp, .inexact = &bounds, .compare_with_zero = false},
+            [](const KernelQpAnswer &a, const KernelQpCounters &c) {
+                EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+                EXPECT_EQ(c.signs_too_dear, 1);
+                EXPECT_EQ(c.signs_freed, 0);
+            });
+}
+
+TEST_F(KernelQpAdapterModeSeams, TheControlWordComesBackAfterAnException) {
+    Seam::on_result = [](int, KernelResult &) { throw std::runtime_error("from the kernel"); };
+    for (const unsigned mode : {fp_mode::kPlain, fp_mode::kFlushing, fp_mode::kUpward}) {
+        const auto [before, after] = fp_mode::in(mode, [&] {
+            constexpr unsigned kControl = ~0x3FU; // without the exception flags
+            const unsigned word = _mm_getcsr() & kControl;
+            try {
+                (void)solve();
+            } catch (const std::runtime_error &) {
+                return std::pair{word, _mm_getcsr() & kControl};
+            }
+            return std::pair{word, ~word};
+        });
+        EXPECT_EQ(after, before);
+    }
+}
+
+#endif // HVEN_TEST_HAS_FP_MODE
 
 } // namespace
