@@ -63,6 +63,7 @@ enum class InnerPlace : int {
     kBasisWarmProbe,        ///< The same split for the warm-start probe.
     kKernel,                ///< The active-set kernel, where it is switched on.
     kElasticKernel,         ///< An elastic rung on the active-set kernel.
+    kCorrectionKernel,      ///< The second-order correction on the active-set kernel.
     // The equality basis in use: a refused projection or lift, as for its own failed estimate.
     kProjection,           ///< The subproblem's equality rows projected onto the retained ones.
     kProjectionMovedPoint, ///< The same, rebuilt at a point moved onto its bounds.

@@ -336,8 +336,9 @@ struct SqpMajorRow {
     Index factorizations_at_point = 0;
     bool restoration_entered = false;
     /// The step is the active-set kernel's (SqpSolverImpl::use_active_set_kernel), and not that of
-    /// the walk, the elastic ladder or a promoted correction; the row's mode says kWalk for all of
-    /// them. No public record has it; under HVEN_TESTING SqpLadderSeam::kernel_steps does.
+    /// the walk or the elastic ladder; of a promoted correction it says whose the correction's is.
+    /// The row's mode says kWalk for all of them. No public record has it; under HVEN_TESTING
+    /// SqpLadderSeam::kernel_steps does.
     bool kernel_step = false;
 };
 

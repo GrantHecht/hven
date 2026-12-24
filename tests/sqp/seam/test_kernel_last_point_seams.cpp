@@ -485,12 +485,13 @@ TEST_F(KernelLastPoint, LeavesNoHotHandle) {
     EXPECT_EQ(hven::detail::SqpWarmAccess::state(r.sqp_warm_start).hot, nullptr);
 }
 
-// The walk's solves by place: none for the main subproblem, and what stays with it is seen.
+// The walk's solves by place: none for the main subproblem and its correction, and what stays with
+// it is seen.
 TEST_F(KernelLastPoint, TheWalksSolvesAreCountedByPlace) {
     const Solved circle = solve(CircleProblem());
     ASSERT_EQ(circle.status, SolveStatus::kOptimal);
-    EXPECT_GE(circle.walks(InnerPlace::kCorrection), 1);
-    EXPECT_EQ(circle.walks(), circle.walks(InnerPlace::kCorrection));
+    ASSERT_GE(circle.counters.soc_steps, 1);
+    EXPECT_EQ(circle.walks(), 0);
     EXPECT_EQ(circle.walks_in_restoration(), 0);
 
     SqpOptions o = quiet();

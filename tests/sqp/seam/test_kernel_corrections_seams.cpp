@@ -1,0 +1,270 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The second-order correction on the active-set kernel, which is where
+// SqpSolverImpl::use_active_set_kernel(true, false) puts it, and the labels the next subproblem
+// starts from: those of the correction if it was taken, and else those of the subproblem whose step
+// it was to correct. Refusals come in through KernelQpAdapterSeam (docs/testing.md), which also
+// shows what a call starts from; the solves behind them are real. Compiled only into
+// hven_sqp_seam_tests.
+
+#include <numeric>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/inner_boundary.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/kernel_qp_adapter_seam.h>
+#include <hven/detail/sqp/ladder_testing.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/sqp/sqp_solver_types.h>
+
+#include "sqp/support/two_variable_models.h"
+
+namespace {
+
+using namespace hven;
+using namespace hven::detail;
+using hven::detail::basis::LabelState;
+using hven::detail::basis::NonbasicSide;
+using hven::detail::kernel::KernelReason;
+using hven::detail::kernel::KernelResult;
+using hven::detail::kernel::KernelStart;
+using hven::detail::kernel::KernelStatus;
+using hven::detail::kernel::StartKind;
+using hven::test_support::CircleProblem;
+using Seam = hven::detail::testing::KernelQpAdapterSeam;
+using WalkSeam = hven::detail::testing::SqpLadderSeam;
+
+class KernelCorrections : public ::testing::Test {
+  protected:
+    void SetUp() override { TearDown(); }
+    void TearDown() override {
+        Seam::reset();
+        WalkSeam::reset();
+    }
+};
+
+// ---------------------------------------------------------------- the labels
+
+// min (x0 - a)^2 + (x1 - b)^2 in [0, 4]^2 with x0 + x1 <= 3
+QpProblem in_a_corner(double a, double b) {
+    QpProblem qp;
+    qp.H = SpMatRM(2, 2);
+    qp.H.insert(0, 0) = 2.0;
+    qp.H.insert(1, 1) = 2.0;
+    qp.H.makeCompressed();
+    qp.g = Vec(2);
+    qp.g << -2.0 * a, -2.0 * b;
+    qp.Ae = SpMatRM(0, 2);
+    qp.be = Vec(0);
+    qp.Ai = SpMatRM(1, 2);
+    qp.Ai.insert(0, 0) = 1.0;
+    qp.Ai.insert(0, 1) = 1.0;
+    qp.Ai.makeCompressed();
+    qp.bi = Vec::Constant(1, 3.0);
+    qp.lower = Vec::Zero(2);
+    qp.upper = Vec::Constant(2, 4.0);
+    return qp;
+}
+
+KernelQpAnswer ask(KernelQpAdapter &k, const QpProblem &qp, const QpSolution *seed) {
+    return k.solve({.qp = qp, .seed = seed, .compare_with_zero = false});
+}
+
+// Another problem of the same shape is solved in between, with another working set. Its labels are
+// the wrong ones for the first activity, and with those put back the first problem is solved
+// without an iteration.
+TEST_F(KernelCorrections, LabelsThatArePutBackAreTheOldOnes) {
+    KernelQpAdapter k{QpOptions{}};
+    EXPECT_FALSE(k.keeps_labels());
+    const QpProblem first = in_a_corner(-1.0, 5.0);
+    const QpProblem other = in_a_corner(5.0, -1.0);
+    const KernelQpAnswer a = ask(k, first, nullptr);
+    ASSERT_EQ(a.solution.status, QpStatus::kOptimal);
+    QpSolution seed = a.solution;
+    seed.x.setZero();
+
+    for (const bool put_back : {false, true}) {
+        SCOPED_TRACE(put_back);
+        ASSERT_EQ(ask(k, first, &seed).solution.status, QpStatus::kOptimal);
+        ASSERT_TRUE(k.keeps_labels());
+        k.set_labels_aside();
+        ASSERT_EQ(ask(k, other, &seed).solution.status, QpStatus::kOptimal);
+        if (put_back) {
+            k.put_back_labels();
+        }
+        const KernelQpAnswer again = ask(k, first, &seed);
+        ASSERT_EQ(again.solution.status, QpStatus::kOptimal);
+        EXPECT_EQ(again.start, put_back ? StartKind::kWarm : StartKind::kSeeded);
+        EXPECT_EQ(again.solution.x, a.solution.x);
+    }
+}
+
+// What is set aside can be the state without labels, and after a change of the shape the old ones
+// have no meaning.
+TEST_F(KernelCorrections, LabelsOfAnotherShapeAreNotPutBack) {
+    KernelQpAdapter k{QpOptions{}};
+    const QpProblem first = in_a_corner(-1.0, 5.0);
+    k.set_labels_aside();
+    const QpSolution seed = ask(k, first, nullptr).solution;
+    ASSERT_TRUE(k.keeps_labels());
+    k.put_back_labels();
+    EXPECT_FALSE(k.keeps_labels());
+
+    ASSERT_EQ(ask(k, first, nullptr).solution.status, QpStatus::kOptimal);
+    k.set_labels_aside();
+    k.put_back_labels();
+    EXPECT_TRUE(k.keeps_labels());
+
+    k.set_labels_aside();
+    QpProblem wider = first;
+    wider.Ai = SpMatRM(0, 2);
+    wider.bi = Vec(0);
+    ASSERT_EQ(ask(k, wider, nullptr).solution.status, QpStatus::kOptimal);
+    k.put_back_labels();
+    EXPECT_FALSE(k.keeps_labels());
+    EXPECT_EQ(ask(k, first, &seed).start, StartKind::kSeeded);
+}
+
+// ---------------------------------------------------------------- the driver
+
+struct Solved : SqpResult {
+    MainKernelCounts kernel;
+    SideKernelCounts corrections;
+    InnerFailures inner;
+    Index walks() const {
+        return std::accumulate(inner.walks.begin(), inner.walks.end(), Index{0});
+    }
+    Index walks(InnerPlace p) const { return inner.walks[static_cast<std::size_t>(p)]; }
+};
+
+SqpOptions quiet() {
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = 10.0;
+    return o;
+}
+
+Solved solve(const NlpModel &m, bool walk_behind = false, const SqpOptions &o = quiet()) {
+    SqpSolver s(o);
+    SqpSolverImpl &impl = SqpSolverAccess::impl(s);
+    impl.use_active_set_kernel(true, walk_behind);
+    Solved r{s.solve(problem_ref(m), m.start_point()), {}, {}, {}};
+    r.kernel = impl.kernel_counts();
+    r.corrections = impl.correction_kernel_counts();
+    r.inner = impl.inner_failures();
+    return r;
+}
+
+Index refused(const SideKernelCounts &c) {
+    return std::accumulate(c.refused.begin(), c.refused.end(), Index{0});
+}
+
+TEST_F(KernelCorrections, AreTheKernelsWithoutTheWalkBehindIt) {
+    const Solved r = solve(CircleProblem());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    ASSERT_GE(r.counters.soc_steps, 1) << "no correction";
+    EXPECT_EQ(r.corrections.asked, r.counters.soc_steps);
+    EXPECT_EQ(r.corrections.asked, r.corrections.optimal + r.corrections.inexact +
+                                       r.corrections.infeasible + refused(r.corrections));
+    EXPECT_EQ(r.walks(), 0);
+    // The work of both counts towards the limits of the solve.
+    EXPECT_EQ(r.counters.qp_minor_iters, r.kernel.iterations + r.corrections.iterations);
+    EXPECT_GE(r.counters.factorizations, r.kernel.factorizations + r.corrections.factorizations);
+}
+
+TEST_F(KernelCorrections, StayTheWalksWithTheWalkBehindTheKernel) {
+    const Solved r = solve(CircleProblem(), /*walk_behind=*/true);
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_GE(r.walks(InnerPlace::kCorrection), 1);
+    EXPECT_EQ(r.walks(InnerPlace::kCorrection), r.counters.soc_steps);
+    EXPECT_EQ(r.corrections.asked, 0);
+}
+
+// Which call of the kernel is the first correction, counting from 1: that after the first rejected
+// step, if it is taken. 0 where none is.
+int first_taken_correction() {
+    const Solved plain = solve(CircleProblem());
+    for (std::size_t i = 0; i < plain.history.size(); ++i) {
+        const auto &row = plain.history[i];
+        if (row.sqp && row.soc.value_or(false)) {
+            return static_cast<int>(i) + 1; // record i is what the attempt of major i led to
+        }
+    }
+    return 0;
+}
+
+// Every correction starts from the labels of the rejected step, and what follows a correction that
+// was taken starts from its labels: only the first subproblem of the solve has none.
+TEST_F(KernelCorrections, StartWarmAndAreStartedFrom) {
+    const Solved r = solve(CircleProblem());
+    ASSERT_GE(r.counters.diagnostics.soc_applied, 1) << "no correction was taken";
+    ASSERT_EQ(r.kernel.optimal + r.kernel.inexact, r.kernel.asked);
+    EXPECT_EQ(r.corrections.warm, r.corrections.asked);
+    EXPECT_EQ(r.kernel.warm, r.kernel.asked - 1);
+}
+
+// The answers of the rejected step and of its correction can have one activity, and then a start is
+// warm from either. So the labels of the correction are marked -- the side of a basic label, which
+// says nothing -- and the next call is to start with the mark.
+TEST_F(KernelCorrections, ThatIsTakenGivesTheNextSubproblemItsLabels) {
+    const int first = first_taken_correction();
+    ASSERT_GT(first, 0) << "no correction was taken";
+    int call = 0;
+    std::size_t marked = 0;
+    std::vector<NonbasicSide> expected;
+    std::vector<NonbasicSide> next;
+    StartKind next_kind = StartKind::kCold;
+    Seam::on_start = [&](const KernelStart &start) {
+        if (++call == first + 1) {
+            next = start.labels.side;
+            next_kind = start.kind;
+        }
+    };
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        if (solve != 1 || call != first) {
+            return;
+        }
+        for (std::size_t k = 0; k < r.labels.state.size(); ++k) {
+            if (r.labels.state[k] == LabelState::kBasic) {
+                r.labels.side[k] = r.labels.side[k] == NonbasicSide::kLower ? NonbasicSide::kUpper
+                                                                            : NonbasicSide::kLower;
+                expected = r.labels.side;
+                ++marked;
+                break;
+            }
+        }
+    };
+    const Solved r = solve(CircleProblem());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    ASSERT_EQ(marked, 1u) << "the correction has no basic label";
+    EXPECT_EQ(next_kind, StartKind::kWarm);
+    EXPECT_EQ(next, expected);
+}
+
+// A correction without an answer is a failed one: it is not taken, no walk is asked in its place,
+// and the next subproblem starts from the labels that the rejected step had. The refusal is one
+// after which the adapter forgets its own.
+TEST_F(KernelCorrections, WithoutAnAnswerLeavesTheLabelsOfTheRejectedStep) {
+    const int first = first_taken_correction();
+    ASSERT_GT(first, 0) << "no correction was taken";
+    int call = 0;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        call += solve == 1 ? 1 : 0;
+        if (call == first) {
+            r.status = KernelStatus::kNumericalError;
+            r.reason = KernelReason::kDescentUncertified;
+        }
+    };
+    const Solved r = solve(CircleProblem());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    ASSERT_EQ(refused(r.corrections), 1) << "the refused call was not a correction";
+    EXPECT_EQ(r.counters.diagnostics.soc_qp_infeasible, 1);
+    EXPECT_EQ(r.walks(), 0);
+    EXPECT_EQ(r.kernel.warm, r.kernel.asked - 1);
+}
+
+} // namespace

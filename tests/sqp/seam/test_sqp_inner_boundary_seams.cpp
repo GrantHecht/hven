@@ -197,6 +197,13 @@ std::vector<Arranged> setups() {
         s.alone = true;
         out.push_back(s);
     }
+    {
+        Arranged s{
+            "kernel, correction", circle, quiet(), none, {InnerPlace::kCorrectionKernel}, {}};
+        s.kernel = true;
+        s.alone = true;
+        out.push_back(s);
+    }
 #endif
     // THE EQUALITY BASIS IN USE: the row is declared twice, and one of the two is set aside.
     const auto twice = [](auto make) {
@@ -471,7 +478,8 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
 #if defined(HVEN_HAS_QP_KERNEL)
         const bool in_build = true;
 #else
-        const bool in_build = place != InnerPlace::kKernel && place != InnerPlace::kElasticKernel;
+        const bool in_build = place != InnerPlace::kKernel && place != InnerPlace::kElasticKernel &&
+                              place != InnerPlace::kCorrectionKernel;
 #endif
         // kFallbackAfterLadder is reached by the direct call in the next test, not by a solve here.
         EXPECT_EQ(main_seen[static_cast<std::size_t>(p)],
@@ -1070,7 +1078,8 @@ TEST(SqpInnerBoundarySeam, ARefusedMatrixIsAFailedInnerSolveEverywhere) {
 #if defined(HVEN_HAS_QP_KERNEL)
         const bool in_build = true;
 #else
-        const bool in_build = place != InnerPlace::kKernel && place != InnerPlace::kElasticKernel;
+        const bool in_build = place != InnerPlace::kKernel && place != InnerPlace::kElasticKernel &&
+                              place != InnerPlace::kCorrectionKernel;
 #endif
         EXPECT_EQ(seen[static_cast<std::size_t>(p)],
                   in_build && place != InnerPlace::kFallbackAfterLadder)

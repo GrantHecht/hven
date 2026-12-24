@@ -1203,23 +1203,29 @@ struct ElasticSeedSource {
     const NlpEval *all_rows = nullptr;
 };
 
-/// @brief What the active-set kernel did with the elastic rungs of one solve. Internal: no public
-///        counter. asked = optimal + inexact + infeasible + the sum of `refused`.
-struct ElasticKernelCounts {
+/// @brief What the active-set kernel did with the subproblems of one solve that stand beside the
+///        main one. Internal: no public counter.
+///        asked = optimal + inexact + infeasible + the sum of `refused`.
+struct SideKernelCounts {
     Index asked = 0;
     Index optimal = 0;
     Index inexact = 0; ///< and accepted
-    /// Of inexact: those the rule refuses, taken because the step is really lower.
-    Index taken_refused = 0;
-    /// The rung has a point by construction (build_elastic_subproblem), so this is a finding. Taken
-    /// for a failed rung: it is no statement about the subproblem or the problem.
     Index infeasible = 0;
     std::array<Index, static_cast<std::size_t>(KernelQpRefusal::kCount)> refused{};
+    Index warm = 0;       ///< of `asked`, those that started from the labels of an answer
+    Index iterations = 0; ///< refused ones included, as in factorizations
+    Index factorizations = 0;
+};
+
+/// @brief The same for the elastic rungs. A rung has a point by construction
+///        (build_elastic_subproblem), so `infeasible` is a finding there. It is taken for a failed
+///        rung: it is no statement about the subproblem or the problem.
+struct ElasticKernelCounts : SideKernelCounts {
+    /// Of inexact: those the rule refuses, taken because the step is really lower.
+    Index taken_refused = 0;
     /// Ladders with a rung that has no answer: ended by the last answered rung, or without one.
     Index ended_by_last_answer = 0;
     Index ended_without_answer = 0;
-    Index iterations = 0; ///< refused rungs included, as in factorizations
-    Index factorizations = 0;
 };
 
 /// @brief The active-set kernel as the engine of a ladder's rungs.
@@ -1466,6 +1472,7 @@ struct MainKernelCounts {
     Index refused_worse_than_zero = 0; ///< twice above the value of the zero step
     Index refused_other = 0;           ///< a call that ended in an exception included
     Index zero_unproved = 0; ///< answers above the value of the zero step, which misses a row
+    Index warm = 0;          ///< of `asked`, those that started from the labels of an answer
     Index iterations = 0;    ///< refused answers included, as in factorizations
     Index factorizations = 0;
     // Without the walk behind the kernel: the refusals that left a point to try, those of them that
@@ -1621,7 +1628,10 @@ class SqpSolverImpl {
     ///        retries ask the kernel again. The kernel is asked on the first subproblem of a hot
     ///        start, too. The rungs of the elastic ladders are the kernel's as well, with the
     ///        multiplier stop (use_elastic_multiplier_stop); not with
-    ///        SqpOptions::elastic_rung_engine = kTier. Corrections, restoration,
+    ///        SqpOptions::elastic_rung_engine = kTier. So are the second-order corrections: they
+    ///        start from the labels of the rejected step's subproblem, which has the same matrices
+    ///        and radius. Where the correction is not taken those labels are put back, and the next
+    ///        subproblem starts from the labels it would have had without it. Restoration,
     ///        qp.converged_refinement and quasi-Newton Hessians stay the walk's.
     ///        AFTER A REFUSAL, in this order: the kernel's last point as a trial; a smaller radius
     ///        or a cold start, each at most once at an iterate, where the kernel is asked again;
@@ -1633,6 +1643,10 @@ class SqpSolverImpl {
     /// @brief The same for the rungs of the elastic ladders; all 0 with the walk behind the kernel.
     const ElasticKernelCounts &elastic_kernel_counts() const noexcept {
         return elastic_kernel_counts_;
+    }
+    /// @brief The same for the second-order corrections.
+    const SideKernelCounts &correction_kernel_counts() const noexcept {
+        return correction_kernel_counts_;
     }
 
     /// @brief THE MULTIPLIER STOP OF THE ELASTIC LADDER: ends a ladder at the first rung whose
@@ -3128,6 +3142,11 @@ class SqpSolverImpl {
     // what it knows of its own shape of problem.
     std::shared_ptr<detail::KernelQpAdapter> kernel_rung_engine_;
     ElasticKernelCounts elastic_kernel_counts_; // as kernel_counts_
+    SideKernelCounts correction_kernel_counts_; // the same
+    /// The second-order correction on the kernel of the main subproblem, whose shape it has.
+    /// `qs_soc` as a correction of the walk leaves it, but not yet judged as an inexact one.
+    QpSolution solve_correction_on_kernel(const SolveState &st, const QpProblem &qp,
+                                          const QpSolution &seed);
     /// Whether this solve's subproblems and rungs are the kernel's, with no walk behind it.
     bool kernel_alone(const SolveState &st) const noexcept;
     /// Whether this run's main subproblems are the kernel's alone. A restoration phase, whose own

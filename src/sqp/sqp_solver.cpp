@@ -1766,6 +1766,10 @@ detail::BoxProjectedStep detail::project_step_onto_box(const Vec &x, const Vec &
 namespace {
 
 #if defined(HVEN_HAS_QP_KERNEL)
+bool started_warm(const detail::KernelQpAnswer &a) {
+    return a.solves > 0 && a.start == detail::kernel::StartKind::kWarm;
+}
+
 // One call of the active-set kernel: asked = optimal + inexact + infeasible + the refusals.
 Index &kernel_refusal(detail::MainKernelCounts &count, detail::KernelQpRefusal why) {
     using Why = detail::KernelQpRefusal;
@@ -1806,6 +1810,7 @@ Index &kernel_refusal(detail::MainKernelCounts &count, detail::KernelQpRefusal w
 
 void count_kernel_call(detail::MainKernelCounts &count, const detail::KernelQpAnswer &a) {
     ++count.asked;
+    count.warm += started_warm(a) ? 1 : 0;
     count.iterations += a.iterations;
     count.factorizations += a.factorizations;
     using detail::kernel::DescentSearch;
@@ -2736,10 +2741,44 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
 // correction's or the rung's answer.
 
 #if defined(HVEN_HAS_QP_KERNEL)
-// One rung on the active-set kernel. A rung without an answer is a failed one, whatever the reason,
-// and so is one that is called infeasible, which it cannot be (ElasticKernelCounts::infeasible).
-// The value of the model at 0 is no reference here: 0 misses the relaxed rows. A rung does not look
-// for a way down where its second order is not verified: measured, that wins nothing.
+struct SideAnswer {
+    QpSolution solution;
+    bool taken_refused = false; // KernelQpAnswer::taken_refused
+};
+
+// A subproblem beside the main one -- a rung, a correction -- on the active-set kernel. Without an
+// answer it is a failed one, whatever the reason, and x is the zero step.
+SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapter &adapter,
+                                const detail::KernelQpRequest &request,
+                                detail::SideKernelCounts &count, bool infeasible_is_failure,
+                                detail::InnerFailures *failures) {
+    detail::KernelQpAnswer a =
+        detail::inner_kernel(place, failures, adapter, [&] { return adapter.solve(request); });
+    ++count.asked;
+    count.warm += started_warm(a) ? 1 : 0;
+    count.iterations += a.iterations;
+    count.factorizations += a.factorizations;
+    const QpStatus status = a.solution.status;
+    const bool taken_refused = a.usable() && a.taken_refused;
+    ++(!a.usable()                       ? count.refused[static_cast<std::size_t>(a.refusal)]
+       : status == QpStatus::kOptimal    ? count.optimal
+       : status == QpStatus::kInfeasible ? count.infeasible
+                                         : count.inexact);
+    if (!a.usable() || (infeasible_is_failure && status == QpStatus::kInfeasible)) {
+        a.solution = {};
+        detail::refuse_broken_qp_answer(a.solution, request.qp.n(), request.qp.me(),
+                                        request.qp.mi());
+        a.solution.x = Vec::Zero(request.qp.n());
+        a.solution.counters.minor_iters = a.iterations;
+        a.solution.counters.factorizations = a.factorizations;
+    }
+    return {std::move(a.solution), taken_refused};
+}
+
+// One rung. One that is called infeasible, which it cannot be, is a failed one
+// (ElasticKernelCounts). The value of the model at 0 is no reference here: 0 misses the relaxed
+// rows. A rung does not look for a way down where its second order is not verified: measured, that
+// wins nothing.
 QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpProblem &qp,
                                         const QpSolution &seed, const SqpOptions &opts,
                                         const detail::DualSignUnits *units,
@@ -2747,35 +2786,18 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; elastic_kernel_counts() has
     // its calls and ends.
-    detail::KernelQpAnswer a =
-        detail::inner_kernel(detail::InnerPlace::kElasticKernel, failures, kernel.adapter, [&] {
-            return kernel.adapter.solve({.qp = qp,
+    SideAnswer a = solve_side_on_kernel(detail::InnerPlace::kElasticKernel, kernel.adapter,
+                                        {.qp = qp,
                                          .seed = &seed,
                                          .stop = kernel.stop,
                                          .inexact = &bounds,
                                          .compare_with_zero = false,
                                          .nlp_feasibility_tol = opts.common.feasibility_tol,
                                          .take_lower_step = true,
-                                         .leave_points = false});
-        });
-    detail::ElasticKernelCounts &count = kernel.counts;
-    ++count.asked;
-    count.iterations += a.iterations;
-    count.factorizations += a.factorizations;
-    const QpStatus status = a.solution.status;
-    taken_refused = a.usable() && a.taken_refused;
-    count.taken_refused += taken_refused ? 1 : 0;
-    ++(!a.usable()                       ? count.refused[static_cast<std::size_t>(a.refusal)]
-       : status == QpStatus::kOptimal    ? count.optimal
-       : status == QpStatus::kInfeasible ? count.infeasible
-                                         : count.inexact);
-    if (!a.usable() || status == QpStatus::kInfeasible) {
-        a.solution = {};
-        detail::refuse_broken_qp_answer(a.solution, qp.n(), qp.me(), qp.mi());
-        a.solution.x = Vec::Zero(qp.n());
-        a.solution.counters.minor_iters = a.iterations;
-        a.solution.counters.factorizations = a.factorizations;
-    }
+                                         .leave_points = false},
+                                        kernel.counts, /*infeasible_is_failure=*/true, failures);
+    taken_refused = a.taken_refused;
+    kernel.counts.taken_refused += taken_refused ? 1 : 0;
     return std::move(a.solution);
 }
 #endif
@@ -7153,6 +7175,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
     kernel_counts_ = {};
     elastic_kernel_counts_ = {};
+    correction_kernel_counts_ = {};
     elastic_stop_counts_ = {};
 #if defined(HVEN_HAS_QP_KERNEL)
     // The kernel's labels and basis layer go from major to major and not from solve to solve: a
@@ -8749,6 +8772,31 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     // The adapter has asked the same rule; here it is counted and the answer marked as accepted.
     detail::resolve_qp_inexact(mj.qs, bounds, detail::QpInexactSite::kMain, st.out.counters);
     return true;
+}
+
+QpSolution SqpSolverImpl::solve_correction_on_kernel(const SolveState &st, const QpProblem &qp,
+                                                     const QpSolution &seed) {
+    const detail::QpInexactBounds bounds = inexact_bounds();
+    // The value of the model at 0 is no reference: the correction has other sides than the
+    // subproblem whose step it corrects, and 0 misses them. No stop flag, as for the walk's.
+    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; correction_kernel_counts()
+    // has its calls and ends.
+    // Only the main subproblem looks for a way down where its second order is not verified
+    // (SolveState::looks_for_descent), so a correction does not.
+    QpSolution qs =
+        solve_side_on_kernel(
+            detail::InnerPlace::kCorrectionKernel, *kernel_engine_,
+            {.qp = qp,
+             .seed = &seed,
+             .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
+             .inexact = &bounds,
+             .compare_with_zero = false,
+             .nlp_feasibility_tol = opts_.common.feasibility_tol,
+             .leave_points = false},
+            correction_kernel_counts_, /*infeasible_is_failure=*/false, &inner_failures_)
+            .solution;
+    (void)admit_qp_answer(*engine_, qp, qs);
+    return qs;
 }
 
 static bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
@@ -14613,9 +14661,20 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // near the top of the double range). A correction the screen refuses is not solved: it
         // is a failed re-solve, as a kernel's kNumericalError exit is (soc_qp_infeasible below).
         detail::QnLiftBridge *const soc_qn = st.qn_bridge ? &*st.qn_bridge : nullptr;
+        bool soc_on_kernel = false;
         if (!subproblem_admissible(soc_qp, soc_qn, detail::InnerPlace::kQuasiNewtonCorrection,
                                    &inner_failures_)) {
             mj.qs_soc = screened_subproblem_failure(soc_qp);
+#if defined(HVEN_HAS_QP_KERNEL)
+        } else if (kernel_alone(st)) {
+            soc_on_kernel = true;
+            // The labels of the rejected step's subproblem: the next one, at the same iterate with
+            // a smaller radius, starts from them unless the correction is taken. A correction
+            // differs from that subproblem in its sides alone, and its labels say nothing about
+            // the next one.
+            kernel_engine_->set_labels_aside();
+            mj.qs_soc = solve_correction_on_kernel(st, soc_qp, seed_soc);
+#endif
         } else {
             // The SOC re-solve is not a safe point (G4); the flag is restored on every exit.
             struct StopFlagRestore {
@@ -14654,7 +14713,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // ONE LINE FOR THE CORRECTION'S OWN WALK, at `site`
         // `soc_resolve`: it runs INSIDE a major whose dispatch line is
         // already written, so it is priced by `soc_steps`, not by majors.
-        if (ipqp_trace_ != nullptr) {
+        if (ipqp_trace_ != nullptr && !soc_on_kernel) {
             QpModeTraceEvent mev;
             mev.mode = QpTraceMode::kWalk;
             mev.outcome = trace_outcome_of(mj.qs_soc.status);
@@ -14697,7 +14756,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             if (soc_verdict == StepVerdict::kAcceptObjectiveStep ||
                 soc_verdict == StepVerdict::kAcceptFeasibilityStep) {
                 mj.soc_applied = true;
-                mj.row.kernel_step = false; // the correction's step, which is the walk's
+                mj.row.kernel_step = soc_on_kernel; // the correction's step
                 verdict = soc_verdict;
                 mj.ctx = soc_ctx;
                 ++st.out.counters.diagnostics.soc_applied;
@@ -14725,6 +14784,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // below. qs_soc/ev_soc/x_soc are unused.
             ++st.out.counters.diagnostics.soc_qp_infeasible;
         }
+#if defined(HVEN_HAS_QP_KERNEL)
+        if (soc_on_kernel && !mj.soc_applied) {
+            kernel_engine_->put_back_labels();
+        }
+#endif
     }
 
     // THE SLACK RESET (sqp.restoration_slack_reset; 2026-12 restoration speed),
