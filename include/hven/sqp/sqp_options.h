@@ -199,6 +199,9 @@ struct SqpAdvancedOptions {
     /// many equally optimal ones, so turning it on there is a deliberate
     /// trajectory choice rather than a free cost cut. No cheap runtime test
     /// separates the two cases.
+    ///
+    /// This stop is no proof that a higher weight cannot help: a later rung can still have less
+    /// violation, so `elastic_funnel_restoration` does not read it as an exhausted penalty.
     bool elastic_ladder_early_exit = false;
 
     /// EXPERIMENTAL — no corpus win established.

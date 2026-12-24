@@ -16,6 +16,7 @@ list(APPEND _hven_sqp_sources
     test_continuation.cpp
     test_derived_subproblem_screen.cpp
     test_disproved_entry.cpp
+    test_elastic_multiplier_stop.cpp
     test_elastic_rung_vehicle.cpp
     test_elastic_witness_start.cpp
     test_equality_basis_driver.cpp
@@ -63,11 +64,12 @@ set(_hven_sqp_kernel_seam_sources)
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
     list(APPEND _hven_sqp_sources test_kernel_qp_adapter.cpp)
     set(_hven_sqp_kernel_seam_sources seam/test_active_set_kernel_driver_seams.cpp
-        seam/test_kernel_last_point_seams.cpp seam/test_kernel_qp_adapter_seams.cpp)
+        seam/test_kernel_elastic_rungs_seams.cpp seam/test_kernel_last_point_seams.cpp
+        seam/test_kernel_qp_adapter_seams.cpp)
 else()
     _hven_claim_test_sources(hven_sqp_tests test_kernel_qp_adapter.cpp
-        seam/test_active_set_kernel_driver_seams.cpp seam/test_kernel_last_point_seams.cpp
-        seam/test_kernel_qp_adapter_seams.cpp)
+        seam/test_active_set_kernel_driver_seams.cpp seam/test_kernel_elastic_rungs_seams.cpp
+        seam/test_kernel_last_point_seams.cpp seam/test_kernel_qp_adapter_seams.cpp)
 endif()
 
 hven_add_test_executable(hven_sqp_tests

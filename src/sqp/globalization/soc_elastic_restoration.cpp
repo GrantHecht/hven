@@ -15,8 +15,16 @@
 // include-what-you-use run: clang-format sorts `detail/sqp/globalization/...`
 // ahead of `detail/sqp/sqp_solver_impl.h`, which would put the three headers BEFORE the
 // definition they depend on and fail to compile.
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
 #include <hven/core/errors.h>
 #include <hven/detail/core/inf_norm.h>
+#include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
 using namespace hven::detail;
@@ -165,6 +173,213 @@ ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius
         e.qp.upper(n + k) = e.violation_l1 / e.slack_scale(k);
     }
     return e;
+}
+
+namespace {
+
+constexpr double kEps = std::numeric_limits<double>::epsilon();
+constexpr double kHuge = std::numeric_limits<double>::max();
+
+// The size of every row, max(1, sum |a_ij|), rounded up. eps is twice the unit roundoff, which
+// covers the rounding of the correction itself, here and below.
+Vec row_sizes(const SpMatRM &a) {
+    Vec size(a.rows());
+    for (Index i = 0; i < a.rows(); ++i) {
+        double sum = 0.0;
+        Index terms = 0;
+        for (SpMatRM::InnerIterator it(a, i); it; ++it) {
+            sum += std::abs(it.value());
+            ++terms;
+        }
+        size(i) = std::max(1.0, sum * (1.0 + static_cast<double>(terms + 1) * kEps));
+    }
+    return size;
+}
+
+std::span<const double> span_of(const Vec &v) {
+    return {v.data(), static_cast<std::size_t>(v.size())};
+}
+
+} // namespace
+
+LeastViolationTest::LeastViolationTest(const ElasticQp &e, double row_tol)
+    : e_(e), row_tol_(row_tol), lower_(e.qp.lower), upper_(e.qp.upper), size_e_(row_sizes(e.qp.Ae)),
+      size_i_(row_sizes(e.qp.Ai)), terms_(e.qp.n() + e.qp.me() + e.qp.mi() + e.ns + 8) {
+    for (Index j = 0; j < e.qp.n(); ++j) {
+        // An absent side stays as it is.
+        if (std::abs(lower_(j)) < e.qp.infinite_bound) {
+            lower_(j) = std::nextafter(lower_(j) - row_tol, -kHuge);
+        }
+        if (std::abs(upper_(j)) < e.qp.infinite_bound) {
+            upper_(j) = std::nextafter(upper_(j) + row_tol, kHuge);
+        }
+    }
+}
+
+double LeastViolationTest::margin(const Vec &y_e, const Vec &y_i) const {
+    double sum = 0.0;
+    for (Index i = 0; i < y_e.size(); ++i) {
+        sum += std::abs(y_e(i)) * size_e_(i);
+    }
+    for (Index i = 0; i < y_i.size(); ++i) {
+        sum += std::max(y_i(i), 0.0) * size_i_(i);
+    }
+    return row_tol_ * sum * (1.0 + static_cast<double>(terms_) * kEps);
+}
+
+std::optional<double> LeastViolationTest::violation_above(const Vec &x) const {
+    for (Index j = 0; j < x.size(); ++j) {
+        if (!(x(j) >= lower_(j) && x(j) <= upper_(j))) {
+            return std::nullopt;
+        }
+    }
+    double sum = 0.0;
+    // What a row is missed by, and the rounding of that, bounded by the sizes of its terms.
+    const auto add_row = [&](const SpMatRM &a, Index i, double b, double size, bool equality) {
+        double r = -b;
+        double terms = std::abs(b);
+        Index count = 2;
+        for (SpMatRM::InnerIterator it(a, i); it; ++it) {
+            const double p = it.value() * x(it.col());
+            r += p;
+            terms += std::abs(p);
+            ++count;
+        }
+        const double rounding = static_cast<double>(count) * kEps * terms;
+        const double missed = equality ? std::abs(r) : std::max(r, 0.0);
+        if (!(missed <= row_tol_ * size)) {
+            return false;
+        }
+        // An inequality with more room than the rounding is not missed at all.
+        if (equality || r + rounding > 0.0) {
+            sum += missed + rounding;
+        }
+        return true;
+    };
+    for (Index i = 0; i < e_.qp.me(); ++i) {
+        if (!add_row(e_.qp.Ae, i, e_.qp.be(i), size_e_(i), true)) {
+            return std::nullopt;
+        }
+    }
+    for (Index i = 0; i < e_.qp.mi(); ++i) {
+        if (!add_row(e_.qp.Ai, i, e_.qp.bi(i), size_i_(i), false)) {
+            return std::nullopt;
+        }
+    }
+    for (Index k = 0; k < e_.ns; ++k) {
+        sum += std::max(e_.slack_scale(k) * x(e_.n_orig + k), 0.0);
+    }
+    return sum * (1.0 + static_cast<double>(terms_) * kEps);
+}
+
+double LeastViolationTest::plain_gap(const Vec &y_e, const Vec &y_i, double w, double t) const {
+    Vec price = Vec::Zero(e_.qp.n());
+    price.tail(e_.ns) = w * e_.slack_scale;
+    double gap = -w * t - margin(y_e, y_i);
+    for (Index i = 0; i < e_.qp.me(); ++i) {
+        gap -= y_e(i) * e_.qp.be(i);
+        for (SpMatRM::InnerIterator it(e_.qp.Ae, i); it; ++it) {
+            price(it.col()) += it.value() * y_e(i);
+        }
+    }
+    for (Index i = 0; i < e_.qp.mi(); ++i) {
+        if (!(y_i(i) > 0.0)) {
+            continue;
+        }
+        gap -= y_i(i) * e_.qp.bi(i);
+        for (SpMatRM::InnerIterator it(e_.qp.Ai, i); it; ++it) {
+            price(it.col()) += it.value() * y_i(i);
+        }
+    }
+    for (Index j = 0; j < price.size(); ++j) {
+        if (price(j) == 0.0) {
+            continue;
+        }
+        const double side = price(j) > 0.0 ? lower_(j) : upper_(j);
+        if (!(std::abs(side) < e_.qp.infinite_bound)) {
+            return -kHuge;
+        }
+        gap += price(j) * side;
+    }
+    return gap;
+}
+
+bool LeastViolationTest::proves_above(const Vec &y_e, const Vec &y_i, double w, double t) {
+    const Index mi = e_.qp.mi();
+    if (rows_.rows() == 0) {
+        rows_ = SpMatRM(mi + 1, e_.qp.n());
+        rows_.reserve(e_.qp.Ai.nonZeros() + e_.ns);
+        for (Index i = 0; i < mi; ++i) {
+            rows_.startVec(i);
+            for (SpMatRM::InnerIterator it(e_.qp.Ai, i); it; ++it) {
+                rows_.insertBack(i, it.col()) = it.value();
+            }
+        }
+        rows_.startVec(mi);
+        for (Index k = 0; k < e_.ns; ++k) {
+            rows_.insertBack(mi, e_.n_orig + k) = e_.slack_scale(k);
+        }
+        rows_.finalize();
+    }
+    Vec b(mi + 1);
+    Vec y(mi + 1);
+    b.head(mi) = e_.qp.bi;
+    y.head(mi) = y_i;
+    b(mi) = t;
+    y(mi) = w;
+    cert::FarkasInput in;
+    in.ae = cert::csr_view(e_.qp.Ae);
+    in.be = span_of(e_.qp.be);
+    in.ai = cert::csr_view(rows_);
+    in.bi = span_of(b);
+    in.lower = span_of(lower_);
+    in.upper = span_of(upper_);
+    in.infinite_bound = e_.qp.infinite_bound;
+    in.y_e = span_of(y_e);
+    in.y_i = span_of(y);
+    in.margin = margin(y_e, y_i);
+    return cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
+}
+
+bool LeastViolationTest::proves_least(const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
+                                      double rho, const Vec &prev_e, const Vec &prev_i,
+                                      double prev_rho, double feasibility_tol,
+                                      ElasticStopCounts &counts) {
+    ++counts.asked;
+    const std::optional<double> v = violation_above(x);
+    if (!v) {
+        return false;
+    }
+    const double e = std::max(kElasticLeastTolFraction * feasibility_tol, kElasticLeastRel * *v);
+    // Not below the tolerance: a step with a violation of at most that would close the relaxation.
+    const double t = std::max(std::nextafter(*v - e, kHuge), feasibility_tol);
+    struct Candidate {
+        Vec y_e, y_i;
+        double w = 0.0;
+        double gap = 0.0; // per unit of w: how far the plain bound lies above t
+    };
+    std::vector<Candidate> candidates;
+    const auto add = [&](Vec y_e, Vec y_i, double w) {
+        const double gap = plain_gap(y_e, y_i, w, t);
+        if (gap > 0.0) {
+            candidates.push_back({std::move(y_e), std::move(y_i), w, gap / w});
+        }
+    };
+    add(lambda_e, lambda_i, rho);
+    if (prev_rho > 0.0) {
+        add(lambda_e - prev_e, lambda_i - prev_i, rho - prev_rho);
+    }
+    if (candidates.size() == 2 && candidates[1].gap > candidates[0].gap) {
+        std::swap(candidates[0], candidates[1]);
+    }
+    for (const Candidate &c : candidates) {
+        ++counts.exact;
+        if (proves_above(c.y_e, c.y_i, c.w, t)) {
+            ++counts.stops;
+            return true;
+        }
+    }
+    return false;
 }
 
 QpSolution detail::elastic_seed(const ElasticQp &e, const QpSolution &failed) {

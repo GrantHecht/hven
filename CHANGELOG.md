@@ -239,6 +239,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   iterations and a limit of 100 without a word on the difference. The message now reads
   `iteration limit reached (max_iterations = 100: 38 main iterations and 62 in restoration)`. A
   solve without restoration iterations keeps the old text.
+- **Changed: the console line for an elastic ladder that gives no usable step.** It read `elastic
+  ladder exhausted after 6 rungs` and now reads `elastic ladder without a usable step, 6 rungs above
+  the first`. The number always was that of the rungs above the first, and the line never said
+  whether the penalty was at its last value. The trace's keys, `elastic_exhausted` and
+  `ladder.exhausted`, are as they were; the schema now says what the second means.
 - **Fixed: an `EvaluationError` the model throws during feasibility restoration no longer leaves
   `solve()`.** It escaped when the model could not be evaluated where a restoration phase starts:
   at the reading of the phase's sparsity pattern, at the phase's first evaluation, and at a start

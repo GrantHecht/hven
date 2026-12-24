@@ -25,7 +25,7 @@ namespace hven::detail::testing {
 /// engine would: no small problem makes a sound engine throw at a chosen place.
 struct InnerThrowSeam {
     /// kInnerPlaces of inner_boundary.h, which includes this header (asserted there).
-    static constexpr std::size_t kPlaces = 31;
+    static constexpr std::size_t kPlaces = 32;
     /// Throws what the engine is to throw; empty = off.
     static inline std::function<void()> throw_this;
     static inline InnerPlace place{};
