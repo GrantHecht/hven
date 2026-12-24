@@ -26,6 +26,9 @@
 /// every other variable in these rows has both sides, block_bounds.h bounds them together, and the
 /// queue goes on. A block of more than 16 variables is skipped, and there is none if the search
 /// reads more than 16 times the stored entries.
+///
+/// Both functions are to be called where subnormal numbers are not flushed to zero: parts of them
+/// compare numbers outside a guard of their own.
 
 #pragma once
 
