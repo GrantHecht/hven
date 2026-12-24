@@ -124,8 +124,8 @@ target_compile_definitions(hven PRIVATE HVEN_HAS_QP_KERNEL=1)
 
 # --- strict_fp: the strict floating-point translation units ----------------------------------
 # src/strict_fp/<component>/ holds the TUs whose correctness needs strict IEEE arithmetic: the
-# exact summation's error-free transformations (the project default is fast-math, which
-# reassociates them into nonsense) and the QP kernel's certificate TUs (outward-rounded bounds,
+# exact summation's error-free transformations (which contraction, allowed in every HVEN_FP_MODE,
+# and SAFER_FAST's reassociation destroy) and the QP kernel's certificate TUs (outward-rounded bounds,
 # each one IEEE operation in the written order). Every .cpp there is compiled strict, as hven's
 # other sources are otherwise, and nothing outside is (CLAUDE.md section 7;
 # cmake/hven_strict_fp.cmake). The objects go into libhven.a.

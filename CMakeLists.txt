@@ -118,12 +118,12 @@ else()
     unset(MKL_USE_SEQUENTIAL)
 endif()
 
-# Floating-point optimization policy.
-# STRICT: no fast-math relaxations
+# Floating-point optimization policy, for the library, its tests and its bench alike.
+# STRICT: no fast-math relaxations (the default; the expected values in tests/ belong to it)
 # SAFER_FAST: all fast-math optimizations except finite-math-only
 # For the flags of a program that uses hven see docs/getting-started.md, "Fast-math flags in your
 # program".
-set(_HVEN_FP_MODE_DEFAULT "SAFER_FAST")
+set(_HVEN_FP_MODE_DEFAULT "STRICT")
 
 set(HVEN_FP_MODE "${_HVEN_FP_MODE_DEFAULT}" CACHE STRING
     "Floating-point optimization mode. Valid values: STRICT, SAFER_FAST."

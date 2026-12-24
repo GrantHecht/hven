@@ -1,8 +1,9 @@
 ################################################################################
 # The strict floating-point exception (CLAUDE.md section 7).
 #
-# hven compiles under one uniform flag regime, which in Release is fast-math class
-# (HVEN_FP_MODE, cmake/hven_compile_options.cmake). The exception is code whose correctness
+# hven compiles under one uniform flag regime (HVEN_FP_MODE, cmake/hven_compile_options.cmake). Its
+# default, STRICT, has no fast-math flag but leaves the compiler free to contract a product and a
+# sum into one operation; SAFER_FAST is fast-math class. The exception is code whose correctness
 # argument assumes IEEE binary64 round-to-nearest evaluation, one operation at a time, without
 # contraction or reassociation. That code lives in the strict directories (src/strict_fp/ and
 # tests/qp/strict_fp/): every .cpp under one of them is compiled strict, and nothing outside them
