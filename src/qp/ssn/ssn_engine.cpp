@@ -42,6 +42,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 #include <Eigen/SparseCore>
 
@@ -940,6 +941,22 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     export_uncertain(out, any_klass ? &klass : nullptr, n, mi);
 }
 
+void SsnEngine::write_failed_answer(SsnResult *out, std::string text) {
+    if (out == nullptr) {
+        throw std::invalid_argument("SsnEngine::write_failed_answer: out must not be null");
+    }
+    const QpFormulation so_formulation = out->second_order.diagnostics.formulation;
+    out->status = QpStatus::kNumericalError;
+    if (out->escape_reason == SsnEscape::kNone) {
+        out->escape_reason = SsnEscape::kSingular;
+        ++out->counters.ssn_escapes;
+        ++out->counters.ssn_escape_singular;
+    }
+    out->escape_detail = std::move(text);
+    out->second_order = {};
+    out->second_order.diagnostics.formulation = so_formulation;
+}
+
 bool SsnEngine::finish_deferred_certification(SsnResult *out) {
     if (out == nullptr) {
         throw std::invalid_argument(
@@ -966,13 +983,7 @@ bool SsnEngine::finish_deferred_certification(SsnResult *out) {
         detail::factorize_checked(kkt_, k_, analysis, detail::DenseShiftSite{deferred_pos_});
         ++out->factorizations;
     } catch (const std::exception &e) {
-        out->status = QpStatus::kNumericalError;
-        out->escape_reason = SsnEscape::kSingular;
-        out->escape_detail = e.what();
-        ++out->counters.ssn_escapes;
-        ++out->counters.ssn_escape_singular;
-        out->second_order = {};
-        out->second_order.diagnostics.formulation = so_formulation;
+        write_failed_answer(out, e.what());
         return false;
     }
     const hven::linear::InertiaEvidence ie = detail::kkt_inertia(kkt_);
@@ -1018,6 +1029,12 @@ void SsnEngine::discard_deferred_certification() {
             "pending");
     }
     deferred_pending_ = false;
+}
+
+void SsnEngine::discard_state() {
+    deferred_pending_ = false;
+    has_structure_ = false;
+    kkt_ = detail::KktFactor(kkt_.options.threads, kkt_.options.dense_policy);
 }
 
 void SsnEngine::validate_overrides(const QpSolveOverrides &o) {

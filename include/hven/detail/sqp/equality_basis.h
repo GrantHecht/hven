@@ -143,6 +143,10 @@ class EqualityBasis {
     /// @brief Returns to the identity basis over `me` rows (verdict kNotComputed).
     void reset(Index me);
 
+    /// @brief Refuses the split of @p Je for @p why without computing it: the identity basis over
+    ///        its rows, verdict kUndecidable, jacobian_hash() that of @p Je.
+    void refuse(const SpMatRM &Je, EqualityBasisRefusal why);
+
     EqualityBasisVerdict verdict() const;
     EqualityBasisRefusal refusal() const;
     /// True iff at least one row is dropped.

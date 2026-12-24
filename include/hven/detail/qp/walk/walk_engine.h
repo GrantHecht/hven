@@ -2685,6 +2685,12 @@ class QpEngine {
     // reuses no factorization from it, exactly as after its own kNumericalError exit.
     void invalidate_hot_state() const noexcept { border_valid_ = false; }
 
+    // The last solve ended in an exception its caller answers as a failed solve (the SQP driver's
+    // inner boundary, qp_inexact_acceptance.h). Such a solve stopped at an arbitrary place, so
+    // nothing it may have touched is kept: the border-mode cache and its factor are replaced by
+    // empty ones and the dump tag is back at its default. The next solve() is cold.
+    void discard_state() const;
+
     // Tier 3: exact refinement on an externally identified face.
     //
     // ONE exact equality-constrained solve on the face `face` names, plus this

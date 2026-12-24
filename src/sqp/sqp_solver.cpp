@@ -51,6 +51,7 @@
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/detail/sqp/equality_basis_testing.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
+#include <hven/detail/sqp/inner_boundary.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
@@ -2342,7 +2343,7 @@ void emit_qp_mode_line(TraceSink *sink, QpTraceMode mode, QpTraceOutcome outcome
 // probe spending iterations without converging?", which both answer.
 QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic,
                                       const SqpOptions &opts, bool chain_from_carry,
-                                      detail::QnLiftBridge *qn) {
+                                      detail::QnLiftBridge *qn, detail::InnerFailures *failures) {
     // THE OVERRIDE IS LEFT AT ITS SENTINEL AND THE ENGINE CARRIES `tr_radius = +inf`
     // (see SqpSolver::elastic_ipqp_engine): together those make the tier's window INERT
     // for this rung, which is the walk rung's own contract at this call site.
@@ -2357,9 +2358,12 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
     // would double-count a tier-solved ladder's rungs against the counters that price it
     // (`elastic_activations + elastic_escalations`).
     // trace: qp.mode silent -- the ladder emits this rung's line itself, naming this kernel
-    IpqpResult ires = qn != nullptr
-                          ? qn->solve(tier, elastic.qp, seed, opts.advanced.ipqp, elastic_overrides)
-                          : tier.solve(elastic.qp, seed, opts.advanced.ipqp, elastic_overrides);
+    IpqpResult ires =
+        detail::inner_ipqp(detail::InnerPlace::kElasticInterior, failures, tier, qn, [&] {
+            return qn != nullptr
+                       ? qn->solve(tier, elastic.qp, seed, opts.advanced.ipqp, elastic_overrides)
+                       : tier.solve(elastic.qp, seed, opts.advanced.ipqp, elastic_overrides);
+        });
     HVEN_SQP_SEAM_SOURCE(ires);
     // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): a broken exit is an escape.
     (void)admit_ipqp_answer(tier, elastic.qp.n(), elastic.qp.me(), elastic.qp.mi(), ires);
@@ -2458,7 +2462,7 @@ ElasticLadderReport detail::run_elastic_ladder(
     QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
     const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override, TraceSink *sink,
     IpqpEngine *tier, detail::QnLiftBridge *qn, double row_accuracy_cap, Index row_accuracy_eq_rows,
-    const detail::DualSignUnits *dual_sign_units) {
+    const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures) {
     // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
     // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
     if (!(window >= 0.0)) {
@@ -2544,10 +2548,15 @@ ElasticLadderReport detail::run_elastic_ladder(
             qs_e = screened_subproblem_failure(elastic.qp);
         } else {
             HVEN_SQP_SEAM_ROUTE(kElastic);
-            qs_e = tier != nullptr
-                       ? solve_elastic_rung_on_tier(*tier, elastic, opts, has_prev_rung, qn)
-                   : qn != nullptr ? qn->solve(engine, elastic.qp, seed_elastic, elastic_overrides)
-                                   : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
+            const auto walk = [&] {
+                return qn != nullptr
+                           ? qn->solve(engine, elastic.qp, seed_elastic, elastic_overrides)
+                           : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
+            };
+            qs_e = tier != nullptr ? solve_elastic_rung_on_tier(*tier, elastic, opts, has_prev_rung,
+                                                                qn, failures)
+                                   : detail::inner_walk(detail::InnerPlace::kElasticWalk, failures,
+                                                        engine, qn, elastic.qp, walk);
             if (tier == nullptr) {
                 HVEN_SQP_SEAM_SOURCE(qs_e);
             }
@@ -2796,7 +2805,7 @@ QpSolution detail::certified_feasibility_fallback(
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
     TraceSink *sink, IpqpEngine *tier, detail::QnLiftBridge *qn,
-    const detail::DualSignUnits *dual_sign_units) {
+    const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures) {
     // VALIDATED AT THE BOUNDARY, on the same terms as the ladder's own (CLAUDE.md section 4).
     // P6's "no evidence CONTENT throws" is untouched: this is the window, not the block.
     if (!(window >= 0.0)) {
@@ -2821,8 +2830,11 @@ QpSolution detail::certified_feasibility_fallback(
             engine.set_dump_site("fallback");
         }
         HVEN_SQP_SEAM_ROUTE(kFallback);
-        QpSolution cold =
-            qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        QpSolution cold = detail::inner_walk(
+            detail::InnerPlace::kFallbackWithoutLadder, failures, engine, qn, qp, [&] {
+                return qn != nullptr ? qn->solve(engine, qp, overrides)
+                                     : engine.solve(qp, overrides);
+            });
         HVEN_SQP_SEAM_SOURCE(cold);
         (void)admit_qp_answer(engine, qp, cold); // THE ANSWER GUARD AT THE SOURCE
         detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
@@ -2842,7 +2854,7 @@ QpSolution detail::certified_feasibility_fallback(
     ++out.diagnostics.elastic_from_ipqp_escape;
     ElasticLadderReport report = run_elastic_ladder(
         engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink, tier, qn,
-        overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows, dual_sign_units);
+        overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows, dual_sign_units, failures);
     // THE ENTRY'S CLAMP, kept across the retry below: an OVERRIDE placement reads UNCLAMPED, and
     // a clamp the engine then declined is the most interesting row this telemetry has.
     const bool entry_ceiling_hit = report.rho0_ceiling_hit;
@@ -2862,7 +2874,7 @@ QpSolution detail::certified_feasibility_fallback(
         const Index first_fact = report.total_factorizations;
         report = run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out,
                                     kElasticRhoInit, sink, tier, qn, overrides.row_accuracy_cap,
-                                    overrides.row_accuracy_eq_rows, dual_sign_units);
+                                    overrides.row_accuracy_eq_rows, dual_sign_units, failures);
         report.total_minor_iters += first_minor;
         report.total_factorizations += first_fact;
     }
@@ -2885,8 +2897,11 @@ QpSolution detail::certified_feasibility_fallback(
             engine.set_dump_site("fallback");
         }
         HVEN_SQP_SEAM_ROUTE(kFallback);
-        QpSolution cold =
-            qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        QpSolution cold = detail::inner_walk(
+            detail::InnerPlace::kFallbackAfterLadder, failures, engine, qn, qp, [&] {
+                return qn != nullptr ? qn->solve(engine, qp, overrides)
+                                     : engine.solve(qp, overrides);
+            });
         HVEN_SQP_SEAM_SOURCE(cold);
         (void)admit_qp_answer(engine, qp, cold); // THE ANSWER GUARD AT THE SOURCE
         detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
@@ -5076,6 +5091,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     last_stop_reason_ = StopReason::kNone;
     stop_detail_.clear();
     unmeasured_reason_.clear();
+    inner_failures_ = {};
     interrupted_ready_ = false;
     caller_guard_acceptable_ = false;
     validate(budget);
@@ -5403,6 +5419,7 @@ struct EqualityBasisState {
     bool on = false;
     bool suspect = false;        // the last refresh read a kInconsistent band
     bool refuse_pending = false; // a lift/projection solve failed; the next build carries every row
+    detail::InnerFailures *failures = nullptr; // the driver's; where a converted exception is noted
     detail::EqualityBasis basis;
     Index streak = 0;
     Index last_recompute_major = -1;
@@ -5481,7 +5498,7 @@ void record_computation(SqpEqualityBasisReport &rep, const detail::EqualityBasis
 void recompute_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
                               const SpMatRM &Je, const Vec &lower, const Vec &upper, Index major) {
     detail::EqualityBasis next;
-    next.compute(Je, lower, upper);
+    detail::inner_basis(detail::InnerPlace::kBasis, eb.failures, next, Je, lower, upper);
     record_computation(rep, next);
     if (next.refusal() == detail::EqualityBasisRefusal::kNonFinite) {
         ++rep.nonfinite_refusals;
@@ -6785,7 +6802,8 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
         if (opts_.advanced.equality_basis && seam.me() > 0 && probe_ev.all_finite &&
             jacobian_values_finite(probe_ev)) {
             detail::EqualityBasis probe_basis;
-            probe_basis.compute(probe_ev.Je, seam.lower(), seam.upper());
+            detail::inner_basis(detail::InnerPlace::kBasisWarmProbe, &inner_failures_, probe_basis,
+                                probe_ev.Je, seam.lower(), seam.upper());
             record_computation(out.equality_basis, probe_basis);
             // A refused split (kLift) or a refused projection leaves the probe
             // unreduced; its hash then degrades the level. Counted, never silent
@@ -7074,6 +7092,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
 
     st.eqb.basis.reset(seam.me());
     st.eqb.on = opts_.advanced.equality_basis && seam.me() > 0;
+    st.eqb.failures = &inner_failures_;
     if (st.eqb.on && ev.all_finite && jacobian_values_finite(ev)) {
         recompute_equality_basis(st.eqb, out.equality_basis, ev.Je, seam.lower(), seam.upper(), 0);
         if (st.eqb.basis.reduces() && ipqp_staged_seed_.has_value() &&
@@ -7136,8 +7155,11 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     // THIS ARM'S `qp.mode` line is written at the END of the arm, not
     // here: it reports the ARM's outcome, which the branches below decide.
     HVEN_SQP_SEAM_ROUTE(kSsn);
-    qn != nullptr ? qn->solve(ssn_engine(), qp, ssn_start, sopts, ssn_overrides, &sres)
-                  : ssn_engine().solve(qp, ssn_start, sopts, ssn_overrides, &sres);
+    detail::inner_ssn(
+        detail::InnerPlace::kSemismooth, &inner_failures_, ssn_engine(), qn, sres, [&] {
+            qn != nullptr ? qn->solve(ssn_engine(), qp, ssn_start, sopts, ssn_overrides, &sres)
+                          : ssn_engine().solve(qp, ssn_start, sopts, ssn_overrides, &sres);
+        });
     HVEN_SQP_SEAM_SOURCE(sres);
     // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the usability gate, the
     // proximal centre, the refinement and the counters read it. A broken exit is an escape.
@@ -7185,9 +7207,14 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             HVEN_SQP_SEAM_ROUTE(kFace);
             // trace: qp.mode silent -- the tier-3 face EQP on a face the SSN
             // already produced, not a kernel the dispatch chooses between.
+            const auto refine = [&] {
+                return qn != nullptr
+                           ? qn->refine_on_face(*engine_, qp, r5_face, ssn_overrides, r5_refined)
+                           : engine_->refine_on_face(qp, r5_face, ssn_overrides, r5_refined);
+            };
             const QpStatus r5_outcome =
-                qn != nullptr ? qn->refine_on_face(*engine_, qp, r5_face, ssn_overrides, r5_refined)
-                              : engine_->refine_on_face(qp, r5_face, ssn_overrides, r5_refined);
+                detail::inner_face(detail::InnerPlace::kFaceForCertificate, &inner_failures_,
+                                   *engine_, qn, qp, r5_refined, refine);
             r5_took = detail::face_refinement_taken(admitted_face(qp, r5_outcome, r5_refined),
                                                     r5_refined, inexact_bounds(), out.counters);
             r5_have = true;
@@ -7203,7 +7230,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
                 // of the saving.
                 ssn_engine().discard_deferred_certification();
             } else {
-                (void)ssn_engine().finish_deferred_certification(&sres);
+                detail::inner_deferred_certificate(&inner_failures_, ssn_engine(), sres);
             }
         } else {
             ssn_engine().discard_deferred_certification();
@@ -7291,9 +7318,13 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             HVEN_SQP_SEAM_ROUTE(kFace);
             // trace: qp.mode silent -- the tier-3 face EQP on the certifying
             // SSN exit's face; excluded by kind (QpModeTraceEvent).
+            const auto refine = [&] {
+                return qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
+                                     : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+            };
             const QpStatus refined_outcome =
-                qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
-                              : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+                detail::inner_face(detail::InnerPlace::kFaceSemismooth, &inner_failures_, *engine_,
+                                   qn, qp, refined, refine);
             took = detail::face_refinement_taken(admitted_face(qp, refined_outcome, refined),
                                                  refined, inexact_bounds(), out.counters);
         }
@@ -7546,8 +7577,11 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
     // THIS CHAIN'S `qp.mode` line comes from emit_ipqp_route_and_mode
     // below -- one per routing destination, which is what it decides.
     HVEN_SQP_SEAM_ROUTE(kIpqp);
-    IpqpResult ires = qn != nullptr ? qn->solve(ipqp_engine(), qp, ipqp_seed, iopts, ipqp_overrides)
-                                    : ipqp_engine().solve(qp, ipqp_seed, iopts, ipqp_overrides);
+    IpqpResult ires =
+        detail::inner_ipqp(detail::InnerPlace::kInterior, &inner_failures_, ipqp_engine(), qn, [&] {
+            return qn != nullptr ? qn->solve(ipqp_engine(), qp, ipqp_seed, iopts, ipqp_overrides)
+                                 : ipqp_engine().solve(qp, ipqp_seed, iopts, ipqp_overrides);
+        });
     HVEN_SQP_SEAM_SOURCE(ires);
     // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the census, the ladder,
     // the trace and the routing read it. A broken exit is the tier's numerical escape.
@@ -7655,9 +7689,12 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         HVEN_SQP_SEAM_ROUTE(kFace);
         // trace: qp.mode silent -- the tier-3 face EQP on the IPQP tier's own
         // face; excluded by kind, and it reports no minor count for `iters`.
-        const QpStatus refined_outcome =
-            qn != nullptr ? qn->refine_on_face(*engine_, qp, face, ipqp_overrides, refined)
-                          : engine_->refine_on_face(qp, face, ipqp_overrides, refined);
+        const auto refine = [&] {
+            return qn != nullptr ? qn->refine_on_face(*engine_, qp, face, ipqp_overrides, refined)
+                                 : engine_->refine_on_face(qp, face, ipqp_overrides, refined);
+        };
+        const QpStatus refined_outcome = detail::inner_face(
+            detail::InnerPlace::kFaceInterior, &inner_failures_, *engine_, qn, qp, refined, refine);
         const bool took = detail::face_refinement_taken(admitted_face(qp, refined_outcome, refined),
                                                         refined, inexact_bounds(), out.counters);
         const Index refine_facts = refined.counters.factorizations;
@@ -7761,7 +7798,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             *engine_, qp, ev, have_seed ? &seed : nullptr, ires.infeasibility_evidence, overrides,
             opts_, std::min(delta, opts_.qp.trust_region_radius), out.counters, mj.row,
             fallback_report, fallback_verdict, ipqp_trace_, elastic_rung_tier(), qn,
-            dual_sign_units());
+            dual_sign_units(), &inner_failures_);
         mj.fallback_main_status = ires.status;
         emit_trace_fallback_verdict(fallback_verdict);
         // --- 5b. THE DISPROVED ENTRY'S RECOVERABLE STATE ---
@@ -7848,14 +7885,16 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
     mj.walk_engine = &eng;
 #endif
     HVEN_SQP_SEAM_ROUTE(kWalk);
-    qs = qn != nullptr ? (offer_hot   ? qn->solve(eng, qp, seed, overrides, warm.hot)
-                          : have_seed ? qn->solve(eng, qp, seed, overrides)
-                          : use_crash ? qn->solve(eng, qp, crash_seed, overrides)
-                                      : qn->solve(eng, qp, overrides))
-         : offer_hot   ? eng.solve(qp, seed, overrides, warm.hot)
-         : have_seed   ? eng.solve(qp, seed, overrides)
-         : use_crash   ? eng.solve(qp, crash_seed, overrides)
-                       : eng.solve(qp, overrides);
+    qs = detail::inner_walk(detail::InnerPlace::kWalk, &inner_failures_, eng, qn, qp, [&] {
+        return qn != nullptr ? (offer_hot   ? qn->solve(eng, qp, seed, overrides, warm.hot)
+                                : have_seed ? qn->solve(eng, qp, seed, overrides)
+                                : use_crash ? qn->solve(eng, qp, crash_seed, overrides)
+                                            : qn->solve(eng, qp, overrides))
+               : offer_hot   ? eng.solve(qp, seed, overrides, warm.hot)
+               : have_seed   ? eng.solve(qp, seed, overrides)
+               : use_crash   ? eng.solve(qp, crash_seed, overrides)
+                             : eng.solve(qp, overrides);
+    });
     HVEN_SQP_SEAM_SOURCE(qs);
     // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the inexact rule, the trace
     // line and every consumer below read it.
@@ -9084,6 +9123,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             // (record_interrupted_solve), and the entry's exception then closes the entry's
             // trace. Nothing here may throw over the exception in flight.
             try {
+                inner_failures_.fold(sub.inner_failures());
                 fold_phase(sub.take_interrupted_result(), wrapper);
             } catch (...) {
             }
@@ -9091,6 +9131,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         sub_reason = sub.last_stop_reason();
         sub_detail = sub.last_stop_detail();
+        inner_failures_.fold(sub.inner_failures());
         phase_stalled =
             phase_result.status == SolveStatus::kWorkLimit && sub.restoration_stall_fired_;
         return phase_result;
@@ -11850,9 +11891,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         QpEngine &retry_engine = cap_retry_engine(2 * cap);
         tag_qp_dump(retry_engine, is_restoration_sub_driver_, iter, "retry");
         HVEN_SQP_SEAM_ROUTE(kCapRetry);
-        QpSolution retried = st.qn_bridge
-                                 ? st.qn_bridge->solve(retry_engine, st.qp, retry_seed, overrides)
-                                 : retry_engine.solve(st.qp, retry_seed, overrides);
+        QpSolution retried = detail::inner_walk(
+            detail::InnerPlace::kCapRetry, &inner_failures_, retry_engine,
+            st.qn_bridge ? &*st.qn_bridge : nullptr, st.qp, [&] {
+                return st.qn_bridge
+                           ? st.qn_bridge->solve(retry_engine, st.qp, retry_seed, overrides)
+                           : retry_engine.solve(st.qp, retry_seed, overrides);
+            });
         HVEN_SQP_SEAM_SOURCE(retried);
         (void)admit_qp_answer(retry_engine, st.qp, retried); // THE ANSWER GUARD AT THE SOURCE
         // The retry is the major's subproblem too.
@@ -12312,11 +12357,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         const ElasticLadderReport report =
             mj.fallback_report
                 ? std::move(*mj.fallback_report)
-                : run_elastic_ladder(*engine_, st.qp, elastic_seed_source, window, opts_,
-                                     st.out.counters, std::nullopt, ipqp_trace_,
-                                     elastic_rung_tier(), st.qn_bridge ? &*st.qn_bridge : nullptr,
-                                     rung_accuracy.row_accuracy_cap,
-                                     rung_accuracy.row_accuracy_eq_rows, dual_sign_units());
+                : run_elastic_ladder(
+                      *engine_, st.qp, elastic_seed_source, window, opts_, st.out.counters,
+                      std::nullopt, ipqp_trace_, elastic_rung_tier(),
+                      st.qn_bridge ? &*st.qn_bridge : nullptr, rung_accuracy.row_accuracy_cap,
+                      rung_accuracy.row_accuracy_eq_rows, dual_sign_units(), &inner_failures_);
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             return abandon_stopped_qp(true);
         }
@@ -13092,9 +13137,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             const StopFlagRestore restore{*engine_, qp_stop_};
             tag_qp_dump(*engine_, is_restoration_sub_driver_, iter, "soc");
             HVEN_SQP_SEAM_ROUTE(kSoc);
-            mj.qs_soc = st.qn_bridge
-                            ? st.qn_bridge->solve(*engine_, soc_qp, seed_soc, soc_overrides)
-                            : engine_->solve(soc_qp, seed_soc, soc_overrides);
+            mj.qs_soc = detail::inner_walk(
+                detail::InnerPlace::kCorrection, &inner_failures_, *engine_,
+                st.qn_bridge ? &*st.qn_bridge : nullptr, soc_qp, [&] {
+                    return st.qn_bridge
+                               ? st.qn_bridge->solve(*engine_, soc_qp, seed_soc, soc_overrides)
+                               : engine_->solve(soc_qp, seed_soc, soc_overrides);
+                });
             HVEN_SQP_SEAM_SOURCE(mj.qs_soc);
             (void)admit_qp_answer(*engine_, soc_qp, mj.qs_soc); // THE ANSWER GUARD AT THE SOURCE
         }
@@ -14293,8 +14342,11 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     SsnResult sres;
     // THE GRADE'S `qp.mode` line is written below, once its usability verdict is in.
     HVEN_SQP_SEAM_ROUTE(kSsn);
-    qn != nullptr ? qn->solve(ssn_engine(), qp, start, sopts, ssn_overrides, &sres)
-                  : ssn_engine().solve(qp, start, sopts, ssn_overrides, &sres);
+    detail::inner_ssn(
+        detail::InnerPlace::kSemismoothWarmGrade, &inner_failures_, ssn_engine(), qn, sres, [&] {
+            qn != nullptr ? qn->solve(ssn_engine(), qp, start, sopts, ssn_overrides, &sres)
+                          : ssn_engine().solve(qp, start, sopts, ssn_overrides, &sres);
+        });
     HVEN_SQP_SEAM_SOURCE(sres);
     (void)admit_ssn_answer(ssn_engine(), qp.n(), qp.me(), qp.mi(),
                            sres); // THE ANSWER GUARD AT THE SOURCE
@@ -14358,9 +14410,12 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     HVEN_SQP_SEAM_ROUTE(kFace);
     // trace: qp.mode silent -- the tier-3 face EQP on the warm grade's face; excluded
     // by kind (QpModeTraceEvent), on the same terms as the kSsn arm's own.
-    const QpStatus refined_outcome =
-        qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
-                      : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+    const auto refine = [&] {
+        return qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
+                             : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+    };
+    const QpStatus refined_outcome = detail::inner_face(
+        detail::InnerPlace::kFaceWarmGrade, &inner_failures_, *engine_, qn, qp, refined, refine);
     const bool took = detail::face_refinement_taken(admitted_face(qp, refined_outcome, refined),
                                                     refined, inexact_bounds(), counters);
     const Index refine_facts = refined.counters.factorizations;

@@ -160,6 +160,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing
   answer was read all the same. The refusal is now respected: the solver goes on with all rows.
+- **Changed: an exception inside a QP subproblem solve is a failed subproblem, not the end of
+  `solve()`.** A QP engine, or the check of the equality rows for redundancy, that refuses its input
+  or meets a state it cannot continue from throws. That exception left `SqpSolver::solve` as if you
+  had passed something wrong. It is now answered as a numerical failure of that inner solve: the
+  solver takes the route such a failure always took (a retry, the relaxed subproblem, feasibility
+  restoration, or the end of the solve with `kNumericalError`), and the engine concerned starts its
+  next solve from nothing. `message` says how many inner solves ended this way, where the first one
+  was, and its text; no counter counts them, and the work such a call did before it stopped is not
+  in the counters. What your own code throws still reaches you unchanged, the trace sink's
+  exceptions included, and so do `BackendError`, `std::bad_alloc` and the error of a QP dump file
+  that cannot be written.
 - **Fixed: an `EvaluationError` the model throws during feasibility restoration no longer leaves
   `solve()`.** It escaped when the model could not be evaluated where a restoration phase starts:
   at the reading of the phase's sparsity pattern, at the phase's first evaluation, and at a start

@@ -696,6 +696,16 @@ void EqualityBasis::reset(Index me) {
     impl_->set_identity(me);
 }
 
+void EqualityBasis::refuse(const SpMatRM &Je, EqualityBasisRefusal why) {
+    auto next = std::make_unique<Impl>();
+    next->n = Je.cols();
+    next->hash = hash_jacobian(Je);
+    next->set_identity(Je.rows());
+    next->verdict = EqualityBasisVerdict::kUndecidable;
+    next->refusal = why;
+    impl_ = std::move(next);
+}
+
 EqualityBasisVerdict EqualityBasis::verdict() const { return impl_->verdict; }
 EqualityBasisRefusal EqualityBasis::refusal() const { return impl_->refusal; }
 bool EqualityBasis::reduces() const { return !impl_->dropped.empty(); }

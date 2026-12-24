@@ -283,11 +283,15 @@ std::string ipm_result_message(const SolveResult &result, StopReason reason,
 std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
                                const SolveBudget &budget, const std::string &unmeasured,
-                               const std::string &proved_distance) {
+                               const std::string &proved_distance,
+                               const std::string &inner_failures) {
     std::string message =
         sqp_status_message(result, reason, detail, options, budget, proved_distance);
     if (!unmeasured.empty()) {
         message += "; " + unmeasured;
+    }
+    if (!inner_failures.empty()) {
+        message += "; " + inner_failures;
     }
     return with_best_clause(std::move(message), result.returned_best_iterate);
 }

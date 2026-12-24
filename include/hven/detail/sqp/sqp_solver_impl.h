@@ -44,6 +44,7 @@
 #include <hven/detail/sqp/globalization/restoration.h>
 #include <hven/detail/sqp/globalization/soc.h>
 #include <hven/detail/sqp/globalization/trust_region.h>
+#include <hven/detail/sqp/inner_boundary.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/nlp_eval.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
@@ -1134,12 +1135,15 @@ struct ElasticSeedSource {
 /// @param row_accuracy_cap, row_accuracy_eq_rows  THE ROW-ACCURACY CAP every walk rung is solved
 ///               under (QpSolveOverrides' two fields; the defaults are no cap). Not read by the
 ///               tier arm.
+/// @param failures  Where an exception out of a rung's engine, answered as a failed rung, is noted
+///               (inner_boundary.h); null notes it nowhere.
 ElasticLadderReport run_elastic_ladder(
     QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
     const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override = std::nullopt,
     TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
     double row_accuracy_cap = std::numeric_limits<double>::infinity(),
-    Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr);
+    Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr,
+    InnerFailures *failures = nullptr);
 
 /// @brief The escape branch's single entry: a bounded two-rung ladder. Rung A is
 ///        the elastic QP at the evidence's own rho_0; rung B is a cold walk,
@@ -1171,6 +1175,7 @@ ElasticLadderReport run_elastic_ladder(
 ///                  carries that refusal.
 /// @param qn        Forwarded to rung A's ladder, and rung B's cold walk goes through it;
 ///                  see `run_elastic_ladder`.
+/// @param failures  As `run_elastic_ladder`'s, for both rungs.
 /// @return Rung A's step in the original variables, or rung B's walk solution
 ///         unchanged.
 /// @throws std::invalid_argument if `window` is negative or NaN.
@@ -1180,7 +1185,7 @@ QpSolution certified_feasibility_fallback(
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
     TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
-    const detail::DualSignUnits *dual_sign_units = nullptr);
+    const detail::DualSignUnits *dual_sign_units = nullptr, InnerFailures *failures = nullptr);
 
 // --- Adaptive dual regularization -------------------------------------------
 //
@@ -1408,6 +1413,10 @@ class SqpSolverImpl {
     ///        than M in a direction in which it has no bound
     ///        (detail::LinearizedInfeasibility::distance); empty when none was proved.
     const std::string &last_proved_distance() const noexcept { return proved_distance_; }
+    /// @brief The exceptions out of the QP engines and the equality basis that the most recent
+    ///        solve answered as failed inner solves, a restoration sub-solve's included
+    ///        (inner_boundary.h). The result's message is where a caller reads them.
+    const detail::InnerFailures &inner_failures() const noexcept { return inner_failures_; }
     /// @brief What a solve an exception interrupted reached (status
     ///        kInterrupted, the majors taken, the current iterate and its
     ///        multipliers in the caller's units and variables, the counters);
@@ -2860,11 +2869,12 @@ class SqpSolverImpl {
     Index solve_absent_bounds_ = 0;
 
     // THE STOP REASON AND THE INTERRUPTED SOLVE: see last_stop_reason(),
-    // last_stop_detail(), last_unmeasured_reason(), take_interrupted_result() and
+    // last_stop_detail(), last_unmeasured_reason(), inner_failures(), take_interrupted_result() and
     // last_result(). All but the last are reset at every solve_impl entry.
     StopReason last_stop_reason_ = StopReason::kNone;
     std::string stop_detail_;
     std::string unmeasured_reason_;
+    detail::InnerFailures inner_failures_;
     SqpResult interrupted_result_;
     bool interrupted_ready_ = false;
     SqpResult last_result_;
