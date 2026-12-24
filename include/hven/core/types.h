@@ -91,6 +91,8 @@ using IndexVecRef = Eigen::Ref<IndexVec>;
 
 /// An absent bound: x_lower = -kInfinity or x_upper = kInfinity leaves that
 /// side unbounded.
+// Infinite defaults are written with it: the compiler evaluates a constexpr variable itself, while
+// under -ffinite-math-only clang may drop a call of infinity() and leave the member unwritten.
 inline constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
 } // namespace hven

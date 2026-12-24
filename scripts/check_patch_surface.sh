@@ -53,11 +53,14 @@ bad=0
 offend() { echo "check_patch_surface: NOT A PATCH: $*"; bad=1; }
 
 # Tokens of one version of a header, comments stripped (scripts/strip_cxx_comments.py, which
-# fails closed on anything it cannot lex): empty when the file does not exist there.
+# fails closed on anything it cannot lex): empty when the file does not exist there. An infinite
+# initializer reads the same in both of its spellings, `std::numeric_limits<double>::infinity()`
+# and `kInfinity` (core/types.h): the value and the type are the same.
 tokens() {
     if git -C "$REPO" cat-file -e "$1:$2" 2> /dev/null; then
         git -C "$REPO" show "$1:$2" > "$WORK/h.h" || return 2
-        python3 -I "$LEXER" "$WORK/h.h" || return 2
+        python3 -I "$LEXER" "$WORK/h.h" |
+            sed 's/ = \(-\{0,1\}\)std::numeric_limits<double>::infinity();/ = \1kInfinity;/g' || return 2
     fi
     return 0
 }

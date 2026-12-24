@@ -21,8 +21,9 @@ hven is 0.x, a major release from 1.0.0.
   [CHANGELOG.md](../CHANGELOG.md); the 0.2 changes are in [migration-0.2.md](migration-0.2.md).
 - **A patch release** changes no public API and no stable layout. Until 1.0 it may change the
   default value of a public option, if [CHANGELOG.md](../CHANGELOG.md) lists the change with the
-  old and the new value; it never adds, removes, renames or reorders an option, type, signature,
-  enumerator or member (`scripts/check_patch_surface.sh`). Every header under `include/hven/` outside
+  old and the new value; an infinite default that is only spelled differently is no change. It never
+  adds, removes, renames or reorders an option, type, signature, enumerator or member
+  (`scripts/check_patch_surface.sh`). Every header under `include/hven/` outside
   `experimental/` and `detail/` must be unchanged except in its comments, its declared default
   values and its declared description texts, and so must the options-dump fixtures; the released ABI manifests must be unchanged.
   A default change is declared in `tests/compat/declared_default_changes.txt` (header, member, old

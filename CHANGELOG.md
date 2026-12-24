@@ -49,6 +49,24 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### Interior point
 
+- **Fixed: a declared bound with one side could be read with the other side at about zero.** In a
+  program compiled by clang with `-ffinite-math-only` (contained in `-ffast-math`), a `VariableBound`
+  with only one side given could be read with the other side at about zero instead of unbounded. The
+  solve then returned `optimal` with a wrong answer, or `infeasible` for a feasible problem. This
+  concerns problems built from pieces, and so the interior-point engine.
+  `AssemblyDeclaration::set_bounds` with both sides given was not affected in our runs; with GCC 15,
+  and with clang without optimization, every such bound was right. The infinite default of
+  `qp.trust_region_radius` had the same fault: an SQP solve could run with a limit on its steps that
+  nobody set. What counts are the flags of your program, not those hven was built with. Observed with
+  0.2.2; 0.2.0 and 0.2.1 have the same lines. **Until you have this release:**
+  - compile the files that include hven with `-fno-finite-math-only` behind `-ffast-math`;
+  - or give every bound both sides, `d.set_bounds(i, i, 0.0, hven::kInfinity)`, and write
+    `options.qp.trust_region_radius = hven::kInfinity;` after the options are built. Do not write
+    `std::numeric_limits<double>::infinity()`, which clang drops in your code too.
+- **Documented: `-ffinite-math-only` is not supported in a program that includes hven's headers**
+  ([getting-started.md](docs/getting-started.md), item 37 of
+  [known-limitations.md](docs/known-limitations.md)). The repaired defaults are a defence, not a
+  promise.
 - **Fixed: a solve could end `optimal` or `acceptable` at an infeasible point, or at a feasible
   point that is not stationary, right after it entered feasibility restoration.** A nested
   restoration phase (`advanced.restoration_mode` `kL1Nested`, the default) starts with auxiliary

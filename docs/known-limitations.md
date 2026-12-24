@@ -460,3 +460,27 @@ experimental options).*
     One thread removes this cause, not every difference: the last digits, and in rare cases a
     counter, can still differ between two runs ([concurrency.md](concurrency.md),
     [testing.md](testing.md)).
+37. **No support for `-ffinite-math-only` in a program that includes hven.**
+    hven's public headers are not supported in a translation unit compiled with `-ffinite-math-only`
+    (contained in `-ffast-math` and `/fp:fast`): infinity is a value of the interface (unbounded sides,
+    absent counters, unset radii). `-ffast-math -fno-finite-math-only` is supported.
+    Under the flag a compiler may assume that no value is infinite or NaN. clang then leaves a member
+    unwritten whose default is a call of `std::numeric_limits<double>::infinity()` or `quiet_NaN()`:
+    it holds whatever was in memory before. A test for infinity or NaN may be answered wrongly.
+    - *Written so that the compilers we tried keep them, a defence and not a promise:* the infinite
+      defaults of `QpOptions::trust_region_radius`, `VariableBound::lower` and `VariableBound::upper`.
+    - *Not changed:* 34 members of result and record types whose default is NaN or infinity, among
+      them `f`, `stationarity`, `feasibility` and `complementarity` of a result, the members of
+      `IpmConvergence`, `SqpConvergence` and `IterationSnapshot`, and `ipqp_alpha_p_min` and
+      `ipqp_alpha_d_min` of the counters. hven fills them in a solve; one that your program builds
+      itself is undefined until a solve is assigned to it.
+    - *Not changed:* two inline functions that test for infinity. `materialized_bound_digest` can give
+      declarations with different unbounded sides the same digest, and `counter_absent_at_pos_inf` can
+      take a value for an absent one or the reverse. Where the linker takes your program's copy of
+      `materialized_bound_digest` for hven's too, `IpmSolver` can accept a warm start taken on a
+      problem with other unbounded sides, or refuse one that fits.
+    - `HVEN_FP_MODE=FAST`, which is not the default, compiles hven's own sources with this flag, and
+      the same holds there.
+
+    *Today:* compile the files that include hven without the flag, or add `-fno-finite-math-only`
+    behind `-ffast-math`.

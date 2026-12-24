@@ -121,7 +121,10 @@ endif()
 # Floating-point optimization policy.
 # STRICT: no fast-math relaxations
 # SAFER_FAST: all fast-math optimizations except finite-math-only
-# FAST: full fast-math
+# FAST: full fast-math (opt-in). It compiles hven's own sources with -ffinite-math-only, and hven's
+#   public headers are not supported in a translation unit compiled with -ffinite-math-only (contained
+#   in -ffast-math and /fp:fast): infinity is a value of the interface (unbounded sides, absent
+#   counters, unset radii). -ffast-math -fno-finite-math-only, which is SAFER_FAST, is supported.
 set(_HVEN_FP_MODE_DEFAULT "SAFER_FAST")
 
 set(HVEN_FP_MODE "${_HVEN_FP_MODE_DEFAULT}" CACHE STRING
