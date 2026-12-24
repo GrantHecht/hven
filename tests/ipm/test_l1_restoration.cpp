@@ -114,7 +114,7 @@ TEST(L1RestoSlackInit, ZeroResidualEdgeExactValues) {
 // (about 106 bits) on k and c scaled by a power of two, so no intermediate under- or overflows.
 // =============================================================================
 
-// Error-free transformations need strict IEEE arithmetic; the build's -ffast-math would
+// Error-free transformations need strict IEEE arithmetic; HVEN_FP_MODE=SAFER_FAST would
 // reassociate them away, so this block is compiled precise.
 #if defined(__clang__)
 #pragma float_control(precise, on, push)

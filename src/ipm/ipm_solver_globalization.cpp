@@ -1357,7 +1357,7 @@ void ClassicAdaptiveGovernor::complementarity(Eigen::Ref<Eigen::VectorXd> X,
     // Keep the exact Eigen .sum()/minCoeff()/maxCoeff() reduction expressions
     // over the slack pairs unchanged. avgcomp feeds mu (see mpc_mu/loqo_mu call
     // sites), so a hand-fused loop that reorders the sum could perturb the
-    // reduction by a ULP under fast-math and change iterates -- forbidden. The
+    // reduction by a ULP and change iterates -- forbidden. The
     // buffer hoist removed the per-call heap allocation of StLI without touching
     // that ordering, and the variable-bound extension below likewise leaves it
     // alone: the bound pairs are reduced SEPARATELY and combined by count, never

@@ -316,7 +316,7 @@ endif()
 # OUT of the PCH on the unmeasured-default footing: it runs at most once per solve, at an infeasible
 # exit; qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
-# strict-FP (-fno-fast-math -ffp-contract=off) and a PCH built under the target's fast-math flags
+# strict-FP (-fno-fast-math -ffp-contract=off) and a PCH built under the target's own flags
 # must not be consumed by it; qp-terminal-cert added qp/walk/terminal_certificate.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(nnz) reading per would-be kOptimal exit; QPC-S commit 3 added qp/walk/stationarity_witness.cpp, OUT of the PCH on the
 # unmeasured-default footing, like its walk/ neighbours; M8 AP-4 G1 added the three option-enum-name TUs and G2 the options-reference

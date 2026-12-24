@@ -125,8 +125,8 @@ constexpr double kDepRereadKappa = 10.0;
 /// independently). `add_t` runs Eigen's own transposed kernel over the same rows in
 /// the same ascending order; the full product differs only by the rows it skips,
 /// whose lam is zero, so their contributions are +-0: they can change nothing but
-/// the sign of an exact zero, which the build's -ffast-math (-fno-signed-zeros)
-/// already declares insignificant. Measured: every TRAIN cell field-identical.
+/// the sign of an exact zero, and both zeros compare equal. Measured in a build with
+/// fast-math: every TRAIN cell field-identical.
 class RowSubset {
   public:
     /// @param rows ascending row indices of A.

@@ -238,9 +238,9 @@ class NlpModel {
     /// cheaper closed form entirely -- never to return a DIFFERENT number:
     /// whatever this returns must be identical to calling
     /// eval_f(x)/eval_ce(x)/eval_ci(x) directly under value-preserving
-    /// compilation; under the library's Release flag regime (fast-math),
-    /// agreement is to reassociation residue -- the same last-bit freedom the
-    /// compiler already has within any one evaluation. eval_nlp rests its
+    /// compilation. Where the compiler contracts a product and a sum (allowed
+    /// in every HVEN_FP_MODE) or reassociates (SAFER_FAST), agreement is to the
+    /// last bits, the same freedom it has within any one evaluation. eval_nlp rests its
     /// f/ce/ci fields on the same invariant. tests/model/support/scale_problems.h's
     /// F7CollocationChain is the one model in this tree that overrides rather
     /// than taking the default.

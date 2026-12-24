@@ -347,8 +347,8 @@ TEST(FunnelFType, ArmijoFailureRejectsWithoutFallingBackToTheHTypeBranch) {
 
 // Both of Eq. (10) and Eq. (11) are non-strict ">=" — pin each boundary.
 TEST(FunnelFType, SwitchingAndArmijoBoundariesAreInclusive) {
-    // h IS A POWER OF TWO (2^-10 ~ 1e-3), and that is load-bearing under the
-    // unified flag regime (U0, -ffast-math): with h = 1e-3 the boundary value
+    // h IS A POWER OF TWO (2^-10 ~ 1e-3), and that is load-bearing under
+    // HVEN_FP_MODE=SAFER_FAST: with h = 1e-3 the boundary value
     // δ·h·h rounds differently depending on multiplication order, which
     // fast-math leaves to the compiler -- the value this test computed sat one
     // ulp below the threshold the strategy computed, and the "exactly on the

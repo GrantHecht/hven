@@ -14016,7 +14016,7 @@ TEST(SqpGl0, TheSwitchingRatioRaisesNoFloatingPointFlagAtZeroViolation) {
     volatile double zero = 0.0;
     volatile double h = 0.0;
     // Each result goes through a volatile store before the flags are read: the optimizer (the
-    // build is -ffast-math, no FENV_ACCESS) may not move a floating-point operation across a
+    // build has no FENV_ACCESS) may not move a floating-point operation across a
     // volatile access, so the flags read are those of the helper's own operations.
     volatile double out = 0.0;
     int raised = 0;
