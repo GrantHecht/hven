@@ -78,8 +78,6 @@ take seconds with millions of nonzeros.
   - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
     tolerance.
   - `kLimited`: the check could not decide.
-  - `kNotRun`: only with `sqp.restoration_proximity > 0`, when the slope of the violation alone was
-    not within the tolerance.
 - **SQP, always uncertified:**
   - `kSubproblemFailure`, when the QP subproblem was infeasible;
   - `kRestorationSecondOrderRefuted`, when the second-order check found a point of lower violation

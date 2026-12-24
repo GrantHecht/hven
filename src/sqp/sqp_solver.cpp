@@ -9609,48 +9609,29 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.diag =
         stash_declared_diagnostics(ev_r, st.resto.kkt, x_r, detail::engine_rows(rs).lambda_i,
                                    seam.lower(), seam.upper(), true, opts_.common.feasibility_tol);
-    bool first_order_test_passed = false;
     switch (rs.status) {
     case SolveStatus::kOptimal:
         // THE LOCALLY INFEASIBLE EXIT: the feasibility
         // problem's own KKT test passed (residual <= kkt_tol)
         // while h > feas_tol. Byrd-Curtis-Nocedal rapid
-        // detection. A FIRST-ORDER TEST TO A TOLERANCE, not a proof:
-        // `first_order_test_passed` keeps it for the two decisions
-        // below. The public flag `infeasibility_certified` is not set
-        // here; prove_returned_infeasibility decides it from the
-        // result, once, at the end of solve_impl.
+        // detection. A FIRST-ORDER TEST TO A TOLERANCE, not a proof. The public flag
+        // `infeasibility_certified` is not set here; prove_returned_infeasibility
+        // decides it from the result, once, at the end of solve_impl.
         //
         // AND AT A POSITIVE PROXIMITY WEIGHT THE SUB-SOLVE'S OWN
         // kOptimal IS NO LONGER SUFFICIENT.
         // The wrapper's objective is then
         // `h + P`, so what its KKT test certified is stationarity
-        // of `h + P`, and a certificate of INFEASIBILITY may not
+        // of `h + P`, and a verdict of INFEASIBILITY may not
         // be read off it: the substitution above -- z from the
         // restoration problem -- stays exactly as it is, and what
         // moves is THIS TEST. The residual re-checked there is the
         // UNCORRECTED one; correcting z by subtracting grad P
         // would make the residual identically zero at every
-        // wrapper-stationary point and certify nothing. The
-        // status is still kInfeasible either way.
-        //
-        // AT `sqp.restoration_proximity == 0` NOTHING IS RECOMPUTED, BY
-        // CONSTRUCTION. The gate below returns true
-        // without reading a bundle at all, so the shipped default
-        // takes the path without the proximity term exactly -- not "the same answer
-        // with margin". The lambda's body is where the engine->caller
-        // map lives, and it runs only at zeta > 0: `ev_r` is an
-        // ENGINE-scale bundle -- the seam took it -- while
-        // `rs.lambda_*` and `st.resto.kkt.z` price the RAW model this
-        // restoration's wrapper was built over
-        // (`ropts.row_scaling = false`, and the wrapper wraps
-        // `bridge.model()`), so a row-scaled Jacobian would price the
-        // rows in a space the multipliers are not in. The map divides
-        // by positive finite row factors, which recovers the caller's
-        // frame TO ROUNDING and not bit for bit, and it is taken on a
-        // COPY: `ev_r` itself is engine-unit BY CONTRACT for
-        // `st.resto.f`, `h_r` and the excursion record, all of
-        // which are already taken above.
+        // wrapper-stationary point and test nothing. A point that
+        // it refuses is not reported infeasible: no claim. At
+        // `sqp.restoration_proximity == 0` it returns true without
+        // reading a bundle.
         //
         // AND THE CLAIM IS STATED IN THE CONVERGENCE TEST'S OWN FEASIBILITY
         // MEASURE: a point that test calls feasible is no
@@ -9677,22 +9658,24 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             st.resto.detail.clear();
             break;
         }
-        first_order_test_passed =
-            !second_order_refuted &&
-            feasibility_subsolve_certifies(
-                experimental_.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
-                detail::engine_rows(rs).lambda_i, st.resto.kkt.z, [&ev_r, &seam] {
-                    NlpEval certificate_ev = ev_r;
-                    seam.to_caller_scale(certificate_ev);
-                    return certificate_ev;
-                });
-        // THE STATEMENT OF THIS EXIT, TESTED ON EVERY ROW at the point and the multipliers that
-        // are returned, whatever run produced them.
-        if (first_order_test_passed) {
+        // A point the second-order check refuted, past the entry's escape budget (or whose
+        // escape point could not be evaluated), is kInfeasible, uncertified, with its own reason,
+        // and may be exchanged for the entry point below.
+        if (!second_order_refuted) {
+            // THE STATEMENT OF kInfeasible WITH kNone, TESTED ON EVERY ROW at the point and the
+            // multipliers that are returned, whatever run produced them.
             const detail::InfeasibleExitFault fault =
-                exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z);
+                feasibility_subsolve_certifies(experimental_.restoration_proximity,
+                                               opts_.common.optimality_tol, rs_lambda_e,
+                                               detail::engine_rows(rs).lambda_i, st.resto.kkt.z,
+                                               [&ev_r, &seam] {
+                                                   NlpEval certificate_ev = ev_r;
+                                                   seam.to_caller_scale(certificate_ev);
+                                                   return certificate_ev;
+                                               })
+                    ? exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z)
+                    : detail::InfeasibleExitFault::kSlope;
             if (fault != detail::InfeasibleExitFault::kNone) {
-                first_order_test_passed = false;
                 st.resto.status = SolveStatus::kNumericalError;
                 st.resto.reason = StopReason::kRestorationNoClaim;
                 st.resto.detail = detail::infeasible_exit_fault_words(fault);
@@ -9701,16 +9684,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         st.resto.status = SolveStatus::kInfeasible;
         st.resto.detail.clear();
-        // A point the second-order check refuted, past the entry's escape budget (or whose
-        // escape point could not be evaluated), is never certified: kInfeasible,
-        // uncertified, with its own stop reason.
         st.resto.reason =
             second_order_refuted ? StopReason::kRestorationSecondOrderRefuted : StopReason::kNone;
-        // What the second-order check said behind this verdict: passed or limited where the
-        // first-order test passed, refuted on the refuted exit, not run when the gate refused.
-        st.out.infeasibility_second_order = first_order_test_passed || second_order_refuted
-                                                ? second_order_state
-                                                : SecondOrderCheckState::kNotRun;
+        st.out.infeasibility_second_order = second_order_state;
         // The second-order check's own words, read by the result message (limited / refuted).
         if (st.out.infeasibility_second_order == SecondOrderCheckState::kLimited ||
             st.out.infeasibility_second_order == SecondOrderCheckState::kRefuted) {
@@ -9782,14 +9758,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // (`kkt.feasibility`, the inf-norm over rows and box), than the point it was entered from: the
     // phase minimizes an l1 measure under its own globalization, and may leave the inf-norm (or,
     // on a reduced equality basis, the dropped rows) worse than at entry. When it does, the entry
-    // point is reported with its own multipliers and measurement, and the verdict stands. A
-    // kInfeasible verdict that passed the first-order test keeps the restored point, whether or not
-    // its linearized constraints are proved infeasible later: it is where the test was taken. One
-    // that did not (the second-order check refuted the point, or the certificate gate refused it)
-    // is a failed restoration like any other and is held to the rule, its verdict standing. IPOPT
-    // and Uno leave restoration only at a point that reduces the violation
-    // (required_infeasibility_reduction; funnel/filter sufficient decrease).
-    if (!(st.resto.status == SolveStatus::kInfeasible && first_order_test_passed) &&
+    // point is reported with its own multipliers and measurement, and the verdict stands. The
+    // verdict kInfeasible with kNone keeps the restored point, whether or not its linearized
+    // constraints are proved infeasible later: it is a statement about that point. A point that the
+    // second-order check refuted is a failed restoration like any other and is held to the rule,
+    // its verdict standing. IPOPT and Uno leave restoration only at a point that reduces the
+    // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
+    if (!(st.resto.status == SolveStatus::kInfeasible && st.resto.reason == StopReason::kNone) &&
         !stopped_in_recovery && !gates_r.no_worse_than(entry_gates)) {
         st.x = std::move(entry_x);
         st.resto.moved_x = false;

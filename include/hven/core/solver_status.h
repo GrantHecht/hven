@@ -150,7 +150,7 @@ enum class QpInexactDisposition {
 ///   mode -- vacuously, because the critical cone is {0}, a first-order fact) or kLimited (the
 ///   check could not decide, or ran under differenced second derivatives on a cone of
 ///   dimension > 0 and found nothing). With sqp.restoration_proximity > 0 the slope of h alone
-///   can be above the tolerance; the check then does not run (kNotRun).
+///   can be above the tolerance; the solve then ends kNumericalError with kRestorationNoClaim.
 /// - Any other reason, never certified: the QP
 ///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
 ///   lower-violation point (exact second derivatives: a proved local decrease of h;
@@ -352,9 +352,8 @@ enum class StopReason {
 /// @brief What the SQP restoration certificate's second-order check established behind a
 ///        kInfeasible verdict (SolveResult::infeasibility_second_order).
 enum class SecondOrderCheckState {
-    /// No second-order check stands behind the verdict: not kInfeasible, the interior-point
-    /// engine, or a restored point that did not pass the first-order test, so that the check did
-    /// not run (sqp.restoration_proximity > 0 only). The default.
+    /// No second-order check stands behind the verdict: not kInfeasible, another stop reason
+    /// than those of the check, or the interior-point engine. The default.
     kNotRun = 0,
     /// The single-multiplier second-order necessary condition holds on the critical cone TO
     /// THE STATED TOLERANCE, found by an exhaustive search under EXACT second derivatives --

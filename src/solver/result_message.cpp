@@ -157,13 +157,6 @@ std::string linearized_infeasibility_message(const SqpResult &result, const std:
                            "returned point have no solution within the variable bounds{})",
                            second_order);
     }
-    // The check runs only at a point that passed the first-order test.
-    const char *first_order =
-        result.infeasibility_second_order == SecondOrderCheckState::kNotRun
-            ? "the restored point did not pass the first-order test for a stationary point of the "
-              "infeasibility measure"
-            : "restoration reached a stationary point of the infeasibility measure, to first order "
-              "within the tolerance";
     const std::string distance =
         proved_distance.empty()
             ? std::string()
@@ -171,10 +164,11 @@ std::string linearized_infeasibility_message(const SqpResult &result, const std:
                           "direction in which it has no bound",
                           proved_distance);
     return fmt::format(
-        "locally infeasible (uncertified: {}; it was not proved, with a margin for "
-        "rounding errors, that the constraints linearized at the returned point have "
-        "no solution within the variable bounds{}{})",
-        first_order, distance, second_order);
+        "locally infeasible (uncertified: restoration reached a stationary point of the "
+        "infeasibility measure, to first order within the tolerance; it was not proved, with a "
+        "margin for rounding errors, that the constraints linearized at the returned point have no "
+        "solution within the variable bounds{}{})",
+        distance, second_order);
 }
 
 std::string sqp_status_message(const SqpResult &result, StopReason reason,

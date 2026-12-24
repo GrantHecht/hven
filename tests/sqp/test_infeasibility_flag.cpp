@@ -340,14 +340,13 @@ TEST(InfeasibilityFlag, NothingIsClaimedWhenTheEntryPointIsPutBack) {
     const SqpResult before = solver.solve(detail::problem_ref(first), first.start_point());
     ASSERT_TRUE(says(before, "moves at least one variable")) << before.message;
     const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
-    ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError);
     ASSERT_GT(r.x(0), 0.4) << "the premise: the entry point is back";
     ASSERT_LT(r.feasibility, plain.feasibility) << "the premise: it is the better one";
-    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
     EXPECT_FALSE(r.infeasibility_certified);
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
-    EXPECT_TRUE(says(r, "(uncertified: the restored point did not pass the first-order test"))
-        << r.message;
+    EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
     EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
 }
 
@@ -364,47 +363,33 @@ TEST(InfeasibilityFlag, TheRowsOfTheRestoredPointProveNothingAboutTheEntryPoint)
     // Entered at k, the phase with the proximity weight w = 0.01 stops at (0.1 + w k) / (1 + w):
     // not above 0.11 / 1.01 < 0.109 for any k in [0, 1]. A point beyond that is the entry point.
     const SqpResult r = solve(m, with_proximity(0.01));
-    ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError);
+    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
     ASSERT_GT(r.x(0), 0.12) << "the premise: the entry point is back";
     ASSERT_LT(r.feasibility, plain.feasibility) << "the premise: it is the better one";
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     EXPECT_FALSE(r.infeasibility_certified) << r.message;
 }
 
-TEST(InfeasibilityFlag, ARestoredPointThatFailsTheFirstOrderTestCanStillBeProved) {
+TEST(InfeasibilityFlag, ARestoredPointThatFailsTheFirstOrderTestIsNoVerdict) {
     // x^2 + 1 <= 0 with the proximity term w/2 (d (x - k))^2, k the point where restoration is
     // entered and d = min(1, 1/|k|). The phase stops at x = w d^2 k / (2 + w d^2), between 0 and k,
     // so x is the better point and is returned. For w = 0.1 its slope 2|x| is at most
     // 0.2 / 2.1 < 0.0953 (at |k| = 1), and above 1e-5, ten times the tolerance, from |k| = 1.1e-4
-    // on. The proof does not need a stationary point: within |z| <= 5 the linearized row is at
-    // least 1 + x^2 - 2|x| (5 + |x|), which is above 0.49 for 2|x| <= 0.1.
+    // on. Within |z| <= 5 the constraint linearized there has no solution, but the proof is tried
+    // only behind the verdict.
     for (const double bound : {5.0, kInf}) {
         SCOPED_TRACE(bound);
         const SqpResult r = solve(square_plus_one(0.3, bound), with_proximity(0.1));
-        ASSERT_EQ(r.status, SolveStatus::kInfeasible);
-        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError);
+        EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
         const double x = std::abs(r.x(0));
         ASSERT_GT(2.0 * x, 1e-5) << "the premise: not a stationary point";
         ASSERT_LT(2.0 * x, 0.1);
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
-        if (bound < kInf) {
-            EXPECT_TRUE(r.infeasibility_certified) << r.message;
-            EXPECT_TRUE(says(r, kCertified)) << r.message;
-            EXPECT_FALSE(says(r, "second-order check")) << r.message;
-            continue;
-        }
         EXPECT_FALSE(r.infeasibility_certified) << r.message;
-        EXPECT_TRUE(says(r, "(uncertified: the restored point did not pass the first-order test"))
-            << r.message;
-        // The solutions of 1 + x^2 + 2x d <= 0 begin at |d| = (1 + x^2) / (2 |x|). The number is
-        // rounded down to three digits.
-        const std::string words = "; every such solution moves at least one variable by more than ";
-        const std::size_t at = r.message.find(words);
-        ASSERT_NE(at, std::string::npos) << r.message;
-        const double distance = std::stod(r.message.substr(at + words.size()));
-        const double nearest = (1.0 + x * x) / (2.0 * x);
-        EXPECT_LT(distance, nearest);
-        EXPECT_GT(distance, 0.98 * nearest);
+        EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
+        EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
     }
 }
 

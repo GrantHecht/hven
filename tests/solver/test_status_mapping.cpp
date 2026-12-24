@@ -249,7 +249,8 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kSubproblemFailure),
                     "QP subproblem is infeasible"));
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible),
-                    "(uncertified: the restored point did not pass the first-order test"));
+                    "(uncertified: restoration reached a stationary point of the infeasibility "
+                    "measure"));
 
     // kStalled: one wording per cause.
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kSubproblemIterationLimit),
@@ -305,6 +306,9 @@ TEST(StatusMapping, SqpNumericalErrorWordsEachRestorationCauseDistinctly) {
     EXPECT_TRUE(has(causes[1], "could not be serviced"));
     EXPECT_TRUE(has(causes[2], "not finite"));
     EXPECT_TRUE(has(causes[3], "without a claim"));
+    EXPECT_TRUE(has(
+        sqp_msg(SolveStatus::kNumericalError, StopReason::kRestorationNoClaim, "what it missed"),
+        "without a claim (what it missed)"));
     EXPECT_EQ(causes[4], "numerical error: the feasibility restoration sub-solve failed");
     EXPECT_EQ(sqp_msg(SolveStatus::kNumericalError, StopReason::kRestorationFailed, "bad KKT"),
               "numerical error: the feasibility restoration sub-solve failed: bad KKT");
