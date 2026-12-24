@@ -240,10 +240,14 @@ reads the first level-2 heading as the release's version. At the release it beco
   `SqpResult::convergence.complementarity` and the trace's `complementarity` include it (the former
   is NaN where the gradient at the returned point could not be measured and a variable is near a
   bound but not on it).
+    Where that term is all that keeps a point from passing, a step onto a bound that is within the
+    no-motion tolerance is now taken instead of being replaced by a zero step.
   - *For you:* some solves take more iterations or end at another point, and a solve that ended
     `optimal` at its start can now move. Where the objective is too coarse to show the gain, a
     solve can end `stalled` or at a limit where it ended `optimal`. A problem without variable
-    bounds is unaffected unless the solve enters restoration, whose slacks are bounded variables.
+    bounds is unaffected unless the solve enters the elastic tier or restoration, whose slacks are
+    bounded variables. In the elastic tier, a zero step at a point that already passes the
+    convergence test is now taken instead of requesting restoration.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing

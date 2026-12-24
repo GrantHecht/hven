@@ -179,6 +179,10 @@ inline double bound_price_product(double g, double x, double lo, double up, bool
     return 0.0;
 }
 
+/// @brief What the convergence test says of a point: it passes, only the variable bounds' price
+///        times distance keeps it from passing, or something else does.
+enum class TestReading { kPasses, kBoundProductsOnly, kFails };
+
 /// @brief The SHARED declared diagnostics of one point, taken at the moment the
 ///        engine still holds the evaluation they are computed from.
 ///
@@ -3053,25 +3057,36 @@ class SqpSolverImpl {
     /// @brief The convergence test's four conjuncts on measurement @p k: stationarity, the
     ///        engine-unit feasibility gate of @p gates, NLP complementarity and the dual sign.
     bool convergence_conjuncts(const SqpKkt &k, const detail::FeasibilityGates &gates) const;
-    /// @brief THE PROJECTED ZERO STEP'S TEST (v0.2.2): does the convergence test pass at the
-    ///        major's x with the multipliers of the subproblem answer @p qs, as a committed zero
-    ///        step would present them at the next major (the conjuncts and, on a scaled solve,
-    ///        the caller-unit feasibility guard and caller_optimal_verdict)? No model call, no
+    /// @brief The convergence test's reading of the point @p x with evaluation @p ev,
+    ///        measurement @p k and these prices: the conjuncts and, on a scaled solve, the
+    ///        caller-unit feasibility guard and caller_optimal_verdict. No model call, no
     ///        factorization, nothing written: the multiplier polish, which factorizes, is not
     ///        tried.
-    bool converges_with_answer(const SolveState &st, const MajorState &mj,
-                               const AssemblyEvalSeam &seam, const QpSolution &qs) const;
+    detail::TestReading read_test(const SolveState &st, const AssemblyEvalSeam &seam,
+                                  const NlpEval &ev, const Vec &x, const SqpKkt &k,
+                                  const Vec &lambda_e, const Vec &lambda_i) const;
+    /// @brief THE PROJECTED ZERO STEP'S TEST (v0.2.2): read_test at the major's x with the
+    ///        multipliers of the subproblem answer @p qs, as a committed zero step would present
+    ///        them at the next major.
+    detail::TestReading test_answer(const SolveState &st, const AssemblyEvalSeam &seam,
+                                    const QpSolution &qs) const;
+    /// @brief Does the point x + p pass the test with @p qs's multipliers, p being the step of
+    ///        @p qs projected onto the box around x? One full evaluation, counted in
+    ///        `evals_full`; false without one where p is zero. Asked where only the bounds'
+    ///        products keep x from passing: such a step is then committed, not replaced by zero.
+    bool projected_step_passes(SolveState &st, AssemblyEvalSeam &seam, const QpSolution &qs);
     /// @brief Is this solve scaled (the row/objective layer installed, or column factors)? The
     ///        optimal tier's caller-unit half applies exactly then; an unscaled solve's engine
     ///        units are the caller's.
     bool caller_units_differ(const SolveState &st) const;
-    /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER (v0.2.2) on a scaled solve, at the major's
-    ///        x and evaluation and the prices of @p k: the stationarity guard
+    /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER (v0.2.2) on a scaled solve, at the point
+    ///        @p x with evaluation @p ev and the prices of @p k: the stationarity guard
     ///        (detail::caller_stationarity_guard) with the column factors, unit ones when no
     ///        column is scaled, and the complementarity over the objective factor, both against
     ///        @p tol. No model call, no factorization.
     detail::CallerOptimalVerdict caller_optimal_verdict(const SolveState &st,
                                                         const AssemblyEvalSeam &seam,
+                                                        const NlpEval &ev, const Vec &x,
                                                         const SqpKkt &k, const Vec &lambda_e,
                                                         const Vec &lambda_i, double tol) const;
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
