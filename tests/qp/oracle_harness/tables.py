@@ -13,7 +13,12 @@ usage: tables.py JUDGED.tsv [JUDGED.tsv ...]  -> markdown on stdout:
 """
 import collections
 import csv
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import reserved_names
 
 CLASSES = ['correct_optimal', 'FALSE_OPTIMAL', 'tolerance_band', 'optimal_saddle', 'correct_infeasible', 'FALSE_INFEASIBLE',
            'infeasible_unverified', 'honest_failure']
@@ -69,8 +74,8 @@ def signature(r):
 
 def main():
     rows = []
-    for p in sys.argv[1:]:
-        rows += list(csv.DictReader(open(p), delimiter='\t'))
+    for lines in [reserved_names.read_lines(p) for p in sys.argv[1:]]:
+        rows += list(csv.DictReader(lines, delimiter='\t'))
     by = collections.defaultdict(collections.Counter)
     sens = collections.defaultdict(lambda: [0, 0])
     for r in rows:

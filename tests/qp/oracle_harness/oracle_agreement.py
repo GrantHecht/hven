@@ -8,6 +8,10 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import reserved_names
+
 AGREE_REL = 1e-7
 
 
@@ -15,7 +19,7 @@ def main():
     odir = sys.argv[1]
     ids = []
     for lf in sys.argv[2:]:
-        ids += [l.strip() for l in open(lf) if l.strip()]
+        ids += reserved_names.read_ids(lf)
     c = collections.Counter()
     pair = collections.Counter()
     disagree = []

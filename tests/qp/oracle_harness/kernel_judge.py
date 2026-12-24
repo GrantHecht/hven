@@ -114,6 +114,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import curvature
 import qpio
+import reserved_names
 
 TOL = F(1, 10**6)
 NLP_TOL = 1e-6  # what the arm hands over (qp_oracle_replay.cpp)
@@ -568,6 +569,7 @@ def load(rundir, i, arm):
 
 
 def judge(args):
+    ids = reserved_names.read_ids(args.list)
     outcome, wrong, against, compared, freed = ({a: Table() for a in KERNEL} for _ in range(5))
     zero, sizes = Table(), Table()
     largest = collections.defaultdict(float)
@@ -579,7 +581,7 @@ def judge(args):
     factors, beyond, off, priced = collections.defaultdict(collections.Counter), [], [], []
     missing = collections.defaultdict(list)
     lifted = {s.strip() for s in open(args.lifted)} if args.lifted else set()
-    for i in [s.strip() for s in open(args.list) if s.strip()]:
+    for i in ids:
         results = {a: load(args.rundir, i, a) for a in ('base', 'wit', 'ipqp', 'ssn') + KERNEL}
         results = {a: r for a, r in results.items() if r is not None}
         if not any(a in results for a in KERNEL):
@@ -794,7 +796,7 @@ def judge(args):
 
 def run(args):
     env = dict(os.environ, MKL_NUM_THREADS='1', OMP_NUM_THREADS='1', VECLIB_MAXIMUM_THREADS='1')
-    for i in [s.strip() for s in open(args.list) if s.strip()]:
+    for i in reserved_names.read_ids(args.list):
         out = os.path.join(args.rundir, i)
         os.makedirs(out, exist_ok=True)
         for arm in args.arms.split(','):

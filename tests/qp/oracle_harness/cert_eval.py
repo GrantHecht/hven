@@ -45,6 +45,11 @@ import sys
 HARNESS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HARNESS)
 
+import reserved_names
+
+if __name__ == '__main__':  # before the packages are needed
+    _JUDGED = [reserved_names.read_lines(spec.split(':')[1]) for spec in sys.argv[3:]]
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -315,9 +320,9 @@ def main():
     _ROOT = sys.argv[1]
     outp = sys.argv[2]
     items = []
-    for spec in sys.argv[3:]:
-        rundir, judged = spec.split(':')
-        for row in csv.DictReader(open(judged), delimiter='\t'):
+    for spec, judged in zip(sys.argv[3:], _JUDGED):
+        rundir = spec.split(':')[0]
+        for row in csv.DictReader(judged, delimiter='\t'):
             if row['status'] == 'optimal':
                 items.append((rundir, row))
     with open(outp, 'w') as f:
