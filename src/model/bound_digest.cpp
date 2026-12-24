@@ -3,8 +3,8 @@
 
 // bound_digest.cpp -- library_bound_digest (bound_digest.h). A TU because it must not be inline.
 //
-// The sides are read as bit patterns, so a build with finite-math-only (HVEN_FP_MODE=FAST) does not
-// fold the tests. They are taken by reference: under that flag clang may assume that a double
+// The sides are read as bit patterns, so a compiler that assumes finite math does not fold the
+// tests. They are taken by reference: under that flag clang may assume that a double
 // passed by value is finite, and then folds a test of its bits too.
 
 #include "bound_digest.h"

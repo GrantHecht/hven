@@ -98,9 +98,11 @@ target_sources(hven PRIVATE
     qp/walk/walk_engine.cpp
     qp/walk/ws_independence.cpp
 )
-# The active-set kernel tests for NaN, infinity and overflow, which HVEN_FP_MODE=FAST lets the
-# compiler assume away: such a build does not contain it (qp/kernel/build_mode.h stops a file that is
-# compiled there all the same). Ordinary flags otherwise.
+# The active-set kernel tests for NaN, infinity and overflow, which finite-math-only lets the compiler
+# assume away (qp/kernel/build_mode.h stops a file that is compiled so all the same). Ordinary flags
+# otherwise. The top CMakeLists.txt refuses HVEN_FP_MODE=FAST, the one mode with that flag, so the
+# branches here, in tests/ and behind HVEN_HAS_QP_KERNEL for a build without the kernel are never
+# taken today.
 set(_hven_qp_kernel_sources
     qp/kernel/crash.cpp              # detail/qp/kernel/crash.h: the first basis
     qp/kernel/expand.cpp             # detail/qp/kernel/expand.h: step lengths

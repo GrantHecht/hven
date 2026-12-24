@@ -121,27 +121,35 @@ endif()
 # Floating-point optimization policy.
 # STRICT: no fast-math relaxations
 # SAFER_FAST: all fast-math optimizations except finite-math-only
-# FAST: full fast-math (opt-in). It compiles hven's own sources with -ffinite-math-only, and hven's
-#   public headers are not supported in a translation unit compiled with -ffinite-math-only (contained
-#   in -ffast-math and /fp:fast): infinity is a value of the interface (unbounded sides, absent
-#   counters, unset radii). -ffast-math -fno-finite-math-only, which is SAFER_FAST, is supported
-#   for compiling; -ffast-math at the link is a separate matter (docs/getting-started.md).
+# FAST, fast-math with finite-math-only, is refused: the compiler may then remove the library's checks
+#   for NaN and infinite values, and a solve could end `optimal` at a point whose objective is NaN.
+#   For the flags of a program that uses hven see docs/getting-started.md, "Fast-math flags in your
+#   program".
 set(_HVEN_FP_MODE_DEFAULT "SAFER_FAST")
 
 set(HVEN_FP_MODE "${_HVEN_FP_MODE_DEFAULT}" CACHE STRING
-    "Floating-point optimization mode. Valid values: STRICT, SAFER_FAST, FAST."
+    "Floating-point optimization mode. Valid values: STRICT, SAFER_FAST."
 )
-set_property(CACHE HVEN_FP_MODE PROPERTY STRINGS STRICT SAFER_FAST FAST)
+set_property(CACHE HVEN_FP_MODE PROPERTY STRINGS STRICT SAFER_FAST)
 
 # Normalize to uppercase for comparison without FORCE-writing back to the cache,
 # so that ccmake / cmake-gui edits are not silently overwritten on re-configure.
 string(TOUPPER "${HVEN_FP_MODE}" HVEN_FP_MODE)
 
-set(_HVEN_VALID_FP_MODES STRICT SAFER_FAST FAST)
+# Before the list of valid values, so that a build directory configured with FAST earlier is told why.
+if(HVEN_FP_MODE STREQUAL "FAST")
+    message(FATAL_ERROR
+        "HVEN_FP_MODE=FAST is refused: the library's checks for NaN and infinite values are not "
+        "kept under -ffinite-math-only. Use HVEN_FP_MODE=SAFER_FAST (the default: fast-math "
+        "without finite-math-only) or STRICT."
+    )
+endif()
+
+set(_HVEN_VALID_FP_MODES STRICT SAFER_FAST)
 list(FIND _HVEN_VALID_FP_MODES "${HVEN_FP_MODE}" _HVEN_FP_MODE_INDEX)
 if(_HVEN_FP_MODE_INDEX EQUAL -1)
     message(FATAL_ERROR
-        "Invalid HVEN_FP_MODE='${HVEN_FP_MODE}'. Valid values: STRICT, SAFER_FAST, FAST."
+        "Invalid HVEN_FP_MODE='${HVEN_FP_MODE}'. Valid values: STRICT, SAFER_FAST."
     )
 endif()
 
@@ -202,10 +210,8 @@ cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hven_check_strict_fp
 message(STATUS "Floating-point mode: ${HVEN_FP_MODE}")
 if(HVEN_FP_MODE STREQUAL "STRICT")
     message(STATUS "IEEE 754 compliance: STRICT (no fast-math relaxations)")
-elseif(HVEN_FP_MODE STREQUAL "SAFER_FAST")
-    message(STATUS "IEEE 754 compliance: SAFER_FAST (fast-math except finite-math-only)")
 else()
-    message(STATUS "IEEE 754 compliance: FAST (full fast-math)")
+    message(STATUS "IEEE 754 compliance: SAFER_FAST (fast-math except finite-math-only)")
 endif()
 
 if(UNIX AND NOT APPLE AND NOT HVEN_MKL_THREADING STREQUAL "sequential")
