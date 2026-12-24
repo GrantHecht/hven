@@ -7925,13 +7925,15 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     const detail::QpInexactBounds bounds = inexact_bounds();
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts() has its
     // calls and ends.
-    detail::KernelQpAnswer a = kernel_engine_->solve(
-        {.qp = st.qp,
-         .seed = start,
-         .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
-         .stop = qp_stop_,
-         .inexact = &bounds,
-         .nlp_feasibility_tol = opts_.common.feasibility_tol});
+    detail::KernelQpAnswer a = detail::inner_kernel(&inner_failures_, *kernel_engine_, [&] {
+        return kernel_engine_->solve(
+            {.qp = st.qp,
+             .seed = start,
+             .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
+             .stop = qp_stop_,
+             .inexact = &bounds,
+             .nlp_feasibility_tol = opts_.common.feasibility_tol});
+    });
     count_kernel_call(kernel_counts_, a);
     if (!a.usable()) {
         // The work was done, and the limits on it have to see it. kStopped: the walk reads the same

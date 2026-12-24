@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_sqp_inner_boundary_seams.cpp -- an exception thrown from inside EACH of the seventeen calls
+// test_sqp_inner_boundary_seams.cpp -- an exception thrown from inside EACH of the eighteen calls
 // the SQP driver makes into a QP engine or the equality basis (detail/sqp/inner_boundary.h), in
 // the main solve and in a restoration sub-solve, before the engine starts and after it has
 // finished, once and at every call. Compiled only into hven_sqp_seam_tests: no small problem makes
@@ -30,6 +30,8 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/sqp/inner_boundary.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/kernel_qp_adapter_seam.h>
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
@@ -74,7 +76,8 @@ struct Arranged {
     std::function<void()> arrange;
     std::vector<InnerPlace> reaches;
     std::vector<InnerPlace> reaches_in_restoration;
-    bool warm = false; // solve once undisturbed first and start from its answer
+    bool warm = false;   // solve once undisturbed first and start from its answer
+    bool kernel = false; // the active-set kernel solves the main subproblems
     // The problem's optimal value, given where the undisturbed solve does not end there.
     std::optional<double> optimum;
 };
@@ -156,6 +159,21 @@ std::vector<Arranged> setups() {
         out.push_back(
             {"interior, fallback", line, o, none, {InnerPlace::kFallbackWithoutLadder}, {}});
     }
+#if defined(HVEN_HAS_QP_KERNEL)
+    for (const bool on_circle : {false, true}) {
+        Arranged s{on_circle ? "kernel, circle" : "kernel",
+                   line,
+                   quiet(),
+                   none,
+                   {InnerPlace::kKernel},
+                   {}};
+        if (on_circle) {
+            s.model = circle;
+        }
+        s.kernel = true;
+        out.push_back(s);
+    }
+#endif
     // The restoration sub-solve always runs the walk, without an equality basis: four places.
     {
         SqpOptions o = quiet();
@@ -186,9 +204,21 @@ std::vector<Arranged> setups() {
     return out;
 }
 
+// The kernel's calls of the last solve(): each has one end, a converted one included.
+MainKernelCounts kernel_counts;
+void expect_kernel_sum() {
+    const MainKernelCounts &k = kernel_counts;
+    EXPECT_EQ(k.asked, k.optimal + k.inexact + k.infeasible + k.refused_stopped + k.refused_limit +
+                           k.refused_unproved + k.refused_uncertified + k.refused_basis +
+                           k.refused_inexact + k.refused_worse_than_zero + k.refused_other);
+}
+
 SqpResult solve(const Arranged &s, TwoVariableModel &model, const std::function<void()> &arm,
                 TraceSink *sink = nullptr) {
     SqpSolver solver(s.options);
+    if (s.kernel) {
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+    }
     SqpResult first;
     if (s.warm) {
         first = solver.solve(problem_ref(model), model.start_point());
@@ -198,8 +228,11 @@ SqpResult solve(const Arranged &s, TwoVariableModel &model, const std::function<
     s.arrange();
     arm();
     solver.attach_trace(sink);
-    return s.warm ? solver.solve(problem_ref(model), model.start_point(), first.sqp_warm_start)
-                  : solver.solve(problem_ref(model), model.start_point());
+    SqpResult r = s.warm
+                      ? solver.solve(problem_ref(model), model.start_point(), first.sqp_warm_start)
+                      : solver.solve(problem_ref(model), model.start_point());
+    kernel_counts = SqpSolverAccess::impl(solver).kernel_counts();
+    return r;
 }
 
 int calls(InnerPlace p, bool nested) {
@@ -247,6 +280,9 @@ void inject(const Arranged &s, InnerPlace place, bool nested, double f_star, Out
                 EXPECT_NE(r.message.find(inner_place_name(place)), std::string::npos) << r.message;
                 EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
                 EXPECT_TRUE(r.x.allFinite());
+                expect_kernel_sum();
+                EXPECT_EQ(kernel_counts.refused_other,
+                          place == InnerPlace::kKernel ? Throw::thrown : 0);
                 if (r.status == SolveStatus::kOptimal || r.status == SolveStatus::kAcceptable) {
                     EXPECT_NEAR(r.f, f_star, 1e-5 * std::max(1.0, std::abs(f_star))) << r.message;
                     EXPECT_LE(std::abs(model->eval_ce(r.x)(0)), 1e-6) << r.message;
@@ -259,8 +295,8 @@ void inject(const Arranged &s, InnerPlace place, bool nested, double f_star, Out
 } // namespace
 
 TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
-    std::array<bool, 17> main_seen{};
-    std::array<bool, 17> nested_seen{};
+    std::array<bool, 18> main_seen{};
+    std::array<bool, 18> nested_seen{};
     Outcome out;
     for (const Arranged &s : setups()) {
         SCOPED_TRACE(s.name);
@@ -282,10 +318,16 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
             inject(s, p, /*nested=*/true, f_star, out);
         }
     }
-    for (int p = 0; p < 17; ++p) {
+    for (int p = 0; p < 18; ++p) {
         const auto place = static_cast<InnerPlace>(p);
-        // Reached by the direct call in the next test, not by a solve here.
-        EXPECT_EQ(main_seen[static_cast<std::size_t>(p)], place != InnerPlace::kFallbackAfterLadder)
+#if defined(HVEN_HAS_QP_KERNEL)
+        const bool in_build = true;
+#else
+        const bool in_build = place != InnerPlace::kKernel;
+#endif
+        // kFallbackAfterLadder is reached by the direct call in the next test, not by a solve here.
+        EXPECT_EQ(main_seen[static_cast<std::size_t>(p)],
+                  in_build && place != InnerPlace::kFallbackAfterLadder)
             << p;
         const bool nested = place == InnerPlace::kWalk || place == InnerPlace::kCapRetry ||
                             place == InnerPlace::kElasticWalk || place == InnerPlace::kCorrection;
@@ -299,9 +341,9 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
     RecordProperty("ended", ended);
 }
 
-// THE SEVENTEENTH PLACE, by a direct call: the interior-point engine's escape carries evidence, the
-// elastic ladder answers nothing (each of its rungs is broken by the ladder seam), and the cold
-// walk behind it throws.
+// THE PLACE NO SOLVE HERE REACHES, by a direct call: the interior-point engine's escape carries
+// evidence, the elastic ladder answers nothing (each of its rungs is broken by the ladder seam),
+// and the cold walk behind it throws.
 TEST(SqpInnerBoundarySeam, TheWalkAfterAnUnusableLadder) {
     const SeamReset guard;
     QpProblem qp;
@@ -458,5 +500,85 @@ TEST(SqpInnerBoundarySeam, UnderTheQuasiNewtonLift) {
         }
     }
 }
+
+#if defined(HVEN_HAS_QP_KERNEL)
+// THE KERNEL AND THEN THE WALK BEHIND IT FAIL ON EVERY SUBPROBLEM: nothing is left to solve with,
+// and the solve ends with a status that claims nothing. The kernel's exception comes from inside
+// the adapter here, the walk's from its own place.
+TEST(SqpInnerBoundarySeam, TheKernelAndTheWalkBehindItBothFail) {
+    using KernelSeam = detail::testing::KernelQpAdapterSeam;
+    Arranged s{"kernel and walk",
+               [] { return std::make_unique<LineProblem>(0.0, 0.0); },
+               quiet(),
+               [] {},
+               {},
+               {}};
+    s.kernel = true;
+    s.options.advanced.qp_failure_step = false;
+    const SeamReset guard;
+    struct KernelReset {
+        ~KernelReset() { KernelSeam::reset(); }
+    } kernel_guard;
+    const std::unique_ptr<TwoVariableModel> model = s.model();
+    SqpResult r;
+    ASSERT_NO_THROW(r = solve(s, *model, [&] {
+                        KernelSeam::on_result = [](int, kernel::KernelResult &) {
+                            throw std::runtime_error("the kernel's exception");
+                        };
+                        Ladder::corrupt_elastic_rungs = 1000;
+                        Throw::place = InnerPlace::kWalk;
+                        Throw::times = -1;
+                        Throw::throw_this = [] { throw std::logic_error("the walk's exception"); };
+                    }));
+    EXPECT_GE(Throw::thrown, 1);
+    EXPECT_GE(kernel_counts.asked, 1);
+    EXPECT_EQ(kernel_counts.refused_other, kernel_counts.asked);
+    expect_kernel_sum();
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_NE(r.message.find("the kernel's exception"), std::string::npos) << r.message;
+}
+
+// The labels of the last answer are not kept over a converted exception: the seed that starts the
+// undisturbed kernel warm does not do so afterwards.
+TEST(SqpInnerBoundarySeam, TheKernelStartsAnewAfterAnException) {
+    QpProblem qp;
+    qp.H = SpMatRM(2, 2);
+    qp.H.insert(0, 0) = 1.0;
+    qp.H.insert(1, 1) = 1.0;
+    qp.H.makeCompressed();
+    qp.g = Vec::Constant(2, -1.0);
+    qp.Ae = SpMatRM(0, 2);
+    qp.be = Vec(0);
+    qp.Ai = SpMatRM(1, 2);
+    qp.Ai.insert(0, 0) = 1.0;
+    qp.Ai.insert(0, 1) = 1.0;
+    qp.Ai.makeCompressed();
+    qp.bi = Vec::Ones(1);
+    qp.lower = Vec::Constant(2, -10.0);
+    qp.upper = Vec::Constant(2, 10.0);
+    for (const bool throws : {false, true}) {
+        SCOPED_TRACE(throws);
+        KernelQpAdapter kernel(QpOptions{});
+        InnerFailures failures;
+        const auto ask = [&](const QpSolution *seed) {
+            return inner_kernel(&failures, kernel,
+                                [&] { return kernel.solve({.qp = qp, .seed = seed}); });
+        };
+        const KernelQpAnswer first = ask(nullptr);
+        ASSERT_TRUE(first.usable());
+        if (throws) {
+            const KernelQpAnswer refused = inner_kernel(&failures, kernel, []() -> KernelQpAnswer {
+                throw std::runtime_error("an engine's refusal");
+            });
+            EXPECT_FALSE(refused.usable());
+            EXPECT_EQ(refused.solution.status, QpStatus::kNumericalError);
+        }
+        ASSERT_TRUE(ask(&first.solution).usable());
+        EXPECT_EQ(failures.count, throws ? 1 : 0);
+        EXPECT_EQ(kernel.counters().warm, throws ? 0 : 1);
+        EXPECT_EQ(kernel.counters().seeded, throws ? 1 : 0);
+    }
+}
+#endif // HVEN_HAS_QP_KERNEL
 
 } // namespace hven

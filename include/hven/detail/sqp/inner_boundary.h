@@ -5,7 +5,7 @@
 
 // inner_boundary.h -- THE SQP DRIVER'S INNER BOUNDARY.
 //
-// The driver calls a QP engine, or the factorization behind the equality basis, at the seventeen
+// The driver calls a QP engine, or the factorization behind the equality basis, at the eighteen
 // places InnerPlace names. No model evaluation and no iteration callback runs inside such a call.
 // The one piece of the caller's code that can is the trace sink, and of the engines only the
 // interior-point one writes to it. Any other exception out of such a call is a failure of the
@@ -32,6 +32,7 @@
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/detail/sqp/inner_boundary_testing.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
 
 namespace hven::detail {
@@ -55,6 +56,7 @@ enum class InnerPlace : int {
     kInterior,              ///< The interior-point engine as the subproblem's solver.
     kBasis,                 ///< The split of the equality rows.
     kBasisWarmProbe,        ///< The same split for the warm-start probe.
+    kKernel,                ///< The active-set kernel, where it is switched on.
 };
 
 /// @brief The place's words in a result message.
@@ -78,7 +80,7 @@ struct InnerFailures {
 /// @param thrown_by_sink Whether the caller's trace sink threw it (IpqpEngine::sink_threw()).
 std::string converted_text(bool thrown_by_sink);
 
-/// @brief Runs @p call, one of the seventeen.
+/// @brief Runs @p call, one of the eighteen.
 /// @param failures Where a converted exception is noted; null notes it nowhere.
 /// @param traced The engine @p call runs when that engine writes to the trace sink; else null.
 /// @return Nothing when @p call returned, the exception's text when it was converted.
@@ -113,6 +115,23 @@ template <class Call>
 QpSolution failed_walk_answer(const QpEngine &engine, QnLiftBridge *qn, const QpProblem &qp);
 SsnResult failed_ssn_answer(SsnEngine &engine, QnLiftBridge *qn, std::string text);
 IpqpResult failed_ipqp_answer(IpqpEngine &engine, QnLiftBridge *qn);
+
+#if defined(HVEN_HAS_QP_KERNEL)
+/// @brief A solve of the active-set kernel; @p call returns the answer. A converted one is a
+///        refusal, counted with those that have no field of their own, and the walk solves the
+///        subproblem as after every other refusal.
+template <class Call>
+KernelQpAnswer inner_kernel(InnerFailures *failures, KernelQpAdapter &kernel, Call &&call) {
+    KernelQpAnswer answer;
+    if (inner_call(InnerPlace::kKernel, failures, nullptr, [&] { answer = call(); })) {
+        kernel.forget();
+        answer = {};
+        answer.refusal = KernelQpRefusal::kKernelDefect;
+        answer.solution.status = QpStatus::kNumericalError;
+    }
+    return answer;
+}
+#endif
 
 /// @brief A walk solve; @p call returns the answer.
 template <class Call>

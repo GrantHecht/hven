@@ -39,8 +39,8 @@ struct InnerThrowSeam {
     /// How often it threw (read by the test).
     static inline int thrown = 0;
     /// How many calls each place made, main solve and restoration (read by the test).
-    static inline std::array<int, 17> calls{};
-    static inline std::array<int, 17> restoration_calls{};
+    static inline std::array<int, 18> calls{};
+    static inline std::array<int, 18> restoration_calls{};
 
     static void visit(InnerPlace at, bool after) {
         const bool nested = SqpLadderSeam::sub_driver_depth > 0;

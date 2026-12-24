@@ -4,7 +4,7 @@
 // test_inner_boundary.cpp -- which exceptions pass the SQP driver's inner boundary and which
 // become a failed inner solve (detail/sqp/inner_boundary.h), what a converted call leaves in its
 // engine, and that whatever the caller's own code throws reaches the caller unchanged. The
-// injection at each of the seventeen places is in seam/test_sqp_inner_boundary_seams.cpp.
+// injection at each of the eighteen places is in seam/test_sqp_inner_boundary_seams.cpp.
 
 #include <filesystem>
 #include <fstream>
@@ -118,10 +118,10 @@ TEST(InnerBoundary, TheMessageClauseCountsAndNamesTheFirst) {
 }
 
 TEST(InnerBoundary, EveryPlaceHasWords) {
-    for (int p = 0; p <= static_cast<int>(InnerPlace::kBasisWarmProbe); ++p) {
+    for (int p = 0; p <= static_cast<int>(InnerPlace::kKernel); ++p) {
         EXPECT_STRNE(inner_place_name(static_cast<InnerPlace>(p)), "an inner solve") << p;
     }
-    EXPECT_EQ(static_cast<int>(InnerPlace::kBasisWarmProbe), 16);
+    EXPECT_EQ(static_cast<int>(InnerPlace::kKernel), 17);
 }
 
 // AFTER A CONVERTED WALK THE NEXT SOLVE IS COLD. The engine finished a solve, so it holds a factor

@@ -45,6 +45,8 @@ const char *inner_place_name(InnerPlace place) noexcept {
     case InnerPlace::kBasis:
     case InnerPlace::kBasisWarmProbe:
         return "the check of the equality rows for redundancy";
+    case InnerPlace::kKernel:
+        return "the QP subproblem's active-set kernel solve";
     }
     return "an inner solve";
 }

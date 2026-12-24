@@ -1266,7 +1266,7 @@ struct MainKernelCounts {
     Index refused_basis = 0;
     Index refused_inexact = 0;
     Index refused_worse_than_zero = 0; ///< twice above the value of the zero step
-    Index refused_other = 0;
+    Index refused_other = 0;           ///< a call that ended in an exception included
     Index zero_unproved = 0; ///< answers above the value of the zero step, which misses a row
     Index iterations = 0;    ///< refused answers included, as in factorizations
     Index factorizations = 0;

@@ -1955,12 +1955,12 @@ makes of the result and not how the kernel would go on from there.
 ## An eighteenth seam, on the SQP driver's inner boundary (0.2.3)
 
 `InnerThrowSeam` (`hven/detail/sqp/inner_boundary_testing.h`) throws from inside one of the
-seventeen calls the SQP driver makes into a QP engine or the equality basis, before the engine
+eighteen calls the SQP driver makes into a QP engine or the equality basis, before the engine
 starts or after it has finished, in the main solve or in a restoration sub-solve. No small problem
 makes a sound engine throw at a chosen place. `tests/sqp/seam/test_sqp_inner_boundary_seams.cpp`
 throws at each of them and holds that nothing leaves `solve()`, that the message says so, that no
 infeasibility is claimed and that a claimed optimum is the problem's. The restoration sub-solve
-runs the walk without an equality basis, so four of the seventeen exist there; the test holds that
+runs the walk without an equality basis, so four of the eighteen exist there; the test holds that
 too. The seam sits in the Apache-2.0 header that owns the boundary (`inner_boundary.h`), and a
 library built without `HVEN_TESTING` has no trace of it.
 
