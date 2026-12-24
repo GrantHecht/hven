@@ -1373,9 +1373,10 @@ TEST(SqpSolverRestoration, InfeasibleNlpCertifies) {
 //                      gate a test of the RESIDUAL: a mutant reading
 //                      `passed = (zeta == 0)` passes the other two and dies
 //                      here;
-//   zeta = 1e-2     -- the residual is above kkt_tol and the point is REFUSED
-//                      while the status stays kInfeasible. What the refusal
-//                      withholds is the CLAIM of a stationary point.
+//   zeta = 1e-2     -- the residual is above kkt_tol and the point is REFUSED:
+//                      the solve ends kNumericalError with kRestorationNoClaim,
+//                      because the CLAIM of a stationary point is what
+//                      kInfeasible with kNone says.
 //
 // The quantity is the UNCORRECTED residual `||J^T lambda - z_sub||_inf`, which
 // `check_certificate` already computes and which needs NO change for any of
@@ -1400,8 +1401,10 @@ TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidua
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
-        EXPECT_EQ(sol.status, SolveStatus::kInfeasible)
-            << "the STATUS is not what the term moves -- the first-order test's verdict is";
+        EXPECT_EQ(sol.status,
+                  arm.certified ? SolveStatus::kInfeasible : SolveStatus::kNumericalError);
+        EXPECT_EQ(sol.stop_reason,
+                  arm.certified ? StopReason::kNone : StopReason::kRestorationNoClaim);
         EXPECT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
         // The rows of this fixture are not proved inconsistent on any arm (no bounds; the slopes do
         // not cancel exactly); what the term withholds is the first-order test's own verdict.
@@ -1412,8 +1415,8 @@ TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidua
         EXPECT_EQ(sol.infeasibility_second_order == SecondOrderCheckState::kNotRun, !arm.certified);
         EXPECT_NE(sol.message.find(arm.certified
                                        ? "(uncertified: restoration reached a stationary point"
-                                       : "(uncertified: the restored point did not pass the "
-                                         "first-order test"),
+                                       : "without a claim (the slope of the total violation is "
+                                         "not zero to optimality_tol)"),
                   std::string::npos)
             << sol.message;
 
@@ -4047,7 +4050,8 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     }
 #endif
 
-    ASSERT_EQ(SolveStatus::kInfeasible, sol.status);
+    ASSERT_EQ(SolveStatus::kNumericalError, sol.status);
+    ASSERT_EQ(StopReason::kRestorationNoClaim, sol.stop_reason);
     ASSERT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
     ASSERT_EQ(1, sol.counters.restoration_entries) << "one measured excursion to read x_k from";
 
@@ -4601,12 +4605,13 @@ TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNot
     ASSERT_NE(nullptr, row);
     EXPECT_EQ(StepVerdict::kReject, row->sqp->verdict.value_or(hven::StepVerdict::kReject))
         << "kReject on the REQUESTING row is the radius floor's own signature";
-    EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
+    EXPECT_EQ(SolveStatus::kNumericalError, sol.status);
+    EXPECT_EQ(StopReason::kRestorationNoClaim, sol.stop_reason);
     // AND THE CLAIM IS WITHHELD, which is this separation's own corollary and a
     // second reading of it: what the sub-solve's kOptimal certifies is
     // stationarity of `h + P`, and `||grad P||_inf = zeta * 2 = 0.4` here
-    // against a `kkt_tol` of 1e-6, so the M2b gate refuses the point while the
-    // status stays kInfeasible. A fixture whose two centres genuinely separate
+    // against a `kkt_tol` of 1e-6, so the M2b gate refuses the point, and the
+    // solve does not end kInfeasible. A fixture whose two centres genuinely separate
     // CANNOT also pass, and this line says so rather than leaving the reader to
     // wonder. The refusal is read off the second-order check, which runs only at
     // a point that passed; `infeasibility_certified` is false here in any case

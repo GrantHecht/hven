@@ -179,6 +179,15 @@ TEST(LinearizedInfeasibility, ContradictoryRowsNeedExactWeights) {
     expect_proof(far);
 }
 
+TEST(LinearizedInfeasibility, TheProofNeedsTheWeightOfEveryRowThatItTakes) {
+    // 3x = 3 and -3x = 1 at 1, free. The weight 0 on the second row leaves nothing to add up.
+    System pair({1.0}, {-kInf}, {kInf});
+    pair.equalities({0.0, -4.0}, {{3.0}, {-3.0}}, {-1.0, -1.0});
+    expect_proof(pair);
+    pair.y_e(1) = 0.0;
+    EXPECT_FALSE(pair.prove().proved);
+}
+
 TEST(LinearizedInfeasibility, TheDistanceIsTheLargestOfTheWeightsTried) {
     // The same two rows with the weight off by 1e-9: the slope 7e-9 gives 3/7e-9 = 4.28e8; rounded
     // to 2^-20 the slope is 2^-19 and gives 1.57e6.

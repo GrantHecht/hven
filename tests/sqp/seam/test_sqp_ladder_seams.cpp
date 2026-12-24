@@ -2512,7 +2512,8 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
     o.trust_region_initial = 1.0;
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(sol.counters.restoration_entries, 1);
-    ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
+    ASSERT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+    ASSERT_EQ(sol.stop_reason, StopReason::kRestorationNoClaim);
     ASSERT_FALSE(sol.infeasibility_certified);
     ASSERT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun) << "the gate refused";
     ASSERT_GT(sol.counters.diagnostics.restoration_feas_out, 10.0 + 1e-9)

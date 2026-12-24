@@ -72,14 +72,16 @@ take seconds with millions of nonzeros.
 - **SQP, stop reason `kNone`, certified or not:** the restoration phase converged at a point whose
   largest violation exceeds `2 * feasibility_tol`: the slope of the total violation, within the
   variable bounds, is zero to `common.optimality_tol`, and the second-order check did not refute
-  the point. The flag then says whether the proof above succeeded.
+  the point. All of this speaks of every constraint in your units, also of equality constraints
+  that the solver set aside as dependent (`result.equality_basis.dropped_rows`). A constraint
+  violated by at most `2 * feasibility_tol` counts as satisfied here. With row or column scaling the
+  slope is judged by the same rule as for `kOptimal`. The flag then says whether the proof above
+  succeeded.
   `result.infeasibility_second_order` says what the second-order check established; it has no part
   in the proof:
   - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
     tolerance.
   - `kLimited`: the check could not decide.
-  - `kNotRun`: only with `sqp.restoration_proximity > 0`, when the slope of the violation alone was
-    not within the tolerance.
 - **SQP, always uncertified:**
   - `kSubproblemFailure`, when the QP subproblem was infeasible;
   - `kRestorationSecondOrderRefuted`, when the second-order check found a point of lower violation
@@ -105,7 +107,7 @@ certified or not.
 | `kSubproblemFailure` | SQP | `kNumericalError`, `kAcceptable`, or `kInfeasible` (uncertified) | The QP subproblem failed and its retries were spent. An infeasible subproblem gives `kInfeasible`. |
 | `kRestorationRefused` | SQP | `kNumericalError` or `kAcceptable` | Restoration was requested but could not run: the request came from inside restoration, or the entry cap was spent. |
 | `kRestorationNonFinite` | SQP | `kNumericalError` | Restoration ended where the model is not finite. An infeasible verdict stays `kInfeasible` when only the objective or its gradient is not finite there. |
-| `kRestorationNoClaim` | SQP | `kNumericalError` or `kAcceptable` | Restoration converged at a point neither feasible enough to resume from nor infeasible enough to certify. |
+| `kRestorationNoClaim` | SQP | `kNumericalError` or `kAcceptable` | Restoration converged at a point neither feasible enough to resume from nor infeasible enough to certify, or at one that was not confirmed as a stationary point of the total violation of all constraints. In the second case the message says what was missing. |
 | `kRestorationFailed` | SQP | `kNumericalError` or `kAcceptable` | The restoration sub-solve itself ended `kNumericalError`. |
 | `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. |
 | `kTrustRegionFloor` | SQP | `kStalled` or `kAcceptable` | The trust radius reached its floor at a feasible point, and the rejected step promised less than the objective's rounding floor. |

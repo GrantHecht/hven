@@ -126,9 +126,9 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    and bounds, in engine units and, on a row- or column-scaled solve, also in caller units.
    Otherwise the entry point is reported. The restoration phase minimizes, and the funnel
    measures, the sum of the row violations, which this comparison does not read, so the reported
-   point can have a larger sum than the entry point. A `kInfeasible` exit at which the phase
-   converged and the second-order check did not refute the point keeps the restored point without
-   the comparison, whether `infeasibility_certified` is set or not.
+   point can have a larger sum than the entry point. A `kInfeasible` exit with stop reason `kNone`
+   keeps the restored point without the comparison, whether `infeasibility_certified` is set or
+   not.
 6. **SQP restoration's second-order check refutes on probe evidence.** Before the solve ends
    `kInfeasible` with stop reason `kNone`, the restored point is checked to second order
    (`SolveResult::infeasibility_second_order`). With exact second derivatives, the code's own
