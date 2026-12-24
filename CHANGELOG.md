@@ -290,6 +290,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   it is given; where it does not hold, the solve ends `kNumericalError` with
   `kRestorationNoClaim`, and the message says what was missing. The second-order check speaks of
   all constraints too, and so do the multipliers from which `infeasibility_certified` is proved.
+  Where the check without the constraints set aside finds a point whose total violation over all
+  constraints is strictly lower, restoration goes on from that point, also where the point it
+  leaves is a local minimum of the violation. It does so once per restoration entry, and the step
+  counts against `advanced.max_restoration_escapes`.
 
   Three kinds of solves can end otherwise than before. Solves with dependent equality constraints
   can take another path in restoration. With column scaling, the slope of the violation is judged
