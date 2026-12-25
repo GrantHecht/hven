@@ -6369,6 +6369,7 @@ struct SqpSolverImpl::SolveState {
         // `kkt` already computed this pass, so tracking costs no extra model or KKT evaluation.
         Vec x, lambda_e, lambda_i;
         SqpKkt kkt;
+        // The violation of the rows and bounds, in the caller's units.
         double h = std::numeric_limits<double>::infinity();
         double f = std::numeric_limits<double>::infinity();
         // THE SHARED DECLARED DIAGNOSTICS OF THIS POINT, taken here because
@@ -6823,6 +6824,11 @@ struct SqpSolverImpl::MajorState {
     // The convergence test's feasibility gates at this major's point (detail::FeasibilityGates).
     detail::FeasibilityGates feasibility_gates() const {
         return {kkt.feasibility, caller_row.feasibility, caller_guard};
+    }
+    // The violation over all rows and bounds in the caller's units, which the best-iterate order
+    // compares and keeps. On an unscaled solve the engine's measure is that one.
+    double caller_violation() const {
+        return caller_guard ? caller_row.feasibility : kkt.feasibility;
     }
     // This major's step is within the no-motion tolerance and is committed unjudged.
     bool unjudged = false;
@@ -11807,14 +11813,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (restoration_wrapper_ != nullptr) {
             better = resto_better;
         } else {
-            better = detail::best_improves(mj.kkt.feasibility, mj.row.f, st.mb.h, st.mb.f,
+            better = detail::best_improves(mj.caller_violation(), mj.row.f, st.mb.h, st.mb.f,
                                            opts_.common.feasibility_tol);
         }
         if (better) {
             // The pre-update best is kept (swap), every field of `mb` is rewritten below.
             std::swap(st.mb, st.mb_before);
             mj.mb_improved = true;
-            st.mb.h = mj.kkt.feasibility;
+            st.mb.h = mj.caller_violation();
             st.mb.f = mj.row.f;
             st.mb.x = st.x;
             st.mb.lambda_e = st.lambda_e;
@@ -14404,7 +14410,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // Those were the current iterate's, not the best one's.
             missing_at_return_ = MissingValues{};
             const bool best_is_current =
-                may_seed && mj.kkt.feasibility == st.mb.h && mj.row.f == st.mb.f;
+                may_seed && mj.caller_violation() == st.mb.h && mj.row.f == st.mb.f;
             st.out.returned_best_iterate = true;
             st.out.returned_pre_restoration_point = false;
             return finish(seam, std::move(st.out), status, st.mb.x, st.mb.lambda_e, st.mb.lambda_i,

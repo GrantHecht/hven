@@ -71,16 +71,16 @@ Where restoration would then end the solve `kInfeasible`, the solve ends `kStall
 with stop reason `kNone`, the message says that feasible points were reached, and
 `infeasibility_certified` is false. The point returned follows the rules of every failed
 restoration: the restoration's point, or the point restoration was entered from where that one
-violates the constraints less or where your objective is not finite at the restoration's point. It
-need not be one of the feasible points. Trial points that were rejected do not count.
+violates the constraints less (on a scaled solve, in your units or in the scaled problem's) or where
+your objective is not finite at the restoration's point. It need not be one of the feasible points.
+Trial points that were rejected do not count.
 
 To get a feasible point, set `common.return_best`. With `kOnAnyNonOptimal` the best iterate of the
 main iteration is returned. With `kOnLimit` it is only recorded, in `result.best_iterate`. By
-default (`kNever`, and neither an iteration callback nor a stop token) it is not recorded. If the
-solve is not scaled and one of its main iterates was feasible, the best iterate is feasible. On a
-scaled solve feasibility is compared in the scaled problem's units there, so check the best iterate
-in your units. A feasible point that only restoration reached is never the best iterate; an iteration
-callback with `CallbackScope::kIncludeRestoration` sees it.
+default (`kNever`, and neither an iteration callback nor a stop token) it is not recorded. If one of
+the main iterates was feasible in your units and the solve did not go back from it, the best iterate
+is feasible too, on a scaled solve up to rounding. A feasible point that only restoration reached is
+never the best iterate; an iteration callback with `CallbackScope::kIncludeRestoration` sees it.
 
 `result.infeasibility_certified` is the only field that tells a certified `kInfeasible` from an
 uncertified one (`include/hven/solver/solve_result.h`). True means: the constraints, linearized at

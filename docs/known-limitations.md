@@ -452,6 +452,11 @@ experimental options).*
     - The experimental registry holds 26 keys: nine SQP-scope keys, all off by default, and 17
       interior-point keys, eleven of which are on by default since 0.2.1 (the ten boolean keys of
       the default search and `ipm.slack_reset_rule = 2`; CHANGELOG.md).
+    - Under `experimental.ipm.gradient_scaling` (off by default) the interior-point engine still
+      orders its best iterate (`common.return_best`, `best_iterate`) by the row residuals in its
+      own, scaled units. So the point kept can violate your constraints by more than
+      `common.feasibility_tol` although a point within it had been seen. *Today:* leave the key
+      off, or evaluate your constraints at the returned `x`.
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
