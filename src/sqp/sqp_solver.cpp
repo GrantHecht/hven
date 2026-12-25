@@ -555,6 +555,19 @@ std::optional<double> linearized_violation_l1(const QpProblem &qp, const Vec &p,
     return violation_l1_caller_units(ce, ci, sc);
 }
 
+// The violation of every row of @p ev linearized at x + p, in the engine's units.
+double linearized_violation_all_rows(const NlpEval &ev, const Vec &p) {
+    Vec ce = ev.ce;
+    Vec ci = ev.ci;
+    if (ce.size() > 0) {
+        ce += ev.Je * p;
+    }
+    if (ci.size() > 0) {
+        ci += ev.Ji * p;
+    }
+    return violation_l1_caller_units(ce, ci, detail::ProblemScaling{});
+}
+
 } // namespace
 
 Vec detail::warm_start_prices(const Vec &z) {
@@ -6601,6 +6614,9 @@ struct SqpSolverImpl::MajorState {
     // it travels with `ev_soc` and becomes the iterate's at the commit.
     std::string soc_derivative_failure;
 
+    // The step in hand is an elastic ladder's and still misses linearized rows.
+    bool relaxed_step_open = false;
+
     // THE ACCEPTED TRIAL IS A FAILED SUBPROBLEM'S OWN STEP: the
     // commit keeps the multipliers and does not grow the radius.
     bool failure_step = false;
@@ -8799,6 +8815,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const Index phase_f_entry = st.out.counters.factorizations;
     detail::RestorationStallWindow phase_stall(opts_.advanced.restoration_stall_factorizations);
     bool phase_stalled = false;
+    // The radius the last sub-solve of the phase ended with.
+    double phase_end_radius = 0.0;
     const auto fold_phase = [&](const SqpResult &phase, const RestorationModel &wrapper) {
         // EVERY WORK counter the sub-solve moved is folded in: the
         // work was spent (the SOC/elastic convention, ported). Its
@@ -9280,6 +9298,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         sub_reason = sub.last_stop_reason();
         sub_detail = sub.last_stop_detail();
+        phase_end_radius = sub.finished_radius_;
         inner_failures_.fold(sub.inner_failures());
         fold_elastic_stop_counts(sub);
         phase_stalled =
@@ -9930,6 +9949,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.resto.accepted_at_resume = st.out.counters.steps_accepted;
         st.full_step_funnel = nullptr;
         st.delta = restoration_restart_radius();
+        // ON THE KERNEL ALONE the main loop goes on with the radius the phase ended with.
+        if (kernel_run(st) && phase_end_radius > 0.0) {
+            st.delta = detail::resumed_radius(phase_end_radius, opts_.trust_region_min,
+                                              opts_.trust_region_max);
+        }
         st.rejections_at_iterate = 0;
         st.counted_run_at_iterate = 0;
         st.qp_failures_in_a_row = 0;
@@ -12097,6 +12121,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // exhausted: conservative by design -- that route shrinks the radius as it always did.
     bool elastic_weight_exhausted = false;
     bool rho0_ceiling_hit = mj.fallback_report && mj.fallback_report->rho0_ceiling_hit;
+    mj.relaxed_step_open = mj.fallback_report && !mj.fallback_report->closed;
 #ifdef HVEN_TESTING
     bool seam_exhaust_elastic = false;
     if (detail::testing::SqpLadderSeam::corrupt_optimal_qps > 0 && !is_restoration_sub_driver_ &&
@@ -12839,6 +12864,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                                  /*carry_multipliers=*/report.closed);
         elastic_applied = true;
         elastic_weight_exhausted = report.weight_exhausted;
+        mj.relaxed_step_open = !report.closed;
     }
 
     describe_answer();
@@ -13857,7 +13883,19 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // A FAILED SUBPROBLEM'S OWN STEP earns no growth: the
             // radius it was taken under is the one its subproblem failed at.
             const double actual_df = st.ev.f - mj.ctx.f_new;
-            if (trust_region_grows(opts_.advanced.trust_region_growth, mj.failure_step,
+            // ON THE KERNEL ALONE (kernel_run) a feasibility step can earn the larger radius
+            // without the ratio; see feasibility_step_widens. Not a corrected step, whose first
+            // promise is not the step taken, and not a failed subproblem's own.
+            const bool widens_for_feasibility =
+                kernel_run(st) && mj.row.verdict == StepVerdict::kAcceptFeasibilityStep &&
+                !mj.soc_applied && !mj.failure_step && mj.row.region_limited &&
+                std::isfinite(st.delta) &&
+                detail::feasibility_step_widens(
+                    mj.relaxed_step_open, mj.ctx.h_old,
+                    mj.relaxed_step_open ? linearized_violation_all_rows(st.ev, mj.qs.x) : 0.0,
+                    mj.ctx.h_new);
+            if (widens_for_feasibility ||
+                trust_region_grows(opts_.advanced.trust_region_growth, mj.failure_step,
                                    mj.row.region_limited, std::isfinite(st.delta), mj.ctx.pred_df,
                                    actual_df,
                                    mj.row.verdict == StepVerdict::kAcceptFeasibilityStep)) {
@@ -14723,6 +14761,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // blocks are then empty.
     const detail::ProblemScaling sc = seam.scaling();
     finish_exported_feasibility_price_ = multipliers_are_caller_scale;
+    finished_radius_ = warm.tr_radius;
     out.status = status;
     if (finish_state_ != nullptr) {
         attach_best_iterate(*finish_state_, status, out);

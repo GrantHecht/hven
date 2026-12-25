@@ -2478,7 +2478,8 @@ class SqpSolverImpl {
     bool shrink_hits_floor(double delta) const;
     double shrunk_radius(double delta) const;
 
-    // The radius the main loop resumes at after a restoration, and the floor under
+    // The radius the main loop resumes at after a restoration (on the kernel alone it
+    // goes on with the phase's, see kResumedRadiusFloor), and the floor under
     // the radius the restoration phase itself is given: a fraction of the caller's
     // own starting radius, +inf resolved to trust_region_max, never below the floor.
     double restoration_restart_radius() const;
@@ -2800,6 +2801,9 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
+    // The trust radius of the warm state finish() last exported; 0 before any. A solve on the
+    // kernel reads it off its restoration phase.
+    double finished_radius_ = 0.0;
     // An exit that cleared the row multipliers cleared z too, which the column layer then does
     // not measure again. Reset at solve_impl's entry.
     bool finish_cleared_prices_ = false;

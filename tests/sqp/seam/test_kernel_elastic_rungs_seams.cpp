@@ -292,9 +292,9 @@ TEST_F(KernelElasticRungs, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
 // is in force there too.
 TEST_F(KernelElasticRungs, TheStopIsInForceInTheRestoration) {
     const auto p = test_support::make_hs(77);
-    SqpSolver s(quiet(1.0));
+    SqpSolver s(quiet(10.0));
     SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
-    (void)s.solve(problem_ref(*p.model), Vec{{-0.7, -4.1, 5.0, -4.7, -3.2}});
+    (void)s.solve(problem_ref(*p.model), Vec{{0.4, -4.4, 3.6, -0.8, -3.2}});
     const SqpSolverImpl &impl = SqpSolverAccess::impl(s);
     ASSERT_GE(impl.inner_failures()
                   .walks_in_restoration[static_cast<std::size_t>(InnerPlace::kElasticWalk)],

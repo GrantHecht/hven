@@ -34,7 +34,8 @@ namespace hven::detail {
 /// The fraction of trust_region_initial the trust region restarts at when the main loop
 /// resumes from restoration: one order of magnitude is the conservative reading
 /// of "start again", and the growth rule earns it back (see sqp_solver.h's
-/// WHAT RESUMING DOES).
+/// WHAT RESUMING DOES). A solve on the active-set kernel alone goes on with the phase's
+/// radius instead (globalization/trust_region.h, resumed_radius).
 inline constexpr double kRestoreRadiusFactor = 0.1;
 
 /// The fraction of the windowed best parent h the phase must reach to stay alive: a

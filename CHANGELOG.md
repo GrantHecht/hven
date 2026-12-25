@@ -474,6 +474,22 @@ reads the first level-2 heading as the release's version. At the release it beco
   found by measuring and is not a published constant. A feasible problem can end `kInfeasible` where
   the step found lowers the linearized violation by no more than that share, although the violation
   itself can still fall.
+- **With the active-set QP kernel only: the trust radius also grows on a fall of the violation, and
+  restoration hands its radius back.** The kernel is internal and has no public option, so no
+  released setting changes its results. A step accepted for feasibility with the radius active used
+  to widen it only where the objective reached three quarters of the fall predicted for it, which
+  says nothing about the constraints, and a solve could keep a small radius until the iteration
+  limit. Now such a step also widens it when it meets the linearized constraints of its subproblem;
+  a step that still misses some does so when the linearization promised a fall of the violation and
+  the violation fell by at least three quarters of it (an empirical value). A corrected step and a
+  failed subproblem's own step are judged as before. A relaxed subproblem that ends with a small
+  positive slack, within the tolerance, counts as meeting the constraints; part of what the rule
+  gains comes from there. After a feasibility restoration the solve goes on with the radius the
+  phase ended with, at least 1e-4 and within `trust_region_min` and `trust_region_max`, instead of a
+  tenth of `trust_region_initial`. More solves end `kOptimal` than before, but some that did no
+  longer do: they can end at a limit, `kNumericalError` or `kInfeasible`, also on a feasible problem
+  and with `infeasibility_certified` true, which speaks of the constraints linearized at the point
+  returned.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

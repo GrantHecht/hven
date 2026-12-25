@@ -29,6 +29,7 @@ list(APPEND _hven_sqp_sources
     test_infeasibility_flag.cpp
     test_inner_boundary.cpp
     test_iteration_telemetry.cpp
+    test_kernel_radius.cpp
     test_lbfgs_damped.cpp
     test_linearized_infeasibility.cpp
     test_nlp_kkt_check.cpp
