@@ -3439,6 +3439,12 @@ struct SqpSolverAccess {
                off(d.ipqp_engine_) && off(d.elastic_ipqp_engine_) && off(d.cap_retry_engine_) &&
                off(d.algebra_retry_engine_);
     }
+    /// The thread count in force on the walk engine's live K0 factor. The solver builds that
+    /// engine with itself, so there is always one to read: a hot handle, which exports the same
+    /// factor, exists only when the last subproblem ended at a KKT point.
+    static int walk_tier_threads(const SqpSolver &solver) {
+        return solver.impl().engine_->num_threads();
+    }
     /// The thread count in force on the SSN tier's live factor, or -1 before the
     /// solver has built that tier (the tiers are built lazily at first use).
     static int ssn_tier_threads(const SqpSolver &solver) {

@@ -261,6 +261,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -1238,16 +1239,18 @@ const FamilyPin kPins[] = {
       {5, 5, 13, 5, 0, 0, 5, 0, 0, 0, 17, 0}}},
     {"F2",
      {{5, 8, 16, 8, 0, 0, 5, 0, 0, 0, 17, 0},
-// STRICT DEFAULT (fast-math removed; declared): Linux Release reads border_refine 18 on the warm
-// and hot arms (17 under fast-math). Debug is unchanged, and so is macOS (the 17 held on an
-// apple-m1 STRICT run). Windows is not re-observed under STRICT and keeps 17.
-#if defined(__linux__) && defined(NDEBUG)
+// STRICT DEFAULT (fast-math removed; declared): the reference Release build reads border_refine 18
+// on the warm and hot arms (17 under fast-math), and so do an Intel AVX-512 Linux runner and the
+// Windows one; Debug and macOS (apple-m1) read 17. The step between is one undecided refinement
+// pass, decided by rounding, so off the reference build the column is held to a band
+// (check_pinned_corpus_totals).
+#ifdef NDEBUG
       {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 18, 0},
 #else
       {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 17, 0},
 #endif
       {5, 7, 14, 7, 0, 6, 1, 4, 0, 4, 14, 0},
-#if defined(__linux__) && defined(NDEBUG)
+#ifdef NDEBUG
       {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 18, 0},
 #else
       {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 17, 0},
@@ -1261,15 +1264,15 @@ const FamilyPin kPins[] = {
     // zero-motion re-entry rule shorten the QP walks.
     {"F2far",
      {{5, 19, 148, 24, 0, 0, 5, 0, 0, 0, 184, 5},
-// STRICT DEFAULT: the warm and hot arms' border_refine 51 -> 52 on Linux Release, on the same
-// terms as F2's above.
-#if defined(__linux__) && defined(NDEBUG)
+// STRICT DEFAULT: the warm and hot arms' border_refine 51 -> 52 in Release, on the same terms as
+// F2's above.
+#ifdef NDEBUG
       {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 52, 1},
 #else
       {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 51, 1},
 #endif
       {5, 9, 40, 10, 0, 6, 1, 4, 0, 4, 48, 1},
-#if defined(__linux__) && defined(NDEBUG)
+#ifdef NDEBUG
       {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 52, 1},
 #else
       {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 51, 1},
@@ -1520,16 +1523,30 @@ void check_pinned_corpus_totals() {
         // in both configs, including F3stress warm+pred's majors/minors.
         const bool refine_unpinned =
             std::string(fp.name) == "F3n1000" || std::string(fp.name) == "F3stress";
+        // F1, F2 AND F2far: the same undecided passes, so the column is pinned on the reference
+        // build and held near that pin elsewhere: the STRICT F2 and F2far warm and hot cells
+        // read one step more on x86 Release builds than on Apple M1. On every toolchain observed
+        // at most one pass per solve of the sweep was decided differently, so the band is the
+        // number of solves; the lower bound and the hot-equals-warm equality are those of the two
+        // families above.
+        const bool refine_near_pin =
+            HVEN_TEST_ROUTE_REFERENCE == 0 && !dense_unpinned && !refine_unpinned;
+        const bool refine_pinned = !(dense_unpinned || refine_unpinned || refine_near_pin);
         for (int a = 0; a < kArmCount; ++a) {
             const CellStats &c = f.cell[0][a];
             const Pin &p = fp.arm[a];
             SCOPED_TRACE(fmt::format("{} / {}", fp.name, arm_name(a)));
-            if (dense_unpinned || refine_unpinned) {
+            if (!refine_pinned) {
                 ::testing::Test::RecordProperty(
                     fmt::format("{}_{}_border_refine", fp.name, arm_name(a)),
                     static_cast<int>(c.border_refine));
             }
-            check_pin(c, p, corpus_table(), !(dense_unpinned || refine_unpinned));
+            check_pin(c, p, corpus_table(), refine_pinned);
+            if (refine_near_pin) {
+                EXPECT_GE(c.border_refine, c.minors) << corpus_table();
+                EXPECT_LE(std::abs(c.border_refine - p.border_refine), static_cast<Index>(c.steps))
+                    << corpus_table();
+            }
             if (refine_unpinned) {
                 // The backend-independent reading of the unpinned column: every
                 // refinement step follows a QP minor (O-6's tracking, the lower
@@ -1563,7 +1580,7 @@ void check_pinned_corpus_totals() {
             // itself is checked inside check_pin() above, against p.
             EXPECT_EQ(c.restoration_iters, 0);
         }
-        if (refine_unpinned) {
+        if (refine_unpinned || refine_near_pin) {
             // The exact equality the unpinned column keeps, because both sides
             // come from THIS run: the hot arm is the warm arm's trajectory with
             // the K0 reuse on top (section (7) already pins its majors and

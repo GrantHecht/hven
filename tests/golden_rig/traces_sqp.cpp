@@ -95,6 +95,7 @@ TEST_P(SqpTrace, T1_PhaseSplitLifecycle) {
     run.record_inertia(seam.inertia());
     run.record_solve_info(info);
     run.record_vector_head("x", x, 4, TraceRun::kDefaultTolerance);
+    expect_answers_system(fx.K, x, fx.rhs);
     run.record(Observation::real("T1", run.label(), "relative_residual",
                                  relative_residual(fx.K, x, fx.rhs), 1e-10));
 }
@@ -255,6 +256,8 @@ TEST_P(SqpTrace, T3_ValueOnlyRefactorization) {
     run.record_counters(c);
     run.record_vector_head("x_first", xa, 4, TraceRun::kDefaultTolerance);
     run.record_vector_head("x_second", xb, 4, TraceRun::kDefaultTolerance);
+    expect_answers_system(a.K, xa, a.rhs);
+    expect_answers_system(b.K, xb, a.rhs);
     run.record(Observation::real("T3", run.label(), "relative_residual_second",
                                  relative_residual(b.K, xb, a.rhs), 1e-10));
 }
@@ -294,6 +297,7 @@ TEST_P(SqpTrace, T4_HandleOutlivesItsEmitter) {
 
     run.record_counters(engine_counters);
     run.record_vector_head("x", x_handle, 4, TraceRun::kDefaultTolerance);
+    expect_answers_system(fx.K, x_handle, fx.rhs);
     run.record(Observation::counter("T4", run.label(), "handle_epoch",
                                     static_cast<Index>(handle->epoch())));
     run.record_inertia(handle->inertia());
@@ -357,6 +361,7 @@ TEST_P(SqpTrace, T4b_AdoptRefusesStaleNumerics) {
     run.record(Observation::counter("T4b", run.label(), "originator_epoch_after_refactorize",
                                     static_cast<Index>(live_epoch)));
     run.record_vector_head("x_after_adopt_refactorize", x, 4, TraceRun::kDefaultTolerance);
+    expect_answers_system(b.K, x, a.rhs);
 }
 
 // --- T5 -- inertia evidence --------------------------------------------------
@@ -637,6 +642,8 @@ TEST_P(SqpTrace, T8_ThreadCountControl) {
 
     run.record_counters(pinned_counters);
     run.record_vector_head("x_pinned", x_pinned, 4, TraceRun::kDefaultTolerance);
+    expect_answers_system(fx.K, x_pinned, fx.rhs);
+    expect_answers_system(fx.K, x_default, fx.rhs);
     // THE THREE CROSS-THREAD QUANTITIES ARE RECORD-ONLY, and the kind is doing
     // real work rather than labelling. Each describes a comparison BETWEEN two
     // thread configurations, so no single thread pin describes it: stamped
