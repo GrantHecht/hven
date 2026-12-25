@@ -3183,7 +3183,9 @@ TEST(SqpSolverRestorationSeed, TheGuardAndThePhaseRunOnTheCallerScale) {
 
 // THE SEED'S EVALUATION IS COUNTED ONCE. A taken TRIAL candidate is an
 // UPGRADE of a query already charged values-only, so it is RECLASSIFIED
-// (--values, ++full) -- both halves are pinned separately below.
+// (--values, ++full). No count is pinned: the trajectory's length is not the
+// subject, and it moves with the build type, the arm and the engine. The two
+// counters are held against what the model was asked instead.
 static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::DensePolicy policy) {
     SeedCountingModel model(2.0, 2.0);
     SqpOptions opts;
@@ -3208,72 +3210,51 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     // feasibility_tol -- so the driver refuses it, the ladder ends, and no candidate exists to take
     // (measured). The subject is the COUNTING of a taken seed's evaluation, not the tolerance: at
     // feasibility_tol 1e-5 the bound is 1e-6, the same rung answers are accepted as ordinary steps,
-    // the take is back, and the trajectory is the one the counts below were derived on (evals_full
-    // 28, evals_values 36 / 37: unchanged).
+    // the take is back.
     opts.common.feasibility_tol = 1e-5;
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     // THE TAKE SURVIVES HERE -- this is the one fixture of the family whose
-    // candidate still measures better -- so the in-place upgrade still happens and
-    // the claim is unchanged. Only the two COUNTS are re-derived with the QP-answer
-    // polish (a declared counter move, the trajectory being a different one):
-    // `evals_full` 27 -> 28 and `evals_values` 40/41 -> 36, with the PARTITION
-    // below -- the independent cross-check that no query is double-counted or lost
-    // -- unchanged and still asserted.
-    // The take, and the two counts, are the route (macOS: evals_values 17 against 36): the
-    // reference build's. The PARTITION identity below is pure bookkeeping -- every model query
-    // is charged to exactly one of the two counters -- and holds on any route, so it stays
-    // portable; with no take the in-place upgrade just is not exercised.
+    // candidate still measures better -- so the in-place upgrade happens.
+    //
+    // The take is the route (macOS takes another), so it is the reference build's. The partition
+    // identity below is bookkeeping and holds on any route; with no take the in-place upgrade just
+    // is not exercised.
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(1, seeded_rows(sol)) << "fixture premise: a candidate was TAKEN";
-    // `evals_values` is CONFIG-SPLIT (measured 36 Release / 35 Debug;
-    // the trajectory's length differs by one rejected trial between the configs, which
-    // is what the pin this replaces already recorded as 41/40). `evals_full` is 28 in
-    // both, and the PARTITION below is what the test is for.
-    EXPECT_EQ(28, sol.counters.evals_full);
-    // The dense arm reads one more than the sparse arm; the column without fused multiply-adds
-    // reads one rejected trial fewer. A run that reproduces neither column has to land on one of
-    // the two readings.
-    const Index dense = policy == hven::linear::DensePolicy::kAuto ? 1 : 0;
-    const Index values = sol.counters.diagnostics.evals_values;
-    switch (hven::test_support::rounding_column()) {
-    case hven::test_support::RoundingColumn::kRelease:
-        EXPECT_EQ(36 + dense, values);
-        break;
-    case hven::test_support::RoundingColumn::kDebug:
-        EXPECT_EQ(35 + dense, values);
-        break;
-    case hven::test_support::RoundingColumn::kNone:
-        EXPECT_GE(values, 35 + dense);
-        EXPECT_LE(values, 36 + dense);
-        break;
-    }
+    ASSERT_EQ(SolveStatus::kInfeasible, sol.status)
+        << "premise: the phase ends at a restored point, which the Jacobian count below reads";
+    // THE SECOND COUNT, WHICH THE PARTITION CANNOT REPLACE: an upgrade charged to neither counter
+    // leaves their sum alone. The model sees it, for the upgrade reads the Jacobian. Every query
+    // charged to evals_full reads cE's Jacobian once, as does each of the second-order check's
+    // Jacobian-only evaluations. Beyond those it is read where no query is charged: once when an
+    // assembly is laid out (the main one, and one per restoration entry), and once more at a
+    // restored point, where the objective's gradient is added after the rows.
+    EXPECT_EQ(sol.counters.evals_full +
+                  sol.counters.diagnostics.restoration_second_order_jacobian_evals + 1 +
+                  2 * sol.counters.restoration_entries,
+              model.n_jac_e)
+        << "a query that read derivatives was not charged to evals_full";
 #else
     hven::test_support::record_off_reference_route(
         "seed_eval_counted_once",
-        fmt::format("seeded_rows={} evals_full={} evals_values={} n_ce={}", seeded_rows(sol),
-                    sol.counters.evals_full, sol.counters.diagnostics.evals_values, model.n_ce));
+        fmt::format("seeded_rows={} evals_full={} evals_values={} n_ce={} n_jac_e={}",
+                    seeded_rows(sol), sol.counters.evals_full,
+                    sol.counters.diagnostics.evals_values, model.n_ce, model.n_jac_e));
 #endif
-    // n_grad and n_jac_e do NOT equal evals_full (the wrapper's gradient is
-    // constant, so a sub-solve's full query never reaches the inner one), which
-    // is why the PARTITION is the independent cross-check.
+    // EVERY QUERY IS CHARGED ONCE: a query reads cE once, whether or not it is upgraded later.
     EXPECT_EQ(sol.counters.evals_full + sol.counters.diagnostics.evals_values, model.n_ce)
         << "the two counters PARTITION the model queries -- a fresh eval_nlp in place of the "
            "in-place upgrade adds an eval_ce and breaks this";
-    EXPECT_GT(model.n_jac_e, 0);
 }
 
 TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnce) {
     run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::DensePolicy::kNever);
 }
 
-// DENSE-ARM TWIN of SqpSolverRestorationSeed.TheSeedsEvaluationIsCountedExactlyOnce. The
-// kNever test above is kept as it was; this one runs the same fixture on the default (kAuto, the
-// dense arm) with that arm's own readings: the take survives; evals_full 28, evals_values 37
-// Release / 36 Debug (partition unchanged). Exact readings are pinned on the reference build only
-// (Linux/MKL, per Release/Debug); elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded
-// and only status-level contracts are asserted.
+// DENSE-ARM TWIN of SqpSolverRestorationSeed.TheSeedsEvaluationIsCountedExactlyOnce: the same
+// fixture and the same two counts on the default (kAuto, the dense arm).
 TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceDenseArm) {
     run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::DensePolicy::kAuto);
 }
