@@ -16,12 +16,14 @@ list(APPEND _hven_sqp_sources
     test_caller_step_limit_and_qp_dump.cpp
     test_column_scaling.cpp
     test_continuation.cpp
+    test_curvature_excess.cpp
     test_derived_subproblem_screen.cpp
     test_disproved_entry.cpp
     test_elastic_multiplier_stop.cpp
     test_elastic_rung_vehicle.cpp
     test_elastic_usable_step.cpp
     test_elastic_witness_start.cpp
+    test_end_check.cpp
     test_equality_basis_driver.cpp
     test_equality_basis_unit.cpp
     test_funnel.cpp
@@ -31,6 +33,7 @@ list(APPEND _hven_sqp_sources
     test_infeasibility_flag.cpp
     test_inner_boundary.cpp
     test_iteration_telemetry.cpp
+    test_kernel_left_end.cpp
     test_kernel_radius.cpp
     test_lbfgs_damped.cpp
     test_linearized_infeasibility.cpp

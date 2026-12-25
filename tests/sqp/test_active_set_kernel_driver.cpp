@@ -347,12 +347,29 @@ TEST(ActiveSetKernelDriver, TheHockSchittkowskiProblemsAreSolved) {
         asked += r.kernel.asked;
         refused += refusals(r);
         EXPECT_EQ(r.status, walk.status);
-        // The walk's end, which is not the best known one for 15, 25 and 33.
-        EXPECT_NEAR(r.f, walk.f, 1e-6 * (1.0 + std::abs(walk.f)));
+        // The walk's end, which is not the best known one for 15, 25 and 33. For 33 it is a point
+        // at -4 from which the objective falls along a side with the multiplier 0; the kernel
+        // leaves that side and ends at the minimum.
+        const double end = n == 33 ? std::sqrt(2.0) - 6.0 : walk.f;
+        EXPECT_NEAR(r.f, end, 1e-6 * (1.0 + std::abs(end)));
     }
     RecordProperty("asked", static_cast<int>(asked));
     RecordProperty("refused", static_cast<int>(refused));
     EXPECT_GT(asked, 0);
+}
+
+// Problem 33 from (0, 0, 3): the subproblem there has a weak side along which its objective falls.
+// Without that step the solve ends "optimal" at -4, which is no local minimum.
+TEST(ActiveSetKernelDriver, AWeakSideOfTheSubproblemIsLeftDownhill) {
+    const auto p = make_hs(33);
+    SqpSolver s(options(true));
+    hven::detail::SqpSolverImpl &impl = hven::detail::SqpSolverAccess::impl(s);
+    impl.use_active_set_kernel(true, false);
+    const SqpResult r = s.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(r.f, std::sqrt(2.0) - 6.0, 1e-6);
+    EXPECT_EQ(impl.kernel_counts().descents_released, 1);
+    EXPECT_FALSE(impl.kernel_counts().descent_left);
 }
 
 // Nothing that the kernel keeps goes from one solve to the next: the same solver does the same

@@ -1667,6 +1667,7 @@ void Solve::run(const KernelStart &start, bool optimize) {
             put_back();
         });
     }
+    give_kept_end();
     write_result();
 }
 
@@ -1748,13 +1749,13 @@ void Solve::write_result() {
         refresh_activity();
     }
     for (Index l = 0; l < total(); ++l) {
-        if (started_) {
+        if (started_ && !given_back_) {
             out_.labels.state[at(l)] = layer_.state(l);
         }
         out_.superbasics += out_.labels.state[at(l)] == LabelState::kSuperbasic ? 1 : 0;
     }
     for (Index i = 0; i < m_; ++i) {
-        if (!started_ || !working(i)) {
+        if (!started_ || out_.labels.state[at(n_ + i)] != LabelState::kNonbasic) {
             shift_[at(i)] = 0.0;
         } else if (moved) {
             read_shift(i);

@@ -114,9 +114,15 @@ TEST_F(ReducedSpace, AHeldLabelForbidsAProof) {
     EXPECT_EQ(r.reduced.start_no_room, 2);
     EXPECT_EQ(r.reduced.limit_held, 2);
     EXPECT_EQ(r.reduced.judged_runs, 0);
-    // With room for all x1 joins, and beside it the curvature along x2 is 1 - 4.
+    // With room for all x1 joins, and beside it the curvature along x2 is 1 - 4: a way down that
+    // nothing ends.
     options.superbasic_limit = 3;
     r = solve(q, h);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.ray_exact, 1);
+    // With (1, 1; 1, 1) it is 1 - 1, and every point of a line is a minimizer: none is strict.
+    r = solve(q, Hessian({{1.0, 0.0, 0.0}, {0.0, 1.0, 1.0}, {0.0, 1.0, 1.0}}));
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
                {0.0, 0.0, 0.0});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kTemporary}));

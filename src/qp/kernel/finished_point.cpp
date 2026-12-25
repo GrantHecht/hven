@@ -139,6 +139,13 @@ Solve::Work Solve::judge_finished_point() {
     } else if (is_proof(f.report) || f.report == cert::SecondOrder::kDeclared) {
         end(KernelStatus::kOptimal, KernelReason::kNone);
     } else {
+        const BasisReason before_search = out_.basis_reason;
+        const Work found = leave_point({f, y, z, unread});
+        if (found != Work::kTerminal) {
+            out_.finished.reset();
+            return found;
+        }
+        out_.basis_reason = before_search;
         end(KernelStatus::kInexact, KernelReason::kSecondOrderUnverified);
     }
     out_.basis_reason = unread;

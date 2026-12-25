@@ -45,6 +45,21 @@ enum class HeldBy : std::uint8_t {
     kWindowUpper,
 };
 
+/// What is known of a way down from a point that passes the four tests of an end, but whose second
+/// order is not verified. Asked is every label that is held as a temporary, and every weak side:
+/// one whose multiplier is within the limit of an end. Each is asked alone, along the direction in
+/// which it moves while the other sides stay and the free labels follow. Only kNoneFound comes
+/// from a complete search without a finding, and it is no proof of a minimizer: directions that
+/// move two of these labels are not looked at.
+enum class DescentSearch : std::uint8_t {
+    kNotAsked,      ///< there is no such label, or the end does not need it
+    kNoneFound,     ///< the curvature of each label takes away less than the tolerance allows
+    kBlockedAtZero, ///< at least one label has a way down, and each such way has length 0
+    kStopped,       ///< the search is not complete
+    kSeenNotMade,   ///< a label has a way down, and the step along it was not made
+    kGivenBack,     ///< a step was made, the solve ended worse, and the point before it is returned
+};
+
 /// The reading of a point at which nothing was left to release, or at which the optimality phase
 /// could not decide how to go on.
 struct FinishedPoint {
@@ -67,6 +82,8 @@ struct FinishedPoint {
     /// curves upwards along each of them alone does not make it convex over all.
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::SecondOrderEvidence evidence;
+    /// Whether the objective can still fall from here.
+    DescentSearch search = DescentSearch::kNotAsked;
 
     /// Every test holds, and yet the end is kInexact, only because what is known of the second
     /// order is an estimate and no proof.

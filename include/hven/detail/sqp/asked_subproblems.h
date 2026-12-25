@@ -73,6 +73,7 @@ struct SubproblemKey {
     std::vector<BoundState> seed_bounds;
     std::vector<bool> seed_rows;
     std::vector<std::uint8_t> labels; ///< the kernel's labels of its last answer, if it uses them
+    bool leave_points = false; ///< the kernel is asked to look for a way down (KernelQpRequest)
     /// The quasi-Newton Hessian, or null under an exact one.
     std::shared_ptr<const MixedLiftData> lift;
 };

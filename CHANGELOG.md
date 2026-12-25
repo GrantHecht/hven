@@ -782,6 +782,53 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### QP
 
+- **Added (internal, the active-set QP kernel, which no option selects): the kernel leaves a point
+  where the objective still falls by its curvature.** Where the first order holds and only the
+  second is not verified, it looks for a side with the multiplier 0, or a variable between its
+  bounds, that leads down, and goes on from there. If that ends without an answer, the point it left
+  is returned.
+  After an accepted step of this kind it looks again only once the objective is lower by a share of
+  what was promised, so that a solve does not go round along a curve of solutions. `optimal` claims
+  the first order, as before; if the last subproblem ended where a way down is known and was not
+  taken, the result's message says so. The price: a problem without a lower limit that ended
+  `optimal` at a point of the first order can now run to the iteration limit, and some solves with a
+  constraint whose curvature counts only through a large multiplier end `acceptable` or `stalled`,
+  rarely `numerical_error`, where they ended `optimal`, with the same objective: the step along that
+  curvature is rejected, and the subproblems after it start with the side released and go the same
+  way.
+- **Added (internal, the active-set QP kernel, which no option selects): a step along negative
+  curvature that is not taken gives multipliers.** A subproblem passed a point of the first order,
+  went on from there, and its step is rejected or it ends without an answer. The iterate stays, the
+  multipliers of that point replace those in hand, unless these already pass the first-order test,
+  the Hessian is formed again, and the next subproblem starts from there in a region at most half as
+  large. Before, a constraint that had been closed with a large multiplier and is no longer active
+  could go on bending the Lagrangian, and the solve ended `acceptable`, `stalled` or
+  `numerical_error` at a solution. At one iterate this can happen at most as often as the region can
+  be halved before it reaches `trust_region_min`. No result carries such multipliers without the
+  residuals measured for them.
+  - After such a step the solve does not end `optimal` at the same point before the subproblem in
+    the smaller region has been asked: the first-order test does not see the way down. If no step
+    comes of it, also because a limit or a stop is reached, the solve ends `optimal` there, and the
+    message says that a way down was found and no step along it was accepted.
+  - At such an end `g` is the problem's own value at `x`, although the problem was evaluated last at
+    another one, such as the trial point of a rejected step.
+- **Added, internal and off by default: with the active-set QP kernel an optimal end is checked
+  once more.** The first-order test can pass at a saddle point. The Hessian is evaluated once more
+  at the final point, and unless it is diagonal without a negative entry the kernel solves the
+  subproblem there; where it falls by more than the first-order residuals of the point can
+  explain, which only negative curvature can give, the solve goes on (HS25 from its standard
+  start: 0 in the place of 32.835). Of two ends the lower one is returned, and a certified one
+  also where it is higher by no more than the feasibility tolerance can move the objective. The
+  first end stays the answer as long as the solve has reached no feasible point with a lower
+  objective; after one, the status says how the solve ended, and the message names the objective
+  of the end that was left. That holds also where the last measurement of a later end takes its
+  "optimal" away. Where the second order could not be verified the message says so, and why; also
+  where the price of a bound or a row that is held is not clearly above 0. Such an end does not
+  count as certified in the choice between two ends either. The message does not say so where the
+  diagonal Hessian settles it. No option leads to the kernel. Without it, or with a quasi-Newton
+  Hessian, nothing changes. Setting `qp.hessian_known_convex` does not switch it off. The price:
+  one more Hessian and one small subproblem at an end that stands; and a problem without a lower
+  limit that ended `optimal` at a saddle point can now run to the iteration limit.
 - **Changed (internal, the active-set QP kernel, which no option selects): in the elastic ladder a
   relaxed answer that is refused as inexact is still used if its step really lowers the
   subproblem's objective.** Some solves that stopped in restoration now go on. The price: some

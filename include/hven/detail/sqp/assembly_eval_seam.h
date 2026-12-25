@@ -58,6 +58,10 @@
 #include <hven/model/claim_stream_source.h>
 #include <hven/model/structure_identity.h>
 
+namespace hven {
+class Problem;
+}
+
 namespace hven::detail {
 
 /// @brief The driver's evaluation moments, served from an NlpAssembly.
@@ -109,6 +113,10 @@ class AssemblyEvalSeam {
     /// @brief The structure epoch this seam last read, i.e. the one its
     ///        current destinations were laid against.
     StructureEpoch epoch() const noexcept { return epoch_at_lay_; }
+
+    /// @brief Names the problem whose declared row values every bundle carries from now on
+    ///        (NlpEval::rows); null for none. It must outlive this seam.
+    void read_row_values_of(const Problem *problem) noexcept { rows_of_ = problem; }
 
     /// @brief The provider this seam is bound to.
     ClaimStreamSource &aggregate() const noexcept { return *aggregate_; }
@@ -347,9 +355,10 @@ class AssemblyEvalSeam {
     /// The Jacobians-alone shape: the probe's derivative bill.
     void assemble_jacobians(const Vec &x);
 
-    /// Multiplies a freshly-produced bundle's VALUE half -- f, cE, cI -- by the
-    /// installed factors. No-op when the scaling is inactive.
-    void scale_values(NlpEval &ev) const;
+    /// THE ONE STEP that ends the VALUE half of every bundle: reads the declared row values at
+    /// @p x (NlpEval::rows), without a call of the problem, and multiplies f, cE and cI by the
+    /// installed factors if the scaling is active.
+    void finish_values(NlpEval &ev, const Vec &x) const;
 
     /// Multiplies a freshly-produced bundle's DERIVATIVE half by the installed
     /// factors: the two Jacobians always, the gradient only when
@@ -365,6 +374,8 @@ class AssemblyEvalSeam {
     // arithmetic it has always run -- which is what makes the shipped default
     // (SqpOptions::row_scaling == false) cost nothing at all.
     detail::ProblemScaling scaling_;
+
+    const Problem *rows_of_ = nullptr;
 
     ClaimStreamSource *aggregate_ = nullptr;
 

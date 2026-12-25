@@ -348,6 +348,47 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kDiverging), "diverging"));
 }
 
+// "Optimal" claims the first order. Where the last subproblem has shown more, the line says so.
+TEST(StatusMapping, SqpMessageNamesAWayDownThatWasLeft) {
+    const auto message = [](SolveStatus s, bool left, bool refused = false) {
+        SqpResult res;
+        res.status = s;
+        return hven::detail::sqp_result_message(res, StopReason::kNone, "", SqpOptions{},
+                                                SolveBudget{}, {}, {}, {}, left, refused);
+    };
+    EXPECT_EQ(message(SolveStatus::kOptimal, true),
+              message(SolveStatus::kOptimal, false) +
+                  "; the last quadratic subproblem ended where its objective can still fall by "
+                  "negative curvature, so the point may be no local minimizer");
+    for (const bool left : {false, true}) { // one clause, the one about this point
+        EXPECT_EQ(message(SolveStatus::kOptimal, left, true),
+                  message(SolveStatus::kOptimal, false) +
+                      "; a quadratic subproblem found a way down from here by negative curvature, "
+                      "and no step along it was accepted, so the point may be no local minimizer");
+    }
+    for (const SolveStatus s :
+         {SolveStatus::kIterationLimit, SolveStatus::kStalled, SolveStatus::kInfeasible}) {
+        EXPECT_EQ(message(s, true), message(s, false));
+        EXPECT_EQ(message(s, false, true), message(s, false));
+    }
+}
+
+// What the check at an optimal end has to say is said on every status, after its own words, and
+// nothing if there is nothing to say.
+TEST(StatusMapping, SqpMessageSaysWhatTheCheckAtTheEndHasFound) {
+    const auto message = [](SolveStatus s, const std::string &clause) {
+        SqpResult res;
+        res.status = s;
+        return hven::detail::sqp_result_message(res, StopReason::kNone, "", SqpOptions{},
+                                                SolveBudget{}, {}, {}, {}, false, false, clause);
+    };
+    const std::string open = "second order not verified";
+    for (const SolveStatus s : {SolveStatus::kOptimal, SolveStatus::kIterationLimit}) {
+        EXPECT_EQ(message(s, open), message(s, "") + "; " + open);
+        EXPECT_EQ(message(s, "").find("; "), std::string::npos);
+    }
+}
+
 // A status that stands although the returned point could not be measured says so, after its own
 // words and before the best-iterate clause.
 TEST(StatusMapping, SqpMessageNamesAFailedFinalMeasurement) {

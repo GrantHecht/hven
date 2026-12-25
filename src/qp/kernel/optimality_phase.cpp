@@ -550,8 +550,12 @@ Solve::Next Solve::optimality_iteration() {
             end(KernelStatus::kNumericalError, KernelReason::kUnbounded);
         } else {
             const bool missing = newton_step_is_missing();
-            if (judge_finished_point() == Work::kDone) {
+            const Work judged = judge_finished_point();
+            if (judged == Work::kDone || judged == Work::kAgain) {
                 ++count_.exit_answer_discarded;
+                if (judged == Work::kAgain) {
+                    continue;
+                }
                 return Next::kNewIteration;
             }
             if (missing && out_.status == KernelStatus::kInexact) {

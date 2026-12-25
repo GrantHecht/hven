@@ -25,6 +25,10 @@ struct NlpEval {
     /// @brief Objective gradient, equality- and inequality-constraint values;
     ///        sizes n(), me() and mi().
     Vec grad, ce, ci;
+    /// @brief g(x) as an Nlp gave it, one entry per declared row, in its own units; empty for
+    ///        another kind of problem. Read with the values (AssemblyEvalSeam), so that an end at
+    ///        this point has them whatever was evaluated later (SolveResult::g).
+    Vec rows;
     /// @brief Equality and inequality constraint Jacobians; me() x n() and mi() x n().
     Eigen::SparseMatrix<double, Eigen::RowMajor> Je, Ji;
 

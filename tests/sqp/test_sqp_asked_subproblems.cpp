@@ -628,6 +628,67 @@ class LadderThenStill final : public NlpModel {
     Vec up_ = Vec::Constant(2, kInf);
 };
 
+// x >= 2^40 without a price, and the row x <= 2^40 + 2^-31, whose price turns the curvature of x.
+// Without it the QP falls along x up to the row; with it the QP goes back to the bound, where the
+// row has no price. Neither step moves x, and y, pushed by 2^-10 under the curvature 2^50, does not
+// move at all and keeps the test from passing. With powers of two every price is exact, and a
+// subproblem that comes back is the same bit for bit.
+class TurnedByAPrice final : public NlpModel {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return (Vec(2) << 0.0, 0x1p-10).finished(); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, (x(0) - kX0) - 0x1p-31); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &li) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = -0x1p20 * s + 0x1p33 * li(0); // the price is 2^-11
+        h.insert(1, 1) = 0x1p50 * s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override {
+        SpMatRM a(1, 2);
+        a.insert(0, 0) = 1.0;
+        a.makeCompressed();
+        return a;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return (Vec(2) << kX0, 1.0).finished(); }
+
+    static constexpr double kX0 = 0x1p40;
+
+  private:
+    Vec lo_ = (Vec(2) << kX0, -kInf).finished();
+    Vec up_ = Vec::Constant(2, kInf);
+};
+
+// The kernel leaves a point downhill once and then not again until the objective is lower, so the
+// same data with and without that search are two questions. From the price 1 the first QP ends at
+// the bound. The second searches and ends at the row, the third comes back, and the fourth is the
+// second without the search: it is asked. The fifth is the fourth, is solved once more with
+// nothing kept, and the sixth ends the solve. If the search did not count, the fourth would already
+// be the second again, and the solve would end one major earlier.
+TEST(SqpAskedSubproblemsKernel, WithoutTheSearchItIsAnotherQuestion) {
+    const TurnedByAPrice m;
+    SqpSolver s(quiet());
+    detail::SqpSolverImpl &im = detail::SqpSolverAccess::impl(s);
+    im.use_active_set_kernel(true, false);
+    Problem p = detail::problem_from_model(m);
+    const SqpResult r =
+        s.solve(p, m.start_point(),
+                WarmStart::seed(p, m.start_point(), Vec::Constant(1, 1.0), Vec::Zero(2)));
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.x, m.start_point());
+    EXPECT_EQ(r.counters.major_iters, 6);
+    EXPECT_EQ(im.kernel_counts().descents_withheld, 4);
+    EXPECT_EQ(counter(r, "sqp.repeated_qp_ends"), 1);
+}
+
 // The one further solve after a repeat keeps nothing from earlier QPs, the labels of the rungs'
 // engine included. Without a repeat (g0 = 0) those labels stay.
 TEST(SqpAskedSubproblemsRungs, TheFurtherSolveDropsTheLabelsOfTheRungs) {
@@ -811,6 +872,7 @@ TEST(AskedSubproblemsList, EveryFieldOfTheKeyCounts) {
     differs([](auto &k) { k.seed_bounds.resize(1); });
     differs([](auto &k) { k.seed_rows.push_back(true); });
     differs([](auto &k) { k.labels.push_back(1); });
+    differs([](auto &k) { k.leave_points = true; });
     differs([](auto &k) { k.lift = std::make_shared<const detail::MixedLiftData>(); });
 }
 

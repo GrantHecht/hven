@@ -11,7 +11,9 @@
 #include <functional>
 #include <limits>
 #include <numeric>
+#include <set>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -196,6 +198,42 @@ TEST_F(KernelElasticRungs, TheProofIsAskedAtTheLastWeightToo) {
         EXPECT_NEAR(without.report.slack_l1, 1.0, 1e-6);
         EXPECT_FALSE(without.report.weight_exhausted);
     }
+}
+
+// The same row beside a variable y in [0, 1] with -y^2 / 2: at y = 0 the slope is 0, and only the
+// curvature leads down. The main subproblem goes to y = 1. A rung does not look for that.
+TEST_F(KernelElasticRungs, DoNotLookForAWayDown) {
+    QpProblem qp = one_row(0.0, 0.0);
+    qp.H = SpMatRM(2, 2);
+    qp.H.insert(1, 1) = -1.0;
+    qp.H.makeCompressed();
+    qp.g = Vec::Zero(2);
+    qp.Ae = SpMatRM(0, 2);
+    qp.Ai = SpMatRM(1, 2);
+    qp.Ai.insert(0, 0) = 1.0;
+    qp.Ai.makeCompressed();
+    qp.lower = Vec{{-1.0, 0.0}};
+    qp.upper = Vec{{1.0, 1.0}};
+    Index calls = 0;
+    Index searches = 0;
+    Index released = 0;
+    Seam::on_result = [&](int, KernelResult &r) {
+        ++calls;
+        searches += r.search.searches;
+        released += r.search.released_sides;
+    };
+    KernelQpAdapter adapter(SqpOptions{}.qp);
+    const KernelQpAnswer main = adapter.solve({.qp = qp, .radius = 10.0});
+    ASSERT_TRUE(main.usable()) << to_string(main.refusal);
+    EXPECT_EQ(main.solution.x(1), 1.0);
+    EXPECT_GT(searches, 0);
+    EXPECT_EQ(released, 1);
+    calls = searches = 0;
+    qp.bi(0) = -2.0;
+    const Ladder l = climb(qp);
+    EXPECT_GT(l.rungs.asked, 0);
+    EXPECT_GT(calls, 0);
+    EXPECT_EQ(searches, 0);
 }
 
 // ---------------------------------------------------------------- whole solves
@@ -411,6 +449,50 @@ TEST_F(KernelElasticRungs, ComeAfterTheRetries) {
         r.counters.diagnostics.qp_retry_rung_shrink + r.counters.diagnostics.qp_retry_rung_cold, 1);
     EXPECT_EQ(r.walks(InnerPlace::kWalk), 0);
     EXPECT_EQ(r.walks(InnerPlace::kElasticWalk), 0);
+}
+
+// The step of a ladder is its own: what the kernel promised for the refused subproblem is not kept.
+TEST_F(KernelElasticRungs, KeepNoPromiseOfTheRefusedSubproblem) {
+    refuse_the_main_calls([](int, KernelResult &r) {
+        put_off_the_rows(r);
+        r.fall_since_left = 1e300;
+    });
+    const Solved r = solve(far_line(), quiet(0.1));
+    ASSERT_GE(r.ladders(), 2);
+    EXPECT_EQ(r.kernel.descents_withheld, 0);
+}
+
+// Nor is a point that the kernel had left on its way to that refusal: a ladder's step that is
+// rejected leaves the multipliers as they are.
+TEST_F(KernelElasticRungs, ARejectedStepOfTheLadderTakesNoMultipliers) {
+    const auto p = test_support::make_hs(7);
+    std::set<int> ahead; // the refused calls before a ladder
+    const auto run = [&](bool leaves) {
+        int call = 0;
+        Seam::on_result = [&, leaves](int solve, KernelResult &r) {
+            if (static_cast<Index>(r.x.size()) != p.model->n()) {
+                if (!leaves) {
+                    ahead.insert(call);
+                }
+                return;
+            }
+            call += solve == 1 ? 1 : 0;
+            put_off_the_rows(r);
+            if (leaves && ahead.count(call) > 0) {
+                r.fall_since_left = 1.0;
+                r.left_end = {r.x, r.labels, std::vector<double>(r.row_multipliers.size(), -1e3),
+                              r.bound_multipliers};
+            }
+            refuse(r);
+        };
+        return solve(*p.model, quiet(20.0));
+    };
+    const Solved plain = run(false);
+    ASSERT_GT(plain.counters.rejected_steps, plain.ladders()) << "one retry each, and a ladder's";
+    const Solved left = run(true);
+    EXPECT_EQ(left.counters.major_iters, plain.counters.major_iters);
+    EXPECT_EQ(left.x, plain.x);
+    EXPECT_EQ(left.lambda, plain.lambda);
 }
 
 // The last refusal comes with a good point. It is tried before the ladder relaxes the rows that it

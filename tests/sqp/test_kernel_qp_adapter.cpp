@@ -289,6 +289,28 @@ TEST(KernelQpAdapter, ARadiusOfZeroHoldsEverything) {
     EXPECT_EQ(list(one.solution.z), (Doubles{0.0, 0.0}));
 }
 
+// The point that the kernel leaves is x = (-2, 0): x0 is on the window and x1 on its bound with the
+// multiplier 0, along which -x1^2/2 falls. The multiplier 1 of the window is no price of a bound.
+TEST(KernelQpAdapter, NorIsOneOfThePointThatWasLeft) {
+    Problem p({1.0, 0.0}, {-5.0, 0.0}, {5.0, 1.0});
+    p.hessian({{0.0, 0.0}, {0.0, -1.0}});
+    p.inequalities({{-1.0, 0.0}}, {7.0});
+    const KernelQpAnswer a = solve(p.qp, 2.0);
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(list(a.solution.x), (Doubles{-2.0, 1.0}));
+    ASSERT_TRUE(a.left_end.has_value());
+    EXPECT_EQ(list(a.left_end->x), (Doubles{-2.0, 0.0}));
+    EXPECT_EQ(a.left_end->bound_state, (std::vector<B>{B::kFree, B::kAtLower}));
+    EXPECT_EQ(a.left_end->tr_active, (Bools{true, false}));
+    EXPECT_EQ(list(a.left_end->z), (Doubles{0.0, 0.0}));
+    EXPECT_EQ(list(a.left_end->lambda_i), Doubles{0.0});
+    EXPECT_EQ(a.left_end->ineq_active, Bools{false});
+
+    // Without a way down there is no such point.
+    p.hessian({{0.0, 0.0}, {0.0, 1.0}});
+    EXPECT_FALSE(solve(p.qp, 2.0).left_end.has_value());
+}
+
 // 1e20 is no bound of this problem; the window is what stops x.
 TEST(KernelQpAdapter, AnAbsentBoundIsNone) {
     Problem p({1.0}, {-1e20}, {1e20});
@@ -712,13 +734,14 @@ TEST(KernelQpAdapter, TheLargerToleranceDecidesWhetherZeroCounts) {
 
 // ---- the status ------------------------------------------------------------------------------
 
-// q = x - 1/2 x^2 on [0, 1], started at 1, where the multiplier is 0: of the second order nothing
-// is known, and the curvature along x is negative.
+// q = x0 + x1 - x0 x1 on [0, 1]^2, started at (1, 1), where both multipliers are 0: of the second
+// order nothing is known. The curvature along (1, 1) is negative, and along each variable it is 0,
+// so that no label alone leads away.
 TEST(KernelQpAdapter, AnInexactAnswerIsGivenOrRefusedByTheRuleOfTheSolver) {
-    Problem p({1.0}, {0.0}, {1.0});
-    p.hessian({{-1.0}});
+    Problem p({1.0, 1.0}, {0.0, 0.0}, {1.0, 1.0});
+    p.hessian({{0.0, -1.0}, {0.0, 0.0}});
     QpSolution seed;
-    seed.bound_state = {B::kAtUpper};
+    seed.bound_state = {B::kAtUpper, B::kAtUpper};
     KernelQpAdapter adapter{QpOptions{}};
     KernelQpRequest request{.qp = p.qp, .seed = &seed, .compare_with_zero = false};
     KernelQpAnswer a = adapter.solve(request);
@@ -728,7 +751,7 @@ TEST(KernelQpAdapter, AnInexactAnswerIsGivenOrRefusedByTheRuleOfTheSolver) {
     EXPECT_EQ(a.solution.inexact_reason,
               public_inexact_reason(QpCertificateRefusal::kSecondOrderUnverified));
     EXPECT_EQ(a.solution.second_order.value, QpSecondOrder::kUnverified);
-    EXPECT_EQ(a.solution.x(0), 1.0);
+    EXPECT_EQ(list(a.solution.x), (Doubles{1.0, 1.0}));
 
     const QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
     request.inexact = &bounds;
@@ -797,6 +820,22 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     a = told.solve({.qp = flat.qp});
     EXPECT_EQ(a.report, cert::SecondOrder::kDeclared);
     EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    // A request can leave the word out, for itself alone: the answer is the one without it.
+    for (const bool use : {false, true}) {
+        a = told.solve({.qp = flat.qp, .use_declaration = use});
+        EXPECT_EQ(a.report == cert::SecondOrder::kDeclared, use);
+        EXPECT_EQ(a.usable() && a.solution.status == QpStatus::kOptimal, use);
+    }
+    KernelQpAdapter plain{QpOptions{}};
+    const KernelQpAnswer without = plain.solve({.qp = flat.qp});
+    KernelQpAdapter fresh{options};
+    a = fresh.solve({.qp = flat.qp, .use_declaration = false});
+    EXPECT_EQ(a.solution.status, without.solution.status);
+    EXPECT_EQ(a.solution.certificate.reason, without.solution.certificate.reason);
+    EXPECT_EQ(fresh.counters().inexact_read_optimal, plain.counters().inexact_read_optimal);
+    a = told.solve({.qp = strict.qp, .use_declaration = false});
+    EXPECT_EQ(a.report, cert::SecondOrder::kCertifiedStrict);
+    EXPECT_FALSE(a.solution.second_order.diagnostics.hessian_declared_convex);
 }
 
 // ---- a step of another engine against 0 -------------------------------------------------------

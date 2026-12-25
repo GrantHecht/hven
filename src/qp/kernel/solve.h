@@ -69,7 +69,7 @@ class Solve {
           dual_tolerance_(kCertificateStationarityFactor * problem.optimality_tolerance),
           delta_min_(problem.smallest_tolerance()),
           nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed),
-          layer_upper_(problem.upper) {}
+          solves_before_(layer.factor().counters().solves), layer_upper_(problem.upper) {}
 
     // With `optimize` the optimality phase follows a feasible end.
     void run(const KernelStart &start, bool optimize);
@@ -107,6 +107,24 @@ class Solve {
     struct BeforeMove {
         std::vector<double> lower;
         std::vector<double> upper;
+    };
+    // An end that has passed the four tests, with the sides that they have read. Whatever is
+    // written after it leaves it as it is.
+    struct KeptEnd {
+        std::vector<double> x;
+        std::vector<LabelState> state;
+        std::vector<NonbasicSide> side;
+        std::vector<double> shift;
+        std::vector<double> lower; // by label, as the solve had them
+        std::vector<double> upper;
+        std::vector<double> delta_lower;
+        std::vector<double> delta_upper;
+        std::vector<SnappedPair> snapped;
+        std::optional<BeforeMove> before_move;
+        std::vector<double> row_multipliers;
+        std::vector<double> bound_multipliers;
+        FinishedPoint finished;
+        BasisReason basis_reason;
     };
     // The rows of a certificate as the verifier reads them, with their weights.
     struct WeightedRows {
@@ -440,6 +458,50 @@ class Solve {
     // Nothing is left to release (finished_point.cpp). kEnd: the solve has ended, with an answer or
     // without one. kDone: the basis was repaired, and the iteration is over.
     Work judge_finished_point();
+
+    // ---- a way down at the end (second_order_release.cpp) -------------------------------------
+
+    // The point as judge_finished_point() has read it.
+    struct FinishedEnd {
+        FinishedPoint &finished;
+        const std::vector<double> &row_multipliers;
+        const std::vector<double> &bound_multipliers;
+        BasisReason unread;
+    };
+    // What the labels asked so far have shown: ways down by curvature, those of length 0 among
+    // them, whether another one was not used, and whether every sign and size was decided.
+    struct AskedLabels {
+        Index ways = 0;
+        Index blocked = 0;
+        bool seen = false;
+        bool complete = true;
+    };
+    struct WayDown {
+        bool blocked = false;
+        double length = 0.0; // to the first side
+    };
+    // At a finished point whose second order is not verified. kTerminal: the point stands, and
+    // `finished.search` says what was found. Otherwise a label has been released with its step, or
+    // the factors or the labels are others, or the solve has ended.
+    Work leave_point(const FinishedEnd &e);
+    // The labels to be asked, in their order.
+    [[nodiscard]] std::vector<Index> labels_to_ask(bool &skipped) const;
+    Work ask_label(Index l, bool known, const FinishedEnd &e, AskedLabels &found);
+    // Along two_.direction, that of label q, whose curvature is negative: the step to the first
+    // side, if every test allows it.
+    Work step_down(Index q, bool known, cert::LineModel model, const FinishedEnd &e, WayDown &way);
+    Work go_without_side(Index q, const cert::LineModel &model);
+    [[nodiscard]] bool is_weak_side(Index l) const;
+    // The limit of the multiplier of l in stored units.
+    [[nodiscard]] double stored_limit(Index l, Share share) const;
+    // An upper bound of how far the label can go along two_.direction before it meets its own other
+    // side, in the length of the direction, and a lower bound of its rate. False: unknown.
+    bool own_way(Index l, double &way, double &rate) const;
+    // Keeps it, unless an earlier one that is kept is no higher.
+    void keep_end(const FinishedEnd &e);
+    [[nodiscard]] bool replaces_the_kept_end() const;
+    // Before the result is written: the kept end, where the last one is no better.
+    void give_kept_end();
     Work read_second_order(std::span<const cert::Standing> before, BasisReason &unread);
     [[nodiscard]] std::vector<cert::Standing> standing() const;
     // The same if the reduced factor has labels.
@@ -581,7 +643,10 @@ class Solve {
     double dual_tolerance_; // of a multiplier of the optimality phase at scale 1
     double delta_min_;
     Index nonfinite_removed_; // the layer's count before this solve
+    Index solves_before_;     // likewise
     bool started_ = false;    // the layer holds this solve's labels
+    std::optional<KeptEnd> kept_;
+    bool given_back_ = false; // the result is that end, and its labels are in the result
     bool opening_tried_ = false;
 
     bool release_used_ = false; // never cleared

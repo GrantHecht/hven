@@ -528,6 +528,16 @@ void NlpProblemModel::invalidate_cache() const {
     jac_valid_ = false;
 }
 
+void NlpProblemModel::put_back_rows(const Vec &x, const Vec &g) const {
+    if (g.size() != m_) {
+        throw std::invalid_argument(
+            fmt::format("{}: {} row values for {} rows", problem_->name(), g.size(), m_));
+    }
+    this->sync_x(x);
+    g_cache_ = g;
+    g_valid_ = true;
+}
+
 void NlpProblemModel::refresh_g(const Vec &x) const {
     this->sync_x(x);
     if (!g_valid_) {
