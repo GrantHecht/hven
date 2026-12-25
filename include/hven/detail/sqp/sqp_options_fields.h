@@ -610,14 +610,12 @@
       "`f`, its multiplier blocks and every history row report CALLER-scale\n"                     \
       "values. A kOptimal also needs the tolerances met in the caller's units (v0.2.2): each\n"    \
       "row residual over its row factor <= common.feasibility_tol; each caller-unit\n"             \
-      "stationarity component r_j within common.optimality_tol either absolutely or relative\n"    \
-      "to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|); and the complementarity\n"   \
-      "over the objective factor <= common.optimality_tol (refusals counted in\n"                 \
-      "SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). So a\n"   \
-      "kOptimal solve may report a caller-scale `kkt_residual` above `common.optimality_tol`\n"    \
-      "(its stationarity part, and then only through the relative arm: a stationarity\n"          \
-      "component whose own terms are larger than it by at least 1 / common.optimality_tol;\n"     \
-      "the feasibility part is read against common.feasibility_tol). `SqpScalingReport` carries both the\n"      \
+      "stationarity component within common.optimality_tol; and the complementarity\n"             \
+      "over the objective factor <= common.optimality_tol (refusals counted in\n"                  \
+      "SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). The test\n" \
+      "reads the scaled numbers and the result is measured from the returned multipliers, so by\n" \
+      "rounding a kOptimal may report a `stationarity` slightly above the tolerance.\n"            \
+      "`SqpScalingReport` carries both the\n"                                                      \
       "factors and the scaled residual the scaled test read.")                                     \
     X(scaling_max_gradient, r_gt(0.0),                                                             \
       "The inf-norm the scaled objective gradient and each scaled Jacobian row\n"                  \
@@ -670,10 +668,9 @@
       "not carried (they are scaled-space state).\n"                                               \
       "\n"                                                                                         \
       "A kOptimal on a scaled solve (column factors, the row/objective layer, or both) also\n"     \
-      "needs every caller-unit stationarity component r_j to pass |r_j| <= common.optimality_tol\n" \
-      "or, relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <=\n"           \
-      "common.optimality_tol (a guard against a factor that hides an O(1) gradient; no quantity\n" \
-      "of another component enters component j's test), and the complementarity over the\n"       \
+      "needs every caller-unit stationarity component to be <= common.optimality_tol, whatever the\n" \
+      "size of the terms it sums (a guard against a factor that hides an O(1) gradient), and the\n" \
+      "complementarity over the\n"                                                                 \
       "objective factor to be <= common.optimality_tol. A point whose stationarity they refuse has\n" \
       "its row prices re-estimated at the same x (SqpCounters::diagnostics.stationarity_polishes,\n" \
       "adopted only when every test passes; a point refused by complementarity alone is not\n"    \

@@ -296,11 +296,6 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
                          const NlpEval &ev, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                          const Vec &bound_tol);
 
-/// @brief The relative-error floor of the caller-unit stationarity guard: 2^-40, the
-///        rounding of a component's own summands over k = 2^13 steps (gamma_k, u = 2^-53).
-///        A tolerance under it is read at it. docs/notes/2026-12-caller-stationarity-guard.md.
-inline constexpr double kStationarityRoundingAllowance = 0x1p-40;
-
 /// @brief A bound-activity tolerance given in the CALLER's variable units, as the engine
 ///        variable x~ = x / d reads it: a variable is active within tol (caller units) when
 ///        x~ - l~ <= tol / d. The one rule both the guard and the history rows' caller-unit
@@ -331,9 +326,8 @@ double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, co
 struct CallerStationarityVerdict {
     /// True when every component passes (and the measurement is finite).
     bool accepted = false;
-    /// max_j s~_j / max(obj d_j, S~_j) (engine units, see below), which is
-    /// max_j |r_j| / max(1, S_j) in the caller's: the smallest tolerance at or above
-    /// kStationarityRoundingAllowance under which the point passes. NaN when not finite.
+    /// max_j s~_j / (obj d_j), which is max_j r_j in the caller's units: the smallest
+    /// tolerance under which the point passes. NaN when not finite.
     double measure = 0.0;
     /// The component attaining `measure`; -1 when none (n = 0 or not finite).
     Index worst = -1;
@@ -373,27 +367,17 @@ struct CallerOptimalVerdict {
 };
 
 /// @brief THE CALLER-UNIT STATIONARITY GUARD of a scaled solve (unit column factors when no
-///        column is scaled): each component
-///        must pass an absolute or a componentwise (Oettli-Prager) test, each reading only
-///        quantities of its own component.
+///        column is scaled): the test an unscaled solve applies, on every component, in the
+///        caller's units.
 ///
 /// Let r_j be component j's residual in the CALLER's units (the sided arms of
-/// evaluate_kkt over `kkt.grad_lag`, divided by obj * d_j) and
-/// S_j = |grad f_j| + sum_i |J_ij lambda_i| its own summands (equality and inequality
-/// rows, caller units). Component j passes when
-///   r_j <= tol                                            (absolute), or
-///   r_j <= max(tol, kStationarityRoundingAllowance) * S_j (componentwise).
-/// The first is the test an unscaled solve applies. The second is a relative backward
-/// error: (x, lambda) is an exact stationary point of a problem whose gradient and
-/// Jacobian entries in column j are each perturbed by at most that relative amount.
-/// r_j / S_j is invariant under every positive diagonal scaling of variables, rows and
-/// the objective, so the arithmetic runs in engine units (the test reads
-/// s~_j <= max(tol obj d_j, rel S~_j)). NEITHER ARM READS A QUANTITY OF ANOTHER
-/// COMPONENT: a price on a row with no entry in column j, however large, cannot move
-/// column j's threshold (the retired normwise arm, tol (1 + ||lambda||inf), could; see
-/// docs/notes/2026-12-caller-stationarity-guard.md, "B2"). All summands zero gives
-/// r_j = 0, which passes. The bound price z_j adds no summand: where a sided arm reads it,
-/// a residual is non-zero only when the sign-feasible price is 0.
+/// evaluate_kkt over `kkt.grad_lag`, divided by obj * d_j). Component j passes when r_j <= tol;
+/// the arithmetic runs in engine units (s~_j <= tol obj d_j).
+///
+/// THE SIZE OF THE TERMS IS NOT READ. A residual small against |grad f_j| + sum_i |J_ij lambda_i|
+/// is a small relative change of the data, but x can still be far from every solution: with
+/// min 1e8 x - (1e8 - 0.5) y, 1e8 (x - y) + z = 0 and |z| <= 1 the slope along x = y is 0.5 at
+/// every x, and 2.5e-9 of its terms.
 /// @param kkt        The measurement of @p x (engine units).
 /// @param ev         The evaluation it was taken from.
 /// @param lambda_e   Equality prices it was taken at (engine units).
@@ -440,12 +424,12 @@ inline constexpr int kStationarityPolishRefinementSteps = 2;
 /// terms the scaling made small therefore keeps a caller-unit residual the iteration does not
 /// see -- measured on SAWPATH under sqp-qn: x at the optimum to 1e-11, one row price off by
 /// 4e-4 of itself, every later major leaving it there. The polish solves
-///   min_dlambda || W (r~ + J~_U' dlambda) ||_2,  W = diag(1 / min(1, max(obj d_j, S~_j)))
+///   min_dlambda || W (r~ + J~_U' dlambda) ||_2,  W = diag(1 / min(1, obj d_j))
 /// over the free (not bound-active) components j and the rows U = every equality row and
 /// every inequality row with a positive price (the others keep theirs), in engine units. The
 /// weight is the reciprocal of the tightest of the engine test (s~_j <= tol) and the guard
-/// (s~_j <= tol max(obj d_j, S~_j)), so a component's weighted residual reads its residual
-/// against what a certificate needs of it. Columns of W J~_U' are normalized to unit 2-norm,
+/// (s~_j <= tol obj d_j), so a component's weighted residual reads its residual against what
+/// a certificate needs of it. Columns of W J~_U' are normalized to unit 2-norm,
 /// the system [[I, M], [M', -delta^2 I]] (delta = kStationarityPolishDelta) is factorized once
 /// (hven::linear) and refined kStationarityPolishRefinementSteps times toward the unregularized
 /// least squares.
@@ -857,6 +841,16 @@ enum class InfeasibleExitFault {
 ///  - the slope Je' lambda_e + Ji' lambda_i passes the slope rule of the convergence test against
 ///    the box, and so does its difference to @p z in every component.
 ///
+/// THE SLOPE IS READ AS IT IS, never against the size of its terms, also where the linearization
+/// at x has no solution in the box: that proof certifies the word (infeasibility_certified), it
+/// does not replace the slope. x^2 - 1 = 0 in |x| <= 100 at x = 0.001: the linearized row needs a
+/// step of 500, the slope is 0.002, and x = 1 is feasible.
+///
+/// WHAT IT GUARDS. The phase's sub-solve runs in the solve's columns and is not told their
+/// factors, so on a column-scaled solve its "optimal" is a slope in scaled units, which can pass
+/// where the caller's is far above the tolerance. This test alone keeps that from being reported
+/// as kInfeasible.
+///
 /// WHY 2 f. A converged phase leaves each of its rows within f and prices a row's slack only where
 /// that carries more than f, so up to 2 f it says nothing about a price. A row within 2 f counts as
 /// satisfied and may have any price of its interval, 0 included.
@@ -875,10 +869,8 @@ const char *infeasible_exit_fault_words(InfeasibleExitFault fault);
 /// @brief The acceptable tier as the engine reads it: SqpOptions::termination with each
 ///        acceptable tolerance raised to its convergence counterpart when below it
 ///        (stationarity and complementarity: common.optimality_tol; equality and inequality:
-///        common.feasibility_tol), so the tier is never tighter than convergence in the scaled
-///        measures (in the caller's units it can be tighter than what the convergence test
-///        checks there). The one place the acceptable tolerances are read; an options dump still
-///        prints the caller's values.
+///        common.feasibility_tol), so the tier is never tighter than convergence. The one place
+///        the acceptable tolerances are read; an options dump still prints the caller's values.
 SqpTerminationOptions effective_acceptable_tolerances(const SqpOptions &opts);
 
 /// @brief Does a returned point pass SqpOptions::termination's acceptable tier, in the
@@ -2261,6 +2253,11 @@ class SqpSolverImpl {
     void remember_unjudged_subproblem(SolveState &st, const MajorState &mj);
     /// @brief The inputs of this major's main QP besides its own data.
     detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
+    /// @brief The least-squares estimate of the multipliers (polish_stationarity_multipliers) at
+    ///        st.x, for fit_standing_prices and for the refusal of a scaled solve; its
+    ///        factorization is counted.
+    std::optional<std::pair<Vec, Vec>> estimate_prices(SolveState &st, const SqpKkt &kkt,
+                                                       const AssemblyEvalSeam &seam);
     /// @brief Where only the stationarity fails at x, estimates the multipliers once per x by
     ///        least squares (polish_stationarity_multipliers: over the equality rows and the
     ///        inequality rows that have one) and adopts them only if the whole convergence test

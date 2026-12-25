@@ -336,20 +336,17 @@ under `feasibility_tol` in your units. When the SQP engine scales the problem
 (`result.scaling` says whether it did: `row_scaling`, or `column_scaling`
 finding the start Jacobian's columns badly scaled), the tolerances hold in the
 scaled units, and two guards are added in yours: feasibility (rows and bounds)
-under `feasibility_tol`, and, when columns are scaled, stationarity component by
-component: each component of the gradient of the Lagrangian is under
-`optimality_tol` outright or relative to the size of the terms it is the sum
-of (the gradient and each constraint's contribution to that component), and
-nothing else enters a component's test. So a component may sit above
-`optimality_tol` in your units only when its own terms are large and cancel at
-their rounding level. A point the scaled test accepts and this one refuses
+under `feasibility_tol`, and stationarity and complementarity under
+`optimality_tol`. A point the scaled test accepts and this one refuses
 gets its multipliers re-estimated at the same point first; if that does not
 satisfy it, the solve iterates on and, when the refusals stop making progress,
 ends `stalled` (stop reason `caller_stationarity_stalled`; `acceptable` when
 every component passes at `acceptable_stationarity_tol`). The result's `stationarity`, `feasibility`, `complementarity` and
 `convergence` fields are always measured in your units at the point and
 multipliers returned, so they are the numbers to check against your own
-requirement; on an `optimal` exit they are always finite. The interior-point
+requirement (by rounding, the stationarity can come out slightly above
+`optimality_tol` where large terms cancel); on an `optimal` exit they are
+always finite. The interior-point
 engine scales the problem only under the experimental `ipm.gradient_scaling`;
 there an `optimal` also needs, as in Ipopt, the stationarity in your units under
 1, the constraint violation under 1e-4 and the complementarity under 1e-4, so

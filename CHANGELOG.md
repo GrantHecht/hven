@@ -5,6 +5,34 @@
 Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
 reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
 
+#### SQP: false verdicts on scaled solves
+
+- **Fixed: a solve scaled by columns or rows could report `optimal` or `acceptable` at a point that
+  was not.** The test of the stationarity in your units let a component pass when it was
+  small against the terms it sums (`|grad f_j| + sum_i |J_ij lambda_i|`). Such a residual is a small
+  relative change of the data, but the point can be far from every solution: where the terms are
+  large and nearly cancel, a long way down the objective can be left. Now every component is held to
+  `optimality_tol`, or to `termination.acceptable_stationarity_tol`, in your units, as on an
+  unscaled solve.
+  - *Which releases:* 0.2.0 to 0.2.2 where the columns are scaled, which `column_scaling = kAuto`,
+    the default, does when the columns of the start Jacobian are badly scaled; 0.2.2 also with
+    `row_scaling` alone (0.2.0 and 0.2.1 had no test in your units there, see 0.2.2). An unscaled
+    solve was never affected, and none changes.
+  - *For you:* most scaled solves end as before. Where large terms cancel, a solve that ended
+    `optimal` can go on to a better point, or end `stalled`, `acceptable`, at a limit or, rarely,
+    `numerical_error`.
+  - The re-estimate of the multipliers after a refusal, and the measure whose decrease keeps such a
+    solve going, are now taken against `optimality_tol` in your units as well. The re-estimate is
+    not repeated from the same point and multipliers; `stationarity_polishes` can be lower or
+    higher than before.
+- **Fixed: `infeasible`, also certified, on a column-scaled solve at a point where the violation still
+  falls.** This is a separate fault, in 0.2.0 to 0.2.2. The restoration phase measured the slope of the
+  violation in the solver's scaled variables, where it can be thousands of times smaller than in
+  yours, and its result was reported without measuring it again. The verdict is now given only where
+  that slope, measured in your units at the returned point and multipliers, is within
+  `optimality_tol`. So a solve that ended `infeasible` can now end `numerical_error` with stop
+  reason `restoration_no_claim`, or `acceptable` where the point passes that tier.
+
 #### SQP stalls
 
 - **Changed: that stall's message says why**: the variable with the largest stationarity residual,
@@ -428,8 +456,7 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Documented: how far the negative multipliers set to zero can move the stationarity.** It is
   their largest size times the largest column sum of |J| over the rows concerned; the bound stated
   before was right for one row only. The two counters of that step are not always zero under the
-  default `qp_mode`. On a scaled solve `optimal` also accepts a stationarity component relative to
-  the size of its terms; the text of `common.optimality_tol` now says so.
+  default `qp_mode`.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
 - **Fixed: a solve could end `kInfeasible` with stop reason `kNone` although a constraint had been

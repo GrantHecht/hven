@@ -322,11 +322,9 @@ lower bound before the shim negates anything. Do not assume the two agree.
 - **Scaled versus caller units.** With scaling engaged (`column_scaling`
   `kAuto` firing, or `row_scaling`), hven gates convergence on scaled
   residuals but reports `x`, `f`, multipliers and the four terminal residuals
-  in caller units. A `kOptimal` result may therefore show a caller-scale
-  `kkt_residual` above `optimality_tol` (`SqpResult::scaling` carries both).
-  Column-scaled solves also require a caller-unit feasibility check and a
-  componentwise caller-unit stationarity check: each component within
-  `optimality_tol` absolutely or relative to its own terms
+  in caller units (`SqpResult::scaling` carries the scaled residual).
+  Scaled solves also require, in caller units, feasibility within
+  `feasibility_tol` and each stationarity component within `optimality_tol`
   (`SqpCounters::scaled_convergence_refusals`). This is not SNOPT's test: SNOPT tests its
   reduced gradients against `Major optimality tolerance` scaled by the size of the duals, on its
   scaled problem (User's Guide v7, section 7.7, eq. (7.2)). A point the check refuses gets its

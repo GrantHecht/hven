@@ -341,10 +341,10 @@ enum class StopReason {
     /// more. Verdict kNumericalError: the restoration failed. SQP.
     kRestorationSecondOrderRefuted = 17,
     /// A column-scaled solve converged in its scaled units, the caller-unit stationarity
-    /// guard refused the point (a component above `optimality_tol` both absolutely and
-    /// relative to its own terms), a least-squares re-estimate of the prices did not
-    /// resolve it, and kRefusalStallWindow consecutive refused majors each left x unchanged to
-    /// rounding level (componentwise |dx_j| <= 10 eps max(1, |x_j|), the engine's variables)
+    /// guard refused the point (a component above `optimality_tol`), a least-squares
+    /// re-estimate of the prices did not resolve it, and kRefusalStallWindow consecutive
+    /// refused majors each left x unchanged to rounding level (componentwise |dx_j| <= 10 eps
+    /// max(1, |x_j|), the engine's variables)
     /// without reducing the guard's measure by 10%: the iteration has stopped and what is
     /// left is below its resolution. A moving iterate, or the entry of an elastic/restoration
     /// phase, restarts the window.

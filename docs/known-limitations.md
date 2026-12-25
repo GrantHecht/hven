@@ -254,17 +254,18 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
     and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
     problem the tolerances are compared against. A scaled SQP `optimal` is also held to them in
-    your units, with one relative arm: a stationarity component passes when it is within
-    `optimality_tol` relative to the size of the terms it sums, so a component of large,
-    cancelling terms can sit above `optimality_tol` in your units at an `optimal` solve
-    ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol`
-    test"). Without rows the floor is
+    your units, whatever the size of the terms a stationarity component sums; so a scaled solve
+    meets the same floor as an unscaled one where large terms cancel, and can end `stalled` or
+    `acceptable` there. By rounding, the reported `stationarity` can lie slightly above
+    `optimality_tol` at an `optimal` solve ([options-reference.md](options-reference.md), "What
+    `optimality_tol` and `feasibility_tol` test"). Without rows the floor is
     plain: for `min 2.5e10 x^2 - 1.1e11 x` the computed gradient is at least 1.5e-5 at every double
     near the minimizer 2.2, so no point passes 1e-6; such an SQP solve ends `stalled`, and the
     message gives the residual and what double precision resolves there. With `row_scaling` and a
-    very small objective scale factor (about 1e-6 or below) the scaled iteration may be unable to
-    reach `optimality_tol` in your units; such a solve ends at the caller-unit stall exit, labelled
-    `acceptable` if inside that tier, otherwise `stalled`.
+    very small objective scale factor (about 1e-6 or below), or with a small column factor, the
+    scaled iteration may stop before `optimality_tol` holds in your units; such a solve ends at the
+    caller-unit stall exit, labelled `acceptable` if inside that tier, otherwise `stalled`. Where
+    very small steps keep moving the point, it can run to a limit instead.
 18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
     without being judged, also where the point does not pass the convergence test. When a
     subproblem comes up again with no step judged since, every input equal bit for bit, it is solved
