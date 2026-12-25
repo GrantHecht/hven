@@ -51,9 +51,11 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/SparseCore>
@@ -62,6 +64,7 @@
 
 #include <hven/core/compiler.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -1471,11 +1474,13 @@ TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidua
 // is therefore: the MODEL subproblem's optimal set is a face, and the
 // regularized problem selects a point on it that is determined only at O(delta)
 // -- a 1e-8 curvature spread across an O(1) face is settled by whatever the
-// linear algebra does in its last digits, which is why the two modes land 0.24
-// apart while agreeing on the objective to 1e-15. The assertions below are
-// written for that reading: they check the face membership exactly (x0 + x1 = 2
-// is a CONSTRAINT-side identity, not a curvature one) and the separation only
-// as "materially nonzero".
+// linear algebra does in its last digits, which is why the two modes landed 0.24
+// apart while agreeing on the objective to 1e-15 when this was written, and land
+// on one point of the face, to 2e-15, in a build without fast-math. So the
+// separation of the two modes is no property to assert: part (a) shows the face
+// is not a point by solving such a subproblem from two starts, and part (b)
+// holds the two modes to the FACE (x0 + x1 = 2 is a CONSTRAINT-side identity,
+// not a curvature one), not to a point of it.
 //
 // SO THE EQUIVALENCE ORACLE IS NOT BROKEN. walk_engine.h scopes the
 // border/refactorize equivalence claim to CONVEX H; H == 0 is convex but not
@@ -1492,7 +1497,49 @@ TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidua
 // Every one of those eight runs returns kInfeasible at the same certified
 // point (0.707107, 0.707107).
 TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
-    // (a) THE OPTIMAL FACE. Stop both modes after the major where they part
+    // (a) MANY OPTIMAL POINTS, ONE OPTIMAL VALUE. The subproblem of the open relaxation in its
+    // plainest form: min x0 + x1 on x0 + x1 = 2, H = 0. The proximal term is centred on the
+    // iterate, so a walk that starts on the face stays where it starts: two starts, two certified
+    // answers a unit apart, one objective, in either algebra.
+    for (const auto algebra :
+         {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
+        SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
+        hven::detail::QpProblem qp;
+        qp.H = SpMatRM(2, 2);
+        qp.g = Vec::Ones(2);
+        qp.Ae = SpMatRM(1, 2);
+        qp.Ae.insert(0, 0) = 1.0;
+        qp.Ae.insert(0, 1) = 1.0;
+        qp.Ae.makeCompressed();
+        qp.be = Vec::Constant(1, 2.0);
+        qp.Ai = SpMatRM(0, 2);
+        qp.bi = Vec(0);
+        qp.lower = Vec::Zero(2);
+        qp.upper = Vec::Constant(2, 3.0);
+        QpOptions options;
+        options.working_set_algebra = algebra;
+        std::vector<Vec> answers;
+        for (const double x0 : {0.5, 1.5}) {
+            hven::detail::QpSolution start;
+            start.x = Vec(2);
+            start.x << x0, 2.0 - x0;
+            start.lambda_e = Vec::Zero(1);
+            start.lambda_i = Vec(0);
+            start.z = Vec::Zero(2);
+            start.bound_state.assign(2, BoundState::kFree);
+            const hven::detail::QpSolution answer =
+                hven::detail::QpEngine(options, 0, hven::linear::DensePolicy::kNever,
+                                       hven::detail::QpExperimental{})
+                    .solve(qp, start);
+            EXPECT_EQ(answer.status, QpStatus::kOptimal);
+            EXPECT_NEAR(answer.x.sum(), 2.0, 1e-9) << "on the face, so the objective is 2";
+            answers.push_back(answer.x);
+        }
+        EXPECT_GT((answers[0] - answers[1]).lpNorm<Eigen::Infinity>(), 0.5)
+            << "two different optimal points of one subproblem";
+    }
+
+    // (b) THE DRIVER'S ITERATE LIES ON THAT FACE. Stop both modes after the major where they part
     // company and read the iterate each landed on.
     Vec x_border(2), x_refac(2);
     for (const auto algebra :
@@ -1538,11 +1585,10 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
         (algebra == QpWorkingSetAlgebra::kSchurBorder ? x_border : x_refac) = sol.x;
     }
 
-#if !HVEN_TEST_ROUTE_REFERENCE
-    // Structural reading (off the reference build): each iterate lies on the open-relaxation face
-    // x0 + x1 = 2 or, mid-restoration, on the diagonal x0 = x1, at 1e-12 on an O(1) set.
-    // Which point of the face each algebra returns is the engines' last-digit choice and is
-    // reference-only; the pre-R2 separation claim is not asserted here.
+    // Each iterate lies on the open-relaxation face x0 + x1 = 2 or, when the cap lands
+    // mid-restoration (a build with fast-math does that in border mode, at (1.125, 1.125)), on the
+    // diagonal x0 = x1, the symmetric path of the phase. Which point of the face each algebra
+    // returns is the engines' last-digit choice and is recorded, not asserted.
     hven::test_support::record_off_reference_route(
         "algebra_divergence_iterates",
         fmt::format("border=({:.17g},{:.17g}) refactorize=({:.17g},{:.17g})", x_border(0),
@@ -1555,32 +1601,8 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
             << "iterate (" << (*x)(0) << ", " << (*x)(1)
             << ") is on neither the face nor the diagonal";
     }
-#else // HVEN_TEST_ROUTE_REFERENCE
-    // RE-DERIVED with the QP-answer polish (a declared mover), and the reading is now
-    // the one the Accelerate arm above already carried (origin divergence D14): at
-    // the cap the BORDER mode's iterate is MID-RESTORATION -- x = (1.125, 1.125),
-    // sum 2.2499999999999964 -- rather than on the open-relaxation LP face
-    // x0 + x1 == 2, which refactorize mode still reaches (1.9999999999999996).
-    // That is a different reason for the same divergence, and the fixture's claim --
-    // the two modes land on materially different points, which is a choice among
-    // answers and not a disagreement about one -- is asserted unchanged below.
-    // The border point is a symmetric interior point of the restoration's own path,
-    // so nothing about it is out of the box or off a row.
-    // BOTH ITERATES SIT ON THE SAME OPTIMAL FACE x0 + x1 = 2 ...
-    EXPECT_NEAR(x_border(0), 1.125, 1e-12);
-    EXPECT_NEAR(x_border(1), 1.125, 1e-12);
-    EXPECT_NEAR(x_border(0) + x_border(1), 2.25, 1e-12) << "mid-restoration point, not the LP face";
-    EXPECT_NEAR(x_refac(0) + x_refac(1), 2.0, 1e-12);
-    // ... and they are DIFFERENT points of it. This is the divergence, stated
-    // as what it is: a choice among equally optimal answers, not a
-    // disagreement about the answer. Observed (1, 1) versus
-    // (1.240116, 0.759884).
-    EXPECT_GT((x_border - x_refac).lpNorm<Eigen::Infinity>(), 1e-3)
-        << "the two modes no longer pick different points of the LP face; the "
-           "mechanism this test documents has changed";
-#endif
 
-    // (b) FRAGILITY. Break the start's symmetry by 1e-6 and border mode loses
+    // (c) FRAGILITY. Break the start's symmetry by 1e-6 and border mode loses
     // its cheap certification, while BOTH modes still return the same
     // certified point -- so the divergence is a property of this start, not a
     // property of either algebra mode.
@@ -2448,6 +2470,10 @@ const char *seed_mode_name(QpMode m) {
 //     -> TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEveryOne
 //   TheExhaustedLadderSiteSeedsFromItsOwnStep
 //     -> TheExhaustedLadderSiteOffersItsOwnStepAndTheGuardRefusesIt
+//   (both re-premised again when the build dropped fast-math: the offer and the guard are pinned by
+//   TheLaddersStepIsTakenExactlyWhenItMeasuresBetterInEveryMode, whose candidates are nowhere near
+//   a tie, and the two model tests keep the answer and the site:
+//   EveryQpModeReachesTheCertifiedAnswerPastTheLadder, TheLaddersExhaustionRequestsThePhase)
 //   TheRadiusFloorSeedsFromTheRejectedTrial
 //     -> TheRadiusFloorOffersTheRejectedTrialAndTheGuardRefusesIt
 //   TheGuardAndThePhaseRunOnTheCallerScale  (name unchanged: it still does)
@@ -2550,31 +2576,116 @@ TEST(SqpSolverRestorationSeed, TheOfferedCandidateNoLongerMeasuresBetterAndIsNot
         hven::linear::DensePolicy::kAuto);
 }
 
-// AND THE SEED IS NOT GATED ON THE KERNEL. The fixture is
-// InfeasibleNlpCertifies on the default (Schur-border) algebra, MEASURED to take
-// the candidate in all three modes on the sparse arm -- so EQ(1) is falsifiable
-// (the test name's "refused" is historical; see the re-premise note inside).
-static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_every_one(
-    hven::linear::DensePolicy policy) {
-    // RE-PREMISED, qp-cert-contract review (SHOULD-FIX 2; declared). On the refactorize arm
-    // this fixture used to run, the candidate is the elastic ladder's step, whose rung answer ends
-    // kInexact on a 4.77e-7 gray row the driver's acceptance rule refuses: no mode takes a
-    // candidate, and the per-mode pin could no longer tell a mode-gated offer from an ungated one.
-    // MEASURED over feasibility_tol {1e-6.. 1e-4} x elastic_funnel_restoration x working-set
-    // algebra x independent_working_set, both dense policies (note section 7): on the SPARSE arm
-    // (kNever) with the default Schur-border algebra every mode is offered the candidate and TAKES
-    // it, at every tolerance; on the DENSE arm no configuration has all three take (the ssn kernel
-    // never does), and with the independent working set the walk and the IPQP kernel take it.
-    // So EQ per mode is falsifiable again: reintroducing a `qp_mode == kWalk` gate on the offer
-    // fails the ssn and ipm arms of the sparse test and the ipm arm of the dense one (mutation
-    // check, recorded in the note's section 7).
+// THE OFFER AND THE GUARD BY CONSTRUCTION, in every kernel and on both factorization arms.
+// min kCurvature/2 ||x||^2 s.t. x0^2 + kSlope x0 = 1, from (0, 0), the objective's own minimizer.
+// The row's slope there is 1e-7: no step inside the radius lowers its linearized violation by the
+// feasibility tolerance (1e-7 radius against 1e-6), so no penalty closes it, and every step raises
+// the objective. The ladder therefore climbs to its last penalty (1e8), where the violation's pull,
+// 1e8 kSlope = 10, beats the objective's, kCurvature radius <= 0.2, and carries the step to the
+// radius: p = (radius, 0), a step that promises nothing, so the ladder is exhausted and requests
+// the restoration phase with that step on offer. What the guard compares is then the true violation
+// h(p) = |radius^2 - 1| against h(0) = 1:
+//   radius 0.5   h = 0.75, better by a quarter: taken;
+//   radius 2.0   h = 3, worse by a factor of three: refused.
+// Every quantity is a factor of 5 or more away from the line it is compared with, and the
+// comparison itself is nowhere near a tie, so the reading does not depend on the arithmetic. An
+// offer gated on the kernel fails the first case in two of the three modes; a guard that does not
+// compare fails the second. The fixtures below on InfeasibleCircleLineModel reach the same site
+// with a candidate that measures 1.00143238 against 1.00143320, where every change of the last
+// digits turns the guard's answer; they pin the solve's answer, not the guard's.
+namespace {
+class NearlyFlatRowModel : public NlpModel {
+  public:
+    static constexpr double kSlope = 1e-7;
+    static constexpr double kCurvature = 0.1;
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+
+    double eval_f(const Vec &x) const override { return 0.5 * kCurvature * x.squaredNorm(); }
+    Vec eval_grad(const Vec &x) const override { return kCurvature * x; }
+    Vec eval_ce(const Vec &x) const override {
+        return Vec::Constant(1, x(0) * x(0) + kSlope * x(0) - 1.0);
+    }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &lambda_e,
+                      const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = obj_scale * kCurvature + 2.0 * lambda_e(0);
+        h.insert(1, 1) = obj_scale * kCurvature;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM j(1, 2);
+        j.insert(0, 0) = 2.0 * x(0) + kSlope;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override {
+        static const Vec l = Vec::Constant(2, -10.0);
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u = Vec::Constant(2, 10.0);
+        return u;
+    }
+    Vec start_point() const override { return Vec::Zero(2); }
+};
+} // namespace
+
+TEST(SqpSolverRestorationSeed, TheLaddersStepIsTakenExactlyWhenItMeasuresBetterInEveryMode) {
+    for (const auto policy :
+         {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAuto}) {
+        for (const QpMode mode : kSeedModes) {
+            for (const double radius : {0.5, 2.0}) {
+                const bool better = radius == 0.5;
+                SCOPED_TRACE(
+                    fmt::format("{} {} radius {}",
+                                policy == hven::linear::DensePolicy::kNever ? "sparse" : "dense",
+                                seed_mode_name(mode), radius));
+                const NearlyFlatRowModel model;
+                SqpOptions opts;
+                opts.linear.dense_policy = policy;
+                opts.qp_mode = mode;
+                opts.trust_region_initial = radius;
+                opts.advanced.elastic_funnel_restoration = false; // the exhaustion route
+                const SqpResult sol =
+                    SqpSolver(opts).solve(hven::detail::problem_ref(model), model.start_point());
+                ASSERT_FALSE(sol.history.empty());
+                EXPECT_DOUBLE_EQ(sol.history.front().sqp->violation_l1, 1.0);
+                const auto request = std::find_if(
+                    sol.history.begin(), sol.history.end(), [](const IterationRecord &r) {
+                        return r.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
+                               StepVerdict::kRestore;
+                    });
+                ASSERT_NE(request, sol.history.end()) << "the ladder's exhaustion raised a request";
+                EXPECT_LE(request - sol.history.begin(), 1) << "at the first major";
+                EXPECT_TRUE(request->sqp->elastic.value_or(false)) << "the ladder ran";
+                EXPECT_NEAR(request->step_norm.value_or(0.0), radius, 1e-6)
+                    << "the premise: the ladder's step is on offer";
+                EXPECT_EQ(request->diagnostics.sqp->restoration_seed_used.value_or(false), better);
+                EXPECT_EQ(seeded_rows(sol), better ? 1 : 0);
+                EXPECT_GE(sol.counters.restoration_entries, 1);
+                EXPECT_FALSE(sol.infeasibility_certified) << "x0 = 1 is feasible";
+                if (sol.status == SolveStatus::kOptimal) {
+                    EXPECT_NEAR(std::abs(sol.x(0)), 1.0, 1e-6);
+                }
+                if (better) {
+                    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+                }
+            }
+        }
+    }
+}
+
+// THE CIRCLE-LINE MODEL IN EVERY KERNEL, from its symmetric start, on both arms (the sparse arm
+// without the independent working set, the dense arm with it): the certified answer. Whether the
+// guard takes the ladder's step here is a knife edge (above) and is recorded only.
+static void
+run_every_qp_mode_reaches_the_certified_answer_past_the_ladder(hven::linear::DensePolicy policy) {
     const bool dense = policy == hven::linear::DensePolicy::kAuto;
-    // MEASURED on the reference build, Release and Debug alike: the sparse arm takes the seed in
-    // all three modes; the dense arm reads walk 1, ssn 0, ipm 1 (its ssn arm cannot see a gate).
-    const auto want_seeded = [dense](QpMode mode) -> Index {
-        return dense && mode == QpMode::kSsn ? 0 : 1;
-    };
-    (void)want_seeded; // read on the reference build only
     for (const QpMode mode : kSeedModes) {
         SCOPED_TRACE(seed_mode_name(mode));
         InfeasibleCircleLineModel model;
@@ -2586,14 +2697,10 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
         opts.qp_mode = mode;
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-#if HVEN_TEST_ROUTE_REFERENCE
-        EXPECT_EQ(want_seeded(mode), seeded_rows(sol))
-            << "the offer or the take moved in this mode";
-#else
         hven::test_support::record_off_reference_route(
             std::string("seed_offer_") + seed_mode_name(mode),
             fmt::format("seeded_rows={}", seeded_rows(sol)));
-#endif
+        EXPECT_GE(sol.counters.restoration_entries, 1);
         EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
         EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
@@ -2602,20 +2709,13 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
     }
 }
 
-TEST(SqpSolverRestorationSeed, TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEveryOne) {
-    run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_every_one(
+TEST(SqpSolverRestorationSeed, EveryQpModeReachesTheCertifiedAnswerPastTheLadder) {
+    run_every_qp_mode_reaches_the_certified_answer_past_the_ladder(
         hven::linear::DensePolicy::kNever);
 }
 
-// DENSE-ARM TWIN of
-// SqpSolverRestorationSeed.TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEveryOne. The kNever test
-// above is kept as it was; this one runs the fixture on the default (kAuto, the dense arm) with
-// the independent working set on, with that arm's own readings (qp-cert-contract review: the walk
-// and ipm take the candidate, ssn does not). Exact readings are pinned on the reference build only
-// (Linux/MKL, per Release/Debug); elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded
-// and only status-level contracts are asserted.
-TEST(SqpSolverRestorationSeed, TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEveryOneDenseArm) {
-    run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_every_one(
+TEST(SqpSolverRestorationSeed, EveryQpModeReachesTheCertifiedAnswerPastTheLadderDenseArm) {
+    run_every_qp_mode_reaches_the_certified_answer_past_the_ladder(
         hven::linear::DensePolicy::kAuto);
 }
 
@@ -2642,23 +2742,16 @@ TEST(SqpSolverRestorationSeed, TheIndependentWorkingSetReachesTheSameCertifiedAn
     }
 }
 
-// THE EXHAUSTED-LADDER SITE'S OWN TAKEN PIN, site-specific and config-stable:
-// the requesting row carries the ladder's kRestore verdict, so this is the
-// elastic route's arm and not the radius floor's.
-static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refuses_it(
-    hven::linear::DensePolicy policy) {
-    // RE-PIN, qp-cert-contract (declared): the dense arm took the ladder's step, a rung answer
-    // with a 4.77e-7 gray row the driver's acceptance rule refuses; both arms now take none.
-    const Index want_seeded = 0;
-    (void)policy;
-    (void)want_seeded; // read on the reference build only
+// THE EXHAUSTED-LADDER SITE, config-stable: the requesting row carries the ladder's kRestore
+// verdict, so this is the elastic route's arm and not the radius floor's. Whether the guard takes
+// the step offered there is a knife edge on this model (the constructed fixture above) and is
+// recorded only: a build's last digits decide it, on either arm.
+static void run_the_ladders_exhaustion_requests_the_phase(hven::linear::DensePolicy policy) {
     for (const QpMode mode : kSeedModes) {
         SCOPED_TRACE(seed_mode_name(mode));
         InfeasibleCircleLineModel model(2.0, 1.999999);
         SqpOptions opts;
         opts.linear.dense_policy = policy;
-        // The taken seed on this knife-edge model belongs to the trajectory of the walk without
-        // the independent working set (the ipm mode takes none with the option on).
         opts.qp.independent_working_set = false;
         opts.common.max_iterations = 200;
         opts.qp_mode = mode;
@@ -2671,54 +2764,27 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
-        // RE-PREMISED (the family note): 1 -> 0. THE SITE IS STILL THE LADDER'S
-        // EXHAUSTION, which is this fixture's actual subject, and it is asserted
-        // directly off the history instead of through the seeded row.
+        const auto restore_rows =
+            std::count_if(sol.history.begin(), sol.history.end(), [](const IterationRecord &r) {
+                return r.sqp->verdict.value_or(hven::StepVerdict::kReject) == StepVerdict::kRestore;
+            });
+        hven::test_support::record_off_reference_route(
+            std::string("exhausted_ladder_") + seed_mode_name(mode),
+            fmt::format("seeded_rows={} restore_rows={}", seeded_rows(sol), restore_rows));
 #if HVEN_TEST_ROUTE_REFERENCE
-        ASSERT_EQ(want_seeded, seeded_rows(sol));
-        EXPECT_EQ(want_seeded == 0, seeded_row(sol) == nullptr);
-        bool saw_restore = false;
-        for (const IterationRecord &r : sol.history) {
-            saw_restore = saw_restore || r.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
-                                             StepVerdict::kRestore;
-        }
-        // Dense arm: the seed is taken and no row carries kRestore (the site is not the
-        // ladder's exhaustion).
-        EXPECT_TRUE(saw_restore) << "the ladder's exhaustion, not the floor";
-#else
-        {
-            Index restore_rows = 0;
-            for (const IterationRecord &r : sol.history) {
-                restore_rows +=
-                    r.sqp->verdict.value_or(hven::StepVerdict::kReject) == StepVerdict::kRestore
-                        ? 1
-                        : 0;
-            }
-            hven::test_support::record_off_reference_route(
-                std::string("exhausted_ladder_") + seed_mode_name(mode),
-                fmt::format("seeded_rows={} restore_rows={}", seeded_rows(sol), restore_rows));
-        }
+        EXPECT_GE(restore_rows, 1) << "the ladder's exhaustion, not the floor";
 #endif
         EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
         EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
     }
 }
 
-TEST(SqpSolverRestorationSeed, TheExhaustedLadderSiteOffersItsOwnStepAndTheGuardRefusesIt) {
-    run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refuses_it(
-        hven::linear::DensePolicy::kNever);
+TEST(SqpSolverRestorationSeed, TheLaddersExhaustionRequestsThePhase) {
+    run_the_ladders_exhaustion_requests_the_phase(hven::linear::DensePolicy::kNever);
 }
 
-// DENSE-ARM TWIN of
-// SqpSolverRestorationSeed.TheExhaustedLadderSiteOffersItsOwnStepAndTheGuardRefusesIt. The kNever
-// test above is kept as it was; this one runs the same fixture on the default (kAuto, the dense
-// arm) with that arm's own readings: every mode takes the candidate (1) and no history row carries
-// kRestore. Exact readings are pinned on the reference build only (Linux/MKL, per Release/Debug);
-// elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded and only status-level
-// contracts are asserted.
-TEST(SqpSolverRestorationSeed, TheExhaustedLadderSiteOffersItsOwnStepAndTheGuardRefusesItDenseArm) {
-    run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refuses_it(
-        hven::linear::DensePolicy::kAuto);
+TEST(SqpSolverRestorationSeed, TheLaddersExhaustionRequestsThePhaseDenseArm) {
+    run_the_ladders_exhaustion_requests_the_phase(hven::linear::DensePolicy::kAuto);
 }
 
 // THE SAME MODEL, THE SAME SITE, A WORSE CANDIDATE: from the symmetric start
@@ -3395,7 +3461,7 @@ TEST(SqpSolverRestorationExcursion, ACleanSolveHoldsNoReading) {
 //
 // `InfeasibleCircleLineModel` is the certified fixture above. Given room, its
 // feasibility sub-solve CONVERGES -- that is what makes the certificate gate
-// reachable at all. Given a budget of five majors for the whole solve, the
+// reachable at all. Given a budget that ends just after the request, the
 // parent lends the sub-solve what is left (`ropts.max_iter = eff_max_iter -
 // spent`, sqp_solver.cpp) and the sub-solve spends it: it returns `kIterationLimit`
 // from the same call site, at the same arm of the phase, having measured a
@@ -3407,22 +3473,34 @@ TEST(SqpSolverRestorationExcursion, ACleanSolveHoldsNoReading) {
 // to infer its rows' arms from row shape. Here the two solves differ in the
 // parent status too -- but the pin that matters is that the RECORD names the
 // sub-solve's verdict, and the two records differ.
-// THE EXCURSION FIXTURES' BUDGET ON THE DENSE ARM. The sparse arm raises the
-// restoration request at major 5 (budget 5 leaves the sub-solve one iteration); on the dense arm
-// the request falls later, so a 5-major solve ends before it ("restoration_entries 0"). MEASURED
-// (budget sweep 3..60, InfeasibleCircleLineModel, kAuto): the request is first reached at a budget
-// of 6 in Release (sub-status kIterationLimit, 1 sub-iteration; 7 -> 2, 8 -> 3, 9+ converges) and 8
-// in Debug (sub-status kIterationLimit, 1 sub-iteration; 9 -> 2, 10 -> 3, 11 -> 4, 12+ converges).
-// These are the minima, so the sub-solve keeps the single iteration the kNever fixtures pin.
-#ifdef NDEBUG
-constexpr Index kDenseCrampedBudget = 6;
-#else
-constexpr Index kDenseCrampedBudget = 8;
-#endif
+// THE BUDGETS ARE SOLVED FOR, NOT PINNED: the major a restoration request falls on depends on the
+// arithmetic of the build and on the factorization arm, so a pinned budget reaches the phase in one
+// build and ends before it in the next. The smallest budget at which the phase runs leaves its
+// sub-solve one iteration, and one major less ends the solve on the refused request.
+struct BudgetedSolve {
+    Index budget = 0;
+    SqpResult sol;
+};
 
-static void
-run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::DensePolicy policy,
-                                                                  Index cramped_budget) {
+template <class Holds>
+static std::optional<BudgetedSolve> smallest_budget_where(const NlpModel &model, SqpOptions opts,
+                                                          Holds holds) {
+    const Index roomy = opts.common.max_iterations;
+    for (Index budget = 1; budget < roomy; ++budget) {
+        opts.common.max_iterations = budget;
+        SqpResult sol =
+            SqpSolver(opts).solve(hven::detail::problem_ref(model), model.start_point());
+        if (holds(sol)) {
+            return BudgetedSolve{budget, std::move(sol)};
+        }
+    }
+    return std::nullopt;
+}
+
+static bool the_phase_ran(const SqpResult &sol) { return sol.counters.restoration_entries == 1; }
+
+static void run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(
+    hven::linear::DensePolicy policy, [[maybe_unused]] const std::string &arm) {
     InfeasibleCircleLineModel model;
 
     SqpOptions roomy;
@@ -3447,43 +3525,18 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     if (converged.status != SolveStatus::kInfeasible ||
         converged.counters.restoration_entries != 1) {
         hven::test_support::record_off_reference_route(
-            "substatus_converged",
+            "substatus_converged_" + arm,
             fmt::format("status={} restoration_entries={}", static_cast<int>(converged.status),
                         converged.counters.restoration_entries));
         return;
     }
 #endif
 
-    SqpOptions cramped;
-    cramped.linear.dense_policy = policy;
-    // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
-    cramped.advanced.equality_basis = false;
-    // CONFIG-SPLIT SINCE the QP-answer polish, for the reason
-    // `TheSubStatusDiscriminatesAtOneParentStatus` states in full: at 5 majors Debug
-    // never reaches the request (`restoration_entries` 0), so there is no cut-off
-    // sub-solve to tell from a converged one; one more major reaches it.
-    // Declared, Debug only: 6 -> 43. Debug's trajectory now raises the
-    // request at major 40 (`AWorseElasticCandidateIsRefusedOnTheSameModel`'s note); the
-    // cut-off window measured at budgets 41-44 (sub kIterationLimit, 1-4 sub-iterations), 45 on
-    // converges. 43 keeps the sub-solve's three iterations pinned below. Release unchanged.
-    // Declared, Debug only: 43 -> 5. Debug's request falls where Release's does
-    // again (`AWorseElasticCandidateIsRefusedOnTheSameModel`'s note), so the split is gone.
-    cramped.common.max_iterations = cramped_budget;
-    cramped.advanced.qp_failure_step = false; // the pre-failure-step route, as `roomy`
-    const SqpResult cut_off =
-        SqpSolver(cramped).solve(hven::detail::problem_ref(model), (model).start_point());
-#if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_EQ(cut_off.counters.restoration_entries, 1)
-        << "fixture premise: the phase RAN and was measured on this budget too";
-#else
-    if (cut_off.counters.restoration_entries != 1) {
-        hven::test_support::record_off_reference_route(
-            "substatus_cut_off",
-            fmt::format("status={} restoration_entries={}", static_cast<int>(cut_off.status),
-                        cut_off.counters.restoration_entries));
-        return;
-    }
-#endif
+    // The same solve with as many majors as reach the phase and none more.
+    const std::optional<BudgetedSolve> cramped = smallest_budget_where(model, roomy, the_phase_ran);
+    ASSERT_TRUE(cramped.has_value())
+        << "the roomy solve ran the phase, so some smaller budget reaches it";
+    const SqpResult &cut_off = cramped->sol;
 
     // THE TWO READINGS, AND THEY DISAGREE.
     EXPECT_EQ(converged.counters.diagnostics.restoration_sub_status,
@@ -3505,53 +3558,23 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     // resume decision's reading since the sufficient-reduction resume rule; `h_out` is the l1 sum
     // beside it).
     EXPECT_GT(converged.counters.diagnostics.restoration_feas_out, roomy.common.feasibility_tol);
-    EXPECT_GT(cut_off.counters.diagnostics.restoration_feas_out, cramped.common.feasibility_tol);
+    EXPECT_GT(cut_off.counters.diagnostics.restoration_feas_out, roomy.common.feasibility_tol);
     EXPECT_GT(converged.counters.diagnostics.restoration_h_out, roomy.common.feasibility_tol);
-    EXPECT_GT(cut_off.counters.diagnostics.restoration_h_out, cramped.common.feasibility_tol);
-    // The sub-solve did real work before the budget ended it -- a phase that
-    // returned at once would make the pin above a statement about nothing.
-    // RE-DERIVED with the QP-answer polish (a declared counter move): `> 1` -> `== 1`.
-    // The cut-off arm's budget is `max_iter = 5` for the WHOLE solve, and the polish's QP
-    // answers reach the request one major earlier, so the sub-solve gets one
-    // iteration of it instead of two before the budget ends. One iteration is still
-    // real work -- `restoration_sub_status` reads kIterationLimit rather than kNotRun, which
-    // is the discrimination this test exists for and is asserted above -- and the
-    // pin is kept as an equality so the margin cannot quietly go to zero.
-    // Declared mover, Debug only: 1 -> 3 on Debug's 6-major budget -- the
-    // bordered answer's certificate (bordered_eqp.h) brings the request forward there, so
-    // the sub-solve gets more of the budget; Release unchanged.
-    // Declared, Debug only: 3 -> 1, with the budget above.
-    // Declared with the STRICT default: the sparse arm's Release reads 2 (1 under fast-math);
-    // Debug, which never had fast-math, still reads 1.
-#if HVEN_TEST_ROUTE_REFERENCE
-#ifdef NDEBUG
-    EXPECT_EQ(cut_off.counters.restoration_iters,
-              policy == hven::linear::DensePolicy::kNever ? 2 : 1);
-#else
-    EXPECT_EQ(cut_off.counters.restoration_iters, 1);
-#endif
-#else
-    hven::test_support::record_off_reference_route(
-        "substatus_cut_off_iters",
-        fmt::format("restoration_iters={}", cut_off.counters.restoration_iters));
-#endif
+    EXPECT_GT(cut_off.counters.diagnostics.restoration_h_out, roomy.common.feasibility_tol);
+    // The sub-solve did real work before the budget ended it -- a phase that returned at once would
+    // make the pin above a statement about nothing -- and it did the one iteration it was lent.
+    EXPECT_EQ(cut_off.counters.restoration_iters, 1) << "at a budget of " << cramped->budget;
 }
 
 TEST(SqpSolverRestorationExcursion, TheSubStatusTellsACutOffSubSolveFromAConvergedOne) {
     run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(
-        hven::linear::DensePolicy::kNever, 5);
+        hven::linear::DensePolicy::kNever, "sparse");
 }
 
-// DENSE-ARM TWIN of
-// SqpSolverRestorationExcursion.TheSubStatusTellsACutOffSubSolveFromAConvergedOne. The kNever test
-// above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm)
-// with that arm's own readings: the request is reached one major later than on the sparse arm: the
-// cramped budget is the measured minimum that reaches it (kDenseCrampedBudget). Exact readings are
-// pinned on the reference build only (Linux/MKL, per Release/Debug); elsewhere (macOS/Accelerate:
-// UNOBSERVED) the route is recorded and only status-level contracts are asserted.
+// The same fixture on the default (kAuto, the dense arm), where the request falls on another major.
 TEST(SqpSolverRestorationExcursion, TheSubStatusTellsACutOffSubSolveFromAConvergedOneDenseArm) {
     run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(
-        hven::linear::DensePolicy::kAuto, kDenseCrampedBudget);
+        hven::linear::DensePolicy::kAuto, "dense");
 }
 
 // THE PARENT'S STATUS DISCRIMINATES NONE OF THE THREE, and this
@@ -3566,130 +3589,109 @@ TEST(SqpSolverRestorationExcursion, TheSubStatusTellsACutOffSubSolveFromAConverg
 // nowhere else on the result.
 //
 // AND THE FIRST ARM IS THE ONE ADDED IN REVIEW (the withdrawal of "default
-// kOptimal + restoration_entries == 0"). `RunawayValleyModel` on a five-major
-// budget REQUESTS restoration -- its last row carries `kRestore` -- and is
+// kOptimal + restoration_entries == 0"). `RunawayValleyModel` one major short
+// of its phase REQUESTS restoration -- its last row carries `kRestore` -- and is
 // REFUSED for want of majors, which is one of the record's three refusals: the
 // phase never ran, nothing was measured, and the record says `not_run` rather
 // than a legal success value. Under the shipped-then-withdrawn representation
 // this solve reported `optimal` for a feasibility sub-solve it never started,
 // AT A PARENT STATUS THAT LOOKS EXACTLY LIKE THE ARM BELOW IT.
-static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::DensePolicy policy,
-                                                                  Index cramped_budget) {
-    // ARM 1 -- requested, refused for budget, NEVER RAN.
-    RunawayValleyModel valley_refused;
-    SqpOptions refused;
-    refused.linear.dense_policy = policy;
+static void
+run_the_sub_status_discriminates_at_one_parent_status(hven::linear::DensePolicy policy,
+                                                      [[maybe_unused]] const std::string &arm) {
+    RunawayValleyModel valley;
+    SqpOptions valley_options;
+    valley_options.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
-    refused.advanced.equality_basis = false;
-    refused.trust_region_initial = 8.0;
-    refused.common.max_iterations = 5;
-    const SqpResult never_ran = SqpSolver(refused).solve(hven::detail::problem_ref(valley_refused),
-                                                         (valley_refused).start_point());
-    // The fixture premises of each arm are the route: asserted on the reference build; off it
-    // an arm whose premise does not hold records the route and ends the test (the arms below
-    // compare against each other, so they need all three).
+    valley_options.advanced.equality_basis = false;
+    valley_options.trust_region_initial = 8.0;
+    valley_options.common.max_iterations = 60;
+    // Each arm's budget is solved for (smallest_budget_where). A budget that is not found means the
+    // phase did not run on this route: a failure on the reference build, recorded off it.
+    const auto missing = [&](const char *which) {
 #if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_EQ(never_ran.status, SolveStatus::kIterationLimit);
-    ASSERT_FALSE(never_ran.history.empty());
-    ASSERT_EQ(never_ran.history.back().sqp->verdict.value_or(hven::StepVerdict::kReject),
-              StepVerdict::kRestore)
-        << "fixture premise: the request WAS raised on the last major -- the absence "
-           "below is a refused phase, not an uneventful solve";
-    ASSERT_EQ(never_ran.counters.restoration_entries, 0)
-        << "fixture premise: the refusal ran no phase and measured nothing";
+        ADD_FAILURE() << "fixture premise: no budget reaches " << which;
 #else
+        hven::test_support::record_off_reference_route("discriminates_" + arm,
+                                                       std::string("no budget reaches ") + which);
+#endif
+    };
+
+    // ARM 1 -- requested, refused for budget, NEVER RAN: one major short of the phase.
+    const std::optional<BudgetedSolve> first_entry =
+        smallest_budget_where(valley, valley_options, the_phase_ran);
+    if (!first_entry.has_value()) {
+        missing("the valley's phase");
+        return;
+    }
+    ASSERT_GT(first_entry->budget, 1);
+    SqpOptions refused = valley_options;
+    refused.common.max_iterations = first_entry->budget - 1;
+    const SqpResult never_ran =
+        SqpSolver(refused).solve(hven::detail::problem_ref(valley), valley.start_point());
+    // Fixture premise: the request WAS raised on the last major -- the absence below is a refused
+    // phase, not an uneventful solve -- and the refusal ran no phase and measured nothing.
     if (never_ran.status != SolveStatus::kIterationLimit || never_ran.history.empty() ||
         never_ran.history.back().sqp->verdict.value_or(hven::StepVerdict::kReject) !=
             StepVerdict::kRestore ||
         never_ran.counters.restoration_entries != 0) {
-        hven::test_support::record_off_reference_route(
-            "discriminates_arm1",
-            fmt::format("status={} rows={} restoration_entries={}",
-                        static_cast<int>(never_ran.status), never_ran.history.size(),
-                        never_ran.counters.restoration_entries));
+        missing("a request refused for want of majors");
         return;
     }
-#endif
     EXPECT_EQ(never_ran.counters.restoration_iters, 0);
     EXPECT_EQ(never_ran.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kNotRun);
 
-    // ARM 2 -- the SAME model and the SAME options but five more majors: the
-    // phase runs, converges, and the parent RESUMES on `feas_out <= feas_tol`;
-    // the solve then spends the rest of its budget and ends at the same status
-    // as arm 1.
-    RunawayValleyModel valley_resumed;
-    SqpOptions resumed;
-    resumed.linear.dense_policy = policy;
-    // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
-    resumed.advanced.equality_basis = false;
-    resumed.trust_region_initial = 8.0;
-    resumed.common.max_iterations = 10;
-    const SqpResult sub_optimal = SqpSolver(resumed).solve(
-        hven::detail::problem_ref(valley_resumed), (valley_resumed).start_point());
-#if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_EQ(sub_optimal.status, SolveStatus::kIterationLimit);
-    ASSERT_EQ(sub_optimal.counters.restoration_entries, 1);
-#else
-    if (sub_optimal.status != SolveStatus::kIterationLimit ||
-        sub_optimal.counters.restoration_entries != 1) {
-        hven::test_support::record_off_reference_route(
-            "discriminates_arm2",
-            fmt::format("status={} restoration_entries={}", static_cast<int>(sub_optimal.status),
-                        sub_optimal.counters.restoration_entries));
+    // ARM 2 -- the SAME model and the SAME options with the majors the phase needs: it
+    // runs, converges, and the parent RESUMES on `feas_out <= feas_tol`; the budget is
+    // spent there and the solve ends at the same status as arm 1.
+    const std::optional<BudgetedSolve> resumed =
+        smallest_budget_where(valley, valley_options, [](const SqpResult &sol) {
+            return the_phase_ran(sol) && sol.counters.diagnostics.restoration_sub_status ==
+                                             RestorationSubStatus::kOptimal;
+        });
+    if (!resumed.has_value()) {
+        missing("the end of the valley's phase");
         return;
     }
-#endif
-    EXPECT_EQ(sub_optimal.counters.diagnostics.restoration_sub_status,
-              RestorationSubStatus::kOptimal);
-    EXPECT_LE(sub_optimal.counters.diagnostics.restoration_feas_out, resumed.common.feasibility_tol)
+    const SqpResult &sub_optimal = resumed->sol;
+    if (sub_optimal.status != SolveStatus::kIterationLimit) {
+        missing("a resumed solve that is cut off");
+        return;
+    }
+    EXPECT_LE(sub_optimal.counters.diagnostics.restoration_feas_out,
+              valley_options.common.feasibility_tol)
         << "this entry RESUMED, and restoration_feas_out is the number that decision was "
            "taken on";
-    EXPECT_LE(sub_optimal.counters.diagnostics.restoration_h_out, resumed.common.feasibility_tol);
+    EXPECT_LE(sub_optimal.counters.diagnostics.restoration_h_out,
+              valley_options.common.feasibility_tol);
 
     // ARM 3 -- a phase that ran and was CUT OFF, at the same parent status
-    // again. `InfeasibleCircleLineModel` on five majors: the sub-solve spends
-    // the majors the parent lends it and returns `kIterationLimit` with h still above
+    // again. `InfeasibleCircleLineModel`: the sub-solve spends the one major the
+    // parent lends it and returns `kIterationLimit` with h still above
     // feas_tol, so the parent reports that status as its own.
     InfeasibleCircleLineModel circle;
-    SqpOptions cramped;
-    cramped.linear.dense_policy = policy;
+    SqpOptions circle_options;
+    circle_options.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
-    cramped.advanced.equality_basis = false;
-    // THE BUDGET IS CONFIG-SPLIT SINCE THE QP-ANSWER POLISH (declared), so that the
-    // CLAIM survives in BOTH configurations rather than only in Release. MEASURED: at
-    // 5 majors Debug's trajectory never reaches the request at all
-    // (`restoration_entries` 0, `restoration_sub_status` kNotRun), so arm 3 collapses
-    // into arm 1 and the three-record read-out becomes a two-record one. One more
-    // major reaches it. The polish's QP answers changed where on this trajectory the request
-    // falls, and Debug's arithmetic puts it one major later than Release's; the ARM is
-    // the same arm -- a phase that RAN and was CUT OFF -- and that is what is asserted.
-    // Declared, Debug only: 6 -> 43, as `TheSubStatusTellsACutOffSubSolve
-    // FromAConvergedOne` re-derives it (Debug's request now falls at major 40).
-    // Declared, Debug only: 43 -> 5, as that test re-derives it.
-    cramped.common.max_iterations = cramped_budget;
-    // The route before the failed-subproblem step (see the seed family's note) -- with the
-    // failed-subproblem step this budget ends before the request is raised.
-    cramped.advanced.qp_failure_step = false;
-    const SqpResult sub_cut_off =
-        SqpSolver(cramped).solve(hven::detail::problem_ref(circle), (circle).start_point());
-#if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_EQ(sub_cut_off.status, SolveStatus::kIterationLimit);
-    ASSERT_EQ(sub_cut_off.counters.restoration_entries, 1);
-#else
-    if (sub_cut_off.status != SolveStatus::kIterationLimit ||
-        sub_cut_off.counters.restoration_entries != 1) {
-        hven::test_support::record_off_reference_route(
-            "discriminates_arm3",
-            fmt::format("status={} restoration_entries={}", static_cast<int>(sub_cut_off.status),
-                        sub_cut_off.counters.restoration_entries));
+    circle_options.advanced.equality_basis = false;
+    circle_options.common.max_iterations = 200;
+    // The route before the failed-subproblem step (see the seed family's note).
+    circle_options.advanced.qp_failure_step = false;
+    const std::optional<BudgetedSolve> cramped =
+        smallest_budget_where(circle, circle_options, the_phase_ran);
+    if (!cramped.has_value()) {
+        missing("the circle's phase");
         return;
     }
-#endif
+    const SqpResult &sub_cut_off = cramped->sol;
+    ASSERT_EQ(sub_cut_off.status, SolveStatus::kIterationLimit);
     EXPECT_EQ(sub_cut_off.counters.diagnostics.restoration_sub_status,
               RestorationSubStatus::kIterationLimit);
-    EXPECT_GT(sub_cut_off.counters.diagnostics.restoration_feas_out, cramped.common.feasibility_tol)
+    EXPECT_GT(sub_cut_off.counters.diagnostics.restoration_feas_out,
+              circle_options.common.feasibility_tol)
         << "not resumed";
-    EXPECT_GT(sub_cut_off.counters.diagnostics.restoration_h_out, cramped.common.feasibility_tol);
+    EXPECT_GT(sub_cut_off.counters.diagnostics.restoration_h_out,
+              circle_options.common.feasibility_tol);
     EXPECT_FALSE(sub_cut_off.infeasibility_certified)
         << "the certificate gate hangs off the sub-solve's kOptimal arm";
 
@@ -3705,20 +3707,14 @@ static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::
 }
 
 TEST(SqpSolverRestorationExcursion, TheSubStatusDiscriminatesAtOneParentStatus) {
-    run_the_sub_status_discriminates_at_one_parent_status(hven::linear::DensePolicy::kNever, 5);
+    run_the_sub_status_discriminates_at_one_parent_status(hven::linear::DensePolicy::kNever,
+                                                          "sparse");
 }
 
-// DENSE-ARM TWIN of
-// SqpSolverRestorationExcursion.TheSubStatusDiscriminatesAtOneParentStatus. The kNever test above
-// is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm) with that
-// arm's own readings: arm 3's cramped budget is the measured minimum that reaches the request
-// (kDenseCrampedBudget); arms 1 and 2 are unchanged.
-// Exact readings are pinned on the reference build only (Linux/MKL, per Release/Debug);
-// elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded and only status-level
-// contracts are asserted.
+// The same fixture on the default (kAuto, the dense arm), where the requests fall on other majors.
 TEST(SqpSolverRestorationExcursion, TheSubStatusDiscriminatesAtOneParentStatusDenseArm) {
     run_the_sub_status_discriminates_at_one_parent_status(hven::linear::DensePolicy::kAuto,
-                                                          kDenseCrampedBudget);
+                                                          "dense");
 }
 
 // ---------------------------------------------------------------------------
@@ -4927,15 +4923,6 @@ TEST(RestorationModelRegularized, OffIsTheWrapperThatShips) {
 
 static void run_a_second_request_after_progress_is_serviced_only_above_a_cap_of_one(
     hven::linear::DensePolicy policy) {
-    // Dense arm, Release: above a cap of one the second phase RESUMES too and the solve ends
-    // kOptimal (2 resumes, 16 accepted steps, 59 phase iterations, 33 majors). Debug reads
-    // as the sparse arm does.
-#ifdef NDEBUG
-    const bool dense_release = policy == hven::linear::DensePolicy::kAuto;
-#else
-    const bool dense_release = false;
-#endif
-    (void)dense_release; // read on the reference build only
     for (const Index cap : {Index{1}, Index{2}, Index{3}}) {
         SCOPED_TRACE(fmt::format("max_restoration_entries = {}", cap));
         RunawayValleyModel model;
@@ -4952,19 +4939,16 @@ static void run_a_second_request_after_progress_is_serviced_only_above_a_cap_of_
         // second request is refused at a cap of one and serviced above it. On this
         // fixture the second phase itself ends without a point inside feas_tol (its
         // sub-solve numerical_error), so the solve ends there whatever the cap.
+        // THAT ENDING IS A KNOWN DEFECT, pinned as what happens and not as what should. The row's
+        // gradient (2000 x0, 1) vanishes nowhere, so a violated point can always be improved; the
+        // sub-solve stops half way (violation 1.198 to 0.367) because it asks for a restoration of
+        // its own, which is always refused inside a phase. The word is honest, the solve is lost.
+        // A repair of the phase changes the two expectations on `resumes` and `status`.
 #if HVEN_TEST_ROUTE_REFERENCE
-        const bool resumed_twice = dense_release && cap >= 2;
-        EXPECT_EQ(log.resumes.size(), resumed_twice ? 2u : 1u);
+        EXPECT_EQ(log.resumes.size(), 1u);
         EXPECT_GT(sol.counters.steps_accepted, 1) << "the resumed loop made real progress";
         EXPECT_EQ(sol.counters.restoration_entries, cap == 1 ? 1 : 2);
-        EXPECT_EQ(sol.status, resumed_twice ? SolveStatus::kOptimal : SolveStatus::kNumericalError);
-        if (resumed_twice) {
-            const hven::test_support::NlpKktResidual chk =
-                hven::test_support::self_check_kkt(model, sol, opts.common.feasibility_tol);
-            EXPECT_LE(chk.stationarity, 10.0 * opts.common.optimality_tol);
-            EXPECT_LE(chk.primal, 10.0 * opts.common.feasibility_tol);
-            EXPECT_LE(chk.dual_sign, 1e-9);
-        }
+        EXPECT_EQ(sol.status, SolveStatus::kNumericalError);
 #else
         // The number of serviced entries and the ending are a route (macOS: 2 resumes and
         // kOptimal at a cap of one's neighbours -- the better outcome): recorded, not pinned.
@@ -4999,13 +4983,9 @@ TEST(SqpSolverRestorationEntries, ASecondRequestAfterProgressIsServicedOnlyAbove
         hven::linear::DensePolicy::kNever);
 }
 
-// DENSE-ARM TWIN of
-// SqpSolverRestorationEntries.ASecondRequestAfterProgressIsServicedOnlyAboveACapOfOne. The kNever
-// test above is kept as it was; this one runs the same fixture on the default (kAuto, the dense
-// arm) with that arm's own readings: Release resumes twice and ends kOptimal at a cap above one (2
-// resumes, 2 entries). Exact readings are pinned on the reference build only (Linux/MKL, per
-// Release/Debug); elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded and only
-// status-level contracts are asserted.
+// The same fixture on the default (kAuto, the dense arm), with the same readings. Built with
+// fast-math, the Release dense arm alone came out of the second phase and ended kOptimal, on the
+// last digits; Debug and the sparse arm never did.
 TEST(SqpSolverRestorationEntries, ASecondRequestAfterProgressIsServicedOnlyAboveACapOfOneDenseArm) {
     run_a_second_request_after_progress_is_serviced_only_above_a_cap_of_one(
         hven::linear::DensePolicy::kAuto);

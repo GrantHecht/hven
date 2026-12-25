@@ -666,82 +666,137 @@ TEST(QpInexactDisposition, TheRowIdentitiesOverEveryCombination) {
     EXPECT_EQ(holding, 5 + 4 + 1 + 12);
 }
 
-// O1 END TO END: the iteration callback's SqpIterationInfo carries the row's own reason and
-// disposition. The solve is STEENBRB's restoration QP 5 (tests/qp/fixtures/e2-d4; the QP
-// engine's own base-arm answer on it is kInexact, second_order_unverified) presented as an NLP
-// (test_support::QpAsNlpModel) from the dump's seed: the SQP engine's subproblems on that
-// nonconvex face end kInexact on an unverified second order, and the rule accepts some (the
-// curvature along the step is not negative) and refuses others (refused_curvature). Every event
-// must equal its row on both fields, and every row satisfies the row identities. Which majors
-// meet such an answer is path-dependent (support/route_reference.h): an accepted row is pinned on
-// the reference build (the run that chose the fixture saw 2 accepted rows and 1 refused; the Debug
-// build's path refuses none). RE-DERIVED at 0.2.2 (declared): the trials are formed on the box,
-// which moves 12 of this solve's 13 trial points onto a bound: the step clamped where it crossed
-// one (the largest relative change to a step 469 eps, i.e. a clamp of the QP's crossing, not a
-// rounding of x + p); the Release path now meets 7 accepted rows and no refused one, so its
-// refused-row pin is dropped and the refused route is covered by the row-identity tests above
-// only (end-to-end coverage of a refused row through the iteration callback is lost).
-TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDisposition) {
-    const test_support::QpDump d =
-        test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/Cs_STEENBRB_qp5.txt");
-    ASSERT_TRUE(d.has_seed) << "fixture premise: the dump carries its seed";
-    Vec x0 = d.seed.x;
-    for (Index i = 0; i < x0.size(); ++i) {
-        x0(i) = std::clamp(x0(i), d.qp.lower(i), d.qp.upper(i));
-    }
-    const test_support::QpAsNlpModel model(d.qp, x0);
-    SqpOptions opts;
-    opts.common.verbosity = Verbosity::kSilent;
-    SqpSolver driver(opts);
-    std::vector<std::optional<SqpIterationInfo>> seen;
-    driver.set_iteration_callback([&](const IterationEvent &e) {
-        seen.push_back(e.sqp);
-        return CallbackAction::kContinue;
-    });
-    const SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
+// A small QP whose answer the walk returns kInexact, second_order_unverified, whatever the
+// arithmetic of the build: three variables, two equality rows, H positive definite, and one
+// variable and one row scaled by s = 1e10, which leaves a pivot of the sparse factor perturbed. The
+// answer is exact (the platform-solve response retakes the factorization on a scaled matrix;
+// QpPlatformRetake.TheCoupledScaledFixtureIsSolvedAtEveryScale checks it at six scales), but the
+// inertia read on a perturbed factor is not trusted. H is positive definite, so the curvature along
+// the step is positive and the driver's rule accepts the answer.
+QpProblem scaled_coupled_qp() {
+    constexpr double s = 1e10;
+    Eigen::MatrixXd h(3, 3);
+    h << 2.0, 0.5, 0.3 * s, 0.5, 1.0, 0.2 * s, 0.3 * s, 0.2 * s, s * s;
+    Eigen::MatrixXd ae(2, 3);
+    ae << s, s, s * s, 1.0, -1.0, 0.5 * s;
+    QpProblem qp;
+    qp.H = h.triangularView<Eigen::Upper>().toDenseMatrix().sparseView();
+    qp.g = Vec(3);
+    qp.g << -1.0, 0.3, 0.7 * s;
+    qp.Ae = ae.sparseView();
+    qp.be = Vec(2);
+    qp.be << 0.4 * s, 0.2;
+    qp.Ai.resize(0, 3);
+    qp.bi = Vec(0);
+    qp.lower = Vec::Constant(3, -1e30);
+    qp.upper = Vec::Constant(3, 1e30);
+    return qp;
+}
 
-    ASSERT_EQ(seen.size(), sol.history.size()) << "one event per row";
-    int accepted = 0;
-    int refused = 0;
-    for (std::size_t k = 0; k < seen.size(); ++k) {
-        SCOPED_TRACE("row " + std::to_string(k));
-        ASSERT_TRUE(seen[k].has_value());
-        ASSERT_TRUE(sol.history[k].sqp.has_value());
-        const auto &row = *sol.history[k].sqp;
-        EXPECT_EQ(seen[k]->qp_inexact_reason, row.qp_inexact_reason);
-        EXPECT_EQ(seen[k]->qp_inexact_disposition, row.qp_inexact_disposition);
-        EXPECT_TRUE(detail::qp_inexact_row_identities_hold(
-            row.qp_status.value_or(QpStatus::kOptimal), row.qp_inexact_reason,
-            row.qp_inexact_disposition));
-        // 12b-2: the reason and disposition sit on the record AFTER the point the QP was solved
-        // at -- the record of the point that attempt ended at. So the first record never carries
-        // one, and an accepted answer's record was reached by its step (verdict and qp_solved are
-        // that same attempt's). A refused answer is a routed subproblem failure: its record is at
-        // the unchanged point (step_norm 0) when the attempt was rejected, and moved only when a
-        // failure rung's step was judged and accepted or a restoration phase it entered moved it.
-        if (row.qp_inexact_disposition.has_value()) {
+// O1 END TO END: the iteration callback's SqpIterationInfo carries the row's own reason and
+// disposition. Every event must equal its row on both fields, and every row satisfies the row
+// identities. Two solves:
+//   scaled_coupled_qp  the first subproblem's answer is kInexact and accepted, by construction:
+//                      the sparse factor with no regularization, neither the QP options' nor the
+//                      one the driver sets by itself (which would settle the pivot that the
+//                      reading turns on), so the comparison is not vacuous;
+//   STEENBRB qp5       a restoration QP of 468 columns (tests/qp/fixtures/e2-d4), presented as an
+//                      NLP (test_support::QpAsNlpModel) from the dump's seed. Which majors meet a
+//                      kInexact answer there, and whether any does, depends on the arithmetic of
+//                      the build, so the counts are recorded and none is asked for.
+// No end-to-end solve is known that REFUSES a kInexact answer on every build; the refused route is
+// covered by the row-identity tests above.
+TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDisposition) {
+    const auto check = [](const test_support::QpAsNlpModel &model, const SqpOptions &opts,
+                          int *accepted, int *refused) {
+        SqpSolver driver(opts);
+        std::vector<std::optional<SqpIterationInfo>> seen;
+        driver.set_iteration_callback([&](const IterationEvent &e) {
+            seen.push_back(e.sqp);
+            return CallbackAction::kContinue;
+        });
+        SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
+
+        EXPECT_EQ(seen.size(), sol.history.size()) << "one event per row";
+        for (std::size_t k = 0; k < std::min(seen.size(), sol.history.size()); ++k) {
+            SCOPED_TRACE("row " + std::to_string(k));
+            if (!seen[k].has_value() || !sol.history[k].sqp.has_value()) {
+                ADD_FAILURE() << "an event or a row without its SQP block";
+                continue;
+            }
+            const auto &row = *sol.history[k].sqp;
+            EXPECT_EQ(seen[k]->qp_inexact_reason, row.qp_inexact_reason);
+            EXPECT_EQ(seen[k]->qp_inexact_disposition, row.qp_inexact_disposition);
+            EXPECT_TRUE(detail::qp_inexact_row_identities_hold(
+                row.qp_status.value_or(QpStatus::kOptimal), row.qp_inexact_reason,
+                row.qp_inexact_disposition));
+            // 12b-2: the reason and disposition sit on the record AFTER the point the QP was solved
+            // at -- the record of the point that attempt ended at. So the first record never
+            // carries one, and an accepted answer's record was reached by its step (verdict and
+            // qp_solved are that same attempt's). A refused answer is a routed subproblem failure:
+            // its record is at the unchanged point (step_norm 0) when the attempt was rejected, and
+            // moved only when a failure rung's step was judged and accepted or a restoration phase
+            // it entered moved it.
+            if (!row.qp_inexact_disposition.has_value()) {
+                continue;
+            }
             EXPECT_GT(k, 0U) << "a first record carries no attempt";
             EXPECT_TRUE(row.qp_solved.value_or(false));
-            ASSERT_TRUE(sol.history[k].step_norm.has_value());
-        }
-        if (row.qp_inexact_disposition == QpInexactDisposition::kAccepted) {
-            ++accepted;
-        } else if (row.qp_inexact_disposition.has_value()) {
-            ++refused;
-            if (row.verdict == hven::StepVerdict::kReject) {
-                EXPECT_EQ(*sol.history[k].step_norm, 0.0) << "a rejected attempt moves nothing";
+            EXPECT_TRUE(sol.history[k].step_norm.has_value());
+            if (row.qp_inexact_disposition == QpInexactDisposition::kAccepted) {
+                ++*accepted;
+            } else {
+                ++*refused;
+                if (row.verdict == hven::StepVerdict::kReject) {
+                    EXPECT_EQ(sol.history[k].step_norm.value_or(-1.0), 0.0)
+                        << "a rejected attempt moves nothing";
+                }
             }
         }
-    }
-#if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_GE(accepted, 1) << "non-vacuous: an accepted kInexact row";
-    EXPECT_GE(sol.counters.diagnostics.qp_inexact_accepted_second_order_unverified, 1);
-    static_cast<void>(refused); // recorded off the reference route only
+        return sol;
+    };
+    {
+        SCOPED_TRACE("scaled_coupled_qp");
+        const test_support::QpAsNlpModel model(scaled_coupled_qp(), Vec::Zero(3));
+        SqpOptions opts;
+        opts.common.verbosity = Verbosity::kSilent;
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever;
+        opts.qp.primal_regularization = 0.0;
+        opts.qp.dual_regularization = 0.0;
+        opts.advanced.adaptive_dual_regularization = false;
+        int accepted = 0;
+        int refused = 0;
+        const SqpResult sol = check(model, opts, &accepted, &refused);
+        EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+#ifndef __APPLE__
+        EXPECT_GE(accepted, 1) << "non-vacuous: an accepted kInexact row";
+        EXPECT_EQ(sol.counters.diagnostics.qp_inexact_accepted_second_order_unverified, accepted);
 #else
-    test_support::record_off_reference_route(
-        "QpInexactDisposition.TheIterationCallbackCarriesTheRowsReasonAndDisposition",
-        "accepted_rows=" + std::to_string(accepted) + " refused_rows=" + std::to_string(refused));
+        // Accelerate reports no perturbed pivot: its inertia is trusted and the answer certified.
+        test_support::record_off_reference_route("QpInexactDisposition.scaled_coupled_qp",
+                                                 "accepted_rows=" + std::to_string(accepted) +
+                                                     " refused_rows=" + std::to_string(refused));
 #endif
+    }
+    {
+        SCOPED_TRACE("STEENBRB qp5");
+        const test_support::QpDump d =
+            test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/Cs_STEENBRB_qp5.txt");
+        ASSERT_TRUE(d.has_seed) << "fixture premise: the dump carries its seed";
+        Vec x0 = d.seed.x;
+        for (Index i = 0; i < x0.size(); ++i) {
+            x0(i) = std::clamp(x0(i), d.qp.lower(i), d.qp.upper(i));
+        }
+        const test_support::QpAsNlpModel model(d.qp, x0);
+        SqpOptions opts;
+        opts.common.verbosity = Verbosity::kSilent;
+        int accepted = 0;
+        int refused = 0;
+        static_cast<void>(check(model, opts, &accepted, &refused));
+        test_support::record_off_reference_route("QpInexactDisposition.STEENBRB_qp5",
+                                                 "accepted_rows=" + std::to_string(accepted) +
+                                                     " refused_rows=" + std::to_string(refused));
+    }
 }
 
 // The second-order report (spec r6 6.7) on the same fixture: the callback event, the
