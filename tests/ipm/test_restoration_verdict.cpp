@@ -25,6 +25,7 @@
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/non_linear_program.h>
 #include <hven/detail/model/problem_access.h>
@@ -119,6 +120,44 @@ struct RepeatedSquare final : hven::Nlp {
     std::string name() const override { return "RepeatedSquare"; }
 };
 
+// `inner`, except that its rows cannot be evaluated for the next `refusals` calls.
+struct RefusesRows final : hven::Nlp {
+    RepeatedSquare inner;
+    mutable int refusals = 0;
+    mutable int refused = 0;
+    RefusesRows(int copies, double v) : inner(copies, v) {}
+    hven::NlpDimensions dimensions() const override { return inner.dimensions(); }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        inner.bounds(xl, xu, gl, gu);
+    }
+    double eval_f(hven::ConstVecRef x) const override { return inner.eval_f(x); }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        inner.eval_grad_f(x, g);
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        if (refusals > 0) {
+            --refusals;
+            ++refused;
+            throw hven::EvaluationError("the rows cannot be evaluated here");
+        }
+        inner.eval_g(x, g);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        inner.jacobian_structure(r, c);
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override {
+        inner.eval_jacobian(x, a);
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        inner.hessian_structure(r, c);
+    }
+    void eval_hessian(hven::ConstVecRef x, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef h) const override {
+        inner.eval_hessian(x, sigma, lambda, h);
+    }
+    std::string name() const override { return "RefusesRows"; }
+};
+
 // Waechter & Biegler's 2000 example: min x0 s.t. x0^2 - x1 = 1, x0 - x2 = 1/2, x1, x2 >= 0.
 struct WaechterBiegler final : hven::Nlp {
     hven::NlpDimensions dimensions() const override { return {3, 2, 4, 1}; }
@@ -172,6 +211,30 @@ hven::IpmResult solve(const hven::IpmOptions &o, const std::shared_ptr<hven::Nlp
         solver.set_iteration_callback(cb);
     hven::Problem problem(nlp);
     return solver.solve(problem, start);
+}
+
+// Options and callback that put a solve of RefusesRows from x = 0 into nested restoration after its
+// first iteration's line search, whatever the linear solver: every trial of that search is refused,
+// and the search is the plain backtracking one, so their number is fixed. The slack starts at
+// 0.05 * tol. With a row value of v = 0.9999 * tol the entry's violation is then 1.05 * tol: above
+// the tolerance, so the start is not converged, and below v / 0.9, so no point of the phase can
+// lower it by the tenth that a return asks for (the smallest violation is v). The phase has to end
+// where it converges.
+constexpr int kRefusedTrials = 3;
+
+hven::IpmOptions entering_restoration(hven::IpmOptions o, double tol) {
+    o.bound_push = 0.05 * tol;
+    o.experimental.set("ipm.line_search_alpha_min", "false");
+    o.advanced.max_line_search_backtracks = kRefusedTrials - 1;
+    return o;
+}
+
+hven::IterationCallback refuse_first_search(const std::shared_ptr<RefusesRows> &nlp) {
+    return [nlp](const hven::IterationEvent &e) {
+        if (e.iteration == 0)
+            nlp->refusals = kRefusedTrials;
+        return hven::CallbackAction::kContinue;
+    };
 }
 
 // The solve's teardown turns a converged verdict that arrives while a phase is active into kStalled
@@ -408,9 +471,17 @@ TEST(RestorationVerdict, APointWithinTheFeasibilityToleranceIsNoEvidenceOfInfeas
         o.termination.acceptable_inequality_tol = tol;
         const Eigen::VectorXd start = Eigen::VectorXd::Zero(1);
         const bool proximal = name == "proximal";
-        const auto within =
-            std::make_shared<RepeatedSquare>(copies, (proximal ? 0.5 : 0.9999) * tol, proximal);
-        const hven::IpmResult r = solve(o, within, start);
+        std::shared_ptr<hven::Nlp> within;
+        hven::IpmResult r;
+        if (proximal) {
+            within = std::make_shared<RepeatedSquare>(copies, 0.5 * tol, true);
+            r = solve(o, within, start);
+        } else {
+            const auto refusing = std::make_shared<RefusesRows>(copies, 0.9999 * tol);
+            within = refusing;
+            r = solve(entering_restoration(o, tol), refusing, start, refuse_first_search(refusing));
+            ASSERT_EQ(refusing->refused, kRefusedTrials) << "PREMISE: one whole line search";
+        }
         EXPECT_GE(r.counters.restoration_entries, 1);
         EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
         EXPECT_EQ(r.stop_reason, hven::StopReason::kStageStalled);
@@ -418,8 +489,10 @@ TEST(RestorationVerdict, APointWithinTheFeasibilityToleranceIsNoEvidenceOfInfeas
                   std::string::npos)
             << r.message;
         if (!proximal) {
-            const hven::IpmResult above =
-                solve(o, std::make_shared<RepeatedSquare>(copies, 2.0 * tol), start);
+            const auto infeasible = std::make_shared<RefusesRows>(copies, 2.0 * tol);
+            const hven::IpmResult above = solve(entering_restoration(o, tol), infeasible, start,
+                                                refuse_first_search(infeasible));
+            ASSERT_EQ(infeasible->refused, kRefusedTrials) << "PREMISE: one whole line search";
             EXPECT_EQ(above.status, SolveStatus::kInfeasible) << above.message;
             EXPECT_EQ(above.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
         }
@@ -451,8 +524,10 @@ TEST(RestorationVerdict, AStallAtAFeasiblePointReturnsTheBestIterateWhenAsked) {
         o.termination.acceptable_equality_tol = tol;
         o.termination.acceptable_inequality_tol = tol;
         o.common.return_best = mode;
-        const hven::IpmResult r =
-            solve(o, std::make_shared<RepeatedSquare>(model), Eigen::VectorXd::Zero(1));
+        const auto refusing = std::make_shared<RefusesRows>(model.copies, model.v);
+        const hven::IpmResult r = solve(entering_restoration(o, tol), refusing,
+                                        Eigen::VectorXd::Zero(1), refuse_first_search(refusing));
+        ASSERT_EQ(refusing->refused, kRefusedTrials) << "PREMISE: one whole line search";
         ASSERT_GE(r.counters.restoration_entries, 1) << "PREMISE: restoration was entered";
         ASSERT_NE(r.message.find("meets the constraints and the variable bounds"),
                   std::string::npos)
