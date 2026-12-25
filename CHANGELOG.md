@@ -471,13 +471,15 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Changed: no `kInfeasible` after a feasible point.** Once a solve has been at a feasible point (the
   start point or an accepted iterate, in the main iteration or inside feasibility restoration, with
   every constraint and bound within `feasibility_tol` in your units), a later restoration that ends
-  at a point that still violates the constraints no longer ends the solve `kInfeasible`. It ends
+  at a point that still violates the constraints no longer ends the solve `kInfeasible`. If the
+  feasible point is an iterate of that restoration, and the objective, its gradient and the
+  constraint Jacobian are finite there, the solve can go on from it (see the entry on better points
+  among restoration's iterates). Otherwise it ends
   `kStalled` with stop reason `kNone`, `infeasibility_certified` is false,
   `infeasibility_second_order` is `kNotRun`, and the message says that feasible points were reached.
   The returned point follows the ordinary rules of a failed restoration and of `kStalled`, so it need
   not be feasible; with `common.return_best` set, `best_iterate` has the best iterate of the main
-  iteration (docs/statuses.md). The solves that change are those that would have ended
-  `kInfeasible`; the iterations are the same. The test of a restoration's own iterates reads the
+  iteration (docs/statuses.md). The test of a restoration's own iterates reads the
   constraint values that restoration computes. Where all equality constraints were set aside as
   dependent, restoration does not compute them: they are then evaluated, at
   most once at each of its iterates that meets the other constraints and the bounds, and counted in
@@ -702,6 +704,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   ended `kOptimal` can then end `kNumericalError`, `kStalled`, `kAcceptable` or at its iteration
   limit; none of these says that the problem is infeasible. This concerns every QP engine, the
   default one included.
+- **Fixed: restoration could pass over a better point among its iterates.** It went on or ended with
+  its last one. A feasible iterate is now where the solve goes on, so a solve that ended `kStalled`
+  or `kInfeasible` beside such a point can now be solved.
+- **Changed: a restoration that ends without a verdict returns the best of its iterates**, with the
+  multipliers it had there: the least `result.feasibility`, the largest violation in your units. It
+  returned its last one. If none is better than the point restoration began at, that one is returned
+  with its own multipliers, as before. The same holds where restoration ends at a point at which the
+  model is not finite; the point it began at was returned there. If you stop the solve inside
+  restoration, that point is still returned. On a scaled solve the comparison with it no longer reads
+  the scaled violation. The status and the stop reason are chosen as before, except that a returned
+  point within the acceptable tolerances gives `kAcceptable`.
 - **Changed: the message of an uncertified `kInfeasible` that states a distance.** It now says what
   the distance belongs to: "every solution of these linearized constraints within the bounds moves
   at least one variable by more than M from the returned point, in a direction in which it has no

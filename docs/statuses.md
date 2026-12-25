@@ -79,9 +79,8 @@ restoration, at which every constraint and bound holds to within `feasibility_to
 Where restoration would then end the solve `kInfeasible`, the solve ends `kStalled`
 with stop reason `kNone`, the message says that feasible points were reached, and
 `infeasibility_certified` is false. The point returned follows the rules of every failed
-restoration: the restoration's point, or the point restoration was entered from where that one
-violates the constraints less (on a scaled solve, in your units or in the scaled problem's) or where
-your objective is not finite at the restoration's point. It need not be one of the feasible points.
+restoration ([below](#the-point-that-a-failed-restoration-returns)). It need not be one of the
+feasible points.
 Trial points that were rejected do not count. An accepted point does, also where the solve then went
 back from it because a derivative was not finite there or its evaluation threw `EvaluationError`.
 
@@ -220,6 +219,22 @@ This leaves limits in both directions:
   `kRestorationNoClaim`, `kRestorationRefused` or `kRestorationFailed`, or at a limit; or
   `kStalled`, where restoration comes back to a subproblem that it has solved already; or
   `kAcceptable` if the point is within the acceptable tolerances.
+
+### The point that a failed restoration returns
+
+A restoration that ends without a verdict returns the best of its iterates, with the multipliers
+that restoration had there. They belong to the total violation, not to your objective.
+"Best" is the least `result.feasibility`: the largest violation over all constraints, in your units.
+If no point is better than the one restoration began at, that one is returned, unless the last point
+is just as good. The same holds when restoration ends where the model is not finite. A point is
+passed over if your objective or its gradient is not finite there. If you stop the solve inside
+restoration, the point restoration began at is returned
+(`result.returned_pre_restoration_point`).
+
+If the best point satisfies the constraints, the solve goes on from it instead. Restoration keeps
+one such point. Where the solve cannot go on from it, for instance because your objective is not
+finite there, the rule on feasible points still holds: the solve does not end `kInfeasible`
+([above](#kinfeasible-certified-or-not)).
 
 ## `StopReason`: which exit
 

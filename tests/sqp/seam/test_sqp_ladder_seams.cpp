@@ -2195,7 +2195,10 @@ TEST(Rf1RestorationSeam, ThePhaseHandsBackItsBestPointNotItsLast) {
     ASSERT_EQ(limited.counters.restoration_iters, 3) << "the limit moves no iterate";
     EXPECT_DOUBLE_EQ(limited.counters.diagnostics.restoration_h_out, 19.0)
         << "the order's point (the first improvement), not the phase's last";
-    EXPECT_DOUBLE_EQ(limited.x(0), 19.0);
+    // The point that is returned is another one: the phase's iterate with the least largest
+    // violation, which the capture limit does not touch.
+    EXPECT_DOUBLE_EQ(limited.x(0), 13.0);
+    EXPECT_DOUBLE_EQ(limited.x(0), free_run.x(0));
 }
 
 // The YORKNET 055-057 must-kill: the curvature-switch run's switch exit hands

@@ -2194,8 +2194,10 @@ TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsRep
 }
 
 // A phase cut short by a limit hands its point back as a finished one does. Where that point cannot
-// be evaluated there is nothing to report at it, and the limit does not hide it.
+// be evaluated there is nothing to report at it, and the limit does not hide it. The best point
+// that the phase measured before it is returned, and the entry point if that end was the best.
 TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeEvaluated) {
+    int entry_returned = 0, best_returned = 0;
     for (const FinalCase &c : restored_cases()) {
         // The limit that the first phase meets after it has moved away from its start: among the
         // first ones after the iteration that asks for it, counted on a solve without a limit.
@@ -2217,6 +2219,7 @@ TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeE
             ASSERT_TRUE(in_phase) << "premise: " << c.label;
         }
         std::optional<VectorXd> entry;
+        VectorXd best; // what the same limit returns where every point can be evaluated
         for (int limit = asked + 1; limit <= asked + 12 && !entry; ++limit) {
             o.common.max_iterations = limit;
             PhaseSink sink;
@@ -2229,6 +2232,7 @@ TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeE
             if (clean.status == SolveStatus::kIterationLimit && sink.phases == 1 &&
                 sink.exits.size() == 1 && !near(clean.x, asked_at, 1e-3)) {
                 entry = asked_at;
+                best = clean.x;
             }
         }
         ASSERT_TRUE(entry.has_value()) << "premise: " << c.label;
@@ -2248,17 +2252,27 @@ TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeE
                 EXPECT_EQ(r.status, SolveStatus::kNumericalError);
                 EXPECT_EQ(r.stop_reason, StopReason::kRestorationNonFinite);
                 EXPECT_EQ(r.evaluation_errors.count, 1);
-                EXPECT_TRUE(near(r.x, *entry, 1e-12 * entry->lpNorm<Eigen::Infinity>()));
-                EXPECT_TRUE((hven::detail::engine_rows(r).lambda_e.array() == 0.0).all());
-                EXPECT_TRUE((r.z.array() == 0.0).all());
                 EXPECT_EQ(r.f, c.def.f(r.x));
-                EXPECT_TRUE(std::isnan(r.stationarity));
-                EXPECT_TRUE(std::isnan(r.complementarity));
+                if (near(r.x, *entry, 1e-12 * entry->lpNorm<Eigen::Infinity>())) {
+                    ++entry_returned;
+                    EXPECT_TRUE((hven::detail::engine_rows(r).lambda_e.array() == 0.0).all());
+                    EXPECT_TRUE((r.z.array() == 0.0).all());
+                    EXPECT_TRUE(std::isnan(r.stationarity));
+                    EXPECT_TRUE(std::isnan(r.complementarity));
+                } else {
+                    ++best_returned;
+                    EXPECT_TRUE(near(r.x, best, 1e-12 * best.lpNorm<Eigen::Infinity>()));
+                    EXPECT_LT(r.feasibility, row_and_box_violation(c.def, *entry));
+                    EXPECT_FALSE(std::isnan(r.stationarity));
+                    EXPECT_FALSE(std::isnan(r.complementarity));
+                }
                 EXPECT_NEAR(r.feasibility, row_and_box_violation(c.def, r.x), 1e-12);
                 EXPECT_EQ(r.counters.restoration_entries, 0);
             }
         }
     }
+    EXPECT_GT(entry_returned, 0) << "premise";
+    EXPECT_GT(best_returned, 0) << "premise";
 }
 
 // A stop inside a restoration returns the point restoration was asked for at, with that point's own
@@ -2433,7 +2447,8 @@ TEST(SqpEvaluationErrors, AnOverflowIsNotTakenForTheMissingObjectiveBesideIt) {
             PhaseSink sink;
             sink.on_phase_end = [&](int) { armed = true; };
             const SqpResult r = run_native(nlp, SqpOptions{}, &sink);
-            EXPECT_EQ(r.evaluation_errors.count, 1);
+            // At the phase's last point, and where that one carries no verdict also at its best.
+            EXPECT_EQ(r.evaluation_errors.count, overflow ? 2 : 1);
             if (overflow) {
                 EXPECT_EQ(r.status, SolveStatus::kNumericalError);
                 EXPECT_EQ(r.stop_reason, StopReason::kRestorationNonFinite);

@@ -733,12 +733,12 @@ struct FeasibilityGates {
     bool caller_within(double tol) const { return !caller_guard || caller <= tol; }
     /// Every active gate within @p tol: the point the convergence test calls feasible.
     bool within(double tol) const { return engine_within(tol) && caller_within(tol); }
-    /// No worse than @p entry in ANY active unit system: each active gate's measure is at most
-    /// the entry's. The point reported by a failed restoration must satisfy this, so that
-    /// whenever the entry passes the convergence test's feasibility gates the reported point
-    /// does too (a point better in one unit system and worse in the other is not dominated).
+    /// The one that the solve reports (SolveResult::feasibility): in the caller's units.
+    double reported() const { return caller_guard ? caller : engine; }
+    /// No worse than @p entry in the reported feasibility. The point reported by a failed
+    /// restoration must satisfy this. False for a NaN on either side.
     bool no_worse_than(const FeasibilityGates &entry) const {
-        return engine <= entry.engine && (!caller_guard || caller <= entry.caller);
+        return reported() <= entry.reported();
     }
     /// A restoration that did its job against @p entry: every active gate either strictly below
     /// the entry's or already within @p tol.
@@ -3391,6 +3391,15 @@ class SqpSolverImpl {
     // THE MODEL'S ROWS AS THE PHASE EVALUATED THEM, set beside the wrapper on the phase's
     // sub-driver while the parent has held no feasible point; null everywhere else.
     const FeasiblePointWitness *feasible_witness_ = nullptr;
+    // THE LEAST POINT of the phase: of its iterates, whatever its slacks carried, the one with the
+    // smallest largest miss of an original row. Its x-block, the miss, and the phase's multipliers
+    // there. Only this one is kept: another feasible iterate, where the objective is finite, can be
+    // lost beside it. Written by the sub-driver at every measured pass, read by the parent.
+    struct LeastPoint {
+        double miss = std::numeric_limits<double>::infinity();
+        Vec x, lambda_e, lambda_i, z;
+    };
+    LeastPoint least_point_;
     // THE SLACK RESET (sqp.restoration_slack_reset): on the phase's sub-driver,
     // a measured trial point's slack block is set to its closed form and the point measured
     // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are

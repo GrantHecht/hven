@@ -3,14 +3,17 @@
 
 // test_relative_end_test.cpp -- the slope of the constraint violation against the violation itself
 // (detail/sqp/globalization/relative_end_test.h): by hand, against its statement in exact
-// arithmetic, and in whole solves.
+// arithmetic, and in whole solves. And the point that a failed restoration phase reports.
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -255,20 +258,37 @@ class Problem final : public detail::NlpModel {
     Rows r;
     Mat hess;
     Vec grad;
+    std::vector<Mat> curvature; // of the rows, beside q; empty for none
 
     Index n() const override { return r.x.size(); }
     Index me() const override { return r.me; }
     Index mi() const override { return r.b.size() - r.me; }
-    double eval_f(const Vec &x) const override { return 0.5 * x.dot(hess * x) + grad.dot(x); }
+    double eval_f(const Vec &x) const override {
+        return no_objective && no_objective(x) ? std::numeric_limits<double>::quiet_NaN()
+                                               : 0.5 * x.dot(hess * x) + grad.dot(x);
+    }
     Vec eval_grad(const Vec &x) const override { return hess * x + grad; }
+    /// Where it is set and true, the rows are NaN.
+    std::function<bool(const Vec &)> unmeasurable;
+    /// Where it is set and true, the objective is NaN.
+    std::function<bool(const Vec &)> no_objective;
     Vec all(const Vec &x) const {
         Vec c = r.values(x);
+        if (unmeasurable && unmeasurable(x)) {
+            c.setConstant(std::numeric_limits<double>::quiet_NaN());
+        }
+        for (std::size_t i = 0; i < curvature.size(); ++i) {
+            c(static_cast<Index>(i)) += 0.5 * x.dot(curvature[i] * x);
+        }
         return c;
     }
     Vec eval_ce(const Vec &x) const override { return all(x).head(me()); }
     Vec eval_ci(const Vec &x) const override { return all(x).tail(mi()); }
     SpMatRM jac(const Vec &x, Index from, Index count) const {
         Mat J = r.jacobian(x);
+        for (std::size_t i = 0; i < curvature.size(); ++i) {
+            J.row(static_cast<Index>(i)) += (curvature[i] * x).transpose();
+        }
         SpMatRM out(count, n());
         for (Index i = 0; i < count; ++i) {
             for (Index j = 0; j < n(); ++j) {
@@ -285,6 +305,9 @@ class Problem final : public detail::NlpModel {
         price << le, li;
         Mat H = sigma * hess;
         H.diagonal() += 2.0 * r.q.transpose() * price;
+        for (std::size_t i = 0; i < curvature.size(); ++i) {
+            H += price(static_cast<Index>(i)) * curvature[i];
+        }
         SpMatRM out(n(), n());
         for (Index i = 0; i < n(); ++i) {
             for (Index j = i; j < n(); ++j) {
@@ -317,18 +340,31 @@ class RelativeEndTestSolve : public ::testing::TestWithParam<bool> {
 #endif
     }
     static SqpResult solve(const Problem &p, double radius, bool row_scaling = true,
-                           int escapes = 3) {
+                           const std::function<void(const Vec &)> &on_phase_row = {},
+                           StopToken stop = {}, int cap = 200, int escapes = 3) {
         SqpOptions o;
         o.common.verbosity = Verbosity::kSilent;
-        o.common.max_iterations = 200;
+        o.common.max_iterations = cap;
         o.trust_region_initial = radius;
         o.row_scaling = row_scaling;
         o.advanced.max_restoration_escapes = escapes;
         SqpSolver s(o);
+        if (on_phase_row) {
+            s.set_iteration_callback(
+                [&](const IterationEvent &e) {
+                    if (e.sqp->depth > 0) {
+                        on_phase_row(e.x);
+                    }
+                    return CallbackAction::kContinue;
+                },
+                kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+        }
         if (GetParam()) {
             detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
         }
-        return s.solve(detail::problem_ref(p), p.start_point());
+        SolveBudget budget;
+        budget.stop = std::move(stop);
+        return s.solve(detail::problem_ref(p), p.start_point(), budget);
     }
 };
 INSTANTIATE_TEST_SUITE_P(Engines, RelativeEndTestSolve, ::testing::Bool(),
@@ -402,6 +438,200 @@ TEST_P(RelativeEndTestSolve, AProblemWithoutAFeasiblePointIsStillCalledInfeasibl
     }
 }
 
+// A phase that fails at a point whose largest miss is 7.35 after it has measured one of 6.90, where
+// its slacks did not yet carry the violation.
+Problem failing_phase() {
+    Rows r(3, 1, 2);
+    r.A << 0, 0, 1, 0, 0, 3, 0, 2, 0;
+    r.b << -1, -6, 5;
+    r.lo << -kInf, -1, -kInf;
+    r.up << kInf, 0, 2;
+    r.x << -1.5, 0.75, -0.75;
+    Problem p(r);
+    p.hess << 3, -1, 0, -1, 2, 0, 0, 0, 4;
+    p.grad << 2, 4, 3;
+    p.curvature = {Mat{{2, 0, 0}, {0, -1, 0}, {0, 0, 0}}, Mat::Zero(3, 3),
+                   Mat{{2, 1, 0}, {1, 1, 0}, {0, 0, 2}}};
+    return p;
+}
+
+// Another one, which measures points with a smaller sum of violations and a larger largest miss.
+Problem failing_phase_with_two_measures() {
+    Rows r(3, 0, 3);
+    r.A << 0, -3, -1, -3, -1, 3, -3, 0, 3;
+    r.A *= 0.1;
+    r.b << 0.3, 0.5, 0.6;
+    r.up << 8, kInf, 2;
+    r.x << 1, 0.75, -1.5;
+    Problem p(r);
+    p.hess.diagonal() << 2, 0, 4;
+    p.grad << 4, 4, -1;
+    p.curvature = {Mat{{-0.1, 0, 0}, {0, 0.2, 0}, {0, 0, 0.2}},
+                   Mat{{0.2, 0.1, 0}, {0.1, 0.2, 0}, {0, 0, 0.1}}, Mat::Zero(3, 3)};
+    return p;
+}
+
+TEST_P(RelativeEndTestSolve, AFailedPhaseReportsTheLeastViolationItMeasured) {
+    for (const bool two_measures : {false, true}) {
+        SCOPED_TRACE(two_measures);
+        const Problem p = two_measures ? failing_phase_with_two_measures() : failing_phase();
+        double least = kInf;
+        const SqpResult s = solve(p, 1e3, false, [&](const Vec &x) {
+            least = std::min(least, p.largest_miss(x.head(p.n())));
+        });
+        if (two_measures && s.status == SolveStatus::kInfeasible) {
+            continue; // the last digits decide on which path this one goes
+        }
+        ASSERT_EQ(s.stop_reason, StopReason::kRestorationFailed) << "premise: " << s.message;
+        EXPECT_LE(p.largest_miss(s.x), least + 1e-12);
+        EXPECT_NEAR(s.feasibility, p.largest_miss(s.x), 1e-9);
+    }
+}
+
+TEST_P(RelativeEndTestSolve, APhaseThatEndsWhereTheRowsAreNaNReportsTheLeastViolationItHolds) {
+    Problem p = failing_phase();
+    int rows = 0;
+    (void)solve(p, 1e3, false, [&](const Vec &) { ++rows; });
+    ASSERT_GT(rows, 1) << "premise: a phase of several iterations";
+    // The first reading after the phase's last row is the solve's own, at the point the phase
+    // ended at. From then on that point has no values.
+    int seen = 0;
+    std::optional<Vec> end;
+    p.unmeasurable = [&](const Vec &x) {
+        if (seen == rows && !end) {
+            end = x;
+        }
+        return end && x == *end;
+    };
+    const SqpResult s = solve(p, 1e3, false, [&](const Vec &) { ++seen; });
+    ASSERT_TRUE(end) << "premise";
+    EXPECT_EQ(s.status, SolveStatus::kNumericalError);
+    EXPECT_EQ(s.stop_reason, StopReason::kRestorationNonFinite);
+    EXPECT_NE(s.x, *end);
+    EXPECT_LE(p.largest_miss(s.x), 7.0) << "not the point restoration began at";
+    EXPECT_NEAR(s.feasibility, p.largest_miss(s.x), 1e-9);
+    EXPECT_TRUE(std::isfinite(s.stationarity)) << "with the multipliers held there";
+}
+
+TEST_P(RelativeEndTestSolve, AStoppedPhaseReturnsThePointItWasEnteredFrom) {
+    // As documented (SolveResult::returned_pre_restoration_point), whatever the phase has measured.
+    const Problem p = failing_phase();
+    int rows = 0;
+    Vec began; // the phase's first point is the one it was entered from
+    (void)solve(p, 1e3, false, [&](const Vec &x) {
+        if (++rows == 1) {
+            began = x.head(p.n());
+        }
+    });
+    ASSERT_GT(rows, 2) << "premise: a phase of several iterations";
+    // The same iterate, reached under an iteration limit: with the multipliers held there.
+    std::optional<SqpResult> held;
+    for (int cap = 1; cap < 20 && !held; ++cap) {
+        SqpResult s = solve(p, 1e3, false, {}, {}, cap);
+        if (s.status == SolveStatus::kIterationLimit && s.x == began && s.lambda.norm() > 0.0) {
+            held = std::move(s);
+        }
+    }
+    ASSERT_TRUE(held) << "premise";
+    bool better = false;
+    for (int stop_at = 1; stop_at < rows - 1; ++stop_at) {
+        SCOPED_TRACE(stop_at);
+        StopSource stop;
+        int seen = 0;
+        const SqpResult s = solve(
+            p, 1e3, false,
+            [&](const Vec &x) {
+                ++seen;
+                better = better || p.largest_miss(x.head(p.n())) < p.largest_miss(began);
+                if (seen == stop_at) {
+                    stop.request_stop();
+                }
+            },
+            stop.token());
+        ASSERT_EQ(s.status, SolveStatus::kInterrupted) << s.message;
+        EXPECT_TRUE(s.returned_pre_restoration_point);
+        EXPECT_EQ(s.x, began);
+        EXPECT_EQ(s.lambda, held->lambda);
+        EXPECT_EQ(s.z, held->z);
+    }
+    EXPECT_TRUE(better) << "premise: the phase has measured a better point";
+}
+
+// A phase from here ends at (-1, 1), where the second-order check refutes it, and has passed (1,
+// 1), which satisfies both rows, while its slacks did not yet carry that.
+Problem phase_that_passes_a_feasible_point() {
+    Rows r(2, 1, 1);
+    r.A << -0.25, -0.25, 0, 0.75;
+    r.b << 0.5, -0.75;
+    r.q << 0, 0, -0.125, 0.125;
+    r.lo << -kInf, 1;
+    r.up << 3, 2;
+    r.x << -2, 0;
+    Problem p(r);
+    p.hess.diagonal() << -1, 3;
+    p.grad << 1, 4;
+    return p;
+}
+
+// And from here one passes the only feasible point, 3, and ends at -3, which it takes for a point
+// of least violation.
+Problem phase_that_passes_the_only_feasible_point() {
+    Rows r(1, 2, 2);
+    r.A << 0, -2, 2, 0;
+    r.b << -4.5, 6, -1.5, -6.5;
+    r.q << 0.5, 0, -0.5, 0.5;
+    Problem p(r);
+    p.hess << 3;
+    p.grad << 2;
+    return p;
+}
+
+TEST_P(RelativeEndTestSolve, AFeasiblePointThatThePhaseMeasuredIsResumedFrom) {
+    for (const bool only : {false, true}) {
+        const Problem p = only ? phase_that_passes_the_only_feasible_point()
+                               : phase_that_passes_a_feasible_point();
+        const SqpResult s = solve(p, 10.0, !only);
+        EXPECT_EQ(s.status, SolveStatus::kOptimal) << only << s.message;
+        EXPECT_LE(p.largest_miss(s.x), kTol) << only;
+    }
+}
+
+TEST_P(RelativeEndTestSolve, AFeasiblePointWithoutAnObjectiveIsNotResumedFrom) {
+    // The solve then ends with no verdict: stalled, as one that has held a feasible point, or,
+    // where restoration's own end has no objective either, as ended where the model is not finite.
+    for (const bool only : {false, true}) {
+        SCOPED_TRACE(only);
+        Problem p = only ? phase_that_passes_the_only_feasible_point()
+                         : phase_that_passes_a_feasible_point();
+        p.no_objective = [&p](const Vec &x) { return p.largest_miss(x) <= kTol; };
+        const SqpResult s = solve(p, 10.0, !only);
+        EXPECT_EQ(s.status, only ? SolveStatus::kStalled : SolveStatus::kNumericalError)
+            << s.message;
+        EXPECT_EQ(s.stop_reason, only ? StopReason::kNone : StopReason::kRestorationNonFinite);
+        EXPECT_FALSE(s.infeasibility_certified);
+        EXPECT_EQ(s.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+        EXPECT_GT(p.largest_miss(s.x), kTol) << "not the point without an objective";
+    }
+}
+
+TEST_P(RelativeEndTestSolve, AnEntryPointThatIsHandedBackKeepsItsMultipliers) {
+    // -x^2 / 2 - 3 x - 6 = 0 has no solution. The phase ends worse than it began, at a point where
+    // the main problem had already priced the row, and found nothing better on its way.
+    Rows r(1, 1, 0);
+    r.A << -3;
+    r.b << -6;
+    r.q << -0.5;
+    r.up << 2;
+    r.x << 0.5;
+    Problem p(r);
+    p.hess << 3;
+    p.grad << 2;
+    const SqpResult s = solve(p, 1e3, false);
+    ASSERT_EQ(s.stop_reason, StopReason::kRestorationFailed) << "premise: " << s.message;
+    EXPECT_NEAR(s.x(0), -2.7056, 1e-3) << "premise: the entry point";
+    EXPECT_GT(std::abs(s.lambda(0)), 100.0) << "the last subproblem's price";
+}
+
 // 0.3 x <= 3e5 and 0.3 x >= 3e5 + 1e-4 with x >= 0: the slopes cancel at x near 1e6, but what is
 // allowed for their rounding, over a length of 1e6, is more than a millionth of the violation.
 Rows contradiction_far_out() {
@@ -473,7 +703,7 @@ TEST_P(RelativeEndTestSolve, AZeroStepWithNewMultipliersIsNoStandstill) {
             // With the pull the phase is refused and refuted again and again near 0, each time with
             // a small radius, and three restarts can be too few: the solve then ends as a failed
             // restoration. With ten it reaches the constraints.
-            const SqpResult more = solve(p, radius, false, 10);
+            const SqpResult more = solve(p, radius, false, {}, {}, 200, 10);
             EXPECT_NE(more.status, SolveStatus::kInfeasible)
                 << radius << " " << pull << more.message;
             EXPECT_LE(p.largest_miss(more.x), kTol) << radius << " " << pull;

@@ -293,7 +293,11 @@ struct SqpConvergence {
 ///
 /// On a non-kOptimal exit `x` is the FINAL ITERATE reached and the multipliers
 /// are whatever the last successful subproblem priced -- NOT cleared, because they
-/// are the caller's evidence about where the solve stopped.
+/// are the caller's evidence about where the solve stopped. Where a restoration phase ended the
+/// solve without a verdict, `x` is the iterate of the phase with the least feasibility residual,
+/// with the restoration problem's multipliers there (see below), or, if none is better or if the
+/// solve was stopped inside the phase, the point it was entered from, with the multipliers held
+/// there (docs/statuses.md).
 ///
 /// On a kInfeasible exit with stop reason kNone, certified or not, the multipliers
 /// mean something DIFFERENT, and must not be read as prices of the NLP's own

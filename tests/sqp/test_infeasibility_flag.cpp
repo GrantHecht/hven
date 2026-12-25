@@ -44,6 +44,7 @@ struct Model final : detail::NlpModel {
     Vec lo, up, start;
     double weight = 1.0;
     double blind_below = -kInf; // the objective is NaN where x(0) is less
+    double blind_at = kInf;     // and where x(0) is within 1e-7 of this
     std::function<Vec(const Vec &)> eq = [](const Vec &) { return Vec(0); };
     std::function<Vec(const Vec &)> iq = [](const Vec &) { return Vec(0); };
     std::function<Mat(const Vec &)> eq_jac, iq_jac;
@@ -68,8 +69,9 @@ struct Model final : detail::NlpModel {
     const Vec &upper() const override { return up; }
     Vec start_point() const override { return start; }
     double eval_f(const Vec &x) const override {
-        return x(0) < blind_below ? std::numeric_limits<double>::quiet_NaN()
-                                  : 0.5 * weight * x.squaredNorm();
+        return x(0) < blind_below || std::abs(x(0) - blind_at) <= 1e-7
+                   ? std::numeric_limits<double>::quiet_NaN()
+                   : 0.5 * weight * x.squaredNorm();
     }
     Vec eval_grad(const Vec &x) const override { return weight * x; }
     Vec eval_ce(const Vec &x) const override { return eq(x); }
@@ -873,6 +875,7 @@ struct Quadratic final : detail::NlpModel {
     Index rows_e = 0, rows_i = 0;
     Mat hessian;
     Vec gradient, shift, lo, up, start;
+    double blind_at = kInf; // the objective is NaN where x(0) is within 1e-7 of this
     std::vector<Vec> linear;
     std::vector<Mat> square;
     Index n() const override { return gradient.size(); }
@@ -882,7 +885,8 @@ struct Quadratic final : detail::NlpModel {
     const Vec &upper() const override { return up; }
     Vec start_point() const override { return start; }
     double eval_f(const Vec &x) const override {
-        return 0.5 * x.dot(hessian * x) + gradient.dot(x);
+        return std::abs(x(0) - blind_at) <= 1e-7 ? std::numeric_limits<double>::quiet_NaN()
+                                                 : 0.5 * x.dot(hessian * x) + gradient.dot(x);
     }
     Vec eval_grad(const Vec &x) const override { return hessian * x + gradient; }
     Vec rows(Index from, Index count, const Vec &x) const {
@@ -1344,12 +1348,43 @@ TEST(FeasiblePointHeld, AnIterateCountsWhereEveryEqualityIsSetAside) {
             kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
         return solver.solve(detail::problem_ref(m), m.start_point());
     };
-    const SqpResult held = solve(with_every_equality_set_aside(0.0));
+    // The solve goes on from 1. The slopes of the two rows are of the size of v there, so it need
+    // not end optimal, but it has a feasible point and does not call the problem infeasible.
+    const SqpResult resumed = solve(with_every_equality_set_aside(0.0));
+    ASSERT_TRUE(phase_at_one) << "the premise";
+    EXPECT_TRUE(main_at_one);
+    EXPECT_NE(resumed.status, SolveStatus::kInfeasible) << resumed.message;
+    EXPECT_FALSE(resumed.infeasibility_certified);
+    // Without a value of the objective at 1 it cannot go on from there.
+    Model blind = with_every_equality_set_aside(0.0);
+    blind.blind_at = 1.0;
+    const SqpResult held = solve(blind);
     EXPECT_EQ(held.equality_basis.dropped_peak, 1) << "the premise";
     ASSERT_TRUE(phase_at_one) << "the premise";
     ASSERT_FALSE(main_at_one) << "the premise";
     expect_no_claim(held);
     EXPECT_NEAR(held.x(0), -2.0, 1e-6);
+    // Nor where the row that was set aside has no derivative at 1. Restoration does not read that
+    // row, so its iterate stands; the reading before the solve would go on refuses the point.
+    for (const bool thrown : {false, true}) {
+        SCOPED_TRACE(thrown);
+        Model no_slope = with_every_equality_set_aside(0.0);
+        int asked = 0;
+        no_slope.eq_jac = [&](const Vec &x) {
+            const bool fails = std::abs(x(0) - 1.0) <= 1e-7;
+            asked += fails;
+            if (fails && thrown) {
+                throw EvaluationError("no derivative here");
+            }
+            return Mat{{fails ? std::numeric_limits<double>::quiet_NaN() : 0.0}};
+        };
+        const SqpResult refused = solve(no_slope);
+        ASSERT_TRUE(phase_at_one) << "the premise";
+        EXPECT_EQ(asked, 1);
+        EXPECT_FALSE(main_at_one);
+        expect_no_claim(refused);
+        EXPECT_NEAR(refused.x(0), -2.0, 1e-6);
+    }
     // 10 (x - 3)^2 = 0: set aside too, and violated by 40 at 1. No point is feasible.
     const SqpResult missed = solve(with_every_equality_set_aside(20.0));
     EXPECT_EQ(missed.equality_basis.dropped_peak, 1) << "the premise";
@@ -1500,8 +1535,24 @@ TEST(FeasiblePointHeld, APointCountsWhereItsJacobianFails) {
     }
 }
 
+/// The solve goes on from the only feasible point, 3, that restoration passes, and ends there.
+void expect_solved_at_three(bool kernel) {
+    SqpOptions opts;
+    opts.trust_region_initial = 10.0;
+    const SqpResult r = solve_on(feasible_at_three_only(), opts, kernel);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.restoration_entries, 1) << "the premise";
+    EXPECT_NEAR(r.x(0), 3.0, 1e-6);
+    EXPECT_NEAR(r.f, 19.5, 1e-4); // 3 x^2 / 2 + 2 x
+}
+
+TEST(FeasiblePointHeld, TheSolveGoesOnFromAnIterateInsideRestoration) {
+    expect_solved_at_three(false);
+}
+
 TEST(FeasiblePointHeld, AnIterateInsideRestorationCounts) {
-    const Quadratic m = feasible_at_three_only();
+    Quadratic m = feasible_at_three_only();
+    m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
     SqpOptions opts;
     opts.trust_region_initial = 10.0;
     const SqpResult r = solve_on(m, opts, false);
@@ -1617,8 +1668,19 @@ TEST(FeasiblePointHeld, AnIterateBeforeRestorationStartsAgainCounts) {
 #endif
             SCOPED_TRACE(testing::Message() << "aside " << aside << ", kernel " << kernel);
             Runs runs;
-            const SqpResult r = solve_and_count(
-                aside ? with_a_row_set_aside() : with_a_way_along_y(), kernel, runs);
+            Model m = aside ? with_a_row_set_aside() : with_a_way_along_y();
+            {
+                // With an objective at 3 the solve goes on from there, and 3 is the solution. The
+                // run over the row that was set aside is then not needed.
+                const SqpResult solved = solve_and_count(m, kernel, runs);
+                ASSERT_EQ(runs.all, aside ? 1 : 2) << "the premise";
+                ASSERT_EQ(runs.first_at_three, 1) << "the premise";
+                EXPECT_EQ(solved.status, SolveStatus::kOptimal) << solved.message;
+                EXPECT_NEAR(solved.x(0), 3.0, 1e-6);
+                runs = Runs{};
+            }
+            m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
+            const SqpResult r = solve_and_count(m, kernel, runs);
             ASSERT_EQ(r.counters.restoration_entries, 1) << "the premise";
             ASSERT_EQ(runs.all, 2) << "the premise";
             ASSERT_EQ(runs.first_at_three, 1) << "the premise";
@@ -1631,8 +1693,13 @@ TEST(FeasiblePointHeld, AnIterateBeforeRestorationStartsAgainCounts) {
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)
+TEST(FeasiblePointHeld, WithTheKernelTheSolveGoesOnFromAnIterateInsideRestoration) {
+    expect_solved_at_three(true);
+}
+
 TEST(FeasiblePointHeld, WithTheKernelAnIterateInsideRestorationCounts) {
-    const Quadratic m = feasible_at_three_only();
+    Quadratic m = feasible_at_three_only();
+    m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
     SqpOptions opts;
     opts.trust_region_initial = 10.0;
     const SqpResult r = solve_on(m, opts, true);
