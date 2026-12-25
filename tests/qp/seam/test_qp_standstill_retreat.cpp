@@ -74,53 +74,60 @@ void expect_certified(const char *file, QpWorkingSetAlgebra alg, double f_refere
                 static_cast<long>(s.counters.diagnostics.dep_border_retreats),
                 static_cast<long>(s.counters.diagnostics.stagnation_stops));
 
-#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
+    // The lost solve is a matter of the last bits, so for that fixture each of the two readings
+    // is asserted only on the build it was taken on (route_reference.h).
+    constexpr bool kRouteReference = HVEN_TEST_ROUTE_REFERENCE;
+    bool pinned = kRouteReference;
     if (release == Release::kLost) {
-        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit))
-            << "solved again: drop Release::kLost here";
-        EXPECT_EQ(s.counters.diagnostics.standstill_retreats, 0);
-        EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 1) << "what ended the walk";
-        return;
+        const auto column = hven::test_support::rounding_column();
+        pinned = column == hven::test_support::RoundingColumn::kDebug;
+        if (column == hven::test_support::RoundingColumn::kRelease) {
+            EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit))
+                << "solved again: drop Release::kLost here";
+            EXPECT_EQ(s.counters.diagnostics.standstill_retreats, 0);
+            EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 1) << "what ended the walk";
+            return;
+        }
     }
-#endif
-#if HVEN_TEST_ROUTE_REFERENCE
-    // The retreat is a border-path rule, once per solve.
-    EXPECT_EQ(s.counters.diagnostics.standstill_retreats,
-              alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0);
-
-    EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-#else
-    // Off the reference build the walk's route -- whether it stood still and retreated, and
-    // whether this capped fixture certifies inside its iteration budget -- is recorded, not
-    // pinned (WX design section 2.1). The portable contract: an honest status for a feasible
-    // fixture (the dump's premise is an in-cell kIterationLimit), and, if kOptimal, the battery and
-    // the reference basin below. The refactorize algebra never takes the retreat on any build.
-    hven::test_support::record_off_reference_route(
-        std::string(file) + "_" + alg_name(alg),
-        "status=" + std::to_string(static_cast<int>(s.status)) +
-            " standstill_retreats=" + std::to_string(s.counters.diagnostics.standstill_retreats) +
-            " dep_border_retreats=" + std::to_string(s.counters.diagnostics.dep_border_retreats) +
-            " minors=" + std::to_string(s.counters.minor_iters) +
-            " facts=" + std::to_string(s.counters.factorizations));
-    if (alg != QpWorkingSetAlgebra::kSchurBorder) {
-        EXPECT_EQ(s.counters.diagnostics.standstill_retreats, 0);
+    if (pinned) {
+        // The retreat is a border-path rule, once per solve.
+        EXPECT_EQ(s.counters.diagnostics.standstill_retreats,
+                  alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0);
+        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+    } else {
+        // Off the pinned readings the walk's route -- whether it stood still and retreated, and
+        // whether this capped fixture certifies inside its iteration budget -- is recorded, not
+        // pinned (WX design section 2.1). The portable contract: an honest status for a feasible
+        // fixture (the dump's premise is an in-cell kIterationLimit), and, if kOptimal, the battery
+        // and the reference basin below. The refactorize algebra never takes the retreat on any
+        // build.
+        hven::test_support::record_off_reference_route(
+            std::string(file) + "_" + alg_name(alg),
+            "status=" + std::to_string(static_cast<int>(s.status)) + " standstill_retreats=" +
+                std::to_string(s.counters.diagnostics.standstill_retreats) +
+                " dep_border_retreats=" +
+                std::to_string(s.counters.diagnostics.dep_border_retreats) +
+                " minors=" + std::to_string(s.counters.minor_iters) +
+                " facts=" + std::to_string(s.counters.factorizations));
+        EXPECT_LE(s.counters.diagnostics.standstill_retreats,
+                  alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0)
+            << "a border-path rule, at most once per solve";
+        EXPECT_TRUE(s.status == QpStatus::kOptimal || s.status == QpStatus::kIterationLimit)
+            << "status " << static_cast<int>(s.status);
     }
-    EXPECT_TRUE(s.status == QpStatus::kOptimal || s.status == QpStatus::kIterationLimit)
-        << "status " << static_cast<int>(s.status);
-#endif
     if (s.status != QpStatus::kOptimal) {
         return;
     }
-#if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_LE(std::abs(f - f_reference), 1e-6 * std::max(1.0, std::abs(f_reference)))
-        << "f = " << f << " against the reference " << f_reference;
-#else
-    // Nonconvex: another basin's local minimum is an honest answer off the reference build.
-    ::testing::Test::RecordProperty(
-        std::string(file) + "_" + alg_name(alg) + "_f",
-        "UNOBSERVED-ROUTE off the reference build: f=" + std::to_string(f) +
-            " reference=" + std::to_string(f_reference));
-#endif
+    if (kRouteReference) {
+        EXPECT_LE(std::abs(f - f_reference), 1e-6 * std::max(1.0, std::abs(f_reference)))
+            << "f = " << f << " against the reference " << f_reference;
+    } else {
+        // Nonconvex: another basin's local minimum is an honest answer off the reference build.
+        ::testing::Test::RecordProperty(
+            std::string(file) + "_" + alg_name(alg) + "_f",
+            "UNOBSERVED-ROUTE off the reference build: f=" + std::to_string(f) +
+                " reference=" + std::to_string(f_reference));
+    }
     EXPECT_LE(k.eq, 1e-8);
     EXPECT_LE(k.ineq, 1e-8);
     EXPECT_LE(k.box, 1e-9);

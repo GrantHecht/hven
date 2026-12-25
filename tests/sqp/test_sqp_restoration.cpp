@@ -2999,11 +2999,17 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_TRUE(found_refused_signature);
         EXPECT_EQ(1, refused_count);
-#ifdef NDEBUG
-        EXPECT_EQ(18, refused_at_k); // 16 under fast-math; re-derived with the STRICT default
-#else
-        EXPECT_EQ(17, refused_at_k);
-#endif
+        // Which k it is follows the rounding, so it is asserted on the build it was read on.
+        switch (hven::test_support::rounding_column()) {
+        case hven::test_support::RoundingColumn::kRelease:
+            EXPECT_EQ(18, refused_at_k); // 16 under fast-math; re-derived with the STRICT default
+            break;
+        case hven::test_support::RoundingColumn::kDebug:
+            EXPECT_EQ(17, refused_at_k);
+            break;
+        case hven::test_support::RoundingColumn::kNone:
+            break;
+        }
 #else
         hven::test_support::record_off_reference_route(
             "jacobian_screen_k", fmt::format("found={} refused_at_k={} refused_count={}",
@@ -3226,15 +3232,23 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     // is what the pin this replaces already recorded as 41/40). `evals_full` is 28 in
     // both, and the PARTITION below is what the test is for.
     EXPECT_EQ(28, sol.counters.evals_full);
-#ifdef NDEBUG
-    EXPECT_EQ(policy == hven::linear::DensePolicy::kAuto ? 37 : 36,
-              sol.counters.diagnostics.evals_values)
-        << "evals_values was " << sol.counters.diagnostics.evals_values;
-#else
-    EXPECT_EQ(policy == hven::linear::DensePolicy::kAuto ? 36 : 35,
-              sol.counters.diagnostics.evals_values)
-        << "evals_values was " << sol.counters.diagnostics.evals_values;
-#endif
+    // The dense arm reads one more than the sparse arm; the column without fused multiply-adds
+    // reads one rejected trial fewer. A run that reproduces neither column has to land on one of
+    // the two readings.
+    const Index dense = policy == hven::linear::DensePolicy::kAuto ? 1 : 0;
+    const Index values = sol.counters.diagnostics.evals_values;
+    switch (hven::test_support::rounding_column()) {
+    case hven::test_support::RoundingColumn::kRelease:
+        EXPECT_EQ(36 + dense, values);
+        break;
+    case hven::test_support::RoundingColumn::kDebug:
+        EXPECT_EQ(35 + dense, values);
+        break;
+    case hven::test_support::RoundingColumn::kNone:
+        EXPECT_GE(values, 35 + dense);
+        EXPECT_LE(values, 36 + dense);
+        break;
+    }
 #else
     hven::test_support::record_off_reference_route(
         "seed_eval_counted_once",
@@ -5351,16 +5365,25 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModelDense
         EXPECT_LE(c.stationarity, opts.common.optimality_tol);
         EXPECT_LE(c.selector, 1e-9);
     }
+    // (3) the knob bites: the higher floor saves majors. On the reference host it saves exactly 10,
+    // the ten halvings between the two last radii (2^-16 and 2^-6); the majors on each side of
+    // that follow the rounding (Release 37 -> 27, Debug 38 -> 28; 35 -> 25 under fast-math) and
+    // are asserted on the build they were read on (route_reference.h).
+    EXPECT_LT(runs[1].majors, runs[0].majors);
+    switch (hven::test_support::rounding_column()) {
+    case hven::test_support::RoundingColumn::kRelease:
+        EXPECT_EQ(runs[0].majors, 37);
+        EXPECT_EQ(runs[1].majors, 27);
+        break;
+    case hven::test_support::RoundingColumn::kDebug:
+        EXPECT_EQ(runs[0].majors, 38);
+        EXPECT_EQ(runs[1].majors, 28);
+        break;
+    case hven::test_support::RoundingColumn::kNone:
+        break;
+    }
 #if HVEN_TEST_ROUTE_REFERENCE
-    // (3) the knob bites: the higher floor saves exactly 10 majors (Release 37 -> 27, Debug 38 ->
-    // 28). Release re-derived with the STRICT default (declared): 35 -> 25 under fast-math.
-#ifdef NDEBUG
-    EXPECT_EQ(runs[0].majors, 37);
-    EXPECT_EQ(runs[1].majors, 27);
-#else
-    EXPECT_EQ(runs[0].majors, 38);
-    EXPECT_EQ(runs[1].majors, 28);
-#endif
+    EXPECT_EQ(runs[0].majors - runs[1].majors, 10);
     EXPECT_EQ(runs[0].last_radius, 1.52587890625e-05);
     EXPECT_EQ(runs[1].last_radius, 0.015625);
 #else

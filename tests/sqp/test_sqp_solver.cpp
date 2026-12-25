@@ -13241,31 +13241,33 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     Index worst = 0;
-#ifdef NDEBUG
-    const bool dense_release = policy == hven::linear::DensePolicy::kAuto;
-#else
-    const bool dense_release = false;
-#endif
-    (void)dense_release; // read on the reference build only
+    // Whether the dense arm pays its one step follows the rounding: it does in the Release column
+    // and does not in the Debug one, and a run that reproduces neither is held to the ceiling
+    // (route_reference.h).
+    const auto column = hven::test_support::rounding_column();
+    const bool dense_release = column == hven::test_support::RoundingColumn::kRelease &&
+                               policy == hven::linear::DensePolicy::kAuto;
+    // The sparse arm reads no step on either column; the dense arm's reading needs a column.
+    const bool exact = column != hven::test_support::RoundingColumn::kNone ||
+                       (HVEN_TEST_ROUTE_REFERENCE && policy == hven::linear::DensePolicy::kNever);
     // The verdict-refine step count is a route counter: 0 on the reference build, and 1 on an
     // off-reference AVX-512 MKL runner -- whether the classifier's refinement loop is entered at
     // all follows the factorization's rounding. Reference: pinned to 0 per fixture. Off it:
     // recorded, with the portable bound this test is named for (the 15-step ceiling).
     auto expect_refine_cost = [&](const SqpResult &sol, const std::string &what, const char *msg) {
-#if HVEN_TEST_ROUTE_REFERENCE
-        // Dense arm, Release: the box-blocked fixture's bordered dead end pays ONE refinement
-        // step in every mode (every other fixture 0, and Debug reads 0 throughout).
-        const Index want =
-            (dense_release && what.rfind("boxblocked_", 0) == 0) ? Index{1} : Index{0};
-        EXPECT_EQ(sol.counters.diagnostics.verdict_refine_steps, want) << msg;
-#else
-        (void)msg;
-        hven::test_support::record_off_reference_route(
-            "verdict_refine_cost_" + what,
-            "verdict_refine_steps=" +
-                std::to_string(sol.counters.diagnostics.verdict_refine_steps));
-        EXPECT_LE(sol.counters.diagnostics.verdict_refine_steps, 15) << what;
-#endif
+        if (exact) {
+            // Dense arm, Release: the box-blocked fixture's bordered dead end pays ONE refinement
+            // step in every mode (every other fixture 0, and Debug reads 0 throughout).
+            const Index want =
+                (dense_release && what.rfind("boxblocked_", 0) == 0) ? Index{1} : Index{0};
+            EXPECT_EQ(sol.counters.diagnostics.verdict_refine_steps, want) << msg;
+        } else {
+            hven::test_support::record_off_reference_route(
+                "verdict_refine_cost_" + what,
+                "verdict_refine_steps=" +
+                    std::to_string(sol.counters.diagnostics.verdict_refine_steps));
+            EXPECT_LE(sol.counters.diagnostics.verdict_refine_steps, 15) << what;
+        }
         worst = std::max(worst, sol.counters.diagnostics.verdict_refine_steps);
     };
     for (const int number : hven::test_support::hs_numbers()) {
@@ -13318,11 +13320,11 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
             expect_refine_cost(sol, std::string("inconsistent_") + mode_name, "");
         }
     }
-#if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(worst, dense_release ? Index{1} : Index{0}) << "the ceiling on the fixture set";
-#else
-    EXPECT_LE(worst, 15) << "the ceiling on the fixture set";
-#endif
+    if (exact) {
+        EXPECT_EQ(worst, dense_release ? Index{1} : Index{0}) << "the ceiling on the fixture set";
+    } else {
+        EXPECT_LE(worst, 15) << "the ceiling on the fixture set";
+    }
 }
 
 TEST(SqpSolverCertifiedFallback, T7TheVerdictRefineCostAtScaleIsFIFTEENStepsOnItsWorstFixture) {

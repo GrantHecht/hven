@@ -2349,6 +2349,18 @@ build it records the observed signature as the `mkl_dispatch` gtest property. Re
 zero changed lines inside `#if HVEN_TEST_ROUTE_REFERENCE`. Design:
 `docs/notes/2026-10-m7-wx-ci-design.md`.
 
+**Counts that the last bits decide.** Some readings differ between the reference
+host's Release and Debug builds, and what separates the two is the arithmetic
+(fused multiply-adds, which the Release flags turn on through the SIMD target),
+not the build type. A Debug build given `-march`, or a run under
+`MKL_ENABLE_INSTRUCTIONS`, is on the reference host and reproduces neither
+column as a whole. A test with such a count asks
+`hven::test_support::rounding_column()` (`route_reference.h`): it asserts the
+exact count for `kRelease` or `kDebug`, and for `kNone` what the count is there
+to guard (the status, a relation between two arms, a budget, or a band with its
+width explained). The answer is recorded as the gtest property
+`rounding_column`, so a run's XML shows which arm it took.
+
 **A route claim across two processes is a route claim too** (`QpDump.PythonReader`).
 The dump self-test (`tests/qp/oracle_harness/qpio_selftest.py`) replays a
 fixture once in the version-1 route's process and once, from the version-2 dump
@@ -2657,10 +2669,10 @@ The exact solution keeps its 16 digits, but the backend's rounding error comes
 out differently: the computed entries differ by up to 4e-12 relative on one
 Mac image and 2e-10 on the Linux box. The six tables on that fixture
 (P1, T1, T3, T4, T4b, T8) say so in a `strict-default-rederivation` note. Their
-MKL rows were read again when `STRICT` became the default; their Accelerate
-rows are fast-math readings until they are derived again, so a `STRICT` Mac
-build reports them as `CONTEXT-MISMATCH`. A row derived again carries a later
-date and is asserted from then on. What those traces claim in every context is
+MKL rows were read again when `STRICT` became the default, and the Accelerate
+float rows were read again on 2026-12-25. An Accelerate row dated
+before that is a fast-math reading, which a `STRICT` Mac build reports as
+`CONTEXT-MISMATCH`; a row dated then or later is asserted. What those traces claim in every context is
 asserted in every context: the counters, the bitwise clauses, and that the
 solution answers its system.
 
