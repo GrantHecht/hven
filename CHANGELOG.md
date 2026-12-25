@@ -460,6 +460,20 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed: `kAcceptable` without scaling reads the returned point.** The label now also requires the
   stationarity of the returned `x`, multipliers and `z` to be inside the tier; a failed restoration
   could return bound multipliers that miss it.
+- **Changed: no `kInfeasible` after a feasible point.** Once a solve has been at a feasible point (the
+  start point or an accepted iterate, in the main iteration or inside feasibility restoration, with
+  every constraint and bound within `feasibility_tol` in your units), a later restoration that ends
+  at a point that still violates the constraints no longer ends the solve `kInfeasible`. It ends
+  `kStalled` with stop reason `kNone`, `infeasibility_certified` is false,
+  `infeasibility_second_order` is `kNotRun`, and the message says that feasible points were reached.
+  The returned point follows the ordinary rules of a failed restoration and of `kStalled`, so it need
+  not be feasible; with `common.return_best` set, `best_iterate` has the best iterate of the main
+  iteration (docs/statuses.md). The solves that change are those that would have ended
+  `kInfeasible`; the iterations are the same. The test of a restoration's own iterates reads the
+  constraint values that restoration computes. Where all equality constraints were set aside as
+  dependent, restoration does not compute them: they are then evaluated, at
+  most once at each of its iterates that meets the other constraints and the bounds, and counted in
+  `evals_values`.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing
@@ -579,6 +593,24 @@ reads the first level-2 heading as the release's version. At the release it beco
   looks for this end under `kInfeasible` must look at the stop reason. With
   `common.return_best = kOnAnyNonOptimal` the solve now returns its best iterate, which it does for
   `kNumericalError` and not for `kInfeasible`.
+- **Changed: with exact second derivatives, the second-order check of a restored point also follows
+  curved paths.** Where a constraint is nearly flat at the end point and bends towards feasibility
+  farther away, the violation can fall along a curve and along no straight line. The check looked
+  along straight lines only, and such a solve could end `kInfeasible`, with
+  `infeasibility_certified` true in some cases, although the problem had a feasible point. Now,
+  where the check could not decide, it computes for each direction it found a curved path that keeps
+  the constraints at their kink, and evaluates the violation on it. A fall larger than an allowance
+  for rounding refutes the point, and the restoration phase goes on from the lower point. **This
+  changes results of the solver as released: exact second derivatives are the default, and no option
+  has to be set.** A solve that ended `kInfeasible` can now end `kOptimal`, but also
+  `kNumericalError`, `kStalled` or at a limit; some ends labelled `kAcceptable`, of problems whose
+  constraints nearly cancel, are failures now. Where a constraint has no value beyond some point, a
+  solve can now end `kNumericalError` where it ended `kInfeasible` before; the last good point is
+  returned. A check that decides without the curved path does the same work as before; one that
+  tries it evaluates the second derivatives of each constraint and a few constraint values more, and
+  its factorizations count. With quasi-Newton second derivatives nothing changes. The rule for steps
+  that leave constraints open, which holds with the active-set QP kernel only (below), and this check
+  are released together.
 - **Fixed: a point moved onto its variable bounds is measured there.** Where the Hessian or a
   Jacobian is not finite at an iterate that is outside its bounds by rounding only, the solve moves
   the iterate onto them. It then went on with the residuals of the point before the move. If the
@@ -633,7 +665,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   `kInfeasible`.
 - **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
   constraints linearized at the returned point have no solution within the variable bounds,
-  whatever the length of the step, proved in exact arithmetic. Before, it meant that the
+  whatever the length of the step, proved in exact arithmetic from the constraint values and the
+  Jacobian as they were evaluated. Before, it meant that the
   restoration phase had converged at an infeasible point, with a slope of the violation below
   `common.optimality_tol`; a feasible problem with a small slope could get it. **A solve that
   returned true before can return false now**, also on a problem that is infeasible, above all when
@@ -666,6 +699,55 @@ reads the first level-2 heading as the release's version. At the release it beco
   flush-to-zero), a number below about 2.2e-308 was taken for 0 there; for instance the bounds
   [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's mode
   comes back after each call. What was flushed before the call stays lost.
+- **With the active-set QP kernel only: a subproblem step that leaves constraints open must bring
+  them closer; otherwise feasibility restoration begins.** The kernel is internal and has no public
+  option, so no released setting changes its results; the walk, the interior-point and semismooth
+  modes and quasi-Newton solves keep the former rule. Where the linearized constraints cannot be met
+  within the trust region, the solver relaxes them, with a rising weight on their violation. Under
+  the former rule the step that comes out is taken also when it only promises a lower objective, and
+  an infeasible problem whose objective has no lower limit can go on so until the iteration limit:
+  `min -x` with the constraint `1 <= 0` ends `kIterationLimit` on the walk. Where the kernel solves
+  the subproblems, and in the restoration phase of such a solve, the step has to lower the
+  linearized violation (the sum over the constraints) by more than a millionth of it, whatever the
+  unit of a constraint; with a trust radius `r` below 1, by more than `r` millionths. That problem
+  then ends `kInfeasible`, certified, after one iteration. At a point that already meets
+  `common.feasibility_tol`, the promise of a lower objective is still enough. The millionth was
+  found by measuring and is not a published constant. A feasible problem can end `kInfeasible` where
+  the step found lowers the linearized violation by no more than that share, although the violation
+  itself can still fall. Where the subproblem carries only some of the dependent equality
+  constraints, the linearized violation that a step has to lower is read over all of them. The
+  step is the best one for the constraints carried, not for all: where restoration begins for this
+  reason, it is not proved that no step could have lowered the violation by more than that share.
+- **With the active-set QP kernel only: the trust radius also grows on a fall of the violation, and
+  restoration hands its radius back.** The kernel is internal and has no public option, so no
+  released setting changes its results. A step accepted for feasibility with the radius active used
+  to widen it only where the objective reached three quarters of the fall predicted for it, which
+  says nothing about the constraints, and a solve could keep a small radius until the iteration
+  limit. Now such a step also widens it when it meets the linearized constraints of its subproblem;
+  a step that still misses some does so when the linearization promised a fall of the violation and
+  the violation fell by at least three quarters of it (an empirical value). A corrected step and a
+  failed subproblem's own step are judged as before. A relaxed subproblem that ends with a small
+  positive slack, within the tolerance, counts as meeting the constraints; part of what the rule
+  gains comes from there. After a feasibility restoration the solve goes on with the radius the
+  phase ended with, at least 1e-4 and within `trust_region_min` and `trust_region_max`, instead of a
+  tenth of `trust_region_initial`. More solves end `kOptimal` than before, but some that did no
+  longer do: they can end at a limit, `kNumericalError` or `kInfeasible`, also on a feasible problem
+  and with `infeasibility_certified` true, which speaks of the constraints linearized at the point
+  returned.
+- **Changed: with dependent equality constraints, feasibility restoration can begin earlier.**
+  Where the equality constraints are linearly dependent, the subproblem carries only some of them.
+  A step that the globalization refuses because it does not lower the violation enough begins
+  restoration at once if no smaller step could do better (`advanced.elastic_funnel_restoration`).
+  With dependent equality constraints this was never asked, and the trust region shrank to its
+  lower limit first. Now the violation that the step leaves in the linearized constraints is read
+  over all of them. That is evidence, not proof: the step has the least violation of the
+  constraints that the subproblem carries, not of all. Some solves with dependent equality
+  constraints therefore take other steps; no status changed in our tests.
+- **Changed: `h_lin` in the iteration record and the trace has a value also with dependent
+  equality constraints.** This changes what the released solver records, on every setting. `h_lin`
+  is the violation that the step leaves in the linearized constraints. It was `null` where the
+  subproblem carried only some of the dependent equality constraints. It is now read over all
+  constraints, in your units, and is `null` only for a step that is not finite.
 - **Fixed: `SqpSolver` checked or recorded a warm start's structure with a call to your model.** A
   solve that ended before its first subproblem called `eval_hessian` once more for the exported
   warm start, and a warm-started solve evaluated your model at its `x0` argument, which a warm
@@ -693,6 +775,11 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### QP
 
+- **Changed (internal, the active-set QP kernel, which no option selects): in the elastic ladder a
+  relaxed answer that is refused as inexact is still used if its step really lowers the
+  subproblem's objective.** Some solves that stopped in restoration now go on. The price: some
+  problems without a feasible point that ended `infeasible` can now run to the iteration limit
+  instead. That is no false statement about them, but it is a weaker one.
 - **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,
   `detail::cert::verify_farkas_exact`). Given the constraint data, the box in force and a candidate
   multiplier vector, it decides in integer arithmetic whether the candidate proves the constraints

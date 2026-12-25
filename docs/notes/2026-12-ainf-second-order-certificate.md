@@ -40,6 +40,12 @@ breach of the counters contract:
 
 ## 1. What the check may claim (R1)
 
+*Changed in 0.2.3 for exact second derivatives: where (i) and (ii) below give no answer, the check
+also follows curved paths, and there one evaluation of a lower h refutes. That is no proof that x is
+not a local minimizer: with a slope below the stationarity tolerance the lower point can lie beyond
+a strict local minimizer. The rule and its limits are in the header note of
+`second_order_certificate.h`, question (iii).*
+
 Two questions, kept separate.
 
 **(i) Refuting** the claim "x is a local minimizer of h" must be SOUND: only a rigorously local

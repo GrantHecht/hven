@@ -423,16 +423,24 @@ evals_full COUNTS: the first iterate's evaluation, every ACCEPTED trial
 restoration exit's re-evaluation of the main model at a finite restored
 point, and the restoration seed's guard query at the exhausted-ladder site,
 charged whether the guard passes or fails. evals_values COUNTS: every
-REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and
+REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
 the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
 the default kAuto included, unless the warm start carries the decision;
-derivatives without values, charged here as the warm probe's Jacobians are).
+derivatives without values, charged here as the warm probe's Jacobians are),
+the evaluation of set-aside equality rows at a restoration's iterate (at most
+one at each iterate that meets the other rows and the bounds, in a restoration
+whose equality rows were all set aside as dependent), the row values that the
+second-order check of a restored point reads (at its probes, in its search for
+a lower point, and over every row at a lower point that it found over the kept
+rows), and the row values that the regularized restoration curvature reads
+where they are not in hand.
 One exception: a rejected trial that restoration UPGRADED at the request site
 moves to evals_full and out of evals_values, so the partition stays exact.
 
 evals_values is identically zero on a solve that never rejected a trial,
-never ran the warm-resolution probe and ran no column rule (kOff, or a carried
-decision).
+never ran the warm-resolution probe, ran no column rule (kOff, or a carried
+decision) and read no rows in a restoration for set-aside equalities, for the
+second-order check or for the regularized curvature.
 
 What they do not count: both are incremented from the driver's own
 control-flow DECISION at each call site, never from observing which NlpModel
@@ -740,16 +748,24 @@ evals_full COUNTS: the first iterate's evaluation, every ACCEPTED trial
 restoration exit's re-evaluation of the main model at a finite restored
 point, and the restoration seed's guard query at the exhausted-ladder site,
 charged whether the guard passes or fails. evals_values COUNTS: every
-REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and
+REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
 the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
 the default kAuto included, unless the warm start carries the decision;
-derivatives without values, charged here as the warm probe's Jacobians are).
+derivatives without values, charged here as the warm probe's Jacobians are),
+the evaluation of set-aside equality rows at a restoration's iterate (at most
+one at each iterate that meets the other rows and the bounds, in a restoration
+whose equality rows were all set aside as dependent), the row values that the
+second-order check of a restored point reads (at its probes, in its search for
+a lower point, and over every row at a lower point that it found over the kept
+rows), and the row values that the regularized restoration curvature reads
+where they are not in hand.
 One exception: a rejected trial that restoration UPGRADED at the request site
 moves to evals_full and out of evals_values, so the partition stays exact.
 
 evals_values is identically zero on a solve that never rejected a trial,
-never ran the warm-resolution probe and ran no column rule (kOff, or a carried
-decision).
+never ran the warm-resolution probe, ran no column rule (kOff, or a carried
+decision) and read no rows in a restoration for set-aside equalities, for the
+second-order check or for the regularized curvature.
 
 What they do not count: both are incremented from the driver's own
 control-flow DECISION at each call site, never from observing which NlpModel
@@ -2178,7 +2194,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2205,7 +2221,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2232,7 +2248,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2259,7 +2275,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2286,7 +2302,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2313,7 +2329,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2340,7 +2356,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2367,7 +2383,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2579,6 +2595,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
+       In the elastic ladder an answer of the active-set kernel that these limits refuse
+       is also used, and counted as accepted, if its step really lowers the subproblem's
+       objective.
 
        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested

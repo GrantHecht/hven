@@ -292,12 +292,12 @@ struct SolveResult {
     /// must exceed a margin for rounding.
     ///
     /// What it proves about the problem itself: if every constraint is affine, the linearized
-    /// constraints are the constraints, and no point within the bounds is feasible. The same holds
-    /// if every equality constraint is affine and every inequality constraint (as c(x) <= 0)
-    /// convex. Both need exact values and derivatives, and the solver checks neither case. For
-    /// other constraints it is in general no proof about the problem: a feasible problem can end
-    /// with the flag set, and another start point may succeed. xyz = 1 at the origin has the
-    /// linearization -1 = 0, yet (1, 1, 1) is feasible.
+    /// constraints are the constraints, and no point within the bounds satisfies the constraints
+    /// exactly. The same holds if every equality constraint is affine and every inequality
+    /// constraint (as c(x) <= 0) convex. Both need exact values and derivatives, and the solver
+    /// checks neither case. For other constraints it is in general no proof about the problem: a
+    /// feasible problem can end with the flag set, and another start point may succeed. xyz = 1 at
+    /// the origin has the linearization -1 = 0, yet (1, 1, 1) is feasible.
     ///
     /// Tried only where the solve ends kInfeasible with stop reason kNone. The multipliers of the
     /// proof are not returned: `lambda` and `z` are those of the restoration phase and need not
@@ -320,7 +320,8 @@ struct SolveResult {
 
     /// @brief SQP engine only (the interior-point engine leaves it kNotRun). What the
     ///        restoration phase's second-order check established behind a kInfeasible
-    ///        verdict: kPassed or kLimited where the phase converged (kLimited: the check could
+    ///        verdict: kPassed or kLimited where the phase converged and the solve ends
+    ///        kInfeasible (kLimited: the check could
     ///        not decide -- never to be read as kPassed), kRefuted beside kNumericalError on the
     ///        StopReason::kRestorationSecondOrderRefuted exit, kNotRun everywhere else. It has no
     ///        part in @ref infeasibility_certified and can be set without it

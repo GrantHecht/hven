@@ -75,13 +75,14 @@ struct Ladder {
     ElasticStopCounts counts;
 };
 
-Ladder climb(const QpProblem &qp, double window, const SqpOptions &opts = {}, bool stop = true) {
+Ladder climb(const QpProblem &qp, double window, const SqpOptions &opts = {}, bool stop = true,
+             std::optional<double> approach_from = std::nullopt) {
     QpEngine engine(opts.qp, 0, linear::DensePolicy::kNever, QpExperimental{});
     SqpCounters counters;
     Ladder l;
-    l.report = run_elastic_ladder(engine, qp, ElasticSeedSource{}, window, opts, counters,
-                                  std::nullopt, nullptr, nullptr, nullptr, kInf, -1, nullptr,
-                                  nullptr, stop ? &l.counts : nullptr);
+    l.report = run_elastic_ladder(engine, qp, {nullptr, nullptr, approach_from}, window, opts,
+                                  counters, std::nullopt, nullptr, nullptr, nullptr, kInf, -1,
+                                  nullptr, nullptr, stop ? &l.counts : nullptr);
     return l;
 }
 
@@ -211,6 +212,26 @@ TEST(ElasticMultiplierStop, LargeRowsAreJudgedRelativeToTheirViolation) {
     EXPECT_TRUE(l.report.weight_exhausted);
 }
 
+// min 1/2 p^2  s.t.  6e-7 p <= -0.3, |p| <= 0.1: the violation can fall by 6e-8. The first rung
+// lowers it by 4e-11. What is left of the fall is less than 1e-7, a tenth of the tolerance, to
+// which the stop proves a violation least. Where a step must approach the row the margin is 3e-8,
+// the fall that makes it a step, and the ladder climbs to the weight that finds it; elsewhere it
+// stops at once.
+TEST(ElasticMultiplierStop, TheMarginIsSmallerWhereAStepMustApproach) {
+    const QpProblem qp = make_qp({1}, {0}, {}, {{{6e-7}}, {-0.3}}, {-kInf}, {kInf});
+    const Ladder any = climb(qp, 0.1);
+    ASSERT_EQ(any.report.qp_status, QpStatus::kOptimal);
+    EXPECT_EQ(any.report.rungs_climbed, 0);
+    EXPECT_EQ(any.counts.stops, 1);
+    EXPECT_TRUE(any.report.weight_exhausted);
+    EXPECT_FALSE(any.report.reduced);
+    const Ladder approach = climb(qp, 0.1, {}, true, 0.3);
+    ASSERT_EQ(approach.report.qp_status, QpStatus::kOptimal);
+    EXPECT_GT(approach.report.rungs_climbed, 0);
+    EXPECT_TRUE(approach.report.reduced);
+    EXPECT_TRUE(approach.report.usable);
+}
+
 TEST(ElasticMultiplierStop, ALadderThatClosesIsNotAsked) {
     const Ladder l = climb(make_qp({1}, {0}, {{{1}}, {5}}, {}, {-1e6}, {1e6}), 10.0);
     ASSERT_EQ(l.report.qp_status, QpStatus::kOptimal);
@@ -261,6 +282,55 @@ TEST(ElasticLeastViolation, ARungThatIsNoStepProvesNothing) {
     // What the row is missed by within the tolerance is part of the violation.
     EXPECT_NEAR(test.violation_above(Vec{{-1.0, (1.0 - 1e-9) / e.slack_scale(0)}}).value(), 1.0,
                 1e-12);
+}
+
+// After a rung without a useful fall the margin is at most ElasticQp::useful_fall, 1e-6 min(1, r)
+// h: here h = 0.3 and r = 0.1, so 3e-8. A tenth of the tolerance, 1e-7, and 1e-6 h are both more
+// than the 6e-8 by which the row c p <= -0.3 can still come closer, and with either the rung at p =
+// 0 would pass for the least one, and the ladder would end without the step to p = -0.1.
+TEST(ElasticLeastViolation, TheMarginHidesNoUsefulFall) {
+    const Vec none(0);
+    const Vec one = Vec::Constant(1, 1.0);
+    const auto proves = [&](double c, double p) {
+        const ElasticQp e = build_elastic_subproblem(
+            make_qp({0}, {0}, {}, {{{c}}, {-0.3}}, {-kInf}, {kInf}), 0.1, 1.0, 1e-9);
+        EXPECT_EQ(e.ns, 1);
+        EXPECT_NEAR(e.useful_fall, 3e-8, 1e-20);
+        ElasticStopCounts counts;
+        return LeastViolationTest(e, 1e-9).proves_least(Vec{{p, 0.3 + c * p}}, none, one, 1.0, none,
+                                                        none, 0.0, 1e-6, counts);
+    };
+    EXPECT_FALSE(proves(6e-7, 0.0)) << "a useful fall is left";
+    EXPECT_TRUE(proves(6e-7, -0.1)) << "the step that makes it is the least one";
+    EXPECT_TRUE(proves(1e-7, 0.0)) << "what is left, 1e-8, is not useful";
+}
+
+// The fall of the rung is read as the ladder reads it, with what the rung misses its own rows by:
+// h = 0.3 and r = 1e-3, so a fall is useful above 3e-10. The slack alone falls by 5e-10, and the
+// row is missed by 1e-9. That is no useful fall, and the margin must not hide the 5e-8 that are
+// left.
+TEST(ElasticLeastViolation, TheMarginReadsTheRowsOfTheRungToo) {
+    const Vec none(0);
+    const Vec one = Vec::Constant(1, 1.0);
+    const ElasticQp e = build_elastic_subproblem(
+        make_qp({0}, {0}, {}, {{{5e-5}}, {-0.3}}, {-kInf}, {kInf}), 1e-3, 1.0, 1e-9);
+    const Vec rung{{1e-5, 0.3 - 5e-10}};
+    LeastViolationTest test(e, 1e-9);
+    ASSERT_TRUE(test.violation_above(rung).has_value());
+    EXPECT_NEAR(*test.violation_above(rung), 0.3 + 5e-10, 1e-14);
+    ElasticStopCounts counts;
+    EXPECT_FALSE(test.proves_least(rung, none, one, 1.0, none, none, 0.0, 1e-6, counts));
+}
+
+// A slack below 0 by less than the tolerance is in the box, and the ladder counts its size: the
+// stop's number is never below the ladder's.
+TEST(ElasticLeastViolation, ASlackBelowZeroCountsAsInTheLadder) {
+    const ElasticQp e = build_elastic_subproblem(
+        make_qp({0}, {0}, {}, {{{1}}, {-0.3}}, {-kInf}, {kInf}), 1.0, 1.0, 1e-9);
+    const Vec rung{{-0.3 - 5e-10, -5e-10 / e.slack_scale(0)}};
+    const std::optional<double> v = LeastViolationTest(e, 1e-9).violation_above(rung);
+    ASSERT_TRUE(v.has_value());
+    EXPECT_GE(*v, e.slack_violations(rung).lpNorm<1>());
 }
 
 // The violation is rounded up. A row that is met with equality can be missed by its rounding, and

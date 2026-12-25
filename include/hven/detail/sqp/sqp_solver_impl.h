@@ -28,6 +28,7 @@
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/nlp_model_assembly.h>
+#include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
@@ -117,6 +118,15 @@ void upgrade_to_full(const NlpModel &model, const Vec &x, NlpEval &ev);
 /// @return h >= 0, or NaN if any constraint value is NaN -- non-finite values
 ///         propagate deliberately rather than being swallowed here.
 double constraint_violation_l1(const NlpEval &ev);
+
+/// @brief The same measure of the rows linearized at the point of @p ev: ||cE + Je p||_1 plus the
+///        positive parts of cI + Ji p, over every row of the model, whatever rows a QP carries.
+/// @param sc Row scales of the solve, to read the sum in the caller's units. Only a record passes
+///           them; a decision reads the units of the solve.
+/// @return Null when @p p is not finite or not of the size of the gradient. An infinite entry
+///         would else read as an infinite violation, which no step in the radius could lower.
+std::optional<double> linearized_violation_all_rows(const NlpEval &ev, const Vec &p,
+                                                    const ProblemScaling &sc = {});
 
 /// @brief The box half of the violation: sum_i max(0, l_i - x_i) + max(0, x_i - u_i).
 ///
@@ -1104,10 +1114,19 @@ struct ElasticLadderReport {
     /// l1 residual of the rung's OWN rows at qs_e (equalities |.|, inequalities positive
     /// part); 0.0 when not kOptimal. slack_l1 + this bounds the step's linearized violation.
     double rung_residual_l1 = 0.0;
-    bool closed = false;  ///< kOptimal && slack_l1 + rung_residual_l1 <= feas_tol: shut.
-    bool reduced = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= violation_l1 - feas_tol.
+    bool closed = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= feas_tol: shut.
+    /// kOptimal, and slack_l1 + rung_residual_l1 lies below violation_l1 by at least feas_tol; with
+    /// ElasticSeedSource::approach_from by more than ElasticQp::useful_fall. With all_rows given
+    /// too, both sides of that fall are read over every row of the model
+    /// instead (linearized_violation_all_rows at p_ref and at p_elastic), and the share
+    /// kElasticUsefulShare * min(1, r) is taken of the first.
+    bool reduced = false;
     bool promises_f = false; ///< kOptimal and predicted_decrease(qp, p_elastic) > 0.
-    bool usable = false;     ///< kOptimal && (closed || reduced || promises_f).
+    /// closed || reduced || promises_f. With ElasticSeedSource::approach_from promises_f counts
+    /// only at an iterate that the convergence test calls feasible: elsewhere a step that leaves
+    /// rows open and does not approach them is no step. The published methods restore there, and
+    /// with f unbounded below such steps never end.
+    bool usable = false;
     /// @brief True iff the penalty can no longer lower this step's linearized violation. The final
     /// rung solved kOptimal, and one of two things holds:
     ///
@@ -1166,6 +1185,13 @@ struct ElasticSeedSource {
     /// the WORKING SET at the evidence's least-infeasible point (the ratio rule on
     /// its retained duals, geometric activity when they are absent).
     const IpqpInfeasibilityEvidence *evidence = nullptr;
+    /// Not a seed: given where a step that leaves rows open must approach them, the runs of
+    /// SqpSolverImpl::kernel_run. The value is the feasibility the convergence test reads at the
+    /// iterate (SqpKkt::feasibility).
+    std::optional<double> approach_from = std::nullopt;
+    /// Given where the QP carries fewer rows than the model: the evaluation at the iterate. With
+    /// approach_from an approach is read over its rows.
+    const NlpEval *all_rows = nullptr;
 };
 
 /// @brief What the active-set kernel did with the elastic rungs of one solve. Internal: no public
@@ -1174,6 +1200,8 @@ struct ElasticKernelCounts {
     Index asked = 0;
     Index optimal = 0;
     Index inexact = 0; ///< and accepted
+    /// Of inexact: those the rule refuses, taken because the step is really lower.
+    Index taken_refused = 0;
     /// The rung has a point by construction (build_elastic_subproblem), so this is a finding. Taken
     /// for a failed rung: it is no statement about the subproblem or the problem.
     Index infeasible = 0;
@@ -1194,7 +1222,7 @@ struct ElasticRungKernel {
 
 // Preconditions are documented, not validated: every arm of `seed` degrades to
 // "no hint" on a size it cannot use or a block that never fired, and the ladder
-// never reads it for a verdict.
+// never reads it for a verdict. `approach_from` is no arm and is read for `usable`.
 
 /// @brief Runs the rho ladder to exhaustion and judges the rung it stopped on.
 /// @param engine The engine every rung solves with.
@@ -1503,9 +1531,10 @@ class SqpSolverImpl {
     /// It does not say that the problem itself has none. With affine equalities and convex
     /// inequalities a feasible problem has feasible linearizations, so it ends uncertified
     /// (rounding in the model's values: linearized_infeasibility.h, THE MARGIN). With other rows
-    /// the flag can be true on a feasible problem: xyz = 1 from (1, 0, 1) ends at the origin. The
-    /// trace has no qp.mode line for a subproblem that the kernel answered. The kernel's steps and
-    /// factorizations count towards the work limits, also where it gave no answer.
+    /// the flag can be true on a feasible problem: xyz = 1 from (1, 0, 1) ends at the origin with
+    /// the walk behind the kernel. The trace has no qp.mode line for a subproblem that the kernel
+    /// answered. The kernel's steps and factorizations count towards the work limits, also where it
+    /// gave no answer.
     ///
     /// @throws std::invalid_argument if @p on in a build that does not contain the kernel;
     ///         std::logic_error if a solve is in flight.
@@ -2561,7 +2590,8 @@ class SqpSolverImpl {
     bool shrink_hits_floor(double delta) const;
     double shrunk_radius(double delta) const;
 
-    // The radius the main loop resumes at after a restoration, and the floor under
+    // The radius the main loop resumes at after a restoration (on the kernel alone it
+    // goes on with the phase's, see kResumedRadiusFloor), and the floor under
     // the radius the restoration phase itself is given: a fraction of the caller's
     // own starting radius, +inf resolved to trust_region_max, never below the floor.
     double restoration_restart_radius() const;
@@ -2885,6 +2915,16 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
+    // NO "INFEASIBLE" AFTER A FEASIBLE POINT. True once this solve has held an accepted iterate,
+    // main or inside a restoration phase, whose violation in the caller's units is within
+    // feasibility_tol over all rows and bounds of the model. The start point counts; a rejected
+    // trial point does not. A phase that starts at such a point ends there, so its start needs no
+    // exception. Read where the phase's infeasibility verdict is given, the one place:
+    // the verdict is then kStalled. Reset at solve_impl's entry.
+    bool held_feasible_ = false;
+    // The trust radius of the warm state finish() last exported; 0 before any. A solve on the
+    // kernel reads it off its restoration phase.
+    double finished_radius_ = 0.0;
     // An exit that cleared the row multipliers cleared z too, which the column layer then does
     // not measure again. Reset at solve_impl's entry.
     bool finish_cleared_prices_ = false;
@@ -2965,6 +3005,10 @@ class SqpSolverImpl {
     ElasticKernelCounts elastic_kernel_counts_; // as kernel_counts_
     /// Whether this solve's subproblems and rungs are the kernel's, with no walk behind it.
     bool kernel_alone(const SolveState &st) const noexcept;
+    /// Whether this run's main subproblems are the kernel's alone. A restoration phase, whose own
+    /// subproblems the walk solves, answers for the solve that began it.
+    bool kernel_run(const SolveState &st) const noexcept;
+    bool phase_of_kernel_run_ = false; // told by the parent
     /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
     std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
     // What a ladder of this solve is given for its multiplier stop: null is off.
@@ -3211,6 +3255,9 @@ class SqpSolverImpl {
     // for the length of one sub-solve: the best tracker reads the parent's violation off it
     // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
     const RestorationModel *restoration_wrapper_ = nullptr;
+    // THE MODEL'S ROWS AS THE PHASE EVALUATED THEM, set beside the wrapper on the phase's
+    // sub-driver while the parent has held no feasible point; null everywhere else.
+    const FeasiblePointWitness *feasible_witness_ = nullptr;
     // THE SLACK RESET (sqp.restoration_slack_reset): on the phase's sub-driver,
     // a measured trial point's slack block is set to its closed form and the point measured
     // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are

@@ -236,6 +236,12 @@ usable ladder it is the status of the rung that supplied the step (normally `opt
 "optimal"` with `ladder.main_status: "infeasible"` is a main QP that was infeasible and an elastic rung that
 produced the step.
 
+`reduced` is a fall of the linearized violation by at least `common.feasibility_tol`. In a solve whose main QPs the
+internal active-set kernel solves alone, and in its restoration phase, it is a fall by more than 1e-6 min(1, r) of the
+violation, r the trust radius, and `promises_f` keeps a ladder from being `exhausted` only at an iterate that is
+feasible to the tolerance. There `reduced` is read over all rows of the model. `slack_l1` is over the rows of the
+subproblem, which are fewer where the equality basis has set rows aside.
+
 **Binding flags (I19-1).** `trust_region_binding` is true when the trust RADIUS held at least one variable of the
 step; `step_limit_binding` is true when a `caller_step_limit` pin did. Before that change this key (then spelled `tr_binding`) was the merged flag
 (radius or cap); that merged value, `trust_region_binding || step_limit_binding`, is still the one the radius-growth rule, the
@@ -264,9 +270,11 @@ the quantity was not computed): `f_trial` and `soc_f` read `"nan"` and `h_trial`
 bundle's violation (`"inf"` or `"nan"`). `soc_f` and `soc_h` are the same two at the second-order-correction point and are
 `null` unless a SOC re-solve solved and its point was evaluated (the row's `soc` flag says the correction won the
 step; `soc_*` can be present on a row where it did not). `h_lin` is the l1 violation the QP step leaves in the
-QP's own linearized rows (`sum |Ae p - be| + sum max(0, Ai p - bi)`), so `h_old - h_lin` is the violation the
-model promised to remove; `null` when the step is not finite or the QP's rows are not row for row the model's
-(an equality-basis reduction). Bound violations are not in `h_*`.
+linearized constraints, over all rows of the model (`sum |cE + JE p| + sum max(0, cI + JI p)`), also those that
+the equality basis has set aside, so `h_old - h_lin` is the violation the model promised to remove; `null` only
+when the step is not finite. Bound violations are not in `h_*`. Changed in 0.2.3, in what the released solver
+records: before, `h_lin` was also `null` where the equality basis had set a row aside. The key and its type are
+unchanged, and a reader must still accept `null` (a step that is not finite).
 
 **Elastic activation.** A row's major ran an elastic ladder if and only if its `ladder` block is non-null (the
 `elastic` flag marks the narrower case that an elastic solve supplied the step).
@@ -324,8 +332,8 @@ caller-unit stationarity passes at `acceptable_stationarity_tol`, as the origin 
 a column-scaled solve whose caller-unit stationarity guard refused 10 consecutive scaled-converged
 majors without its measure falling by 10%), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `numerical_error`;
 before 0.2.3 beside `infeasible`, uncertified: the second-order check found a lower-violation point no escape went to -- under exact second
-derivatives a proof that the restored point is not a local minimizer of the violation, under differenced ones only
-that a strictly lower-violation point exists within the local radius; `message` names the mode's claim and the
+derivatives by evaluation along a critical direction or a curved path, under differenced ones as a
+strictly lower-violation point within the local radius; `message` names the mode's claim and the
 cause), and an SQP failure exit whose
 returned point passes `termination`'s acceptable tier is written `status` `acceptable`, `stop_reason` `none`,
 with the exit it came from named at the end of `message` (`exit restoration_refused`, ...).
@@ -358,7 +366,7 @@ object (section 3.1), set on `elastic_exhausted` only.
 | `start_point_clamped` | notice | SQP, depth 0, once, first message; `k` = `start_point_clamps` |
 | `scaled_convergence_refused` | notice | SQP. `iteration`; lines == `scaled_convergence_refusals` |
 | `stop_at_iteration` | notice | both engines, depth 0. `s` = `callback`/`token`, `iteration` = the row the stop landed on; at most one, and one iff `stop_reason` is `callback_stop` or `stop_requested` |
-| `restoration_second_order` | warning when `s` is `escaped`/`refuted`, else notice | SQP, depth 0 (ainf-fix v3). One per would-be certificate of infeasibility that passed the first-order certificate gate, between its `restoration_entered` and `restoration_exited`; lines == `restoration_second_order_checks`. `s` = `passed`/`limited`/`stopped`/`escaped`/`refuted`, `a` = the violation `h` at the point, `b` = `h` at the lower point found (`escaped`/`refuted` only), `k` = the dimension of the critical cone's span. `passed` occurs under exact second derivatives, to the check's stated tolerance, and in either mode when `k` = 0 (a critical cone {0} is a first-order fact); `escaped`/`refuted` assert, under exact second derivatives, a proved local decrease of `h`, and under differenced (quasi-Newton) ones only a strictly lower-violation point within the local radius confirmed at three shrinking scales; `limited` includes a limit already in force when the check started (no work done; a stop token and a callback's stop alike) |
+| `restoration_second_order` | warning when `s` is `escaped`/`refuted`, else notice | SQP, depth 0 (ainf-fix v3). One per would-be certificate of infeasibility that passed the first-order certificate gate, between its `restoration_entered` and `restoration_exited`; lines == `restoration_second_order_checks`. `s` = `passed`/`limited`/`stopped`/`escaped`/`refuted`, `a` = the violation `h` at the point, `b` = `h` at the lower point found (`escaped`/`refuted` only), `k` = the dimension of the critical cone's span. `passed` occurs under exact second derivatives, to the check's stated tolerance, and in either mode when `k` = 0 (a critical cone {0} is a first-order fact); `escaped`/`refuted` assert, under exact second derivatives, that a lower `h` was found by evaluation along a critical direction or a curved path, and under differenced (quasi-Newton) ones only a strictly lower-violation point within the local radius confirmed at three shrinking scales; `limited` includes a limit already in force when the check started (no work done; a stop token and a callback's stop alike) |
 
 ### 3.5 Unchanged records
 

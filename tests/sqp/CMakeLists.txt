@@ -9,6 +9,7 @@ set(_hven_sqp_sources)
 list(APPEND _hven_sqp_sources
     test_active_set_kernel_driver.cpp
     test_activity_telemetry.cpp
+    test_all_rows_approach.cpp
     test_assembly_eval_seam.cpp
     test_backend_analysis_tally.cpp
     test_sqp_bound_complementarity.cpp
@@ -19,6 +20,7 @@ list(APPEND _hven_sqp_sources
     test_disproved_entry.cpp
     test_elastic_multiplier_stop.cpp
     test_elastic_rung_vehicle.cpp
+    test_elastic_usable_step.cpp
     test_elastic_witness_start.cpp
     test_equality_basis_driver.cpp
     test_equality_basis_unit.cpp
@@ -29,6 +31,7 @@ list(APPEND _hven_sqp_sources
     test_infeasibility_flag.cpp
     test_inner_boundary.cpp
     test_iteration_telemetry.cpp
+    test_kernel_radius.cpp
     test_lbfgs_damped.cpp
     test_linearized_infeasibility.cpp
     test_nlp_kkt_check.cpp
@@ -41,6 +44,7 @@ list(APPEND _hven_sqp_sources
     test_qp_inexact_acceptance.cpp
     test_terminal_certificate_counter_fold.cpp
     test_cycle_proof_counter_fold.cpp
+    test_restoration_arc.cpp
     test_restoration_second_order.cpp
     test_restoration_speed.cpp
     test_resume_nonfinite_hessian.cpp

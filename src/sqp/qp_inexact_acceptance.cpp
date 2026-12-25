@@ -171,6 +171,15 @@ bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite 
     return false;
 }
 
+void take_refused_qp_inexact(QpSolution &qs, QpInexactSite site, SqpCounters &total) noexcept {
+    // A wrong sign has no reason among the accepted ones: it is counted at neither.
+    if (qs.certificate.reason != QpCertificateRefusal::kSign) {
+        count_qp_inexact(total, qs.certificate, QpInexactVerdict::kAccepted, site);
+    }
+    qs.inexact_disposition = QpInexactDisposition::kAccepted;
+    qs.status = QpStatus::kOptimal;
+}
+
 bool face_refinement_taken(QpStatus outcome, QpSolution &refined, const QpInexactBounds &b,
                            SqpCounters &total) {
     if (outcome == QpStatus::kOptimal) {

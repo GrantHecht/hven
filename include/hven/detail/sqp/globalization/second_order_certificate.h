@@ -18,7 +18,7 @@
 // constraints at x; that proof does not say that x is a local minimizer of h, and a point that
 // this check refutes is never certified.
 //
-// TWO SEPARATE QUESTIONS, and what each MODE verifies.
+// THREE SEPARATE QUESTIONS, and what each MODE verifies.
 //  (i) REFUTE: along a critical direction d (h'(x; d) = 0, d feasible for the box), the
 //      composite second directional derivative along the straight line
 //          h''(x; d) = sum_viol sigma_k q_k + sum_{kink E, a.d = 0} |q_k|
@@ -45,6 +45,16 @@
 //      Otherwise differenced mode NEVER passes on a curvature search: a symmetric difference bias
 //      can erase true curvature, so a search that finds nothing is LIMITED.
 //  H only GENERATES candidate directions; it never decides a refutation.
+// (iii) THE ARC, exact mode only, and only where (i) and (ii) leave the check without an answer: a
+//      row held on its kink can curve away from every straight line although h falls along
+//      x + t d + t^2/2 w, which bends back onto the kink. For each candidate direction d the w
+//      with the least second derivative of h is computed from the phase's prices (some price with
+//      no negative curvature along d excludes every such arc). Then h is EVALUATED at one point of
+//      the arc within the local radius, and at shorter ones if need be: a fall larger than the
+//      rounding of h at the two points refutes. That evaluation is the whole claim.
+//      It costs one or two decompositions per direction, one Hessian per row (within
+//      kSecondOrderMaxCurvatureEvals) and the evaluations of the escape; a check that answers
+//      without it does none of this.
 //
 // TIERS. n <= kSecondOrderDenseMaxN (the SQP's dense threshold): rank-revealing SVD of the
 // strong rows, the explicit reduced operator, its full eigen-decomposition, and every face of
@@ -54,14 +64,17 @@
 // direction verified; a pass only from a clean inertia read on the whole cone's span, to the
 // shifted tolerance kSecondOrderLargeShiftRel * max|H_ij|.
 //
-// OUTCOMES. kPassed (to the stated tolerance: exact only, or a cone {0} in either mode), kRefuted
-// (exact: a proved local decrease; differenced: a strictly lower point verified as above; x_escape
-// is lower either way), kLimited (neither: only the first-order test stands, and the result says
-// so -- including a limit already in force when the check starts, which does no work at all), and
-// kStopped (a work, time or stop limit arriving inside the check, honoured before an operation:
-// no verdict). A limit arriving DURING the operation that completes a verdict leaves that
-// verdict standing.
+// OUTCOMES. kPassed (to the stated tolerance: exact only, or a cone {0} in either mode): the
+// second-order necessary condition holds at x; it does not say that no curve from x lowers h.
+// kRefuted: a point of lower h was found by evaluation, x_escape (exact: along a critical direction
+// or arc; differenced: verified as above). It is taken because it is lower; that can happen at a
+// strict local minimizer of h whose slope is below the tolerance. kLimited (neither: only the
+// first-order test stands, and the result says so -- including a limit already in force when the
+// check starts, which does no work at all), and kStopped (a work, time or stop limit arriving
+// inside the check, honoured before an operation: no verdict). A limit arriving DURING the
+// operation that completes a verdict leaves that verdict standing.
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -112,6 +125,11 @@ inline constexpr double kSecondOrderRemainderFactor = 16.0;
 /// A free coordinate whose stationarity residual exceeds this fraction of its attainable
 /// gradient (plus the stationarity tolerance) makes the multiplier unusable: kLimited.
 inline constexpr double kSecondOrderMultiplierGross = 1e-3;
+/// The arc: the changes of the held rows and prices per direction (at most twice the number of kink
+/// rows and active bounds, and at most this), and the rounding of a computed row in units of the
+/// sum of its terms' magnitudes.
+inline constexpr std::size_t kSecondOrderArcMaxRounds = 64;
+inline constexpr double kSecondOrderRowRounding = 0x1p-43;
 
 enum class SecondOrderOutcome { kPassed, kRefuted, kLimited, kStopped };
 
@@ -167,8 +185,10 @@ struct SecondOrderCheckResult {
     double h0 = 0.0;                  ///< h at the input point.
     double h_escape = 0.0;            ///< kRefuted: h at x_escape.
     double generator_curvature = 0.0; ///< d'Hd of the last candidate tried (unit d).
-    double composite_curvature = 0.0; ///< h''(x; d) of the last candidate tried.
+    double composite_curvature = 0.0; ///< h'' of the last candidate tried, straight or arc.
     double probe_step = 0.0;          ///< kRefuted: the smallest confirming probe step.
+    double arc_fall = 0.0;            ///< kRefuted along an arc: the fall that decided, else 0.
+    double arc_rounding = 0.0;        ///< The rounding of h at the two points of that fall.
     Index cone_dim = 0;               ///< dim of the cone's span: n - rank(strong rows).
     Index faces = 0;                  ///< faces examined.
     Index candidates = 0;             ///< candidate directions given a composite reading.
