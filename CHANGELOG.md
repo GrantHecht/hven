@@ -481,6 +481,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   dependent, restoration does not compute them: they are then evaluated, at
   most once at each of its iterates that meets the other constraints and the bounds, and counted in
   `evals_values`.
+  An iterate counts on its constraint values, which must be finite, and its bounds alone: also where
+  the objective's gradient or the constraint Jacobian is not finite or its evaluation throws
+  `EvaluationError`, although the step to it is then undone. Versions 0.2.0 to 0.2.2 have no such
+  rule: they can end `kInfeasible`, with `infeasibility_certified` true, after a feasible point.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing

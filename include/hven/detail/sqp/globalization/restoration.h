@@ -482,7 +482,8 @@ bool feasibility_subsolve_certifies(double proximity, double kkt_tol, const Vec 
 /// evaluated and then committed, and only derivatives follow. The answer does not depend on that
 /// order: rows that were last evaluated elsewhere, or never, are evaluated once at the iterate. A
 /// phase whose equality rows are all set aside needs it; a phase that kept to the order for every
-/// other row costs nothing more.
+/// other row costs nothing more. Nor does a step that is undone after the iterate it led to was
+/// read: the answer before the last one is kept, and the phase is back at that point.
 class FeasiblePointWitness final : public NlpModel {
   public:
     /// @param lower The box of the solve, in the variables of @p model.
@@ -535,8 +536,8 @@ class FeasiblePointWitness final : public NlpModel {
     const Vec &upper_;
     const Vec *column_units_;
     double tol_;
-    mutable Reading e_, i_; // the last evaluation of each block
-    mutable Reading asked_; // the last answer of holds()
+    mutable Reading e_, i_;                // the last evaluation of each block
+    mutable Reading asked_, asked_before_; // the last two answers of holds(), the last first
 };
 
 } // namespace hven::detail
