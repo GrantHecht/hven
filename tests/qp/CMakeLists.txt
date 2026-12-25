@@ -307,3 +307,12 @@ else()
     message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader and the "
                    "QpOracleHarness.* tests are not registered")
 endif()
+
+# This one test takes about three minutes on a hosted runner when it has the machine to itself, and
+# longer beside others under ctest --parallel: more than the workflow's --timeout 300 allows for.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/long_test_timeout.cmake"
+    "set_tests_properties(\n"
+    "    QpReleaseReadmission.F7PathCorruptedQp1SolvesAtItsOwnRegularization\n"
+    "    PROPERTIES TIMEOUT 900)\n")
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/long_test_timeout.cmake")
