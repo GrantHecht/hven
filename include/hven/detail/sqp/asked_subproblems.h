@@ -43,6 +43,18 @@
 
 namespace hven::detail {
 
+/// The split of the equality rows that a subproblem's rows were made with: the rows set aside and
+/// the matrix C that reads them from the retained ones (EqualityBasis::coefficients).
+struct RowSplit {
+    std::vector<Index> dropped;
+    Eigen::SparseMatrix<double> C;
+};
+
+/// @p held where it is this split bit for bit, else a new copy of the split.
+[[nodiscard]] std::shared_ptr<const RowSplit> hold_row_split(std::shared_ptr<const RowSplit> held,
+                                                             const std::vector<Index> &dropped,
+                                                             const Eigen::SparseMatrix<double> &C);
+
 /// Every input of a main QP that the driver holds, besides the subproblem's own data.
 struct SubproblemKey {
     Vec x, lambda_e, lambda_i;
@@ -52,10 +64,11 @@ struct SubproblemKey {
     /// other limits is another question.
     double feasibility_limit = 0.0;
     double optimality_limit = 0.0;
-    Index split_changes = 0; ///< changes of the equality basis' row split
-    int rung = 0;            ///< the retry rung the solve applies
-    bool seeded = false;     ///< a warm start is offered
-    Vec seed_x;              ///< its primal point
+    /// The split of the equality rows, or null where the QP carries every one of them.
+    std::shared_ptr<const RowSplit> split;
+    int rung = 0;        ///< the retry rung the solve applies
+    bool seeded = false; ///< a warm start is offered
+    Vec seed_x;          ///< its primal point
     std::vector<BoundState> seed_bounds;
     std::vector<bool> seed_rows;
     std::vector<std::uint8_t> labels; ///< the kernel's labels of its last answer, if it uses them

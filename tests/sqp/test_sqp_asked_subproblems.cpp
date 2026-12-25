@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -506,6 +507,142 @@ TEST_P(SqpAskedSubproblems, AJudgedStepEmptiesTheList) {
     EXPECT_EQ(counter(r, "sqp.unjudged_qp_list_peak"), 2);
 }
 
+// Two equality rows on x1, the second c times the first, so one is set aside and C is c or 1/c.
+// Nothing moves x1. x0 goes through four adjacent doubles below 1 and back, by steps that nothing
+// judges, and c is 1 at the first two and 2 at the others: the split changes at every other major
+// and returns to what it was. The same QP with the same split comes up one round later. With
+// `drift`, c is 5 and 3 in place of 1 and 2 from the second round on: then the second round is the
+// first again in everything but C.
+class MovingSplit final : public NlpModel {
+  public:
+    explicit MovingSplit(bool drift = false) : drift_(drift) {}
+
+    Index n() const override { return 2; }
+    Index me() const override { return 2; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &x) const override {
+        return (Vec(2) << (x(0) == at(1) ? 3.0 : -1.0) * std::ldexp(1.0, -10), 0.0).finished();
+    }
+    Vec eval_ce(const Vec &x) const override {
+        return (Vec(2) << x(1), factor(x) * x(1)).finished();
+    }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s * std::ldexp(1.0, 43);
+        h.insert(1, 1) = s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM a(2, 2);
+        a.insert(0, 1) = 1.0;
+        a.insert(1, 1) = factor(x);
+        a.makeCompressed();
+        return a;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return (Vec(2) << at(4), 0.0).finished(); }
+
+  private:
+    // 1 - k 2^-53.
+    static double at(int k) { return 1.0 - std::ldexp(static_cast<double>(k), -53); }
+    double factor(const Vec &x) const {
+        top_seen_ = top_seen_ || x(0) == at(1);
+        second_ = second_ || (drift_ && top_seen_ && x(0) == at(4));
+        return x(0) >= at(2) ? (second_ ? 3.0 : 2.0) : (second_ ? 5.0 : 1.0);
+    }
+    bool drift_;
+    mutable bool top_seen_ = false;
+    mutable bool second_ = false;
+    Vec lo_ = Vec::Constant(2, -kInf);
+    Vec up_ = Vec::Constant(2, kInf);
+};
+
+// Compared by a count of the changes instead of by the split, no key repeats: the iteration limit.
+TEST_P(SqpAskedSubproblems, ASplitThatReturnsIsSeenAgain) {
+    const SqpResult r = solve(MovingSplit());
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(counter(r, "sqp.repeated_qp_ends"), 1);
+    EXPECT_GE(r.equality_basis.split_changes, 3);
+    EXPECT_FALSE(r.equality_basis.switched_off);
+    EXPECT_LT(r.counters.major_iters, 20);
+}
+
+// The same rows set aside and the same QP data, another C from the second round on: every
+// subproblem of that round is a new question. Without the drift the second round's second one is
+// already the first repeat, and the list holds 5; with it the list holds both rounds, 8.
+TEST_P(SqpAskedSubproblems, AnotherCAloneIsAnotherQuestion) {
+    const SqpResult plain = solve(MovingSplit());
+    const SqpResult drift = solve(MovingSplit(true));
+    EXPECT_EQ(drift.status, SolveStatus::kStalled) << drift.message;
+    EXPECT_EQ(counter(plain, "sqp.unjudged_qp_list_peak"), 5);
+    EXPECT_EQ(counter(drift, "sqp.unjudged_qp_list_peak"), 8);
+}
+
+#if defined(HVEN_HAS_QP_KERNEL)
+// The row x1 = 3 has no step inside the first radius: the elastic ladder, on the kernel's engine
+// for the rungs. Once it is met, x0 alone is left, with a step of -g0 / 1e15 that leaves x0 = 1.
+class LadderThenStill final : public NlpModel {
+  public:
+    explicit LadderThenStill(double g0) : g0_(g0) {}
+
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return (Vec(2) << g0_, 0.0).finished(); }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x(1) - 3.0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s * 1e15;
+        h.insert(1, 1) = s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM a(1, 2);
+        a.insert(0, 1) = 1.0;
+        a.makeCompressed();
+        return a;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return (Vec(2) << 1.0, 0.0).finished(); }
+
+  private:
+    double g0_;
+    Vec lo_ = Vec::Constant(2, -kInf);
+    Vec up_ = Vec::Constant(2, kInf);
+};
+
+// The one further solve after a repeat keeps nothing from earlier QPs, the labels of the rungs'
+// engine included. Without a repeat (g0 = 0) those labels stay.
+TEST(SqpAskedSubproblemsRungs, TheFurtherSolveDropsTheLabelsOfTheRungs) {
+    for (const double g0 : {0.0, 1e-3}) {
+        SCOPED_TRACE(g0);
+        SqpSolver s(quiet());
+        detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        const LadderThenStill m(g0);
+        const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+        EXPECT_GE(detail::SqpSolverAccess::impl(s).elastic_kernel_counts().asked, 1);
+        if (g0 == 0.0) {
+            EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+            EXPECT_TRUE(detail::SqpSolverAccess::rung_kernel_keeps_labels(s));
+        } else {
+            EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+            EXPECT_EQ(counter(r, "sqp.repeated_qp_ends"), 1);
+            EXPECT_FALSE(detail::SqpSolverAccess::rung_kernel_keeps_labels(s));
+        }
+    }
+}
+#endif
+
 // h x = -4 has no step inside the radius from x = 1, and with the curvature 1e20 the elastic step
 // is its penalty weight, at most 1e8, over that curvature: restoration. Its subproblems have the
 // same curvature, so it takes unjudged steps until one comes up again. The solve ends on that stall
@@ -660,7 +797,7 @@ TEST(AskedSubproblemsList, EveryFieldOfTheKeyCounts) {
     differs([](auto &k) { k.overrides.row_accuracy_eq_rows = 3; });
     differs([](auto &k) { k.feasibility_limit = 1e-9; });
     differs([](auto &k) { k.optimality_limit = 1e-9; });
-    differs([](auto &k) { k.split_changes = 1; });
+    differs([](auto &k) { k.split = std::make_shared<const detail::RowSplit>(); });
     differs([](auto &k) { k.rung = 1; });
     differs([](auto &k) { k.seeded = true; });
     differs([](auto &k) { k.seed_x = Vec::Constant(1, 1.0); });
@@ -668,6 +805,46 @@ TEST(AskedSubproblemsList, EveryFieldOfTheKeyCounts) {
     differs([](auto &k) { k.seed_rows.push_back(true); });
     differs([](auto &k) { k.labels.push_back(1); });
     differs([](auto &k) { k.lift = std::make_shared<const detail::MixedLiftData>(); });
+}
+
+// Two QPs that differ in C alone, with the same rows set aside, are two questions. A split is
+// compared by its bits, and held again only where it has changed.
+TEST(AskedSubproblemsList, TheSplitIsComparedByItsContents) {
+    const QpProblem qp;
+    Eigen::SparseMatrix<double> c(2, 1);
+    c.insert(0, 0) = 1.0;
+    c.insert(1, 0) = 0.0;
+    c.makeCompressed();
+    const std::vector<Index> dropped = {2};
+    const auto held = detail::hold_row_split(nullptr, dropped, c);
+    EXPECT_EQ(detail::hold_row_split(held, dropped, c), held);
+    detail::SubproblemKey base = key_at(1.0);
+    base.split = held;
+    detail::SubproblemKey copy = key_at(1.0);
+    copy.split = detail::hold_row_split(nullptr, dropped, c);
+    EXPECT_TRUE(detail::same_subproblem_key(base, copy));
+    EXPECT_EQ(detail::subproblem_checksum(qp, base), detail::subproblem_checksum(qp, copy));
+    detail::AskedSubproblems asked;
+    asked.remember(7, base);
+    const auto other_is_asked = [&](const std::vector<Index> &rows,
+                                    const Eigen::SparseMatrix<double> &coefficients) {
+        detail::SubproblemKey k = key_at(1.0);
+        k.split = detail::hold_row_split(held, rows, coefficients);
+        EXPECT_NE(k.split, held);
+        EXPECT_FALSE(asked.holds(7, k)); // under equal checksums too
+        EXPECT_NE(detail::subproblem_checksum(qp, base), detail::subproblem_checksum(qp, k));
+    };
+    Eigen::SparseMatrix<double> value = c;
+    value.valuePtr()[0] = 2.0;
+    other_is_asked(dropped, value);
+    Eigen::SparseMatrix<double> sign = c;
+    sign.valuePtr()[1] = -0.0;
+    other_is_asked(dropped, sign);
+    Eigen::SparseMatrix<double> pattern(2, 1);
+    pattern.insert(0, 0) = 1.0;
+    pattern.makeCompressed();
+    other_is_asked(dropped, pattern);
+    other_is_asked({1}, c);
 }
 
 // Quasi-Newton matrices are compared by their contents, not by where they are held.

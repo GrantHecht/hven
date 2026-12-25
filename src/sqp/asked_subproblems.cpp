@@ -72,7 +72,21 @@ bool same_lift(const MixedLiftData &a, const MixedLiftData &b) {
            same_dense(a.v, b.v);
 }
 
+bool same_split_data(const RowSplit &a, const std::vector<Index> &dropped,
+                     const Eigen::SparseMatrix<double> &C) {
+    return a.dropped == dropped && same_sparse(a.C, C);
+}
+
 } // namespace
+
+std::shared_ptr<const RowSplit> hold_row_split(std::shared_ptr<const RowSplit> held,
+                                               const std::vector<Index> &dropped,
+                                               const Eigen::SparseMatrix<double> &C) {
+    if (held && same_split_data(*held, dropped, C)) {
+        return held;
+    }
+    return std::make_shared<const RowSplit>(RowSplit{dropped, C});
+}
 
 bool same_bits(const Vec &a, const Vec &b) {
     return a.size() == b.size() && same_reals(a.data(), b.data(), a.size());
@@ -87,7 +101,9 @@ bool same_subproblem_key(const SubproblemKey &a, const SubproblemKey &b) {
            same_bits(a.lambda_i, b.lambda_i) && same(radius_a, radius_b) &&
            same(primal_a, primal_b) && same(dual_a, dual_b) && same(cap_a, cap_b) &&
            cap_rows_a == cap_rows_b && same(a.feasibility_limit, b.feasibility_limit) &&
-           same(a.optimality_limit, b.optimality_limit) && a.split_changes == b.split_changes &&
+           same(a.optimality_limit, b.optimality_limit) &&
+           (a.split == b.split ||
+            (a.split && b.split && same_split_data(*a.split, b.split->dropped, b.split->C))) &&
            a.rung == b.rung && a.seeded == b.seeded && same_bits(a.seed_x, b.seed_x) &&
            a.seed_bounds == b.seed_bounds && a.seed_rows == b.seed_rows && a.labels == b.labels &&
            (a.lift == b.lift || (a.lift && b.lift && same_lift(*a.lift, *b.lift)));
@@ -113,7 +129,13 @@ std::uint64_t subproblem_checksum(const QpProblem &qp, const SubproblemKey &key)
     h.index(key.overrides.row_accuracy_eq_rows);
     h.real(key.feasibility_limit);
     h.real(key.optimality_limit);
-    h.index(key.split_changes);
+    if (key.split) {
+        h.index(static_cast<Index>(key.split->dropped.size()));
+        for (const Index row : key.split->dropped) {
+            h.index(row);
+        }
+        h.sparse(key.split->C);
+    }
     h.index(key.rung);
     h.index(key.seeded ? 1 : 0);
     h.vec(key.seed_x);

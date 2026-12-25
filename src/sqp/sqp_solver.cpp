@@ -5752,12 +5752,11 @@ struct EqualityBasisState {
     std::vector<Evidence> evidence; // |D|, the inconsistency evidence per dropped row
     Vec gap;
     std::vector<detail::EqualityGapBand> band;
+    // The split of the last dispatched QP that had one (detail::hold_row_split).
+    std::shared_ptr<const detail::RowSplit> asked_split;
 };
 
-struct EqualitySplit {
-    std::vector<Index> dropped;
-    Eigen::SparseMatrix<double> C;
-};
+using EqualitySplit = detail::RowSplit;
 
 EqualitySplit snapshot_split(const detail::EqualityBasis &b) {
     return {b.dropped(), b.coefficients()};
@@ -6754,13 +6753,13 @@ struct SqpSolverImpl::MajorState {
     bool unjudged = false;
     // A caller-unit test refused a point the scaled test had passed, on this major.
     bool caller_refused = false;
-    // THE MAIN QP'S SCALAR INPUTS AS DISPATCHED, which the driver changes before it has left the
-    // QP (remember_unjudged_subproblem), whether the kernel was asked for it, and whether a step
-    // has been judged since.
+    // THE MAIN QP'S SCALAR INPUTS AND ROW SPLIT AS DISPATCHED, which the driver may change before
+    // it has left the QP (remember_unjudged_subproblem), whether the kernel was asked for it, and
+    // whether a step has been judged since.
     QpSolveOverrides asked_overrides;
     double asked_feasibility_limit = 0.0;
     double asked_optimality_limit = 0.0;
-    Index asked_split_changes = 0;
+    std::shared_ptr<const detail::RowSplit> asked_split;
     int asked_rung = 0;
     bool kernel_asked = false;
     bool judged = false;
@@ -8197,7 +8196,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
 // (ownership doc section 6.2).
 // ---------------------------------------------------------------------------
 
-// The inputs of this major's main QP that are not its own data. All but the scalars in `mj` are
+// The inputs of this major's main QP that are not its own data. All but those kept in `mj` are
 // still as dispatched wherever this is called.
 detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
                                                     const MajorState &mj) const {
@@ -8208,7 +8207,7 @@ detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
     key.overrides = mj.asked_overrides;
     key.feasibility_limit = mj.asked_feasibility_limit;
     key.optimality_limit = mj.asked_optimality_limit;
-    key.split_changes = mj.asked_split_changes;
+    key.split = mj.asked_split;
     key.rung = mj.asked_rung;
     key.seeded = st.have_seed;
     if (st.have_seed) {
@@ -8263,6 +8262,13 @@ void SqpSolverImpl::remember_unjudged_subproblem(SolveState &st, const MajorStat
     const std::uint64_t checksum = detail::subproblem_checksum(st.qp, key);
     st.asked.remember(checksum, std::move(key));
 }
+
+#if defined(HVEN_HAS_QP_KERNEL)
+bool SqpSolverAccess::rung_kernel_keeps_labels(const SqpSolver &solver) {
+    const auto &engine = solver.impl().kernel_rung_engine_;
+    return engine != nullptr && engine->keeps_labels();
+}
+#endif
 
 void SqpSolverImpl::set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const {
     // Off the exact-step path, and inside a restoration sub-solve, the pair stays at "no cap": the
@@ -12231,7 +12237,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     mj.asked_overrides = overrides;
     mj.asked_feasibility_limit = opts_.qp.feasibility_tol;
     mj.asked_optimality_limit = opts_.qp.optimality_tol;
-    mj.asked_split_changes = st.out.equality_basis.split_changes;
+    // Copied only where the split has changed since it was last held.
+    if (st.eqb.basis.reduces()) {
+        st.eqb.asked_split = detail::hold_row_split(
+            std::move(st.eqb.asked_split), st.eqb.basis.dropped(), st.eqb.basis.coefficients());
+        mj.asked_split = st.eqb.asked_split;
+    } else {
+        mj.asked_split = nullptr;
+    }
     mj.asked_rung = static_cast<int>(st.pending_rung);
     if (repeats_asked_subproblem(st, mj, !mj.caller_refused)) {
         // Before the solve ends here: the prices, once, if this x has not been tried.
@@ -12267,6 +12280,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
 #if defined(HVEN_HAS_QP_KERNEL)
         if (kernel_engine_ != nullptr) {
             kernel_engine_->forget();
+        }
+        if (kernel_rung_engine_ != nullptr) {
+            kernel_rung_engine_->forget();
         }
 #endif
     }

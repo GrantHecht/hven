@@ -363,6 +363,8 @@ class KernelQpAdapter {
     /// Forgets the labels and the basis layer, not the counters. The adapter does so by itself
     /// after an error of the kernel, an exception and a change of the problem's shape.
     void forget() noexcept;
+    /// Labels of an earlier answer are kept, for whatever activity they belong to.
+    [[nodiscard]] bool keeps_labels() const noexcept;
 
   private:
     struct Impl;

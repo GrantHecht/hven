@@ -3357,6 +3357,9 @@ class SqpSolverImpl {
 struct SqpSolverAccess {
     static SqpSolverImpl &impl(SqpSolver &solver) { return solver.impl(); }
     static const SqpSolverImpl &impl(const SqpSolver &solver) { return solver.impl(); }
+    /// The engine of the elastic ladders' rungs exists and keeps labels of an earlier rung. Only in
+    /// a build with the QP kernel.
+    static bool rung_kernel_keeps_labels(const SqpSolver &solver);
     /// True when no stop flag is held by the driver or by any QP engine it owns
     /// (the flag is withdrawn at every solve exit).
     static bool qp_stop_disarmed(const SqpSolver &solver) {

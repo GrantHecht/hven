@@ -1275,4 +1275,6 @@ KernelQpAdapter::offered_labels(const QpSolution &seed) const noexcept {
 
 void KernelQpAdapter::forget() noexcept { impl_->forget(); }
 
+bool KernelQpAdapter::keeps_labels() const noexcept { return impl_->kept.has_value(); }
+
 } // namespace hven::detail
