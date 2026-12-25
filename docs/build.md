@@ -162,6 +162,10 @@ enough to be worth stating precisely:
   `src/CMakeLists.txt`, not a ccache setting: nothing in a ccache config
   makes a GCC `.gch` validate its own inputs.
 
+CI (`.github/workflows/ci.yml`) sets the same `sloppiness` through
+`CCACHE_SLOPPINESS`, and `CCACHE_COMPILERCHECK=%compiler% --version`; see
+`docs/ci.md` "The compiler cache".
+
 The safeguard that actually protects the verification path is none of
 these: `scripts/check_pch_neutrality.sh` exports `CCACHE_DISABLE=1` for
 both of its builds, so the byte-identity comparison always compiles the

@@ -131,10 +131,10 @@ jobs:
       - uses: actions/checkout@v4
         with: {submodules: recursive}
 
-      - name: Install ninja and clang
+      - name: Install ninja, clang and ccache
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang ninja-build libomp-dev
+          sudo apt-get install -y clang ninja-build libomp-dev ccache
 
       - name: Install Intel MKL via the oneAPI apt repository
         run: |
@@ -155,6 +155,39 @@ jobs:
           # the three hardcoded fallbacks.
           echo "ONEAPI_ROOT=/opt/intel/oneapi" >> "$GITHUB_ENV"
           echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
+
+      # COMPILER CACHE (all three platforms; docs/ci.md). CMake picks ccache up
+      # from PATH by itself. A cached object is served only when ccache's hash of
+      # the compiler, the command line and the content of every file read matches:
+      #   - CCACHE_COMPILERCHECK: the compiler is identified by what it says of
+      #     itself (version and build), not by the driver file's mtime;
+      #   - the flags, and so the SIMD target, are part of the hash. Only this
+      #     job's main Build is saved, and it pins -march (Configure below), so no
+      #     object built for one runner's CPU reaches another;
+      #   - MKL's and the system's headers are hashed like any other file.
+      # CCACHE_SLOPPINESS is what ccache's manual requires for a precompiled
+      # header (with -fno-pch-timestamp, which src/CMakeLists.txt sets). The key
+      # names the compiler and MKL versions so that a new one starts a new line of
+      # caches; correctness does not rest on the key.
+      - name: Set up the compiler cache
+        id: ccache
+        run: |
+          {
+            echo "CCACHE_DIR=${RUNNER_TEMP}/ccache"
+            echo "CCACHE_MAXSIZE=600M"
+            echo "CCACHE_COMPILERCHECK=%compiler% --version"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+          } >> "$GITHUB_ENV"
+          compiler="$(clang++ --version | sha256sum | cut -c1-12)"
+          mkl="$(dpkg-query -W -f='${Version}' intel-oneapi-mkl-devel-2026.2)"
+          echo "key=ccache-linux-${compiler}-mkl-${mkl}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ccache.outputs.key }}-
 
       # HVEN_SIMD_ARCH=x86-64-v3 pins this lane's ISA (the uniform-flag-regime CI
       # posture): under the unified flag regime the asserting binaries carry
@@ -184,7 +217,24 @@ jobs:
       # from the macOS lane -- see its Build step's comment for why).
       - name: Build
         id: build
-        run: cmake --build build
+        run: |
+          ccache --zero-stats > /dev/null
+          cmake --build build
+
+      - name: Compiler cache hit rate
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        shell: bash
+        run: |
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:' || echo 'no cacheable compile')"
+
+      # Saved straight after the build, whatever the tests then say: a red test
+      # does not make the objects wrong.
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Test
         # No HVEN_RIG_MACHINE here, by design: the committed MKL float rows are
@@ -467,14 +517,14 @@ jobs:
       - uses: actions/checkout@v4
         with: {submodules: recursive}
 
-      - name: Install ninja
+      - name: Install ninja and ccache
         # AppleClang (the Xcode Command Line Tools' compiler) is used as-is
         # via CMAKE_CXX_COMPILER left unset in the macos-clang-release
         # preset -- no LLVM to install. Accelerate ships with the OS, so
         # there is no package-install step for the sparse backend either;
         # cmake/FindAccelerateSparse.cmake finds it via the SDK's default
         # framework search path.
-        run: brew install ninja
+        run: brew install ninja ccache
 
       # ONE SOURCE for this job's machine label, exported to every later step.
       # It has two consumers and they must agree: the Test step, where the
@@ -511,6 +561,27 @@ jobs:
           echo "machine label for this job: $label"
           echo "HVEN_RIG_MACHINE=$label" >> "$GITHUB_ENV"
 
+      # COMPILER CACHE: see linux-clang-release's "Set up the compiler cache".
+      # Accelerate has no version of its own to key on; its SDK headers are
+      # hashed with every other header.
+      - name: Set up the compiler cache
+        id: ccache
+        run: |
+          {
+            echo "CCACHE_DIR=${RUNNER_TEMP}/ccache"
+            echo "CCACHE_MAXSIZE=600M"
+            echo "CCACHE_COMPILERCHECK=%compiler% --version"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+          } >> "$GITHUB_ENV"
+          echo "key=ccache-macos-$(clang++ --version | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ccache.outputs.key }}-
+
       # HVEN_SIMD_ARCH=apple-m1 (-mcpu=apple-m1, the wheel path's own Apple
       # baseline) pins this lane's ISA — same uniform-flag CI posture as the Linux
       # lane's Configure step; see docs/notes/2026-08-16-m3-u0-design.md §2.
@@ -522,7 +593,24 @@ jobs:
       # build tree and none of them needs a test result.
       - name: Build
         id: build
-        run: cmake --build build-macos
+        run: |
+          ccache --zero-stats > /dev/null
+          cmake --build build-macos
+
+      - name: Compiler cache hit rate
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        shell: bash
+        run: |
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:' || echo 'no cacheable compile')"
+
+      # Saved straight after the build, whatever the tests then say: a red test
+      # does not make the objects wrong.
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Test
         # HVEN_RIG_MACHINE comes from the label step above (via $GITHUB_ENV),
@@ -728,8 +816,8 @@ jobs:
       - uses: actions/checkout@v4
         with: {submodules: recursive}
 
-      - name: Install ninja
-        run: choco install ninja --no-progress -y
+      - name: Install ninja and ccache
+        run: choco install ninja ccache --no-progress -y
 
       - name: Report runner image and MSVC toolset
         shell: pwsh
@@ -834,6 +922,27 @@ jobs:
           echo 'C:\Program Files (x86)\Intel\oneAPI\mkl\latest\bin' >> "$GITHUB_PATH"
           echo 'C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin' >> "$GITHUB_PATH"
 
+      # COMPILER CACHE: see linux-clang-release's "Set up the compiler cache".
+      - name: Set up the compiler cache
+        id: ccache
+        shell: bash
+        run: |
+          {
+            echo "CCACHE_DIR=${RUNNER_TEMP}/ccache"
+            echo "CCACHE_MAXSIZE=600M"
+            echo "CCACHE_COMPILERCHECK=%compiler% --version"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+          } >> "$GITHUB_ENV"
+          compiler="$('/c/Program Files/LLVM/bin/clang-cl.exe' --version | sha256sum | cut -c1-12)"
+          echo "key=ccache-windows-${compiler}-${HVEN_ONEAPI_CACHE_KEY}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ccache.outputs.key }}-
+
       # HVEN_SIMD_ARCH=x86-64-v3 — same uniform-flag CI posture as the Linux lane's
       # Configure step (this lane also asserts the MKL-backend suite); see
       # docs/notes/2026-08-16-m3-u0-design.md §2.
@@ -845,7 +954,24 @@ jobs:
       # from the macOS lane -- see its Build step's comment for why).
       - name: Build
         id: build
-        run: cmake --build build-windows
+        run: |
+          ccache --zero-stats | Out-Null
+          cmake --build build-windows
+
+      - name: Compiler cache hit rate
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        shell: bash
+        run: |
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:' || echo 'no cacheable compile')"
+
+      # Saved straight after the build, whatever the tests then say: a red test
+      # does not make the objects wrong.
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Test
         # No HVEN_RIG_MACHINE here, by design -- same reason as the Linux lane:

@@ -17,7 +17,7 @@ newer commit lands on the same ref.
 Runs on `ubuntu-latest`. Steps:
 
 1. Checkout with `submodules: recursive` (pulls `dep/eigen`, `dep/fmt`, `dep/lusol-cpp`).
-2. Install `clang` and `ninja-build` via apt.
+2. Install `clang`, `ninja-build` and `ccache` via apt.
 3. Install Intel MKL, pinned to `intel-oneapi-mkl-devel-2026.2` (the lane is the reference build for the exact route pins, so
    it names its MKL; 2026.1 and 2026.2 are bit-identical on every route-pin cell)
    via the Intel oneAPI apt repository, then export `ONEAPI_ROOT` and `MKLROOT` into
@@ -40,7 +40,8 @@ Runs on `ubuntu-latest`. Steps:
    run, so a lane result is always readable against its hardware. The
    coverage lane prints `lscpu` the same way, and its configure output carries
    the verdict.
-5. Build (`cmake --build build`).
+5. Build (`cmake --build build`), through the compiler cache ("The compiler
+   cache" below).
 6. Test (`ctest --test-dir build --parallel "$(nproc)" --output-on-failure`;
    "Tests in parallel" below).
 7. Accelerate backend syntax check, stubbed
@@ -97,6 +98,19 @@ that with `GTEST_OUTPUT` naming a directory every process writes a report of its
 own name. A new test that writes a file uses a name no other test uses; one
 that asserts or budgets wall-clock time is made `RUN_SERIAL`.
 
+## The compiler cache
+
+The three gate lanes run their main build through ccache, kept between runs by
+`actions/cache` (600 MB compressed at most per cache, saved after the build
+whatever the tests say). The job log's "Compiler cache hit rate" step prints one
+line. ccache serves an object only when the compiler (as `--version` names it),
+the command line and the content of every file read all match, so a new
+compiler, flag or MKL gives a miss; the cache key names the compiler and MKL
+versions as well. `CCACHE_SLOPPINESS=pch_defines,time_macros` and
+`-fno-pch-timestamp` are what ccache's manual requires with a precompiled header
+(`docs/build.md`, "ccache"). Only the main build is saved: the other builds do
+not pin the CPU target, and `check_pch_neutrality.sh` disables ccache.
+
 ## macOS lane (`macos-clang-release` job)
 
 Runs on `macos-latest` (Apple Silicon). Steps:
@@ -119,7 +133,7 @@ Runs on `macos-latest` (Apple Silicon). Steps:
    which is how the lane behaved before this step existed.
 4. Configure with the new `macos-clang-release` CMake preset
    (`CMakePresets.json`; `binaryDir` `build-macos/`).
-5. Build (`cmake --build build-macos`).
+5. Build (`cmake --build build-macos`), through the compiler cache.
 6. Test (`ctest --test-dir build-macos --parallel "$(sysctl -n hw.ncpu)"
    --output-on-failure`) — the one lane
    whose run asserts committed float rows rather than reporting them as
@@ -219,7 +233,7 @@ claim-ceiling bookkeeping and the project's Mac docket.
 Runs on `windows-latest`. Steps:
 
 1. Checkout with `submodules: recursive`.
-2. Install Ninja (`choco install ninja`) — LLVM/clang-cl is preinstalled on
+2. Install Ninja and ccache (`choco install ninja ccache`) — LLVM/clang-cl is preinstalled on
    the runner image at `C:\Program Files\LLVM\bin\clang-cl.exe`, the same
    path tycho's own `x64-Clang-Release` preset (`CMakePresets.json`, read
    read-only as this job's clang-cl precedent) hard-codes.
@@ -228,7 +242,7 @@ Runs on `windows-latest`. Steps:
    (`CMakePresets.json`; `binaryDir` `build-windows/`) — its
    `CMAKE_C(XX)_COMPILER*`/`CMAKE_LINKER`/architecture/toolset block is
    tycho's `x64-Clang-Release` preset verbatim.
-5. Build (`cmake --build build-windows`).
+5. Build (`cmake --build build-windows`), through the compiler cache.
 6. Test (`ctest --test-dir build-windows --parallel $env:NUMBER_OF_PROCESSORS
    --output-on-failure`).
 

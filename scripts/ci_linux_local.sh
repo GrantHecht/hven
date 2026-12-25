@@ -36,7 +36,8 @@
 #                      grep and readelf check)
 #   Assert installed export contract
 # As in CI, the steps after Build run whether or not Test passed (they are
-# gated on the build only).
+# gated on the build only). The compiler cache CI sets up is not reproduced:
+# CMake uses a local ccache, with its own configuration, if there is one.
 #
 # Environment:
 #   HVEN_CI_LOCAL_WORKDIR      Directory for the install-smoke trees and the
