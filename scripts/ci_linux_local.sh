@@ -21,8 +21,9 @@
 #                      Accelerate syntax check reads that tree's googletest)
 #   Runner CPU and MKL dispatch (informational)
 #   Build
-#   Test               MKL_NUM_THREADS=1 ctest --output-on-failure --timeout 300
-#                      (serial, as in CI, unless HVEN_CI_LOCAL_CTEST_JOBS is set)
+#   Test               MKL_NUM_THREADS=1 ctest --parallel 4 --output-on-failure
+#                      --timeout 300 (4 = the cores of the hosted runner; see
+#                      HVEN_CI_LOCAL_CTEST_JOBS)
 #   Slow suite (scheduled)  only with HVEN_CI_LOCAL_SLOW=1 (see Environment)
 #   Accelerate backend syntax check (a SKIP counts as a failure here: in CI
 #                      the build tree it needs always exists)
@@ -38,7 +39,8 @@
 #                              step logs (default: a fresh mktemp directory,
 #                              kept, and printed).
 #   HVEN_CI_LOCAL_JOBS         Build parallelism for every build (default 6, as CI).
-#   HVEN_CI_LOCAL_CTEST_JOBS   ctest -j (default 1, as CI).
+#   HVEN_CI_LOCAL_CTEST_JOBS   ctest --parallel (default 4, as on the hosted
+#                              runner).
 #   HVEN_CI_LOCAL_STEP_PREFIX  A command every step is run under, split on
 #                              spaces (e.g. a scheduler that grants a machine
 #                              slot per step). Default: none.
@@ -54,7 +56,7 @@ set -uo pipefail
 HVEN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${HVEN_CI_LOCAL_WORKDIR:-$(mktemp -d /tmp/hven-ci-local.XXXXXX)}"
 JOBS="${HVEN_CI_LOCAL_JOBS:-6}"
-CTEST_JOBS="${HVEN_CI_LOCAL_CTEST_JOBS:-1}"
+CTEST_JOBS="${HVEN_CI_LOCAL_CTEST_JOBS:-4}"
 read -r -a PREFIX <<< "${HVEN_CI_LOCAL_STEP_PREFIX:-}"
 mkdir -p "${WORK}/logs"
 cd "${HVEN_ROOT}" || exit 1
@@ -86,7 +88,7 @@ step "Configure" "cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3"
 build_ok=$?
 
 if [ "${build_ok}" -eq 0 ]; then
-    step "Test" "MKL_NUM_THREADS=1 ctest --test-dir build --output-on-failure --timeout 300 -j ${CTEST_JOBS}"
+    step "Test" "MKL_NUM_THREADS=1 ctest --test-dir build --parallel ${CTEST_JOBS} --output-on-failure --timeout 300"
     if [ "${HVEN_CI_LOCAL_SLOW:-}" = "1" ]; then
         step "Slow suite (scheduled)" \
             "rc=0; for exe in model/hven_model_tests sqp/hven_sqp_tests warmstart/hven_warmstart_tests; do \

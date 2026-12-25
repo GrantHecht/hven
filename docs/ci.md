@@ -40,7 +40,8 @@ Runs on `ubuntu-latest`. Steps:
    coverage lane prints `lscpu` the same way, and its configure output carries
    the verdict.
 5. Build (`cmake --build build`).
-6. Test (`ctest --test-dir build --output-on-failure`).
+6. Test (`ctest --test-dir build --parallel "$(nproc)" --output-on-failure`;
+   "Tests in parallel" below).
 7. Accelerate backend syntax check, stubbed
    (`scripts/check_accelerate_syntax_linux.sh`) — cheap and Linux-runnable,
    so it rides in this job rather than a separate one. See that script's own
@@ -63,6 +64,24 @@ workflow). Locally, the same configure/build/ctest sequence (steps 4-6
 above) is also re-verified by hand before every push to this lane, on both
 the release and debug presets — 116/116 tests passing, 0 failed, at the
 commit that added the three-OS matrix.
+
+## Tests in parallel
+
+All three lanes run one test process per core. A test that cannot share the
+machine says so to ctest where it is registered:
+
+- `RUN_SERIAL`: the three corpus-runner wall-deadline tests (`tests/bench`,
+  not on Windows) and the forced time-limit exit test (`tests/solver`), whose
+  outcome depends on how soon a process is scheduled.
+- `RESOURCE_LOCK`: the compile-fail probes and `HeaderSelfContained`, which
+  run a nested build in the one build directory.
+- A longer `TIMEOUT` for the one test that needs about three minutes alone
+  (`tests/qp`).
+
+The test executables link their own main (`tests/support/gtest_main.cpp`), so
+that with `GTEST_OUTPUT` naming a directory every process writes a report of its
+own name. A new test that writes a file uses a name no other test uses; one
+that asserts or budgets wall-clock time is made `RUN_SERIAL`.
 
 ## macOS lane (`macos-clang-release` job)
 
@@ -87,7 +106,8 @@ Runs on `macos-latest` (Apple Silicon). Steps:
 4. Configure with the new `macos-clang-release` CMake preset
    (`CMakePresets.json`; `binaryDir` `build-macos/`).
 5. Build (`cmake --build build-macos`).
-6. Test (`ctest --test-dir build-macos --output-on-failure`) — the one lane
+6. Test (`ctest --test-dir build-macos --parallel "$(sysctl -n hw.ncpu)"
+   --output-on-failure`) — the one lane
    whose run asserts committed float rows rather than reporting them as
    context-mismatched. The step sets `VECLIB_MAXIMUM_THREADS=1` (to make
    Accelerate's results run-to-run deterministic): two runs of identical code differed on 19 of 68
@@ -195,7 +215,8 @@ Runs on `windows-latest`. Steps:
    `CMAKE_C(XX)_COMPILER*`/`CMAKE_LINKER`/architecture/toolset block is
    tycho's `x64-Clang-Release` preset verbatim.
 5. Build (`cmake --build build-windows`).
-6. Test (`ctest --test-dir build-windows --output-on-failure`).
+6. Test (`ctest --test-dir build-windows --parallel $env:NUMBER_OF_PROCESSORS
+   --output-on-failure`).
 
 **MKL install, cached.** Intel MKL has no Windows apt-equivalent one-liner,
 and its offline installer is large (~1.9 GB for the combined oneAPI
@@ -553,8 +574,10 @@ Three mechanics worth knowing before reading one:
 - **The value names a DIRECTORY** (trailing slash),
   `${{ runner.temp }}/gtest-xml/`, not a file. `gtest_discover_tests` invokes
   the test binary once per test case; GoogleTest's directory-mode writer
-  generates a fresh collision-free filename per invocation, where a fixed path
-  would leave only the last test's output behind.
+  generates a fresh filename per invocation, where a fixed path would leave
+  only the last test's output behind. That choice is not safe between processes
+  running side by side, so the tests' own main (`tests/support/gtest_main.cpp`)
+  turns the directory form into `<executable>-<pid>-<time>.xml`.
 - **`if-no-files-found: warn`**, deliberately: the artifact is diagnostic
   output, and a missing one is not itself a failure the way a missing
   `rig-report-accelerate.txt` is (that one is `error`, because it is the

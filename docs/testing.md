@@ -28,6 +28,12 @@ executable each source landed in.
 `ctest --test-dir build -R '^SsnEngine\.' -j4` (ctest names are `Suite.Test`; `ctest -N` lists them).
 `ScaleF7Slow.*` suites are excluded from ctest registration and run directly with a gtest filter.
 
+**Run the suite in parallel.** `ctest --test-dir build --parallel 4` (CI uses one process per core,
+`docs/ci.md` "Tests in parallel"). A test that writes a file uses a name no other test uses; one that
+asserts or budgets wall-clock time is registered `RUN_SERIAL`; one that builds in the build directory
+takes the `hven_compile_fail_nested_build` lock. The executables link `tests/support/gtest_main.cpp`,
+not `GTest::gtest_main`, so that parallel processes write separate XML reports.
+
 **Add a test.** Put `tests/<dir>/test_<subject>.cpp` (named after what it pins) in the directory of
 the component whose contract it pins, and add the file name, sorted, to the source list in
 `tests/<dir>/CMakeLists.txt`. A source in no executable, in two, or claimed but missing fails the

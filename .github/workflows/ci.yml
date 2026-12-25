@@ -215,10 +215,15 @@ jobs:
         # the class is tracked in
         # docs/notes/2026-08-15-linux-runner-divergence-register.md (L-1) —
         # residual explanation: runner microarch / MKL kernel dispatch variance.
+        #
+        # --parallel: one test process per core of the runner. The few tests that
+        # cannot share the machine say so to ctest themselves (RUN_SERIAL,
+        # RESOURCE_LOCK in the tests/ CMakeLists), and the tests' own main
+        # (tests/support/gtest_main.cpp) names one XML report per process.
         env:
           GTEST_OUTPUT: "xml:${{ runner.temp }}/gtest-xml/"
           MKL_NUM_THREADS: "1"
-        run: ctest --test-dir build --output-on-failure --timeout 300
+        run: ctest --test-dir build --parallel "$(nproc)" --output-on-failure --timeout 300
 
       # The slow suite: tests excluded from ctest registration by their
       # TEST_FILTER "-ScaleF7Slow.*" (tests/model, tests/sqp, tests/warmstart).
@@ -483,7 +488,7 @@ jobs:
         env:
           GTEST_OUTPUT: "xml:${{ runner.temp }}/gtest-xml/"
           VECLIB_MAXIMUM_THREADS: "1"
-        run: ctest --test-dir build-macos --output-on-failure --timeout 300
+        run: ctest --test-dir build-macos --parallel "$(sysctl -n hw.ncpu)" --output-on-failure --timeout 300
 
       # Cheap half of the PCH check: assert the precompiled header is actually
       # applied to exactly the translation units it is opted in for -- the count
@@ -789,7 +794,7 @@ jobs:
         env:
           GTEST_OUTPUT: "xml:${{ runner.temp }}/gtest-xml/"
           MKL_NUM_THREADS: "1"
-        run: ctest --test-dir build-windows --output-on-failure --timeout 300
+        run: ctest --test-dir build-windows --parallel $env:NUMBER_OF_PROCESSORS --output-on-failure --timeout 300
 
       # Cheap half of the PCH check: assert the precompiled header is actually
       # applied to exactly the translation units it is opted in for -- the count
