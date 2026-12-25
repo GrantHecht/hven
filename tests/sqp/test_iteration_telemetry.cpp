@@ -493,29 +493,50 @@ TEST(IterationTelemetry, PredDfIsInCallerUnitsWhenRowAndObjectiveScalingAreActiv
     EXPECT_GE(checked, 2) << "premise: several accepted rows";
 }
 
-TEST(IterationTelemetry, HLinIsNullUnderAnEqualityBasisReduction) {
+TEST(IterationTelemetry, HLinIsReadOverAllRowsUnderAnEqualityBasisReduction) {
     // Two dependent equality rows: the basis drops one, so the QP's rows are not the model's.
-    auto m = quad_linear(Vec{{1.0, 2.0, 3.0}}, Vec{{4.0, 5.0, 6.0}},
-                         {{1.0, -1.0, 0.0}, {2.0, -2.0, 0.0}, {0.0, 1.0, -1.0}}, {0.0, 0.0, 0.0});
-    Problem p(m);
-    SqpOptions o = silent();
-    o.trust_region_initial = 1.0;
-    o.advanced.equality_basis = true;
-    SqpSolver s(o);
-    const SqpResult r = s.solve(p, Vec{{0.0, 3.0, -2.0}});
-    ASSERT_TRUE(r.equality_basis.computed);
-    ASSERT_FALSE(r.equality_basis.dropped_rows.empty()) << "premise: the basis dropped a row";
-    int stepped = 0;
-    for (const IterationRecord &h : r.history) {
-        if (!h.sqp->qp_solved.value_or(false) || !h.diagnostics.sqp->predicted_decrease) {
-            continue;
+    // h_lin is read over all three, in the caller's units also where the rows are scaled.
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled ? "row scaling" : "unscaled");
+        const double k = scaled ? 1.0e3 : 1.0;
+        const std::vector<std::vector<double>> rows{
+            {k, -k, 0.0}, {2.0 * k, -2.0 * k, 0.0}, {0.0, k, -k}};
+        auto m = quad_linear(Vec{{1.0, 2.0, 3.0}}, Vec{{4.0, 5.0, 6.0}}, rows, {0.0, 0.0, 0.0});
+        Problem p(m);
+        SqpOptions o = silent();
+        o.trust_region_initial = 1.0;
+        o.row_scaling = scaled;
+        o.column_scaling = SqpColumnScaling::kOff;
+        o.advanced.equality_basis = true;
+        SqpSolver s(o);
+        Tap tap;
+        tap.attach(s);
+        const SqpResult r = s.solve(p, Vec{{0.0, 3.0, -2.0}});
+        ASSERT_TRUE(r.equality_basis.computed);
+        ASSERT_FALSE(r.equality_basis.dropped_rows.empty()) << "premise: the basis dropped a row";
+        ASSERT_EQ(r.scaling.active, scaled) << "premise";
+        ASSERT_EQ(tap.x.size(), r.history.size());
+        int stepped = 0;
+        int open = 0;
+        for (std::size_t i = 0; i + 1 < r.history.size(); ++i) {
+            // Attempt i (x_i -> x_(i+1)) is on record i + 1.
+            const IterationRecord &h = r.history[i + 1];
+            if (!accepted(h) || h.soc.value_or(false)) {
+                continue;
+            }
+            double sum = 0.0;
+            for (const auto &row : rows) {
+                sum += std::abs(row[0] * tap.x[i + 1][0] + row[1] * tap.x[i + 1][1] +
+                                row[2] * tap.x[i + 1][2]);
+            }
+            ASSERT_TRUE(h.diagnostics.sqp->h_lin.has_value()) << "row " << i;
+            EXPECT_NEAR(*h.diagnostics.sqp->h_lin, sum, 1e-9 * (1.0 + sum)) << "row " << i;
+            open += sum > 0.1 * k ? 1 : 0;
+            ++stepped;
         }
-        EXPECT_FALSE(h.diagnostics.sqp->h_lin.has_value())
-            << "the reduced QP's rows are not the model's";
-        EXPECT_TRUE(h.diagnostics.sqp->h_trial.has_value());
-        ++stepped;
+        EXPECT_GE(stepped, 1);
+        EXPECT_GE(open, 1) << "premise: a step that leaves the rows open";
     }
-    EXPECT_GE(stepped, 1);
 }
 
 TEST(IterationTelemetry, TheSocPointIsReportedOnTheRescuedRowAndOnlyThere) {

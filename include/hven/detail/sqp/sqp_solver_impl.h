@@ -28,6 +28,7 @@
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/nlp_model_assembly.h>
+#include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
@@ -115,6 +116,15 @@ void upgrade_to_full(const NlpModel &model, const Vec &x, NlpEval &ev);
 /// @return h >= 0, or NaN if any constraint value is NaN -- non-finite values
 ///         propagate deliberately rather than being swallowed here.
 double constraint_violation_l1(const NlpEval &ev);
+
+/// @brief The same measure of the rows linearized at the point of @p ev: ||cE + Je p||_1 plus the
+///        positive parts of cI + Ji p, over every row of the model, whatever rows a QP carries.
+/// @param sc Row scales of the solve, to read the sum in the caller's units. Only a record passes
+///           them; a decision reads the units of the solve.
+/// @return Null when @p p is not finite or not of the size of the gradient. An infinite entry
+///         would else read as an infinite violation, which no step in the radius could lower.
+std::optional<double> linearized_violation_all_rows(const NlpEval &ev, const Vec &p,
+                                                    const ProblemScaling &sc = {});
 
 /// @brief The box half of the violation: sum_i max(0, l_i - x_i) + max(0, x_i - u_i).
 ///

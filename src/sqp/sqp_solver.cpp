@@ -555,8 +555,13 @@ std::optional<double> linearized_violation_l1(const QpProblem &qp, const Vec &p,
     return violation_l1_caller_units(ce, ci, sc);
 }
 
-// The violation of every row of @p ev linearized at x + p, in the engine's units.
-double linearized_violation_all_rows(const NlpEval &ev, const Vec &p) {
+} // namespace
+
+std::optional<double> detail::linearized_violation_all_rows(const NlpEval &ev, const Vec &p,
+                                                            const detail::ProblemScaling &sc) {
+    if (p.size() != ev.grad.size() || !p.allFinite()) {
+        return std::nullopt;
+    }
     Vec ce = ev.ce;
     Vec ci = ev.ci;
     if (ce.size() > 0) {
@@ -565,10 +570,8 @@ double linearized_violation_all_rows(const NlpEval &ev, const Vec &p) {
     if (ci.size() > 0) {
         ci += ev.Ji * p;
     }
-    return violation_l1_caller_units(ce, ci, detail::ProblemScaling{});
+    return violation_l1_caller_units(ce, ci, sc);
 }
-
-} // namespace
 
 Vec detail::warm_start_prices(const Vec &z) {
     return z.unaryExpr([](double v) { return detail::is_finite(v) ? v : 0.0; });
@@ -13164,6 +13167,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.row.f_trial = sc.active ? mj.ev_trial.f / sc.obj : mj.ev_trial.f;
         mj.row.h_trial = violation_l1_caller_units(mj.ev_trial.ce, mj.ev_trial.ci, sc);
         mj.row.h_lin = linearized_violation_l1(st.qp, mj.qs.x, seam.me(), seam.mi(), sc);
+        if (!mj.row.h_lin) { // the subproblem carries fewer rows than the model
+            mj.row.h_lin = detail::linearized_violation_all_rows(st.ev, mj.qs.x, sc);
+        }
     }
 
     // KLV ALGORITHM 2'S ||d|| = 0 SHORT-CIRCUIT (docs/migration-0.2.md, "Zero-step
@@ -13232,13 +13238,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // shrink loop runs exactly as with the lever off. It also fires only at an infeasible
     // iterate (h_old > feas_tol), where restoration has something to restore. Where the weight
     // could still be raised, the shrink loop runs as before. The rejected trial is the offer. Main
-    // driver only (a phase never services a nested request), and only where the QP carries every
-    // row (a reduced equality basis measures the linearization on fewer rows).
+    // driver only (a phase never services a nested request).
+    // ON A REDUCED EQUALITY BASIS the QP carries fewer rows than the funnel measures, so the
+    // violation of the step is read over all rows of the model. There it is evidence, not proof,
+    // also where the ladder has one: the step has the least violation of the kept rows, not of
+    // all, and another step in the radius can have less over all rows.
     if (verdict == StepVerdict::kReject && reject_cause == detail::RejectCause::kFunnelDecrease &&
         opts_.advanced.elastic_funnel_restoration) {
         if (const auto *funnel = dynamic_cast<const FunnelStrategy *>(st.strategy.get())) {
-            const std::optional<double> h_lin = linearized_violation_l1(
+            std::optional<double> h_lin = linearized_violation_l1(
                 st.qp, mj.qs.x, seam.me(), seam.mi(), detail::ProblemScaling{});
+            if (!h_lin) {
+                h_lin = detail::linearized_violation_all_rows(st.ev, mj.qs.x);
+            }
             const bool entry_ok = detail::restoration_entry_admissible(
                 st.resto.entries, opts_.advanced.max_restoration_entries,
                 st.out.counters.steps_accepted, st.resto.accepted_at_resume);
@@ -13892,7 +13904,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 std::isfinite(st.delta) &&
                 detail::feasibility_step_widens(
                     mj.relaxed_step_open, mj.ctx.h_old,
-                    mj.relaxed_step_open ? linearized_violation_all_rows(st.ev, mj.qs.x) : 0.0,
+                    mj.relaxed_step_open ? detail::linearized_violation_all_rows(st.ev, mj.qs.x)
+                                               .value_or(std::numeric_limits<double>::infinity())
+                                         : 0.0,
                     mj.ctx.h_new);
             if (widens_for_feasibility ||
                 trust_region_grows(opts_.advanced.trust_region_growth, mj.failure_step,

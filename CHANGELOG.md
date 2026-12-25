@@ -490,6 +490,20 @@ reads the first level-2 heading as the release's version. At the release it beco
   longer do: they can end at a limit, `kNumericalError` or `kInfeasible`, also on a feasible problem
   and with `infeasibility_certified` true, which speaks of the constraints linearized at the point
   returned.
+- **Changed: with dependent equality constraints, feasibility restoration can begin earlier.**
+  Where the equality constraints are linearly dependent, the subproblem carries only some of them.
+  A step that the globalization refuses because it does not lower the violation enough begins
+  restoration at once if no smaller step could do better (`advanced.elastic_funnel_restoration`).
+  With dependent equality constraints this was never asked, and the trust region shrank to its
+  lower limit first. Now the violation that the step leaves in the linearized constraints is read
+  over all of them. That is evidence, not proof: the step has the least violation of the
+  constraints that the subproblem carries, not of all. Some solves with dependent equality
+  constraints therefore take other steps; no status changed in our tests.
+- **Changed: `h_lin` in the iteration record and the trace has a value also with dependent
+  equality constraints.** This changes what the released solver records, on every setting. `h_lin`
+  is the violation that the step leaves in the linearized constraints. It was `null` where the
+  subproblem carried only some of the dependent equality constraints. It is now read over all
+  constraints, in your units, and is `null` only for a step that is not finite.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

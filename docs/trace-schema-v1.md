@@ -265,9 +265,11 @@ the quantity was not computed): `f_trial` and `soc_f` read `"nan"` and `h_trial`
 bundle's violation (`"inf"` or `"nan"`). `soc_f` and `soc_h` are the same two at the second-order-correction point and are
 `null` unless a SOC re-solve solved and its point was evaluated (the row's `soc` flag says the correction won the
 step; `soc_*` can be present on a row where it did not). `h_lin` is the l1 violation the QP step leaves in the
-QP's own linearized rows (`sum |Ae p - be| + sum max(0, Ai p - bi)`), so `h_old - h_lin` is the violation the
-model promised to remove; `null` when the step is not finite or the QP's rows are not row for row the model's
-(an equality-basis reduction). Bound violations are not in `h_*`.
+linearized constraints, over all rows of the model (`sum |cE + JE p| + sum max(0, cI + JI p)`), also those that
+the equality basis has set aside, so `h_old - h_lin` is the violation the model promised to remove; `null` only
+when the step is not finite. Bound violations are not in `h_*`. Changed in 0.2.3, in what the released solver
+records: before, `h_lin` was also `null` where the equality basis had set a row aside. The key and its type are
+unchanged, and a reader must still accept `null` (a step that is not finite).
 
 **Elastic activation.** A row's major ran an elastic ladder if and only if its `ladder` block is non-null (the
 `elastic` flag marks the narrower case that an elastic solve supplied the step).

@@ -238,8 +238,9 @@ struct SqpIterationDiagnostics {
     /// solved and its point was evaluated.
     std::optional<double> soc_f;
     std::optional<double> soc_h;
-    /// The l1 violation of the QP's own linearized rows at the step p, in `h_trial`'s units; null
-    /// when the QP's rows are not the model's rows (equality-basis reduction) or p is not finite.
+    /// The l1 violation that the step p leaves in the linearized constraints, in `h_trial`'s units,
+    /// over all rows of the model, also those that the equality basis has set aside; null only when
+    /// p is not finite.
     std::optional<double> h_lin;
     /// QP minor iterations and factorizations the attempt charged, EXCLUDING a restoration
     /// phase's folded work: the main QP, any cap retry, every ladder rung and the SOC re-solve.
