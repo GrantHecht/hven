@@ -22,6 +22,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -2325,13 +2326,16 @@ TEST(SecondOrderCorrection, UnderTheAlphaMinKeyRefusedCorrectionsLeaveTheLadderA
 // from the first iteration). A mechanism wrapper records, at every main step, the step's barrier
 // parameter, whether a nested phase is active, and the primal fraction-to-the-boundary step the
 // line search scaled the direction by, next to the steps the slack and bound blocks allow at
-// WB06 (8)'s tau = max(0.99, 1 - mu) and at the constant 0.99.
+// WB06 (8)'s tau = max(0.99, 1 - mu) and at the constant 0.99. A second-order correction inside
+// the step has a direction of its own and its own fraction to the boundary (WB06 (28)); each one
+// tried is recorded, and a step that ends corrected carries the readings of the accepted one.
 class MuTauRecorder final : public hven::detail::GlobalizationMechanism {
   public:
     struct Step {
         double mu;
         bool nested;
         double alphap, alpha_wb06, alpha_const;
+        bool corrected = false;
     };
     explicit MuTauRecorder(std::unique_ptr<hven::detail::GlobalizationMechanism> inner)
         : inner_(std::move(inner)) {}
@@ -2344,19 +2348,36 @@ class MuTauRecorder final : public hven::detail::GlobalizationMechanism {
                         hven::detail::SolverContext &ctx) override {
         const bool nested = ctx.restoration_ != nullptr && ctx.restoration_->is_active() &&
                             ctx.restoration_->is_nested();
-        const double tau = std::max(0.99, 1.0 - mu);
-        const double a_wb = primal_alpha(XSL, DXSL, tau, ctx);
-        const double a_c = primal_alpha(XSL, DXSL, 0.99, ctx);
+        double a_wb = primal_alpha(XSL, DXSL, std::max(0.99, 1.0 - mu), ctx);
+        double a_c = primal_alpha(XSL, DXSL, 0.99, ctx);
+        const std::size_t tried = corrections.size();
+        step_mu_ = mu;
         const double r =
             inner_->compute_step(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS,
                                  RHS2, acceptance, alphap, alphad, Citer, iters, ctx);
-        steps.push_back({mu, nested, alphap, a_wb, a_c});
+        step_mu_.reset();
+        // The loop of corrections ends at the accepted one, so it is the last one scaled.
+        const bool corrected = Citer.soc && corrections.size() > tried;
+        if (corrected) {
+            a_wb = corrections.back().alpha_wb06;
+            a_c = corrections.back().alpha_const;
+        }
+        steps.push_back({mu, nested, alphap, a_wb, a_c, corrected});
         return r;
     }
+    // Inside a step this is the entry every corrected direction is scaled through; the step's own
+    // direction is scaled by the wrapped mechanism itself and does not pass here.
     void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
                               double &alphap, double &alphad,
                               const hven::detail::SolverContext &ctx) override {
+        if (!step_mu_.has_value()) {
+            inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+            return;
+        }
+        const double a_wb = primal_alpha(XSL, DXSL, std::max(0.99, 1.0 - *step_mu_), ctx);
+        const double a_c = primal_alpha(XSL, DXSL, 0.99, ctx);
         inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+        corrections.push_back({*step_mu_, false, alphap, a_wb, a_c, true});
     }
     double run_acceptance_backtrack(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
                                     double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
@@ -2372,8 +2393,10 @@ class MuTauRecorder final : public hven::detail::GlobalizationMechanism {
     void reset() override { inner_->reset(); }
 
     std::vector<Step> steps;
+    std::vector<Step> corrections; // every corrected direction tried, accepted or not
 
   private:
+    std::optional<double> step_mu_; // set while a step is being computed
     // The slack and variable-bound blocks' fraction-to-the-boundary step (the kernel the solver
     // runs), outside a nested phase.
     static double primal_alpha(const Eigen::VectorXd &XSL, const Eigen::VectorXd &DXSL, double tau,
@@ -2422,10 +2445,10 @@ hven::IpmOptions monotone_new_search(bool key = true) {
     return o;
 }
 
-std::vector<MuTauRecorder::Step> record_mu_tau(hven::IpmOptions o,
-                                               const std::shared_ptr<hven::Nlp> &nlp,
-                                               const Eigen::VectorXd &start,
-                                               hven::IpmResult *result = nullptr) {
+std::vector<MuTauRecorder::Step>
+record_mu_tau(hven::IpmOptions o, const std::shared_ptr<hven::Nlp> &nlp,
+              const Eigen::VectorXd &start, hven::IpmResult *result = nullptr,
+              std::vector<MuTauRecorder::Step> *corrections = nullptr) {
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.phases = {hven::IpmPhase::kOptimize};
@@ -2445,6 +2468,8 @@ std::vector<MuTauRecorder::Step> record_mu_tau(hven::IpmOptions o,
     const hven::IpmResult r = solver.solve(hven::detail::problem_ref(*program), start);
     if (result != nullptr)
         *result = r;
+    if (corrections != nullptr && rec != nullptr)
+        *corrections = rec->corrections;
     return rec != nullptr ? rec->steps : std::vector<MuTauRecorder::Step>{};
 }
 
@@ -2541,24 +2566,104 @@ TEST(MonotoneBarrier, MuDecreasesWithoutBarrierTerms) {
     }
 }
 
-// WB06 (8): every step's primal fraction to the boundary is taken at tau = max(0.99, 1 - mu).
-// Vacuity guard: at least one step where that differs from the constant 0.99.
+// WB06 (8): every step's primal fraction to the boundary is taken at tau = max(0.99, 1 - mu), on
+// the direction the step takes: a second-order correction is cut on its own direction (WB06 (28)),
+// so an accepted one can be far shorter than the uncorrected direction allowed. That is what the
+// start (-0.5, 1, 1) does at its tenth step, where the correction is cut to 0.002 and the
+// uncorrected direction could have been taken whole; which start accepts a correction, and
+// whether one does, depends on the arithmetic of the build, so nothing here asks for it. Vacuity
+// guards: a step where tau = 1 - mu differs from the constant 0.99, and a correction tried.
 TEST(MonotoneBarrier, TheFractionToTheBoundaryIsOneMinusMu) {
     int distinct = 0;
+    std::size_t tried = 0;
     for (const double x0 : {-3.0, -2.0, -1.0, -0.5, 0.5, 1.5, 3.0})
         for (const double x12 : {0.1, 1.0}) {
             SCOPED_TRACE("x0 " + std::to_string(x0) + " x12 " + std::to_string(x12));
+            hven::IpmResult res;
+            std::vector<MuTauRecorder::Step> corrections;
             const auto steps =
                 record_mu_tau(monotone_new_search(), std::make_shared<WaechterBieglerExample>(),
-                              Eigen::Vector3d(x0, x12, x12));
+                              Eigen::Vector3d(x0, x12, x12), &res, &corrections);
             for (const auto &st : steps) {
                 if (st.nested)
                     continue;
-                EXPECT_EQ(st.alphap, st.alpha_wb06) << "mu " << st.mu;
+                EXPECT_EQ(st.alphap, st.alpha_wb06)
+                    << "mu " << st.mu << (st.corrected ? " corrected" : "");
                 distinct += st.alpha_wb06 != st.alpha_const ? 1 : 0;
             }
+            for (const auto &c : corrections)
+                EXPECT_EQ(c.alphap, c.alpha_wb06) << "a correction tried at mu " << c.mu;
+            EXPECT_EQ(corrections.size(), static_cast<std::size_t>(res.counters.soc_steps))
+                << "the recorder saw every correction";
+            tried += corrections.size();
         }
     EXPECT_GE(distinct, 1) << "vacuous: no step where tau = 1 - mu binds";
+    EXPECT_GE(tried, 1U) << "vacuous: no correction was tried";
+}
+
+// Built so that its first step tries a second-order correction that the bound cuts. From (0, 0, 1),
+// with y >= 0: the objective asks x0 for a unit step, which the row x1 + kWall x0^2 = 0, flat in x0
+// at the start, answers with a violation of order kWall, past the filter's ceiling (1e4 there); and
+// it asks y for a step to about -2, past its bound. y and the pair (x0, x1) share no term, so every
+// correction, which changes x1 alone, keeps y's direction and is cut at the same bound.
+struct CurvedWallBesideABound final : hven::Nlp {
+    static constexpr double kWall = 1e6;
+    hven::NlpDimensions dimensions() const override { return {3, 1, 2, 3}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf, -inf, 0.0;
+        xu.setConstant(inf);
+        gl << 0.0;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return 0.5 * ((x[0] - 1.0) * (x[0] - 1.0) + x[1] * x[1] + (x[2] + 2.0) * (x[2] + 2.0));
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] - 1.0, x[1], x[2] + 2.0;
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[1] + kWall * x[0] * x[0];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * kWall * x[0], 1.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1, 2;
+        c << 0, 1, 2;
+    }
+    void eval_hessian(hven::ConstVecRef, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << sigma + 2.0 * kWall * lambda[0], sigma, sigma;
+    }
+    std::string name() const override { return "CurvedWallBesideABound"; }
+};
+
+// WB06 (28) uses (8)'s tau too. The grid above cannot show it: every correction there is tried at
+// mu = 0.1, where max(0.99, 1 - mu) is 0.99, the constant a wrong implementation would use. Here
+// the corrections are tried at mu = 1e-4, where the two differ, and the bound cuts them.
+TEST(MonotoneBarrier, ACorrectionsFractionToTheBoundaryIsOneMinusMu) {
+    hven::IpmOptions o = monotone_new_search();
+    o.barrier_initial = 1e-4;
+    o.common.max_iterations = 1;
+    hven::IpmResult res;
+    std::vector<MuTauRecorder::Step> corrections;
+    const auto steps = record_mu_tau(o, std::make_shared<CurvedWallBesideABound>(),
+                                     Eigen::Vector3d(0.0, 0.0, 1.0), &res, &corrections);
+    ASSERT_GE(steps.size(), 1u);
+    EXPECT_EQ(steps[0].mu, 1e-4);
+    ASSERT_GE(corrections.size(), 1u) << "vacuous: no correction was tried";
+    EXPECT_EQ(corrections.size(), static_cast<std::size_t>(res.counters.soc_steps));
+    for (const auto &c : corrections) {
+        EXPECT_EQ(c.mu, 1e-4);
+        EXPECT_LT(c.alpha_const, c.alpha_wb06) << "vacuous: the bound does not cut this correction";
+        EXPECT_LT(c.alpha_wb06, 1.0);
+        EXPECT_EQ(c.alphap, c.alpha_wb06);
+    }
 }
 
 // WB06 Sec. 3.3.1 with Ipopt's first-iteration rule: a nested phase starts at its entry mu-bar >=
