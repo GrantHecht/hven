@@ -125,9 +125,11 @@ enum class QpInexactDisposition {
 /// kStalled -- whose returned point passes SqpOptions::termination's acceptable
 /// tier (stop reason kNone; the exit it came from is named in the message), and
 /// kStalled only through StopReason::kSubproblemIterationLimit, kTrustRegionFloor,
-/// kRestorationStalled and kCallerStationarityStalled. One further exit gives either
-/// of the two, with stop reason kNone: a converged point whose stationarity exceeds
-/// optimality_tol at the multipliers returned, after small negative inequality
+/// kRestorationStalled and kCallerStationarityStalled. It also gives kStalled with stop reason
+/// kNone where restoration ended at a point that still violates the constraints after the solve
+/// had held a feasible iterate: kInfeasible is not claimed there, and the message says so. One
+/// further exit gives either of the two, with stop reason kNone: a converged point whose
+/// stationarity exceeds optimality_tol at the multipliers returned, after small negative inequality
 /// multipliers were set to zero (kAcceptable where the acceptable tier holds at them,
 /// else kStalled; the message says so). Both report
 /// kInterrupted -- what a per-iteration callback returning CallbackAction::kStop gets, at the point

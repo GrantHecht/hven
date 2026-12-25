@@ -423,16 +423,19 @@ evals_full COUNTS: the first iterate's evaluation, every ACCEPTED trial
 restoration exit's re-evaluation of the main model at a finite restored
 point, and the restoration seed's guard query at the exhausted-ladder site,
 charged whether the guard passes or fails. evals_values COUNTS: every
-REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and
+REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
 the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
 the default kAuto included, unless the warm start carries the decision;
-derivatives without values, charged here as the warm probe's Jacobians are).
+derivatives without values, charged here as the warm probe's Jacobians are),
+and the evaluation of set-aside equality rows at a restoration's iterate:
+at most one at each iterate that meets the other rows and the bounds, in a
+restoration whose equality rows were all set aside as dependent.
 One exception: a rejected trial that restoration UPGRADED at the request site
 moves to evals_full and out of evals_values, so the partition stays exact.
 
 evals_values is identically zero on a solve that never rejected a trial,
-never ran the warm-resolution probe and ran no column rule (kOff, or a carried
-decision).
+never ran the warm-resolution probe, ran no column rule (kOff, or a carried
+decision) and never set aside every equality row in a restoration.
 
 What they do not count: both are incremented from the driver's own
 control-flow DECISION at each call site, never from observing which NlpModel
@@ -740,16 +743,19 @@ evals_full COUNTS: the first iterate's evaluation, every ACCEPTED trial
 restoration exit's re-evaluation of the main model at a finite restored
 point, and the restoration seed's guard query at the exhausted-ladder site,
 charged whether the guard passes or fails. evals_values COUNTS: every
-REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and
+REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
 the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
 the default kAuto included, unless the warm start carries the decision;
-derivatives without values, charged here as the warm probe's Jacobians are).
+derivatives without values, charged here as the warm probe's Jacobians are),
+and the evaluation of set-aside equality rows at a restoration's iterate:
+at most one at each iterate that meets the other rows and the bounds, in a
+restoration whose equality rows were all set aside as dependent.
 One exception: a rejected trial that restoration UPGRADED at the request site
 moves to evals_full and out of evals_values, so the partition stays exact.
 
 evals_values is identically zero on a solve that never rejected a trial,
-never ran the warm-resolution probe and ran no column rule (kOff, or a carried
-decision).
+never ran the warm-resolution probe, ran no column rule (kOff, or a carried
+decision) and never set aside every equality row in a restoration.
 
 What they do not count: both are incremented from the driver's own
 control-flow DECISION at each call site, never from observing which NlpModel

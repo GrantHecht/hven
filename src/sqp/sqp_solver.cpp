@@ -5468,6 +5468,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     }
     finish_exported_feasibility_price_ = false;
     finish_cleared_prices_ = false;
+    held_feasible_ = false;
     missing_at_return_ = MissingValues{};
     before_label_.reset();
     withheld_best_.reset();
@@ -8738,14 +8739,22 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // fire.
     // UNDER A REDUCED EQUALITY BASIS the phase restores the retained rows only, so its pinned
     // end-game cannot re-create the dependence the split removed.
+    // Under it all, while no feasible point is held: the witness of the model's rows.
+    std::optional<detail::FeasiblePointWitness> witness;
+    if (!held_feasible_) {
+        witness.emplace(bridge.model(), seam.lower(), seam.upper(), column_units_,
+                        opts_.common.feasibility_tol);
+    }
+    const NlpModel &phase_model =
+        witness ? static_cast<const NlpModel &>(*witness) : bridge.model();
     std::optional<detail::EqualityRowSubsetModel> resto_rows;
     if (st.eqb.basis.reduces() && !all_rows) {
-        resto_rows.emplace(bridge.model(), st.eqb.basis.retained());
+        resto_rows.emplace(phase_model, st.eqb.basis.retained());
         resto_ev.ce = resto_rows->restrict(resto_ev.ce);
         resto_ev.Je = resto_rows->restrict(resto_ev.Je);
     }
     const NlpModel &resto_base =
-        resto_rows ? static_cast<const NlpModel &>(*resto_rows) : bridge.model();
+        resto_rows ? static_cast<const NlpModel &>(*resto_rows) : phase_model;
     // THE PHASE'S CURVATURE (SqpOptions::restoration_curvature): the phase's
     // first sub-solve always runs on the solve's own curvature; the regularized wrapper
     // is built only for the restart below (whole-phase kRegularized was removed in 0.2.0).
@@ -9136,6 +9145,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         sub.elastic_stop_on_ = elastic_stop_applies();
         sub.phase_of_kernel_run_ = kernel_run(st);
         sub.restoration_wrapper_ = &wrapper;
+        sub.feasible_witness_ = witness ? &*witness : nullptr;
         sub.restoration_stall_ = &phase_stall;
         sub.restoration_stall_offset_ = st.out.counters.factorizations - phase_f_entry;
         // THE PHASE'S QPs ARE LEDGERED: the prefix carries this solve's entry, the phase run within
@@ -9355,6 +9365,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         sub_reason = sub.last_stop_reason();
         sub_detail = sub.last_stop_detail();
+        held_feasible_ = held_feasible_ || sub.held_feasible_;
         phase_end_radius = sub.finished_radius_;
         inner_failures_.fold(sub.inner_failures());
         fold_elastic_stop_counts(sub);
@@ -9956,6 +9967,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
          (rs.status == SolveStatus::kOptimal && !optimal_claims));
     // WITHOUT THE OBJECTIVE only an infeasible verdict, or the second-order check's refutation of
     // one, can use this point: both are statements about the constraints, which were measured.
+    // (Where the infeasible word is withheld, the exit below reports the entry point.)
     // Every other outcome goes on from the point or reports it as an iterate, and takes the exit of
     // a point that cannot be measured.
     if (!objective_finite(ev_r) &&
@@ -10193,16 +10205,29 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 break;
             }
         }
-        st.resto.status =
-            second_order_refuted ? SolveStatus::kNumericalError : SolveStatus::kInfeasible;
+        // NO "INFEASIBLE" AFTER A FEASIBLE POINT (held_feasible_). THE ONE PLACE the word is
+        // given: map_status's kInfeasible is not reached, the elastic tier takes every
+        // infeasible subproblem. With the word withheld there is no verdict for the second-order
+        // field to be about, and nothing for the proof to certify.
+        st.resto.status = second_order_refuted ? SolveStatus::kNumericalError
+                          : held_feasible_     ? SolveStatus::kStalled
+                                               : SolveStatus::kInfeasible;
         st.resto.detail.clear();
         st.resto.reason =
             second_order_refuted ? StopReason::kRestorationSecondOrderRefuted : StopReason::kNone;
-        st.out.infeasibility_second_order = second_order_state;
+        st.out.infeasibility_second_order = st.resto.status == SolveStatus::kStalled
+                                                ? SecondOrderCheckState::kNotRun
+                                                : second_order_state;
         // The second-order check's own words, read by the result message (limited / refuted).
         if (st.out.infeasibility_second_order == SecondOrderCheckState::kLimited ||
             st.out.infeasibility_second_order == SecondOrderCheckState::kRefuted) {
             st.resto.detail = second_order_detail;
+        }
+        if (st.resto.status == SolveStatus::kStalled) {
+            st.resto.detail = "feasibility restoration ended where the constraints are still "
+                              "violated, but this solve had reached feasible points (constraint "
+                              "violation within feasibility_tol), so no infeasibility is claimed; "
+                              "the returned point need not be one of them";
         }
         // The rows at the restored point, for the proof. On a scaled solve they are taken from
         // the caller-unit evaluation that finish or the column layer makes.
@@ -10276,8 +10301,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // second-order check refuted is a failed restoration like any other and is held to the rule,
     // its verdict standing. IPOPT and Uno leave restoration only at a point that reduces the
     // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
+    // A STALLED END HAS NO USE FOR A POINT WITHOUT AN OBJECTIVE: only a statement about the
+    // constraints can rest on one. The entry point, whose objective was measured, is reported.
+    const bool stalled_without_objective =
+        st.resto.status == SolveStatus::kStalled && !objective_finite(ev_r);
     if (!(st.resto.status == SolveStatus::kInfeasible && st.resto.reason == StopReason::kNone) &&
-        !stopped_in_recovery && !gates_r.no_worse_than(entry_gates)) {
+        !stopped_in_recovery &&
+        (stalled_without_objective || !gates_r.no_worse_than(entry_gates))) {
         st.x = std::move(entry_x);
         st.resto.moved_x = false;
         st.resto.multipliers_are_caller_scale = false;
@@ -10803,6 +10833,27 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 const double nan = std::numeric_limits<double>::quiet_NaN();
                 mj.caller_row.feasibility = nan;
             }
+        }
+        // FEASIBLE POINTS HELD (held_feasible_), from values already measured. In the main loop
+        // the iterate's own rows, in the caller's units. In a restoration sub-solve the iterate
+        // carries slacks and perhaps not every row, so the model's rows are read off the witness.
+        // A phase that starts within the tolerance on every row converges at its start, whose
+        // slacks all read as at their bound (restoration_proximity 0), and the solve goes on from
+        // there: the start, which may be a rejected trial point, needs no exception.
+        // AN ITERATE THAT IS NOT FINITE DOES NOT COUNT, though its rows may hold: the step to it
+        // is undone and counted as rejected (roll_back_nonfinite_step). In the main loop its
+        // violation is NaN in any case; in a phase the witness knows the rows only.
+        if (held_feasible_ || !mj.kkt.finite) {
+            return;
+        }
+        if (!is_restoration_sub_driver_) {
+            const double violation =
+                mj.caller_guard ? mj.caller_row.feasibility : mj.kkt.feasibility;
+            held_feasible_ = violation <= opts_.common.feasibility_tol;
+        } else if (feasible_witness_ != nullptr) {
+            // Costs no evaluation while the phase commits the point whose rows it evaluated last.
+            held_feasible_ = feasible_witness_->holds(restoration_wrapper_->original_x(st.x),
+                                                      st.out.counters.diagnostics.evals_values);
         }
     };
     // THE EXPORT OF ONE HISTORY ROW, and the only way a row reaches

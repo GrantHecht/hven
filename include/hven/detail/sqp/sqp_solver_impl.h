@@ -2819,6 +2819,13 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
+    // NO "INFEASIBLE" AFTER A FEASIBLE POINT. True once this solve has held an accepted iterate,
+    // main or inside a restoration phase, whose violation in the caller's units is within
+    // feasibility_tol over all rows and bounds of the model. The start point counts; a rejected
+    // trial point does not. A phase that starts at such a point ends there, so its start needs no
+    // exception. Read where the phase's infeasibility verdict is given, the one place:
+    // the verdict is then kStalled. Reset at solve_impl's entry.
+    bool held_feasible_ = false;
     // The trust radius of the warm state finish() last exported; 0 before any. A solve on the
     // kernel reads it off its restoration phase.
     double finished_radius_ = 0.0;
@@ -3133,6 +3140,9 @@ class SqpSolverImpl {
     // for the length of one sub-solve: the best tracker reads the parent's violation off it
     // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
     const RestorationModel *restoration_wrapper_ = nullptr;
+    // THE MODEL'S ROWS AS THE PHASE EVALUATED THEM, set beside the wrapper on the phase's
+    // sub-driver while the parent has held no feasible point; null everywhere else.
+    const FeasiblePointWitness *feasible_witness_ = nullptr;
     // THE SLACK RESET (sqp.restoration_slack_reset): on the phase's sub-driver,
     // a measured trial point's slack block is set to its closed form and the point measured
     // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are

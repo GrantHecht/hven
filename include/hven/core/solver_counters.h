@@ -3718,16 +3718,19 @@ struct SqpDiagnosticCounters {
     /// restoration exit's re-evaluation of the main model at a finite restored
     /// point, and the restoration seed's guard query at the exhausted-ladder site,
     /// charged whether the guard passes or fails. evals_values COUNTS: every
-    /// REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and
+    /// REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
     /// the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
     /// the default kAuto included, unless the warm start carries the decision;
-    /// derivatives without values, charged here as the warm probe's Jacobians are).
+    /// derivatives without values, charged here as the warm probe's Jacobians are),
+    /// and the evaluation of set-aside equality rows at a restoration's iterate:
+    /// at most one at each iterate that meets the other rows and the bounds, in a
+    /// restoration whose equality rows were all set aside as dependent.
     /// One exception: a rejected trial that restoration UPGRADED at the request site
     /// moves to evals_full and out of evals_values, so the partition stays exact.
     ///
     /// evals_values is identically zero on a solve that never rejected a trial,
-    /// never ran the warm-resolution probe and ran no column rule (kOff, or a carried
-    /// decision).
+    /// never ran the warm-resolution probe, ran no column rule (kOff, or a carried
+    /// decision) and never set aside every equality row in a restoration.
     ///
     /// What they do not count: both are incremented from the driver's own
     /// control-flow DECISION at each call site, never from observing which NlpModel
@@ -6956,16 +6959,19 @@ struct SqpCounters {
     /// restoration exit's re-evaluation of the main model at a finite restored
     /// point, and the restoration seed's guard query at the exhausted-ladder site,
     /// charged whether the guard passes or fails. evals_values COUNTS: every
-    /// REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and
+    /// REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
     /// the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
     /// the default kAuto included, unless the warm start carries the decision;
-    /// derivatives without values, charged here as the warm probe's Jacobians are).
+    /// derivatives without values, charged here as the warm probe's Jacobians are),
+    /// and the evaluation of set-aside equality rows at a restoration's iterate:
+    /// at most one at each iterate that meets the other rows and the bounds, in a
+    /// restoration whose equality rows were all set aside as dependent.
     /// One exception: a rejected trial that restoration UPGRADED at the request site
     /// moves to evals_full and out of evals_values, so the partition stays exact.
     ///
     /// evals_values is identically zero on a solve that never rejected a trial,
-    /// never ran the warm-resolution probe and ran no column rule (kOff, or a carried
-    /// decision).
+    /// never ran the warm-resolution probe, ran no column rule (kOff, or a carried
+    /// decision) and never set aside every equality row in a restoration.
     ///
     /// What they do not count: both are incremented from the driver's own
     /// control-flow DECISION at each call site, never from observing which NlpModel
@@ -7186,16 +7192,19 @@ struct SqpCounters {
       "restoration exit's re-evaluation of the main model at a finite restored\n"                  \
       "point, and the restoration seed's guard query at the exhausted-ladder site,\n"              \
       "charged whether the guard passes or fails. evals_values COUNTS: every\n"                    \
-      "REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and\n"              \
+      "REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,\n"                  \
       "the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,\n"            \
       "the default kAuto included, unless the warm start carries the decision;\n"                  \
-      "derivatives without values, charged here as the warm probe's Jacobians are).\n"             \
+      "derivatives without values, charged here as the warm probe's Jacobians are),\n"             \
+      "and the evaluation of set-aside equality rows at a restoration's iterate:\n"                \
+      "at most one at each iterate that meets the other rows and the bounds, in a\n"               \
+      "restoration whose equality rows were all set aside as dependent.\n"                         \
       "One exception: a rejected trial that restoration UPGRADED at the request site\n"            \
       "moves to evals_full and out of evals_values, so the partition stays exact.\n"               \
       "\n"                                                                                         \
       "evals_values is identically zero on a solve that never rejected a trial,\n"                 \
-      "never ran the warm-resolution probe and ran no column rule (kOff, or a carried\n"           \
-      "decision).\n"                                                                               \
+      "never ran the warm-resolution probe, ran no column rule (kOff, or a carried\n"              \
+      "decision) and never set aside every equality row in a restoration.\n"                       \
       "\n"                                                                                         \
       "What they do not count: both are incremented from the driver's own\n"                       \
       "control-flow DECISION at each call site, never from observing which NlpModel\n"             \
@@ -7384,16 +7393,19 @@ struct SqpCounters {
       "restoration exit's re-evaluation of the main model at a finite restored\n"                  \
       "point, and the restoration seed's guard query at the exhausted-ladder site,\n"              \
       "charged whether the guard passes or fails. evals_values COUNTS: every\n"                    \
-      "REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and\n"              \
+      "REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,\n"                  \
       "the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,\n"            \
       "the default kAuto included, unless the warm start carries the decision;\n"                  \
-      "derivatives without values, charged here as the warm probe's Jacobians are).\n"             \
+      "derivatives without values, charged here as the warm probe's Jacobians are),\n"             \
+      "and the evaluation of set-aside equality rows at a restoration's iterate:\n"                \
+      "at most one at each iterate that meets the other rows and the bounds, in a\n"               \
+      "restoration whose equality rows were all set aside as dependent.\n"                         \
       "One exception: a rejected trial that restoration UPGRADED at the request site\n"            \
       "moves to evals_full and out of evals_values, so the partition stays exact.\n"               \
       "\n"                                                                                         \
       "evals_values is identically zero on a solve that never rejected a trial,\n"                 \
-      "never ran the warm-resolution probe and ran no column rule (kOff, or a carried\n"           \
-      "decision).\n"                                                                               \
+      "never ran the warm-resolution probe, ran no column rule (kOff, or a carried\n"              \
+      "decision) and never set aside every equality row in a restoration.\n"                       \
       "\n"                                                                                         \
       "What they do not count: both are incremented from the driver's own\n"                       \
       "control-flow DECISION at each call site, never from observing which NlpModel\n"             \

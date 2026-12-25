@@ -313,7 +313,8 @@ struct SolveResult {
 
     /// @brief SQP engine only (the interior-point engine leaves it kNotRun). What the
     ///        restoration phase's second-order check established behind a kInfeasible
-    ///        verdict: kPassed or kLimited where the phase converged (kLimited: the check could
+    ///        verdict: kPassed or kLimited where the phase converged and the solve ends
+    ///        kInfeasible (kLimited: the check could
     ///        not decide -- never to be read as kPassed), kRefuted beside kNumericalError on the
     ///        StopReason::kRestorationSecondOrderRefuted exit, kNotRun everywhere else. It has no
     ///        part in @ref infeasibility_certified and can be set without it

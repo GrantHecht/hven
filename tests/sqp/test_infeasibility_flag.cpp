@@ -7,6 +7,7 @@
 // And the statement behind kInfeasible with stop reason kNone (detail::infeasible_exit_fault): the
 // test of it on its own, and solves that must not end there.
 
+#include <array>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -39,6 +40,7 @@ constexpr double kInf = std::numeric_limits<double>::infinity();
 struct Model final : detail::NlpModel {
     Vec lo, up, start;
     double weight = 1.0;
+    double blind_below = -kInf; // the objective is NaN where x(0) is less
     std::function<Vec(const Vec &)> eq = [](const Vec &) { return Vec(0); };
     std::function<Vec(const Vec &)> iq = [](const Vec &) { return Vec(0); };
     std::function<Mat(const Vec &)> eq_jac, iq_jac;
@@ -62,7 +64,10 @@ struct Model final : detail::NlpModel {
     const Vec &lower() const override { return lo; }
     const Vec &upper() const override { return up; }
     Vec start_point() const override { return start; }
-    double eval_f(const Vec &x) const override { return 0.5 * weight * x.squaredNorm(); }
+    double eval_f(const Vec &x) const override {
+        return x(0) < blind_below ? std::numeric_limits<double>::quiet_NaN()
+                                  : 0.5 * weight * x.squaredNorm();
+    }
     Vec eval_grad(const Vec &x) const override { return weight * x; }
     Vec eval_ce(const Vec &x) const override { return eq(x); }
     Vec eval_ci(const Vec &x) const override {
@@ -800,6 +805,557 @@ TEST(InfeasibleExit, WithTheKernelADroppedRowBringsItsMultiplier) {
     EXPECT_NEAR(r.lambda(0), -1.0, 1e-6);
     EXPECT_NEAR(r.lambda(1), -1.0, 1e-6);
     EXPECT_TRUE(r.infeasibility_certified) << r.message;
+}
+#endif // HVEN_HAS_QP_KERNEL
+
+// NO "INFEASIBLE" AFTER A FEASIBLE POINT: once the solve has held an accepted iterate that is
+// feasible within feasibility_tol in the caller's units, restoration's verdict is kStalled.
+
+/// min 1/2 x'Hx + g'x with rows 1/2 x'Q x + a'x + b, the equalities first, each <= 0 after them.
+struct Quadratic final : detail::NlpModel {
+    Index rows_e = 0, rows_i = 0;
+    Mat hessian;
+    Vec gradient, shift, lo, up, start;
+    std::vector<Vec> linear;
+    std::vector<Mat> square;
+    Index n() const override { return gradient.size(); }
+    Index me() const override { return rows_e; }
+    Index mi() const override { return rows_i; }
+    const Vec &lower() const override { return lo; }
+    const Vec &upper() const override { return up; }
+    Vec start_point() const override { return start; }
+    double eval_f(const Vec &x) const override {
+        return 0.5 * x.dot(hessian * x) + gradient.dot(x);
+    }
+    Vec eval_grad(const Vec &x) const override { return hessian * x + gradient; }
+    Vec rows(Index from, Index count, const Vec &x) const {
+        Vec c(count);
+        for (Index k = 0; k < count; ++k) {
+            const auto i = static_cast<std::size_t>(from + k);
+            c(k) = 0.5 * x.dot(square[i] * x) + linear[i].dot(x) + shift(from + k);
+        }
+        return c;
+    }
+    Vec eval_ce(const Vec &x) const override { return rows(0, rows_e, x); }
+    Vec eval_ci(const Vec &x) const override { return rows(rows_e, rows_i, x); }
+    SpMatRM jacobian(Index from, Index count, const Vec &x) const {
+        SpMatRM out(count, n());
+        for (Index k = 0; k < count; ++k) {
+            const auto i = static_cast<std::size_t>(from + k);
+            const Vec row = square[i] * x + linear[i];
+            for (Index c = 0; c < n(); ++c) {
+                out.insert(k, c) = row(c);
+            }
+        }
+        out.makeCompressed();
+        return out;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override { return jacobian(0, rows_e, x); }
+    SpMatRM eval_jac_i(const Vec &x) const override { return jacobian(rows_e, rows_i, x); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &le, const Vec &li) const override {
+        Mat h = s * hessian;
+        for (Index k = 0; k < rows_e; ++k) {
+            h += le(k) * square[static_cast<std::size_t>(k)];
+        }
+        for (Index k = 0; k < rows_i; ++k) {
+            h += li(k) * square[static_cast<std::size_t>(rows_e + k)];
+        }
+        SpMatRM out(n(), n());
+        for (Index r = 0; r < n(); ++r) {
+            for (Index c = r; c < n(); ++c) {
+                out.insert(r, c) = h(r, c);
+            }
+        }
+        out.makeCompressed();
+        return out;
+    }
+};
+
+Mat symmetric(Index n, const std::vector<double> &v) {
+    Mat m(n, n);
+    for (Index i = 0; i < n * n; ++i) {
+        m(i / n, i % n) = v[static_cast<std::size_t>(i)];
+    }
+    return m;
+}
+
+/// One variable, the equalities x^2/2 = 4.5 and 2x = 6, and two inequalities: x = 3 is the only
+/// feasible point. From 0 the main iterations stay away from it, a restoration iterate reaches it,
+/// and restoration ends at -3, where 2x = 6 is violated by 12.
+Quadratic feasible_at_three_only() {
+    Quadratic m;
+    m.rows_e = 2;
+    m.rows_i = 2;
+    m.hessian = Mat::Constant(1, 1, 3.0);
+    m.gradient = Vec::Constant(1, 2.0);
+    m.shift = Vec{{-4.5, 6.0, -1.5, -6.5}};
+    m.lo = Vec::Constant(1, -kInf);
+    m.up = Vec::Constant(1, kInf);
+    m.start = Vec::Zero(1);
+    m.linear = {Vec::Zero(1), Vec::Constant(1, -2.0), Vec::Constant(1, 2.0), Vec::Zero(1)};
+    m.square = {Mat::Constant(1, 1, 1.0), Mat::Zero(1, 1), Mat::Constant(1, 1, -1.0),
+                Mat::Constant(1, 1, 1.0)};
+    return m;
+}
+
+/// Three variables and one inequality.
+Quadratic one_row_in_a_box() {
+    Quadratic m;
+    m.rows_i = 1;
+    m.hessian = symmetric(3, {2, 0, 0, 0, 0, 0, 0, 0, 1});
+    m.gradient = Vec{{-2.0, -1.0, -1.0}};
+    m.shift = Vec::Constant(1, 0.5);
+    m.lo = Vec{{-kInf, -kInf, 0.0}};
+    m.up = Vec{{-1.0, kInf, 2.0}};
+    m.start = Vec{{-0.75, 2.25, -2.75}};
+    m.linear = {Vec{{-0x1.3333333333334p-2, 0.0, -0x1.3333333333334p-2}}};
+    const double q = 0x1.999999999999ap-4;
+    m.square = {symmetric(3, {-q, q, 0, q, q, 0, 0, 0, 2 * q})};
+    return m;
+}
+
+/// Three variables, one equality and one inequality.
+Quadratic two_rows_in_a_box() {
+    Quadratic m;
+    m.rows_e = 1;
+    m.rows_i = 1;
+    m.hessian = symmetric(3, {0, 0, -1, 0, 2, 1, -1, 1, -1});
+    m.gradient = Vec{{4.0, 2.0, -1.0}};
+    m.shift = Vec{{2.75, -2.875}};
+    m.lo = Vec{{-kInf, -2.0, -3.0}};
+    m.up = Vec{{-3.0, kInf, 2.0}};
+    m.start = Vec{{-0.75, 0.5, 1.0}};
+    m.linear = {Vec{{0.75, 0.0, -0.25}}, Vec{{-0.25, 0.0, 0.0}}};
+    m.square = {Mat::Zero(3, 3), symmetric(3, {0.5, 0, 0, 0, -0.25, 0, 0, 0, 0.5})};
+    return m;
+}
+
+/// 0.5 (x^4/4 - 5.5 x^3/3 + 3 x^2) + 1 <= 0 on |x| <= 10, from 4. The row holds at the start,
+/// where its slope is 0, and its violation has a local minimum 1 at 0, where the objective x^2/2
+/// is least. The first step goes there, and no later point of the solve is feasible.
+Model feasible_at_the_start_only() {
+    Model m(Vec::Constant(1, 4.0), 10.0);
+    m.rows_i = 1;
+    m.iq = [](const Vec &x) {
+        const double t = x(0);
+        return Vec{{0.5 * (t * t * t * t / 4.0 - 5.5 * t * t * t / 3.0 + 3.0 * t * t) + 1.0}};
+    };
+    m.iq_jac = [](const Vec &x) { return Mat{{0.5 * x(0) * (x(0) - 1.5) * (x(0) - 4.0)}}; };
+    m.curvature = [](const Vec &x, const Vec &, const Vec &li) {
+        return Mat{{li(0) * 0.5 * (3.0 * x(0) * x(0) - 11.0 * x(0) + 6.0)}};
+    };
+    return m;
+}
+
+SqpResult solve_on(const detail::NlpModel &m, SqpOptions opts, bool kernel) {
+    opts.common.max_iterations = 200;
+    SqpSolver solver(opts);
+    if (kernel) {
+#if defined(HVEN_HAS_QP_KERNEL)
+        detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+#else
+        ADD_FAILURE() << "built without the kernel";
+#endif
+    }
+    return solver.solve(detail::problem_ref(m), m.start_point());
+}
+
+constexpr const char *kHadFeasible =
+    "feasibility restoration ended where the constraints are still violated, but this solve had "
+    "reached feasible points (constraint violation within feasibility_tol), so no infeasibility is "
+    "claimed; the returned point need not be one of them";
+
+void expect_no_claim(const SqpResult &r) {
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_TRUE(says(r, kHadFeasible)) << r.message;
+}
+
+TEST(FeasiblePointHeld, TheStartPointCounts) {
+    SqpOptions opts;
+    opts.trust_region_initial = 10.0;
+    const Model m = feasible_at_the_start_only();
+    const SqpResult r = solve_on(m, opts, false);
+    expect_no_claim(r);
+    EXPECT_NEAR(r.x(0), 0.0, 1e-5) << "the restored point is returned";
+    EXPECT_NEAR(r.feasibility, 1.0, 1e-5);
+}
+
+TEST(FeasiblePointHeld, WithoutAnObjectiveAtTheEndTheEntryPointIsReturned) {
+    // The objective is not finite at the restored point 0. An infeasible verdict could rest there;
+    // this end is none.
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled);
+        SqpOptions opts;
+        opts.trust_region_initial = 10.0;
+        opts.row_scaling = scaled;
+        Model m = feasible_at_the_start_only();
+        m.blind_below = 0.05;
+        const SqpResult r = solve_on(m, opts, false);
+        expect_no_claim(r);
+        EXPECT_GE(r.x(0), m.blind_below);
+        EXPECT_TRUE(std::isfinite(r.f)) << r.f;
+        EXPECT_TRUE(std::isfinite(r.feasibility)) << r.feasibility;
+        EXPECT_GT(r.feasibility, opts.common.feasibility_tol);
+    }
+}
+
+TEST(FeasiblePointHeld, ReturnBestLeadsToTheFeasiblePoint) {
+    const Model m = feasible_at_the_start_only();
+    SqpOptions opts;
+    opts.trust_region_initial = 10.0;
+    opts.column_scaling = SqpColumnScaling::kOff;
+    EXPECT_FALSE(solve_on(m, opts, false).best_iterate.has_value());
+    opts.common.return_best = ReturnBest::kOnLimit;
+    const SqpResult recorded = solve_on(m, opts, false);
+    expect_no_claim(recorded);
+    EXPECT_FALSE(recorded.returned_best_iterate);
+    ASSERT_TRUE(recorded.best_iterate.has_value());
+    EXPECT_EQ(recorded.best_iterate->x(0), 4.0);
+    EXPECT_LE(recorded.best_iterate->feasibility, opts.common.feasibility_tol);
+    opts.common.return_best = ReturnBest::kOnAnyNonOptimal;
+    const SqpResult returned = solve_on(m, opts, false);
+    expect_no_claim(returned);
+    EXPECT_TRUE(returned.returned_best_iterate);
+    EXPECT_EQ(returned.x(0), 4.0);
+}
+
+TEST(FeasiblePointHeld, TheWitnessReadsTheRowsLastEvaluated) {
+    // x0 + x1 = 1 and x0 <= 0.5 in the box [0, 1]^2, whose second variable is 100 of the caller's.
+    Model m(Vec::Constant(2, 0.5));
+    m.lo.setZero();
+    m.up.setOnes();
+    m.rows_e = m.rows_i = 1;
+    m.eq = [](const Vec &x) { return Vec{{x(0) + x(1) - 1.0}}; };
+    m.iq = [](const Vec &x) { return Vec{{x(0) - 0.5}}; };
+    const Vec units{{1.0, 100.0}};
+    const double tol = 1e-6;
+    // The answer at x after an evaluation there, which needs no further one.
+    const auto read = [&](const Vec *column_units, const Vec &x) {
+        const detail::FeasiblePointWitness w(m, m.lo, m.up, column_units, tol);
+        double f = 0.0;
+        Vec ce, ci;
+        w.eval_values(x, f, ce, ci);
+        Index evaluations = 0;
+        const bool holds = w.holds(x, evaluations);
+        EXPECT_EQ(evaluations, 0);
+        return holds;
+    };
+    EXPECT_TRUE(read(nullptr, Vec{{0.5, 0.5}}));
+    EXPECT_FALSE(read(nullptr, Vec{{0.4, 0.5}})) << "the equality";
+    EXPECT_FALSE(read(nullptr, Vec{{0.6, 0.4}})) << "the inequality";
+    // The bound of the second variable: past it by 5e-8, which is 5e-6 of the caller's.
+    const Vec past{{-5e-8, 1.0 + 5e-8}};
+    EXPECT_TRUE(read(nullptr, past));
+    EXPECT_FALSE(read(&units, past));
+    // What is not finite holds nothing.
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_FALSE(read(nullptr, Vec{{nan, 0.5}}));
+    m.iq = [nan](const Vec &) { return Vec{{nan}}; };
+    EXPECT_FALSE(read(nullptr, Vec{{0.5, 0.5}}));
+}
+
+TEST(FeasiblePointHeld, TheWitnessEvaluatesWhatThePhaseDidNot) {
+    // The same two rows. A phase whose equalities are all set aside never evaluates them.
+    Model m(Vec::Constant(2, 0.5), 1.0);
+    m.rows_e = m.rows_i = 1;
+    m.eq = [](const Vec &x) { return Vec{{x(0) + x(1) - 1.0}}; };
+    m.iq = [](const Vec &x) { return Vec{{x(0) - 0.5}}; };
+    const detail::FeasiblePointWitness w(m, m.lo, m.up, nullptr, 1e-6);
+    Index evaluations = 0;
+    (void)w.eval_ci(Vec{{0.5, 0.5}});
+    EXPECT_TRUE(w.holds(Vec{{0.5, 0.5}}, evaluations));
+    EXPECT_EQ(evaluations, 1);
+    // A step to another point is refused: the iterate is read again, and not evaluated again.
+    (void)w.eval_ci(Vec{{1.0, 1.0}});
+    EXPECT_TRUE(w.holds(Vec{{0.5, 0.5}}, evaluations));
+    EXPECT_EQ(evaluations, 1);
+    (void)w.eval_ci(Vec{{0.4, 0.4}});
+    EXPECT_FALSE(w.holds(Vec{{0.4, 0.4}}, evaluations)) << "the equality";
+    EXPECT_EQ(evaluations, 2);
+    (void)w.eval_ci(Vec{{0.6, 0.4}});
+    EXPECT_FALSE(w.holds(Vec{{0.6, 0.4}}, evaluations));
+    EXPECT_EQ(evaluations, 2) << "the inequality fails: the equality is not asked for";
+    // Rows evaluated at another point since are evaluated again: one query for both blocks.
+    EXPECT_TRUE(w.holds(Vec{{0.0, 1.0}}, evaluations));
+    EXPECT_EQ(evaluations, 3);
+    m.eq = [](const Vec &) -> Vec { throw EvaluationError("no rows here"); };
+    EXPECT_FALSE(w.holds(Vec{{0.25, 0.75}}, evaluations));
+}
+
+/// Watches the rows and slopes of @p model. A restoration phase evaluates no objective, which tells
+/// its evaluations apart; the slopes at a phase iterate follow its acceptance.
+struct OrderWatch final : detail::NlpModel {
+    const Quadratic &model;
+    mutable Vec last_f, last_e, last_i, iterate;
+    mutable bool in_phase = false;
+    mutable int iterates = 0, late = 0;
+    explicit OrderWatch(const Quadratic &m) : model(m) {}
+    static bool same(const Vec &a, const Vec &b) {
+        return a.size() == b.size() && (a.array() == b.array()).all();
+    }
+    void rows(Vec &last, const Vec &x) const {
+        in_phase = !same(last_f, x);
+        last = x;
+    }
+    void slopes(const Vec &last, const Vec &x) const {
+        if (in_phase) {
+            iterates += same(iterate, x) ? 0 : 1;
+            late += same(last, x) ? 0 : 1;
+            iterate = x;
+        }
+    }
+    Index n() const override { return model.n(); }
+    Index me() const override { return model.me(); }
+    Index mi() const override { return model.mi(); }
+    const Vec &lower() const override { return model.lower(); }
+    const Vec &upper() const override { return model.upper(); }
+    Vec start_point() const override { return model.start_point(); }
+    double eval_f(const Vec &x) const override {
+        last_f = x;
+        in_phase = false;
+        return model.eval_f(x);
+    }
+    Vec eval_grad(const Vec &x) const override { return model.eval_grad(x); }
+    Vec eval_ce(const Vec &x) const override {
+        rows(last_e, x);
+        return model.eval_ce(x);
+    }
+    Vec eval_ci(const Vec &x) const override {
+        rows(last_i, x);
+        return model.eval_ci(x);
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        slopes(last_e, x);
+        return model.eval_jac_e(x);
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        slopes(last_i, x);
+        return model.eval_jac_i(x);
+    }
+    // Evaluated at an iterate once it has been read.
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &li) const override {
+        if (me() > 0) {
+            slopes(last_e, x);
+        }
+        if (mi() > 0) {
+            slopes(last_i, x);
+        }
+        return model.eval_hess(x, s, le, li);
+    }
+};
+
+/// One variable and one row: row(x) = q x^2/2 + a x + b.
+Quadratic one_row(bool equality, double q, double a, double b) {
+    Quadratic m;
+    (equality ? m.rows_e : m.rows_i) = 1;
+    m.hessian = Mat::Constant(1, 1, 1.0);
+    m.gradient = Vec::Zero(1);
+    m.shift = Vec::Constant(1, b);
+    m.lo = Vec::Constant(1, -kInf);
+    m.up = Vec::Constant(1, kInf);
+    m.linear = {Vec::Constant(1, a)};
+    m.square = {Mat::Constant(1, 1, q)};
+    return m;
+}
+
+// ONE POINT IS ENOUGH (detail::FeasiblePointWitness): no rows are evaluated between the last
+// evaluation at a step that a phase takes and the reading of the iterate.
+TEST(FeasiblePointHeld, APhaseTakesThePointWhoseRowsItEvaluatedLast) {
+    const auto watch = [](const Quadratic &m, double radius, bool slack_reset) {
+        const OrderWatch w(m);
+        SqpOptions opts;
+        opts.trust_region_initial = radius;
+        opts.experimental.set<hven::experimental::SqpRestorationSlackReset>(slack_reset);
+        const SqpResult r = solve_on(w, opts, false);
+        EXPECT_GT(r.counters.restoration_entries, 0);
+        EXPECT_GT(w.iterates, 1);
+        EXPECT_EQ(w.late, 0);
+        return r;
+    };
+    {
+        SCOPED_TRACE("trials");
+        watch(feasible_at_three_only(), 10.0, false);
+    }
+    {
+        SCOPED_TRACE("a corrected step");
+        Quadratic m = one_row(false, 2.0, 3.0, 6.0);
+        m.gradient = Vec::Constant(1, 4.0);
+        m.up = Vec::Constant(1, 3.0);
+        m.start = Vec::Constant(1, -3.0);
+        const SqpResult r = watch(m, 1e3, false);
+        Index in_the_phase = r.counters.diagnostics.soc_applied;
+        for (const IterationRecord &h : r.history) {
+            in_the_phase -= h.soc.value_or(false) ? 1 : 0;
+        }
+        EXPECT_GT(in_the_phase, 0) << "the premise";
+    }
+    {
+        SCOPED_TRACE("a step with reset slacks");
+        Quadratic m = one_row(true, 1e3, 0.0, -5e3);
+        m.hessian.setZero();
+        m.gradient = Vec::Constant(1, 1.0);
+        m.lo = Vec::Zero(1);
+        m.start = Vec::Constant(1, -0.75);
+        const SqpResult without = watch(m, 10.0, false);
+        const SqpResult with = watch(m, 10.0, true);
+        EXPECT_NE(with.counters.restoration_iters, without.counters.restoration_iters)
+            << "the premise";
+    }
+}
+
+TEST(FeasiblePointHeld, AnIterateCountsWhereEveryEqualityIsSetAside) {
+    // Six inequalities that hold together at 1 only. A restoration iterate reaches it, and
+    // restoration ends at -2. The equality 0 = 0 beside them is set aside, so restoration never
+    // evaluates it.
+    Quadratic m;
+    m.hessian = Mat::Constant(1, 1, 0.75);
+    m.gradient = Vec::Constant(1, -3.0);
+    m.lo = Vec::Constant(1, -kInf);
+    m.up = Vec::Constant(1, kInf);
+    m.start = Vec::Constant(1, 3.5);
+    const std::array<std::array<double, 3>, 7> rows{{{0.0, 0.0, 0.0},
+                                                     {-2.0, 4.0, -3.0},
+                                                     {2.0, 3.0, -4.0},
+                                                     {-1.0, -0.5, 1.0},
+                                                     {1.0, 0.5, -1.0},
+                                                     {0.0, 0.5, -0.5},
+                                                     {0.0, -0.5, 0.5}}};
+    m.shift = Vec(7);
+    for (std::size_t k = 0; k < rows.size(); ++k) {
+        m.square.push_back(Mat::Constant(1, 1, rows[k][0]));
+        m.linear.push_back(Vec::Constant(1, rows[k][1]));
+        m.shift(static_cast<Index>(k)) = rows[k][2];
+    }
+    m.rows_e = 1;
+    m.rows_i = 6;
+    SqpOptions opts;
+    opts.trust_region_initial = 1.0;
+    const SqpResult held = solve_on(m, opts, false);
+    EXPECT_EQ(held.equality_basis.dropped_peak, 1) << "the premise";
+    expect_no_claim(held);
+    EXPECT_NEAR(held.x(0), -2.0, 1e-6);
+    // 10 (x - 3)^2 = 0 from 3: set aside there, and violated by 40 at 1. No point is feasible.
+    m.square[0] = Mat::Constant(1, 1, 20.0);
+    m.linear[0] = Vec::Constant(1, -60.0);
+    m.shift(0) = 90.0;
+    m.start(0) = 3.0;
+    const SqpResult missed = solve_on(m, opts, false);
+    EXPECT_EQ(missed.equality_basis.dropped_peak, 1) << "the premise";
+    EXPECT_EQ(missed.status, SolveStatus::kInfeasible) << missed.message;
+}
+
+TEST(FeasiblePointHeld, AStartThatIsNotFeasibleLeavesTheWord) {
+    SqpOptions opts;
+    opts.trust_region_initial = 10.0;
+    Model m = feasible_at_the_start_only();
+    m.start(0) = 0.5;
+    const SqpResult r = solve_on(m, opts, false);
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+}
+
+TEST(FeasiblePointHeld, ARowSetAsideAsDependentIsReadInRestorationToo) {
+    // x = 1 and -x = 1 contradict each other; the second is set aside, and restoration over the
+    // first alone accepts x = 1, where the inequality holds too. No point is feasible.
+    Model m(Vec::Zero(1));
+    m.weight = 2.0;
+    m.rows_e = 2;
+    m.rows_i = 1;
+    m.eq = [](const Vec &x) { return Vec{{x(0) - 1.0, -x(0) - 1.0}}; };
+    m.eq_jac = [](const Vec &) { return Mat{{1.0}, {-1.0}}; };
+    m.iq = [](const Vec &x) { return Vec{{1e-3 * (0.5 - x(0))}}; };
+    m.iq_jac = [](const Vec &) { return Mat{{-1e-3}}; };
+    SqpOptions opts;
+    opts.trust_region_initial = 1.0;
+    const SqpResult r = solve_on(m, opts, false);
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_FALSE(says(r, kHadFeasible)) << r.message;
+}
+
+TEST(FeasiblePointHeld, TheViolationIsReadInTheCallersUnits) {
+    // The model of TheStartPointCounts with a second row 1e6 (x - 4) + 1e-4 <= 0, violated by 1e-4
+    // at the start. The row scaling makes that 1e-8, inside the tolerance only in scaled units.
+    Model m = feasible_at_the_start_only();
+    m.rows_i = 2;
+    m.iq = [one = m.iq](const Vec &x) { return Vec{{one(x)(0), 1e6 * (x(0) - 4.0) + 1e-4}}; };
+    m.iq_jac = [one = m.iq_jac](const Vec &x) { return Mat{{one(x)(0, 0)}, {1e6}}; };
+    m.curvature = [one = m.curvature](const Vec &x, const Vec &le, const Vec &li) {
+        return one(x, le, li.head(1));
+    };
+    SqpOptions opts;
+    opts.trust_region_initial = 10.0;
+    opts.row_scaling = true;
+    const SqpResult r = solve_on(m, opts, false);
+    ASSERT_TRUE(r.scaling.active) << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_FALSE(says(r, kHadFeasible)) << r.message;
+}
+
+TEST(FeasiblePointHeld, AProblemWithNoFeasiblePointKeepsItsWord) {
+    // x0 + x1 >= 3 in the box [0, 1]^2.
+    Model m(Vec::Constant(2, 0.5));
+    m.lo.setZero();
+    m.up.setOnes();
+    m.rows_i = 1;
+    m.iq = [](const Vec &x) { return Vec{{3.0 - x(0) - x(1)}}; };
+    m.iq_jac = [](const Vec &) { return Mat{{-1.0, -1.0}}; };
+    for (const bool kernel : {false, true}) {
+        SCOPED_TRACE(kernel);
+#if !defined(HVEN_HAS_QP_KERNEL)
+        if (kernel) {
+            continue;
+        }
+#endif
+        const SqpResult r = solve_on(m, {}, kernel);
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_TRUE(r.infeasibility_certified) << r.message;
+    }
+}
+
+TEST(FeasiblePointHeld, AnIterateInsideRestorationCounts) {
+    const Quadratic m = feasible_at_three_only();
+    SqpOptions opts;
+    opts.trust_region_initial = 10.0;
+    const SqpResult r = solve_on(m, opts, false);
+    expect_no_claim(r);
+    // The restored point is -3, violated by 12; the point restoration was entered from is the
+    // better one and is returned, as for any failed restoration.
+    EXPECT_NEAR(r.x(0), 1.0, 1e-6);
+    EXPECT_NEAR(r.feasibility, 4.0, 1e-6);
+}
+
+#if defined(HVEN_HAS_QP_KERNEL)
+TEST(FeasiblePointHeld, WithTheKernelAnIterateInsideRestorationCounts) {
+    const Quadratic m = feasible_at_three_only();
+    SqpOptions opts;
+    opts.trust_region_initial = 10.0;
+    const SqpResult r = solve_on(m, opts, true);
+    expect_no_claim(r);
+    EXPECT_NEAR(r.x(0), 1.0, 1e-6);
+}
+
+TEST(FeasiblePointHeld, WithTheKernelAnAcceptedIterateCounts) {
+    const Quadratic m = one_row_in_a_box();
+    SqpOptions opts;
+    opts.trust_region_initial = 0.5;
+    const SqpResult r = solve_on(m, opts, true);
+    expect_no_claim(r);
+    EXPECT_NEAR(r.feasibility, 0.475, 1e-6);
+    EXPECT_NEAR(r.x(0), -1.0, 1e-6);
+    EXPECT_NEAR(r.x(1), 1.0, 1e-6);
+    EXPECT_NEAR(r.x(2), 1.5, 1e-6);
+}
+
+TEST(FeasiblePointHeld, WithTheKernelAnIterateOfAScaledSolveCounts) {
+    const Quadratic m = two_rows_in_a_box();
+    SqpOptions opts;
+    opts.trust_region_initial = 0.5;
+    opts.row_scaling = true;
+    const SqpResult r = solve_on(m, opts, true);
+    expect_no_claim(r);
+    EXPECT_GT(r.feasibility, 0.1);
 }
 #endif // HVEN_HAS_QP_KERNEL
 

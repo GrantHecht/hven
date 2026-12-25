@@ -236,6 +236,20 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP
 
+- **Changed: no `kInfeasible` after a feasible point.** Once a solve has been at a feasible point (the
+  start point or an accepted iterate, in the main iteration or inside feasibility restoration, with
+  every constraint and bound within `feasibility_tol` in your units), a later restoration that ends
+  at a point that still violates the constraints no longer ends the solve `kInfeasible`. It ends
+  `kStalled` with stop reason `kNone`, `infeasibility_certified` is false,
+  `infeasibility_second_order` is `kNotRun`, and the message says that feasible points were reached.
+  The returned point follows the ordinary rules of a failed restoration and of `kStalled`, so it need
+  not be feasible; with `common.return_best` set, `best_iterate` has the best iterate of the main
+  iteration (docs/statuses.md). The solves that change are those that would have ended
+  `kInfeasible`; the iterations are the same. The test of a restoration's own iterates reads the
+  constraint values that restoration computes. Where all equality constraints were set aside as
+  dependent, restoration does not compute them: they are then evaluated, at
+  most once at each of its iterates that meets the other constraints and the bounds, and counted in
+  `evals_values`.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing
