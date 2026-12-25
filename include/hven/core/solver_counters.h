@@ -871,7 +871,8 @@ struct QpDiagnosticCounters {
     Index saddle_direction_solves = 0;
     /// THE CONVEX CERTIFICATE (walk_engine.h 4c): trusted-kWrong dead ends whose
     /// kWrong was overruled because H is structurally convex (nonnegative diagonal, LP
-    /// included); the point then faces the ordinary walk's first-order tests.
+    /// included), or because the caller declared it convex (hessian_known_convex), which
+    /// proves nothing; the point then faces the ordinary walk's first-order tests.
     Index convex_certificates = 0;
     /// THE ASCENT GUARD (walk_engine.h 4c): passes whose EQP direction held the
     /// working set and ascended with nonpositive curvature (an indefinite face's saddle),
@@ -5842,7 +5843,8 @@ struct SqpDiagnosticCounters {
     X(convex_certificates, counter_never_absent,                                                   \
       "THE CONVEX CERTIFICATE (walk_engine.h 4c): trusted-kWrong dead ends whose\n"                \
       "kWrong was overruled because H is structurally convex (nonnegative diagonal, LP\n"          \
-      "included); the point then faces the ordinary walk's first-order tests.")                    \
+      "included), or because the caller declared it convex (hessian_known_convex), which\n"        \
+      "proves nothing; the point then faces the ordinary walk's first-order tests.")               \
     X(ascent_rides, counter_never_absent,                                                          \
       "THE ASCENT GUARD (walk_engine.h 4c): passes whose EQP direction held the\n"                 \
       "working set and ascended with nonpositive curvature (an indefinite face's saddle),\n"       \

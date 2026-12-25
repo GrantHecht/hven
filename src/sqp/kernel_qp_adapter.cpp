@@ -105,7 +105,6 @@ struct KernelData {
         // The absent bounds are infinite by now. The sides of the rows are finite, and
         // QpProblem::infinite_bound does not speak of them.
         in.infinite_bound = kInf;
-        in.convex_declared = options.hessian_known_convex;
         return in;
     }
 
@@ -582,10 +581,11 @@ QpSolution empty_box(const QpProblem &qp) {
     return s;
 }
 
-// The end of a solve as a QpSolution: the point, the labels and the multipliers, which the kernel
-// writes with g + H x = A'y + z. The sides of the window are in bound_state like bounds.
-QpSolution solution_of(const KernelData &d, const Vec &lower, const Vec &upper,
-                       const KernelResult &r) {
+// The end of a solve, or the one it left, as a QpSolution: the point, the labels and the
+// multipliers, which the kernel writes with g + H x = A'y + z. The sides of the window are in
+// bound_state like bounds.
+template <class End>
+QpSolution solution_of(const KernelData &d, const Vec &lower, const Vec &upper, const End &r) {
     QpSolution s;
     const Index mi = d.rows - d.me;
     s.x = to_vec(r.x);
@@ -807,6 +807,7 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     o.max_iterations = static_cast<KIndex>(options.max_iterations.value_or(0));
     o.stop = c.request.stop;
     // No trace: the kernel would call it in the mode of this file, not in that of the caller.
+    o.leave_points = c.request.leave_points;
     if (!layer.has_value()) {
         layer.emplace(o.basis);
         factorizations = 0;
@@ -842,8 +843,17 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     for (std::size_t j = 0; j < std::min(at(c.data.n), r.labels.state.size()); ++j) {
         a.basic_structurals += r.labels.state[j] == LabelState::kBasic ? 1 : 0;
     }
-    if (r.status == KernelStatus::kNumericalError) {
-        forget();
+    a.searched = r.search;
+    a.fall_since_left = r.fall_since_left;
+    a.left_end.reset();
+    if (r.left_end) {
+        a.left_end = solution_of(c.data, c.lower, c.upper, *r.left_end);
+        release_window(c.data, c.lower, c.upper, *a.left_end);
+    }
+    a.search = r.finished ? r.finished->search : kernel::DescentSearch::kNotAsked;
+    if (r.status == KernelStatus::kNumericalError ||
+        (r.replaced && r.replaced->status == KernelStatus::kNumericalError)) {
+        forget(); // also where the error is not the end that is returned
     }
     if (const Refusal why = refusal_of(r); why != Refusal::kNone) {
         return why;
@@ -962,7 +972,9 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
                               report == cert::SecondOrder::kDeclared ||
                               (report == cert::SecondOrder::kCertifiedStrict && freed.empty());
     Vec z;
-    s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, options, kInf,
+    QpOptions reading = options;
+    reading.hessian_known_convex = c.input.convex_declared;
+    s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, reading, kInf,
                                          -1, second_order, &z);
 #ifdef HVEN_TESTING
     if (testing::KernelQpAdapterSeam::on_reading) {
@@ -1025,9 +1037,8 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
 
 // The reading `s`, as the answer of the call.
 void KernelQpAdapter::Impl::give(Call &c, const KernelResult &r, QpSolution &&s) {
-    s.second_order =
-        make_second_order_report(qp_convexity_basis(c.request.qp), std::nullopt,
-                                 s.certificate.weakly_active, options.hessian_known_convex);
+    s.second_order = make_second_order_report(qp_convexity_basis(c.request.qp), std::nullopt,
+                                              s.certificate.weakly_active, c.input.convex_declared);
     count.optimal_read_inexact +=
         r.status == KernelStatus::kOptimal && s.status == QpStatus::kInexact ? 1 : 0;
     kept = Kept{r.labels, {s.bound_state, s.ineq_active}};
@@ -1134,6 +1145,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
     const KernelData data(qp);
     Call c{request,     data,        data.input(qp, options, request.radius),
            Vec(data.n), Vec(data.n), answer};
+    c.input.convex_declared = options.hessian_known_convex && request.use_declaration;
     const bool window = is_finite(request.radius);
     const Vec *centre = window && request.seed != nullptr ? &request.seed->x : nullptr;
     for (Index j = 0; j < data.n; ++j) {

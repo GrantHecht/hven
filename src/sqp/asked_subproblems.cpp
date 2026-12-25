@@ -112,6 +112,7 @@ bool same_subproblem_key(const SubproblemKey &a, const SubproblemKey &b) {
             (a.split && b.split && same_split_data(*a.split, b.split->dropped, b.split->C))) &&
            a.rung == b.rung && a.seeded == b.seeded && same_bits(a.seed_x, b.seed_x) &&
            a.seed_bounds == b.seed_bounds && a.seed_rows == b.seed_rows && a.labels == b.labels &&
+           a.leave_points == b.leave_points &&
            (a.lift == b.lift || (a.lift && b.lift && same_lift(*a.lift, *b.lift)));
 }
 
@@ -157,6 +158,7 @@ std::uint64_t subproblem_checksum(const QpProblem &qp, const SubproblemKey &key)
     for (const std::uint8_t l : key.labels) {
         h.index(l);
     }
+    h.index(key.leave_points ? 1 : 0);
     if (key.lift) {
         const MixedLiftData &m = *key.lift;
         h.real(m.sigma);

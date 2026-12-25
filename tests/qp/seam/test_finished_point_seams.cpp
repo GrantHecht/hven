@@ -104,11 +104,12 @@ TEST_F(FinishedPointSeams, APointBeyondTheToleranceIsNotOptimalAfterAMove) {
     EXPECT_NEAR(r.finished->caps.rows.violation_absolute, 1.5375e-9, 1e-15);
 }
 
-// min 6e-9 x - x^2 / 2 with the row x >= 0, ended at 0 and then taken to 4e-9: that is off the side
-// of the row, which holds nothing there. The gradient is within the tolerance without it. But the
-// objective curves downwards, and there is no strict minimizer to certify.
+// min 6e-9 x - x^2 / 2 with the row 0 <= x <= 1, ended at 0 and then taken to 4e-9: that is off the
+// side of the row, which holds nothing there. The gradient is within the tolerance without it. But
+// the objective curves downwards, and there is no strict minimizer to certify. The step to 1 is
+// refused, so that this point is the end.
 TEST_F(FinishedPointSeams, ARowOffItsSideCertifiesNoStrictMinimizer) {
-    Qp row{{{1.0}}, {{0.0, kInf}}, {{-kInf, kInf}}};
+    Qp row{{{1.0}}, {{0.0, 1.0}}, {{-kInf, kInf}}};
     row.cost = {6e-9};
     KernelInput in = row.input();
     in.hessian = {1, outer.data(), inner.data(), value.data()};
@@ -129,6 +130,7 @@ TEST_F(FinishedPointSeams, ARowOffItsSideCertifiesNoStrictMinimizer) {
     EXPECT_EQ(r.finished->report, SecondOrder::kCertifiedStrict);
 
     move = 4e-9;
+    Phase::refuses_descent = [](bool) { return true; };
     r = minimize(in, start, options);
     EXPECT_EQ(r.x, Point{4e-9});
     ASSERT_TRUE(r.finished.has_value());
@@ -216,27 +218,36 @@ TEST_F(FinishedPointSeams, NothingIsReadThatCannotChangeTheStatement) {
     EXPECT_EQ(declared.status, KernelStatus::kOptimal);
     EXPECT_EQ(declared.finished->report, SecondOrder::kDeclared);
     EXPECT_EQ(readings, 1);
-    q.cost = {0.0}; // the side is weakly active
-    EXPECT_EQ(solve().finished->report, SecondOrder::kIndicated);
+    // -x0 x1 on [0, 1]^2: both sides are weakly active at 0, and neither alone leads down.
+    const Qp both{{{1.0, 1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
+    const std::vector<hven::detail::cert::Index> both_outer{0, 1, 2};
+    const std::vector<hven::detail::cert::Index> both_inner{1, 0};
+    const Point both_values{-1.0, -1.0};
+    KernelInput in = both.input();
+    in.hessian = {2, both_outer.data(), both_inner.data(), both_values.data()};
+    EXPECT_EQ(minimize(in, {}).finished->report, SecondOrder::kIndicated);
     EXPECT_EQ(readings, 1);
     (void)minimize(q.input(), {}); // H = 0
     EXPECT_EQ(readings, 1);
-    // x0 + x1 = 0 with x0 basic and x1 at 0: here only an estimate is known.
-    const std::vector<hven::detail::cert::Index> two_outer{0, 0, 1};
-    const std::vector<hven::detail::cert::Index> two_inner{1};
-    const Qp basic{{{1.0, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {0.0, 1.0}}};
-    KernelInput in = basic.input();
-    in.hessian = {2, two_outer.data(), two_inner.data(), value.data()};
+    // -x1 x2 with x0 + x1 = 0, x0 basic and x1 at 0: here only an estimate is known.
+    const std::vector<hven::detail::cert::Index> last_outer{0, 0, 1, 2};
+    const std::vector<hven::detail::cert::Index> last_inner{2, 1};
+    const Qp basic{{{1.0, 1.0, 0.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {0.0, 1.0}, {0.0, 1.0}}};
+    in = basic.input();
+    in.hessian = {3, last_outer.data(), last_inner.data(), both_values.data()};
     KernelStart start;
     start.kind = StartKind::kWarm;
-    start.labels.state = {LabelState::kBasic, LabelState::kNonbasic, LabelState::kNonbasic};
-    start.labels.side.assign(3, NonbasicSide::kLower);
+    start.labels.state = {LabelState::kBasic, LabelState::kNonbasic, LabelState::kNonbasic,
+                          LabelState::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
     const KernelResult weak = minimize(in, start);
     EXPECT_EQ(weak.finished->report, SecondOrder::kIndicated);
     EXPECT_EQ(weak.finished->evidence.sigma_certified, 0.0); // the estimate is no proof
     EXPECT_GT(weak.finished->evidence.sigma_indicated, 0.0);
     EXPECT_EQ(readings, 1);
     // x0 stays at 1/2, between its bounds.
+    const std::vector<hven::detail::cert::Index> two_outer{0, 0, 1};
+    const std::vector<hven::detail::cert::Index> two_inner{1};
     Qp left{{{1.0, 0.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
     left.cost = {0.0, 1.0};
     in = left.input();

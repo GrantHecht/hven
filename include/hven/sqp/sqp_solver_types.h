@@ -186,7 +186,8 @@ struct SqpEqualityBasisReport {
         Index compute = 0;        ///< kLift refusals of the solve's own splits.
         Index qp_projection = 0;  ///< The QP subproblem's rhs projection.
         Index soc_projection = 0; ///< The SOC subproblem's rhs projection.
-        Index commit_lift = 0;    ///< The two commit lifts (direct and SOC acceptance).
+        Index commit_lift = 0;    ///< The two commit lifts (direct and SOC acceptance), and that of
+                                  ///< the multipliers taken at a rejected step.
         Index prox_centre = 0;    ///< The SSN prox-centre lift.
     };
     LiftRefusalSites lift_refusal_sites;

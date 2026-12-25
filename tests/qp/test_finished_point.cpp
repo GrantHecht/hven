@@ -137,18 +137,44 @@ class FinishedPointAtACorner : public ::testing::Test {
     Hessian h{1, {{0, 0, -1.0}}};
 };
 
-// Without a multiplier of its right sign 0 is a maximum, or can be one: no proof, and not optimal.
-TEST_F(FinishedPointAtACorner, AWeaklyActiveSideIsNoProof) {
+// Without a multiplier of its right sign 0 is a maximum, or can be one. One label leads down, and
+// the solve goes to 1, where the gradient is -1 at the upper bound.
+TEST_F(FinishedPointAtACorner, AMaximumAtAWeaklyActiveSideIsLeft) {
     for (const double cost : {0.0, -0x1p-40}) {
         SCOPED_TRACE(cost);
-        const KernelResult r = solve_with(cost);
+        q.cost = {cost};
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        const KernelResult r = solve(in);
+        expect_optimal(r, Report::kCertifiedStrict);
+        EXPECT_EQ(r.x, Point{1.0});
+        EXPECT_EQ(r.held_by, std::vector<HeldBy>{HeldBy::kUpperBound});
+        EXPECT_EQ(r.bound_multipliers, Point{cost - 1.0});
+        EXPECT_FALSE(r.finished->evidence.weakly_active);
+        EXPECT_EQ(r.search.released_sides, 1);
+    }
+}
+
+// -x0 x1 on [0, 1]^2 from 0. Along each side alone the objective is constant and along (1, 1) it
+// falls: 0 is no minimizer, and no label alone leads away. No proof, and not optimal.
+TEST(FinishedPoint, AWeaklyActiveSideIsNoProof) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
+    const Hessian h(2, {{1, 0, -1.0}});
+    for (const double cost : {0.0, -0x1p-40}) {
+        SCOPED_TRACE(cost);
+        q.cost = {cost, 0.0};
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        const KernelResult r = solve(in);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
         expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                    Report::kIndicated);
         EXPECT_TRUE(r.finished->only_indicated());
         EXPECT_TRUE(r.finished->caps.failed.empty());
         EXPECT_TRUE(r.finished->evidence.weakly_active);
         EXPECT_GT(r.finished->evidence.sigma_indicated, 0.0);
-        EXPECT_EQ(r.finished->caps.weak_sides, 1);
+        EXPECT_EQ(r.finished->caps.weak_sides, 2);
+        EXPECT_EQ(r.finished->search, DescentSearch::kNoneFound);
         EXPECT_EQ(r.within_rounding_only, 0);
     }
 }

@@ -95,7 +95,8 @@ QpInexactVerdict qp_inexact_verdict(const TerminalCertificate &cert,
     if (!first_order) {
         return QpInexactVerdict::kRefusedReading;
     }
-    if (cert.nonconvex && !cert.inertia_trusted && !(cert.curvature >= 0.0)) {
+    if (cert.nonconvex && !cert.inertia_trusted && !(cert.curvature >= 0.0) &&
+        !(b.negative_curvature && cert.curvature < 0.0)) {
         return QpInexactVerdict::kRefusedCurvature;
     }
     return QpInexactVerdict::kAccepted;

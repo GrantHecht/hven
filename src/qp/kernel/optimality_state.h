@@ -152,6 +152,9 @@ struct OptimalityState {
     bool newton = false;
     std::vector<double> direction;
     int undecided_steps = 0; // in a row, along this direction
+    // The label that the search for a way down has asked last, and its solves so far.
+    basis::Index asked_last = -1;
+    basis::Index search_solves = 0;
     // The labels that stopped a step whose rounding cost more than it gained, since the last reset.
     std::vector<basis::Index> booked;
     // What that label was before, for an end that finds no step of positive length: x has not moved

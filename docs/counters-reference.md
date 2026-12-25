@@ -4538,7 +4538,8 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`
 
 THE CONVEX CERTIFICATE (walk_engine.h 4c): trusted-kWrong dead ends whose
 kWrong was overruled because H is structurally convex (nonnegative diagonal, LP
-included); the point then faces the ordinary walk's first-order tests.
+included), or because the caller declared it convex (hessian_known_convex), which
+proves nothing; the point then faces the ordinary walk's first-order tests.
 
 ### `diagnostics.ascent_rides`
 

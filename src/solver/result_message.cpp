@@ -310,9 +310,20 @@ std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
                                const SolveBudget &budget, const std::string &unmeasured,
                                const std::string &proved_distance,
-                               const std::string &inner_failures) {
+                               const std::string &inner_failures, bool descent_left,
+                               bool way_down_refused, const std::string &end_clause) {
     std::string message =
         sqp_status_message(result, reason, detail, options, budget, proved_distance);
+    if (way_down_refused && result.status == SolveStatus::kOptimal) {
+        message += "; a quadratic subproblem found a way down from here by negative curvature, and "
+                   "no step along it was accepted, so the point may be no local minimizer";
+    } else if (descent_left && result.status == SolveStatus::kOptimal) {
+        message += "; the last quadratic subproblem ended where its objective can still fall by "
+                   "negative curvature, so the point may be no local minimizer";
+    }
+    if (!end_clause.empty()) {
+        message += "; " + end_clause;
+    }
     if (!unmeasured.empty()) {
         message += "; " + unmeasured;
     }

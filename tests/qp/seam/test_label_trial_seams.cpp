@@ -469,10 +469,10 @@ TEST_F(Remembered, NotWhereTheObjectiveHasNoLimit) {
     EXPECT_EQ(r.reduced.thaw_last_asked, 0);
 }
 
-// The same for a label that no trial is made for: beside x0 its curvature is 1 - 4.
+// The same for a label that no trial is made for: beside x0 its curvature is 1 - 1.
 TEST_F(Remembered, WithoutATrial) {
     const Qp q{{}, {}, {kFree, kFree, kFree}};
-    const KernelResult r = solve(q, {{1.0, 2.0, 0.0}, {2.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    const KernelResult r = solve(q, {{1.0, 1.0, 0.0}, {1.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
                {0.0, 0.0, 0.0});
     EXPECT_EQ(tried, (Labels{0, 2}));

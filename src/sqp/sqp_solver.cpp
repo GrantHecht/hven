@@ -45,10 +45,12 @@
 // complete.
 #include <hven/detail/core/finite_screen.h>
 #include <hven/detail/kkt/kkt_factor.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/callback_rows.h>
 #include <hven/detail/solver/return_best.h>
 #include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/column_scaling.h>
+#include <hven/detail/sqp/curvature_excess.h>
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/detail/sqp/equality_basis_testing.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
@@ -950,6 +952,52 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
 
 } // namespace
 
+bool may_leave_again(double f, const LeftIterate &left) {
+    return f < left.f && f <= left.f - kFunnelSigma * left.fall;
+}
+
+bool new_end_is_returned(double f, bool certified, double moves, double kept_f, double kept_moves) {
+    return f < kept_f || (certified && f - kept_f <= std::min(moves, kept_moves));
+}
+
+std::string end_clause(const EndCheckCounts &end, SolveStatus status) {
+    std::string clause;
+    if (status != SolveStatus::kOptimal) {
+        if (end.f_left_behind) {
+            clause = fmt::format(
+                "the solve had an optimal end with the objective {:.10g}, went on from it because "
+                "the quadratic subproblem there could still fall by negative curvature, and has "
+                "reached feasible points with a lower objective since",
+                *end.f_left_behind);
+            if (end.still_falling) {
+                clause += "; the objective was still falling";
+            }
+        }
+        return clause;
+    }
+    switch (end.word) {
+    case EndWord::kNotAsked:
+    case EndWord::kCertified:
+    case EndWord::kGoesOn:
+        return clause;
+    case EndWord::kNotVerified:
+        clause = "second order not verified";
+        break;
+    case EndWord::kNotEvaluated:
+        clause = "second order not verified: the Hessian could not be evaluated at the final point";
+        break;
+    case EndWord::kWayDownLeft:
+        clause = "second order not verified: the quadratic subproblem at the final point can still "
+                 "fall by negative curvature, so the point may be no local minimizer";
+        break;
+    }
+    if (end.kept_end_returned) {
+        clause += "; the solve went on from this point and found no better end, so the last row of "
+                  "the history is another point";
+    }
+    return clause;
+}
+
 SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &up,
                          const NlpEval &ev, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                          double bound_tol) {
@@ -1728,6 +1776,14 @@ void count_kernel_call(detail::MainKernelCounts &count, const detail::KernelQpAn
     ++count.asked;
     count.iterations += a.iterations;
     count.factorizations += a.factorizations;
+    using detail::kernel::DescentSearch;
+    count.descents_released += a.searched.released_held + a.searched.released_sides;
+    // Also where the answer is taken: the test of an inexact answer does not ask for this.
+    count.descent_left =
+        a.search == DescentSearch::kSeenNotMade || a.search == DescentSearch::kGivenBack;
+    count.descent_blocked = a.search == DescentSearch::kBlockedAtZero;
+    count.descents_left += count.descent_left ? 1 : 0;
+    count.descents_blocked += count.descent_blocked ? 1 : 0;
     if (!a.usable()) {
         ++kernel_refusal(count, a.refusal);
         return;
@@ -2650,7 +2706,8 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
 #if defined(HVEN_HAS_QP_KERNEL)
 // One rung on the active-set kernel. A rung without an answer is a failed one, whatever the reason,
 // and so is one that is called infeasible, which it cannot be (ElasticKernelCounts::infeasible).
-// The value of the model at 0 is no reference here: 0 misses the relaxed rows.
+// The value of the model at 0 is no reference here: 0 misses the relaxed rows. A rung does not look
+// for a way down where its second order is not verified: measured, that wins nothing.
 QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpProblem &qp,
                                         const QpSolution &seed, const SqpOptions &opts,
                                         const detail::DualSignUnits *units,
@@ -2666,7 +2723,8 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                                          .inexact = &bounds,
                                          .compare_with_zero = false,
                                          .nlp_feasibility_tol = opts.common.feasibility_tol,
-                                         .take_lower_step = true});
+                                         .take_lower_step = true,
+                                         .leave_points = false});
         });
     detail::ElasticKernelCounts &count = kernel.counts;
     ++count.asked;
@@ -5442,6 +5500,21 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
     w.tr_radius = -1.0;
 }
 
+void SqpSolverImpl::finish_columns(SqpResult &out) {
+    if (column_caller_seam_ == nullptr || columns_finished_) {
+        return;
+    }
+    // An exception of another type that this last evaluation throws still leaves
+    // solve(); what the solve had reached is kept for last_result().
+    try {
+        map_column_scaled_answer(out);
+    } catch (...) {
+        keep_interrupted_answer(std::move(out));
+        throw;
+    }
+    columns_finished_ = true;
+}
+
 // THE ONE PLACE `infeasibility_certified` IS SET (sqp_solver_impl.h has the conditions).
 void SqpSolverImpl::prove_returned_infeasibility(const AssemblyEvalSeam &caller_seam,
                                                  SqpResult &out) {
@@ -5689,6 +5762,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     finish_exported_feasibility_price_ = false;
     finish_cleared_prices_ = false;
     held_feasible_ = false;
+    columns_finished_ = false;
     missing_at_return_ = MissingValues{};
     before_label_.reset();
     withheld_best_.reset();
@@ -5774,16 +5848,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
             out.scaling.column_max = column_report_max_;
         }
     }
-    if (column_caller_seam_ != nullptr) {
-        // An exception of another type that this last evaluation throws still leaves
-        // solve(); what the solve had reached is kept for last_result().
-        try {
-            map_column_scaled_answer(out);
-        } catch (...) {
-            keep_interrupted_answer(std::move(out));
-            throw;
-        }
-    }
+    finish_columns(out);
     if (!is_restoration_sub_driver_) {
         prove_returned_infeasibility(column_caller_seam_ != nullptr ? *column_caller_seam_ : seam,
                                      out);
@@ -6271,8 +6336,61 @@ struct RetryFingerprint {
 
 } // namespace
 
+// An optimal end, with everything that its return reads.
+struct SqpSolverImpl::KeptEnd {
+    Vec x, lambda_e, lambda_i;
+    NlpEval ev;
+    SqpKkt kkt;
+    SqpMajorRow row;
+    QpSolution seed;
+    bool have_seed = false;
+    QpProblem qp; // the last subproblem before the check: the exported structure is read from it
+    bool qp_built = false;
+    double delta = 0.0;
+    double last_dual_mu = 0.0;
+    std::optional<FunnelStrategy> funnel;
+    SecondOrderCheckState infeasibility_second_order = SecondOrderCheckState::kNotRun;
+    bool moved_onto_bounds = false;
+};
+
 struct SqpSolverImpl::SolveState {
     explicit SolveState(const IpqpOptions &iopts) : ipqp_ladder(iopts) {}
+
+    // THE CHECK AT AN OPTIMAL END (ask_at_end).
+    struct EndCheck {
+        std::optional<KeptEnd> here; // while the check is asked and has not decided
+        std::optional<KeptEnd> kept; // the lowest end that the solve has left, or is leaving
+        // The step by which it left that end: the objective there and the fall the step promised.
+        std::optional<detail::LeftIterate> left;
+        // x is the kept end: the check has a step, and none was accepted yet. A smaller region is
+        // then asked, and nothing else may move the solve away from x.
+        bool open = false;
+        bool at_floor = false; // the region cannot be made smaller
+        // What the solve has reached since it left the kept end, at the iterates it stood at.
+        struct Since {
+            bool lower_point = false; // feasible, and lower than the end as may_leave_again() asks
+            double least_f = std::numeric_limits<double>::infinity();
+            bool falling = false; // the last major took a step, to a lower f than all before
+        };
+        Since since;
+    };
+    EndCheck end;
+
+    // Written where a step is accepted. A rejected step changes nothing here, so a smaller radius
+    // may search again, and a rollback puts back what stood before the step. A restoration and the
+    // watchdog move the iterate and leave this as it is.
+    std::optional<detail::LeftIterate> left_downhill;
+    // A SUBPROBLEM AT THIS x WENT DOWN FROM A FIRST-ORDER POINT, and its step was not taken. The
+    // first-order test cannot see such a way down: where x passes it, the subproblem is asked
+    // before the solve ends (MajorState::passed_before_asking). Until a step is committed or x is
+    // another one, and it goes with x where a step is rolled back. A move onto the bounds
+    // (try_move_onto_bounds) keeps it on purpose: x moves by no more than the tolerance there, and
+    // the way down is still open.
+    bool way_down_here = false;
+    // Whether the main QP at this iterate asks the kernel to look for a further way down.
+    [[nodiscard]] bool looks_for_descent() const {
+        return !left_downhill || detail::may_leave_again(ev.f, *left_downhill);
+    }
 
     // THE RESTORATION EXIT PAYLOAD, and the ONE authoritative copy of it:
     // `enter_restoration` writes these and the two tagged finish arms
@@ -6633,6 +6751,10 @@ struct SqpSolverImpl::SolveState {
         double step_inf = std::numeric_limits<double>::quiet_NaN();
         Index rejections_at_iterate = 0;
         Index counted_run_at_iterate = 0;
+        std::optional<detail::LeftIterate> left_downhill; // before the step
+        bool way_down_here = false;                       // the same
+        bool moved_onto_bounds = false;                   // the same
+        EndCheck::Since since_end;                        // before the step
     };
     NonfiniteRollback rollback;
 
@@ -6804,6 +6926,15 @@ struct SqpSolverImpl::MajorState {
     // The same without the walk behind the kernel: `qs` is a failed subproblem with the kernel's
     // last point.
     bool kernel_failed = false;
+    // The kernel's point was reached along negative curvature (KernelQpAnswer::fall_since_left).
+    std::optional<double> fall_since_left;
+    std::optional<QpSolution> left_end; // KernelQpAnswer's; see take_left_end
+    // x has passed the first-order test, and the subproblem is asked first
+    // (SolveState::way_down_here). `converged` is false meanwhile. Where this major gives no step
+    // and does not go on, whatever the reason, the solve ends optimal at x (solve_impl's loop).
+    bool passed_before_asking = false;
+    // The subproblem of this major is that of ask_at_end().
+    bool end_check = false;
 
     // ---- the iterate this major starts from ------------------------------
     // Re-taken by the full-step watchdog when it restores an earlier point, so
@@ -8306,6 +8437,7 @@ detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
     key.optimality_limit = mj.asked_optimality_limit;
     key.split = mj.asked_split;
     key.rung = mj.asked_rung;
+    key.leave_points = st.looks_for_descent();
     key.seeded = st.have_seed;
     if (st.have_seed) {
         key.seed_x = st.seed.x;
@@ -8352,12 +8484,70 @@ bool SqpSolverImpl::repeats_asked_subproblem(SolveState &st, const MajorState &m
 // Only under QpMode::kWalk: the other tiers carry centres and escape state between majors that the
 // key does not hold.
 void SqpSolverImpl::remember_unjudged_subproblem(SolveState &st, const MajorState &mj) {
+    // A check at the end (ask_at_end) never comes here unjudged: it goes on only with an answer
+    // that is usable and a step that is not zero, and such a step is judged.
     if (mj.judged || opts_.qp_mode != QpMode::kWalk) {
         return;
     }
     detail::SubproblemKey key = subproblem_key(st, mj);
     const std::uint64_t checksum = detail::subproblem_checksum(st.qp, key);
     st.asked.remember(checksum, std::move(key));
+}
+
+// x STAYS, AND THE MULTIPLIERS CHANGE. The kernel's step went along negative curvature of the
+// Lagrangian and is not taken. That curvature can come from the multipliers alone: a row that is
+// not active at x, or not as strongly, still has the price of an earlier subproblem. Then the same
+// Hessian asks for the same way down in every smaller region. The kernel had a first-order point
+// before it went down, whose multipliers it tested. They replace those in hand, unless these
+// already pass the first-order test at x; the Hessian is formed again, and the next subproblem
+// starts from that point's labels. They are exact at x if that point is the zero step, and an
+// estimate if it is not.
+//
+// THEY PROVE NOTHING HERE: the next major measures x with them before it reads any test. Where they
+// pass it, a way down can still be there that comes from the objective or from the prices that x
+// does need. So that major asks before the solve ends, and from there on the multipliers stay: each
+// rejection only halves the region, until a step is accepted, the subproblem has none, or the
+// region can shrink no further.
+//
+// IT ENDS BY THE REGION ALONE. New multipliers make a new subproblem, so neither the list of those
+// asked nor the test for a repeated one ends such a run, and the multipliers need not settle at a
+// fixed x. Hence only together with a region that shrinks: at a rejected step and at a rung after a
+// failed subproblem. Each taking halves it at least, and none goes below trust_region_min: at one x
+// and between two restorations that is at most log2(D / trust_region_min) times, D the radius of
+// the first. An infinite one becomes trust_region_max first, which is one more. Where the
+// multipliers stay, a rejection halves the region too; only the cold start after a failed
+// subproblem keeps it, and at most one lies between two halvings (retry_rungs_used). (Not with the
+// experimental trust_region_reset, which lets a zero step widen the region: there the iteration
+// limit is the end.)
+bool SqpSolverImpl::take_left_end(SolveState &st, MajorState &mj) {
+    if (!mj.left_end || mj.row.elastic_applied) { // the ladder's step is its own
+        return false;
+    }
+    st.way_down_here = true;
+    if (mj.passed_before_asking) { // those in hand pass the test at x
+        return false;
+    }
+    Vec lambda_e;
+    if (!detail::inner_lift(detail::InnerPlace::kLiftStep, &inner_failures_, st.eqb.basis,
+                            mj.left_end->lambda_e, lambda_e)) {
+        ++st.out.equality_basis.lift_refusals;
+        ++st.out.equality_basis.lift_refusal_sites.commit_lift;
+        st.eqb.refuse_pending = true;
+        return false;
+    }
+    st.lambda_e = std::move(lambda_e);
+    st.lambda_i = std::move(mj.left_end->lambda_i);
+    st.seed = std::move(*mj.left_end);
+    st.seed.x.setZero(); // never re-center the radius; see WARM SEEDING
+    st.have_seed = true;
+    st.subproblem_is_stale = true;
+    return true;
+}
+
+void SqpSolverImpl::put_back_row_values(const SolveState &st) const {
+    if (callback_rows_ != nullptr && st.ev.rows.size() > 0) {
+        detail::ProblemAccess::put_back_row_values(*callback_rows_, st.x, st.ev.rows);
+    }
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)
@@ -8460,6 +8650,8 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     }
     const detail::QpInexactBounds bounds = inexact_bounds();
     mj.kernel_asked = true;
+    const bool search = st.looks_for_descent();
+    kernel_counts_.descents_withheld += search ? 0 : 1;
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts() has its
     // calls and ends.
     detail::KernelQpAnswer a =
@@ -8472,9 +8664,14 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
                  .stop = qp_stop_,
                  .inexact = &bounds,
                  .nlp_feasibility_tol = opts_.common.feasibility_tol,
-                 .give_last_point = !walk_behind_kernel_});
+                 .give_last_point = !walk_behind_kernel_,
+                 .leave_points = search});
         });
     count_kernel_call(kernel_counts_, a);
+    // After a refusal the walk's step is no step of the kernel; a last point without it is one.
+    mj.fall_since_left =
+        a.usable() || !walk_behind_kernel_ ? a.fall_since_left : std::optional<double>{};
+    mj.left_end = mj.fall_since_left ? std::move(a.left_end) : std::nullopt;
     if (!a.usable() && !walk_behind_kernel_) {
         // A failed subproblem. Without a last point (an exception, a call that did not begin) the
         // zero step stands in, as for a walk that threw.
@@ -8511,6 +8708,110 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     // The adapter has asked the same rule; here it is counted and the answer marked as accepted.
     detail::resolve_qp_inexact(mj.qs, bounds, detail::QpInexactSite::kMain, st.out.counters);
     return true;
+}
+
+static bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
+
+detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
+                                          const AssemblyEvalSeam &seam) {
+    using detail::EndWord;
+    using detail::kernel::DescentSearch;
+    detail::EndCheckCounts &count = kernel_counts_.end;
+    // Without a negative d'Hd the excess below is never positive, and there is nothing to ask. This
+    // is read from the entries of H, by the test that the walk decides with; the caller's
+    // declaration does not count. H is finite: the major has refused any other subproblem. With a
+    // negative row multiplier this is not taken for an answer: finish() sets it to zero, and the
+    // Hessian for the multipliers that are returned would be another one.
+    if ((st.lambda_i.array() >= 0.0).all() && detail::hessian_is_nonneg_diagonal(st.qp.H)) {
+        ++count.convex;
+        return EndWord::kCertified;
+    }
+    if (kernel_engine_ == nullptr) {
+        kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(opts_.qp);
+    }
+    detail::QpInexactBounds bounds = inexact_bounds();
+    bounds.negative_curvature = true; // no reason to refuse here: it is what the check looks for
+    const double radius = st.end.open ? st.delta : opts_.trust_region_initial;
+    // Without a seed: the activity of the last answer can hide the way down. And without the
+    // caller's declaration that H is convex, which would answer the question unasked.
+    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts().end has the
+    // check's calls and work.
+    detail::KernelQpAnswer a =
+        detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, *kernel_engine_, [&] {
+            return kernel_engine_->solve({.qp = st.qp,
+                                          .radius = std::min(radius, opts_.qp.trust_region_radius),
+                                          .stop = qp_stop_,
+                                          .inexact = &bounds,
+                                          .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                                          .use_declaration = false});
+        });
+    ++count.asked;
+    count.iterations += a.iterations;
+    count.factorizations += a.factorizations;
+    const auto ends = [&](EndWord word) { // the step is not used, and its work is counted here
+        st.out.counters.qp_minor_iters += a.iterations;
+        st.out.counters.factorizations += a.factorizations;
+        return word;
+    };
+    const EndWord unverified =
+        a.search == DescentSearch::kSeenNotMade || a.search == DescentSearch::kGivenBack
+            ? EndWord::kWayDownLeft
+            : EndWord::kNotVerified;
+    QpSolution &qs = a.solution;
+    if (!a.usable() || admit_qp_answer(*engine_, st.qp, qs) ||
+        (qs.status != QpStatus::kOptimal && qs.status != QpStatus::kInexact)) {
+        return ends(unverified);
+    }
+    // The step that would be tried: inside the bounds. A zero step by the driver's test is none.
+    Vec d = qs.x;
+    Vec x_trial;
+    (void)detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), d, x_trial);
+    const double length = d.size() > 0 ? d.lpNorm<Eigen::Infinity>() : 0.0;
+    const bool zero = !region_limited_after_pins(qs, st.step_limit_sides) &&
+                      length <= qp_no_motion_tol(opts_.qp.feasibility_tol, length);
+    // All in the units of the solve; the model's Hessian was refused if it had an entry below the
+    // diagonal.
+    const double excess =
+        zero ? 0.0
+             : detail::curvature_excess({st.ev, st.qp.H, st.x, st.lambda_e, st.lambda_i, mj.kkt.z,
+                                         seam.lower(), seam.upper(), d});
+    if (!detail::falls_by_curvature(excess, st.ev.f)) {
+        // A side whose price is not clearly above 0 was held all the same: it can close a way down.
+        if (qs.status != QpStatus::kOptimal || std::isnan(excess) || qs.certificate.weakly_active) {
+            return ends(unverified);
+        }
+        ++count.certified;
+        count.certified_with_step += length > 0.0 ? 1 : 0;
+        return ends(EndWord::kCertified);
+    }
+    if (!st.end.open && st.end.left && !detail::may_leave_again(st.ev.f, *st.end.left)) {
+        ++count.withheld;
+        return ends(EndWord::kWayDownLeft);
+    }
+    // From here on the answer is an ordinary one, and its work is counted with it.
+    detail::resolve_qp_inexact(qs, bounds, detail::QpInexactSite::kMain, st.out.counters);
+    ++count.trials;
+    mj.qs = std::move(qs);
+    mj.fall_since_left = a.fall_since_left;
+    mj.row.kernel_step = true;
+    mj.converged = false;
+    engine_->invalidate_hot_state();
+    if (!st.end.open) {
+        st.end.kept = std::move(st.end.here);
+        st.end.open = true;
+        st.end.at_floor = false;
+        st.end.since = {};
+    }
+    st.end.here.reset();
+    st.delta = radius;
+    mj.row.tr_radius = radius;
+    if (st.full_step_funnel != nullptr) {
+        // That mode takes every step unseen. It ends here as the watchdog ends it.
+        st.strategy->resume_from_restoration(
+            std::min(mj.row.violation_l1, st.full_step_funnel->width()));
+        st.full_step_funnel = nullptr;
+    }
+    return EndWord::kGoesOn;
 }
 
 SqpSolverImpl::WalkStep SqpSolverImpl::compare_walk_step(SolveState &st, MajorState &mj,
@@ -8836,6 +9137,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.moved_x = false;
     st.resto.duals_cleared = false;
     st.resto.stopped_in_recovery = false;
+    if (mj.passed_before_asking) { // the solve ends at x, which has nothing to restore
+        return RestorationOutcome::kRefused;
+    }
 
     // Majors already spent, on both phases, at this point.
     const Index spent = iter + 1 + st.out.counters.restoration_iters;
@@ -10360,6 +10664,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.strategy->resume_from_restoration(h_r);
         st.asked.clear();
         st.x_stood = false;
+        st.way_down_here = false;
+        kernel_counts_.forget_way_down();
         // THE RESUME'S FLOOR (v0.2.2; FunnelStrategy::admit_restored_point): the resumed point
         // lies inside its funnel. Binds only when h_r is above the re-based width (a sufficient-
         // reduction resume can hand back h_r above feas_tol); here only, not at the warm ingest or
@@ -11438,6 +11744,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.delta = rejected_radius(st.rollback.delta, st.rollback.step_inf);
         st.rejections_at_iterate = st.rollback.rejections_at_iterate + 1;
         st.counted_run_at_iterate = st.rollback.counted_run_at_iterate;
+        st.left_downhill = st.rollback.left_downhill;
+        st.way_down_here = st.rollback.way_down_here;
+        st.moved_onto_bounds = st.rollback.moved_onto_bounds;
+        st.end.since = st.rollback.since_end;
         st.subproblem_is_stale = true;
         st.rollback.valid = false;
         // THE BUDGET-BEST THIS PASS RECORDED IS THE ABANDONED POINT (the budget block runs
@@ -11653,6 +11963,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             st.ev = std::move(st.fs.best_ev);
             st.derivative_failure.clear(); // a bundle that was the iterate's before
             st.rollback.valid = false;     // the iterate moved by other means than a commit
+            st.way_down_here = false;
             mj.kkt = measure_kkt(seam, st.ev, st.x, st.lambda_e, st.lambda_i);
             measure_iterate();
             // KLV Eq. (13) re-basing, which ALSO clears the strategy's
@@ -11893,6 +12204,20 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // stationarity measure's units (SqpKkt::dual_sign) against the same optimality_tol.
     // (convergence_conjuncts: the four, shared with read_test.)
     mj.converged = convergence_conjuncts(mj.kkt, feasibility_gates);
+    const auto see_lower_point = [&] {
+        if (st.end.kept && !st.end.open) {
+            st.end.since.lower_point =
+                st.end.since.lower_point ||
+                (mj.feasibility_gates().within(opts_.common.feasibility_tol) &&
+                 detail::may_leave_again(st.ev.f, *st.end.left));
+        }
+    };
+    see_lower_point();
+    if (st.end.kept && !st.end.open) {
+        SolveState::EndCheck::Since &since = st.end.since;
+        since.falling = st.ev.f < since.least_f;
+        since.least_f = std::min(since.least_f, st.ev.f);
+    }
     // THE CALLER-UNIT FEASIBILITY GUARD. On a scaled solve the test
     // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
     // at |c_j| <= feas_tol / s_j, and a box violation is read in units of d_j. A
@@ -12008,23 +12333,31 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // already found (converged wins in the disjunction below), and it
     // never buys another major (this pass has not built a subproblem
     // yet).
-    const bool probe_exhausted =
-        !mj.converged && budget.max_minor_iterations &&
-        st.out.counters.qp_minor_iters + st.ssn_budget_charge + st.ipqp_budget_charge >=
-            *budget.max_minor_iterations;
+    const auto minors_spent = [&] {
+        return budget.max_minor_iterations &&
+               st.out.counters.qp_minor_iters + st.ssn_budget_charge + st.ipqp_budget_charge >=
+                   *budget.max_minor_iterations;
+    };
+    const bool probe_exhausted = !mj.converged && minors_spent();
     // THE WORK AND TIME CEILINGS (CommonOptions), on the probe budget's terms:
     // never costing an answer already found, never buying another major. Both
     // are empty by default, and an empty limit reads nothing.
-    const bool work_exhausted = !mj.converged && opts_.common.max_factorizations &&
-                                st.out.counters.factorizations >= *opts_.common.max_factorizations;
+    const auto work_spent = [&] {
+        return opts_.common.max_factorizations &&
+               st.out.counters.factorizations >= *opts_.common.max_factorizations;
+    };
+    const bool work_exhausted = !mj.converged && work_spent();
     // THE RESTORATION PHASE'S STALL, on the sub-driver only: a work limit of
     // the phase's own, labelled for the parent by `restoration_stall_fired_`. The caller's
     // ceiling wins the label when both hold.
     const bool stall_exhausted = !mj.converged && !work_exhausted && st.resto_stalled;
-    const bool time_exhausted =
-        !mj.converged && opts_.common.time_limit_seconds &&
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - st.limit_clock_start)
-                .count() >= *opts_.common.time_limit_seconds;
+    const auto time_spent = [&] {
+        return opts_.common.time_limit_seconds &&
+               std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                             st.limit_clock_start)
+                       .count() >= *opts_.common.time_limit_seconds;
+    };
+    const bool time_exhausted = !mj.converged && time_spent();
     // THE EFFECTIVE MAJOR CAP, not opts_.max_iter. One of the
     // THREE sites that must read it -- the other two are in enter_restoration,
     // and a sweep that reaches only some of them lets a capped solve enter
@@ -12061,6 +12394,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         iter + st.out.counters.restoration_iters < st.eff_max_iter &&
         try_move_onto_bounds(st, mj, seam)) {
         measure_iterate();
+        see_lower_point(); // x is another one
         mj.converged = true;
     }
     // x stands after an unjudged step: the prices are estimated again, once.
@@ -12071,8 +12405,26 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         measure_iterate();
         mj.converged = true;
     }
-    if (mj.converged || st.interrupted || token_stop || probe_exhausted || work_exhausted ||
-        stall_exhausted || time_exhausted || guard_stall_exhausted ||
+    // THE CHECK AT THE END (ask_at_end) comes before the exit. It buys a subproblem, so a limit
+    // that is reached and a stop that is pending are read although the test has passed, and the end
+    // stands without it. As long as no step was accepted from the end the test passes here again.
+    // Where no end is checked, a way down that is known is asked for all the same, in a smaller
+    // region (SolveState::way_down_here); without that the solve ends here.
+    const auto may_ask = [&] {
+        return !st.interrupted && !budget.stop.stop_requested() && !minors_spent() &&
+               !work_spent() && !time_spent() &&
+               iter + st.out.counters.restoration_iters < st.eff_max_iter;
+    };
+    if (mj.converged && end_is_checked(st)) {
+        kernel_counts_.end.word =
+            st.end.open ? detail::EndWord::kWayDownLeft : detail::EndWord::kNotVerified;
+        mj.end_check = !(st.end.open && st.end.at_floor) && may_ask();
+    } else if (mj.converged && st.way_down_here && !shrink_hits_floor(st.delta) && may_ask()) {
+        mj.converged = false;
+        mj.passed_before_asking = true;
+    }
+    if ((mj.converged && !mj.end_check) || st.interrupted || token_stop || probe_exhausted ||
+        work_exhausted || stall_exhausted || time_exhausted || guard_stall_exhausted ||
         iter + st.out.counters.restoration_iters >= st.eff_max_iter) {
         if ((st.interrupted || token_stop) && !mj.converged) {
             return stop_exit(token_stop);
@@ -12153,6 +12505,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.row_qp_mode = trace_mode_of(opts_.qp_mode);
         return stop_exit(!st.interrupted);
     };
+    // The end stands: the exit above, with what the check knows.
+    const auto end_stands = [&](detail::EndWord word) {
+        if (!st.end.open) {
+            kernel_counts_.end.word = word;
+            put_back_end(st, mj, std::move(*st.end.here));
+            st.end.here.reset();
+        }
+        push_history(mj.row);
+        return MajorOutcome::kFinishCurrent;
+    };
+    if (mj.end_check && !st.end.open) {
+        keep_end(st, mj);
+    }
     // REBUILT ONLY WHEN THE ITERATE MOVED. A rejection re-solves this
     // very object -- same H/g bytes, so the engine's hot-start reuse
     // key survives the retry (see WARM SEEDING) and no eval_hess is
@@ -12192,7 +12557,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (qn_mode) {
             st.qp = build_qn_subproblem(st, mj.kkt, seam);
         } else {
-            st.qp = build_exact_subproblem(st, seam);
+            st.qp = build_exact_subproblem(st, seam, mj.end_check || mj.passed_before_asking);
             ++st.out.counters.diagnostics.eval_hess_calls;
         }
         limit_subproblem_step(st);
@@ -12205,6 +12570,30 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         st.subproblem_is_stale = false;
         st.qp_built = true;
+    }
+    // x HAS PASSED THE TEST: a Hessian that is not finite, or that raised an EvaluationError, ends
+    // the solve there, and neither another point nor other multipliers are looked for.
+    if (mj.passed_before_asking &&
+        !subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr,
+                               detail::InnerPlace::kQuasiNewton, &inner_failures_)) {
+        if (!st.derivative_failure.empty()) {
+            note_evaluation_error(st.out.evaluation_errors,
+                                  st.derivative_failure + " at the final point");
+        }
+        push_history(mj.row);
+        return MajorOutcome::kFinishCurrent;
+    }
+
+    // AT AN END the Hessian that is not finite, or that raised an EvaluationError, ends the check
+    // and not the solve: neither another point nor other multipliers are looked for.
+    if (mj.end_check && !subproblem_admissible(st.qp, nullptr, detail::InnerPlace::kQuasiNewton,
+                                               &inner_failures_)) {
+        if (!st.derivative_failure.empty()) {
+            note_evaluation_error(st.out.evaluation_errors,
+                                  st.derivative_failure + " at the final point");
+        }
+        return end_stands(stored_values_finite(st.qp.H) ? detail::EndWord::kNotVerified
+                                                        : detail::EndWord::kNotEvaluated);
     }
 
     // THE BOX-ROUNDING PROJECTION. A step onto a bound can land one ulp
@@ -12241,7 +12630,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (qn_mode) {
             st.qp = build_qn_subproblem(st, mj.kkt, seam);
         } else {
-            st.qp = build_exact_subproblem(st, seam);
+            st.qp = build_exact_subproblem(st, seam, mj.end_check || mj.passed_before_asking);
             ++st.out.counters.diagnostics.eval_hess_calls;
         }
         limit_subproblem_step(st);
@@ -12292,6 +12681,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.kkt = std::move(k);
                 measure_iterate();
                 mj.converged = true;
+                if (end_is_checked(st)) {
+                    kernel_counts_.end.word = detail::EndWord::kNotEvaluated;
+                }
                 push_history(mj.row);
                 return MajorOutcome::kFinishCurrent;
             }
@@ -12352,8 +12744,17 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     st.rollback.valid = false;
     // A STOP DURING THE BUILD: no kernel is set up for an abandoned major.
     if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
-        return abandon_stopped_qp(false);
+        // An end stands, and whole: the build may have changed the rows that its seed is for.
+        return mj.end_check ? end_stands(detail::EndWord::kNotVerified) : abandon_stopped_qp(false);
     }
+#if defined(HVEN_HAS_QP_KERNEL)
+    if (mj.end_check) {
+        const detail::EndWord word = ask_at_end(st, mj, seam);
+        if (word != detail::EndWord::kGoesOn) {
+            return end_stands(word);
+        }
+    }
+#endif
 
     QpSolveOverrides overrides;
     overrides.trust_region_radius = st.delta;
@@ -12415,9 +12816,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.asked_split = nullptr;
     }
     mj.asked_rung = static_cast<int>(st.pending_rung);
-    if (repeats_asked_subproblem(st, mj, !mj.caller_refused)) {
+    if (!mj.end_check && repeats_asked_subproblem(st, mj, !mj.caller_refused)) {
         // Before the solve ends here: the prices, once, if this x has not been tried.
         if (fit_standing_prices(st, mj, seam)) {
+            if (end_is_checked(st)) { // the next major finds the end, and asks at it
+                push_history(mj.row);
+                return MajorOutcome::kContinue;
+            }
             measure_iterate();
             mj.converged = true;
             push_history(mj.row);
@@ -12484,7 +12889,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // the seed found anything, so a solve whose first subproblem is
     // retried at a shrunken radius does not re-derive it.
     bool use_crash = false;
-    if (st.crash_pending) {
+    if (st.crash_pending && !mj.end_check) {
         st.crash_pending = false;
         // ACCUMULATED, not assigned: a restoration sub-solve's own
         // seed counts fold into these same two fields (see the fold
@@ -12528,7 +12933,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.row.mu = opts_.qp.dual_regularization;
     }
     st.last_solve_warm_nonempty = false;
-    if (mj.walk_owns_this_qp) {
+    if (mj.end_check) {
+        mj.row.mu = 0.0; // the kernel has answered above
+    } else if (mj.walk_owns_this_qp) {
         solve_with_walk(st, mj, warm, overrides, offer_hot, use_crash);
     }
     // A pending R3/R4 rung is one re-solve's change, consumed by this dispatch.
@@ -12955,7 +13362,15 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // start-of-solve inertia repair sees a working set the
         // failed solve had to walk to, and can act on it at
         // iter == 0 where it could not mid-solve.
-        if (rung == RetryRung::kCold) {
+        //
+        // A point the kernel left on its way to the failure is the better start, also than none. It
+        // is taken with a smaller region only (take_left_end), so R2 then shrinks it too.
+        const bool shrinks = rung == RetryRung::kShrink;
+        if ((shrinks || !shrink_hits_floor(st.delta)) && take_left_end(st, mj)) {
+            if (!shrinks) {
+                st.delta = shrunk_radius(st.delta);
+            }
+        } else if (rung == RetryRung::kCold) {
             st.have_seed = false;
         } else {
             st.seed = std::move(mj.qs);
@@ -13809,6 +14224,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         !mj.row.region_limited &&
         mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm);
 
+    // x HAS PASSED THE TEST, and its subproblem has no step: x stands with the multipliers that
+    // passed. An answer of the kernel's own says that it has found no way down.
+    if (zero_step && mj.passed_before_asking) {
+        st.way_down_here = !mj.row.kernel_step || mj.row.elastic_applied;
+        push_history(mj.row);
+        return MajorOutcome::kFinishCurrent;
+    }
+
     // A ZERO STEP AT A SUSPECTED INCONSISTENCY (SqpOptions::equality_basis) would
     // leave x where it is, so the two-iterate evidence could never complete: the
     // dropped rows go back into the QPs and the existing elastic/restoration ladder
@@ -13846,6 +14269,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.judged = true;
         st.asked.clear(); // this step was judged
         st.x_stood = false;
+    }
+    // From an end that is being checked only an accepted step leads away.
+    if (mj.end_check && verdict == StepVerdict::kRestore) {
+        verdict = StepVerdict::kReject;
     }
     // GL-0: the first judgement's cause, read before a second-order correction judges again.
     const detail::RejectCause reject_cause = verdict == StepVerdict::kReject
@@ -14159,7 +14586,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // SHRINK AND RE-SOLVE THE SAME ITERATE. The multipliers this
         // subproblem priced are DISCARDED -- they belong to a step
         // that was not taken, and using them would move the Hessian
-        // (and so the model) at an iterate that never moved. ONE
+        // (and so the model) at an iterate that never moved. Those of a
+        // point the kernel left on its way are not that step's: see take_left_end. ONE
         // rejection is charged for the pair even when SOC was
         // attempted above -- see the note.
         ++st.rejections_at_iterate;
@@ -14201,6 +14629,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // returns the same d, so halving Delta alone would reach the same floor only
         // after re-solving it.
         if (rejection_hits_floor(st.delta, mj.row.step_norm)) {
+            if (mj.passed_before_asking) { // no smaller region: x is the answer
+                st.way_down_here = true;
+                push_history(mj.row);
+                return MajorOutcome::kFinishCurrent;
+            }
+            if (mj.end_check) { // the end stands; the next major finds that and leaves
+                st.end.at_floor = true;
+                push_history(mj.row);
+                return MajorOutcome::kContinue;
+            }
             // THE TRUST-REGION FLOOR EXIT, read off the rejected step's own
             // predicted decrease.
             if (trust_region_floor_exit(mj, st.ev.f, mj.ctx.pred_df)) {
@@ -14239,9 +14677,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // ORIGINAL step when a SOC was tried -- the radius bounds that step, not the
         // correction).
         st.delta = rejected_radius(st.delta, mj.row.step_norm);
-        st.seed = std::move(mj.qs);
-        st.seed.x.setZero(); // never re-center the radius; see WARM SEEDING
-        st.have_seed = true;
+        if (!take_left_end(st, mj)) {
+            st.seed = std::move(mj.qs);
+            st.seed.x.setZero(); // never re-center the radius; see WARM SEEDING
+            st.have_seed = true;
+        }
         // As at the routed-failure shrink above: the updates are this major's,
         // and the caller only advances the loop.
         return MajorOutcome::kContinue;
@@ -14298,6 +14738,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
     SolveState st(opts_.advanced.ipqp);
     // The dual-sign units' sources for this solve (dual_sign_units()), cleared on every exit.
     dual_sign_seam_ = &seam;
+    seam.read_row_values_of(callback_rows_);
     dual_sign_ev_ = &st.ev;
     struct DualSignSourcesReset {
         SqpSolverImpl &self;
@@ -14384,7 +14825,14 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         // ONE MAJOR, AND THE CONTROL DECISION IT REACHED. The row is already in
         // `history` and in the stream by the time any tag below is acted on --
         // that is what `run_major` guarantees at each of its ten push sites.
-        const MajorOutcome outcome = run_major(st, mj, seam, bridge, warm, budget, iter);
+        MajorOutcome outcome = run_major(st, mj, seam, bridge, warm, budget, iter);
+        // x HAD PASSED THE TEST before this major asked, and no step came of it: x is the answer,
+        // whatever ended the major.
+        if (mj.passed_before_asking && outcome != MajorOutcome::kContinue &&
+            outcome != MajorOutcome::kCommitAccepted) {
+            mj.converged = true;
+            outcome = MajorOutcome::kFinishCurrent;
+        }
         // THE LIFTED SOLVES' TALLY, folded once per major, before any exit reads the counters.
         if (st.qn_bridge) {
             fold_qn_tally(*st.qn_bridge, st.out.counters);
@@ -14456,6 +14904,55 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             return st.mb.snap_valid &&
                    detail::return_best_applies(opts_.common.return_best, status);
         };
+        // The point at hand, whose evaluation, prices and measurement are still `st.ev`,
+        // `st.lambda_*` and `mj.kkt`.
+        const auto finish_here = [&](SolveStatus status) {
+            return finish(
+                seam, std::move(st.out), status, st.x, st.lambda_e, st.lambda_i, mj.kkt, mj.row.f,
+                make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp, st.qp_built, &st.ev,
+                                &st.x, st.delta, st.last_dual_mu, opts_.qp.primal_regularization,
+                                st.strategy.get(), engine_->hot_state()),
+                stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
+                                           seam.upper(), true, opts_.common.feasibility_tol));
+        };
+        // THE KEPT END, where the solve went on from an optimal end (ask_at_end) and has not
+        // reached a lower point, or has converged to an end that is no better.
+        const auto finish_kept = [&] {
+            kernel_counts_.end.word = detail::EndWord::kWayDownLeft;
+            kernel_counts_.way_down_refused = false; // the check has said it
+            kernel_counts_.end.kept_end_returned = st.x != st.end.kept->x;
+            put_back_end(st, mj, std::move(*st.end.kept));
+            engine_->invalidate_hot_state(); // of a later subproblem
+            missing_at_return_ = MissingValues{};
+            unmeasured_reason_.clear();
+            st.out.returned_pre_restoration_point = false;
+            publish_stop_at(iter, StopReason::kNone,
+                            st.moved_onto_bounds ? kMovedOntoBoundsNote : std::string());
+            check_major_pushed_once(iter);
+            return finish_here(SolveStatus::kOptimal);
+        };
+        // Otherwise the status says how the rest ended, and the point is that status's own.
+        const auto leave_kept_end_behind = [&] {
+            const double f = st.end.kept->row.f;
+            kernel_counts_.end.f_left_behind =
+                st.solve_scaling.active ? f / st.solve_scaling.obj : f;
+            kernel_counts_.end.still_falling = st.end.since.falling;
+        };
+        if (st.end.kept && outcome != MajorOutcome::kContinue &&
+            outcome != MajorOutcome::kCommitAccepted) {
+            const bool ended = outcome == MajorOutcome::kFinishCurrent && mj.converged;
+            const KeptEnd &kept = *st.end.kept;
+            const bool stands =
+                ended ? !detail::new_end_is_returned(
+                            mj.row.f, kernel_counts_.end.word == detail::EndWord::kCertified,
+                            feasibility_moves_f(st, st.lambda_e, st.lambda_i, mj.kkt.z), kept.row.f,
+                            feasibility_moves_f(st, kept.lambda_e, kept.lambda_i, kept.kkt.z))
+                      : !st.end.since.lower_point;
+            if (stands) {
+                return finish_kept();
+            }
+            leave_kept_end_behind();
+        }
         // NO `default:` LABEL, so `-Wswitch` sees a tag added without an arm;
         // every arm either continues the loop or returns the solution.
         switch (outcome) {
@@ -14492,19 +14989,26 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 if (mj.soc_applied) {
                     --st.out.counters.diagnostics.soc_applied;
                 }
-                publish_stop_at(iter, interrupt_reason(mj), std::string());
-                if (st.interrupted && st.stop_return_best && !mj.token_exit && st.mb.snap_valid) {
+                if (st.end.kept) {
+                    if (!st.end.since.lower_point) {
+                        return finish_kept();
+                    }
+                    leave_kept_end_behind();
+                }
+                // Unless x had passed the test before this major asked: no stop costs an answer.
+                const bool passed = mj.passed_before_asking;
+                kernel_counts_.way_down_refused = passed && st.way_down_here;
+                publish_stop_at(iter, passed ? StopReason::kNone : interrupt_reason(mj),
+                                passed && st.moved_onto_bounds ? kMovedOntoBoundsNote
+                                                               : std::string());
+                if (!passed && st.interrupted && st.stop_return_best && !mj.token_exit &&
+                    st.mb.snap_valid) {
                     return finish_best(SolveStatus::kInterrupted);
                 }
-                return finish(seam, std::move(st.out), SolveStatus::kInterrupted, st.x, st.lambda_e,
-                              st.lambda_i, mj.kkt, mj.row.f,
-                              make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp,
-                                              st.qp_built, &st.ev, &st.x, st.delta, st.last_dual_mu,
-                                              opts_.qp.primal_regularization, st.strategy.get(),
-                                              engine_->hot_state()),
-                              stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i,
-                                                         seam.lower(), seam.upper(), true,
-                                                         opts_.common.feasibility_tol));
+                if (passed) {
+                    put_back_row_values(st);
+                }
+                return finish_here(passed ? SolveStatus::kOptimal : SolveStatus::kInterrupted);
             }
             // A STEP COMMITTED UNJUDGED leaves its QP to be remembered, before x, the
             // multipliers, the seed and the model change.
@@ -14520,6 +15024,10 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             st.rollback.counted_run_at_iterate = st.counted_run_at_iterate;
             st.rollback.lambda_e = st.lambda_e;
             st.rollback.lambda_i = st.lambda_i;
+            st.rollback.left_downhill = st.left_downhill;
+            st.rollback.way_down_here = std::exchange(st.way_down_here, false);
+            st.rollback.moved_onto_bounds = std::exchange(st.moved_onto_bounds, false);
+            st.rollback.since_end = st.end.since;
 
             // ACCEPTED (kAcceptObjectiveStep or kAcceptFeasibilityStep), possibly via SOC. The
             // radius grows only on the evidence described in RADIUS MANAGEMENT, and it is computed
@@ -14536,6 +15044,17 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // A FAILED SUBPROBLEM'S OWN STEP earns no growth: the
             // radius it was taken under is the one its subproblem failed at.
             const double actual_df = st.ev.f - mj.ctx.f_new;
+            if (mj.end_check) {
+                st.end.left = detail::LeftIterate{st.ev.f, mj.ctx.pred_df};
+                st.end.open = false;
+                ++kernel_counts_.end.left;
+            }
+            if (mj.fall_since_left && !mj.row.elastic_applied) { // the ladder's step is its own
+                st.left_downhill = detail::LeftIterate{st.ev.f, *mj.fall_since_left};
+            }
+            if (!mj.row.kernel_step) {
+                kernel_counts_.forget_way_down();
+            }
             // ON THE KERNEL ALONE (kernel_run) a feasibility step can earn the larger radius
             // without the ratio; see feasibility_step_widens. Not a corrected step, whose first
             // promise is not the step taken, and not a failed subproblem's own.
@@ -14659,6 +15178,14 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // the WARM SEEDING note for why it always still describes
             // this x rather than some earlier one.
             check_major_pushed_once(iter);
+            // A check that has found an answer has the later word on it.
+            kernel_counts_.way_down_refused =
+                mj.converged && st.way_down_here &&
+                kernel_counts_.end.word != detail::EndWord::kCertified &&
+                kernel_counts_.end.word != detail::EndWord::kWayDownLeft;
+            if (mj.converged) {
+                put_back_row_values(st);
+            }
             {
                 const bool guard_stall = !mj.converged && !mj.interrupted_exit && !st.repeated_qp &&
                                          st.limit_exit == SolveStatus::kStalled;
@@ -14689,21 +15216,28 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             if (!mj.converged && mj.interrupted_exit && stop_returns_best) {
                 return finish_best(SolveStatus::kInterrupted);
             }
+            // AN END THAT IS NO LOWER POINT THAN THE KEPT ONE is returned only with its word.
+            // finish and the last measurement can take that away, so both are done here, and the
+            // kept end is then the answer as after any other rest that has reached nothing.
+            if (mj.converged && st.end.kept && !st.end.since.lower_point) {
+                SqpResult ended = finish_here(SolveStatus::kOptimal);
+                finish_columns(ended);
+                if (ended.status == SolveStatus::kOptimal) {
+                    return ended;
+                }
+                columns_finished_ = false;
+                st.out = std::move(ended);
+                kernel_counts_.end.f_left_behind.reset();
+                return finish_kept();
+            }
             // THE EVALUATION IS LIVE HERE: `st.ev` is at `st.x`, which is the
             // point being returned, and `mj.kkt` was measured from it this
             // pass. No stash had to be carried.
-            return finish(
-                seam, std::move(st.out),
-                mj.converged                             ? SolveStatus::kOptimal
-                : mj.interrupted_exit                    ? SolveStatus::kInterrupted
-                : st.limit_exit != SolveStatus::kOptimal ? st.limit_exit
-                                                         : SolveStatus::kIterationLimit,
-                st.x, st.lambda_e, st.lambda_i, mj.kkt, mj.row.f,
-                make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp, st.qp_built, &st.ev,
-                                &st.x, st.delta, st.last_dual_mu, opts_.qp.primal_regularization,
-                                st.strategy.get(), engine_->hot_state()),
-                stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                           seam.upper(), true, opts_.common.feasibility_tol));
+            return finish_here(mj.converged          ? SolveStatus::kOptimal
+                               : mj.interrupted_exit ? SolveStatus::kInterrupted
+                               : st.limit_exit != SolveStatus::kOptimal
+                                   ? st.limit_exit
+                                   : SolveStatus::kIterationLimit);
         case MajorOutcome::kFinishBudgetBest: {
             // BUDGETED MODE: report the best-by-(h, f) iterate rather than the
             // last one. `seed` is only this best point's own activity when the
@@ -15083,6 +15617,69 @@ bool SqpSolverImpl::kernel_alone([[maybe_unused]] const SolveState &st) const no
 
 bool SqpSolverImpl::kernel_run(const SolveState &st) const noexcept {
     return is_restoration_sub_driver_ ? phase_of_kernel_run_ : kernel_alone(st);
+}
+
+bool SqpSolverImpl::end_is_checked(const SolveState &st) const noexcept {
+    return kernel_alone(st) && opts_.hessian_mode == SqpHessianMode::kExact;
+}
+
+void SqpSolverImpl::keep_end(SolveState &st, const MajorState &mj) const {
+    KeptEnd &end = st.end.here.emplace();
+    end.x = st.x;
+    end.lambda_e = st.lambda_e;
+    end.lambda_i = st.lambda_i;
+    end.ev = st.ev;
+    end.kkt = mj.kkt;
+    end.row = mj.row;
+    end.seed = st.seed;
+    end.have_seed = st.have_seed;
+    end.qp = std::move(st.qp);
+    st.subproblem_is_stale = true; // taken away, so it is built anew
+    end.qp_built = st.qp_built;
+    end.delta = st.delta;
+    end.last_dual_mu = st.last_dual_mu;
+    if (const auto *funnel = dynamic_cast<const FunnelStrategy *>(st.strategy.get())) {
+        end.funnel = *funnel;
+    }
+    end.infeasibility_second_order = st.out.infeasibility_second_order;
+    end.moved_onto_bounds = st.moved_onto_bounds;
+}
+
+void SqpSolverImpl::put_back_end(SolveState &st, MajorState &mj, KeptEnd &&end) {
+    st.x = std::move(end.x);
+    st.lambda_e = std::move(end.lambda_e);
+    st.lambda_i = std::move(end.lambda_i);
+    st.ev = std::move(end.ev);
+    mj.kkt = std::move(end.kkt);
+    mj.row = std::move(end.row);
+    mj.converged = true;
+    mj.interrupted_exit = false;
+    mj.token_exit = false;
+    st.seed = std::move(end.seed);
+    st.have_seed = end.have_seed;
+    st.qp = std::move(end.qp);
+    st.qp_built = end.qp_built;
+    st.delta = end.delta;
+    st.last_dual_mu = end.last_dual_mu;
+    if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.strategy.get()); funnel && end.funnel) {
+        *funnel = *end.funnel;
+    }
+    st.out.infeasibility_second_order = end.infeasibility_second_order;
+    st.moved_onto_bounds = end.moved_onto_bounds;
+    put_back_row_values(st);
+}
+
+double SqpSolverImpl::feasibility_moves_f(const SolveState &st, const Vec &lambda_e,
+                                          const Vec &lambda_i, const Vec &z) const {
+    const detail::ProblemScaling &sc = st.solve_scaling;
+    const auto sum = [](const Vec &v, const Vec *factors) {
+        return factors != nullptr ? v.cwiseAbs().dot(*factors) : v.lpNorm<1>();
+    };
+    const double rows = sum(lambda_e, sc.active ? &sc.eq_rows : nullptr) +
+                        sum(lambda_i, sc.active ? &sc.ineq_rows : nullptr);
+    const double bounds =
+        column_units_ != nullptr ? z.cwiseAbs().cwiseQuotient(*column_units_).sum() : z.lpNorm<1>();
+    return opts_.common.feasibility_tol * (rows + bounds);
 }
 
 std::optional<detail::ElasticRungKernel>
@@ -16237,13 +16834,15 @@ SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSe
     return v;
 }
 
-QpProblem SqpSolverImpl::build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam) {
+QpProblem SqpSolverImpl::build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam,
+                                                bool at_an_end) {
     try {
         return seam.build_subproblem(st.ev, st.x, st.lambda_e, st.lambda_i, 1.0);
     } catch (const EvaluationError &e) {
         // THE START POINT OF A CALLER'S SOLVE propagates it (core/errors.h); a
-        // restoration sub-solve's start is the caller's own iterate, not a start.
-        if (!is_restoration_sub_driver_ && at_start_point(st)) {
+        // restoration sub-solve's start is the caller's own iterate, not a start. Nor does it leave
+        // the solve AT AN END: x has passed the test, and the Hessian is for one more question.
+        if (!at_an_end && !is_restoration_sub_driver_ && at_start_point(st)) {
             throw;
         }
         st.derivative_failure =
@@ -16255,6 +16854,9 @@ QpProblem SqpSolverImpl::build_exact_subproblem(SolveState &st, AssemblyEvalSeam
 
 void SqpSolverImpl::record_interrupted_solve(SolveState &st,
                                              const AssemblyEvalSeam &seam) noexcept {
+    if (interrupted_ready_) {
+        return; // keep_interrupted_answer has it, whole
+    }
     try {
         const double nan = std::numeric_limits<double>::quiet_NaN();
         SqpResult out = std::move(st.out);

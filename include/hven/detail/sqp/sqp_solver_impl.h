@@ -1387,6 +1387,56 @@ inline double row_accuracy_cap_of(double h) {
 // that names it includes `hven/warmstart/seeding.h`. This implementation
 // header includes that file for its own use.
 
+/// The iterate that was left last by a step which a subproblem reached along negative curvature.
+struct LeftIterate {
+    double f = 0.0;    ///< the objective there, as the solve scales it
+    double fall = 0.0; ///< KernelResult::fall_since_left of that subproblem
+};
+/// Whether the kernel may look for such a step at an iterate with the objective f. It is lower
+/// than at the iterate left last, and by at least the funnel's share kFunnelSigma of the fall that
+/// was promised there. The first alone excludes a return: the values at the iterates left fall
+/// strictly. The second alone does not, because the share can round to nothing.
+[[nodiscard]] bool may_leave_again(double f, const LeftIterate &left);
+
+/// What is known of the second order at an optimal end (SqpSolverImpl::ask_at_end).
+enum class EndWord : std::uint8_t {
+    kNotAsked,     ///< there is no such check for this solve, or it did not end so
+    kCertified,    ///< the subproblem at the end is certified and does not fall by curvature, or
+                   ///< the entries of its Hessian show that it cannot
+    kNotVerified,  ///< no answer that says anything, or no budget for the question
+    kNotEvaluated, ///< the Hessian could not be evaluated there, or is not finite
+    kWayDownLeft,  ///< a way down by negative curvature was seen, and the solve ends here
+    kGoesOn,       ///< no end: the way down is a trial step
+};
+/// The checks of one solve at its optimal ends.
+struct EndCheckCounts {
+    Index convex = 0; ///< ends not asked: the Hessian there is diagonal, without a negative entry
+    Index asked = 0;  ///< subproblems solved for it, in a smaller region once more included
+    Index iterations = 0;
+    Index factorizations = 0;
+    Index certified = 0;
+    Index certified_with_step = 0; ///< of them, with a step whose fall the residuals can explain
+    Index trials = 0;              ///< answers that became a trial step
+    Index left = 0;                ///< ends that the solve has left by such a step
+    Index withheld = 0; ///< ways down not taken, by may_leave_again() with the end left last
+    bool kept_end_returned = false;    ///< the solve went on, and an earlier end is returned
+    EndWord word = EndWord::kNotAsked; ///< on the point that is returned, where that is optimal
+    /// The objective of the end that the solve left last, in the units of the caller, if that end
+    /// is not the one returned.
+    std::optional<double> f_left_behind;
+    bool still_falling = false; ///< the last major took a step, to the lowest objective since
+};
+/// The clause of the result's message, empty where there is nothing to add. On kOptimal it is about
+/// the second order at the point, on any other status about the end that was left.
+[[nodiscard]] std::string end_clause(const EndCheckCounts &end, SolveStatus status);
+
+/// Whether the end with the objective `f`, at which the first-order test has just passed again, is
+/// returned and not the one that was kept when the solve left it. The lower one is; a certified one
+/// also where it is higher by no more than the feasibility tolerance can move the objective, by the
+/// smaller amount of the two ends (feasibility_moves_f). The kept one is never certified.
+[[nodiscard]] bool new_end_is_returned(double f, bool certified, double moves, double kept_f,
+                                       double kept_moves);
+
 /// What the active-set kernel did with the main subproblems of one solve
 /// (SqpSolverImpl::use_active_set_kernel).
 /// asked = optimal + inexact + infeasible + the refused_*.
@@ -1414,6 +1464,21 @@ struct MainKernelCounts {
     Index last_points = 0;
     Index last_points_judged = 0;
     Index last_points_accepted = 0;
+    // Where only the second order is not verified (kernel::DescentSearch): the labels released for
+    // their curvature, the answers, refused or taken, that leave a way down, and those whose
+    // ways down all have length 0. The two flags are those of the last subproblem, and false where
+    // another engine made the step from it.
+    Index descents_released = 0;
+    Index descents_left = 0;
+    Index descents_blocked = 0;
+    Index descents_withheld = 0; ///< subproblems without the search, by may_leave_again()
+    bool descent_left = false;
+    bool descent_blocked = false;
+    /// The solve ended optimal at x although a subproblem there had gone down by negative
+    /// curvature: no step along it was taken, in no region that was asked.
+    bool way_down_refused = false;
+    /// x moved without the kernel's step: what it said of a way down does not hold there.
+    void forget_way_down() { descent_left = descent_blocked = false; }
     // The steps of the walk after a refusal: not compared with the zero step, or compared (read).
     Index walk_step_zero_outside_box = 0;
     Index walk_step_zero_misses_within_tol = 0; ///< of qp.feasibility_tol
@@ -1422,6 +1487,8 @@ struct MainKernelCounts {
     Index walk_step_refused = 0;   ///< rejected without a trial
     Index walk_step_marked = 0;    ///< above it and taken: the smallest radius or full-step mode
     Index walk_step_converged = 0; ///< replaced by the zero step, which passes the exit test
+    /// The check at the end. Its subproblems are in none of the numbers above.
+    EndCheckCounts end;
 };
 
 /// @brief The SQP driver: a trust-region SQP major loop over one QpEngine.
@@ -2216,6 +2283,7 @@ class SqpSolverImpl {
     ///
     /// Forward-declared and nothing more: a `.cpp`-internal shape, not a surface,
     /// and no consumer of this header can name it.
+    struct KeptEnd;
     struct SolveState;
 
     /// @brief The pre-loop setup.
@@ -2293,6 +2361,15 @@ class SqpSolverImpl {
     /// @brief Remembers this major's main QP, unless a step was judged since it was dispatched.
     ///        Called before anything it was asked with changes.
     void remember_unjudged_subproblem(SolveState &st, const MajorState &mj);
+    /// @brief At a step of the main QP that is not taken: takes the multipliers and the labels of
+    ///        the point that the kernel left on its way to that step. x stays. The caller shrinks
+    ///        the region with it, each time.
+    /// @return False, with the multipliers and the seed untouched, if there is none, if the step is
+    ///         the elastic ladder's, or if the multipliers do not lift to all equality rows.
+    bool take_left_end(SolveState &st, MajorState &mj);
+    /// @brief At an optimal end: makes the row values of st.ev, which are those at st.x, the
+    ///        problem's last ones again, for the result's g (SolveResult::g).
+    void put_back_row_values(const SolveState &st) const;
     /// @brief The inputs of this major's main QP besides its own data.
     detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
     /// @brief The least-squares estimate of the multipliers (polish_stationarity_multipliers) at
@@ -2320,6 +2397,38 @@ class SqpSolverImpl {
     ///        it is one: true, and `mj.qs` is what a failed walk leaves (`mj.kernel_failed`).
     /// @param start The seed the walk would get, or null.
     bool solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start);
+
+    /// @brief Whether an optimal end of this solve is checked: the kernel without the walk behind
+    ///        it and exact second derivatives, and not the restoration phase.
+    bool end_is_checked(const SolveState &st) const noexcept;
+    /// @brief THE CHECK AT AN OPTIMAL END. The first-order test has passed at `st.x`, and `st.qp`
+    ///        is the subproblem there, with the multipliers of the test. The kernel solves it in a
+    ///        fresh region, or in the smaller one after a rejected step. "Optimal" claims the first
+    ///        order, and no answer takes it back. Only a feasible point with a lower objective,
+    ///        once reached, is more than the end, and then the status is that of the rest of the
+    ///        solve.
+    ///
+    ///        kCertified without a subproblem where the entries of the Hessian show that it is
+    ///        convex (hessian_is_nonneg_diagonal: diagonal, none negative) and no row multiplier is
+    ///        negative, so that the multipliers it belongs to are the ones returned.
+    ///
+    ///        kGoesOn if the step falls by more than the first-order residuals of the point can
+    ///        explain (curvature_excess), which only negative curvature can give, and by more than
+    ///        the rounding of the objective: `mj` then holds the step as an ordinary answer, the
+    ///        end is kept in `st.end`, and the step is judged like any other. After an earlier end
+    ///        was left, only from one that is lower by a share of the fall promised there
+    ///        (may_leave_again), so the solve cannot go round.
+    ///
+    ///        Any other word ends the solve; `st` and `mj` are then as before but for the work.
+    detail::EndWord ask_at_end(SolveState &st, MajorState &mj, const AssemblyEvalSeam &seam);
+    /// @brief The end at hand, into `st.end.here`, before the check touches the solve's state.
+    void keep_end(SolveState &st, const MajorState &mj) const;
+    /// @brief A kept end back into the solve's state, whole; counters and history stay.
+    void put_back_end(SolveState &st, MajorState &mj, KeptEnd &&end);
+    /// @brief How far the feasibility tolerance can move the objective at a point with these
+    ///        multipliers: the tolerance times their sum, in the units in which the solve has f.
+    double feasibility_moves_f(const SolveState &st, const Vec &lambda_e, const Vec &lambda_i,
+                               const Vec &z) const;
 
     /// @brief The walk's step in the place of a refused kernel answer, projected, against p = 0.
     ///        A rejection costs radius and an iteration and never ends the solve by itself: where
@@ -2847,6 +2956,9 @@ class SqpSolverImpl {
     /// mapped, z = z~ / d; the exported warm start mapped and stripped of
     /// scaled-space state.
     void map_column_scaled_answer(SqpResult &out);
+    /// The same where a column was scaled and it was not done yet, and what the solve had reached
+    /// is kept if the model throws there.
+    void finish_columns(SqpResult &out);
     /// @brief Sets SolveResult::infeasibility_certified, the only place that does: true iff the
     ///        constraints linearized at the returned point are proved to have no solution within
     ///        the variable bounds (detail/sqp/globalization/linearized_infeasibility.h), with the
@@ -2928,6 +3040,9 @@ class SqpSolverImpl {
     // An exit that cleared the row multipliers cleared z too, which the column layer then does
     // not measure again. Reset at solve_impl's entry.
     bool finish_cleared_prices_ = false;
+    // The answer of this solve is in the caller's columns (finish_columns). Reset at solve_impl's
+    // entry.
+    bool columns_finished_ = false;
     // WHAT THE MODEL COULD NOT GIVE AT THE RETURNED POINT, which a scaled solve does not ask for
     // (again): set where the solve hands back the iterate that failed, at a restored point without
     // an objective, and where the final measurement or the acceptable label's read failed. Reset
@@ -3206,8 +3321,9 @@ class SqpSolverImpl {
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
     // Hessian propagates at the start point of a top-level solve and otherwise
     // hands back a subproblem with a NaN Hessian, which the subproblem guard
-    // rejects (rollback, or the exit).
-    QpProblem build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam);
+    // rejects (rollback, or the exit). `at_an_end`: x has passed the test (ask_at_end,
+    // MajorState::passed_before_asking), and the error never propagates.
+    QpProblem build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam, bool at_an_end);
     // Folds SqpOptions::caller_step_limit into `st.qp`'s box and records its sides.
     void limit_subproblem_step(SolveState &st) const;
     // Runs while an exception unwinds solve_impl_body; see the recorder there.
