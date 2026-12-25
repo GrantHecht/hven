@@ -1489,6 +1489,7 @@ void check_pin(const CellStats &c, const Pin &p, const std::string &table,
 }
 
 void check_pinned_corpus_totals() {
+    const auto column = hven::test_support::rounding_column();
     for (const FamilyPin &fp : kPins) {
         const FamilyCells &f = family(fp.name);
         // Dense-arm default flip (declared): F3n50's KKT patterns are below the SQP's kAuto
@@ -1523,14 +1524,15 @@ void check_pinned_corpus_totals() {
         // in both configs, including F3stress warm+pred's majors/minors.
         const bool refine_unpinned =
             std::string(fp.name) == "F3n1000" || std::string(fp.name) == "F3stress";
-        // F1, F2 AND F2far: the same undecided passes, so the column is pinned on the reference
-        // build and held near that pin elsewhere: the STRICT F2 and F2far warm and hot cells
-        // read one step more on x86 Release builds than on Apple M1. On every toolchain observed
+        // F1, F2 AND F2far: the same undecided passes, so the column is pinned on the two
+        // reference builds (route_reference.h) and held near that pin elsewhere: the STRICT F2 and
+        // F2far warm and hot cells read one step more on x86 Release builds than on Apple M1, and
+        // so does a Debug build given -march. On every toolchain observed
         // at most one pass per solve of the sweep was decided differently, so the band is the
         // number of solves; the lower bound and the hot-equals-warm equality are those of the two
         // families above.
-        const bool refine_near_pin =
-            HVEN_TEST_ROUTE_REFERENCE == 0 && !dense_unpinned && !refine_unpinned;
+        const bool refine_near_pin = column == hven::test_support::RoundingColumn::kNone &&
+                                     !dense_unpinned && !refine_unpinned;
         const bool refine_pinned = !(dense_unpinned || refine_unpinned || refine_near_pin);
         for (int a = 0; a < kArmCount; ++a) {
             const CellStats &c = f.cell[0][a];
