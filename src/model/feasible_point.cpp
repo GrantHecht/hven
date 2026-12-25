@@ -1,12 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// feasible_point.cpp -- detail/sqp/feasible_point.h.
+// feasible_point.cpp -- detail/model/feasible_point.h.
 
 #include <cmath>
 #include <utility>
 
-#include <hven/detail/sqp/feasible_point.h>
+#include <hven/detail/model/feasible_point.h>
 
 namespace hven::detail {
 

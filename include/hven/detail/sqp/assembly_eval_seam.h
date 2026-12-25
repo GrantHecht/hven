@@ -53,7 +53,7 @@
 #include <hven/core/types.h>
 #include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/qp/qp_problem.h>
-#include <hven/detail/sqp/feasible_point.h>
+#include <hven/detail/model/feasible_point.h>
 #include <hven/detail/sqp/nlp_eval.h>
 #include <hven/model/claim_space.h>
 #include <hven/model/claim_stream_source.h>

@@ -4,7 +4,7 @@
 #pragma once
 
 // feasible_point.h -- whether a point that was evaluated meets every row and bound of a model.
-// It depends on nothing of the SQP engine. Defined in src/sqp/feasible_point.cpp.
+// It depends on nothing of the SQP engine. Defined in src/model/feasible_point.cpp.
 
 #include <optional>
 
