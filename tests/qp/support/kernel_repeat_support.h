@@ -152,6 +152,37 @@ inline void expect_same(const Solved &a, const Solved &b) {
     ASSERT_EQ(a.r.finished.has_value(), b.r.finished.has_value());
     if (a.r.finished) {
         EXPECT_EQ(a.r.finished->report, b.r.finished->report);
+        EXPECT_EQ(a.r.finished->search, b.r.finished->search);
+    }
+    // The search for a way down and the ends that it kept or left.
+    for (const auto member :
+         {&DescentSearchCounters::searches, &DescentSearchCounters::labels,
+          &DescentSearchCounters::solves, &DescentSearchCounters::released_held,
+          &DescentSearchCounters::released_sides, &DescentSearchCounters::blocked_at_zero,
+          &DescentSearchCounters::too_small, &DescentSearchCounters::no_column,
+          &DescentSearchCounters::no_descent, &DescentSearchCounters::ledger_refused,
+          &DescentSearchCounters::not_unbounded, &DescentSearchCounters::kept,
+          &DescentSearchCounters::kept_replaced, &DescentSearchCounters::optimal_above_kept}) {
+        EXPECT_EQ(a.r.search.*member, b.r.search.*member);
+    }
+    EXPECT_EQ(a.r.reduced.columns_formed, b.r.reduced.columns_formed);
+    EXPECT_EQ(a.r.reduced.columns_kept, b.r.reduced.columns_kept);
+    ASSERT_EQ(a.r.replaced.has_value(), b.r.replaced.has_value());
+    if (a.r.replaced) {
+        EXPECT_EQ(a.r.replaced->status, b.r.replaced->status);
+        EXPECT_EQ(a.r.replaced->reason, b.r.replaced->reason);
+    }
+    ASSERT_EQ(a.r.fall_since_left.has_value(), b.r.fall_since_left.has_value());
+    if (a.r.fall_since_left) {
+        EXPECT_EQ(bits({*a.r.fall_since_left}), bits({*b.r.fall_since_left}));
+    }
+    ASSERT_EQ(a.r.left_end.has_value(), b.r.left_end.has_value());
+    if (a.r.left_end) {
+        EXPECT_EQ(bits(a.r.left_end->x), bits(b.r.left_end->x));
+        EXPECT_EQ(a.r.left_end->labels.state, b.r.left_end->labels.state);
+        EXPECT_EQ(a.r.left_end->labels.side, b.r.left_end->labels.side);
+        EXPECT_EQ(bits(a.r.left_end->row_multipliers), bits(b.r.left_end->row_multipliers));
+        EXPECT_EQ(bits(a.r.left_end->bound_multipliers), bits(b.r.left_end->bound_multipliers));
     }
 }
 

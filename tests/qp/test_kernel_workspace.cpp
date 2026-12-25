@@ -56,6 +56,37 @@ TEST(KernelWorkspace, NoResultDependsOnWhatItHeldBefore) {
     EXPECT_GT(others, 0);
 }
 
+// At x = 0 every side of the box holds with the multiplier 0, and H is indefinite as a rule: the
+// end passes the four tests without a verified second order, and the search for a way down works in
+// the vectors that are kept.
+TEST(KernelWorkspace, ASearchForAWayDownLeavesNothing) {
+    const auto saddle = [](std::uint64_t seed, int n, int m) {
+        Problem p = make(seed, n, m);
+        std::fill(p.qp.cost.begin(), p.qp.cost.end(), 0.0);
+        std::fill(p.qp.lower.begin(), p.qp.lower.end(), 0.0);
+        std::fill(p.qp.row_lower.begin(), p.qp.row_lower.end(), -1.0);
+        std::fill(p.qp.row_upper.begin(), p.qp.row_upper.end(), 1.0);
+        return p;
+    };
+    KernelWorkspace work;
+    Index searches = 0;
+    for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+        SCOPED_TRACE(seed);
+        const int n = 2 + static_cast<int>(seed * 7 % 9);
+        const Problem a = saddle(seed, n, static_cast<int>(seed * 5 % 7));
+        const Problem b = saddle(seed + 1000, 12 - n, static_cast<int>(seed * 3 % 6));
+        const Solved a_alone = solve(a, {}, nullptr);
+        const Solved b_alone = solve(b, {}, nullptr);
+        Solved first = solve(a, {}, &work);
+        expect_same(a_alone, first);
+        work.take_back(std::move(first.r));
+        expect_same(b_alone, solve(b, {}, &work));
+        expect_same(a_alone, solve(a, {}, &work));
+        searches += a_alone.r.search.searches + b_alone.r.search.searches;
+    }
+    EXPECT_GT(searches, 20);
+}
+
 // A, B, A on one layer that is started anew each time.
 TEST(KernelWorkspace, ARestartedLayerIsANewOne) {
     KernelWorkspace work;
