@@ -839,6 +839,8 @@ enum class InfeasibleExitFault {
     kSlope,          ///< The slope of the total violation misses the tolerance within the box.
     kSlopeOfRest,    ///< It passes there, but it is not small against the violation that is left.
     kBoundPrices,    ///< The slope passes there, but the bound prices miss it.
+    kRounding,       ///< All of that holds, but the violation may be the rows' own rounding. Never
+                     ///< from infeasible_exit_fault: it needs second derivatives.
 };
 
 /// @brief THE INFEASIBLE EXIT'S STATEMENT, tested at one point: x is a stationary point of the sum

@@ -1419,6 +1419,10 @@ const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
                "away";
     case InfeasibleExitFault::kBoundPrices:
         return "the bound multipliers found do not fit the slope of the total violation";
+    case InfeasibleExitFault::kRounding:
+        return "the slope of the total violation is small, but too little violation is left beyond "
+               "feasibility_tol and beyond what rounding in the values of the constraints can "
+               "account for: the point may satisfy them";
     }
     return "";
 }
@@ -10224,12 +10228,37 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     };
     // relative_end_test.h at a restored point, in the caller's row units.
     const auto slope_against_the_rest = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
-                                            const Vec &lambda_i) {
+                                            const Vec &lambda_i, const SpMatRM *W = nullptr) {
         NlpEval rows = ev;
         seam.to_caller_scale(rows);
         return detail::relative_end_test(rows.Je, rows.Ji, rows.ce, rows.ci, x, seam.lower(),
                                          seam.upper(), lambda_e, lambda_i,
-                                         opts_.common.feasibility_tol, column_units_);
+                                         opts_.common.feasibility_tol, column_units_, W);
+    };
+    // The same with the priced rows' curvature, which only makes the test stricter: asked last, at
+    // a point that passed everything else, since it costs one Hessian of the rows. Only the
+    // caller's exact one is read; a quasi-Newton matrix says nothing about the rounding of a row's
+    // value. One that throws or is not finite is counted as an evaluation error, and nothing is
+    // read.
+    const auto may_be_rounding = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
+                                     const Vec &lambda_i) {
+        if (opts_.hessian_mode != SqpHessianMode::kExact || !bridge.model().has_hessian()) {
+            return false;
+        }
+        SpMatRM W;
+        ++st.out.counters.diagnostics.eval_hess_calls;
+        try {
+            bridge.model().eval_hess_in_place(x, 0.0, lambda_e, Vec(lambda_i.cwiseMax(0.0)), W);
+        } catch (const EvaluationError &e) {
+            note_evaluation_error(st.out.evaluation_errors, e.what());
+            return false;
+        }
+        if (!stored_values_finite(W)) {
+            note_evaluation_error(st.out.evaluation_errors,
+                                  "non-finite Hessian at the restored point");
+            return false;
+        }
+        return !slope_against_the_rest(x, ev, lambda_e, lambda_i, &W).passes();
     };
     // The infeasible exit's own test at a restored point (detail::infeasible_exit_fault). The phase
     // ran on the caller's rows, so the prices are in their units; its x-block is the solve's.
@@ -11002,6 +11031,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                             ? detail::InfeasibleExitFault::kSlope
                             : detail::InfeasibleExitFault::kBoundPrices;
             }
+            if (fault == detail::InfeasibleExitFault::kNone &&
+                may_be_rounding(x_r, ev_r, st.lambda_e, st.lambda_i)) {
+                fault = detail::InfeasibleExitFault::kRounding;
+            }
             if (fault != detail::InfeasibleExitFault::kNone) {
                 st.resto.status = SolveStatus::kNumericalError;
                 st.resto.reason = StopReason::kRestorationNoClaim;
@@ -11017,6 +11050,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             st.resto.reason = StopReason::kRestorationNoClaim;
             st.resto.detail =
                 detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kSlopeOfRest);
+            break;
+        } else if (may_be_rounding(x_r, ev_r, st.lambda_e, st.lambda_i)) {
+            st.resto.status = SolveStatus::kNumericalError;
+            st.resto.reason = StopReason::kRestorationNoClaim;
+            st.resto.detail =
+                detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kRounding);
             break;
         }
         // NO "INFEASIBLE" AFTER A FEASIBLE POINT (held_feasible_). THE ONE PLACE the word is

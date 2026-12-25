@@ -50,13 +50,13 @@ struct Rows {
           y(Vec::Ones(equalities + inequalities)) {}
     Mat jacobian(const Vec &p) const { return A + 2.0 * q * p.asDiagonal(); }
     Vec values(const Vec &p) const { return A * p + b + q * p.cwiseAbs2(); }
-    RelativeEndTest test(const Vec *units = nullptr) const {
+    RelativeEndTest test(const Vec *units = nullptr, const SpMatRM *W = nullptr) const {
         const Mat J = jacobian(x);
         const Vec c = values(x);
         const Index mi = c.size() - me;
         return detail::relative_end_test(
             SpMatRM(J.topRows(me).sparseView()), SpMatRM(J.bottomRows(mi).sparseView()), c.head(me),
-            c.tail(mi), x, lo, up, y.head(me), y.tail(mi), kTol, units);
+            c.tail(mi), x, lo, up, y.head(me), y.tail(mi), kTol, units, W);
     }
 };
 
@@ -113,6 +113,24 @@ TEST(RelativeEndTest, APriceOfTheWrongSignOnAnInequalityCountsAsNone) {
     r.y(0) = -1.0;
     EXPECT_EQ(r.test().miss, 0.0);
     EXPECT_FALSE(r.test().passes());
+}
+
+TEST(RelativeEndTest, ThePricedCurvatureIsTakenOffTheViolation) {
+    Rows r(3, 0, 1);
+    r.b(0) = 0.25;
+    r.x << 3e5, -1e5, 7.0;
+    const double plain = r.test().miss;
+    Mat dense(3, 3);
+    dense << 4.0, 0.5, 0.0, 0.0, -9.0, 0.0, 0.0, 0.0, 0.0;
+    SpMatRM W = dense.sparseView(); // two entries in the first two columns, none in the third
+    const double expected = 0x1p-43 * (2.0 * 4.0 * 9e10 + 2.0 * 9.0 * 1e10);
+    EXPECT_GT(expected, 0.1);
+    EXPECT_NEAR(plain - r.test(nullptr, &W).miss, expected, 1e-15);
+    EXPECT_EQ(r.test(nullptr, &W).fall, r.test().fall);
+    SpMatRM other(2, 2);
+    EXPECT_THROW((void)r.test(nullptr, &other), std::invalid_argument);
+    W.coeffRef(2, 2) = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_FALSE(r.test(nullptr, &W).passes()) << "a NaN is not skipped";
 }
 
 TEST(RelativeEndTest, TheVerdictDoesNotChangeWithTheUnitsOfTheColumns) {
@@ -369,6 +387,53 @@ class RelativeEndTestSolve : public ::testing::TestWithParam<bool> {
 };
 INSTANTIATE_TEST_SUITE_P(Engines, RelativeEndTestSolve, ::testing::Bool(),
                          [](const auto &i) { return i.param ? "Kernel" : "Walk"; });
+
+TEST_P(RelativeEndTestSolve, ASquareWrittenOutThatRoundsAboveZeroIsNotCalledInfeasible) {
+    // sum q_j (x_j - a_j)^2 <= rest, written out, from x = a: the slope is zero, the exact value is
+    // not positive, and the last place of the terms is 1.5e-5.
+    using cert_oracle::dy_add;
+    using cert_oracle::dy_mul;
+    const auto ex = [](double v) { return cert_oracle::decode(v); };
+    std::mt19937 gen(5);
+    std::uniform_int_distribution<int> digits(1 << 26, 1 << 27);
+    int found = 0;
+    for (int trial = 0; trial < 2000 && found < 5; ++trial) {
+        Rows r(3, 0, 1);
+        r.q << 1.0, 3.0, 1.0;
+        cert_oracle::Dyadic sum = cert_oracle::dy_zero();
+        double rounded = 0.0;
+        for (Index j = 0; j < 3; ++j) {
+            r.x(j) = 0x1p-9 * digits(gen);
+            r.A(0, j) = -2.0 * r.q(0, j) * r.x(j);
+            rounded += r.q(0, j) * r.x(j) * r.x(j);
+            sum = dy_add(sum, dy_mul(ex(-r.q(0, j)), dy_mul(ex(r.x(j)), ex(r.x(j)))));
+        }
+        // The largest double at which the exact value is not positive.
+        r.b(0) = std::nextafter(std::nextafter(rounded, kInf), kInf);
+        while (cert_oracle::dy_sign(dy_add(sum, ex(r.b(0)))) > 0) {
+            r.b(0) = std::nextafter(r.b(0), 0.0);
+        }
+        const Problem p(r);
+        if (!(p.largest_miss(r.x) > 5e-6)) {
+            continue; // not violated as evaluated
+        }
+        ++found;
+        SCOPED_TRACE(trial);
+        EXPECT_EQ(r.jacobian(r.x).cwiseAbs().maxCoeff(), 0.0) << "premise";
+        for (const bool row_scaling : {false, true}) {
+            const SqpResult s = solve(p, 1.0, row_scaling);
+            // The violation lies on either side of the acceptable tolerance.
+            EXPECT_TRUE(s.status == SolveStatus::kAcceptable ||
+                        s.status == SolveStatus::kNumericalError)
+                << s.message;
+            EXPECT_FALSE(s.infeasibility_certified);
+            EXPECT_NE(s.message.find("rounding in the values of the constraints"),
+                      std::string::npos)
+                << s.message;
+        }
+    }
+    EXPECT_EQ(found, 5) << "premise";
+}
 
 TEST_P(RelativeEndTestSolve, ASmallUnitBesideABoundIsSolved) {
     for (const int side : {1, -1}) { // x >= 0 and its mirror image, from the bound

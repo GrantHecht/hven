@@ -20,7 +20,16 @@
 ///     r_j = max(1, |x_j|), cut at the bound towards which the violation falls
 ///     F   = sum_j (|g_j| + d_j) r_j
 ///
-/// and the test holds if M > 0 and F <= theta M.
+/// and the test holds if M > 0 and F <= theta M. Where the caller gives the rows' second
+/// derivatives, W = sum_i y_i H_i, M is less by
+///
+///     2^-43 sum_j p_j |W_jj| x_j^2                           p_j the entries of W's column j
+///
+/// for a row whose value is a small difference of large terms while its slope is zero too, such as
+/// a square written out. Both terms together cover the rounding of the rows' values if every priced
+/// row, times the sign of its price, is convex and at most quadratic, and each row is evaluated to
+/// within 341 u of the sum of its terms' sizes: |x|'|W||x| <= sum_j p_j W_jj x_j^2, since
+/// |H_jk| <= sqrt(H_jj H_kk). For other rows the second term is a heuristic.
 ///
 /// WHAT IT MEANS. If every inequality row with a price is convex and every equality row with a
 /// price affine (met rows can have one), no point of the box that
@@ -30,11 +39,12 @@
 /// speaks of the linearized rows only.
 ///
 /// WHAT IT DOES NOT DO. max(1, |x_j|) takes 1 for a natural length: a variable counted in a unit
-/// so small that 10^6 of them are an ordinary distance can still pass on a feasible problem. e_i
-/// does not see a cancellation inside a nonlinear row where its gradient vanishes too: a square
-/// written out can be evaluated above 0 at a point that satisfies it, and pass. And where
-/// |x| is large, the slope that the grid of doubles allows may exceed theta M / |x|; then the test
-/// fails at a true least violation.
+/// so small that 10^6 of them are an ordinary distance can still pass on a feasible problem.
+/// Without second derivatives a cancellation inside a nonlinear row is not seen where its gradient
+/// vanishes too: a square written out can be evaluated above 0 at a point that satisfies it, and
+/// pass. With them it is not seen where the terms are not of the size of W_jj x_j^2: constants that
+/// cancel inside a function. And where |x| is large, the slope that the grid of doubles allows may
+/// exceed theta M / |x|; then the test fails at a true least violation.
 
 #include <hven/core/types.h>
 
@@ -60,10 +70,13 @@ struct RelativeEndTest {
 /// @param x, lo, up     The point and its box in the solve's units; absent sides are infinite.
 /// @param column_units  The factors d of x_caller = d x; null where the units are the caller's.
 ///                      The lengths are taken in the caller's units.
+/// @param priced_curvature  W = sum_i y_i H_i at @p x, upper triangle, its structural pattern kept;
+///                      null: M reads no curvature.
 /// @throws std::invalid_argument if two sizes do not match.
 RelativeEndTest relative_end_test(const SpMatRM &je, const SpMatRM &ji, const Vec &ce,
                                   const Vec &ci, const Vec &x, const Vec &lo, const Vec &up,
                                   const Vec &lambda_e, const Vec &lambda_i, double feasibility_tol,
-                                  const Vec *column_units);
+                                  const Vec *column_units,
+                                  const SpMatRM *priced_curvature = nullptr);
 
 } // namespace hven::detail

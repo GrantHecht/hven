@@ -56,7 +56,14 @@ otherwise the solve keeps its own. The factorization is counted, and none is mad
 Every verdict, `kOptimal`, `kInfeasible` and a certified `kInfeasible` alike, speaks of your functions
 as they are evaluated. Where cancellation dominates the computed value of a constraint, the constraint
 can be reported violated at a point that satisfies it in exact arithmetic. A square written out, such
-as `x^2 - 2*a*x + a^2` with a large `a`, is of this kind near `x = a`; `(x - a)^2` is not.
+as `x^2 - 2*a*x + a^2` with a large `a`, is of this kind near `x = a`; `(x - a)^2` is not. With exact
+second derivatives the SQP engine allows for this rounding before it reports `kInfeasible`; where too
+little violation is left beyond it, the solve ends `kNumericalError` with `kRestorationNoClaim`, or
+`kAcceptable` if the point is within the acceptable tolerances, and the message says that rounding is
+the reason. The allowance is derived for this case: every constraint with a nonzero multiplier, times
+the sign of the multiplier, is convex and at most quadratic. For others it is an estimate. With a
+quasi-Newton Hessian, or where the second derivatives cannot be evaluated or are not finite, there is
+none.
 
 ### `kInfeasible`: certified or not
 

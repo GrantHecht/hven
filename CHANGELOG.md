@@ -704,6 +704,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   ended `kOptimal` can then end `kNumericalError`, `kStalled`, `kAcceptable` or at its iteration
   limit; none of these says that the problem is infeasible. This concerns every QP engine, the
   default one included.
+- **Fixed: a constraint that is violated only by its own rounding could end a solve `kInfeasible`.** A
+  square written out, `x^2 - 2*a*x + a^2 <= 0` with `a` near 1e5, can be evaluated above
+  `common.feasibility_tol` at `x = a`, where its slope is zero. With exact second derivatives the
+  rounding of the terms is now allowed for before that verdict, at the cost of one Hessian of the
+  constraints; the solve then ends `kNumericalError` with `kRestorationNoClaim`, or `kAcceptable` if
+  the point is within the acceptable tolerances, and the message names rounding as the reason. The
+  allowance is derived for the case that every constraint with a nonzero multiplier, times the sign of
+  the multiplier, is convex and at most quadratic; for others it is an estimate. With a quasi-Newton
+  Hessian, or where the second derivatives are not finite, nothing changes. Correct verdicts can be
+  lost where the violation is within that rounding, for instance where such a row is written out
+  with a large coefficient far from zero.
 - **Fixed: restoration could pass over a better point among its iterates.** It went on or ended with
   its last one. A feasible iterate is now where the solve goes on, so a solve that ended `kStalled`
   or `kInfeasible` beside such a point can now be solved.
