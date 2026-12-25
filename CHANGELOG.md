@@ -33,6 +33,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   `optimality_tol`. So a solve that ended `infeasible` can now end `numerical_error` with stop
   reason `restoration_no_claim`, or `acceptable` where the point passes that tier.
 
+#### SQP restoration
+
+- **Fixed: a second restart of one restoration read an object that had already ended** (undefined
+  behaviour, in 0.2.0 to 0.2.2). No wrong result is known.
+
 #### SQP stalls
 
 - **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**

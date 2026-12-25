@@ -10568,10 +10568,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             lower_ev = std::move(ev_escape);
             break;
         }
+        // Read first: phase_wrapper may point to the object that reset() ends.
+        const bool regularized = phase_wrapper->regularized_curvature();
         escape_restart.reset();
         escape_restart.emplace(resto_base, so.x_escape, ev_escape, st.x,
-                               experimental_.restoration_proximity,
-                               phase_wrapper->regularized_curvature(), bridge.infinite_bound());
+                               experimental_.restoration_proximity, regularized,
+                               bridge.infinite_bound());
         phase_wrapper = &*escape_restart;
         ropts.trust_region_initial = std::min(phase_radius, escape_radius(so.x_escape));
         rs = run_phase(*escape_restart, left, false);
