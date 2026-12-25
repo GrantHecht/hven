@@ -18,6 +18,7 @@
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/support/kernel_test_support.h"
+#include "qp/support/same_members.h"
 
 namespace hven::kernel_test::repeat {
 
@@ -172,23 +173,41 @@ inline void expect_same(const Solved &a, const Solved &b) {
         EXPECT_EQ(a.r.finished->report, b.r.finished->report);
         EXPECT_EQ(a.r.finished->search, b.r.finished->search);
     }
-    // The search for a way down and the ends that it kept or left.
-    for (const auto member :
-         {&DescentSearchCounters::searches, &DescentSearchCounters::labels,
-          &DescentSearchCounters::solves, &DescentSearchCounters::released_held,
-          &DescentSearchCounters::released_sides, &DescentSearchCounters::blocked_at_zero,
-          &DescentSearchCounters::too_small, &DescentSearchCounters::no_column,
-          &DescentSearchCounters::no_descent, &DescentSearchCounters::ledger_refused,
-          &DescentSearchCounters::not_unbounded, &DescentSearchCounters::kept,
-          &DescentSearchCounters::kept_replaced, &DescentSearchCounters::optimal_above_kept}) {
-        EXPECT_EQ(a.r.search.*member, b.r.search.*member);
+    // Every counter. KernelResult holds no time. Of `finished` only the report and the search are
+    // compared, not the readings of its tests (caps) or the evidence of the second order.
+    using test_support::expect_same_counts;
+    expect_same_counts(a.r.counters, b.r.counters, "counters");
+    expect_same_counts(a.r.row_sides, b.r.row_sides, "row_sides");
+    expect_same_counts(a.r.proofs, b.r.proofs, "proofs");
+    expect_same_counts(a.r.derived_sides, b.r.derived_sides, "derived_sides");
+    expect_same_counts(a.r.phase1_ledger, b.r.phase1_ledger, "phase1_ledger");
+    test_support::expect_same_members(test_support::members(a.r.optimality),
+                                      test_support::members(b.r.optimality), "optimality");
+    expect_same_counts(a.r.reduced, b.r.reduced, "reduced");
+    expect_same_counts(a.r.search, b.r.search, "search");
+    expect_same_counts(a.r.layer, b.r.layer, "layer");
+    expect_same_counts(a.r.factor, b.r.factor, "factor");
+    EXPECT_EQ(a.r.label, b.r.label);
+    EXPECT_EQ(a.r.multiplier_state, b.r.multiplier_state);
+    EXPECT_EQ(a.r.iteration_cap, b.r.iteration_cap);
+    EXPECT_EQ(a.r.expand_step, b.r.expand_step);
+    EXPECT_EQ(a.r.expand_length, b.r.expand_length);
+    EXPECT_EQ(a.r.end_row, b.r.end_row);
+    EXPECT_EQ(a.r.trust_region_pins, b.r.trust_region_pins);
+    ASSERT_EQ(a.r.snapped.size(), b.r.snapped.size());
+    for (std::size_t k = 0; k < a.r.snapped.size(); ++k) {
+        const SnappedPair &s = a.r.snapped[k];
+        const SnappedPair &t = b.r.snapped[k];
+        EXPECT_EQ(s.label, t.label);
+        EXPECT_EQ(bits({s.value, s.above_upper, s.below_lower}),
+                  bits({t.value, t.above_upper, t.below_lower}));
+        EXPECT_EQ(s.opened, t.opened);
     }
-    EXPECT_EQ(a.r.reduced.columns_formed, b.r.reduced.columns_formed);
-    EXPECT_EQ(a.r.reduced.columns_kept, b.r.reduced.columns_kept);
     ASSERT_EQ(a.r.replaced.has_value(), b.r.replaced.has_value());
     if (a.r.replaced) {
         EXPECT_EQ(a.r.replaced->status, b.r.replaced->status);
         EXPECT_EQ(a.r.replaced->reason, b.r.replaced->reason);
+        EXPECT_EQ(a.r.replaced->basis_reason, b.r.replaced->basis_reason);
     }
     ASSERT_EQ(a.r.fall_since_left.has_value(), b.r.fall_since_left.has_value());
     if (a.r.fall_since_left) {

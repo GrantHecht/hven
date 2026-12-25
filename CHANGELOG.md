@@ -61,7 +61,8 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag
   v0.3.1, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
   privately, installed as `libhven_lusol.a` beside `libhven.a` and exported with hven's targets, so
-  `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; nothing calls it yet.
+  `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; the internal
+  active-set QP kernel, which no option selects, uses it.
 - **Changed: the strict floating-point exception is a checked set of directories.** The QP kernel's
   certificate translation units and `exact_sum.cpp` (`src/strict_fp/`), their bit-reproducible
   tests (`tests/qp/strict_fp/`) and lusol-cpp compile with no fast-math-class flag and no
