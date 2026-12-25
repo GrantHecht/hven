@@ -179,6 +179,7 @@ target_sources(hven PRIVATE
     sqp/continuation.cpp
     sqp/curvature_excess.cpp  # what a fall owes to negative curvature, in exact sums
     sqp/equality_basis.cpp
+    sqp/feasible_point.cpp  # detail/sqp/feasible_point.h: was a point evaluated that meets every row?
     sqp/globalization/funnel.cpp
     sqp/globalization/linearized_infeasibility.cpp  # the exact check behind an infeasibility claim
     sqp/globalization/relative_end_test.cpp  # is a stationary violation's slope small against it?
@@ -358,10 +359,11 @@ endif()
 # check at the end of a solve on that kernel added sqp/curvature_excess.cpp, OUT of the PCH: one
 # reading of the rows per check); the relative end test added
 # sqp/globalization/relative_end_test.cpp, OUT of the PCH: one O(nnz) reading per would-be end of
-# a restoration phase. Every source since the 29th has stayed OUT of the PCH on the
+# a restoration phase. Moving the witness of feasible points out of soc_elastic_restoration.cpp added
+# sqp/feasible_point.cpp, OUT of the PCH on the unmeasured-default footing. Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 99)
+set(_hven_expected_source_count 100)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.
