@@ -667,7 +667,8 @@ TEST(FinishedPoint, RowsThatContradictEachOtherHaveNoAnswer) {
 }
 
 // min v - u with u - v <= 1: the optimum is -1. Far out v = u - 1 rounds to u, where the row is
-// met, 1 away from the side that its multiplier needs.
+// met, 1 away from the side that its multiplier needs. The rounding of u - v explains that, so the
+// multiplier is returned; the point stays inexact.
 TEST(FinishedPoint, ARowFarFromItsSideHoldsNothing) {
     Qp q{{{1.0, -1.0}}, {{-kInf, 1.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
     q.cost = {-1.0, 1.0};
@@ -683,8 +684,40 @@ TEST(FinishedPoint, ARowFarFromItsSideHoldsNothing) {
             << to_string(r.reason);
         EXPECT_EQ(r.within_rounding_only, reached ? 0 : 1);
         EXPECT_EQ(r.row_violation_abs, 0.0);
-        EXPECT_EQ(r.row_multipliers, Point{reached ? -1.0 : 0.0});
+        EXPECT_EQ(r.row_multipliers, Point{-1.0});
     }
+}
+
+// The same row beside u + v = 2e16 with the multiplier 1e12: the multiplier -1 of the row is below
+// what the tests of the columns let pass. The point is optimal without it, and it is not put back.
+TEST(FinishedPoint, ARowFarFromItsSideThatIsNotNeededLeavesThePointOptimal) {
+    Qp q{{{1.0, -1.0}, {1.0, 1.0}}, {{-kInf, 1.0}, {2e16, 2e16}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {1e12 - 1.0, 1e12 + 1.0};
+    KernelStart start = warm({S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic}, {1e16, 1e16});
+    start.labels.side[2] = NonbasicSide::kUpper;
+    const KernelResult r = solve(q.input(), start);
+    expect_optimal(r, Report::kConvex);
+    EXPECT_EQ(r.x, (Point{1e16, 1e16}));
+    EXPECT_EQ(r.row_multipliers, (Point{0.0, 1e12}));
+    EXPECT_EQ(r.finished->caps.by_column.rows_off_side, 1);
+    EXPECT_FALSE(r.finished->caps.by_column.off_side_by_rounding);
+}
+
+// min x with 3x >= 2^25: the returned x is the double nearest to the answer, and it misses the row
+// by 2^-29. The word is that of a missed row, and the multiplier 1/3 is there.
+TEST(FinishedPoint, ARowMissedByRoundingKeepsItsMultiplier) {
+    Qp q{{{3.0}}, {{0x1p25, kInf}}, {{-kInf, kInf}}};
+    q.cost = {1.0};
+    KernelStart start = warm({S::kBasic, S::kNonbasic}, {0x1p25 / 3.0});
+    const KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.x, Point{0x1p25 / 3.0});
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
+    EXPECT_EQ(r.within_rounding_only, 1);
+    ASSERT_TRUE(r.finished.has_value());
+    EXPECT_TRUE(r.finished->caps.failed.contains(hc::Cap::kRows));
+    EXPECT_FALSE(r.finished->caps.failed.contains(hc::Cap::kComplementarity));
+    EXPECT_EQ(r.row_multipliers, Point{1.0 / 3.0});
 }
 
 // 0 x is asked to be at least 0 and at most -2^-30: at every x the upper side is missed by the

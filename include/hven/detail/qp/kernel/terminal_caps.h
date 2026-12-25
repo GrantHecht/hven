@@ -189,9 +189,8 @@ struct Enclosed {
 struct ColumnTests {
     Index rows_wrong_sign = 0; ///< y_i set to 0 in step (a)
     Index rows_off_side = 0;   ///< in step (b)
-    /// Test 1 holds, test 4 is named, no row of (b) is further from its side than
-    /// feasibility_tolerance + N_i (rows_within_tolerance()), and with the multipliers of these
-    /// rows, of a second reading, every column passes. y, z and all else are of the first reading.
+    /// Test 1 holds, test 4 is named, and the multipliers of the rows of (b) have been put back by
+    /// the second reading (read_terminal_caps()).
     bool off_side_by_rounding = false;
     Index failed = 0; ///< columns
     /// Of these, the ones that would pass at 10 m_j + F_j: so far the loop may leave a column.
@@ -294,13 +293,28 @@ struct TerminalCaps {
 ///   for test 3 if the rows of (a) and (b) together had less in it, sum |a_ij y_i|, than what it is
 ///   beyond its limit: they do not explain it; also if it has no limit;
 ///   otherwise for test 2 if those of (a) had no less than those of (b), and else for test 4.
-/// So `holds` says no more than which test is named. Of the readings
+/// So `holds` says no more than which test is named.
+///
+/// THE SECOND READING. The rounding of a row can be larger than feasibility_tolerance, and (b) then
+/// takes the multiplier of a row that no computed point meets more closely. It is asked where (b)
+/// has set a y_i to 0 and the point has not passed, no row that had a multiplier is further from
+/// its side than feasibility_tolerance + N_i, and no row is missed by more than that
+/// (rows_within_tolerance()).
+/// The multipliers of (b) are put back and every column is read anew. If every column passes, y, z
+/// and all that is read with them are of this reading: stationarity, the column counts, the weak
+/// sides, `weakly_active` and the size of the complementarity; rows_off_side stays that of the
+/// first one. Tests 2 and 3 hold, and test 4 fails if test 1 holds: such a point is never passed,
+/// because the claim holds row by row and not for all rows at one point. If a column fails,
+/// everything is of the first reading.
+///
+/// Of the readings
 ///   - `sign` has the row of (a) with the most in the worst column, if test 2 is named: |y_i| and
 ///     its label. Otherwise it has the largest |y_i| of (a) in any row;
 ///   - `stationarity` is that of the worst column, with `floor` = F_j and `relative` = rho_j / m_j;
 ///     `largest` is that of all rho_j;
 ///   - `complementarity.size` is the sum of |y_i| times the distance of row i over the rows that
-///     keep a multiplier. It has no limit: each row is within feasibility_tolerance of its side;
+///     keep a multiplier. It has no limit: each row is within feasibility_tolerance of its side,
+///     or, after the second reading, within that and its rounding;
 ///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.
 /// `tolerance` and `scale` are as above and nothing reads them. The working side of a row is weak
 /// if |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j. `weakly_active` is

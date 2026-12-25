@@ -897,6 +897,14 @@ reads the first level-2 heading as the release's version. At the release it beco
   subproblem's objective.** Some solves that stopped in restoration now go on. The price: some
   problems without a feasible point that ended `infeasible` can now run to the iteration limit
   instead. That is no false statement about them, but it is a weaker one.
+- **Changed (internal, the active-set QP kernel, which no option selects): a row that the rounding
+  explains keeps its multiplier.** A row further from its side than the feasibility tolerance lost
+  its multiplier at the end of a solve, also where the rounding of the row's value is larger than
+  that: `min x` with `3x >= 2^25` ended with the multiplier 0 in the place of 1/3. Now, at a point
+  that does not pass without it, the multiplier stays if every variable then passes its test; the
+  answer is still not called optimal. Some solves that ended `infeasible` or stalled beside a
+  solution are now optimal. The price: some that ended with a numerical error now run to the
+  iteration limit, and a few that ended `infeasible` end with a numerical error.
 - **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,
   `detail::cert::verify_farkas_exact`). Given the constraint data, the box in force and a candidate
   multiplier vector, it decides in integer arithmetic whether the candidate proves the constraints
