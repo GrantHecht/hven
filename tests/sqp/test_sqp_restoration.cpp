@@ -3907,21 +3907,65 @@ const Vec *recover_requesting_iterate(const std::vector<Vec> &pts, double h_in, 
     return nullptr;
 }
 
-// THE CANCELLATION FIXTURE'S TWO NUMBERS. The fixture needs a point where the proxy
-// `||grad P||_inf` sits BELOW `kkt_tol` while the exact residual `||J^T lambda - z_sub||_inf`
-// sits ABOVE it. The gap between them is the sub-solve's own terminal residual, which on this
-// fixture does not go to zero (that is why the OTHER certificate fixture, whose sub-solve
-// converges to 4.9e-11, cannot see this defect at any weight).
+// THE CANCELLATION FIXTURE. It needs a phase that ends where the proxy `||grad P||_inf` is BELOW
+// `kkt_tol` while the exact residual `||J^T lambda - z_sub||_inf` is ABOVE it. What separates the
+// two is the residual the sub-solve ends with, so that residual must not be negligible, and it must
+// not be left to the last digits of a solve. This model fixes it:
 //
-// `zeta` moves the trajectory and is fixed. `kkt_tol` does not move it over a wide range: it
-// only decides what is accepted. So the tolerance is not a number placed by hand. The two
-// quantities are the last digits of a solve, they differ by arm, build type, backend and CPU, and a
-// hand-placed midpoint goes stale with every change of the engine. They are MEASURED first, by a
-// solve at kMeasuringKktTol, which lies above both, and the solve under test runs at the midpoint
-// (cancellation_midpoint()). Both premises are asserted there on ITS OWN result: a window that
-// closes FAILS the test on the reference build and is a reported skip elsewhere.
+// - One row, 10 + x^2 / 2 = 0, which no point satisfies. It is violated least at 0, by 10, and its
+//   slope is x. The 10 is there for the test of the slope against the violation left
+//   (relative_end_test.h): a slope of 1e-6 is small against it, so that test does not send the
+//   phase on until the residual has gone.
+// - The curvature is returned a quarter too large. The phase then converges linearly, every step
+//   leaving a fifth of the residual, from the side it comes from. Its last residual is between a
+//   fifth of the tolerance and the tolerance, on every backend.
+// - The objective has a value at the start point only. The main iteration cannot leave it, and the
+//   phase, which reads no objective, is centred there: grad P is known, zeta / x0 at the end.
+class LinearTailModel final : public NlpModel {
+  public:
+    Index n() const override { return 1; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+
+    double eval_f(const Vec &x) const override {
+        return x == start_ ? 0.0 : std::numeric_limits<double>::quiet_NaN();
+    }
+    Vec eval_grad(const Vec &) const override { return Vec::Zero(1); }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, 10.0 + 0.5 * x(0) * x(0)); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &lambda_e, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = 1.25 * lambda_e(0);
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM j(1, 1);
+        j.insert(0, 0) = x(0);
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override {
+        static const Vec l = Vec::Constant(1, -kInfBound);
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u = Vec::Constant(1, kInfBound);
+        return u;
+    }
+    Vec start_point() const override { return start_; }
+
+  private:
+    Vec start_ = Vec::Constant(1, 2.0);
+};
+
+// The tolerance of the test lies between the two numbers. They are MEASURED first, by a solve at
+// kMeasuringKktTol, and the solve under test runs at their midpoint (cancellation_midpoint()). It
+// ends at the same iterate: with e the residual there, 2e-7 < e <= 1e-6, the exact residual is
+// 7.5e-7 + e, the midpoint 7.5e-7 + e / 2, and that is above e and below 5 e, the residual before.
 constexpr double kCancellationZeta = 1.5e-6;
-constexpr double kMeasuringKktTol = 1e-6;
+constexpr double kMeasuringKktTol = 1.1e-6;
 
 } // namespace
 
@@ -3939,115 +3983,52 @@ constexpr double kMeasuringKktTol = 1e-6;
 // expression certifies a point that is not a certified infeasible stationary
 // point of `h`. It FAILS on the pre-fix code (measured once) and passes on the exact rule.
 //
-// The seeded variant of the fixture is used because its restoration sub-solve
-// terminates with a real residual -- 3.5805e-07 -- rather than at machine
-// precision: with `e` negligible the proxy and the exact residual coincide and
-// no separation exists at ANY weight, which is exactly why the first round's
-// three-arm fixture could not see the defect.
+// WHY A MODEL OF ITS OWN. With `e` negligible the proxy and the exact residual coincide and no
+// separation exists at ANY weight. The circle and the line that stood here before gave a real
+// residual only as long as a phase could end at the first iterate within `kkt_tol`; the test of the
+// slope against the violation left sends that phase on, and it then ends with a residual of 1e-16.
 
 static SqpOptions cancellation_options(hven::linear::DensePolicy policy, double kkt_tol) {
     SqpOptions opts;
-    opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.linear.dense_policy = policy;
-    // In Debug the independent-working-set walk's end point satisfies the exact residual
-    // (5.5e-7 < 6.3e-7) and is then rightly certified; premise 2 belongs to the
-    // trajectory without the independent working set.
-    opts.qp.independent_working_set = false;
-    opts.common.max_iterations = 200;
     opts.common.optimality_tol = kkt_tol;
     opts.experimental.set<hven::experimental::SqpRestorationProximity>(kCancellationZeta);
     return opts;
 }
 
-// The midpoint of the proxy and the exact residual, read from a solve at kMeasuringKktTol. Without
-// a recoverable requesting iterate there is no window: that tolerance itself is returned, and the
-// solve under test, on the same trajectory, reports it.
+// The midpoint of the proxy and the exact residual, read from a solve at kMeasuringKktTol.
 static double cancellation_midpoint(hven::linear::DensePolicy policy) {
-    WatchedCircleLineModel model(2.0, 1.999999);
+    const LinearTailModel model;
     const SqpOptions opts = cancellation_options(policy, kMeasuringKktTol);
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-    const Vec *x_k =
-        recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
-                                   sol.counters.diagnostics.restoration_f_in, 2.0, 1.999999);
-    if (x_k == nullptr) {
-        return kMeasuringKktTol;
-    }
-    const double proxy = proximity_gradient_inf(kCancellationZeta, sol.x, *x_k);
+    const double proxy = proximity_gradient_inf(kCancellationZeta, sol.x, model.start_point());
     const double exact = check_certificate(model, sol, opts.common.feasibility_tol).stationarity;
     return 0.5 * (proxy + exact);
 }
 
 static void
 run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy policy) {
-    WatchedCircleLineModel model(2.0, 1.999999);
+    const LinearTailModel model;
     const SqpOptions opts = cancellation_options(policy, cancellation_midpoint(policy));
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
-#if !HVEN_TEST_ROUTE_REFERENCE
-    // OFF THE REFERENCE BUILD THE WINDOW MAY BE CLOSED: the solve's last digits are the backend's
-    // own, and where the proxy is not below the exact residual no tolerance separates them. Then
-    // the scenario this fixture stages -- the OLD gate would certify, the exact rule refuses --
-    // CANNOT RUN here, and the test SKIPS with the measured values (auditable, never silent). On
-    // Accelerate (Apple silicon) the window is open and the fixture runs in full. On the reference
-    // build this block does not compile, and a closed window fails the premises below.
-    {
-        const Vec *x_k_probe =
-            recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
-                                       sol.counters.diagnostics.restoration_f_in, 2.0, 1.999999);
-        if (x_k_probe == nullptr) {
-            GTEST_SKIP() << fmt::format(
-                "premise not met on this backend: no recoverable requesting iterate "
-                "(status={}, restoration_entries={}), so the window (proxy <= kkt_tol={:g} < "
-                "exact residual) cannot be measured",
-                static_cast<int>(sol.status), sol.counters.restoration_entries,
-                opts.common.optimality_tol);
-        }
-        const double proxy_probe = proximity_gradient_inf(kCancellationZeta, sol.x, *x_k_probe);
-        const SubgradientCertificate probe =
-            check_certificate(model, sol, opts.common.feasibility_tol);
-        hven::test_support::record_off_reference_route(
-            policy == hven::linear::DensePolicy::kAuto ? "cancellation_dense"
-                                                       : "cancellation_sparse",
-            fmt::format("status={} certified={} proxy={:.17g} exact={:.17g} kkt_tol={:g}",
-                        static_cast<int>(sol.status), sol.infeasibility_certified, proxy_probe,
-                        probe.stationarity, opts.common.optimality_tol));
-        // HOLDS WITH A CLOSED WINDOW TOO: the first-order test reads the exact residual, so a point
-        // that passed it (the second-order check ran) has that residual within kkt_tol.
-        if (sol.infeasibility_second_order != SecondOrderCheckState::kNotRun) {
-            EXPECT_LE(probe.stationarity, opts.common.optimality_tol)
-                << "accepted on the proxy while the exact residual refuses";
-        }
-        if (!(proxy_probe <= opts.common.optimality_tol &&
-              probe.stationarity > opts.common.optimality_tol)) {
-            GTEST_SKIP() << fmt::format(
-                "premise not met on this backend: proxy={:.17g}, exact residual={:.17g}, "
-                "required window: proxy <= kkt_tol={:g} < exact residual",
-                proxy_probe, probe.stationarity, opts.common.optimality_tol);
-        }
-    }
-#endif
-
     ASSERT_EQ(SolveStatus::kNumericalError, sol.status);
     ASSERT_EQ(StopReason::kRestorationNoClaim, sol.stop_reason);
     ASSERT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
-    ASSERT_EQ(1, sol.counters.restoration_entries) << "one measured excursion to read x_k from";
+    ASSERT_EQ(1, sol.counters.restoration_entries) << "one phase, centred at the start point";
 
-    const Vec *x_k =
-        recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
-                                   sol.counters.diagnostics.restoration_f_in, 2.0, 1.999999);
-    ASSERT_NE(nullptr, x_k) << "the requesting iterate must be recoverable from the S5 record";
-
-    // THE FIXTURE'S TWO PREMISES, MEASURED HERE rather than assumed, so that a
+    // THE FIXTURE'S PREMISES, MEASURED HERE rather than assumed, so that a
     // drift out of the window fails this test instead of hollowing it out.
-    const double proxy = proximity_gradient_inf(kCancellationZeta, sol.x, *x_k);
+    const double proxy = proximity_gradient_inf(kCancellationZeta, sol.x, model.start_point());
     const SubgradientCertificate c = check_certificate(model, sol, opts.common.feasibility_tol);
     EXPECT_LE(proxy, opts.common.optimality_tol)
         << "premise 1: the OLD proxy passes here (" << proxy << " vs " << opts.common.optimality_tol
         << ")";
     EXPECT_GT(c.stationarity, opts.common.optimality_tol)
         << "premise 2: the EXACT residual does not (" << c.stationarity << ")";
+    EXPECT_GT(c.stationarity, 1.2 * proxy) << "premise 3: apart by more than rounding";
     EXPECT_GT(c.h, opts.common.feasibility_tol) << "and the point is genuinely infeasible";
 
     // THE VERDICT. The old expression accepts the point; the exact rule refuses. A point that the
