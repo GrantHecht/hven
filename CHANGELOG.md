@@ -363,11 +363,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   changes results of the solver as released: exact second derivatives are the default, and no option
   has to be set.** A solve that ended `kInfeasible` can now end `kOptimal`, but also
   `kNumericalError`, `kStalled` or at a limit; some ends labelled `kAcceptable`, of problems whose
-  constraints nearly cancel, are failures now. A check that decides without the curved path does the
-  same work as before; one that tries it evaluates the second derivatives of each constraint and a
-  few constraint values more, and its factorizations count. With quasi-Newton second derivatives
-  nothing changes. The rule for steps that leave constraints open, which holds with the active-set
-  QP kernel only (below), and this check are released together.
+  constraints nearly cancel, are failures now. Where a constraint has no value beyond some point, a
+  solve can now end `kNumericalError` where it ended `kInfeasible` before; the last good point is
+  returned. A check that decides without the curved path does the same work as before; one that
+  tries it evaluates the second derivatives of each constraint and a few constraint values more, and
+  its factorizations count. With quasi-Newton second derivatives nothing changes. The rule for steps
+  that leave constraints open, which holds with the active-set QP kernel only (below), and this check
+  are released together.
 - **Fixed: a point moved onto its variable bounds is measured there.** Where the Hessian or a
   Jacobian is not finite at an iterate that is outside its bounds by rounding only, the solve moves
   the iterate onto them. It then went on with the residuals of the point before the move. If the
