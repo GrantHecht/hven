@@ -20,6 +20,7 @@ namespace {
 
 using namespace hven::kernel_test::repeat;
 using hven::kernel_test::kInf;
+using hven::kernel_test::Qp;
 
 TEST(KernelWorkspace, NoResultDependsOnWhatItHeldBefore) {
     KernelWorkspace work;
@@ -85,6 +86,48 @@ TEST(KernelWorkspace, ASearchForAWayDownLeavesNothing) {
         searches += a_alone.r.search.searches + b_alone.r.search.searches;
     }
     EXPECT_GT(searches, 20);
+}
+
+// min x with 3x >= 2^25 and H = 0, from the double nearest to the answer. It misses the row by more
+// than the tolerance, so the multiplier 1/3 is that of the second reading of the columns.
+TEST(KernelWorkspace, TheSecondReadingOfARowLeavesNothing) {
+    Problem a{Qp{{{3.0}}, {{0x1p25, kInf}}, {{-kInf, kInf}}}, {0, 1}, {0}, {0.0}};
+    a.qp.cost = {1.0};
+    KernelStart start{StartKind::kWarm, {0x1p25 / 3.0}, {}};
+    start.labels.state = {LabelState::kBasic, LabelState::kNonbasic};
+    start.labels.side.assign(2, NonbasicSide::kLower);
+    const Solved a_alone = solve(a, start, nullptr);
+    ASSERT_TRUE(a_alone.r.finished.has_value());
+    EXPECT_EQ(a_alone.r.finished->caps.by_column.rows_off_side, 1);
+    EXPECT_EQ(a_alone.r.row_multipliers, std::vector<double>{1.0 / 3.0});
+    KernelWorkspace work;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        SCOPED_TRACE(seed);
+        const Problem b =
+            make(seed, 2 + static_cast<int>(seed % 8), 1 + static_cast<int>(seed % 6));
+        expect_same(solve(b, {}, nullptr), solve(b, {}, &work));
+        expect_same(a_alone, solve(a, start, &work));
+    }
+}
+
+// A variable in no term is left aside where the second order is read, also with the label of a
+// temporary.
+TEST(KernelWorkspace, AnEmptyColumnLeavesNothing) {
+    KernelWorkspace work;
+    int left_aside = 0;
+    for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+        SCOPED_TRACE(seed);
+        const int n = 2 + static_cast<int>(seed * 7 % 8);
+        const Problem a = with_an_empty_column(make(seed, n, static_cast<int>(seed * 5 % 7)));
+        const Problem b = make(seed + 1000, 11 - n, static_cast<int>(seed * 3 % 6));
+        const Solved a_alone = solve(a, {}, nullptr);
+        expect_same(solve(b, {}, nullptr), solve(b, {}, &work));
+        expect_same(a_alone, solve(a, {}, &work));
+        left_aside += a_alone.r.finished.has_value() &&
+                      a_alone.r.labels.state[0] == LabelState::kTemporary &&
+                      !a_alone.r.finished->evidence.temporary_left;
+    }
+    EXPECT_GT(left_aside, 0);
 }
 
 // A, B, A on one layer that is started anew each time.

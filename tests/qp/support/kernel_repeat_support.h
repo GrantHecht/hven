@@ -93,6 +93,24 @@ inline Problem make(std::uint64_t seed, int n, int m) {
     return p;
 }
 
+// Variable 0 is put in no term of p: no cost, and a stored 0 for each of its entries of H and of
+// the rows.
+inline Problem with_an_empty_column(Problem p) {
+    p.qp.cost[0] = 0.0;
+    for (auto t = p.qp.a.start[0]; t < p.qp.a.start[1]; ++t) {
+        p.qp.a.value[static_cast<std::size_t>(t)] = 0.0;
+    }
+    const std::size_t n = p.outer.size() - 1;
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            if (i == 0 || j == 0) {
+                p.values[i * n + j] = 0.0;
+            }
+        }
+    }
+    return p;
+}
+
 struct Solved {
     std::vector<std::uint64_t> trace;
     KernelResult r;
