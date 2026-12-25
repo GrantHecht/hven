@@ -35,15 +35,14 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP stalls
 
-- **Changed: that stall's message says why**: the variable with the largest stationarity residual,
-  the size of its terms and what double precision resolves there, or the row or variable with the
-  largest violation.
-
 - **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**
   (`qp_mode` `kWalk`). A step within the no-motion tolerance is taken without the globalization
   judging it. Where that leads back to a subproblem already solved, every input equal bit for bit,
   it is solved once more with nothing kept from earlier ones; at the next repeat the solve ends with stop
   reason `none`. Before, it ran to the iteration or another limit.
+- **Changed: that stall's message says why**: the variable with the largest stationarity residual,
+  the size of its terms and what double precision resolves there, or the row or variable with the
+  largest violation.
 - **Added: where x stands and only the stationarity fails, the multipliers are estimated once
   more** by least squares; they are adopted, and the solve ends `optimal`, only if the whole
   convergence test passes at them. The factorization is counted.

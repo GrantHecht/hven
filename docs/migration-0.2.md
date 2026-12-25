@@ -1164,7 +1164,8 @@ unchanged (reporting only); `docs/notes/2026-11-m8-rf1-design.md` section 1 has 
   `acceptable_equality_tol` 1e-3, `acceptable_inequality_tol` 1e-3, `acceptable_complementarity_tol` 1e-3;
   each finite, > 0 and >= its convergence tolerance. Same dumped names as the IPM's.
 - Restoration sub-solves are never relabelled (`restoration_sub_status` keeps its values).
-- A relabelled exit carries no `best_iterate`, as no kAcceptable does.
+- A relabelled exit carries `best_iterate` only where that is the returned point
+  (`returned_best_iterate`), as every kAcceptable does.
 
 ## The walk QP's release re-admission and its certificate (M8)
 

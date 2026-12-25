@@ -257,9 +257,10 @@ struct SolveResult {
     ///        "; returned the point before feasibility restoration".
     bool returned_pre_restoration_point = false;
 
-    /// @brief The best iterate the solve visited, when best tracking was armed,
-    ///        recorded an iterate, and the solve did not end kOptimal or
-    ///        kAcceptable; else nullopt.
+    /// @brief The best iterate the solve visited, when best tracking was armed and
+    ///        recorded one: always where it is the returned point
+    ///        (@ref returned_best_iterate, kAcceptable included), otherwise only
+    ///        where the solve ended neither kOptimal nor kAcceptable; else nullopt.
     ///
     /// Armed whenever a return-best option is on, an iteration callback is
     /// installed or SolveBudget::stop can fire. Never affects the trajectory.
