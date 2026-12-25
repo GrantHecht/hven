@@ -210,9 +210,11 @@ TEST_F(ReducedFactorTest, WithoutALabel) {
     EXPECT_TRUE(f.stands());
 }
 
-// Label by label it is the factor made at once, bit by bit.
+// Label by label it is the factor made at once, bit by bit. So it is on the storage of the factors
+// before, which are left in whatever state.
 TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
     Draw draw(1);
+    ReducedFactor restarted(0);
     for (int c = 0; c < 200; ++c) {
         SCOPED_TRACE(c);
         const std::size_t n = at(1 + draw.below(12));
@@ -224,6 +226,20 @@ TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
         EXPECT_TRUE(f.full());
         expect_same(f, made(m, label_order(n)));
         ASSERT_LE(defect(f, m), 4.0 * static_cast<double>(n) * kU);
+        restarted.restart(static_cast<Index>(n));
+        ASSERT_TRUE(restarted.stands());
+        ASSERT_EQ(restarted.size(), 0);
+        for (std::size_t j = 0; j < n; ++j) {
+            ASSERT_TRUE(restarted.append(static_cast<Index>(j), m.column(j, j + 1)));
+        }
+        EXPECT_TRUE(restarted.full());
+        expect_same(f, restarted);
+        if (n > 1 && c % 2 == 0) {
+            restarted.remove(0);
+        }
+        if (c % 3 == 0) {
+            restarted.lose();
+        }
     }
 }
 

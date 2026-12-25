@@ -72,18 +72,23 @@ Shape shape_of(const QpProblem &qp) { return {qp.n(), qp.me(), qp.mi()}; }
 struct Activity {
     std::vector<BoundState> bound_state;
     std::vector<bool> ineq_active;
-    bool operator==(const Activity &) const = default;
 };
 
 // The problem in the kernel's form. The rows of Ae come first, then those of Ai.
 struct KernelData {
-    explicit KernelData(const QpProblem &qp) : n(qp.n()), me(qp.me()), rows(qp.me() + qp.mi()) {
+    // Of what was read before only the storage is used.
+    void read(const QpProblem &qp) {
+        n = qp.n();
+        me = qp.me();
+        rows = qp.me() + qp.mi();
         store_rows(qp);
         store_hessian(qp.H);
         row_lower.assign(at(rows), -kInf);
         std::copy_n(qp.be.data(), me, row_lower.begin());
         row_upper.assign(qp.be.data(), qp.be.data() + me);
         row_upper.insert(row_upper.end(), qp.bi.data(), qp.bi.data() + qp.bi.size());
+        lower.clear();
+        upper.clear();
         for (Index j = 0; j < n; ++j) {
             lower.push_back(normalize_bound(qp.lower(j), qp.infinite_bound));
             upper.push_back(normalize_bound(qp.upper(j), qp.infinite_bound));
@@ -114,9 +119,9 @@ struct KernelData {
                          : (low ? row_lower : row_upper)[at(label - n)];
     }
 
-    Index n;
-    Index me;
-    Index rows;
+    Index n = 0;
+    Index me = 0;
+    Index rows = 0;
     std::vector<KIndex> col_start; // by columns, the rows in order
     std::vector<KIndex> row_index;
     std::vector<double> values;
@@ -129,6 +134,8 @@ struct KernelData {
     std::vector<double> h_values;
 
   private:
+    std::vector<KIndex> next_;
+
     void store_rows(const QpProblem &qp) {
         const auto each = [&qp](const auto &visit) {
             for (Index i = 0; i < qp.me(); ++i) {
@@ -162,7 +169,7 @@ struct KernelData {
     // `each` calls visit(index, line, value) for every entry, in the same order each time.
     template <class Each>
     void store(const Each &each, std::vector<KIndex> &start, std::vector<KIndex> &index,
-               std::vector<double> &value) const {
+               std::vector<double> &value) {
         start.assign(at(n) + 1, 0);
         each([&](Index, Index line, double) { ++start[at(line) + 1]; });
         for (std::size_t k = 0; k < at(n); ++k) {
@@ -170,9 +177,9 @@ struct KernelData {
         }
         index.resize(static_cast<std::size_t>(start.back()));
         value.resize(index.size());
-        std::vector<KIndex> next(start.begin(), start.end() - 1);
+        next_.assign(start.begin(), start.end() - 1);
         each([&](Index i, Index line, double v) {
-            const auto to = static_cast<std::size_t>(next[at(line)]++);
+            const auto to = static_cast<std::size_t>(next_[at(line)]++);
             index[to] = static_cast<KIndex>(i);
             value[to] = v;
         });
@@ -517,8 +524,8 @@ struct KernelQpAdapter::Impl {
         const KernelQpRequest &request;
         const KernelData &data;
         kernel::KernelInput input;
-        Vec lower; // the box with the window, as the kernel forms it
-        Vec upper;
+        const Vec &lower; // the box with the window, as the kernel forms it
+        const Vec &upper;
         KernelQpAnswer &answer;
         Index iterations = 0;
         Index factorizations = 0;
@@ -529,28 +536,49 @@ struct KernelQpAdapter::Impl {
     KernelQpCounters count;
     Shape shape;
     std::optional<basis::BasisLayer> layer;
-    KIndex factorizations = 0; // of the layer, up to the last solve
-    std::optional<Kept> kept;
-    std::optional<Kept> offered; // what the last solve started with (offered_labels)
+    bool layer_forgotten = false; // it is to be started anew before the next solve
+    KIndex factorizations = 0;    // of the layer, up to the last solve
+    Kept kept;
+    bool has_kept = false;    // otherwise `kept` is storage only
+    Kept offered;             // what the last solve started with (offered_labels)
+    bool has_offered = false; // otherwise `offered` is storage only
+    // Storage from call to call. Each call writes these anew before it reads them.
+    std::optional<kernel::KernelWorkspace> workspace;
+    KernelData data;
+    Vec box_lower; // Call::lower and Call::upper
+    Vec box_upper;
+    QpProblem cut; // of read_once()
+    WorkingSet working{0, 0};
+    std::vector<BoundState> held;
+    QpSolution given;  // of read()
+    KernelStart first; // of first_start()
 
-    static const kernel::StartingLabels *labels_for(const std::optional<Kept> &from,
+    static const kernel::StartingLabels *labels_for(bool has, const Kept &from,
                                                     const QpSolution &seed) noexcept {
-        return from && from->activity.bound_state == seed.bound_state &&
-                       from->activity.ineq_active == seed.ineq_active
-                   ? &from->labels
+        return has && from.activity.bound_state == seed.bound_state &&
+                       from.activity.ineq_active == seed.ineq_active
+                   ? &from.labels
                    : nullptr;
     }
 
+    // Labels and factors. The storage stays, which no answer depends on.
     void forget() noexcept {
-        kept.reset();
-        layer.reset();
+        has_kept = false;
+        layer_forgotten = true;
         factorizations = 0;
+    }
+    // After an exception.
+    void drop() noexcept {
+        forget();
+        layer.reset();
+        workspace.reset();
     }
 
     // KernelQpAdapter::solve in the mode that it has set.
     HVEN_ADAPTER_NOINLINE KernelQpAnswer answer(const KernelQpRequest &request);
     Refusal solve(const KernelQpRequest &request, KernelQpAnswer &answer);
-    KernelStart first_start(const Call &c, std::optional<Kept> &last) const;
+    // Written into `first`.
+    void first_start(const Call &c);
     Refusal run(Call &c, const KernelStart &start, KernelResult &r, QpSolution &s);
     void compare(Call &c, const QpSolution &s) const;
     Refusal repeat(Call &c, KernelResult &r, QpSolution &s);
@@ -590,9 +618,12 @@ QpSolution solution_of(const KernelData &d, const Vec &lower, const Vec &upper, 
     const Index mi = d.rows - d.me;
     s.x = to_vec(r.x);
     s.z = to_vec(r.bound_multipliers);
-    const Vec y = to_vec(r.row_multipliers);
+    const Eigen::Map<const Vec> y(r.row_multipliers.data(),
+                                  static_cast<Index>(r.row_multipliers.size()));
     s.lambda_e = -y.head(d.me);
     s.lambda_i = -y.tail(mi);
+    s.bound_state.reserve(at(d.n));
+    s.ineq_active.reserve(at(mi));
     const auto held = [&r](Index l) { return r.labels.state[at(l)] == LabelState::kNonbasic; };
     for (Index j = 0; j < d.n; ++j) {
         s.bound_state.push_back(lower(j) == upper(j) ? BoundState::kFixed
@@ -755,11 +786,15 @@ KernelStart start_from_zero(const KernelData &d, const KernelResult &r) {
 
 } // namespace
 
-KernelStart KernelQpAdapter::Impl::first_start(const Call &c, std::optional<Kept> &last) const {
-    KernelStart start;
+void KernelQpAdapter::Impl::first_start(const Call &c) {
+    KernelStart &start = first;
+    start.kind = StartKind::kCold;
+    start.x.clear();
+    start.labels.state.clear();
+    start.labels.side.clear();
     const QpSolution *seed = c.request.seed;
     if (seed == nullptr) {
-        return start;
+        return;
     }
     const KernelData &d = c.data;
     if (seed->x.size() == d.n) {
@@ -768,13 +803,13 @@ KernelStart KernelQpAdapter::Impl::first_start(const Call &c, std::optional<Kept
     const bool bounds = static_cast<Index>(seed->bound_state.size()) == d.n;
     const bool rows = static_cast<Index>(seed->ineq_active.size()) == d.rows - d.me;
     if (!bounds && !rows) {
-        return start;
+        return;
     }
-    if (bounds && rows && last.has_value() &&
-        last->activity == Activity{seed->bound_state, seed->ineq_active}) {
+    if (const kernel::StartingLabels *labels =
+            bounds && rows ? labels_for(has_offered, offered, *seed) : nullptr) {
         start.kind = StartKind::kWarm;
-        start.labels = std::move(last->labels);
-        return start;
+        start.labels = *labels;
+        return;
     }
     start.kind = StartKind::kSeeded;
     start.labels.state.assign(at(d.n + d.rows), LabelState::kBasic);
@@ -797,7 +832,6 @@ KernelStart KernelQpAdapter::Impl::first_start(const Call &c, std::optional<Kept
             hold(d.n + i, NonbasicSide::kUpper);
         }
     }
-    return start;
 }
 
 // One solve. kNone: `s` is a point with its multipliers, or an end with a proof.
@@ -811,18 +845,24 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     if (!layer.has_value()) {
         layer.emplace(o.basis);
         factorizations = 0;
+    } else if (layer_forgotten) {
+        layer->restart(o.basis);
+    }
+    layer_forgotten = false;
+    if (!workspace.has_value()) {
+        workspace.emplace();
     }
     KernelQpAnswer &a = c.answer;
     ++a.solves;
     try {
-        r = kernel::minimize(c.input, start, o, *layer);
+        r = kernel::minimize(c.input, start, o, *layer, *workspace);
 #ifdef HVEN_TESTING
         if (testing::KernelQpAdapterSeam::on_result) {
             testing::KernelQpAdapterSeam::on_result(a.solves, r);
         }
 #endif
     } catch (const std::invalid_argument &) {
-        forget();
+        drop();
         r = {};
         return Refusal::kInvalidInput;
     }
@@ -945,10 +985,11 @@ Refusal KernelQpAdapter::Impl::prove(Call &c, const KernelResult &r, QpSolution 
 // back as one, so that the caller sees that the step is at its limit.
 Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolution &s,
                                          const std::vector<Index> &freed) {
-    QpProblem cut = c.request.qp;
+    cut = c.request.qp;
     cut.lower = c.lower;
     cut.upper = c.upper;
-    WorkingSet ws(c.data.n, c.request.qp.mi());
+    WorkingSet &ws = working;
+    ws.reset(c.data.n, c.request.qp.mi());
     ws.bound_state() = s.bound_state;
     for (const Index j : freed) {
         BoundState &state = s.bound_state[at(j)];
@@ -959,7 +1000,7 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
             state = BoundState::kFree;
         }
     }
-    const std::vector<BoundState> held = s.bound_state;
+    held = s.bound_state;
     for (Index i = 0; i < c.request.qp.mi(); ++i) {
         if (s.ineq_active[at(i)]) {
             ws.add_ineq(i);
@@ -1041,7 +1082,10 @@ void KernelQpAdapter::Impl::give(Call &c, const KernelResult &r, QpSolution &&s)
                                               s.certificate.weakly_active, c.input.convex_declared);
     count.optimal_read_inexact +=
         r.status == KernelStatus::kOptimal && s.status == QpStatus::kInexact ? 1 : 0;
-    kept = Kept{r.labels, {s.bound_state, s.ineq_active}};
+    kept.labels = r.labels;
+    kept.activity.bound_state = s.bound_state;
+    kept.activity.ineq_active = s.ineq_active;
+    has_kept = true;
     c.answer.solution = std::move(s);
 }
 
@@ -1063,7 +1107,6 @@ double KernelQpAdapter::Impl::decrease_of(const Call &c) {
 
 Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &s) {
     const QpInexactBounds *b = c.request.inexact;
-    QpSolution given;
     if (b != nullptr) {
         given = s;
     }
@@ -1122,7 +1165,9 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
         forget();
         shape = shape_of(qp);
     }
-    offered = std::exchange(kept, std::nullopt); // `kept` is set anew by an answer
+    // `kept` is set anew by an answer; what it held is what this solve is offered.
+    std::swap(kept, offered);
+    has_offered = std::exchange(has_kept, false);
     // The walk's rule for an empty box, decided exactly.
     bool near = false;
     for (Index j = 0; j < qp.n(); ++j) {
@@ -1142,9 +1187,10 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
         return Refusal::kCrossedBounds;
     }
 
-    const KernelData data(qp);
-    Call c{request,     data,        data.input(qp, options, request.radius),
-           Vec(data.n), Vec(data.n), answer};
+    data.read(qp);
+    box_lower.resize(data.n);
+    box_upper.resize(data.n);
+    Call c{request, data, data.input(qp, options, request.radius), box_lower, box_upper, answer};
     c.input.convex_declared = options.hessian_known_convex && request.use_declaration;
     const bool window = is_finite(request.radius);
     const Vec *centre = window && request.seed != nullptr ? &request.seed->x : nullptr;
@@ -1157,22 +1203,13 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
         }
         const cert::Window w = window ? cert::window_around_origin(lower, upper, request.radius)
                                       : cert::Window{lower, upper};
-        c.lower(j) = w.lower;
-        c.upper(j) = w.upper;
+        box_lower(j) = w.lower;
+        box_upper(j) = w.upper;
         answer.window_cuts = answer.window_cuts || w.lower > lower || w.upper < upper;
     }
 
-    KernelStart start = first_start(c, offered);
-    // A warm start takes the labels out of `offered`; they go back however this solve ends.
-    struct GiveBack {
-        KernelStart &from;
-        std::optional<Kept> &to;
-        ~GiveBack() {
-            if (from.kind == StartKind::kWarm) {
-                to->labels = std::move(from.labels);
-            }
-        }
-    } const give_back{start, offered};
+    first_start(c);
+    const KernelStart &start = first;
     answer.start = start.kind;
     ++(start.kind == StartKind::kCold     ? count.cold
        : start.kind == StartKind::kSeeded ? count.seeded
@@ -1194,6 +1231,10 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
         answer.solution.counters.factorizations = c.factorizations;
     } else if (request.give_last_point) {
         give_last_point(c, why, std::move(r));
+    }
+    // After the last reading of the result.
+    if (workspace.has_value()) {
+        workspace->take_back(std::move(r));
     }
     return why;
 }
@@ -1252,7 +1293,7 @@ KernelQpAdapter::KernelQpAdapter(KernelQpAdapter &&) noexcept = default;
 KernelQpAdapter &KernelQpAdapter::operator=(KernelQpAdapter &&) noexcept = default;
 
 KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
-    offered.reset(); // a call that throws before solve() offers no labels
+    has_offered = false; // a call that throws before solve() offers no labels
     if (!(request.radius >= 0.0)) {
         throw std::invalid_argument(
             fmt::format("KernelQpAdapter::solve: the radius must be >= 0, got {}", request.radius));
@@ -1273,7 +1314,7 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
     try {
         answer.refusal = solve(request, answer);
     } catch (...) {
-        forget();
+        drop();
         count = before;
         throw;
     }
@@ -1301,16 +1342,16 @@ KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
 
 const KernelQpCounters &KernelQpAdapter::counters() const noexcept { return impl_->count; }
 const kernel::StartingLabels *KernelQpAdapter::warm_labels(const QpSolution &seed) const noexcept {
-    return Impl::labels_for(impl_->kept, seed);
+    return Impl::labels_for(impl_->has_kept, impl_->kept, seed);
 }
 
 const kernel::StartingLabels *
 KernelQpAdapter::offered_labels(const QpSolution &seed) const noexcept {
-    return Impl::labels_for(impl_->offered, seed);
+    return Impl::labels_for(impl_->has_offered, impl_->offered, seed);
 }
 
 void KernelQpAdapter::forget() noexcept { impl_->forget(); }
 
-bool KernelQpAdapter::keeps_labels() const noexcept { return impl_->kept.has_value(); }
+bool KernelQpAdapter::keeps_labels() const noexcept { return impl_->has_kept; }
 
 } // namespace hven::detail

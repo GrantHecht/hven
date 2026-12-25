@@ -19,6 +19,7 @@
 #include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
+#include <hven/detail/qp/kernel/kernel_workspace.h>
 
 #include "build_mode.h"
 
@@ -49,7 +50,7 @@ void check_length(std::size_t size, Index expected, const char *what) {
     }
 }
 
-void check_matrix(const basis::MatrixView &a) {
+void check_matrix(const basis::MatrixView &a, std::vector<Index> &last) {
     if (a.rows < 0 || a.cols < 0) {
         refuse("A is {} x {}", a.rows, a.cols);
     }
@@ -64,7 +65,7 @@ void check_matrix(const basis::MatrixView &a) {
     }
     check_length(a.row_index.size(), a.col_start.back(), "the row indices of A");
     check_length(a.values.size(), a.col_start.back(), "the values of A");
-    std::vector<Index> last(at(a.rows), -1);
+    last.assign(at(a.rows), -1);
     for (Index j = 0; j < a.cols; ++j) {
         for (Index t = a.col_start[at(j)]; t < a.col_start[at(j) + 1]; ++t) {
             const Index i = a.row_index[at(t)];
@@ -140,10 +141,7 @@ void check_scalars(const KernelInput &in) {
     }
 }
 
-struct Pair {
-    double lower;
-    double upper;
-};
+using Pair = ProblemBuffers::Pair;
 // The sides as the kernel and the verifier read them.
 Pair read_sides(double lower, double upper, double infinite_bound, const char *what, Index index) {
     // Tested as given: once replaced, two equal sides beyond the bound would be a half-line.
@@ -154,7 +152,7 @@ Pair read_sides(double lower, double upper, double infinite_bound, const char *w
 }
 
 // The rows from the columns.
-void store_by_rows(KernelProblem &p) {
+void store_by_rows(KernelProblem &p, std::vector<Index> &next) {
     p.row_start.assign(at(p.rows) + 1, 0);
     for (const Index i : p.row_index) {
         ++p.row_start[at(i) + 1];
@@ -164,7 +162,7 @@ void store_by_rows(KernelProblem &p) {
     }
     p.col_index.resize(p.values.size());
     p.row_values.resize(p.values.size());
-    std::vector<Index> next(p.row_start.begin(), p.row_start.end() - 1);
+    next.assign(p.row_start.begin(), p.row_start.end() - 1);
     for (Index j = 0; j < p.cols; ++j) {
         for (Index t = p.col_start[at(j)]; t < p.col_start[at(j) + 1]; ++t) {
             const Index to = next[at(p.row_index[at(t)])]++;
@@ -175,8 +173,8 @@ void store_by_rows(KernelProblem &p) {
 }
 
 // The columns from the scaled rows; their starts stand. Row indices increase within a column.
-void store_by_columns(KernelProblem &p) {
-    std::vector<Index> next(p.col_start.begin(), p.col_start.end() - 1);
+void store_by_columns(KernelProblem &p, std::vector<Index> &next) {
+    next.assign(p.col_start.begin(), p.col_start.end() - 1);
     for (Index i = 0; i < p.rows; ++i) {
         for (Index t = p.row_start[at(i)]; t < p.row_start[at(i) + 1]; ++t) {
             const Index to = next[at(p.col_index[at(t)])]++;
@@ -227,6 +225,23 @@ RowSides scale_sides(const Pair &b, double feasibility_tolerance, int exponent) 
         out.exact = out.exact && is_finite(given[side]) == is_finite(scaled[side]) &&
                     (magnitude_bits(given[side]) == 0) == (magnitude_bits(scaled[side]) == 0);
     }
+    return out;
+}
+
+// A new reading with the storage of an old one: a member that is not named here loses its storage
+// and nothing else.
+ProblemReading emptied(ProblemReading &&old) {
+    ProblemReading out;
+    KernelProblem &to = out.problem;
+    KernelProblem &from = old.problem;
+    const auto keep = [&](auto... member) { (recycle(to.*member, from.*member), ...); };
+    using P = KernelProblem;
+    keep(&P::col_start, &P::row_index, &P::values, &P::row_start, &P::col_index, &P::row_values,
+         &P::lower, &P::upper, &P::bound_lower, &P::bound_upper, &P::delta_lower, &P::delta_upper,
+         &P::exponent, &P::off_scale, &P::caller_lower, &P::caller_upper, &P::verifier_lower,
+         &P::verifier_upper, &P::verifier_row_lower, &P::verifier_row_upper, &P::cost,
+         &P::hessian_start, &P::hessian_index, &P::hessian_values, &P::snapped,
+         &P::trust_region_pins);
     return out;
 }
 
@@ -281,7 +296,16 @@ std::vector<Index> open_snapped(KernelProblem &p) {
 }
 
 ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
-    check_matrix(in.a);
+    ProblemReading out;
+    ProblemBuffers work;
+    read_problem(in, crossed_rows_as_two, out, work);
+    return out;
+}
+
+void read_problem(const KernelInput &in, bool crossed_rows_as_two, ProblemReading &out,
+                  ProblemBuffers &work) {
+    out = emptied(std::move(out));
+    check_matrix(in.a, work.next);
     const Index m = in.a.rows;
     const Index n = in.a.cols;
     check_length(in.row_lower.size(), m, "the lower row sides");
@@ -297,9 +321,9 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
     }
     check_hessian(in.hessian, n);
 
-    std::vector<Pair> pairs;
+    std::vector<Pair> &pairs = work.pairs;
+    pairs.clear();
     pairs.reserve(at(n + m));
-    ProblemReading out;
     KernelProblem &p = out.problem;
     for (Index j = 0; j < n; ++j) {
         pairs.push_back(
@@ -329,8 +353,10 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
         p.hessian_index.assign(h.inner, h.inner + entries);
         p.hessian_values.assign(h.values, h.values + entries);
     }
-    const std::vector<Pair> given = pairs;
-    std::vector<Index> entries(at(m), 0); // of the rows, without zeros
+    std::vector<Pair> &given = work.given;
+    given = pairs;
+    std::vector<Index> &entries = work.entries; // of the rows, without zeros
+    entries.assign(at(m), 0);
     for (std::size_t t = 0; crossed_rows_as_two && t < at(in.a.col_start[at(n)]); ++t) {
         entries[at(in.a.row_index[t])] += magnitude_bits(in.a.values[t]) != 0 ? 1 : 0;
     }
@@ -344,11 +370,12 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
                 : in.feasibility_tolerance;
         if (!settle_pair(b, l, tolerance, p.snapped)) {
             out.crossed = l;
-            return out;
+            return;
         }
     }
 
-    std::vector<char> was_crossed(pairs.size(), 0);
+    std::vector<char> &was_crossed = work.was_crossed;
+    was_crossed.assign(pairs.size(), 0);
     for (const SnappedPair &s : p.snapped) {
         was_crossed[at(s.label)] = 1;
     }
@@ -381,7 +408,7 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
         }
         p.col_start.push_back(static_cast<Index>(p.values.size()));
     }
-    store_by_rows(p);
+    store_by_rows(p, work.next);
 
     // The scale of each row, applied to both copies and to the sides.
     for (Index i = 0; i < m; ++i) {
@@ -416,8 +443,7 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
         p.caller_lower.push_back(stored[0]);
         p.caller_upper.push_back(stored[1]);
     }
-    store_by_columns(p);
-    return out;
+    store_by_columns(p, work.next);
 }
 
 } // namespace hven::detail::kernel

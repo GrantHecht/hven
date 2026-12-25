@@ -292,7 +292,7 @@ bool Solve::start_optimality() {
     saved_.reset();
     if (out_.optimality.starts++ == 0) {
         two_.direction.assign(at(total()), 0.0);
-        two_.reduced = cert::ReducedFactor(std::min(options_.superbasic_limit, total()));
+        two_.reduced.restart(std::min(options_.superbasic_limit, total()));
         two_.refused.assign(at(total()), {});
         two_.set_aside.assign(at(total()), 0);
         two_.went_back_at.assign(at(total()), -1);
@@ -1296,9 +1296,9 @@ Solve::Work Solve::correct_reduced_direction(const cert::RaySystem &s,
         two_.omega[at(s.reduced[c])] = two_.omega_reduced[c];
     }
     LayerSolver solver(layer_, point(), superbasic_limit());
-    const DirectionReason reason = ray_correction({columns(), p_.hessian(), two_.reduced, solver},
-                                                  std::span<const double>(rhs_).first(at(m_)),
-                                                  two_.omega, correction, two_.next_price);
+    const DirectionReason reason = ray_correction(
+        {columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work},
+        std::span<const double>(rhs_).first(at(m_)), two_.omega, correction, two_.next_price);
     const Work work = settle(solver);
     if (work == Work::kEnd && solve_failed(out_.basis_reason)) {
         why = 3;

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
+#include <hven/detail/qp/kernel/kernel_workspace.h>
 
 /// @file
 /// @brief The optimality phase of the classical active-set QP kernel: from the feasible end of the
@@ -129,5 +130,10 @@ namespace hven::detail::kernel {
 /// With a basis layer that is kept from solve to solve, as find_feasible_point says.
 [[nodiscard]] KernelResult minimize(const KernelInput &in, const KernelStart &start,
                                     const KernelOptions &options, basis::BasisLayer &layer);
+/// The same with the memory of earlier solves, which changes no result. After an exception the
+/// workspace is as good as before.
+[[nodiscard]] KernelResult minimize(const KernelInput &in, const KernelStart &start,
+                                    const KernelOptions &options, basis::BasisLayer &layer,
+                                    KernelWorkspace &workspace);
 
 } // namespace hven::detail::kernel

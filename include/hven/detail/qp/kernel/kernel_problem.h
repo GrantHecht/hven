@@ -164,4 +164,20 @@ struct ProblemReading {
 /// finite too).
 [[nodiscard]] ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two = false);
 
+/// Work space of read_problem.
+struct ProblemBuffers {
+    struct Pair {
+        double lower;
+        double upper;
+    };
+    std::vector<Pair> pairs; ///< by label
+    std::vector<Pair> given;
+    std::vector<char> was_crossed;
+    std::vector<Index> entries; ///< by row
+    std::vector<Index> next;
+};
+/// The same into `out`. Of what `out` and `work` hold only the storage is used.
+void read_problem(const KernelInput &in, bool crossed_rows_as_two, ProblemReading &out,
+                  ProblemBuffers &work);
+
 } // namespace hven::detail::kernel

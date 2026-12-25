@@ -220,10 +220,29 @@ void Solve::take_step() {
     refresh_activity();
 }
 
+void Solve::exchange_vectors() noexcept {
+    const auto exchange = [](auto mine, auto kept) {
+        [&]<std::size_t... K>(std::index_sequence<K...>) {
+            (recycle(std::get<K>(kept), std::get<K>(mine)), ...);
+        }(std::make_index_sequence<std::tuple_size_v<decltype(mine)>>{});
+    };
+    exchange(all(), memory_.vectors.all());
+    exchange(two_.all(), memory_.optimality.all());
+    one_.ledger.exchange_storage(memory_.phase1);
+    two_.ledger.exchange_storage(memory_.optimality.ledger);
+    std::swap(two_.reduced, memory_.optimality.reduced);
+    memory_.optimality.reduced.restart(0);
+}
+
 // ---- the start -------------------------------------------------------------------------------
 
 bool Solve::set_start(const KernelStart &start) {
-    const std::vector<double> given = start.x.empty() ? std::vector<double>(at(n_), 0.0) : start.x;
+    std::vector<double> &given = given_;
+    if (start.x.empty()) {
+        given.assign(at(n_), 0.0);
+    } else {
+        given = start.x;
+    }
     x_ = given;
     for (Index j = 0; j < n_; ++j) {
         if (!is_finite(x_[at(j)])) {
@@ -232,8 +251,12 @@ bool Solve::set_start(const KernelStart &start) {
         }
         x_[at(j)] = inside(x_[at(j)], p_.lower[at(j)], p_.upper[at(j)]);
     }
-    StartingLabels labels =
-        start.kind == StartKind::kCold ? cold_crash(p_.matrix(), p_.box(), x_) : start.labels;
+    StartingLabels &labels = labels_;
+    if (start.kind == StartKind::kCold) {
+        cold_crash(p_.matrix(), p_.box(), x_, memory_.crash, labels);
+    } else {
+        labels = start.labels;
+    }
     BasisReason failure = BasisReason::kNone;
     if (start.kind == StartKind::kSeeded) {
         // A side that does not exist, or that the trust region cut off, is not held.
@@ -249,13 +272,15 @@ bool Solve::set_start(const KernelStart &start) {
                 labels.state[at(l)] = LabelState::kBasic;
             }
         }
-        SeededCrash crash = seeded_crash(p_.matrix(), p_.box(), x_, labels, options_.basis);
+        SeededCrash crash =
+            seeded_crash(p_.matrix(), p_.box(), x_, labels, options_.basis, memory_.crash);
         count_.seed_crash_failed += crash.failed ? 1 : 0;
         failure = crash.reason;
-        labels = std::move(crash.labels);
+        std::swap(labels, crash.labels);
+        memory_.crash.labels = std::move(crash.labels);
     }
-    const std::vector<LabelState> chosen = labels.state;
-    side_ = std::move(labels.side);
+    chosen_ = labels.state;
+    side_ = labels.side;
     target_.assign(at(m_), 0.0);
     (void)basis::fit_start_labels(p_.box(), {labels.state, side_, x_, target_});
 
@@ -289,7 +314,7 @@ bool Solve::set_start(const KernelStart &start) {
         }
     }
     for (Index l = 0; l < total(); ++l) {
-        if (labels.state[at(l)] != chosen[at(l)]) {
+        if (labels.state[at(l)] != chosen_[at(l)]) {
             trace(TraceKind::kRelabel, l, static_cast<double>(labels.state[at(l)]));
         }
     }
@@ -603,7 +628,7 @@ Solve::Answer Solve::price() {
     if (violated_.empty()) {
         return Answer::kFeasible;
     }
-    std::vector<Candidate> candidates;
+    std::vector<Candidate> &candidates = candidates_;
     const bool been_here = read_phase1_place();
     const auto worse = [this](const Candidate &a, const Candidate &b) {
         return two_.smallest_label ? b.label < a.label : kWorse(a, b);
@@ -1687,30 +1712,40 @@ void Solve::callers_row_sides(std::vector<double> &lower, std::vector<double> &u
 // the caller's sides, as they were read there. For every other end rows_beyond_tol is read as phase
 // 1 reads its own: a pair that crosses has its middle on both sides then, unless it is read as two
 // rows.
+//
+// Where the tests of the finished point have passed the caller's rows at this very x, they are not
+// read again: the reading would be the same call. And cert::read_rows has no limit below the
+// tolerance, so that no row fails it either.
 void Solve::report_rows() {
-    std::vector<double> lower;
-    std::vector<double> upper;
-    callers_row_sides(lower, upper);
-    const cert::RowViolation v = cert::largest_violation(rows(), out_.x, lower, upper);
+    callers_row_sides(report_lower_, report_upper_);
+    const cert::RowViolation v =
+        cert::largest_violation(rows(), out_.x, report_lower_, report_upper_);
     out_.row_violation_abs = v.size;
     out_.row_violation_row = v.row;
     const bool callers = out_.finished || p_.crossed_rows_as_two;
-    out_.rows_beyond_tol =
-        cert::read_rows(callers ? caller_rows() : rows(), out_.x, p_.feasibility_tolerance, failed_)
-            .failed;
+    const bool met = rows_met_ && rows_met_at_ == out_.x;
+    out_.rows_beyond_tol = met && callers
+                               ? 0
+                               : cert::read_rows(callers ? caller_rows() : rows(), out_.x,
+                                                 p_.feasibility_tolerance, failed_)
+                                     .failed;
     out_.endpoint_passed = end_point_at(out_.x).passed ? 1 : 0;
-    judge_rows();
+    judge_rows(met);
 }
 
 // The last look at the rows, always at the caller's sides, crossed or not: the x that is returned
 // can be another one than was tested, and phase 1 has read the rows with a limit that grows with x.
-// No word survives a side that is missed by more than the tolerance.
-void Solve::judge_rows() {
-    const cert::RowsMet met =
-        cert::rows_within_tolerance(caller_rows(), out_.x, p_.feasibility_tolerance);
-    if (!met.test.passed && out_.status == KernelStatus::kFeasible) {
+// No word survives a side that is missed by more than the tolerance. `met`: that look has been
+// taken at this x, and all rows were met.
+void Solve::judge_rows(bool met) {
+    cert::RowsMet found;
+    found.test.passed = met;
+    if (!met) {
+        found = cert::rows_within_tolerance(caller_rows(), out_.x, p_.feasibility_tolerance);
+    }
+    if (!found.test.passed && out_.status == KernelStatus::kFeasible) {
         end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
-    } else if (!met.test.passed && out_.status == KernelStatus::kOptimal) {
+    } else if (!found.test.passed && out_.status == KernelStatus::kOptimal) {
         end(KernelStatus::kInexact, KernelReason::kRowFeasibility);
     }
     const bool phase_1_alone = !optimize_ && out_.reason == KernelReason::kFeasibilityUncertified;
@@ -1718,12 +1753,12 @@ void Solve::judge_rows() {
         out_.status != KernelStatus::kInexact && !phase_1_alone) {
         return;
     }
-    if (met.test.passed) {
+    if (found.test.passed) {
         const bool off_side = out_.reason == KernelReason::kComplementarity &&
                               out_.finished->caps.by_column.off_side_by_rounding;
         out_.within_rounding_only = off_side ? 1 : 0;
     } else {
-        out_.within_rounding_only = met.beyond_rounding == 0 ? 1 : -1;
+        out_.within_rounding_only = found.beyond_rounding == 0 ? 1 : -1;
     }
 }
 
@@ -1775,9 +1810,9 @@ void Solve::write_result() {
         }
     }
     out_.snapped = p_.snapped;
-    out_.x = std::move(x_);
-    out_.labels.side = std::move(side_);
-    out_.shift = std::move(shift_);
+    out_.x.swap(x_);
+    out_.labels.side.swap(side_);
+    out_.shift.swap(shift_);
     out_.tolerance_lower = p_.delta_lower;
     out_.tolerance_upper = p_.delta_upper;
     if (out_.multipliers.empty()) {
@@ -1812,11 +1847,22 @@ void Solve::write_result() {
 
 namespace {
 
+void recycle_vectors(KernelResult &to, KernelResult &from) noexcept {
+    const auto keep = [&](auto... member) { (recycle(to.*member, from.*member), ...); };
+    using R = KernelResult;
+    keep(&R::x, &R::shift, &R::tolerance_lower, &R::tolerance_upper, &R::multipliers,
+         &R::row_multipliers, &R::bound_multipliers, &R::held_by, &R::snapped,
+         &R::trust_region_pins);
+    recycle(to.labels.state, from.labels.state);
+    recycle(to.labels.side, from.labels.side);
+}
+
 // All of it runs in the mode `guard` has set, and is kept out of line for that.
 HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const KernelStart &start,
                                                 const KernelOptions &options,
-                                                basis::BasisLayer &layer, cert::SolveFpGuard &guard,
-                                                bool optimize) {
+                                                basis::BasisLayer &layer,
+                                                KernelWorkspace::Impl &work,
+                                                cert::SolveFpGuard &guard, bool optimize) {
     if (options.max_iterations < 0) {
         throw std::invalid_argument(
             fmt::format("QP kernel: the iteration limit is {}", options.max_iterations));
@@ -1825,7 +1871,8 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
         throw std::invalid_argument(
             fmt::format("QP kernel: the limit of superbasics is {}", options.superbasic_limit));
     }
-    ProblemReading reading = read_problem(in, options.crossed_rows_as_two);
+    ProblemReading &reading = work.reading;
+    read_problem(in, options.crossed_rows_as_two, reading, work.buffers);
     KernelProblem &p = reading.problem;
     const Index n = in.a.cols;
     const Index m = in.a.rows;
@@ -1848,7 +1895,12 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
 
     // The input is valid. The caller's start is the point of an end before the solve begins.
     KernelResult out;
-    out.x = start.x.empty() ? std::vector<double>(at(n), 0.0) : start.x;
+    recycle_vectors(out, work.result);
+    if (start.x.empty()) {
+        out.x.assign(at(n), 0.0);
+    } else {
+        out.x = start.x;
+    }
     out.multipliers.assign(at(m), 0.0);
     out.row_multipliers.assign(at(m), 0.0);
     out.bound_multipliers.assign(at(n), 0.0);
@@ -1882,7 +1934,7 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
         return out;
     }
     out.multipliers.clear();
-    Solve(p, options, out, layer, guard).run(start, optimize);
+    Solve(p, options, out, layer, guard, work).run(start, optimize);
     return out;
 }
 
@@ -1891,10 +1943,19 @@ HVEN_KERNEL_NOINLINE KernelResult solve_with_own_layer(const KernelInput &in,
                                                        const KernelOptions &options,
                                                        cert::SolveFpGuard &guard, bool optimize) {
     basis::BasisLayer layer(options.basis);
-    return solve_guarded(in, start, options, layer, guard, optimize);
+    KernelWorkspace work;
+    return solve_guarded(in, start, options, layer, work.impl(), guard, optimize);
 }
 
 } // namespace
+
+KernelWorkspace::KernelWorkspace() : impl_(std::make_unique<Impl>()) {}
+KernelWorkspace::~KernelWorkspace() = default;
+KernelWorkspace::KernelWorkspace(KernelWorkspace &&) noexcept = default;
+KernelWorkspace &KernelWorkspace::operator=(KernelWorkspace &&) noexcept = default;
+void KernelWorkspace::take_back(KernelResult &&result) noexcept {
+    recycle_vectors(impl_->result, result);
+}
 
 std::string_view to_string(KernelReason reason) {
     switch (reason) {
@@ -1955,7 +2016,8 @@ KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start
 KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
                                  const KernelOptions &options, basis::BasisLayer &layer) {
     cert::SolveFpGuard guard;
-    return solve_guarded(in, start, options, layer, guard, false);
+    KernelWorkspace work;
+    return solve_guarded(in, start, options, layer, work.impl(), guard, false);
 }
 
 KernelResult minimize(const KernelInput &in, const KernelStart &start,
@@ -1967,7 +2029,14 @@ KernelResult minimize(const KernelInput &in, const KernelStart &start,
 KernelResult minimize(const KernelInput &in, const KernelStart &start, const KernelOptions &options,
                       basis::BasisLayer &layer) {
     cert::SolveFpGuard guard;
-    return solve_guarded(in, start, options, layer, guard, true);
+    KernelWorkspace work;
+    return solve_guarded(in, start, options, layer, work.impl(), guard, true);
+}
+
+KernelResult minimize(const KernelInput &in, const KernelStart &start, const KernelOptions &options,
+                      basis::BasisLayer &layer, KernelWorkspace &workspace) {
+    cert::SolveFpGuard guard;
+    return solve_guarded(in, start, options, layer, workspace.impl(), guard, true);
 }
 
 } // namespace hven::detail::kernel

@@ -175,6 +175,11 @@ class ReleaseLedger {
     /// solve that does so a bounded number of times.
     void clear();
 
+    /// Gives `keeper` the storage of the table and gets the one that it has, unless that of this
+    /// one is larger than 256 kB. Both are without a line afterwards. Before the first and after
+    /// the last release of a solve, so that the next solve need not ask for it again.
+    void exchange_storage(ReleaseLedger &keeper) noexcept;
+
     [[nodiscard]] bool full() const { return lines_ == most_; }
     [[nodiscard]] std::size_t lines() const { return lines_; }
     [[nodiscard]] const LedgerCounters &counters() const { return counters_; }
@@ -211,6 +216,8 @@ class ReleaseLedger {
     }
     void take_milestone(Index label, const cert::ObjectiveRange &value);
     void grow();
+
+    static constexpr std::size_t kMostKept = 4096; // lines
 
     std::vector<Line> table_; // empty, or a power of two
     std::size_t lines_ = 0;

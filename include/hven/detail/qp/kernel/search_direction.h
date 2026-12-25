@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <span>
+#include <tuple>
 #include <vector>
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
@@ -47,6 +48,18 @@ enum class DirectionReason : std::uint8_t {
 };
 [[nodiscard]] const char *to_string(DirectionReason reason);
 
+/// Storage for the vectors that a direction is formed in, kept from call to call. What it holds is
+/// written anew in each call before it is read.
+struct DirectionWork {
+    std::vector<double> next; // by label
+    std::vector<double> rhs;  // by row
+    std::vector<double> error;
+    std::vector<double> product; // by label
+    std::vector<double> price;   // by row
+    std::vector<double> reduced; // by label of the factor
+    [[nodiscard]] auto all() { return std::tie(next, rhs, error, product, price, reduced); }
+};
+
 /// Of one moment: the solver's basis, and the factor for that basis and its own labels. Before each
 /// call the caller has taken over what earlier solves have done to the basis (LayerSolver::
 /// outcome()): a repair before a call is not noticed here. With an empty factor there is no Newton
@@ -55,7 +68,8 @@ struct DirectionSystem {
     cert::SparseColumns a;
     cert::SymCsrView h;
     const cert::ReducedFactor &factor;
-    BasisSolver &solver; ///< not used if there is no row
+    BasisSolver &solver;           ///< not used if there is no row
+    DirectionWork *work = nullptr; ///< of its own in each call if there is none
 };
 
 /// The next four write `d` only if they return kNone; otherwise it is what it was. All throw

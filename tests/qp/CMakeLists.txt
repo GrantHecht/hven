@@ -72,6 +72,7 @@ list(APPEND _hven_qp_sources
     test_kernel_proofs.cpp
     test_kernel_row_sides.cpp
     test_kernel_rules_compared.cpp
+    test_kernel_workspace.cpp
     test_optimality_phase.cpp
     test_quadratic_solves.cpp
     test_reduced_hessian_run.cpp
@@ -82,6 +83,7 @@ list(APPEND _hven_qp_sources
 )
 set(_hven_qp_kernel_seam_sources seam/test_dual_rule_seams.cpp
     seam/test_feasibility_kernel_seams.cpp
+    seam/test_factor_storage_seams.cpp
     seam/test_finished_point_seams.cpp seam/test_label_change_seams.cpp
     seam/test_label_trial_seams.cpp seam/test_optimality_phase_seams.cpp
     seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_reuse_seams.cpp

@@ -59,12 +59,11 @@ bool ends_every_solve(BasisReason reason) {
 
 } // namespace
 
-std::vector<cert::Standing> Solve::standing() const {
-    std::vector<cert::Standing> out(at(total()));
+void Solve::read_standing(std::vector<cert::Standing> &out) const {
+    out.resize(at(total()));
     for (Index l = 0; l < total(); ++l) {
         out[at(l)] = standing_of(state(l), side_[at(l)]);
     }
-    return out;
 }
 
 // The tests come first, and then only what can still change what is said of the second order: a
@@ -74,7 +73,8 @@ Solve::Work Solve::judge_finished_point() {
     move_by(testing::OptimalityPhaseSeam::on_finished_point);
 #endif
     const std::size_t n = at(n_);
-    const std::vector<cert::Standing> before = standing();
+    read_standing(before_);
+    const std::span<const cert::Standing> before = before_;
     // Neither may be the sides that phase 1 has moved, which p_.lower and p_.upper then are: the
     // rows are tested at the caller's, and the multipliers belong to those before the move.
     const cert::ScaledRows sides = rows();
@@ -95,10 +95,14 @@ Solve::Work Solve::judge_finished_point() {
     point.dual_tolerance = dual_tolerance_;
     point.dual_rule = options_.dual_rule;
     point.optimality_tolerance = p_.optimality_tolerance;
-    std::vector<double> y(at(m_));
-    std::vector<double> z(n);
+    std::vector<double> &y = tested_y_;
+    std::vector<double> &z = tested_z_;
+    y.assign(at(m_), 0.0);
+    z.assign(n, 0.0);
     FinishedPoint &f = out_.finished.emplace();
-    f.caps = cert::read_terminal_caps(point, y, z);
+    f.caps = cert::read_terminal_caps(point, y, z, memory_.caps);
+    rows_met_ = f.caps.rows.holds;
+    rows_met_at_ = x_;
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::on_caps) {
         testing::OptimalityPhaseSeam::on_caps(f.caps);
@@ -149,8 +153,8 @@ Solve::Work Solve::judge_finished_point() {
         end(KernelStatus::kInexact, KernelReason::kSecondOrderUnverified);
     }
     out_.basis_reason = unread;
-    out_.row_multipliers = std::move(y);
-    out_.bound_multipliers = std::move(z);
+    out_.row_multipliers.swap(y);
+    out_.bound_multipliers.swap(z);
     out_.multiplier_state = MultiplierState::kTested;
     return Work::kEnd;
 }
@@ -166,8 +170,8 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
     // What a call of the layer, or a series of solves, has left. kGoOn: the basis has the labels of
     // the point; without a solution `unread` says why.
     const auto look = [&](const LayerOutcome &o) {
-        const std::vector<cert::Standing> now = standing();
-        const bool same = std::equal(before.begin(), before.end(), now.begin(), now.end());
+        read_standing(now_);
+        const bool same = std::equal(before.begin(), before.end(), now_.begin(), now_.end());
         if (o.event == LayerEvent::kStatus && same && !ends_every_solve(o.reason)) {
             unread = o.reason;
             return Work::kGoOn;
@@ -179,7 +183,8 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
     };
     // Every superbasic label, read from the states: also one that was released and has no place in
     // the factor of the loop.
-    std::vector<Index> free;
+    std::vector<Index> &free = free_;
+    free.clear();
     for (Index l = 0; l < total(); ++l) {
         if (before[at(l)] == cert::Standing::kSuperbasic) {
             free.push_back(l);
@@ -248,8 +253,10 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
 // After the multipliers and their state.
 void Solve::report_holders() {
     out_.held_by.assign(at(n_), HeldBy::kNothing);
-    std::vector<double> lower = p_.bound_lower;
-    std::vector<double> upper = p_.bound_upper;
+    std::vector<double> &lower = report_lower_;
+    std::vector<double> &upper = report_upper_;
+    lower = p_.bound_lower;
+    upper = p_.bound_upper;
     for (const SnappedPair &s : p_.snapped) {
         if (!is_slack(s.label) && s.opened) {
             lower[at(s.label)] = p_.verifier_lower[at(s.label)];

@@ -161,6 +161,11 @@ class BasisLayer {
     BasisLayer(const BasisLayer &) = delete;
     BasisLayer &operator=(const BasisLayer &) = delete;
 
+    /// Makes this a new layer, as the constructor does, and keeps the storage of the LU objects
+    /// (BasisFactor::restart). Labels, factors, counters and the condition record are gone.
+    /// @throws std::invalid_argument as the constructor does; then nothing has changed.
+    void restart(const BasisOptions &options);
+
     /// Starts a solve from labels that fit the box (fit_start_labels), at most m of them basic. A
     /// short basis is completed with slacks of the rows a rank-revealing factorization leaves
     /// uncovered. Then the basis is factorized. If the labels are those of an earlier solve and the

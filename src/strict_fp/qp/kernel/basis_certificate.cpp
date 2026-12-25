@@ -299,11 +299,18 @@ bool covered(const SparseColumns &b) {
 
 } // namespace
 
-InverseRows::InverseRows(const SparseColumns &b) : b_(b) {
+InverseRows::InverseRows(const SparseColumns &b) { restart(b); }
+
+void InverseRows::restart(const SparseColumns &b) {
     check_view(b, "InverseRows");
+    b_ = b;
+    rows_done_ = 0;
     refused_ = !covered(b);
-    r_.resize(at(b.cols()));
-    e_.resize(at(b.cols()));
+    residual_ = 0.0;
+    inverse_ = 0.0;
+    sigma_up_ = std::numeric_limits<double>::infinity();
+    r_.assign(at(b.cols()), 0.0);
+    e_.assign(at(b.cols()), 0.0);
 }
 
 bool InverseRows::add_row(std::span<const double> z) {

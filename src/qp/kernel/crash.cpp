@@ -8,8 +8,8 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
-#include <queue>
 #include <stdexcept>
+#include <utility>
 
 #include <fmt/format.h>
 
@@ -52,26 +52,35 @@ void place(StartingLabels &s, const basis::LabelBox &box, Index j, double x) {
     }
 }
 
-StartingLabels slack_labels(Index total) {
-    return {std::vector<LabelState>(at(total), LabelState::kBasic),
-            std::vector<NonbasicSide>(at(total), NonbasicSide::kLower)};
+void slack_labels(Index total, StartingLabels &out) {
+    out.state.assign(at(total), LabelState::kBasic);
+    out.side.assign(at(total), NonbasicSide::kLower);
 }
 
 } // namespace
 
-StartingLabels cold_crash(const basis::MatrixView &a, const basis::LabelBox &box,
-                          std::span<const double> x) {
+void cold_crash(const basis::MatrixView &a, const basis::LabelBox &box, std::span<const double> x,
+                CrashWork &work, StartingLabels &out) {
     check(a, box, x, "cold_crash");
-    StartingLabels out = slack_labels(a.rows + a.cols);
+    slack_labels(a.rows + a.cols, out);
 
     // The rows' entries, for the uncovered equality rows only.
-    std::vector<char> uncovered(at(a.rows), 0);
+    std::vector<char> &uncovered = work.uncovered;
+    uncovered.assign(at(a.rows), 0);
     for (Index i = 0; i < a.rows; ++i) {
         uncovered[at(i)] = fixed(box, a.cols + i) ? 1 : 0;
     }
-    std::vector<std::vector<Index>> columns_of(at(a.rows));
-    std::vector<Index> open(at(a.cols), 0); // nonzeros in uncovered rows
-    std::vector<double> largest(at(a.cols), 0.0);
+    std::vector<std::vector<Index>> &columns_of = work.columns_of;
+    for (std::vector<Index> &columns : columns_of) {
+        columns.clear();
+    }
+    if (columns_of.size() < at(a.rows)) {
+        columns_of.resize(at(a.rows));
+    }
+    std::vector<Index> &open = work.open; // nonzeros in uncovered rows
+    open.assign(at(a.cols), 0);
+    std::vector<double> &largest = work.largest;
+    largest.assign(at(a.cols), 0.0);
     for (Index j = 0; j < a.cols; ++j) {
         if (fixed(box, j)) {
             continue; // never a candidate: open stays 0
@@ -100,15 +109,21 @@ StartingLabels cold_crash(const basis::MatrixView &a, const basis::LabelBox &box
 
     // Columns with one open entry, smallest label first. A column is in the queue at most once: its
     // count reaches 1 once. A count that has fallen to 0 since is seen when the column is taken.
-    std::priority_queue<Index, std::vector<Index>, std::greater<>> singles;
+    std::vector<Index> &singles = work.singles; // a heap, the smallest first
+    singles.clear();
+    const auto push = [&singles](Index j) {
+        singles.push_back(j);
+        std::push_heap(singles.begin(), singles.end(), std::greater<>{});
+    };
     for (Index j = 0; j < a.cols; ++j) {
         if (open[at(j)] == 1) {
-            singles.push(j);
+            push(j);
         }
     }
     while (!singles.empty()) {
-        const Index j = singles.top();
-        singles.pop();
+        std::pop_heap(singles.begin(), singles.end(), std::greater<>{});
+        const Index j = singles.back();
+        singles.pop_back();
         const Index i = open[at(j)] == 1 ? pivot_row(j) : -1;
         if (i < 0) {
             continue;
@@ -117,7 +132,7 @@ StartingLabels cold_crash(const basis::MatrixView &a, const basis::LabelBox &box
         uncovered[at(i)] = 0;
         for (const Index other : columns_of[at(i)]) {
             if (--open[at(other)] == 1) {
-                singles.push(other);
+                push(other);
             }
         }
         // j has no open entry left; the mark tells it from the columns still to be placed.
@@ -128,12 +143,11 @@ StartingLabels cold_crash(const basis::MatrixView &a, const basis::LabelBox &box
             place(out, box, j, x[at(j)]);
         }
     }
-    return out;
 }
 
 SeededCrash seeded_crash(const basis::MatrixView &a, const basis::LabelBox &box,
                          std::span<const double> x, const StartingLabels &seed,
-                         const basis::BasisOptions &options) {
+                         const basis::BasisOptions &options, CrashWork &work) {
     check(a, box, x, "seeded_crash");
     const Index total = a.rows + a.cols;
     if (static_cast<Index>(seed.state.size()) != total ||
@@ -143,21 +157,28 @@ SeededCrash seeded_crash(const basis::MatrixView &a, const basis::LabelBox &box,
                         seed.side.size(), total));
     }
     SeededCrash out;
-    out.labels = slack_labels(total);
+    slack_labels(total, work.labels);
+    out.labels = std::move(work.labels);
     const auto held = [&](Index l) { return seed.state[at(l)] == LabelState::kNonbasic; };
 
-    std::vector<Index> restricted_row(at(a.rows), -1); // row -> row of the restricted matrix
-    std::vector<Index> rows;
+    std::vector<Index> &restricted_row = work.restricted_row; // row -> row of the restricted matrix
+    restricted_row.assign(at(a.rows), -1);
+    std::vector<Index> &rows = work.rows;
+    rows.clear();
     for (Index i = 0; i < a.rows; ++i) {
         if (held(a.cols + i)) {
             restricted_row[at(i)] = static_cast<Index>(rows.size());
             rows.push_back(i);
         }
     }
-    std::vector<Index> offered;
-    std::vector<Index> start{0};
-    std::vector<Index> index;
-    std::vector<double> value;
+    std::vector<Index> &offered = work.offered;
+    offered.clear();
+    std::vector<Index> &start = work.start;
+    start.assign(1, 0);
+    std::vector<Index> &index = work.index;
+    index.clear();
+    std::vector<double> &value = work.value;
+    value.clear();
     for (Index j = 0; j < a.cols; ++j) {
         if (held(j) || fixed(box, j)) {
             continue;
@@ -176,10 +197,11 @@ SeededCrash seeded_crash(const basis::MatrixView &a, const basis::LabelBox &box,
         }
     }
 
-    std::vector<char> chosen(at(a.cols), 0);
+    std::vector<char> &chosen = work.chosen;
+    chosen.assign(at(a.cols), 0);
     if (!offered.empty()) {
-        basis::BasisFactor factor(options);
-        const basis::PivotSelection s = factor.select_pivots(
+        work.factor.restart(options);
+        const basis::PivotSelection s = work.factor.select_pivots(
             basis::MatrixView{static_cast<Index>(rows.size()), static_cast<Index>(offered.size()),
                               start, index, value});
         out.failed = s.inconclusive || s.reason == basis::BasisReason::kLuOutOfStorage;

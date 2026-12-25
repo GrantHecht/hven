@@ -14,6 +14,8 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <hven/detail/core/stop_poll.h>
@@ -23,6 +25,8 @@
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
+#include <hven/detail/qp/kernel/kernel_problem.h>
+#include <hven/detail/qp/kernel/kernel_workspace.h>
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/ray_certificate.h>
@@ -58,18 +62,103 @@ struct NonfiniteRow {};
 // basis layer is a defect or a limit.
 [[nodiscard]] bool solve_failed(basis::BasisReason reason);
 
-class Solve {
+// The vectors of a solve that are as long as the problem. A workspace keeps their storage.
+struct SolveVectors {
+    struct Violation {
+        Index label;
+        NonbasicSide side;
+        double residual;
+    };
+    struct Candidate {
+        double size; // of the reduced cost
+        Index label;
+        double direction;
+    };
+
+    std::vector<Index> released_;      // slacks of rows with equal sides that a release freed
+    std::vector<double> layer_upper_;  // by label; see layer_box()
+    std::vector<std::uint8_t> failed_; // by row: it failed row_test_
+    std::vector<double> rows_met_at_;  // x where rows_met_ was read
+    std::vector<double> x_;
+    std::vector<NonbasicSide> side_;  // by label, read where nonbasic
+    std::vector<double> shift_;       // by row, read where working: its activity minus its side
+    std::vector<double> target_;      // side + shift
+    std::vector<double> activity_;    // A x, always that of x_: see refresh_activity()
+    std::vector<double> cost_;        // of the sum of infeasibilities, by label
+    std::vector<Violation> violated_; // by increasing label
+    std::vector<signed char> beyond_; // by label: -1 below its lower side, +1 above its upper one
+    std::vector<TraceEvent> held_;    // see holding_
+
+    // Work space.
+    std::vector<double> rhs_;
+    std::vector<double> row_side_;
+    std::vector<std::uint8_t> row_mark_;
+    std::vector<double> pi_;
+    std::vector<double> by_position_;
+    std::vector<double> rate_; // by label
+    std::vector<double> d_;    // by structural
+    std::vector<double> x_new_;
+    std::vector<double> deviation_;
+    std::vector<double> box_lower_;
+    std::vector<double> box_upper_;
+    std::vector<std::uint8_t> clamped_;
+    std::vector<HardSide> sides_;
+    std::vector<NonbasicSide> sides_at_; // which side of its label each hard side is
+    std::vector<Breakpoint> breakpoints_;
+    std::vector<double> change_; // the terms of the slope, by label
+    std::vector<Candidate> candidates_;
+    // Of the start and the end of a solve.
+    std::vector<double> given_;
+    std::vector<LabelState> chosen_;
+    StartingLabels labels_; // the start's
+    std::vector<double> report_lower_;
+    std::vector<double> report_upper_;
+    std::vector<cert::Standing> before_;
+    std::vector<cert::Standing> now_;
+    std::vector<double> tested_y_;
+    std::vector<double> tested_z_;
+    std::vector<Index> free_;
+
+    // All of them. One that is missing is allocated anew in each solve, and nothing else.
+    [[nodiscard]] auto all() {
+        return std::tie(released_, layer_upper_, failed_, rows_met_at_, x_, side_, shift_, target_,
+                        activity_, cost_, violated_, beyond_, held_, rhs_, row_side_, row_mark_,
+                        pi_, by_position_, rate_, d_, x_new_, deviation_, box_lower_, box_upper_,
+                        clamped_, sides_, sides_at_, breakpoints_, change_, candidates_, given_,
+                        chosen_, labels_.state, labels_.side, report_lower_, report_upper_, before_,
+                        now_, tested_y_, tested_z_, free_);
+    }
+};
+
+struct KernelWorkspace::Impl {
+    ProblemReading reading;
+    ProblemBuffers buffers;
+    SolveVectors vectors;
+    OptimalityState optimality; // its vectors, and the storage of its ledger and its factor
+    ReleaseLedger phase1;       // the storage of that of phase 1
+    KernelResult result;        // the same
+    CrashWork crash;            // the storage of the choice of the start
+    cert::CapsWork caps;        // that of the tests of the finished point
+};
+
+class Solve : private SolveVectors {
   public:
     // The problem's box changes if snapped pairs are opened.
     Solve(KernelProblem &problem, const KernelOptions &options, KernelResult &result,
-          basis::BasisLayer &layer, cert::SolveFpGuard &guard)
+          basis::BasisLayer &layer, cert::SolveFpGuard &guard, KernelWorkspace::Impl &kept)
         : p_(problem), options_(options), out_(result), count_(result.counters), layer_(layer),
           guard_(guard), n_(problem.cols), m_(problem.rows),
           threshold_(kSlopeFactor * problem.optimality_tolerance),
           dual_tolerance_(kCertificateStationarityFactor * problem.optimality_tolerance),
           delta_min_(problem.smallest_tolerance()),
           nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed),
-          solves_before_(layer.factor().counters().solves), layer_upper_(problem.upper) {}
+          solves_before_(layer.factor().counters().solves), memory_(kept) {
+        exchange_vectors();
+        layer_upper_ = problem.upper;
+    }
+    ~Solve() { exchange_vectors(); }
+    Solve(const Solve &) = delete;
+    Solve &operator=(const Solve &) = delete;
 
     // With `optimize` the optimality phase follows a feasible end.
     void run(const KernelStart &start, bool optimize);
@@ -88,11 +177,6 @@ class Solve {
     enum class Work { kGoOn, kDone, kAgain, kTerminal, kAllRefused, kUnbounded, kEnd };
     enum class Move { kNothing, kMade, kEnd };
 
-    struct Violation {
-        Index label;
-        NonbasicSide side;
-        double residual;
-    };
     // The point a release was made at, with its labels and tolerances.
     struct Saved {
         std::vector<double> x;
@@ -147,11 +231,10 @@ class Solve {
         Index label;
         NonbasicSide side;
     };
-    struct Candidate {
-        double size; // of the reduced cost
-        Index label;
-        double direction;
-    };
+
+    // At the begin the vectors, empty until then, get the storage that is kept, and give it back at
+    // the end. No element goes along.
+    void exchange_vectors() noexcept;
 
     // ---- readings ----------------------------------------------------------------------------
 
@@ -260,7 +343,7 @@ class Solve {
     void put_back();
     void callers_row_sides(std::vector<double> &lower, std::vector<double> &upper) const;
     void report_rows();
-    void judge_rows();
+    void judge_rows(bool met);
     void report_holders();
     // Whether x, put back into its bounds, is a feasible end; if so, it is x now.
     bool clamped_point_is_feasible();
@@ -503,7 +586,7 @@ class Solve {
     // Before the result is written: the kept end, where the last one is no better.
     void give_kept_end();
     Work read_second_order(std::span<const cert::Standing> before, BasisReason &unread);
-    [[nodiscard]] std::vector<cert::Standing> standing() const;
+    void read_standing(std::vector<cert::Standing> &out) const;
     // The same if the reduced factor has labels.
     Work correct_reduced_direction(const cert::RaySystem &s, const cert::TwoPartVector &made,
                                    std::vector<double> &correction, int &why);
@@ -670,8 +753,6 @@ class Solve {
         bool refused = false; // in the last pricing pass a label was passed over for its line
     };
     Phase1Releases one_;
-    std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
-    std::vector<double> layer_upper_; // by label; see layer_box()
     std::optional<Saved> saved_;
     bool sides_moved_ = false;                  // never cleared
     std::optional<cert::DerivedSides> derived_; // for certificates only
@@ -680,16 +761,9 @@ class Solve {
     std::optional<BeforeMove> before_move_;     // while the moved sides are in force
     cert::EndPoint end_point_;
     cert::RowTest row_test_;
-    std::vector<std::uint8_t> failed_; // by row: it failed row_test_
-
-    std::vector<double> x_;
-    std::vector<NonbasicSide> side_;  // by label, read where nonbasic
-    std::vector<double> shift_;       // by row, read where working: its activity minus its side
-    std::vector<double> target_;      // side + shift
-    std::vector<double> activity_;    // A x, always that of x_: see refresh_activity()
-    std::vector<double> cost_;        // of the sum of infeasibilities, by label
-    std::vector<Violation> violated_; // by increasing label
-    std::vector<signed char> beyond_; // by label: -1 below its lower side, +1 above its upper one
+    // cert::rows_within_tolerance() has passed the caller's rows at this x, in the tests of a
+    // finished point. The caller's rows and the tolerance do not change in a solve.
+    bool rows_met_ = false;
 
     Index iterations_ = 0;
 #ifdef HVEN_TESTING
@@ -700,28 +774,10 @@ class Solve {
     Index zero_run_ = 0;
 
     bool holding_ = false; // events wait until the step they belong to is complete
-    std::vector<TraceEvent> held_;
     bool finishing_ = false;
     // The entering label while x has moved it and the exchange it needs is not made.
     Index moved_entering_ = -1;
 
-    // Work space.
-    std::vector<double> rhs_;
-    std::vector<double> row_side_;
-    std::vector<std::uint8_t> row_mark_;
-    std::vector<double> pi_;
-    std::vector<double> by_position_;
-    std::vector<double> rate_; // by label
-    std::vector<double> d_;    // by structural
-    std::vector<double> x_new_;
-    std::vector<double> deviation_;
-    std::vector<double> box_lower_;
-    std::vector<double> box_upper_;
-    std::vector<std::uint8_t> clamped_;
-    std::vector<HardSide> sides_;
-    std::vector<NonbasicSide> sides_at_; // which side of its label each hard side is
-    std::vector<Breakpoint> breakpoints_;
-    std::vector<double> change_; // the terms of the slope, by label
     double slope_ = 0.0;
     double norm_ = 0.0;
     struct Ignored {
@@ -737,6 +793,8 @@ class Solve {
 
     Index phase1_iterations_ = 0; // over all visits
     OptimalityState two_;
+
+    KernelWorkspace::Impl &memory_;
 };
 
 } // namespace hven::detail::kernel

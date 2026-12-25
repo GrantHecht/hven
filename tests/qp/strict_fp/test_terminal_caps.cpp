@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -116,6 +117,59 @@ struct Reading {
     TerminalCaps caps;
     Values y, z;
 };
+
+// Everything in a reading, to the bit.
+std::vector<std::uint64_t> all_of(const Reading &r) {
+    const TerminalCaps &c = r.caps;
+    std::vector<std::uint64_t> out;
+    const auto add = [&out](auto... v) {
+        (out.push_back(std::bit_cast<std::uint64_t>(static_cast<double>(v))), ...);
+    };
+    add(static_cast<int>(c.outcome), static_cast<int>(c.defect), c.label);
+    for (const Cap cap : {Cap::kRows, Cap::kSign, Cap::kStationarity, Cap::kComplementarity}) {
+        add(c.failed.contains(cap));
+    }
+    add(c.rows.holds, c.rows.formed, c.rows.failed_rows, c.rows.row, c.rows.violation_absolute,
+        c.rows.limit_absolute, c.rows.violation_of_scaled_row, c.rows.over_limit);
+    for (const CapReading &t : {c.sign, c.complementarity}) {
+        add(t.holds, t.formed, t.size, t.limit, t.relative, t.label);
+    }
+    const StationarityReading &s = c.stationarity;
+    add(s.holds, s.formed, s.largest, s.limit, s.relative, s.label, s.rho, s.floor, s.exact);
+    const ColumnTests &b = c.by_column;
+    add(b.rows_wrong_sign, b.rows_off_side, b.off_side_by_rounding, b.failed, b.beyond_exact_limit,
+        b.largest_quotient, b.quotient_column);
+    add(c.tolerance, c.scale, c.objective.lo, c.objective.hi, c.curvature.lo, c.curvature.hi,
+        c.wrong_signed.rows, c.wrong_signed.row, c.wrong_signed.bounds, c.wrong_signed.column,
+        c.zeroed, c.exact_columns, c.weak_sides, c.weakly_active);
+    for (const Values &v : {r.y, r.z}) {
+        for (const double x : v) {
+            add(x);
+        }
+    }
+    return out;
+}
+
+// A second reading with the storage that all readings of this program share, as others have left it
+// and with every element set to what no reading writes.
+void expect_same_with_kept_work(const TerminalPoint &in, const Reading &first) {
+    static CapsWork work;
+    for (auto *v : {&work.value, &work.row_max, &work.gradient, &work.gradient_error, &work.w,
+                    &work.side, &work.distance, &work.lost}) {
+        std::fill(v->begin(), v->end(), kNaN);
+        v->push_back(kNaN);
+    }
+    for (auto *v : {&work.mark, &work.off, &work.beyond_rounding, &work.weak}) {
+        std::fill(v->begin(), v->end(), std::uint8_t{0xff});
+        v->push_back(0xff);
+    }
+    work.why.assign(work.why.size() + 1, static_cast<CapsWork::Dropped>(0xff));
+    work.held.assign(work.held.size() + 1, static_cast<CapsWork::Held>(0xff));
+    Reading again{{}, Values(first.y.size(), kNaN), Values(first.z.size(), kNaN)};
+    again.caps = read_terminal_caps(in, again.y, again.z, work);
+    EXPECT_EQ(all_of(first), all_of(again));
+}
+
 Reading read(const End &p) {
     const std::size_t n = p.c.size();
     const std::size_t m = p.a.size();
@@ -169,6 +223,7 @@ Reading read(const End &p) {
     in.optimality_tolerance = 0.1 * p.dual_tolerance;
     Reading out{{}, Values(m, kNaN), Values(n, kNaN)};
     out.caps = read_terminal_caps(in, out.y, out.z);
+    expect_same_with_kept_work(in, out);
     return out;
 }
 
