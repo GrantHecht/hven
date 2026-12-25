@@ -72,7 +72,9 @@ then `sqp/globalization/soc_elastic_restoration.cpp`, then
 `sqp/continuation.cpp`)
 *and* `libhven.a` itself
 are byte-identical with and without the PCH — which is what
-`scripts/check_pch_neutrality.sh` re-proves on demand and in CI.
+`scripts/check_pch_neutrality.sh` re-proves on demand and in CI (weekly, by
+hand and on ready pull requests to `main`, not on every push;
+`scripts/ci_linux_local.sh` runs it before a push).
 
 Several TUs get faster with the PCH but produce a *non*-byte-identical
 object, and are excluded for that reason alone. Their code is not wrong

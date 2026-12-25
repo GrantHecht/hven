@@ -3,7 +3,12 @@ name: ci
 on:
   push:
     branches: [main]
+  # ready_for_review is not among pull_request's default types: without it,
+  # marking a draft ready would not start the jobs that wait for that
+  # (linux-release-checks). Listing any type replaces the defaults, so the three
+  # defaults are spelled out.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # Manual trigger, for the one thing this workflow does that is not a
   # gate: the macOS job's report-mode artifact is the only route this
   # project has to a real Accelerate observation, and asking for one
@@ -11,7 +16,9 @@ on:
   workflow_dispatch:
   # Weekly run of the slow suite (ScaleF7Slow.*), which ctest does not
   # register: the Linux job's "Slow suite" step runs only on this trigger and
-  # on workflow_dispatch, and the other jobs are skipped on it.
+  # on workflow_dispatch. The weekly run also carries the checks that are not
+  # run on every push (linux-release-checks). The coverage, macOS and Windows
+  # jobs are skipped on it.
   schedule:
     - cron: '0 6 * * 1'
 
@@ -254,96 +261,84 @@ jobs:
         # does not prove; it is not a substitute for the Mac hardware leg.
         run: ./scripts/check_accelerate_syntax_linux.sh
 
-      # Precompiled-header neutrality: builds hven twice (with and without
-      # the PCH) and requires every object and libhven.a to come out
-      # byte-identical, plus asserts the PCH is actually engaged on exactly the
-      # translation units it is opted in for -- the count is DERIVED from
-      # _hven_pch_sources in src/CMakeLists.txt by the script itself and never
-      # restated here, so this comment cannot go stale against that list the
-      # way its literal-count predecessor did .
-      #
-      # This is the enforcement half of the PCH's licence to exist. The PCH
-      # sits over engine headers and is permitted only because it changes
-      # nothing the compiler emits; that was measured once when it landed,
-      # and without this step it would decay silently -- reordering
-      # src/hven_pch.h's include list, or letting clang-format alphabetize
-      # the include block of src/ipm/ipm_solver.cpp, breaks
-      # the property without breaking the build. See docs/build.md.
-      #
-      # Linux only. The full two-build comparison is the expensive half, and
-      # this is the lane where a regression would be introduced and caught
-      # first; the macOS and Windows lanes get the cheap engagement half
-      # instead (see their own steps below), because a full neutrality run on
-      # those lanes is Mac-leg territory. docs/build.md records that
-      # disposition.
-      # Gated on `steps.build.outcome`, not default success-chaining
-      # -- same fix as the macOS lane's identically-commented steps, replicated
-      # here because this pattern (a step with no `if:` inherits `success()`,
-      # so a red Test silently skips every check below it even though none of
-      # them reads a test result) is not macOS-specific. See the macOS Build
-      # step's comment for the full rationale.
-      - name: Assert PCH neutrality (Linux)
+      # INSTALL SMOKE, CLANG FRONT END. Installs the tree this job has built and
+      # tested, and builds the small consumer against it with clang++. The
+      # default (GCC) arm, the export contract and the reasons for having two
+      # arms are in linux-gcc-install-smoke; the sequential MKL arm is in
+      # linux-release-checks.
+      - name: Run hven install smoke, clang front end (Linux)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
-          HVEN_PCH_NEUTRALITY_JOBS: "6"
-        run: ./scripts/check_pch_neutrality.sh
+          HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke-clang
+          HVEN_INSTALL_SMOKE_BUILD_DIR: build
+          HVEN_INSTALL_SMOKE_JOBS: "6"
+        run: ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++
+
+      - name: Upload gtest XML (Linux)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gtest-xml-linux
+          path: ${{ runner.temp }}/gtest-xml
+          if-no-files-found: warn
+
+  # The install smoke under the system compiler, with the export contract of the
+  # tree it installs. A job of its own because it builds the library again, with
+  # another compiler: beside the main job it adds nothing to the wait.
+  linux-gcc-install-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: recursive}
+
+      - name: Install ninja and clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build libomp-dev
+
+      - name: Install Intel MKL via the oneAPI apt repository
+        # Same install as linux-clang-release above, same reasoning for the
+        # two exported roots -- see that step's comment.
+        id: mkl
+        run: |
+          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
+            | gpg --dearmor | sudo tee /usr/share/keyrings/oneapi-archive-keyring.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] https://apt.repos.intel.com/oneapi all main" \
+            | sudo tee /etc/apt/sources.list.d/oneAPI.list
+          sudo apt-get update
+          sudo apt-get install -y intel-oneapi-mkl-devel-2026.2
+          echo "ONEAPI_ROOT=/opt/intel/oneapi" >> "$GITHUB_ENV"
+          echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
 
       # Install-verification: proves `cmake --install` + a downstream
       # `find_package(hven)` consumer actually link and run, and that the
       # exported hvenTargets.cmake carries exactly the platform/ABI
       # contract the root CMakeLists.txt documents (no more, no less).
-      # Run on all three lanes -- see the matching steps in the macOS and
+      # Run on all three platforms -- see the matching steps in the macOS and
       # Windows jobs below, and scripts/check_export_contract.sh (shared
       # by all three) for what "exactly the contract" means. HVEN_INSTALL_
       # SMOKE_WORKDIR keeps the scratch build/install tree around after
       # the script returns so the next step can inspect the installed
       # hvenTargets.cmake and the hven configure log; a plain local run of
       # the script (no env var set) still self-cleans as before.
-      # TWO ARMS. The first is the default front end (GCC on
+      # TWO ARMS. The first, here, is the default front end (GCC on
       # this runner, unpinned on purpose -- a consumer compiles with its own
-      # toolchain); the second passes -DCMAKE_CXX_COMPILER=clang++ through the
-      # script's existing passthrough. One run proves one front end, and after
+      # toolchain); it configures and builds the library itself. The second, in
+      # linux-clang-release, passes -DCMAKE_CXX_COMPILER=clang++ to a consumer
+      # of the tree that job built. One run proves one front end, and after
       # the LTO-archive finding that is load-bearing rather than
       # hygienic: with HVEN_LINK_TIME_OPT=ON the installed archive's members are
       # bitcode and the two front ends do not behave alike. LTO is OFF here, as
       # it is in every lane -- the bitcode constraint is docs/build.md's "LTO
       # installs" section and is not exercised by either arm.
-      #
-      # SEPARATE WORKDIRS: the export-contract step below inspects the DEFAULT
-      # arm's install tree and configure log, so the clang arm must not
-      # configure over them.
       - name: Run hven install smoke (configure/build/install/consume)
         id: install_smoke
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke
           HVEN_INSTALL_SMOKE_JOBS: "6"
         run: ./scripts/check_install_smoke.sh
-
-      - name: Run hven install smoke, clang front end (Linux)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke-clang
-          HVEN_INSTALL_SMOKE_JOBS: "6"
-        run: ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++
-
-      # PF-6: the sequential MKL threading layer, end to end through the
-      # installed package (the build records the choice in hvenConfig.cmake, so
-      # the consumer must come out sequential too). Asserts the consumer binary
-      # needs no OpenMP runtime. Separate workdir for the same reason as above.
-      - name: Run hven install smoke, sequential MKL threading (Linux)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke-seq
-          HVEN_INSTALL_SMOKE_JOBS: "6"
-        run: |
-          set -euo pipefail
-          ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++ -DHVEN_MKL_THREADING=sequential
-          grep -q 'MKL threading layer = sequential' "${HVEN_INSTALL_SMOKE_WORKDIR}/hven-configure.log"
-          if readelf -d "${HVEN_INSTALL_SMOKE_WORKDIR}/smoke-build/hven_install_smoke" | grep -q 'iomp5'; then
-            echo "sequential consumer still needs libiomp5" >&2
-            exit 1
-          fi
 
       # Gated on the smoke step specifically, not `!cancelled()` alone, same
       # reason as the macOS lane: this step inspects the install tree the
@@ -367,13 +362,88 @@ jobs:
           fi
           ./scripts/check_export_contract.sh "${targets_file}" linux "${align}"
 
-      - name: Upload gtest XML (Linux)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gtest-xml-linux
-          path: ${{ runner.temp }}/gtest-xml
-          if-no-files-found: warn
+  # The two checks that each build the library again and are not run on every
+  # push. They run weekly, by hand (workflow_dispatch), and on a pull request to
+  # main that is not a draft -- the last gate before a release. Marking a draft
+  # ready starts them (pull_request's ready_for_review type above). Where the
+  # condition is false GitHub reports the job as skipped, which is not a failure
+  # and does not block a merge. scripts/ci_linux_local.sh runs both before every
+  # push.
+  linux-release-checks:
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+      github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: recursive}
+
+      - name: Install ninja and clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build libomp-dev
+
+      - name: Install Intel MKL via the oneAPI apt repository
+        # Same install as linux-clang-release above, same reasoning for the
+        # two exported roots -- see that step's comment.
+        id: mkl
+        run: |
+          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
+            | gpg --dearmor | sudo tee /usr/share/keyrings/oneapi-archive-keyring.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] https://apt.repos.intel.com/oneapi all main" \
+            | sudo tee /etc/apt/sources.list.d/oneAPI.list
+          sudo apt-get update
+          sudo apt-get install -y intel-oneapi-mkl-devel-2026.2
+          echo "ONEAPI_ROOT=/opt/intel/oneapi" >> "$GITHUB_ENV"
+          echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
+
+      # Precompiled-header neutrality: builds hven twice (with and without
+      # the PCH) and requires every object and libhven.a to come out
+      # byte-identical, plus asserts the PCH is actually engaged on exactly the
+      # translation units it is opted in for -- the count is DERIVED from
+      # _hven_pch_sources in src/CMakeLists.txt by the script itself and never
+      # restated here, so this comment cannot go stale against that list the
+      # way its literal-count predecessor did .
+      #
+      # This is the enforcement half of the PCH's licence to exist. The PCH
+      # sits over engine headers and is permitted only because it changes
+      # nothing the compiler emits; that was measured once when it landed,
+      # and without this step it would decay silently -- reordering
+      # src/hven_pch.h's include list, or letting clang-format alphabetize
+      # the include block of src/ipm/ipm_solver.cpp, breaks
+      # the property without breaking the build. See docs/build.md.
+      #
+      # Linux only. The full two-build comparison is the expensive half, and
+      # this is the lane where a regression would be introduced and caught
+      # first; the macOS and Windows lanes get the cheap engagement half
+      # instead (see their own steps below), because a full neutrality run on
+      # those lanes is Mac-leg territory. docs/build.md records that
+      # disposition.
+      - name: Assert PCH neutrality (Linux)
+        env:
+          HVEN_PCH_NEUTRALITY_JOBS: "6"
+        run: ./scripts/check_pch_neutrality.sh
+
+      # PF-6: the sequential MKL threading layer, end to end through the
+      # installed package (the build records the choice in hvenConfig.cmake, so
+      # the consumer must come out sequential too). Asserts the consumer binary
+      # needs no OpenMP runtime.
+      - name: Run hven install smoke, sequential MKL threading (Linux)
+        if: ${{ !cancelled() && steps.mkl.outcome == 'success' }}
+        env:
+          HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke-seq
+          HVEN_INSTALL_SMOKE_JOBS: "6"
+        run: |
+          set -euo pipefail
+          ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++ -DHVEN_MKL_THREADING=sequential
+          grep -q 'MKL threading layer = sequential' "${HVEN_INSTALL_SMOKE_WORKDIR}/hven-configure.log"
+          if readelf -d "${HVEN_INSTALL_SMOKE_WORKDIR}/smoke-build/hven_install_smoke" | grep -q 'iomp5'; then
+            echo "sequential consumer still needs libiomp5" >&2
+            exit 1
+          fi
 
   macos-clang-release:
     # This job raised the milestone's Apple-hardware claim ceiling: the
@@ -498,9 +568,9 @@ jobs:
       # macOS" -- a build-time regression no test would notice -- for the cost
       # of reading a JSON file.
       #
-      # The full two-build byte-identity comparison runs on the Linux lane
-      # only; doing it here would double this lane's build. docs/build.md
-      # records that split and what it does and does not prove.
+      # The full two-build byte-identity comparison runs on Linux only
+      # (linux-release-checks); doing it here would double this lane's build.
+      # docs/build.md records that split and what it does and does not prove.
       #
       # WHY THIS AND THE THREE STEPS BELOW CARRY A CONDITION. A
       # step with no `if:` runs only while no earlier step has failed, so a red
@@ -804,9 +874,9 @@ jobs:
       # Windows" -- a build-time regression no test would notice -- for the cost
       # of reading a JSON file.
       #
-      # The full two-build byte-identity comparison runs on the Linux lane
-      # only; doing it here would double this lane's build. docs/build.md
-      # records that split and what it does and does not prove.
+      # The full two-build byte-identity comparison runs on Linux only
+      # (linux-release-checks); doing it here would double this lane's build.
+      # docs/build.md records that split and what it does and does not prove.
       # Gated on `steps.build.outcome`, not default success-chaining
       # -- same fix as the macOS lane's identically-commented steps, replicated
       # here because this pattern (a step with no `if:` inherits `success()`,

@@ -2,7 +2,8 @@
 
 `.github/workflows/ci.yml` runs a three-OS matrix on every push to `main`
 and every pull request: `linux-clang-release`, `macos-clang-release`, and
-`windows-clang-release`. All three are expected green, and this project's
+`windows-clang-release`, with `linux-gcc-install-smoke` beside the Linux one.
+All are expected green, and this project's
 own merge rule treats a red lane as blocking — but that rule is a
 convention, not an enforced one: **branch protection is not enabled, so
 GitHub does not require any of them to pass before a merge.** See "Branch
@@ -48,12 +49,25 @@ Runs on `ubuntu-latest`. Steps:
    header comment and `docs/testing.md` for exactly what it does and does
    not prove; it is not a substitute for the macOS lane below.
 
-After those, the job asserts PCH neutrality (`scripts/check_pch_neutrality.sh`),
-runs the install smoke three times (system compiler, clang, clang with
-sequential MKL) and asserts the installed export contract.
-`scripts/ci_linux_local.sh` runs every step of this job on a local Linux
-machine, in the job's order and with its preset and flags; its header says
-what it does not cover (the macOS and Windows jobs, the coverage job).
+After those, the job runs the slow suite (weekly and by hand only) and the
+install smoke's clang arm, which installs the tree just built and builds the
+consumer against it (`HVEN_INSTALL_SMOKE_BUILD_DIR`).
+
+Two more Linux jobs stand beside it:
+
+- `linux-gcc-install-smoke`, on every run: the install smoke under the system
+  compiler (GCC), which builds the library again, and the installed export
+  contract.
+- `linux-release-checks`: PCH neutrality (`scripts/check_pch_neutrality.sh`)
+  and the install smoke with sequential MKL. It runs **not** on every push but
+  weekly, on `workflow_dispatch`, and on a pull request to `main` that is not a
+  draft (marking a draft ready starts it: the `ready_for_review` type of the
+  `pull_request` trigger). Otherwise GitHub shows it as skipped.
+
+`scripts/ci_linux_local.sh` runs every step of these three jobs on a local
+Linux machine, including those the push run leaves out, with their preset and
+flags; its header says what it does not cover (the macOS and Windows jobs, the
+coverage job).
 
 This lane is observed, repeatedly, on GitHub's own infrastructure — it is
 no longer a claim resting on local verification plus a lint check. At the
@@ -397,11 +411,14 @@ not touched by it.
 Not automatable by this repository's own files — a human with admin access
 to `GrantHecht/hven` needs to open **Settings → Branches → Branch protection
 rules** for `main` and set **Require status checks to pass before merging**
-to include all three job names:
+to include these job names:
 
 - `linux-clang-release`
+- `linux-gcc-install-smoke`
 - `macos-clang-release`
 - `windows-clang-release`
+- `linux-release-checks` (skipped where its condition is false, which GitHub
+  counts as passing)
 
 Do this once all three have recorded at least one successful run on a real
 pull request against `main` — requiring a check that has never gone green
