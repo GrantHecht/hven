@@ -2349,6 +2349,18 @@ build it records the observed signature as the `mkl_dispatch` gtest property. Re
 zero changed lines inside `#if HVEN_TEST_ROUTE_REFERENCE`. Design:
 `docs/notes/2026-10-m7-wx-ci-design.md`.
 
+**Counts that the last bits decide.** Some readings differ between the reference
+host's Release and Debug builds, and what separates the two is the arithmetic
+(fused multiply-adds, which the Release flags turn on through the SIMD target),
+not the build type. A Debug build given `-march`, or a run under
+`MKL_ENABLE_INSTRUCTIONS`, is on the reference host and reproduces neither
+column as a whole. A test with such a count asks
+`hven::test_support::rounding_column()` (`route_reference.h`): it asserts the
+exact count for `kRelease` or `kDebug`, and for `kNone` what the count is there
+to guard (the status, a relation between two arms, a budget, or a band with its
+width explained). The answer is recorded as the gtest property
+`rounding_column`, so a run's XML shows which arm it took.
+
 **A route claim across two processes is a route claim too** (`QpDump.PythonReader`).
 The dump self-test (`tests/qp/oracle_harness/qpio_selftest.py`) replays a
 fixture once in the version-1 route's process and once, from the version-2 dump
