@@ -1157,28 +1157,37 @@ TEST(SqpEqualityBasis, APointLowerOverEveryRowIsAnEscape) {
     EXPECT_NEAR(r.x(0), -1.0, 1e-9);
 }
 
+// 1 + x^2 - y^2 = 0 and x + k y^2 = 0 from (1, 0). The retained row leads to the origin, violated
+// by 1, and falls along y. `value` gives the second row's part in y^2 where it is not k y^2.
+TwoRowsApart saddle_and_parabola(double k, Index mi,
+                                 std::function<double(double)> value = nullptr) {
+    TwoRowsApart m(Vec{{1.0, 0.0}}, mi);
+    m.ce = [k, value](const Vec &x) {
+        const double b = x(1) * x(1);
+        return Vec{{1.0 + x(0) * x(0) - b, x(0) + (value ? value(b) : k * b)}};
+    };
+    m.je = [k](const Vec &x) {
+        return Eigen::MatrixXd{{2.0 * x(0), -2.0 * x(1)}, {1.0, 2.0 * k * x(1)}};
+    };
+    m.curvature = [k](const Vec &le, const Vec &) {
+        return Eigen::MatrixXd{{2.0 * le(0), 0.0}, {0.0, 2.0 * (k * le(1) - le(0))}};
+    };
+    return m;
+}
+
 TEST(SqpEqualityBasis, APointAsHighOrWithoutAValueIsNotKept) {
-    // From (1, 0) the retained row 1 + x^2 - y^2 leads to the origin, violated by 1, and falls
-    // along y. With the second row x + y^2, and x + 2 - y^2 beyond |y| = 1, the sum over both is 1
-    // all along the axis: a tie. With x + 2 y^2 it rises, and beyond |y| = 0.05 that row has no
-    // value.
+    // The third row, -x <= 0, keeps x from making good what the second one loses along y: over all
+    // three the violation is least at the origin, on straight lines and on curves. At k = 1 (beyond
+    // |y| = 1 the second row is x + 2 - y^2) it is 1 all along the axis: a tie. At k = 2 it rises,
+    // and beyond |y| = 0.05 that row has no value.
     const double none = std::numeric_limits<double>::quiet_NaN();
     for (const double k : {1.0, 2.0}) {
         SCOPED_TRACE(k);
-        TwoRowsApart m(Vec{{1.0, 0.0}}, 0);
-        m.ce = [k, none](const Vec &x) {
-            const double b = x(1) * x(1);
-            const double tie = b <= 1.0 ? b : 2.0 - b;
-            return Vec{{1.0 + x(0) * x(0) - b, x(0) + (k == 1.0     ? tie
-                                                       : b > 0.0025 ? none
-                                                                    : k * b)}};
-        };
-        m.je = [k](const Vec &x) {
-            return Eigen::MatrixXd{{2.0 * x(0), -2.0 * x(1)}, {1.0, 2.0 * k * x(1)}};
-        };
-        m.curvature = [k](const Vec &le, const Vec &) {
-            return Eigen::MatrixXd{{2.0 * le(0), 0.0}, {0.0, 2.0 * (k * le(1) - le(0))}};
-        };
+        TwoRowsApart m = saddle_and_parabola(k, 1, [k, none](double b) {
+            return k == 1.0 ? (b <= 1.0 ? b : 2.0 - b) : b > 0.0025 ? none : k * b;
+        });
+        m.ci = [](const Vec &x) { return Vec{{-x(0)}}; };
+        m.ji = [](const Vec &) { return Eigen::MatrixXd{{-1.0, 0.0}}; };
         const SqpResult r = restore_first(m);
         ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
         EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1);
@@ -1186,6 +1195,37 @@ TEST(SqpEqualityBasis, APointAsHighOrWithoutAValueIsNotKept) {
         EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
         EXPECT_LE(r.x.lpNorm<Eigen::Infinity>(), 1e-6);
     }
+}
+
+TEST(SqpEqualityBasis, ALowerPointOverEveryRowIsFoundAlongACurve) {
+    // Without that third row the origin is not least. On straight lines through it both rows
+    // together do not fall; on x = -k y^2 the second row stays 0 and the first is
+    // 1 - y^2 + k^2 y^4, least at y^2 = 1 / (2 k^2).
+    for (const double k : {1.0, 2.0}) {
+        SCOPED_TRACE(k);
+        const SqpResult r = restore_first(saddle_and_parabola(k, 0));
+        ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+        EXPECT_EQ(r.counters.restoration_entries, 1);
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_NEAR(r.x(0), -0.5 / k, 1e-3);
+        EXPECT_NEAR(std::abs(r.x(1)), std::sqrt(0.5) / k, 1e-3);
+    }
+}
+
+TEST(SqpEqualityBasis, AtTheEdgeOfTheValuesNothingIsClaimed) {
+    // The same curve at k = 2, but the second row has no value beyond |y| = 0.05: the violation
+    // falls up to that edge. No word about feasibility holds there, and the lower point is
+    // returned.
+    const SqpResult r = restore_first(saddle_and_parabola(2.0, 0, [](double b) {
+        return b > 0.0025 ? std::numeric_limits<double>::quiet_NaN() : 2.0 * b;
+    }));
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_NEAR(std::abs(r.x(1)), 0.05, 1e-6);
+    EXPECT_NEAR(r.x(0), -2.0 * r.x(1) * r.x(1), 1e-6);
 }
 
 TEST(SqpEqualityBasis, ThePointIsComparedInTheCallersUnits) {

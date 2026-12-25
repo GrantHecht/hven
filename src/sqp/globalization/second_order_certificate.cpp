@@ -46,6 +46,10 @@ constexpr double kProbeRatioHigh = 2.0;
 constexpr double kEscapeArmijo = 1e-4;
 constexpr int kEscapeDoublings = 40;
 constexpr double kEscapeCapRel = 1e2;
+/// The arc: a least-squares remainder, or a row on the wrong side of its price, at most this
+/// fraction of the largest curvature is none; the step lengths tried, each half the one before.
+constexpr double kArcRemainderRel = 1e-9;
+constexpr int kArcHalvings = 60;
 
 // splitmix64, as equality_basis.cpp: a deterministic uniform value in [-1, 1] of (i, j).
 double hash_uniform(std::uint64_t i, std::uint64_t j) {
@@ -157,6 +161,17 @@ struct RowInfo {
     double norm = 0.0;  ///< ||J_k||_2 (engine metric)
 };
 
+/// A row on its kink, or a bound that x stands on, in the search for the arc's second-order part:
+/// its change a.w, its curvature q along d (0 for a bound), and its price y in [lo, hi], which is
+/// at an end when it is within the margin of that end.
+struct ArcRow {
+    SparseRow a;
+    double q = 0.0, y = 0.0;
+    double lo = 0.0, hi = 0.0, margin = 0.0;
+    Index bound = -1; ///< the variable of a bound; -1 for a row
+    bool inside() const { return lo + margin < y && y < hi - margin; }
+};
+
 /// The composite reading along one direction (header note; design note section 3).
 struct Composite {
     double h2 = 0.0;   ///< h''(x; d) from the difference
@@ -262,6 +277,14 @@ class Checker {
     Composite composite(const Vec &d, double t_box);
     bool confirm_and_escape(const Vec &d, const Composite &cr, double t_box);
     bool try_candidate(Vec d, double generator);
+    bool follow_arcs();
+    std::optional<Vec> arc_displacement(const Vec &d);
+    bool least_displacement(const std::vector<ArcRow> &rows, const std::vector<std::size_t> &held,
+                            Vec &w, Vec &rest);
+    bool read_every_row();
+    bool confirm_arc(const Vec &d, const Vec &w);
+    std::optional<Index> factor_clean(linear::SymmetricFactor &f, const SpMatRM &K,
+                                      std::optional<Index> expected_negative);
     void run_dense();
     void run_large();
     int eigen(const Mat &A, Vec &w, Mat &V);
@@ -288,8 +311,10 @@ class Checker {
     std::vector<char> strong_bound_;       ///< coordinate held at d_i = 0
     std::vector<signed char> weak_bound_;  ///< +1: d_i >= 0 allowed only; -1: d_i <= 0
     std::vector<Index> weak_bound_row_;    ///< weak_ index of a weak bound row, or -1
+    Vec bound_slope_, bound_floor_; ///< J'm and the least slope that prices a bound, per variable
     double xinf_ = 0.0;
     int candidates_left_ = kSecondOrderMaxCandidates;
+    std::vector<Vec> unconfirmed_; ///< exact mode: the clean candidates that refuted nothing
     // Exact mode: sum_viol sigma_k grad^2 c_k (one evaluation) and each kink row's own grad^2 c_k
     // (one evaluation each, unit multiplier), at x, objective weight 0, exact zeros pruned;
     // evaluated on first need and kept for every later candidate of the check.
@@ -520,12 +545,14 @@ bool Checker::classify() {
             zscale(it.col()) += std::abs(it.value()) * std::abs(m_i_(j));
         }
     }
+    bound_slope_ = g;
+    bound_floor_ = (kSecondOrderPriceMargin * zscale).array() + in_.stationarity_tol;
     strong_bound_.assign(static_cast<std::size_t>(n_), 0);
     weak_bound_.assign(static_cast<std::size_t>(n_), 0);
     weak_bound_row_.assign(static_cast<std::size_t>(n_), -1);
     for (Index i = 0; i < n_; ++i) {
         const auto si = static_cast<std::size_t>(i);
-        const double floor = kSecondOrderPriceMargin * zscale(i) + in_.stationarity_tol;
+        const double floor = bound_floor_(i);
         const bool at_lo = x_(i) - lo_(i) <= tol;
         const bool at_up = up_(i) - x_(i) <= tol;
         if (!at_lo && !at_up) {
@@ -775,10 +802,10 @@ bool Checker::try_candidate(Vec d, double generator) {
     const Composite cr = composite(d, t_box);
     res_.generator_curvature = generator;
     res_.composite_curvature = cr.h2;
-    if (!(cr.h2 < -cr.thr) || !(cr.h2 < 0.0)) {
-        return false;
-    }
-    if (!confirm_and_escape(d, cr, t_box)) {
+    if (!(cr.h2 < -cr.thr) || !(cr.h2 < 0.0) || !confirm_and_escape(d, cr, t_box)) {
+        if (in_.exact_hessian) {
+            unconfirmed_.push_back(std::move(d));
+        }
         return false;
     }
     res_.outcome = SecondOrderOutcome::kRefuted;
@@ -1050,6 +1077,498 @@ bool clean_factor(const linear::SymmetricFactor &f, const linear::FactorizeOutco
            kResidualVerifyTol * (knorm * s.lpNorm<Eigen::Infinity>() + b.lpNorm<Eigen::Infinity>());
 }
 
+/// Factorizes K; its negative count when the factorization is clean (clean_factor).
+std::optional<Index> Checker::factor_clean(linear::SymmetricFactor &f, const SpMatRM &K,
+                                           std::optional<Index> expected_negative) {
+    before_factorization();
+    linear::FactorizeOutcome out;
+    try {
+        f.analyze(K);
+        out = f.factorize(K);
+    } catch (const std::exception &) {
+        return std::nullopt;
+    }
+#ifdef HVEN_TESTING
+    switch (testing::SecondOrderCheckSeam::sparse_fault) {
+    case 1:
+        out.status = linear::FactorizeOutcome::Status::kBackendError;
+        break;
+    case 2:
+        out.inertia.perturbed_pivots = 1;
+        break;
+    case 3:
+        out.inertia.perturbed_pivots.reset();
+        break;
+    default:
+        break;
+    }
+#endif
+    if (!clean_factor(f, out, K, expected_negative)) {
+        return std::nullopt;
+    }
+    return out.inertia.negative;
+}
+
+// ---- the arc ---------------------------------------------------------------------------------
+
+// THE ARC (header note, question iii). Along a critical d a row on its kink that is curved leaves
+// the kink on the straight line and raises h, although h falls along
+//     x(t) = x + t d + t^2/2 w
+// for a w that bends the line back onto the kink. With v_k = d' grad^2 c_k d + a_k.w the second
+// derivative of h along the arc is
+//     A(w) = sum_viol sigma_k v_k + sum_{kink E, held} |v_k| + sum_{kink I, held} max(0, v_k)
+// plus, for a row that d takes off its kink, the term of the side it goes to. Tried only where
+// the check would end kLimited, in exact mode, for each direction it has found: such a check
+// changes in nothing else, and any other one does no work here.
+bool Checker::follow_arcs() {
+    for (const Vec &d : unconfirmed_) {
+        const std::optional<Vec> w = arc_displacement(d);
+        if (w && confirm_arc(d, *w)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The w with the least A(w), or nothing when some stationary price has no negative curvature
+/// along d (then no arc along d has one either) or the search ends without an answer. It starts
+/// from the phase's prices. F holds the rows and bounds whose price is inside its interval, and w
+/// is the shortest one that keeps them in place, v = 0.
+///  - There is such a w: what is outside F must move to the side its price allows. The first one
+///    that does not joins F.
+///  - There is none: the remainder of the least squares is a change of the prices that keeps them
+///    stationary and raises the curvature. They go along it until one reaches an end of its
+///    interval, and that one leaves F.
+/// A wrong decision here costs an answer, never a wrong one: confirm_arc evaluates h.
+std::optional<Vec> Checker::arc_displacement(const Vec &d) {
+    const double qform_err = 2.0 * static_cast<double>(n_) * kEpsD;
+    std::vector<ArcRow> rows;
+    double base = 0.0, err = 0.0;
+    if (h_viol_) {
+        double q_abs = 0.0;
+        base += quad_sym(*h_viol_, d, q_abs);
+        err += qform_err * q_abs;
+    }
+    const auto kinks = [&](const SpMatRM &J, const std::vector<RowInfo> &info,
+                           const std::vector<std::optional<SpMatRM>> &h_row, const Vec &m,
+                           bool equality) {
+        for (Index k = 0; k < J.rows(); ++k) {
+            const auto sk = static_cast<std::size_t>(k);
+            if (info[sk].kind != RowKind::kKink || !h_row[sk]) {
+                continue; // without a Hessian: an inequality that d takes off its kink inwards
+            }
+            ArcRow r;
+            for (SpMatRM::InnerIterator it(J, k); it; ++it) {
+                r.a.emplace_back(it.col(), it.value());
+            }
+            double q_abs = 0.0;
+            r.q = quad_sym(*h_row[sk], d, q_abs);
+            const double slope = row_dot(r.a, d);
+            if (std::abs(slope) > kSecondOrderConeTol * info[sk].norm) {
+                const double side = slope > 0.0 ? 1.0 : (equality ? -1.0 : 0.0);
+                base += side * r.q;
+                err += side != 0.0 ? qform_err * q_abs : 0.0;
+                continue;
+            }
+            err += qform_err * q_abs;
+            r.y = m(k);
+            r.lo = equality ? -1.0 : 0.0;
+            r.hi = 1.0;
+            r.margin = kSecondOrderPriceMargin;
+            rows.push_back(std::move(r));
+        }
+    };
+    kinks(Je_, rows_e_, h_row_e_, m_e_, true);
+    kinks(Ji_, rows_i_, h_row_i_, m_i_, false);
+    double q_max = 0.0;
+    for (const ArcRow &r : rows) {
+        q_max = std::max(q_max, std::abs(r.q));
+    }
+    for (Index i = 0; i < n_; ++i) {
+        const bool at_lo = x_(i) - lo_(i) <= in_.feas_tol, at_up = up_(i) - x_(i) <= in_.feas_tol;
+        if (!(at_lo || at_up) || d(i) != 0.0) {
+            continue; // free, or a bound that d leaves
+        }
+        // a.w <= 0 moves into the box. A variable that both bounds hold has a price of either
+        // sign, always inside: its w is 0.
+        ArcRow r;
+        const double out = at_lo ? -1.0 : 1.0;
+        r.a = {{i, out}};
+        r.y = -out * bound_slope_(i);
+        r.lo = at_lo && at_up ? -kInf : 0.0;
+        r.hi = kInf;
+        r.y = std::max(r.y, r.lo);
+        r.margin = bound_floor_(i);
+        r.bound = i;
+        rows.push_back(std::move(r));
+    }
+    std::vector<std::size_t> held;
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        if (rows[r].inside()) {
+            held.push_back(r);
+        }
+    }
+    const double none = kArcRemainderRel * q_max;
+    const auto rounds = std::clamp<std::size_t>(2 * rows.size(), 1, kSecondOrderArcMaxRounds);
+    for (std::size_t round = 0; round < rounds; ++round) {
+        double curvature = base;
+        for (const ArcRow &r : rows) {
+            curvature += r.y * r.q;
+        }
+        if (!(curvature < -err)) {
+            return std::nullopt;
+        }
+        Vec w = Vec::Zero(n_), rest = Vec::Zero(static_cast<Index>(held.size()));
+        if (!held.empty() && !least_displacement(rows, held, w, rest)) {
+            return std::nullopt;
+        }
+        if (!w.allFinite() || !rest.allFinite()) {
+            return std::nullopt;
+        }
+        if (rest.size() > 0 && rest.lpNorm<Eigen::Infinity>() > none) {
+            double step = kInf;
+            for (std::size_t k = 0; k < held.size(); ++k) {
+                const ArcRow &r = rows[held[k]];
+                const double c = rest(static_cast<Index>(k));
+                if (std::abs(c) > 1e-3 * none) {
+                    step = std::min(step, std::max(0.0, ((c > 0.0 ? r.hi : r.lo) - r.y) / c));
+                }
+            }
+            if (!std::isfinite(step)) {
+                return std::nullopt; // the curvature of the prices has no upper bound
+            }
+            std::vector<std::size_t> still;
+            for (std::size_t k = 0; k < held.size(); ++k) {
+                ArcRow &r = rows[held[k]];
+                r.y = std::clamp(r.y + step * rest(static_cast<Index>(k)), r.lo, r.hi);
+                if (r.inside()) {
+                    still.push_back(held[k]);
+                }
+            }
+            held = std::move(still);
+            continue;
+        }
+        std::size_t wrong = rows.size();
+        for (std::size_t r = 0; r < rows.size() && wrong == rows.size(); ++r) {
+            if (std::binary_search(held.begin(), held.end(), r)) {
+                continue;
+            }
+            const double v = rows[r].q + row_dot(rows[r].a, w);
+            const bool at_hi = !(rows[r].y < rows[r].hi - rows[r].margin);
+            if (at_hi ? v < -none : v > none) {
+                wrong = r;
+            }
+        }
+        if (wrong < rows.size()) {
+            held.insert(std::lower_bound(held.begin(), held.end(), wrong), wrong);
+            continue;
+        }
+        // The arc starts into the box: exactly 0 where the bound is held, and not outwards by the
+        // tolerance of the test above elsewhere.
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            const Index i = rows[r].bound;
+            if (i >= 0 && (std::binary_search(held.begin(), held.end(), r) ||
+                           rows[r].a.front().second * w(i) > 0.0)) {
+                w(i) = 0.0;
+            }
+        }
+        return w;
+    }
+    return std::nullopt;
+}
+
+/// The shortest w that minimizes the sum of squares of rest = q + a.w over the @p held rows. False
+/// when it was not computed. The dense tier decides the rank of the rows as the check does; the
+/// large one has the projector's factorization, which is clean only for rows of full rank (then
+/// rest is 0), and answers nothing otherwise.
+bool Checker::least_displacement(const std::vector<ArcRow> &rows,
+                                 const std::vector<std::size_t> &held, Vec &w, Vec &rest) {
+    const auto m = static_cast<Index>(held.size());
+    if (res_.tier == SecondOrderTier::kDense) {
+        Mat At = Mat::Zero(n_, m);
+        Vec q(m);
+        for (Index k = 0; k < m; ++k) {
+            const ArcRow &r = rows[held[static_cast<std::size_t>(k)]];
+            q(k) = r.q;
+            for (const auto &[c, v] : r.a) {
+                At(c, k) = v;
+            }
+        }
+        Vec s;
+        Mat U; // the left singular vectors of the rows
+        if (svd(At, s, U) != 0 || !s.allFinite() || !U.allFinite()) {
+            return false;
+        }
+        Index rank = 0;
+        while (rank < s.size() && s(rank) > kSecondOrderRankRel * s(0)) {
+            ++rank;
+        }
+        const Vec c = U.leftCols(rank).transpose() * q;
+        rest = q - U.leftCols(rank) * c;
+        w = -(At * (U.leftCols(rank) * c.cwiseQuotient(s.head(rank).cwiseAbs2())));
+        return true;
+    }
+    std::vector<SparseRow> unit;
+    Vec rhs = Vec::Zero(n_ + m);
+    for (Index k = 0; k < m; ++k) {
+        const ArcRow &r = rows[held[static_cast<std::size_t>(k)]];
+        double nn = 0.0;
+        for (const auto &[c, v] : r.a) {
+            nn += v * v;
+        }
+        const double nrm = std::sqrt(nn);
+        if (!(nrm > 0.0)) {
+            return false;
+        }
+        unit.push_back(r.a);
+        for (auto &e : unit.back()) {
+            e.second /= nrm;
+        }
+        rhs(n_ + k) = -r.q / nrm;
+    }
+    linear::SymmetricFactor::Options fopts;
+    fopts.threads = in_.threads;
+    linear::SymmetricFactor f(fopts);
+    if (!factor_clean(f, kkt_upper(nullptr, 0.0, 1.0, unit, n_), m)) {
+        return false;
+    }
+    Vec sol = Vec::Zero(n_ + m);
+    f.solve(rhs, sol);
+    w = sol.head(n_);
+    double missed = 0.0;
+    for (Index k = 0; k < m; ++k) {
+        missed =
+            std::max(missed, std::abs(row_dot(unit[static_cast<std::size_t>(k)], w) - rhs(n_ + k)));
+    }
+    return missed <= kArcRemainderRel * rhs.lpNorm<Eigen::Infinity>();
+}
+
+/// Reads the second derivatives of every row the check does not hold yet, inactive ones included:
+/// the arc's length and its rounding need each row's own. False, with nothing read, when that would
+/// take the check past kSecondOrderMaxCurvatureEvals.
+bool Checker::read_every_row() {
+    h_row_e_.resize(static_cast<std::size_t>(me_));
+    h_row_i_.resize(static_cast<std::size_t>(mi_));
+    const auto missing = [](const std::vector<std::optional<SpMatRM>> &h) {
+        return static_cast<Index>(
+            std::count_if(h.begin(), h.end(), [](const auto &e) { return !e.has_value(); }));
+    };
+    if (curvature_evals_ + missing(h_row_e_) + missing(h_row_i_) > kSecondOrderMaxCurvatureEvals) {
+        return false;
+    }
+    for (Index k = 0; k < me_; ++k) {
+        if (!h_row_e_[static_cast<std::size_t>(k)]) {
+            Vec le = Vec::Zero(me_);
+            le(k) = 1.0;
+            h_row_e_[static_cast<std::size_t>(k)] = hessian_with(le, Vec::Zero(mi_));
+        }
+    }
+    for (Index j = 0; j < mi_; ++j) {
+        if (!h_row_i_[static_cast<std::size_t>(j)]) {
+            Vec li = Vec::Zero(mi_);
+            li(j) = 1.0;
+            h_row_i_[static_cast<std::size_t>(j)] = hessian_with(Vec::Zero(me_), li);
+        }
+    }
+    return true;
+}
+
+// THE LENGTH AND THE EVALUATION. With kappa = -A(w) less its rounding, h at x(t) is below h(x) by
+// at least P(t) + E, where
+//     P(t) = kappa t^2/2 - s t - D(t) - E,
+//     s    = the slope of h that is left along d, plus its rounding,
+//     D(t) = sum of D_k(t) = t^3/2 |d' grad^2 c_k w| + t^4/8 |w' grad^2 c_k w| over the rows that
+//            count in h: all that follows for a quadratic row, and an estimate for another one,
+//     E    = the rounding of h at both points, for a row
+//            e_k = 2^-43 (|c_k| + |a_k|.|x| + |x|' |grad^2 c_k| |x|),
+// as long as no row changes its role: a violated one keeps its sign, an inactive one stays inactive
+// with its own D_k added, one that d takes off its kink does not come back. t is the length with
+// the largest P among the halvings of the local radius, which bounds the whole move x(t) - x. Then
+// h is EVALUATED there. It has fallen when the measured fall exceeds E; otherwise half of t is
+// tried, as long as P(t) > E. What refutes is this evaluation, and nothing before it: a point of
+// lower violation was found, which can happen at a strict local minimizer of h whose slope is
+// below the tolerance. Last, the doubling of the straight escape, with the whole move under its
+// cap.
+bool Checker::confirm_arc(const Vec &d, const Vec &w) {
+    if (!read_every_row()) {
+        return false;
+    }
+    struct Row {
+        double c, s, v;   ///< value, slope along d, second derivative along the arc
+        double d3, d4;    ///< D_k = d3 t^3 + d4 t^4
+        double at_x;      ///< e_k at x
+        Vec a;            ///< a_k, dense
+        const SpMatRM *h; ///< grad^2 c_k
+        bool equality, kink, counts, leaves;
+    };
+    const double tol = in_.feas_tol;
+    const double qform_err = 2.0 * static_cast<double>(n_) * kEpsD;
+    const Vec dabs = d.cwiseAbs(), wabs = w.cwiseAbs(), xabs = x_.cwiseAbs();
+    const auto rounding = [](double c, const Vec &a, const SpMatRM &H, const Vec &xp) {
+        double quad = 0.0;
+        quad_sym(H, xp, quad);
+        return kSecondOrderRowRounding * (std::abs(c) + a.cwiseAbs().dot(xp.cwiseAbs()) + quad);
+    };
+    std::vector<Row> rows;
+    double curvature = 0.0, curvature_err = 0.0, slope = 0.0, slope_err = 0.0;
+    double d3 = 0.0, d4 = 0.0, noise = 0.0;
+    const auto read = [&](const SpMatRM &J, const Vec &c, const std::vector<RowInfo> &info,
+                          const std::vector<std::optional<SpMatRM>> &h_row, bool equality) {
+        for (Index k = 0; k < J.rows(); ++k) {
+            const auto sk = static_cast<std::size_t>(k);
+            Row r;
+            r.h = &*h_row[sk];
+            r.equality = equality;
+            r.kink = info[sk].kind == RowKind::kKink;
+            r.counts = info[sk].kind != RowKind::kInactive;
+            r.a = Vec::Zero(n_);
+            for (SpMatRM::InnerIterator it(J, k); it; ++it) {
+                r.a(it.col()) = it.value();
+            }
+            r.c = c(k);
+            r.s = r.a.dot(d);
+            double q_abs = 0.0, unused = 0.0;
+            r.v = quad_sym(*r.h, d, q_abs) + r.a.dot(w);
+            r.d3 = 0.5 * std::abs(d.dot(r.h->selfadjointView<Eigen::Upper>() * w));
+            r.d4 = 0.125 * std::abs(quad_sym(*r.h, w, unused));
+            r.leaves = r.kink && std::abs(r.s) > kSecondOrderConeTol * info[sk].norm;
+            r.at_x = r.counts ? rounding(r.c, r.a, *r.h, x_) : 0.0;
+            if (r.counts) {
+                const double sigma = info[sk].sigma;
+                const double up = r.s > 0.0 ? 1.0 : (equality ? -1.0 : 0.0);
+                const auto kinked = [&](double u) {
+                    return equality ? std::abs(u) : std::max(0.0, u);
+                };
+                curvature += !r.kink ? sigma * r.v : r.leaves ? up * r.v : kinked(r.v);
+                slope += !r.kink ? sigma * r.s : kinked(r.s);
+                curvature_err += qform_err * (q_abs + r.a.cwiseAbs().dot(wabs));
+                slope_err += qform_err * r.a.cwiseAbs().dot(dabs);
+                d3 += r.d3;
+                d4 += r.d4;
+                noise += r.at_x;
+            }
+            rows.push_back(std::move(r));
+        }
+    };
+    read(Je_, ce_, rows_e_, h_row_e_, true);
+    read(Ji_, ci_, rows_i_, h_row_i_, false);
+    res_.composite_curvature = curvature;
+    const double kappa = -curvature - curvature_err;
+    if (!(kappa > 0.0)) {
+        return false;
+    }
+    const double s = slope + slope_err;
+    const double radius = kSecondOrderProbeRadiusRel * (1.0 + xinf_);
+    const auto move = [&](double t) -> Vec { return t * d + (0.5 * t * t) * w; };
+    const auto promised = [&](double t) {
+        return 0.5 * kappa * t * t - s * t - d3 * t * t * t - d4 * t * t * t * t - 2.0 * noise;
+    };
+    const auto fits = [&](double t) {
+        const Vec m = move(t);
+        if (!(m.norm() <= radius)) {
+            return false;
+        }
+        for (Index i = 0; i < n_; ++i) {
+            if (m(i) > 0.0 ? m(i) > up_(i) - x_(i) : -m(i) > x_(i) - lo_(i)) {
+                return false;
+            }
+        }
+        for (const Row &r : rows) {
+            const double change = t * r.s + 0.5 * t * t * r.v, u = r.c + change;
+            if (!r.counts) {
+                if (!(u + r.d3 * t * t * t + r.d4 * t * t * t * t <= 0.0)) {
+                    return false;
+                }
+            } else if (!r.kink) {
+                if (r.c > 0.0 ? u < 0.0 : u > 0.0) {
+                    return false;
+                }
+            } else if (r.leaves) {
+                if (r.s > 0.0 ? change < 0.0 && u < 0.0 : change > 0.0 && u > 0.0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    double t = 0.0, best_promise = -kInf, trial = radius;
+    for (int k = 0; k < kArcHalvings; ++k, trial *= 0.5) {
+        if (promised(trial) > best_promise && fits(trial)) {
+            best_promise = promised(trial);
+            t = trial;
+        }
+    }
+    double h_best = 0.0;
+    Vec best;
+    for (; promised(t) > 2.0 * noise; t *= 0.5) {
+        if (!fits(t)) {
+            continue;
+        }
+        const Vec y = on_box(x_ + move(t));
+        Vec ce, ci;
+        poll();
+        ++res_.value_evals;
+        try {
+            call_model([&] {
+                if (me_ > 0) {
+                    model_.eval_ce_in_place(y, ce);
+                }
+                if (mi_ > 0) {
+                    model_.eval_ci_in_place(y, ci);
+                }
+            });
+        } catch (const EvalFailed &) {
+            continue; // no value there: a shorter step may have one
+        }
+        const double hy =
+            (me_ > 0 ? ce.lpNorm<1>() : 0.0) + (mi_ > 0 ? ci.cwiseMax(0.0).sum() : 0.0);
+        if (!std::isfinite(hy)) {
+            continue;
+        }
+        // The rounding at y, with each row's gradient carried there by its second derivatives.
+        double e = noise;
+        const Vec step = y - x_;
+        for (std::size_t k = 0; k < rows.size(); ++k) {
+            const Row &r = rows[k];
+            const double cy =
+                r.equality ? ce(static_cast<Index>(k)) : ci(static_cast<Index>(k) - me_);
+            if (r.equality || cy >= -tol) {
+                const Vec ay = r.a + r.h->selfadjointView<Eigen::Upper>() * step;
+                e += rounding(cy, ay, *r.h, y);
+            }
+        }
+        if (res_.h0 - hy > e) {
+            res_.arc_fall = res_.h0 - hy;
+            res_.arc_rounding = e;
+            h_best = hy;
+            best = y;
+            break;
+        }
+    }
+    if (best.size() == 0) {
+        return false;
+    }
+    res_.probe_step = t;
+    const double cap = kEscapeCapRel * (1.0 + xinf_);
+    for (int k = 0; k < kEscapeDoublings; ++k) {
+        t *= 2.0;
+        const Vec m = move(t);
+        if (!(m.norm() <= cap)) {
+            break;
+        }
+        const Vec y = on_box(x_ + m);
+        const double hy = h_at(y);
+        if (!(hy < h_best) || !(res_.h0 - hy >= kEscapeArmijo * 0.5 * kappa * t * t)) {
+            break;
+        }
+        best = y;
+        h_best = hy;
+    }
+    res_.x_escape = std::move(best);
+    res_.h_escape = h_best;
+    return true;
+}
+
 void Checker::run_large() {
     res_.tier = SecondOrderTier::kLarge;
     const bool exact = in_.exact_hessian;
@@ -1070,36 +1589,8 @@ void Checker::run_large() {
     }
     linear::SymmetricFactor::Options fopts;
     fopts.threads = in_.threads;
-    const auto factor = [&](linear::SymmetricFactor &f, const SpMatRM &K,
-                            std::optional<Index> neg) -> std::optional<Index> {
-        before_factorization();
-        linear::FactorizeOutcome out;
-        try {
-            f.analyze(K);
-            out = f.factorize(K);
-        } catch (const std::exception &) {
-            return std::nullopt;
-        }
-#ifdef HVEN_TESTING
-        switch (testing::SecondOrderCheckSeam::sparse_fault) {
-        case 1:
-            out.status = linear::FactorizeOutcome::Status::kBackendError;
-            break;
-        case 2:
-            out.inertia.perturbed_pivots = 1;
-            break;
-        case 3:
-            out.inertia.perturbed_pivots.reset();
-            break;
-        default:
-            break;
-        }
-#endif
-        if (!clean_factor(f, out, K, neg)) {
-            return std::nullopt;
-        }
-        return out.inertia.negative;
-    };
+    const auto factor = [this](linear::SymmetricFactor &f, const SpMatRM &K,
+                               std::optional<Index> neg) { return factor_clean(f, K, neg); };
 
     // THE CONE IS {0}: n strong rows of full row rank -- the true
     // projector [I S'; S 0] factors cleanly with exactly n negative pivots -- leave no critical
@@ -1399,6 +1890,10 @@ void Checker::run() {
             run_large();
         } else {
             run_dense();
+        }
+        if (res_.outcome == SecondOrderOutcome::kLimited && follow_arcs()) {
+            res_.outcome = SecondOrderOutcome::kRefuted;
+            res_.limited_reason = SecondOrderLimitedReason::kNone;
         }
     } catch (const LimitHit &l) {
         res_.outcome = SecondOrderOutcome::kStopped;

@@ -557,13 +557,16 @@ struct SqpAdvancedOptions {
     /// point is checked against the second-order necessary condition of the feasibility
     /// problem on its critical cone
     /// (detail/sqp/globalization/second_order_certificate.h). A check that cannot decide
-    /// lets the solve end (SecondOrderCheckState::kLimited). Where the
-    /// violation's composite second derivative along a critical direction is negative (exact
-    /// second derivatives: a proof the point is not a local minimizer; quasi-Newton: a
-    /// differenced reading, verifying only a strictly lower-violation point within the local
-    /// radius) AND the true violation decreases along it at three shrinking scales, the
-    /// point is refused and the phase restarts from the lower-violation point found --
-    /// an ESCAPE. The check runs only at such a point, so a solve that
+    /// lets the solve end (SecondOrderCheckState::kLimited). Where it finds a point of lower
+    /// violation, the point is refused and the phase restarts from the lower one -- an ESCAPE.
+    /// It looks along a critical direction in which the composite second derivative of the
+    /// violation is negative, and asks that the violation decreases at three shrinking scales.
+    /// With exact second derivatives, where that gives no answer, it also looks along curved
+    /// paths that keep constraints at their kink, and asks for one value lower by more than an
+    /// allowance for rounding. With quasi-Newton second derivatives the curvature is a
+    /// differenced reading and only straight lines are tried. An escape is taken because the
+    /// new point is lower; that does not prove that the refused one is no local minimizer of
+    /// the violation. The check runs only at such a point, so a solve that
     /// never reaches one is untouched. Once an entry has escaped this many times a further
     /// refuted point ends the solve kNumericalError (a failed restoration); 0 therefore
     /// keeps the check and never escapes. Together with `max_restoration_entries` this

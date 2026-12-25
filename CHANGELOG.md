@@ -352,6 +352,22 @@ reads the first level-2 heading as the release's version. At the release it beco
   looks for this end under `kInfeasible` must look at the stop reason. With
   `common.return_best = kOnAnyNonOptimal` the solve now returns its best iterate, which it does for
   `kNumericalError` and not for `kInfeasible`.
+- **Changed: with exact second derivatives, the second-order check of a restored point also follows
+  curved paths.** Where a constraint is nearly flat at the end point and bends towards feasibility
+  farther away, the violation can fall along a curve and along no straight line. The check looked
+  along straight lines only, and such a solve could end `kInfeasible`, with
+  `infeasibility_certified` true in some cases, although the problem had a feasible point. Now,
+  where the check could not decide, it computes for each direction it found a curved path that keeps
+  the constraints at their kink, and evaluates the violation on it. A fall larger than an allowance
+  for rounding refutes the point, and the restoration phase goes on from the lower point. **This
+  changes results of the solver as released: exact second derivatives are the default, and no option
+  has to be set.** A solve that ended `kInfeasible` can now end `kOptimal`, but also
+  `kNumericalError`, `kStalled` or at a limit; some ends labelled `kAcceptable`, of problems whose
+  constraints nearly cancel, are failures now. A check that decides without the curved path does the
+  same work as before; one that tries it evaluates the second derivatives of each constraint and a
+  few constraint values more, and its factorizations count. With quasi-Newton second derivatives
+  nothing changes. The rule for steps that leave constraints open, which holds with the active-set
+  QP kernel only (below), and this check are released together.
 - **Fixed: a point moved onto its variable bounds is measured there.** Where the Hessian or a
   Jacobian is not finite at an iterate that is outside its bounds by rounding only, the solve moves
   the iterate onto them. It then went on with the residuals of the point before the move. If the

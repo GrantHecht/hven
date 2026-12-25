@@ -218,9 +218,9 @@ FnModel annulus() {
     return m;
 }
 
-// CONTROL, NONSMOOTH GENUINE MINIMUM (LEWISPOL-like). cE1 = x2 - x1^2 (kink, price 1/2: strong,
-// cone d2 = 0), cE2 = (x2 - 1)/2 violated. Single-multiplier curvature -1 along e1, but the
-// composite h'' = |q1| + 0 = 2 > 0: h = 1/2 + t^2 along it, a strict local minimum.
+// A MINIMUM ON EVERY STRAIGHT LINE ONLY (LEWISPOL-like). cE1 = x2 - x1^2 (kink, price 1/2:
+// strong, cone d2 = 0), cE2 = (x2 - 1)/2 violated. Along e1 the composite h'' = |q1| + 0 = 2:
+// h = 1/2 + t^2. On the parabola of the kink row h = 1/2 - t^2/2, down to 0 at (+-1, 1).
 FnModel lewispol() {
     FnModel m(2, 2, 0);
     m.f = [](const Vec &x) { return x(1); };
@@ -690,15 +690,20 @@ TEST_P(SecondOrderCheck, AFlatMinimumPassesZeroCurvatureNeverRefutes) {
     expect_pass_or_differenced_limited(r, GetParam());
 }
 
-TEST_P(SecondOrderCheck, ANonsmoothGenuineMinimumIsLimitedNeverRefuted) {
+TEST_P(SecondOrderCheck, AMinimumOnStraightLinesOnlyIsRefutedAlongTheArc) {
     const FnModel m = lewispol();
     const SecondOrderCheckResult r = check_restoration_second_order(
         input_at(m, Vec::Zero(2), Vec{{0.5, -1.0}}, Vec(0), GetParam()));
-    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited)
-        << "the single multiplier shows -1 on the cone, the composite +2: neither proven";
-    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kUnconfirmed);
     EXPECT_NEAR(r.generator_curvature, -1.0, 1e-5);
-    EXPECT_NEAR(r.composite_curvature, 2.0, 1e-5);
+    if (GetParam()) {
+        ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+        EXPECT_NEAR(r.composite_curvature, -1.0, 1e-12) << "on the parabola";
+        EXPECT_LT(r.h_escape, 0.5);
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kUnconfirmed);
+        EXPECT_NEAR(r.composite_curvature, 2.0, 1e-5) << "on the straight line";
+    }
     EXPECT_EQ(r.cone_dim, 1);
 }
 
@@ -856,14 +861,19 @@ TEST_P(SecondOrderCheck, LargeTierPassesOnlyOnACleanInertiaProof) {
     }
 }
 
-TEST_P(SecondOrderCheck, LargeTierIsLimitedWhenTheCompositeRefusesTheGenerator) {
+TEST_P(SecondOrderCheck, LargeTierFollowsTheArcWhenTheCompositeRefusesTheGenerator) {
     const FnModel m = large_lewispol();
     const SecondOrderCheckResult r = check_restoration_second_order(
         input_at(m, Vec::Zero(kLargeN), Vec{{0.5, -1.0}}, Vec(0), GetParam()));
     EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
-    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
     EXPECT_GE(r.candidates, 1) << static_cast<int>(r.limited_reason) << " faces " << r.faces;
-    EXPECT_NEAR(r.composite_curvature, 2.0, 1e-4);
+    if (GetParam()) {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+        EXPECT_NEAR(r.composite_curvature, -1.0, 1e-4);
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_NEAR(r.composite_curvature, 2.0, 1e-4);
+    }
 }
 
 TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
@@ -1285,9 +1295,18 @@ TEST_P(SqpSecondOrderCertificate, AGenuinelyInfeasibleFlatProblemStaysCertified)
     EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
 }
 
-TEST_P(SqpSecondOrderCertificate, ANonsmoothGenuineMinimumStaysCertifiedAndSaysItIsLimited) {
+TEST_P(SqpSecondOrderCertificate, AMinimumOnStraightLinesOnlySolvesWithExactDerivatives) {
+    // (1, 1) and (-1, 1) are feasible. Without exact second derivatives no arc is followed: the
+    // solve ends at the origin, and the message says that the check was limited.
     const FnModel m = lewispol();
     const SqpResult r = solve(m, options(GetParam()));
+    if (!GetParam()) {
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(std::abs(r.x(0)), 1.0, 1e-5);
+        EXPECT_NEAR(r.x(1), 1.0, 1e-5);
+        EXPECT_GE(r.counters.diagnostics.restoration_second_order_escapes, 1);
+        return;
+    }
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     // The slope of the kink row in x1 is -2 x1, and x1 has no bound: only an exact 0 gives a proof.
     // Whether the solve returns 0 or a value near 1e-25 depends on the platform's arithmetic.
@@ -1634,7 +1653,7 @@ TEST_P(SqpSecondOrderCertificate, V3_1b_TheRefutedExitSaysExactlyWhatEachModeVer
                   std::string::npos)
             << r.message;
         EXPECT_EQ(r.message.find("refuted"), std::string::npos) << r.message;
-        EXPECT_EQ(r.message.find("decreases locally"), std::string::npos) << r.message;
+        EXPECT_EQ(r.message.find("curved path"), std::string::npos) << r.message;
     } else {
         EXPECT_NE(r.message.find("exact second derivatives"), std::string::npos) << r.message;
     }

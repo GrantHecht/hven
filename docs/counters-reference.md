@@ -2178,7 +2178,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2205,7 +2205,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2232,7 +2232,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2259,7 +2259,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2286,7 +2286,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2313,7 +2313,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2340,7 +2340,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
@@ -2367,7 +2367,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop

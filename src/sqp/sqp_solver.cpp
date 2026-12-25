@@ -9421,16 +9421,16 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // point that passes it, so never at a point stationary only for h + the proximity term.
     // Its outcomes: PASSED (exact second derivatives, exhaustive, to the stated tolerance; or a
     // critical cone {0} in either mode, a first-order fact) keeps the verdict; REFUTED (exact: a
-    // proved local decrease of h; differenced: a strictly lower point verified within the local
-    // radius at three shrinking scales) restarts the phase from the lower point, at most
-    // `advanced.max_restoration_escapes` times per entry, past which (or when the lower point
-    // cannot be evaluated) the exit is that of a failed restoration, kNumericalError, with
-    // StopReason::kRestorationSecondOrderRefuted; LIMITED keeps it as a first-order one and says so
-    // (SolveResult::infeasibility_second_order, and the message's detail); a work, time or stop
-    // limit arriving inside the check is that limit's exit, never a verdict, while one already in
-    // force when it starts makes it LIMITED with no work done. Every factorization it performs is
-    // in `factorizations` and counts against max_factorizations. A solve that never reaches the
-    // event moves not one counter or evaluation.
+    // lower h found by evaluation along a critical direction or a curved path; differenced: a
+    // strictly lower point verified within the local radius at three shrinking scales) restarts the
+    // phase from the lower point, at most `advanced.max_restoration_escapes` times per entry, past
+    // which (or when the lower point cannot be evaluated) the exit is that of a failed restoration,
+    // kNumericalError, with StopReason::kRestorationSecondOrderRefuted; LIMITED keeps it as a
+    // first-order one and says so (SolveResult::infeasibility_second_order, and the message's
+    // detail); a work, time or stop limit arriving inside the check is that limit's exit, never a
+    // verdict, while one already in force when it starts makes it LIMITED with no work done. Every
+    // factorization it performs is in `factorizations` and counts against max_factorizations. A
+    // solve that never reaches the event moves not one counter or evaluation.
     const auto passes_first_order_gate = [&](const PhaseReading &r) {
         return feasibility_subsolve_certifies(
             experimental_.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
@@ -9639,8 +9639,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         } else if (refuted && !escape_evaluated) {
             const char *claim =
                 exact_hessian
-                    ? "second-order evidence refuted the point -- the violation decreases locally "
-                      "along a critical direction (exact second derivatives)"
+                    ? "second-order evidence refuted the point -- a lower violation was found by "
+                      "evaluation along a critical direction or a curved path (exact second "
+                      "derivatives)"
                     : "a strictly lower-violation point exists within the local radius of the "
                       "point, confirmed at three shrinking scales (differenced second derivatives)";
             const char *cause = can_escape

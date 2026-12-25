@@ -142,6 +142,18 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    the probe points. A refuted point is never certified: the phase restarts from the lower point
    (an escape), or the solve ends `kNumericalError` with stop reason
    `kRestorationSecondOrderRefuted`.
+
+   With exact second derivatives the check also follows curved paths; there one evaluation decides:
+   the violation on the path is below the violation at the point by more than an allowance for
+   rounding at both. The allowance is estimated from the sizes of the terms of each constraint;
+   larger errors in the values your model returns are not covered.
+
+   With quasi-Newton second derivatives, the second-order check at the end of a restoration phase
+   looks along straight lines only. Where a constraint is nearly flat at the end point and bends
+   towards feasibility farther away, a solve can end `kInfeasible` although the problem has a
+   feasible point, and `infeasibility_certified` can be true there: the flag speaks of the
+   constraints linearized at that point. With exact second derivatives the check also follows curved
+   paths, and such ends are rarer; they are not excluded.
 7. **SQP warm full-step mode.** `advanced.warm_full_step` (default true, labeled experimental)
    applies to warm solves only (`start_level` resolved to `kWarm` or above). While it is armed, an
    accepted step is not checked against the funnel; only a non-finite guard runs. *Today:* set

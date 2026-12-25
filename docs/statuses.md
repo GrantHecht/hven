@@ -94,7 +94,7 @@ take seconds with millions of nonzeros.
   `result.infeasibility_second_order` says what the second-order check established; it has no part
   in the proof:
   - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
-    tolerance.
+    tolerance. It does not say that no curve from the point lowers the violation.
   - `kLimited`: the check could not decide.
 - **SQP, always uncertified:** `kSubproblemFailure`, when the QP subproblem was infeasible.
   The point was then not tested for stationarity.
@@ -103,6 +103,11 @@ Where the second-order check refutes the point, that is, finds a point of lower 
 escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
 `kRestorationSecondOrderRefuted`, as a failed restoration, and `infeasibility_second_order` is
 `kRefuted`.
+
+With exact second derivatives, refuted means that a lower violation was found by evaluation along a
+critical direction or a curved path. The restoration phase goes there because the new point is
+lower; this can happen at a strict local least violation whose slope is below the tolerance. With
+quasi-Newton second derivatives the check looks along straight lines only.
 
 ## `StopReason`: which exit
 

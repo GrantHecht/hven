@@ -253,8 +253,9 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                    "point is neither feasible enough to resume nor infeasible enough to certify)";
         case StopReason::kRestorationSecondOrderRefuted:
             // `detail` (the engine's) states what the check verified -- exact second derivatives:
-            // a proved local decrease; differenced: a strictly lower point within the local radius
-            // at three shrinking scales -- and why the phase did not go on from there.
+            // a lower violation found by evaluation along a critical direction or a curved path;
+            // differenced: a strictly lower point within the local radius at three shrinking
+            // scales -- and why the phase did not go on from there.
             return fmt::format("numerical error: feasibility restoration converged at a point that "
                                "still violates the constraints and that its second-order check "
                                "does not accept ({})",
