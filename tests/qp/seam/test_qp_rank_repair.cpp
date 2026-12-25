@@ -280,17 +280,17 @@ void expect_repaired(const QpDump &d, const QpSolution &s, double stationarity_t
     EXPECT_EQ(s.counters.diagnostics.dep_certificate_rejections, 0);
     EXPECT_TRUE(s.status == QpStatus::kOptimal || s.status == QpStatus::kIterationLimit)
         << static_cast<int>(s.status);
-#ifdef NDEBUG
-    // Release: the repaired walk REACHES its KKT point.
+    // The repaired walk REACHES its KKT point, on either build.
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-#else
-    // Debug: the declared move, a way out of the two-pass cycle, then the KKT point. The way out
-    // was a stagnation drop; since qp-degen D1 (declared) SAWPATH qp1's cycle is a cycle event of
-    // THE CYCLE-PROOF MEMORY, whose least-index drop leaves it first (same point, f
-    // -376.163994774, 44 minors), and YORKNET qp5 still takes the stagnation drop.
-    EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_GE(s.counters.diagnostics.stagnation_drops + s.counters.diagnostics.cycle_events, 1);
-#endif
+    // Without fused multiply-adds (the Debug column) it gets there through a two-pass cycle, and
+    // the way out is asserted: a stagnation drop on YORKNET qp5; on SAWPATH qp1, since qp-degen D1
+    // (declared), a cycle event of THE CYCLE-PROOF MEMORY, whose least-index drop leaves it first
+    // (same point, f -376.163994774, 44 minors). With them the walk meets no cycle and there is
+    // nothing to leave, so elsewhere the status is the claim: a walk left in the cycle ends at its
+    // minor cap.
+    if (hven::test_support::rounding_column() == hven::test_support::RoundingColumn::kDebug) {
+        EXPECT_GE(s.counters.diagnostics.stagnation_drops + s.counters.diagnostics.cycle_events, 1);
+    }
     if (s.status == QpStatus::kOptimal) {
         expect_certified_kkt(d, s, stationarity_tol);
     }

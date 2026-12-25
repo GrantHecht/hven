@@ -58,6 +58,10 @@ QpDump load(const char *file) {
 // `route_certificates` / `route_rereads` >= 0 pin a fixture's measured route instead of the
 // "a kWrong read => the certificate" implication (BRITGAS qp4; STEENBRB qp3
 // pins certificates == 1 unconditionally, implied-blocker rider 8).
+// A fixture whose route is the reference's own count: on a run that reproduces neither reference
+// column it is recorded and not asserted, the "a re-read => a certificate" implication included.
+constexpr Index kRouteNotPinned = -2;
+
 void expect_certified(const char *file, double f_star, QpWorkingSetAlgebra alg,
                       Index route_certificates = -1, Index route_rereads = -1) {
     const QpDump d = load(file);
@@ -91,7 +95,13 @@ void expect_certified(const char *file, double f_star, QpWorkingSetAlgebra alg,
     // BRITGAS qp2's walk takes another path to the same optimum and reads no kWrong (rereads 0);
     // the outcome below is the contract on every build.
 #if HVEN_TEST_ROUTE_REFERENCE
-    if (route_certificates >= 0) {
+    if (route_certificates == kRouteNotPinned) {
+        hven::test_support::record_off_reference_route(
+            std::string(file) + "_" + alg_name(alg),
+            "convex_certificates=" + std::to_string(s.counters.diagnostics.convex_certificates) +
+                " rereads=" + std::to_string(s.counters.diagnostics.dep_inertia_rereads));
+        EXPECT_LE(s.counters.diagnostics.convex_certificates, 1) << "it ends the walk";
+    } else if (route_certificates >= 0) {
         EXPECT_EQ(s.counters.diagnostics.convex_certificates, route_certificates);
         if (route_rereads >= 0) {
             EXPECT_EQ(s.counters.diagnostics.dep_inertia_rereads, route_rereads);
@@ -242,13 +252,14 @@ TEST(QpNc4ConvexCertificate, BritgasRestorationLpQp4) {
     // both algebras: 1148 minors; was 0 certificates / 1 re-read). MEASURED: Debug's route
     // (985 minors) is unchanged -- no failed platform answer on it. Keyed on the build type
     // (route_reference.h), not NDEBUG.
-#if HVEN_TEST_RELEASE_BUILD
-    constexpr Index kQp4Certificates = 1;
-    constexpr Index kQp4Rereads = 3;
-#else
-    constexpr Index kQp4Certificates = 0;
-    constexpr Index kQp4Rereads = 1;
-#endif
+    // The route is what this test pins, and the last bits decide it: asserted on the two builds
+    // it was read on (route_reference.h).
+    const auto column = hven::test_support::rounding_column();
+    const Index kQp4Certificates = column == hven::test_support::RoundingColumn::kRelease ? 1
+                                   : column == hven::test_support::RoundingColumn::kDebug
+                                       ? 0
+                                       : kRouteNotPinned;
+    const Index kQp4Rereads = column == hven::test_support::RoundingColumn::kRelease ? 3 : 1;
     expect_certified("C10_BRITGAS_qp4.txt", -19.1894367779, kBorder, kQp4Certificates, kQp4Rereads);
     expect_certified("C10_BRITGAS_qp4.txt", -19.1894367779, kRefactorize, kQp4Certificates,
                      kQp4Rereads);

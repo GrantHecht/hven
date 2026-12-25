@@ -20,6 +20,7 @@
 
 #include "qp/support/indefinite_fixtures.h"
 #include "qp/support/ipqp_test_support.h"
+#include "support/route_reference.h"
 
 using hven::detail::QpSolveOverrides;
 
@@ -297,7 +298,12 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
 
     // THE ADMISSIBLE TRAJECTORIES, EXACT, ONE ROW PER MEASURED OUTCOME. Two entries for the
     // first row because `indefinite_equality_qp` has two local minimizers that Debug and Release
-    // tie differently; a result must match ONE entirely.
+    // tie differently; a result must match ONE entirely. Which of the two a run takes, and what
+    // it costs, is decided by rounding, so the counts are asserted on the two builds they were
+    // read on (route_reference.h) and elsewhere the point has to be one of the admissible ones at
+    // no more than twice the longest reading.
+    using test_support::RoundingColumn;
+    const RoundingColumn column = test_support::rounding_column();
     struct Outcome {
         Index iters;
         Index facts;
@@ -314,13 +320,9 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
          // The Debug/Release split is BUILD-SCOPED, not admitted cross-build --
          // Debug takes 31/42 to the SAME point Release reaches in 14/20, and neither build may
          // regress to the other's cost unnoticed. item D.
-         {
-#ifdef NDEBUG
-             {14, 20, vec({1.0, -2.0, 2.0})},
-#else
-             {31, 42, vec({1.0, -2.0, 2.0})},
-#endif
-             {24, 36, vec({1.0, 2.0, -2.0})}}},
+         {column == RoundingColumn::kDebug ? Outcome{31, 42, vec({1.0, -2.0, 2.0})}
+                                           : Outcome{14, 20, vec({1.0, -2.0, 2.0})},
+          {24, 36, vec({1.0, 2.0, -2.0})}}},
         // x = (1, -2, -0.5), objective -1.375: the second of that fixture's
         // two derived minimizers, x1 at LOWER and the general row active.
         {"hs_indefinite_equality_and_row",
@@ -383,14 +385,19 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
         Index matched = 0;
         for (const Outcome &o : c.admissible) {
             ASSERT_EQ(r.x.size(), o.x.size());
-            if ((r.x - o.x).lpNorm<Eigen::Infinity>() < 1e-6 && r.counters.ipqp_iters == o.iters &&
-                r.counters.ipqp_factorizations == o.facts) {
+            const bool same_cost =
+                column == RoundingColumn::kNone ||
+                (r.counters.ipqp_iters == o.iters && r.counters.ipqp_factorizations == o.facts);
+            if ((r.x - o.x).lpNorm<Eigen::Infinity>() < 1e-6 && same_cost) {
                 ++matched;
             }
         }
         EXPECT_EQ(matched, 1) << "x = " << r.x.transpose() << ", iters = " << r.counters.ipqp_iters
                               << ", factorizations = " << r.counters.ipqp_factorizations
                               << " matches no admissible trajectory";
+        // 31 is the longest reading of any of the three rows on either build (the first row,
+        // without fused multiply-adds, against 14 with them).
+        EXPECT_LE(r.counters.ipqp_iters, 62);
 #endif
         EXPECT_LT(r.counters.ipqp_iters, IpqpOptions{}.hard_max_iterations)
             << "and none of them is stopped by the budget any more";
@@ -407,11 +414,15 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
     // its own peak (all three did descend at the 0.1 placeholder).
     RecordProperty("a11_rows_that_descended", std::to_string(descended));
 #ifndef USE_ACCELERATE_SPARSE
-#ifdef NDEBUG
-    EXPECT_EQ(descended, 2);
-#else
-    EXPECT_EQ(descended, 3) << "Debug's longer trajectory on hs0 leaves room to walk down";
-#endif
+    if (column == RoundingColumn::kRelease) {
+        EXPECT_EQ(descended, 2);
+    } else if (column == RoundingColumn::kDebug) {
+        EXPECT_EQ(descended, 3) << "Debug's longer trajectory on hs0 leaves room to walk down";
+    } else {
+        // The two rows that descend on both builds; a floor pinned at the first climb's
+        // overshoot leaves none.
+        EXPECT_GE(descended, 2);
+    }
 #endif
 
     // NON-VACUITY FOR THE READ on the HS rows: with `ipqp_require_final_inertia` off the same
@@ -573,11 +584,22 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
 #else
     // Re-derived at the measured default (30 at the 0.1 placeholder), and no longer
     // build-invariant: Debug's unvectorized arithmetic takes 30 where Release takes 26.
-#ifdef NDEBUG
-    ASSERT_EQ(r.counters.ipqp_iters, 26);
-#else
-    ASSERT_EQ(r.counters.ipqp_iters, 30);
-#endif
+    switch (test_support::rounding_column()) {
+    case test_support::RoundingColumn::kRelease:
+        ASSERT_EQ(r.counters.ipqp_iters, 26);
+        break;
+    case test_support::RoundingColumn::kDebug:
+        ASSERT_EQ(r.counters.ipqp_iters, 30);
+        break;
+    case test_support::RoundingColumn::kNone:
+        // The band below needs a settled value, so: converged as far as the final inertia read
+        // (the point is a saddle and the read says so, which is why the status is not kOptimal),
+        // at no more than twice the longer of the two readings.
+        ASSERT_EQ(r.counters.ipqp_final_inertia_read, 1);
+        ASSERT_GT(r.counters.ipqp_iters, 0);
+        ASSERT_LE(r.counters.ipqp_iters, 60);
+        break;
+    }
 #endif
     EXPECT_NEAR(r.x(0), 0.5, 1e-9);
     EXPECT_NEAR(r.x(1), 0.0, 1e-6);
