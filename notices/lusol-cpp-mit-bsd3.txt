@@ -3,7 +3,7 @@ THIRD-PARTY NOTICE — lusol-cpp (MIT License OR BSD-3-Clause License)
 
 lusol-cpp is a C++ port of LUSOL, the sparse LU factorization package of the
 Systems Optimization Laboratory, Stanford University. hven uses it as a
-vendored dependency (dep/lusol-cpp/, git submodule at tag v0.3.0), unmodified,
+vendored dependency (dep/lusol-cpp/, git submodule at tag v0.3.1), unmodified,
 built as a static library that hven links privately.
   Package:   lusol-cpp
   Source:    https://github.com/GrantHecht/lusol-cpp
