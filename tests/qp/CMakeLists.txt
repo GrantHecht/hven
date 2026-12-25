@@ -310,9 +310,16 @@ endif()
 
 # This one test takes about three minutes on a hosted runner when it has the machine to itself, and
 # longer beside others under ctest --parallel: more than the workflow's --timeout 300 allows for.
+# Unoptimized code and sanitizers are far slower (761 s in a Debug build, 1914 s with the sanitizers
+# on it), and this property overrides ctest --timeout, so a build that is not Release gets about
+# three times the larger reading.
+set(_hven_long_test_timeout 900)
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(_hven_long_test_timeout 6000)
+endif()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/long_test_timeout.cmake"
     "set_tests_properties(\n"
     "    QpReleaseReadmission.F7PathCorruptedQp1SolvesAtItsOwnRegularization\n"
-    "    PROPERTIES TIMEOUT 900)\n")
+    "    PROPERTIES TIMEOUT ${_hven_long_test_timeout})\n")
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
     "${CMAKE_CURRENT_BINARY_DIR}/long_test_timeout.cmake")
