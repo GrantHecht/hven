@@ -2587,8 +2587,9 @@ TEST(SqpSolverRestorationSeed, TheOfferedCandidateNoLongerMeasuresBetterAndIsNot
 // h(p) = |radius^2 - 1| against h(0) = 1:
 //   radius 0.5   h = 0.75, better by a quarter: taken;
 //   radius 2.0   h = 3, worse by a factor of three: refused.
-// Every quantity is a factor of 5 or more away from the line it is compared with, and the
-// comparison itself is nowhere near a tie, so the reading does not depend on the arithmetic. An
+// The model is x0^2 + 1e-7 x0 = 1 from the origin: the row is nearly flat there, the ladder's step
+// runs to the radius, (radius, 0), and h there is 0.75 (radius 0.5) or 3 (radius 2) against 1 at
+// the origin, so the comparison is nowhere near a tie and does not depend on the arithmetic. An
 // offer gated on the kernel fails the first case in two of the three modes; a guard that does not
 // compare fails the second. The fixtures below on InfeasibleCircleLineModel reach the same site
 // with a candidate that measures 1.00143238 against 1.00143320, where every change of the last
@@ -2605,8 +2606,13 @@ class NearlyFlatRowModel : public NlpModel {
     double eval_f(const Vec &x) const override { return 0.5 * kCurvature * x.squaredNorm(); }
     Vec eval_grad(const Vec &x) const override { return kCurvature * x; }
     Vec eval_ce(const Vec &x) const override {
+        if (first_point_away_from_start_.size() == 0 && x.norm() > 0.0) {
+            first_point_away_from_start_ = x;
+        }
         return Vec::Constant(1, x(0) * x(0) + kSlope * x(0) - 1.0);
     }
+    // Empty until the constraint is asked about anywhere but the start.
+    const Vec &first_point_away_from_start() const { return first_point_away_from_start_; }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
     SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &lambda_e,
                       const Vec &) const override {
@@ -2632,6 +2638,9 @@ class NearlyFlatRowModel : public NlpModel {
         return u;
     }
     Vec start_point() const override { return Vec::Zero(2); }
+
+  private:
+    mutable Vec first_point_away_from_start_;
 };
 } // namespace
 
@@ -2663,8 +2672,21 @@ TEST(SqpSolverRestorationSeed, TheLaddersStepIsTakenExactlyWhenItMeasuresBetterI
                 ASSERT_NE(request, sol.history.end()) << "the ladder's exhaustion raised a request";
                 EXPECT_LE(request - sol.history.begin(), 1) << "at the first major";
                 EXPECT_TRUE(request->sqp->elastic.value_or(false)) << "the ladder ran";
-                EXPECT_NEAR(request->step_norm.value_or(0.0), radius, 1e-6)
-                    << "the premise: the ladder's step is on offer";
+                // The ladder's step runs to the radius: what is left of the linearized row is
+                // 1 - slope * radius.
+                ASSERT_TRUE(request->diagnostics.sqp->ladder.has_value());
+                EXPECT_NEAR(request->diagnostics.sqp->ladder->slack_l1,
+                            1.0 - NearlyFlatRowModel::kSlope * radius, 1e-10);
+                // The candidate is measured, taken or not: the model is asked about (radius, 0)
+                // before any other point.
+                const Vec &offered = model.first_point_away_from_start();
+                ASSERT_EQ(offered.size(), 2);
+                EXPECT_NEAR(offered(0), radius, 1e-6);
+                EXPECT_NEAR(offered(1), 0.0, 1e-6);
+                // The record that carries the request is the point the phase hands back: the
+                // feasible root (1 - slope / 2, 0), one unit from the start.
+                EXPECT_NEAR(request->sqp->violation_l1, 0.0, 1e-6);
+                EXPECT_NEAR(request->step_norm.value_or(0.0), 1.0, 1e-6);
                 EXPECT_EQ(request->diagnostics.sqp->restoration_seed_used.value_or(false), better);
                 EXPECT_EQ(seeded_rows(sol), better ? 1 : 0);
                 EXPECT_GE(sol.counters.restoration_entries, 1);
