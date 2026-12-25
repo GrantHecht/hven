@@ -580,7 +580,8 @@ TEST_P(RelativeEndTestSolve, APhaseThatEndsWhereTheRowsAreNaNReportsTheLeastViol
 
 TEST_P(RelativeEndTestSolve, AStoppedPhaseReturnsThePointItWasEnteredFrom) {
     // As documented (SolveResult::returned_pre_restoration_point), whatever the phase has measured.
-    const Problem p = failing_phase();
+    // The better point that the phase has measured is not evaluated again for this.
+    Problem p = failing_phase();
     int rows = 0;
     Vec began; // the phase's first point is the one it was entered from
     (void)solve(p, 1e3, false, [&](const Vec &x) {
@@ -603,23 +604,42 @@ TEST_P(RelativeEndTestSolve, AStoppedPhaseReturnsThePointItWasEnteredFrom) {
         SCOPED_TRACE(stop_at);
         StopSource stop;
         int seen = 0;
+        std::vector<Vec> points;
+        std::vector<Vec> asked_after; // the points of the rows' evaluations after the stop
+        p.unmeasurable = [&](const Vec &x) {
+            if (seen >= stop_at) {
+                asked_after.push_back(x);
+            }
+            return false;
+        };
         const SqpResult s = solve(
             p, 1e3, false,
             [&](const Vec &x) {
                 ++seen;
-                better = better || p.largest_miss(x.head(p.n())) < p.largest_miss(began);
+                if (seen > stop_at) {
+                    return;
+                }
+                points.push_back(x.head(p.n()));
                 if (seen == stop_at) {
                     stop.request_stop();
                 }
             },
             stop.token());
+        p.unmeasurable = nullptr;
         ASSERT_EQ(s.status, SolveStatus::kInterrupted) << s.message;
         EXPECT_TRUE(s.returned_pre_restoration_point);
         EXPECT_EQ(s.x, began);
         EXPECT_EQ(s.lambda, held->lambda);
         EXPECT_EQ(s.z, held->z);
+        for (const Vec &x : asked_after) {
+            EXPECT_TRUE(x == points.back() || x == began) << x.transpose();
+        }
+        for (const Vec &x : points) {
+            better = better || (p.largest_miss(x) < p.largest_miss(began) &&
+                                p.largest_miss(x) < p.largest_miss(points.back()));
+        }
     }
-    EXPECT_TRUE(better) << "premise: the phase has measured a better point";
+    EXPECT_TRUE(better) << "premise: a point better than the entry and than the last";
 }
 
 // A phase from here ends at (-1, 1), where the second-order check refutes it, and has passed (1,
@@ -729,7 +749,9 @@ TEST_P(RelativeEndTestSolve, TheSecondOrderCheckIsAskedWhereOnlyTheSlopeTestFail
 }
 
 TEST_P(RelativeEndTestSolve, ARefutedPointThatTheSlopeTestRefusesIsNotCalledInfeasible) {
-    // The same problem without an escape to the lower point.
+    // The same problem without an escape to the lower point. The solve gives the slope test's
+    // reason, not the second-order check's, and not the one of rounding in the row's values, of
+    // which there is none here.
     const Rows r = small_slope_that_curves(1.0099e-5, 1.0);
     Problem p(r);
     p.grad(0) = 1.0;
@@ -745,6 +767,8 @@ TEST_P(RelativeEndTestSolve, ARefutedPointThatTheSlopeTestRefusesIsNotCalledInfe
     EXPECT_GE(s.counters.diagnostics.restoration_second_order_refuted_stops, 1) << "premise";
     EXPECT_NE(s.status, SolveStatus::kInfeasible) << s.message;
     EXPECT_EQ(s.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_EQ(s.stop_reason, StopReason::kRestorationNoClaim) << s.message;
+    EXPECT_NE(s.message.find("not against the violation left"), std::string::npos) << s.message;
 }
 
 TEST_P(RelativeEndTestSolve, AZeroStepWithNewMultipliersIsNoStandstill) {
@@ -777,13 +801,43 @@ TEST_P(RelativeEndTestSolve, AZeroStepWithNewMultipliersIsNoStandstill) {
 }
 
 TEST_P(RelativeEndTestSolve, APhaseThatStandsStillEnds) {
-    // From a point of least violation: zero steps, the first of which finds the multipliers.
-    Rows r = contradiction_far_out();
-    r.x(0) = 1e6;
-    const SqpResult s = solve(Problem(r), 1.0);
-    EXPECT_NE(s.status, SolveStatus::kOptimal) << s.message;
-    EXPECT_EQ(s.counters.restoration_entries, 1);
-    EXPECT_LE(s.counters.restoration_iters, 3);
+    // From a point of least violation: zero steps, the first of which finds the multipliers. The
+    // phase ends at the first reading with the point and the multipliers of the one before: not
+    // while the multipliers are still new, and not a subproblem later.
+    for (const double radius : {0.25, 1.0, 16.0}) {
+        for (const bool row_scaling : {false, true}) {
+            SCOPED_TRACE(radius);
+            Rows r = contradiction_far_out();
+            r.x(0) = 1e6;
+            const Problem p(r);
+            SqpOptions o;
+            o.common.verbosity = Verbosity::kSilent;
+            o.trust_region_initial = radius;
+            o.row_scaling = row_scaling;
+            SqpSolver solver(o);
+            std::vector<std::pair<Vec, Vec>> seen; // the phase's points and multipliers
+            solver.set_iteration_callback(
+                [&](const IterationEvent &e) {
+                    if (e.sqp->depth > 0) {
+                        seen.emplace_back(e.x, e.lambda);
+                    }
+                    return CallbackAction::kContinue;
+                },
+                kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+            if (GetParam()) {
+                detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+            }
+            const SqpResult s = solver.solve(detail::problem_ref(p), p.start_point());
+            EXPECT_NE(s.status, SolveStatus::kOptimal) << s.message;
+            EXPECT_EQ(s.counters.restoration_entries, 1);
+            ASSERT_GE(seen.size(), 2U) << "premise";
+            for (std::size_t k = 1; k < seen.size(); ++k) {
+                ASSERT_EQ(seen[k].first, seen[0].first) << "premise: only zero steps";
+                EXPECT_EQ(seen[k].second == seen[k - 1].second, k + 1 == seen.size())
+                    << "reading " << k << " of " << seen.size();
+            }
+        }
+    }
 }
 
 } // namespace
