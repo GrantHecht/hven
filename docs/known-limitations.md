@@ -258,7 +258,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     `optimality_tol` relative to the size of the terms it sums, so a component of large,
     cancelling terms can sit above `optimality_tol` in your units at an `optimal` solve
     ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol`
-    test"). With `row_scaling` and a
+    test"). Without rows the floor is
+    plain: for `min 2.5e10 x^2 - 1.1e11 x` the computed gradient is at least 1.5e-5 at every double
+    near the minimizer 2.2, so no point passes 1e-6; such an SQP solve ends `stalled`, and the
+    message gives the residual and what double precision resolves there. With `row_scaling` and a
     very small objective scale factor (about 1e-6 or below) the scaled iteration may be unable to
     reach `optimality_tol` in your units; such a solve ends at the caller-unit stall exit, labelled
     `acceptable` if inside that tier, otherwise `stalled`.

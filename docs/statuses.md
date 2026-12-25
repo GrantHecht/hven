@@ -35,10 +35,15 @@ the multipliers are estimated again (below). If that does not end the solve, the
 solved once more, with nothing that a QP engine keeps from earlier subproblems (factorizations, and
 the side of each constraint that one of them remembers beyond the warm start): near a solution the
 answer can turn on them. That happens once until a step is judged again; at the next subproblem that
-repeats, the solve ends `kStalled` with stop reason `kNone`, and the message says so. The
-convergence test comes first, so a point that passes it is `kOptimal`. A retry after a failed
-subproblem is not ended this way. A restoration phase applies the same rule to its own subproblems;
-where it ends this way and no resume applies, the solve ends `kStalled`.
+repeats, the solve ends `kStalled` with stop reason `kNone`. The message says so and names what
+fails of the convergence test: the variable with the largest stationarity residual, the size of the
+terms summed there and what double precision resolves of them (with a note to rescale the objective
+or raise `optimality_tol` where that is no less than the residual), or else the row or variable with
+the largest violation. That number is only reported; no test reads it. The convergence test comes
+first, so a point that passes it is `kOptimal`. A retry after a failed subproblem is not ended this
+way. A restoration phase applies the same rule to its own subproblems; where it ends this way and no
+resume applies, the solve ends `kStalled`, and the message does not name what fails: the numbers
+would be those of the restoration's own problem.
 
 Where x stands (an unjudged step left it unchanged, or a subproblem came up again as above) and only
 the stationarity fails, the multipliers are first estimated once more by least squares: those of

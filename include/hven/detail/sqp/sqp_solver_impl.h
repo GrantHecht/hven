@@ -469,6 +469,28 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
                                 int threads, hven::linear::DensePolicy dense,
                                 Index *factorizations = nullptr, bool sign_screen = true);
 
+/// @brief What describe_failing_test reads: an iterate, its measurement and its multipliers, in
+///        engine units.
+struct FailingTest {
+    const SqpKkt &kkt; ///< a measurement of x; a finite one
+    const NlpEval &ev;
+    const Vec &x, &lambda_e, &lambda_i, &lower, &upper;
+    const Vec &d;                     ///< column factors, one per variable
+    const Vec &bound_tol;             ///< per-variable bound activity, or empty
+    const ProblemScaling &scaling;    ///< the solve's row and objective factors
+    const SpMatRM *hessian = nullptr; ///< exact Hessian, upper triangle, or null
+    double optimality_tol = 0.0;
+    double feasibility_tol = 0.0;
+};
+
+/// @brief What fails of the convergence test at x, in the caller's units, for the message of a
+///        stall: the variable with the largest stationarity residual, the size of its terms and
+///        what double precision resolves there; else the row or variable with the largest
+///        violation. No number that is not finite is written, and a row or variable is named only
+///        by a finite one.
+/// @return The words, or an empty string where nothing can be named. No test reads them.
+std::string describe_failing_test(const FailingTest &in);
+
 /// @brief The most rows hessian_free_multipliers drops in sign-repair passes before it gives up.
 inline constexpr int kHessianFreeMultiplierPasses = 8;
 
@@ -2245,6 +2267,9 @@ class SqpSolverImpl {
     ///        passes at them.
     /// @return True if adopted: the multipliers and mj.kkt are the new ones.
     bool fit_standing_prices(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+    /// @brief detail::describe_failing_test at this major's iterate.
+    std::string describe_failing_test(const SolveState &st, const MajorState &mj,
+                                      const AssemblyEvalSeam &seam) const;
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);
 

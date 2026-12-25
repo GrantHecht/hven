@@ -345,6 +345,39 @@ TEST_P(SqpAskedSubproblems, NoEstimateAtTheFactorizationCeiling) {
     EXPECT_FALSE(wrote(r, "sqp.standing_price_fits"));
 }
 
+// min 2.5e10 x^2 - 1.1e11 x: the computed gradient is at least 1.5e-5 at every double near 2.2,
+// and rho = 2u x 5e10 x 2.2 = 2.4e-5 is above it.
+TEST_P(SqpAskedSubproblems, TheStallNamesWhatCannotBeResolved) {
+    const OneVariable m(2.2, 5e10, [](double x) { return 5e10 * x - 1.1e11; });
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_LE(r.counters.major_iters, 4);
+    EXPECT_NE(r.message.find("the stationarity of variable 0 is"), std::string::npos) << r.message;
+    EXPECT_NE(r.message.find("resolves about 2.44e-05"), std::string::npos) << r.message;
+    EXPECT_NE(r.message.find("cannot be decided at this scale"), std::string::npos) << r.message;
+}
+
+// A residual far above what is resolved: the number is given and no such claim is made. The
+// steps are -2^-40 and +2^-40, x goes between 1 and 1 - 2^-40, and rho is about 2^-12 against a
+// residual of 1.
+TEST_P(SqpAskedSubproblems, AResolvableResidualIsNotCalledUndecidable) {
+    const OneVariable m(1.0, std::ldexp(1.0, 40), [](double x) { return x >= 1.0 ? 1.0 : -1.0; });
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 4);
+    EXPECT_NE(r.message.find("resolves about"), std::string::npos) << r.message;
+    EXPECT_EQ(r.message.find("cannot be decided"), std::string::npos) << r.message;
+}
+
+// |H x| overflows: the number is left out, not printed as inf.
+TEST_P(SqpAskedSubproblems, ANumberThatIsNotFiniteIsLeftOut) {
+    const OneVariable m(1e300, 1e15, [](double) { return 1e-3; });
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_NE(r.message.find("the stationarity of variable 0 is"), std::string::npos) << r.message;
+    EXPECT_EQ(r.message.find("resolves"), std::string::npos) << r.message;
+}
+
 // 1e8 (-x1^2/2 + x1 x2 + 3 x2^2/2 - x1 + 3 x2) with one equality and three inequality rows, two of
 // them quadratic.
 class LargeObjective final : public NlpModel {
@@ -516,9 +549,60 @@ TEST_P(SqpAskedSubproblems, AStallInsideRestorationEndsTheSolveStalled) {
     EXPECT_NE(r.message.find("in restoration: the same QP subproblem"), std::string::npos)
         << r.message;
     EXPECT_EQ(r.message.find("nfeasib"), std::string::npos) << r.message;
+    // No number of the restoration's own problem, and no advice about an objective that is 0.
+    EXPECT_EQ(r.message.find("stationarity"), std::string::npos) << r.message;
+    EXPECT_EQ(r.message.find("rescale"), std::string::npos) << r.message;
     // Every step was within the no-motion tolerance 1e-9 max(1, |p|), and there were not ten.
     EXPECT_LT(r.counters.major_iters + r.counters.restoration_iters, 10);
     EXPECT_NEAR(r.x(0), 1.0, 1e-8);
+}
+
+// The words of a stall for an iterate with a row of no entries whose price is not finite: that row
+// is not named and no such number is written. The driver never gets here (a price that is not
+// finite makes the measurement not finite, and the solve ends before any subproblem), so the
+// builder is called directly, with the measurement taken at finite prices.
+TEST(FailingTestWords, APriceOnAnEmptyRowThatIsNotFiniteIsNotNamed) {
+    detail::NlpEval ev;
+    ev.ce = Vec(0);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = SpMatRM(2, 1); // row 1 has no entries
+    ev.Ji.insert(0, 0) = 1.0;
+    ev.Ji.makeCompressed();
+    const Vec x = Vec::Zero(1), lo = Vec::Constant(1, -kInf), up = Vec::Constant(1, kInf);
+    const Vec d = Vec::Ones(1), none;
+    const detail::ProblemScaling unscaled{};
+    const auto words = [&](double price, double slack, double other) {
+        ev.grad = Vec::Constant(1, -price); // stationary with the price of row 0
+        ev.ci = (Vec(2) << -slack, -1.0).finished();
+        const Vec priced = (Vec(2) << price, 0.0).finished();
+        const detail::SqpKkt kkt =
+            detail::evaluate_kkt_over(1, 0, 2, lo, up, ev, x, Vec(0), priced, 1e-6);
+        const Vec given = (Vec(2) << price, other).finished();
+        return detail::describe_failing_test({.kkt = kkt,
+                                              .ev = ev,
+                                              .x = x,
+                                              .lambda_e = none,
+                                              .lambda_i = given,
+                                              .lower = lo,
+                                              .upper = up,
+                                              .d = d,
+                                              .bound_tol = none,
+                                              .scaling = unscaled,
+                                              .optimality_tol = 1e-6,
+                                              .feasibility_tol = 1e-6});
+    };
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const double bad : {nan, kInf}) { // the product of a price and a slack
+        const std::string w = words(2.0, 1.0, bad);
+        EXPECT_NE(w.find("the price times the slack of inequality row 0 is 2 "), std::string::npos)
+            << w;
+    }
+    for (const double bad : {nan, -kInf}) { // the sign of a price
+        const std::string w = words(-2.0, 0.0, bad);
+        EXPECT_NE(w.find("the multiplier of inequality row 0 has the wrong sign, -2"),
+                  std::string::npos)
+            << w;
+    }
 }
 
 detail::SubproblemKey key_at(double x) {

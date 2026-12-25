@@ -7,6 +7,10 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP stalls
 
+- **Changed: that stall's message says why**: the variable with the largest stationarity residual,
+  the size of its terms and what double precision resolves there, or the row or variable with the
+  largest violation.
+
 - **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**
   (`qp_mode` `kWalk`). A step within the no-motion tolerance is taken without the globalization
   judging it. Where that leads back to a subproblem already solved, every input equal bit for bit,

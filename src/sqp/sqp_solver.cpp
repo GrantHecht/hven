@@ -1788,6 +1788,136 @@ Index &counter_on_use(ExperimentalCounters &xc, std::size_t slot) {
 
 } // namespace
 
+// Under the stationarity: the variable, its residual s_j, the size S_j of the terms summed there,
+// and rho_j = gamma_k S_j + 2u sum_k |H_jk x_k|, what double precision resolves of them (the second
+// term with an exact Hessian only).
+std::string detail::describe_failing_test(const FailingTest &in) {
+    const SqpKkt &k = in.kkt;
+    const ProblemScaling &sc = in.scaling;
+    const double objf = sc.active ? sc.obj : 1.0;
+    const Index n = in.x.size();
+    const double tol = in.optimality_tol;
+
+    if (!stationarity_within(k, tol)) {
+        Index worst = -1;
+        double s_worst = -1.0;
+        for (Index j = 0; j < n; ++j) {
+            const double bound_tol =
+                in.bound_tol.size() == 0 ? in.feasibility_tol : in.bound_tol(j);
+            const bool at_lower = in.x(j) - in.lower(j) <= bound_tol;
+            const bool at_upper = in.upper(j) - in.x(j) <= bound_tol;
+            const double g = k.grad_lag(j);
+            const double s = at_lower && at_upper ? 0.0
+                             : at_lower           ? std::max(0.0, -g)
+                             : at_upper           ? std::max(0.0, g)
+                                                  : std::abs(g);
+            if (std::isfinite(s) && s > s_worst) {
+                s_worst = s;
+                worst = j;
+            }
+        }
+        if (worst < 0) {
+            return {};
+        }
+        double size = std::abs(in.ev.grad(worst));
+        Index terms = 1;
+        const auto add = [&](const SpMatRM &jac, const Vec &lambda) {
+            for (Index i = 0; i < jac.outerSize(); ++i) {
+                for (SpMatRM::InnerIterator it(jac, i); it; ++it) {
+                    if (it.col() == worst && lambda(i) != 0.0) {
+                        size += std::abs(it.value() * lambda(i));
+                        ++terms;
+                    }
+                }
+            }
+        };
+        add(in.ev.Je, in.lambda_e);
+        add(in.ev.Ji, in.lambda_i);
+        constexpr double u = 0x1p-53;
+        const double ku = static_cast<double>(terms) * u;
+        double rho = ku / (1.0 - ku) * size;
+        if (in.hessian != nullptr) {
+            double hx = 0.0; // the upper triangle
+            for (Index i = 0; i < in.hessian->outerSize(); ++i) {
+                for (SpMatRM::InnerIterator it(*in.hessian, i); it; ++it) {
+                    if (it.row() == worst) {
+                        hx += std::abs(it.value() * in.x(it.col()));
+                    } else if (it.col() == worst) {
+                        hx += std::abs(it.value() * in.x(it.row()));
+                    }
+                }
+            }
+            rho += 2.0 * u * hx;
+        }
+        const double unit = objf * in.d(worst);
+        const double s = s_worst / unit;
+        std::string out = fmt::format("the stationarity of variable {} is {:.3g} (optimality_tol "
+                                      "{:.3g})",
+                                      worst, s, tol);
+        if (std::isfinite(size / unit)) {
+            out += fmt::format(", a sum of terms of size {:.3g}", size / unit);
+        }
+        rho /= unit;
+        if (std::isfinite(rho)) {
+            out += fmt::format("; double precision resolves about {:.3g} there", rho);
+            if (rho >= s) {
+                out += ", so it cannot be decided at this scale: rescale the objective or raise "
+                       "optimality_tol";
+            }
+        }
+        return out;
+    }
+
+    // The rows and bounds, each violation in the caller's units.
+    const auto row_factor = [&](const Vec &factors, Index i) {
+        return sc.active ? factors(i) : 1.0;
+    };
+    double worst = 0.0;
+    std::string what;
+    const auto offer = [&](double value, const char *kind, Index i) {
+        if (std::isfinite(value) && value > worst) {
+            worst = value;
+            what = fmt::format("{} {}", kind, i);
+        }
+    };
+    for (Index i = 0; i < in.ev.ce.size(); ++i) {
+        offer(std::abs(in.ev.ce(i)) / row_factor(sc.eq_rows, i), "equality row", i);
+    }
+    for (Index i = 0; i < in.ev.ci.size(); ++i) {
+        offer(in.ev.ci(i) / row_factor(sc.ineq_rows, i), "inequality row", i);
+    }
+    for (Index j = 0; j < n; ++j) {
+        offer(std::max(in.lower(j) - in.x(j), in.x(j) - in.upper(j)) * in.d(j),
+              "the bounds of variable", j);
+    }
+    if (worst > in.feasibility_tol) {
+        return fmt::format("{} is violated by {:.3g} (feasibility_tol {:.3g})", what, worst,
+                           in.feasibility_tol);
+    }
+    worst = 0.0;
+    what.clear();
+    for (Index i = 0; i < in.ev.ci.size(); ++i) {
+        offer(std::abs(in.lambda_i(i)) * std::max(0.0, -in.ev.ci(i)) / objf, "inequality row", i);
+    }
+    for (Index j = 0; j < k.bound_products.size(); ++j) {
+        offer(k.bound_products(j) / objf, "a bound of variable", j);
+    }
+    if (!(k.complementarity <= tol)) {
+        return what.empty() ? std::string()
+                            : fmt::format("the price times the slack of {} is {:.3g} "
+                                          "(optimality_tol {:.3g})",
+                                          what, worst, tol);
+    }
+    worst = 0.0;
+    what.clear();
+    for (Index i = 0; i < in.ev.ci.size(); ++i) {
+        offer(-in.lambda_i(i) * row_factor(sc.ineq_rows, i) / objf, "inequality row", i);
+    }
+    return what.empty()
+               ? std::string()
+               : fmt::format("the multiplier of {} has the wrong sign, {:.3g}", what, -worst);
+}
+
 bool detail::sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
     if (status == SolveStatus::kNumericalError) {
         return reason == StopReason::kSubproblemFailure ||
@@ -12115,6 +12245,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             st.repeated_qp = true;
             st.exit_detail = "the same QP subproblem came up again with no step judged since, also "
                              "after one was solved with nothing kept from earlier subproblems";
+            // The restoration's own problem has other variables, rows and units than the caller's.
+            const std::string fails =
+                is_restoration_sub_driver_ ? std::string() : describe_failing_test(st, mj, seam);
+            if (!fails.empty()) {
+                st.exit_detail += ": " + fails;
+            }
             st.limit_exit = SolveStatus::kStalled;
             ++counter_on_use(st.out.counters.diagnostics.experimental,
                              detail::kExpSlotSqpRepeatedQpEnds);
@@ -15838,6 +15974,24 @@ bool SqpSolverImpl::fit_standing_prices(SolveState &st, MajorState &mj, Assembly
     mj.kkt = std::move(kkt);
     ++counter_on_use(xc, detail::kExpSlotSqpStandingPriceFitAdoptions);
     return true;
+}
+
+std::string SqpSolverImpl::describe_failing_test(const SolveState &st, const MajorState &mj,
+                                                 const AssemblyEvalSeam &seam) const {
+    Vec ones;
+    return detail::describe_failing_test({.kkt = mj.kkt,
+                                          .ev = st.ev,
+                                          .x = st.x,
+                                          .lambda_e = st.lambda_e,
+                                          .lambda_i = st.lambda_i,
+                                          .lower = seam.lower(),
+                                          .upper = seam.upper(),
+                                          .d = column_factors_or_ones(column_units_, st.n, ones),
+                                          .bound_tol = kkt_bound_tol_,
+                                          .scaling = st.solve_scaling,
+                                          .hessian = st.qn ? nullptr : &st.qp.H,
+                                          .optimality_tol = opts_.common.optimality_tol,
+                                          .feasibility_tol = opts_.common.feasibility_tol});
 }
 
 bool SqpSolverImpl::caller_units_differ(const SolveState &st) const {
