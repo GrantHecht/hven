@@ -3034,13 +3034,16 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
-    // NO "INFEASIBLE" AFTER A FEASIBLE POINT. True once this solve has held an accepted iterate,
-    // main or inside a restoration phase, whose violation in the caller's units is within
-    // feasibility_tol over all rows and bounds of the model. The start point counts; a rejected
-    // trial point does not. A phase that starts at such a point ends there, so its start needs no
-    // exception. Read where the phase's infeasibility verdict is given, the one place:
-    // the verdict is then kStalled. Reset at solve_impl's entry.
-    bool held_feasible_ = false;
+    // NO "INFEASIBLE" ONCE A FEASIBLE POINT WAS EVALUATED. The judge holds that the solve has
+    // evaluated the rows at a point where every row and bound of the model holds within
+    // feasibility_tol in the caller's units, whether or not it went there: the start, iterates and
+    // rejected trial points alike, in the main iteration and in a restoration phase. Read where the
+    // phase's infeasibility verdict is given, the one place: the verdict is then kStalled. Also
+    // read to save building the phase's witness, and by the sub-driver to stop asking it: a phase
+    // whose equalities are all set aside can so evaluate less. Made at solve_impl's entry.
+    std::optional<detail::FeasiblePointJudge> own_judge_;
+    // The judge of the solve: own_judge_, or the parent's on a restoration sub-driver.
+    detail::FeasiblePointJudge *judge_ = nullptr;
     // The trust radius of the warm state finish() last exported; 0 before any. A solve on the
     // kernel reads it off its restoration phase.
     double finished_radius_ = 0.0;

@@ -356,6 +356,17 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     constraints so their terms are of moderate size, or loosen `common.feasibility_tol` to above
     the rounding floor of the largest terms.
 
+38. **The interior-point engine can end `infeasible` although it evaluated a feasible point.** Its
+    feasibility restoration judges the point where it ends: if the constraints are violated there
+    and restoration makes no further progress, the solve ends `kInfeasible` with stop reason
+    `kRestorationLocallyInfeasible`. It does not look back at the points evaluated before, so this
+    can also happen when an earlier iterate, or your start point, satisfied every constraint and
+    bound within `feasibility_tol`. The status is never certified on this engine. The SQP engine
+    keeps track of such points and ends `kStalled` instead
+    ([statuses.md](statuses.md#kinfeasible-certified-or-not)). *Today:* before you take this status
+    as a statement about your problem, evaluate the constraints at your start point, and solve from
+    another start point or with the SQP engine.
+
 ## The QP engine
 
 *Planned theme: the active-set walk's degeneracy handling (work in progress, partly behind

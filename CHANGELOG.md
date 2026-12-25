@@ -473,26 +473,26 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed: `kAcceptable` without scaling reads the returned point.** The label now also requires the
   stationarity of the returned `x`, multipliers and `z` to be inside the tier; a failed restoration
   could return bound multipliers that miss it.
-- **Changed: no `kInfeasible` after a feasible point.** Once a solve has been at a feasible point (the
-  start point or an accepted iterate, in the main iteration or inside feasibility restoration, with
-  every constraint and bound within `feasibility_tol` in your units), a later restoration that ends
-  at a point that still violates the constraints no longer ends the solve `kInfeasible`. If the
-  feasible point is an iterate of that restoration, and the objective, its gradient and the
-  constraint Jacobian are finite there, the solve can go on from it (see the entry on better points
-  among restoration's iterates). Otherwise it ends
-  `kStalled` with stop reason `kNone`, `infeasibility_certified` is false,
-  `infeasibility_second_order` is `kNotRun`, and the message says that feasible points were reached.
-  The returned point follows the ordinary rules of a failed restoration and of `kStalled`, so it need
-  not be feasible; with `common.return_best` set, `best_iterate` has the best iterate of the main
-  iteration (docs/statuses.md). The test of a restoration's own iterates reads the
-  constraint values that restoration computes. Where all equality constraints were set aside as
-  dependent, restoration does not compute them: they are then evaluated, at
-  most once at each of its iterates that meets the other constraints and the bounds, and counted in
-  `evals_values`.
-  An iterate counts on its constraint values, which must be finite, and its bounds alone: also where
-  the objective's gradient or the constraint Jacobian is not finite or its evaluation throws
-  `EvaluationError`, although the step to it is then undone. Versions 0.2.0 to 0.2.2 have no such
-  rule: they can end `kInfeasible`, with `infeasibility_certified` true, after a feasible point.
+- **Changed: no `kInfeasible` after a feasible point.** Once a solve has evaluated your constraints
+  at a point where every constraint and bound holds to within `feasibility_tol` in your units (the
+  start point, an iterate, or a point that was tried and rejected, in the main iteration or inside
+  feasibility restoration), a later restoration that ends at a point that still violates the
+  constraints no longer ends the solve `kInfeasible`. It ends `kStalled` with stop reason `kNone`,
+  `infeasibility_certified` is false, `infeasibility_second_order` is `kNotRun`, and the message
+  says that feasible points were evaluated. If the feasible point is an iterate of that restoration,
+  and the objective, its gradient and the constraint Jacobian are finite there, the solve can go on
+  from it instead (see the entry on better points among restoration's iterates). The returned point
+  follows the ordinary rules of a failed restoration and of `kStalled`, so it need not be feasible;
+  with `common.return_best` set, `best_iterate` has the best iterate of the main iteration
+  (docs/statuses.md). A point at which your functions threw `EvaluationError` or gave a value that
+  is not finite does not count. A point whose constraints and bounds hold counts also where the
+  objective's gradient or the constraint Jacobian is not finite or its evaluation throws. Where all
+  equality constraints were set aside as dependent, restoration does not read them: they are then
+  evaluated at most once at each of its iterates that meets the other constraints and the bounds,
+  while no feasible point is known, and counted in `evals_values`. So a point that restoration tried
+  and rejected does not count in such a phase, and such a phase can now evaluate less than before.
+  Versions 0.2.0 to 0.2.2 have no such rule: they can end `kInfeasible`, with
+  `infeasibility_certified` true, after a feasible point.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing

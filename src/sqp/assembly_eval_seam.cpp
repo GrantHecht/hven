@@ -618,6 +618,10 @@ void AssemblyEvalSeam::scale_jacobian_rows(const Vec &factors, SpMatRM &jac) {
 }
 
 void AssemblyEvalSeam::finish_values(NlpEval &ev, const Vec &x) const {
+    // The rows as the model gave them, before any row factor: every point, taken or not.
+    if (judge_ != nullptr) {
+        judge_->read(x, ev.ce, ev.ci);
+    }
     if (rows_of_ != nullptr) {
         ev.rows = ProblemAccess::row_values_at(*rows_of_, x);
     }
@@ -719,6 +723,8 @@ NlpEval AssemblyEvalSeam::eval_nlp(const Vec &x, const Vec &, const Vec &) {
     CandidateValues values{ev.f, ev.ce, ev.ci};
     aggregate_->evaluate_candidate_values(CandidatePoint{x, no_multipliers, no_multipliers, 1.0},
                                           values);
+    // Before the derivatives: a point whose derivatives throw was evaluated all the same.
+    this->finish_values(ev, x);
 
     this->assemble_gradient_and_jacobians(x);
     ev.grad = gradient_arena_;
@@ -730,7 +736,6 @@ NlpEval AssemblyEvalSeam::eval_nlp(const Vec &x, const Vec &, const Vec &) {
     // overflow, and a screen taken before the multiply would certify a bundle
     // the driver then reads as infinite. Screening the values the driver will
     // actually read is the only reading of `all_finite` that means anything.
-    this->finish_values(ev, x);
     this->scale_derivatives(ev, /*include_gradient=*/true);
 
     // Exactly eval_nlp's screen. The two residual conjuncts are unconditional

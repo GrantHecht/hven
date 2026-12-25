@@ -15,11 +15,40 @@
 
 namespace hven::detail {
 
+/// @brief WHETHER SOME POINT THAT WAS SHOWN TO IT MEETS EVERY ROW AND EVERY BOUND within the
+///        tolerance. Rows in the caller's units; x and the bounds in the solver's, with the factor
+///        of each variable. A value that is not finite fails. Once such a point is held nothing is
+///        tested any more. Holds references: all arguments must outlive its use.
+class FeasiblePointJudge {
+  public:
+    /// @param column_units The factor from a variable of the solve to the caller's, or null.
+    FeasiblePointJudge(const Vec &lower, const Vec &upper, const Vec *column_units, double tol);
+
+    bool held() const noexcept { return held_; }
+    /// @brief One whole evaluation: the rows at @p x.
+    void read(const Vec &x, const Vec &ce, const Vec &ci);
+    /// @brief The rows at @p x are judged already: only the bounds are left.
+    void note(const Vec &x, bool rows_hold);
+
+    // Each leaves at the first entry that fails.
+    bool equalities_hold(const Vec &ce) const;
+    bool inequalities_hold(const Vec &ci) const;
+    bool bounds_hold(const Vec &x) const;
+
+  private:
+    const Vec &lower_;
+    const Vec &upper_;
+    const Vec *column_units_;
+    double tol_;
+    bool held_ = false;
+};
+
 /// @brief THE ROWS A RESTORATION PHASE READ. The phase's sub-solve measures the wrapper, whose
 ///        rows carry slacks and, under a reduced equality basis, leave the dependent rows out.
-///        This forwards the model to the phase unchanged and notes whether the rows of the model
-///        were within the tolerance where the phase last evaluated them. Holds references: all
-///        arguments must outlive it.
+///        This forwards the model to the phase unchanged and hands every point at which both
+///        blocks of rows were evaluated to the judge, trial points included. It also notes whether
+///        the rows were within the tolerance where the phase last evaluated them. Holds
+///        references: all arguments must outlive it.
 ///
 /// ONE POINT IS ENOUGH. Where a phase reads an iterate that it has just accepted, no rows were
 /// evaluated at another point since: a trial, a corrected trial or a trial with reset slacks is
@@ -30,10 +59,8 @@ namespace hven::detail {
 /// read: the answer before the last one is kept, and the phase is back at that point.
 class FeasiblePointWitness final : public NlpModel {
   public:
-    /// @param lower The box of the solve, in the variables of @p model.
-    /// @param column_units The factor from a variable of @p model to the caller's, or null.
-    FeasiblePointWitness(const NlpModel &model, const Vec &lower, const Vec &upper,
-                         const Vec *column_units, double tol);
+    /// @param judge The judge of the solve, whose box is in the variables of @p model.
+    FeasiblePointWitness(const NlpModel &model, FeasiblePointJudge &judge);
 
     /// @brief Whether every row and bound of the model holds at @p x within the tolerance, in the
     ///        caller's units. Asked again at the same point it gives the same answer.
@@ -74,12 +101,10 @@ class FeasiblePointWitness final : public NlpModel {
     };
     void note_e(const Vec &x, const Vec &c) const;
     void note_i(const Vec &x, const Vec &c) const;
+    void judge_point(const Vec &x) const;
 
     const NlpModel &model_;
-    const Vec &lower_;
-    const Vec &upper_;
-    const Vec *column_units_;
-    double tol_;
+    FeasiblePointJudge &judge_;
     mutable Reading e_, i_;                // the last evaluation of each block
     mutable Reading asked_, asked_before_; // the last two answers of holds(), the last first
 };

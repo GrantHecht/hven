@@ -48,6 +48,7 @@
 #include <hven/trace/trace.h>
 
 #include "qp/support/qp_as_nlp_model.h"
+#include "sqp/support/curve_through_points.h"
 #include "sqp/support/equality_basis_off_golden.h"
 #include "sqp/support/equality_basis_off_golden_data.h"
 #include "support/route_reference.h"
@@ -1143,18 +1144,116 @@ TEST(SqpEqualityBasis, APointLowerOverEveryRowIsKept) {
 }
 
 TEST(SqpEqualityBasis, APointLowerOverEveryRowIsAnEscape) {
-    // Without an escape nothing is compared: the point stands as the local minimum that it is.
-    const TwoRowsApart model = three_parabolas(-1.0, kSolvedBeyondARise);
+    // Without an escape nothing is compared: the point stands as the local minimum that it is. The
+    // problem is solved at x = 1, which the check over the retained rows evaluates: no
+    // "infeasible".
+    TwoRowsApart model = three_parabolas(-1.0, kSolvedBeyondARise);
+    std::vector<double> evaluated;
+    model.ce = [&evaluated, ce = model.ce](const Vec &x) {
+        evaluated.push_back(x(0));
+        return ce(x);
+    };
     SqpOptions o = restore_first_options();
     o.advanced.max_restoration_escapes = 0;
     SqpSolver solver(o);
     const SqpResult r = solver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
-    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_TRUE(std::any_of(evaluated.begin(), evaluated.end(), [](double x) {
+        return std::abs(x - 1.0) <= 5e-7;
+    })) << "the premise: a feasible point was evaluated";
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
-    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed);
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 0);
+    EXPECT_GE(r.counters.diagnostics.restoration_second_order_passed, 1) << "over every row";
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed,
+              r.counters.diagnostics.restoration_second_order_checks);
     EXPECT_NEAR(r.x(0), -1.0, 1e-9);
+}
+
+// Four equal rows e(x) = 0, flat at the start, so that all are set aside, and p(x) + 0.02 y^2 <= 0,
+// in units of 1e-3. At the origin e = 0 and p = 3; far out e = 0.9 and p <= 0. Tolerance 1e-3.
+class FourRowsSetAside final : public NlpModel {
+  public:
+    mutable std::vector<Vec> whole; // where both blocks were evaluated
+    Index n() const override { return 2; }
+    Index me() const override { return 4; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return Vec::Zero(2); }
+    Vec eval_ce(const Vec &x) const override {
+        at_ = x;
+        return Vec::Constant(4, 1e-3 * e(x(0)).value);
+    }
+    Vec eval_ci(const Vec &x) const override {
+        if (at_.size() == 2 && at_ == x) {
+            whole.push_back(x);
+        }
+        return Vec::Constant(1, 1e-3 * (p(x(0)).value + 20.0 * x(1) * x(1)));
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        return stored(Vec::Constant(4, 1e-3 * e(x(0)).slope), Vec::Zero(4));
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        return stored(Vec::Constant(1, 1e-3 * p(x(0)).slope), Vec::Constant(1, 0.04 * x(1)));
+    }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return SpMatRM(2, 2); // not read: quasi-Newton
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec{{0.0, 0.5}}; }
+
+  private:
+    static test_support::CurveValue e(double x) {
+        return test_support::curve_through({{-.3, .9, 0}, {0, 0, 0, 20}, {.3, .9, 0}}, x);
+    }
+    static test_support::CurveValue p(double x) {
+        return test_support::curve_through({{-1, 0, 0}, {0, 3, 0, -6}, {1, 0, 0}}, x);
+    }
+    static SpMatRM stored(const Vec &first, const Vec &second) {
+        SpMatRM s(first.size(), 2);
+        for (Index r = 0; r < first.size(); ++r) {
+            s.insert(r, 0) = first(r);
+            s.insert(r, 1) = second(r);
+        }
+        s.makeCompressed();
+        return s;
+    }
+    Vec lo_ = Vec::Constant(2, -2.0), up_ = Vec::Constant(2, 2.0);
+    mutable Vec at_;
+};
+
+// The check over the retained rows finds a point that satisfies every row to the tolerance. The sum
+// of what the rows miss there is above the one here, so it is not kept. It was evaluated.
+TEST(SqpEqualityBasis, APointNotLowerOverEveryRowCountsIfItIsFeasible) {
+    for (const bool kernel : {false, true}) {
+#if !defined(HVEN_HAS_QP_KERNEL)
+        if (kernel) {
+            continue;
+        }
+#endif
+        SCOPED_TRACE(kernel ? "kernel" : "walk");
+        const FourRowsSetAside model;
+        SqpOptions o = restore_first_options();
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.common.feasibility_tol = 1e-3;
+        SqpSolver solver(o);
+#if defined(HVEN_HAS_QP_KERNEL)
+        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(kernel, false);
+#endif
+        const SqpResult r = solver.solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_EQ(r.equality_basis.dropped_rows.size(), 4u) << "the premise";
+        EXPECT_TRUE(std::any_of(model.whole.begin(), model.whole.end(), [](const Vec &x) {
+            return std::abs(x(0)) >= 1.0 && std::abs(x(1)) <= 1e-6;
+        })) << "the premise: a feasible point was evaluated";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0) << "the premise";
+        EXPECT_NEAR(r.x(0), 0.0, 1e-9);
+        EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+        EXPECT_FALSE(r.infeasibility_certified);
+        EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
+    }
 }
 
 // 1 + x^2 - y^2 = 0 and x + k y^2 = 0 from (1, 0). The retained row leads to the origin, violated

@@ -7,6 +7,7 @@
 // And the statement behind kInfeasible with stop reason kNone (detail::infeasible_exit_fault): the
 // test of it on its own, and solves that must not end there.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -20,6 +21,7 @@
 #include <hven/core/compiler.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/linearized_infeasibility.h>
 #include <hven/detail/sqp/nlp_eval.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -1023,7 +1025,8 @@ SqpResult solve_on(const detail::NlpModel &m, SqpOptions opts, bool kernel) {
 
 constexpr const char *kHadFeasible =
     "feasibility restoration ended where the constraints are still violated, but this solve had "
-    "reached feasible points (constraint violation within feasibility_tol), so no infeasibility is "
+    "evaluated feasible points (constraint violation within feasibility_tol), so no infeasibility "
+    "is "
     "claimed; the returned point need not be one of them";
 
 void expect_no_claim(const SqpResult &r) {
@@ -1095,7 +1098,8 @@ TEST(FeasiblePointHeld, TheWitnessReadsTheRowsLastEvaluated) {
     const double tol = 1e-6;
     // The answer at x after an evaluation there, which needs no further one.
     const auto read = [&](const Vec *column_units, const Vec &x) {
-        const detail::FeasiblePointWitness w(m, m.lo, m.up, column_units, tol);
+        detail::FeasiblePointJudge judge(m.lo, m.up, column_units, tol);
+        const detail::FeasiblePointWitness w(m, judge);
         double f = 0.0;
         Vec ce, ci;
         w.eval_values(x, f, ce, ci);
@@ -1118,11 +1122,81 @@ TEST(FeasiblePointHeld, TheWitnessReadsTheRowsLastEvaluated) {
     EXPECT_FALSE(read(nullptr, Vec{{0.5, 0.5}}));
 }
 
+TEST(FeasiblePointJudge, AValueThatIsNotFiniteHoldsNothing) {
+    const Vec lo = Vec::Constant(1, -kInf), up = Vec::Constant(1, kInf);
+    detail::FeasiblePointJudge judge(lo, up, nullptr, 1e-6);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_TRUE(judge.inequalities_hold(Vec{{0.0, -1.0}}));
+    EXPECT_FALSE(judge.inequalities_hold(Vec{{0.0, -kInf}})) << "a row that is -Inf";
+    EXPECT_FALSE(judge.inequalities_hold(Vec{{nan}}));
+    EXPECT_FALSE(judge.equalities_hold(Vec{{nan}}));
+    judge.read(Vec::Zero(1), Vec(0), Vec{{-kInf}});
+    judge.read(Vec{{nan}}, Vec(0), Vec{{0.0}});
+    EXPECT_FALSE(judge.held());
+    judge.read(Vec::Zero(1), Vec(0), Vec{{0.0}});
+    EXPECT_TRUE(judge.held());
+    judge.read(Vec::Zero(1), Vec(0), Vec{{1.0}});
+    EXPECT_TRUE(judge.held()) << "once held, held";
+}
+
+TEST(FeasiblePointJudge, TheBoundsAreReadInTheCallersUnits) {
+    const Vec lo = Vec::Zero(1), up = Vec::Ones(1), units = Vec::Constant(1, 100.0);
+    const Vec past = Vec::Constant(1, 1.0 + 5e-8);
+    detail::FeasiblePointJudge plain(lo, up, nullptr, 1e-6);
+    plain.note(past, true);
+    EXPECT_TRUE(plain.held());
+    detail::FeasiblePointJudge scaled(lo, up, &units, 1e-6);
+    scaled.note(past, true);
+    EXPECT_FALSE(scaled.held());
+    detail::FeasiblePointJudge rows(lo, up, nullptr, 1e-6);
+    rows.note(Vec::Zero(1), false);
+    EXPECT_FALSE(rows.held()) << "the rows come first";
+}
+
+TEST(FeasiblePointHeld, TheWitnessShowsAPointOnlyWithBothBlocksReadThere) {
+    Model m(Vec::Constant(1, 0.0));
+    m.rows_e = m.rows_i = 1;
+    m.eq = [](const Vec &x) { return Vec{{x(0)}}; };
+    m.iq = [](const Vec &x) { return Vec{{x(0) - 10.0}}; };
+    detail::FeasiblePointJudge judge(m.lo, m.up, nullptr, 1e-6);
+    const detail::FeasiblePointWitness w(m, judge);
+    (void)w.eval_ce(Vec{{0.0}});
+    (void)w.eval_ci(Vec{{1.0}});
+    EXPECT_FALSE(judge.held()) << "the equality at one point, the inequality at another";
+    (void)w.eval_ce(Vec{{1.0}});
+    EXPECT_FALSE(judge.held()) << "the equality fails there";
+    (void)w.eval_ci(Vec{{0.0}});
+    (void)w.eval_ce(Vec{{0.0}});
+    EXPECT_TRUE(judge.held());
+}
+
+TEST(FeasiblePointHeld, APointWhoseJacobianThrowsInAFullEvaluationIsShown) {
+    Model m(Vec::Zero(1));
+    m.rows_i = 1;
+    m.iq = [](const Vec &x) { return Vec{{x(0) - 0.5}}; };
+    bool armed = false; // the bridge reads the patterns at the start point
+    m.iq_jac = [&armed](const Vec &) -> Mat {
+        if (armed) {
+            throw EvaluationError("no slope here");
+        }
+        return Mat{{1.0}};
+    };
+    detail::NlpModelAssembly bridge(
+        std::shared_ptr<const detail::NlpModel>(std::shared_ptr<void>(), &m));
+    detail::AssemblyEvalSeam seam(bridge);
+    detail::FeasiblePointJudge judge(seam.lower(), seam.upper(), nullptr, 1e-6);
+    seam.show_points_to(&judge);
+    armed = true;
+    EXPECT_THROW((void)seam.eval_nlp(Vec::Zero(1), Vec(), Vec()), EvaluationError);
+    EXPECT_TRUE(judge.held());
+}
+
 TEST(FeasiblePointHeld, TheWitnessKeepsTheAnswerAtTheIterateBeforeAnUndoneStep) {
     Model m(Vec::Zero(1));
     m.rows_i = 1;
     m.iq = [](const Vec &x) { return Vec{{x(0) - 0.5}}; };
-    const detail::FeasiblePointWitness w(m, m.lo, m.up, nullptr, 1e-6);
+    detail::FeasiblePointJudge judge(m.lo, m.up, nullptr, 1e-6);
+    const detail::FeasiblePointWitness w(m, judge);
     Index evaluations = 0;
     const Vec here{{1.0}};
     (void)w.eval_ci(here);
@@ -1148,7 +1222,8 @@ TEST(FeasiblePointHeld, TheWitnessEvaluatesWhatThePhaseDidNot) {
     m.rows_e = m.rows_i = 1;
     m.eq = [](const Vec &x) { return Vec{{x(0) + x(1) - 1.0}}; };
     m.iq = [](const Vec &x) { return Vec{{x(0) - 0.5}}; };
-    const detail::FeasiblePointWitness w(m, m.lo, m.up, nullptr, 1e-6);
+    detail::FeasiblePointJudge judge(m.lo, m.up, nullptr, 1e-6);
+    const detail::FeasiblePointWitness w(m, judge);
     Index evaluations = 0;
     (void)w.eval_ci(Vec{{0.5, 0.5}});
     EXPECT_TRUE(w.holds(Vec{{0.5, 0.5}}, evaluations));
@@ -1245,6 +1320,233 @@ Quadratic one_row(bool equality, double q, double a, double b) {
     m.square = {Mat::Constant(1, 1, q)};
     return m;
 }
+
+// ONE MODEL FOR EACH KIND OF EVALUATED POINT. One variable; the path is forced by curves through
+// chosen points. At the point named every row holds; it is evaluated and never taken. The row's
+// slope at the places where the solve ends is zero, so without that point the word is "infeasible".
+struct OneVariable final : detail::NlpModel {
+    using Curve = test_support::CurveValue (*)(double);
+    Curve f = nullptr, c = nullptr,
+          q = nullptr;     // the objective, the row c, an inequality q or none
+    bool equality = false; // c is c(x) = 0, else c(x) <= 0
+    Vec lo = Vec::Constant(1, -kInf), up = Vec::Constant(1, kInf), start = Vec::Zero(1);
+    mutable std::vector<double> asked; // where the rows were evaluated
+
+    Index n() const override { return 1; }
+    Index me() const override { return equality ? 1 : 0; }
+    Index mi() const override { return (equality ? 0 : 1) + (q != nullptr ? 1 : 0); }
+    const Vec &lower() const override { return lo; }
+    const Vec &upper() const override { return up; }
+    Vec start_point() const override { return start; }
+    double eval_f(const Vec &x) const override { return f(x(0)).value; }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, f(x(0)).slope); }
+    Vec eval_ce(const Vec &x) const override {
+        asked.push_back(x(0));
+        return Vec::Constant(1, c(x(0)).value);
+    }
+    Vec eval_ci(const Vec &x) const override {
+        if (!equality) {
+            asked.push_back(x(0));
+        }
+        Vec r(mi());
+        Index k = 0;
+        if (!equality) {
+            r(k++) = c(x(0)).value;
+        }
+        if (q != nullptr) {
+            r(k++) = q(x(0)).value;
+        }
+        return r;
+    }
+    static SpMatRM column(const std::vector<double> &v) {
+        SpMatRM m(static_cast<Index>(v.size()), 1);
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            m.insert(static_cast<Index>(i), 0) = v[i];
+        }
+        m.makeCompressed();
+        return m;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        return equality ? column({c(x(0)).slope}) : column({});
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        std::vector<double> v;
+        if (!equality) {
+            v.push_back(c(x(0)).slope);
+        }
+        if (q != nullptr) {
+            v.push_back(q(x(0)).slope);
+        }
+        return column(v);
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &li) const override {
+        double h = s * f(x(0)).curvature;
+        Index k = 0;
+        h += (equality ? le(0) : li(k++)) * c(x(0)).curvature;
+        if (q != nullptr) {
+            h += li(k++) * q(x(0)).curvature;
+        }
+        return column({h});
+    }
+};
+
+using test_support::curve_through;
+using test_support::CurveValue;
+
+CurveValue half_square(double x) { return {0.5 * x * x, x, 1.0}; }
+CurveValue falls_then_high(double x) {
+    return curve_through({{0, 0, -4}, {.5, -1, 0}, {1, 5, 0}}, x);
+}
+CurveValue corrected_objective(double x) {
+    return curve_through({{-.5, 5, 0}, {0, 0, -4}, {.5, -1, 0}, {1, 5, 0}}, x);
+}
+CurveValue elastic_objective(double x) {
+    return curve_through({{0, 0, -4}, {.25, -.5, 0}, {.5, 5, 0}}, x);
+}
+CurveValue main_row(double x) {
+    return curve_through({{0, 1, -1}, {.5, .5, 0, 1}, {.75, 1, 0}, {1, 0, -1}}, x);
+}
+CurveValue main_row_just_within(double x) {
+    return curve_through({{0, 1, -1}, {.5, .5, 0, 1}, {.75, 1, 0}, {1, .99e-6, -1}}, x);
+}
+CurveValue main_row_just_beyond(double x) {
+    return curve_through({{0, 1, -1}, {.5, .5, 0, 1}, {.75, 1, 0}, {1, 1.01e-6, -1}}, x);
+}
+CurveValue corrected_row(double x) {
+    return curve_through({{-.5, 0, 0}, {0, 1, -1}, {.5, .5, 0, 1}, {.75, 1, 0}, {1, -1.5, 0}}, x);
+}
+CurveValue elastic_row(double x) {
+    return curve_through({{0, 1, -1}, {.25, .75, 0, 1}, {.375, 1, 0}, {.5, 0, -1}}, x);
+}
+// The restoration's: the factor 1000 lifts the slack above the funnel's ceiling.
+CurveValue phase_row(double x) {
+    return curve_through({{2.75, 1000, -1000}, {2.875, 900, 0, 1000}, {2.9375, 1000, 0}, {3, 0, 0}},
+                         x);
+}
+CurveValue phase_inequality(double x) { return curve_through({{2.75, 0, .25}, {3, -1, 0}}, x); }
+CurveValue phase_corrected_row(double x) {
+    return curve_through(
+        {{2.5, 0, 0}, {2.75, 1000, -1000}, {2.875, 900, 0, 1000}, {2.9375, 1000, 0}, {3, 0, 0}}, x);
+}
+CurveValue phase_corrected_inequality(double x) {
+    return curve_through({{2.5, -1, 0}, {2.75, 0, .25}, {2.875, -.25, 0}, {3, .001, 0}}, x);
+}
+
+struct Kind {
+    OneVariable model;
+    double radius = 1.0;
+    bool soc = true;
+    Index qp_iterations = 0;
+    double point = 0.0; // evaluated and not taken
+};
+
+Kind main_kind(OneVariable::Curve c, OneVariable::Curve f, double radius, double point) {
+    Kind k;
+    k.model.equality = true;
+    k.model.c = c;
+    k.model.f = f;
+    k.radius = radius;
+    k.point = point;
+    return k;
+}
+Kind phase_kind(OneVariable::Curve c, OneVariable::Curve q, double point, bool soc) {
+    Kind k;
+    k.model.equality = true;
+    k.model.c = c;
+    k.model.q = q;
+    k.model.f = half_square;
+    k.model.start = Vec::Constant(1, 2.75);
+    k.radius = 0.25;
+    k.soc = soc;
+    k.point = point;
+    return k;
+}
+
+class EvaluatedPoint : public ::testing::TestWithParam<bool> {
+  protected:
+    // Solves and checks the premise: the rows were asked at the point, and no iterate stood there.
+    SqpResult solve_kind(const Kind &k) {
+        SqpOptions o;
+        o.common.verbosity = Verbosity::kSilent;
+        o.common.max_iterations = 200;
+        o.trust_region_initial = k.radius;
+        o.trust_region_max = k.radius;
+        o.advanced.second_order_correction = k.soc;
+        if (k.qp_iterations > 0) {
+            o.qp.max_iterations = k.qp_iterations;
+        }
+        SqpSolver solver(o);
+        std::vector<double> iterates{k.model.start(0)};
+        solver.set_iteration_callback(
+            [&](const IterationEvent &e) {
+                iterates.push_back(e.x(0));
+                return CallbackAction::kContinue;
+            },
+            kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+        if (GetParam()) {
+#if defined(HVEN_HAS_QP_KERNEL)
+            detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+#else
+            ADD_FAILURE() << "built without the kernel";
+#endif
+        }
+        k.model.asked.clear();
+        const SqpResult r = solver.solve(detail::problem_ref(k.model), k.model.start);
+        const auto near = [&k](double x) { return std::abs(x - k.point) <= 1e-9; };
+        EXPECT_TRUE(std::any_of(k.model.asked.begin(), k.model.asked.end(), near))
+            << "premise: the rows were asked at " << k.point;
+        EXPECT_TRUE(std::none_of(iterates.begin(), iterates.end(), near))
+            << "premise: no iterate stood at " << k.point;
+        return r;
+    }
+};
+
+TEST_P(EvaluatedPoint, AMainTrialPointCounts) {
+    expect_no_claim(solve_kind(main_kind(main_row, falls_then_high, 1.0, 1.0)));
+}
+TEST_P(EvaluatedPoint, ThePointOfAFailedSubproblemCounts) {
+    Kind k = main_kind(main_row, falls_then_high, 1.0, 1.0);
+    k.qp_iterations = 1;
+    expect_no_claim(solve_kind(k));
+}
+TEST_P(EvaluatedPoint, ACorrectionPointCounts) {
+    expect_no_claim(solve_kind(main_kind(corrected_row, corrected_objective, 2.0, -0.5)));
+}
+TEST_P(EvaluatedPoint, AnElasticStepsPointCounts) {
+    expect_no_claim(solve_kind(main_kind(elastic_row, elastic_objective, 0.5, 0.5)));
+}
+TEST_P(EvaluatedPoint, ARestorationTrialPointCounts) {
+    for (const bool soc : {false, true}) {
+        SCOPED_TRACE(soc);
+        expect_no_claim(solve_kind(phase_kind(phase_row, phase_inequality, 3.0, soc)));
+    }
+}
+TEST_P(EvaluatedPoint, ARestorationCorrectionPointCounts) {
+    expect_no_claim(
+        solve_kind(phase_kind(phase_corrected_row, phase_corrected_inequality, 2.5, true)));
+}
+TEST_P(EvaluatedPoint, APointWithinTheToleranceCountsAndOneBeyondItDoesNot) {
+    expect_no_claim(solve_kind(main_kind(main_row_just_within, falls_then_high, 1.0, 1.0)));
+    const SqpResult r = solve_kind(main_kind(main_row_just_beyond, falls_then_high, 1.0, 1.0));
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+}
+
+// The start meets the row and is past an upper bound; with the bound at it, it counts.
+TEST_P(EvaluatedPoint, APointThatMeetsTheRowsButNotABoundDoesNotCount) {
+    SqpOptions o;
+    o.project_start_point = false;
+    o.trust_region_initial = 10.0;
+    o.trust_region_max = 10.0;
+    Model m = feasible_at_the_start_only();
+    m.up(0) = 3.9999;
+    const SqpResult past = solve_on(m, o, GetParam());
+    EXPECT_EQ(past.status, SolveStatus::kInfeasible) << past.message;
+    m.up(0) = 4.0;
+    expect_no_claim(solve_on(m, o, GetParam()));
+}
+
+INSTANTIATE_TEST_SUITE_P(Engines, EvaluatedPoint, ::testing::Bool(),
+                         [](const auto &info) { return info.param ? "Kernel" : "Walk"; });
 
 // ONE POINT IS ENOUGH (detail::FeasiblePointWitness): no rows are evaluated between the last
 // evaluation at a step that a phase takes and the reading of the iterate.
