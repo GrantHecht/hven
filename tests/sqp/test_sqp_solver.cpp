@@ -5724,11 +5724,12 @@ namespace {
 // (3) WHAT THE ELASTIC TIER DOES WITH IT. Both rows are violated at p = 0,
 //     so both get a slack: p1 - s1 <= -0.5, -p1 - s2 <= -0.5, s >= 0, and
 //     ADDING the two shows s1 + s2 >= 1 IDENTICALLY -- no p in any box
-//     reduces the LINEARIZED violation below 1, at any rho. That is exactly
-//     why this fixture is the interesting one: the model's first-order view
-//     is a dead end, and the elastic step is nevertheless the right thing to
-//     take, because the TRUE constraint curvature (the x0^2 terms the
-//     linearization drops) opens the feasible band as soon as x0 moves.
+//     reduces the LINEARIZED violation below 1, at any rho: x_start is a
+//     stationary point of the violation. The step below lowers the TRUE
+//     violation, whose curvature (the x0^2 terms the linearization drops)
+//     opens the feasible band as soon as x0 moves, but nothing in the
+//     subproblem says so, and the driver does not take a step of which only
+//     f is promised (ElasticLadderReport::usable): it restores.
 //     Hand-derived elastic solution at x_start with Delta = 1 (H = 2I since
 //     lambda = 0, g = grad f = (-4, 1)):
 //       p1: for p1 in [-0.5, 0.5] the penalty term is the CONSTANT rho*1, so
@@ -5736,12 +5737,16 @@ namespace {
 //           that interval the (1 - rho) p1 slope points back into it), giving
 //           s1 = 0, s2 = 1;
 //       p0: -4 p0 + p0^2 is decreasing on [-1, 1], so p0 = 1, at the radius.
-//     Step p = (1, -0.5) -> x_trial = (1, 0), where c1 = -1 and c2 = 0:
-//     TRUE h drops from 1 to 0 in one step. pred_df = -(-4.5 + 1.25) = 3.25,
-//     so Eq. (10) (3.25 >= 0.999 * h_old^2 = 0.999) classifies it f-TYPE and
-//     Eq. (11) accepts it (actual_df = 4.25 - 1 = 3.25).
-//     From (1, 0) the linearization is consistent (p = 0 satisfies both rows)
-//     and the plain Newton step p = (1, 0) lands exactly on x* = (2, 0).
+//     Step p = (1, -0.5) -> (1, 0), where c1 = -1 and c2 = 0. Restoration ends
+//     there too. From (1, 0) the linearization is consistent (p = 0 satisfies
+//     both rows) and Newton steps along x0 lead to x* = (2, 0).
+//
+// (4) FROM x0 = 0.1 THE ELASTIC STEP IS A STEP. The normals are (-0.2, 1) and
+//     (-0.2, -1), both rows are violated by 0.49, and s1 + s2 >= 0.98 - 0.4 p0:
+//     at p0 = 1 still 0.58, so no weight closes the relaxation, but the
+//     violation falls by 0.4. On |p1| <= 0.29 the penalty is constant and
+//     p1 + p1^2 is least at p1 = -0.29. The trial (1.1, 0.21) is feasible, and
+//     the Newton step from there lands on x*.
 //
 // THE CONSTRAINT SCALE IS A PARAMETER. Multiplying both cI rows
 // by S changes neither the feasible set nor the solution -- it multiplies the
@@ -5821,7 +5826,8 @@ class InfeasibleCircleLineModel : public NlpModel {
 
 class InconsistentLinearizationModel : public NlpModel {
   public:
-    explicit InconsistentLinearizationModel(double scale = 1.0) : scale_(scale) {}
+    explicit InconsistentLinearizationModel(double scale = 1.0, double x0_start = 0.0)
+        : scale_(scale), x0_start_(x0_start) {}
 
     Index n() const override { return 2; }
     Index me() const override { return 0; }
@@ -5872,12 +5878,12 @@ class InconsistentLinearizationModel : public NlpModel {
     }
     Vec start_point() const override {
         Vec x(2);
-        x << 0.0, 0.5;
+        x << x0_start_, 0.5;
         return x;
     }
 
   private:
-    double scale_;
+    double scale_, x0_start_;
 };
 
 } // namespace
@@ -6124,21 +6130,21 @@ TEST(SqpSolverElastic, ElasticReformulationRecoversAFeasibleQpsSolution) {
 
 // TEST (a). The constructed fixture above, end to end, at the DEFAULT radius.
 //
-// HAND-DERIVED TRAJECTORY (all three rows; see the fixture comment for the
-// algebra):
-//   trial 0, Delta = 1, x = (0, 0.5): the QP is INFEASIBLE (Farkas y = (1,1)).
-//     Elastic: both rows relaxed, s1 + s2 >= 1 identically, so every rho in
-//     the ladder leaves the relaxation open and all 6 escalations are spent.
-//     The step p = (1, -0.5) is taken anyway -- it is what the tier is FOR --
-//     and lands on x = (1, 0), where the TRUE violation is 0.
-//   trial 1, x = (1, 0): the linearization is now consistent; the plain
-//     Newton step p = (1, 0) lands on x* = (2, 0).
+// HAND-DERIVED TRAJECTORY (all three rows; see the fixture comment, (4), for
+// the algebra):
+//   trial 0, Delta = 1, x = (0.1, 0.5): the QP is INFEASIBLE within the radius.
+//     Elastic: both rows relaxed, s1 + s2 >= 0.58, so every rho in the ladder
+//     leaves the relaxation open and all 6 escalations are spent. The step
+//     p = (1, -0.29) lowers the linearized violation from 0.98 to 0.58 and is
+//     taken; it lands on x = (1.1, 0.21), where the TRUE violation is 0.
+//   trial 1, x = (1.1, 0.21): the linearization is now consistent; the plain
+//     Newton step p = (0.9, -0.21) lands on x* = (2, 0).
 //   trial 2: KKT residual 0, kOptimal, no subproblem solved.
 TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
     for (const auto algebra :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
-        InconsistentLinearizationModel model;
+        InconsistentLinearizationModel model(1.0, 0.1);
         SqpOptions opts; // trust_region_initial = 1.0
         opts.qp.working_set_algebra = algebra;
         SqpSolver driver(opts);
@@ -6171,15 +6177,15 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kAcceptObjectiveStep);
         EXPECT_DOUBLE_EQ(sol.history[1].step_norm.value_or(0.0), 1.0)
-            << "|(1, -0.5)|inf, the original block only";
-        EXPECT_DOUBLE_EQ(sol.history[0].sqp->violation_l1, 1.0);
+            << "|(1, -0.29)|inf, the original block only";
+        EXPECT_NEAR(sol.history[0].sqp->violation_l1, 0.98, 1e-15) << "2 (0.5 - 0.1^2)";
 
         // THE RADIUS BIT IS RE-DERIVED, not lost. The elastic solve gets the
         // window as REAL bounds, so the engine reports tr_active all-false and
         // elastic_project has to reconstruct it (sqp_solver.h). p0 = 1 sits on
-        // the TR-truncated bound min(5, 0 + 1) = 1, strictly inside the real
-        // bound 5, so this row's radius WAS binding -- and because the step is
-        // also strong (actual/pred = 3.25/3.25 = 1 >= 0.75), the growth rule
+        // the TR-truncated bound, strictly inside the real one, so this row's
+        // radius WAS binding -- and because the step is also strong
+        // (actual/pred = 1 >= 0.75, f being quadratic), the growth rule
         // fires and the next trial is solved at 2. Both halves would silently
         // disappear if tr_active came back all-false.
         EXPECT_TRUE(sol.history[1].sqp->trust_region_binding.value_or(false));
@@ -6189,8 +6195,8 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         // COST ACCOUNTING, the SOC convention ported: the ROW carries the
         // FINAL elastic solve's counts, while the AGGREGATE carries every
         // solve this trial paid for -- the kInfeasible original plus all seven
-        // rungs of the ladder. Observed: 3 minor iterations on row 0 against
-        // 29 for the whole solve.
+        // rungs of the ladder. Observed from (0, 0.5): 3 minor iterations
+        // on row 0 against 29 for the whole solve.
         Index row_minors = 0;
         for (const IterationRecord &h : sol.history) {
             row_minors += h.sqp->qp_minor_iterations.value_or(0);
@@ -6208,7 +6214,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         // driver has to earn, and it does so by CHAINING the seed rung to
         // rung. Re-seeding every rung from the original kInfeasible solve
         // instead fails (b) from rung 2 on and pays a K0 rebuild each time.
-        // MEASURED on this fixture in border mode: 9 factorizations before
+        // MEASURED on this fixture from (0, 0.5) in border mode: 9 factorizations before
         // the chain, 3 after -- i.e. the ladder's own share went 7 -> 1 (the
         // remaining 2 are the original solve's and trial 1's). The reuse is
         // NOT asserted unconditionally, per that header's warning that its
@@ -6240,6 +6246,39 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         EXPECT_LT(r.primal, 1e-9);
         EXPECT_LT(r.dual_sign, 1e-12);
         EXPECT_LT(r.complementarity, 1e-9);
+    }
+}
+
+// The same problem from (0, 0.5), where the two gradients cancel: the start is a stationary point
+// of the violation, and no step lowers the linearized violation, 1. The last rung's step (1, -0.5)
+// is known only to promise a lower f, and the solve restores instead of taking it. Restoration ends
+// at (1, 0), the main loop goes on from there with a tenth of the initial radius and ends at (2,
+// 0).
+TEST(SqpSolverElastic, AStationaryPointOfTheViolationIsRestored) {
+    for (const auto algebra :
+         {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
+        SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
+        InconsistentLinearizationModel model;
+        SqpOptions opts; // trust_region_initial = 1.0
+        opts.qp.working_set_algebra = algebra;
+        const SqpResult sol =
+            SqpSolver(opts).solve(hven::detail::problem_ref(model), model.start_point());
+
+        EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+        EXPECT_NEAR(sol.x(0), 2.0, 1e-9);
+        EXPECT_NEAR(sol.x(1), 0.0, 1e-9);
+        EXPECT_EQ(sol.counters.elastic_activations, 1);
+        EXPECT_EQ(sol.counters.restoration_entries, 1);
+        ASSERT_GE(sol.history.size(), 2u);
+        EXPECT_EQ(sol.history[1].sqp->verdict, StepVerdict::kRestore);
+        ASSERT_TRUE(sol.history[1].diagnostics.sqp->ladder.has_value());
+        const SqpElasticLadderRow &ladder = *sol.history[1].diagnostics.sqp->ladder;
+        EXPECT_EQ(ladder.rung_status, QpStatus::kOptimal);
+        EXPECT_NEAR(ladder.slack_l1, 1.0, 1e-9);
+        EXPECT_FALSE(ladder.reduced);
+        EXPECT_TRUE(ladder.promises_f);
+        EXPECT_TRUE(ladder.exhausted);
+        EXPECT_NEAR(sol.history[1].f.value_or(0.0), 1.0, 1e-9) << "the restored point (1, 0)";
     }
 }
 
@@ -6322,9 +6361,12 @@ TEST(SqpSolverElastic, ElasticSurvivesALargeConstraintScale) {
         EXPECT_GE(sol.counters.elastic_activations, 1);
         ASSERT_GE(sol.history.size(), 2u);
         EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
-        EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-                  QpStatus::kOptimal)
-            << "before the finite slack bound this read kNumericalError";
+        // The start is a stationary point of the violation, so the ladder ends without a usable
+        // step and the row's qp_status is the main subproblem's: the last rung's own status.
+        ASSERT_TRUE(sol.history[1].diagnostics.sqp->ladder.has_value());
+        EXPECT_EQ(sol.history[1].diagnostics.sqp->ladder->rung_status, QpStatus::kOptimal)
+            << "before the slacks were scaled this read kNumericalError";
+        EXPECT_TRUE(sol.history[1].diagnostics.sqp->ladder->exhausted);
         // The ladder was actually walked, which is what says the elastic solve
         // produced a usable answer at every rung rather than dying on rung 1.
         EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 6);
@@ -6466,8 +6508,8 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
 // paragraph). Its hand-derivation (this file's own comment on that test)
 // says the two antiparallel slack columns sit at the SAME corner "at every
 // scale", but the ENGINE's returned point is not exactly there and drifts a
-// little every rung (measured: |dx|inf 3.6e-13 at rho 1e2->1e3, growing to
-// 3.6e-8 by rho 1e7->1e8, working set changing at rung 2). The lever is
+// little every rung (measured from (0, 0.5): |dx|inf 3.6e-13 at rho 1e2->1e3,
+// growing to 3.6e-8 by rho 1e7->1e8, working set changing at rung 2). The lever is
 // SAFE here not because rungs repeat exactly, but because the first
 // escalation's drift already falls under kElasticStallScale's 1e-12
 // tolerance and the whole ladder's accumulated drift stays four orders
@@ -6478,7 +6520,7 @@ TEST(SqpSolverElastic, EarlyExitCutsTheLadderOnABoundPinnedFixture) {
     for (const auto algebra :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
-        InconsistentLinearizationModel model;
+        InconsistentLinearizationModel model(1.0, 0.1);
         SqpOptions opts; // trust_region_initial = 1.0
         opts.qp.working_set_algebra = algebra;
         opts.advanced.elastic_ladder_early_exit = true;
@@ -8196,7 +8238,7 @@ TEST(SqpSolverSsnMode, AnEscapedSubproblemLandsInTheWalkAndStillCertifies) {
 // authority -- see sqp_solver.h's THE ROUTING RULE, justification (3).
 // =====================================================================
 TEST(SqpSolverElastic, InconsistentLinearizationRecoversUnderKSsn) {
-    InconsistentLinearizationModel model;
+    InconsistentLinearizationModel model(1.0, 0.1);
     SqpOptions walk_opts;
     SqpSolver walk_driver(walk_opts);
     const SqpResult walk =

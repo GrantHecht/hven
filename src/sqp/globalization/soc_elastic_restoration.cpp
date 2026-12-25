@@ -105,6 +105,7 @@ ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius
             scales.push_back(std::max(1.0, in_res(j)));
         }
     }
+    e.useful_fall = kElasticUsefulShare * std::min(1.0, tr_radius) * e.violation_l1;
     e.ns = ns;
     e.slack_scale = Eigen::Map<const Vec>(scales.data(), ns);
     const Index n2 = n + ns;
@@ -267,7 +268,8 @@ std::optional<double> LeastViolationTest::violation_above(const Vec &x) const {
         }
     }
     for (Index k = 0; k < e_.ns; ++k) {
-        sum += std::max(e_.slack_scale(k) * x(e_.n_orig + k), 0.0);
+        // As the ladder reads it: a slack can lie below 0 by the tolerance.
+        sum += std::abs(e_.slack_scale(k) * x(e_.n_orig + k));
     }
     return sum * (1.0 + static_cast<double>(terms_) * kEps);
 }
@@ -350,7 +352,10 @@ bool LeastViolationTest::proves_least(const Vec &x, const Vec &lambda_e, const V
     if (!v) {
         return false;
     }
-    const double e = std::max(kElasticLeastTolFraction * feasibility_tol, kElasticLeastRel * *v);
+    double e = std::max(kElasticLeastTolFraction * feasibility_tol, kElasticLeastRel * *v);
+    if (e_.violation_l1 - *v <= e_.useful_fall) {
+        e = std::min(e, e_.useful_fall);
+    }
     // Not below the tolerance: a step with a violation of at most that would close the relaxation.
     const double t = std::max(std::nextafter(*v - e, kHuge), feasibility_tol);
     struct Candidate {

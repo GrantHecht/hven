@@ -125,6 +125,10 @@ struct ElasticQp {
     /// the driver's usability test compares against: an elastic solution whose
     /// slacks sum to this made no progress on the linearized violation at all.
     double violation_l1 = 0.0;
+    /// The fall of violation_l1 that an open rung must exceed to be a step:
+    /// kElasticUsefulShare * min(1, r) * violation_l1, r the trust radius of
+    /// this subproblem (+inf: 1).
+    double useful_fall = 0.0;
     /// clamp(0, lower, upper) -- the point the residuals were measured at, and
     /// the engine's own solve center for a seed whose x is zeroed. Zero whenever
     /// the iterate is inside its bounds, which every driver-produced iterate is.
@@ -218,11 +222,33 @@ inline void set_elastic_penalty(ElasticQp &e, double rho) {
     e.qp.g.tail(e.ns) = rho * e.slack_scale;
 }
 
+/// A rung that leaves rows open is worth offering only if it lowers the linearized violation h of
+/// the iterate by more than this share of min(1, r) h, r the trust radius (ElasticQp::useful_fall).
+/// A share, so that it means the same in every unit of the rows: a full step moves a row in a small
+/// unit by less than the feasibility tolerance, and that absolute measure would send feasible
+/// problems to restoration.
+///
+/// The radius, because what a step can gain is bounded by it: without it every step is refused once
+/// the radius is small. The least h within radius r is convex in r, so a least rung refused at r <
+/// 1 shows that no step of length 1 that keeps the other rows gains more than this share either:
+/// the answer does not come from the radius. The 1 is a length in the variables of the subproblem.
+///
+/// EMPIRICAL, no published constant (the 1e-4 of the funnel paper is a share of the TRUE
+/// violation's fall). In measurements with the active-set kernel, 1e-5, 1e-6 and 1e-8 solved the
+/// same problems, and 1e-4 and 1e-2 solved fewer. One row far away makes the share small while the
+/// others can be met.
+inline constexpr double kElasticUsefulShare = 1e-6;
+
 /// The multiplier stop proves a rung's violation v least to within e = max(this fraction of
 /// common.feasibility_tol, kElasticLeastRel * v), and never takes away a relaxation that a higher
 /// weight could close: what it proves exceeded is at least feasibility_tol, the bound of a closed
 /// one. The first term is tied to the tolerance because an absolute e could exceed a violation that
-/// a caller with a tight tolerance still wants closed.
+/// a caller with a tight tolerance still wants closed. After a rung that lowered h by no more
+/// than ElasticQp::useful_fall e is at most that fall: the ladder has then no usable step, and a
+/// larger e could hide the one that the next weight finds. The price: the proof covers steps that
+/// miss their rows by qp.feasibility_tol, so after such a rung it is out of reach for min(1, r) h
+/// below at least about qp.feasibility_tol / kElasticUsefulShare, 1e-3 at the defaults (more for
+/// several or large rows), and the ladder runs to its cap.
 inline constexpr double kElasticLeastTolFraction = 0.1;
 /// The part of e that is relative to v: a smaller one would fall below the rounding of v.
 inline constexpr double kElasticLeastRel = 1e-8;

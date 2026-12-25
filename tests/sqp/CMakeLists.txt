@@ -18,6 +18,7 @@ list(APPEND _hven_sqp_sources
     test_disproved_entry.cpp
     test_elastic_multiplier_stop.cpp
     test_elastic_rung_vehicle.cpp
+    test_elastic_usable_step.cpp
     test_elastic_witness_start.cpp
     test_equality_basis_driver.cpp
     test_equality_basis_unit.cpp

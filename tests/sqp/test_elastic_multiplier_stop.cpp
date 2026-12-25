@@ -263,6 +263,55 @@ TEST(ElasticLeastViolation, ARungThatIsNoStepProvesNothing) {
                 1e-12);
 }
 
+// After a rung without a useful fall the margin is at most ElasticQp::useful_fall, 1e-6 min(1, r)
+// h: here h = 0.3 and r = 0.1, so 3e-8. A tenth of the tolerance, 1e-7, and 1e-6 h are both more
+// than the 6e-8 by which the row c p <= -0.3 can still come closer, and with either the rung at p =
+// 0 would pass for the least one, and the ladder would end without the step to p = -0.1.
+TEST(ElasticLeastViolation, TheMarginHidesNoUsefulFall) {
+    const Vec none(0);
+    const Vec one = Vec::Constant(1, 1.0);
+    const auto proves = [&](double c, double p) {
+        const ElasticQp e = build_elastic_subproblem(
+            make_qp({0}, {0}, {}, {{{c}}, {-0.3}}, {-kInf}, {kInf}), 0.1, 1.0, 1e-9);
+        EXPECT_EQ(e.ns, 1);
+        EXPECT_NEAR(e.useful_fall, 3e-8, 1e-20);
+        ElasticStopCounts counts;
+        return LeastViolationTest(e, 1e-9).proves_least(Vec{{p, 0.3 + c * p}}, none, one, 1.0, none,
+                                                        none, 0.0, 1e-6, counts);
+    };
+    EXPECT_FALSE(proves(6e-7, 0.0)) << "a useful fall is left";
+    EXPECT_TRUE(proves(6e-7, -0.1)) << "the step that makes it is the least one";
+    EXPECT_TRUE(proves(1e-7, 0.0)) << "what is left, 1e-8, is not useful";
+}
+
+// The fall of the rung is read as the ladder reads it, with what the rung misses its own rows by:
+// h = 0.3 and r = 1e-3, so a fall is useful above 3e-10. The slack alone falls by 5e-10, and the
+// row is missed by 1e-9. That is no useful fall, and the margin must not hide the 5e-8 that are
+// left.
+TEST(ElasticLeastViolation, TheMarginReadsTheRowsOfTheRungToo) {
+    const Vec none(0);
+    const Vec one = Vec::Constant(1, 1.0);
+    const ElasticQp e = build_elastic_subproblem(
+        make_qp({0}, {0}, {}, {{{5e-5}}, {-0.3}}, {-kInf}, {kInf}), 1e-3, 1.0, 1e-9);
+    const Vec rung{{1e-5, 0.3 - 5e-10}};
+    LeastViolationTest test(e, 1e-9);
+    ASSERT_TRUE(test.violation_above(rung).has_value());
+    EXPECT_NEAR(*test.violation_above(rung), 0.3 + 5e-10, 1e-14);
+    ElasticStopCounts counts;
+    EXPECT_FALSE(test.proves_least(rung, none, one, 1.0, none, none, 0.0, 1e-6, counts));
+}
+
+// A slack below 0 by less than the tolerance is in the box, and the ladder counts its size: the
+// stop's number is never below the ladder's.
+TEST(ElasticLeastViolation, ASlackBelowZeroCountsAsInTheLadder) {
+    const ElasticQp e = build_elastic_subproblem(
+        make_qp({0}, {0}, {}, {{{1}}, {-0.3}}, {-kInf}, {kInf}), 1.0, 1.0, 1e-9);
+    const Vec rung{{-0.3 - 5e-10, -5e-10 / e.slack_scale(0)}};
+    const std::optional<double> v = LeastViolationTest(e, 1e-9).violation_above(rung);
+    ASSERT_TRUE(v.has_value());
+    EXPECT_GE(*v, e.slack_violations(rung).lpNorm<1>());
+}
+
 // The violation is rounded up. A row that is met with equality can be missed by its rounding, and
 // an equality is missed on either side; an inequality with more room than that is not missed.
 TEST(ElasticLeastViolation, TheRoundingOfARowThatCouldBeMissedIsCounted) {

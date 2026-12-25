@@ -221,7 +221,8 @@ numerically at a violated iterate; `refused_certificate` -- its infeasibility ce
 on `ipqp_fallback` the interior-point tier's status at its escape),
 `rung_status` (the final rung's), `rho` (the final rung's penalty), `rungs` (climbed above the first), `closed`,
 `reduced`, `promises_f`, `slack_l1` (0 unless the final rung is optimal), `exhausted` (the ladder gave no
-usable step: its final rung is not optimal, is neither `closed` nor `reduced` nor `promises_f`, or its step is zero once
+usable step: its final rung is not optimal, is neither `closed` nor `reduced` (the linearized violation falls by more
+than 1e-6 min(1, r) of itself, r the trust radius) and has no `promises_f` at an iterate that is feasible to the tolerance, or its step is zero once
 projected onto the bounds; it does not say that the penalty is at its last value), then (I19-1) `rho_0` (the
 surviving ladder's first penalty: after a certified fallback's floor retry that is the floor, not the first
 attempt's value), `minor_iterations` and `factorizations` (the ladder's own QP work over every rung it

@@ -265,11 +265,9 @@ TEST(InfeasibilityFlag, ACurvedInfeasibleProblemNeedsBoundsOrAnExactZeroSlope) {
     }
 }
 
-TEST(InfeasibilityFlag, SpeaksOfTheLinearizationAndNotOfTheProblem) {
-    // xyz = 1 is feasible ((1, 1, 1)), but from (1, 0, 1) the solve ends at the origin, where the
-    // linearization is -1 = 0. The flag is true, and that is its meaning. The bounds keep the test
-    // from needing slopes that are exactly 0: a point near the origin has the same answer.
-    Model m(Vec{{1.0, 0.0, 1.0}}, 2.0);
+/// xyz = 1 within |x| <= 2: feasible, (1, 1, 1).
+Model product_is_one(Vec x0) {
+    Model m(std::move(x0), 2.0);
     m.weight = 2.0;
     m.rows_e = 1;
     m.eq = [](const Vec &x) { return Vec{{x(0) * x(1) * x(2) - 1.0}}; };
@@ -279,11 +277,29 @@ TEST(InfeasibilityFlag, SpeaksOfTheLinearizationAndNotOfTheProblem) {
                    {le(0) * x(2), 0.0, le(0) * x(0)},
                    {le(0) * x(1), le(0) * x(0), 0.0}};
     };
-    const SqpResult r = solve(m);
+    return m;
+}
+
+TEST(InfeasibilityFlag, SpeaksOfTheLinearizationAndNotOfTheProblem) {
+    // xyz = 1 is feasible, but from (1/2, 0, 0) the solve ends at the origin, where the
+    // linearization is -1 = 0. The flag is true, and that is its meaning. The bounds keep the test
+    // from needing slopes that are exactly 0: a point near the origin has the same answer.
+    const SqpResult r = solve(product_is_one(Vec{{0.5, 0.0, 0.0}}));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible) << "the premise: the solve ends there";
     EXPECT_LE(r.x.lpNorm<Eigen::Infinity>(), 1e-6);
     EXPECT_TRUE(r.infeasibility_certified) << r.message;
     EXPECT_TRUE(says(r, kCertified)) << "the message says what is left open: " << r.message;
+}
+
+TEST(InfeasibilityFlag, AStepThatOnlyPromisesFDoesNotLeadToTheOrigin) {
+    // From (1, 0, 1) the second subproblem cannot approach the row, only the objective can fall,
+    // and the step that makes it fall leads to the origin and to the end above. Restoration begins
+    // there instead, and the solve ends at one of the four solutions.
+    const SqpResult r = solve(product_is_one(Vec{{1.0, 0.0, 1.0}}));
+    ASSERT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.x.prod(), 1.0, 1e-6);
+    EXPECT_NEAR(r.f, 3.0, 1e-5);
+    EXPECT_FALSE(r.infeasibility_certified);
 }
 
 /// 3 - 3x + s <= 0, twice 1.45x + x^2/4 + s <= 0 and t (1.3x + x^2) <= 0 from 0.5. For x in (0, 1)

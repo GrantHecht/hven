@@ -442,6 +442,23 @@ reads the first level-2 heading as the release's version. At the release it beco
   flush-to-zero), a number below about 2.2e-308 was taken for 0 there; for instance the bounds
   [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's mode
   comes back after each call. What was flushed before the call stays lost.
+- **Changed: a subproblem step that leaves constraints open must bring them closer; otherwise
+  feasibility restoration begins.** Where the linearized constraints cannot be met within the trust
+  region, the solver relaxes them, with a rising weight on their violation. The step that came out
+  was taken also when it lowered the linearized violation by nothing and only promised a lower
+  objective. An infeasible problem whose objective has no lower limit could go on so until the
+  iteration limit: `min -x` with the constraint `1 <= 0` ended `kIterationLimit`, and now ends
+  `kInfeasible`, certified, after one iteration. Such a step now has to lower the linearized
+  violation (the sum over the constraints) by more than a millionth of it, whatever the unit of a
+  constraint; with a trust radius `r` below 1, by more than `r` millionths. At a point that already
+  meets `common.feasibility_tol`, the promise of a lower objective is still enough. The millionth
+  was found by measuring and is not a published constant.
+
+  A feasible problem can end `kInfeasible` where the step found lowers the linearized violation by
+  no more than that share, although the violation itself can still fall.
+- **Changed: `ladder.reduced` in the trace** follows the same measure (it was a fall of the
+  linearized violation by at least `common.feasibility_tol`), and `ladder.exhausted` follows the new
+  rule.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

@@ -1048,10 +1048,15 @@ struct ElasticLadderReport {
     /// l1 residual of the rung's OWN rows at qs_e (equalities |.|, inequalities positive
     /// part); 0.0 when not kOptimal. slack_l1 + this bounds the step's linearized violation.
     double rung_residual_l1 = 0.0;
-    bool closed = false;  ///< kOptimal && slack_l1 + rung_residual_l1 <= feas_tol: shut.
-    bool reduced = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= violation_l1 - feas_tol.
+    bool closed = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= feas_tol: shut.
+    /// kOptimal, and slack_l1 + rung_residual_l1 lies below violation_l1 by more than
+    /// ElasticQp::useful_fall.
+    bool reduced = false;
     bool promises_f = false; ///< kOptimal and predicted_decrease(qp, p_elastic) > 0.
-    bool usable = false;     ///< kOptimal && (closed || reduced || promises_f).
+    /// closed || reduced, or promises_f at an iterate that the convergence test calls feasible.
+    /// Elsewhere a step that leaves rows open and does not approach them is no step: the published
+    /// methods restore there, and with f unbounded below such steps never end.
+    bool usable = false;
     /// @brief True iff the penalty can no longer lower this step's linearized violation. The final
     /// rung solved kOptimal, and one of two things holds:
     ///
@@ -1110,6 +1115,10 @@ struct ElasticSeedSource {
     /// the WORKING SET at the evidence's least-infeasible point (the ratio rule on
     /// its retained duals, geometric activity when they are absent).
     const IpqpInfeasibilityEvidence *evidence = nullptr;
+    /// Not a seed: the feasibility the convergence test reads at the iterate (SqpKkt::feasibility).
+    /// Within the tolerance a promised fall of f alone makes the last rung usable. The default says
+    /// that the iterate is not feasible.
+    double iterate_feasibility = std::numeric_limits<double>::infinity();
 };
 
 /// @brief What the active-set kernel did with the elastic rungs of one solve. Internal: no public
@@ -1138,7 +1147,7 @@ struct ElasticRungKernel {
 
 // Preconditions are documented, not validated: every arm of `seed` degrades to
 // "no hint" on a size it cannot use or a block that never fired, and the ladder
-// never reads it for a verdict.
+// never reads it for a verdict. `iterate_feasibility` is no arm and is read for `usable`.
 
 /// @brief Runs the rho ladder to exhaustion and judges the rung it stopped on.
 /// @param engine The engine every rung solves with.
