@@ -11,7 +11,7 @@ spellings, never integers: the numbers of retired values are not reused.
 
 | Status | Interior-point | SQP | Meaning |
 | --- | --- | --- | --- |
-| `kOptimal` | yes | yes | The engine's convergence test passed at the returned point. |
+| `kOptimal` | yes | yes | The engine's convergence test passed at the returned point. Both engines measure the variable bounds as you declared them, not as `bound_relax_factor` moved them. On the interior-point engine, where the last phase that ran was a feasibility phase (`IpmPhase::kSolve`), that test asks for feasibility and not for optimality: the message says so, and `stationarity` and `convergence.stationarity` are NaN. That includes a `kSolve` phase after a `kOptimize` that ended `kAcceptable`. |
 | `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier: the `termination.acceptable_*_tol` tolerances (default 1e-4 each, 100 times the default convergence tolerances; each tolerance in effect is the larger of the acceptable one and its convergence tolerance), met in your units as well as in the scaled problem's when the solve is scaled. The interior-point engine reports it after `termination.acceptable_iterations` (default 15) consecutive iterates inside those tolerances (the message gives the count), or when the iteration cannot continue from an iterate inside them (the message says what stopped it). On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point; on a scaled SQP solve the stationarity is read componentwise in your units, as the convergence test's caller-unit guard reads it; on an unscaled SQP solve the stationarity of the returned `x`, multipliers and `z` must be within the tolerance too. The stop reason is then `kNone` and the message names the exit. One further SQP case, also with stop reason `kNone`: a converged point whose stationarity exceeds `optimality_tol` at the returned multipliers, after small negative inequality multipliers were set to zero, and is within `termination.acceptable_stationarity_tol` there. |
 | `kIterationLimit` | yes | yes | The iteration cap was reached (`common.max_iterations`; per phase on the interior-point engine). `returned_best_iterate` says whether the best iterate was returned instead of the last (`common.return_best`). |
 | `kInfeasible` | uncertified only | certified or not | See [below](#kinfeasible-certified-or-not). |
@@ -110,7 +110,10 @@ stop request interrupts it: at most three exact products with the constraint Jac
 take seconds with millions of nonzeros.
 
 - **Interior-point engine:** only uncertified, with stop reason `kRestorationLocallyInfeasible`.
-  Feasibility restoration converged to a point that is still infeasible.
+  Feasibility restoration converged to a point that is still infeasible: its violation of your
+  constraints or variable bounds is above `feasibility_tol`. At a point within the tolerance the
+  solve ends `kStalled` (`kStageStalled`) instead, also when the problem is infeasible by less than
+  the tolerance.
 - **SQP, stop reason `kNone`, certified or not:** the restoration phase converged at a point whose
   largest violation exceeds `2 * feasibility_tol`: the slope of the total violation, within the
   variable bounds, is zero to `common.optimality_tol`, and the second-order check did not refute
@@ -145,9 +148,9 @@ certified or not.
 | `kStopRequested` | both | `kInterrupted` | The `SolveBudget::stop` token was triggered. A converged or acceptable verdict at the same point outranks it. |
 | `kException` | both | `kInterrupted` | An exception escaped the solve. The partial result is `last_result()`. |
 | `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. |
-| `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back. That iterate is returned with its multipliers cleared. SQP, scaled solve: also when only the final measurement of the returned point fails; then the last accepted iterate is returned with its multipliers, and the values that could not be measured are NaN. A `kInfeasible` stays when only the objective or its gradient fails there. |
+| `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back; on the interior-point engine also at the start point evaluated again after an iteration that took no step, or in a later phase. That iterate is returned with its multipliers cleared. SQP, scaled solve: also when only the final measurement of the returned point fails; then the last accepted iterate is returned with its multipliers, and the values that could not be measured are NaN. A `kInfeasible` stays when only the objective or its gradient fails there. |
 | `kEvaluationFailure` | interior-point | `kNumericalError` | Every trial evaluation of an iteration failed, and restoration could not take over. |
-| `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
+| `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; also restoration converging at a point within `feasibility_tol` from which the solve cannot resume; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
 | `kRestorationLocallyInfeasible` | interior-point | `kInfeasible` (uncertified) | Restoration converged to a point that is still infeasible. |
 | `kSubproblemFailure` | SQP | `kNumericalError`, `kAcceptable`, or `kInfeasible` (uncertified) | The QP subproblem failed and its retries were spent, or its quasi-Newton form could not be built. An infeasible subproblem gives `kInfeasible`. |
 | `kRestorationRefused` | SQP | `kNumericalError` or `kAcceptable` | Restoration was requested but could not run: the request came from inside restoration, or the entry cap was spent. |

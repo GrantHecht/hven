@@ -923,7 +923,7 @@ group; `SqpOptions::hessian_mode`).
 
 | counter | type | source | meaning |
 |---|---|---|---|
-| `eval_hess_calls` | integer | `SqpCounters::eval_hess_calls` | Lagrangian-Hessian evaluations (subproblem builds and warm-start structure probes) under `kExact`; 0 under `kLbfgsDamped`. Folded |
+| `eval_hess_calls` | integer | `SqpCounters::eval_hess_calls` | Lagrangian-Hessian evaluations (subproblem builds) under `kExact`; 0 under `kLbfgsDamped`. Folded |
 | `qn_updates` | integer | `SqpCounters::qn_updates` | pairs accepted into the L-BFGS window. Folded |
 | `qn_damped` | integer | `SqpCounters::qn_damped` | of those, Powell-damped. Folded |
 | `qn_skipped_nonfinite` | integer | `SqpCounters::qn_skipped_nonfinite` | pairs skipped: non-finite data. Folded |

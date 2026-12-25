@@ -118,11 +118,6 @@ std::vector<Arranged> setups() {
     std::vector<Arranged> out;
     out.push_back({"walk", line, quiet(), none, {InnerPlace::kWalk, InnerPlace::kBasis}, {}});
     {
-        Arranged s{"warm start", line, quiet(), none, {InnerPlace::kBasisWarmProbe}, {}};
-        s.warm = true;
-        out.push_back(s);
-    }
-    {
         SqpOptions o = quiet();
         o.advanced.second_order_correction = true;
         out.push_back({"correction", circle, o, none, {InnerPlace::kCorrection}, {}});
@@ -218,11 +213,13 @@ std::vector<Arranged> setups() {
                        none,
                        {InnerPlace::kProjection, InnerPlace::kLiftStep},
                        {}});
+        // The warm start's split is formed only where the declared structure does not match
+        // the recorded one, as on a problem whose rows the split reduces.
         Arranged s{"row twice, warm start",
                    twice(line),
                    quiet(),
                    none,
-                   {InnerPlace::kProjectionWarmProbe},
+                   {InnerPlace::kBasisWarmProbe, InnerPlace::kProjectionWarmProbe},
                    {}};
         s.warm = true;
         out.push_back(s);

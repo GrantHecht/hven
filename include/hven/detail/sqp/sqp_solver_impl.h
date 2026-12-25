@@ -37,6 +37,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
+#include <hven/detail/solver/solve_in_flight.h>
 #include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/elastic.h>
@@ -1634,6 +1635,18 @@ class SqpSolverImpl {
     /// @throws std::logic_error if a solve is in flight on this driver.
     void attach_trace(TraceSink *sink);
 
+    /// @brief Marks a public solve() as running, for the scope returned. The
+    ///        public handle calls it before it touches any state.
+    /// @throws std::logic_error if one is running on this driver already: a
+    ///         solve started from inside its own user code (a callback, a sink or
+    ///         the model).
+    [[nodiscard]] PublicSolveScope enter_public_solve();
+
+    /// @brief That refusal alone, for a caller that would change something before
+    ///        its first solve (run_continuation poses the model first).
+    /// @throws std::logic_error if a public solve is running on this driver.
+    void refuse_public_solve_in_flight() const;
+
     // --- The shared per-iteration callback ---
     /// @brief Installs the per-iteration callback both engines take.
     ///
@@ -2679,9 +2692,9 @@ class SqpSolverImpl {
     /// @param activity          The best-known QpSolution whose activity still
     ///                          describes the point being returned, or nullptr.
     /// @param qp                The subproblem the activity belongs to.
-    /// @param qp_built          False with a non-null `probe_ev`/`probe_x` pays
-    ///                          one extra eval_hess to hash a probe subproblem
-    ///                          at the exit point.
+    /// @param qp_built          False with a non-null `probe_ev`/`probe_x`
+    ///                          hashes the structure a subproblem at the exit
+    ///                          point would have. No model call.
     /// @param probe_ev          The probe evaluation, or nullptr to emit a cold
     ///                          object instead.
     /// @param probe_x           The point the probe is taken at.
@@ -2691,9 +2704,8 @@ class SqpSolverImpl {
     /// @param strategy          The globalization strategy, read for its state.
     /// @param hot               The hot handle to carry, if any.
     ///
-    /// CURVATURE SOURCE: the probe calls eval_hess under kExact (counted in
-    /// `SqpCounters::diagnostics.eval_hess_calls`, folded at `finish`) and NOT under kLbfgsDamped,
-    /// where it hashes the unlifted QN structure.
+    /// CURVATURE SOURCE: the structure hashed is the laid Hessian pattern under kExact and the
+    /// unlifted QN structure under kLbfgsDamped.
     ///
     /// @return The warm start to attach to `SqpResult::warm_start`.
     /// @see docs/notes/2026-09-header-prose-archive.md §sqp_solver.h
@@ -2750,10 +2762,12 @@ class SqpSolverImpl {
     ///
     /// Called after solve_impl's argument validation and before the major loop,
     /// so a mis-sized or non-finite x0 is still refused as it always was. Costs
-    /// one extra model evaluation, and only when the toggle is on.
+    /// one extra model evaluation, and only when the toggle is on. A kSeeded
+    /// ingest that the seeded dual clamp degrades to kCold spends it twice: the
+    /// factors are read again at x0.
     ///
     /// @param seam The solve's evaluation seam, unscaled on entry.
-    /// @param x0   The start point the factors are read at.
+    /// @param x0   The point the factors are read at: the one the solve starts from.
     /// @return The count of extra derivative evaluations spent (0 or 1), for the
     ///         caller to charge to its own counters.
     Index install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0) const;
@@ -2774,8 +2788,9 @@ class SqpSolverImpl {
     /// inside solve_impl and before its `sqp.solve.end` emission; the decision rides
     /// the exported warm start (d, or all ones when unscaled).
     /// The rule point is decided before the ingest's later checks: a kSeeded ingest
-    /// that the seeded dual clamp degrades to kCold stands on x0, but the factors were
-    /// read at warm.x and stay installed for that solve.
+    /// that the seeded dual clamp degrades to kCold stands on x0, but the COLUMN factors
+    /// were read at warm.x and stay installed for that solve (the row and objective
+    /// factors are read again at x0).
     /// Argument refusals are solve_impl's: a mis-sized or non-finite x0, or a seam
     /// and bridge over different providers, is handed to it unscaled to throw.
     SqpResult solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAssembly &bridge, const Vec &x0,
@@ -3217,9 +3232,6 @@ class SqpSolverImpl {
     // the engine stationarity, which the scaled test already passed there and which therefore
     // says nothing. Set at the exit, reset at every solve's entry.
     bool caller_guard_acceptable_ = false;
-    // eval_hess calls make_warm_start's exit probe made, folded by `finish` (whose arguments
-    // include that call, so the probe cannot write the result it is evaluated beside).
-    Index exit_probe_hess_calls_ = 0;
 
     // Is a public solve on THIS driver currently running? Set by an RAII guard
     // at solve_impl()'s entry -- the ONE place all four public solve() overloads
@@ -3231,6 +3243,10 @@ class SqpSolverImpl {
     // restoration is not like this: it runs in place on the one solver. Its own
     // guard comment says so.)
     bool solve_in_flight_ = false;
+
+    // Has a public solve() of this driver not returned yet? Wider than the flag
+    // above (see detail/solver/solve_in_flight.h); read by enter_public_solve().
+    bool public_solve_in_flight_ = false;
 
     // See attach_ledger's doc comment above for the whole contract;
     // nullptr (ledger_) is "off", exactly like QpEngine's own ledger_.

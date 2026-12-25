@@ -91,10 +91,12 @@ struct CommonOptions {
     /// Default 1e-6. Must be finite and > 0.
     double optimality_tol = 1e-6;
 
-    /// Feasibility tolerance on the equality and inequality residuals; the SQP also uses it as the
-    /// bound-activity tolerance of its stationarity measure.
+    /// Feasibility tolerance on the equality and inequality residuals and on the violation of the
+    /// variable bounds as declared; the SQP also uses it as the bound-activity tolerance of its
+    /// stationarity measure.
     ///
-    /// Feasibility tolerance: the equality and inequality residuals. The SQP
+    /// Feasibility tolerance: the equality and inequality residuals and the
+    /// violation of the variable bounds as declared. The SQP
     /// engine also uses it as the bound-activity tolerance of its stationarity
     /// measure. Default 1e-6. Must be finite and > 0.
     double feasibility_tol = 1e-6;

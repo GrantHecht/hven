@@ -275,14 +275,21 @@ struct IterationRecord {
     /// The three measures in the CALLER's units (the objective scale and, on an SQP solve,
     /// the row/column scaling mapped back; under column scaling each variable's residual
     /// is divided by its own column factor). Schema keys `stationarity_caller`,
-    /// `feasibility_caller`, `complementarity_caller`.
+    /// `feasibility_caller`, `complementarity_caller`. `stationarity_caller` is NaN on a row of
+    /// an interior-point feasibility phase (`IpmPhase::kSolve`) outside restoration: it is not
+    /// measured there.
     double stationarity_caller = 0.0;
     double feasibility_caller = 0.0;
     double complementarity_caller = 0.0;
     /// The three measures EXACTLY AS THE CONVERGENCE TEST COMPARES THEM with
     /// `optimality_tol` / `feasibility_tol` (the scaled problem's units; equal to the caller
     /// values on an unscaled solve). The console columns `stat feas comp` and the schema
-    /// keys `stationarity`, `feasibility`, `complementarity` print these.
+    /// keys `stationarity`, `feasibility`, `complementarity` print these. INTERIOR-POINT: both
+    /// feasibility members are the constraint rows alone; the test also compares the violation of
+    /// the declared variable bounds with `feasibility_tol`, which no member here holds, and on a
+    /// scaled solve (`objective_scale` other than 1, or `ipm.gradient_scaling`) the measures in
+    /// the caller's units with fixed bounds: stationarity 1, constraint violation 1e-4,
+    /// complementarity 1e-4.
     double stationarity = 0.0;
     double feasibility = 0.0;
     double complementarity = 0.0;

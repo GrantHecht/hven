@@ -4180,7 +4180,7 @@ void SqpSolverImpl::attach_ledger(Ledger *ledger, std::string label_prefix) {
 }
 
 void SqpSolverImpl::set_options(SqpOptions o) {
-    if (solve_in_flight_) {
+    if (solve_in_flight_ || public_solve_in_flight_) {
         throw std::logic_error(
             "SqpSolver::set_options: a solve is in flight on this driver; options may only be "
             "replaced between calls");
@@ -4302,12 +4302,26 @@ SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
 // (or the `fmt/color.h` it pulls) to destroy a driver.
 SqpSolverImpl::~SqpSolverImpl() = default;
 
+// A second solve on this driver would run through the running one's QP engines,
+// counters, clock and callback state.
+PublicSolveScope SqpSolverImpl::enter_public_solve() {
+    refuse_public_solve_in_flight();
+    return PublicSolveScope(public_solve_in_flight_);
+}
+
+void SqpSolverImpl::refuse_public_solve_in_flight() const {
+    if (public_solve_in_flight_) {
+        throw std::logic_error("SqpSolver::solve: a solve is in flight on this driver; another may "
+                               "only be started between calls");
+    }
+}
+
 void SqpSolverImpl::attach_trace(TraceSink *sink) {
     // BETWEEN SOLVES ONLY, on `set_options`' rule: the effective
     // sink is composed at solve entry and fixed for the solve, so a change made
     // mid-solve -- from inside a callback -- could not take effect in it. This
     // says so rather than silently deferring.
-    if (solve_in_flight_) {
+    if (solve_in_flight_ || public_solve_in_flight_) {
         throw std::logic_error(
             "SqpSolver::attach_trace: a solve is in flight on this driver; the trace sink may "
             "only be replaced between calls");
@@ -5375,10 +5389,11 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     // (1) solve_impl is the SINGLE site the flag is set from, and
     // (2) the restoration phase runs on a DISTINCT nested SqpSolver object
     // (see allow_restoration_), so it never re-enters this object's guard. A
-    // bool is exact under both. Should a future path ever re-enter solve_impl
-    // on the SAME driver, the inner scope's exit would clear the flag while the
-    // outer solve is still running -- at which point this must become a depth
-    // counter, not a flag.
+    // bool is exact under both, and the public handle refuses a second solve on
+    // the SAME driver (enter_public_solve). Should a path that does not come
+    // through the handle ever re-enter solve_impl on it, the inner scope's exit
+    // would clear the flag while the outer solve is still running -- at which
+    // point this must become a depth counter, not a flag.
     struct SolveInFlightGuard {
         bool &flag_;
         explicit SolveInFlightGuard(bool &f) : flag_(f) { flag_ = true; }
@@ -6387,10 +6402,10 @@ struct SqpSolverImpl::SolveState {
     //                   only before the very first one is ever built --
     //                   an immediate convergence at iter 0, a zero
     //                   budget, or the non-finite-x0 exit). On the FIRST
-    //                   TWO of those, make_warm_start hashes a PROBE of
-    //                   the model instead of `qp`; see its own THE
-    //                   ZERO-MAJOR PROBE note for why the hash is
-    //                   computable there and what it costs. THE THIRD IS
+    //                   TWO of those, make_warm_start hashes the laid
+    //                   structure instead of `qp`, without a model call;
+    //                   see AssemblyEvalSeam::subproblem_structure_hash
+    //                   for why the two hashes agree. THE THIRD IS
     //                   THE EXCEPTION: the non-finite-x0 exit passes a
     //                   null probe and emits a COLD object (valid =
     //                   false, hash 0) -- it stands at a point the model
@@ -6929,19 +6944,6 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     ssn_prox_center_x_out_ = Vec();
     ssn_prox_center_lambda_out_ = Vec();
 
-    // THE SCALING FACTORS, decided here: after every argument refusal this
-    // function makes (so the layer never changes which message a bad call gets)
-    // and before any evaluation the loop makes (so no moment is ever served at
-    // a different scale from another). The one extra derivative evaluation it
-    // may spend is charged like any other. Inert and free at the shipped
-    // default, where it neither evaluates nor installs anything.
-    out.counters.evals_full += this->install_solve_scaling(seam, x0);
-    // A COPY, taken once, and NOT a reference into the seam: `finish` puts the
-    // seam back to the identity for the length of one evaluation, and a
-    // reference would alias the member being overwritten. Empty and free when
-    // the solve is unscaled -- both factor blocks are then empty vectors.
-    solve_scaling = seam.scaling();
-
     // WARM-START INGEST.
     //
     // Resolves the level `warm` actually earns and, on a kSeeded-or-above
@@ -6983,9 +6985,10 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     //                                         solve's to hash and say so
     //                                         by contract; no VALID exit
     //                                         of THIS driver emits one
-    //                                         (make_warm_start probes the
-    //                                         model when no subproblem was
-    //                                         built), and the driver's one
+    //                                         (make_warm_start hashes the
+    //                                         laid structure when no
+    //                                         subproblem was built), and the
+    //                                         driver's one
     //                                         remaining 0, the unevaluable
     //                                         start point, is caught by
     //                                         the `warm.valid` line above
@@ -7017,24 +7020,21 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // (mesh_transfer.h, crossover.h's from_interior_point) produce good
     // ones.
     //
-    // THE HASH IS CHECKED AGAINST A PROBE, NOT AGAINST warm.x ITSELF.
-    // Building the REAL first subproblem to learn its structural_hash
-    // would mean already having decided x0 -- the very thing the hash
-    // is deciding -- so the probe is built at the CALLER'S OWN x0
-    // (already validated finite and n-sized above) with zero duals,
-    // never at warm.x. This is sound because detail::structural_hash
-    // (walk_engine.h) hashes H/Ae/Ai's SPARSITY PATTERN ONLY, never
-    // values: which entries a Jacobian/Hessian structurally has does
-    // not depend on x or on the multiplier values eval_hess is called
-    // with, only on the model's own construction -- which is a BINDING
-    // PRECONDITION on the model, not an assumption made here (see
-    // nlp_model.h's STRUCTURAL PATTERN INVARIANCE note, whose
-    // obj_scale/multiplier clause exists precisely because this probe
-    // and make_warm_start's emission probe both rest on it). So the probe's hash
-    // equals whatever building at `warm.x` would have hashed, without
-    // ever needing warm.x to be the right size for THIS model.
+    // THE HASH IS CHECKED AGAINST THE LAID STRUCTURE, WITHOUT A MODEL CALL.
+    // detail::structural_hash (walk_engine.h) hashes the SPARSITY PATTERNS of
+    // H/Ae/Ai and never a value, and every subproblem publishes its blocks on
+    // the patterns the seam laid from the model's declared structures (under
+    // kLbfgsDamped H is instead the UNLIFTED diagonal those subproblems carry).
     //
-    // THE PROBE IS SKIPPED ENTIRELY (no extra model evaluation at all)
+    // ONE CASE NEEDS VALUES. Under the equality basis a solve's subproblems may
+    // carry fewer equality rows than were declared, and which rows are retained
+    // is read off the Jacobian's values. So where the declared structure does not
+    // match and there are equality rows to split, the split is formed at the
+    // point this warm solve stands on (warm.x, projected as below) and the
+    // reduced structure is compared. That is the point the solve evaluates first
+    // in any case: x0, which a warm solve ignores, is not evaluated here.
+    //
+    // THE PROBE IS SKIPPED ENTIRELY (no comparison and no model call)
     // unless warm.valid, structure_hash != 0, AND every warm field this
     // ingest would use is already dimensionally consistent with `model`
     // -- x against n, lambda_e/lambda_i against me()/mi(), and
@@ -7066,9 +7066,8 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // NO MATTER WHAT the probe would have found -- SqpOptions::
     // start_level's own note says as much ("force EVERY solve on this
     // driver ... to behave exactly as the 2-arg one does"). Without this
-    // conjunct that solve pays the probe's model evaluation for a
-    // resolved_level the very next statement is going to discard -- one
-    // wasted eval per warm-looking call.
+    // conjunct that solve can pay the probe's model evaluation for a
+    // resolved_level the very next statement is going to discard.
     //
     // The condition is split in two across `warm_dims_plausible` and
     // `probe_is_worth_running` below. `warm_dims_plausible` carries
@@ -7106,68 +7105,100 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     const bool probe_is_worth_running =
         ingest_allowed && warm.structure_hash != 0 &&
         static_cast<int>(opts_.common.start_level) >= static_cast<int>(StartLevel::kWarm);
+    // THE WARM POINT'S BOX (v0.2.2): under `project_start_point` the warm x is projected onto the
+    // box exactly as x0 is (min(max(x, l), u), componentwise), before the first evaluation, so a
+    // warm solve too evaluates nothing outside the bounds. Not counted in start_point_clamps,
+    // which is stated against the x0 argument. A point inside its box is untouched.
+    Vec warm_point;
+    if (ingest_allowed) {
+        warm_point = warm.x;
+        if (opts_.project_start_point && warm_point.size() == seam.lower().size() &&
+            warm_point.size() == seam.upper().size() &&
+            ((warm_point - seam.lower()).minCoeff() < 0.0 ||
+             (seam.upper() - warm_point).minCoeff() < 0.0)) {
+            warm_point = warm_point.cwiseMax(seam.lower()).cwiseMin(seam.upper());
+        }
+    }
+    // THE SCALING FACTORS, decided here: after every argument refusal this
+    // function makes (so the layer never changes which message a bad call gets)
+    // and before any evaluation the loop makes (so no moment is ever served at
+    // a different scale from another). They are read at the point the solve
+    // stands on -- the warm point of an ingested object, else x0 -- so a warm
+    // solve does not evaluate the x0 it ignores. The one extra derivative
+    // evaluation it may spend is charged like any other. Inert and free at the
+    // shipped default, where it neither evaluates nor installs anything.
+    out.counters.evals_full += this->install_solve_scaling(seam, ingest_allowed ? warm_point : x0);
+    // A COPY, and NOT a reference into the seam: `finish` puts the seam back to
+    // the identity for the length of one evaluation, and a reference would alias
+    // the member being overwritten. Empty and free when the solve is unscaled --
+    // both factor blocks are then empty vectors.
+    solve_scaling = seam.scaling();
     if (probe_is_worth_running) {
-        // THE VALUES-ONLY PROBE. structural_hash reads H/Ae/Ai's
-        // SPARSITY PATTERN ONLY (this block's own note above), never
-        // f/grad/cE/cI's VALUES, so f/cE/cI are fetched through
-        // eval_nlp_values (never more expensive than the eval_f/eval_ce/
-        // eval_ci of a full eval_nlp call, and cheaper on a model that
-        // overrides eval_values) and eval_grad is skipped entirely --
-        // nothing downstream of this block ever reads a gradient. Je/Ji
-        // ARE fetched, directly and unconditionally when me()/mi() > 0:
-        // they become Ae/Ai, and Ae/Ai's PATTERN is exactly what gets
-        // hashed, so those two calls pay for the hash, not for values.
-        NlpEval probe_ev = seam.eval_nlp_values(x0);
-        ++out.counters.diagnostics.evals_values;
-        // The Jacobians-alone moment: the two Jacobian calls this block needs,
-        // in one request that names exactly them (see the seam's
-        // jacobians_only, which leaves a block the declaration gives no rows
-        // alone, precisely as the me()/mi() guards here did).
-        seam.jacobians_only(probe_ev, x0);
-        // THE CURVATURE SOURCE: under kLbfgsDamped the probe makes no
-        // Hessian call and hashes the UNLIFTED QN structure the solve's subproblems carry.
-        QpProblem probe;
+        // THE CURVATURE BLOCK'S PATTERN: the laid Hessian's, or under kLbfgsDamped the
+        // diagonal on the structural variables that the solve's subproblems carry.
+        SpMatRM probe_hessian;
         if (opts_.hessian_mode == SqpHessianMode::kLbfgsDamped) {
-            probe =
-                seam.build_subproblem_without_hessian(probe_ev, x0, 1.0, qn_probe_struct(n), 1.0);
+            const Index n_struct = qn_probe_struct(n);
+            std::vector<Eigen::Triplet<double>> diagonal;
+            diagonal.reserve(static_cast<std::size_t>(n_struct));
+            for (Index i = 0; i < n_struct; ++i) {
+                diagonal.emplace_back(i, i, 1.0);
+            }
+            probe_hessian = SpMatRM(n, n);
+            probe_hessian.setFromTriplets(diagonal.begin(), diagonal.end());
+            probe_hessian.makeCompressed();
         } else {
-            probe = seam.build_subproblem(probe_ev, x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()),
-                                          1.0);
-            ++out.counters.diagnostics.eval_hess_calls;
+            probe_hessian = seam.hessian_pattern();
         }
-        if (opts_.advanced.equality_basis && seam.me() > 0 && probe_ev.all_finite &&
-            jacobian_values_finite(probe_ev)) {
-            detail::EqualityBasis probe_basis;
-            detail::inner_basis(detail::InnerPlace::kBasisWarmProbe, &inner_failures_, probe_basis,
-                                probe_ev.Je, seam.lower(), seam.upper());
-            record_computation(out.equality_basis, probe_basis);
-            // A refused split (kLift) or a refused projection leaves the probe
-            // unreduced; its hash then degrades the level. Counted, never silent
-            // (SqpEqualityBasisReport::warm_probe_refusals).
-            bool probe_reduced = probe_basis.refusal() != detail::EqualityBasisRefusal::kLift;
-            if (probe_reduced) {
+        bool matches = combined_pattern_hash(probe_hessian, seam.equality_pattern(),
+                                             seam.inequality_pattern()) == warm.structure_hash;
+        if (!matches && opts_.advanced.equality_basis && seam.me() > 0) {
+            // THE VALUES AND THE JACOBIANS, and nothing else: the split reads Je and the
+            // projection be, so no gradient and no Hessian is asked for.
+            NlpEval probe_ev = seam.eval_nlp_values(warm_point);
+            ++out.counters.diagnostics.evals_values;
+            // The Jacobians-alone moment: the two Jacobian calls this block needs,
+            // in one request that names exactly them (see the seam's
+            // jacobians_only).
+            seam.jacobians_only(probe_ev, warm_point);
+            if (probe_ev.all_finite && jacobian_values_finite(probe_ev)) {
+                QpProblem probe = seam.build_subproblem_without_hessian(probe_ev, warm_point, 1.0,
+                                                                        /*n_struct=*/0, 1.0);
+                probe.H = probe_hessian;
+                detail::EqualityBasis probe_basis;
+                detail::inner_basis(detail::InnerPlace::kBasisWarmProbe, &inner_failures_,
+                                    probe_basis, probe_ev.Je, seam.lower(), seam.upper());
+                record_computation(out.equality_basis, probe_basis);
+                // A refused split (kLift) or a refused projection leaves the probe
+                // unreduced; its hash then degrades the level. Counted, never silent
+                // (SqpEqualityBasisReport::warm_probe_refusals).
+                bool probe_reduced = probe_basis.refusal() != detail::EqualityBasisRefusal::kLift;
+                if (probe_reduced) {
 #ifdef HVEN_TESTING
-                const QpProblem probe_unreduced = probe;
+                    const QpProblem probe_unreduced = probe;
 #endif
-                double probe_bound = 0.0;
-                probe_reduced =
-                    detail::inner_reduce(detail::InnerPlace::kProjectionWarmProbe, &inner_failures_,
-                                         probe_basis, probe, &probe_bound);
+                    double probe_bound = 0.0;
+                    probe_reduced =
+                        detail::inner_reduce(detail::InnerPlace::kProjectionWarmProbe,
+                                             &inner_failures_, probe_basis, probe, &probe_bound);
 #ifdef HVEN_TESTING
-                const double seam_tol = detail::testing::EqualityBasisSeam::warm_probe_forward_tol;
-                if (probe_reduced && probe_basis.reduces() && seam_tol > 0.0 &&
-                    !(probe_bound <= seam_tol)) {
-                    probe_reduced = false;
-                    probe = probe_unreduced; // reduce()'s own failure contract: qp untouched
+                    const double seam_tol =
+                        detail::testing::EqualityBasisSeam::warm_probe_forward_tol;
+                    if (probe_reduced && probe_basis.reduces() && seam_tol > 0.0 &&
+                        !(probe_bound <= seam_tol)) {
+                        probe_reduced = false;
+                        probe = probe_unreduced; // reduce()'s own failure contract: qp untouched
+                    }
+#endif
                 }
-#endif
-            }
-            if (!probe_reduced) {
-                ++out.equality_basis.warm_probe_refusals;
-                ++out.equality_basis.lift_refusals;
+                if (!probe_reduced) {
+                    ++out.equality_basis.warm_probe_refusals;
+                    ++out.equality_basis.lift_refusals;
+                }
+                matches = detail::structural_hash(probe) == warm.structure_hash;
             }
         }
-        if (detail::structural_hash(probe) == warm.structure_hash) {
+        if (matches) {
             resolved_level = warm.hot != nullptr ? StartLevel::kHot : StartLevel::kWarm;
         }
     }
@@ -7198,16 +7229,8 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     st.warm_state_ingest = warm_state_ingest;
     out.counters.diagnostics.n_seeded = resolved_level == StartLevel::kSeeded ? 1 : 0;
 
-    x = warm_ingest ? warm.x : x0;
-    // THE WARM POINT'S BOX (v0.2.2): under `project_start_point` the warm x is projected onto the
-    // box exactly as x0 is (min(max(x, l), u), componentwise), before the first evaluation, so a
-    // warm solve too evaluates nothing outside the bounds. Not counted in start_point_clamps,
-    // which is stated against the x0 argument. A point inside its box is untouched.
-    if (warm_ingest && opts_.project_start_point && x.size() == seam.lower().size() &&
-        x.size() == seam.upper().size() &&
-        ((x - seam.lower()).minCoeff() < 0.0 || (seam.upper() - x).minCoeff() < 0.0)) {
-        x = x.cwiseMax(seam.lower()).cwiseMin(seam.upper());
-    }
+    // The warm point is projected above; `warm_ingest` implies `ingest_allowed`.
+    x = warm_ingest ? warm_point : x0;
     lambda_e = warm_ingest ? warm.lambda_e : Vec::Zero(seam.me());
     lambda_i = warm_ingest ? warm.lambda_i : Vec::Zero(seam.mi());
     // THE SCALING LAYER'S INGEST BOUNDARY, and it is exactly these two vectors. Every
@@ -7423,6 +7446,11 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             lambda_i = Vec::Zero(seam.mi());
             have_seed = false;
             crash_pending = opts_.advanced.crash_basis;
+            // The row and objective factors were read at the object's point, which this
+            // solve has left: they are read again at x0, from the unscaled seam.
+            seam.install_scaling(detail::ProblemScaling{});
+            out.counters.evals_full += this->install_solve_scaling(seam, x);
+            solve_scaling = seam.scaling();
             ev = seam.eval_nlp(x, lambda_e, lambda_i);
             ++out.counters.evals_full;
         }
@@ -9538,10 +9566,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             ~SubDriverDepth() { --detail::testing::SqpLadderSeam::sub_driver_depth; }
         } const seam_sub_driver_depth;
 #endif
-        // THE PHASE'S BRIDGE reads its patterns by evaluating the wrapper at its own start point,
-        // a point this solve reached. A model that throws there is no worse than one that returns
-        // NaN there: the patterns are the parent's, extended, and the sub-solve's own evaluations
-        // meet the failure where it matters.
+        // THE PHASE'S BRIDGE takes the patterns the wrapper declares. Over a model that declares
+        // none it evaluates the wrapper at its own start point, a point this solve reached. A model
+        // that throws there is no worse than one that returns NaN there: the patterns are the
+        // parent's, extended, and the sub-solve's own evaluations meet the failure where it
+        // matters.
         const auto phase_patterns = [&](SpMatRM &hess, SpMatRM &jac_e, SpMatRM &jac_i) {
             const Index nx = bridge.model().n();
             SpMatRM parent_jac_e =
@@ -10608,8 +10637,8 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
     const bool want_rows = payload_requests(iteration_payload_, IterationPayload::kConstraints) &&
                            mj.event_rows_measured;
     if (want_rows) {
-        detail::compose_event_rows(callback_rows_, mj.event_ce, mj.event_ci, event_g_scratch_,
-                                   event_violation_scratch_);
+        detail::compose_event_rows(callback_rows_, mj.event_x, mj.event_ce, mj.event_ci,
+                                   event_g_scratch_, event_violation_scratch_);
     } else {
         event_g_scratch_.resize(0);
         event_violation_scratch_.resize(0);
@@ -10849,48 +10878,63 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 cp.z.array() /= column_units_->array();
             }
         }
-        if (want_diagnostics && mj.kkt.finite) {
-            if (carried != nullptr && !moved) {
-                cp.diag = *carried;
-            } else {
-                // grad L in the caller's variables and units: / obj, then / d_j.
-                Vec grad_lag_c = mj.kkt.grad_lag;
-                if (scaled) {
-                    grad_lag_c /= sc.obj;
+        const bool fold_diag = want_diagnostics && mj.kkt.finite && (carried == nullptr || moved);
+        if (want_diagnostics && mj.kkt.finite && !fold_diag) {
+            cp.diag = *carried;
+        }
+        if (mj.kkt.finite && (columns || fold_diag)) {
+            // grad L in the caller's variables and units: / obj, then / d_j.
+            Vec grad_lag_c = mj.kkt.grad_lag;
+            if (scaled) {
+                grad_lag_c /= sc.obj;
+            }
+            if (columns && grad_lag_c.size() == column_units_->size()) {
+                grad_lag_c.array() /= column_units_->array();
+            }
+            bool refolded = true;
+            if (moved) {
+                // grad L moves by Ji_c^T (swept_c - lambda_c), and Ji_c^T w =
+                // D^-1 Ji~^T (w / r) since Ji~ = R Ji_c D.
+                if (st.ev.Ji.rows() == cp.lambda_i.size() && st.ev.Ji.cols() == grad_lag_c.size()) {
+                    Vec w = cp.lambda_i - unswept_i;
+                    if (scaled && w.size() == sc.ineq_rows.size()) {
+                        w.array() /= sc.ineq_rows.array();
+                    }
+                    Vec dg = st.ev.Ji.transpose() * w;
+                    if (columns) {
+                        dg.array() /= column_units_->array();
+                    }
+                    grad_lag_c += dg;
+                } else {
+                    refolded = false;
                 }
-                if (columns && grad_lag_c.size() == column_units_->size()) {
-                    grad_lag_c.array() /= column_units_->array();
-                }
-                bool refolded = true;
-                if (moved) {
-                    // grad L moves by Ji_c^T (swept_c - lambda_c), and Ji_c^T w =
-                    // D^-1 Ji~^T (w / r) since Ji~ = R Ji_c D.
-                    if (st.ev.Ji.rows() == cp.lambda_i.size() &&
-                        st.ev.Ji.cols() == grad_lag_c.size()) {
-                        Vec w = cp.lambda_i - unswept_i;
-                        if (scaled && w.size() == sc.ineq_rows.size()) {
-                            w.array() /= sc.ineq_rows.array();
+            }
+            const AssemblyEvalSeam &box =
+                columns && column_caller_seam_ != nullptr ? *column_caller_seam_ : seam;
+            const double tol = opts_.common.feasibility_tol;
+            const bool formable = refolded && st.ev.grad.allFinite();
+            if (columns && cp.z.size() == cp.x.size()) {
+                // UNDER COLUMN FACTORS THE BOUND PRICES FOLLOW THE CALLER'S ACTIVITY ALONE, as
+                // the result's do. The engine's (its tolerance times the factor, in the caller's
+                // units) can price a variable the caller holds to be off its bound.
+                for (Index i = 0; i < cp.z.size(); ++i) {
+                    if (cp.x(i) - box.lower()(i) <= tol || box.upper()(i) - cp.x(i) <= tol) {
+                        if (formable) {
+                            cp.z(i) = grad_lag_c(i);
                         }
-                        Vec dg = st.ev.Ji.transpose() * w;
-                        if (columns) {
-                            dg.array() /= column_units_->array();
-                        }
-                        grad_lag_c += dg;
                     } else {
-                        refolded = false;
+                        cp.z(i) = 0.0;
                     }
                 }
-                const AssemblyEvalSeam &box =
-                    columns && column_caller_seam_ != nullptr ? *column_caller_seam_ : seam;
+            } else if (moved && formable) {
                 // THE BOUND PRICES BELONG TO THE EXPORTED ROW PRICES, as in `finish`: where one
                 // was set to 0 they are formed again from grad L there.
-                if (moved && refolded && st.ev.grad.allFinite()) {
-                    cp.z = reform_bound_prices(cp.z, grad_lag_c, cp.x, box.lower(), box.upper(),
-                                               opts_.common.feasibility_tol);
-                }
+                cp.z = reform_bound_prices(cp.z, grad_lag_c, cp.x, box.lower(), box.upper(), tol);
+            }
+            if (fold_diag) {
                 cp.diag = detail::compute_declared_diagnostics_from_grad_lag(
                     cp.x, cp.lambda_i, cp.z, grad_lag_c, cp.ce, cp.ci, box.lower(), box.upper(), {},
-                    opts_.common.feasibility_tol);
+                    tol);
                 if (!refolded) {
                     // No Jacobian to re-fold with: the price-reading measure is unmeasured.
                     cp.diag.stationarity = std::numeric_limits<double>::quiet_NaN();
@@ -15127,8 +15171,8 @@ detail::SqpWarmState SqpSolverImpl::make_warm_start(AssemblyEvalSeam &seam,
     w.tr_radius = delta;
     w.primal_delta = primal_delta_eff;
     w.dual_mu = dual_mu_eff;
-    // THE ZERO-MAJOR PROBE -- see this function's own note above for why
-    // the middle branch is sound, what it costs, and which exits pay it.
+    // THE ZERO-MAJOR EXIT: no subproblem was built, and the middle branch hashes the
+    // structure one would have (subproblem_structure_hash). It makes no model call.
     // The last branch is THE UNEVALUABLE EXIT: no probe, and the hash
     // stays at sqp_warm_state.h's sentinel on an object already marked cold.
     if (qp_built) {
@@ -15138,21 +15182,7 @@ detail::SqpWarmState SqpSolverImpl::make_warm_start(AssemblyEvalSeam &seam,
             w.structure_hash = detail::structural_hash(seam.build_subproblem_without_hessian(
                 *probe_ev, *probe_x, 1.0, qn_probe_struct(n), 1.0));
         } else {
-            try {
-                const QpProblem probe =
-                    seam.build_subproblem(*probe_ev, *probe_x, Vec::Zero(seam.me()),
-                                          Vec::Zero(seam.mi()), /*obj_scale=*/1.0);
-                w.structure_hash = detail::structural_hash(probe);
-            } catch (const EvaluationError &) {
-                // The start point of a caller's solve propagates it (core/errors.h).
-                // Elsewhere -- a point restoration reached, a restoration sub-solve --
-                // the exit stands and the object goes out without a hash.
-                if (!is_restoration_sub_driver_ &&
-                    (finish_state_ == nullptr || at_start_point(*finish_state_))) {
-                    throw;
-                }
-            }
-            ++exit_probe_hess_calls_;
+            w.structure_hash = seam.subproblem_structure_hash(*probe_ev);
         }
     }
     return w;
@@ -15176,7 +15206,7 @@ void SqpSolverImpl::attach_best_iterate(const SolveState &st, SolveStatus status
     sweep_negative_face_prices(lambda_i, discarded);
     // Into the row space by the event's own maps.
     detail::compose_event_lambda(callback_rows_, st.mb.rows_lambda_e, lambda_i, best.lambda);
-    detail::compose_event_rows(callback_rows_, st.mb.rows_ce, st.mb.rows_ci, best.g,
+    detail::compose_event_rows(callback_rows_, best.x, st.mb.rows_ce, st.mb.rows_ci, best.g,
                                best.row_violation);
     detail::split_bound_multipliers(best.z, best.z_lower, best.z_upper);
 }
@@ -15205,8 +15235,6 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             out.best_iterate.reset();
         }
     }
-    out.counters.diagnostics.eval_hess_calls += exit_probe_hess_calls_;
-    exit_probe_hess_calls_ = 0;
     out.x = x;
     detail::engine_rows(out).lambda_e = lambda_e;
     detail::engine_rows(out).lambda_i = lambda_i;
@@ -15544,7 +15572,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // z with no price cut); the two feasibility halves are the declared,
     // caller-unit ones just written (NaN when unmeasured, which fails the test). Top level only:
     // a restoration sub-solve's status is read by the parent's switch. The best iterate is
-    // dropped as attach_best_iterate drops it for any kAcceptable.
+    // dropped as attach_best_iterate drops it for any kAcceptable, unless it is the returned point
+    // (returned_best_iterate implies best_iterate).
     // THE GUARD'S STALL EXIT is labelled on the caller-unit stationarity it stopped on
     // (caller_guard_acceptable_): the engine's passed the scaled test there and says nothing.
     // THE CALLER'S UNITS ON A SCALED SOLVE (v0.2.2): the engine's stationarity and
@@ -15565,13 +15594,16 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         if (!stop_detail_.empty()) {
             origin += fmt::format(" ({})", stop_detail_);
         }
+        // A copy: the result keeps its own where the best iterate is the returned point.
         if (column_units_ != nullptr) {
-            before_label_ = ExitBeforeLabel{out.status, last_stop_reason_, stop_detail_,
-                                            std::move(out.best_iterate)};
+            before_label_ =
+                ExitBeforeLabel{out.status, last_stop_reason_, stop_detail_, out.best_iterate};
         }
         publish_stop(StopReason::kNone, std::move(origin));
         out.status = SolveStatus::kAcceptable;
-        out.best_iterate.reset();
+        if (!out.returned_best_iterate) {
+            out.best_iterate.reset();
+        }
     } else if (!is_restoration_sub_driver_ && out.status == SolveStatus::kOptimal && prices_cut &&
                finish_state_ != nullptr) {
         // AND kOptimal, which was decided at the prices before the cut: where the returned ones
@@ -15910,7 +15942,7 @@ bool SqpSolverImpl::try_move_onto_bounds(SolveState &st, MajorState &mj, Assembl
     st.rollback.valid = false; // the iterate moved by other means than a commit
     st.subproblem_is_stale = true;
     st.moved_onto_bounds = true;
-    // Not the caller's start point any more: a later failure here is not the start's to rethrow.
+    // Not the caller's start point any more.
     st.at_start = false;
     mj.kkt = std::move(kkt);
     return true;

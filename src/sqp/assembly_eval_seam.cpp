@@ -16,6 +16,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/core/pattern_hash.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
@@ -914,6 +915,27 @@ std::vector<char> AssemblyEvalSeam::nonlinear_variables() {
         }
     }
     return out;
+}
+
+const SpMatRM &AssemblyEvalSeam::hessian_pattern() {
+    this->relay_if_stale();
+    return hessian_pattern_;
+}
+
+const SpMatRM &AssemblyEvalSeam::equality_pattern() {
+    this->relay_if_stale();
+    return equality_pattern_;
+}
+
+const SpMatRM &AssemblyEvalSeam::inequality_pattern() {
+    this->relay_if_stale();
+    return inequality_pattern_;
+}
+
+std::uint64_t AssemblyEvalSeam::subproblem_structure_hash(const NlpEval &ev) {
+    this->relay_if_stale();
+    this->require_bundle_matches_layout(ev, "subproblem_structure_hash");
+    return combined_pattern_hash(hessian_pattern_, ev.Je, ev.Ji);
 }
 
 QpProblem AssemblyEvalSeam::build_subproblem_without_hessian(const NlpEval &ev, const Vec &x,

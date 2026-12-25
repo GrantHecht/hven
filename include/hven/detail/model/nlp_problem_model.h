@@ -254,6 +254,10 @@ class NlpProblemModel final : public NlpModel {
     void eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                             const Vec &lambda_i, SpMatRM &out) const override;
 
+    /// @brief The patterns laid at construction from the problem's declared structures; no
+    ///        callback is called, so none of them has to be defined at start_point().
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override;
+
     /// @brief Declared variable lower bounds, as the absent-bound rule reads them.
     const Vec &lower() const override { return x_lower_; }
     /// @brief Declared variable upper bounds, as the absent-bound rule reads them.
@@ -306,6 +310,12 @@ class NlpProblemModel final : public NlpModel {
     ///        problem even at the cached point. A Problem calls this at every
     ///        solve entry: between solves the problem's values may change.
     void invalidate_cache() const;
+
+    /// @brief g(x) as the problem returned it, one value per declared row, or nullptr where the
+    ///        cache does not hold it at @p x. Never calls the problem.
+    const Vec *cached_rows(const Vec &x) const {
+        return g_valid_ && x_cache_.size() == x.size() && x_cache_ == x ? &g_cache_ : nullptr;
+    }
 
     /// @brief The row classification decided at construction.
     const NlpRowClassification &rows() const { return rows_; }

@@ -292,37 +292,43 @@ NlpModelAssembly::LaidStructures NlpModelAssembly::lay(int partition_count) cons
     // piece-sum conjunct is vacuous here and every other check applies.
     laid.declaration_.validate();
 
-    // The patterns, walked once at the model's own start point. Which point is
-    // immaterial by the model's invariance precondition; the start point is the
-    // one point every model is required to be able to produce.
+    // The patterns: as the model declares them, or, from a model that declares none, walked
+    // once at its own start point. Which point is immaterial by the model's invariance
+    // precondition; the start point is the one point every model is required to be able to
+    // produce. A block with no rows is not evaluated, and its destination carries the empty
+    // shape explicitly.
     const Vec x = model_->start_point();
     require_block_size(x.size(), primal_vars_, "start_point()");
-    const Vec zero_equality = Vec::Zero(equality_rows_);
-    const Vec zero_inequality = Vec::Zero(inequality_rows_);
-
-    // A quasi-Newton-only model has no Hessian claim, and its eval_hess is not
-    // called (nlp_model.h). A block with no rows is not evaluated, and its
-    // destination carries the empty shape explicitly.
+    // A quasi-Newton-only model has no Hessian claim, and its eval_hess is not called
+    // (nlp_model.h).
     SpMatRM hessian(primal_vars_, primal_vars_);
-    hessian.makeCompressed();
     SpMatRM equality_jacobian(0, primal_vars_);
     SpMatRM inequality_jacobian(0, primal_vars_);
-    try {
-        if (model_->has_hessian()) {
-            model_->eval_hess_in_place(x, 1.0, zero_equality, zero_inequality, hessian);
+    const bool declared =
+        model_->declared_patterns(equality_jacobian, inequality_jacobian, hessian);
+    if (!model_->has_hessian()) {
+        hessian = SpMatRM(primal_vars_, primal_vars_);
+    }
+    if (!declared) {
+        const Vec zero_equality = Vec::Zero(equality_rows_);
+        const Vec zero_inequality = Vec::Zero(inequality_rows_);
+        try {
+            if (model_->has_hessian()) {
+                model_->eval_hess_in_place(x, 1.0, zero_equality, zero_inequality, hessian);
+            }
+            if (equality_rows_ > 0) {
+                model_->eval_jac_e_in_place(x, equality_jacobian);
+            }
+            if (inequality_rows_ > 0) {
+                model_->eval_jac_i_in_place(x, inequality_jacobian);
+            }
+        } catch (const EvaluationError &) {
+            // Only the patterns are wanted: a consumer that has them needs no evaluation.
+            if (!known_patterns_) {
+                throw;
+            }
+            known_patterns_(hessian, equality_jacobian, inequality_jacobian);
         }
-        if (equality_rows_ > 0) {
-            model_->eval_jac_e_in_place(x, equality_jacobian);
-        }
-        if (inequality_rows_ > 0) {
-            model_->eval_jac_i_in_place(x, inequality_jacobian);
-        }
-    } catch (const EvaluationError &) {
-        // Only the patterns are wanted: a consumer that has them needs no evaluation.
-        if (!known_patterns_) {
-            throw;
-        }
-        known_patterns_(hessian, equality_jacobian, inequality_jacobian);
     }
 
     // Dimensions before anything is read out of these three. Every claim below

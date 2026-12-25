@@ -1476,12 +1476,12 @@ TEST(IpmWarmStart, ARelayThatEmptiesTheBoundSetLeavesNoBoundStoryOnTheSameInstan
         o.common.verbosity = hven::Verbosity::kSilent;
         solver.set_options(std::move(o));
     }
-    // The widest relaxation the contract allows (1e-2), so x0's relaxed box is
-    // [0.24, 0.26] -- room enough for the barrier to sit inside, rather than
-    // the default 1e-8's 5e-9-wide slit.
+    // x0's relaxed box is 0.25 +- 5e-7: wider than the default factor's, and inside the
+    // feasibility tolerance (1e-6), beyond which a point outside the declared bound is not
+    // optimal.
     {
         auto o = solver.options();
-        o.bound_relax_factor = hven::detail::kMaxBoundRelaxFactor;
+        o.bound_relax_factor = 5.0e-7;
         o.fixed_variable_treatment = hven::IpmFixedVariableTreatment::kRelaxBounds;
         solver.set_options(std::move(o));
     }

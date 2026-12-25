@@ -254,14 +254,11 @@ TEST(NLPAdapterAssemblyTest, KktMatchesDenseReferenceAndCallbacksAreCounted) {
     auto prob = std::make_shared<AsmTestProblem>();
     auto core = adapter_host(prob);
 
-    // Setup walks the model's three patterns once, at its start point, so a
-    // derivative callback each is spent before any assembly runs; the residual
-    // callback is not needed for a pattern and is not spent.
+    // Setup takes the three patterns from the declared structures: no callback is
+    // spent before any assembly runs.
     EXPECT_EQ(prob->n_eval_g_, 0);
-    EXPECT_EQ(prob->n_eval_jac_, 1);
-    EXPECT_EQ(prob->n_eval_hess_, 1);
-    prob->n_eval_jac_ = 0;
-    prob->n_eval_hess_ = 0;
+    EXPECT_EQ(prob->n_eval_jac_, 0);
+    EXPECT_EQ(prob->n_eval_hess_, 0);
 
     auto nlp = hven::detail::make_nlp_program(core);
 

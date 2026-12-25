@@ -32,18 +32,25 @@ namespace {
     throw std::invalid_argument(std::move(message));
 }
 
-/// A finite bound moved out by the relax factor times max(1, |bound|) -- the one
-/// rule every recorded bound gets, at classification and at a value update. The
-/// move saturates at the largest finite double: a real bound near it (possible
-/// under infinite_bound = infinity) would otherwise relax to an infinity and turn
-/// its barrier distance, and so the step, non-finite.
-double relaxed_lower(double lower, double factor) {
-    return std::max(lower - factor * std::max(1.0, std::abs(lower)),
-                    std::numeric_limits<double>::lowest());
+/// A finite lower bound moved out by min(cap, factor * max(1, |lower|)) -- the one rule every
+/// recorded bound gets, at classification and at a value update; relaxed_upper is its mirror.
+///
+/// Rounding never takes a capped move beyond the cap: the result steps one unit in the last place
+/// back in. A positive factor moves the bound by one unit in the last place at least, also where
+/// the cap is smaller than that (|lower| above about 1e10 at 1e-6), so the declared bound itself is
+/// strictly inside and equal bounds under kRelaxBounds always have an interior. The move saturates
+/// at the largest finite double: a real bound near it (possible under infinite_bound = infinity)
+/// would otherwise relax to an infinity and turn its barrier distance, and so the step, non-finite.
+double relaxed_lower(double lower, double factor, double cap) {
+    if (!(factor > 0.0))
+        return lower;
+    constexpr double kLowest = std::numeric_limits<double>::lowest();
+    const double shift = factor * std::max(1.0, std::abs(lower));
+    const double moved = shift < cap ? lower - shift : std::nextafter(lower - cap, lower);
+    return std::max(std::min(moved, std::nextafter(lower, kLowest)), kLowest);
 }
-double relaxed_upper(double upper, double factor) {
-    return std::min(upper + factor * std::max(1.0, std::abs(upper)),
-                    std::numeric_limits<double>::max());
+double relaxed_upper(double upper, double factor, double cap) {
+    return -relaxed_lower(-upper, factor, cap);
 }
 
 /// What a layout depends on in a variable's bound pair: which sides are finite,
@@ -1372,20 +1379,8 @@ bool hven::detail::NonLinearProgram::update_variable_bound_values(
         for (Eigen::Index k = 0; k < this->fixed_idx_.size(); k++) {
             this->fixed_vals_[k] = this->x_lower_[this->fixed_idx_[k]];
         }
-        // The bound set is in the solver's (reduced) space; its indices and
-        // damping flags depend on the structure alone and stand.
-        BoundSet &b = this->variable_bound_set_;
-        const auto full_index = [&](int reduced) {
-            return this->fixed_reduction_active_ ? this->reduced_to_full_[reduced] : reduced;
-        };
-        for (Eigen::Index k = 0; k < b.lower_idx_.size(); k++) {
-            b.lower_val_[k] = relaxed_lower(this->x_lower_[full_index(b.lower_idx_[k])],
-                                            this->bound_relax_factor_);
-        }
-        for (Eigen::Index k = 0; k < b.upper_idx_.size(); k++) {
-            b.upper_val_[k] = relaxed_upper(this->x_upper_[full_index(b.upper_idx_[k])],
-                                            this->bound_relax_factor_);
-        }
+        // The bound set's indices and damping flags depend on the structure alone and stand.
+        this->record_relaxed_bounds();
     }
     if (this->bound_digest() != digest_before) {
         throw std::logic_error(
@@ -1960,8 +1955,24 @@ void hven::detail::NonLinearProgram::analyze_sparsity(
     this->analyzed_kkt_matrix_ = &KKTmat;
 }
 
+void hven::detail::NonLinearProgram::record_relaxed_bounds() {
+    // The bound set is in the solver's (reduced) space.
+    BoundSet &b = this->variable_bound_set_;
+    const auto full_index = [&](int reduced) {
+        return this->fixed_reduction_active_ ? this->reduced_to_full_[reduced] : reduced;
+    };
+    for (Eigen::Index k = 0; k < b.lower_idx_.size(); k++) {
+        b.lower_val_[k] = relaxed_lower(this->x_lower_[full_index(b.lower_idx_[k])],
+                                        this->bound_relax_factor_, this->max_bound_shift_);
+    }
+    for (Eigen::Index k = 0; k < b.upper_idx_.size(); k++) {
+        b.upper_val_[k] = relaxed_upper(this->x_upper_[full_index(b.upper_idx_[k])],
+                                        this->bound_relax_factor_, this->max_bound_shift_);
+    }
+}
+
 bool hven::detail::NonLinearProgram::configure_variable_treatment(
-    IpmFixedVariableTreatment treatment, double bound_relax_factor) {
+    IpmFixedVariableTreatment treatment, double bound_relax_factor, double max_bound_shift) {
 
     // Written as a switch with no default label, like
     // fixed_variable_treatment_name, so that adding a treatment to the enum makes
@@ -1990,17 +2001,28 @@ bool hven::detail::NonLinearProgram::configure_variable_treatment(
                         ">= 0 (got {0})",
                         bound_relax_factor));
     }
+    if (!(max_bound_shift > 0.0)) {
+        throw std::invalid_argument(
+            fmt::format("configure_variable_treatment: max_bound_shift must be > 0 (got {0})",
+                        max_bound_shift));
+    }
 
     // Idempotence: same treatment, same relax factor, same bound state -> the
     // structures already on hand are the answer, and nothing was rebuilt.
     if (this->fixed_treatment_valid_ && this->variable_treatment_ == treatment &&
         this->bound_relax_factor_ == bound_relax_factor &&
         this->configured_bounds_revision_ == this->bounds_revision_) {
+        // The cap enters the recorded values alone, so another one re-lays nothing.
+        if (this->max_bound_shift_ != max_bound_shift) {
+            this->max_bound_shift_ = max_bound_shift;
+            this->record_relaxed_bounds();
+        }
         return false;
     }
 
     this->variable_treatment_ = treatment;
     this->bound_relax_factor_ = bound_relax_factor;
+    this->max_bound_shift_ = max_bound_shift;
 
     const int num_vars = this->primal_vars_;
     const bool was_reduced = this->fixed_reduction_active_;
@@ -2165,12 +2187,12 @@ bool hven::detail::NonLinearProgram::configure_variable_treatment(
             const bool record_bounds = !is_fixed || relax_fixed;
             if (record_bounds && lower > -kInf) {
                 lower_idx.push_back(next_reduced);
-                lower_val.push_back(relaxed_lower(lower, bound_relax_factor));
+                lower_val.push_back(relaxed_lower(lower, bound_relax_factor, max_bound_shift));
                 lower_damp.push_back(upper < kInf ? 0.0 : 1.0);
             }
             if (record_bounds && upper < kInf) {
                 upper_idx.push_back(next_reduced);
-                upper_val.push_back(relaxed_upper(upper, bound_relax_factor));
+                upper_val.push_back(relaxed_upper(upper, bound_relax_factor, max_bound_shift));
                 upper_damp.push_back(lower > -kInf ? 0.0 : 1.0);
             }
             next_reduced++;

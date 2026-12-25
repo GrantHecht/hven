@@ -25,9 +25,14 @@
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <hven/detail/model/nlp_adapter.h>
+#include <hven/detail/model/non_linear_program.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
+
+#include "support/ipm_v020_search.h" // NOLINT(build/include_subdir)
 
 namespace {
 
@@ -73,6 +78,45 @@ struct ShiftedSquare final : hven::Nlp {
     double stationarity(const Eigen::VectorXd &x, const Eigen::VectorXd &lambda) const {
         return std::abs(b + x[0] + 2.0 * x[0] * lambda[0]);
     }
+};
+
+// The row x^2 + v <= 0 (or = 0) `copies` times, x >= -1, f = x^2/2. Every violation is v at x = 0.
+struct RepeatedSquare final : hven::Nlp {
+    int copies;
+    double v;
+    bool equality;
+    RepeatedSquare(int copies_, double v_, bool equality_ = false)
+        : copies(copies_), v(v_), equality(equality_) {}
+    hven::NlpDimensions dimensions() const override { return {1, copies, copies, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -1.0;
+        xu << inf;
+        gl.setConstant(equality ? 0.0 : -inf);
+        gu.setZero();
+    }
+    double eval_f(hven::ConstVecRef x) const override { return 0.5 * x[0] * x[0]; }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0]; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g.setConstant(x[0] * x[0] + v);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        for (int i = 0; i < copies; ++i)
+            r[i] = i;
+        c.setZero();
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override {
+        a.setConstant(2.0 * x[0]);
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef h) const override {
+        h << sigma + 2.0 * lambda.sum();
+    }
+    std::string name() const override { return "RepeatedSquare"; }
 };
 
 // Waechter & Biegler's 2000 example: min x0 s.t. x0^2 - x1 = 1, x0 - x2 = 1/2, x1, x2 >= 0.
@@ -341,6 +385,124 @@ TEST(RestorationVerdict, AReturnedBestAfterARestorationReturnReportsItsOwnRow) {
     }
     EXPECT_GT(returned_after_a_return, 0) << "vacuous: no capped solve ran past a return";
     EXPECT_GT(returned_at_a_return, 0) << "vacuous: no cap fell on a return";
+}
+
+// A phase that ends at a point within the feasibility tolerance has no evidence of infeasibility.
+// Every row's smallest violation is under the tolerance, but the phase reads g + s with s > 0
+// (nested) or the sum over the rows (proximal) and refuses the point. The problem has no feasible
+// point; within the tolerance the solver cannot tell, and kStalled says so. Twice the tolerance is
+// kInfeasible.
+TEST(RestorationVerdict, APointWithinTheFeasibilityToleranceIsNoEvidenceOfInfeasibility) {
+    const double tol = 1e-6;
+    const int copies = 300;
+    std::vector<std::pair<std::string, hven::IpmOptions>> configurations;
+    configurations.emplace_back("nested", quiet(1.0, tol));
+    // The v0.2.0 search: the default one does not end this problem in a proximal phase.
+    configurations.emplace_back("proximal", hven::test_support::ipm_v020_search(quiet(1e-6, tol)));
+    configurations.back().second.advanced.restoration_mode =
+        hven::IpmRestorationMode::kProximalSwitch;
+    configurations.back().second.advanced.max_restoration_entries = 1;
+    for (auto &[name, o] : configurations) {
+        SCOPED_TRACE(name);
+        o.termination.acceptable_equality_tol = tol;
+        o.termination.acceptable_inequality_tol = tol;
+        const Eigen::VectorXd start = Eigen::VectorXd::Zero(1);
+        const bool proximal = name == "proximal";
+        const auto within =
+            std::make_shared<RepeatedSquare>(copies, (proximal ? 0.5 : 0.9999) * tol, proximal);
+        const hven::IpmResult r = solve(o, within, start);
+        EXPECT_GE(r.counters.restoration_entries, 1);
+        EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+        EXPECT_EQ(r.stop_reason, hven::StopReason::kStageStalled);
+        EXPECT_NE(r.message.find("meets the constraints and the variable bounds"),
+                  std::string::npos)
+            << r.message;
+        if (!proximal) {
+            const hven::IpmResult above =
+                solve(o, std::make_shared<RepeatedSquare>(copies, 2.0 * tol), start);
+            EXPECT_EQ(above.status, SolveStatus::kInfeasible) << above.message;
+            EXPECT_EQ(above.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+        }
+
+        // The declared variable bounds count too: the program's own bound moves past the point once
+        // the solver has recorded its own, so the rows alone are within the tolerance.
+        const auto program = hven::detail::make_nlp_program(within);
+        hven::IpmSolver solver(o);
+        solver.set_iteration_callback([&](const hven::IterationEvent &) {
+            program->x_lower_[0] = 0.25;
+            return hven::CallbackAction::kContinue;
+        });
+        const hven::IpmResult outside = solver.solve(hven::detail::problem_ref(*program), start);
+        EXPECT_EQ(outside.status, SolveStatus::kInfeasible) << outside.message;
+    }
+}
+
+// The kStalled exit above under `common.return_best`: the best iterate comes back in place of the
+// phase's last point, and each result describes the point it returns.
+TEST(RestorationVerdict, AStallAtAFeasiblePointReturnsTheBestIterateWhenAsked) {
+    const double tol = 1e-6;
+    const RepeatedSquare model(300, 0.9999 * tol);
+    double returned[2], violation[2];
+    int i = 0;
+    for (const auto mode : {hven::ReturnBest::kNever, hven::ReturnBest::kOnAnyNonOptimal}) {
+        const bool best = mode == hven::ReturnBest::kOnAnyNonOptimal;
+        SCOPED_TRACE(best ? "kOnAnyNonOptimal" : "kNever");
+        hven::IpmOptions o = quiet(1.0, tol);
+        o.termination.acceptable_equality_tol = tol;
+        o.termination.acceptable_inequality_tol = tol;
+        o.common.return_best = mode;
+        const hven::IpmResult r =
+            solve(o, std::make_shared<RepeatedSquare>(model), Eigen::VectorXd::Zero(1));
+        ASSERT_GE(r.counters.restoration_entries, 1) << "PREMISE: restoration was entered";
+        ASSERT_NE(r.message.find("meets the constraints and the variable bounds"),
+                  std::string::npos)
+            << "PREMISE: the phase converged at a point within the tolerance; " << r.message;
+
+        EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+        EXPECT_EQ(r.stop_reason, hven::StopReason::kStageStalled);
+        EXPECT_EQ(r.returned_best_iterate, best);
+        EXPECT_EQ(r.message.find("returned the best iterate") != std::string::npos, best)
+            << r.message;
+
+        // The point's own values, from the model.
+        ASSERT_EQ(r.x.size(), 1);
+        ASSERT_EQ(r.lambda.size(), model.copies);
+        ASSERT_EQ(r.z.size(), 1);
+        const double x = r.x[0], row = x * x + model.v;
+        returned[i] = x;
+        violation[i] = std::max({0.0, row, -1.0 - x});
+        const double stationarity = std::abs(x + 2.0 * x * r.lambda.sum() - r.z[0]);
+        const double complementarity = std::max(r.lambda.lpNorm<Eigen::Infinity>() * std::abs(row),
+                                                std::abs(r.z[0]) * (x + 1.0));
+        // Rounding of a sum over the rows.
+        const double eps = 1e-12 * (1.0 + r.lambda.lpNorm<1>() + std::abs(r.z[0]));
+        EXPECT_DOUBLE_EQ(r.f, 0.5 * x * x); // the two points' objectives differ
+        EXPECT_EQ(r.warm_start.x()[0], x);
+        if (best) {
+            ASSERT_TRUE(r.best_iterate.has_value());
+            EXPECT_EQ(r.best_iterate->x[0], x);
+            EXPECT_EQ(r.best_iterate->f, r.f);
+            EXPECT_EQ((r.best_iterate->lambda - r.lambda).lpNorm<Eigen::Infinity>(), 0.0);
+            EXPECT_EQ(r.best_iterate->z[0], r.z[0]);
+            ASSERT_EQ(r.g.size(), model.copies);
+            EXPECT_NEAR(r.g.maxCoeff(), row, 1e-15);
+            EXPECT_NEAR(r.g.minCoeff(), row, 1e-15);
+            EXPECT_NEAR(r.feasibility, violation[i], 1e-15);
+            EXPECT_NEAR(r.stationarity, stationarity, eps);
+            EXPECT_NEAR(r.complementarity, complementarity, eps);
+            EXPECT_NEAR(r.convergence.stationarity, stationarity, eps);
+            EXPECT_GE(r.convergence.inequality, violation[i]); // row plus a slack >= 0
+        } else {
+            // The phase evaluated its own problem there: unmeasured, never another point's value.
+            EXPECT_TRUE(std::isnan(r.feasibility)) << r.feasibility;
+            EXPECT_TRUE(std::isnan(r.stationarity)) << r.stationarity;
+            EXPECT_TRUE(std::isnan(r.complementarity)) << r.complementarity;
+        }
+        ++i;
+    }
+    ASSERT_NE(returned[0], returned[1]) << "PREMISE: the best iterate is another point";
+    EXPECT_LE(violation[0], tol);
+    EXPECT_TRUE(violation[1] <= violation[0] || violation[1] <= tol) << violation[1];
 }
 
 } // namespace

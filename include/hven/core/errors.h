@@ -27,14 +27,18 @@
 //     trial, a second-order correction, a restoration trial, or the derivatives
 //     at a point a step has just reached) the engine rejects the trial and backs
 //     off; it never leaves the solve. SolveResult::evaluation_errors counts it,
-//     with the exceptions listed there (solver/solve_result.h). Thrown at the START point, or where
-//     the sparsity pattern is read before the first iteration (model/nlp.h), it propagates out of
-//     `solve`.
+//     with the exceptions listed there (solver/solve_result.h). Thrown at the START point it
+//     propagates out of `solve`; no other point is evaluated before it (model/nlp.h).
+//     On the interior-point engine that holds up to and including the first iteration's
+//     evaluation there. It evaluates the start point again after an iteration that took no
+//     step, or in a later phase; a model that fails only then (one with a state of its own)
+//     is contained as at a point a step reached, and with no step to roll back the solve
+//     ends kNumericalError (kNonFiniteIterate).
 //   * A non-finite value (NaN or +-Inf) in the objective, a constraint value or
 //     a derivative entry is treated exactly as a thrown EvaluationError at a
 //     trial point. At the start point it ends the solve with
 //     SolveStatus::kNumericalError (kNonFiniteStart) and a message naming the
-//     quantity, before anything is factorized; the solve never continues from
+//     quantity, before any step is computed; the solve never continues from
 //     it. At a point a step reached, the step is rolled back where it can be;
 //     where it cannot, the solve ends kNumericalError (kNonFiniteIterate).
 //     Unless CommonOptions::return_best substitutes the best iterate, either

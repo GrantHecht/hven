@@ -24,8 +24,13 @@
 // computed over the DECLARED problem in the CALLER's units, from the evaluation
 // the engine already held at the returned point, so they are comparable across
 // engines. Each engine's own convergence measure stays on its own result.
-// Where no finite evaluation of the returned point exists every diagnostic is
-// NaN -- unmeasured, never zero-filled.
+// A diagnostic that was not measured is NaN, never zero-filled. At a point whose
+// evaluation failed the engines differ. Interior-point: each diagnostic is NaN
+// where a value it is formed from was not finite, and all are where the
+// evaluation threw; where such a point is returned with its multipliers cleared,
+// `stationarity` is that of the objective's gradient alone (NaN in a feasibility
+// phase, which measures none). SQP: all are NaN where f, its gradient or a row
+// value was not finite, or the Lagrangian gradient formed from them.
 
 #include <functional>
 #include <limits>
@@ -116,9 +121,9 @@ void validate(const SolveBudget &budget);
 /// `factorizations` equals `SqpCounters::factorizations` by design. `hessian_evals`
 /// does NOT always equal `SqpCounters::diagnostics.eval_hess_calls`: this one counts calls that
 /// reach the caller's model, while `eval_hess_calls` also counts the evaluations the
-/// restoration wrapper and the pattern walk make on the engine's side. When the two
-/// differ, `SqpCounters::diagnostics.eval_hess_calls` (core/solver_counters.h) is the engine's
-/// own measured count.
+/// restoration wrapper makes on the engine's side. When the two differ,
+/// `SqpCounters::diagnostics.eval_hess_calls` (core/solver_counters.h) is the engine's own
+/// measured count.
 struct WorkCounters {
     Index objective_evals = 0;
     Index gradient_evals = 0;
@@ -272,7 +277,8 @@ struct SolveResult {
     /// Its `stationarity`, `feasibility` and `complementarity` are in the caller's variables
     /// and units under every scaling, measured at the multipliers it exports (SQP: after the
     /// export's sign repair). Where it describes exactly the primary point (`x`, `lambda`,
-    /// `z`, `g` equal) they are the primary's own stored values.
+    /// `z`, `g` equal) they are the primary's own stored values. At the primary's `x` its `g` is
+    /// the primary's, except that a row the primary has no value for (NaN) keeps the one measured.
     std::optional<IterationSnapshot> best_iterate;
 
     /// @brief SQP engine only (the interior-point engine leaves it false). True
@@ -394,7 +400,11 @@ struct SolveResult {
 
     /// @brief Row values at @ref x in the same row space as @ref lambda: g(x) for an
     ///        Nlp problem, [c_E(x); c_I(x)] for a pieces problem, mapped from the
-    ///        engine's own measurement (no callback is made to report it). A free
+    ///        engine's own measurement (no callback is made to report it). For an
+    ///        Nlp problem it is the problem's own value to the last bit where x is the
+    ///        point the engine evaluated last, as at every kOptimal exit; elsewhere (most
+    ///        exits that return an earlier point) it is formed from the measured
+    ///        g(x) - bound and carries the rounding of the bound. A free
     ///        Nlp row, which no engine measures, reads NaN (unmeasured); it is
     ///        never evaluated. EMPTY when the engine's row blocks are unmeasured --
     ///        never a zero vector, which would read as a feasible point.

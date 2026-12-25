@@ -317,13 +317,18 @@ both engines:
 | `t` | which tier produced the step that reached the point: `B` barrier, `R` restoration (SQP: `W` walk, `I` IPQP, `S` SSN, `E` elastic, `R` restoration; on the first row, the configured tier) |
 | `objective` | the objective at this point, in your units |
 | `stat_scl` | stationarity: the size of the Lagrangian gradient, **in the scaled problem the solver works in**. Compared with `optimality_tol` |
-| `feas_scl` | feasibility: the largest constraint or bound violation, scaled. Compared with `feasibility_tol` |
+| `feas_scl` | feasibility: the largest constraint violation, scaled (SQP: or bound violation). Compared with `feasibility_tol` |
 | `comp_scl` | complementarity: the largest `s_i * lambda_i` product, scaled. Compared with the complementarity tolerance (default `optimality_tol`) |
 | `step` | interior point: the size of the step that **reached** this point, `max_i |x_i - x_i(previous row)|` (`-` on the first row: nothing reached it). SQP: the same, `max_i |x_i - x_i(previous row)|` -- `0.00e+00` on the row after a rejected step, which stays at the same point (`-` on the first row) |
 
 `stat_scl`, `feas_scl` and `comp_scl` are exactly the numbers the convergence
 test compares with the tolerances, so you can see why a solve is still going: a
 row whose three numbers are not all under their tolerances is not finished. The
+interior-point engine tests one more number, which has no column: how far the
+point is outside the variable bounds you declared, also against
+`feasibility_tol` (`feasibility` in the result includes it). With an
+`objective_scale` other than 1 it also tests the measures in your units, against
+fixed bounds: stationarity 1, constraint violation 1e-4, complementarity 1e-4. The
 `_scl` suffix says they are in the solver's own scaled units; on an unscaled
 solve (the HS071 case) those are your units. When scaling is on, the same
 measures in your units are the `*_caller` keys of the machine trace and the
@@ -341,16 +346,20 @@ under `feasibility_tol`, and stationarity and complementarity under
 gets its multipliers re-estimated at the same point first; if that does not
 satisfy it, the solve iterates on and, when the refusals stop making progress,
 ends `stalled` (stop reason `caller_stationarity_stalled`; `acceptable` when
-every component passes at `acceptable_stationarity_tol`). The result's `stationarity`, `feasibility`, `complementarity` and
-`convergence` fields are always measured in your units at the point and
+every component passes at `acceptable_stationarity_tol`). The result's `stationarity`, `feasibility` and
+`complementarity` fields are always measured in your units at the point and
 multipliers returned, so they are the numbers to check against your own
 requirement (by rounding, the stationarity can come out slightly above
 `optimality_tol` where large terms cancel); on an `optimal` exit they are
-always finite. The interior-point
-engine scales the problem only under the experimental `ipm.gradient_scaling`;
-there an `optimal` also needs, as in Ipopt, the stationarity in your units under
-1, the constraint violation under 1e-4 and the complementarity under 1e-4, so
-its feasibility in your units can exceed `feasibility_tol`, by at most 1e-4.
+always finite. The SQP engine's `convergence` is in your units too, but without
+column scaling it describes the inequality multipliers before the negative ones
+were set to zero. The interior-point
+engine scales the problem only under the experimental `ipm.gradient_scaling` and
+by an `objective_scale` other than 1; there an `optimal` also needs, as in Ipopt,
+the stationarity in your units under 1, the constraint violation under 1e-4 and
+the complementarity under 1e-4. Those bounds are fixed, not your tolerances, so
+these measures in your units can exceed `optimality_tol` and `feasibility_tol`
+(the feasibility only under `ipm.gradient_scaling`).
 The full statement is in [options-reference.md](options-reference.md), under the
 common options.
 

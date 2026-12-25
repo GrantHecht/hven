@@ -361,7 +361,8 @@
       "each in effect the larger of it and its convergence tolerance), so the caller-unit "       \
       "feasibility of an optimal point "                                                          \
       "can exceed feasibility_tol, by at most 1e-4 (the barrier parameter's floor carries 1e-4 "    \
-      "times the objective factor, and its smallest value is at most half that, as Ipopt's); the " \
+      "times the objective factor, and with a total factor below 1 its smallest value is at "      \
+      "most half that, as Ipopt's); the "                                                          \
       "result's objective, multipliers, constraint values and its "                               \
       "stationarity, feasibility and complementarity are the caller's, re-measured at the "       \
       "returned point. A warm start's multipliers are read and written in the caller's units. "    \

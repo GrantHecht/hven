@@ -93,8 +93,8 @@ class RestorationStrategy {
     }
 
     /// @brief Entry-permission test: may the solver enter restoration right now?
-    /// False refuses entry — either the point is already near-feasible or this
-    /// phase's restoration budget (ctx.opts_.max_feas_rest) is exhausted.
+    /// False refuses entry — the point is already near-feasible, or
+    /// advanced.max_restoration_entries refuses it (by default only its value 0 does).
     /// Virtual with a shared default body: both shipped strategies use exactly
     /// this guard + budget test and do not override it; test doubles override
     /// it directly for controllability.

@@ -23,6 +23,7 @@
 
 #include <exception>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #include <Eigen/Core>
@@ -35,6 +36,7 @@
 #include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
 #include "model/support/hs071_problem.h"
 
@@ -120,6 +122,27 @@ TEST(BackendErrorSeam, AFailedInitialAnalysisIsAStatusOnTheInteriorPointEngine) 
     EXPECT_EQ(r.work.factorizations, 0) << "the analysis failed, so nothing was factorized";
     // Not left claiming the analysis: the next solve analyzes afresh and converges.
     const IpmResult again = solver.solve(problem, hs071_start());
+    EXPECT_EQ(again.status, SolveStatus::kOptimal) << again.message;
+}
+
+// The same failed analysis, and the trace sink told of it throws: no status is formed,
+// and the failed analysis is still not counted as done.
+TEST(BackendErrorSeam, ASinkThatThrowsOnAFailedInitialAnalysisLeavesTheSolverUsable) {
+    struct Sink : hven::TraceSink {
+        void on_ipm_kkt_analysis(const hven::IpmKktAnalysisTraceEvent &) override {
+            throw std::runtime_error("an exception of the sink");
+        }
+    } sink;
+    Problem problem(std::make_shared<Hs071Problem>());
+    IpmSolver solver(backend_seam_ipm());
+    solver.attach_trace(&sink);
+    {
+        const BackendSeamArmedAnalyze armed(-2);
+        EXPECT_THROW((void)solver.solve(problem, hs071_start()), std::runtime_error);
+    }
+    solver.attach_trace(nullptr);
+    IpmResult again;
+    ASSERT_NO_THROW(again = solver.solve(problem, hs071_start()));
     EXPECT_EQ(again.status, SolveStatus::kOptimal) << again.message;
 }
 

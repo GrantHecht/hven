@@ -24,6 +24,9 @@ set(_hven_ipm_sources
     test_ipm_last_point_candidate.cpp
     test_ipm_late_writes.cpp
     test_ipm_evaluation_containment.cpp
+    test_ipm_feasibility_phase_end.cpp
+    test_ipm_history_row.cpp
+    test_ipm_nonfinite_abort.cpp
     test_ipm_phase_status.cpp
     test_ipm_returned_point.cpp
     test_ipm_solver_entry.cpp
@@ -43,6 +46,7 @@ set(_hven_ipm_sources
     test_objective_scale_reporting.cpp
     test_gradient_scaling.cpp
     test_unscaled_termination.cpp
+    test_objective_scale_termination.cpp
     test_funnel_klv.cpp
     test_published_multiplier_estimate.cpp
     test_step_residual_test.cpp
@@ -53,6 +57,7 @@ set(_hven_ipm_sources
     test_restoration_verdict.cpp
     test_soc.cpp
     test_stop_recovery.cpp
+    test_ipm_declared_bounds.cpp
     test_structure_epoch_gating.cpp
     test_switching_acceptance.cpp
     test_watchdog.cpp

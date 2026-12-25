@@ -80,11 +80,16 @@ std::string interrupted_message(StopReason reason, const std::string &detail) {
 
 std::string ipm_status_message(const SolveResult &result, StopReason reason,
                                const std::string &detail, const IpmOptions &options,
-                               const SolveBudget &budget) {
+                               const SolveBudget &budget, bool optimality_tested) {
     const CommonOptions &common = options.common;
+    // What a feasibility phase's convergence test leaves out.
+    const char *const untested =
+        optimality_tested ? ""
+                          : " by a feasibility phase (IpmPhase::kSolve); optimality was not tested";
     switch (result.status) {
     case SolveStatus::kOptimal:
-        return "converged: optimality and feasibility tolerances met";
+        return optimality_tested ? "converged: optimality and feasibility tolerances met"
+                                 : fmt::format("converged: feasibility tolerance met{}", untested);
     case SolveStatus::kAcceptable:
         // detail: the window's consecutive-iterate count (termination.acceptable_iterations),
         // or, at a stop at an acceptable iterate, what stopped it: an iteration's KKT
@@ -93,9 +98,11 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
         // tiny-step rule's ending. Empty at an un-evaluable step's acceptable stop.
         if (!detail.empty()) {
             return fmt::format(
-                "converged to an acceptable level: the acceptable tolerances were met; {}", detail);
+                "converged to an acceptable level: the acceptable tolerances were met{}; {}",
+                untested, detail);
         }
-        return "converged to an acceptable level: the acceptable tolerances were met";
+        return fmt::format("converged to an acceptable level: the acceptable tolerances were met{}",
+                           untested);
     case SolveStatus::kIterationLimit:
         return iteration_limit_message(effective_iteration_cap(common, budget));
     case SolveStatus::kInfeasible:
@@ -292,9 +299,10 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
 
 std::string ipm_result_message(const SolveResult &result, StopReason reason,
                                const std::string &detail, const IpmOptions &options,
-                               const SolveBudget &budget) {
-    return with_best_clause(ipm_status_message(result, reason, detail, options, budget),
-                            result.returned_best_iterate);
+                               const SolveBudget &budget, bool optimality_tested) {
+    return with_best_clause(
+        ipm_status_message(result, reason, detail, options, budget, optimality_tested),
+        result.returned_best_iterate);
 }
 
 std::string sqp_result_message(const SqpResult &result, StopReason reason,

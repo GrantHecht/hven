@@ -280,9 +280,10 @@ TEST(TraceOffPath, TheMessageBuilderRunsOnlyAfterTheSinkTest) {
     EXPECT_LT(guard, call) << "the builder is invoked before the sink is tested";
 }
 
-// The non-finite abort block adds the gradient block to the retained right-hand side exactly
-// once (a second accumulation corrupted the retained exit gradient with no sink attached).
-TEST(TraceOffPath, TheNonFiniteAbortBlockAccumulatesTheGradientExactlyOnce) {
+// The non-finite abort block sets the gradient block of the retained right-hand side exactly once
+// and adds nothing to it (a second accumulation corrupted the retained exit gradient with no sink
+// attached).
+TEST(TraceOffPath, TheNonFiniteAbortBlockSetsTheGradientExactlyOnce) {
     const std::filesystem::path root(HVEN_SRC_ROOT);
     const std::string text = strip(read(root / "ipm" / "ipm_solver.cpp"));
     const std::size_t open = text.find("if (nonfinite_abort) [[unlikely]] {");
@@ -291,11 +292,12 @@ TEST(TraceOffPath, TheNonFiniteAbortBlockAccumulatesTheGradientExactlyOnce) {
     ASSERT_NE(close, std::string::npos);
     const std::string block = text.substr(open, close - open);
     std::size_t n = 0;
-    for (std::size_t at = block.find("prim_grad() += PGX"); at != std::string::npos;
-         at = block.find("prim_grad() += PGX", at + 1)) {
+    for (std::size_t at = block.find("prim_grad() = PGX"); at != std::string::npos;
+         at = block.find("prim_grad() = PGX", at + 1)) {
         ++n;
     }
     EXPECT_EQ(n, 1U);
+    EXPECT_EQ(block.find("prim_grad() +="), std::string::npos);
 }
 
 } // namespace

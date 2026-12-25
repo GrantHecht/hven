@@ -9,10 +9,13 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/hven.h>
 
 namespace sqp_sign_sweep_test {
@@ -43,8 +46,9 @@ struct SharedColumn final : hven::Nlp {
     int rows_;
     int pulled_;
     double price_;
-    mutable int gradients = 0; // asked for so far
-    int failing_gradient = -1; // the one that is NaN
+    mutable int gradients = 0;        // asked for so far
+    int failing_gradient = -1;        // the one that is NaN
+    bool first_bounded_below = false; // x_0 >= 0
 
     int variables() const { return rows_ + 1 + pulled_; }
     double linear(int i, hven::ConstVecRef x) const {
@@ -60,6 +64,9 @@ struct SharedColumn final : hven::Nlp {
     }
     void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
         xl.setConstant(-kInf);
+        if (first_bounded_below) {
+            xl[0] = 0.0;
+        }
         xu.setConstant(kInf);
         xu.tail(pulled_).setConstant(1.0e-4);
         gl.setConstant(-kInf);
@@ -234,6 +241,53 @@ struct OnePoint final : hven::Nlp {
     }
 };
 
+// The solve started at the origin with the price -price_ on every row and no bound price. The
+// native warm start carries the signed prices as they are; a row-space seed would drop a price
+// whose sign names a side the row does not have. The model's gradients are counted from here.
+SqpResult solve_from_the_signed_prices(const std::shared_ptr<SharedColumn> &model,
+                                       const SqpOptions &o) {
+    hven::Problem problem(model);
+    const Vec origin = Vec::Zero(model->variables());
+    const int failing = std::exchange(model->failing_gradient, -1);
+    hven::SqpWarmStart warm = SqpSolver(quiet()).solve(problem, origin).sqp_warm_start;
+    hven::detail::SqpWarmState &state = hven::detail::SqpWarmAccess::mutable_state(warm);
+    state.x = origin;
+    state.lambda_i = Vec::Constant(model->rows_, -model->price_);
+    state.z = origin;
+    model->failing_gradient = failing;
+    model->gradients = 0;
+    return SqpSolver(o).solve(problem, origin, warm);
+}
+
+// Whatever the label, the multipliers carry the right sign; kOptimal holds at them, the bound
+// multipliers included, and a label below it names the miss. For a model with nothing pulled.
+void expect_the_label_holds_at_the_returned_multipliers(const SharedColumn &model,
+                                                        const SqpResult &r) {
+    ASSERT_EQ(r.x.size(), model.variables());
+    ASSERT_EQ(r.lambda.size(), model.rows_);
+    ASSERT_EQ(r.z.size(), model.variables());
+    EXPECT_GE(r.lambda.minCoeff(), 0.0);
+    Vec g(model.variables());
+    for (int i = 0; i < model.variables(); ++i) {
+        g[i] = model.curvature(i) * r.x[i] + model.linear(i, r.x) - r.z[i];
+    }
+    for (int k = 0; k < model.rows_; ++k) {
+        g[0] += SharedColumn::kJacobian * r.lambda[k];
+        g[k + 1] += SharedColumn::kJacobian * r.lambda[k];
+    }
+    const double at_returned = g.lpNorm<Eigen::Infinity>();
+    if (r.status == SolveStatus::kOptimal) {
+        EXPECT_LE(at_returned, kOptimalityTol * (1.0 + 1.0e-9))
+            << model.rows_ << " rows, result.stationarity " << r.stationarity;
+    } else {
+        EXPECT_TRUE(r.status == SolveStatus::kAcceptable || r.status == SolveStatus::kStalled)
+            << r.message;
+        EXPECT_GT(at_returned, kOptimalityTol);
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_NE(r.message.find(kWhy), std::string::npos) << r.message;
+    }
+}
+
 } // namespace
 
 // The multipliers can miss the tolerances with none of them set to zero: a restoration that ends
@@ -250,6 +304,77 @@ TEST(SqpSignSweepLabel, AFailedRestorationIsLabelledAtTheBoundMultipliersItRetur
     ASSERT_GT(r.stationarity, 1.0);
     EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(r.stop_reason, hven::StopReason::kRestorationNoClaim);
+}
+
+TEST(SqpSignSweepLabel, OptimalHoldsAtTheReturnedMultipliersInEveryModeAndScaling) {
+    for (const int rows : {2, 50}) {
+        for (const hven::QpMode mode :
+             {hven::QpMode::kWalk, hven::QpMode::kSsn, hven::QpMode::kIpqp}) {
+            for (const Scaling &s : {kUnscaled, kColumns, kRowsScaled, kBoth}) {
+                SCOPED_TRACE(std::string("rows ") + std::to_string(rows) + ", mode " +
+                             std::to_string(static_cast<int>(mode)) + ", " + s.label);
+                const auto model = std::make_shared<SharedColumn>(rows);
+                SqpOptions o = quiet();
+                set_scaling(o, s);
+                o.qp_mode = mode;
+                expect_the_label_holds_at_the_returned_multipliers(*model, solve(model, o));
+            }
+        }
+    }
+}
+
+TEST(SqpSignSweepLabel, AWarmStartThatConvergesAtOnceIsHeldToTheSameTest) {
+    const auto model = std::make_shared<SharedColumn>(50);
+    const SqpResult r = solve_from_the_signed_prices(model, quiet());
+    ASSERT_EQ(r.counters.factorizations, 0) << "premise: converged before any subproblem";
+    ASSERT_EQ(r.counters.diagnostics.ssn.ssn_sign_swept, 50);
+    ASSERT_TRUE((r.x.array() == 0.0).all());
+    EXPECT_EQ(r.status, SolveStatus::kAcceptable) << r.message;
+    expect_the_label_holds_at_the_returned_multipliers(*model, r);
+}
+
+// x_0 rests on its bound. Its bound multiplier is zero at the signed row prices; the one returned
+// is formed again at the returned prices, where it balances the objective's gradient, so the point
+// is optimal at what is returned under every scaling.
+TEST(SqpSignSweepLabel, AtAnActiveBoundTheLabelReadsTheReturnedBoundMultiplier) {
+    const auto model = std::make_shared<SharedColumn>(50);
+    model->first_bounded_below = true;
+    const double gradient_at_the_bound = model->linear(0, Vec::Zero(model->variables()));
+    ASSERT_NEAR(gradient_at_the_bound, 4.75e-5, 1.0e-12) << "premise";
+    for (const Scaling &s : {kUnscaled, kColumns, kRowsScaled, kBoth}) {
+        SCOPED_TRACE(s.label);
+        SqpOptions o = quiet();
+        set_scaling(o, s);
+        const SqpResult r = solve_from_the_signed_prices(model, o);
+        ASSERT_EQ(r.counters.diagnostics.ssn.ssn_sign_swept, 50);
+        ASSERT_TRUE((r.x.array() == 0.0).all());
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        ASSERT_EQ(r.z.size(), model->variables());
+        EXPECT_NEAR(r.z[0], gradient_at_the_bound, 1.0e-12);
+        expect_the_label_holds_at_the_returned_multipliers(*model, r);
+    }
+}
+
+// The check on a converged point calls no model function, so no failure of one can lower a label
+// that holds: with any one gradient NaN, the solve never reports the miss.
+TEST(SqpSignSweepLabel, AFailingEvaluationNeverReadsAsAMiss) {
+    const auto model = std::make_shared<SharedColumn>(50, 1.0e-3);
+    for (const Scaling &s : {kUnscaled, kColumns, kRowsScaled, kBoth}) {
+        SCOPED_TRACE(s.label);
+        SqpOptions o = quiet();
+        set_scaling(o, s);
+        model->failing_gradient = -1;
+        const SqpResult clean = solve_from_the_signed_prices(model, o);
+        const int calls = model->gradients;
+        ASSERT_EQ(clean.status, SolveStatus::kOptimal) << clean.message;
+        ASSERT_EQ(clean.counters.diagnostics.ssn.ssn_sign_swept, 50);
+        for (int k = 0; k < calls; ++k) {
+            SCOPED_TRACE("failing gradient " + std::to_string(k));
+            model->failing_gradient = k;
+            const SqpResult r = solve_from_the_signed_prices(model, o);
+            EXPECT_EQ(r.message.find(kWhy), std::string::npos) << r.message;
+        }
+    }
 }
 
 TEST(SqpSignSweepLabel, TwoRowsSharingAColumn) {

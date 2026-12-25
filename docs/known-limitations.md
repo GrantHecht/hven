@@ -93,28 +93,20 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
      mode has no such exit: it returns only from a point that passes its return test. A converged
      point the test refuses ends the solve `infeasible`, or, if its largest violation is within that
      bound, tightens the phase's tolerances (once) and, refused again, ends it `stalled` or
-     `infeasible`.
+     `infeasible`. In both modes the end is `stalled`, never `infeasible`, at a point that meets
+     your constraints and variable bounds within `common.feasibility_tol`. So a problem that is
+     infeasible by less than that tolerance can end `stalled` too. *Today:* the shared
+     `feasibility` field is NaN at such an end unless a best iterate is returned, so evaluate your
+     constraints at the returned `x`, and if you set a loose `common.optimality_tol`, solve again
+     with a tighter one.
    - The `acceptable` status needs `termination.acceptable_iterations` consecutive iterates inside
      the acceptable tolerances, and the count includes iterates recorded during a restoration phase,
      whose residuals are the restoration subproblem's. The first iterate after a return can
      therefore complete the window. That iterate passes the acceptable tolerances for your problem,
      but the ones before it may not have. We have seen this only with very loose acceptable
      tolerances.
-   - With loose tolerances the nested mode can end the solve `infeasible` at a point that satisfies
-     your constraints within `common.feasibility_tol`. The solver keeps an inequality row as
-     `g(x) + s = 0` with a slack `s > 0`, and inside the phase the infeasibility test reads the size
-     of `g(x) + s`, not the violation of `g(x) <= 0`. If the phase's own convergence test passes
-     while the slack is still far from `-g(x)`, a satisfied row counts as violated. We have seen
-     this only with an optimality tolerance of 1 or larger, in 3 of 43,200 small random solves;
-     earlier releases read the same residual. *Today:* the shared `feasibility` field is NaN there,
-     so evaluate your constraints at the returned `x`; if they hold, solve again with a tighter
-     `common.optimality_tol`.
-   - Around a phase, some reported numbers can be the restoration subproblem's instead of your
-     problem's. The history and trace record of the iteration that enters a nested phase carries
-     the subproblem's residuals although it is not marked `recovering`. And with a divergence
-     tolerance lowered far below its default, a solve can end `diverging` on the subproblem's
-     residuals. *Today:* the iteration callback's event for the entering iteration shows your
-     problem's values.
+   - With a divergence tolerance lowered far below its default, a solve can end `diverging` on the
+     residuals of the restoration subproblem instead of your problem's.
 4. **SQP restoration hand-back.** The Lean proofs establish `h → 0` across resumes from
    restoration only as a conditional result, under a hypothesis the shipped SQP does not meet:
    every other accepted step must be judged by the funnel. Warm full-step accepts, the watchdog
@@ -188,6 +180,7 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     - `ResumeNonfiniteHessian.ShippedDefaultsFailHonestly` pins today's behaviour;
     - the disabled `ResumeNonfiniteHessian.DISABLED_ShippedDefaultsSolveTheWellPosedNlp` states
       what the fix must deliver.
+
 11. **In-house SQP restoration rules without a proof.** The Lean proofs do not cover three rules:
     - the elastic early-restoration trigger (`advanced.elastic_funnel_restoration`, default true);
     - the restoration phase funnel's absolute width floor;
@@ -260,7 +253,11 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
     can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
     and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
-    problem the tolerances are compared against. A scaled SQP `optimal` is also held to them in
+    problem the tolerances are compared against. An interior-point `optimal` with `objective_scale`
+    other than 1 is held in your units only to fixed bounds (stationarity 1, constraint violation
+    1e-4, complementarity 1e-4), not to these tolerances; with a very large factor (about 1e8 or
+    above) they can fall below the rounding level, and the solve ends `acceptable` or `stalled`.
+    A scaled SQP `optimal` is also held to them in
     your units, whatever the size of the terms a stationarity component sums; so a scaled solve
     meets the same floor as an unscaled one where large terms cancel, and can end `stalled` or
     `acceptable` there. By rounding, the reported `stationarity` can lie slightly above

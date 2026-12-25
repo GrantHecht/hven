@@ -123,6 +123,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/model/nlp_model.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/continuation.h>
 #include <hven/detail/sqp/predictor.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -835,7 +836,7 @@ TEST(Continuation, NearEndpointFailureDoesNotRepeatTheSameProposal) {
     // warm-ingest regression: a zero-budget solve builds no subproblem, so its
     // SqpWarmState::structure_hash stayed at the "never computed" sentinel and the
     // next solve's ingest could not match it. sqp_solver.h's make_warm_start
-    // now PROBES the model's structure on exactly that exit, so a solve that
+    // now hashes the laid structure on exactly that exit, so a solve that
     // spends no major still hands off a hash-valid object and the chain
     // survives. NOTHING ELSE IN THIS FIXTURE MOVED -- the same five proposals,
     // the same shrink arithmetic, the same statuses, still zero majors
@@ -1689,6 +1690,37 @@ TEST(Continuation, FailedRunReturnsRatherThanThrows) {
     EXPECT_FALSE(res2.reached_p1) << trajectory(res2);
     EXPECT_GE(res2.steps.size(), 2u) << trajectory(res2);
     EXPECT_NE(res2.steps.back().status, SolveStatus::kOptimal) << trajectory(res2);
+}
+
+// A sweep asked for from inside a solve of its own driver is refused before it poses
+// the model: the running solve may be on that model, and set_parameters(p0) would
+// change the problem under it.
+TEST(Continuation, ASweepOnADriverInFlightIsRefusedBeforeItPosesTheModel) {
+    F1BoxQp model(0.5);
+    const auto solve_at_half = [&model](SqpSolver &driver) {
+        return driver.solve(detail::problem_ref(model), model.start_point());
+    };
+    SqpSolver undisturbed(sweep_options());
+    const SqpResult want = solve_at_half(undisturbed);
+
+    SqpSolver driver(sweep_options());
+    int refused = 0;
+    driver.set_iteration_callback([&](const IterationEvent &) {
+        EXPECT_THROW((void)run_continuation(model, p_vec(0.0), p_vec(1.0), driver),
+                     std::logic_error);
+        EXPECT_EQ(model.parameters()(0), 0.5);
+        ++refused;
+        return CallbackAction::kContinue;
+    });
+    const SqpResult got = solve_at_half(driver);
+    EXPECT_GT(refused, 0);
+    EXPECT_EQ(got.status, want.status);
+    EXPECT_EQ(got.iterations, want.iterations);
+    EXPECT_EQ(got.x, want.x);
+
+    // Between solves the same call runs.
+    driver.clear_iteration_callback();
+    EXPECT_TRUE(run_continuation(model, p_vec(0.0), p_vec(1.0), driver).reached_p1);
 }
 
 } // namespace

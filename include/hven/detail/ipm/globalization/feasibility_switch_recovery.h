@@ -68,7 +68,7 @@ inline double apply_soft_step_length(KktVector &dxsl, IpmStepLengthRule rule, do
 /// and "a link resolved this on purpose and its resolution happens to be
 /// kAcceptAsIs" (depth already set). Only the unresolved case is intercepted;
 /// if a real restoration episode is warranted — current point not already
-/// near-feasible, per-phase entry budget not exhausted
+/// near-feasible, entry not refused by advanced.max_restoration_entries
 /// (RestorationStrategy::entry_permitted), restoration not already active —
 /// returns kSwitchToFeasibility; otherwise the inner kAcceptAsIs passes
 /// through unchanged.

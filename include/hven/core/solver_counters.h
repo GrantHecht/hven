@@ -4320,16 +4320,16 @@ struct SqpDiagnosticCounters {
     ///        folded: the sub-solve never restores.
     Index restoration_reduction_resumes = 0;
     /// @brief THE CURVATURE SOURCE'S BILL: Lagrangian-Hessian
-    ///        evaluations this solve made -- one per subproblem build and one per
-    ///        warm-start structure probe under `SqpHessianMode::kExact`, and 0 under
+    ///        evaluations this solve made -- one per subproblem build under
+    ///        `SqpHessianMode::kExact`, and 0 under
     ///        kLbfgsDamped. Under kExact, a restoration phase restarted on the regularized
     ///        wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has
     ///        its eval_hess calls counted here, and they never reach the caller's
     ///        model. Appended last; FOLDED from the
-    ///        restoration sub-solve. NOT COUNTED, in either mode: the assembly
-    ///        bridge's lay-time pattern walk, which reads the Hessian's structure
-    ///        through one eval_hess per lay -- so one call per solve and one per
-    ///        restoration entry still reaches the model under kLbfgsDamped.
+    ///        restoration sub-solve. NOT COUNTED, in either mode: the one eval_hess
+    ///        per lay the assembly bridge spends on an internal model that declares
+    ///        no sparsity structure. An Nlp declares one (hessian_structure), so its
+    ///        eval_hessian is never called under kLbfgsDamped.
     Index eval_hess_calls = 0;
     /// @brief THE QUASI-NEWTON GROUP (all 0 under kExact). Pairs
     ///        accepted into the L-BFGS window, and of those the Powell-damped ones.
@@ -6693,20 +6693,25 @@ static_assert(
 /// did not move: a strategy-rejected trial, and a subproblem that failed but
 /// returned a usable iterate. Tell them apart by the row's qp_status.
 /// steps_accepted counts the complementary case -- trials the strategy accepted,
-/// which is the number of times the iterate moved on the caller's own problem, and,
-/// with one exception, the number of eval_hess calls the optimality phase makes.
+/// which is the number of times the iterate moved on the caller's own problem.
 ///
-/// THE EXCEPTION: a solve that exits without ever building a subproblem pays ONE
-/// eval_hess in make_warm_start, so the exact optimality-phase count is
-/// steps_accepted + [major_iters == 0]. It is also not the number of eval_hess
-/// calls the solve makes on the MODEL: a restoration major costs one too, so a
-/// consumer budgeting Hessian evaluations should use
-/// steps_accepted + restoration_iters + 1 as the unconditional upper bound.
+/// THE eval_hess CALLS OF THE OPTIMALITY PHASE are usually as many where the solve
+/// enters no restoration and ends at an accepted iterate or at its start point. More
+/// are made by a solve that ends on a rejected or failed trial (one, for the iterate
+/// it stayed at) and by
+/// every subproblem built again at an iterate that already had one: after a step that
+/// was rolled back, after a projection back into the box (nonfinite_box_projections)
+/// and after a change of the equality basis. (Until 0.2.3 one more was made to check an
+/// incoming warm start's structure, and one by a solve that ended without building a
+/// subproblem, for the warm start it exports.) A
+/// restoration phase adds its own calls. steps_accepted + restoration_iters + 1 is
+/// therefore an estimate, not a bound;
+/// `eval_hess_calls` is the measured count.
 ///
 /// See also `WorkCounters::hessian_evals` (solver/solve_result.h): the shared work
 /// count of calls reaching the caller's model, which can be smaller than this one.
 ///
-/// EXACT-HESSIAN-SPECIFIC: this identity holds under SqpHessianMode::kExact only;
+/// EXACT-HESSIAN-SPECIFIC: these calls are made under SqpHessianMode::kExact only;
 /// `eval_hess_calls` is the measured count, and it is 0 under kLbfgsDamped (until 0.2.0,
 /// `SqpOptions::restoration_curvature == kRegularized`, removed in 0.2.0, ran its phase on
 /// the exact-Hessian path of the regularized wrapper even there).
@@ -7976,16 +7981,16 @@ struct SqpCounters {
       "       folded: the sub-solve never restores.")                                              \
     X(eval_hess_calls, counter_never_absent,                                                       \
       "@brief THE CURVATURE SOURCE'S BILL: Lagrangian-Hessian\n"                                   \
-      "       evaluations this solve made -- one per subproblem build and one per\n"               \
-      "       warm-start structure probe under `SqpHessianMode::kExact`, and 0 under\n"            \
+      "       evaluations this solve made -- one per subproblem build under\n"                     \
+      "       `SqpHessianMode::kExact`, and 0 under\n"                                             \
       "       kLbfgsDamped. Under kExact, a restoration phase restarted on the regularized\n"      \
       "       wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has\n"        \
       "       its eval_hess calls counted here, and they never reach the caller's\n"               \
       "       model. Appended last; FOLDED from the\n"                                             \
-      "       restoration sub-solve. NOT COUNTED, in either mode: the assembly\n"                  \
-      "       bridge's lay-time pattern walk, which reads the Hessian's structure\n"               \
-      "       through one eval_hess per lay -- so one call per solve and one per\n"                \
-      "       restoration entry still reaches the model under kLbfgsDamped.")                      \
+      "       restoration sub-solve. NOT COUNTED, in either mode: the one eval_hess\n"             \
+      "       per lay the assembly bridge spends on an internal model that declares\n"             \
+      "       no sparsity structure. An Nlp declares one (hessian_structure), so its\n"            \
+      "       eval_hessian is never called under kLbfgsDamped.")                                   \
     X(qn_damped, counter_never_absent,                                                             \
       "@brief THE QUASI-NEWTON GROUP (all 0 under kExact). Pairs\n"                                \
       "       accepted into the L-BFGS window, and of those the Powell-damped ones.\n"             \

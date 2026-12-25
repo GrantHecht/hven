@@ -31,9 +31,11 @@ namespace hven::detail {
 ///        early. May be empty.
 /// @param options The options the solve ran under.
 /// @param budget The per-call budget the solve ran under.
+/// @param optimality_tested False where the last phase that ran was a feasibility phase: a
+///        converged status then says so.
 std::string ipm_result_message(const SolveResult &result, StopReason reason,
                                const std::string &detail, const IpmOptions &options,
-                               const SolveBudget &budget);
+                               const SolveBudget &budget, bool optimality_tested = true);
 
 /// @brief The message of an SQP solve; @p reason and @p detail as above, from
 ///        SqpSolverImpl::last_stop_reason() / last_stop_detail().

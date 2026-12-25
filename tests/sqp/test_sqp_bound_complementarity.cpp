@@ -473,49 +473,6 @@ TEST_P(SqpBoundComplementarity, AMoveThatBreaksARowIsDroppedAndTheSolveGoesOn) {
     EXPECT_EQ(r.counters.evals_full, 2 + r.counters.steps_accepted) << "the move was tried";
 }
 
-// min 1e7 x + x^1.5, x >= 0.
-class SteepRoot final : public NlpModel {
-  public:
-    Index n() const override { return 1; }
-    Index me() const override { return 0; }
-    Index mi() const override { return 0; }
-    double eval_f(const Vec &x) const override { return 1e7 * x(0) + x(0) * std::sqrt(x(0)); }
-    Vec eval_grad(const Vec &x) const override {
-        return Vec::Constant(1, 1e7 + 1.5 * std::sqrt(x(0)));
-    }
-    Vec eval_ce(const Vec &) const override { return Vec(0); }
-    Vec eval_ci(const Vec &) const override { return Vec(0); }
-    SpMatRM eval_hess(const Vec &x, double of, const Vec &, const Vec &) const override {
-        if (x(0) == 0.0) {
-            throw EvaluationError("the second derivative is infinite at 0");
-        }
-        SpMatRM h(1, 1);
-        h.insert(0, 0) = of * 0.75 / std::sqrt(x(0));
-        h.makeCompressed();
-        return h;
-    }
-    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
-    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
-    const Vec &lower() const override { return lower_; }
-    const Vec &upper() const override { return upper_; }
-    Vec start_point() const override { return Vec::Constant(1, 5e-7); }
-
-  private:
-    Vec lower_ = Vec::Zero(1);
-    Vec upper_ = Vec::Constant(1, kInf);
-};
-
-// The point is moved to 0 before any subproblem. The Hessian, asked for there at the exit, is not
-// the start point's: its failure does not leave the solve.
-TEST_P(SqpBoundComplementarity, AHessianFailureAtAMovedStartStaysInTheSolve) {
-    const SteepRoot m;
-    SqpResult r;
-    ASSERT_NO_THROW(r = solve(m));
-    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-    EXPECT_EQ(r.counters.major_iters, 0);
-    EXPECT_EQ(r.x(0), 0.0);
-}
-
 TEST_P(SqpBoundComplementarity, OnlyTheVariablesAboveTheLimitAreMoved) {
     const QpAsNlpModel m = lp({1e7, 1e-3}, {0.0, 0.0}, {kInf, kInf}, {1e-6, 9e-7});
     const SqpResult r = solve(m);
@@ -714,6 +671,34 @@ TEST_P(SqpBoundComplementarity, TheBestIteratesBoundMultiplierBelongsToItsRowMul
         EXPECT_NEAR(r.best_iterate->z(0), 1.6e-6, 1e-15);
         EXPECT_LE(r.best_iterate->stationarity, 1e-9);
     }
+}
+
+// Column factor 2^10 on x0: at distance 1e-4 from its bound the engine's own activity (distance
+// 1e-4 / 2^10 in its variables) prices x0, the caller's does not. The best iterate's z follows the
+// caller's, as the result's does. The rows are far from active and serve only to give the columns
+// their factors.
+TEST_P(SqpBoundComplementarity, TheBestIteratesBoundMultiplierFollowsTheCallersActiveSet) {
+    const std::vector<std::vector<double>> ai{{std::ldexp(1.0, -20), 0.0}, {0.0, 1.0}};
+    detail::ColumnScalingRule rule;
+    rule.threshold = 1.0;
+    ASSERT_EQ(detail::compute_column_scaling(2, SpMatRM(0, 2), rows(ai, 2), rule).cols(0), 1024.0)
+        << "fixture premise";
+    const QpAsNlpModel m =
+        lp({1.0, 0.0}, {0.0, -10.0}, {10.0, 10.0}, {1e-4, 0.0}, {}, {}, ai, {1.0, 1.0});
+    SqpOptions o = quiet();
+    o.column_scaling = SqpColumnScaling::kAlways;
+    SqpSolver s = solver(o);
+    s.set_iteration_callback(
+        [](const IterationEvent &) { return CallbackAction::kStopReturnBest; });
+    const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+    ASSERT_TRUE(r.scaling.columns_active);
+    ASSERT_TRUE(r.best_iterate.has_value()) << r.message;
+    ASSERT_EQ(r.x(0), 1e-4) << "fixture premise";
+    ASSERT_EQ(r.best_iterate->x(0), 1e-4) << "fixture premise";
+    EXPECT_EQ(r.z(0), 0.0);
+    EXPECT_EQ(r.best_iterate->z(0), 0.0);
+    EXPECT_NEAR(r.best_iterate->stationarity, 1.0, 1e-12);
 }
 
 // A restoration end keeps its own multipliers: J'lambda - z = 0 (sqp_solver_types.h). No price is

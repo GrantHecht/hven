@@ -263,11 +263,15 @@ enum class StopReason {
     kException = 3,
     /// The model returned a non-finite value (objective, gradient, constraint or
     /// derivative entry) at the solve's start point. Verdict kNumericalError,
-    /// reached before anything is factorized. The returned point is the start
-    /// point, its multipliers cleared. Both engines.
+    /// reached before any step is computed. The returned point is the start
+    /// point, its multipliers cleared; the interior-point engine's residual fields
+    /// report what its evaluation measured, NaN where it measured nothing (the
+    /// SQP engine's: see SolveResult). Both engines.
     kNonFiniteStart = 4,
     /// The model returned a non-finite value, or threw EvaluationError, at an
-    /// iterate a step had reached, and the step could not be rolled back.
+    /// iterate a step had reached, and the step could not be rolled back; or, on the
+    /// interior-point engine, at the start point evaluated again after an iteration
+    /// that took no step, or in a later phase.
     /// Verdict kNumericalError. The returned point is that iterate -- the one
     /// whose evaluation failed -- with its multipliers cleared; the residual
     /// fields report what its evaluation measured, NaN where it measured
@@ -289,7 +293,9 @@ enum class StopReason {
     /// A stage of the interior-point iteration stopped making progress. Verdict
     /// kStalled. Interior-point.
     kStageStalled = 7,
-    /// Feasibility restoration converged to a point that is still infeasible.
+    /// Feasibility restoration converged to a point that is still infeasible: the
+    /// declared constraints or variable bounds are violated by more than
+    /// feasibility_tol (at a point within it the verdict is kStalled, kStageStalled).
     /// Verdict kInfeasible, uncertified (`infeasibility_certified` false). Interior-point.
     kRestorationLocallyInfeasible = 8,
     /// The QP subproblem failed (`QpStatus::kNumericalError`) and its retry budget
@@ -401,7 +407,7 @@ enum class MessageKind {
     /// The inertia ladder exhausted its attempts: `k` attempts, observed `p`/`n`/`z`,
     /// expected `expected_p`/`expected_n`.
     kInertiaExhausted = 3,
-    /// The feasibility phase stalled with its restoration budget exhausted: `a` is
+    /// The feasibility phase stalled and may not enter restoration again: `a` is
     /// the infeasibility now, `b` at the last restoration entry.
     kFeasibilityStall = 4,
     /// A phase reached kDiverging or worse; the remaining phases are skipped.

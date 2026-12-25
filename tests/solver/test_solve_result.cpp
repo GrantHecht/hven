@@ -1420,10 +1420,9 @@ bool names(const std::string &message, const char *needle) {
 } // namespace
 
 // The tally is the callbacks the solve itself made. The first solve of an
-// interior-point Problem also builds its program (a one-time structure probe of
-// one Hessian and one Jacobian evaluation); the tally restarts before that
-// build, so the first solve reports it (the next test pins the first solve
-// against the fixture's own count since construction).
+// interior-point Problem also builds its program, which reads the declared
+// structures and evaluates nothing (the next test pins the first solve against
+// the fixture's own count since construction).
 TEST(SolveWork, IsTheNlpCallbacksOfTheSolveOnTheInteriorPointEngine) {
     auto nlp = std::make_shared<CountedHs071>();
     hven::Problem problem(nlp);
@@ -1436,7 +1435,7 @@ TEST(SolveWork, IsTheNlpCallbacksOfTheSolveOnTheInteriorPointEngine) {
     expect_work_matches(r.work, *nlp);
 }
 
-TEST(SolveWork, TheFirstInteriorPointSolveCountsItsProgramBuild) {
+TEST(SolveWork, TheFirstInteriorPointSolvesProgramBuildEvaluatesNothing) {
     auto nlp = std::make_shared<CountedHs071>();
     hven::Problem problem(nlp);
     hven::IpmSolver solver{hven::IpmOptions{}};
@@ -1444,20 +1443,19 @@ TEST(SolveWork, TheFirstInteriorPointSolveCountsItsProgramBuild) {
     nlp->reset();
     const hven::IpmResult first = solver.solve(problem, x0);
     ASSERT_EQ(first.status, hven::SolveStatus::kOptimal);
-    // Everything the Nlp was asked since construction, the build's probe included.
+    // Everything the Nlp was asked since construction, the build included.
     expect_work_matches(first.work, *nlp);
     nlp->reset();
     const hven::IpmResult second = solver.solve(problem, x0);
     ASSERT_EQ(second.status, hven::SolveStatus::kOptimal);
     expect_work_matches(second.work, *nlp);
-    // The same trajectory twice: the first solve exceeds the second by exactly
-    // the build's probe (no gradient, objective or constraint evaluation).
+    // The same trajectory twice, the first solve's build adding no evaluation.
     EXPECT_EQ(first.work.objective_evals, second.work.objective_evals);
     EXPECT_EQ(first.work.gradient_evals, second.work.gradient_evals);
     EXPECT_EQ(first.work.constraint_evals, second.work.constraint_evals);
     EXPECT_EQ(first.work.factorizations, second.work.factorizations);
-    EXPECT_EQ(first.work.jacobian_evals, second.work.jacobian_evals + 1);
-    EXPECT_EQ(first.work.hessian_evals, second.work.hessian_evals + 1);
+    EXPECT_EQ(first.work.jacobian_evals, second.work.jacobian_evals);
+    EXPECT_EQ(first.work.hessian_evals, second.work.hessian_evals);
 }
 
 // Literal, hand-counted HS071 work. The counts are numbers rather than a
@@ -1490,14 +1488,14 @@ TEST(SolveWork, Hs071SqpHasTheHandCountedWork) {
     const hven::SqpResult r = solver.solve(problem, x0);
     ASSERT_EQ(r.status, hven::SolveStatus::kOptimal);
     // Five iterations; the totals are the ones the counting fixture reads back
-    // above (the Jacobian is evaluated once more than the other callbacks, and
-    // the QP subproblems factor 19 times in all).
+    // above (the Hessian once less than the other callbacks: none at the last
+    // iterate; the QP subproblems factor 19 times in all).
     EXPECT_EQ(r.iterations, 5);
     EXPECT_EQ(r.work.objective_evals, 6);
     EXPECT_EQ(r.work.gradient_evals, 6);
     EXPECT_EQ(r.work.constraint_evals, 6);
-    EXPECT_EQ(r.work.jacobian_evals, 7);
-    EXPECT_EQ(r.work.hessian_evals, 6);
+    EXPECT_EQ(r.work.jacobian_evals, 6);
+    EXPECT_EQ(r.work.hessian_evals, 5);
     EXPECT_EQ(r.work.factorizations, 19);
 }
 

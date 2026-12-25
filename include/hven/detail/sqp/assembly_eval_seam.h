@@ -44,6 +44,7 @@
 // positive one. Nothing downstream reads a sign bit off a zero, but the
 // preservation bar here is bit-identity, and this costs nothing to keep.
 
+#include <cstdint>
 #include <vector>
 
 #include <Eigen/Core>
@@ -230,6 +231,22 @@ class AssemblyEvalSeam {
     ///         n_struct outside [0, n()].
     QpProblem build_subproblem_without_hessian(const NlpEval &ev, const Vec &x, double obj_scale,
                                                Index n_struct, double sigma);
+
+    /// @brief The laid patterns of the Lagrangian Hessian and of the two Jacobians, as every
+    ///        published block carries them. Only the structure is meaningful: the values are
+    ///        unread. No model call; re-lays first if the structure epoch has moved.
+    const SpMatRM &hessian_pattern();
+    const SpMatRM &equality_pattern();
+    const SpMatRM &inequality_pattern();
+
+    /// @brief detail::structural_hash of the subproblem build_subproblem would return for `ev`,
+    ///        from the laid Hessian pattern. No model call: build_subproblem publishes every
+    ///        Hessian on that same pattern, so the value cannot differ from an evaluated one's.
+    ///        A model whose Hessian does not keep its laid pattern is therefore not refused here
+    ///        (NlpModelAssembly's require_claimed_nonzeros), but where the first subproblem of a
+    ///        solve is built.
+    /// @throws std::invalid_argument on a stale bundle, as build_subproblem.
+    std::uint64_t subproblem_structure_hash(const NlpEval &ev);
 
     /// @brief Installs the problem scaling (problem_scaling.h) this seam serves its outputs
     ///        under, for the rest of the solve.

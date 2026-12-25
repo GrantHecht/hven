@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // A model that cannot be evaluated somewhere (core/errors.h), on the SQP engine, through the
-// public handle: past the start point and the reading of the sparsity pattern, an EvaluationError
+// public handle: past the start point, an EvaluationError
 // never leaves solve(), whatever part of the solve met it -- the feasibility restoration and the
 // measurements a scaled solve takes after it has ended included -- and does what a non-finite
 // value at the same call does.
@@ -654,14 +654,14 @@ void expect_same_work(const SqpResult &a, const SqpResult &b) {
 
 class PhaseStart : public ::testing::TestWithParam<Kind> {};
 
-// A model that throws around the point restoration starts from. The sparsity probe of the phase
-// is the first call that meets it; the solve must end as it does when the model returns NaN there.
+// A model that throws around the point restoration starts from: the solve must end as it does when
+// the model returns NaN there.
 TEST_P(PhaseStart, AModelThatThrowsThereEndsTheSolveAsANaNThereDoes) {
     const Def d = circle_and_line();
     const std::optional<VectorXd> start = restoration_start(d, SqpOptions{});
     ASSERT_TRUE(start.has_value()) << "premise: the clean solve enters restoration";
     ASSERT_GT((*start - d.x0).norm(), 1e-2) << "premise: away from the caller's start point";
-    ASSERT_GT(start->norm(), 1e-2) << "premise: away from the origin, where the pattern is read";
+    ASSERT_GT(start->norm(), 1e-2) << "premise: away from the origin";
     const auto at_start = [&](Kind k, const VectorXd &x, std::size_t) {
         return k == GetParam() && near(x, *start, 1e-4);
     };
@@ -730,16 +730,15 @@ TEST(SqpEvaluationErrors, NoHessianReadInsideAPhaseLeavesTheSolve) {
     }
 }
 
-// A solve that ends before it has built a subproblem reads the Hessian once as it ends, for the
-// structure its warm start names; a stop requested as the solve begins makes it do so. In a
-// restoration phase the point is one this solve reached: a throw there stays inside. In the
-// caller's own solve it is the start point, whose EvaluationError propagates.
-TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysInsideThePhase) {
+// A solve that is stopped before it builds its next subproblem takes the structure its warm start
+// records from the declaration: no Hessian is called after the stop, in the caller's solve or in a
+// restoration phase and the solve around it, so a Hessian that would throw there changes nothing.
+TEST(SqpEvaluationErrors, AnEndingSolveReadsItsStructureWithoutAHessianCall) {
     const Def d = circle_and_line();
     struct Run {
         SqpResult r;
         bool escaped = false;
-        std::vector<Kind> after_the_stop; // the calls of the solve that was stopped
+        std::vector<Kind> after_the_stop; // every call once the stop was requested
         Index failed = 0;
     };
     const auto stopped = [&](bool in_phase, bool faulty) {
@@ -753,7 +752,6 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
                 source.request_stop();
             }
         };
-        sink.on_phase_end = [&](int) { armed = false; };
         auto nlp = make(d);
         nlp->fault = [&](Kind k, const VectorXd &, std::size_t) {
             if (armed) {
@@ -769,6 +767,7 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
         } catch (const EvaluationError &) {
             out.escaped = true;
         }
+        EXPECT_TRUE(armed) << "premise: the stop was requested";
         out.failed = nlp->failed();
         return out;
     };
@@ -777,18 +776,13 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
         const Run clean = stopped(in_phase, false);
         ASSERT_EQ(clean.r.status, SolveStatus::kInterrupted) << clean.r.message;
         ASSERT_EQ(clean.r.stop_reason, StopReason::kStopRequested);
-        ASSERT_EQ(std::count(clean.after_the_stop.begin(), clean.after_the_stop.end(), Kind::kHess),
-                  1)
-            << "premise";
         const Run t = stopped(in_phase, true);
-        EXPECT_EQ(t.failed, 1);
-        EXPECT_EQ(t.escaped, !in_phase);
-        if (!in_phase || t.escaped) {
-            continue;
-        }
+        EXPECT_EQ(std::count(t.after_the_stop.begin(), t.after_the_stop.end(), Kind::kHess), 0);
+        EXPECT_EQ(t.failed, 0);
+        ASSERT_FALSE(t.escaped);
         EXPECT_EQ(t.r.status, SolveStatus::kInterrupted) << t.r.message;
         EXPECT_EQ(t.r.stop_reason, StopReason::kStopRequested);
-        EXPECT_TRUE(t.r.returned_pre_restoration_point);
+        EXPECT_EQ(t.r.returned_pre_restoration_point, in_phase);
         EXPECT_EQ(t.r.x, clean.r.x);
         EXPECT_EQ(t.r.lambda, clean.r.lambda);
         EXPECT_EQ(t.r.z, clean.r.z);
@@ -798,9 +792,139 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
     }
 }
 
-// Under the quasi-Newton mode the phase reads the Hessian for its pattern only, so a Hessian that
-// throws there changes nothing.
-TEST(SqpEvaluationErrors, AHessianReadOnlyForItsPatternCannotFailThePhase) {
+// A warm solve does not read x0, so a model that cannot be evaluated there is solved from a warm
+// start: the structure check of the warm start calls nothing at x0. min x + y, 1/x + 1/y = 1,
+// which cannot be evaluated where a variable is zero.
+TEST(SqpEvaluationErrors, AWarmSolveIsNotEvaluatedAtTheStartArgumentItIgnores) {
+    Def d;
+    d.label = "reciprocals";
+    d.x0 = vec2(3.0, 1.5);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, 1.0);
+    d.gu = d.gl;
+    d.f = [](const VectorXd &x) { return x(0) + x(1); };
+    d.grad = [](const VectorXd &) { return vec2(1.0, 1.0); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, 1.0 / x(0) + 1.0 / x(1)); };
+    d.jac = [](const VectorXd &x) {
+        return MatrixXd(vec2(-1.0 / (x(0) * x(0)), -1.0 / (x(1) * x(1))).transpose());
+    };
+    d.hess = [](const VectorXd &x, double, const VectorXd &l) {
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = 2.0 * l(0) / (x(0) * x(0) * x(0));
+        H(1, 1) = 2.0 * l(0) / (x(1) * x(1) * x(1));
+        return H;
+    };
+    auto nlp = make(d);
+    nlp->fault = [](Kind, const VectorXd &x, std::size_t) { return x(0) == 0.0 || x(1) == 0.0; };
+    Problem problem(nlp);
+    SqpSolver solver(SqpOptions{});
+    const SqpResult cold = solver.solve(problem, d.x0);
+    ASSERT_EQ(cold.status, SolveStatus::kOptimal) << cold.message;
+    ASSERT_EQ(nlp->failed(), 0) << "premise: the cold solve stays where the model is defined";
+
+    SqpResult warm;
+    ASSERT_NO_THROW(warm = solver.solve(problem, VectorXd::Zero(2), cold.sqp_warm_start));
+    EXPECT_EQ(warm.status, SolveStatus::kOptimal) << warm.message;
+    EXPECT_EQ(warm.counters.start_level_used, hven::StartLevel::kWarm);
+    EXPECT_EQ(nlp->failed(), 0);
+}
+
+// The row and objective factors of a warm solve are read at the point it starts from. Before, they
+// were read at x0, which a warm solve ignores, and a model that cannot be evaluated there threw out
+// of solve(). The same model as above with x, y >= 1, not evaluable for x > 50; the second case has
+// the column layer engage the row layer. The bounds keep the cold solve on the branch that has the
+// minimum: x + y has no lower bound on the one through x < 0, and the column-scaled trust region,
+// wider in x by its factor, reaches that branch from x0 in the first step.
+TEST(SqpEvaluationErrors, AWarmSolveReadsItsRowFactorsWhereItStarts) {
+    Def d;
+    d.label = "reciprocals";
+    d.x0 = vec2(3.0, 1.5);
+    d.xl = vec2(1.0, 1.0);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, 1.0);
+    d.gu = d.gl;
+    d.f = [](const VectorXd &x) { return x(0) + x(1); };
+    d.grad = [](const VectorXd &) { return vec2(1.0, 1.0); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, 1.0 / x(0) + 1.0 / x(1)); };
+    d.jac = [](const VectorXd &x) {
+        return MatrixXd(vec2(-1.0 / (x(0) * x(0)), -1.0 / (x(1) * x(1))).transpose());
+    };
+    d.hess = [](const VectorXd &x, double, const VectorXd &l) {
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = 2.0 * l(0) / (x(0) * x(0) * x(0));
+        H(1, 1) = 2.0 * l(0) / (x(1) * x(1) * x(1));
+        return H;
+    };
+    SqpOptions rows;
+    rows.row_scaling = true;
+    SqpOptions engaged;
+    engaged.column_scaling = hven::SqpColumnScaling::kAuto;
+    engaged.column_scaling_threshold = 1.0;
+    for (const SqpOptions &o : {rows, engaged}) {
+        SCOPED_TRACE(o.row_scaling ? "row_scaling" : "engaged by the column layer");
+        auto nlp = make(d);
+        nlp->fault = [](Kind, const VectorXd &x, std::size_t) { return x(0) > 50.0; };
+        Problem problem(nlp);
+        SqpSolver solver(o);
+        const SqpResult cold = solver.solve(problem, d.x0);
+        ASSERT_EQ(cold.status, SolveStatus::kOptimal) << cold.message;
+        ASSERT_TRUE(cold.scaling.active) << "premise: row factors are computed";
+        ASSERT_EQ(nlp->failed(), 0) << "premise: the cold solve stays where the model is defined";
+
+        SqpResult warm;
+        ASSERT_NO_THROW(warm = solver.solve(problem, vec2(100.0, 100.0), cold.sqp_warm_start));
+        EXPECT_EQ(warm.status, SolveStatus::kOptimal) << warm.message;
+        EXPECT_NE(warm.counters.start_level_used, hven::StartLevel::kCold);
+        EXPECT_TRUE(warm.scaling.active);
+        EXPECT_EQ(nlp->failed(), 0);
+    }
+}
+
+// A warm object that the sign test of its prices refuses leaves a cold solve of x0, with the row
+// and objective factors of x0: min 500 ((x0 - 3)^2 + x1^2), x0 <= 1, the gradient differs at the
+// two points.
+TEST(SqpEvaluationErrors, ARefusedWarmObjectLeavesTheFactorsOfTheStartPoint) {
+    Def d;
+    d.label = "one bound row";
+    d.x0 = vec2(0.0, 0.0);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, -kInf);
+    d.gu = VectorXd::Constant(1, 1.0);
+    d.f = [](const VectorXd &x) { return 500.0 * ((x(0) - 3.0) * (x(0) - 3.0) + x(1) * x(1)); };
+    d.grad = [](const VectorXd &x) { return vec2(1000.0 * (x(0) - 3.0), 1000.0 * x(1)); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x(0)); };
+    d.jac = [](const VectorXd &) { return MatrixXd(vec2(1.0, 0.0).transpose()); };
+    d.hess = [](const VectorXd &, double s, const VectorXd &) {
+        return MatrixXd(1000.0 * s * MatrixXd::Identity(2, 2));
+    };
+    SqpOptions o;
+    o.row_scaling = true;
+    Problem problem(make(d));
+    SqpSolver solver(o);
+    const SqpResult cold = solver.solve(problem, d.x0);
+    ASSERT_EQ(cold.status, SolveStatus::kOptimal) << cold.message;
+    ASSERT_EQ(cold.scaling.objective, 100.0 / 3000.0) << "premise: the factor of x0";
+
+    hven::detail::SqpWarmState w = hven::detail::SqpWarmAccess::state(cold.sqp_warm_start);
+    w.x = vec2(1.0, 0.0); // the row is active, and the factor here is 100 / 2000
+    w.lambda_i = VectorXd::Constant(1, -1.0);
+    w.structure_hash = 0;
+    w.column_factors.resize(0);
+    w.hot.reset();
+    SqpSolver again(o);
+    const SqpResult warm = again.solve(problem, d.x0, hven::detail::SqpWarmAccess::wrap(w));
+    ASSERT_EQ(warm.counters.start_level_used, hven::StartLevel::kCold) << "premise: refused";
+    EXPECT_EQ(warm.scaling.objective, cold.scaling.objective);
+    EXPECT_EQ(warm.status, cold.status) << warm.message;
+    EXPECT_EQ(warm.x, cold.x);
+    EXPECT_EQ(warm.counters.major_iters, cold.counters.major_iters);
+}
+
+// Under the quasi-Newton mode the phase needs the Hessian for its pattern only, and takes that from
+// the declared structure: a Hessian that throws there is not called and changes nothing.
+TEST(SqpEvaluationErrors, AHessianNeededOnlyForItsPatternIsNotCalledInThePhase) {
     const Def d = circle_and_line();
     SqpOptions o;
     o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
@@ -813,7 +937,7 @@ TEST(SqpEvaluationErrors, AHessianReadOnlyForItsPatternCannotFailThePhase) {
     };
     const Outcome t = run(nlp, o);
     ASSERT_FALSE(t.threw_evaluation);
-    ASSERT_GT(nlp->failed(), 0);
+    EXPECT_EQ(nlp->failed(), 0);
     EXPECT_EQ(t.r.status, clean.r.status) << t.r.message;
     EXPECT_EQ(t.r.x, clean.r.x);
     EXPECT_EQ(t.r.evaluation_errors.count, clean.r.evaluation_errors.count);
@@ -861,20 +985,29 @@ TEST(SqpEvaluationErrors, RowsThatThrowAtTheClampedPhaseStartKeepTheEntry) {
     }
 }
 
-// --- Reading the sparsity pattern ----------------------------------------------------------------
+// --- The first point a model is asked about ------------------------------------------------------
 
-// Documented at model/nlp.h: before the first iteration both derivatives are evaluated at the
-// origin projected onto the bounds, and an EvaluationError there propagates.
-TEST(SqpEvaluationErrors, AThrowWhereThePatternIsReadPropagates) {
+// Documented at model/nlp.h: the sparsity patterns come from the declared structures, so nothing is
+// evaluated before the start point is, and derivatives that are not defined at the origin projected
+// onto the bounds, where no caller put the solve, cannot end it.
+TEST(SqpEvaluationErrors, NothingIsEvaluatedBeforeTheStartPoint) {
+    const Def d = circle_and_line();
+    ASSERT_GT(d.x0.norm(), 1e-2) << "premise: the start is not the origin";
+    const auto clean_nlp = make(d);
+    const Outcome clean = run(clean_nlp, SqpOptions{});
+    ASSERT_FALSE(clean_nlp->log.empty());
+    EXPECT_EQ(clean_nlp->log.front().x, d.x0);
     for (const Kind kind : {Kind::kJac, Kind::kHess}) {
         SCOPED_TRACE(name(kind));
-        auto nlp = make(circle_and_line());
+        auto nlp = make(d);
         nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
             return k == kind && x.norm() <= 1e-4;
         };
         const Outcome t = run(nlp, SqpOptions{});
-        EXPECT_TRUE(t.threw_evaluation);
-        EXPECT_EQ(nlp->log.size(), kind == Kind::kHess ? 1u : 2u) << "the first calls of the solve";
+        EXPECT_FALSE(t.threw_evaluation);
+        EXPECT_EQ(nlp->failed(), 0);
+        EXPECT_EQ(t.r.status, clean.r.status) << t.r.message;
+        EXPECT_EQ(t.r.x, clean.r.x);
     }
 }
 
@@ -1279,6 +1412,7 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
     for (FinalCase &c : cases) {
         const bool columns = c.label != "rows";
         c.def = rejected_at_the_floor(columns ? 1e-9 : 1.0, 1e4);
+        SqpResult last_iterate; // of the solve without return best
         for (const hven::ReturnBest best :
              {hven::ReturnBest::kNever, hven::ReturnBest::kOnAnyNonOptimal}) {
             SCOPED_TRACE(c.label + (best == hven::ReturnBest::kNever ? "" : ", return best"));
@@ -1295,7 +1429,19 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
             auto clean_nlp = make(c.def);
             const Outcome clean = run(clean_nlp, o);
             ASSERT_EQ(clean.r.status, SolveStatus::kAcceptable) << clean.r.message;
-            EXPECT_FALSE(clean.r.best_iterate.has_value()) << "a success reports none";
+            // A success reports a best iterate only where that is the returned point: here under
+            // return best. The violation is above the tolerance at every iterate and smallest at
+            // the last one, so the point is the same without it.
+            const bool returns_best = best != hven::ReturnBest::kNever;
+            EXPECT_EQ(clean.r.returned_best_iterate, returns_best);
+            ASSERT_EQ(clean.r.best_iterate.has_value(), returns_best);
+            if (returns_best) {
+                EXPECT_EQ(clean.r.best_iterate->x, clean.r.x);
+                EXPECT_EQ(clean.r.best_iterate->f, clean.r.f);
+                EXPECT_EQ(clean.r.best_iterate->feasibility, clean.r.feasibility);
+                expect_same_answer(clean.r, last_iterate);
+            }
+            last_iterate = clean.r;
             const std::vector<std::size_t> at = clean_nlp->indices(Kind::kGrad);
             ASSERT_EQ(clean.r.scaling.columns_active, columns) << "premise";
             const std::size_t label_read = at[at.size() - (columns ? 2 : 1)];
@@ -1678,19 +1824,17 @@ std::vector<Config> configs() {
     return out;
 }
 
-// The calls whose EvaluationError may propagate: those made at the caller's start point and at the
-// one the pattern is read at, the origin projected onto the bounds, before the solve has gone
-// anywhere else. The column scaling confirms its factors by one Jacobian next to the start point;
-// that read is contained, and the solve is still at its start after it.
+// The calls whose EvaluationError may propagate: those made at the caller's start point before the
+// solve has gone anywhere else. The column scaling confirms its factors by one Jacobian next to the
+// start point; that read is contained, and the solve is still at its start after it.
 std::vector<bool> may_propagate(const RecordingNlp &clean) {
     const std::vector<Call> &log = clean.log;
     const Def &d = clean.d;
-    const VectorXd pattern = VectorXd::Zero(d.x0.size()).cwiseMax(d.xl).cwiseMin(d.xu).eval();
     const std::optional<VectorXd> beside = hven::detail::column_probe_point(d.x0, d.xl, d.xu);
     std::vector<bool> out(log.size(), false);
     for (std::size_t i = 0; i < log.size(); ++i) {
         const bool confirms = log[i].kind == Kind::kJac && beside && log[i].x == *beside;
-        if (!confirms && log[i].x != pattern && log[i].x != d.x0) {
+        if (!confirms && log[i].x != d.x0) {
             break;
         }
         out[i] = !confirms;

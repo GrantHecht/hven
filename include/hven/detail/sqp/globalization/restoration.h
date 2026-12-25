@@ -362,6 +362,10 @@ class RestorationModel final : public NlpModel {
     /// unregularized one reads its constraint Hessian, so it answers for it.
     bool has_hessian() const override { return regularized_ || model_.has_hessian(); }
 
+    /// The wrapped model's declared patterns, augmented exactly as eval_jac_e, eval_jac_i and
+    /// eval_hess augment its values: nothing is evaluated, at the start point or elsewhere.
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override;
+
     /// [ Je(x) | diag(sigmaE) | -diag(sigmaE) | 0 ]
     Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &y) const override;
 

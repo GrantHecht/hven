@@ -281,14 +281,8 @@ void hven::detail::IpmSolverImpl::set_qp_params() {
 
 // KKT matrix analysis
 
-bool hven::detail::IpmSolverImpl::claim_kkt_analysis() {
-    bool docompute = true;
-    if (this->qp_analyzed_ && !(opts_.linear.force_analysis)) {
-        docompute = false;
-    } else {
-        this->qp_analyzed_ = true;
-    }
-    return docompute;
+bool hven::detail::IpmSolverImpl::kkt_analysis_due() const {
+    return !this->qp_analyzed_ || opts_.linear.force_analysis;
 }
 
 // Release
@@ -313,13 +307,24 @@ bool hven::detail::IpmSolverImpl::claim_kkt_analysis() {
 // block and the end block) closes what a re-entrant call could still have done
 // between the null check and the call, or between two emits of one pair.
 void hven::detail::IpmSolverImpl::attach_trace(TraceSink *sink) {
-    if (this->solve_in_flight_) {
+    if (this->solve_in_flight_ || this->public_solve_in_flight_) {
         throw std::logic_error(
             "IpmSolver::attach_trace: a solve is in flight on this solver; the trace "
             "sink may only be replaced between calls");
     }
     user_trace_ = sink;
     trace_ = sink;
+}
+
+// A second solve on this object would overwrite the running one's iterate, KKT
+// factorization and result, and unbind its program (`nlp_`) when it returns.
+hven::detail::PublicSolveScope hven::detail::IpmSolverImpl::enter_public_solve() {
+    if (this->public_solve_in_flight_) {
+        throw std::logic_error(
+            "IpmSolver::solve: a solve is in flight on this solver; another may only be started "
+            "between calls");
+    }
+    return PublicSolveScope(this->public_solve_in_flight_);
 }
 
 // THE SQP DRIVER'S OWN attach_ledger, in shape and in every rule -- see the
@@ -581,14 +586,15 @@ void hven::detail::IpmSolverImpl::push_initial_point_interior(EigenRef<Eigen::Ve
 
     // Lower pushes first, then upper, matching the reference order. A two-sided
     // variable takes p_L + p_U <= 2*kappa2*(u-l) of its own interval, so with
-    // kappa2 below one half the projections cannot cross each other.
+    // kappa2 below one half the projections cannot cross each other. Bounds a few units in the last
+    // place apart leave a push that rounds to nothing: the point still ends strictly between them.
     for (int k = 0; k < nl; k++) {
         const int i = b.lower_idx_[k];
         const double l = b.lower_val_[k];
         double p = kappa1 * std::max(1.0, std::abs(l));
         if (upper[i] < kInf)
             p = std::min(p, kappa2 * (upper[i] - l));
-        x[i] = std::max(x[i], l + p);
+        x[i] = std::max(x[i], std::max(l + p, std::nextafter(l, kInf)));
     }
     for (int k = 0; k < nu; k++) {
         const int i = b.upper_idx_[k];
@@ -596,7 +602,7 @@ void hven::detail::IpmSolverImpl::push_initial_point_interior(EigenRef<Eigen::Ve
         double p = kappa1 * std::max(1.0, std::abs(u));
         if (lower[i] > -kInf)
             p = std::min(p, kappa2 * (u - lower[i]));
-        x[i] = std::min(x[i], u - p);
+        x[i] = std::min(x[i], std::min(u - p, std::nextafter(u, -kInf)));
     }
 
     // Multipliers seeded from the barrier parameter and the (now interior)
@@ -990,7 +996,7 @@ hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(op
 // nothing is silently ignored, and every other field goes on taking effect on
 // the next solve exactly as before.
 void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
-    if (this->solve_in_flight_)
+    if (this->solve_in_flight_ || this->public_solve_in_flight_)
         throw std::logic_error(
             "IpmSolver::set_options: a solve is in flight on this solver; options may "
             "only be replaced between calls");
@@ -1063,6 +1069,12 @@ void hven::detail::IpmSolverImpl::transcribe_bound_program() {
     this->bound_duals_ = BoundDualState{};
     this->result_.z.resize(0);
     this->clear_reported_constraint_blocks();
+
+    // The analysis in hand is given up before the factor, the dimensions and the
+    // buffer it describes are replaced: owner id 0 matches no program, so a throw
+    // on the way leaves the next solve to transcribe again, whichever program it
+    // is handed. analyze_kkt_sparsity() issues the new id last.
+    this->analyzed_owner_id_ = 0;
     this->refresh_nlp_dimensions();
 
     // acceptance_/mechanism_/governor_/recovery_ are rebuilt from the options by
@@ -1136,15 +1148,16 @@ void hven::detail::IpmSolverImpl::clear_reported_constraint_blocks() {
 // no retained address to compare and a new program may sit where an old one
 // did.
 bool hven::detail::IpmSolverImpl::kkt_pattern_is_analyzed(const NonLinearProgram &model) const {
-    return this->analysis_matches(model) && !this->qp_params_dirty_;
+    return this->qp_analyzed_ && this->analysis_matches(model) && !this->qp_params_dirty_;
 }
 
-// The same question the entry asks, without the option-staleness conjunct: is
-// the analysis in hand the one THIS program's current structure was laid
-// against? Split out because the entry has to distinguish "a different program"
-// (which must be transcribed) from "the same program under stale backend
-// options" (which must be re-transcribed too, but for a different reason worth
-// keeping separable).
+// The same question the entry asks, without the option-staleness conjunct and
+// without asking whether the backend has analyzed the pattern yet: is the pattern
+// in hand the one THIS program's current structure was laid against? Split out
+// because the entry has to distinguish "a different program" (which must be
+// transcribed) from "the same program under stale backend options" or "a pattern
+// nobody analyzed" (which must be re-transcribed too, but for reasons worth
+// keeping separable), and because a solve asks it between the lay and the analysis.
 bool hven::detail::IpmSolverImpl::analysis_matches(const NonLinearProgram &model) const {
     // THE FOURTH CONJUNCT IS AN OWNER ID, NOT AN ADDRESS.
     // An earlier version compared `model.bound_kkt_destination()` against this solver's
@@ -1496,8 +1509,8 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
             iter.icon_inf = iq_primal;
         iter.kkt_inf = hven::detail::nan_sticky_max(iter.kkt_inf, elastic_dual);
     }
-    // `ipm.gradient_scaling`: the same rows in the caller's units, beside the row (dead off).
-    if (this->grad_scaling_.active) [[unlikely]] {
+    // The same rows in the caller's units, beside the row (dead when nothing scales the solve).
+    if (this->caller_units_tested_) [[unlikely]] {
         const detail::ProblemScaling &g = this->grad_scaling_;
         CallerUnitMeasures m;
         m.iteration = iter.iteration;
@@ -1509,7 +1522,17 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
         double eq = 0.0;
         double iq = 0.0;
         double iq_viol = 0.0;
-        if (phase) {
+        if (!g.active) {
+            // objective_scale alone: the rows are the caller's, and the record's feasibility stays
+            // the row's own.
+            eq = iter.econ_inf;
+            for (Index j = 0; !phase && j < inequal_cons_; ++j) {
+                const double c = rhs.iq_cons()[j] - xsl.slacks()[j];
+                iq_viol = std::isnan(c) || std::isnan(iq_viol)
+                              ? std::numeric_limits<double>::quiet_NaN()
+                              : std::max(iq_viol, c);
+            }
+        } else if (phase) {
             this->restoration_->elastic_primal_inf_divided(
                 this->resto_ec_scratch_, this->resto_ic_scratch_, g.eq_rows, g.ineq_rows, eq, iq);
         } else {
@@ -1529,7 +1552,8 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
                 }
             }
         }
-        m.feasibility = hven::detail::nan_sticky_max(eq, iq);
+        m.feasibility = g.active ? hven::detail::nan_sticky_max(eq, iq)
+                                 : std::max(iter.econ_inf, iter.icon_inf);
         m.constr_viol = hven::detail::nan_sticky_max(eq, iq_viol);
         m.eq_viol = eq;
         m.iq_viol = iq_viol;
@@ -1540,11 +1564,144 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
             this->caller_measures_[k] = m;
         }
     }
+    if (this->bounds_ != nullptr || this->nlp_->internal_fixed_constraints() > 0)
+        this->record_declared_bounds(xsl.primals(), iter);
+}
+
+void hven::detail::IpmSolverImpl::record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x,
+                                                         const IpmIterate &it) const {
+    // Kept in iteration order, so a lookup is a binary search. A fill is almost always the newest
+    // iteration's; an exit that fills the row before it inserts one place earlier.
+    auto &all = this->declared_bound_measures_;
+    const auto at =
+        std::upper_bound(all.begin(), all.end(), Index{it.iteration},
+                         [](Index i, const DeclaredBoundMeasure &m) { return i < m.iteration; });
+    all.insert(at, {it.iteration, it.kkt_inf, it.barr_inf, it.econ_inf, it.icon_inf,
+                    this->declared_bound_violation(x)});
+}
+
+double
+hven::detail::IpmSolverImpl::declared_bound_violation(ConstEigenRef<Eigen::VectorXd> x) const {
+    const Eigen::VectorXd &lower = this->nlp_->x_lower_;
+    const Eigen::VectorXd &upper = this->nlp_->x_upper_;
+    double worst = 0.0;
+    if (this->bounds_) {
+        const BoundSet &b = *this->bounds_;
+        const bool reduced = this->nlp_->is_reduced();
+        const auto &r2f = this->nlp_->reduced_to_full();
+        for (Eigen::Index k = 0; k < b.lower_idx_.size(); ++k) {
+            const int i = b.lower_idx_[k];
+            worst = hven::detail::nan_sticky_max(worst, lower[reduced ? r2f[i] : i] - x[i]);
+        }
+        for (Eigen::Index k = 0; k < b.upper_idx_.size(); ++k) {
+            const int i = b.upper_idx_[k];
+            worst = hven::detail::nan_sticky_max(worst, x[i] - upper[reduced ? r2f[i] : i]);
+        }
+    }
+    // A fixed variable under kMakeConstraint has no entry in the bound set; nothing is
+    // eliminated there, so its index is the declared one.
+    if (this->nlp_->internal_fixed_constraints() > 0) {
+        for (const int i : this->nlp_->fixed_variable_indices())
+            worst = hven::detail::nan_sticky_max(worst, std::abs(x[i] - lower[i]));
+    }
+    return worst;
+}
+
+double hven::detail::IpmSolverImpl::declared_bound_violation_of(const IpmIterate &it) const {
+    if (it.recovering ||
+        (this->bounds_ == nullptr && this->nlp_->internal_fixed_constraints() == 0))
+        return 0.0;
+    // Bitwise, as caller_measures_of; the newest matching fill first.
+    const auto same = [](double a, double b) {
+        return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+    };
+    const auto &all = this->declared_bound_measures_;
+    auto m = std::upper_bound(
+        all.begin(), all.end(), Index{it.iteration},
+        [](Index i, const DeclaredBoundMeasure &entry) { return i < entry.iteration; });
+    while (m != all.begin() && (--m)->iteration == it.iteration) {
+        if (same(m->kkt_inf, it.kkt_inf) && same(m->barr_inf, it.barr_inf) &&
+            same(m->econ_inf, it.econ_inf) && same(m->icon_inf, it.icon_inf))
+            return m->violation;
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, SolveStatus verdict,
+                                                     bool optimality_phase) {
+    this->label_refusal_.clear();
+    if (verdict == SolveStatus::kOptimal)
+        return;
+    // The better label whose tolerances the four scaled measures meet; without one the measures
+    // themselves say why.
+    const auto scaled_meets = [&](const CallerUnitBounds &t) {
+        return interior_point_iterate_acceptable(it, t.stationarity, t.equality, t.inequality,
+                                                 t.complementarity);
+    };
+    const CallerUnitBounds acceptable = this->caller_acceptable_bounds();
+    const CallerUnitBounds optimal{opts_.common.optimality_tol, opts_.common.feasibility_tol,
+                                   opts_.common.feasibility_tol,
+                                   effective_complementarity_tol(opts_)};
+    const bool from_optimal = scaled_meets(optimal);
+    if (!from_optimal && !scaled_meets(acceptable))
+        return;
+    const double tolerance = from_optimal ? optimal.inequality : acceptable.inequality;
+    const char *const tier = from_optimal ? "" : "acceptable ";
+    const char *const whose = optimality_phase ? "" : "feasibility phase's ";
+    const double box = this->declared_bound_violation_of(it);
+    const bool box_refused = box >= tolerance;
+
+    // The caller-unit tests that failed, each with its value and its bound
+    // (caller_unit_tests_pass).
+    const CallerUnitMeasures *m = this->caller_measures_of(it);
+    std::string caller;
+    if (m != nullptr && m->tested) {
+        const CallerUnitBounds bounds = from_optimal ? caller_convergence_bounds() : acceptable;
+        const auto test = [&](const char *measure, double value, double bound) {
+            if (value > bound)
+                caller += fmt::format("{}{} is {:.3g}, above {:.3g}", caller.empty() ? "" : "; ",
+                                      measure, value, bound);
+        };
+        const double scale = std::abs(this->solve_obj_scale_);
+        // A feasibility phase's column holds the bound multipliers alone.
+        test(optimality_phase ? "stationarity" : "the bound multipliers' measure",
+             it.kkt_inf / scale, bounds.stationarity);
+        test("the violation of an equality row", m->eq_viol, bounds.equality);
+        test("the violation of an inequality row", m->iq_viol, bounds.inequality);
+        if (!box_refused)
+            test("the violation of a declared variable bound", box, bounds.inequality);
+        test("complementarity", it.barr_inf / scale, bounds.complementarity);
+    }
+
+    if (box_refused) {
+        this->label_refusal_ = fmt::format("; the point violates a declared variable bound by "
+                                           "{:.3g}, above the {}tolerance {:.3g}",
+                                           box, tier, tolerance);
+        if (caller.empty()) {
+            // Nothing is claimed of caller-unit tests whose measures this row does not have.
+            if (!this->caller_units_tested_ || m != nullptr)
+                this->label_refusal_ +=
+                    fmt::format(", and meets the {}other {}tolerances", whose, tier);
+            this->label_refusal_ += ": bound_relax_factor moved the bound";
+        } else {
+            this->label_refusal_ += fmt::format(
+                " (bound_relax_factor moved the bound), and in the caller's units {}", caller);
+        }
+    } else if (!caller.empty()) {
+        this->label_refusal_ = fmt::format("; the point meets the {}{}tolerances in the scaled "
+                                           "problem, but in the caller's units {}",
+                                           whose, tier, caller);
+    }
+}
+
+double hven::detail::IpmSolverImpl::tested_feasibility(const IpmIterate &it) const {
+    return hven::detail::nan_sticky_max(hven::detail::nan_sticky_max(it.econ_inf, it.icon_inf),
+                                        this->declared_bound_violation_of(it));
 }
 
 const hven::detail::IpmSolverImpl::CallerUnitMeasures *
 hven::detail::IpmSolverImpl::caller_measures_of(const IpmIterate &it) const {
-    if (!this->grad_scaling_.active || it.iteration < 0 ||
+    if (!this->caller_units_tested_ || it.iteration < 0 ||
         static_cast<std::size_t>(it.iteration) >= this->caller_measures_.size())
         return nullptr;
     const CallerUnitMeasures &m = this->caller_measures_[static_cast<std::size_t>(it.iteration)];
@@ -1560,7 +1717,7 @@ hven::detail::IpmSolverImpl::caller_measures_of(const IpmIterate &it) const {
 
 bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
                                                          const CallerUnitBounds &bounds) const {
-    if (!this->grad_scaling_.active) [[likely]]
+    if (!this->caller_units_tested_) [[likely]]
         return true;
     const CallerUnitMeasures *m = this->caller_measures_of(it);
     if (m == nullptr)
@@ -1574,7 +1731,9 @@ bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
     const double dual = it.kkt_inf / scale;
     const double compl_inf = it.barr_inf / scale;
     return dual <= bounds.stationarity && m->eq_viol <= bounds.equality &&
-           m->iq_viol <= bounds.inequality && compl_inf <= bounds.complementarity;
+           m->iq_viol <= bounds.inequality &&
+           this->declared_bound_violation_of(it) <= bounds.inequality &&
+           compl_inf <= bounds.complementarity;
 }
 
 hven::detail::IpmSolverImpl::CallerUnitBounds
@@ -1598,6 +1757,7 @@ bool hven::detail::IpmSolverImpl::iterate_acceptable(const IpmIterate &it) const
     const CallerUnitBounds bounds = this->caller_acceptable_bounds();
     return interior_point_iterate_acceptable(it, bounds.stationarity, bounds.equality,
                                              bounds.inequality, bounds.complementarity) &&
+           this->declared_bound_violation_of(it) < bounds.inequality &&
            this->caller_unit_tests_pass(it, bounds);
 }
 
@@ -1606,11 +1766,8 @@ std::string hven::detail::IpmSolverImpl::acceptable_window_detail() const {
                        opts_.termination.acceptable_iterations);
 }
 
-void hven::detail::IpmSolverImpl::fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj,
-                                                 double bobj, double mu, IpmIterate &iter) const {
-    this->fill_residual_info(xsl, rhs, pobj, iter);
+void hven::detail::IpmSolverImpl::fill_iter_info(double bobj, IpmIterate &iter) const {
     iter.barr_obj = bobj;
-    iter.mu = mu;
     iter.p_pivots = this->kkt_sol_.ppivs();
     // R2: the projection above substitutes 0 for an ABSENT backend count, so
     // the trace needs to know which of the two a 0 is. Read from the
@@ -2135,6 +2292,29 @@ double hven::detail::IpmSolverImpl::original_infeasibility_inf() const {
     return theta_orig;
 }
 
+double
+hven::detail::IpmSolverImpl::declared_violation_in_restoration(const ConstKktVector &v_xsl,
+                                                               const ConstKktVector &v_rhs) const {
+    // A nested phase condenses the elastics into the right-hand side's rows; the seam keeps the
+    // original values.
+    const bool nested = this->restoration_->is_nested();
+    Eigen::VectorXd ce;
+    Eigen::VectorXd ci;
+    if (this->equal_cons_ > 0)
+        ce = (nested ? this->resto_ec_scratch_ : Eigen::VectorXd(v_rhs.eq_cons()))
+                 .head(this->nlp_->user_equal_cons_)
+                 .eval();
+    if (this->inequal_cons_ > 0)
+        ci = nested ? this->resto_ig_scratch_ : Eigen::VectorXd(v_rhs.iq_cons() - v_xsl.slacks());
+    this->unscale_row_blocks(nullptr, nullptr, &ce, &ci);
+    double worst = this->declared_bound_violation(v_xsl.primals());
+    for (Index i = 0; i < ce.size(); ++i)
+        worst = hven::detail::nan_sticky_max(worst, std::abs(ce[i]));
+    for (Index i = 0; i < ci.size(); ++i)
+        worst = hven::detail::nan_sticky_max(worst, ci[i]);
+    return worst;
+}
+
 // The trial evaluator's residual completion (modern_eval_trial_point; the classic evaluators
 // share it through apply_reset_slacks), at the current point, without writing XSL. See the
 // declaration in ipm_solver_impl.h.
@@ -2474,7 +2654,11 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
         // necessarily yields NOTCONVERGED.
     }
 
+    // The declared variable bounds, last: the four measures above are taken at the bounds the
+    // barrier was given, which bound_relax_factor moved outward. Variables are not scaled, so the
+    // measure is the caller's as it stands.
     if (KKTFeas && EConFeas && IConFeas && BarFeas &&
+        this->declared_bound_violation_of(last) < opts_.common.feasibility_tol &&
         this->caller_unit_tests_pass(last, caller_convergence_bounds())) {
         Flag = SolveStatus::kOptimal;
         return Flag;
@@ -2976,11 +3160,9 @@ bool hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterat
                                                      const VectorXd &XSL, const VectorXd &RHS,
                                                      double &BestCriteriaVal, bool &recorded) {
     const IpmIterate &iter = iters.back();
-    // The convergence feasibility (max of the two residuals; NaN if either is), the same
-    // quantity the result's `convergence.feasibility` reports.
-    const double critval = (std::isnan(iter.econ_inf) || std::isnan(iter.icon_inf))
-                               ? std::numeric_limits<double>::quiet_NaN()
-                               : std::max(iter.econ_inf, iter.icon_inf);
+    // The feasibility the convergence test reads: the rows' residuals and the violation of the
+    // declared variable bounds; NaN if any is.
+    const double critval = this->tested_feasibility(iter);
     // A finite criterion competes with a finite incumbent; a phase's first iterate
     // is stored whatever it scores, and a non-finite incumbent (or none) yields to
     // the first finite one. `recorded` is true exactly when the stored iterate's
@@ -3044,7 +3226,8 @@ void hven::detail::IpmSolverImpl::publish_phase_best(bool recorded) {
     snap.x = std::move(pt.x);
     snap.z = std::move(pt.z);
     detail::compose_event_lambda(this->callback_rows_, pt.lambda_e, pt.lambda_i, snap.lambda);
-    detail::compose_event_rows(this->callback_rows_, pt.ce, pt.ci, snap.g, snap.row_violation);
+    detail::compose_event_rows(this->callback_rows_, snap.x, pt.ce, pt.ci, snap.g,
+                               snap.row_violation);
     snap.z_lower = std::move(pt.z_lower);
     snap.z_upper = std::move(pt.z_upper);
     snap.ipm = rec.ipm;
@@ -3107,13 +3290,27 @@ hven::detail::IpmSolverImpl::declared_diagnostics_from_reduced_grad_lag(
     // four that reads the Lagrangian gradient, so it is the only one a phase
     // carrying no declared objective gradient fails to measure. The gradient is taken out before
     // the call: one that could not be evaluated is NaN, and the call then measures nothing at all.
-    if (!objective_bearing)
+    const bool stationarity_measured = objective_bearing && detail::all_finite(grad_lag);
+    if (!stationarity_measured)
         grad_lag.setZero();
+    // So with a row block that could not be evaluated: it costs what is formed from it, the
+    // block's feasibility and, unless its prices are zero, the complementarity.
+    const bool eq_measured = detail::all_finite(ce_declared);
+    const bool iq_measured = detail::all_finite(ci_declared);
+    const Eigen::VectorXd no_ce = Eigen::VectorXd::Zero(eq_measured ? 0 : ce_declared.size());
+    const Eigen::VectorXd no_ci = Eigen::VectorXd::Zero(iq_measured ? 0 : ci_declared.size());
     detail::DeclaredDiagnostics d = detail::compute_declared_diagnostics_from_grad_lag(
-        x_declared, lambda_i, z_declared, grad_lag, ce_declared, ci_declared, this->nlp_->x_lower_,
-        this->nlp_->x_upper_, excluded);
-    if (!objective_bearing) {
-        d.stationarity = std::numeric_limits<double>::quiet_NaN();
+        x_declared, lambda_i, z_declared, grad_lag, eq_measured ? ce_declared : no_ce,
+        iq_measured ? ci_declared : no_ci, this->nlp_->x_lower_, this->nlp_->x_upper_, excluded);
+    constexpr double unmeasured = std::numeric_limits<double>::quiet_NaN();
+    if (!stationarity_measured)
+        d.stationarity = unmeasured;
+    if (!eq_measured)
+        d.feasibility_e = unmeasured;
+    if (!iq_measured) {
+        d.feasibility_i = unmeasured;
+        if (!lambda_i.isZero(0.0))
+            d.complementarity = unmeasured;
     }
     return d;
 }
@@ -3388,7 +3585,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
     const Eigen::VectorXd &event_lambda = want_vectors ? this->event_lambda_scratch_ : no_vector;
     const Eigen::VectorXd &event_z = want_vectors ? z_declared : no_vector;
     if (rows_out) {
-        detail::compose_event_rows(this->callback_rows_, pt.ce, pt.ci, this->event_g_scratch_,
+        detail::compose_event_rows(this->callback_rows_, pt.x, pt.ce, pt.ci, this->event_g_scratch_,
                                    this->event_violation_scratch_);
     }
     const Eigen::VectorXd &event_g = rows_out ? this->event_g_scratch_ : no_vector;
@@ -3550,14 +3747,17 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r, const Ip
     } else if (r.objective_bearing) {
         rec.f = r.prim_obj / scale;
     }
-    rec.stationarity_caller = r.kkt_inf / scale;
-    rec.feasibility_caller = std::max(r.econ_inf, r.icon_inf);
+    // Without an objective gradient the column is the bound multipliers', no stationarity.
+    rec.stationarity_caller = recovering || r.objective_bearing
+                                  ? r.kkt_inf / scale
+                                  : std::numeric_limits<double>::quiet_NaN();
+    rec.feasibility_caller = hven::detail::nan_sticky_max(r.econ_inf, r.icon_inf);
     // `ipm.gradient_scaling`: the same rows divided by their factors (no-op off).
     if (const CallerUnitMeasures *m = this->caller_measures_of(r); m != nullptr) [[unlikely]]
         rec.feasibility_caller = m->feasibility;
     rec.complementarity_caller = r.barr_inf / scale;
     rec.stationarity = r.kkt_inf;
-    rec.feasibility = std::max(r.econ_inf, r.icon_inf);
+    rec.feasibility = hven::detail::nan_sticky_max(r.econ_inf, r.icon_inf);
     rec.complementarity = r.barr_inf;
     rec.rolled_back = r.rolled_back;
     rec.factorizations = r.factorizations_at_point;
@@ -3698,6 +3898,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // scratch when opts_.return_best is enabled.
     Eigen::VectorXd &BestXSL = this->best_xsl_scratch_;
     Eigen::VectorXd &BestRHS = this->best_rhs_scratch_;
+    this->declared_bound_measures_.clear();
     double BestCriteriaVal = 1.0e10;
     // The best iterate's own row, kept with it: a restoration's entry point is recorded before the
     // entry, and the row the table keeps for it is written after.
@@ -3856,8 +4057,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     ctx.alpha_min_ladder_ = this->experimental_.line_search_alpha_min;
     // The experimental free-mode centring safeguard (`ipm.free_mu_sigma_min`, default 0 = off).
     ctx.free_mu_sigma_min_ = this->experimental_.free_mu_sigma_min;
-    // The barrier floor's caller-unit complementarity term (`ipm.gradient_scaling`).
-    if (this->grad_scaling_.active) [[unlikely]]
+    // Whether this phase's tests also read the caller's units: the problem is scaled by
+    // `ipm.gradient_scaling`, or by objective_scale in a phase that carries the objective (the
+    // measures of a phase that solves the equations do not carry the factor).
+    this->caller_units_tested_ = this->grad_scaling_.active ||
+                                 (algmode == AlgorithmMode::kOpt && this->solve_obj_scale_ != 1.0);
+    // The barrier floor's caller-unit complementarity term.
+    if (this->caller_units_tested_) [[unlikely]]
         ctx.mu_floor_compl_tol_ = kCallerComplInfTol * std::abs(this->solve_obj_scale_);
     // The experimental barrier model slope (`ipm.barrier_model_slope`, on by default since 0.2.1;
     // an unset key is off under kClassicMerit).
@@ -3988,9 +4194,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     double last_f = std::numeric_limits<double>::quiet_NaN();
     IpmIterate last_point_row;
     const auto last_point_improves = [&](const IpmIterate &row) {
-        const double violation = std::isnan(row.econ_inf) || std::isnan(row.icon_inf)
-                                     ? std::numeric_limits<double>::quiet_NaN()
-                                     : std::max(row.econ_inf, row.icon_inf);
+        const double violation = this->tested_feasibility(row);
         if (!this->best_tracking_armed() || !detail::is_finite(violation) ||
             (best_recorded &&
              !detail::best_improves(violation, row.prim_obj, BestCriteriaVal,
@@ -4087,6 +4291,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         this->pending_entry_failure_.clear();
         bool entry_factorization_failed = this->pending_entry_factorization_failed_;
         this->pending_entry_factorization_failed_ = false;
+        const bool entry_slacks_unset = !entry_failure.empty() && !entry_factorization_failed;
         for (;;) {
             RHS.setZero();
             PGX.setZero();
@@ -4123,6 +4328,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 break;
             }
             if (failure.empty()) [[likely]] {
+                // From here on a failure at the start point is contained too: an iteration that
+                // takes no step (every trial rejected) evaluates the same point again.
+                this->solve_at_start_ = false;
                 // A clean screen of a point a step moved to: the cap is spent.
                 if (cap_reset_pending) {
                     step_cap = 1.0;
@@ -4158,21 +4366,62 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             Citer.rolled_back = true;
             step_cap = next_cap;
         }
+        // THE PROVENANCE OF WHAT THAT CALL JUST WROTE, taken
+        // HERE because here is where the two facts live: which algmode ran,
+        // and whether the restoration seam was substituting for the declared
+        // objective and constraint rows at the time. See ExitEvalProvenance's
+        // own note (ipm_solver.h) for what each flag decides. Above the abort, whose
+        // point it describes too: an evaluation that threw wrote nothing.
+        const bool resto_active = this->restoration_ != nullptr && this->restoration_->is_active();
+        const bool nested_resto_active = resto_active && this->restoration_->is_nested();
+        this->cur_eval_prov_.has_eval = !evaluation_threw;
+        this->cur_eval_prov_.objective_bearing = (algmode == AlgorithmMode::kOpt) && !resto_active;
+        this->cur_eval_prov_.restoration_active = resto_active;
+        this->cur_eval_prov_.at_returned_point = true;
+        this->cur_eval_prov_.substituted = false;
+
         if (nonfinite_abort) [[unlikely]] {
             // THE PHASE ENDS HERE, kNumericalError, at the point XSL holds: the
-            // point whose evaluation failed. Its row records what this
-            // evaluation measured, NaN where it was not finite; its multipliers
-            // are cleared, as on the SQP engine's non-finite exit, because
-            // nothing measured at the point is trusted. Nothing is factorized or
-            // stepped from it.
-            Funtimer.stop();
-            v_rhs.prim_grad() += PGX;
+            // point whose evaluation failed. Its multipliers are cleared, as on
+            // the SQP engine's non-finite exit, because nothing measured at the
+            // point is trusted (a best iterate replaces the whole pair below).
+            // The row and the right-hand side describe that pair: what this
+            // evaluation measured, NaN where it was not finite. Nothing is
+            // evaluated again, factorized or stepped from it.
+            if (this->equal_cons_ > 0)
+                v_xsl.eq_lmults().setZero();
+            if (this->inequal_cons_ > 0)
+                v_xsl.iq_lmults().setZero();
+            if (this->bounds_) {
+                this->bound_duals_.z_lower_.setZero();
+                this->bound_duals_.z_upper_.setZero();
+            }
+            constexpr double unmeasured = std::numeric_limits<double>::quiet_NaN();
             if (evaluation_threw) {
                 // Nothing the model returned at this point reached the engine: unmeasured, not 0.
-                prim_obj = std::numeric_limits<double>::quiet_NaN();
-                RHS.setConstant(std::numeric_limits<double>::quiet_NaN());
+                prim_obj = unmeasured;
+                RHS.setConstant(unmeasured);
+            } else {
+                // At zero multipliers the Lagrangian's gradient is the objective's.
+                v_rhs.prim_grad() = PGX;
+                if (this->inequal_cons_ > 0 && !nested_resto_active) {
+                    // An initialization that failed left its slacks at a constant: its own rule.
+                    if (entry_slacks_unset)
+                        v_xsl.slacks() = (-v_rhs.iq_cons()).cwiseMax(opts_.bound_push);
+                    // g(x) completed to g(x) + s, as below: every reader takes s out again.
+                    this->apply_reset_slacks(v_xsl.slacks(), v_rhs.iq_cons());
+                }
             }
+            Funtimer.stop();
             this->fill_residual_info(v_xsl, v_rhs, prim_obj, Citer);
+            if (evaluation_threw) {
+                // A nested phase measures its rows from its own copy, which is of the last point.
+                if (this->equal_cons_ > 0)
+                    Citer.econ_inf = unmeasured;
+                if (this->inequal_cons_ > 0)
+                    Citer.icon_inf = unmeasured;
+            }
+            Citer.mu = mu;
             Citer.factorizations =
                 this->lifetime_factorize_count() - this->factorizations_at_entry_;
             Citer.factorizations_at_point = Citer.factorizations;
@@ -4193,19 +4442,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->cur_eval_prov_ = this->best_eval_prov_;
                 this->cur_eval_prov_.substituted = true;
                 best_substituted = true;
-            } else {
-                // Nothing to return but the failed point (the start, or a
-                // phase's first iterate, or return_best off): the point with
-                // its multipliers cleared, and no best-iterate claim.
-                if (this->equal_cons_ > 0)
-                    v_xsl.eq_lmults().setZero();
-                if (this->inequal_cons_ > 0)
-                    v_xsl.iq_lmults().setZero();
-                if (this->bounds_) {
-                    this->bound_duals_.z_lower_.setZero();
-                    this->bound_duals_.z_upper_.setZero();
-                }
             }
+            // Else nothing to return but the failed point (the start, a phase's
+            // first iterate, or return_best off): no best-iterate claim.
             if (entry_factorization_failed) {
                 // kNumericalError with no reason of its own, as a singular KKT
                 // system is; the message carries what failed. The phase-entry
@@ -4242,22 +4481,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             break;
         }
 
-        // THE PROVENANCE OF WHAT THAT CALL JUST WROTE, taken
-        // HERE because here is where the two facts live: which algmode ran,
-        // and whether the restoration seam was substituting for the declared
-        // objective and constraint rows at the time. See ExitEvalProvenance's
-        // own note (ipm_solver.h) for what each flag decides.
-        {
-            const bool resto_active =
-                this->restoration_ != nullptr && this->restoration_->is_active();
-            this->cur_eval_prov_.has_eval = true;
-            this->cur_eval_prov_.objective_bearing =
-                (algmode == AlgorithmMode::kOpt) && !resto_active;
-            this->cur_eval_prov_.restoration_active = resto_active;
-            this->cur_eval_prov_.at_returned_point = true;
-            this->cur_eval_prov_.substituted = false;
-        }
-
         if (this->inequal_cons_ > 0) {
             // apply_reset_slacks completes the raw inequality residual g(x) into the
             // slack form g(x)+s (and resets negative slacks). The nested restoration
@@ -4268,9 +4491,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // direction. Skip it while a nested restoration phase is active — the
             // slacks stay strictly positive through the elastic fraction-to-boundary
             // caps, so barrier_hessian/complementarity still consume valid slacks.
-            const bool nested_resto_active = this->restoration_ &&
-                                             this->restoration_->is_active() &&
-                                             this->restoration_->is_nested();
             if (!nested_resto_active)
                 this->apply_reset_slacks(v_xsl.slacks(), v_rhs.iq_cons());
             else if (this->slack_reset_rule() == SlackResetRule::kGrowOnly) [[unlikely]]
@@ -4353,8 +4573,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         //   1. RESIDUAL. The convergence account wants the dual infeasibility
         //      grad f + J'lambda - z_L + z_U. It is never accumulated here --
         //      dual_infeasibility_inf() adds the z-form in scratch instead, at
-        //      both consuming sites (fill_residual_info now, fill_iter_info at
-        //      the bottom of the loop).
+        //      its consuming site (fill_residual_info, now).
         //   2. AFFINE NEWTON RIGHT-HAND SIDE. The PROBE predictor solve inside
         //      update_barrier() below is the mu = 0 system, whose condensed
         //      primal right-hand side is exactly grad f + J'lambda -- the bound
@@ -4646,6 +4865,20 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // the post-loop teardown clears restoration before alg_impl returns.
             }
 
+            // The phase reads the size of g(x) + s on an inequality row, slack and rounding
+            // included. A point that meets the declared rows and bounds is no evidence of
+            // infeasibility, whatever that residual says: the phase failed to resume from a
+            // feasible point, the kStalled exit above.
+            if (locally_infeasible && !restoration_failed && !resume_point_failed &&
+                this->declared_violation_in_restoration(v_xsl, v_rhs) <=
+                    opts_.common.feasibility_tol) {
+                restoration_failed = true;
+                this->stop_detail_ =
+                    "feasibility restoration converged at a point that meets the constraints and "
+                    "the variable bounds within feasibility_tol, and could not return from it to "
+                    "the original problem";
+            }
+
             if (locally_infeasible) {
                 // The restoration subproblem converged/stalled at a still-infeasible
                 // point: the problem is locally infeasible (Ipopt's restoration-
@@ -4878,7 +5111,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         }
 
         // Set only by the feasibility-stage stall dispatch below, when the stage
-        // is stalled, its restoration budget is spent, and recovery bought it
+        // is stalled, restoration is refused, and recovery bought it
         // nothing: it forces this iteration to be the last one of the phase,
         // without touching the convergence verdict. Read once, next to the
         // exit_at_acceptable upgrade at the bottom of the loop. Provably false
@@ -4928,9 +5161,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         //      b. Still below the violation at its LAST restoration dispatch:
         //         the stage has gained ground since recovery last handed it
         //         back and is still consuming those gains, so it is winning
-        //         slowly even though the per-phase entry budget is spent. Do
+        //         slowly even though restoration is refused. Do
         //         nothing and let it run.
-        //      c. Otherwise: the budget is spent AND the stage is no better off
+        //      c. Otherwise: restoration is refused AND the stage is no better off
         //         than where recovery last left it, so recovery has proven it
         //         cannot help — no mechanism left to consult and no progress to
         //         protect. End the phase instead of burning the rest of the
@@ -5250,10 +5483,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // matrix in every iteration, and IC-2 picks the first trial from the last shift used.
         if (this->published_ic())
             Hpert0 = hven::detail::ic_first_trial(this->ic_delta_last_);
+        // An iteration that returned from restoration or was discarded has no row, so the table can
+        // be shorter than i.
+        constexpr int kCyclingWindow = 4;
         if (opts_.advanced.skip_unperturbed_attempts && !this->published_ic() && i > 6 &&
-            ((i * 3) % 4) != 0) {
+            ((i * 3) % 4) != 0 && iters.size() >= kCyclingWindow) {
             bool cycling = true;
-            for (int j = 0; j < 4; j++) {
+            for (int j = 0; j < kCyclingWindow; j++) {
                 int ns = iters[iters.size() - 1 - j].h_facs;
                 if (ns == 0) {
                     cycling = false;
@@ -5501,6 +5737,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             barr_obj += detail::bound_barrier_objective(v_xsl.primals(), *this->bounds_, mu);
 
         const double step_mu = nested_active ? eval_mu : mu;
+        // Taken here for the row: entering a nested restoration below replaces mu.
+        Citer.mu = mu;
         // The fraction to the boundary of this iteration's step: WB06 (8), tau_j = max(tau_min,
         // 1 - mu_j), under the experimental `ipm.monotone_barrier` (tau_min = fraction_to_boundary,
         // mu_j = step_mu, the barrier parameter the step solves for); otherwise the constant.
@@ -6391,7 +6629,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                                this->constraint_violation_l1(v_rhs), ctx)) [[unlikely]] {
                     // Under the key the soft step precedes the entry test (Ipopt's order; see
                     // FeasibilitySwitchRecovery), so a failed soft step can meet a refused entry:
-                    // the almost-feasible guard or the entry budget. Ipopt's order after it: stop
+                    // the almost-feasible guard, or max_restoration_entries 0 (the soft step is
+                    // the nested phase's, whose entries do not count under the key). Then stop
                     // at an acceptable current iterate, else abort (STEP_COMPUTATION_FAILED; here
                     // kStalled, as after an exhausted ladder with restoration unavailable).
                     alpha = 0.0;
@@ -6407,8 +6646,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         this->stop_detail_ = fmt::format(
                             "the line search found no acceptable trial step at iteration {}, the "
                             "soft restoration step did not reduce the primal-dual error, and "
-                            "feasibility restoration was refused (the point is near-feasible or "
-                            "the entry budget is spent); the step was not taken",
+                            "feasibility restoration was refused (the point is near-feasible, or "
+                            "max_restoration_entries is 0); the step was not taken",
                             Citer.iteration);
                         line_search_abort = true;
                     }
@@ -6474,7 +6713,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization
                 ? std::max(Citer.prox_reg_dual, 0.0)
                 : (kkt_dc_applied ? dual_shift : 0.0);
-        this->fill_iter_info(v_xsl, v_rhs, prim_obj, barr_obj, mu, Citer);
+        // The row keeps the residuals and multiplier norms measured at the top of the iteration,
+        // and they are not taken again here: neither the point nor its evaluation has changed
+        // since, but a nested restoration entered by this iteration has already replaced the
+        // multipliers and the measure of the rows, and an elastic re-centre the elastic variables.
+        this->fill_iter_info(barr_obj, Citer);
         iters.push_back(Citer);
 
         // Suspend best-iterate tracking while restoration is active (dead on the
@@ -6516,10 +6759,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // While a restoration phase is active the row holds the phase's residuals, and the
         // phase's convergence is never the solve's: the verdict on it is taken by the exit tests
         // at the top of the next iteration. The state is read here, not from the top of the
-        // iteration (nested_active): the iteration that ENTERS a phase has already refilled its row
-        // with the phase's residuals. exit_at_acceptable below cannot undo this: it is set only
-        // from the original problem's residuals, on paths that neither enter a phase nor run
-        // inside one.
+        // iteration (nested_active): the iteration that ENTERS a phase is under it already, and its
+        // row, the original problem's, has been judged at the top. exit_at_acceptable below cannot
+        // undo this: it is set only from the original problem's residuals, on paths that neither
+        // enter a phase nor run inside one.
         if (this->restoration_ && this->restoration_->is_active() &&
             (ExitCode == SolveStatus::kOptimal || ExitCode == SolveStatus::kAcceptable))
             [[unlikely]]
@@ -6700,8 +6943,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             rollback_alpha = alpha;
             rollback_cap = step_cap;
         }
-        if (alpha > 0.0)
-            this->solve_at_start_ = false;
         // The cap stays in force until the point this step reaches is screened
         // clean; an alpha = 0 iteration does not spend it.
         cap_reset_pending = alpha > 0.0;
@@ -6846,9 +7087,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     //     unmeasured, and the rest stands. The verdict stays the limit's: no exit test reads this
     //     measurement.
     // An exit with restoration still active is not such a return. Its row stays the
-    // restoration's (IpmConvergence), except where that restoration was entered before the last
-    // iteration's step (entry_dropped_row): nothing of the restoration's was evaluated, and the
-    // row is filled below from the point's own residuals.
+    // restoration's (IpmConvergence), except where that restoration was entered in the last
+    // iteration: nothing of the restoration's was evaluated. The iteration's row is then the
+    // original problem's or, where the entry came before the step and dropped it
+    // (entry_dropped_row), is filled below from the point's own residuals.
     bool returned_unmeasured = false;
     if (i >= this->effective_max_iters_) {
         const bool return_best = rb_applies(ExitCode);
@@ -7164,7 +7406,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // SolveResult's field note.
     this->result_.returned_best_iterate = return_best_applied;
     this->result_.returned_pre_restoration_point = stash_exit;
-    this->result_.convergence.stationarity = ret_row.kkt_inf;
+    // A feasibility phase has no objective gradient: its column holds the bound multipliers alone,
+    // which its convergence test reads and which is no stationarity.
+    const bool stationarity_unmeasured = algmode != AlgorithmMode::kOpt && !ret_row.recovering;
+    this->result_.convergence.stationarity =
+        stationarity_unmeasured ? std::numeric_limits<double>::quiet_NaN() : ret_row.kkt_inf;
     this->result_.convergence.complementarity = ret_row.barr_inf;
     this->result_.convergence.equality = ret_row.econ_inf;
     this->result_.convergence.inequality = ret_row.icon_inf;
@@ -7172,6 +7418,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         (std::isnan(ret_row.econ_inf) || std::isnan(ret_row.icon_inf))
             ? std::numeric_limits<double>::quiet_NaN()
             : std::max(ret_row.econ_inf, ret_row.icon_inf);
+    this->note_label_refusal(ret_row, ExitCode, algmode == AlgorithmMode::kOpt);
     // WHAT THE PHASE-EXIT EVENT NEEDS, LEFT WHERE `print_exit_stats()` STOOD
     //. `run_phase_sequence` emits `ipm.phase.exit` one statement
     // after this function returns -- after it has filled the phase's
@@ -7183,6 +7430,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // a reference, and by the time it is emitted this vector is gone.
     this->trace_iter_ = -1;
     this->phase_exit_.row = ret_row;
+    if (stationarity_unmeasured) {
+        this->phase_exit_.row.kkt_inf = std::numeric_limits<double>::quiet_NaN();
+        this->phase_exit_.row.prim_obj = std::numeric_limits<double>::quiet_NaN();
+    }
     this->phase_exit_.best_substituted = return_best_applied;
     this->phase_exit_.total_seconds = tottime;
     this->phase_exit_.evaluation_seconds = nlptime;
@@ -7280,11 +7531,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     if (!failure.empty()) [[unlikely]] {
         this->pending_entry_failure_ = std::move(failure);
         this->pending_entry_factorization_failed_ = false;
-        // Nothing was analyzed: a claimed analysis is handed back, so the next
-        // solve on this solver analyzes afresh instead of refactorizing a
-        // pattern nobody analyzed.
-        if (docompute)
-            this->qp_analyzed_ = false;
         kktt.stop();
         this->result_.timing.preprocessing_seconds +=
             double(kktt.count<std::chrono::microseconds>()) / 1000000.0;
@@ -7342,10 +7588,26 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // nothing between here and there writes to the console: no message site
     // lives in this function.
 
-    if (docompute)
+    if (docompute) {
+        // THE MARK FOLLOWS THE ANALYSIS. It is down while the backend works and goes
+        // up only below, on a factorization that has one. A call that left before
+        // this line -- the model threw, or the start point was refused -- never
+        // touched it, so the next solve analyzes instead of refactorizing a pattern
+        // nobody analyzed.
+        this->qp_analyzed_ = false;
         this->kkt_sol_.compute();
-    else
+    } else {
         this->kkt_sol_.refactorize(this->kkt_pattern_check());
+    }
+    // A dense-arm singular report (DenseSingularPolicy::kReport): the system is
+    // singular, which is an answer of this system, not a failed factorization.
+    const bool dense_singular = this->kkt_sol_.info() == Eigen::NumericalIssue &&
+                                this->kkt_sol_.arm() == hven::linear::FactorArm::kDense &&
+                                this->kkt_sol_.inertia_evidence().numerically_singular;
+    const bool entry_factorization_failed =
+        this->kkt_sol_.info() != Eigen::Success && !dense_singular;
+    if (docompute)
+        this->qp_analyzed_ = !entry_factorization_failed;
     kktt.stop();
 
     double pretime = double(kktt.count<std::chrono::microseconds>()) / 1000000.0;
@@ -7380,20 +7642,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // skipped and the failure left for the phase's first iterate, which ends
     // the phase kNumericalError at the (finite) point it evaluates there.
     //
-    // Except a dense-arm singular report (DenseSingularPolicy::kReport): the
-    // system is singular, which is this system's one singular rule's case
-    // below, so it takes that rule's answer instead.
-    const bool dense_singular = this->kkt_sol_.info() == Eigen::NumericalIssue &&
-                                this->kkt_sol_.arm() == hven::linear::FactorArm::kDense &&
-                                this->kkt_sol_.inertia_evidence().numerically_singular;
-    if (this->kkt_sol_.info() != Eigen::Success && !dense_singular) [[unlikely]] {
+    // Except a dense-arm singular report: that is this system's one singular
+    // rule's case below, so it takes that rule's answer instead.
+    if (entry_factorization_failed) [[unlikely]] {
         this->phase_kkt_info_ = this->kkt_sol_.info();
         this->pending_entry_failure_ = fmt::format(
             "the initial KKT factorization failed ({}); no step can be computed",
             this->kkt_sol_.info() == Eigen::NumericalIssue ? "numerical issue" : "backend error");
         this->pending_entry_factorization_failed_ = true;
-        if (docompute)
-            this->qp_analyzed_ = false;
         return XSL;
     }
 
@@ -7725,7 +7981,10 @@ void hven::detail::IpmSolverImpl::capture_completed_warm_start() {
             skip_capture();
             return;
         }
-        detail::WarmStartAccess::extensions(captured).push_back(std::move(polish));
+        // Rows that could not be evaluated are none: the next solve refuses an extension that
+        // holds a NaN, and the core blocks need no row.
+        if (detail::all_finite(declared_iq_values))
+            detail::WarmStartAccess::extensions(captured).push_back(std::move(polish));
     }
 
     this->completed_warm_ = std::move(captured);
@@ -8211,6 +8470,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->pending_entry_failure_.clear();
     this->pending_entry_factorization_failed_ = false;
     this->stop_detail_.clear();
+    this->label_refusal_.clear();
     // The slack-bound relaxations of the experimental `ipm.slack_reset_rule` 2 belong to one solve.
     this->slack_relaxation_.resize(0);
     validate(budget);
@@ -8414,10 +8674,11 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // through the program's own identity rather than through a retained
     // pointer. A different program, a bumped epoch, a changed treatment, or a
     // transcription-time option replaced since the last analysis all
-    // re-transcribe.
+    // re-transcribe, and so does a pattern whose analysis never ran because the
+    // solve that laid it ended first.
     const Index analyses_before = this->kkt_analysis_count_;
     this->analyses_at_entry_ = analyses_before;
-    if (!this->analysis_matches(model) || this->qp_params_dirty_) {
+    if (!this->kkt_pattern_is_analyzed(model)) {
         this->transcribe_bound_program();
     }
 
@@ -8582,7 +8843,8 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // short-circuit inside it.
     this->result_.fixed_variable_treatment = opts_.fixed_variable_treatment;
     const bool treatment_rebuilt = this->nlp_->configure_variable_treatment(
-        opts_.fixed_variable_treatment, opts_.bound_relax_factor);
+        opts_.fixed_variable_treatment, opts_.bound_relax_factor,
+        std::min(kMaxBoundShift, opts_.common.feasibility_tol));
     if (treatment_rebuilt || !this->analysis_matches(*this->nlp_)) {
         // Both conjuncts are kept rather than folded into the epoch test
         // alone: a treatment that rebuilt anything re-laid, so the two agree
@@ -8827,7 +9089,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         }
     }
 
-    bool docompute = claim_kkt_analysis();
+    const bool docompute = this->kkt_analysis_due();
     Eigen::VectorXd XSL = this->init_impl(x_solver, opts_.barrier_initial, docompute);
 
     // ONE REPORT PER REQUESTED PHASE, in order, INCLUDING the ones that do not

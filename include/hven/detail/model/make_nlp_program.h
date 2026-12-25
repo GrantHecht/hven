@@ -67,10 +67,8 @@ make_nlp_program(const std::shared_ptr<NlpAdapterCore> &core, int num_partitions
 /// split user multipliers, say) builds the NlpProblemModel itself and calls the
 /// core-taking overload above.
 ///
-/// Transcription evaluates eval_jac and eval_hess once, at the model's start
-/// point (the origin projected onto the declared variable bounds), and keeps
-/// only the sparsity patterns; those two callbacks must be defined there. A
-/// transcription that faults commits nothing.
+/// Transcription takes the sparsity patterns from the declared structures and
+/// evaluates no callback. A transcription that faults commits nothing.
 ///
 /// @param problem The declared problem; must not be null.
 /// @param num_partitions Requested partition count, LAYOUT ONLY and CLAMPED --
