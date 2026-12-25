@@ -54,7 +54,7 @@ TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIs
     // three curvature-test counters (42-44), the accepted second-order corrections (45) and the
     // step residual test's refinement solves and fresh analyses (46-47), and 0.2.2's four SQP
     // box-projection counters (48-51), below.
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 53U);
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 55U);
     const std::vector<std::string> exact_step = {"qp.dead_end_farkas_certificates",
                                                  "qp.dead_end_uncertified_violations",
                                                  "qp.probe_unverified_restores",
@@ -112,8 +112,10 @@ TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIs
         EXPECT_EQ(r->slot, id - 1) << r->name;
     }
     // 0.2.3: written only by a solve that has something to write.
-    const std::vector<std::string> on_use = {"sqp.repeated_qp_ends", "sqp.unjudged_qp_list_peak"};
-    for (std::uint32_t id = 52; id <= 53; ++id) {
+    const std::vector<std::string> on_use = {"sqp.repeated_qp_ends", "sqp.unjudged_qp_list_peak",
+                                             "sqp.standing_price_fits",
+                                             "sqp.standing_price_fit_adoptions"};
+    for (std::uint32_t id = 52; id <= 55; ++id) {
         const auto *r = hven::detail::find_experimental_counter(id);
         ASSERT_NE(r, nullptr) << id;
         EXPECT_EQ(r->name, on_use[id - 52]);

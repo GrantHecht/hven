@@ -12,8 +12,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   judging it. Where that leads back to a subproblem already solved, every input equal bit for bit,
   it is solved once more with nothing kept from earlier ones; at the next repeat the solve ends with stop
   reason `none`. Before, it ran to the iteration or another limit.
-  - Two experimental counters say when it happened, written only where they are not 0:
-    `sqp.repeated_qp_ends` and `sqp.unjudged_qp_list_peak`.
+- **Added: where x stands and only the stationarity fails, the multipliers are estimated once
+  more** by least squares; they are adopted, and the solve ends `optimal`, only if the whole
+  convergence test passes at them. The factorization is counted.
+  - Four experimental counters say when either happened, written only where they are not 0:
+    `sqp.repeated_qp_ends`, `sqp.unjudged_qp_list_peak`, `sqp.standing_price_fits` and
+    `sqp.standing_price_fit_adoptions`.
   - A solve in which every step is judged is unchanged in status, iterations and counters.
 
 #### Build and dependencies

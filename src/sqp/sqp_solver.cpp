@@ -6222,6 +6222,10 @@ struct SqpSolverImpl::SolveState {
     // ended because one came up again.
     detail::AskedSubproblems asked;
     bool repeated_qp = false;
+    // PRICES ESTIMATED AGAIN (fit_standing_prices): whether the last commit was an unjudged step
+    // that left x as it was, and the points already tried.
+    bool x_stood = false;
+    std::vector<Vec> prices_fitted_at;
     // THE MOVE ONTO THE BOUNDS (try_move_onto_bounds): the last x and multipliers it was tried
     // at, and whether the returned point is a moved one.
     Vec bound_move_x, bound_move_lambda_e, bound_move_lambda_i;
@@ -6616,6 +6620,8 @@ struct SqpSolverImpl::MajorState {
     detail::FeasibilityGates feasibility_gates() const {
         return {kkt.feasibility, caller_row.feasibility, caller_guard};
     }
+    // This major's step is within the no-motion tolerance and is committed unjudged.
+    bool unjudged = false;
     // A caller-unit test refused a point the scaled test had passed, on this major.
     bool caller_refused = false;
     // THE MAIN QP'S SCALAR INPUTS AS DISPATCHED, which the driver changes before it has left the
@@ -10102,6 +10108,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // solve comes back out fully globalized.
         st.strategy->resume_from_restoration(h_r);
         st.asked.clear();
+        st.x_stood = false;
         // THE RESUME'S FLOOR (v0.2.2; FunnelStrategy::admit_restored_point): the resumed point
         // lies inside its funnel. Binds only when h_r is above the re-based width (a sufficient-
         // reduction resume can hand back h_r above feas_tol); here only, not at the warm ingest or
@@ -11396,6 +11403,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 std::min(mj.row.violation_l1, st.full_step_funnel->width()));
             st.full_step_funnel = nullptr;
             st.asked.clear();
+            st.x_stood = false;
             st.rejections_at_iterate = 0;
             st.counted_run_at_iterate = 0;
             // The iterate moved (or, on the stall exit, may not have
@@ -11750,6 +11758,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         measure_iterate();
         mj.converged = true;
     }
+    // x stands after an unjudged step: the prices are estimated again, once.
+    if (!mj.converged && !st.interrupted && !token_stop && !probe_exhausted && !work_exhausted &&
+        !stall_exhausted && !time_exhausted && !guard_stall_exhausted &&
+        iter + st.out.counters.restoration_iters < st.eff_max_iter && st.x_stood &&
+        fit_standing_prices(st, mj, seam)) {
+        measure_iterate();
+        mj.converged = true;
+    }
     if (mj.converged || st.interrupted || token_stop || probe_exhausted || work_exhausted ||
         stall_exhausted || time_exhausted || guard_stall_exhausted ||
         iter + st.out.counters.restoration_iters >= st.eff_max_iter) {
@@ -12088,6 +12104,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     mj.asked_split_changes = st.out.equality_basis.split_changes;
     mj.asked_rung = static_cast<int>(st.pending_rung);
     if (repeats_asked_subproblem(st, mj, !mj.caller_refused)) {
+        // Before the solve ends here: the prices, once, if this x has not been tried.
+        if (fit_standing_prices(st, mj, seam)) {
+            measure_iterate();
+            mj.converged = true;
+            push_history(mj.row);
+            return MajorOutcome::kFinishCurrent;
+        }
         if (!st.asked.ask_afresh()) {
             st.repeated_qp = true;
             st.exit_detail = "the same QP subproblem came up again with no step judged since, also "
@@ -13483,9 +13506,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     StepVerdict verdict = zero_elastic_exhaustion ? StepVerdict::kRestore
                           : zero_step             ? StepVerdict::kAcceptObjectiveStep
                                                   : st.strategy->judge(mj.ctx);
+    mj.unjudged = zero_step;
     if (!zero_step) {
         mj.judged = true;
         st.asked.clear(); // this step was judged
+        st.x_stood = false;
     }
     // GL-0: the first judgement's cause, read before a second-order correction judges again.
     const detail::RejectCause reject_cause = verdict == StepVerdict::kReject
@@ -14258,6 +14283,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // and in step variables that center must be p = 0.
             st.seed.x.setZero();
             st.have_seed = true;
+            st.x_stood = mj.unjudged && detail::same_bits(st.x, st.rollback.x);
             continue;
         }
         case MajorOutcome::kFinishManual:
@@ -15759,6 +15785,58 @@ bool SqpSolverImpl::try_move_onto_bounds(SolveState &st, MajorState &mj, Assembl
     // Not the caller's start point any more: a later failure here is not the start's to rethrow.
     st.at_start = false;
     mj.kkt = std::move(kkt);
+    return true;
+}
+
+// Where only the stationarity fails, estimates the multipliers once per x by least squares: those
+// of the equality rows and of the inequality rows that have one. They replace the solve's only if
+// the whole test passes at them.
+bool SqpSolverImpl::fit_standing_prices(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
+    const double tol = opts_.common.optimality_tol;
+    const double feas_tol = opts_.common.feasibility_tol;
+    detail::FeasibilityGates gates{mj.kkt.feasibility, 0.0, false};
+    if (caller_units_differ(st)) {
+        gates.caller = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
+                                                 st.solve_scaling, column_units_)
+                           .feasibility;
+        gates.caller_guard = true;
+    }
+    if (!mj.kkt.finite || detail::stationarity_within(mj.kkt, tol) || !gates.within(feas_tol) ||
+        !(mj.kkt.complementarity <= tol) || !detail::dual_sign_within(mj.kkt, tol) ||
+        (opts_.common.max_factorizations &&
+         st.out.counters.factorizations >= *opts_.common.max_factorizations)) {
+        return false;
+    }
+    for (const Vec &x : st.prices_fitted_at) {
+        if (detail::same_bits(x, st.x)) {
+            return false;
+        }
+    }
+    st.prices_fitted_at.push_back(st.x);
+    ExperimentalCounters &xc = st.out.counters.diagnostics.experimental;
+    ++counter_on_use(xc, detail::kExpSlotSqpStandingPriceFits);
+
+    const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
+    Vec ones;
+    const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
+    Index factorizations = 0;
+    std::optional<std::pair<Vec, Vec>> prices = detail::polish_stationarity_multipliers(
+        mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(), feas_tol,
+        kkt_bound_tol_, objf, d, opts_.common.threads, opts_.linear.dense_policy, &factorizations);
+    st.out.counters.factorizations += factorizations;
+    if (!prices) {
+        return false;
+    }
+    SqpKkt kkt = measure_kkt(seam, st.ev, st.x, prices->first, prices->second);
+    if (read_test(st, seam, st.ev, st.x, kkt, prices->first, prices->second) !=
+        detail::TestReading::kPasses) {
+        return false;
+    }
+    st.lambda_e = std::move(prices->first);
+    st.lambda_i = std::move(prices->second);
+    st.subproblem_is_stale = true;
+    mj.kkt = std::move(kkt);
+    ++counter_on_use(xc, detail::kExpSlotSqpStandingPriceFitAdoptions);
     return true;
 }
 

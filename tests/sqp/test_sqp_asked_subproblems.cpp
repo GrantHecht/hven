@@ -198,6 +198,153 @@ TEST_P(SqpAskedSubproblems, TheSamePointUnderAnotherMatrixIsAsked) {
     EXPECT_NEAR(r.x(0), 1.0 - 0x1p-32 / 3.0, 0x1p-52);
 }
 
+// min -c x with the row x - x0 <= d, from x0 = 1e12: the model reports the curvature h, so the
+// step is d, which leaves x as it is, and the QP's price of the row is c - h d, short of c by
+// more than optimality_tol.
+class ShortPriced final : public NlpModel {
+  public:
+    ShortPriced(double c, double h, double d) : c_(c), h_(h), d_(d) {}
+
+    Index n() const override { return 1; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override { return -c_ * (x(0) - kX0); }
+    Vec eval_grad(const Vec &) const override { return Vec::Constant(1, -c_); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, (x(0) - kX0) - d_); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = s * h_;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &) const override {
+        SpMatRM a(1, 1);
+        a.insert(0, 0) = 1.0;
+        a.makeCompressed();
+        return a;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Constant(1, kX0); }
+
+    static constexpr double kX0 = 1e12;
+
+  private:
+    double c_, h_, d_;
+    Vec lo_ = Vec::Constant(1, -kInf);
+    Vec up_ = Vec::Constant(1, kInf);
+};
+
+// The solve's state after one major: what the QP answered at x.
+SqpOptions one_major(SqpOptions o) {
+    o.common.max_iterations = 1;
+    return o;
+}
+
+// The QP's step c/h would pass the row by 9.5e-9, so both engines hold the row and price it, at
+// 9.5e-3. The estimate reads the price c and the whole test passes. Without the estimate: stalled.
+// Adopting without the new measurement cannot pass.
+TEST_P(SqpAskedSubproblems, PricesEstimatedAgainEndOptimal) {
+    const ShortPriced m(1e-2, 1e6, 5e-10);
+    const SqpResult one = solve(m, one_major(quiet()));
+    EXPECT_NEAR(one.lambda(0), 9.5e-3, 1e-6);
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 1);
+    EXPECT_EQ(r.x(0), ShortPriced::kX0);
+    EXPECT_NEAR(r.lambda(0), 1e-2, 1e-9);
+    EXPECT_EQ(counter(r, "sqp.standing_price_fits"), 1);
+    EXPECT_EQ(counter(r, "sqp.standing_price_fit_adoptions"), 1);
+    // One factorization, and it is counted.
+    EXPECT_EQ(r.counters.factorizations, one.counters.factorizations + 1);
+}
+
+// The same with the row's price times its distance above the tolerance 3.2e-12 at the estimated
+// price, 4e-3 x 9e-10, and below it at the QP's, 3.1e-3 x 9e-10: not adopted. Testing the
+// stationarity alone would adopt it.
+TEST_P(SqpAskedSubproblems, AnEstimateWithAFailingProductIsNotAdopted) {
+    const ShortPriced m(4e-3, 1e6, 9e-10);
+    SqpOptions o = quiet();
+    o.common.optimality_tol = 3.2e-12;
+    const SqpResult r = solve(m, o);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(counter(r, "sqp.standing_price_fits"), 1); // once at this x
+    EXPECT_FALSE(wrote(r, "sqp.standing_price_fit_adoptions"));
+}
+
+// As ShortPriced with a second variable in the row, x0 - x1 <= d, that sits `room` under its upper
+// bound, within feasibility_tol of it. Its gradient is c - h d, the price of the row at the QP's
+// step d, so there the bound's price is 0; the steps are too short to move either variable. At the
+// estimated price c the bound's price is -h d and its product with `room` is what fails.
+class ShortPricedAtABound final : public NlpModel {
+  public:
+    explicit ShortPricedAtABound(double room) : up_((Vec(2) << kInf, kX1 + room).finished()) {}
+
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override {
+        return -kC * (x(0) - kX0) + (kC - kH * kD) * (x(1) - kX1);
+    }
+    Vec eval_grad(const Vec &) const override { return (Vec(2) << -kC, kC - kH * kD).finished(); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        return Vec::Constant(1, ((x(0) - kX0) - (x(1) - kX1)) - kD);
+    }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s * kH;
+        h.insert(1, 1) = s * kH;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override {
+        SpMatRM a(1, 2);
+        a.insert(0, 0) = 1.0;
+        a.insert(0, 1) = -1.0;
+        a.makeCompressed();
+        return a;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return (Vec(2) << kX0, kX1).finished(); }
+
+    static constexpr double kX0 = 1e12, kX1 = 1e6, kC = 4e-3, kH = 1e6, kD = 5e-10;
+
+  private:
+    Vec lo_ = Vec::Constant(2, -kInf);
+    Vec up_;
+};
+
+// With no room the product is 0 and the estimate is adopted. With room 4e-8 the estimate passes
+// the stationarity and the row and fails the product 5e-4 x 4e-8: not adopted.
+TEST_P(SqpAskedSubproblems, AnEstimateWithAFailingBoundProductIsNotAdopted) {
+    SqpOptions o = quiet();
+    o.common.optimality_tol = 1e-11;
+    const SqpResult on = solve(ShortPricedAtABound(0.0), o);
+    EXPECT_EQ(on.status, SolveStatus::kOptimal) << on.message;
+    EXPECT_EQ(counter(on, "sqp.standing_price_fit_adoptions"), 1);
+    const SqpResult off = solve(ShortPricedAtABound(4e-8), o);
+    EXPECT_EQ(off.status, SolveStatus::kStalled) << off.message;
+    EXPECT_EQ(counter(off, "sqp.standing_price_fits"), 1);
+    EXPECT_FALSE(wrote(off, "sqp.standing_price_fit_adoptions"));
+}
+
+// At the ceiling of factorizations the solve ends on it: no estimate is made.
+TEST_P(SqpAskedSubproblems, NoEstimateAtTheFactorizationCeiling) {
+    const ShortPriced m(1e-2, 1e6, 5e-10);
+    const Index used = solve(m, one_major(quiet())).counters.factorizations;
+    ASSERT_GT(used, 0);
+    SqpOptions o = quiet();
+    o.common.max_factorizations = used;
+    const SqpResult r = solve(m, o);
+    EXPECT_EQ(r.status, SolveStatus::kWorkLimit) << r.message;
+    EXPECT_FALSE(wrote(r, "sqp.standing_price_fits"));
+}
+
 // 1e8 (-x1^2/2 + x1 x2 + 3 x2^2/2 - x1 + 3 x2) with one equality and three inequality rows, two of
 // them quadratic.
 class LargeObjective final : public NlpModel {

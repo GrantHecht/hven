@@ -2239,6 +2239,12 @@ class SqpSolverImpl {
     void remember_unjudged_subproblem(SolveState &st, const MajorState &mj);
     /// @brief The inputs of this major's main QP besides its own data.
     detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
+    /// @brief Where only the stationarity fails at x, estimates the multipliers once per x by
+    ///        least squares (polish_stationarity_multipliers: over the equality rows and the
+    ///        inequality rows that have one) and adopts them only if the whole convergence test
+    ///        passes at them.
+    /// @return True if adopted: the multipliers and mj.kkt are the new ones.
+    bool fit_standing_prices(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);
 

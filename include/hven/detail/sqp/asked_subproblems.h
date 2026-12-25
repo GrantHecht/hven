@@ -9,8 +9,10 @@
 ///
 /// A step within the no-motion tolerance is committed without a judgement, so nothing keeps the
 /// driver from asking a QP it has asked before. Where one comes up again with every input equal bit
-/// for bit, it is solved once more by an engine that keeps nothing from earlier QPs but the warm
-/// start of the driver, once until a step is judged again; the next repeat ends the solve.
+/// for bit, the multipliers are estimated anew (SqpSolverImpl::fit_standing_prices). If that does
+/// not end the solve, the QP is solved once more by an engine that keeps nothing from earlier QPs
+/// but the warm start of the driver, once until a step is judged again; the next repeat ends the
+/// solve.
 ///
 /// When. A subproblem is remembered where the driver leaves it unjudged and goes on -- a step
 /// committed without a judgement, a retry after a failed subproblem, a refused walk step, a
