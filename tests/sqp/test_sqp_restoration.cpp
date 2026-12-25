@@ -3229,8 +3229,12 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     // leaves their sum alone. The model sees it, for the upgrade reads the Jacobian. Every query
     // charged to evals_full reads cE's Jacobian once, as does each of the second-order check's
     // Jacobian-only evaluations. Beyond those it is read where no query is charged: once when an
-    // assembly is laid out (the main one, and one per restoration entry), and once more at a
-    // restored point, where the objective's gradient is added after the rows.
+    // assembly is laid out (the main one, and one layout per phase run), and once more per restored
+    // point, one read where the objective's gradient is added after the rows.
+    // A phase runs once per entry only without an escape and without a restart with regularized
+    // curvature, so the count below holds only then.
+    ASSERT_EQ(0, sol.counters.diagnostics.restoration_second_order_escapes);
+    ASSERT_EQ(0, sol.counters.diagnostics.restoration_curvature_switches);
     EXPECT_EQ(sol.counters.evals_full +
                   sol.counters.diagnostics.restoration_second_order_jacobian_evals + 1 +
                   2 * sol.counters.restoration_entries,
