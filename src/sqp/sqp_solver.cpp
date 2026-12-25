@@ -47,6 +47,7 @@
 #include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/solver/callback_rows.h>
 #include <hven/detail/solver/return_best.h>
+#include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/detail/sqp/equality_basis_testing.h>
@@ -1777,6 +1778,12 @@ void count_box_projection(ExperimentalCounters &xc, const detail::BoxProjectedSt
         std::ceil(std::min(b.relative_change, 1024.0) / std::numeric_limits<double>::epsilon());
     Index &peak = detail::exp_slot(xc, detail::kExpSlotSqpBoxProjectionPeakChangeEps);
     peak = std::max(peak, static_cast<Index>(units));
+}
+
+// A counter of kCounterLayerOnUse: it is written only once there is something to write.
+Index &counter_on_use(ExperimentalCounters &xc, std::size_t slot) {
+    detail::ExperimentalCounterAccess::mark_written(xc, slot);
+    return detail::exp_slot(xc, slot);
 }
 
 } // namespace
@@ -6211,6 +6218,10 @@ struct SqpSolverImpl::SolveState {
     // Which caller-unit test refused the major the stall exit ended on (its stop detail).
     bool guard_stall_stationarity = false;
     bool guard_stall_complementarity = false;
+    // THE MAIN QPs ASKED SINCE THE LAST JUDGED STEP (asked_subproblems.h), and whether the solve
+    // ended because one came up again.
+    detail::AskedSubproblems asked;
+    bool repeated_qp = false;
     // THE MOVE ONTO THE BOUNDS (try_move_onto_bounds): the last x and multipliers it was tried
     // at, and whether the returned point is a moved one.
     Vec bound_move_x, bound_move_lambda_e, bound_move_lambda_i;
@@ -6605,6 +6616,18 @@ struct SqpSolverImpl::MajorState {
     detail::FeasibilityGates feasibility_gates() const {
         return {kkt.feasibility, caller_row.feasibility, caller_guard};
     }
+    // A caller-unit test refused a point the scaled test had passed, on this major.
+    bool caller_refused = false;
+    // THE MAIN QP'S SCALAR INPUTS AS DISPATCHED, which the driver changes before it has left the
+    // QP (remember_unjudged_subproblem), whether the kernel was asked for it, and whether a step
+    // has been judged since.
+    QpSolveOverrides asked_overrides;
+    double asked_feasibility_limit = 0.0;
+    double asked_optimality_limit = 0.0;
+    Index asked_split_changes = 0;
+    int asked_rung = 0;
+    bool kernel_asked = false;
+    bool judged = false;
     // THE CONVERGENCE DECISION, preserved because the caller's ordinary
     // terminal exit reports kOptimal or kIterationLimit from it.
     bool converged = false;
@@ -8038,6 +8061,73 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
 // (ownership doc section 6.2).
 // ---------------------------------------------------------------------------
 
+// The inputs of this major's main QP that are not its own data. All but the scalars in `mj` are
+// still as dispatched wherever this is called.
+detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
+                                                    const MajorState &mj) const {
+    detail::SubproblemKey key;
+    key.x = st.x;
+    key.lambda_e = st.lambda_e;
+    key.lambda_i = st.lambda_i;
+    key.overrides = mj.asked_overrides;
+    key.feasibility_limit = mj.asked_feasibility_limit;
+    key.optimality_limit = mj.asked_optimality_limit;
+    key.split_changes = mj.asked_split_changes;
+    key.rung = mj.asked_rung;
+    key.seeded = st.have_seed;
+    if (st.have_seed) {
+        key.seed_x = st.seed.x;
+        key.seed_bounds = st.seed.bound_state;
+        key.seed_rows = st.seed.ineq_active;
+#if defined(HVEN_HAS_QP_KERNEL)
+        // Once the kernel was asked, its labels as that call found them.
+        if (const auto *labels = kernel_engine_ == nullptr ? nullptr
+                                 : mj.kernel_asked         ? kernel_engine_->offered_labels(st.seed)
+                                                           : kernel_engine_->warm_labels(st.seed)) {
+            for (const auto s : labels->state) {
+                key.labels.push_back(static_cast<std::uint8_t>(s));
+            }
+            for (const auto s : labels->side) {
+                key.labels.push_back(static_cast<std::uint8_t>(s));
+            }
+        }
+#endif
+    }
+    if (st.qn) {
+        key.lift = st.asked.hold(st.qn->mixed_lift());
+    }
+    return key;
+}
+
+// The QP this major is about to dispatch, against those left unjudged since the last judged step.
+bool SqpSolverImpl::repeats_asked_subproblem(SolveState &st, const MajorState &mj, bool compare) {
+    if (st.asked.size() == 0) {
+        return false;
+    }
+    // A retry after a failed subproblem asks the same QP from another start on purpose.
+    if (compare && st.retry_rungs_used == 0 && st.qp_failures_in_a_row == 0) {
+        const detail::SubproblemKey key = subproblem_key(st, mj);
+        if (st.asked.holds(detail::subproblem_checksum(st.qp, key), key)) {
+            return true;
+        }
+    }
+    Index &peak = counter_on_use(st.out.counters.diagnostics.experimental,
+                                 detail::kExpSlotSqpUnjudgedQpListPeak);
+    peak = std::max(peak, st.asked.size() + 1); // this one included
+    return false;
+}
+
+// Only under QpMode::kWalk: the other tiers carry centres and escape state between majors that the
+// key does not hold.
+void SqpSolverImpl::remember_unjudged_subproblem(SolveState &st, const MajorState &mj) {
+    if (mj.judged || opts_.qp_mode != QpMode::kWalk) {
+        return;
+    }
+    detail::SubproblemKey key = subproblem_key(st, mj);
+    const std::uint64_t checksum = detail::subproblem_checksum(st.qp, key);
+    st.asked.remember(checksum, std::move(key));
+}
+
 void SqpSolverImpl::set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const {
     // Off the exact-step path, and inside a restoration sub-solve, the pair stays at "no cap": the
     // overrides -- and the QP dump -- are exactly what they were before the cap existed.
@@ -8130,6 +8220,7 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
         kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(opts_.qp);
     }
     const detail::QpInexactBounds bounds = inexact_bounds();
+    mj.kernel_asked = true;
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts() has its
     // calls and ends.
     detail::KernelQpAnswer a =
@@ -8922,6 +9013,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                                 phase.counters.diagnostics);
         {
             // The peak is a maximum, not a sum: the store's fold adds slots.
+            const Index list_peak = std::max(
+                detail::exp_slot(st.out.counters.diagnostics.experimental,
+                                 detail::kExpSlotSqpUnjudgedQpListPeak),
+                detail::ExperimentalCounterAccess::slot(phase.counters.diagnostics.experimental,
+                                                        detail::kExpSlotSqpUnjudgedQpListPeak));
             const Index peak =
                 std::max(detail::exp_slot(st.out.counters.diagnostics.experimental,
                                           detail::kExpSlotSqpBoxProjectionPeakChangeEps),
@@ -8931,6 +9027,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
             detail::exp_slot(st.out.counters.diagnostics.experimental,
                              detail::kExpSlotSqpBoxProjectionPeakChangeEps) = peak;
+            detail::exp_slot(st.out.counters.diagnostics.experimental,
+                             detail::kExpSlotSqpUnjudgedQpListPeak) = list_peak;
         }
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate,
@@ -10003,6 +10101,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // definitive evidence against the mode's premise, and the
         // solve comes back out fully globalized.
         st.strategy->resume_from_restoration(h_r);
+        st.asked.clear();
         // THE RESUME'S FLOOR (v0.2.2; FunnelStrategy::admit_restored_point): the resumed point
         // lies inside its funnel. Binds only when h_r is above the re-based width (a sufficient-
         // reduction resume can hand back h_r above feas_tol); here only, not at the warm ingest or
@@ -10258,10 +10357,18 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.resto.reason = StopReason::kCallbackStop;
         st.resto.detail.clear();
         break;
+    case SolveStatus::kStalled:
+        // THE INNER SOLVE REACHED ONE OF ITS QPs AGAIN (no stop reason): this solve stalled.
+        if (sub_reason == StopReason::kNone) {
+            st.resto.status = SolveStatus::kStalled;
+            st.resto.reason = StopReason::kNone;
+            st.resto.detail = fmt::format("in restoration: {}", sub_detail);
+            break;
+        }
+        [[fallthrough]];
     case SolveStatus::kNumericalError:
     // A SUB-SOLVE THAT STALLED (its trust-region floor exit) failed to restore as one that
     // ended kNumericalError does; the sub-driver never labels kAcceptable and never diverges.
-    case SolveStatus::kStalled:
     case SolveStatus::kAcceptable:
     case SolveStatus::kDiverging:
         st.resto.status = SolveStatus::kNumericalError;
@@ -11288,6 +11395,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             st.strategy->resume_from_restoration(
                 std::min(mj.row.violation_l1, st.full_step_funnel->width()));
             st.full_step_funnel = nullptr;
+            st.asked.clear();
             st.rejections_at_iterate = 0;
             st.counted_run_at_iterate = 0;
             // The iterate moved (or, on the stall exit, may not have
@@ -11480,6 +11588,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     if (mj.converged && (st.solve_scaling.active || column_units_ != nullptr) &&
         !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
         mj.converged = false;
+        mj.caller_refused = true;
         ++st.out.counters.scaled_convergence_refusals;
         emit_note(MessageKind::kScaledConvergenceRefused, iter);
     }
@@ -11557,6 +11666,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
             if (!adopted) {
                 mj.converged = false;
+                mj.caller_refused = true;
                 ++st.out.counters.scaled_convergence_refusals;
                 emit_note(MessageKind::kScaledConvergenceRefused, iter);
                 // THE STASIS RULE (RefusalWindow): the stall exit fires only on a window of
@@ -11971,6 +12081,35 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 : std::clamp(kAdaptiveMuKappa * std::pow(mj.kkt.residual(), 1.5), kAdaptiveMuMin,
                              opts_.advanced.adaptive_dual_regularization_max);
         overrides.dual_regularization = std::pow(10.0, std::round(std::log10(mu_raw)));
+    }
+    mj.asked_overrides = overrides;
+    mj.asked_feasibility_limit = opts_.qp.feasibility_tol;
+    mj.asked_optimality_limit = opts_.qp.optimality_tol;
+    mj.asked_split_changes = st.out.equality_basis.split_changes;
+    mj.asked_rung = static_cast<int>(st.pending_rung);
+    if (repeats_asked_subproblem(st, mj, !mj.caller_refused)) {
+        if (!st.asked.ask_afresh()) {
+            st.repeated_qp = true;
+            st.exit_detail = "the same QP subproblem came up again with no step judged since, also "
+                             "after one was solved with nothing kept from earlier subproblems";
+            st.limit_exit = SolveStatus::kStalled;
+            ++counter_on_use(st.out.counters.diagnostics.experimental,
+                             detail::kExpSlotSqpRepeatedQpEnds);
+            push_history(mj.row);
+            return st.mb.snap_valid &&
+                           detail::return_best_applies(opts_.common.return_best, st.limit_exit)
+                       ? MajorOutcome::kFinishBudgetBest
+                       : MajorOutcome::kFinishCurrent;
+        }
+        // ONCE MORE WITH NOTHING KEPT: at a point like this the answer can turn on the
+        // factorizations, which the comparison does not hold, and on the kernel's labels. The walk
+        // drops its factorizations; the kernel drops both and starts from the seed's activity.
+        engine_->invalidate_hot_state();
+#if defined(HVEN_HAS_QP_KERNEL)
+        if (kernel_engine_ != nullptr) {
+            kernel_engine_->forget();
+        }
+#endif
     }
     mj.row.mu = adaptive_mu_active ? overrides.dual_regularization : opts_.qp.dual_regularization;
     st.last_dual_mu = mj.row.mu; // this trial's EFFECTIVE dual_mu; see the declaration note
@@ -12436,6 +12575,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // leaves. Shared by the routing gate and, inside a restoration sub-solve, by an exhausted
     // elastic ladder.
     const auto take_rung = [&](RetryRung rung) {
+        remember_unjudged_subproblem(st, mj);
         st.retry_rungs_used |= static_cast<std::uint8_t>(rung);
         switch (rung) {
         case RetryRung::kShrink:
@@ -12661,6 +12801,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 ++st.out.counters.diagnostics.qp_failure_steps_judged;
                 kernel_counts_.last_points_judged += mj.kernel_failed ? 1 : 0;
                 const StepVerdict verdict = st.strategy->judge(mj.ctx);
+                mj.judged = true;
+                st.asked.clear();
                 if (verdict == StepVerdict::kAcceptObjectiveStep ||
                     verdict == StepVerdict::kAcceptFeasibilityStep) {
                     ++st.out.counters.diagnostics.qp_failure_steps_accepted;
@@ -13266,6 +13408,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                             st.counted_run_at_iterate);
             push_history(mj.row);
             st.delta = radius_below_step(st.delta, mj.row.step_norm);
+            remember_unjudged_subproblem(st, mj);
             st.seed = std::move(mj.qs);
             st.seed.x.setZero(); // never re-center the radius
             st.have_seed = true;
@@ -13319,6 +13462,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // A kept step is not discarded by the hand-off.
     if (zero_step && !keep_projected_step && !elastic_zero_passes && st.eqb.on && st.eqb.suspect &&
         hand_off_enabled) {
+        remember_unjudged_subproblem(st, mj);
         hand_off_equality_basis(st.eqb, st.out.equality_basis, seam.me());
         drop_row_coordinate_carries(st);
         st.subproblem_is_stale = true;
@@ -13339,6 +13483,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     StepVerdict verdict = zero_elastic_exhaustion ? StepVerdict::kRestore
                           : zero_step             ? StepVerdict::kAcceptObjectiveStep
                                                   : st.strategy->judge(mj.ctx);
+    if (!zero_step) {
+        mj.judged = true;
+        st.asked.clear(); // this step was judged
+    }
     // GL-0: the first judgement's cause, read before a second-order correction judges again.
     const detail::RejectCause reject_cause = verdict == StepVerdict::kReject
                                                  ? st.strategy->last_reject_cause()
@@ -13992,6 +14140,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                                          seam.lower(), seam.upper(), true,
                                                          opts_.common.feasibility_tol));
             }
+            // A STEP COMMITTED UNJUDGED leaves its QP to be remembered, before x, the
+            // multipliers, the seed and the model change.
+            remember_unjudged_subproblem(st, mj);
             // THE NON-FINITE STEP ROLLBACK'S SNAPSHOT, taken before the
             // radius grows and before the commit below moves the iterate: the point,
             // its evaluation and prices, the radius the step was taken under and the
@@ -14128,13 +14279,16 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // this x rather than some earlier one.
             check_major_pushed_once(iter);
             {
-                const bool guard_stall =
-                    !mj.converged && !mj.interrupted_exit && st.limit_exit == SolveStatus::kStalled;
+                const bool guard_stall = !mj.converged && !mj.interrupted_exit && !st.repeated_qp &&
+                                         st.limit_exit == SolveStatus::kStalled;
                 // THE GUARD'S STALL NAMES THE MEASURE THAT REFUSED (v0.2.2): stationarity,
                 // complementarity, or both, at the major that completed the window.
                 std::string guard_detail;
                 if (mj.converged && st.moved_onto_bounds) {
                     guard_detail = kMovedOntoBoundsNote;
+                }
+                if (st.repeated_qp && !mj.converged) {
+                    guard_detail = st.exit_detail;
                 }
                 if (guard_stall) {
                     const char *stationarity = "a stationarity component stayed above "
@@ -14177,6 +14331,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // returned x has moved away from, exactly the st.resto.moved_x
             // reasoning elsewhere in this loop.
             check_major_pushed_once(iter);
+            if (st.repeated_qp) {
+                publish_stop_at(iter, StopReason::kNone, st.exit_detail);
+            }
             return finish_best(st.limit_exit != SolveStatus::kOptimal
                                    ? st.limit_exit
                                    : SolveStatus::kIterationLimit);

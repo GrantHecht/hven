@@ -173,6 +173,7 @@ target_sources(hven PRIVATE
 
 # --- sqp: the SQP solver --------------------------------------------------------------------
 target_sources(hven PRIVATE
+    sqp/asked_subproblems.cpp  # detail/sqp/asked_subproblems.h: the main QPs since a judged step
     sqp/assembly_eval_seam.cpp
     sqp/continuation.cpp
     sqp/equality_basis.cpp
@@ -309,7 +310,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 95. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 96. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (the SQP inner boundary added sqp/inner_boundary.cpp, OUT of the PCH on the unmeasured-default
 # footing: it runs when an inner solve has thrown; linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
@@ -348,10 +349,11 @@ endif()
 # qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
 # qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise; its connection to
 # QpProblem added sqp/kernel_qp_adapter.cpp, likewise; the library's own bound digest added
-# model/bound_digest.cpp, OUT of the PCH on the unmeasured-default footing). Every source since the 29th has stayed OUT
-# of the PCH on the unmeasured-default footing; the per-source history is in docs/build.md,
-# "History: the source count".
-set(_hven_expected_source_count 95)
+# model/bound_digest.cpp, OUT of the PCH on the unmeasured-default footing; the SQP driver's list of
+# unjudged subproblems added sqp/asked_subproblems.cpp, OUT of the PCH on the same footing). Every
+# source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source
+# history is in docs/build.md, "History: the source count".
+set(_hven_expected_source_count 96)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

@@ -37,6 +37,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
+#include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/elastic.h>
 #include <hven/detail/sqp/globalization/funnel.h>
@@ -2226,6 +2227,18 @@ class SqpSolverImpl {
     // main-iteration walk solve at st's iterate -- kappa * h_k over st.qp's equality rows --
     // under qp.converged_refinement outside restoration; leaves it at "no cap" otherwise.
     void set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const;
+    /// @brief Whether the QP about to be dispatched is one left unjudged since the last judged
+    ///        step, with every input equal bit for bit (asked_subproblems.h). Builds nothing while
+    ///        the list is empty.
+    /// @param st      The solve-scope state.
+    /// @param mj      The major; its asked_* fields hold this dispatch's scalar inputs.
+    /// @param compare False: answer false.
+    bool repeats_asked_subproblem(SolveState &st, const MajorState &mj, bool compare);
+    /// @brief Remembers this major's main QP, unless a step was judged since it was dispatched.
+    ///        Called before anything it was asked with changes.
+    void remember_unjudged_subproblem(SolveState &st, const MajorState &mj);
+    /// @brief The inputs of this major's main QP besides its own data.
+    detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);
 

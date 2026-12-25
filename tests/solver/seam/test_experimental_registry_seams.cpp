@@ -510,12 +510,12 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 51 production counters (qp.witness_*, slots 0-25; the six
+    // The three probe rows after the 53 production counters (qp.witness_*, slots 0-25; the six
     // qp.converged_refinement counters, slots 26-31; the eight ipm.* line-search counters, slots
     // 32-39; ipm.acceptance_free_mu_resets, slot 40; the three ipm.curvature_* counters, slots
     // 41-43; ipm.second_order_corrections_accepted, slot 44; the two ipm.step_* counters, slots
-    // 45-46; the four sqp.box_* counters, slots 47-50).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 51U + 3U);
+    // 45-46; the four sqp.box_* counters, slots 47-50; the two sqp asked-QP counters, slots 51-52).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 53U + 3U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(48u), 47U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(49u), 48U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(50u), 49U);

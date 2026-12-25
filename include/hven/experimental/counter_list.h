@@ -67,5 +67,7 @@
     X(SqpBoxProjectedSteps, 48, "sqp.box_projected_steps") \
     X(SqpBoxProjectionPeakChangeEps, 49, "sqp.box_projection_peak_change_eps") \
     X(SqpBoxProjectionRefusedSteps, 50, "sqp.box_projection_refused_steps") \
-    X(SqpBoxProjectionConvergedSteps, 51, "sqp.box_projection_converged_steps")
+    X(SqpBoxProjectionConvergedSteps, 51, "sqp.box_projection_converged_steps") \
+    X(SqpRepeatedQpEnds, 52, "sqp.repeated_qp_ends") \
+    X(SqpUnjudgedQpListPeak, 53, "sqp.unjudged_qp_list_peak")
 // clang-format on

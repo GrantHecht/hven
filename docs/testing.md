@@ -1319,9 +1319,10 @@ Apache-2.0 file this repository wrote; no deviation):
 
 - `disable_hand_off` — the zero-step hand-off at a suspected inconsistency does
   nothing. It is `SqpEqualityBasis.F9`'s negative control
-  (`SqpEqualityBasisSeam.T6DisabledHandOffRunsF9ToMaxIter`: 100/100 majors and
-  `kIterationLimit` in every `qp_mode`), so F9's `kInfeasible` is shown to be the
-  hand-off's doing.
+  (`SqpEqualityBasisSeam.T6WithoutTheHandOffF9IsNotFoundInfeasible`: `kStalled` in
+  `kWalk`, where the zero steps repeat one subproblem, and 100/100 majors and
+  `kIterationLimit` in the two other `qp_mode`s), so F9's `kInfeasible` is shown to be
+  the hand-off's doing.
 - `prox_lift_forward_tol` — when positive, an SSN prox-centre lift is accepted only
   if its own (not injected) inflated a-posteriori estimate is `≤` this times
   `‖λ_B‖₂`; a rejected one takes the zero-scatter lift exactly as a lift failing its

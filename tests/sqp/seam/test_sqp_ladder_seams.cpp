@@ -3335,3 +3335,66 @@ TEST(SqpBoxTrialsSeam, TheFloorExitPricesTheProjectedStep) {
 }
 
 } // namespace hven
+
+namespace hven {
+namespace {
+
+// Variable 0's stationarity cannot be met: curvature 1e15, gradient 1e-3, so every step leaves x.
+// Variable 1 sits on its upper bound with a gradient that holds it there, so each subproblem's
+// answer has a working set and a failed one has the cold start to try.
+class StandingPairModel : public NlpModel {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return (Vec(2) << 1e-3, -1.0).finished(); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s * 1e15;
+        h.insert(1, 1) = s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override {
+        static const Vec l = Vec::Constant(2, -1e20);
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u = (Vec(2) << 1e20, 1.0).finished();
+        return u;
+    }
+    Vec start_point() const override { return Vec::Ones(2); }
+};
+
+// The second subproblem is failed once, leaving x. The cold start it takes asks the first
+// subproblem again, bit for bit: a retry is not compared, so it is solved, and the end comes one
+// major later, when the failed subproblem itself comes up again. Comparing the retry ends a major
+// early; forgetting the failed subproblem ends a major late.
+TEST(SqpLadderSeams, ARetryOfAnAskedSubproblemIsSolvedAndTheFailedOneStillCounts) {
+    const SeamReset reset;
+    Seam::pass_walk_qps = 1;
+    Seam::fail_walk_qps = 1;
+    Seam::forced_point = {1.0, 1.0};
+    Seam::as_e2_termination = false;
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.common.max_iterations = 20;
+    o.advanced.adaptive_dual_regularization = false; // its first value is the first major's alone
+    SqpSolver solver(o);
+    const StandingPairModel m;
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(Seam::forced, 1);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 1);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 4); // one of them with nothing kept
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.unjudged_qp_list_peak"), 3);
+}
+
+} // namespace
+} // namespace hven

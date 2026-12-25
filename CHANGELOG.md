@@ -5,6 +5,17 @@
 Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
 reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
 
+#### SQP stalls
+
+- **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**
+  (`qp_mode` `kWalk`). A step within the no-motion tolerance is taken without the globalization
+  judging it. Where that leads back to a subproblem already solved, every input equal bit for bit,
+  it is solved once more with nothing kept from earlier ones; at the next repeat the solve ends with stop
+  reason `none`. Before, it ran to the iteration or another limit.
+  - Two experimental counters say when it happened, written only where they are not 0:
+    `sqp.repeated_qp_ends` and `sqp.unjudged_qp_list_peak`.
+  - A solve in which every step is judged is unchanged in status, iterations and counters.
+
 #### Build and dependencies
 
 - **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag

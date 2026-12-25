@@ -1,0 +1,478 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// test_sqp_asked_subproblems.cpp -- a main QP that comes up again with no step judged since is
+// solved once more with nothing kept from earlier QPs, and the next repeat ends the solve. A step
+// within the no-motion tolerance is committed without a judgement; most models here answer with a
+// curvature so large that every step is one. Solved with the default QP engine and with the
+// active-set kernel.
+
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/asked_subproblems.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/sqp/sqp_solver_types.h>
+
+using namespace hven;
+using hven::detail::NlpModel;
+using hven::detail::QpProblem;
+
+namespace {
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+
+// One free variable, no rows: the gradient is a function of x, the reported curvature a constant.
+// The objective is read only where a step is judged: a test with such steps gives it.
+class OneVariable final : public NlpModel {
+  public:
+    OneVariable(
+        double x0, double h, std::function<double(double)> grad,
+        std::function<double(double)> f = [](double) { return 0.0; })
+        : x0_(x0), h_(h), grad_(std::move(grad)), f_(std::move(f)) {}
+
+    Index n() const override { return 1; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return f_(x(0)); }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, grad_(x(0))); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = s * h_;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Constant(1, x0_); }
+
+  private:
+    double x0_, h_;
+    std::function<double(double)> grad_, f_;
+    Vec lo_ = Vec::Constant(1, -kInf);
+    Vec up_ = Vec::Constant(1, kInf);
+};
+
+SqpOptions quiet() {
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.common.max_iterations = 60;
+    return o;
+}
+
+Index counter(const SqpResult &r, const char *name) {
+    return r.counters.diagnostics.experimental.get(name);
+}
+bool wrote(const SqpResult &r, const char *name) {
+    return r.counters.diagnostics.experimental.written(name);
+}
+
+// The parameter: the active-set kernel in place of the default QP engine.
+class SqpAskedSubproblems : public ::testing::TestWithParam<bool> {
+  protected:
+    SqpResult solve(const NlpModel &m, const SqpOptions &o = quiet()) const {
+        SqpSolver s(o);
+        detail::SqpSolverAccess::impl(s).use_active_set_kernel(GetParam());
+        return s.solve(detail::problem_ref(m), m.start_point());
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(Engines, SqpAskedSubproblems, ::testing::Bool(),
+                         [](const ::testing::TestParamInfo<bool> &i) {
+                             return std::string(i.param ? "Kernel" : "Walk");
+                         });
+
+// p = -1e-3/1e15 leaves x = 1 unchanged. The first QP is asked without a warm start, the second
+// with one, the third is the second again: solved once more with nothing kept, and the
+// end comes at the fourth. Without the rule: the iteration limit.
+TEST_P(SqpAskedSubproblems, AStepThatLeavesXEnds) {
+    const OneVariable m(1.0, 1e15, [](double) { return 1e-3; });
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 3);
+    EXPECT_EQ(r.x(0), 1.0);
+    EXPECT_EQ(counter(r, "sqp.repeated_qp_ends"), 1);
+    EXPECT_EQ(counter(r, "sqp.unjudged_qp_list_peak"), 2);
+    if (!GetParam()) {
+        // The default engine factorizes for the first QP, keeps that for the second and makes a new
+        // one for the third. (The kernel has nothing to factorize without a row.)
+        EXPECT_EQ(r.counters.factorizations, 2);
+    }
+}
+
+// The steps are -2^-53 and +2^-53: x goes between 1 and the double below it. The fourth QP is the
+// second again and is solved once more, the fifth is the third again: the end. Without the rule, or
+// comparing with the last QP alone: the iteration limit.
+TEST_P(SqpAskedSubproblems, ACycleInTheLastBitsEnds) {
+    const OneVariable m(1.0, std::ldexp(1.0, 43), [](double x) {
+        return x >= 1.0 ? std::ldexp(1.0, -10) : -std::ldexp(1.0, -10);
+    });
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 4);
+    EXPECT_EQ(counter(r, "sqp.unjudged_qp_list_peak"), 3);
+}
+
+// A solve whose every step is judged writes neither counter. min (x - 1/2)^2 from 0: one step.
+TEST_P(SqpAskedSubproblems, ASolveOfJudgedStepsWritesNeitherCounter) {
+    const OneVariable m(
+        0.0, 2.0, [](double x) { return 2.0 * (x - 0.5); },
+        [](double x) { return (x - 0.5) * (x - 0.5); });
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_GE(r.counters.steps_accepted, 1);
+    EXPECT_FALSE(wrote(r, "sqp.repeated_qp_ends"));
+    EXPECT_FALSE(wrote(r, "sqp.unjudged_qp_list_peak"));
+}
+
+// The test comes before the rule: a point that passes is optimal however often it was asked.
+TEST_P(SqpAskedSubproblems, APassingPointIsOptimalNotStalled) {
+    const OneVariable m(1.0, 1e15, [](double) { return 1e-7; });
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 0);
+}
+
+SqpOptions quasi_newton() {
+    SqpOptions o = quiet();
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    return o;
+}
+
+// The quasi-Newton model takes no pair from a step that leaves x, so its matrix stands too and the
+// QP comes up again. min 2^22 (x - 2^14 - 2^-39)^2: the minimizer lies halfway between two doubles,
+// all differences are exact, and the gradient at both is 2^-16. The first step is judged and gives
+// the matrix the curvature 2^23; the next, 2^-39, leaves x = 2^14. Its QP comes up again, is solved
+// once more with nothing kept, and comes up again. Without the rule: the iteration
+// limit. For both forms of the matrix, the whole one and the window of pairs. (The active-set
+// kernel does not take such subproblems: both parameters run the default engine.)
+TEST_P(SqpAskedSubproblems, TheQuasiNewtonModeEndsToo) {
+    const auto off = [](double x) { return (x - 0x1p14) - 0x1p-39; };
+    const OneVariable m(
+        0x1p14 + 1.0, 0x1p23, [off](double x) { return 0x1p23 * off(x); },
+        [off](double x) { return 0x1p22 * off(x) * off(x); });
+    for (const Index full_memory : {Index(400), Index(0)}) {
+        SqpOptions o = quasi_newton();
+        o.advanced.max_lbfgs_full_memory_dimension = full_memory;
+        const SqpResult r = solve(m, o);
+        EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+        EXPECT_EQ(counter(r, "sqp.repeated_qp_ends"), 1);
+        EXPECT_EQ(r.counters.major_iters, 3);
+        EXPECT_EQ(r.x(0), 0x1p14);
+        EXPECT_EQ(r.counters.qn_updates, 1);
+    }
+}
+
+// A step that is not judged but longer than 1e-12 does give the quasi-Newton model a pair. The
+// points are 2 -> 1 (judged) -> 1 - 2^-32 -> 1 - 2^-33 -> 1: back at x = 1 with every input as
+// before but the matrix, whose curvature is now 3 x 2^24 and was 2^24. That is another question:
+// its step ends on a point of gradient 0. A comparison without the matrix ends stalled at 1.
+TEST_P(SqpAskedSubproblems, TheSamePointUnderAnotherMatrixIsAsked) {
+    const OneVariable m(
+        2.0, 1.0,
+        [](double x) {
+            return x > 1.5              ? 0x1p24 + 0x1p-8
+                   : x == 1.0           ? 0x1p-8
+                   : x == 1.0 - 0x1p-32 ? -0x1p-8
+                   : x == 1.0 - 0x1p-33 ? -0x1p-9
+                                        : 0.0;
+        },
+        [](double x) { return x > 1.5 ? 0x1p24 : 0.0; });
+    const SqpResult r = solve(m, quasi_newton());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 5);
+    EXPECT_EQ(r.counters.qn_updates, 5);
+    EXPECT_EQ(counter(r, "sqp.unjudged_qp_list_peak"), 4);
+    EXPECT_NEAR(r.x(0), 1.0 - 0x1p-32 / 3.0, 0x1p-52);
+}
+
+// 1e8 (-x1^2/2 + x1 x2 + 3 x2^2/2 - x1 + 3 x2) with one equality and three inequality rows, two of
+// them quadratic.
+class LargeObjective final : public NlpModel {
+  public:
+    explicit LargeObjective(Vec start) : start_(std::move(start)) {}
+
+    Index n() const override { return 3; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 3; }
+    double eval_f(const Vec &x) const override {
+        return 1e8 * (-0.5 * x(1) * x(1) + x(1) * x(2) + 1.5 * x(2) * x(2) - x(1) + 3.0 * x(2));
+    }
+    Vec eval_grad(const Vec &x) const override {
+        return 1e8 * (Vec(3) << 0.0, -x(1) + x(2) - 1.0, x(1) + 3.0 * x(2) + 3.0).finished();
+    }
+    Vec eval_ce(const Vec &x) const override {
+        return Vec::Constant(1, 100.0 * (x(0) * x(0) + x(1) * x(1) - 0.5 * x(2) * x(2) -
+                                         2.0 * x(0) - 2.0 * x(1) + 3.0 * x(2) - 15.25));
+    }
+    Vec eval_ci(const Vec &x) const override {
+        return (Vec(3) << 1000.0 * (x(0) * x(0) + x(1) * x(1) + 0.5 * x(2) * x(2) - 2.0 * x(1) +
+                                    x(2) - 16.25),
+                100.0 * (x(0) + 2.0 * x(1) + 4.0), 1000.0 * (2.0 * x(1) + 3.0 * x(2) - 2.0))
+            .finished();
+    }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &le, const Vec &li) const override {
+        const double e = 100.0 * le(0);
+        const double q = 1000.0 * li(0);
+        SpMatRM h(3, 3);
+        h.insert(0, 0) = 2.0 * e + 2.0 * q;
+        h.insert(1, 1) = -1e8 * s + 2.0 * e + 2.0 * q;
+        h.insert(1, 2) = 1e8 * s;
+        h.insert(2, 2) = 3e8 * s - e + q;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM a(1, 3);
+        a.insert(0, 0) = 100.0 * (2.0 * x(0) - 2.0);
+        a.insert(0, 1) = 100.0 * (2.0 * x(1) - 2.0);
+        a.insert(0, 2) = 100.0 * (3.0 - x(2));
+        a.makeCompressed();
+        return a;
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        SpMatRM a(3, 3);
+        a.insert(0, 0) = 2000.0 * x(0);
+        a.insert(0, 1) = 1000.0 * (2.0 * x(1) - 2.0);
+        a.insert(0, 2) = 1000.0 * (x(2) + 1.0);
+        a.insert(1, 0) = 100.0;
+        a.insert(1, 1) = 200.0;
+        a.insert(2, 1) = 2000.0;
+        a.insert(2, 2) = 3000.0;
+        a.makeCompressed();
+        return a;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return start_; }
+
+  private:
+    Vec start_;
+    Vec lo_ = Vec::Constant(3, -kInf);
+    Vec up_ = (Vec(3) << 0.0, kInf, 2.0).finished();
+};
+
+// The kernel's answers near the solution turn on what it keeps from one subproblem to the next.
+// From these starts a subproblem comes up again, bit for bit, at a stationarity between 1e-3 and
+// 3e-2, and with nothing kept its answer is another one, which passes. Without the second solve, or
+// with new factorizations alone and the kernel's labels kept: stalled.
+TEST_P(SqpAskedSubproblems, ARepeatedQpIsSolvedOnceMoreWithNothingKept) {
+    for (const double x2 : {0.75, 1.0, 1.25, 1.75}) {
+        SCOPED_TRACE(x2);
+        const SqpResult r = solve(LargeObjective((Vec(3) << -2.0, 0.75, x2).finished()));
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_FALSE(wrote(r, "sqp.repeated_qp_ends"));
+    }
+}
+
+// From x = 1 a step of 2^-52 that nothing judges, then judged steps of 1/2 up and back down to
+// exactly 1: f is free on the unjudged step, so the judged ones may descend the whole way round.
+// The QP at 1 after a warm start comes up in every round and is asked again, because a step was
+// judged since. A list not emptied there ends the second round stalled.
+class RoundTrip final : public NlpModel {
+  public:
+    Index n() const override { return 1; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override {
+        return x(0) == 1.0 ? 0.0 : std::ldexp(1.0, x(0) < 1.25 ? 41 : 40);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        const double g = x(0) == 1.0   ? -std::ldexp(1.0, -10)
+                         : x(0) < 1.25 ? -std::ldexp(1.0, 39)
+                                       : std::ldexp(x(0) - 1.0, 40);
+        return Vec::Constant(1, g);
+    }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = s * std::ldexp(1.0, x(0) == 1.0 ? 42 : 40);
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Constant(1, 1.0); }
+
+  private:
+    Vec lo_ = Vec::Constant(1, -kInf);
+    Vec up_ = Vec::Constant(1, kInf);
+};
+
+TEST_P(SqpAskedSubproblems, AJudgedStepEmptiesTheList) {
+    SqpOptions o = quiet();
+    o.common.max_iterations = 12; // four rounds of three majors
+    const SqpResult r = solve(RoundTrip(), o);
+    EXPECT_EQ(r.status, SolveStatus::kIterationLimit) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 12);
+    EXPECT_EQ(r.counters.steps_accepted, 12);
+    EXPECT_EQ(r.x(0), 1.0);
+    EXPECT_FALSE(wrote(r, "sqp.repeated_qp_ends"));
+    EXPECT_EQ(counter(r, "sqp.unjudged_qp_list_peak"), 2);
+}
+
+// h x = -4 has no step inside the radius from x = 1, and with the curvature 1e20 the elastic step
+// is its penalty weight, at most 1e8, over that curvature: restoration. Its subproblems have the
+// same curvature, so it takes unjudged steps until one comes up again. The solve ends on that stall
+// and says no infeasibility.
+class StuckRow final : public NlpModel {
+  public:
+    Index n() const override { return 1; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return Vec::Zero(1); }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x(0) + 4.0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = 1e20;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM a(1, 1);
+        a.insert(0, 0) = 1.0;
+        a.makeCompressed();
+        return a;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Constant(1, 1.0); }
+
+  private:
+    Vec lo_ = Vec::Constant(1, -kInf);
+    Vec up_ = Vec::Constant(1, kInf);
+};
+
+TEST_P(SqpAskedSubproblems, AStallInsideRestorationEndsTheSolveStalled) {
+    const SqpResult r = solve(StuckRow());
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_EQ(counter(r, "sqp.repeated_qp_ends"), 1);
+    EXPECT_NE(r.message.find("in restoration: the same QP subproblem"), std::string::npos)
+        << r.message;
+    EXPECT_EQ(r.message.find("nfeasib"), std::string::npos) << r.message;
+    // Every step was within the no-motion tolerance 1e-9 max(1, |p|), and there were not ten.
+    EXPECT_LT(r.counters.major_iters + r.counters.restoration_iters, 10);
+    EXPECT_NEAR(r.x(0), 1.0, 1e-8);
+}
+
+detail::SubproblemKey key_at(double x) {
+    detail::SubproblemKey k;
+    k.x = Vec::Constant(1, x);
+    k.lambda_e = Vec(0);
+    k.lambda_i = Vec(0);
+    return k;
+}
+
+// Held from remember until clear.
+TEST(AskedSubproblemsList, HoldsWhatItRememberedUntilCleared) {
+    detail::AskedSubproblems asked;
+    EXPECT_FALSE(asked.holds(7, key_at(1.0)));
+    asked.remember(7, key_at(1.0));
+    asked.remember(8, key_at(2.0));
+    EXPECT_TRUE(asked.holds(7, key_at(1.0)));
+    EXPECT_FALSE(asked.holds(8, key_at(1.0)));
+    EXPECT_TRUE(asked.ask_afresh()); // once, until cleared
+    EXPECT_FALSE(asked.ask_afresh());
+    asked.clear();
+    EXPECT_TRUE(asked.ask_afresh());
+    EXPECT_FALSE(asked.holds(7, key_at(1.0)));
+    EXPECT_EQ(asked.size(), 0);
+}
+
+// Equal checksums do not end a solve: the bits decide, and +0 is not -0.
+TEST(AskedSubproblemsList, TheBitsDecideWhereChecksumsAgree) {
+    detail::AskedSubproblems asked;
+    asked.remember(7, key_at(0.0));
+    EXPECT_FALSE(asked.holds(7, key_at(-0.0)));
+    asked.remember(7, key_at(1.0));
+    EXPECT_FALSE(asked.holds(7, key_at(std::nextafter(1.0, 2.0))));
+    EXPECT_TRUE(asked.holds(7, key_at(1.0)));
+}
+
+// Every field of the key is compared, and enters the checksum.
+TEST(AskedSubproblemsList, EveryFieldOfTheKeyCounts) {
+    const QpProblem qp;
+    const detail::SubproblemKey base = key_at(1.0);
+    const std::uint64_t sum = detail::subproblem_checksum(qp, base);
+    const auto differs = [&](const std::function<void(detail::SubproblemKey &)> &change) {
+        detail::SubproblemKey k = key_at(1.0);
+        change(k);
+        EXPECT_FALSE(detail::same_subproblem_key(base, k));
+        EXPECT_NE(detail::subproblem_checksum(qp, k), sum);
+    };
+    differs([](auto &k) { k.x(0) = 2.0; });
+    differs([](auto &k) { k.lambda_e = Vec::Constant(1, 1.0); });
+    differs([](auto &k) { k.lambda_i = Vec::Constant(1, 1.0); });
+    differs([](auto &k) { k.overrides.trust_region_radius = 3.0; });
+    differs([](auto &k) { k.overrides.primal_regularization = 3.0; });
+    differs([](auto &k) { k.overrides.dual_regularization = 3.0; });
+    differs([](auto &k) { k.overrides.row_accuracy_cap = 3.0; });
+    differs([](auto &k) { k.overrides.row_accuracy_eq_rows = 3; });
+    differs([](auto &k) { k.feasibility_limit = 1e-9; });
+    differs([](auto &k) { k.optimality_limit = 1e-9; });
+    differs([](auto &k) { k.split_changes = 1; });
+    differs([](auto &k) { k.rung = 1; });
+    differs([](auto &k) { k.seeded = true; });
+    differs([](auto &k) { k.seed_x = Vec::Constant(1, 1.0); });
+    differs([](auto &k) { k.seed_bounds.resize(1); });
+    differs([](auto &k) { k.seed_rows.push_back(true); });
+    differs([](auto &k) { k.labels.push_back(1); });
+    differs([](auto &k) { k.lift = std::make_shared<const detail::MixedLiftData>(); });
+}
+
+// Quasi-Newton matrices are compared by their contents, not by where they are held.
+TEST(AskedSubproblemsList, TheMatrixIsComparedByItsContents) {
+    const QpProblem qp;
+    const auto with = [](const std::function<void(detail::MixedLiftData &)> &change) {
+        detail::MixedLiftData m;
+        m.sigma = 2.0;
+        m.diag = Vec::Zero(1);
+        m.base = SpMatRM(1, 1);
+        m.base.insert(0, 0) = 2.0;
+        m.base.makeCompressed();
+        m.u_plus = Eigen::MatrixXd::Ones(1, 1);
+        m.theta_plus = Vec::Ones(1);
+        m.v = Eigen::MatrixXd::Ones(1, 1);
+        change(m);
+        detail::SubproblemKey k = key_at(1.0);
+        k.lift = std::make_shared<const detail::MixedLiftData>(std::move(m));
+        return k;
+    };
+    const detail::SubproblemKey base = with([](auto &) {});
+    const detail::SubproblemKey copy = with([](auto &) {});
+    EXPECT_TRUE(detail::same_subproblem_key(base, copy));
+    EXPECT_EQ(detail::subproblem_checksum(qp, base), detail::subproblem_checksum(qp, copy));
+    const std::function<void(detail::MixedLiftData &)> changes[] = {
+        [](auto &m) { m.sigma = 3.0; },
+        [](auto &m) { m.diag(0) = 1.0; },
+        [](auto &m) { m.base.valuePtr()[0] = 3.0; },
+        [](auto &m) { m.u_plus(0, 0) = -1.0; },
+        [](auto &m) { m.theta_plus(0) = 2.0; },
+        [](auto &m) { m.v(0, 0) = 2.0; }};
+    for (const auto &change : changes) {
+        const detail::SubproblemKey other = with(change);
+        EXPECT_FALSE(detail::same_subproblem_key(base, other));
+        EXPECT_NE(detail::subproblem_checksum(qp, base), detail::subproblem_checksum(qp, other));
+    }
+}
+
+} // namespace

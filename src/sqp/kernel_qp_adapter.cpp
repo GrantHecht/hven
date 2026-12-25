@@ -532,6 +532,15 @@ struct KernelQpAdapter::Impl {
     std::optional<basis::BasisLayer> layer;
     KIndex factorizations = 0; // of the layer, up to the last solve
     std::optional<Kept> kept;
+    std::optional<Kept> offered; // what the last solve started with (offered_labels)
+
+    static const kernel::StartingLabels *labels_for(const std::optional<Kept> &from,
+                                                    const QpSolution &seed) noexcept {
+        return from && from->activity.bound_state == seed.bound_state &&
+                       from->activity.ineq_active == seed.ineq_active
+                   ? &from->labels
+                   : nullptr;
+    }
 
     void forget() noexcept {
         kept.reset();
@@ -542,7 +551,7 @@ struct KernelQpAdapter::Impl {
     // KernelQpAdapter::solve in the mode that it has set.
     HVEN_ADAPTER_NOINLINE KernelQpAnswer answer(const KernelQpRequest &request);
     Refusal solve(const KernelQpRequest &request, KernelQpAnswer &answer);
-    KernelStart first_start(const Call &c, std::optional<Kept> &&last) const;
+    KernelStart first_start(const Call &c, std::optional<Kept> &last) const;
     Refusal run(Call &c, const KernelStart &start, KernelResult &r, QpSolution &s);
     void compare(Call &c, const QpSolution &s) const;
     Refusal repeat(Call &c, KernelResult &r, QpSolution &s);
@@ -744,7 +753,7 @@ KernelStart start_from_zero(const KernelData &d, const KernelResult &r) {
 
 } // namespace
 
-KernelStart KernelQpAdapter::Impl::first_start(const Call &c, std::optional<Kept> &&last) const {
+KernelStart KernelQpAdapter::Impl::first_start(const Call &c, std::optional<Kept> &last) const {
     KernelStart start;
     const QpSolution *seed = c.request.seed;
     if (seed == nullptr) {
@@ -1078,7 +1087,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
         forget();
         shape = shape_of(qp);
     }
-    std::optional<Kept> last = std::exchange(kept, std::nullopt); // set anew by an answer
+    offered = std::exchange(kept, std::nullopt); // `kept` is set anew by an answer
     // The walk's rule for an empty box, decided exactly.
     bool near = false;
     for (Index j = 0; j < qp.n(); ++j) {
@@ -1117,7 +1126,17 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
         answer.window_cuts = answer.window_cuts || w.lower > lower || w.upper < upper;
     }
 
-    const KernelStart start = first_start(c, std::move(last));
+    KernelStart start = first_start(c, offered);
+    // A warm start takes the labels out of `offered`; they go back however this solve ends.
+    struct GiveBack {
+        KernelStart &from;
+        std::optional<Kept> &to;
+        ~GiveBack() {
+            if (from.kind == StartKind::kWarm) {
+                to->labels = std::move(from.labels);
+            }
+        }
+    } const give_back{start, offered};
     answer.start = start.kind;
     ++(start.kind == StartKind::kCold     ? count.cold
        : start.kind == StartKind::kSeeded ? count.seeded
@@ -1197,6 +1216,7 @@ KernelQpAdapter::KernelQpAdapter(KernelQpAdapter &&) noexcept = default;
 KernelQpAdapter &KernelQpAdapter::operator=(KernelQpAdapter &&) noexcept = default;
 
 KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
+    offered.reset(); // a call that throws before solve() offers no labels
     if (!(request.radius >= 0.0)) {
         throw std::invalid_argument(
             fmt::format("KernelQpAdapter::solve: the radius must be >= 0, got {}", request.radius));
@@ -1244,6 +1264,15 @@ KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
 }
 
 const KernelQpCounters &KernelQpAdapter::counters() const noexcept { return impl_->count; }
+const kernel::StartingLabels *KernelQpAdapter::warm_labels(const QpSolution &seed) const noexcept {
+    return Impl::labels_for(impl_->kept, seed);
+}
+
+const kernel::StartingLabels *
+KernelQpAdapter::offered_labels(const QpSolution &seed) const noexcept {
+    return Impl::labels_for(impl_->offered, seed);
+}
+
 void KernelQpAdapter::forget() noexcept { impl_->forget(); }
 
 } // namespace hven::detail

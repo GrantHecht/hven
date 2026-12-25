@@ -45,6 +45,9 @@ inline constexpr std::uint8_t kCounterLayerSqp = 2;
 inline constexpr std::uint8_t kCounterLayerIpm = 4;
 /// A layer no engine activates: only a test's explicit activation call writes its counters.
 inline constexpr std::uint8_t kCounterLayerTest = 8;
+/// Added to a layer: no activation writes the counter; its owner code marks it written when it has
+/// something to write, so a solve on which that never happens reports what it reported before.
+inline constexpr std::uint8_t kCounterLayerOnUse = 16;
 
 } // namespace hven::detail
 
@@ -294,7 +297,16 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
     X(51u, 50, 0u, ::hven::detail::kCounterLayerSqp, "0.2.2", \
       "Steps the box projection reduced to a zero step whose multipliers passed the " \
       "convergence test at the iterate; committed as a zero step at the iterate itself. Summed " \
-      "over restoration's sub-solves. Unowned: written by every SQP solve.")
+      "over restoration's sub-solves. Unowned: written by every SQP solve.") \
+    X(52u, 51, 0u, ::hven::detail::kCounterLayerSqp | ::hven::detail::kCounterLayerOnUse, "0.2.3", \
+      "SQP solves ended stalled because a main QP subproblem came up again, every input equal " \
+      "bit for bit, with no step judged since it was first asked, also after one was solved " \
+      "once more with nothing kept from earlier ones. " \
+      "Summed over restoration's sub-solves. Unowned: written only where it is not 0.") \
+    X(53u, 52, 0u, ::hven::detail::kCounterLayerSqp | ::hven::detail::kCounterLayerOnUse, "0.2.3", \
+      "The longest list of main QP subproblems held since a judged step, which the driver " \
+      "compares the next one with; 2 or more, a list of one is not counted. The maximum over " \
+      "the solve and its restoration sub-solves. Unowned: written only where it is not 0.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)
@@ -541,7 +553,8 @@ void activate_experimental_counter_layer(ExperimentalCounters &s, std::uint8_t l
                                          const OwnerOn &owner_on) {
     for (std::size_t k = 1; k < std::size(kExperimentalCounterRows); ++k) {
         const ExperimentalCounterRow &r = kExperimentalCounterRows[k];
-        if ((r.layers & layer) != 0 && (r.owner == 0 || owner_on(r.owner)))
+        if ((r.layers & layer) != 0 && (r.layers & kCounterLayerOnUse) == 0 &&
+            (r.owner == 0 || owner_on(r.owner)))
             ExperimentalCounterAccess::mark_written(s, r.slot);
     }
 }

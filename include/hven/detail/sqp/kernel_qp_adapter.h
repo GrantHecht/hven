@@ -355,6 +355,11 @@ class KernelQpAdapter {
     [[nodiscard]] KernelQpAnswer solve(const KernelQpRequest &request);
 
     [[nodiscard]] const KernelQpCounters &counters() const noexcept;
+    /// The labels a solve whose seed has this activity would go on from, or null.
+    [[nodiscard]] const kernel::StartingLabels *warm_labels(const QpSolution &seed) const noexcept;
+    /// The same as the last solve() found it on entry: what warm_labels answered before it.
+    [[nodiscard]] const kernel::StartingLabels *
+    offered_labels(const QpSolution &seed) const noexcept;
     /// Forgets the labels and the basis layer, not the counters. The adapter does so by itself
     /// after an error of the kernel, an exception and a change of the problem's shape.
     void forget() noexcept;

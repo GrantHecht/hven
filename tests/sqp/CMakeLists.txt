@@ -45,6 +45,7 @@ list(APPEND _hven_sqp_sources
     test_restoration_speed.cpp
     test_resume_nonfinite_hessian.cpp
     test_scale_smoke.cpp
+    test_sqp_asked_subproblems.cpp
     test_sqp_box_trials.cpp
     test_sqp_complementarity_measure.cpp
     test_sqp_evaluation_errors.cpp

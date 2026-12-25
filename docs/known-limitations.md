@@ -119,7 +119,8 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    restoration only as a conditional result, under a hypothesis the shipped SQP does not meet:
    every other accepted step must be judged by the funnel. Warm full-step accepts, the watchdog
    restore and zero-step commits are not (`proofs/lean/GlobalizationProofs/README.md`,
-   `SqpResume`).
+   `SqpResume`). A run of zero-step commits that comes back to a QP subproblem it has already asked
+   ends `stalled` (limitation 18); the unjudged commits themselves remain.
 5. **SQP restoration: the point reported when restoration fails.** When a restoration phase ends
    the solve without resuming, the reported point must be no worse than the point restoration was
    entered from in the convergence test's feasibility measure: the largest violation over rows
@@ -262,15 +263,14 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     reach `optimality_tol` in your units; such a solve ends at the caller-unit stall exit, labelled
     `acceptable` if inside that tier, otherwise `stalled`.
 18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
-    without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
-    ends at the iteration cap (`kIterationLimit`). What you see: status `iteration_limit` and a step
-    norm of zero in the trace's `step` column for the repeated rows. The QP subproblem returning a zero
-    step at a point that does not pass the convergence test is committed and the solve continues;
-    in the non-default QP modes this can repeat until the iteration limit. The default mode was
-    not observed to do this on the benchmark sets. It is being addressed with the QP engine work.
-    The SQP's stall exit for a point that has stopped
-    moving, `kCallerStationarityStalled`, applies only to scaled solves. *Today:* bound the solve with
-    `common.max_iterations` or `common.max_factorizations`.
+    without being judged, also where the point does not pass the convergence test. When a
+    subproblem comes up again with no step judged since, every input equal bit for bit, it is solved
+    once more with nothing kept from earlier ones, and at the next repeat the solve ends `stalled` with
+    stop reason none ([statuses.md](statuses.md)). What it does not end: a run
+    of zero steps that keeps changing the multipliers, the radius or the last bits of `x` without
+    repeating exactly runs to the iteration cap; and the non-default QP modes (`kSsn`, `kIpqp`)
+    have no such rule. *Today:* bound the solve with `common.max_iterations` or
+    `common.max_factorizations`.
 19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
