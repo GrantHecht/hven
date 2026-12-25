@@ -12,10 +12,10 @@ spellings, never integers: the numbers of retired values are not reused.
 | Status | Interior-point | SQP | Meaning |
 | --- | --- | --- | --- |
 | `kOptimal` | yes | yes | The engine's convergence test passed at the returned point. |
-| `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier: the `termination.acceptable_*_tol` tolerances (default 1e-4 each, 100 times the default convergence tolerances; each tolerance in effect is the larger of the acceptable one and its convergence tolerance), met in your units as well as in the scaled problem's when the solve is scaled. The interior-point engine reports it after `termination.acceptable_iterations` (default 15) consecutive iterates inside those tolerances (the message gives the count), or when the iteration cannot continue from an iterate inside them (the message says what stopped it). On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point; on a scaled SQP solve the stationarity is read componentwise in your units, as the convergence test's caller-unit guard reads it. The stop reason is then `kNone` and the message names the exit. One further SQP case, also with stop reason `kNone`: a converged point whose stationarity exceeds `optimality_tol` at the returned multipliers, after small negative inequality multipliers were set to zero, and is within `termination.acceptable_stationarity_tol` there. |
+| `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier: the `termination.acceptable_*_tol` tolerances (default 1e-4 each, 100 times the default convergence tolerances; each tolerance in effect is the larger of the acceptable one and its convergence tolerance), met in your units as well as in the scaled problem's when the solve is scaled. The interior-point engine reports it after `termination.acceptable_iterations` (default 15) consecutive iterates inside those tolerances (the message gives the count), or when the iteration cannot continue from an iterate inside them (the message says what stopped it). On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point; on a scaled SQP solve the stationarity is read componentwise in your units, as the convergence test's caller-unit guard reads it; on an unscaled SQP solve the stationarity of the returned `x`, multipliers and `z` must be within the tolerance too. The stop reason is then `kNone` and the message names the exit. One further SQP case, also with stop reason `kNone`: a converged point whose stationarity exceeds `optimality_tol` at the returned multipliers, after small negative inequality multipliers were set to zero, and is within `termination.acceptable_stationarity_tol` there. |
 | `kIterationLimit` | yes | yes | The iteration cap was reached (`common.max_iterations`; per phase on the interior-point engine). `returned_best_iterate` says whether the best iterate was returned instead of the last (`common.return_best`). |
 | `kInfeasible` | uncertified only | certified or not | See [below](#kinfeasible-certified-or-not). |
-| `kStalled` | yes | yes | The iteration stopped making progress. On the SQP this happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`, or, with stop reason `kNone`, at a converged point whose stationarity at the returned multipliers (small negative inequality multipliers are set to zero in the result) exceeds `optimality_tol` and is outside the acceptable tier; the message says so and `stationarity` has the value. |
+| `kStalled` | yes | yes | The iteration stopped making progress. On the SQP this happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`, or, with stop reason `kNone`, when the same QP subproblem came up again with no step judged since (below), or at a converged point whose stationarity at the returned multipliers (small negative inequality multipliers are set to zero in the result) exceeds `optimality_tol` and is outside the acceptable tier; the message says so and `stationarity` has the value. |
 | `kDiverging` | yes | never | Interior-point only: a residual became non-finite, or stayed past the `termination.divergence_*_tol` thresholds for a window of iterations. |
 | `kNumericalError` | yes | yes | No usable answer. The stop reason says which exit. |
 | `kInterrupted` | yes | yes | The callback returned `CallbackAction::kStop`, the stop token was triggered, or an exception escaped (then read `solver.last_result()`). |
@@ -24,6 +24,34 @@ spellings, never integers: the numbers of retired values are not reused.
 
 Limits and stops are read at iteration boundaries, and the point returned is the iterate the solve
 was on.
+
+### SQP: the same QP subproblem again
+
+A step within the no-motion tolerance is taken without being judged by the globalization. From the
+last judged step on, the SQP (`qp_mode` `kWalk`) remembers every QP subproblem it leaves without a
+judged step: the point, the multipliers, the trust radius, the regularizations and tolerances of the
+QP, the warm start, the quasi-Newton matrix and, where equality rows are set aside as dependent,
+which rows and the coefficients that read them from the others. Where the next one equals one of
+them bit for bit, the multipliers are estimated again (below). If that does not end the solve, the
+subproblem is solved once more, with nothing that a QP engine keeps from earlier subproblems
+(factorizations, and the side of each constraint that one of them remembers beyond the warm start):
+near a solution the answer can turn on them. That happens once until a step is judged again; at the
+next subproblem that repeats, the solve ends `kStalled` with stop reason `kNone`. The message says
+so and names what fails of the convergence test: the variable with the largest stationarity
+residual, the size of the terms summed there and what double precision resolves of them (with a note
+to rescale the objective or raise `optimality_tol` where that is no less than the residual), or else
+the row or variable with the largest violation. That number is only reported; no test reads it. The
+convergence test comes first, so a point that passes it is `kOptimal`. A retry after a failed
+subproblem is not ended this way. A restoration phase applies the same rule to its own subproblems;
+where it ends this way and no resume applies, the solve ends `kStalled`, and the message does not
+name what fails: the numbers would be those of the restoration's own problem.
+
+Where x stands (an unjudged step left it unchanged, or a subproblem came up again as above) and only
+the stationarity fails, the multipliers are first estimated once more by least squares: those of
+the equality rows and of the inequality rows that have one. They are adopted, and the solve ends
+`kOptimal`, only if the whole convergence test, the bounds' complementarity included, passes at them;
+otherwise the solve keeps its own. The factorization is counted, and none is made at
+`common.max_factorizations`.
 
 ### `kInfeasible`: certified or not
 
@@ -268,19 +296,34 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 
 ## What a status does and does not guarantee
 
-- **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility, row
+- **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility,
   complementarity and the inequality multipliers' signs, each against its tolerance
-  (`common.optimality_tol`, `common.feasibility_tol`). The test has no bound-complementarity term.
-  The result's `complementarity` field includes the bound products: each bound price is charged
-  against its active bound, and a wrong-signed one is charged to `stationarity` instead
-  (`include/hven/solver/solve_result.h`). On a problem with bounds it can therefore exceed the
-  tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a
+  (`common.optimality_tol`, `common.feasibility_tol`). Complementarity is price times distance:
+  each inequality multiplier times its row's slack, and each bound multiplier of a variable
+  within `feasibility_tol` of a side times its distance from the side that multiplier pays for.
+  The largest of these, over rows and variables, is at most `optimality_tol`.
+  - *What that bounds, to first order.* At an unscaled `optimal` solve, let `d` keep the bounds
+    and satisfy the linearized rows. Then
+    `grad f'd >= -(optimality_tol ||d||_1 + (n_b + n_r) optimality_tol + feasibility_tol ||lambda_E||_1)`,
+    where `n_b` counts the variables with a multiplier that are near a side but not on it and
+    `n_r` the inequality rows with a positive multiplier and slack. On a scaled solve replace
+    `optimality_tol ||d||_1` by `optimality_tol sum_j max(1, S_j) |d_j|`, with `S_j` below. It
+    says nothing about curvature.
+  - Where only the bounds' products keep a point from passing, the variables that exceed the
+    tolerance are first moved onto their bounds and the whole test is read there, at one
+    evaluation. The moved point is returned if it passes and is not worse in both `f` and
+    feasibility; the message then says that variables were moved.
+  - The result's `complementarity` field is a different reading of the same point: two-sided, and
+    at any distance (`include/hven/solver/solve_result.h`), so it can exceed the tolerance at an
+    `optimal` solve. `SqpResult::convergence` holds what the test compared.
+  On a
   scaled solve (row, objective or column scaling) the test passes in the scaled problem's units
   and, since v0.2.2, in yours: the feasibility (rows and box) is within `feasibility_tol`; each
   stationarity component is within `optimality_tol` either absolutely or relative to the size of
   the terms it sums (`|grad f_j| + sum_i |J_ij lambda_i|`; the relative arm is what lets a point
   with large, cancelling terms pass at its rounding level); the one-sided complementarity is
-  within `optimality_tol`; and the inequality multipliers have the right sign, read in your units.
+  within `optimality_tol`, the bound products also over the variables that are near a side in your
+  units; and the inequality multipliers have the right sign, read in your units.
   So the stationarity in your units can exceed `optimality_tol` at an `optimal` solve, but only in
   a component whose own terms are larger by at least the factor 1 / `optimality_tol` (the relative test reads the tolerance at 2^-40 when it is smaller). Details in
   the options reference's "What `optimality_tol` and `feasibility_tol` test".

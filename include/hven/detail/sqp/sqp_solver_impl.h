@@ -37,6 +37,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
+#include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/elastic.h>
 #include <hven/detail/sqp/globalization/funnel.h>
@@ -133,8 +134,15 @@ struct SqpKkt {
     double stationarity = 0.0;
     /// @brief inf-norm constraint violation, bounds included.
     double feasibility = 0.0;
-    /// @brief inf-norm complementarity residual.
+    /// @brief inf-norm complementarity residual, the larger of the two parts below.
     double complementarity = 0.0;
+    /// @brief The inequality rows' part: max_j |lambda_i(j)| max(0, -cI_j).
+    double row_complementarity = 0.0;
+    /// @brief The variable bounds' part: the largest bound_price_product over the variables, at
+    ///        the activity tolerance of the measurement.
+    double bound_complementarity = 0.0;
+    /// @brief bound_price_product per variable.
+    Vec bound_products;
     /// @brief The worst wrong-signed inequality price in the
     ///        stationarity measure's units, max_j max(0, -lambda_i(j)) max(1, ||grad cI_j||inf);
     ///        0 when every lambda_i >= 0. The convergence test and the acceptable tier read it
@@ -155,6 +163,26 @@ struct SqpKkt {
     /// @return max(stationarity, feasibility); NaN when `finite` is false.
     double residual() const { return std::max(stationarity, feasibility); }
 };
+
+/// @brief The price of one variable's bound times the variable's distance from the side that
+///        price pays for: max(0, g) max(0, x - lo) where the lower side is active and
+///        max(0, -g) max(0, up - x) where the upper side is, `g` being the variable's component
+///        of the Lagrangian gradient. 0 where no side is active; at most one term is nonzero.
+///        A point beyond its side is charged nothing here (feasibility charges it).
+inline double bound_price_product(double g, double x, double lo, double up, bool at_lower,
+                                  bool at_upper) noexcept {
+    if (at_lower && g > 0.0) {
+        return g * std::max(0.0, x - lo);
+    }
+    if (at_upper && g < 0.0) {
+        return -g * std::max(0.0, up - x);
+    }
+    return 0.0;
+}
+
+/// @brief What the convergence test says of a point: it passes, only the variable bounds' price
+///        times distance keeps it from passing, or something else does.
+enum class TestReading { kPasses, kBoundProductsOnly, kFails };
 
 /// @brief The SHARED declared diagnostics of one point, taken at the moment the
 ///        engine still holds the evaluation they are computed from.
@@ -203,6 +231,12 @@ struct DeclaredDiagnosticsStash {
     Vec lambda_i_swept_at;
     double stationarity_swept = std::numeric_limits<double>::quiet_NaN();
     double complementarity_swept = std::numeric_limits<double>::quiet_NaN();
+    /// THE BOUND PRICES FORMED AGAIN AT THE SWEPT PRICES, from grad L there, and the dual half
+    /// with them: what `finish` returns where the bound prices are this measurement's own. Set
+    /// with `swept_measured`; `z_at` where grad L was formed without the objective's gradient.
+    Vec z_reformed;
+    double stationarity_reformed = std::numeric_limits<double>::quiet_NaN();
+    double complementarity_reformed = std::numeric_limits<double>::quiet_NaN();
 };
 
 /// @brief Fills a stash from an evaluation and the KKT measurement taken at the
@@ -303,13 +337,20 @@ struct CallerStationarityVerdict {
     double measure = 0.0;
     /// The component attaining `measure`; -1 when none (n = 0 or not finite).
     Index worst = -1;
+    /// bound_price_product per variable over the CALLER'S active set, in engine units (the
+    /// caller's product times `obj`; no column factor enters a product). Empty when the guard
+    /// could not read the point; `bound_product`, its largest entry, is NaN then.
+    Vec bound_products;
+    double bound_product = 0.0;
 };
 
 /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER on a scaled solve (the row/objective layer,
 ///        the column layer, or both): the stationarity guard's verdict (unit column factors
 ///        when no column is scaled) and the one-sided NLP complementarity in the caller's
 ///        units, the engine's over the objective factor (the row factors cancel in
-///        |lambda_j| max(0, -cI_j); no column factor enters a row's value).
+///        |lambda_j| max(0, -cI_j); no column factor enters a row's value). The bounds'
+///        products (price times distance; the column factor cancels) are read over the
+///        engine's active set and over the caller's.
 struct CallerOptimalVerdict {
     CallerStationarityVerdict stationarity;
     /// The complementarity in the caller's units; NaN when the measurement is not finite.
@@ -427,6 +468,28 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
                                 double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
                                 int threads, hven::linear::DensePolicy dense,
                                 Index *factorizations = nullptr, bool sign_screen = true);
+
+/// @brief What describe_failing_test reads: an iterate, its measurement and its multipliers, in
+///        engine units.
+struct FailingTest {
+    const SqpKkt &kkt; ///< a measurement of x; a finite one
+    const NlpEval &ev;
+    const Vec &x, &lambda_e, &lambda_i, &lower, &upper;
+    const Vec &d;                     ///< column factors, one per variable
+    const Vec &bound_tol;             ///< per-variable bound activity, or empty
+    const ProblemScaling &scaling;    ///< the solve's row and objective factors
+    const SpMatRM *hessian = nullptr; ///< exact Hessian, upper triangle, or null
+    double optimality_tol = 0.0;
+    double feasibility_tol = 0.0;
+};
+
+/// @brief What fails of the convergence test at x, in the caller's units, for the message of a
+///        stall: the variable with the largest stationarity residual, the size of its terms and
+///        what double precision resolves there; else the row or variable with the largest
+///        violation. No number that is not finite is written, and a row or variable is named only
+///        by a finite one.
+/// @return The words, or an empty string where nothing can be named. No test reads them.
+std::string describe_failing_test(const FailingTest &in);
 
 /// @brief The most rows hessian_free_multipliers drops in sign-repair passes before it gives up.
 inline constexpr int kHessianFreeMultiplierPasses = 8;
@@ -2186,6 +2249,27 @@ class SqpSolverImpl {
     // main-iteration walk solve at st's iterate -- kappa * h_k over st.qp's equality rows --
     // under qp.converged_refinement outside restoration; leaves it at "no cap" otherwise.
     void set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const;
+    /// @brief Whether the QP about to be dispatched is one left unjudged since the last judged
+    ///        step, with every input equal bit for bit (asked_subproblems.h). Builds nothing while
+    ///        the list is empty.
+    /// @param st      The solve-scope state.
+    /// @param mj      The major; its asked_* fields hold this dispatch's scalar inputs.
+    /// @param compare False: answer false.
+    bool repeats_asked_subproblem(SolveState &st, const MajorState &mj, bool compare);
+    /// @brief Remembers this major's main QP, unless a step was judged since it was dispatched.
+    ///        Called before anything it was asked with changes.
+    void remember_unjudged_subproblem(SolveState &st, const MajorState &mj);
+    /// @brief The inputs of this major's main QP besides its own data.
+    detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
+    /// @brief Where only the stationarity fails at x, estimates the multipliers once per x by
+    ///        least squares (polish_stationarity_multipliers: over the equality rows and the
+    ///        inequality rows that have one) and adopts them only if the whole convergence test
+    ///        passes at them.
+    /// @return True if adopted: the multipliers and mj.kkt are the new ones.
+    bool fit_standing_prices(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+    /// @brief detail::describe_failing_test at this major's iterate.
+    std::string describe_failing_test(const SolveState &st, const MajorState &mj,
+                                      const AssemblyEvalSeam &seam) const;
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);
 
@@ -3023,25 +3107,44 @@ class SqpSolverImpl {
     /// @brief The convergence test's four conjuncts on measurement @p k: stationarity, the
     ///        engine-unit feasibility gate of @p gates, NLP complementarity and the dual sign.
     bool convergence_conjuncts(const SqpKkt &k, const detail::FeasibilityGates &gates) const;
-    /// @brief THE PROJECTED ZERO STEP'S TEST (v0.2.2): does the convergence test pass at the
-    ///        major's x with the multipliers of the subproblem answer @p qs, as a committed zero
-    ///        step would present them at the next major (the conjuncts and, on a scaled solve,
-    ///        the caller-unit feasibility guard and caller_optimal_verdict)? No model call, no
+    /// @brief The convergence test's reading of the point @p x with evaluation @p ev,
+    ///        measurement @p k and these prices: the conjuncts and, on a scaled solve, the
+    ///        caller-unit feasibility guard and caller_optimal_verdict. No model call, no
     ///        factorization, nothing written: the multiplier polish, which factorizes, is not
     ///        tried.
-    bool converges_with_answer(const SolveState &st, const MajorState &mj,
-                               const AssemblyEvalSeam &seam, const QpSolution &qs) const;
+    detail::TestReading read_test(const SolveState &st, const AssemblyEvalSeam &seam,
+                                  const NlpEval &ev, const Vec &x, const SqpKkt &k,
+                                  const Vec &lambda_e, const Vec &lambda_i) const;
+    /// @brief THE PROJECTED ZERO STEP'S TEST (v0.2.2): read_test at the major's x with the
+    ///        multipliers of the subproblem answer @p qs, as a committed zero step would present
+    ///        them at the next major.
+    detail::TestReading test_answer(const SolveState &st, const AssemblyEvalSeam &seam,
+                                    const QpSolution &qs) const;
+    /// @brief Does the point x + p pass the test with @p qs's multipliers, p being the step of
+    ///        @p qs projected onto the box around x? One full evaluation, counted in
+    ///        `evals_full`; false without one where p is zero. Asked where only the bounds'
+    ///        products keep x from passing: such a step is then committed, not replaced by zero.
+    bool projected_step_passes(SolveState &st, AssemblyEvalSeam &seam, const QpSolution &qs);
+    /// @brief THE MOVE ONTO THE BOUNDS: where only the bounds' price times distance keeps the
+    ///        major's x from passing (read_test), moves every variable whose own product exceeds
+    ///        optimality_tol onto the side its price pays for and evaluates there once. Adopts the
+    ///        point (x, its evaluation and `mj.kkt`; the multipliers stay) when the whole test
+    ///        passes at it and it is not worse than x in both f and feasibility. At most one
+    ///        attempt per point and multipliers.
+    /// @return True when the point was adopted; it then passes the convergence test.
+    bool try_move_onto_bounds(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
     /// @brief Is this solve scaled (the row/objective layer installed, or column factors)? The
     ///        optimal tier's caller-unit half applies exactly then; an unscaled solve's engine
     ///        units are the caller's.
     bool caller_units_differ(const SolveState &st) const;
-    /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER (v0.2.2) on a scaled solve, at the major's
-    ///        x and evaluation and the prices of @p k: the stationarity guard
+    /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER (v0.2.2) on a scaled solve, at the point
+    ///        @p x with evaluation @p ev and the prices of @p k: the stationarity guard
     ///        (detail::caller_stationarity_guard) with the column factors, unit ones when no
     ///        column is scaled, and the complementarity over the objective factor, both against
     ///        @p tol. No model call, no factorization.
     detail::CallerOptimalVerdict caller_optimal_verdict(const SolveState &st,
                                                         const AssemblyEvalSeam &seam,
+                                                        const NlpEval &ev, const Vec &x,
                                                         const SqpKkt &k, const Vec &lambda_e,
                                                         const Vec &lambda_i, double tol) const;
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
@@ -3254,6 +3357,19 @@ class SqpSolverImpl {
 struct SqpSolverAccess {
     static SqpSolverImpl &impl(SqpSolver &solver) { return solver.impl(); }
     static const SqpSolverImpl &impl(const SqpSolver &solver) { return solver.impl(); }
+    /// The engine of the elastic ladders' rungs exists and keeps labels of an earlier rung. Only in
+    /// a build with the QP kernel.
+    static bool rung_kernel_keeps_labels(const SqpSolver &solver);
+    /// The engine of the iteration-cap retry, or of the other-algebra retry, exists and keeps state
+    /// of an earlier QP.
+    static bool cap_retry_keeps_state(const SqpSolver &solver) {
+        const auto &e = solver.impl().cap_retry_engine_;
+        return e != nullptr && e->hot_state() != nullptr;
+    }
+    static bool algebra_retry_keeps_state(const SqpSolver &solver) {
+        const auto &e = solver.impl().algebra_retry_engine_;
+        return e != nullptr && e->hot_state() != nullptr;
+    }
     /// True when no stop flag is held by the driver or by any QP engine it owns
     /// (the flag is withdrawn at every solve exit).
     static bool qp_stop_disarmed(const SqpSolver &solver) {

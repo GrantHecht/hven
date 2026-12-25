@@ -1282,6 +1282,25 @@ TEST(KernelQpAdapter, TheActivityOfTheLastAnswerIsAWarmStart) {
     expect_sums(c);
 }
 
+// offered_labels speaks of the last call of solve(). One that is refused before anything is solved
+// has started from no labels, whatever the call before it has started from.
+TEST(KernelQpAdapter, ACallThatThrowsBeforeItsSolveOffersNoLabels) {
+    Problem p({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
+    p.inequalities({{1.0, 1.0}}, {4.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer cold = adapter.solve({.qp = p.qp});
+    ASSERT_TRUE(cold.usable());
+    const QpSolution seed = cold.solution;
+    const KernelQpAnswer warm = adapter.solve({.qp = p.qp, .seed = &seed});
+    ASSERT_EQ(warm.start, kernel::StartKind::kWarm);
+    ASSERT_NE(adapter.offered_labels(seed), nullptr);
+
+    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .seed = &seed, .radius = -1.0}),
+                 std::invalid_argument);
+    EXPECT_EQ(adapter.offered_labels(seed), nullptr);
+    EXPECT_NE(adapter.warm_labels(seed), nullptr); // the kept labels are not touched
+}
+
 // The seeds agree with the last answers in every part, only the number of equality rows does not.
 TEST(KernelQpAdapter, TheLabelsAreNotKeptForAnotherShape) {
     Problem p({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});

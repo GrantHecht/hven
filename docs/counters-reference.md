@@ -6345,3 +6345,27 @@ Tier: experimental | Since: 0.2.2
 
 Steps the box projection reduced to a zero step whose multipliers passed the convergence test at the iterate; committed as a zero step at the iterate itself. Summed over restoration's sub-solves. Unowned: written by every SQP solve.
 
+### `diagnostics.experimental.sqp.repeated_qp_ends`
+
+Tier: experimental | Since: 0.2.3
+
+SQP solves ended stalled because a main QP subproblem came up again, every input equal bit for bit, with no step judged since it was first asked, also after one was solved once more with nothing kept from earlier ones. Summed over restoration's sub-solves. Unowned: written only where it is not 0.
+
+### `diagnostics.experimental.sqp.unjudged_qp_list_peak`
+
+Tier: experimental | Since: 0.2.3
+
+The longest list of main QP subproblems held since a judged step, which the driver compares the next one with; 2 or more, a list of one is not counted. The maximum over the solve and its restoration sub-solves. Unowned: written only where it is not 0.
+
+### `diagnostics.experimental.sqp.standing_price_fits`
+
+Tier: experimental | Since: 0.2.3
+
+Least-squares estimates of the multipliers made because x stood (an unjudged step left it unchanged, or a QP subproblem came up again) and only the stationarity failed; at most one per point. Summed over restoration's sub-solves. Unowned: written only where not 0.
+
+### `diagnostics.experimental.sqp.standing_price_fit_adoptions`
+
+Tier: experimental | Since: 0.2.3
+
+Those estimates that were adopted because the whole convergence test passes at them: the solve ends optimal there. Summed over restoration's sub-solves. Unowned: written only where not 0.
+

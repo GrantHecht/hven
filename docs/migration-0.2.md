@@ -1441,11 +1441,11 @@ wrong-signed at their active upper bounds. Before: `complementarity = 2 x (5 - 1
 `stationarity = 0`. After: `complementarity = 0`, `stationarity = 2`. Solver behaviour (iterates,
 statuses, counters, `SqpResult::convergence`) does not change.
 
-Known limitation, stated plainly: the SQP's termination test contains no bound-complementarity
-term -- bounds enter it only through its sign-tolerant stationarity, at the engine's own activity
-tolerance and units -- so the engine's convergence test and the reported diagnostic are not yet one
-function. A `kOptimal` SQP solve bounds `SqpResult::convergence`, not by itself the reported
-`complementarity`, which on a problem with bounds can be the larger.
+A limitation of releases before 0.2.3: the SQP's termination test contained no
+bound-complementarity term -- bounds entered it only through its sign-tolerant stationarity, at the
+engine's own activity tolerance and units. In those releases a `kOptimal` SQP solve bounded
+`SqpResult::convergence`, not by itself the reported `complementarity`, which on a problem with
+bounds could be the larger. From 0.2.3 the test charges a bound's price times its distance.
 
 Comparable solvers: Ipopt keeps two nonnegative bound multipliers and never produces a
 wrong-signed price, so its products are the sign split above. SNOPT's user guide (Major optimality

@@ -181,7 +181,11 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
     const CommonOptions &common = options.common;
     switch (result.status) {
     case SolveStatus::kOptimal:
-        return "converged: optimality and feasibility tolerances met";
+        // The detail: empty unless the returned point is one moved onto its bounds.
+        return detail.empty()
+                   ? std::string("converged: optimality and feasibility tolerances met")
+                   : fmt::format("converged: optimality and feasibility tolerances met; {}",
+                                 detail);
     case SolveStatus::kAcceptable:
         // THE SQP REACHES kAcceptable ONLY BY LABELLING A FAILURE EXIT (RF-1); `detail` names
         // the exit, and the stop reason is kNone as for any acceptable verdict.

@@ -119,7 +119,8 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    restoration only as a conditional result, under a hypothesis the shipped SQP does not meet:
    every other accepted step must be judged by the funnel. Warm full-step accepts, the watchdog
    restore and zero-step commits are not (`proofs/lean/GlobalizationProofs/README.md`,
-   `SqpResume`).
+   `SqpResume`). A run of zero-step commits that comes back to a QP subproblem it has already asked
+   ends `stalled` (limitation 18); the unjudged commits themselves remain.
 5. **SQP restoration: the point reported when restoration fails.** When a restoration phase ends
    the solve without resuming, the reported point must be no worse than the point restoration was
    entered from in the convergence test's feasibility measure: the largest violation over rows
@@ -237,20 +238,22 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
 *Planned theme: termination and reporting.*
 
-16. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
-    stationarity, feasibility, row complementarity (`max |lambda_i| max(0, -c_i)`, each multiplier
-    against its row's feasible-side slack, since 0.2.2) and the signs of the inequality
-    multipliers. It has no bound-complementarity term. Bounds enter only through stationarity,
-    whose bound multipliers are implied by the gradient: a variable within the activity tolerance
-    of a bound counts as on it, but it is not moved onto it.
-    - The reported `SolveResult::complementarity` does include bound products. Each bound price is
-      charged against the bound it prices, and a wrong-signed price at an active bound is charged to
-      `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS"). It is also two-sided
-      on the inequality rows: `|lambda_j c_j|` on either side of the row's bound.
-    - So the test and the reported value are not one function. At an `optimal` solve the reported
-      `complementarity` can exceed `common.optimality_tol`, on a problem with bounds, and also where
-      an inequality row is violated within `feasibility_tol` while its multiplier is large (the
-      SQP's own test charges that row nothing).
+16. **SQP complementarity is a per-variable and per-row limit.** The SQP's convergence test holds
+    the largest price times distance, over rows and variable bounds, to `common.optimality_tol`
+    ([statuses.md](statuses.md)). What it does not do:
+    - It does not limit the sum. With many variables near a side but not on it, the first-order
+      gain still open can reach their number times the tolerance.
+    - It does not charge the feasibility tolerance. A row or bound passed within
+      `common.feasibility_tol` costs nothing here, and an equality row met only to that tolerance
+      at a large multiplier can leave the objective that multiplier times the tolerance from its
+      value on the row.
+    - Where the gain from moving onto a side is below the rounding of the objective (an objective
+      of 1e15 with a gain of 0.05), a solve may be unable to finish and ends `stalled` or at a
+      limit, where earlier releases ended `optimal`.
+    - The second-order check of a restoration still holds a variable between two nearly equal
+      bounds, whatever its multiplier.
+    - The reported `SolveResult::complementarity` is another reading: two-sided and at any
+      distance, so it can exceed `common.optimality_tol` at an `optimal` solve.
 
     *Today:* `SqpResult::convergence` holds the values the test actually compared.
 17. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
@@ -262,23 +265,22 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     `optimality_tol` relative to the size of the terms it sums, so a component of large,
     cancelling terms can sit above `optimality_tol` in your units at an `optimal` solve
     ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol`
-    test"). With `row_scaling` and no column factors, the bound multipliers `z` are formed before
-    small negative inequality multipliers are set to zero, so at an active bound `stationarity`,
-    which is measured at the returned `lambda` and `z`, can also exceed `optimality_tol` at an
-    `optimal` solve; `z` formed again at the returned `lambda` meets it. With `row_scaling` and a
+    test"). Without rows the floor is
+    plain: for `min 2.5e10 x^2 - 1.1e11 x` the computed gradient is at least 1.5e-5 at every double
+    near the minimizer 2.2, so no point passes 1e-6; such an SQP solve ends `stalled`, and the
+    message gives the residual and what double precision resolves there. With `row_scaling` and a
     very small objective scale factor (about 1e-6 or below) the scaled iteration may be unable to
     reach `optimality_tol` in your units; such a solve ends at the caller-unit stall exit, labelled
     `acceptable` if inside that tier, otherwise `stalled`.
 18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
-    without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
-    ends at the iteration cap (`kIterationLimit`). What you see: status `iteration_limit` and a step
-    norm of zero in the trace's `step` column for the repeated rows. The QP subproblem returning a zero
-    step at a point that does not pass the convergence test is committed and the solve continues;
-    in the non-default QP modes this can repeat until the iteration limit. The default mode was
-    not observed to do this on the benchmark sets. It is being addressed with the QP engine work.
-    The SQP's stall exit for a point that has stopped
-    moving, `kCallerStationarityStalled`, applies only to scaled solves. *Today:* bound the solve with
-    `common.max_iterations` or `common.max_factorizations`.
+    without being judged, also where the point does not pass the convergence test. When a
+    subproblem comes up again with no step judged since, every input equal bit for bit, it is solved
+    once more with nothing kept from earlier ones, and at the next repeat the solve ends `stalled` with
+    stop reason none ([statuses.md](statuses.md)). What it does not end: a run
+    of zero steps that keeps changing the multipliers, the radius or the last bits of `x` without
+    repeating exactly runs to the iteration cap; and the non-default QP modes (`kSsn`, `kIpqp`)
+    have no such rule. *Today:* bound the solve with `common.max_iterations` or
+    `common.max_factorizations`.
 19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`

@@ -5,6 +5,25 @@
 Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
 reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
 
+#### SQP stalls
+
+- **Changed: that stall's message says why**: the variable with the largest stationarity residual,
+  the size of its terms and what double precision resolves there, or the row or variable with the
+  largest violation.
+
+- **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**
+  (`qp_mode` `kWalk`). A step within the no-motion tolerance is taken without the globalization
+  judging it. Where that leads back to a subproblem already solved, every input equal bit for bit,
+  it is solved once more with nothing kept from earlier ones; at the next repeat the solve ends with stop
+  reason `none`. Before, it ran to the iteration or another limit.
+- **Added: where x stands and only the stationarity fails, the multipliers are estimated once
+  more** by least squares; they are adopted, and the solve ends `optimal`, only if the whole
+  convergence test passes at them. The factorization is counted.
+  - Four experimental counters say when either happened, written only where they are not 0:
+    `sqp.repeated_qp_ends`, `sqp.unjudged_qp_list_peak`, `sqp.standing_price_fits` and
+    `sqp.standing_price_fit_adoptions`.
+  - A solve in which every step is judged is unchanged in status, iterations and counters.
+
 #### Build and dependencies
 
 - **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag
@@ -237,6 +256,37 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP
 
+- **Changed: the SQP's `optimal` holds each bound multiplier to price times distance.** The test
+  read a bound multiplier for its sign only, so a variable within `common.feasibility_tol` of a
+  side passed at any price: `min -1e7 x, 0 <= x <= 1e-6` ended `optimal` at its start, a loss of
+  10, and a feasible problem with a steep constraint beside a bound could end `infeasible`. Now the
+  price times the distance to the side it pays for must be at most `common.optimality_tol`, for
+  each variable, in your units too; `acceptable` and `infeasible` use the same term, and
+  `SqpResult::convergence.complementarity` and the trace's `complementarity` include it (the former
+  is NaN where the gradient at the returned point could not be measured and a variable is near a
+  bound but not on it).
+    Where that term is all that keeps a point from passing, a step onto a bound that is within the
+    no-motion tolerance is now taken instead of being replaced by a zero step.
+    Where only that term keeps a point from passing, the solver first tries the point with those
+    variables moved onto their bounds, at the cost of one evaluation; if it ends there, the returned
+    `x` differs from the point the iteration held by at most `feasibility_tol` in each moved
+    variable (read in the solve's units or in yours), a warm start can report 0 iterations with another `x`
+    than the one given, and the message says so.
+  - *For you:* some solves take more iterations or end at another point, and a solve that ended
+    `optimal` at its start can now move. Where the objective is too coarse to show the gain, a
+    solve can end `stalled` or at a limit where it ended `optimal`. A problem without variable
+    bounds is unaffected unless the solve enters the elastic tier or restoration, whose slacks are
+    bounded variables. In the elastic tier, a zero step at a point that already passes the
+    convergence test is now taken instead of requesting restoration.
+- **Fixed: the bound multipliers are formed at the returned row multipliers.** Small negative
+  inequality multipliers are set to zero before they are returned, and `z` was formed before that,
+  so the returned `x`, `lambda` and `z` (and `best_iterate`'s) could miss the tolerance their status claims, or an exact
+  solution was lowered to `acceptable` or `stalled`. `z` is now formed again, at no evaluation,
+  and a solve without scaling can now say `optimal` where it said `acceptable`. Nothing changes
+  where no multiplier was set to zero.
+- **Fixed: `kAcceptable` without scaling reads the returned point.** The label now also requires the
+  stationarity of the returned `x`, multipliers and `z` to be inside the tier; a failed restoration
+  could return bound multipliers that miss it.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing

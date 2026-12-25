@@ -81,7 +81,10 @@ SqpOptions opts_for(QpMode mode) {
 
 // F9's model (test_equality_basis_driver.cpp): an inconsistent duplicate pair whose
 // start is the reduced problem's stationary point.
-TEST(SqpEqualityBasisSeam, T6DisabledHandOffRunsF9ToMaxIter) {
+// Without the hand-off nothing finds the pair inconsistent and x cannot move. In kWalk its zero
+// steps bring one subproblem up again: stalled. The two other modes do not compare subproblems
+// (docs/statuses.md) and run to the iteration limit.
+TEST(SqpEqualityBasisSeam, T6WithoutTheHandOffF9IsNotFoundInfeasible) {
     const SeamReset guard;
     Eigen::MatrixXd A(2, 2);
     A << 1.0, 0.0, 1.0, 0.0;
@@ -130,8 +133,15 @@ TEST(SqpEqualityBasisSeam, T6DisabledHandOffRunsF9ToMaxIter) {
             const SqpResult off =
                 without.solve(hven::detail::problem_ref(model), (model).start_point());
             EXPECT_FALSE(off.equality_basis.handed_off);
-            EXPECT_EQ(off.counters.major_iters, o.common.max_iterations);
-            EXPECT_EQ(off.status, SolveStatus::kIterationLimit);
+            if (mode == QpMode::kWalk) {
+                EXPECT_EQ(off.status, SolveStatus::kStalled) << off.message;
+                EXPECT_EQ(off.stop_reason, StopReason::kNone);
+                EXPECT_EQ(off.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+                EXPECT_LT(off.counters.major_iters, o.common.max_iterations);
+            } else {
+                EXPECT_EQ(off.counters.major_iters, o.common.max_iterations);
+                EXPECT_EQ(off.status, SolveStatus::kIterationLimit);
+            }
             EXPECT_EQ(off.equality_basis.inconsistent_row, -1);
         }
 }

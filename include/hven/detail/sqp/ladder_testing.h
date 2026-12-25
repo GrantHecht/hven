@@ -113,8 +113,9 @@ struct SqpLadderSeam {
     /// How many steps were replaced (read by the test).
     static inline int replaced_optimal_walk_steps = 0;
     /// The same for the elastic tier: the step of the next `replace_elastic_answers` usable
-    /// elastic answers of the TOP-LEVEL driver at a violation within feas_tol (where the driver
-    /// tests the answer's projection) is replaced by `replacement_step`, multipliers kept. 0 = off.
+    /// elastic answers of the TOP-LEVEL driver is replaced by `replacement_step`, multipliers
+    /// kept: before the projection test where the violation is within feas_tol, on adoption
+    /// above it. 0 = off.
     static inline int replace_elastic_answers = 0;
     /// How many elastic answers were replaced (read by the test).
     static inline int replaced_elastic_answers = 0;

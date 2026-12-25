@@ -11,6 +11,7 @@ list(APPEND _hven_sqp_sources
     test_activity_telemetry.cpp
     test_assembly_eval_seam.cpp
     test_backend_analysis_tally.cpp
+    test_sqp_bound_complementarity.cpp
     test_caller_step_limit_and_qp_dump.cpp
     test_column_scaling.cpp
     test_continuation.cpp
@@ -44,6 +45,7 @@ list(APPEND _hven_sqp_sources
     test_restoration_speed.cpp
     test_resume_nonfinite_hessian.cpp
     test_scale_smoke.cpp
+    test_sqp_asked_subproblems.cpp
     test_sqp_box_trials.cpp
     test_sqp_complementarity_measure.cpp
     test_sqp_evaluation_errors.cpp
