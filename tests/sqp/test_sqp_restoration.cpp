@@ -3943,7 +3943,7 @@ class LinearTailModel final : public NlpModel {
 
 // The tolerance of the test lies between the two numbers. They are MEASURED first, by a solve at
 // kMeasuringKktTol, and the solve under test runs at their midpoint (cancellation_midpoint()). It
-// ends at the same iterate: with e the residual there, 2e-7 < e <= 1e-6, the exact residual is
+// ends at the same iterate: with e the residual there, 2.2e-7 < e <= 1.1e-6, the exact residual is
 // 7.5e-7 + e, the midpoint 7.5e-7 + e / 2, and that is above e and below 5 e, the residual before.
 constexpr double kCancellationZeta = 1.5e-6;
 constexpr double kMeasuringKktTol = 1.1e-6;

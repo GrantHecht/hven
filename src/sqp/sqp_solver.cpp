@@ -11091,9 +11091,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             break;
         }
         // NO "INFEASIBLE" ONCE A FEASIBLE POINT WAS EVALUATED (judge_). THE ONE PLACE the word is
-        // given: map_status's kInfeasible is not reached, the elastic tier takes every
-        // infeasible subproblem. With the word withheld there is no verdict for the second-order
-        // field to be about, and nothing for the proof to certify.
+        // given: map_status answers a subproblem's kInfeasible with kNumericalError. With the word
+        // withheld there is no verdict for the second-order field to be about, and nothing for the
+        // proof to certify.
         st.resto.status = second_order_refuted ? SolveStatus::kNumericalError
                           : judge_->held()     ? SolveStatus::kStalled
                                                : SolveStatus::kInfeasible;

@@ -128,7 +128,8 @@ enum class QpInexactDisposition {
 /// kRestorationStalled and kCallerStationarityStalled. It also gives kStalled with stop reason
 /// kNone in two cases, and the message says which: the same QP subproblem came up again with no
 /// step judged since, in the main iteration or in restoration (docs/statuses.md); or restoration
-/// would have ended the solve kInfeasible, but the solve had held a feasible iterate. One
+/// would have ended the solve kInfeasible, but the solve had evaluated a point where every
+/// constraint and bound holds to within feasibility_tol (docs/statuses.md). One
 /// further exit gives either of the two, with stop reason kNone: a converged point whose
 /// stationarity exceeds optimality_tol at the multipliers returned, after small negative inequality
 /// multipliers were set to zero (kAcceptable where the acceptable tier holds at them,
@@ -147,21 +148,20 @@ enum class QpInexactDisposition {
 /// says whether the constraints linearized at that point were proved to have no solution within
 /// the variable bounds.
 ///
-/// On the SQP engine the stop reason tells two shapes apart:
-/// - kNone, certified or not: the restoration phase met its own convergence test, so the slope of
-///   the infeasibility measure h at `x`, within the variable bounds, is zero to
-///   common.optimality_tol (the Byrd-Curtis-Nocedal rapid-detection criterion), and small
-///   against the violation left (docs/statuses.md); the largest violation exceeds
-///   2 * feasibility_tol; and the second-order check did not refute the point.
-///   All of it speaks of every constraint, those that the equality split dropped included.
-///   SolveResult::infeasibility_second_order says what that check established:
-///   kPassed (the second-order necessary condition holds on the critical cone to the stated
-///   tolerance: under exact second derivatives found by an exhaustive search, or -- in either
-///   mode -- vacuously, because the critical cone is {0}, a first-order fact) or kLimited (the
-///   check could not decide, or ran under differenced second derivatives on a cone of
-///   dimension > 0 and found nothing). With sqp.restoration_proximity > 0 the slope of h alone
-///   can be above the tolerance, or be within it while the bound multipliers found do not fit
-///   it; the solve then ends kNumericalError with kRestorationNoClaim.
+/// On the SQP engine kInfeasible comes with stop reason kNone alone, certified or not: the
+/// restoration phase met its own convergence test, so the slope of the infeasibility measure h at
+/// `x`, within the variable bounds, is zero to common.optimality_tol (the Byrd-Curtis-Nocedal
+/// rapid-detection criterion), and small against the violation left (docs/statuses.md); the largest
+/// violation exceeds 2 * feasibility_tol; and the second-order check did not refute the point. All
+/// of it speaks of every constraint, those that the equality split dropped included.
+/// SolveResult::infeasibility_second_order says what that check established: kPassed (the
+/// second-order necessary condition holds on the critical cone to the stated tolerance: under exact
+/// second derivatives found by an exhaustive search, or -- in either mode -- vacuously, because the
+/// critical cone is {0}, a first-order fact) or kLimited (the check could not decide, or ran under
+/// differenced second derivatives on a cone of dimension > 0 and found nothing). With
+/// sqp.restoration_proximity > 0 the slope of h alone can be above the tolerance, or be within it
+/// while the bound multipliers found do not fit it; the solve then ends kNumericalError with
+/// kRestorationNoClaim.
 /// Where the second-order check found a lower-violation point (exact second derivatives: a lower
 /// violation found by evaluation along a critical direction or a curved path; differenced: a
 /// strictly lower point within the local radius at three shrinking scales) and no escape to it

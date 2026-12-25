@@ -484,15 +484,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   from it instead (see the entry on better points among restoration's iterates). The returned point
   follows the ordinary rules of a failed restoration and of `kStalled`, so it need not be feasible;
   with `common.return_best` set, `best_iterate` has the best iterate of the main iteration
-  (docs/statuses.md). A point at which your functions threw `EvaluationError` or gave a value that
-  is not finite does not count. A point whose constraints and bounds hold counts also where the
+  (docs/statuses.md). A point at which your functions threw `EvaluationError` or a constraint value
+  was not finite does not count. A point whose constraints and bounds hold counts also where the
   objective's gradient or the constraint Jacobian is not finite or its evaluation throws. Where all
   equality constraints were set aside as dependent, restoration does not read them: they are then
   evaluated at most once at each of its iterates that meets the other constraints and the bounds,
   while no feasible point is known, and counted in `evals_values`. So a point that restoration tried
   and rejected does not count in such a phase, and such a phase can now evaluate less than before.
-  Versions 0.2.0 to 0.2.2 have no such rule: they can end `kInfeasible`, with
-  `infeasibility_certified` true, after a feasible point.
+  Where a point does not count for one of these two reasons (it threw or had a constraint value that
+  was not finite, or restoration rejected it in such a phase), the solve can still end
+  `kInfeasible`, also certified. Versions 0.2.0 to 0.2.2 have no such rule: they can end
+  `kInfeasible`, with `infeasibility_certified` true, after a feasible point.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing
@@ -695,9 +697,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   is at most one millionth of the violation beyond `common.feasibility_tol`. Until then restoration
   goes on, and it may find a feasible point. If it gets no further, the solve ends as a failed
   restoration: as `kNumericalError` with `kRestorationNoClaim`, or before that with another stop
-  reason, `kStalled` where a subproblem comes up again, or at a limit. `docs/statuses.md` lists these ends, and says what the verdict means now and
-  where it can still be wrong or missing. The second-order check is
-  asked before the slope is compared with the violation.
+  reason, `kStalled` where a subproblem comes up again, or at a limit. `docs/statuses.md` lists
+  these ends, and says what the verdict means now and where it can still be wrong or missing. The
+  second-order check is asked before the slope is compared with the violation.
 
   **The price:** some correct verdicts are lost, certified ones among them. Expect this above all
   where some point misses the constraints by less than about ten times `feasibility_tol`, and more
@@ -741,18 +743,18 @@ reads the first level-2 heading as the release's version. At the release it beco
   subproblem that ends the solve ends it as the failed subproblem it is, `kNumericalError`. No solve
   is known that reached the old pair.
 - **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
-  constraints linearized at the returned point have no solution within the variable bounds,
-  whatever the length of the step, proved in exact arithmetic from the constraint values and the
-  Jacobian as they were evaluated. Before, it meant that the
-  restoration phase had converged at an infeasible point, with a slope of the violation below
-  `common.optimality_tol`; a feasible problem with a small slope could get it. **A solve that
-  returned true before can return false now**, also on a problem that is infeasible, above all when
-  variables have no bounds; code that reads false as "no local infeasibility found" must read the
-  status and the stop reason instead. This change alone does not move the status: a solve that stops
-  at a small slope still ends `kInfeasible`, also on a feasible problem, and
-  `infeasibility_second_order` keeps its value there. The flag proves the problem itself infeasible
-  only for affine equality and convex inequality constraints, and only if the values and derivatives
-  of the caller's functions are exact.
+  constraints linearized at the returned point have no solution within the variable bounds, whatever
+  the length of the step, proved in exact arithmetic from the constraint values and the Jacobian as
+  they were evaluated. Before, it meant that the restoration phase had converged at an infeasible
+  point, with a slope of the violation below `common.optimality_tol`; a feasible problem with a
+  small slope could get it. **A solve that returned true before can return false now**, also on a
+  problem that is infeasible, above all when variables have no bounds; code that reads false as "no
+  local infeasibility found" must read the status and the stop reason instead. This change alone
+  does not move the status: a solve that stops where the slope is small, and small against the
+  violation too (the entry above on a constraint in a small unit), still ends `kInfeasible`, also on
+  a feasible problem, and `infeasibility_second_order` keeps its value there. The flag proves the
+  problem itself infeasible only for affine equality and convex inequality constraints, and only if
+  the values and derivatives of the caller's functions are exact.
 - **Added: a proved distance in the message of an uncertified `kInfeasible`.** Where it can be
   proved, the message says that every solution of the linearized constraints within the variable
   bounds moves at least one variable by more than a stated distance, in a direction in which it has

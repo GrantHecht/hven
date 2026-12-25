@@ -694,7 +694,7 @@ template <class T> std::vector<T> &anew(std::vector<T> &v, std::size_t size, T v
     return v;
 }
 
-// The tests by column. `out` holds what needs x only, `value` the caller's matrix.
+// The tests by column. `out` holds what needs x only, `work.value` the caller's matrix.
 TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::span<double> z,
                             TerminalCaps out, CapsWork &work) {
     const std::size_t n = p.x.size();
