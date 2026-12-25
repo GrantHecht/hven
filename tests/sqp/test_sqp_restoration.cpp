@@ -2912,7 +2912,7 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
         EXPECT_TRUE(found_refused_signature);
         EXPECT_EQ(1, refused_count);
 #ifdef NDEBUG
-        EXPECT_EQ(16, refused_at_k);
+        EXPECT_EQ(18, refused_at_k); // 16 under fast-math; re-derived with the STRICT default
 #else
         EXPECT_EQ(17, refused_at_k);
 #endif
@@ -2930,7 +2930,7 @@ TEST(SqpSolverRestorationSeed, AJacobianPoisonedCandidateIsRefusedNotTaken) {
 
 // DENSE-ARM TWIN of SqpSolverRestorationSeed.AJacobianPoisonedCandidateIsRefusedNotTaken.
 // The kNever test above is kept as it was; this one runs the same fixture on the default (kAuto,
-// the dense arm) with that arm's own readings: exactly one k (16 Release, 17 Debug) reaches the
+// the dense arm) with that arm's own readings: exactly one k (18 Release, 17 Debug) reaches the
 // Jacobian screen and sees it refuse. Exact readings are pinned on the reference build only
 // (Linux/MKL, per Release/Debug); elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded
 // and only status-level contracts are asserted.
@@ -3521,8 +3521,15 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     // bordered answer's certificate (bordered_eqp.h) brings the request forward there, so
     // the sub-solve gets more of the budget; Release unchanged.
     // Declared, Debug only: 3 -> 1, with the budget above.
+    // Declared with the STRICT default: the sparse arm's Release reads 2 (1 under fast-math);
+    // Debug, which never had fast-math, still reads 1.
 #if HVEN_TEST_ROUTE_REFERENCE
+#ifdef NDEBUG
+    EXPECT_EQ(cut_off.counters.restoration_iters,
+              policy == hven::linear::DensePolicy::kNever ? 2 : 1);
+#else
     EXPECT_EQ(cut_off.counters.restoration_iters, 1);
+#endif
 #else
     hven::test_support::record_off_reference_route(
         "substatus_cut_off_iters",
@@ -5343,11 +5350,11 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModelDense
         EXPECT_LE(c.selector, 1e-9);
     }
 #if HVEN_TEST_ROUTE_REFERENCE
-    // (3) the knob bites: the higher floor saves exactly 10 majors (Release 35 -> 25, Debug 38 ->
-    // 28).
+    // (3) the knob bites: the higher floor saves exactly 10 majors (Release 37 -> 27, Debug 38 ->
+    // 28). Release re-derived with the STRICT default (declared): 35 -> 25 under fast-math.
 #ifdef NDEBUG
-    EXPECT_EQ(runs[0].majors, 35);
-    EXPECT_EQ(runs[1].majors, 25);
+    EXPECT_EQ(runs[0].majors, 37);
+    EXPECT_EQ(runs[1].majors, 27);
 #else
     EXPECT_EQ(runs[0].majors, 38);
     EXPECT_EQ(runs[1].majors, 28);

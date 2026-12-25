@@ -82,10 +82,17 @@
 #   declares Release alone -- see the build-config note above.
 #   The rows still reading UNOBSERVED are slots no run has filled: backend
 #   arms no hardware has reached. They never compare equal to anything.
+# strict-default-rederivation: hven is now compiled without fast-math by default
+#   (HVEN_FP_MODE=STRICT). The native@mkl float rows that moved past their tolerance
+#   were re-derived from hven_golden_rig_report (two runs each of an x86-64-v3 and a
+#   native Release build, values identical); the commit column names the tree whose test run
+#   observed the same values.
+#   Tolerances are unchanged. native@accelerate rows, where this table has them, are
+#   readings of the fast-math build and have NOT been re-observed.
 arm,quantity,kind,value,tolerance,machine,backend,thread_pin_mechanism,thread_pin_value,commit,date
-native@mkl,relative_residual_iterate_1,float,8.5786446148253088e-06,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,relative_residual_iterate_2,float,7.9171368594532464e-06,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,relative_residual_iterate_3,float,8.7913829668155822e-06,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
+native@mkl,relative_residual_iterate_1,float,8.4950033195093055e-06,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
+native@mkl,relative_residual_iterate_2,float,7.4684610809163956e-06,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
+native@mkl,relative_residual_iterate_3,float,7.0842113297687389e-06,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
 native@mkl,analyze_count,counter,1,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,factorize_count,counter,3,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,solve_count,counter,3,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
@@ -99,10 +106,10 @@ native@mkl,perturbed_pivots_presence,presence,present,,fedora Linux x86_64,Intel
 native@mkl,perturbed_pivots,counter,0,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,refinement_iters_presence,presence,present,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,refinement_iters,counter,0,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,x_final[0],float,1.1146523365330006,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,x_final[1],float,0.13866971556402816,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,x_final[2],float,1.4101284263119669,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,x_final[3],float,-40.055466534689721,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
+native@mkl,x_final[0],float,1.1146523365329226,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
+native@mkl,x_final[1],float,0.1386697155639765,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
+native@mkl,x_final[2],float,1.4101284263120104,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
+native@mkl,x_final[3],float,-40.055466536895018,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
 native-sqp-parity@mkl,relative_residual_iterate_1,float,1.1079360318959797e-11,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native-sqp-parity@mkl,relative_residual_iterate_2,float,1.2114523906383661e-11,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native-sqp-parity@mkl,relative_residual_iterate_3,float,1.450073147207189e-11,1e-08,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09

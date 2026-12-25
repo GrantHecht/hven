@@ -1269,10 +1269,18 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // and read 559 on an earlier run. The reference build still reads 559 (this test passes at 559
     // on the reference Linux runner of that run and on the box, Release and Debug 501): off the
     // reference build 558, 559 or 560 is accepted (recorded).
+    // Declared (STRICT default, fast-math removed): the reference build's Release reads 565
+    // (x86-64-v3 twice and native once); Debug and the status, majors and minors are unchanged.
+    // macOS (Accelerate) reads 686 under STRICT too. The off-reference 558..560 above are readings
+    // of the fast-math build: NOT re-observed under STRICT, so that range is kept as it was.
 #if defined(USE_ACCELERATE_SPARSE)
     constexpr Index kArmAFactorizations = 686;
 #elif defined(NDEBUG)
+#if HVEN_TEST_ROUTE_REFERENCE
+    constexpr Index kArmAFactorizations = 565;
+#else
     constexpr Index kArmAFactorizations = 559;
+#endif
 #else
     constexpr Index kArmAFactorizations = 501;
 #endif

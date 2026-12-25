@@ -4025,8 +4025,12 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
             // QP-CERT-CONTRACT RE-DERIVATION (declared, see the w[] override above): the
             // wrong-signed face prices are no longer adopted, so there is nothing for the R6 clamp
             // to price; measured from an actual run of this tree (Release, MKL_NUM_THREADS=1).
+            //
+            // STRICT DEFAULT (fast-math removed; declared): kkt_residual and stationarity
+            // 9.198141534e-09 -> 9.198491638e-09 (3.8e-05 relative, 3.5e-13 absolute), read from
+            // x86-64-v3 (twice) and native runs. The other three columns are unchanged.
             {"f7_n1000_path_neutral",
-             {"9.198141534e-09", "9.198141534e-09", "3.328449738e-10", "0.000000000e+00",
+             {"9.198491638e-09", "9.198491638e-09", "3.328449738e-10", "0.000000000e+00",
               "1.275271432e-13"}},
         };
         // U0 FOLLOW-UP (2026-08-16, the SAME event, after its first CI push):
