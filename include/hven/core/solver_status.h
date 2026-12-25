@@ -126,8 +126,9 @@ enum class QpInexactDisposition {
 /// tier (stop reason kNone; the exit it came from is named in the message), and
 /// kStalled only through StopReason::kSubproblemIterationLimit, kTrustRegionFloor,
 /// kRestorationStalled and kCallerStationarityStalled. It also gives kStalled with stop reason
-/// kNone where restoration ended at a point that still violates the constraints after the solve
-/// had held a feasible iterate: kInfeasible is not claimed there, and the message says so. One
+/// kNone in two cases, and the message says which: the same QP subproblem came up again with no
+/// step judged since, in the main iteration or in restoration (docs/statuses.md); or restoration
+/// would have ended the solve kInfeasible, but the solve had held a feasible iterate. One
 /// further exit gives either of the two, with stop reason kNone: a converged point whose
 /// stationarity exceeds optimality_tol at the multipliers returned, after small negative inequality
 /// multipliers were set to zero (kAcceptable where the acceptable tier holds at them,

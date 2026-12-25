@@ -366,6 +366,13 @@ TEST(DeclaredPatterns, TheWrappersForwardAndTransformTheDeclaredPatterns) {
         expect_layout_evaluates_nothing(subset, *nlp);
         expect_declared_is_evaluated(subset, x);
     }
+    {
+        SCOPED_TRACE("feasible-point witness");
+        const hven::detail::FeasiblePointWitness witness(model, model.lower(), model.upper(),
+                                                         nullptr, 1e-6);
+        expect_layout_evaluates_nothing(witness, *nlp);
+        expect_declared_is_evaluated(witness, x);
+    }
     struct Case {
         const char *what;
         double proximity;
@@ -387,12 +394,15 @@ TEST(DeclaredPatterns, AModelWithoutADeclarationIsEvaluatedAtItsStartPoint) {
     const UndeclaredModel model;
     const hven::detail::ColumnScaledModel scaled(model, Vec::Constant(1, 2.0));
     const hven::detail::EqualityRowSubsetModel subset(model, {0});
+    const hven::detail::FeasiblePointWitness witness(model, model.lower(), model.upper(), nullptr,
+                                                     1e-6);
     const Vec x = model.start_point();
     const hven::detail::RestorationModel phase(model, x, hven::detail::eval_nlp(model, x));
     SpMatRM je, ji, h;
     for (const NlpModel *m :
          {static_cast<const NlpModel *>(&model), static_cast<const NlpModel *>(&scaled),
-          static_cast<const NlpModel *>(&subset), static_cast<const NlpModel *>(&phase)}) {
+          static_cast<const NlpModel *>(&subset), static_cast<const NlpModel *>(&witness),
+          static_cast<const NlpModel *>(&phase)}) {
         EXPECT_FALSE(m->declared_patterns(je, ji, h));
         model.hessians = model.jacobians = 0;
         const hven::detail::NlpModelAssembly laid(
