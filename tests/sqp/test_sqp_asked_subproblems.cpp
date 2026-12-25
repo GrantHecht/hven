@@ -513,39 +513,46 @@ TEST_P(SqpAskedSubproblems, AJudgedStepEmptiesTheList) {
 // and returns to what it was. The same QP with the same split comes up one round later. With
 // `drift`, c is 5 and 3 in place of 1 and 2 from the second round on: then the second round is the
 // first again in everything but C.
+//
+// The third row holds x2 at 1, against a gradient of -1, whatever c is: its multiplier is 1 and, at
+// the start alone, 0. So the first QP of the second round is not the very first one again, whatever
+// the sign is of the zeros that the QP engine returns for the other two rows.
 class MovingSplit final : public NlpModel {
   public:
     explicit MovingSplit(bool drift = false) : drift_(drift) {}
 
-    Index n() const override { return 2; }
-    Index me() const override { return 2; }
+    Index n() const override { return 3; }
+    Index me() const override { return 3; }
     Index mi() const override { return 0; }
     double eval_f(const Vec &) const override { return 0.0; }
     Vec eval_grad(const Vec &x) const override {
-        return (Vec(2) << (x(0) == at(1) ? 3.0 : -1.0) * std::ldexp(1.0, -10), 0.0).finished();
+        return (Vec(3) << (x(0) == at(1) ? 3.0 : -1.0) * std::ldexp(1.0, -10), 0.0, -1.0)
+            .finished();
     }
     Vec eval_ce(const Vec &x) const override {
-        return (Vec(2) << x(1), factor(x) * x(1)).finished();
+        return (Vec(3) << x(1), factor(x) * x(1), x(2) - 1.0).finished();
     }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
     SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
-        SpMatRM h(2, 2);
+        SpMatRM h(3, 3);
         h.insert(0, 0) = s * std::ldexp(1.0, 43);
         h.insert(1, 1) = s;
+        h.insert(2, 2) = s;
         h.makeCompressed();
         return h;
     }
     SpMatRM eval_jac_e(const Vec &x) const override {
-        SpMatRM a(2, 2);
+        SpMatRM a(3, 3);
         a.insert(0, 1) = 1.0;
         a.insert(1, 1) = factor(x);
+        a.insert(2, 2) = 1.0;
         a.makeCompressed();
         return a;
     }
-    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 3); }
     const Vec &lower() const override { return lo_; }
     const Vec &upper() const override { return up_; }
-    Vec start_point() const override { return (Vec(2) << at(4), 0.0).finished(); }
+    Vec start_point() const override { return (Vec(3) << at(4), 0.0, 1.0).finished(); }
 
   private:
     // 1 - k 2^-53.
@@ -558,8 +565,8 @@ class MovingSplit final : public NlpModel {
     bool drift_;
     mutable bool top_seen_ = false;
     mutable bool second_ = false;
-    Vec lo_ = Vec::Constant(2, -kInf);
-    Vec up_ = Vec::Constant(2, kInf);
+    Vec lo_ = Vec::Constant(3, -kInf);
+    Vec up_ = Vec::Constant(3, kInf);
 };
 
 // Compared by a count of the changes instead of by the split, no key repeats: the iteration limit.
