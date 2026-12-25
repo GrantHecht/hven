@@ -28,9 +28,7 @@
 //     at a point a step has just reached) the engine rejects the trial and backs
 //     off; it never leaves the solve. SolveResult::evaluation_errors counts it,
 //     with the exceptions listed there (solver/solve_result.h). Thrown at the START point it
-//     propagates out of `solve`; no other point is evaluated before it (model/nlp.h),
-//     except that a warm-started SQP solve that computes row factors (row_scaling, or
-//     column_scaling engaging them) reads them at its x0 argument.
+//     propagates out of `solve`; no other point is evaluated before it (model/nlp.h).
 //     On the interior-point engine that holds up to and including the first iteration's
 //     evaluation there. It evaluates the start point again after an iteration that took no
 //     step, or in a later phase; a model that fails only then (one with a state of its own)

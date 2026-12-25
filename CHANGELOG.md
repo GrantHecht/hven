@@ -640,8 +640,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   solve otherwise ignores, to check the incoming one. An `EvaluationError` at either left
   `solve()`. Both now use the positions you declare. Only where those differ from the warm start's
   and there are equality rows (`equality_basis`) are the values and the Jacobians evaluated, at the
-  point the solve starts from. A solve that computes row factors still reads them at `x0`. The
-  status and the point of a solve that did not throw are unchanged, and where the Hessian call of
+  point the solve starts from. A warm-started solve that computes row factors (`row_scaling`, or
+  `column_scaling` engaging them) evaluated your model at `x0` for them; they are now read at the
+  point the solve starts from. Such a warm solve can have other row and objective factors than
+  before, and with them another iteration and another end; with `row_scaling`, a warm point where
+  the objective gradient is nearly 0 gets a large objective factor (at most `scaling_factor_max`).
+  Apart from that the status and the point of a solve that did not throw are unchanged, and where the Hessian call of
   an ending solve failed and was contained, the exported warm start now has its structure hash.
   **Declared change:** under `SqpHessianMode::kExact`, `diagnostics.eval_hess_calls` is one lower
   for each solve, and each restoration phase, that ended without a subproblem, and

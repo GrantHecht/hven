@@ -830,6 +830,98 @@ TEST(SqpEvaluationErrors, AWarmSolveIsNotEvaluatedAtTheStartArgumentItIgnores) {
     EXPECT_EQ(nlp->failed(), 0);
 }
 
+// The row and objective factors of a warm solve are read at the point it starts from. Before, they
+// were read at x0, which a warm solve ignores, and a model that cannot be evaluated there threw out
+// of solve(). The same model as above with x, y >= 1, not evaluable for x > 50; the second case has
+// the column layer engage the row layer. The bounds keep the cold solve on the branch that has the
+// minimum: x + y has no lower bound on the one through x < 0, and the column-scaled trust region,
+// wider in x by its factor, reaches that branch from x0 in the first step.
+TEST(SqpEvaluationErrors, AWarmSolveReadsItsRowFactorsWhereItStarts) {
+    Def d;
+    d.label = "reciprocals";
+    d.x0 = vec2(3.0, 1.5);
+    d.xl = vec2(1.0, 1.0);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, 1.0);
+    d.gu = d.gl;
+    d.f = [](const VectorXd &x) { return x(0) + x(1); };
+    d.grad = [](const VectorXd &) { return vec2(1.0, 1.0); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, 1.0 / x(0) + 1.0 / x(1)); };
+    d.jac = [](const VectorXd &x) {
+        return MatrixXd(vec2(-1.0 / (x(0) * x(0)), -1.0 / (x(1) * x(1))).transpose());
+    };
+    d.hess = [](const VectorXd &x, double, const VectorXd &l) {
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = 2.0 * l(0) / (x(0) * x(0) * x(0));
+        H(1, 1) = 2.0 * l(0) / (x(1) * x(1) * x(1));
+        return H;
+    };
+    SqpOptions rows;
+    rows.row_scaling = true;
+    SqpOptions engaged;
+    engaged.column_scaling = hven::SqpColumnScaling::kAuto;
+    engaged.column_scaling_threshold = 1.0;
+    for (const SqpOptions &o : {rows, engaged}) {
+        SCOPED_TRACE(o.row_scaling ? "row_scaling" : "engaged by the column layer");
+        auto nlp = make(d);
+        nlp->fault = [](Kind, const VectorXd &x, std::size_t) { return x(0) > 50.0; };
+        Problem problem(nlp);
+        SqpSolver solver(o);
+        const SqpResult cold = solver.solve(problem, d.x0);
+        ASSERT_EQ(cold.status, SolveStatus::kOptimal) << cold.message;
+        ASSERT_TRUE(cold.scaling.active) << "premise: row factors are computed";
+        ASSERT_EQ(nlp->failed(), 0) << "premise: the cold solve stays where the model is defined";
+
+        SqpResult warm;
+        ASSERT_NO_THROW(warm = solver.solve(problem, vec2(100.0, 100.0), cold.sqp_warm_start));
+        EXPECT_EQ(warm.status, SolveStatus::kOptimal) << warm.message;
+        EXPECT_NE(warm.counters.start_level_used, hven::StartLevel::kCold);
+        EXPECT_TRUE(warm.scaling.active);
+        EXPECT_EQ(nlp->failed(), 0);
+    }
+}
+
+// A warm object that the sign test of its prices refuses leaves a cold solve of x0, with the row
+// and objective factors of x0: min 500 ((x0 - 3)^2 + x1^2), x0 <= 1, the gradient differs at the
+// two points.
+TEST(SqpEvaluationErrors, ARefusedWarmObjectLeavesTheFactorsOfTheStartPoint) {
+    Def d;
+    d.label = "one bound row";
+    d.x0 = vec2(0.0, 0.0);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, -kInf);
+    d.gu = VectorXd::Constant(1, 1.0);
+    d.f = [](const VectorXd &x) { return 500.0 * ((x(0) - 3.0) * (x(0) - 3.0) + x(1) * x(1)); };
+    d.grad = [](const VectorXd &x) { return vec2(1000.0 * (x(0) - 3.0), 1000.0 * x(1)); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x(0)); };
+    d.jac = [](const VectorXd &) { return MatrixXd(vec2(1.0, 0.0).transpose()); };
+    d.hess = [](const VectorXd &, double s, const VectorXd &) {
+        return MatrixXd(1000.0 * s * MatrixXd::Identity(2, 2));
+    };
+    SqpOptions o;
+    o.row_scaling = true;
+    Problem problem(make(d));
+    SqpSolver solver(o);
+    const SqpResult cold = solver.solve(problem, d.x0);
+    ASSERT_EQ(cold.status, SolveStatus::kOptimal) << cold.message;
+    ASSERT_EQ(cold.scaling.objective, 100.0 / 3000.0) << "premise: the factor of x0";
+
+    hven::detail::SqpWarmState w = hven::detail::SqpWarmAccess::state(cold.sqp_warm_start);
+    w.x = vec2(1.0, 0.0); // the row is active, and the factor here is 100 / 2000
+    w.lambda_i = VectorXd::Constant(1, -1.0);
+    w.structure_hash = 0;
+    w.column_factors.resize(0);
+    w.hot.reset();
+    SqpSolver again(o);
+    const SqpResult warm = again.solve(problem, d.x0, hven::detail::SqpWarmAccess::wrap(w));
+    ASSERT_EQ(warm.counters.start_level_used, hven::StartLevel::kCold) << "premise: refused";
+    EXPECT_EQ(warm.scaling.objective, cold.scaling.objective);
+    EXPECT_EQ(warm.status, cold.status) << warm.message;
+    EXPECT_EQ(warm.x, cold.x);
+    EXPECT_EQ(warm.counters.major_iters, cold.counters.major_iters);
+}
+
 // Under the quasi-Newton mode the phase needs the Hessian for its pattern only, and takes that from
 // the declared structure: a Hessian that throws there is not called and changes nothing.
 TEST(SqpEvaluationErrors, AHessianNeededOnlyForItsPatternIsNotCalledInThePhase) {

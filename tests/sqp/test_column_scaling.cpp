@@ -2707,7 +2707,10 @@ class HiddenGradientModel : public NlpModel {
     // row: under the column rule's no-data floor (2^-40) x1 then carries no data and
     // only x0 is scaled. A fixture that needs BOTH columns read passes a k whose ratio
     // sits above the floor (1e8).
-    explicit HiddenGradientModel(double k = 1e16) : k_(k) {}
+    // x1_lower is x1's lower bound; the default is none.
+    explicit HiddenGradientModel(double k = 1e16, double x1_lower = -1e20) : k_(k) {
+        lower_(1) = x1_lower;
+    }
     Index n() const override { return 2; }
     Index me() const override { return 1; }
     Index mi() const override { return 0; }
@@ -2868,34 +2871,38 @@ TEST(ColumnScalingDriver, TheEngagedRowLayerNeverAmplifiesTheObjective) {
     EXPECT_GT(asked.scaling.objective, 1.0) << "the caller's own toggle keeps the two-sided rule";
 }
 
-// The ceiling's divisor carries the objective factor: a hidden caller-unit gradient is
-// measured against obj * d(i), so dropping obj from it would pass this solve.
+// The divisor of the guard's absolute test carries the objective factor: a hidden caller-unit
+// gradient is measured against obj * d(i), so dropping obj from it would pass this solve.
 TEST(ScaledConvergenceGuard, TheCeilingDividesByTheObjectiveFactorOnTheDefaultPath) {
     // k = 1e8 (re-derived 2026-12 from 1e16): kAuto must read BOTH columns for its gate
     // to fire, and at 1e16 the no-data floor makes x1's entry no data.
-    HiddenGradientModel base(1e8);
+    // x1 >= 1 is active at the solution (0, 1), so the objective's gradient in x1 is 1e4 there,
+    // above max_gradient: the row layer reads its factors where the solve starts, which for a warm
+    // solve is the warm point and not the start argument.
+    HiddenGradientModel base(1e8, 1.0);
     const WeightedObjective model(base, 1e4);
     SqpSolver plain{off_options()};
     const SqpResult cold = plain.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, cold.status);
     hven::detail::SqpWarmState warm = SqpWarmAccess::state(cold.sqp_warm_start);
-    warm.lambda_e(0) += 2e-7; // caller-unit grad L in x0: 1e8 * 2e-7 = 20
+    // Caller-unit grad L in x0: 1e8 * 2.5e-9 = 0.25, above optimality_tol absolutely and relative
+    // to its terms (3e4 each). Times the objective factor, about 1e-6, it is below the tolerance.
+    warm.lambda_e(0) += 2.5e-9;
 
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     opts.common.start_level = StartLevel::kWarm;
-    // The row layer reads its gradient at x0: x1 = 1 puts it at 1e4, above max_gradient.
-    const Vec x_start = (Vec(2) << 0.0, 1.0).finished();
-    const SqpResult sol = SqpSolver{opts}.solve(hven::detail::problem_ref(model), x_start,
-                                                SqpWarmAccess::wrap(warm), SolveBudget{});
+    const SqpResult sol =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point(),
+                              SqpWarmAccess::wrap(warm), SolveBudget{});
     ASSERT_TRUE(sol.scaling.columns_active);
     ASSERT_TRUE(sol.scaling.active);
     EXPECT_LT(sol.scaling.objective, 1.0) << "the premise: the row layer shrank the objective";
     // The guard engaged (a polish ran): without obj in its divisor it would have passed the
     // point outright.
     EXPECT_GE(sol.counters.diagnostics.stationarity_polishes, 1)
-        << "scaled stationarity / (obj * d) is 20 in the caller's units";
+        << "scaled stationarity / (obj * d) is 0.25 in the caller's units";
     EXPECT_GE(sol.counters.scaled_convergence_refusals +
                   sol.counters.diagnostics.stationarity_polish_adoptions,
               1);

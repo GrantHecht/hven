@@ -6970,19 +6970,6 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     ssn_prox_center_x_out_ = Vec();
     ssn_prox_center_lambda_out_ = Vec();
 
-    // THE SCALING FACTORS, decided here: after every argument refusal this
-    // function makes (so the layer never changes which message a bad call gets)
-    // and before any evaluation the loop makes (so no moment is ever served at
-    // a different scale from another). The one extra derivative evaluation it
-    // may spend is charged like any other. Inert and free at the shipped
-    // default, where it neither evaluates nor installs anything.
-    out.counters.evals_full += this->install_solve_scaling(seam, x0);
-    // A COPY, taken once, and NOT a reference into the seam: `finish` puts the
-    // seam back to the identity for the length of one evaluation, and a
-    // reference would alias the member being overwritten. Empty and free when
-    // the solve is unscaled -- both factor blocks are then empty vectors.
-    solve_scaling = seam.scaling();
-
     // WARM-START INGEST.
     //
     // Resolves the level `warm` actually earns and, on a kSeeded-or-above
@@ -7158,6 +7145,20 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             warm_point = warm_point.cwiseMax(seam.lower()).cwiseMin(seam.upper());
         }
     }
+    // THE SCALING FACTORS, decided here: after every argument refusal this
+    // function makes (so the layer never changes which message a bad call gets)
+    // and before any evaluation the loop makes (so no moment is ever served at
+    // a different scale from another). They are read at the point the solve
+    // stands on -- the warm point of an ingested object, else x0 -- so a warm
+    // solve does not evaluate the x0 it ignores. The one extra derivative
+    // evaluation it may spend is charged like any other. Inert and free at the
+    // shipped default, where it neither evaluates nor installs anything.
+    out.counters.evals_full += this->install_solve_scaling(seam, ingest_allowed ? warm_point : x0);
+    // A COPY, and NOT a reference into the seam: `finish` puts the seam back to
+    // the identity for the length of one evaluation, and a reference would alias
+    // the member being overwritten. Empty and free when the solve is unscaled --
+    // both factor blocks are then empty vectors.
+    solve_scaling = seam.scaling();
     if (probe_is_worth_running) {
         // THE CURVATURE BLOCK'S PATTERN: the laid Hessian's, or under kLbfgsDamped the
         // diagonal on the structural variables that the solve's subproblems carry.
@@ -7471,6 +7472,11 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             lambda_i = Vec::Zero(seam.mi());
             have_seed = false;
             crash_pending = opts_.advanced.crash_basis;
+            // The row and objective factors were read at the object's point, which this
+            // solve has left: they are read again at x0, from the unscaled seam.
+            seam.install_scaling(detail::ProblemScaling{});
+            out.counters.evals_full += this->install_solve_scaling(seam, x);
+            solve_scaling = seam.scaling();
             ev = seam.eval_nlp(x, lambda_e, lambda_i);
             ++out.counters.evals_full;
         }
