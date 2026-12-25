@@ -19,6 +19,7 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
 
@@ -500,6 +501,149 @@ TEST_F(KernelElasticRungs, NoVerdictRestsOnARungWithoutAnAnswer) {
         EXPECT_GE(refused(r.rungs), 1);
         EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
     }
+}
+
+// ---------------------------------------------------------------- a refused rung that is lower
+
+// Makes the reading of a rung, the call-th one counted from 1 or every one for call 0, a kInexact
+// one that the rule of acceptance refuses: a stationarity far too large.
+void read_as_far_from_a_minimizer(int call) {
+    Seam::on_reading = [call, seen = 0](bool freed, TerminalCertificate &cert) mutable {
+        seen += freed ? 0 : 1;
+        if (call == 0 || seen == call) {
+            cert.holds = false;
+            cert.reason = QpCertificateRefusal::kStationarity;
+            cert.failed = 1u << static_cast<unsigned>(QpCertificateRefusal::kStationarity);
+            cert.stationarity = 1.0;
+        }
+    };
+}
+
+TEST_F(KernelElasticRungs, ARefusedRungThatIsLowerIsTaken) {
+    read_as_far_from_a_minimizer(2);
+    const Ladder l = climb(steep());
+    ASSERT_EQ(l.report.qp_status, QpStatus::kOptimal);
+    EXPECT_NEAR(l.report.slack_l1, 1.0, 1e-6);
+    EXPECT_EQ(refused(l.rungs), 0);
+    EXPECT_EQ(l.rungs.inexact, 1);
+    EXPECT_EQ(l.rungs.taken_refused, 1);
+    EXPECT_EQ(l.rungs.ended_by_last_answer, 0);
+    EXPECT_EQ(l.counters.diagnostics.qp_inexact_accepted_elastic, 1);
+    EXPECT_EQ(l.counters.diagnostics.qp_inexact_accepted_stationarity, 1);
+    EXPECT_EQ(l.counters.diagnostics.qp_inexact_refused_residual, 0);
+}
+
+// The box is the point 0: nothing is to be gained over 0, so the rung has failed.
+TEST_F(KernelElasticRungs, ARefusedRungThatIsNotLowerIsAFailedOne) {
+    QpProblem qp = one_row(0.0, -2.0);
+    qp.lower(0) = 0.0;
+    qp.upper(0) = 0.0;
+    read_as_far_from_a_minimizer(0);
+    const Ladder l = climb(qp);
+    EXPECT_EQ(l.report.qp_status, QpStatus::kNumericalError);
+    EXPECT_EQ(l.rungs.taken_refused, 0);
+    EXPECT_EQ(l.rungs.refused[static_cast<std::size_t>(KernelQpRefusal::kInexactRefused)], 1);
+    EXPECT_EQ(l.rungs.ended_without_answer, 1);
+}
+
+// The evidence at the last weight is not read off a rung that is taken although it is refused; the
+// proof of the multiplier stop is, since it needs no minimizer.
+TEST_F(KernelElasticRungs, ATakenRungIsNoEvidenceThatTheWeightIsExhausted) {
+    const Ladder answered = climb(steep(), /*on_kernel=*/true, /*stop=*/false);
+    EXPECT_TRUE(answered.report.weight_exhausted);
+    read_as_far_from_a_minimizer(0);
+    const Ladder taken = climb(steep(), /*on_kernel=*/true, /*stop=*/false);
+    ASSERT_EQ(taken.report.qp_status, QpStatus::kOptimal);
+    EXPECT_EQ(taken.rungs.taken_refused, taken.rungs.asked);
+    EXPECT_FALSE(taken.report.weight_exhausted);
+    Seam::reset();
+    read_as_far_from_a_minimizer(0);
+    const Ladder proved = climb(steep());
+    EXPECT_EQ(proved.stop.stops, 1);
+    EXPECT_TRUE(proved.report.weight_exhausted);
+}
+
+// An adapter's request takes such a step only where it asks for that: 0 meets the row, and the step
+// to p = 0.5 is lower than 0.
+TEST_F(KernelElasticRungs, ARefusedStepIsTakenOnlyWhereTheRequestAsks) {
+    const SqpOptions opts;
+    const QpProblem qp = one_row(-1.0, 0.5);
+    const QpInexactBounds bounds = qp_inexact_bounds(opts.qp, 1e-6, 1e-6);
+    read_as_far_from_a_minimizer(0);
+    for (const bool take : {false, true}) {
+        KernelQpAdapter adapter(opts.qp);
+        const KernelQpAnswer a = adapter.solve(
+            {.qp = qp, .inexact = &bounds, .compare_with_zero = false, .take_lower_step = take});
+        EXPECT_EQ(a.usable(), take);
+        EXPECT_EQ(a.taken_refused, take);
+        if (!take) {
+            EXPECT_EQ(a.refusal, KernelQpRefusal::kInexactRefused);
+        }
+    }
+}
+
+// The row 0 * p <= -1 holds nowhere. A rung can lower the objective, not the violation.
+QpProblem constant_row() {
+    QpProblem qp = one_row(-1.0, -1.0);
+    qp.Ai.coeffRef(0, 0) = 0.0;
+    return qp;
+}
+
+// A step that only lowers the objective is good for climbing on and is not handed back: a taken
+// rung that keeps that mark is what the ladder falls back to when the next one has no answer.
+TEST_F(KernelElasticRungs, TheFallBackToATakenRungKeepsItsMark) {
+    read_as_far_from_a_minimizer(1);
+    Seam::on_result = [call = 0](int solve, KernelResult &r) mutable {
+        call += solve == 1 ? 1 : 0;
+        if (call == 2) {
+            refuse(r);
+        }
+    };
+    const Ladder l = climb(constant_row(), /*on_kernel=*/true, /*stop=*/false);
+    EXPECT_EQ(l.rungs.taken_refused, 1);
+    EXPECT_EQ(refused(l.rungs), 1);
+    EXPECT_EQ(l.report.qp_status, QpStatus::kNumericalError);
+    EXPECT_FALSE(l.report.usable);
+    EXPECT_FALSE(l.report.weight_exhausted);
+}
+
+// min x0  s.t.  1 <= 0, |x| <= 1.
+struct NoPoint final : NlpModel {
+    Vec lo = Vec::Constant(1, -1.0);
+    Vec up = Vec::Constant(1, 1.0);
+    Index n() const override { return 1; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override { return -x(0); }
+    Vec eval_grad(const Vec &) const override { return Vec::Constant(1, -1.0); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec::Constant(1, 1.0); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return SpMatRM(1, 1);
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &) const override {
+        SpMatRM j(1, 1);
+        j.insert(0, 0) = 0.0;
+        j.makeCompressed();
+        return j;
+    }
+    const Vec &lower() const override { return lo; }
+    const Vec &upper() const override { return up; }
+    Vec start_point() const override { return Vec::Zero(1); }
+};
+
+// Every rung is refused and lowers the objective alone: no step comes of the ladder, and the
+// restoration finds that there is no feasible point.
+TEST_F(KernelElasticRungs, ATakenRungThatLowersTheObjectiveAloneGivesNoStep) {
+    read_as_far_from_a_minimizer(0);
+    const Ladder l = climb(constant_row());
+    EXPECT_GE(l.rungs.taken_refused, 1);
+    EXPECT_EQ(l.report.qp_status, QpStatus::kNumericalError);
+    EXPECT_FALSE(l.report.usable);
+    const Solved r = solve(NoPoint(), quiet(0.5));
+    EXPECT_GE(r.rungs.taken_refused, 1);
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
 }
 
 } // namespace

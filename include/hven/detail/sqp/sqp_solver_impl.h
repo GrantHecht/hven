@@ -1144,6 +1144,8 @@ struct ElasticKernelCounts {
     Index asked = 0;
     Index optimal = 0;
     Index inexact = 0; ///< and accepted
+    /// Of inexact: those the rule refuses, taken because the step is really lower.
+    Index taken_refused = 0;
     /// The rung has a point by construction (build_elastic_subproblem), so this is a finding. Taken
     /// for a failed rung: it is no statement about the subproblem or the problem.
     Index infeasible = 0;

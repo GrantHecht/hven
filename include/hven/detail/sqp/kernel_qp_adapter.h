@@ -234,6 +234,9 @@ struct KernelQpRequest {
     double nlp_feasibility_tol = 0.0;
     /// Whether KernelQpAnswer::last_point is wanted where there is no answer.
     bool give_last_point = false;
+    /// Whether an answer that `inexact` refuses is given all the same if its step is really lower
+    /// (KernelQpAnswer::taken_refused). Read without compare_with_zero only.
+    bool take_lower_step = false;
 };
 
 /// What an answer promises against x = 0.
@@ -301,6 +304,11 @@ struct KernelQpAnswer {
     LetGoMeasure let_go;
 
     ZeroComparison against_zero = ZeroComparison::kNotRead;
+    /// `solution` is a kInexact answer that KernelQpRequest::inexact refuses and that is given all
+    /// the same (KernelQpRequest::take_lower_step): its step is really lower (the decrease of the
+    /// model, with the price of the rows that 0 misses, is above 0). Nothing says that it is near a
+    /// minimizer, and the step in some of its variables can be 0.
+    bool taken_refused = false;
     /// The numbers of the last point: that of `solution`, with its multipliers, if there is an
     /// answer. Where 0 meets every row, no answer is given that is above the value at 0.
     ZeroStepReading zero;

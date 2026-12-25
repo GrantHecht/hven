@@ -165,6 +165,12 @@ void count_qp_inexact(SqpCounters &total, const TerminalCertificate &cert, QpIne
 bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite site,
                         SqpCounters &total);
 
+/// @brief A kInexact answer that the rule refuses and that is taken all the same
+///        (KernelQpAnswer::taken_refused): counted and marked as an accepted one (not counted if
+///        its reason is a wrong sign), and it leaves as kOptimal with its multipliers. A kInexact
+///        answer only.
+void take_refused_qp_inexact(QpSolution &qs, QpInexactSite site, SqpCounters &total) noexcept;
+
 /// @brief A tier-3 face refinement's outcome as the driver consumes it: true iff the refined
 ///        answer replaces the tier's -- kOptimal, or kInexact accepted by the rule (counted at
 ///        kFace; the refined answer's status is then set kOptimal, an ordinary step). A refused

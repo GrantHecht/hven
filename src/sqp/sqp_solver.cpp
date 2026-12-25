@@ -2488,7 +2488,7 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
 QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpProblem &qp,
                                         const QpSolution &seed, const SqpOptions &opts,
                                         const detail::DualSignUnits *units,
-                                        detail::InnerFailures *failures) {
+                                        detail::InnerFailures *failures, bool &taken_refused) {
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; elastic_kernel_counts() has
     // its calls and ends.
@@ -2499,13 +2499,16 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                                          .stop = kernel.stop,
                                          .inexact = &bounds,
                                          .compare_with_zero = false,
-                                         .nlp_feasibility_tol = opts.common.feasibility_tol});
+                                         .nlp_feasibility_tol = opts.common.feasibility_tol,
+                                         .take_lower_step = true});
         });
     detail::ElasticKernelCounts &count = kernel.counts;
     ++count.asked;
     count.iterations += a.iterations;
     count.factorizations += a.factorizations;
     const QpStatus status = a.solution.status;
+    taken_refused = a.usable() && a.taken_refused;
+    count.taken_refused += taken_refused ? 1 : 0;
     ++(!a.usable()                       ? count.refused[static_cast<std::size_t>(a.refusal)]
        : status == QpStatus::kOptimal    ? count.optimal
        : status == QpStatus::kInfeasible ? count.infeasible
@@ -2628,6 +2631,10 @@ ElasticLadderReport detail::run_elastic_ladder(
     double prev_rung_bound = std::numeric_limits<double>::infinity();
     bool exhausted_exit = false;
     double prev_rho = 0.0;
+    // A rung taken although the rule refuses it (KernelQpAnswer::taken_refused) is a step, not a
+    // minimizer: the evidence at the cap does not read it, this one or the one before.
+    bool taken = false;
+    bool prev_taken = false;
     std::optional<detail::LeastViolationTest> least; // the multiplier stop, built at its first use
     for (;;) {
         // WHICH ENGINE SOLVES THIS RUNG. `tier` is non-null iff the
@@ -2653,14 +2660,18 @@ ElasticLadderReport detail::run_elastic_ladder(
         // data, and they overflow on a residual near the top of the double range. A rung the
         // screen refuses is not solved: it fails as a kernel's kNumericalError rung does, which
         // ends the ladder below.
+        taken = false;
         if (!subproblem_admissible(elastic.qp, qn, detail::InnerPlace::kQuasiNewtonElastic,
                                    failures)) {
             qs_e = screened_subproblem_failure(elastic.qp);
 #if defined(HVEN_HAS_QP_KERNEL) // nobody hands one over elsewhere
         } else if (kernel != nullptr) {
             qs_e = solve_elastic_rung_on_kernel(*kernel, elastic.qp, seed_elastic, opts,
-                                                dual_sign_units, failures);
+                                                dual_sign_units, failures, taken);
             (void)admit_qp_answer(engine, elastic.qp, qs_e);
+            if (taken && qs_e.status == QpStatus::kInexact) {
+                detail::take_refused_qp_inexact(qs_e, detail::QpInexactSite::kElastic, out);
+            }
 #endif
         } else {
             HVEN_SQP_SEAM_ROUTE(kElastic);
@@ -2721,6 +2732,7 @@ ElasticLadderReport detail::run_elastic_ladder(
             // Always so for the kernel, which refuses for a missing proof where the walk ends.
             if ((opts.advanced.elastic_last_optimal_rung || kernel != nullptr) && has_prev_rung) {
                 qs_e = std::move(qs_e_prev);
+                taken = prev_taken;
                 ++out.diagnostics.elastic_last_rung_fallbacks;
             }
             if (kernel != nullptr) {
@@ -2772,6 +2784,7 @@ ElasticLadderReport detail::run_elastic_ladder(
             // no earlier rung to compare (a first rung placed at the cap). A real worsening or a
             // real gain is not exhaustion.
             exhausted_exit =
+                !taken && !(has_prev_rung && prev_taken) &&
                 elastic_weight_gain_exhausted(has_prev_rung, prev_rung_bound, rung_bound);
             break;
         }
@@ -2799,6 +2812,7 @@ ElasticLadderReport detail::run_elastic_ladder(
         ++out.diagnostics.elastic_escalations;
         ++rungs_climbed;
         qs_e_prev = qs_e;
+        prev_taken = taken;
         prev_rung_bound = rung_bound;
         has_prev_rung = true;
         // CHAIN THE SEED. Only g changes between rungs, so
@@ -2822,6 +2836,28 @@ ElasticLadderReport detail::run_elastic_ladder(
         seed_elastic = qs_e;
         if (!opts.advanced.elastic_witness_start && kernel == nullptr) {
             seed_elastic.x.setZero();
+        }
+    }
+
+    // THE STEP OF A TAKEN RUNG is handed back only if it closes the rows or misses them by less
+    // than p_ref does (beyond rounding, kElasticStallScale). One that lowers the model's value
+    // alone is good for climbing on, but as a step it would keep a problem without a feasible point
+    // from the restoration that finds this out.
+    if (taken) {
+        const Vec v = elastic.slack_violations(qs_e.x);
+        const double bound =
+            (v.size() > 0 ? v.lpNorm<1>() : 0.0) + elastic_rung_row_residual_l1(elastic, qs_e.x);
+        if (!(bound <= opts.common.feasibility_tol ||
+              bound < elastic.violation_l1 * (1.0 - kElasticStallScale))) {
+            // This also drops a proof by the multiplier stop: with an ordinary earlier rung its
+            // step is handed back, as after a rung without an answer, and the driver judges that
+            // step as any other.
+            exhausted_exit = false;
+            if (has_prev_rung && !prev_taken) {
+                qs_e = std::move(qs_e_prev);
+            } else {
+                qs_e.status = QpStatus::kNumericalError;
+            }
         }
     }
 

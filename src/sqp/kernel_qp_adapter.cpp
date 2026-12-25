@@ -551,6 +551,8 @@ struct KernelQpAdapter::Impl {
     static double decrease_of(const Call &c);
     Refusal read_once(Call &c, const KernelResult &r, QpSolution &s,
                       const std::vector<Index> &freed);
+    Refusal let_go_and_read(Call &c, const KernelResult &r, QpSolution &s, QpSolution given);
+    void give(Call &c, const KernelResult &r, QpSolution &&s);
     void give_last_point(const Call &c, Refusal why, KernelResult &&r) const;
     bool in_box_and_on_rows(const Call &c, const QpSolution &s) const;
 };
@@ -1008,6 +1010,12 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
             return refuse(Refusal::kInexactRefused);
         }
     }
+    give(c, r, std::move(s));
+    return Refusal::kNone;
+}
+
+// The reading `s`, as the answer of the call.
+void KernelQpAdapter::Impl::give(Call &c, const KernelResult &r, QpSolution &&s) {
     s.second_order =
         make_second_order_report(qp_convexity_basis(c.request.qp), std::nullopt,
                                  s.certificate.weakly_active, options.hessian_known_convex);
@@ -1015,7 +1023,6 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
         r.status == KernelStatus::kOptimal && s.status == QpStatus::kInexact ? 1 : 0;
     kept = Kept{r.labels, {s.bound_state, s.ineq_active}};
     c.answer.solution = std::move(s);
-    return Refusal::kNone;
 }
 
 // The decrease of the model that the step of a main subproblem promises: from the value 0 at x = 0
@@ -1040,10 +1047,27 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
     if (b != nullptr) {
         given = s;
     }
-    const Refusal why = read_once(c, r, s, {});
+    Refusal why = read_once(c, r, s, {});
     if (why != Refusal::kInexactRefused) {
         return why;
     }
+    why = let_go_and_read(c, r, s, std::move(given));
+    // Without compare_with_zero the slacks are there to be paid for, and a step that is really
+    // lower is of use however far it is from a minimizer.
+    if (why != Refusal::kNone && c.request.take_lower_step && !c.request.compare_with_zero &&
+        decrease_of(c) > 0.0) {
+        c.answer.taken_refused = true;
+        give(c, r, std::move(s));
+        return Refusal::kNone;
+    }
+    return why;
+}
+
+// The reading `s` was refused as inexact: once more from `given`, with sides let go.
+Refusal KernelQpAdapter::Impl::let_go_and_read(Call &c, const KernelResult &r, QpSolution &s,
+                                               QpSolution given) {
+    const QpInexactBounds *b = c.request.inexact;
+    const Refusal why = Refusal::kInexactRefused;
     LetGoMeasure measure;
     std::vector<Index> freed = sides_to_free(*b, s, given, c.priced, c.lower, c.upper, measure);
     if (freed.empty()) {

@@ -117,6 +117,9 @@ A **refused** answer is reported with status `kNumericalError` and its multiplie
 It is then handled as any failed subproblem: the retry, the elastic mode, then restoration. A
 refused face refinement leaves the answer it was refining in place.
 
+In the elastic ladder an answer of the active-set kernel that these limits refuse is also used, and
+counted as accepted, if its step really lowers the subproblem's objective.
+
 The rule is applied at every place the SQP engine solves a subproblem: the main subproblem and its
 retry, the interior-point QP's fallback, the second-order correction, each elastic rung, the face
 refinement, and all of these inside restoration.
