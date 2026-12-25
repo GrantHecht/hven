@@ -73,6 +73,8 @@ class FanOutTraceSink;
 
 namespace hven::detail {
 
+class FeasiblePointJudge;
+
 /// @brief Forward-declared, not included: only
 /// two `unique_ptr` members name these types here, and including
 /// `trace/console_trace_sink.h` pulled `fmt/color.h` and both sink classes
@@ -1916,6 +1918,8 @@ class SqpSolverImpl {
     ///        or nullptr (the engine's own [lambda_e; lambda_i] concatenation).
     ///        Installed by the public handle for the duration of one solve.
     void set_callback_rows(const Problem *problem) noexcept { callback_rows_ = problem; }
+    /// @brief The judge of the public solve in flight; null ends it (FeasiblePointScope).
+    void set_feasible_point_judge(const FeasiblePointJudge *judge) noexcept { judge_ = judge; }
 
     /// @brief Emits `solve.end` for a result the handle has finished (normal return only).
     void emit_solve_end(const SqpResult &result);
@@ -3034,16 +3038,12 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
-    // NO "INFEASIBLE" ONCE A FEASIBLE POINT WAS EVALUATED. The judge holds that the solve has
-    // evaluated the rows at a point where every row and bound of the model holds within
-    // feasibility_tol in the caller's units, whether or not it went there: the start, iterates and
-    // rejected trial points alike, in the main iteration and in a restoration phase. Read where the
-    // phase's infeasibility verdict is given, the one place: the verdict is then kStalled. Also
-    // read to save building the phase's witness, and by the sub-driver to stop asking it: a phase
-    // whose equalities are all set aside can so evaluate less. Made at solve_impl's entry.
-    std::optional<detail::FeasiblePointJudge> own_judge_;
-    // The judge of the solve: own_judge_, or the parent's on a restoration sub-driver.
-    detail::FeasiblePointJudge *judge_ = nullptr;
+    // NO "INFEASIBLE" ONCE A FEASIBLE POINT WAS EVALUATED. The judge of the public solve in
+    // flight (set_feasible_point_judge), read where the phase's infeasibility verdict is given,
+    // the one place: the verdict is then kStalled. Null on a restoration sub-driver, whose verdict
+    // is its parent's to give, and on a solve that did not come in through the public handle.
+    const FeasiblePointJudge *judge_ = nullptr;
+    bool feasible_point_held() const noexcept;
     // The trust radius of the warm state finish() last exported; 0 before any. A solve on the
     // kernel reads it off its restoration phase.
     double finished_radius_ = 0.0;
@@ -3393,9 +3393,6 @@ class SqpSolverImpl {
     // for the length of one sub-solve: the best tracker reads the parent's violation off it
     // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
     const RestorationModel *restoration_wrapper_ = nullptr;
-    // THE MODEL'S ROWS AS THE PHASE EVALUATED THEM, set beside the wrapper on the phase's
-    // sub-driver while the parent has held no feasible point; null everywhere else.
-    const FeasiblePointWitness *feasible_witness_ = nullptr;
     // THE LEAST POINT of the phase: of its iterates, whatever its slacks carried, the one with the
     // smallest largest miss of an original row. Its x-block, the miss, and the phase's multipliers
     // there. Only this one is kept: another feasible iterate, where the objective is finite, can be

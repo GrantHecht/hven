@@ -16,6 +16,7 @@
 
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/callback_rows.h>
+#include <hven/detail/solver/feasible_point_scope.h>
 #include <hven/detail/solver/result_message.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
@@ -120,6 +121,7 @@ SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
             problem, reads_exact_hessian(engine.options()), engine.options().common.infinite_bound);
         detail::ProblemAccess::reset_work(problem);
         const detail::CallbackRowsScope rows(engine, problem);
+        const detail::FeasiblePointScope judged(engine, problem);
         SqpResult result =
             target.assembly != nullptr ? entry(*target.assembly) : entry(*target.model);
         finish_result(engine, problem, budget, result);

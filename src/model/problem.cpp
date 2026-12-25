@@ -16,6 +16,7 @@
 #include <hven/detail/core/finite_screen.h>
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/counting_nlp.h>
+#include <hven/detail/model/feasible_point.h>
 #include <hven/detail/model/make_nlp_program.h>
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/nlp_model.h>
@@ -203,6 +204,12 @@ class ProblemState {
             throw std::invalid_argument("problem_from_model: the model pointer is null");
         }
         count_model();
+        // Where the model's rows are shown to a solve's judge: an NlpProblemModel does it where
+        // eval_g returns, any other model gets the witness round it, which the SQP then solves.
+        own_rows_ = dynamic_cast<const NlpProblemModel *>(model_.get());
+        if (own_rows_ == nullptr) {
+            witness_ = std::make_unique<FeasiblePointWitness>(*model_);
+        }
     }
 
     explicit ProblemState(NlpModelAssembly &bridge) : kind_(Kind::kAssembly), bridge_(&bridge) {
@@ -336,7 +343,7 @@ class ProblemState {
             refuse_model_threshold("SqpSolver", infinite_bound);
             refuse_empty_model_box(infinite_bound);
             adopt_model_threshold(infinite_bound);
-            return SqpTarget{model_.get(), nullptr};
+            return SqpTarget{witness_ != nullptr ? witness_.get() : model_.get(), nullptr};
         case Kind::kAssembly:
             // The bridge was laid under its own threshold; the engine refuses a
             // solve under another one by name.
@@ -360,6 +367,16 @@ class ProblemState {
         map_rows(result.x, rows.lambda_e, rows.lambda_i, rows.ce, rows.ci, result.lambda, result.g);
         // Last: both points are now final, in the problem's row space.
         carry_returned_point_diagnostics(result);
+    }
+
+    FeasiblePointJudge *show_rows_to(FeasiblePointJudge *judge) noexcept {
+        if (kind_ == Kind::kNlp) {
+            return nlp_model_->show_rows_to(judge);
+        }
+        if (own_rows_ != nullptr) {
+            return own_rows_->show_rows_to(judge);
+        }
+        return witness_ != nullptr ? witness_->show_rows_to(judge) : nullptr;
     }
 
     Vec row_values_at(const Vec &x) const {
@@ -924,6 +941,9 @@ class ProblemState {
     std::shared_ptr<Nlp> nlp_;
     NlpDimensions dims_;
     std::shared_ptr<CountingNlp> counting_nlp_;
+    // Kind::kModel: one of the two is set (the constructor says which).
+    const NlpProblemModel *own_rows_ = nullptr;
+    std::unique_ptr<FeasiblePointWitness> witness_;
     std::shared_ptr<NlpProblemModel> nlp_model_;
     // Scratch for the per-solve re-read, kept so a re-read allocates nothing.
     IndexVec scratch_jac_rows_, scratch_jac_cols_, scratch_hess_rows_, scratch_hess_cols_;
@@ -1031,6 +1051,11 @@ void ProblemAccess::compose_rows_into(const Problem &problem, const Vec &lambda_
 void ProblemAccess::compose_row_values_into(const Problem &problem, const Vec &x, const Vec &ce,
                                             const Vec &ci, Vec &g, Vec &violation) {
     ProblemAccess::state(problem).compose_row_values_into(x, ce, ci, g, violation);
+}
+
+FeasiblePointJudge *ProblemAccess::show_rows_to(Problem &problem,
+                                                FeasiblePointJudge *judge) noexcept {
+    return ProblemAccess::state(problem).show_rows_to(judge);
 }
 
 Vec ProblemAccess::row_values_at(const Problem &problem, const Vec &x) {

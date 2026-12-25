@@ -3,8 +3,12 @@
 
 #pragma once
 
-// feasible_point.h -- whether a point that was evaluated meets every row and bound of a model.
-// It depends on nothing of the SQP engine. Defined in src/model/feasible_point.cpp.
+// feasible_point.h -- whether a point that was evaluated meets every row and bound of a problem.
+// It depends on no engine. Defined in src/model/feasible_point.cpp.
+//
+// THE JUDGE IS SHOWN THE VALUES WHERE THEY ARRIVE, once for each evaluation: by NlpProblemModel as
+// an Nlp's eval_g returns, and, for an internal NlpModel, whose two blocks of rows are asked for
+// separately, by FeasiblePointWitness put round it. An engine holds no call of its own.
 
 #include <optional>
 
@@ -16,56 +20,43 @@
 namespace hven::detail {
 
 /// @brief WHETHER SOME POINT THAT WAS SHOWN TO IT MEETS EVERY ROW AND EVERY BOUND within the
-///        tolerance. Rows in the caller's units; x and the bounds in the solver's, with the factor
-///        of each variable. A value that is not finite fails. Once such a point is held nothing is
-///        tested any more. Holds references: all arguments must outlive its use.
+///        tolerance, everything in the caller's units. A value that is not finite fails. Once such
+///        a point is held nothing is tested any more. One per solve; called by one thread.
 class FeasiblePointJudge {
   public:
-    /// @param column_units The factor from a variable of the solve to the caller's, or null.
-    FeasiblePointJudge(const Vec &lower, const Vec &upper, const Vec *column_units, double tol);
+    explicit FeasiblePointJudge(double tol) : tol_(tol) {}
 
     bool held() const noexcept { return held_; }
-    /// @brief One whole evaluation: the rows at @p x.
-    void read(const Vec &x, const Vec &ce, const Vec &ci);
-    /// @brief The rows at @p x are judged already: only the bounds are left.
-    void note(const Vec &x, bool rows_hold);
+    /// @brief One whole evaluation: the rows at @p x, as c_E = 0 and c_I <= 0, and the bounds x
+    ///        is to lie in.
+    void read(ConstVecRef x, ConstVecRef lower, ConstVecRef upper, ConstVecRef ce, ConstVecRef ci);
+    /// @brief The same for a caller that has tested the rows itself, one by one, and found every
+    ///        one of them to hold at @p x: only the bounds are left.
+    void rows_hold_at(ConstVecRef x, ConstVecRef lower, ConstVecRef upper);
 
+    bool equality_holds(double c) const noexcept;
+    bool inequality_holds(double c) const noexcept;
     // Each leaves at the first entry that fails.
-    bool equalities_hold(const Vec &ce) const;
-    bool inequalities_hold(const Vec &ci) const;
-    bool bounds_hold(const Vec &x) const;
+    bool equalities_hold(ConstVecRef ce) const;
+    bool inequalities_hold(ConstVecRef ci) const;
+    bool bounds_hold(ConstVecRef x, ConstVecRef lower, ConstVecRef upper) const;
 
   private:
-    const Vec &lower_;
-    const Vec &upper_;
-    const Vec *column_units_;
     double tol_;
     bool held_ = false;
 };
 
-/// @brief THE ROWS A RESTORATION PHASE READ. The phase's sub-solve measures the wrapper, whose
-///        rows carry slacks and, under a reduced equality basis, leave the dependent rows out.
-///        This forwards the model to the phase unchanged and hands every point at which both
-///        blocks of rows were evaluated to the judge, trial points included. It also notes whether
-///        the rows were within the tolerance where the phase last evaluated them. Holds
-///        references: all arguments must outlive it.
-///
-/// ONE POINT IS ENOUGH. Where a phase reads an iterate that it has just accepted, no rows were
-/// evaluated at another point since: a trial, a corrected trial or a trial with reset slacks is
-/// evaluated and then committed, and only derivatives follow. The answer does not depend on that
-/// order: rows that were last evaluated elsewhere, or never, are evaluated once at the iterate. A
-/// phase whose equality rows are all set aside needs it; a phase that kept to the order for every
-/// other row costs nothing more. Nor does a step that is undone after the iterate it led to was
-/// read: the answer before the last one is kept, and the phase is back at that point.
+/// @brief AN INTERNAL MODEL WITH THE JUDGE'S EAR ON IT: it forwards the model unchanged and shows
+///        the judge every point at which both blocks of rows were read and both held, in either
+///        order; a block without rows counts as read. A point of which only one block was read
+///        does not count. Holds references: the model must outlive it.
 class FeasiblePointWitness final : public NlpModel {
   public:
-    /// @param judge The judge of the solve, whose box is in the variables of @p model.
-    FeasiblePointWitness(const NlpModel &model, FeasiblePointJudge &judge);
+    explicit FeasiblePointWitness(const NlpModel &model) : model_(model) {}
 
-    /// @brief Whether every row and bound of the model holds at @p x within the tolerance, in the
-    ///        caller's units. Asked again at the same point it gives the same answer.
-    /// @param evaluations Goes up by one if the model had to be asked for rows at @p x.
-    bool holds(const Vec &x, Index &evaluations) const;
+    /// @brief The judge every point is shown to from here on; null ends it. A new judge is told
+    ///        nothing of what was read before. Returns the judge there was.
+    FeasiblePointJudge *show_rows_to(FeasiblePointJudge *judge) const noexcept;
 
     Index n() const override;
     Index me() const override;
@@ -95,18 +86,12 @@ class FeasiblePointWitness final : public NlpModel {
     Vec start_point() const override;
 
   private:
-    struct Reading {
-        Vec at;
-        bool within = false;
-    };
     void note_e(const Vec &x, const Vec &c) const;
     void note_i(const Vec &x, const Vec &c) const;
-    void judge_point(const Vec &x) const;
 
     const NlpModel &model_;
-    FeasiblePointJudge &judge_;
-    mutable Reading e_, i_;                // the last evaluation of each block
-    mutable Reading asked_, asked_before_; // the last two answers of holds(), the last first
+    mutable FeasiblePointJudge *judge_ = nullptr;
+    mutable Vec e_at_, i_at_; // the last point at which that block held; empty: none
 };
 
 } // namespace hven::detail

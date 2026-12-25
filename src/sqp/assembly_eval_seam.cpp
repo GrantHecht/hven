@@ -618,10 +618,6 @@ void AssemblyEvalSeam::scale_jacobian_rows(const Vec &factors, SpMatRM &jac) {
 }
 
 void AssemblyEvalSeam::finish_values(NlpEval &ev, const Vec &x) const {
-    // The rows as the model gave them, before any row factor: every point, taken or not.
-    if (judge_ != nullptr) {
-        judge_->read(x, ev.ce, ev.ci);
-    }
     if (rows_of_ != nullptr) {
         ev.rows = ProblemAccess::row_values_at(*rows_of_, x);
     }

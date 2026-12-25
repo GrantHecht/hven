@@ -82,12 +82,11 @@ minimum there. What each engine tests is in the list at the end of this section.
 
 The SQP engine does not report `kInfeasible` once the solve has evaluated your constraints at a
 point where every constraint and bound holds to within `feasibility_tol` in your units, whether or
-not it went to that point. Two cases are left out: a point at which your functions threw or gave a
-value that is not finite, and a point that restoration tried and rejected while it had set all
-equality constraints aside as dependent, because it does not read them there. Where restoration
-would then end the solve `kInfeasible`, the solve ends `kStalled` with stop reason `kNone`, the
-message says that feasible points were evaluated, and `infeasibility_certified` is false. The point
-returned follows the rules of every failed restoration
+not it went to that point. A point does not count if your constraint function threw there or gave a
+value that is not finite for a constraint that has a bound. It counts also where the objective or a
+derivative is not finite. Where restoration would then end the solve `kInfeasible`, the solve ends
+`kStalled` with stop reason `kNone`, the message says that feasible points were evaluated, and
+`infeasibility_certified` is false. The point returned follows the rules of every failed restoration
 ([below](#the-point-that-a-failed-restoration-returns)). It need not be one of the feasible points.
 
 To get a feasible point, set `common.return_best`. With `kOnAnyNonOptimal` the best iterate of the

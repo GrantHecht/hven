@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/model/feasible_point.h>
 #include <hven/detail/model/make_nlp_program.h>
 #include <hven/detail/model/nlp_model_assembly.h>
 #include <hven/detail/model/nlp_problem_model.h>
@@ -368,8 +369,7 @@ TEST(DeclaredPatterns, TheWrappersForwardAndTransformTheDeclaredPatterns) {
     }
     {
         SCOPED_TRACE("feasible-point witness");
-        hven::detail::FeasiblePointJudge judge(model.lower(), model.upper(), nullptr, 1e-6);
-        const hven::detail::FeasiblePointWitness witness(model, judge);
+        const hven::detail::FeasiblePointWitness witness(model);
         expect_layout_evaluates_nothing(witness, *nlp);
         expect_declared_is_evaluated(witness, x);
     }
@@ -394,8 +394,7 @@ TEST(DeclaredPatterns, AModelWithoutADeclarationIsEvaluatedAtItsStartPoint) {
     const UndeclaredModel model;
     const hven::detail::ColumnScaledModel scaled(model, Vec::Constant(1, 2.0));
     const hven::detail::EqualityRowSubsetModel subset(model, {0});
-    hven::detail::FeasiblePointJudge judge(model.lower(), model.upper(), nullptr, 1e-6);
-    const hven::detail::FeasiblePointWitness witness(model, judge);
+    const hven::detail::FeasiblePointWitness witness(model);
     const Vec x = model.start_point();
     const hven::detail::RestorationModel phase(model, x, hven::detail::eval_nlp(model, x));
     SpMatRM je, ji, h;

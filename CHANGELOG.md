@@ -484,13 +484,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   from it instead (see the entry on better points among restoration's iterates). The returned point
   follows the ordinary rules of a failed restoration and of `kStalled`, so it need not be feasible;
   with `common.return_best` set, `best_iterate` has the best iterate of the main iteration
-  (docs/statuses.md). A point at which your functions threw `EvaluationError` or gave a value that
-  is not finite does not count. A point whose constraints and bounds hold counts also where the
-  objective's gradient or the constraint Jacobian is not finite or its evaluation throws. Where all
-  equality constraints were set aside as dependent, restoration does not read them: they are then
-  evaluated at most once at each of its iterates that meets the other constraints and the bounds,
-  while no feasible point is known, and counted in `evals_values`. So a point that restoration tried
-  and rejected does not count in such a phase, and such a phase can now evaluate less than before.
+  (docs/statuses.md). A point does not count if your constraint function threw there or gave a value
+  that is not finite for a constraint that has a bound. A point whose constraints and bounds hold
+  counts also where the objective is not finite, and where the objective's gradient or the
+  constraint Jacobian is not finite or its evaluation throws.
   Versions 0.2.0 to 0.2.2 have no such rule: they can end `kInfeasible`, with
   `infeasibility_certified` true, after a feasible point.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
