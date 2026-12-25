@@ -4881,7 +4881,8 @@ struct SqpDiagnosticCounters {
     ///        charges exactly one to `factorizations` (the deterministic work accounting
     ///        `max_factorizations` reads); one that returns first (no free component, no row to
     ///        move, a non-finite input) charges none, so the counter is not a factorization
-    ///        count. A polish is not entered at or over the `max_factorizations` ceiling.
+    ///        count. A polish is not entered at or over the `max_factorizations` ceiling, nor
+    ///        again at the same x and prices as the last one.
     ///        `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,
     ///        passed the convergence test and the guard, and ended the solve kOptimal at the
     ///        same x with the polished prices. 0 on a solve that ran unscaled.
@@ -4899,7 +4900,8 @@ struct SqpDiagnosticCounters {
     ///        charges exactly one to `factorizations` (the deterministic work accounting
     ///        `max_factorizations` reads); one that returns first (no free component, no row to
     ///        move, a non-finite input) charges none, so the counter is not a factorization
-    ///        count. A polish is not entered at or over the `max_factorizations` ceiling.
+    ///        count. A polish is not entered at or over the `max_factorizations` ceiling, nor
+    ///        again at the same x and prices as the last one.
     ///        `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,
     ///        passed the convergence test and the guard, and ended the solve kOptimal at the
     ///        same x with the polished prices. 0 on a solve that ran unscaled.
@@ -6900,8 +6902,8 @@ struct SqpCounters {
     ///        caller-unit rounding floor exceeds feasibility_tol, every iterate is refused
     ///        and the solve ends kIterationLimit: a refusal streak to max_iterations is the
     ///        expected spelling of that case. ALSO COUNTS a column-scaled iterate refused by
-    ///        the caller-unit STATIONARITY guard (each component within optimality_tol
-    ///        absolutely or relative to its own terms; detail::caller_stationarity_guard),
+    ///        the caller-unit STATIONARITY guard (each component within optimality_tol;
+    ///        detail::caller_stationarity_guard),
     ///        which a column factor read where its column nearly vanishes can otherwise
     ///        hide, and which a multiplier polish (`stationarity_polishes`) did not resolve.
     ///        A streak of them that stops improving ends the solve kStalled
@@ -7129,8 +7131,8 @@ struct SqpCounters {
       "       caller-unit rounding floor exceeds feasibility_tol, every iterate is refused\n"      \
       "       and the solve ends kIterationLimit: a refusal streak to max_iterations is the\n"     \
       "       expected spelling of that case. ALSO COUNTS a column-scaled iterate refused by\n"    \
-      "       the caller-unit STATIONARITY guard (each component within optimality_tol\n"          \
-      "       absolutely or relative to its own terms; detail::caller_stationarity_guard),\n"      \
+      "       the caller-unit STATIONARITY guard (each component within optimality_tol;\n"         \
+      "       detail::caller_stationarity_guard),\n"                                               \
       "       which a column factor read where its column nearly vanishes can otherwise\n"         \
       "       hide, and which a multiplier polish (`stationarity_polishes`) did not resolve.\n"    \
       "       A streak of them that stops improving ends the solve kStalled\n"                     \
@@ -8634,7 +8636,8 @@ struct SqpCounters {
       "       `max_factorizations` reads); one that returns first (no free component, no row "     \
       "to\n"                                                                                       \
       "       move, a non-finite input) charges none, so the counter is not a factorization\n"     \
-      "       count. A polish is not entered at or over the `max_factorizations` ceiling.\n"       \
+      "       count. A polish is not entered at or over the `max_factorizations` ceiling, nor\n"   \
+      "       again at the same x and prices as the last one.\n"                                   \
       "       `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,\n"   \
       "       passed the convergence test and the guard, and ended the solve kOptimal at the\n"    \
       "       same x with the polished prices. 0 on a solve that ran unscaled.\n"                  \
@@ -8655,7 +8658,8 @@ struct SqpCounters {
       "       `max_factorizations` reads); one that returns first (no free component, no row "     \
       "to\n"                                                                                       \
       "       move, a non-finite input) charges none, so the counter is not a factorization\n"     \
-      "       count. A polish is not entered at or over the `max_factorizations` ceiling.\n"       \
+      "       count. A polish is not entered at or over the `max_factorizations` ceiling, nor\n"   \
+      "       again at the same x and prices as the last one.\n"                                   \
       "       `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,\n"   \
       "       passed the convergence test and the guard, and ended the solve kOptimal at the\n"    \
       "       same x with the polished prices. 0 on a solve that ran unscaled.\n"                  \

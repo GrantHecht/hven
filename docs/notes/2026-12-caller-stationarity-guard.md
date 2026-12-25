@@ -10,6 +10,11 @@
 > Second review round (B2, S3: section (3), its evidence section, `data/.../arm2/`), same
 > provenance, 2026-12-05.
 
+> **Later change (v0.2.3): the componentwise arm below was removed.** A residual small against its
+> own terms is a small relative change of the data, but it does not bound the distance to a
+> solution, so the arm could accept points far from every one. The guard is now the absolute test
+> alone. The rest of this note is the record of what was decided and measured then.
+
 A new note rather than an extension of the false-opt note: that note records a measured decision
 ("the predicate is unchanged") that this one reverses, and its evidence stays as it was.
 

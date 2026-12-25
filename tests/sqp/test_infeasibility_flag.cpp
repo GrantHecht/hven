@@ -19,6 +19,7 @@
 #include <hven/core/compiler.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/globalization/linearized_infeasibility.h>
 #include <hven/detail/sqp/nlp_eval.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/experimental/options.h>
@@ -540,15 +541,48 @@ TEST(InfeasibleExit, TheSlopeIsZeroUpToTheBounds) {
 }
 
 TEST(InfeasibleExit, AScaledSolveIsJudgedByTheRuleOfTheConvergenceTest) {
-    // A component may also be small against its own terms, in the caller's units.
+    // The tolerance is 1e-7 in the caller's units: a slope in the solve's columns is the caller's
+    // times the column's factor. Terms of 1e3 that nearly cancel are no excuse.
     ExitPoint p;
     p.je(0, 0) = 1e3 + 5e-5;
     p.ji(0, 0) = -1e3;
     EXPECT_EQ(p.fault(), Fault::kSlope);
     p.column_factors = Vec::Ones(3);
-    EXPECT_EQ(p.fault(), Fault::kNone);
-    p.je(0, 0) = 1e3 + 5e-3;
     EXPECT_EQ(p.fault(), Fault::kSlope);
+    (*p.column_factors)(0) = 0x1p10; // 4.9e-8 in the caller's units
+    EXPECT_EQ(p.fault(), Fault::kNone);
+    ExitPoint q;
+    q.je(0, 0) = 1.0 + 5e-8;
+    EXPECT_EQ(q.fault(), Fault::kNone);
+    q.column_factors = Vec::Ones(3);
+    (*q.column_factors)(0) = 0x1p-10; // 5.1e-5 in the caller's units
+    EXPECT_EQ(q.fault(), Fault::kSlope);
+}
+
+// x^2 - 1 = 0 in |x| <= 100 at x = 0.001: the linearized row needs a step of 500, so it has no
+// solution in the box, and that can be proved. The slope of the violation is 0.002 all the same,
+// and x = 1 is feasible: the proof does not stand in for the slope.
+TEST(InfeasibleExit, ALinearizationWithoutASolutionDoesNotReplaceTheSlope) {
+    detail::NlpEval rows;
+    const double x = 1e-3;
+    rows.ce = Vec::Constant(1, x * x - 1.0);
+    rows.ci = Vec(0);
+    rows.Je = Mat::Constant(1, 1, 2.0 * x).sparseView();
+    rows.Ji = SpMatRM(0, 1);
+    const Vec at = Vec::Constant(1, x), lo = Vec::Constant(1, -100.0), up = -lo;
+    ASSERT_TRUE(detail::prove_linearized_infeasible(at, detail::linearized_rows(at, rows), lo, up,
+                                                    Vec::Constant(1, -1.0), Vec(0), kInf)
+                    .proved);
+    for (const double d : {1.0, 0x1p-12}) { // the caller's units, and a column that hides the slope
+        detail::NlpEval scaled = rows;
+        scaled.Je = Mat::Constant(1, 1, 2.0 * x * d).sparseView();
+        const Vec factors = Vec::Constant(1, d);
+        EXPECT_EQ(detail::infeasible_exit_fault(scaled, at / d, lo / d, up / d,
+                                                Vec::Constant(1, -1.0), Vec(0), Vec::Zero(1), 1e-6,
+                                                1e-6, d == 1.0 ? nullptr : &factors),
+                  Fault::kSlope)
+            << d;
+    }
 }
 
 TEST(InfeasibleExit, AValueThatIsNotFiniteOrMissingIsNoClaim) {
