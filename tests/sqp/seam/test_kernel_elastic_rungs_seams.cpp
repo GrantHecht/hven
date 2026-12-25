@@ -255,6 +255,54 @@ TEST_F(KernelElasticRungs, AreTheKernelsWithoutTheWalkBehindIt) {
     }
 }
 
+// Nor does the kernel of the rungs keep anything from one solve to the next: neither its labels nor
+// its basis, which would show in the number of its factorizations.
+TEST_F(KernelElasticRungs, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
+    int compared = 0;
+    for (const int n : {7, 40, 77, 79}) {
+        const auto p = test_support::make_hs(n);
+        for (const double shift : {0.0, 0.5, -1.0, 2.0}) {
+            for (const double radius : {0.1, 1.0}) {
+                SCOPED_TRACE(::testing::Message() << n << ", " << shift << ", " << radius);
+                Vec x0 = p.model->start_point();
+                for (Index j = 0; j < x0.size(); ++j) {
+                    x0(j) += j % 2 == 0 ? shift : -shift;
+                }
+                SqpSolver s(quiet(radius));
+                SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+                const auto once = [&] {
+                    const SqpResult r = s.solve(problem_ref(*p.model), x0);
+                    return std::pair(r, SqpSolverAccess::impl(s).elastic_kernel_counts());
+                };
+                const auto [first, rungs] = once();
+                const auto [second, again] = once();
+                compared += rungs.asked > 0 ? 1 : 0;
+                EXPECT_EQ(second.status, first.status);
+                EXPECT_EQ(second.x, first.x);
+                EXPECT_EQ(again.asked, rungs.asked);
+                EXPECT_EQ(again.iterations, rungs.iterations);
+                EXPECT_EQ(again.factorizations, rungs.factorizations);
+            }
+        }
+    }
+    EXPECT_GE(compared, 8);
+}
+
+// The subproblems of a restoration are the walk's, and so are the rungs of a ladder there. The stop
+// is in force there too.
+TEST_F(KernelElasticRungs, TheStopIsInForceInTheRestoration) {
+    const auto p = test_support::make_hs(77);
+    SqpSolver s(quiet(1.0));
+    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    (void)s.solve(problem_ref(*p.model), Vec{{-0.7, -4.1, 5.0, -4.7, -3.2}});
+    const SqpSolverImpl &impl = SqpSolverAccess::impl(s);
+    ASSERT_GE(impl.inner_failures()
+                  .walks_in_restoration[static_cast<std::size_t>(InnerPlace::kElasticWalk)],
+              1);
+    // Outside the restoration the stop is asked at most once for each rung of the kernel.
+    EXPECT_GT(impl.elastic_stop_counts().asked, impl.elastic_kernel_counts().asked);
+}
+
 TEST_F(KernelElasticRungs, StayTheWalksWithTheWalkBehindTheKernel) {
     const Solved r = solve(far_line(), quiet(0.5), /*walk_behind=*/true);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
