@@ -8,7 +8,7 @@
 # `target_link_libraries(app hven::hven)` actually links and runs, not just
 # configures.
 #
-# Wired into .github/workflows/ci.yml on all three CI jobs -- see the "Run
+# Wired into .github/workflows/ci.yml on all three platforms -- see the "Run
 # install smoke" step in each job. That step also inspects the artifacts
 # this script leaves behind (the installed hvenTargets.cmake, the hven
 # configure log) via scripts/check_export_contract.sh, which is why the two
@@ -45,7 +45,8 @@
 # THE CLANG ARM IS A REQUIRED SECOND ARM. One run
 # of this script proves ONE front end, and the default one is GCC here and in
 # CI; the paragraph above is why that is no longer only a hygiene question. So
-# the gate is two runs, not one, and the CI Linux job runs both:
+# the gate is two runs, not one, and CI runs both on every push (the default arm
+# in a job of its own, the clang arm in the main Linux job, on its build tree):
 #
 #   ./scripts/check_install_smoke.sh                                 # the default arm
 #   ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++    # the clang arm
@@ -64,6 +65,13 @@
 #                                leave this unset and get the original
 #                                scratch-dir-with-cleanup behavior.
 #   HVEN_INSTALL_SMOKE_JOBS      Build parallelism (default 6).
+#   HVEN_INSTALL_SMOKE_BUILD_DIR Install this already built Release tree of
+#                                hven instead of configuring and building the
+#                                library again; only the consumer is then
+#                                configured and built (the arguments below
+#                                reach it alone, and no hven configure log is
+#                                written). CI's Linux job uses it for the clang
+#                                arm, on the tree it has just built and tested.
 #
 # Optional arguments:
 #   Any arguments given are forwarded as extra -D cache-variable overrides
@@ -103,7 +111,7 @@ else
     WORK_DIR="$(mktemp -d /tmp/hven-install-smoke.XXXXXX)"
     HVEN_INSTALL_SMOKE_OWN_WORKDIR=1
 fi
-BUILD_DIR="${WORK_DIR}/hven-build"
+BUILD_DIR="${HVEN_INSTALL_SMOKE_BUILD_DIR:-${WORK_DIR}/hven-build}"
 INSTALL_PREFIX="${WORK_DIR}/hven-install"
 SMOKE_BUILD_DIR="${WORK_DIR}/smoke-build"
 CONFIGURE_LOG="${WORK_DIR}/hven-configure.log"
@@ -117,18 +125,26 @@ trap cleanup EXIT
 
 echo "== hven install smoke: workdir ${WORK_DIR}"
 
-echo "== configuring hven (Release) into ${BUILD_DIR}"
-# Teed (not redirected) so the "resolved to N" line from the
-# EIGEN_MAX_ALIGN_BYTES probe (root CMakeLists.txt) is both visible in this
-# script's own output and preserved as a file a caller can grep afterward.
-# pipefail (set above) still fails this step if cmake itself fails.
-cmake -S "${HVEN_ROOT}" -B "${BUILD_DIR}" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DHVEN_BUILD_TESTS=OFF \
-    "${EXTRA_CMAKE_ARGS[@]+"${EXTRA_CMAKE_ARGS[@]}"}" | tee "${CONFIGURE_LOG}"
+if [ -n "${HVEN_INSTALL_SMOKE_BUILD_DIR:-}" ]; then
+    if ! grep -qx 'CMAKE_BUILD_TYPE:[A-Z]*=Release' "${BUILD_DIR}/CMakeCache.txt"; then
+        echo "FAIL: ${BUILD_DIR} is not a configured Release build of hven" >&2
+        exit 1
+    fi
+    echo "== installing from the existing build tree ${BUILD_DIR}"
+else
+    echo "== configuring hven (Release) into ${BUILD_DIR}"
+    # Teed (not redirected) so the "resolved to N" line from the
+    # EIGEN_MAX_ALIGN_BYTES probe (root CMakeLists.txt) is both visible in this
+    # script's own output and preserved as a file a caller can grep afterward.
+    # pipefail (set above) still fails this step if cmake itself fails.
+    cmake -S "${HVEN_ROOT}" -B "${BUILD_DIR}" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DHVEN_BUILD_TESTS=OFF \
+        "${EXTRA_CMAKE_ARGS[@]+"${EXTRA_CMAKE_ARGS[@]}"}" | tee "${CONFIGURE_LOG}"
 
-echo "== building hven"
-cmake --build "${BUILD_DIR}" --parallel "${HVEN_INSTALL_SMOKE_JOBS:-6}"
+    echo "== building hven"
+    cmake --build "${BUILD_DIR}" --parallel "${HVEN_INSTALL_SMOKE_JOBS:-6}"
+fi
 
 echo "== installing hven into ${INSTALL_PREFIX}"
 cmake --install "${BUILD_DIR}" --prefix "${INSTALL_PREFIX}"
@@ -167,4 +183,6 @@ echo "== running the smoke consumer"
 
 echo "== hven install smoke: PASSED"
 echo "HVEN_INSTALL_SMOKE_INSTALL_PREFIX=${INSTALL_PREFIX}"
-echo "HVEN_INSTALL_SMOKE_CONFIGURE_LOG=${CONFIGURE_LOG}"
+if [ -z "${HVEN_INSTALL_SMOKE_BUILD_DIR:-}" ]; then
+    echo "HVEN_INSTALL_SMOKE_CONFIGURE_LOG=${CONFIGURE_LOG}"
+fi
