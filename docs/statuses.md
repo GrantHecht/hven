@@ -225,7 +225,10 @@ This leaves limits in both directions:
   approaches slowly. The solve then ends as a failed restoration: `kNumericalError` with
   `kRestorationNoClaim`, `kRestorationRefused` or `kRestorationFailed`, or at a limit; or
   `kStalled`, where restoration comes back to a subproblem that it has solved already; or
-  `kAcceptable` if the point is within the acceptable tolerances.
+  `kAcceptable` if the point is within the acceptable tolerances. Expect this above all where some
+  point misses the constraints by less than about ten times `feasibility_tol`, and more often with
+  large variables: such a solve often ends `kNumericalError` with `kRestorationNoClaim`, or
+  `kAcceptable`.
 
 ### The point that a failed restoration returns
 

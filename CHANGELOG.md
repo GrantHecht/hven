@@ -694,16 +694,18 @@ reads the first level-2 heading as the release's version. At the release it beco
   where it can still be wrong or missing. The second-order check is
   asked before the slope is compared with the violation.
 
-  **The price:** some correct verdicts are lost, certified ones among them. Where a variable is
-  large, where the violation is little more than the tolerance, or where the gradients of the
-  violated constraints vanish at the point, a problem without a feasible point can end as a failed
-  restoration. A solve that ended with a wrong `kInfeasible` can now run to its iteration limit. And
-  a restoration that goes on because of this comparison leaves a point at which the second-order
-  check could have found a way down. It can then fail, stall or run to the iteration limit, or reach
-  the constraints at another point, from which the main iteration does not get on. A solve that
-  ended `kOptimal` can then end `kNumericalError`, `kStalled`, `kAcceptable` or at its iteration
-  limit; none of these says that the problem is infeasible. This concerns every QP engine, the
-  default one included.
+  **The price:** some correct verdicts are lost, certified ones among them. Expect this above all
+  where some point misses the constraints by less than about ten times `feasibility_tol`, and more
+  often with large variables: such a solve often ends `kNumericalError` with `kRestorationNoClaim`,
+  or `kAcceptable`. The verdict is then withheld, not wrong. Where a variable is large, where the
+  violation is little more than the tolerance, or where the gradients of the violated constraints
+  vanish at the point, a problem without a feasible point can end as a failed restoration. A solve
+  that ended with a wrong `kInfeasible` can now run to its iteration limit. And a restoration that
+  goes on because of this comparison leaves a point at which the second-order check could have found
+  a way down. It can then fail, stall or run to the iteration limit, or reach the constraints at
+  another point, from which the main iteration does not get on. A solve that ended `kOptimal` can
+  then end `kNumericalError`, `kStalled`, `kAcceptable` or at its iteration limit; none of these
+  says that the problem is infeasible. This concerns every QP engine, the default one included.
 - **Fixed: a constraint that is violated only by its own rounding could end a solve `kInfeasible`.** A
   square written out, `x^2 - 2*a*x + a^2 <= 0` with `a` near 1e5, can be evaluated above
   `common.feasibility_tol` at `x = a`, where its slope is zero. With exact second derivatives the
