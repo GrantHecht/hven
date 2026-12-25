@@ -1024,6 +1024,10 @@ bool FeasiblePointWitness::holds(const Vec &x, Index &evaluations) const {
     if (same(asked_.at)) {
         return asked_.within;
     }
+    std::swap(asked_, asked_before_);
+    if (same(asked_.at)) {
+        return asked_.within;
+    }
     asked_ = {x, false};
     for (Index i = 0; i < x.size(); ++i) {
         // Negation-safe: a NaN fails.

@@ -73,7 +73,8 @@ with stop reason `kNone`, the message says that feasible points were reached, an
 restoration: the restoration's point, or the point restoration was entered from where that one
 violates the constraints less (on a scaled solve, in your units or in the scaled problem's) or where
 your objective is not finite at the restoration's point. It need not be one of the feasible points.
-Trial points that were rejected do not count.
+Trial points that were rejected do not count. An accepted point does, also where the solve then went
+back from it because a derivative was not finite there or its evaluation threw `EvaluationError`.
 
 To get a feasible point, set `common.return_best`. With `kOnAnyNonOptimal` the best iterate of the
 main iteration is returned. With `kOnLimit` it is only recorded, in `result.best_iterate`. By

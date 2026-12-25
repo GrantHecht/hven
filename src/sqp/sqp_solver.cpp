@@ -11529,15 +11529,23 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // A phase that starts within the tolerance on every row converges at its start, whose
         // slacks all read as at their bound (restoration_proximity 0), and the solve goes on from
         // there: the start, which may be a rejected trial point, needs no exception.
-        // AN ITERATE THAT IS NOT FINITE DOES NOT COUNT, though its rows may hold: the step to it
-        // is undone and counted as rejected (roll_back_nonfinite_step). In the main loop its
-        // violation is NaN in any case; in a phase the witness knows the rows only.
-        if (held_feasible_ || !mj.kkt.finite) {
+        // THE ROW VALUES AND THE BOUNDS DECIDE, WHATEVER THE REST OF THE MEASUREMENT IS. Where the
+        // Jacobian or the objective's gradient is not finite, or threw, the iterate satisfies the
+        // constraints all the same, though the step to it is undone (roll_back_nonfinite_step).
+        // A value that is not finite counts for nothing.
+        if (held_feasible_) {
             return;
         }
         if (!is_restoration_sub_driver_) {
-            const double violation =
-                mj.caller_guard ? mj.caller_row.feasibility : mj.kkt.feasibility;
+            double violation = std::numeric_limits<double>::quiet_NaN();
+            if (mj.kkt.finite) {
+                violation = mj.caller_guard ? mj.caller_row.feasibility : mj.kkt.feasibility;
+            } else if (st.x.allFinite() && st.ev.ce.allFinite() && st.ev.ci.allFinite()) {
+                // The measures of a point that is not finite are NaN, so the rows are read here.
+                violation = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
+                                                      st.solve_scaling, column_units_)
+                                .feasibility;
+            }
             held_feasible_ = violation <= opts_.common.feasibility_tol;
         } else if (feasible_witness_ != nullptr) {
             // Costs no evaluation while the phase commits the point whose rows it evaluated last.

@@ -1093,6 +1093,30 @@ TEST(FeasiblePointHeld, TheWitnessReadsTheRowsLastEvaluated) {
     EXPECT_FALSE(read(nullptr, Vec{{0.5, 0.5}}));
 }
 
+TEST(FeasiblePointHeld, TheWitnessKeepsTheAnswerAtTheIterateBeforeAnUndoneStep) {
+    Model m(Vec::Zero(1));
+    m.rows_i = 1;
+    m.iq = [](const Vec &x) { return Vec{{x(0) - 0.5}}; };
+    const detail::FeasiblePointWitness w(m, m.lo, m.up, nullptr, 1e-6);
+    Index evaluations = 0;
+    const Vec here{{1.0}};
+    (void)w.eval_ci(here);
+    EXPECT_FALSE(w.holds(here, evaluations));
+    for (const double step : {2.0, 3.0, 4.0}) { // each to an iterate, and undone
+        const Vec there{{step}};
+        (void)w.eval_ci(there);
+        EXPECT_FALSE(w.holds(there, evaluations));
+        EXPECT_FALSE(w.holds(here, evaluations));
+    }
+    EXPECT_EQ(evaluations, 0);
+    const Vec feasible{{0.25}};
+    (void)w.eval_ci(feasible);
+    EXPECT_TRUE(w.holds(feasible, evaluations));
+    EXPECT_FALSE(w.holds(here, evaluations));
+    EXPECT_TRUE(w.holds(feasible, evaluations));
+    EXPECT_EQ(evaluations, 0);
+}
+
 TEST(FeasiblePointHeld, TheWitnessEvaluatesWhatThePhaseDidNot) {
     // The same two rows. A phase whose equalities are all set aside never evaluates them.
     Model m(Vec::Constant(2, 0.5), 1.0);
@@ -1376,6 +1400,82 @@ TEST(FeasiblePointHeld, AProblemWithNoFeasiblePointKeepsItsWord) {
         const SqpResult r = solve_on(m, {}, kernel);
         EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
         EXPECT_TRUE(r.infeasibility_certified) << r.message;
+    }
+}
+
+// A row c(x) <= 0 with c = 1 and slope -1 at 0, a strict minimum 0.5 of its violation at 0.5, and
+// c = 0 at 1, where the Jacobian is not finite or, with `thrown`, cannot be evaluated. From 0 with
+// radius 1 the step reaches 1, is undone, and the step of half the length ends at 0.5. With
+// `through_restoration` a second row q(x) <= 0, which holds with equality at 0 and forbids the way
+// there, sends the solve into restoration first, so that the point 1 is an iterate of restoration
+// and not of the main iteration.
+Model feasible_only_where_the_jacobian_fails(bool through_restoration, bool thrown) {
+    const auto c = [](double x) {
+        return test_support::curve_through(
+            {{0.0, 1.0, -1.0}, {0.5, 0.5, 0.0, 1.0}, {0.75, 1.0, 0.0}, {1.0, 0.0, -1.0}}, x);
+    };
+    const auto q = [](double x) {
+        return test_support::curve_through({{0.0, 0.0, 0.25}, {0.5, -0.5, 0.0}, {1.0, -1.0, 0.0}},
+                                           x);
+    };
+    Model m(Vec::Zero(1));
+    m.rows_i = through_restoration ? 2 : 1;
+    m.iq = [=](const Vec &x) {
+        return through_restoration ? Vec{{c(x(0)).value, q(x(0)).value}} : Vec{{c(x(0)).value}};
+    };
+    m.iq_jac = [=](const Vec &x) {
+        const bool fails = std::abs(x(0) - 1.0) <= 1e-7;
+        if (fails && thrown) {
+            throw EvaluationError("no derivative here");
+        }
+        const double slope = fails ? std::numeric_limits<double>::quiet_NaN() : c(x(0)).slope;
+        return through_restoration ? Mat{{slope}, {q(x(0)).slope}} : Mat{{slope}};
+    };
+    m.curvature = [=](const Vec &x, const Vec &, const Vec &li) {
+        return Mat{
+            {li(0) * c(x(0)).curvature + (through_restoration ? li(1) * q(x(0)).curvature : 0.0)}};
+    };
+    return m;
+}
+
+TEST(FeasiblePointHeld, APointCountsWhereItsJacobianFails) {
+    for (const int arm : {0, 1, 2, 3}) {
+        const bool restoration = (arm & 1) != 0, thrown = (arm & 2) != 0;
+        for (const bool kernel : {false, true}) {
+#if !defined(HVEN_HAS_QP_KERNEL)
+            if (kernel) {
+                continue;
+            }
+#endif
+            SCOPED_TRACE(testing::Message() << "in restoration " << restoration << ", thrown "
+                                            << thrown << ", kernel " << kernel);
+            const Model m = feasible_only_where_the_jacobian_fails(restoration, thrown);
+            SqpOptions opts;
+            opts.trust_region_initial = 1.0;
+            opts.common.max_iterations = 200;
+            SqpSolver solver(opts);
+            if (kernel) {
+#if defined(HVEN_HAS_QP_KERNEL)
+                detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+#endif
+            }
+            bool main_at_one = false, phase_at_one = false;
+            solver.set_iteration_callback(
+                [&](const IterationEvent &ev) {
+                    if (std::abs(ev.x(0) - 1.0) <= 1e-7) {
+                        (ev.sqp->depth == 0 ? main_at_one : phase_at_one) = true;
+                    }
+                    return CallbackAction::kContinue;
+                },
+                kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+            const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+            ASSERT_EQ(phase_at_one, restoration) << "the premise";
+            ASSERT_EQ(main_at_one, !restoration) << "the premise";
+            ASSERT_EQ(r.counters.restoration_entries, 1) << "the premise";
+            ASSERT_GE(r.counters.nonfinite_step_rollbacks, 1) << "the premise";
+            expect_no_claim(r);
+            EXPECT_NEAR(r.x(0), 0.5, 1e-5);
+        }
     }
 }
 
