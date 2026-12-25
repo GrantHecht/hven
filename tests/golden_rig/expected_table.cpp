@@ -394,9 +394,9 @@ std::string join(const std::vector<std::string> &items) {
 // about 1e-12 in the entries the rows read, comes out differently, far beyond a
 // 1e-14 tolerance and on one and the same machine. Those tables carry a
 // strict-default-rederivation note: their MKL rows were read again when STRICT
-// became the default, their Accelerate rows were not. An Accelerate row dated
-// before that is therefore a fast-math reading, and one derived again carries a
-// later date and is asserted by a STRICT build with no change here.
+// became the default. An Accelerate row dated before that is a fast-math
+// reading; one derived again carries that date or a later one and is asserted
+// by a STRICT build with no change here.
 std::string pinned_fp_mode(const ExpectedTable &table, const ExpectedRow &row) {
     constexpr const char *kStrictDefaultSince = "2026-12-25";
     if (table.metadata().count("strict-default-rederivation") == 0) {
