@@ -6,11 +6,13 @@
 #include <cstring>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <fmt/format.h>
 
 #include <hven/detail/model/absent_bound.h>
+#include <hven/detail/model/feasible_point.h>
 #include <hven/detail/model/nlp_problem_model.h>
 
 using namespace hven::detail;
@@ -538,6 +540,28 @@ void NlpProblemModel::put_back_rows(const Vec &x, const Vec &g) const {
     g_valid_ = true;
 }
 
+FeasiblePointJudge *NlpProblemModel::show_rows_to(FeasiblePointJudge *judge) const noexcept {
+    if (judge != nullptr) {
+        this->invalidate_cache();
+    }
+    return std::exchange(judge_, judge);
+}
+
+// The rows as the engine will read them, sign * (g - bound); free rows are no rows.
+void NlpProblemModel::judge_rows(const Vec &x) const {
+    for (const ResTarget &t : eq_res_) {
+        if (!judge_->equality_holds(t.sign_ * (g_cache_[t.row_] - t.shift_))) {
+            return;
+        }
+    }
+    for (const ResTarget &t : iq_res_) {
+        if (!judge_->inequality_holds(t.sign_ * (g_cache_[t.row_] - t.shift_))) {
+            return;
+        }
+    }
+    judge_->rows_hold_at(x, x_lower_, x_upper_);
+}
+
 void NlpProblemModel::refresh_g(const Vec &x) const {
     this->sync_x(x);
     if (!g_valid_) {
@@ -545,6 +569,9 @@ void NlpProblemModel::refresh_g(const Vec &x) const {
             problem_->eval_g(x, g_cache_);
         }
         g_valid_ = true;
+        if (judge_ != nullptr && !judge_->held()) {
+            this->judge_rows(x);
+        }
     }
 }
 

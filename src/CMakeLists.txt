@@ -63,6 +63,7 @@ endif()
 target_sources(hven PRIVATE
     model/assembly_declaration.cpp
     model/bound_digest.cpp       # bound_digest.h: the bound digest of hven's own calls
+    model/feasible_point.cpp     # detail/model/feasible_point.h: was an evaluated point feasible?
     model/nlp.cpp
     model/nlp_adapter.cpp
     model/nlp_model_assembly.cpp
@@ -179,7 +180,6 @@ target_sources(hven PRIVATE
     sqp/continuation.cpp
     sqp/curvature_excess.cpp  # what a fall owes to negative curvature, in exact sums
     sqp/equality_basis.cpp
-    sqp/feasible_point.cpp  # detail/sqp/feasible_point.h: was a point evaluated that meets every row?
     sqp/globalization/funnel.cpp
     sqp/globalization/linearized_infeasibility.cpp  # the exact check behind an infeasibility claim
     sqp/globalization/relative_end_test.cpp  # is a stationary violation's slope small against it?
@@ -360,7 +360,7 @@ endif()
 # reading of the rows per check); the relative end test added
 # sqp/globalization/relative_end_test.cpp, OUT of the PCH: one O(nnz) reading per would-be end of
 # a restoration phase. Moving the witness of feasible points out of soc_elastic_restoration.cpp added
-# sqp/feasible_point.cpp, OUT of the PCH on the unmeasured-default footing. Every source since the 29th has stayed OUT of the PCH on the
+# the file that is now model/feasible_point.cpp, OUT of the PCH on the unmeasured-default footing. Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
 set(_hven_expected_source_count 100)

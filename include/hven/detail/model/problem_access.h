@@ -24,6 +24,8 @@ struct SolveResult;
 
 namespace hven::detail {
 
+class FeasiblePointJudge;
+
 struct NonLinearProgram;
 class NlpModel;
 class NlpModelAssembly;
@@ -37,10 +39,14 @@ Problem problem_from_program(NonLinearProgram &program);
 /// @brief A Problem over an SQP model. The interior-point engine transcribes it
 ///        on its first solve (NlpAdapterCore, then make_nlp_program).
 Problem problem_from_model(std::shared_ptr<const NlpModel> model);
-/// @brief A Problem over a borrowed SQP model.
+/// @brief A Problem over a borrowed SQP model. A model's two blocks of rows are read separately,
+///        so a point counts against kInfeasible only where both were read at it. Where every
+///        equality row was set aside as dependent, restoration reads no equalities: a point it
+///        tries does not count, and the solve can still end kInfeasible after it.
 Problem problem_from_model(const NlpModel &model);
 
-/// @brief A Problem over a borrowed claim-stream bridge; SQP only.
+/// @brief A Problem over a borrowed claim-stream bridge; SQP only. Its points are not judged: a
+///        solve of it can end kInfeasible after it evaluated a point that is feasible.
 Problem problem_from_assembly(NlpModelAssembly &bridge);
 
 /// @brief A temporary Problem that binds to a solver's `Problem &` parameter for
@@ -98,6 +104,12 @@ struct ProblemAccess {
 
     /// @brief The interior-point program if one is built; nullptr otherwise.
     static const NonLinearProgram *built_ipm_program(const Problem &problem) noexcept;
+
+    /// @brief Shows every evaluation of the problem's rows to @p judge from here on, null ending
+    ///        it, and returns the judge there was: for the time of one solve, after sqp_target()
+    ///        (which can build the model anew). A Problem from a bridge or from pieces is not
+    ///        judged.
+    static FeasiblePointJudge *show_rows_to(Problem &problem, FeasiblePointJudge *judge) noexcept;
 
     /// @brief The SQP's form, refreshed for this solve.
     /// @param exact_hessian Whether the solve reads the problem's Hessian.

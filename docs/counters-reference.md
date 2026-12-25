@@ -427,20 +427,17 @@ REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
 the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
 the default kAuto included, unless the warm start carries the decision;
 derivatives without values, charged here as the warm probe's Jacobians are),
-the evaluation of set-aside equality rows at a restoration's iterate (at most
-one at each iterate that meets the other rows and the bounds, in a restoration
-whose equality rows were all set aside as dependent), the row values that the
-second-order check of a restored point reads (at its probes, in its search for
-a lower point, and over every row at a lower point that it found over the kept
-rows), and the row values that the regularized restoration curvature reads
-where they are not in hand.
+the row values that the second-order check of a restored point reads (at its
+probes, in its search for a lower point, and over every row at a lower point
+that it found over the kept rows), and the row values that the regularized
+restoration curvature reads where they are not in hand.
 One exception: a rejected trial that restoration UPGRADED at the request site
 moves to evals_full and out of evals_values, so the partition stays exact.
 
 evals_values is identically zero on a solve that never rejected a trial,
 never ran the warm-resolution probe, ran no column rule (kOff, or a carried
-decision) and read no rows in a restoration for set-aside equalities, for the
-second-order check or for the regularized curvature.
+decision) and read no rows in a restoration for the second-order check or for
+the regularized curvature.
 
 What they do not count: both are incremented from the driver's own
 control-flow DECISION at each call site, never from observing which NlpModel
@@ -752,20 +749,17 @@ REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
 the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
 the default kAuto included, unless the warm start carries the decision;
 derivatives without values, charged here as the warm probe's Jacobians are),
-the evaluation of set-aside equality rows at a restoration's iterate (at most
-one at each iterate that meets the other rows and the bounds, in a restoration
-whose equality rows were all set aside as dependent), the row values that the
-second-order check of a restored point reads (at its probes, in its search for
-a lower point, and over every row at a lower point that it found over the kept
-rows), and the row values that the regularized restoration curvature reads
-where they are not in hand.
+the row values that the second-order check of a restored point reads (at its
+probes, in its search for a lower point, and over every row at a lower point
+that it found over the kept rows), and the row values that the regularized
+restoration curvature reads where they are not in hand.
 One exception: a rejected trial that restoration UPGRADED at the request site
 moves to evals_full and out of evals_values, so the partition stays exact.
 
 evals_values is identically zero on a solve that never rejected a trial,
 never ran the warm-resolution probe, ran no column rule (kOff, or a carried
-decision) and read no rows in a restoration for set-aside equalities, for the
-second-order check or for the regularized curvature.
+decision) and read no rows in a restoration for the second-order check or for
+the regularized curvature.
 
 What they do not count: both are incremented from the driver's own
 control-flow DECISION at each call site, never from observing which NlpModel

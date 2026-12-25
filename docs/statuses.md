@@ -87,10 +87,10 @@ not it went to that point. Where restoration would then end the solve `kInfeasib
 `infeasibility_certified` is false. The point returned follows the rules of every failed restoration
 ([below](#the-point-that-a-failed-restoration-returns)). It need not be one of the feasible points.
 
-Two cases are left out: a point at which your functions threw or a constraint value was not finite,
-and a point that restoration tried and rejected while it had set all equality constraints aside as
-dependent, because it does not read them there. In these two cases the solve can still end
-`kInfeasible`, also certified.
+One case is left out. A point does not count if your constraint function threw there, or gave a
+value that is not finite for a constraint that has a bound, and the solve can still end
+`kInfeasible` after such a point, also certified. A point whose constraints and bounds hold counts
+also where the objective or a derivative is not finite.
 
 To get a feasible point, set `common.return_best`. With `kOnAnyNonOptimal` the best iterate of the
 main iteration is returned. With `kOnLimit` it is only recorded, in `result.best_iterate`. By

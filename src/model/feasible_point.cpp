@@ -1,132 +1,95 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// feasible_point.cpp -- detail/sqp/feasible_point.h.
+// feasible_point.cpp -- detail/model/feasible_point.h.
 
 #include <cmath>
 #include <utility>
 
-#include <hven/detail/sqp/feasible_point.h>
+#include <hven/detail/model/feasible_point.h>
 
 namespace hven::detail {
 
 // It forwards the deprecated members too.
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
-FeasiblePointJudge::FeasiblePointJudge(const Vec &lower, const Vec &upper, const Vec *column_units,
-                                       double tol)
-    : lower_(lower), upper_(upper), column_units_(column_units), tol_(tol) {}
-
-void FeasiblePointJudge::read(const Vec &x, const Vec &ce, const Vec &ci) {
-    if (held_) {
+void FeasiblePointJudge::read(ConstVecRef x, ConstVecRef lower, ConstVecRef upper, ConstVecRef ce,
+                              ConstVecRef ci) {
+    if (held_ || !equalities_hold(ce) || !inequalities_hold(ci)) {
         return;
     }
-    note(x, equalities_hold(ce) && inequalities_hold(ci));
+    rows_hold_at(x, lower, upper);
 }
 
-void FeasiblePointJudge::note(const Vec &x, bool rows_hold) {
-    if (held_ || !rows_hold) {
-        return;
+void FeasiblePointJudge::rows_hold_at(ConstVecRef x, ConstVecRef lower, ConstVecRef upper) {
+    if (!held_) {
+        held_ = bounds_hold(x, lower, upper);
     }
-    held_ = bounds_hold(x);
 }
 
-bool FeasiblePointJudge::equalities_hold(const Vec &ce) const {
+// Negation-safe: a NaN fails.
+bool FeasiblePointJudge::equality_holds(double c) const noexcept { return std::abs(c) <= tol_; }
+
+// A row that is -Inf says nothing about the point.
+bool FeasiblePointJudge::inequality_holds(double c) const noexcept {
+    return std::isfinite(c) && c <= tol_;
+}
+
+bool FeasiblePointJudge::equalities_hold(ConstVecRef ce) const {
     for (Index i = 0; i < ce.size(); ++i) {
-        // Negation-safe: a NaN fails.
-        if (!(std::abs(ce(i)) <= tol_)) {
+        if (!equality_holds(ce(i))) {
             return false;
         }
     }
     return true;
 }
 
-bool FeasiblePointJudge::inequalities_hold(const Vec &ci) const {
+bool FeasiblePointJudge::inequalities_hold(ConstVecRef ci) const {
     for (Index i = 0; i < ci.size(); ++i) {
-        // A row that is -Inf says nothing about the point.
-        if (!(std::isfinite(ci(i)) && ci(i) <= tol_)) {
+        if (!inequality_holds(ci(i))) {
             return false;
         }
     }
     return true;
 }
 
-bool FeasiblePointJudge::bounds_hold(const Vec &x) const {
-    if (x.size() != lower_.size()) {
+bool FeasiblePointJudge::bounds_hold(ConstVecRef x, ConstVecRef lower, ConstVecRef upper) const {
+    if (x.size() != lower.size() || x.size() != upper.size()) {
         return false;
     }
     for (Index i = 0; i < x.size(); ++i) {
         // Negation-safe: a NaN fails.
-        const double unit = column_units_ != nullptr ? (*column_units_)(i) : 1.0;
-        if (!(unit * (lower_(i) - x(i)) <= tol_) || !(unit * (x(i) - upper_(i)) <= tol_)) {
+        if (!(lower(i) - x(i) <= tol_) || !(x(i) - upper(i) <= tol_)) {
             return false;
         }
     }
     return true;
 }
 
-FeasiblePointWitness::FeasiblePointWitness(const NlpModel &model, FeasiblePointJudge &judge)
-    : model_(model), judge_(judge) {}
-
-bool FeasiblePointWitness::holds(const Vec &x, Index &evaluations) const {
-    const auto same = [&x](const Vec &p) {
-        return p.size() == x.size() && (p.array() == x.array()).all();
-    };
-    if (x.size() != model_.n()) {
-        return false;
-    }
-    if (same(asked_.at)) {
-        return asked_.within;
-    }
-    std::swap(asked_, asked_before_);
-    if (same(asked_.at)) {
-        return asked_.within;
-    }
-    asked_ = {x, false};
-    if (!judge_.bounds_hold(x)) {
-        return false;
-    }
-    bool evaluated = false;
-    try {
-        Vec c;
-        if (model_.mi() > 0 && !same(i_.at)) {
-            evaluated = true;
-            ++evaluations;
-            eval_ci_in_place(x, c);
-        }
-        if (model_.mi() > 0 && !i_.within) {
-            return false;
-        }
-        if (model_.me() > 0 && !same(e_.at)) {
-            evaluations += evaluated ? 0 : 1;
-            eval_ce_in_place(x, c);
-        }
-    } catch (const EvaluationError &) {
-        return false;
-    }
-    asked_.within = model_.me() == 0 || e_.within;
-    return asked_.within;
+FeasiblePointJudge *FeasiblePointWitness::show_rows_to(FeasiblePointJudge *judge) const noexcept {
+    e_at_.resize(0);
+    i_at_.resize(0);
+    return std::exchange(judge_, judge);
 }
 
 void FeasiblePointWitness::note_e(const Vec &x, const Vec &c) const {
-    e_ = {x, judge_.equalities_hold(c)};
-    judge_point(x);
+    if (judge_ == nullptr || judge_->held() || !judge_->equalities_hold(c)) {
+        return;
+    }
+    e_at_ = x;
+    if (model_.mi() == 0 || (i_at_.size() == x.size() && (i_at_.array() == x.array()).all())) {
+        judge_->rows_hold_at(x, model_.lower(), model_.upper());
+    }
 }
 
 void FeasiblePointWitness::note_i(const Vec &x, const Vec &c) const {
-    i_ = {x, judge_.inequalities_hold(c)};
-    judge_point(x);
-}
-
-// A point of which both blocks have been read; a block without rows counts as read.
-void FeasiblePointWitness::judge_point(const Vec &x) const {
-    const auto at = [&x](const Reading &r) {
-        return r.at.size() == x.size() && (r.at.array() == x.array()).all();
-    };
-    if ((model_.me() > 0 && !at(e_)) || (model_.mi() > 0 && !at(i_))) {
+    if (judge_ == nullptr || judge_->held() || !judge_->inequalities_hold(c)) {
         return;
     }
-    judge_.note(x, (model_.me() == 0 || e_.within) && (model_.mi() == 0 || i_.within));
+    i_at_ = x;
+    if (model_.me() == 0 || (e_at_.size() == x.size() && (e_at_.array() == x.array()).all())) {
+        judge_->rows_hold_at(x, model_.lower(), model_.upper());
+    }
 }
 
 Index FeasiblePointWitness::n() const { return model_.n(); }

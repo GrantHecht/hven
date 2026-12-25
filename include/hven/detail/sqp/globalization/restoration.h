@@ -28,7 +28,6 @@
 #include <hven/core/types.h>
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/nlp_model.h>
-#include <hven/detail/sqp/feasible_point.h>
 #include <hven/detail/sqp/nlp_eval.h>
 
 namespace hven::detail {
