@@ -101,7 +101,7 @@ set(HVEN_RIG_TRACE_SOURCES
 
 add_executable(hven_golden_rig ${HVEN_RIG_TRACE_SOURCES})
 target_link_libraries(hven_golden_rig PRIVATE
-    hven_golden_rig_support hven::hven GTest::gtest_main
+    hven_golden_rig_support hven::hven hven_gtest_main
 )
 target_compile_options(hven_golden_rig PRIVATE ${COMPILE_FLAGS})
 # HVEN_GTEST_DISCOVERY_MODE: POST_BUILD everywhere except Windows, where it is
@@ -172,7 +172,7 @@ if(UNIX AND NOT APPLE)
         audit/test_audit_shim.cpp
     )
     target_link_libraries(hven_golden_rig_audit PRIVATE
-        hven_golden_rig_support hven::hven GTest::gtest_main
+        hven_golden_rig_support hven::hven hven_gtest_main
     )
     target_include_directories(hven_golden_rig_audit PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/audit)
     target_compile_options(hven_golden_rig_audit PRIVATE ${COMPILE_FLAGS})
