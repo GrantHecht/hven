@@ -28,6 +28,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   - *For you:* a solve can take another path than with 0.2.2: other last digits, other iteration
     counts, and on a problem at the edge of what the solver can do another status, in either
     direction. The interface, the binary layout and the flags your own files need do not change.
+  - *Among hven's own tests* (7,141; Linux, Release) two solves are lost by the change and one is won,
+    all three decided by last digits. Lost: a QP subproblem of an optimal power flow problem on the
+    border algebra, which now ends `kIterationLimit`, and a second restoration phase of the SQP with
+    dense factorizations, which now ends `kNumericalError` as it already did with sparse ones. Won: a
+    QP subproblem that ended `kNumericalError` and is now `kOptimal`. The two weaknesses are not new;
+    `docs/known-limitations.md` describes them (items 26 and 5).
   - *To get the old build:* `-DHVEN_FP_MODE=SAFER_FAST` when you configure hven. The expected values in
     hven's tests are those of `STRICT`, so some tests fail in that build.
   - A build directory configured before keeps its mode in the CMake cache: configure it afresh, or with

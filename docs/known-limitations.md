@@ -129,6 +129,13 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    point can have a larger sum than the entry point. A `kInfeasible` exit with stop reason `kNone`
    keeps the restored point without the comparison, whether `infeasibility_certified` is set or
    not.
+   A phase can fail where the violation could still be reduced. It is a solve of its own that has
+   no restoration to fall back on: where it would ask for one, the phase ends, and with it the
+   solve, `kNumericalError`. *Seen:* one of hven's tests
+   (`SqpSolverRestorationEntries.ASecondRequestAfterProgressIsServicedOnlyAboveACapOfOne`), where
+   the violated row's gradient vanishes nowhere, ends its second phase this way. *Today:* the
+   result's message says so, and the reported point is no worse than the entry point in the measure
+   above.
 6. **SQP restoration's second-order check refutes on probe evidence.** Before the solve ends
    `kInfeasible` with stop reason `kNone`, the restored point is checked to second order
    (`SolveResult::infeasibility_second_order`). With exact second derivatives, the code's own
@@ -346,6 +353,18 @@ experimental options).*
       `include/hven/detail/qp/walk/walk_engine.h` ("THE CYCLE-PROOF MEMORY"). It is not mechanized.
     - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
       That exit certifies nothing.
+    - On the border algebra (`qp.working_set_algebra` `kSchurBorder`, the default) the walk can stand
+      on a working set whose full steps, of about 1e-8, do not bring the iterate onto its rows. Such
+      a standstill is read after ten passes without progress, and at most four times in a solve it
+      may release a member; the next one ends the walk `kIterationLimit`. The walk starts again on a
+      fresh factorization of each working set only where the factor's inertia also reads wrong, and
+      in a standstill the last digits decide that. *Seen:* one subproblem of an optimal power flow
+      problem with 118 buses, among hven's tests
+      (`QpE2Fix9StandstillRetreat.Acopr118Qp4Border`), ends this way since hven is built without
+      fast-math (0.2.3, Linux, Release), with its rows missed by 9e-5; Debug, and the build with
+      fast-math, solve it. *Today:* `kRefactorize` solves it. In an SQP solve such a subproblem is a
+      failure that the solve tries to get past, with a smaller region, a cold start or the other
+      algebra.
 
 27. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
     `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
