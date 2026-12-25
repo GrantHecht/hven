@@ -1242,44 +1242,73 @@ TEST(FeasiblePointHeld, APhaseTakesThePointWhoseRowsItEvaluatedLast) {
     }
 }
 
-TEST(FeasiblePointHeld, AnIterateCountsWhereEveryEqualityIsSetAside) {
-    // Six inequalities that hold together at 1 only. A restoration iterate reaches it, and
-    // restoration ends at -2. The equality 0 = 0 beside them is set aside, so restoration never
-    // evaluates it.
-    Quadratic m;
-    m.hessian = Mat::Constant(1, 1, 0.75);
-    m.gradient = Vec::Constant(1, -3.0);
-    m.lo = Vec::Constant(1, -kInf);
-    m.up = Vec::Constant(1, kInf);
-    m.start = Vec::Constant(1, 3.5);
-    const std::array<std::array<double, 3>, 7> rows{{{0.0, 0.0, 0.0},
-                                                     {-2.0, 4.0, -3.0},
-                                                     {2.0, 3.0, -4.0},
-                                                     {-1.0, -0.5, 1.0},
-                                                     {1.0, 0.5, -1.0},
-                                                     {0.0, 0.5, -0.5},
-                                                     {0.0, -0.5, 0.5}}};
-    m.shift = Vec(7);
-    for (std::size_t k = 0; k < rows.size(); ++k) {
-        m.square.push_back(Mat::Constant(1, 1, rows[k][0]));
-        m.linear.push_back(Vec::Constant(1, rows[k][1]));
-        m.shift(static_cast<Index>(k)) = rows[k][2];
-    }
+// THE PATH THROUGH 1. Two inequalities c <= 0 and q <= 0, from x = 3 with radius 3. At 3 c = 1
+// falls towards smaller x and q, which holds, forbids the way: no step, and restoration begins.
+// Its linear program goes to 1. There both rows hold within feasibility_tol only, by v, and their
+// slopes, of the size of v, still lead on: to 0.75, where both are violated, and from there to -2,
+// a strict minimum of the violation, where the run ends. Each step of x is the only solution of a
+// linear program, so the path does not depend on rounding.
+constexpr double kBarelyViolated = 0x1p-21; // v, below the default feasibility_tol
+
+/// The two inequalities above and one equality, q_e (x - 3)^2 / 2 = 0. Its slope is zero at the
+/// start, so it is set aside there and restoration never evaluates it.
+Model with_every_equality_set_aside(double q_e) {
+    constexpr double v = kBarelyViolated;
+    const auto c = [](double x) {
+        return test_support::curve_through(
+            {{-2.0, -1.0, 0.0}, {0.75, 0.6875, 0.25}, {1.0, v, 4.0 * v}, {3.0, 1.0, 0.5}}, x);
+    };
+    const auto q = [](double x) {
+        return test_support::curve_through({{-2.0, 0.46875, 0.0, 1.0},
+                                            {0.75, 0.125, -0.125},
+                                            {1.0, v, -2.0 * v},
+                                            {3.0, 0.0, -0.25}},
+                                           x);
+    };
+    Model m(Vec::Constant(1, 3.0));
     m.rows_e = 1;
-    m.rows_i = 6;
+    m.rows_i = 2;
+    m.eq = [=](const Vec &x) { return Vec{{0.5 * q_e * (x(0) - 3.0) * (x(0) - 3.0)}}; };
+    m.eq_jac = [=](const Vec &x) { return Mat{{q_e * (x(0) - 3.0)}}; };
+    m.iq = [=](const Vec &x) { return Vec{{c(x(0)).value, q(x(0)).value}}; };
+    m.iq_jac = [=](const Vec &x) { return Mat{{c(x(0)).slope}, {q(x(0)).slope}}; };
+    m.curvature = [=](const Vec &x, const Vec &le, const Vec &li) {
+        return Mat{{le(0) * q_e + li(0) * c(x(0)).curvature + li(1) * q(x(0)).curvature}};
+    };
+    return m;
+}
+
+TEST(FeasiblePointHeld, AnIterateCountsWhereEveryEqualityIsSetAside) {
+    // A restoration iterate reaches 1, where every row holds within the tolerance, and
+    // restoration ends at -2. The equality 0 = 0 is set aside, so restoration never evaluates it.
     SqpOptions opts;
-    opts.trust_region_initial = 1.0;
-    const SqpResult held = solve_on(m, opts, false);
+    opts.trust_region_initial = 3.0;
+    opts.trust_region_max = 3.0;
+    opts.common.max_iterations = 200;
+    bool phase_at_one = false, main_at_one = false;
+    const auto solve = [&](const Model &m) {
+        phase_at_one = main_at_one = false;
+        SqpSolver solver(opts);
+        solver.set_iteration_callback(
+            [&](const IterationEvent &ev) {
+                if (std::abs(ev.x(0) - 1.0) <= 1e-9) {
+                    (ev.sqp->depth == 0 ? main_at_one : phase_at_one) = true;
+                }
+                return CallbackAction::kContinue;
+            },
+            kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+        return solver.solve(detail::problem_ref(m), m.start_point());
+    };
+    const SqpResult held = solve(with_every_equality_set_aside(0.0));
     EXPECT_EQ(held.equality_basis.dropped_peak, 1) << "the premise";
+    ASSERT_TRUE(phase_at_one) << "the premise";
+    ASSERT_FALSE(main_at_one) << "the premise";
     expect_no_claim(held);
     EXPECT_NEAR(held.x(0), -2.0, 1e-6);
-    // 10 (x - 3)^2 = 0 from 3: set aside there, and violated by 40 at 1. No point is feasible.
-    m.square[0] = Mat::Constant(1, 1, 20.0);
-    m.linear[0] = Vec::Constant(1, -60.0);
-    m.shift(0) = 90.0;
-    m.start(0) = 3.0;
-    const SqpResult missed = solve_on(m, opts, false);
+    // 10 (x - 3)^2 = 0: set aside too, and violated by 40 at 1. No point is feasible.
+    const SqpResult missed = solve(with_every_equality_set_aside(20.0));
     EXPECT_EQ(missed.equality_basis.dropped_peak, 1) << "the premise";
+    ASSERT_TRUE(phase_at_one) << "the premise";
     EXPECT_EQ(missed.status, SolveStatus::kInfeasible) << missed.message;
 }
 
