@@ -838,6 +838,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   subproblem's objective.** Some solves that stopped in restoration now go on. The price: some
   problems without a feasible point that ended `infeasible` can now run to the iteration limit
   instead. That is no false statement about them, but it is a weaker one.
+- **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
+  of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
+  of a subproblem go from call to call, so that a small subproblem spends less on allocation. No
+  result and no counter changes.
 - **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,
   `detail::cert::verify_farkas_exact`). Given the constraint data, the box in force and a candidate
   multiplier vector, it decides in integer arithmetic whether the candidate proves the constraints
