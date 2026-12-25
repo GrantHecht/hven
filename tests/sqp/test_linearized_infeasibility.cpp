@@ -501,6 +501,36 @@ TEST(LinearizedInfeasibility, SizesThatDisagreeAreNoProof) {
 
 // ---- the margin ----------------------------------------------------------------------------
 
+TEST(LinearizedInfeasibility, TheProofIsAboutTheEvaluatedEntries) {
+    // y - z = 0 and y^2/2 + y - z + 1 = 0 without bounds, at y = z = t. No point meets both. The
+    // gradient of the second row is (1 + t, -1). At t = 2^-60 it rounds to (1, -1), the gradient of
+    // the first: the linearized rows contradict each other. At t = 2^-52 it does not: they are
+    // dy - dz = 0 and (1 + t) dy - dz = -1, met at dy = -2^52, which is about 4.5e15 away.
+    for (const double t : {0x1p-60, 0x1p-52}) {
+        SCOPED_TRACE(t);
+        System s({t, t}, {-kInf, -kInf}, {kInf, kInf});
+        s.equalities({t - t, t * t / 2 + t - t + 1.0}, {{1.0, -1.0}, {1.0 + t, -1.0}}, {-1.0, 1.0});
+        const LinearizedInfeasibility r = s.prove();
+        EXPECT_EQ(r.proved, t == 0x1p-60);
+        if (!r.proved) {
+            EXPECT_EQ(r.distance, "4.50e+15");
+        }
+    }
+}
+
+TEST(LinearizedInfeasibility, ACertifiedSystemCanBeMetWithinATolerance) {
+    // 5e-6 + 1e4 x0 - 1e4 x1 <= 0 and 5e-6 - (1e4 + 9e-7) x0 + 1e4 x1 <= 0 with x0 in [0, 10] and
+    // x1 in [-11, 11]. Their sum, 1e-5 - 9e-7 x0 <= 0, needs x0 >= 11.1: no point meets both. At
+    // x0 = 10 the sum of the two is 1e-6, and at x1 = 10.00000000045 each is violated by 5e-7.
+    System s({0.0, 0.0}, {0.0, -11.0}, {10.0, 11.0});
+    s.inequalities({5e-6, 5e-6}, {{1e4, -1e4}, {-(1e4 + 9e-7), 1e4}}, {1.0, 1.0});
+    EXPECT_TRUE(s.prove().proved);
+    const Vec x = vec({10.0, 10.00000000045});
+    const Vec at = s.rows.ci + s.rows.Ji * x;
+    EXPECT_LE(at.maxCoeff(), 1e-6) << at.transpose();
+    EXPECT_GT(at.minCoeff(), 0.0) << at.transpose();
+}
+
 TEST(LinearizedInfeasibilityMargin, IsTheStatedSum) {
     // T = 2^-43 (|-2| (|3| + |4| (2 |5| + 7) + |-1| (2 |-6| + 0)) + |0.5| (|8| + |2| (2 |5| + 7)))
     //   = 2^-43 (2 (3 + 68 + 12) + 0.5 (8 + 34)) = 2^-43 * 187.

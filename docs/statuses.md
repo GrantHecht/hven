@@ -59,14 +59,20 @@ uncertified one (`include/hven/solver/solve_result.h`). True means: the constrai
 the returned point, have no solution within the variable bounds, however long the step: the trust
 region has no part in it. This is proved in exact arithmetic from the constraint values and the
 Jacobian that the solve formed from your functions at that point; errors in those values are not
-covered. The proof must hold with a small margin for rounding errors in your functions; the margin
-is a safeguard, not a guarantee. False means that no such proof was found, and nothing more: the
-problem can be infeasible all the same, or feasible. The message says what was found instead.
+covered, and for a variable without a bound even one rounding error in a derivative can matter
+([known-limitations.md](known-limitations.md)). The proof must hold with a small margin for rounding
+errors in your functions; the margin is a safeguard, not a guarantee. False means that no such
+proof was found, and nothing more: the problem can be infeasible all the same, or feasible. The
+message says what was found instead.
+
+Certified means that the constraints as given have no solution; a point that violates them by less
+than the tolerance may still exist. Where the constraints are not affine, this speaks of the
+linearized constraints.
 
 What the flag proves about the problem itself depends on the constraints:
 
 - **All constraints are affine.** The linearized constraints are then the constraints themselves,
-  so no point within the variable bounds is feasible.
+  so no point within the variable bounds satisfies the constraints exactly.
 - **All equality constraints are affine and all inequality constraints, written as `c(x) <= 0`, are
   convex.** The same holds: a convex function is nowhere below its linearization, so a point that
   satisfies the constraints satisfies the linearized ones too. A row with a lower and an upper bound
@@ -306,7 +312,9 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   within `optimality_tol`; and the inequality multipliers have the right sign, read in your units.
   So the stationarity in your units can exceed `optimality_tol` at an `optimal` solve, but only in
   a component whose own terms are larger by at least the factor 1 / `optimality_tol` (the relative test reads the tolerance at 2^-40 when it is smaller). Details in
-  the options reference's "What `optimality_tol` and `feasibility_tol` test".
+  the options reference's "What `optimality_tol` and `feasibility_tol` test". An `optimal` answer
+  with a constraint violated within `feasibility_tol` can report an `f` below the true optimum by
+  about the constraint's price times the violation; whoever needs less tightens `feasibility_tol`.
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine

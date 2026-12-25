@@ -446,7 +446,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   `kInfeasible`.
 - **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
   constraints linearized at the returned point have no solution within the variable bounds,
-  whatever the length of the step, proved in exact arithmetic. Before, it meant that the
+  whatever the length of the step, proved in exact arithmetic from the constraint values and the
+  Jacobian as they were evaluated. Before, it meant that the
   restoration phase had converged at an infeasible point, with a slope of the violation below
   `common.optimality_tol`; a feasible problem with a small slope could get it. **A solve that
   returned true before can return false now**, also on a problem that is infeasible, above all when

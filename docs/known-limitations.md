@@ -154,6 +154,14 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    feasible point, and `infeasibility_certified` can be true there: the flag speaks of the
    constraints linearized at that point. With exact second derivatives the check also follows curved
    paths, and such ends are rarer; they are not excluded.
+
+   **SQP: a certified infeasibility is about the evaluated Jacobian.** `infeasibility_certified` is
+   proved from the constraint values and the Jacobian as your functions returned them. For a
+   variable without a bound on one or both sides, a rounding error in one derivative can decide the
+   answer: two gradients that are equal as returned, but differ slightly before rounding, have no
+   common solution as returned and can have one very far away before rounding. The flag can be true
+   there. *Today:* give the variables finite bounds where you know them. The proof's margin then
+   covers ordinary rounding errors in the rows; it is a safeguard, not a guarantee.
 7. **SQP warm full-step mode.** `advanced.warm_full_step` (default true, labeled experimental)
    applies to warm solves only (`start_level` resolved to `kWarm` or above). While it is armed, an
    accepted step is not checked against the funnel; only a non-finite guard runs. *Today:* set
