@@ -2644,6 +2644,20 @@ exactly as strictly as ever, and reports (without asserting) the float rows,
 which is the correct outcome for a value this project has never claimed is
 portable across microarchitectures in the first place.
 
+**The build configuration includes the floating-point mode where the values
+depend on it.** The rig's recipes are compiled with `HVEN_FP_MODE`, and on the
+collocation chain fast-math rounds some entries of the matrix the other way.
+The exact solution keeps its 16 digits, but the backend's rounding error comes
+out differently: the computed entries differ by up to 4e-12 relative on one
+Mac image and 2e-10 on the Linux box. The six tables on that fixture
+(P1, T1, T3, T4, T4b, T8) say so in a `strict-default-rederivation` note. Their
+MKL rows were read again when `STRICT` became the default; their Accelerate
+rows are fast-math readings until they are derived again, so a `STRICT` Mac
+build reports them as `CONTEXT-MISMATCH`. A row derived again carries a later
+date and is asserted from then on. What those traces claim in every context is
+asserted in every context: the counters, the bitwise clauses, and that the
+solution answers its system.
+
 ### What a row has to survive before it is committed
 
 Deriving a table is a copy, but not every emitted row is copyable. Two

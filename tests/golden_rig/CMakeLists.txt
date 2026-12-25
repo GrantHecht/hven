@@ -56,6 +56,11 @@ else()
     set(HVEN_RIG_BUILD_CONFIG "unknown")
 endif()
 
+# The floating-point mode is part of the build a float row was read under: the
+# recipes are compiled with it, so on the collocation-chain fixtures it changes
+# the last bits of the matrix itself. See expected_table.cpp's pinned_fp_mode().
+set(HVEN_RIG_FP_MODE "${HVEN_FP_MODE}")
+
 ################################################################################
 # Support objects: the seam abstraction and its adapters, the recipes, the
 # expected-table reader and comparison engine, and the shared trace scaffolding.
@@ -82,6 +87,7 @@ target_compile_definitions(hven_golden_rig_support PUBLIC
     HVEN_RIG_EXPECTED_DIR="${CMAKE_CURRENT_SOURCE_DIR}/expected"
     HVEN_RIG_COMMIT="${HVEN_RIG_COMMIT}"
     HVEN_RIG_BUILD_CONFIG="${HVEN_RIG_BUILD_CONFIG}"
+    HVEN_RIG_FP_MODE="${HVEN_RIG_FP_MODE}"
 )
 
 ################################################################################

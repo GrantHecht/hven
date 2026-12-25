@@ -385,6 +385,27 @@ std::string join(const std::vector<std::string> &items) {
     return out.empty() ? std::string("(none)") : out;
 }
 
+// The floating-point mode a float row was read under, or empty where the
+// table's values do not depend on it.
+//
+// It matters where the fixture is a collocation chain: the recipe computes the
+// matrix, and fast-math rounds some entries the other way. The exact solutions
+// of the two matrices agree to 16 digits, but the backend's own rounding error,
+// about 1e-12 in the entries the rows read, comes out differently, far beyond a
+// 1e-14 tolerance and on one and the same machine. Those tables carry a
+// strict-default-rederivation note: their MKL rows were read again when STRICT
+// became the default, their Accelerate rows were not. An Accelerate row dated
+// before that is therefore a fast-math reading, and one derived again carries a
+// later date and is asserted by a STRICT build with no change here.
+std::string pinned_fp_mode(const ExpectedTable &table, const ExpectedRow &row) {
+    constexpr const char *kStrictDefaultSince = "2026-12-25";
+    if (table.metadata().count("strict-default-rederivation") == 0) {
+        return {};
+    }
+    const bool accelerate = row.arm.find("@accelerate") != std::string::npos;
+    return accelerate && row.date < kStrictDefaultSince ? "SAFER_FAST" : "STRICT";
+}
+
 } // namespace
 
 Comparison compare(const Observation &obs, const ExpectedTable *table, const ObservedContext &ctx) {
@@ -428,7 +449,8 @@ Comparison compare(const Observation &obs, const ExpectedTable *table, const Obs
     }
 
     // A float expectation is assertable only when the observing context
-    // matches the row's pinned context -- machine, build configuration, and
+    // matches the row's pinned context -- machine, build configuration (with
+    // the floating-point mode where a table's values depend on it), and
     // thread pin all have to agree with the row's own provenance columns.
     // Floats drift by a few ULPs to a few parts in 1e12 across machines and
     // build configurations under -march=native / different libm builds,
@@ -451,6 +473,11 @@ Comparison compare(const Observation &obs, const ExpectedTable *table, const Obs
         if (!build_config_ok) {
             mismatches.push_back(fmt::format("build configuration (pinned {{{}}}, observed '{}')",
                                              join(table->build_configs()), ctx.build_config));
+        }
+        const std::string pinned_mode = pinned_fp_mode(*table, *row);
+        if (!pinned_mode.empty() && pinned_mode != ctx.fp_mode) {
+            mismatches.push_back(fmt::format("floating-point mode (pinned '{}', observed '{}')",
+                                             pinned_mode, ctx.fp_mode));
         }
         if (row->thread_pin_mechanism != ctx.thread_pin_mechanism ||
             row->thread_pin_value != ctx.thread_pin_value) {
