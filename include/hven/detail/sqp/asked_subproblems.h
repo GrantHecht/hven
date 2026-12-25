@@ -23,8 +23,9 @@
 /// exact Hessian the model's at (x, lambda), so x and lambda stand for them; the quasi-Newton
 /// Hessian is compared as the lift the subproblem sees; the rest of the inputs are listed in
 /// SubproblemKey. One checksum of the subproblem's data and of the key is kept per entry, and the
-/// keys are compared only where checksums agree. A model that answers differently at the same x
-/// changes the checksum, and its QP is asked.
+/// keys are compared only where checksums agree. The subproblem's data are in the checksum alone:
+/// where a model answers differently at the same x the checksum will in general differ, and the QP
+/// is asked, but 64 bits cannot tell every two subproblems apart.
 ///
 /// Not compared: factorizations an engine keeps from earlier solves. They do not change the
 /// question, but near a solution an answer can turn on them, as it can on the labels the kernel

@@ -807,6 +807,23 @@ TEST(AskedSubproblemsList, EveryFieldOfTheKeyCounts) {
     differs([](auto &k) { k.lift = std::make_shared<const detail::MixedLiftData>(); });
 }
 
+// Changes of sign come in pairs (g and -g in two variables): the checksum tells them apart.
+TEST(AskedSubproblemsList, TwoChangesOfSignChangeTheChecksum) {
+    const auto qp = [](double g0, double g1, double h01) {
+        QpProblem p;
+        p.g = (Vec(2) << g0, g1).finished();
+        p.H.resize(2, 2);
+        p.H.insert(0, 1) = h01;
+        p.H.insert(1, 0) = h01;
+        p.H.makeCompressed();
+        return p;
+    };
+    const detail::SubproblemKey key = key_at(1.0);
+    const std::uint64_t sum = detail::subproblem_checksum(qp(1.0, 2.0, 0.5), key);
+    EXPECT_NE(detail::subproblem_checksum(qp(-1.0, -2.0, 0.5), key), sum);
+    EXPECT_NE(detail::subproblem_checksum(qp(1.0, 2.0, -0.5), key), sum);
+}
+
 // Two QPs that differ in C alone, with the same rows set aside, are two questions. A split is
 // compared by its bits, and held again only where it has changed.
 TEST(AskedSubproblemsList, TheSplitIsComparedByItsContents) {

@@ -12277,6 +12277,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // factorizations, which the comparison does not hold, and on the kernel's labels. The walk
         // drops its factorizations; the kernel drops both and starts from the seed's activity.
         engine_->invalidate_hot_state();
+        if (cap_retry_engine_ != nullptr) {
+            cap_retry_engine_->invalidate_hot_state();
+        }
+        if (algebra_retry_engine_ != nullptr) {
+            algebra_retry_engine_->invalidate_hot_state();
+        }
 #if defined(HVEN_HAS_QP_KERNEL)
         if (kernel_engine_ != nullptr) {
             kernel_engine_->forget();

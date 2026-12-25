@@ -3396,5 +3396,41 @@ TEST(SqpLadderSeams, ARetryOfAnAskedSubproblemIsSolvedAndTheFailedOneStillCounts
     EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.unjudged_qp_list_peak"), 3);
 }
 
+// The further solve after a repeat keeps nothing from earlier QPs, the retry engines' state
+// included. In the two tests below a retry engine solves the first QP and no later one, so what it
+// keeps at the end is what the further solve left it.
+TEST(SqpLadderSeams, TheFurtherSolveDropsWhatTheCapRetryKept) {
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.common.max_iterations = 20;
+    o.advanced.qp_iteration_limit_retry = true;
+    o.qp.max_iterations = 1; // the first QP needs more, and the retry's 2 are enough
+    SqpSolver solver(o);
+    const StandingPairModel m;
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(r.counters.diagnostics.qp_cap_retries, 1);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+    EXPECT_FALSE(detail::SqpSolverAccess::cap_retry_keeps_state(solver));
+}
+
+// The retry on the other algebra: from the refactorizing one, so that its engine keeps a border.
+TEST(SqpLadderSeams, TheFurtherSolveDropsWhatTheAlgebraRetryKept) {
+    const SeamReset reset;
+    Seam::fail_walk_qps = 1;
+    Seam::as_e2_termination = false;
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.common.max_iterations = 20;
+    o.qp.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
+    SqpSolver solver(o);
+    const StandingPairModel m;
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 1);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+    EXPECT_FALSE(detail::SqpSolverAccess::algebra_retry_keeps_state(solver));
+}
+
 } // namespace
 } // namespace hven

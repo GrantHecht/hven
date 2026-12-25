@@ -10,10 +10,16 @@
 namespace hven::detail {
 namespace {
 
-// FNV-1a over 64-bit words. A filter: keys are compared where two checksums agree.
+// FNV-1a over 64-bit words, the high half folded down after each word. A filter: keys are compared
+// where two checksums agree.
 struct Checksum {
     std::uint64_t value = 0xcbf29ce484222325ULL;
-    void word(std::uint64_t w) noexcept { value = (value ^ w) * 0x100000001b3ULL; }
+    void word(std::uint64_t w) noexcept {
+        value = (value ^ w) * 0x100000001b3ULL;
+        // The multiplication carries nothing downwards: without this a change of the top bit
+        // stays there, and two changes of sign cancel.
+        value ^= value >> 32;
+    }
     void index(Index i) noexcept { word(static_cast<std::uint64_t>(i)); }
     void real(double d) noexcept { word(std::bit_cast<std::uint64_t>(d)); }
     void reals(const double *p, Index n) noexcept {

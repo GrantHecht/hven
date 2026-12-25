@@ -3360,6 +3360,16 @@ struct SqpSolverAccess {
     /// The engine of the elastic ladders' rungs exists and keeps labels of an earlier rung. Only in
     /// a build with the QP kernel.
     static bool rung_kernel_keeps_labels(const SqpSolver &solver);
+    /// The engine of the iteration-cap retry, or of the other-algebra retry, exists and keeps state
+    /// of an earlier QP.
+    static bool cap_retry_keeps_state(const SqpSolver &solver) {
+        const auto &e = solver.impl().cap_retry_engine_;
+        return e != nullptr && e->hot_state() != nullptr;
+    }
+    static bool algebra_retry_keeps_state(const SqpSolver &solver) {
+        const auto &e = solver.impl().algebra_retry_engine_;
+        return e != nullptr && e->hot_state() != nullptr;
+    }
     /// True when no stop flag is held by the driver or by any QP engine it owns
     /// (the flag is withdrawn at every solve exit).
     static bool qp_stop_disarmed(const SqpSolver &solver) {
