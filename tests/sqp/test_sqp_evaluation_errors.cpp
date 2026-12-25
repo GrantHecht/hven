@@ -1492,23 +1492,24 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
     }
 }
 
-// a^2 + u^2 + 1 == 0 with a = x0 and u = s x1; the objective is weight * (a + u). For a small s the
-// slope in x1 is below the tolerance, so restoration can end far from u = 0, near 0.45. The row
-// linearized there is above 0 for all |u| <= 0.6 and 0 near u = -0.9: without the bounds the
-// verdict would not be a certified one.
+// a^2 + (u - 0.45)^2 + 1 == 0 with a = x0 and u = s x1; the objective is weight * (a + u), from
+// u = 0.45, where the violation is least in u: far from 0 in x1 for a small s. From another u
+// restoration would have a long way to go in x1, against a slope below the tolerance. The bounds
+// make the verdict a certified one.
 Def badly_scaled_infeasible(double s, double weight) {
     Def d = shifted_circle();
     d.label = "badly_scaled_infeasible";
-    d.x0 = vec2(1.0, 0.5 / s);
+    d.x0 = vec2(1.0, 0.45 / s);
     d.xl = vec2(-10.0, -0.6 / s);
     d.xu = vec2(10.0, 0.6 / s);
     d.f = [s, weight](const VectorXd &x) { return weight * (x(0) + s * x(1)); };
     d.grad = [s, weight](const VectorXd &) { return vec2(weight, weight * s); };
     d.g = [s](const VectorXd &x) {
-        return VectorXd::Constant(1, x(0) * x(0) + s * x(1) * (s * x(1)) + 1.0);
+        const double u = s * x(1) - 0.45;
+        return VectorXd::Constant(1, x(0) * x(0) + u * u + 1.0);
     };
     d.jac = [s](const VectorXd &x) {
-        return MatrixXd(vec2(2.0 * x(0), 2.0 * s * (s * x(1))).transpose());
+        return MatrixXd(vec2(2.0 * x(0), 2.0 * s * (s * x(1) - 0.45)).transpose());
     };
     d.hess = [s](const VectorXd &, double, const VectorXd &l) {
         MatrixXd H = MatrixXd::Zero(2, 2);
@@ -2140,7 +2141,8 @@ TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsRep
     for (const FinalCase &c : final_cases()) {
         const double s = c.options.column_scaling == hven::SqpColumnScaling::kAlways ? 1e-9 : 1.0;
         Def d = badly_scaled_infeasible(s, 1.0);
-        d.xl = vec2(1.0, -kInf); // the violation is least at (1, 0), on the bound
+        d.x0 = vec2(1.0, 0.95 / s);
+        d.xl = vec2(1.0, -kInf); // the violation is least at (1, 0.45), on the bound
         d.xu = vec2(kInf, kInf);
         for (const bool scaled : {false, true}) {
             SqpOptions o;
@@ -2168,7 +2170,7 @@ TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsRep
                     EXPECT_EQ(r.evaluation_errors.count, 1);
                     ASSERT_EQ(r.x.size(), 2);
                     EXPECT_NEAR(r.x(0), 1.0, 1e-9) << "premise: the bound is active";
-                    EXPECT_GT(std::abs(s * r.x(1)), 1e-3)
+                    EXPECT_GT(std::abs(s * r.x(1) - 0.45), 1e-3)
                         << "the requesting point, not the restored";
                     ASSERT_EQ(r.z.size(), 2);
                     EXPECT_TRUE((r.z.array() == 0.0).all()) << r.z.transpose();

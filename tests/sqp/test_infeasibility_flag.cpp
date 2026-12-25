@@ -125,12 +125,13 @@ constexpr const char *kStationary =
     "variable bounds";
 constexpr const char *kStillOpen = "; the problem may still have a feasible point)";
 
-/// 1 - x/1e6 <= 0 from 0: feasible (x = 1e6), with a slope below the phase's tolerance.
+/// 1 - x/1e7 <= 0 from 0: feasible (x = 1e7), with a slope below the phase's tolerance, and small
+/// against the violation too (relative_end_test.h).
 Model small_slope(double bound = kInf) {
     Model m(Vec::Zero(1), bound);
     m.rows_i = 1;
-    m.iq = [](const Vec &x) { return Vec{{1.0 - 1e-6 * x(0)}}; };
-    m.iq_jac = [](const Vec &) { return Mat{{-1e-6}}; };
+    m.iq = [](const Vec &x) { return Vec{{1.0 - 1e-7 * x(0)}}; };
+    m.iq_jac = [](const Vec &) { return Mat{{-1e-7}}; };
     return m;
 }
 
@@ -140,9 +141,10 @@ TEST(InfeasibilityFlag, AFeasibleProblemWithASmallSlopeIsNotCertified) {
     EXPECT_FALSE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
     EXPECT_TRUE(says(r, kStationary)) << r.message;
-    // The solutions begin at 1e6.
-    EXPECT_TRUE(says(r, "; every such solution moves at least one variable by more than 9.99e+05 "
-                        "in a direction in which it has no bound"))
+    // The solutions begin at 1e7.
+    EXPECT_TRUE(says(r, "; every solution of these linearized constraints within the bounds "
+                        "moves at least one variable by more than 9.99e+06 from the returned "
+                        "point, in a direction in which it has no bound"))
         << r.message;
     EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
 }
@@ -184,14 +186,14 @@ TEST(InfeasibilityFlag, TheRowsAreTheCallersOnAScaledSolve) {
         const auto two_rows = [](double bound) {
             Model m = small_slope(bound); // and a second row, x <= 1e9, so that rows differ
             m.rows_i = 2;
-            m.iq = [](const Vec &x) { return Vec{{1.0 - 1e-6 * x(0), 1e3 * (x(0) - 1e9)}}; };
-            m.iq_jac = [](const Vec &) { return Mat{{-1e-6}, {1e3}}; };
+            m.iq = [](const Vec &x) { return Vec{{1.0 - 1e-7 * x(0), 1e3 * (x(0) - 1e9)}}; };
+            m.iq_jac = [](const Vec &) { return Mat{{-1e-7}, {1e3}}; };
             return m;
         };
         const SqpResult feasible = solve(two_rows(kInf), opts);
         ASSERT_EQ(feasible.status, SolveStatus::kInfeasible) << feasible.message;
         EXPECT_FALSE(feasible.infeasibility_certified) << feasible.message;
-        EXPECT_TRUE(says(feasible, "more than 9.99e+05")) << feasible.message;
+        EXPECT_TRUE(says(feasible, "more than 9.99e+06")) << feasible.message;
         const SqpResult infeasible = solve(two_rows(1e5), opts);
         ASSERT_EQ(infeasible.status, SolveStatus::kInfeasible);
         EXPECT_TRUE(infeasible.infeasibility_certified) << infeasible.message;
@@ -247,7 +249,8 @@ TEST(InfeasibilityFlag, ContradictoryLinearRowsWithoutBoundsCanStayUnproved) {
     const SqpResult r = solve(m);
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     EXPECT_FALSE(r.infeasibility_certified);
-    EXPECT_TRUE(says(r, "; every such solution moves at least one variable by more than "))
+    EXPECT_TRUE(says(r, "; every solution of these linearized constraints within the bounds "
+                        "moves at least one variable by more than "))
         << r.message;
 }
 
@@ -378,8 +381,10 @@ TEST(InfeasibilityFlag, TheRowsOfTheRestoredPointProveNothingAboutTheEntryPoint)
     // Entered at k, the phase with the proximity weight w = 0.01 stops at (0.1 + w k) / (1 + w):
     // not above 0.11 / 1.01 < 0.109 for any k in [0, 1]. A point beyond that is the entry point.
     const SqpResult r = solve(m, with_proximity(0.01));
-    ASSERT_EQ(r.status, SolveStatus::kNumericalError);
-    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+    // The end test refuses the phase's point, whose slope is that of the proximity term. The phase
+    // then goes on until it gives up or its subproblem comes up again. Both end it as converged.
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    ASSERT_EQ(r.stop_reason, StopReason::kRestorationNoClaim) << r.message;
     ASSERT_GT(r.x(0), 0.12) << "the premise: the entry point is back";
     ASSERT_LT(r.feasibility, plain.feasibility) << "the premise: it is the better one";
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
@@ -461,16 +466,20 @@ TEST(InfeasibleExit, HoldsAtAStationaryPointOfTheTotalViolation) {
 }
 
 TEST(InfeasibleExit, NeedsARowBeyondTwiceTheTolerance) {
-    // Within 2e-6 a row counts as satisfied, and any price of its interval will do.
-    for (const double c : {1.9e-6, 2.1e-6}) {
+    // Within 2e-6 a row counts as satisfied, and any price of its interval will do. And the priced
+    // violation must exceed one tolerance for every unit of price: 2.5e-6 for the prices here.
+    const auto expected = [](double c) {
+        return c < 2e-6 ? Fault::kNoViolation : c < 2.5e-6 ? Fault::kSlopeOfRest : Fault::kNone;
+    };
+    for (const double c : {1.9e-6, 2.1e-6, 2.6e-6}) {
         ExitPoint p;
         p.ce(0) = c;
         p.ci(0) = 0.0;
-        EXPECT_EQ(p.fault(), c < 2e-6 ? Fault::kNoViolation : Fault::kNone);
+        EXPECT_EQ(p.fault(), expected(c));
         ExitPoint q;
         q.ce(0) = 0.0;
         q.ci(0) = c;
-        EXPECT_EQ(q.fault(), c < 2e-6 ? Fault::kNoViolation : Fault::kNone);
+        EXPECT_EQ(q.fault(), expected(c));
     }
 }
 
@@ -551,6 +560,7 @@ TEST(InfeasibleExit, AScaledSolveIsJudgedByTheRuleOfTheConvergenceTest) {
     // The tolerance is 1e-7 in the caller's units: a slope in the solve's columns is the caller's
     // times the column's factor. Terms of 1e3 that nearly cancel are no excuse.
     ExitPoint p;
+    p.ce(0) = 300.0; // large enough for a slope of 5e-5 to be small against it
     p.je(0, 0) = 1e3 + 5e-5;
     p.ji(0, 0) = -1e3;
     EXPECT_EQ(p.fault(), Fault::kSlope);
@@ -590,6 +600,16 @@ TEST(InfeasibleExit, ALinearizationWithoutASolutionDoesNotReplaceTheSlope) {
                   Fault::kSlope)
             << d;
     }
+}
+
+TEST(InfeasibleExit, TheSlopeMustBeSmallAgainstTheViolationToo) {
+    ExitPoint p; // the slope 5e-8 of x(0) passes the tolerance 1e-7, over the way 0.5 to a bound
+    p.je(0, 0) = 1.0 + 5e-8;
+    EXPECT_EQ(p.fault(), Fault::kNone);
+    p.ce(0) = p.ci(0) = 5e-3;
+    EXPECT_EQ(p.fault(), Fault::kSlopeOfRest);
+    p.lo(0) = 0.5; // the way is closed
+    EXPECT_EQ(p.fault(), Fault::kNone);
 }
 
 TEST(InfeasibleExit, AValueThatIsNotFiniteOrMissingIsNoClaim) {
@@ -660,16 +680,17 @@ TEST(InfeasibleExit, IsRefusedAtAPointThatOnlyTheRetainedRowsMakeStationary) {
     EXPECT_GT(refused, 0) << "the premise: a limit that ends the solve at that point";
 }
 
-/// (1000 + 5e-4) x + 100 <= 0 and 100 - 1000 x <= 0 from 0.5, which contradict each other; x >= 0
-/// if bounded. The slope of the total violation is 5e-4 between -0.1 and 0.1.
+/// (1000 + 1e-4) x + 100 <= 0 and 100 - 1000 x <= 0 from 0.5, which contradict each other; x >= 0
+/// if bounded. The slope of the total violation is 1e-4 between -0.1 and 0.1, small against the 200
+/// that is left.
 Model nearly_cancelling_slopes(bool bounded) {
     Model m(Vec::Constant(1, 0.5));
     if (bounded) {
         m.lo.setZero();
     }
     m.rows_i = 2;
-    m.iq = [](const Vec &x) { return Vec{{(1e3 + 5e-4) * x(0) + 100.0, -1e3 * x(0) + 100.0}}; };
-    m.iq_jac = [](const Vec &) { return Mat{{1e3 + 5e-4}, {-1e3}}; };
+    m.iq = [](const Vec &x) { return Vec{{(1e3 + 1e-4) * x(0) + 100.0, -1e3 * x(0) + 100.0}}; };
+    m.iq_jac = [](const Vec &) { return Mat{{1e3 + 1e-4}, {-1e3}}; };
     return m;
 }
 
@@ -764,15 +785,15 @@ TEST(InfeasibleExit, TheSlopeOfAScaledSolveIsReadInTheCallersUnits) {
 }
 
 TEST(InfeasibleExit, TheMessageTellsBoundMultipliersThatDoNotFitFromASlope) {
-    // A proximity term balances the slope 5e-4 at an interior point. On the bound 0, where the
-    // violation is least, it takes its part of the bound multiplier, which is then not 5e-4. The
+    // A proximity term balances the slope 1e-4 at an interior point. On the bound 0, where the
+    // violation is least, it takes its part of the bound multiplier, which is then not 1e-4. The
     // row scaling allows for the sizes of the two slopes, and the first-order test with a proximity
     // term does not.
     for (const bool bounded : {false, true}) {
         for (const bool scaled : {false, true}) {
             SCOPED_TRACE(::testing::Message() << bounded << " " << scaled);
             const Model m = nearly_cancelling_slopes(bounded);
-            SqpOptions opts = with_proximity(bounded ? 1e-3 : 1.0);
+            SqpOptions opts = with_proximity(bounded ? 2e-4 : 1.0);
             opts.row_scaling = scaled;
             const SqpResult r = solve(m, opts);
             EXPECT_EQ(r.scaling.active, scaled) << "the premise";
@@ -781,7 +802,7 @@ TEST(InfeasibleExit, TheMessageTellsBoundMultipliersThatDoNotFitFromASlope) {
             EXPECT_NEAR(r.lambda(0), 1.0, 1e-6);
             EXPECT_NEAR(r.lambda(1), 1.0, 1e-6);
             EXPECT_EQ(r.x(0) == 0.0, bounded) << "the premise: on the bound";
-            EXPECT_GT(std::abs(5e-4 - r.z(0)), 1e-5) << "the premise: the multiplier is not";
+            EXPECT_GT(std::abs(1e-4 - r.z(0)), 1e-5) << "the premise: the multiplier is not";
             EXPECT_EQ(says(r, "the bound multipliers found do not fit the slope of the total "
                               "violation"),
                       bounded)

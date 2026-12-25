@@ -171,9 +171,11 @@ std::string linearized_infeasibility_message(const SqpResult &result, const std:
     const std::string distance =
         proved_distance.empty()
             ? std::string()
-            : fmt::format("; every such solution moves at least one variable by more than {} in a "
-                          "direction in which it has no bound",
-                          proved_distance);
+            : fmt::format(
+                  "; every solution of these linearized constraints within the bounds moves at "
+                  "least one variable by more than {} from the returned point, in a "
+                  "direction in which it has no bound",
+                  proved_distance);
     return fmt::format(
         "locally infeasible (uncertified: restoration reached a stationary point of the "
         "infeasibility measure, to first order within the tolerance; it was not proved, with a "
@@ -210,9 +212,6 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         }
         return iteration_limit_message(effective_iteration_cap(common, budget));
     case SolveStatus::kInfeasible:
-        if (reason == StopReason::kSubproblemFailure) {
-            return "locally infeasible (uncertified: the QP subproblem is infeasible)";
-        }
         return linearized_infeasibility_message(result, detail, proved_distance);
     case SolveStatus::kStalled:
         if (reason == StopReason::kSubproblemIterationLimit) {

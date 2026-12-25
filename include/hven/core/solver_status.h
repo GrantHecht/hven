@@ -137,16 +137,22 @@ enum class QpInexactDisposition {
 /// the engine was standing on
 /// -- and both report kWorkLimit and kTimeLimit.
 ///
+/// Every verdict, a certified kInfeasible included, speaks of the functions as they are
+/// evaluated: where cancellation dominates a constraint's computed value, the constraint can be
+/// reported violated at a point that satisfies it in exact arithmetic.
+///
 /// kInfeasible means that the solve stopped at a point that still violates the constraints. It
-/// does not prove that the problem has no feasible point. SolveResult::infeasibility_certified
+/// does not prove that the problem has no feasible point; on a nonconvex problem it is a local
+/// statement. SolveResult::infeasibility_certified
 /// says whether the constraints linearized at that point were proved to have no solution within
 /// the variable bounds.
 ///
 /// On the SQP engine the stop reason tells two shapes apart:
 /// - kNone, certified or not: the restoration phase met its own convergence test, so the slope of
 ///   the infeasibility measure h at `x`, within the variable bounds, is zero to
-///   common.optimality_tol (the Byrd-Curtis-Nocedal rapid-detection criterion); the largest
-///   violation exceeds 2 * feasibility_tol; and the second-order check did not refute the point.
+///   common.optimality_tol (the Byrd-Curtis-Nocedal rapid-detection criterion), and small
+///   against the violation left (docs/statuses.md); the largest violation exceeds
+///   2 * feasibility_tol; and the second-order check did not refute the point.
 ///   All of it speaks of every constraint, those that the equality split dropped included.
 ///   SolveResult::infeasibility_second_order says what that check established:
 ///   kPassed (the second-order necessary condition holds on the critical cone to the stated
@@ -156,7 +162,6 @@ enum class QpInexactDisposition {
 ///   dimension > 0 and found nothing). With sqp.restoration_proximity > 0 the slope of h alone
 ///   can be above the tolerance, or be within it while the bound multipliers found do not fit
 ///   it; the solve then ends kNumericalError with kRestorationNoClaim.
-/// - Reason kSubproblemFailure, never certified: the QP subproblem was infeasible.
 /// Where the second-order check found a lower-violation point (exact second derivatives: a lower
 /// violation found by evaluation along a critical direction or a curved path; differenced: a
 /// strictly lower point within the local radius at three shrinking scales) and no escape to it
@@ -304,9 +309,8 @@ enum class StopReason {
     kRestorationLocallyInfeasible = 8,
     /// The QP subproblem failed (`QpStatus::kNumericalError`) and its retry budget
     /// was spent, or an exception ended the building of its quasi-Newton form, which
-    /// is not retried. Verdict kNumericalError (kAcceptable at an acceptable point), or
-    /// kInfeasible (uncertified) for an infeasible subproblem. A QP stopped by its
-    /// minor-iteration cap is kSubproblemIterationLimit instead. SQP.
+    /// is not retried. Verdict kNumericalError (kAcceptable at an acceptable point). A QP stopped
+    /// by its minor-iteration cap is kSubproblemIterationLimit instead. SQP.
     kSubproblemFailure = 9,
     /// Feasibility restoration was requested and could not be serviced: the
     /// request came from inside a restoration sub-solve, or the per-solve entry

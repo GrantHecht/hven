@@ -306,8 +306,9 @@ struct SolveResult {
     /// stationary for the constraint violation, to the tolerance (core/solver_status.h), and not
     /// that the problem has no feasible point. Without bounds on the variables the proof is the
     /// exception, also on a convex infeasible problem. `message` says what was found instead, and
-    /// can state a proved distance: every such solution moves some variable by more than it, in a
-    /// direction in which that variable has no bound.
+    /// can state a proved distance: every solution of the linearized constraints within the bounds
+    /// moves some variable by more than it from the returned point, in a direction in which that
+    /// variable has no bound.
     ///
     /// Never set on an interrupted exit: a stop landing on the restoration phase's
     /// converged row leaves that phase's verdict alone (converged beats stop), so the
@@ -404,9 +405,9 @@ struct SolveResult {
     ///        Nlp problem, [c_E(x); c_I(x)] for a pieces problem, mapped from the
     ///        engine's own measurement (no callback is made to report it). For an
     ///        Nlp problem it is the problem's own value to the last bit where x is the
-    ///        point the engine evaluated last, as at every kOptimal exit; elsewhere (most
-    ///        exits that return an earlier point) it is formed from the measured
-    ///        g(x) - bound and carries the rounding of the bound. A free
+    ///        point the engine evaluated last, and at every kOptimal exit, also where another
+    ///        point was evaluated last; elsewhere (most exits that return an earlier point) it is
+    ///        formed from the measured g(x) - bound and carries the rounding of the bound. A free
     ///        Nlp row, which no engine measures, reads NaN (unmeasured); it is
     ///        never evaluated. EMPTY when the engine's row blocks are unmeasured --
     ///        never a zero vector, which would read as a feasible point.

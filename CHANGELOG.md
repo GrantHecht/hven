@@ -120,9 +120,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   Call them after `solve()` has returned.
 - **Fixed: `SolveResult::g` lost digits with a large row bound.** The engines work on
   `g(x) - bound`, and the value was formed again by adding the bound: for `1 <= g(x) <= 1e19` a
-  solve that ended at `g(x) = 1` reported 0, and with a bound of 1e10 the error was 9e-8. `g` is now
-  the model's own value wherever the returned `x` is the last point the engine evaluated, which is
-  so at every `kOptimal` exit; no model call is added. Other exits (an iteration limit or a stop
+  solve that ended at `g(x) = 1` reported 0, and with a bound of 1e10 the error was 9e-8. Released
+  versions up to v0.2.2 have this fault. `g` is now the model's own value at every `kOptimal` exit,
+  also where another point was evaluated last, and on other exits wherever the returned `x` is the
+  last point the engine evaluated; no model call is added. Other exits (an iteration limit or a stop
   after a rejected trial step, a best iterate returned) keep the former value where it is not. The
   same holds for `g` of the iteration event and of `best_iterate`, which is the result's `g` where
   the two are at the same `x`.
@@ -674,6 +675,40 @@ reads the first level-2 heading as the release's version. At the release it beco
   `kNumericalError` with `kRestorationNoClaim` where the slope of the violation is above the
   tolerance, or where it is within it but the bound multipliers found do not fit it. It was
   `kInfeasible`.
+- **Fixed: a feasible problem with a constraint in a small unit could end `kInfeasible` with stop
+  reason `kNone`.** Feasibility restoration ended where the slope of the total violation was below
+  `common.optimality_tol`, whatever the violation was. `5e-7 x = 3e-6` with `x >= 0` from 0 and no
+  objective was reported infeasible beside the bound, with an uncertified verdict and
+  `infeasibility_second_order` at `kPassed`; it now ends `kOptimal`. (With an objective such a
+  problem can still end as a failed restoration, at a point within the tolerance: `x` itself as the
+  objective and a first trust radius of 0.1 give `kRestorationRefused` with exact second
+  derivatives.) Two constraints with entries near 1e7 whose slopes almost cancel could end the same
+  way. The slope must now also be small against the violation that is left: what it could take off
+  within `max(1, |x_j|)` of each variable, or up to its bound, with the rounding of the slope added,
+  is at most one millionth of the violation beyond `common.feasibility_tol`. Until then restoration
+  goes on, and it may find a feasible point. If it gets no further, the solve ends as a failed
+  restoration: as `kNumericalError` with `kRestorationNoClaim`, or before that with another stop
+  reason, `kStalled` where a subproblem comes up again, or at a limit. `docs/statuses.md` lists these ends, and says what the verdict means now and
+  where it can still be wrong or missing. The second-order check is
+  asked before the slope is compared with the violation.
+
+  **The price:** some correct verdicts are lost, certified ones among them. Where a variable is
+  large, where the violation is little more than the tolerance, or where the gradients of the
+  violated constraints vanish at the point, a problem without a feasible point can end as a failed
+  restoration. A solve that ended with a wrong `kInfeasible` can now run to its iteration limit. And
+  a restoration that goes on because of this comparison leaves a point at which the second-order
+  check could have found a way down. It can then fail, stall or run to the iteration limit, or reach
+  the constraints at another point, from which the main iteration does not get on. A solve that
+  ended `kOptimal` can then end `kNumericalError`, `kStalled`, `kAcceptable` or at its iteration
+  limit; none of these says that the problem is infeasible. This concerns every QP engine, the
+  default one included.
+- **Changed: the message of an uncertified `kInfeasible` that states a distance.** It now says what
+  the distance belongs to: "every solution of these linearized constraints within the bounds moves
+  at least one variable by more than M from the returned point, in a direction in which it has no
+  bound". It read "every such solution moves ...". What is proved has not changed.
+- **Changed: `kInfeasible` no longer comes with stop reason `kSubproblemFailure`.** An infeasible QP
+  subproblem that ends the solve ends it as the failed subproblem it is, `kNumericalError`. No solve
+  is known that reached the old pair.
 - **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
   constraints linearized at the returned point have no solution within the variable bounds,
   whatever the length of the step, proved in exact arithmetic from the constraint values and the

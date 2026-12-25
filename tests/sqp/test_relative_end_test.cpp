@@ -1,0 +1,494 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// test_relative_end_test.cpp -- the slope of the constraint violation against the violation itself
+// (detail/sqp/globalization/relative_end_test.h): by hand, against its statement in exact
+// arithmetic, and in whole solves.
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/model/nlp_model.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/globalization/relative_end_test.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/sqp/sqp_solver_types.h>
+
+#include "qp/support/cert_exact_oracle.h"
+
+namespace {
+
+using namespace hven;
+using hven::detail::RelativeEndTest;
+using Mat = Eigen::MatrixXd;
+constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr double kTol = 1e-6;
+
+// Rows A x + b + x' diag(q) x (one q per row), the equalities first.
+struct Rows {
+    Index me = 0;
+    Mat A;
+    Vec b;
+    Mat q;
+    Vec x, lo, up;
+    Vec y;
+
+    Rows(Index n, Index equalities, Index inequalities)
+        : me(equalities), A(Mat::Zero(equalities + inequalities, n)),
+          b(Vec::Zero(equalities + inequalities)), q(Mat::Zero(equalities + inequalities, n)),
+          x(Vec::Zero(n)), lo(Vec::Constant(n, -kInf)), up(Vec::Constant(n, kInf)),
+          y(Vec::Ones(equalities + inequalities)) {}
+    Mat jacobian(const Vec &p) const { return A + 2.0 * q * p.asDiagonal(); }
+    Vec values(const Vec &p) const { return A * p + b + q * p.cwiseAbs2(); }
+    RelativeEndTest test(const Vec *units = nullptr) const {
+        const Mat J = jacobian(x);
+        const Vec c = values(x);
+        const Index mi = c.size() - me;
+        return detail::relative_end_test(
+            SpMatRM(J.topRows(me).sparseView()), SpMatRM(J.bottomRows(mi).sparseView()), c.head(me),
+            c.tail(mi), x, lo, up, y.head(me), y.tail(mi), kTol, units);
+    }
+};
+
+// 5e-7 x = 3e-6, which x = 6 satisfies.
+Rows small_unit() {
+    Rows r(1, 1, 0);
+    r.A(0, 0) = 5e-7;
+    r.b(0) = -3e-6;
+    r.y(0) = -1.0;
+    r.lo(0) = 0.0;
+    return r;
+}
+
+TEST(RelativeEndTest, ASmallUnitIsNotASmallSlope) {
+    Rows r = small_unit(); // violation 3e-6 less the tolerance, slope 5e-7 over the length 1
+    EXPECT_NEAR(r.test().miss, 2e-6, 1e-15);
+    EXPECT_NEAR(r.test().fall, 5e-7, 1e-15);
+    EXPECT_FALSE(r.test().passes());
+    r.up(0) = 0.0; // the way to 6 is closed
+    EXPECT_EQ(r.test().fall, 0.0);
+    EXPECT_TRUE(r.test().passes());
+}
+
+TEST(RelativeEndTest, TheLengthIsCutOnlyWhereTheViolationFalls) {
+    Rows r = small_unit();
+    r.x(0) = 0.25; // it falls upwards
+    r.up(0) = 0.5;
+    EXPECT_NEAR(r.test().fall, 5e-7 * 0.25, 1e-15);
+    r.up(0) = kInf;
+    EXPECT_NEAR(r.test().fall, 5e-7, 1e-15); // the bound at distance 0.25 below does not count
+    r.x(0) = -300.0;
+    r.lo(0) = -kInf;
+    EXPECT_NEAR(r.test().fall, 5e-7 * 300.0, 1e-13);
+}
+
+TEST(RelativeEndTest, ASlopeBelowItsRoundingMayFallToEitherSide) {
+    // K x1 - K x2 and -(K - s) x1 + K x2: the slope is s = 5e-7 in x1 and zero in x2, where both
+    // rows have entries of 1e7. Only the bound above is near.
+    Rows r(2, 0, 2);
+    r.A << 1e7, -1e7, -(1e7 - 5e-7), 1e7;
+    r.b << 1.0, 1.0;
+    r.up << 0.0, 0.0;
+    const double error = 4.0 * 0x1p-53 * 2e7;
+    EXPECT_GE(r.test().fall, 2.0 * error);
+    EXPECT_NEAR(r.test().miss, 2.0, 1e-5);
+    r.lo << 0.0, 0.0;
+    EXPECT_EQ(r.test().fall, 0.0);
+}
+
+TEST(RelativeEndTest, APriceOfTheWrongSignOnAnInequalityCountsAsNone) {
+    Rows r(1, 0, 1);
+    r.A(0, 0) = 1.0;
+    r.b(0) = -5.0; // satisfied: a negative price would count its slack as violation
+    r.y(0) = -1.0;
+    EXPECT_EQ(r.test().miss, 0.0);
+    EXPECT_FALSE(r.test().passes());
+}
+
+TEST(RelativeEndTest, TheVerdictDoesNotChangeWithTheUnitsOfTheColumns) {
+    Rows r = small_unit();
+    r.x(0) = 0.25;
+    r.up(0) = 0.75;
+    const RelativeEndTest plain = r.test();
+    for (const double d : {0x1p-20, 0x1p10}) { // x = d s: J in s is J d
+        Rows s = r;
+        s.A *= d;
+        s.x /= d;
+        s.lo /= d;
+        s.up /= d;
+        const Vec units = Vec::Constant(1, d);
+        EXPECT_DOUBLE_EQ(s.test(&units).fall, plain.fall);
+        EXPECT_DOUBLE_EQ(s.test(&units).miss, plain.miss);
+    }
+}
+
+TEST(RelativeEndTest, ANanDoesNotHoldAndWrongSizesThrow) {
+    Rows r = small_unit();
+    r.up(0) = 0.0;
+    r.y(0) = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_FALSE(r.test().passes());
+    r.lo = Vec::Zero(2);
+    EXPECT_THROW(r.test(), std::invalid_argument);
+}
+
+// THE STATEMENT, IN EXACT ARITHMETIC. Affine rows with random doubles, a point x, prices, a box,
+// and a point v of the box that meets the rows. Every double is taken for the number it is:
+//   1. the computed F is at least the exact one, sum |g_j| r_j with the exact slopes g;
+//   2. the computed M is at most the exact one, sum y_i c_i(x) - t |y_i|;
+//   3. exact M <= -sum g_j (v_j - x_j), what the way to v wins;
+//   4. so where the test holds, v is at least max(1, |x_j|) / theta away in some component j.
+// 1 and 2 are the hypotheses about rounding under which 4 is a theorem, 3 is its main step.
+TEST(RelativeEndTest, IsOnTheSafeSideOfItsExactStatement) {
+    using cert_oracle::dy_abs;
+    using cert_oracle::dy_add;
+    using cert_oracle::dy_cmp;
+    using cert_oracle::dy_mul;
+    using cert_oracle::dy_neg;
+    using cert_oracle::dy_sub;
+    using cert_oracle::dy_zero;
+    using cert_oracle::Dyadic;
+    const auto ex = [](double v) { return cert_oracle::decode(v); };
+    std::mt19937_64 gen(20261224);
+    const auto in = [&gen](int a, int b) {
+        return a + static_cast<int>(gen() % static_cast<unsigned long>(b - a + 1));
+    };
+    const auto real = [&in] { return in(-1000000, 1000000) / 999983.0; };
+    int met = 0;
+    int violated = 0;
+    for (int trial = 0; trial < 4000; ++trial) {
+        const Index n = in(1, 4);
+        const Index me = in(0, 2);
+        const Index mi = in(me == 0 ? 1 : 0, 3);
+        const Index m = me + mi;
+        Rows r(n, me, mi);
+        Vec v(n);
+        for (Index j = 0; j < n; ++j) {
+            const double size = std::pow(10.0, in(-2, 5));
+            r.x(j) = size * real();
+            v(j) = in(0, 3) == 0 ? r.x(j) : size * real();
+            const double low = std::min(v(j), r.x(j));
+            const double high = std::max(v(j), r.x(j));
+            const int side = in(0, 3); // at x or v, or a little beyond, or absent
+            r.lo(j) = side == 0 ? -kInf : side == 1 ? low - 1e-3 : low;
+            r.up(j) = in(0, 2) == 0 ? kInf : high;
+        }
+        for (Index i = 0; i < m; ++i) {
+            const double unit = std::pow(10.0, in(-7, 6));
+            for (Index j = 0; j < n; ++j) {
+                r.A(i, j) = in(0, 2) == 0 ? 0.0 : unit * real();
+            }
+            r.b(i) = -r.A.row(i).dot(v); // met at v up to rounding
+            r.y(i) = i < me ? real() : std::abs(real());
+        }
+        // Rows two and one of the same direction: slopes that nearly cancel.
+        if (m >= 2 && in(0, 1) == 0) {
+            r.A.row(m - 1) = -r.A.row(m - 2) * (1.0 + 1e-15 * in(-9, 9));
+            r.b(m - 1) = -r.A.row(m - 1).dot(v);
+            r.y(m - 1) = std::abs(r.y(m - 2));
+            r.y(m - 2) = std::abs(r.y(m - 2));
+        }
+        const RelativeEndTest got = r.test();
+        Dyadic miss = dy_zero();
+        Dyadic win = dy_zero();
+        Dyadic fall = dy_zero();
+        bool v_meets = true;
+        for (Index i = 0; i < m; ++i) {
+            Dyadic at_x = ex(r.b(i));
+            Dyadic at_v = ex(r.b(i));
+            for (Index j = 0; j < n; ++j) {
+                at_x = dy_add(at_x, dy_mul(ex(r.A(i, j)), ex(r.x(j))));
+                at_v = dy_add(at_v, dy_mul(ex(r.A(i, j)), ex(v(j))));
+            }
+            v_meets = v_meets && dy_cmp(i < me ? dy_abs(at_v) : at_v, ex(kTol)) <= 0;
+            miss = dy_add(miss,
+                          dy_sub(dy_mul(ex(r.y(i)), at_x), dy_mul(ex(kTol), dy_abs(ex(r.y(i))))));
+        }
+        if (!v_meets) {
+            continue; // rows of size 1e11, rounded by more than the tolerance
+        }
+        ++met;
+        violated += cert_oracle::dy_sign(miss) > 0 ? 1 : 0;
+        for (Index j = 0; j < n; ++j) {
+            Dyadic g = dy_zero();
+            for (Index i = 0; i < m; ++i) {
+                g = dy_add(g, dy_mul(ex(r.y(i)), ex(r.A(i, j))));
+            }
+            const Dyadic step = dy_sub(ex(v(j)), ex(r.x(j)));
+            win = dy_sub(win, dy_mul(g, step));
+            const double length = std::max(1.0, std::abs(r.x(j)));
+            const double bound = cert_oracle::dy_sign(g) > 0 ? r.lo(j) : r.up(j);
+            Dyadic way = ex(length);
+            if (std::isfinite(bound)) {
+                const Dyadic room = dy_abs(dy_sub(ex(r.x(j)), ex(bound)));
+                way = dy_cmp(room, way) < 0 ? room : way;
+            }
+            fall = dy_add(fall, dy_mul(dy_abs(g), way));
+        }
+        // Not in the allowances: the last places of F, and those of t |y|, which move t by less
+        // than one part in 10^15.
+        EXPECT_GE(dy_cmp(dy_mul(ex(got.fall), ex(1.0 + 0x1p-48)), fall), 0) << trial;
+        const double last_places = 0x1p-50 * kTol * r.y.lpNorm<1>();
+        EXPECT_LE(dy_cmp(ex(got.miss), dy_add(miss, ex(last_places))), 0) << trial;
+        EXPECT_LE(dy_cmp(miss, win), 0) << trial;
+        // No component of v - x is longer than 2.1e5, less than r_j / theta >= 1e6.
+        EXPECT_FALSE(got.passes()) << trial;
+    }
+    EXPECT_GE(met, 3000);
+    EXPECT_GE(violated, 1000);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Whole solves, each with the walk and with the active-set kernel (where the build has it).
+
+class Problem final : public detail::NlpModel {
+  public:
+    explicit Problem(const Rows &rows) : r(rows), hess(Mat::Zero(r.x.size(), r.x.size())) {
+        grad = Vec::Zero(r.x.size());
+    }
+    Rows r;
+    Mat hess;
+    Vec grad;
+
+    Index n() const override { return r.x.size(); }
+    Index me() const override { return r.me; }
+    Index mi() const override { return r.b.size() - r.me; }
+    double eval_f(const Vec &x) const override { return 0.5 * x.dot(hess * x) + grad.dot(x); }
+    Vec eval_grad(const Vec &x) const override { return hess * x + grad; }
+    Vec all(const Vec &x) const {
+        Vec c = r.values(x);
+        return c;
+    }
+    Vec eval_ce(const Vec &x) const override { return all(x).head(me()); }
+    Vec eval_ci(const Vec &x) const override { return all(x).tail(mi()); }
+    SpMatRM jac(const Vec &x, Index from, Index count) const {
+        Mat J = r.jacobian(x);
+        SpMatRM out(count, n());
+        for (Index i = 0; i < count; ++i) {
+            for (Index j = 0; j < n(); ++j) {
+                out.insert(i, j) = J(from + i, j);
+            }
+        }
+        out.makeCompressed();
+        return out;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override { return jac(x, 0, me()); }
+    SpMatRM eval_jac_i(const Vec &x) const override { return jac(x, me(), mi()); }
+    SpMatRM eval_hess(const Vec &, double sigma, const Vec &le, const Vec &li) const override {
+        Vec price(me() + mi());
+        price << le, li;
+        Mat H = sigma * hess;
+        H.diagonal() += 2.0 * r.q.transpose() * price;
+        SpMatRM out(n(), n());
+        for (Index i = 0; i < n(); ++i) {
+            for (Index j = i; j < n(); ++j) {
+                out.insert(i, j) = H(i, j);
+            }
+        }
+        out.makeCompressed();
+        return out;
+    }
+    const Vec &lower() const override { return r.lo; }
+    const Vec &upper() const override { return r.up; }
+    Vec start_point() const override { return r.x; }
+    double largest_miss(const Vec &x) const {
+        double worst = 0.0;
+        const Vec c = all(x);
+        for (Index i = 0; i < c.size(); ++i) {
+            worst = std::max(worst, i < me() ? std::abs(c(i)) : c(i));
+        }
+        return worst;
+    }
+};
+
+class RelativeEndTestSolve : public ::testing::TestWithParam<bool> {
+  protected:
+    void SetUp() override {
+#if !defined(HVEN_HAS_QP_KERNEL) || !HVEN_HAS_QP_KERNEL
+        if (GetParam()) {
+            GTEST_SKIP() << "this build has no active-set kernel";
+        }
+#endif
+    }
+    static SqpResult solve(const Problem &p, double radius, bool row_scaling = true,
+                           int escapes = 3) {
+        SqpOptions o;
+        o.common.verbosity = Verbosity::kSilent;
+        o.common.max_iterations = 200;
+        o.trust_region_initial = radius;
+        o.row_scaling = row_scaling;
+        o.advanced.max_restoration_escapes = escapes;
+        SqpSolver s(o);
+        if (GetParam()) {
+            detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
+        }
+        return s.solve(detail::problem_ref(p), p.start_point());
+    }
+};
+INSTANTIATE_TEST_SUITE_P(Engines, RelativeEndTestSolve, ::testing::Bool(),
+                         [](const auto &i) { return i.param ? "Kernel" : "Walk"; });
+
+TEST_P(RelativeEndTestSolve, ASmallUnitBesideABoundIsSolved) {
+    for (const int side : {1, -1}) { // x >= 0 and its mirror image, from the bound
+        for (const double radius : {0.1, 1.0, 10.0}) {
+            Rows r = small_unit();
+            if (side < 0) {
+                r.A *= -1.0;
+                std::swap(r.lo, r.up);
+                r.lo(0) = -kInf;
+            }
+            Problem p(r);
+            const SqpResult s = solve(p, radius);
+            EXPECT_EQ(s.status, SolveStatus::kOptimal) << side << " " << radius;
+            EXPECT_LE(p.largest_miss(s.x), kTol) << side << " " << radius;
+        }
+    }
+}
+
+TEST_P(RelativeEndTestSolve, ASmallUnitWithAnObjectiveIsNotCalledInfeasible) {
+    // The objective x pulls back to the bound. With the radius 0.1 the solve ends as a refused
+    // restoration, at a point within the tolerance; the status is not asked for here.
+    for (const double radius : {0.1, 1.0, 10.0}) {
+        Problem p(small_unit());
+        p.grad(0) = 1.0;
+        const SqpResult s = solve(p, radius);
+        EXPECT_NE(s.status, SolveStatus::kInfeasible) << radius << s.message;
+        EXPECT_LE(p.largest_miss(s.x), kTol) << radius;
+    }
+}
+
+TEST_P(RelativeEndTestSolve, TwoLargeRowsThatNearlyCancelAreNotCalledInfeasible) {
+    // K (x1 - x2) <= 0 and 1e-5 - (K - d) x1 + K x2 <= 0 hold at x1 = x2 = -1e-5 / d.
+    for (const bool box : {false, true}) {
+        for (const double d : {5e-7, 9e-7}) {
+            for (const double radius : {0.1, 1.0, 10.0}) {
+                Rows r(2, 0, 2);
+                r.A << 1e7, -1e7, -(1e7 - d), 1e7;
+                r.b << 0.0, 1e-5;
+                if (box) {
+                    r.up.setZero();
+                }
+                Problem p(r);
+                // Without row scaling: with it, the older test did not call these infeasible.
+                EXPECT_NE(solve(p, radius, false).status, SolveStatus::kInfeasible)
+                    << box << " " << d << " " << radius;
+            }
+        }
+    }
+}
+
+TEST_P(RelativeEndTestSolve, AProblemWithoutAFeasiblePointIsStillCalledInfeasible) {
+    for (const double s : {3e-6, 1.0, 1e4}) { // s (x1 + x2) >= 3 s in [0, 1]^2
+        Rows r(2, 0, 1);
+        r.A << -s, -s;
+        r.b << 3.0 * s;
+        r.lo.setZero();
+        r.up.setOnes();
+        const SqpResult out = solve(Problem(r), 1.0);
+        EXPECT_EQ(out.status, SolveStatus::kInfeasible) << s;
+        EXPECT_EQ(out.stop_reason, StopReason::kNone) << s;
+    }
+    for (const double r1 : {1e-4, 1.0}) { // x <= 1 and x >= 1 + r1, between them the slopes cancel
+        Rows r(1, 0, 2);
+        r.A << 1.0, -1.0;
+        r.b << -1.0, 1.0 + r1;
+        EXPECT_EQ(solve(Problem(r), 1.0).status, SolveStatus::kInfeasible) << r1;
+    }
+}
+
+// 0.3 x <= 3e5 and 0.3 x >= 3e5 + 1e-4 with x >= 0: the slopes cancel at x near 1e6, but what is
+// allowed for their rounding, over a length of 1e6, is more than a millionth of the violation.
+Rows contradiction_far_out() {
+    Rows r(1, 0, 2);
+    r.A << 0.3, -0.3;
+    r.b << -3e5, 3e5 + 1e-4;
+    r.lo.setZero();
+    return r;
+}
+
+// 1e-5 - 1e-9 x - q x^2 <= 0 with 0 <= x <= w: met at w, and linearized at 0 without a solution.
+Rows small_slope_that_curves(double q, double w) {
+    Rows r(1, 0, 1);
+    r.A << -1e-9;
+    r.q << -q;
+    r.b << 1e-5;
+    r.lo.setZero();
+    r.up.setConstant(w);
+    return r;
+}
+
+TEST_P(RelativeEndTestSolve, TheSecondOrderCheckIsAskedWhereOnlyTheSlopeTestFails) {
+    const Rows r = small_slope_that_curves(1.0099e-5, 1.0);
+    Problem p(r);
+    p.grad(0) = 1.0;
+    const SqpResult s = solve(p, 1.0);
+    EXPECT_EQ(s.status, SolveStatus::kOptimal) << s.message;
+    EXPECT_GE(s.counters.diagnostics.restoration_second_order_escapes, 1);
+    EXPECT_LE(p.largest_miss(s.x), kTol);
+}
+
+TEST_P(RelativeEndTestSolve, ARefutedPointThatTheSlopeTestRefusesIsNotCalledInfeasible) {
+    // The same problem without an escape to the lower point.
+    const Rows r = small_slope_that_curves(1.0099e-5, 1.0);
+    Problem p(r);
+    p.grad(0) = 1.0;
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = 1.0;
+    o.advanced.max_restoration_escapes = 0;
+    SqpSolver solver(o);
+    if (GetParam()) {
+        detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+    }
+    const SqpResult s = solver.solve(detail::problem_ref(p), p.start_point());
+    EXPECT_GE(s.counters.diagnostics.restoration_second_order_refuted_stops, 1) << "premise";
+    EXPECT_NE(s.status, SolveStatus::kInfeasible) << s.message;
+    EXPECT_EQ(s.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+}
+
+TEST_P(RelativeEndTestSolve, AZeroStepWithNewMultipliersIsNoStandstill) {
+    // x1 = x2 - 5e-6 and x1 = x2 + 5e-6 - 1.01e-5 x1^2 in 0 <= x1 <= 1: met near x1 = x2 = 0.995.
+    // From 0 the slopes cancel, and the curvature enters with the multipliers of the zero step.
+    for (const double radius : {0.1, 1.0, 10.0}) {
+        for (const double pull : {0.0, 1.0}) {
+            Rows r(2, 2, 0);
+            r.A << 1.0, -1.0, -1.0, 1.0;
+            r.q(1, 0) = -1.01e-5;
+            r.b << 5e-6, 5e-6;
+            r.lo << 0.0, -2.0;
+            r.up << 1.0, 2.0;
+            Problem p(r);
+            p.grad(0) = pull;
+            const SqpResult s = solve(p, radius, false);
+            EXPECT_NE(s.status, SolveStatus::kInfeasible) << radius << " " << pull << s.message;
+            if (pull == 0.0) {
+                EXPECT_LE(p.largest_miss(s.x), kTol) << radius;
+            }
+            // With the pull the phase is refused and refuted again and again near 0, each time with
+            // a small radius, and three restarts can be too few: the solve then ends as a failed
+            // restoration. With ten it reaches the constraints.
+            const SqpResult more = solve(p, radius, false, 10);
+            EXPECT_NE(more.status, SolveStatus::kInfeasible)
+                << radius << " " << pull << more.message;
+            EXPECT_LE(p.largest_miss(more.x), kTol) << radius << " " << pull;
+        }
+    }
+}
+
+TEST_P(RelativeEndTestSolve, APhaseThatStandsStillEnds) {
+    // From a point of least violation: zero steps, the first of which finds the multipliers.
+    Rows r = contradiction_far_out();
+    r.x(0) = 1e6;
+    const SqpResult s = solve(Problem(r), 1.0);
+    EXPECT_NE(s.status, SolveStatus::kOptimal) << s.message;
+    EXPECT_EQ(s.counters.restoration_entries, 1);
+    EXPECT_LE(s.counters.restoration_iters, 3);
+}
+
+} // namespace
