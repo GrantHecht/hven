@@ -2579,6 +2579,12 @@ ElasticLadderReport detail::run_elastic_ladder(
                                    ? std::min(opts.common.feasibility_tol, opts.qp.feasibility_tol)
                                    : opts.common.feasibility_tol;
     ElasticQp elastic = build_elastic_subproblem(qp, window, rho_0, relax_above);
+    // WHICH RULE A STEP THAT LEAVES ROWS OPEN IS READ BY (ElasticLadderReport::usable). Without the
+    // stricter one no fall is asked for, and the multiplier stop has nothing to hide.
+    const bool must_approach = seed.approach_from.has_value();
+    if (!must_approach) {
+        elastic.useful_fall = -std::numeric_limits<double>::infinity();
+    }
     QpSolution seed_elastic =
         seed.evidence != nullptr
             ? elastic_evidence_seed(elastic, qp, *seed.evidence, opts)
@@ -2841,18 +2847,22 @@ ElasticLadderReport detail::run_elastic_ladder(
     // inert at today's call site, a landmine for any later consumer of the report.
     const bool closed =
         qs_e.status == QpStatus::kOptimal && step_violation_bound <= opts.common.feasibility_tol;
-    const bool reduced = qs_e.status == QpStatus::kOptimal &&
-                         elastic.violation_l1 - step_violation_bound > elastic.useful_fall;
+    const bool reduced =
+        qs_e.status == QpStatus::kOptimal &&
+        (must_approach
+             ? elastic.violation_l1 - step_violation_bound > elastic.useful_fall
+             : step_violation_bound <= elastic.violation_l1 - opts.common.feasibility_tol);
     // EXACT ZERO, DELIBERATELY: see THE KNIFE-EDGE RULING above
     // for why a tolerance was considered and not added here.
     const bool promises_f = qs_e.status == QpStatus::kOptimal &&
                             (qn != nullptr ? qn->predicted_decrease(qp, p_elastic)
                                            : predicted_decrease(qp, p_elastic)) > 0.0;
-    // A PROMISE OF f COUNTS ONLY WHERE THE ROWS ARE MET (ElasticLadderReport::usable). The ladder
-    // ends on the LARGEST miss and `closed` reads the SUM, so a rung at a feasible iterate can be
-    // open: restoration would have nothing to restore there.
-    const bool iterate_feasible = seed.iterate_feasibility <= opts.common.feasibility_tol;
-    const bool usable = closed || reduced || (promises_f && iterate_feasible);
+    // WHERE A STEP MUST APPROACH, A PROMISE OF f COUNTS ONLY IF THE ROWS ARE MET. The ladder ends
+    // on the LARGEST miss and `closed` reads the SUM, so a rung at a feasible iterate can be open:
+    // restoration would have nothing to restore there.
+    const bool promise_counts =
+        !must_approach || *seed.approach_from <= opts.common.feasibility_tol;
+    const bool usable = closed || reduced || (promises_f && promise_counts);
 
     // ONE STRUCT-FILL, NO RE-DERIVATION: each field is the expression the driver
     // read in place. `elastic` and `qs_e` move out LAST, after p_elastic, the
@@ -2930,7 +2940,7 @@ QpSolution detail::certified_feasibility_fallback(
     // RUNG A -- THE ELASTIC QP, ALWAYS. Feasible by construction, so the suspicion is answered
     // by SOLVING something rather than by accumulating symptoms (this header's ELASTIC TIER
     // note). The EVIDENCE arm: the tier escaped with no QpSolution to map a seed from.
-    const ElasticSeedSource elastic_seed_source{nullptr, &evidence, row.tested_feasibility};
+    const ElasticSeedSource elastic_seed_source{nullptr, &evidence};
     // EVERY ACTIVATION THIS ROUTE RAISED, whatever the engine then did with it:
     // the counter is named for activations, so the first attempt is charged here and the retry
     // below charges its own -- `elastic_activations == walk-route + elastic_from_ipqp_escape`.
@@ -9049,6 +9059,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         SqpSolverImpl sub(phase_opts, SqpSolverImpl::RestorationSubDriverTag{});
         sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
         sub.elastic_stop_on_ = elastic_stop_applies();
+        sub.phase_of_kernel_run_ = kernel_run(st);
         sub.restoration_wrapper_ = &wrapper;
         sub.restoration_stall_ = &phase_stall;
         sub.restoration_stall_offset_ = st.out.counters.factorizations - phase_f_entry;
@@ -12593,7 +12604,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // what the engine would have resolved the +inf sentinel to.
         // FINITE on the shipped path: `delta` starts at trust_region_initial.
         const double window = std::min(st.delta, opts_.qp.trust_region_radius);
-        const ElasticSeedSource elastic_seed_source{&mj.qs, nullptr, mj.kkt.feasibility};
+        const ElasticSeedSource elastic_seed_source{
+            &mj.qs, nullptr,
+            kernel_run(st) ? std::optional<double>(mj.kkt.feasibility) : std::nullopt};
         QpSolveOverrides rung_accuracy; // THE ROW-ACCURACY CAP (sqp_solver_impl.h)
         set_row_accuracy(st, rung_accuracy);
         // CONSUMED, NEVER RE-RUN: `++elastic_activations` lives inside the ladder, so a
@@ -14363,6 +14376,10 @@ bool SqpSolverImpl::kernel_alone([[maybe_unused]] const SolveState &st) const no
 #else
     return false;
 #endif
+}
+
+bool SqpSolverImpl::kernel_run(const SolveState &st) const noexcept {
+    return is_restoration_sub_driver_ ? phase_of_kernel_run_ : kernel_alone(st);
 }
 
 std::optional<detail::ElasticRungKernel>

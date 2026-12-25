@@ -1049,13 +1049,14 @@ struct ElasticLadderReport {
     /// part); 0.0 when not kOptimal. slack_l1 + this bounds the step's linearized violation.
     double rung_residual_l1 = 0.0;
     bool closed = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= feas_tol: shut.
-    /// kOptimal, and slack_l1 + rung_residual_l1 lies below violation_l1 by more than
-    /// ElasticQp::useful_fall.
+    /// kOptimal, and slack_l1 + rung_residual_l1 lies below violation_l1 by at least feas_tol; with
+    /// ElasticSeedSource::approach_from by more than ElasticQp::useful_fall.
     bool reduced = false;
     bool promises_f = false; ///< kOptimal and predicted_decrease(qp, p_elastic) > 0.
-    /// closed || reduced, or promises_f at an iterate that the convergence test calls feasible.
-    /// Elsewhere a step that leaves rows open and does not approach them is no step: the published
-    /// methods restore there, and with f unbounded below such steps never end.
+    /// closed || reduced || promises_f. With ElasticSeedSource::approach_from promises_f counts
+    /// only at an iterate that the convergence test calls feasible: elsewhere a step that leaves
+    /// rows open and does not approach them is no step. The published methods restore there, and
+    /// with f unbounded below such steps never end.
     bool usable = false;
     /// @brief True iff the penalty can no longer lower this step's linearized violation. The final
     /// rung solved kOptimal, and one of two things holds:
@@ -1115,10 +1116,10 @@ struct ElasticSeedSource {
     /// the WORKING SET at the evidence's least-infeasible point (the ratio rule on
     /// its retained duals, geometric activity when they are absent).
     const IpqpInfeasibilityEvidence *evidence = nullptr;
-    /// Not a seed: the feasibility the convergence test reads at the iterate (SqpKkt::feasibility).
-    /// Within the tolerance a promised fall of f alone makes the last rung usable. The default says
-    /// that the iterate is not feasible.
-    double iterate_feasibility = std::numeric_limits<double>::infinity();
+    /// Not a seed: given where a step that leaves rows open must approach them, the runs of
+    /// SqpSolverImpl::kernel_run. The value is the feasibility the convergence test reads at the
+    /// iterate (SqpKkt::feasibility).
+    std::optional<double> approach_from = std::nullopt;
 };
 
 /// @brief What the active-set kernel did with the elastic rungs of one solve. Internal: no public
@@ -1147,7 +1148,7 @@ struct ElasticRungKernel {
 
 // Preconditions are documented, not validated: every arm of `seed` degrades to
 // "no hint" on a size it cannot use or a block that never fired, and the ladder
-// never reads it for a verdict. `iterate_feasibility` is no arm and is read for `usable`.
+// never reads it for a verdict. `approach_from` is no arm and is read for `usable`.
 
 /// @brief Runs the rho ladder to exhaustion and judges the rung it stopped on.
 /// @param engine The engine every rung solves with.
@@ -1456,9 +1457,10 @@ class SqpSolverImpl {
     /// It does not say that the problem itself has none. With affine equalities and convex
     /// inequalities a feasible problem has feasible linearizations, so it ends uncertified
     /// (rounding in the model's values: linearized_infeasibility.h, THE MARGIN). With other rows
-    /// the flag can be true on a feasible problem: xyz = 1 from (1, 0, 1) ends at the origin. The
-    /// trace has no qp.mode line for a subproblem that the kernel answered. The kernel's steps and
-    /// factorizations count towards the work limits, also where it gave no answer.
+    /// the flag can be true on a feasible problem: xyz = 1 from (1, 0, 1) ends at the origin with
+    /// the walk behind the kernel. The trace has no qp.mode line for a subproblem that the kernel
+    /// answered. The kernel's steps and factorizations count towards the work limits, also where it
+    /// gave no answer.
     ///
     /// @throws std::invalid_argument if @p on in a build that does not contain the kernel;
     ///         std::logic_error if a solve is in flight.
@@ -2878,6 +2880,10 @@ class SqpSolverImpl {
     ElasticKernelCounts elastic_kernel_counts_; // as kernel_counts_
     /// Whether this solve's subproblems and rungs are the kernel's, with no walk behind it.
     bool kernel_alone(const SolveState &st) const noexcept;
+    /// Whether this run's main subproblems are the kernel's alone. A restoration phase, whose own
+    /// subproblems the walk solves, answers for the solve that began it.
+    bool kernel_run(const SolveState &st) const noexcept;
+    bool phase_of_kernel_run_ = false; // told by the parent
     /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
     std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
     // What a ladder of this solve is given for its multiplier stop: null is off.

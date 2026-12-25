@@ -75,13 +75,14 @@ struct Ladder {
     ElasticStopCounts counts;
 };
 
-Ladder climb(const QpProblem &qp, double window, const SqpOptions &opts = {}, bool stop = true) {
+Ladder climb(const QpProblem &qp, double window, const SqpOptions &opts = {}, bool stop = true,
+             std::optional<double> approach_from = std::nullopt) {
     QpEngine engine(opts.qp, 0, linear::DensePolicy::kNever, QpExperimental{});
     SqpCounters counters;
     Ladder l;
-    l.report = run_elastic_ladder(engine, qp, ElasticSeedSource{}, window, opts, counters,
-                                  std::nullopt, nullptr, nullptr, nullptr, kInf, -1, nullptr,
-                                  nullptr, stop ? &l.counts : nullptr);
+    l.report = run_elastic_ladder(engine, qp, {nullptr, nullptr, approach_from}, window, opts,
+                                  counters, std::nullopt, nullptr, nullptr, nullptr, kInf, -1,
+                                  nullptr, nullptr, stop ? &l.counts : nullptr);
     return l;
 }
 
@@ -209,6 +210,26 @@ TEST(ElasticMultiplierStop, LargeRowsAreJudgedRelativeToTheirViolation) {
     EXPECT_EQ(l.report.rungs_climbed, 0);
     EXPECT_NEAR(l.report.slack_l1, 4e9 / 21, 1.0);
     EXPECT_TRUE(l.report.weight_exhausted);
+}
+
+// min 1/2 p^2  s.t.  6e-7 p <= -0.3, |p| <= 0.1: the violation can fall by 6e-8. The first rung
+// lowers it by 4e-11. What is left of the fall is less than 1e-7, a tenth of the tolerance, to
+// which the stop proves a violation least. Where a step must approach the row the margin is 3e-8,
+// the fall that makes it a step, and the ladder climbs to the weight that finds it; elsewhere it
+// stops at once.
+TEST(ElasticMultiplierStop, TheMarginIsSmallerWhereAStepMustApproach) {
+    const QpProblem qp = make_qp({1}, {0}, {}, {{{6e-7}}, {-0.3}}, {-kInf}, {kInf});
+    const Ladder any = climb(qp, 0.1);
+    ASSERT_EQ(any.report.qp_status, QpStatus::kOptimal);
+    EXPECT_EQ(any.report.rungs_climbed, 0);
+    EXPECT_EQ(any.counts.stops, 1);
+    EXPECT_TRUE(any.report.weight_exhausted);
+    EXPECT_FALSE(any.report.reduced);
+    const Ladder approach = climb(qp, 0.1, {}, true, 0.3);
+    ASSERT_EQ(approach.report.qp_status, QpStatus::kOptimal);
+    EXPECT_GT(approach.report.rungs_climbed, 0);
+    EXPECT_TRUE(approach.report.reduced);
+    EXPECT_TRUE(approach.report.usable);
 }
 
 TEST(ElasticMultiplierStop, ALadderThatClosesIsNotAsked) {

@@ -221,8 +221,7 @@ numerically at a violated iterate; `refused_certificate` -- its infeasibility ce
 on `ipqp_fallback` the interior-point tier's status at its escape),
 `rung_status` (the final rung's), `rho` (the final rung's penalty), `rungs` (climbed above the first), `closed`,
 `reduced`, `promises_f`, `slack_l1` (0 unless the final rung is optimal), `exhausted` (the ladder gave no
-usable step: its final rung is not optimal, is neither `closed` nor `reduced` (the linearized violation falls by more
-than 1e-6 min(1, r) of itself, r the trust radius) and has no `promises_f` at an iterate that is feasible to the tolerance, or its step is zero once
+usable step: its final rung is not optimal, is neither `closed` nor `reduced` nor `promises_f`, or its step is zero once
 projected onto the bounds; it does not say that the penalty is at its last value), then (I19-1) `rho_0` (the
 surviving ladder's first penalty: after a certified fallback's floor retry that is the floor, not the first
 attempt's value), `minor_iterations` and `factorizations` (the ladder's own QP work over every rung it
@@ -232,6 +231,11 @@ solved; a certified fallback's floor retry includes its first ladder). The same 
 usable ladder it is the status of the rung that supplied the step (normally `optimal`). So `qp_status:
 "optimal"` with `ladder.main_status: "infeasible"` is a main QP that was infeasible and an elastic rung that
 produced the step.
+
+`reduced` is a fall of the linearized violation by at least `common.feasibility_tol`. In a solve whose main QPs the
+internal active-set kernel solves alone, and in its restoration phase, it is a fall by more than 1e-6 min(1, r) of the
+violation, r the trust radius, and `promises_f` keeps a ladder from being `exhausted` only at an iterate that is
+feasible to the tolerance.
 
 **Binding flags (I19-1).** `trust_region_binding` is true when the trust RADIUS held at least one variable of the
 step; `step_limit_binding` is true when a `caller_step_limit` pin did. Before that change this key (then spelled `tr_binding`) was the merged flag
