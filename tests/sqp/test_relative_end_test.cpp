@@ -700,8 +700,12 @@ TEST_P(RelativeEndTestSolve, AFeasiblePointWithoutAnObjectiveIsNotResumedFrom) {
 }
 
 TEST_P(RelativeEndTestSolve, AnEntryPointThatIsHandedBackKeepsItsMultipliers) {
-    // -x^2 / 2 - 3 x - 6 = 0 has no solution. The phase ends worse than it began, at a point where
-    // the main problem had already priced the row, and found nothing better on its way.
+    // -x^2 / 2 - 3 x - 6 = 0 has no solution: it is missed by 3 / 2 + (x + 3)^2 / 2, least at -3.
+    // Whether a phase gets there or fails on its way is a matter of the last digits, so the way is
+    // closed: within 0.32 of -3 the row has a value at one point only, the first at which it is
+    // asked for. The main iteration comes to that point (-2.7056), prices the row there and finds
+    // no step from it. Every other point that has a value is then worse, by 0.0078 at least, and
+    // none of them is stationary: the phase cannot end but as failed, with nothing better found.
     Rows r(1, 1, 0);
     r.A << -3;
     r.b << -6;
@@ -711,10 +715,38 @@ TEST_P(RelativeEndTestSolve, AnEntryPointThatIsHandedBackKeepsItsMultipliers) {
     Problem p(r);
     p.hess << 3;
     p.grad << 2;
-    const SqpResult s = solve(p, 1e3, false);
-    ASSERT_EQ(s.stop_reason, StopReason::kRestorationFailed) << "premise: " << s.message;
-    EXPECT_NEAR(s.x(0), -2.7056, 1e-3) << "premise: the entry point";
-    EXPECT_GT(std::abs(s.lambda(0)), 100.0) << "the last subproblem's price";
+    std::optional<double> entry;
+    p.unmeasurable = [&](const Vec &x) {
+        if (std::abs(x(0) + 3.0) >= 0.32) {
+            return false;
+        }
+        if (!entry) {
+            entry = x(0);
+        }
+        return x(0) != *entry;
+    };
+    int rows = 0;
+    const SqpResult s = solve(p, 1e3, false, [&](const Vec &) { ++rows; });
+    ASSERT_TRUE(entry) << "premise";
+    EXPECT_NEAR(*entry, -2.7056, 1e-3) << "premise";
+    ASSERT_GE(rows, 2) << "premise: a phase that has moved";
+    EXPECT_EQ(s.status, SolveStatus::kNumericalError) << s.message;
+    EXPECT_EQ(s.stop_reason, StopReason::kRestorationFailed) << s.message;
+    EXPECT_EQ(s.x(0), *entry);
+    EXPECT_GT(std::abs(s.lambda(0)), 100.0) << "the last subproblem's price, not the phase's";
+    // The same iterate, reached under an iteration limit: with the multipliers held there.
+    std::optional<SqpResult> held;
+    for (int cap = 1; cap < 20 && !held; ++cap) {
+        entry.reset();
+        SqpResult h = solve(p, 1e3, false, {}, {}, cap);
+        if (h.status == SolveStatus::kIterationLimit && h.x == s.x &&
+            h.counters.restoration_entries == 0) {
+            held = std::move(h);
+        }
+    }
+    ASSERT_TRUE(held) << "premise";
+    EXPECT_EQ(s.lambda, held->lambda);
+    EXPECT_EQ(s.z, held->z);
 }
 
 // 0.3 x <= 3e5 and 0.3 x >= 3e5 + 1e-4 with x >= 0: the slopes cancel at x near 1e6, but what is
