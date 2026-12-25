@@ -1507,13 +1507,31 @@ TEST_P(EvaluatedPoint, AMainTrialPointCounts) {
 TEST_P(EvaluatedPoint, ThePointOfAFailedSubproblemCounts) {
     Kind k = main_kind(main_row, falls_then_high, 1.0, 1.0);
     k.qp_iterations = 1;
-    expect_no_claim(solve_kind(k));
+    const SqpResult r = solve_kind(k);
+    expect_no_claim(r);
+    // The first subproblem failed, and the solve went on: the point is that of its attempt.
+    EXPECT_GT(r.counters.qp_failures_routed, 0);
+    ASSERT_GT(r.history.size(), 1U);
+    ASSERT_TRUE(r.history[1].sqp->qp_status.has_value());
+    const QpStatus first = *r.history[1].sqp->qp_status;
+    EXPECT_TRUE(first == QpStatus::kIterationLimit || first == QpStatus::kNumericalError)
+        << "status " << static_cast<int>(first);
+    ASSERT_GT(k.model.asked.size(), 1U);
+    EXPECT_NEAR(k.model.asked[1], k.point, 1e-9);
 }
 TEST_P(EvaluatedPoint, ACorrectionPointCounts) {
     expect_no_claim(solve_kind(main_kind(corrected_row, corrected_objective, 2.0, -0.5)));
 }
 TEST_P(EvaluatedPoint, AnElasticStepsPointCounts) {
-    expect_no_claim(solve_kind(main_kind(elastic_row, elastic_objective, 0.5, 0.5)));
+    const Kind k = main_kind(elastic_row, elastic_objective, 0.5, 0.5);
+    const SqpResult r = solve_kind(k);
+    expect_no_claim(r);
+    // An elastic step ran, the first attempt's, and the point is that step's.
+    EXPECT_GT(r.counters.elastic_activations, 0);
+    ASSERT_GT(r.history.size(), 1U);
+    EXPECT_EQ(r.history[1].sqp->elastic, std::optional<bool>(true));
+    ASSERT_GT(k.model.asked.size(), 1U);
+    EXPECT_NEAR(k.model.asked[1], k.point, 1e-9);
 }
 TEST_P(EvaluatedPoint, ARestorationTrialPointCounts) {
     for (const bool soc : {false, true}) {
