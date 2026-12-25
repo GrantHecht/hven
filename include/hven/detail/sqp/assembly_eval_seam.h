@@ -53,6 +53,7 @@
 #include <hven/core/types.h>
 #include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/sqp/feasible_point.h>
 #include <hven/detail/sqp/nlp_eval.h>
 #include <hven/model/claim_space.h>
 #include <hven/model/claim_stream_source.h>
@@ -117,6 +118,10 @@ class AssemblyEvalSeam {
     /// @brief Names the problem whose declared row values every bundle carries from now on
     ///        (NlpEval::rows); null for none. It must outlive this seam.
     void read_row_values_of(const Problem *problem) noexcept { rows_of_ = problem; }
+
+    /// @brief Every evaluation of the rows is shown to @p judge, rows in the caller's units, from
+    ///        here on; null ends it.
+    void show_points_to(detail::FeasiblePointJudge *judge) noexcept { judge_ = judge; }
 
     /// @brief The provider this seam is bound to.
     ClaimStreamSource &aggregate() const noexcept { return *aggregate_; }
@@ -375,6 +380,7 @@ class AssemblyEvalSeam {
     // (SqpOptions::row_scaling == false) cost nothing at all.
     detail::ProblemScaling scaling_;
 
+    detail::FeasiblePointJudge *judge_ = nullptr;
     const Problem *rows_of_ = nullptr;
 
     ClaimStreamSource *aggregate_ = nullptr;

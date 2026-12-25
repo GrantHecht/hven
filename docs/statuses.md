@@ -15,7 +15,7 @@ spellings, never integers: the numbers of retired values are not reused.
 | `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier: the `termination.acceptable_*_tol` tolerances (default 1e-4 each, 100 times the default convergence tolerances; each tolerance in effect is the larger of the acceptable one and its convergence tolerance), met in your units as well as in the scaled problem's when the solve is scaled. The interior-point engine reports it after `termination.acceptable_iterations` (default 15) consecutive iterates inside those tolerances (the message gives the count), or when the iteration cannot continue from an iterate inside them (the message says what stopped it). On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point; on a scaled SQP solve the stationarity is read componentwise in your units, as the convergence test's caller-unit guard reads it; on an unscaled SQP solve the stationarity of the returned `x`, multipliers and `z` must be within the tolerance too. The stop reason is then `kNone` and the message names the exit. One further SQP case, also with stop reason `kNone`: a converged point whose stationarity exceeds `optimality_tol` at the returned multipliers, after small negative inequality multipliers were set to zero, and is within `termination.acceptable_stationarity_tol` there. |
 | `kIterationLimit` | yes | yes | The iteration cap was reached (`common.max_iterations`; per phase on the interior-point engine). `returned_best_iterate` says whether the best iterate was returned instead of the last (`common.return_best`). |
 | `kInfeasible` | uncertified only | certified or not | See [below](#kinfeasible-certified-or-not). |
-| `kStalled` | yes | yes | The iteration stopped making progress. On the SQP this happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`, or, with stop reason `kNone`, when the same QP subproblem came up again with no step judged since (below), where restoration would have ended the solve `kInfeasible` although the solve had reached feasible points ([below](#kinfeasible-certified-or-not); the message says so), or at a converged point whose stationarity at the returned multipliers (small negative inequality multipliers are set to zero in the result) exceeds `optimality_tol` and is outside the acceptable tier; the message says so and `stationarity` has the value. |
+| `kStalled` | yes | yes | The iteration stopped making progress. On the SQP this happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`, or, with stop reason `kNone`, when the same QP subproblem came up again with no step judged since (below), where restoration would have ended the solve `kInfeasible` although the solve had evaluated feasible points ([below](#kinfeasible-certified-or-not); the message says so), or at a converged point whose stationarity at the returned multipliers (small negative inequality multipliers are set to zero in the result) exceeds `optimality_tol` and is outside the acceptable tier; the message says so and `stationarity` has the value. |
 | `kDiverging` | yes | never | Interior-point only: a residual became non-finite, or stayed past the `termination.divergence_*_tol` thresholds for a window of iterations. |
 | `kNumericalError` | yes | yes | No usable answer. The stop reason says which exit. |
 | `kInterrupted` | yes | yes | The callback returned `CallbackAction::kStop`, the stop token was triggered, or an exception escaped (then read `solver.last_result()`). |
@@ -80,23 +80,23 @@ step inside the variable bounds lowers the violation. That is not a proof that n
 exists, near the returned point or elsewhere, and it does not say that the violation has a local
 minimum there. What each engine tests is in the list at the end of this section.
 
-The SQP engine does not report `kInfeasible` once the solve itself has been at a feasible point.
-That is a start point or an accepted iterate, in the main iteration or inside feasibility
-restoration, at which every constraint and bound holds to within `feasibility_tol` in your units.
-Where restoration would then end the solve `kInfeasible`, the solve ends `kStalled`
-with stop reason `kNone`, the message says that feasible points were reached, and
-`infeasibility_certified` is false. The point returned follows the rules of every failed
-restoration ([below](#the-point-that-a-failed-restoration-returns)). It need not be one of the
-feasible points.
-Trial points that were rejected do not count. An accepted point does, also where the solve then went
-back from it because a derivative was not finite there or its evaluation threw `EvaluationError`.
+The SQP engine does not report `kInfeasible` once the solve has evaluated your constraints at a
+point where every constraint and bound holds to within `feasibility_tol` in your units, whether or
+not it went to that point. Two cases are left out: a point at which your functions threw or gave a
+value that is not finite, and a point that restoration tried and rejected while it had set all
+equality constraints aside as dependent, because it does not read them there. Where restoration
+would then end the solve `kInfeasible`, the solve ends `kStalled` with stop reason `kNone`, the
+message says that feasible points were evaluated, and `infeasibility_certified` is false. The point
+returned follows the rules of every failed restoration
+([below](#the-point-that-a-failed-restoration-returns)). It need not be one of the feasible points.
 
 To get a feasible point, set `common.return_best`. With `kOnAnyNonOptimal` the best iterate of the
 main iteration is returned. With `kOnLimit` it is only recorded, in `result.best_iterate`. By
 default (`kNever`, and neither an iteration callback nor a stop token) it is not recorded. If one of
 the main iterates was feasible in your units and the solve did not go back from it, the best iterate
-is feasible too, on a scaled solve up to rounding. A feasible point that only restoration reached is
-never the best iterate; an iteration callback with `CallbackScope::kIncludeRestoration` sees it.
+is feasible too, on a scaled solve up to rounding. A feasible point that only restoration reached,
+or that was evaluated and rejected, is never the best iterate. An iteration callback with
+`CallbackScope::kIncludeRestoration` sees the points that restoration reached.
 
 `result.infeasibility_certified` is the only field that tells a certified `kInfeasible` from an
 uncertified one (`include/hven/solver/solve_result.h`). True means: the constraints, linearized at
@@ -153,7 +153,8 @@ take seconds with millions of nonzeros.
   Feasibility restoration converged to a point that is still infeasible: its violation of your
   constraints or variable bounds is above `feasibility_tol`. At a point within the tolerance the
   solve ends `kStalled` (`kStageStalled`) instead, also when the problem is infeasible by less than
-  the tolerance.
+  the tolerance. This engine does not keep track of feasible points that it evaluated earlier
+  ([known limitation 38](known-limitations.md)).
 - **SQP, stop reason `kNone`, certified or not:** the restoration phase converged at a point whose
   largest violation exceeds `2 * feasibility_tol`: the slope of the total violation, within the
   variable bounds, is zero to `common.optimality_tol`, and the second-order check did not refute
