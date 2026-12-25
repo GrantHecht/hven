@@ -155,6 +155,11 @@ Solve::Work Solve::judge_finished_point() {
     return Work::kEnd;
 }
 
+bool Solve::is_empty_column(Index l) const {
+    return !is_slack(l) && cert::empty_column(p_.hessian(), p_.cost,
+                                              {p_.rows, p_.col_start, p_.row_index, p_.values}, l);
+}
+
 // kGoOn: the point can be judged. Otherwise the labels have changed, or the solve has ended.
 Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, BasisReason &unread) {
     FinishedPoint &f = *out_.finished;
@@ -162,7 +167,11 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
     e.convex = cert::convex_by_entries(p_.hessian());
     e.declared = p_.convex_declared;
     e.weakly_active = f.caps.weakly_active;
-    e.temporary_left = std::count(before.begin(), before.end(), cert::Standing::kTemporary) > 0;
+    // A temporary label of an empty column says nothing about the others (cert::empty_column).
+    for (Index l = 0; l < total(); ++l) {
+        e.temporary_left = e.temporary_left ||
+                           (before[at(l)] == cert::Standing::kTemporary && !is_empty_column(l));
+    }
     // What a call of the layer, or a series of solves, has left. kGoOn: the basis has the labels of
     // the point; without a solution `unread` says why.
     const auto look = [&](const LayerOutcome &o) {

@@ -70,7 +70,9 @@ std::vector<Index> Solve::labels_to_ask(bool &skipped) const {
         const Index l = (two_.asked_last + k) % total();
         const LabelState s = state(l);
         const bool temporary = s == LabelState::kTemporary;
-        if (p_.fixed(l) || (!temporary && (s != LabelState::kNonbasic || !is_weak_side(l)))) {
+        // Along an empty column no way leads down.
+        if (p_.fixed(l) || is_empty_column(l) ||
+            (!temporary && (s != LabelState::kNonbasic || !is_weak_side(l)))) {
             continue;
         }
         if (is_set_aside(l)) {

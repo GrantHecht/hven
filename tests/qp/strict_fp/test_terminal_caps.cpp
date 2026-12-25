@@ -2345,7 +2345,15 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
         const ExactEnd e = exact_end(p, r.y);
         Index fail = 0;
         for (std::size_t j = 0; j < n; ++j) {
-            if (p.nonbasic(j) && p.lower[j] != p.upper[j]) {
+            // An empty column holds nothing that is weak.
+            bool empty = p.c[j] == 0.0;
+            for (std::size_t k = 0; k < n; ++k) {
+                empty = empty && p.h[j][k] == 0.0;
+            }
+            for (std::size_t i = 0; i < p.a.size(); ++i) {
+                empty = empty && p.a[i][j] == 0.0;
+            }
+            if (p.nonbasic(j) && p.lower[j] != p.upper[j] && !empty) {
                 // Or within the rounding, which only the reading itself knows closely.
                 const double z = p.standing[j] == S::kAtLower ? r.z[j] : -r.z[j];
                 weakly = weakly || !(z > 0.0);
@@ -2405,6 +2413,25 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
     EXPECT_GT(off, 200);
     EXPECT_GT(wrong, 500);
     EXPECT_GT(summed_exactly, 300);
+}
+
+// A column is empty only without a cost, without an entry of H and without one of the rows, each
+// compared with 0 exactly. A stored 0 is no entry.
+TEST_F(TerminalCapsTest, AColumnIsEmptyWithoutAnyTerm) {
+    const std::vector<Index> start{0, 1, 2};
+    const std::vector<Index> rows{0, 0};
+    for (const double v : {0.0, -0.0, 1e-300, -1.0, kNaN}) {
+        for (int where = 0; where < 3; ++where) {
+            SCOPED_TRACE(v);
+            SCOPED_TRACE(where);
+            const Values cost{where == 0 ? v : 0.0, 1.0};
+            const Hessian h(Dense{{where == 1 ? v : 0.0, 0.0}, {0.0, 1.0}});
+            const Values value{where == 2 ? v : 0.0, 1.0};
+            const SparseColumns a{1, start, rows, value};
+            EXPECT_EQ(empty_column(h.view(), cost, a, 0), v == 0.0);
+            EXPECT_FALSE(empty_column(h.view(), cost, a, 1));
+        }
+    }
 }
 
 // ---- weak sides and the second order ----------------------------------------------------------

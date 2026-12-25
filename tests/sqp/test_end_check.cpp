@@ -1714,6 +1714,90 @@ TEST(EndCheck, ABoundWithAPriceOfRoundingSizeVerifiesNothing) {
     EXPECT_NE(r.message.find("second order not verified"), std::string::npos) << r.message;
 }
 
+// min y - y^2 / 2 - x^4 over 0 <= y <= 1 and x <= 1 from (0, 0), which is a maximum along x. Slope
+// and curvature are 0 there, so x is in no term of the subproblem, and the kernel certifies the
+// point without it: that says nothing of x, at its bound 0 or between two bounds. The subproblem of
+// a variable that is in no term of the problem looks the same.
+TEST(EndCheck, AVariableThatTheSubproblemDoesNotSeeVerifiesNothing) {
+    for (const double quartic : {1.0, 0.0}) {
+        for (const double lower : {0.0, -1.0}) {
+            SCOPED_TRACE(quartic);
+            SCOPED_TRACE(lower);
+            Model m;
+            m.f = [=](double x, double y) { return y - 0.5 * y * y - quartic * x * x * x * x; };
+            m.g = [=](double x, double y) {
+                return Model::Pair{-4.0 * quartic * x * x * x, 1.0 - y};
+            };
+            m.h = [=](double x, double) { return std::array{-12.0 * quartic * x * x, 0.0, -1.0}; };
+            m.lo = Vec{{lower, 0.0}};
+            m.up = Vec::Ones(2);
+            const Solved r = solve(m);
+            EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+            EXPECT_EQ(r.x, m.start);
+            EXPECT_EQ(r.end.asked, 1);
+            EXPECT_EQ(r.end.word, EndWord::kNotVerified);
+            EXPECT_TRUE(says(r, "second order not verified")) << r.message;
+        }
+    }
+}
+
+// min 100 u v + v^2 / 2 - 1e-7 v over u >= 0 from (0, 0), an end within the tolerance. The step to
+// v = 1e-7 gives the bound of u a price, and the subproblem is certified. Its u has an entry of H
+// off the diagonal and no other term. The word does not depend on which of the two comes first.
+TEST(EndCheck, AVariableWithAnEntryOffTheDiagonalAloneLeavesTheWord) {
+    for (const bool first : {true, false}) {
+        SCOPED_TRACE(first);
+        Model m;
+        m.f = [=](double x, double y) {
+            const double v = first ? y : x;
+            return 100.0 * x * y + 0.5 * v * v - 1e-7 * v;
+        };
+        m.g = [=](double x, double y) {
+            return first ? Model::Pair{100.0 * y, 100.0 * x + y - 1e-7}
+                         : Model::Pair{100.0 * y + x - 1e-7, 100.0 * x};
+        };
+        m.h = [=](double, double) {
+            return first ? std::array{0.0, 100.0, 1.0} : std::array{1.0, 100.0, 0.0};
+        };
+        m.lo(first ? 0 : 1) = 0.0;
+        const Solved r = solve(m);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.x, m.start);
+        EXPECT_EQ(r.end.asked, 1);
+        EXPECT_EQ(r.end.word, EndWord::kCertified);
+        EXPECT_FALSE(says(r, "second order not verified")) << r.message;
+    }
+}
+
+// min y - y^2 / 2 from (1/2, 1/2), where x is in the row x <= y, or x = y, and in nothing else: the
+// row and the bound x >= 1/2 hold the point, both with the price 1/2. And at y = 0 with x fixed at
+// 0: it cannot move, whatever its term is. Both ends are certified.
+TEST(EndCheck, AVariableInARowAloneOrFixedLeavesTheWord) {
+    for (int where = 0; where < 3; ++where) {
+        SCOPED_TRACE(where);
+        Model m;
+        m.f = [](double, double y) { return y - 0.5 * y * y; };
+        m.g = [](double, double y) { return Model::Pair{0.0, 1.0 - y}; };
+        m.h = [](double, double) { return std::array{0.0, 0.0, -1.0}; };
+        m.lo = Vec::Zero(2);
+        m.up = Vec{{where == 2 ? 0.0 : 1.0, 1.0}};
+        if (where < 2) {
+            m.c = {[](double x, double y) { return x - y; }};
+            m.a = {[](double, double) { return Model::Pair{1.0, -1.0}; }};
+            m.cxx = {[](double, double) { return 0.0; }};
+            m.equality = where == 1;
+            m.lo(0) = 0.5;
+            m.start = Vec{{0.5, 0.5}};
+        }
+        const Solved r = solve(m);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.x, m.start);
+        EXPECT_EQ(r.end.asked, 1);
+        EXPECT_EQ(r.end.word, EndWord::kCertified);
+        EXPECT_FALSE(says(r, "second order not verified")) << r.message;
+    }
+}
+
 // The multiplier of the row x <= 1e12 + 5e-10 that the subproblem gives is short by 5e-4, and x
 // does not move under its step: the solve estimates the prices again and passes. `cycles`: with a
 // second variable that goes between 1 and the double below it, so that this happens only when a

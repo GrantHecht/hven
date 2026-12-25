@@ -331,12 +331,32 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
     return {};
 }
 
+/// Whether variable j has no cost and no nonzero entry of H or of the rows. Along it the objective
+/// and the rows are constant, and "certified strict" says nothing of it.
+inline bool constant_along(const detail::kernel::KernelInput &in, std::size_t j) {
+    if (in.cost[j] != 0.0) {
+        return false;
+    }
+    for (auto t = in.hessian.outer[j]; t < in.hessian.outer[j + 1]; ++t) {
+        if (in.hessian.values[t] != 0.0) {
+            return false;
+        }
+    }
+    for (auto t = in.a.col_start[j]; t < in.a.col_start[j + 1]; ++t) {
+        if (in.a.values[static_cast<std::size_t>(t)] != 0.0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// The first thing that contradicts the report "certified strict" of an end; empty if nothing does.
 /// There is one basic label for each row, their columns are nonsingular, and no temporary label is
 /// left. Every working label with two different sides has a multiplier that is not 0 and of its
 /// right sign. The Hessian reduced to the superbasic labels is positive definite. Then x is a
-/// strict local minimizer for the multipliers returned. Everything is decided exactly, on dense
-/// copies.
+/// strict local minimizer for the multipliers returned. A variable along which everything is
+/// constant (constant_along()) is left aside, temporary or at a side: x is strict in the others.
+/// Everything is decided exactly, on dense copies.
 inline std::string strict_defect(const detail::kernel::KernelInput &in,
                                  const detail::kernel::KernelResult &r) {
     using namespace exact_terminal;
@@ -351,6 +371,10 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     std::vector<std::size_t> reduced;
     for (std::size_t l = 0; l < n + m; ++l) {
         const LabelState state = r.labels.state[l];
+        if (l < n && (state == LabelState::kTemporary || state == LabelState::kNonbasic) &&
+            constant_along(in, l)) {
+            continue;
+        }
         if (state == LabelState::kTemporary) {
             return named("a temporary label is left: label", l);
         }

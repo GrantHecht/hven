@@ -201,7 +201,7 @@ TEST_F(FinishedPointAtACorner, TheWordOfTheCallerIsEnough) {
 }
 
 // x0 has no reason to move and is not on a bound: nothing is known along it. With H = 0 that does
-// not matter.
+// not matter, nor if x0 is in no term of the problem: then the objective is constant along it.
 TEST(FinishedPoint, AVariableLeftBetweenItsBounds) {
     Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
     KernelStart start;
@@ -215,11 +215,95 @@ TEST(FinishedPoint, AVariableLeftBetweenItsBounds) {
     const Hessian h(2, {{1, 1, -1.0}});
     in.hessian = h.view();
     r = solve(in, start);
+    expect_optimal(r, Report::kCertifiedStrict);
+    EXPECT_EQ(r.x, start.x);
+    EXPECT_FALSE(r.finished->evidence.temporary_left);
+    EXPECT_EQ(r.labels.state[0], S::kTemporary);
+    // With -x0 x1 it is in H, and 0 along x0 alone.
+    const Hessian coupled(2, {{1, 0, -1.0}, {1, 1, -1.0}});
+    in.hessian = coupled.view();
+    r = solve(in, start);
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                Report::kUnverified);
     EXPECT_TRUE(r.finished->evidence.temporary_left);
     EXPECT_FALSE(r.finished->only_indicated());
     EXPECT_EQ(r.labels.state[0], S::kTemporary);
+}
+
+// min 2 x1 - x1^2 / 2 with x1 in [0, 1], at 0: x0 is in no term. Wherever it is and whatever its
+// label says, the point is a minimizer, strict in x1.
+TEST(FinishedPoint, AnEmptyColumnDoesNotHideTheSecondOrder) {
+    const Hessian h(2, {{1, 1, -1.0}});
+    for (const double x0 : {0.0, 0.5, 1.0}) {
+        for (const bool boxed : {true, false}) {
+            for (const bool row : {false, true}) {
+                SCOPED_TRACE(x0);
+                SCOPED_TRACE(boxed);
+                SCOPED_TRACE(row);
+                Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+                if (row) {
+                    q = Qp{{{0.0, 1.0}}, {{0.0, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
+                }
+                if (!boxed) {
+                    q.lower[0] = -kInf;
+                    q.upper[0] = kInf;
+                }
+                q.cost = {0.0, 2.0};
+                KernelInput in = q.input();
+                in.hessian = h.view();
+                KernelStart start;
+                start.x = {x0, 0.0};
+                const KernelResult r = solve(in, start);
+                expect_optimal(r, Report::kCertifiedStrict);
+                EXPECT_EQ(r.x, start.x);
+                EXPECT_EQ(r.bound_multipliers[0], 0.0);
+                EXPECT_FALSE(r.finished->evidence.weakly_active);
+                EXPECT_FALSE(r.finished->evidence.temporary_left);
+            }
+        }
+    }
+}
+
+// x0 in a term, however small, or at a maximum: it goes on blocking. The kernel is kept from
+// leaving the point, which it otherwise would where the objective falls.
+TEST(FinishedPoint, AColumnWithATermIsNotLeftAside) {
+    KernelOptions stay;
+    stay.leave_points = false;
+    enum class Term { kMaximum, kCost, kHessian, kRow };
+    for (const Term term : {Term::kMaximum, Term::kCost, Term::kHessian, Term::kRow}) {
+        SCOPED_TRACE(static_cast<int>(term));
+        Qp q{{}, {}, {{-1.0, 1.0}, {0.0, 1.0}}};
+        if (term == Term::kRow) {
+            q = Qp{{{1e-300, 1.0}}, {{-kInf, 5.0}}, {{-1.0, 1.0}, {0.0, 1.0}}};
+        }
+        q.cost = {term == Term::kCost ? 1e-300 : 0.0, 1.0};
+        const Hessian h = term == Term::kMaximum   ? Hessian(2, {{0, 0, -1.0}, {1, 1, -1.0}})
+                          : term == Term::kHessian ? Hessian(2, {{1, 0, 1e-300}, {1, 1, -1.0}})
+                                                   : Hessian(2, {{1, 1, -1.0}});
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        KernelStart start;
+        start.x = {0.0, 0.0};
+        const KernelResult r = solve(in, start, stay);
+        EXPECT_EQ(r.x, start.x);
+        expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                   Report::kUnverified);
+        EXPECT_TRUE(r.finished->evidence.temporary_left);
+    }
+}
+
+// The search for a way down asks the two weak sides of -x0 x1 and not the third variable, which is
+// in no term.
+TEST(FinishedPoint, AnEmptyColumnIsNotAskedForAWayDown) {
+    Qp q{{{1.0, 1.0, 0.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
+    const Hessian h(3, {{1, 0, -1.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    const KernelResult r = solve(in);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kIndicated);
+    EXPECT_EQ(r.finished->search, DescentSearch::kNoneFound);
+    EXPECT_EQ(r.search.labels, 2);
 }
 
 // min x - x^2 / 2 on [0, 1] without a row: there is no basis that could be close to singular.

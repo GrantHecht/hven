@@ -318,9 +318,10 @@ struct TerminalCaps {
 ///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.
 /// `tolerance` and `scale` are as above and nothing reads them. The working side of a row is weak
 /// if |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j. `weakly_active` is
-/// read AFTER (a) and (b): a row that has lost its multiplier holds nothing. A bound counts as
-/// strictly active only if |z_j| > F_j, a row only if |a_ij y_i| > F_j in some column with a test,
-/// and one without an entry in such a column is not asked, because it restricts no direction:
+/// read AFTER (a) and (b): a row that has lost its multiplier holds nothing. An empty column
+/// (empty_column()) holds no weakly active side: along it the objective is constant. A bound counts
+/// as strictly active only if |z_j| > F_j, a row only if |a_ij y_i| > F_j in some column with a
+/// test, and one without an entry in such a column is not asked, because it restricts no direction:
 /// with an exact sum the sign of z_j is certain for this y, but y is that of a solve.
 /// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
 /// changed by at most 10 m_j, the sides by at most feasibility_tolerance. That is a backward error;
@@ -335,6 +336,14 @@ struct TerminalCaps {
 /// not begin at 0 or decrease, or an index in `rows` or `columns` does not exist
 [[nodiscard]] TerminalCaps read_terminal_caps(const TerminalPoint &point, std::span<double> y,
                                               std::span<double> z);
+
+/// Whether variable j has no cost, no entry in its row and column of H and none in its column of
+/// the rows, exactly: a stored 0 is no entry, a NaN is one. q and every row are then the same for
+/// every x_j, so its label says nothing about the other variables, and along x_j the objective is
+/// constant. For a variable only, and for data whose sizes have been checked (check of
+/// read_terminal_caps()); `hessian` stores both triangles.
+[[nodiscard]] bool empty_column(const SymCsrView &hessian, std::span<const double> cost,
+                                const SparseColumns &a, Index j);
 
 /// Whether the entries of H alone show that it is positive semidefinite: every stored entry off the
 /// diagonal is 0 and every one on it is finite and >= 0. False says nothing about H. For the
@@ -366,7 +375,7 @@ struct SecondOrderEvidence {
     double sigma_certified = 0.0; ///< with kCertified: the proven bound for the basis
     double sigma_indicated = 0.0; ///< the estimate
     bool weakly_active = false;   ///< TerminalCaps::weakly_active
-    bool temporary_left = false;
+    bool temporary_left = false;  ///< of a column that is not empty (empty_column()), or a slack
 };
 /// In the order in which they are asked for, which is not one of strength: kConvex and
 /// kCertifiedStrict are proofs, kDeclared is the caller's word. It comes before kCertifiedStrict so
@@ -387,10 +396,12 @@ enum class SecondOrder : std::uint8_t {
     kIndicated,
     kUnverified,
 };
-/// The first that applies. kCertifiedStrict needs a certified basis with sigma_certified >=
-/// kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no weakly active
-/// side; kIndicated needs sigma_indicated > 0; both need reduced_positive_definite and no
-/// temporary.
+/// The first that applies. In TerminalCaps::weakly_active and in `temporary_left` empty columns are
+/// left aside: along them the objective is constant, so a kCertifiedStrict point is a strict
+/// minimizer in the other variables only. kCertifiedStrict needs a certified basis with
+/// sigma_certified >= kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no
+/// weakly active side; kIndicated needs sigma_indicated > 0; both need reduced_positive_definite
+/// and no temporary.
 ///
 /// A basis is certified by a reading, which has a work limit (basis::BasisOptions). With the
 /// default one and more than about 200 basic structurals, unless the solve was long, there is no

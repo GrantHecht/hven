@@ -8749,6 +8749,32 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
 
 static bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
 
+// Whether a variable that can move has no cost here, no entry of H and none of a row, a stored 0
+// being no entry. The subproblem is constant along it, and the kernel leaves it aside when it
+// certifies a point. The problem itself need not be constant: -x^4 is empty at its maximum. One
+// triangle of H is stored, so an entry of H counts for its row and for its column.
+static bool has_empty_column(const QpProblem &qp) {
+    std::vector<bool> used(static_cast<std::size_t>(qp.n()), false);
+    for (const SpMatRM *m : {&qp.H, &qp.Ae, &qp.Ai}) {
+        for (Index i = 0; i < m->outerSize(); ++i) {
+            for (SpMatRM::InnerIterator it(*m, i); it; ++it) {
+                if (it.value() != 0.0) {
+                    used[static_cast<std::size_t>(it.col())] = true;
+                    if (m == &qp.H) {
+                        used[static_cast<std::size_t>(i)] = true;
+                    }
+                }
+            }
+        }
+    }
+    for (Index j = 0; j < qp.n(); ++j) {
+        if (!used[static_cast<std::size_t>(j)] && qp.g(j) == 0.0 && qp.lower(j) != qp.upper(j)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
                                           const AssemblyEvalSeam &seam) {
     using detail::EndWord;
@@ -8814,7 +8840,9 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
                                          seam.lower(), seam.upper(), d});
     if (!detail::falls_by_curvature(excess, st.ev.f)) {
         // A side whose price is not clearly above 0 was held all the same: it can close a way down.
-        if (qs.status != QpStatus::kOptimal || std::isnan(excess) || qs.certificate.weakly_active) {
+        // And along a variable that the subproblem does not see, nothing is known.
+        if (qs.status != QpStatus::kOptimal || std::isnan(excess) || qs.certificate.weakly_active ||
+            has_empty_column(st.qp)) {
             return ends(unverified);
         }
         ++count.certified;

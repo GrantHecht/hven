@@ -905,6 +905,14 @@ reads the first level-2 heading as the release's version. At the release it beco
   answer is still not called optimal. Some solves that ended `infeasible` or stalled beside a
   solution are now optimal. The price: some that ended with a numerical error now run to the
   iteration limit, and a few that ended `infeasible` end with a numerical error.
+- **Fixed (internal, the active-set QP kernel, which no option selects): a variable that is in no
+  term of the problem no longer hides the second order.** With no cost, no entry of the Hessian and
+  none of a row, its label was still read: between its bounds, or at a bound with the multiplier 0,
+  the answer was "second order not verified". Such a variable is now left aside: along it the
+  objective of the subproblem is constant, so a certified point is a strict minimizer in the other
+  variables only. The point that is returned does not change. Where the check of an optimal end
+  solves a subproblem, it still says "second order not verified": the problem itself need not be
+  constant along a variable that its subproblem does not see, as with `y - y^2/2 - x^4` at 0.
 - **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,
   `detail::cert::verify_farkas_exact`). Given the constraint data, the box in force and a candidate
   multiplier vector, it decides in integer arithmetic whether the candidate proves the constraints

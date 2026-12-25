@@ -532,7 +532,9 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         see(out.wrong_signed.bounds, out.wrong_signed.column, wrong_part(s, fixed, z[j]), label);
         // z_j is that of the y of a solve. One within F_j could be 0 for another y. So could a y_i
         // that is within it in every column, and below.
-        see_active(out, s, fixed, std::fabs(z[j]) > l.rounding ? z[j] : 0.0);
+        if (!empty_column(p.hessian, p.cost, a, label)) {
+            see_active(out, s, fixed, std::fabs(z[j]) > l.rounding ? z[j] : 0.0);
+        }
         out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= limit ? 1 : 0;
         for (Index t = a.start[j]; t < a.start[j + 1]; ++t) {
             const std::size_t i = at(a.row[at(t)]);
@@ -858,6 +860,24 @@ TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<dou
 }
 
 } // namespace
+
+bool empty_column(const SymCsrView &hessian, std::span<const double> cost, const SparseColumns &a,
+                  Index j) {
+    if (cost[at(j)] != 0.0) {
+        return false;
+    }
+    for (Index t = hessian.outer[j]; t < hessian.outer[j + 1]; ++t) {
+        if (hessian.values[t] != 0.0) {
+            return false;
+        }
+    }
+    for (Index t = a.start[at(j)]; t < a.start[at(j) + 1]; ++t) {
+        if (a.value[at(t)] != 0.0) {
+            return false;
+        }
+    }
+    return true;
+}
 
 TerminalCaps read_terminal_caps(const TerminalPoint &p, std::span<double> y, std::span<double> z) {
     check_point(p, y, z);
