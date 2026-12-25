@@ -177,6 +177,235 @@ TEST_F(ActiveSetKernelDriverSeams, WithoutAnAnswerTheSolveIsTheWalks) {
     EXPECT_LE(parted, 5);
 }
 
+// What the kernel says of a way down is counted with every answer, taken or not, and the word on
+// the last one is in the message of an optimal end. It changes nothing else.
+TEST_F(ActiveSetKernelDriverSeams, AWayDownThatIsLeftIsCountedAndSaid) {
+    using Search = hven::detail::kernel::DescentSearch;
+    constexpr const char *kSaid = "can still fall by negative curvature";
+    const Solved plain = solve(hill(1.0), options());
+    ASSERT_EQ(plain.status, SolveStatus::kOptimal);
+    EXPECT_EQ(plain.message.find(kSaid), std::string::npos);
+    const Index asked = plain.kernel.asked;
+    ASSERT_GT(asked, 0);
+    for (const Search word : {Search::kNoneFound, Search::kBlockedAtZero, Search::kStopped,
+                              Search::kSeenNotMade, Search::kGivenBack}) {
+        SCOPED_TRACE(static_cast<int>(word));
+        KernelSeam::on_result = [word](int, KernelResult &r) {
+            if (r.finished) {
+                r.finished->search = word;
+                r.search.released_held = 1;
+                r.search.released_sides = 2;
+            }
+        };
+        const Solved r = solve(hill(1.0), options());
+        const bool left = word == Search::kSeenNotMade || word == Search::kGivenBack;
+        const bool blocked = word == Search::kBlockedAtZero;
+        EXPECT_EQ(r.status, plain.status);
+        EXPECT_EQ(r.x, plain.x);
+        EXPECT_EQ(r.kernel.asked, asked);
+        EXPECT_EQ(r.kernel.descents_released, 3 * asked);
+        EXPECT_EQ(r.kernel.descents_left, left ? asked : 0);
+        EXPECT_EQ(r.kernel.descents_blocked, blocked ? asked : 0);
+        EXPECT_EQ(r.kernel.descent_left, left);
+        EXPECT_EQ(r.kernel.descent_blocked, blocked);
+        EXPECT_EQ(r.message.find(kSaid) != std::string::npos, left);
+    }
+}
+
+// Only the last answer counts for the message, and the next solve begins without a word.
+TEST_F(ActiveSetKernelDriverSeams, AWayDownOfAnEarlierSubproblemIsNotSaid) {
+    using Search = hven::detail::kernel::DescentSearch;
+    int results = 0;
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        if (r.finished && ++results == 1) {
+            r.finished->search = Search::kSeenNotMade;
+        }
+    };
+    const Solved r = solve(*make_hs(7).model, options());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    ASSERT_GT(results, 1);
+    EXPECT_EQ(r.kernel.descents_left, 1);
+    EXPECT_FALSE(r.kernel.descent_left);
+    EXPECT_EQ(r.message.find("negative curvature"), std::string::npos);
+}
+
+// Smooth in a box, without a row or with one inequality row.
+struct Smooth : NlpModel {
+    Smooth(const Vec &x, double lower, double upper)
+        : start_(x), lower_(Vec::Constant(x.size(), lower)),
+          upper_(Vec::Constant(x.size(), upper)) {}
+    // The upper triangle of the Hessian: its diagonal, and the entry (0, 1).
+    static SpMatRM hessian(const Vec &diagonal, double h01) {
+        SpMatRM h(diagonal.size(), diagonal.size());
+        for (Index j = 0; j < diagonal.size(); ++j) {
+            h.insert(j, j) = diagonal(j);
+        }
+        h.insert(0, 1) = h01;
+        h.makeCompressed();
+        return h;
+    }
+    Index n() const override { return start_.size(); }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, n()); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, n()); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return start_; }
+
+  private:
+    Vec start_, lower_, upper_;
+};
+
+// min |x|^2  s.t.  exp(-8 |x|^2) <= exp(-8): every point of the unit circle is a solution. Beside
+// the circle the Lagrangian curves down along it by as much as the first order is open, so every
+// iterate there has a way down that the solution has not.
+struct CircleOfSolutions final : Smooth {
+    CircleOfSolutions() : Smooth(Vec{{1.0, 0.25}}, -1e20, 1e20) {}
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override { return x.squaredNorm(); }
+    Vec eval_grad(const Vec &x) const override { return 2.0 * x; }
+    Vec eval_ci(const Vec &x) const override {
+        return Vec::Constant(1, std::exp(-8.0 * x.squaredNorm()) - std::exp(-8.0));
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        const double d = -16.0 * std::exp(-8.0 * x.squaredNorm());
+        SpMatRM j(1, 2);
+        j.insert(0, 0) = d * x(0);
+        j.insert(0, 1) = d * x(1);
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &l) const override {
+        const double e = std::exp(-8.0 * x.squaredNorm());
+        const double d = 2.0 * s - 16.0 * l(0) * e;
+        const double w = 256.0 * l(0) * e;
+        return hessian(Vec{{d + w * x(0) * x(0), d + w * x(1) * x(1)}}, w * x(0) * x(1));
+    }
+};
+
+// Without an end to it the search goes round the circle: 93 majors and 40 steps downhill.
+TEST_F(ActiveSetKernelDriverSeams, StepsDownhillDoNotGoRoundACircleOfSolutions) {
+    Options o = options();
+    o.trust_region_initial = 0.0625;
+    o.common.max_iterations = 50;
+    const Solved r = solve(CircleOfSolutions(), o);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.f, 1.0, 1e-8);
+    EXPECT_LE(r.iterations, 20);
+    EXPECT_GE(r.kernel.descents_released, 1);
+    EXPECT_GE(r.kernel.descents_withheld, 1);
+}
+
+// min -x0^2 / 2 + x1^2 (1/2 - x0) + (x2 - 1)^4 on [0, 1]^3 from 0. The way down along x1 is there
+// only at x0 = 1, after the one along x0, and f has fallen by all that was promised. x2 takes many
+// majors, so the first order is open at both.
+struct TwoWaysDown final : Smooth {
+    TwoWaysDown() : Smooth(Vec::Zero(3), 0.0, 1.0) {}
+    double eval_f(const Vec &x) const override {
+        return -0.5 * x(0) * x(0) + x(1) * x(1) * (0.5 - x(0)) + std::pow(x(2) - 1.0, 4);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        return Vec{{-x(0) - x(1) * x(1), 2.0 * x(1) * (0.5 - x(0)), 4.0 * std::pow(x(2) - 1.0, 3)}};
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        const double t = x(2) - 1.0;
+        return hessian(s * Vec{{-1.0, 1.0 - 2.0 * x(0), 12.0 * t * t}}, -2.0 * s * x(1));
+    }
+};
+
+TEST_F(ActiveSetKernelDriverSeams, ASecondStepDownhillAfterARealFall) {
+    std::vector<double> promised;
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        if (r.fall_since_left) {
+            promised.push_back(*r.fall_since_left);
+        }
+    };
+    const Solved r = solve(TwoWaysDown(), options());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.x(0), 1.0);
+    EXPECT_EQ(r.x(1), 1.0);
+    ASSERT_EQ(promised.size(), 2);
+    EXPECT_NEAR(promised[0], 0.5, 1e-12);
+    EXPECT_NEAR(promised[1], 0.5, 1e-12);
+    EXPECT_EQ(r.kernel.descents_withheld, 0);
+}
+
+// min -x0^2 / 2 + x0^4 + x1^2 / 2 from (0, 1/2), |x| <= 1. The step to |x0| = 1 raises f; the one
+// to 1/2 lowers it. With a cliff the first one lowers f too, and has no gradient at its end.
+struct Rise final : Smooth {
+    explicit Rise(bool with_cliff = false)
+        : Smooth(Vec{{0.0, 0.5}}, -1.0, 1.0), cliff(with_cliff) {}
+    bool over(const Vec &x) const { return cliff && std::abs(x(0)) > 0.75; }
+    double eval_f(const Vec &x) const override {
+        const double t = x(0) * x(0);
+        return over(x) ? -1.0 : -0.5 * t + t * t + 0.5 * x(1) * x(1);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        const double t = x(0) * x(0);
+        return Vec{
+            {over(x) ? std::numeric_limits<double>::quiet_NaN() : x(0) * (4.0 * t - 1.0), x(1)}};
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        return hessian(s * Vec{{12.0 * x(0) * x(0) - 1.0, 1.0}}, 0.0);
+    }
+    bool cliff;
+};
+
+TEST_F(ActiveSetKernelDriverSeams, ARejectedStepDownhillIsTriedAgainInASmallerRegion) {
+    const Solved r = solve(Rise(), options());
+    EXPECT_GE(r.counters.rejected_steps, 1);
+    EXPECT_GE(r.kernel.descents_released, 1);
+    EXPECT_EQ(r.kernel.descents_withheld, 0);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(std::abs(r.x(0)), 0.5, 1e-6);
+}
+
+TEST_F(ActiveSetKernelDriverSeams, SoIsOneThatIsTakenBack) {
+    const Solved r = solve(Rise(true), options());
+    EXPECT_GE(r.counters.nonfinite_step_rollbacks, 1);
+    EXPECT_GE(r.kernel.descents_released, 1);
+    EXPECT_EQ(r.kernel.descents_withheld, 0);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(std::abs(r.x(0)), 0.5, 1e-6);
+}
+
+// The kernel's step is not made where the walk answers, whatever its result says. Nor does the
+// message then tell of the way down that the kernel left.
+TEST_F(ActiveSetKernelDriverSeams, AStepOfTheWalkIsNoStepDownhill) {
+    KernelSeam::on_result = [](int, KernelResult &r) {
+        r.status = KernelStatus::kNumericalError;
+        r.reason = KernelReason::kDescentUncertified;
+        r.fall_since_left = 1e300;
+        if (!r.finished) {
+            r.finished.emplace();
+        }
+        r.finished->search = hven::detail::kernel::DescentSearch::kSeenNotMade;
+    };
+    const Solved r = solve(*make_hs(7).model, options());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_GT(r.kernel.asked, 1);
+    EXPECT_EQ(r.kernel.descents_withheld, 0);
+    EXPECT_EQ(r.kernel.descents_left, r.kernel.asked);
+    EXPECT_FALSE(r.kernel.descent_left);
+    EXPECT_EQ(r.message.find("negative curvature"), std::string::npos);
+}
+
+// Lower, and by a share of the promise. A promise of 1e-13 has a share that is nothing beside 1.
+TEST_F(ActiveSetKernelDriverSeams, OnlyAFallOfTheObjectiveAllowsTheNextStepDownhill) {
+    using hven::detail::LeftIterate;
+    using hven::detail::may_leave_again;
+    const double below = std::nextafter(1.0, 0.0);
+    EXPECT_FALSE(may_leave_again(1.0, LeftIterate{1.0, 1e-13}));
+    EXPECT_TRUE(may_leave_again(below, LeftIterate{1.0, 1e-13}));
+    EXPECT_FALSE(may_leave_again(1.0, LeftIterate{1.0, 0.0}));
+    EXPECT_FALSE(may_leave_again(below, LeftIterate{1.0, 1.0}));
+    EXPECT_TRUE(may_leave_again(1.0 - 2e-4, LeftIterate{1.0, 1.0}));
+    EXPECT_FALSE(may_leave_again(std::numeric_limits<double>::quiet_NaN(), LeftIterate{1.0, 0.0}));
+}
+
 // The walk's step is above the zero step, and x is not a solution: no trial is formed, and the
 // next radius is half the step's largest entry.
 TEST_F(ActiveSetKernelDriverSeams, AStepAboveTheZeroStepIsRejectedWithoutATrial) {

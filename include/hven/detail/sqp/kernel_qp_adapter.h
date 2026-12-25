@@ -237,6 +237,8 @@ struct KernelQpRequest {
     /// Whether an answer that `inexact` refuses is given all the same if its step is really lower
     /// (KernelQpAnswer::taken_refused). Read without compare_with_zero only.
     bool take_lower_step = false;
+    /// KernelOptions::leave_points.
+    bool leave_points = true;
 };
 
 /// What an answer promises against x = 0.
@@ -331,6 +333,11 @@ struct KernelQpAnswer {
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::EvidenceClass basis_evidence = cert::EvidenceClass::kIndicated;
+    /// Whether the objective can still fall from the kernel's last point, where only the second
+    /// order was not verified.
+    kernel::DescentSearch search = kernel::DescentSearch::kNotAsked;
+    kernel::DescentSearchCounters searched; ///< of the last solve
+    std::optional<double> fall_since_left;  ///< KernelResult's, of the last solve
     kernel::StartKind start = kernel::StartKind::kCold;
     Index basic_structurals = 0;
     Index superbasics = 0;

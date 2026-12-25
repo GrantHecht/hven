@@ -712,13 +712,14 @@ TEST(KernelQpAdapter, TheLargerToleranceDecidesWhetherZeroCounts) {
 
 // ---- the status ------------------------------------------------------------------------------
 
-// q = x - 1/2 x^2 on [0, 1], started at 1, where the multiplier is 0: of the second order nothing
-// is known, and the curvature along x is negative.
+// q = x0 + x1 - x0 x1 on [0, 1]^2, started at (1, 1), where both multipliers are 0: of the second
+// order nothing is known. The curvature along (1, 1) is negative, and along each variable it is 0,
+// so that no label alone leads away.
 TEST(KernelQpAdapter, AnInexactAnswerIsGivenOrRefusedByTheRuleOfTheSolver) {
-    Problem p({1.0}, {0.0}, {1.0});
-    p.hessian({{-1.0}});
+    Problem p({1.0, 1.0}, {0.0, 0.0}, {1.0, 1.0});
+    p.hessian({{0.0, -1.0}, {0.0, 0.0}});
     QpSolution seed;
-    seed.bound_state = {B::kAtUpper};
+    seed.bound_state = {B::kAtUpper, B::kAtUpper};
     KernelQpAdapter adapter{QpOptions{}};
     KernelQpRequest request{.qp = p.qp, .seed = &seed, .compare_with_zero = false};
     KernelQpAnswer a = adapter.solve(request);
@@ -728,7 +729,7 @@ TEST(KernelQpAdapter, AnInexactAnswerIsGivenOrRefusedByTheRuleOfTheSolver) {
     EXPECT_EQ(a.solution.inexact_reason,
               public_inexact_reason(QpCertificateRefusal::kSecondOrderUnverified));
     EXPECT_EQ(a.solution.second_order.value, QpSecondOrder::kUnverified);
-    EXPECT_EQ(a.solution.x(0), 1.0);
+    EXPECT_EQ(list(a.solution.x), (Doubles{1.0, 1.0}));
 
     const QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
     request.inexact = &bounds;

@@ -1387,6 +1387,17 @@ inline double row_accuracy_cap_of(double h) {
 // that names it includes `hven/warmstart/seeding.h`. This implementation
 // header includes that file for its own use.
 
+/// The iterate that was left last by a step which a subproblem reached along negative curvature.
+struct LeftIterate {
+    double f = 0.0;    ///< the objective there, as the solve scales it
+    double fall = 0.0; ///< KernelResult::fall_since_left of that subproblem
+};
+/// Whether the kernel may look for such a step at an iterate with the objective f. It is lower
+/// than at the iterate left last, and by at least the funnel's share kFunnelSigma of the fall that
+/// was promised there. The first alone excludes a return: the values at the iterates left fall
+/// strictly. The second alone does not, because the share can round to nothing.
+[[nodiscard]] bool may_leave_again(double f, const LeftIterate &left);
+
 /// What the active-set kernel did with the main subproblems of one solve
 /// (SqpSolverImpl::use_active_set_kernel).
 /// asked = optimal + inexact + infeasible + the refused_*.
@@ -1414,6 +1425,18 @@ struct MainKernelCounts {
     Index last_points = 0;
     Index last_points_judged = 0;
     Index last_points_accepted = 0;
+    // Where only the second order is not verified (kernel::DescentSearch): the labels released for
+    // their curvature, the answers, refused or taken, that leave a way down, and those whose
+    // ways down all have length 0. The two flags are those of the last subproblem, and false where
+    // another engine made the step from it.
+    Index descents_released = 0;
+    Index descents_left = 0;
+    Index descents_blocked = 0;
+    Index descents_withheld = 0; ///< subproblems without the search, by may_leave_again()
+    bool descent_left = false;
+    bool descent_blocked = false;
+    /// x moved without the kernel's step: what it said of a way down does not hold there.
+    void forget_way_down() { descent_left = descent_blocked = false; }
     // The steps of the walk after a refusal: not compared with the zero step, or compared (read).
     Index walk_step_zero_outside_box = 0;
     Index walk_step_zero_misses_within_tol = 0; ///< of qp.feasibility_tol

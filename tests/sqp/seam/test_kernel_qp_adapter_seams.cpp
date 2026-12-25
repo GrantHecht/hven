@@ -208,6 +208,55 @@ TEST_F(KernelQpAdapterSeams, TheWorkOfBothSolvesIsCounted) {
     expect_sums();
 }
 
+// An error that ended the solve after the end that is returned. What it says of the layer counts
+// all the same; an end without an error leaves the layer as it is.
+TEST_F(KernelQpAdapterSeams, AnErrorBehindTheReturnedEndCostsTheLayer) {
+    const auto with = [&](KernelStatus status, KernelReason reason) {
+        Seam::on_result = [status, reason](int, KernelResult &r) {
+            r.replaced = kernel::ReplacedEnd{status, reason, basis::BasisReason::kNone};
+        };
+        const KernelQpAnswer a = solve();
+        Seam::reset();
+        ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    };
+    with(KernelStatus::kNumericalError, KernelReason::kBasis);
+    expect_nothing_kept();
+    with(KernelStatus::kIterationLimit, KernelReason::kIterationCap);
+    Index in_layer = 0;
+    Seam::on_result = [&](int, KernelResult &r) { in_layer = made(r); };
+    EXPECT_LT(solve().factorizations, in_layer);
+}
+
+// What the kernel says of a way down reaches the caller, with an answer and without one. The end is
+// (1, -1), where x'Hx < 0: called inexact, it is refused by the rule of the solver.
+TEST_F(KernelQpAdapterSeams, TheWordOnAWayDownIsHandedOn) {
+    using Search = kernel::DescentSearch;
+    const QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
+    EXPECT_EQ(solve().search, Search::kNotAsked);
+    for (const Search word : {Search::kNoneFound, Search::kBlockedAtZero, Search::kStopped,
+                              Search::kSeenNotMade, Search::kGivenBack}) {
+        for (const bool taken : {true, false}) {
+            Seam::on_result = [&](int, KernelResult &r) {
+                ASSERT_TRUE(r.finished.has_value());
+                r.finished->search = word;
+                r.search.released_held = 2;
+                r.search.released_sides = 3;
+                if (!taken) {
+                    r.status = KernelStatus::kInexact;
+                    r.reason = KernelReason::kSecondOrderUnverified;
+                    r.finished->report = cert::SecondOrder::kIndicated;
+                }
+            };
+            const KernelQpAnswer a =
+                adapter.solve({.qp = p.qp, .seed = &p.seed, .inexact = &bounds});
+            EXPECT_EQ(a.refusal, taken ? Refusal::kNone : Refusal::kInexactRefused);
+            EXPECT_EQ(a.search, word);
+            EXPECT_EQ(a.searched.released_held, 2);
+            EXPECT_EQ(a.searched.released_sides, 3);
+        }
+    }
+}
+
 TEST_F(KernelQpAdapterSeams, AStopEndsTheSecondSolve) {
     std::atomic<bool> stop{false};
     Seam::on_result = [&](int, KernelResult &) { stop = true; };

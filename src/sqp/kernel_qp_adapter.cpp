@@ -807,6 +807,7 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     o.max_iterations = static_cast<KIndex>(options.max_iterations.value_or(0));
     o.stop = c.request.stop;
     // No trace: the kernel would call it in the mode of this file, not in that of the caller.
+    o.leave_points = c.request.leave_points;
     if (!layer.has_value()) {
         layer.emplace(o.basis);
         factorizations = 0;
@@ -842,8 +843,12 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     for (std::size_t j = 0; j < std::min(at(c.data.n), r.labels.state.size()); ++j) {
         a.basic_structurals += r.labels.state[j] == LabelState::kBasic ? 1 : 0;
     }
-    if (r.status == KernelStatus::kNumericalError) {
-        forget();
+    a.searched = r.search;
+    a.fall_since_left = r.fall_since_left;
+    a.search = r.finished ? r.finished->search : kernel::DescentSearch::kNotAsked;
+    if (r.status == KernelStatus::kNumericalError ||
+        (r.replaced && r.replaced->status == KernelStatus::kNumericalError)) {
+        forget(); // also where the error is not the end that is returned
     }
     if (const Refusal why = refusal_of(r); why != Refusal::kNone) {
         return why;

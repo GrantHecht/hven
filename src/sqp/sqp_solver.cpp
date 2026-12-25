@@ -950,6 +950,10 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
 
 } // namespace
 
+bool may_leave_again(double f, const LeftIterate &left) {
+    return f < left.f && f <= left.f - kFunnelSigma * left.fall;
+}
+
 SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &up,
                          const NlpEval &ev, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                          double bound_tol) {
@@ -1728,6 +1732,14 @@ void count_kernel_call(detail::MainKernelCounts &count, const detail::KernelQpAn
     ++count.asked;
     count.iterations += a.iterations;
     count.factorizations += a.factorizations;
+    using detail::kernel::DescentSearch;
+    count.descents_released += a.searched.released_held + a.searched.released_sides;
+    // Also where the answer is taken: the test of an inexact answer does not ask for this.
+    count.descent_left =
+        a.search == DescentSearch::kSeenNotMade || a.search == DescentSearch::kGivenBack;
+    count.descent_blocked = a.search == DescentSearch::kBlockedAtZero;
+    count.descents_left += count.descent_left ? 1 : 0;
+    count.descents_blocked += count.descent_blocked ? 1 : 0;
     if (!a.usable()) {
         ++kernel_refusal(count, a.refusal);
         return;
@@ -2650,7 +2662,8 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
 #if defined(HVEN_HAS_QP_KERNEL)
 // One rung on the active-set kernel. A rung without an answer is a failed one, whatever the reason,
 // and so is one that is called infeasible, which it cannot be (ElasticKernelCounts::infeasible).
-// The value of the model at 0 is no reference here: 0 misses the relaxed rows.
+// The value of the model at 0 is no reference here: 0 misses the relaxed rows. A rung does not look
+// for a way down where its second order is not verified: measured, that wins nothing.
 QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpProblem &qp,
                                         const QpSolution &seed, const SqpOptions &opts,
                                         const detail::DualSignUnits *units,
@@ -2666,7 +2679,8 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                                          .inexact = &bounds,
                                          .compare_with_zero = false,
                                          .nlp_feasibility_tol = opts.common.feasibility_tol,
-                                         .take_lower_step = true});
+                                         .take_lower_step = true,
+                                         .leave_points = false});
         });
     detail::ElasticKernelCounts &count = kernel.counts;
     ++count.asked;
@@ -6274,6 +6288,15 @@ struct RetryFingerprint {
 struct SqpSolverImpl::SolveState {
     explicit SolveState(const IpqpOptions &iopts) : ipqp_ladder(iopts) {}
 
+    // Written where a step is accepted. A rejected step changes nothing here, so a smaller radius
+    // may search again, and a rollback puts back what stood before the step. A restoration and the
+    // watchdog move the iterate and leave this as it is.
+    std::optional<detail::LeftIterate> left_downhill;
+    // Whether the main QP at this iterate asks the kernel to look for a further way down.
+    [[nodiscard]] bool looks_for_descent() const {
+        return !left_downhill || detail::may_leave_again(ev.f, *left_downhill);
+    }
+
     // THE RESTORATION EXIT PAYLOAD, and the ONE authoritative copy of it:
     // `enter_restoration` writes these and the two tagged finish arms
     // (`kFinishRestorationSeed`, `kFinishRestorationQp`) read them.
@@ -6633,6 +6656,7 @@ struct SqpSolverImpl::SolveState {
         double step_inf = std::numeric_limits<double>::quiet_NaN();
         Index rejections_at_iterate = 0;
         Index counted_run_at_iterate = 0;
+        std::optional<detail::LeftIterate> left_downhill; // before the step
     };
     NonfiniteRollback rollback;
 
@@ -6804,6 +6828,8 @@ struct SqpSolverImpl::MajorState {
     // The same without the walk behind the kernel: `qs` is a failed subproblem with the kernel's
     // last point.
     bool kernel_failed = false;
+    // The kernel's point was reached along negative curvature (KernelQpAnswer::fall_since_left).
+    std::optional<double> fall_since_left;
 
     // ---- the iterate this major starts from ------------------------------
     // Re-taken by the full-step watchdog when it restores an earlier point, so
@@ -8306,6 +8332,7 @@ detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
     key.optimality_limit = mj.asked_optimality_limit;
     key.split = mj.asked_split;
     key.rung = mj.asked_rung;
+    key.leave_points = st.looks_for_descent();
     key.seeded = st.have_seed;
     if (st.have_seed) {
         key.seed_x = st.seed.x;
@@ -8460,6 +8487,8 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     }
     const detail::QpInexactBounds bounds = inexact_bounds();
     mj.kernel_asked = true;
+    const bool search = st.looks_for_descent();
+    kernel_counts_.descents_withheld += search ? 0 : 1;
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts() has its
     // calls and ends.
     detail::KernelQpAnswer a =
@@ -8472,9 +8501,13 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
                  .stop = qp_stop_,
                  .inexact = &bounds,
                  .nlp_feasibility_tol = opts_.common.feasibility_tol,
-                 .give_last_point = !walk_behind_kernel_});
+                 .give_last_point = !walk_behind_kernel_,
+                 .leave_points = search});
         });
     count_kernel_call(kernel_counts_, a);
+    // After a refusal the walk's step is no step of the kernel; a last point without it is one.
+    mj.fall_since_left =
+        a.usable() || !walk_behind_kernel_ ? a.fall_since_left : std::optional<double>{};
     if (!a.usable() && !walk_behind_kernel_) {
         // A failed subproblem. Without a last point (an exception, a call that did not begin) the
         // zero step stands in, as for a walk that threw.
@@ -10360,6 +10393,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.strategy->resume_from_restoration(h_r);
         st.asked.clear();
         st.x_stood = false;
+        kernel_counts_.forget_way_down();
         // THE RESUME'S FLOOR (v0.2.2; FunnelStrategy::admit_restored_point): the resumed point
         // lies inside its funnel. Binds only when h_r is above the re-based width (a sufficient-
         // reduction resume can hand back h_r above feas_tol); here only, not at the warm ingest or
@@ -11438,6 +11472,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.delta = rejected_radius(st.rollback.delta, st.rollback.step_inf);
         st.rejections_at_iterate = st.rollback.rejections_at_iterate + 1;
         st.counted_run_at_iterate = st.rollback.counted_run_at_iterate;
+        st.left_downhill = st.rollback.left_downhill;
         st.subproblem_is_stale = true;
         st.rollback.valid = false;
         // THE BUDGET-BEST THIS PASS RECORDED IS THE ABANDONED POINT (the budget block runs
@@ -14520,6 +14555,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             st.rollback.counted_run_at_iterate = st.counted_run_at_iterate;
             st.rollback.lambda_e = st.lambda_e;
             st.rollback.lambda_i = st.lambda_i;
+            st.rollback.left_downhill = st.left_downhill;
 
             // ACCEPTED (kAcceptObjectiveStep or kAcceptFeasibilityStep), possibly via SOC. The
             // radius grows only on the evidence described in RADIUS MANAGEMENT, and it is computed
@@ -14536,6 +14572,12 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // A FAILED SUBPROBLEM'S OWN STEP earns no growth: the
             // radius it was taken under is the one its subproblem failed at.
             const double actual_df = st.ev.f - mj.ctx.f_new;
+            if (mj.fall_since_left && !mj.row.elastic_applied) { // the ladder's step is its own
+                st.left_downhill = detail::LeftIterate{st.ev.f, *mj.fall_since_left};
+            }
+            if (!mj.row.kernel_step) {
+                kernel_counts_.forget_way_down();
+            }
             // ON THE KERNEL ALONE (kernel_run) a feasibility step can earn the larger radius
             // without the ratio; see feasibility_step_widens. Not a corrected step, whose first
             // promise is not the step taken, and not a failed subproblem's own.

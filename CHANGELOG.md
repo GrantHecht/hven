@@ -782,6 +782,20 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### QP
 
+- **Added (internal, the active-set QP kernel, which no option selects): the kernel leaves a point
+  where the objective still falls by its curvature.** Where the first order holds and only the
+  second is not verified, it looks for a side with the multiplier 0, or a variable between its
+  bounds, that leads down, and goes on from there. If that ends without an answer, the point it left
+  is returned.
+  After an accepted step of this kind it looks again only once the objective is lower by a share of
+  what was promised, so that a solve does not go round along a curve of solutions. `optimal` claims
+  the first order, as before; if the last subproblem ended where a way down is known and was not
+  taken, the result's message says so. The price: a problem without a lower limit that ended
+  `optimal` at a point of the first order can now run to the iteration limit, and some solves with a
+  constraint whose curvature counts only through a large multiplier end `acceptable` or `stalled`,
+  rarely `numerical_error`, where they ended `optimal`, with the same objective: the step along that
+  curvature is rejected, and the subproblems after it start with the side released and go the same
+  way.
 - **Changed (internal, the active-set QP kernel, which no option selects): in the elastic ladder a
   relaxed answer that is refused as inexact is still used if its step really lowers the
   subproblem's objective.** Some solves that stopped in restoration now go on. The price: some

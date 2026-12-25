@@ -348,6 +348,24 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kDiverging), "diverging"));
 }
 
+// "Optimal" claims the first order. Where the last subproblem has shown more, the line says so.
+TEST(StatusMapping, SqpMessageNamesAWayDownThatWasLeft) {
+    const auto message = [](SolveStatus s, bool left) {
+        SqpResult res;
+        res.status = s;
+        return hven::detail::sqp_result_message(res, StopReason::kNone, "", SqpOptions{},
+                                                SolveBudget{}, {}, {}, {}, left);
+    };
+    EXPECT_EQ(message(SolveStatus::kOptimal, true),
+              message(SolveStatus::kOptimal, false) +
+                  "; the last quadratic subproblem ended where its objective can still fall by "
+                  "negative curvature, so the point may be no local minimizer");
+    for (const SolveStatus s :
+         {SolveStatus::kIterationLimit, SolveStatus::kStalled, SolveStatus::kInfeasible}) {
+        EXPECT_EQ(message(s, true), message(s, false));
+    }
+}
+
 // A status that stands although the returned point could not be measured says so, after its own
 // words and before the best-iterate clause.
 TEST(StatusMapping, SqpMessageNamesAFailedFinalMeasurement) {

@@ -182,6 +182,9 @@ struct KernelOptions {
     /// curvature, because room is not what it lacks, and by column (dual_rule) not for one that
     /// does not count against an end. So it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
+    /// At an end whose second order is not verified, look for a label along which the objective
+    /// falls by its curvature, and go on from there (DescentSearch).
+    bool leave_points = true;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
     /// What the multipliers of the optimality phase are measured with, each with the gradient entry
@@ -640,6 +643,38 @@ struct ReducedCounters {
     Index ends_in_newton_step = 0;
 };
 
+/// The search for a way down where only the second order is not verified (DescentSearch).
+struct DescentSearchCounters {
+    Index searches = 0;
+    Index labels = 0; ///< asked, in all of them
+    Index solves = 0; ///< with the basis
+    // Labels that have been released for their curvature, each with a step.
+    Index released_held = 0;
+    Index released_sides = 0;
+    // Ways down that were not taken.
+    Index blocked_at_zero = 0; ///< a side stands in the way at length 0
+    Index too_small = 0;       ///< the fall is within the tolerance over the length
+    Index no_column = 0;       ///< the side in the way cannot be added
+    Index no_descent = 0;      ///< not certified, or the end point fails its test
+    Index ledger_refused = 0;
+    Index not_unbounded = 0; ///< no side in the way, and no proof that there is none
+    // Searches that have found a way down of length 0, and of these the ones that have read another
+    // way down in the same search, whatever became of it.
+    Index searches_blocked = 0;
+    Index searches_blocked_others = 0;
+    // The end that was kept while the solve went on.
+    Index kept = 0;
+    Index kept_replaced = 0;      ///< by a later end of the same kind that is lower
+    Index optimal_above_kept = 0; ///< 1: kOptimal is returned, and the kept end was lower
+};
+
+/// The end of a solve in whose place an earlier one is returned.
+struct ReplacedEnd {
+    KernelStatus status = KernelStatus::kNumericalError;
+    KernelReason reason = KernelReason::kNone;
+    basis::BasisReason basis_reason = basis::BasisReason::kNone;
+};
+
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
@@ -693,6 +728,15 @@ struct KernelResult {
     /// returned multipliers are 0 and not those that were read. Empty at every other end, also if
     /// the floating-point mode was lost later.
     std::optional<FinishedPoint> finished;
+    /// Set if the solve left a point that had passed the four tests, because the objective fell
+    /// from there, and ended without an answer: the point, its labels, sides and multipliers are
+    /// returned, with kInexact, kSecondOrderUnverified and DescentSearch::kGivenBack. The basis
+    /// layer is then at another point, and after an error it is not to be used again.
+    std::optional<ReplacedEnd> replaced;
+    /// Set if the solve left such a point and the end returned is another one: how far the
+    /// objective falls from the last point left to x, exact and rounded down; 0 where it does not
+    /// fall or that is not known.
+    std::optional<double> fall_since_left;
 
     /// The rows at x. The largest violation of a side of the caller's rows, in their units, summed
     /// exactly and rounded up, with its row; 0 and -1 if none is violated. For a crossed pair these
@@ -744,6 +788,7 @@ struct KernelResult {
     Phase1LedgerCounters phase1_ledger;
     OptimalityCounters optimality;
     ReducedCounters reduced;
+    DescentSearchCounters search;
     basis::LayerCounters layer;
     basis::BasisCounters factor;
 };

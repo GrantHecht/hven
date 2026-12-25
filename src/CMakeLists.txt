@@ -114,6 +114,7 @@ set(_hven_qp_kernel_sources
     qp/kernel/reduced_space.cpp      # the labels that move together in phase 2 (solve.h)
     qp/kernel/reduced_start.cpp      # detail/qp/kernel/reduced_start.h: the first factor
     qp/kernel/release_ledger.cpp     # detail/qp/kernel/release_ledger.h: no circles
+    qp/kernel/second_order_release.cpp # solve.h: a way down where the second order is unverified
     qp/kernel/search_direction.cpp   # detail/qp/kernel/search_direction.h: directions of phase 2
     qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
     sqp/kernel_qp_adapter.cpp        # detail/sqp/kernel_qp_adapter.h: the kernel for a QpProblem
@@ -310,7 +311,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 96. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 97. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (the SQP inner boundary added sqp/inner_boundary.cpp, OUT of the PCH on the unmeasured-default
 # footing: it runs when an inner solve has thrown; linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
@@ -347,13 +348,14 @@ endif()
 # qp/kernel/optimality_ratio.cpp, qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp,
 # qp/kernel/reduced_hessian_run.cpp,
 # qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
-# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise; its connection to
+# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp and
+# qp/kernel/second_order_release.cpp, likewise; its connection to
 # QpProblem added sqp/kernel_qp_adapter.cpp, likewise; the library's own bound digest added
 # model/bound_digest.cpp, OUT of the PCH on the unmeasured-default footing; the SQP driver's list of
 # unjudged subproblems added sqp/asked_subproblems.cpp, OUT of the PCH on the same footing). Every
 # source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source
 # history is in docs/build.md, "History: the source count".
-set(_hven_expected_source_count 96)
+set(_hven_expected_source_count 97)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

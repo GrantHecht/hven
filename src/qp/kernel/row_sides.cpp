@@ -118,7 +118,7 @@ void Solve::limit_tolerances(std::span<double> lower, std::span<double> upper) c
 // equal sides at its lower one.
 void Solve::return_to_caller_sides() {
     for (Index i = 0; before_move_ && i < m_; ++i) {
-        if (!started_ || !working(i)) {
+        if (!started_ || out_.labels.state[at(n_ + i)] != LabelState::kNonbasic) {
             continue;
         }
         NonbasicSide &side = side_[at(n_ + i)];

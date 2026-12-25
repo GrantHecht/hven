@@ -291,12 +291,15 @@ TEST(KernelRadius, AStepForTheObjectiveAsksForItsShareOfTheObjective) {
 }
 
 TEST(KernelRadius, AFailedSubproblemsOwnStepKeepsTheRadius) {
-    // min -y^2/2 - 4 x + 4 y  s.t.  x - y = 1, x >= 0: the objective of the subproblem has a
-    // negative curvature on the row, and the kernel gives no answer to it.
-    QuadraticRows model(matrix(0.0, 0.0, -1.0), Vec{{-4.0, 4.0}}, Vec{{-0.75, 0.25}},
-                        {{Mat::Zero(2, 2), Vec{{3.0, -3.0}}, -3.0}}, 1);
-    model.lo(0) = 0.0;
-    model.up(0) = 5.0;
+    // min -y^2/2 - 4 x + 4 y - w  s.t.  x - y = 1, x >= 0, y >= 0. The kernel ends at x = 1, y = 0
+    // with w on the radius. The objective has a negative curvature on the row; one way along it
+    // is barred by y >= 0 and the other by the radius on x. The kernel gives no answer.
+    Mat h = Mat::Zero(3, 3);
+    h(1, 1) = -1.0;
+    QuadraticRows model(h, Vec{{-4.0, 4.0, -1.0}}, Vec{{-0.75, 0.25, 0.0}},
+                        {{Mat::Zero(3, 3), Vec{{3.0, -3.0, 0.0}}, -3.0}}, 1);
+    model.lo(0) = model.lo(1) = 0.0;
+    model.up(0) = model.up(2) = 5.0;
     const SqpResult kernel = solve(model, Engine::kKernel);
     const auto &step = *kernel.history.at(1).sqp;
     ASSERT_EQ(step.verdict, StepVerdict::kAcceptFeasibilityStep);

@@ -198,6 +198,42 @@ TEST_F(KernelElasticRungs, TheProofIsAskedAtTheLastWeightToo) {
     }
 }
 
+// The same row beside a variable y in [0, 1] with -y^2 / 2: at y = 0 the slope is 0, and only the
+// curvature leads down. The main subproblem goes to y = 1. A rung does not look for that.
+TEST_F(KernelElasticRungs, DoNotLookForAWayDown) {
+    QpProblem qp = one_row(0.0, 0.0);
+    qp.H = SpMatRM(2, 2);
+    qp.H.insert(1, 1) = -1.0;
+    qp.H.makeCompressed();
+    qp.g = Vec::Zero(2);
+    qp.Ae = SpMatRM(0, 2);
+    qp.Ai = SpMatRM(1, 2);
+    qp.Ai.insert(0, 0) = 1.0;
+    qp.Ai.makeCompressed();
+    qp.lower = Vec{{-1.0, 0.0}};
+    qp.upper = Vec{{1.0, 1.0}};
+    Index calls = 0;
+    Index searches = 0;
+    Index released = 0;
+    Seam::on_result = [&](int, KernelResult &r) {
+        ++calls;
+        searches += r.search.searches;
+        released += r.search.released_sides;
+    };
+    KernelQpAdapter adapter(SqpOptions{}.qp);
+    const KernelQpAnswer main = adapter.solve({.qp = qp, .radius = 10.0});
+    ASSERT_TRUE(main.usable()) << to_string(main.refusal);
+    EXPECT_EQ(main.solution.x(1), 1.0);
+    EXPECT_GT(searches, 0);
+    EXPECT_EQ(released, 1);
+    calls = searches = 0;
+    qp.bi(0) = -2.0;
+    const Ladder l = climb(qp);
+    EXPECT_GT(l.rungs.asked, 0);
+    EXPECT_GT(calls, 0);
+    EXPECT_EQ(searches, 0);
+}
+
 // ---------------------------------------------------------------- whole solves
 
 SqpOptions quiet(double radius = 10.0) {
@@ -411,6 +447,17 @@ TEST_F(KernelElasticRungs, ComeAfterTheRetries) {
         r.counters.diagnostics.qp_retry_rung_shrink + r.counters.diagnostics.qp_retry_rung_cold, 1);
     EXPECT_EQ(r.walks(InnerPlace::kWalk), 0);
     EXPECT_EQ(r.walks(InnerPlace::kElasticWalk), 0);
+}
+
+// The step of a ladder is its own: what the kernel promised for the refused subproblem is not kept.
+TEST_F(KernelElasticRungs, KeepNoPromiseOfTheRefusedSubproblem) {
+    refuse_the_main_calls([](int, KernelResult &r) {
+        put_off_the_rows(r);
+        r.fall_since_left = 1e300;
+    });
+    const Solved r = solve(far_line(), quiet(0.1));
+    ASSERT_GE(r.ladders(), 2);
+    EXPECT_EQ(r.kernel.descents_withheld, 0);
 }
 
 // The last refusal comes with a good point. It is tried before the ladder relaxes the rows that it

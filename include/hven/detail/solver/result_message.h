@@ -48,11 +48,14 @@ std::string ipm_result_message(const SolveResult &result, StopReason reason,
 /// @param inner_failures The inner solves that ended in an exception and were answered as failed
 ///        ones (InnerFailures::clause()), whatever the status; a clause after the status' words,
 ///        empty adds nothing.
+/// @param descent_left The last subproblem was left at a point from which its objective can still
+///        fall by negative curvature (MainKernelCounts::descent_left). Read on kOptimal only, which
+///        claims the first order: the clause says what is known beyond it.
 std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
                                const SolveBudget &budget, const std::string &unmeasured = {},
                                const std::string &proved_distance = {},
-                               const std::string &inner_failures = {});
+                               const std::string &inner_failures = {}, bool descent_left = false);
 
 /// @brief One line describing an exception for a result message: its what() when
 ///        it derives from std::exception, a fixed phrase otherwise. Never throws
