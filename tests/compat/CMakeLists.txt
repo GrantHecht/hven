@@ -55,8 +55,11 @@ _hven_claim_test_sources(hven_compat_finite_math_consumer finite_math_consumer.c
 set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_compat_finite_math_consumer)
 target_link_libraries(hven_compat_finite_math_consumer PRIVATE hven::hven)
 if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    # clang-cl appends what follows /clang:, so this level also holds in a build with /Od.
-    set(_finite_math_flags /fp:fast /clang:-O2)
+    # clang-cl appends what follows /clang: to the end of the command line, in the order given.
+    # So this level also holds in a build with /Od, and finite-math-only also holds where
+    # HVEN_FP_MODE=SAFER_FAST passes /clang:-fno-finite-math-only, which /fp:fast alone
+    # does not override.
+    set(_finite_math_flags /fp:fast /clang:-ffinite-math-only /clang:-O2)
 elseif(MSVC)
     set(_finite_math_flags /fp:fast)
 else()
