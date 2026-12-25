@@ -54,15 +54,18 @@
 #include <hven/core/compiler.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/nlp_model_assembly.h>
+#include <hven/detail/model/nlp_problem_model.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/model/problem.h>
 
 #include "model/support/claim_stream_double.h"
 #include "model/support/hs_problems.h"
 #include "model/support/parametric_families.h"
+#include "sqp/support/quadratic_models.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -402,6 +405,38 @@ TEST(AggregateEvalSeamIdentity, EvalNlpValuesReproducesTheFreeFunction) {
         for (const Vec &x : fixture.points_) {
             SCOPED_TRACE(fixture.name_ + " at " + std::to_string(x[0]));
             expect_same_eval(seam.eval_nlp_values(x), eval_nlp_values(*fixture.model_, x));
+        }
+    }
+}
+
+// An Nlp's own row values travel with every bundle, in the problem's units, whatever is evaluated
+// afterwards: 0 <= x^2 + 2^-21 <= 1e19 cannot be had back from its distances to the bounds.
+TEST(AggregateEvalSeamIdentity, EveryBundleHasTheProblemsRowValues) {
+    const hven::Problem problem(std::make_shared<hven::test_support::BowlWithADistantBound>());
+    const std::shared_ptr<const NlpModel> model(std::shared_ptr<void>(),
+                                                hven::detail::ProblemAccess::nlp_model(problem));
+    NlpModelAssembly bridge{model};
+    AssemblyEvalSeam seam{bridge};
+    const Vec at = Vec::Zero(2), elsewhere = Vec::Ones(2);
+    EXPECT_EQ(seam.eval_nlp(at, Vec(), Vec()).rows.size(), 0) << "no problem is named";
+    seam.read_row_values_of(&problem);
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled);
+        if (scaled) {
+            hven::detail::ProblemScaling s;
+            s.active = true;
+            s.eq_rows = Vec::Ones(seam.me());
+            s.ineq_rows = Vec::Constant(seam.mi(), 4.0);
+            seam.install_scaling(s);
+        }
+        const std::vector<NlpEval> bundles{seam.eval_nlp(at, Vec(), Vec()),
+                                           seam.eval_nlp_values(at), seam.eval_constraints(at)};
+        const NlpEval other = seam.eval_nlp_values(elsewhere);
+        ASSERT_EQ(other.rows.size(), 1);
+        EXPECT_EQ(other.rows(0), 1.0 + 0x1p-21);
+        for (const NlpEval &ev : bundles) {
+            ASSERT_EQ(ev.rows.size(), 1);
+            EXPECT_EQ(ev.rows(0), 0x1p-21);
         }
     }
 }

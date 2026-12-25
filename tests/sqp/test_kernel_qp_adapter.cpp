@@ -289,6 +289,28 @@ TEST(KernelQpAdapter, ARadiusOfZeroHoldsEverything) {
     EXPECT_EQ(list(one.solution.z), (Doubles{0.0, 0.0}));
 }
 
+// The point that the kernel leaves is x = (-2, 0): x0 is on the window and x1 on its bound with the
+// multiplier 0, along which -x1^2/2 falls. The multiplier 1 of the window is no price of a bound.
+TEST(KernelQpAdapter, NorIsOneOfThePointThatWasLeft) {
+    Problem p({1.0, 0.0}, {-5.0, 0.0}, {5.0, 1.0});
+    p.hessian({{0.0, 0.0}, {0.0, -1.0}});
+    p.inequalities({{-1.0, 0.0}}, {7.0});
+    const KernelQpAnswer a = solve(p.qp, 2.0);
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(list(a.solution.x), (Doubles{-2.0, 1.0}));
+    ASSERT_TRUE(a.left_end.has_value());
+    EXPECT_EQ(list(a.left_end->x), (Doubles{-2.0, 0.0}));
+    EXPECT_EQ(a.left_end->bound_state, (std::vector<B>{B::kFree, B::kAtLower}));
+    EXPECT_EQ(a.left_end->tr_active, (Bools{true, false}));
+    EXPECT_EQ(list(a.left_end->z), (Doubles{0.0, 0.0}));
+    EXPECT_EQ(list(a.left_end->lambda_i), Doubles{0.0});
+    EXPECT_EQ(a.left_end->ineq_active, Bools{false});
+
+    // Without a way down there is no such point.
+    p.hessian({{0.0, 0.0}, {0.0, 1.0}});
+    EXPECT_FALSE(solve(p.qp, 2.0).left_end.has_value());
+}
+
 // 1e20 is no bound of this problem; the window is what stops x.
 TEST(KernelQpAdapter, AnAbsentBoundIsNone) {
     Problem p({1.0}, {-1e20}, {1e20});

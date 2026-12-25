@@ -317,6 +317,10 @@ class NlpProblemModel final : public NlpModel {
         return g_valid_ && x_cache_.size() == x.size() && x_cache_ == x ? &g_cache_ : nullptr;
     }
 
+    /// @brief Holds @p g, which cached_rows() gave for @p x earlier in this solve, as the
+    ///        evaluation at @p x. Never calls the problem.
+    void put_back_rows(const Vec &x, const Vec &g) const;
+
     /// @brief The row classification decided at construction.
     const NlpRowClassification &rows() const { return rows_; }
     /// @brief The declared bound each native inequality row was formed against, one entry per

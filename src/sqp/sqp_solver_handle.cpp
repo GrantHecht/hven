@@ -80,7 +80,8 @@ void finish_result(const SqpSolverImpl &engine, const Problem &problem, const So
     result.message = detail::sqp_result_message(
         result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget,
         engine.last_unmeasured_reason(), engine.last_proved_distance(),
-        engine.inner_failures().clause(), engine.kernel_counts().descent_left);
+        engine.inner_failures().clause(), engine.kernel_counts().descent_left,
+        engine.kernel_counts().way_down_refused);
 }
 
 // THE SAME FINISHING FOR A SOLVE AN EXCEPTION INTERRUPTED; see the

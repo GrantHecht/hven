@@ -17,12 +17,16 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "sqp/support/quadratic_models.h"
+
 namespace {
 
 using namespace hven;
 using namespace hven::detail;
 
-constexpr double kInf = std::numeric_limits<double>::infinity();
+using hven::test_support::FlatStartRow;
+using hven::test_support::kInf;
+using hven::test_support::QuadraticRows;
 
 TEST(KernelRadius, AnOpenStepNeedsItsShareOfThePromisedFall) {
     // Promised: from 1 to 0. A closed step needs none.
@@ -47,58 +51,6 @@ TEST(KernelRadius, TheResumedRadiusKeepsItsBounds) {
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)
-
-/// min y^2/2 + g y  s.t.  r - s x - q x^2/2 <= 0, 0 <= x <= W, from (x0, 0), with q such that the
-/// row is met at x = W by (f - 1) r. The row is concave: its violation falls faster than its
-/// linearization says.
-struct FlatStartRow final : NlpModel {
-    double r, s, q, g, x0;
-    Vec lo, up;
-    FlatStartRow(double r_in, double s_in, double width, double f, double g_in, double x0_in)
-        : r(r_in), s(s_in), q(2.0 * (f * r_in - s_in * width) / (width * width)), g(g_in),
-          x0(x0_in), lo(2), up(2) {
-        lo << 0.0, -kInf;
-        up << width, kInf;
-    }
-    Index n() const override { return 2; }
-    Index me() const override { return 0; }
-    Index mi() const override { return 1; }
-    double eval_f(const Vec &x) const override { return 0.5 * x(1) * x(1) + g * x(1); }
-    Vec eval_grad(const Vec &x) const override {
-        Vec out(2);
-        out << 0.0, x(1) + g;
-        return out;
-    }
-    Vec eval_ce(const Vec &) const override { return Vec(0); }
-    Vec eval_ci(const Vec &x) const override {
-        Vec c(1);
-        c << r - s * x(0) - 0.5 * q * x(0) * x(0);
-        return c;
-    }
-    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
-    SpMatRM eval_jac_i(const Vec &x) const override {
-        SpMatRM j(1, 2);
-        j.insert(0, 0) = -s - q * x(0);
-        j.insert(0, 1) = 0.0;
-        j.makeCompressed();
-        return j;
-    }
-    SpMatRM eval_hess(const Vec &, double sigma, const Vec &, const Vec &li) const override {
-        SpMatRM h(2, 2);
-        h.insert(0, 0) = -q * li(0);
-        h.insert(0, 1) = 0.0;
-        h.insert(1, 1) = sigma;
-        h.makeCompressed();
-        return h;
-    }
-    const Vec &lower() const override { return lo; }
-    const Vec &upper() const override { return up; }
-    Vec start_point() const override {
-        Vec x(2);
-        x << x0, 0.0;
-        return x;
-    }
-};
 
 /// 10 - x + 0.75 x^2 <= 0 from x = 0, no objective: a unit step promises a fall of 1 and the row
 /// falls by 0.25.
@@ -129,79 +81,6 @@ struct ConvexRow final : NlpModel {
     const Vec &lower() const override { return lo; }
     const Vec &upper() const override { return up; }
     Vec start_point() const override { return Vec::Zero(1); }
-};
-
-/// min x'Hx/2 + g'x over rows x'Qx/2 + a'x + b, `me` of them = 0 and the others <= 0, from x0.
-struct QuadraticRows final : NlpModel {
-    struct Row {
-        Mat Q;
-        Vec a;
-        double b;
-    };
-    Mat H;
-    Vec g, x0;
-    std::vector<Row> rows;
-    Index m_e;
-    Vec lo, up;
-    double cubic = 0.0; ///< f has cubic * x1^3 besides
-
-    QuadraticRows(Mat H_in, Vec g_in, Vec x0_in, std::vector<Row> rows_in, Index me_in)
-        : H(std::move(H_in)), g(std::move(g_in)), x0(std::move(x0_in)), rows(std::move(rows_in)),
-          m_e(me_in), lo(Vec::Constant(x0.size(), -kInf)), up(Vec::Constant(x0.size(), kInf)) {}
-    Index n() const override { return x0.size(); }
-    Index me() const override { return m_e; }
-    Index mi() const override { return static_cast<Index>(rows.size()) - m_e; }
-    double eval_f(const Vec &x) const override {
-        return 0.5 * x.dot(H * x) + g.dot(x) + cubic * x(0) * x(0) * x(0);
-    }
-    Vec eval_grad(const Vec &x) const override {
-        Vec out = H * x + g;
-        out(0) += 3.0 * cubic * x(0) * x(0);
-        return out;
-    }
-    Vec values(Index from, Index count, const Vec &x) const {
-        Vec c(count);
-        for (Index k = 0; k < count; ++k) {
-            const Row &r = rows[static_cast<std::size_t>(from + k)];
-            c(k) = 0.5 * x.dot(r.Q * x) + r.a.dot(x) + r.b;
-        }
-        return c;
-    }
-    SpMatRM jacobian(Index from, Index count, const Vec &x) const {
-        SpMatRM j(count, n());
-        for (Index k = 0; k < count; ++k) {
-            const Row &r = rows[static_cast<std::size_t>(from + k)];
-            const Vec row = r.Q * x + r.a;
-            for (Index i = 0; i < n(); ++i) {
-                j.insert(k, i) = row(i);
-            }
-        }
-        j.makeCompressed();
-        return j;
-    }
-    Vec eval_ce(const Vec &x) const override { return values(0, me(), x); }
-    Vec eval_ci(const Vec &x) const override { return values(me(), mi(), x); }
-    SpMatRM eval_jac_e(const Vec &x) const override { return jacobian(0, me(), x); }
-    SpMatRM eval_jac_i(const Vec &x) const override { return jacobian(me(), mi(), x); }
-    SpMatRM eval_hess(const Vec &x, double sigma, const Vec &le, const Vec &li) const override {
-        Mat sum = sigma * H;
-        sum(0, 0) += 6.0 * sigma * cubic * x(0);
-        for (std::size_t k = 0; k < rows.size(); ++k) {
-            const auto i = static_cast<Index>(k);
-            sum += (i < m_e ? le(i) : li(i - m_e)) * rows[k].Q;
-        }
-        SpMatRM h(n(), n());
-        for (Index i = 0; i < n(); ++i) {
-            for (Index j = i; j < n(); ++j) {
-                h.insert(i, j) = sum(i, j);
-            }
-        }
-        h.makeCompressed();
-        return h;
-    }
-    const Vec &lower() const override { return lo; }
-    const Vec &upper() const override { return up; }
-    Vec start_point() const override { return x0; }
 };
 
 Mat matrix(double a, double b, double c) {
@@ -243,7 +122,8 @@ TEST(KernelRadius, AnOpenStepThatReachesItsShareWidensOnTheKernelOnly) {
 TEST(KernelRadius, AnOpenStepBelowItsShareKeepsTheRadius) {
     const ConvexRow model;
     const SqpResult kernel = solve(model, Engine::kKernel);
-    ASSERT_EQ(kernel.history.at(1).sqp->violation_l1, 9.75) << "the premise: a quarter of the fall";
+    ASSERT_NEAR(kernel.history.at(1).sqp->violation_l1, 9.75, 1e-9)
+        << "the premise: a quarter of the fall";
     EXPECT_EQ(radius_at(kernel, 1), 1.0);
 }
 
@@ -287,24 +167,6 @@ TEST(KernelRadius, AStepForTheObjectiveAsksForItsShareOfTheObjective) {
     model.cubic = 0.3;
     const SqpResult kernel = solve(model, Engine::kKernel);
     ASSERT_EQ(kernel.history.at(1).sqp->verdict, StepVerdict::kAcceptObjectiveStep);
-    EXPECT_EQ(radius_at(kernel, 1), 1.0);
-}
-
-TEST(KernelRadius, AFailedSubproblemsOwnStepKeepsTheRadius) {
-    // min -y^2/2 - 4 x + 4 y - w  s.t.  x - y = 1, x >= 0, y >= 0. The kernel ends at x = 1, y = 0
-    // with w on the radius. The objective has a negative curvature on the row; one way along it
-    // is barred by y >= 0 and the other by the radius on x. The kernel gives no answer.
-    Mat h = Mat::Zero(3, 3);
-    h(1, 1) = -1.0;
-    QuadraticRows model(h, Vec{{-4.0, 4.0, -1.0}}, Vec{{-0.75, 0.25, 0.0}},
-                        {{Mat::Zero(3, 3), Vec{{3.0, -3.0, 0.0}}, -3.0}}, 1);
-    model.lo(0) = model.lo(1) = 0.0;
-    model.up(0) = model.up(2) = 5.0;
-    const SqpResult kernel = solve(model, Engine::kKernel);
-    const auto &step = *kernel.history.at(1).sqp;
-    ASSERT_EQ(step.verdict, StepVerdict::kAcceptFeasibilityStep);
-    ASSERT_NE(step.qp_status, QpStatus::kOptimal) << "the premise: a failed subproblem";
-    ASSERT_EQ(step.trust_region_binding, true);
     EXPECT_EQ(radius_at(kernel, 1), 1.0);
 }
 

@@ -582,10 +582,11 @@ QpSolution empty_box(const QpProblem &qp) {
     return s;
 }
 
-// The end of a solve as a QpSolution: the point, the labels and the multipliers, which the kernel
-// writes with g + H x = A'y + z. The sides of the window are in bound_state like bounds.
-QpSolution solution_of(const KernelData &d, const Vec &lower, const Vec &upper,
-                       const KernelResult &r) {
+// The end of a solve, or the one it left, as a QpSolution: the point, the labels and the
+// multipliers, which the kernel writes with g + H x = A'y + z. The sides of the window are in
+// bound_state like bounds.
+template <class End>
+QpSolution solution_of(const KernelData &d, const Vec &lower, const Vec &upper, const End &r) {
     QpSolution s;
     const Index mi = d.rows - d.me;
     s.x = to_vec(r.x);
@@ -845,6 +846,11 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     }
     a.searched = r.search;
     a.fall_since_left = r.fall_since_left;
+    a.left_end.reset();
+    if (r.left_end) {
+        a.left_end = solution_of(c.data, c.lower, c.upper, *r.left_end);
+        release_window(c.data, c.lower, c.upper, *a.left_end);
+    }
     a.search = r.finished ? r.finished->search : kernel::DescentSearch::kNotAsked;
     if (r.status == KernelStatus::kNumericalError ||
         (r.replaced && r.replaced->status == KernelStatus::kNumericalError)) {

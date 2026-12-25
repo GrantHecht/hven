@@ -1435,6 +1435,9 @@ struct MainKernelCounts {
     Index descents_withheld = 0; ///< subproblems without the search, by may_leave_again()
     bool descent_left = false;
     bool descent_blocked = false;
+    /// The solve ended optimal at x although a subproblem there had gone down by negative
+    /// curvature: no step along it was taken, in no region that was asked.
+    bool way_down_refused = false;
     /// x moved without the kernel's step: what it said of a way down does not hold there.
     void forget_way_down() { descent_left = descent_blocked = false; }
     // The steps of the walk after a refusal: not compared with the zero step, or compared (read).
@@ -2316,6 +2319,15 @@ class SqpSolverImpl {
     /// @brief Remembers this major's main QP, unless a step was judged since it was dispatched.
     ///        Called before anything it was asked with changes.
     void remember_unjudged_subproblem(SolveState &st, const MajorState &mj);
+    /// @brief At a step of the main QP that is not taken: takes the multipliers and the labels of
+    ///        the point that the kernel left on its way to that step. x stays. The caller shrinks
+    ///        the region with it, each time.
+    /// @return False, with the multipliers and the seed untouched, if there is none, if the step is
+    ///         the elastic ladder's, or if the multipliers do not lift to all equality rows.
+    bool take_left_end(SolveState &st, MajorState &mj);
+    /// @brief At an optimal end: makes the row values of st.ev, which are those at st.x, the
+    ///        problem's last ones again, for the result's g (SolveResult::g).
+    void put_back_row_values(const SolveState &st) const;
     /// @brief The inputs of this major's main QP besides its own data.
     detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
     /// @brief The least-squares estimate of the multipliers (polish_stationarity_multipliers) at
@@ -3229,8 +3241,9 @@ class SqpSolverImpl {
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
     // Hessian propagates at the start point of a top-level solve and otherwise
     // hands back a subproblem with a NaN Hessian, which the subproblem guard
-    // rejects (rollback, or the exit).
-    QpProblem build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam);
+    // rejects (rollback, or the exit). `at_an_end`: x has passed the test, and it
+    // does not propagate at the start point either.
+    QpProblem build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam, bool at_an_end);
     // Folds SqpOptions::caller_step_limit into `st.qp`'s box and records its sides.
     void limit_subproblem_step(SolveState &st) const;
     // Runs while an exception unwinds solve_impl_body; see the recorder there.

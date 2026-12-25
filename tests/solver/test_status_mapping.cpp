@@ -350,19 +350,26 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
 
 // "Optimal" claims the first order. Where the last subproblem has shown more, the line says so.
 TEST(StatusMapping, SqpMessageNamesAWayDownThatWasLeft) {
-    const auto message = [](SolveStatus s, bool left) {
+    const auto message = [](SolveStatus s, bool left, bool refused = false) {
         SqpResult res;
         res.status = s;
         return hven::detail::sqp_result_message(res, StopReason::kNone, "", SqpOptions{},
-                                                SolveBudget{}, {}, {}, {}, left);
+                                                SolveBudget{}, {}, {}, {}, left, refused);
     };
     EXPECT_EQ(message(SolveStatus::kOptimal, true),
               message(SolveStatus::kOptimal, false) +
                   "; the last quadratic subproblem ended where its objective can still fall by "
                   "negative curvature, so the point may be no local minimizer");
+    for (const bool left : {false, true}) { // one clause, the one about this point
+        EXPECT_EQ(message(SolveStatus::kOptimal, left, true),
+                  message(SolveStatus::kOptimal, false) +
+                      "; a quadratic subproblem found a way down from here by negative curvature, "
+                      "and no step along it was accepted, so the point may be no local minimizer");
+    }
     for (const SolveStatus s :
          {SolveStatus::kIterationLimit, SolveStatus::kStalled, SolveStatus::kInfeasible}) {
         EXPECT_EQ(message(s, true), message(s, false));
+        EXPECT_EQ(message(s, false, true), message(s, false));
     }
 }
 

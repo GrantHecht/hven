@@ -549,6 +549,8 @@ TEST_F(SecondOrderRelease, ALowerEndWithoutAProofIsNotGivenUp) {
     const KernelResult r = solve(q, {-1.0, -1.0});
     expect_left(r, {1.0, 0.0}, Search::kBlockedAtZero);
     EXPECT_FALSE(r.replaced.has_value());
+    ASSERT_TRUE(r.left_end.has_value());
+    EXPECT_EQ(r.left_end->x, (Point{0.0, 0.0}));
     EXPECT_EQ(r.search.released_sides, 1);
     EXPECT_EQ(r.search.kept, 1);
     EXPECT_EQ(r.search.kept_replaced, 1);
@@ -804,8 +806,8 @@ TEST_F(SecondOrderRelease, NoIterationLeftStopsTheSearch) {
     EXPECT_EQ(r.search.released_sides, 0);
 }
 
-// How far the objective fell from the point that was left: from 0 to -1/2. Nothing is said without
-// a point that was left, or where that point is the answer.
+// How far the objective fell from the point that was left, from 0 to -1/2, and the point. Nothing
+// is said without a point that was left, or where that point is the answer.
 TEST_F(SecondOrderRelease, TheFallIsHandedOver) {
     Qp q{{}, {}, {{0.0, 1.0}}};
     q.cost = {0.0};
@@ -813,9 +815,18 @@ TEST_F(SecondOrderRelease, TheFallIsHandedOver) {
     expect_optimal(r, {1.0});
     ASSERT_TRUE(r.fall_since_left.has_value());
     EXPECT_EQ(*r.fall_since_left, 0.5);
-    EXPECT_FALSE(solve(q, {1.0}).fall_since_left.has_value());
-    options.leave_points = false;
-    EXPECT_FALSE(solve(q, {-1.0}).fall_since_left.has_value());
+    ASSERT_TRUE(r.left_end.has_value());
+    EXPECT_EQ(r.left_end->x, std::vector<double>{0.0});
+    EXPECT_EQ(r.left_end->labels.state, std::vector<S>{S::kNonbasic});
+    EXPECT_EQ(r.left_end->labels.side, std::vector<NonbasicSide>{NonbasicSide::kLower});
+    EXPECT_TRUE(r.left_end->row_multipliers.empty());
+    EXPECT_EQ(r.left_end->bound_multipliers, std::vector<double>{0.0});
+    for (const bool search : {true, false}) {
+        options.leave_points = search;
+        const KernelResult none = solve(q, {search ? 1.0 : -1.0});
+        EXPECT_FALSE(none.fall_since_left.has_value());
+        EXPECT_FALSE(none.left_end.has_value());
+    }
 }
 
 // Nothing is asked where the end needs no search: a convex H, and a strict minimizer.

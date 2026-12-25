@@ -11,7 +11,9 @@
 #include <functional>
 #include <limits>
 #include <numeric>
+#include <set>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -458,6 +460,39 @@ TEST_F(KernelElasticRungs, KeepNoPromiseOfTheRefusedSubproblem) {
     const Solved r = solve(far_line(), quiet(0.1));
     ASSERT_GE(r.ladders(), 2);
     EXPECT_EQ(r.kernel.descents_withheld, 0);
+}
+
+// Nor is a point that the kernel had left on its way to that refusal: a ladder's step that is
+// rejected leaves the multipliers as they are.
+TEST_F(KernelElasticRungs, ARejectedStepOfTheLadderTakesNoMultipliers) {
+    const auto p = test_support::make_hs(7);
+    std::set<int> ahead; // the refused calls before a ladder
+    const auto run = [&](bool leaves) {
+        int call = 0;
+        Seam::on_result = [&, leaves](int solve, KernelResult &r) {
+            if (static_cast<Index>(r.x.size()) != p.model->n()) {
+                if (!leaves) {
+                    ahead.insert(call);
+                }
+                return;
+            }
+            call += solve == 1 ? 1 : 0;
+            put_off_the_rows(r);
+            if (leaves && ahead.count(call) > 0) {
+                r.fall_since_left = 1.0;
+                r.left_end = {r.x, r.labels, std::vector<double>(r.row_multipliers.size(), -1e3),
+                              r.bound_multipliers};
+            }
+            refuse(r);
+        };
+        return solve(*p.model, quiet(20.0));
+    };
+    const Solved plain = run(false);
+    ASSERT_GT(plain.counters.rejected_steps, plain.ladders()) << "one retry each, and a ladder's";
+    const Solved left = run(true);
+    EXPECT_EQ(left.counters.major_iters, plain.counters.major_iters);
+    EXPECT_EQ(left.x, plain.x);
+    EXPECT_EQ(left.lambda, plain.lambda);
 }
 
 // The last refusal comes with a good point. It is tried before the ladder relaxes the rows that it

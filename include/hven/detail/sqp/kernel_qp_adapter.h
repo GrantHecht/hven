@@ -338,6 +338,9 @@ struct KernelQpAnswer {
     kernel::DescentSearch search = kernel::DescentSearch::kNotAsked;
     kernel::DescentSearchCounters searched; ///< of the last solve
     std::optional<double> fall_since_left;  ///< KernelResult's, of the last solve
+    /// With it: KernelResult::left_end. A side of the window is no bound here either: the variable
+    /// is free, in tr_active, and its z is 0.
+    std::optional<QpSolution> left_end;
     kernel::StartKind start = kernel::StartKind::kCold;
     Index basic_structurals = 0;
     Index superbasics = 0;

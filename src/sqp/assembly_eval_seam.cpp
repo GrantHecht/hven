@@ -17,6 +17,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/pattern_hash.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
@@ -616,7 +617,10 @@ void AssemblyEvalSeam::scale_jacobian_rows(const Vec &factors, SpMatRM &jac) {
     }
 }
 
-void AssemblyEvalSeam::scale_values(NlpEval &ev) const {
+void AssemblyEvalSeam::finish_values(NlpEval &ev, const Vec &x) const {
+    if (rows_of_ != nullptr) {
+        ev.rows = ProblemAccess::row_values_at(*rows_of_, x);
+    }
     if (!scaling_.active) {
         return;
     }
@@ -726,7 +730,7 @@ NlpEval AssemblyEvalSeam::eval_nlp(const Vec &x, const Vec &, const Vec &) {
     // overflow, and a screen taken before the multiply would certify a bundle
     // the driver then reads as infinite. Screening the values the driver will
     // actually read is the only reading of `all_finite` that means anything.
-    this->scale_values(ev);
+    this->finish_values(ev, x);
     this->scale_derivatives(ev, /*include_gradient=*/true);
 
     // Exactly eval_nlp's screen. The two residual conjuncts are unconditional
@@ -751,7 +755,7 @@ NlpEval AssemblyEvalSeam::eval_nlp_values(const Vec &x) {
 
     // The value half only: this moment fills no derivative, and the empty
     // linearization written below is empty in BOTH spaces.
-    this->scale_values(ev);
+    this->finish_values(ev, x);
     ev.all_finite = std::isfinite(ev.f) && ev.ce.allFinite() && ev.ci.allFinite();
     // The honestly-empty linearization, NOT this seam's claim patterns: a
     // caller that mistakenly reads a derivative here gets zeros of the right
@@ -787,7 +791,7 @@ NlpEval AssemblyEvalSeam::eval_constraints(const Vec &x) {
     this->publish_matrix(equality_jacobian_, equality_pattern_, ev.Je);
     this->publish_matrix(inequality_jacobian_, inequality_pattern_, ev.Ji);
 
-    this->scale_values(ev);
+    this->finish_values(ev, x);
     this->scale_derivatives(ev, /*include_gradient=*/false);
     ev.all_finite = false;
     return ev;

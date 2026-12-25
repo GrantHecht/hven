@@ -362,6 +362,16 @@ class ProblemState {
         carry_returned_point_diagnostics(result);
     }
 
+    Vec row_values_at(const Vec &x) const {
+        const Vec *const held = kind_ == Kind::kNlp ? nlp_model_->cached_rows(x) : nullptr;
+        return held != nullptr ? *held : Vec();
+    }
+    void put_back_row_values(const Vec &x, const Vec &g) const {
+        if (kind_ == Kind::kNlp) {
+            nlp_model_->put_back_rows(x, g);
+        }
+    }
+
     // The engines' row blocks as row values and row violation in the problem's
     // row space (an event's or best_iterate's `g` and `violation`); both empty
     // when the blocks are not at the problem's row counts.
@@ -1021,6 +1031,14 @@ void ProblemAccess::compose_rows_into(const Problem &problem, const Vec &lambda_
 void ProblemAccess::compose_row_values_into(const Problem &problem, const Vec &x, const Vec &ce,
                                             const Vec &ci, Vec &g, Vec &violation) {
     ProblemAccess::state(problem).compose_row_values_into(x, ce, ci, g, violation);
+}
+
+Vec ProblemAccess::row_values_at(const Problem &problem, const Vec &x) {
+    return ProblemAccess::state(problem).row_values_at(x);
+}
+
+void ProblemAccess::put_back_row_values(const Problem &problem, const Vec &x, const Vec &g) {
+    ProblemAccess::state(problem).put_back_row_values(x, g);
 }
 
 void ProblemAccess::concatenated_row_values(const Vec &ce, const Vec &ci, Vec &g, Vec &violation) {

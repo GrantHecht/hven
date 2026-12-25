@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -26,16 +27,20 @@
 #include <hven/core/errors.h>
 #include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/globalization/funnel.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/experimental/options.h>
+#include <hven/model/problem.h>
 #include <hven/solver/solve_result.h>
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/json_lines_trace_sink.h>
 
 #include "model/support/hs_problems.h"
 #include "qp/support/qp_as_nlp_model.h"
+#include "sqp/support/quadratic_models.h"
 
 namespace {
 
@@ -136,10 +141,17 @@ class ActiveSetKernelDriverSeams : public ::testing::Test {
     }
 };
 
-// The walk's answers are those of a solve without the kernel: the kernel leaves nothing behind.
-// Only the rule for the walk's step can part the two solves; it does so on few of these problems.
+// The walk's answers are those of a solve without the kernel: the kernel leaves nothing behind, nor
+// the multipliers of a point it had left. Only the rule for the walk's step can part the two
+// solves; it does so on few of these problems.
 TEST_F(ActiveSetKernelDriverSeams, WithoutAnAnswerTheSolveIsTheWalks) {
-    refuse_all();
+    KernelSeam::on_result = [](int, KernelResult &r) {
+        r.status = KernelStatus::kNumericalError;
+        r.reason = KernelReason::kInfeasibleUncertified;
+        r.fall_since_left = 1.0;
+        r.left_end = {r.x, r.labels, std::vector<double>(r.row_multipliers.size(), 1e3),
+                      r.bound_multipliers};
+    };
     Index asked = 0;
     int parted = 0;
     for (const int n : kDevelopmentSet) {
@@ -361,6 +373,458 @@ TEST_F(ActiveSetKernelDriverSeams, ARejectedStepDownhillIsTriedAgainInASmallerRe
     EXPECT_EQ(r.kernel.descents_withheld, 0);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_NEAR(std::abs(r.x(0)), 0.5, 1e-6);
+}
+
+// The multipliers that the kernel left are those of the rows it had. If they do not lift to all
+// equality rows, none is taken: the rejection is an ordinary one, and a later one can take them.
+TEST_F(ActiveSetKernelDriverSeams, NoMultiplierIsTakenWithoutTheLift) {
+    using Throw = hven::detail::testing::InnerThrowSeam;
+    const auto model = hven::test_support::flat_start_beside_a_row_twice();
+    const auto run = [&](bool fails) {
+        Options o = options();
+        o.trust_region_initial = 1.0;
+        o.common.max_iterations = 5; // the fifth is the rejected step
+        Throw::reset();
+        Throw::place = hven::detail::InnerPlace::kLiftStep;
+        Throw::skip = 4; // the steps before it
+        if (fails) {
+            Throw::throw_this = [] { throw std::invalid_argument("no lift"); };
+        }
+        SqpSolver s(o);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        SqpResult r = s.solve(hven::detail::problem_ref(model), model.start_point());
+        EXPECT_EQ(Throw::thrown, fails ? 1 : 0);
+        Throw::reset();
+        return r;
+    };
+    const SqpResult taken = run(false);
+    ASSERT_EQ(taken.counters.rejected_steps, 1);
+    EXPECT_EQ(taken.lambda(2), 0.0);
+    EXPECT_EQ(taken.equality_basis.lift_refusals, 0);
+    const SqpResult kept = run(true);
+    ASSERT_EQ(kept.counters.rejected_steps, 1);
+    EXPECT_GT(kept.lambda(2), 1.0);
+    EXPECT_NEAR(kept.lambda(0) + 2.0 * kept.lambda(1), 0.5, 1e-9);
+    EXPECT_EQ(kept.equality_basis.lift_refusals, 1);
+    EXPECT_EQ(kept.equality_basis.lift_refusal_sites.commit_lift, 1);
+}
+
+// min -x with the row y = 1/2 from 0: the first step is on the region of radius 1, which it
+// doubles. It is good too where the subproblem calls itself failed, but then it says nothing of the
+// region.
+TEST_F(ActiveSetKernelDriverSeams, AFailedSubproblemsOwnStepKeepsTheRadius) {
+    struct Line final : Smooth {
+        Line() : Smooth(Vec::Zero(2), -10.0, 10.0) {}
+        Index me() const override { return 1; }
+        double eval_f(const Vec &x) const override { return -x(0); }
+        Vec eval_grad(const Vec &) const override { return Vec{{-1.0, 0.0}}; }
+        Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x(1) - 0.5); }
+        SpMatRM eval_jac_e(const Vec &) const override {
+            SpMatRM j(1, 2);
+            j.insert(0, 1) = 1.0;
+            j.makeCompressed();
+            return j;
+        }
+        SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+            return hessian(Vec::Zero(2), 0.0);
+        }
+    } const model;
+    for (const bool failed : {false, true}) {
+        SCOPED_TRACE(failed);
+        int results = 0;
+        KernelSeam::on_result = [&](int, KernelResult &r) {
+            if (failed && ++results == 1) {
+                r.status = KernelStatus::kNumericalError;
+                r.reason = KernelReason::kDescentUncertified;
+            }
+        };
+        Options o = options();
+        o.trust_region_initial = 1.0;
+        SqpSolver s(o);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        const auto &step = *r.history.at(1).sqp;
+        ASSERT_EQ(step.qp_status, failed ? QpStatus::kNumericalError : QpStatus::kOptimal);
+        ASSERT_EQ(step.trust_region_binding, true);
+        ASSERT_EQ(step.violation_l1, 0.0);
+        EXPECT_EQ(step.trust_radius, failed ? 1.0 : 2.0);
+    }
+}
+
+// The kernel alone, on the row that ARowThatIsNotActiveLosesItsPrice (KernelLeftEnd) closes. The
+// first subproblem that goes down from a point it left gives no answer there. `without_motion`: it
+// ends at that point, so a smaller region is no other question, and the cold start is due.
+// Otherwise it ends far away, and the region is made smaller.
+class AFailedSubproblem : public ActiveSetKernelDriverSeams {
+  protected:
+    static Solved run(bool without_motion) {
+        const hven::test_support::FlatStartRow model(1e-5, 1e-9, 10.0, 1.01, -5.0, 0.0);
+        int failed = 0;
+        KernelSeam::on_result = [&](int, KernelResult &r) {
+            if (r.left_end && failed++ == 0) {
+                r.status = KernelStatus::kNumericalError;
+                r.reason = KernelReason::kDescentUncertified;
+                if (without_motion) {
+                    r.x = r.left_end->x;
+                    r.labels = r.left_end->labels;
+                } else {
+                    r.x[0] = 1e3;
+                }
+            }
+        };
+        Options o = options();
+        o.trust_region_initial = 1.0;
+        SqpSolver s(o);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+        EXPECT_GE(failed, 1);
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, without_motion ? 1 : 0);
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_shrink, without_motion ? 0 : 1);
+        return r;
+    }
+    // The radius of the subproblem that failed and the one after it. A row has the status of the
+    // subproblem before it.
+    static std::pair<double, double> radii(const Solved &r) {
+        for (std::size_t k = 1; k < r.history.size(); ++k) {
+            if (r.history[k].sqp->qp_status == QpStatus::kNumericalError) {
+                return {r.history[k - 1].sqp->trust_radius, r.history[k].sqp->trust_radius};
+            }
+        }
+        ADD_FAILURE() << "no subproblem failed";
+        return {};
+    }
+};
+
+// The multipliers of the point it left are taken all the same, in half the region.
+TEST_F(AFailedSubproblem, LeavesItsPointToo) {
+    for (const bool without_motion : {false, true}) {
+        SCOPED_TRACE(without_motion);
+        const Solved r = run(without_motion);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.f, -12.5, 1e-9);
+        EXPECT_EQ(r.lambda(0), 0.0);
+        EXPECT_EQ(r.counters.rejected_steps, 1);
+        const auto [before, after] = radii(r);
+        EXPECT_EQ(after, 0.5 * before);
+    }
+}
+
+// Where half the region is less than the smallest one the cold start keeps it, and takes nothing.
+// The first subproblem with a step inside the region is the one that fails, in a region between one
+// and two smallest ones, and the point it left has the price 7 for the row.
+TEST_F(AFailedSubproblem, LeavesNothingWhereTheRegionCannotShrink) {
+    const hven::test_support::FlatStartRow model(1.0, 0.0, 3.0, 1.01, -4.5, 0.0);
+    for (const double smallest : {0.75, 0.25}) {
+        SCOPED_TRACE(smallest);
+        bool failed = false;
+        KernelSeam::on_result = [&](int, KernelResult &r) {
+            if (r.status == KernelStatus::kOptimal && r.x[1] < 0.75 &&
+                !std::exchange(failed, true)) {
+                r.status = KernelStatus::kNumericalError;
+                r.reason = KernelReason::kDescentUncertified;
+                std::ranges::fill(r.x, 0.0);
+                r.left_end = {r.x, r.labels, {7.0}, r.bound_multipliers};
+                r.fall_since_left = 1.0;
+            }
+        };
+        Options o = options();
+        o.trust_region_initial = o.trust_region_max = 1.0;
+        o.trust_region_min = smallest;
+        SqpSolver s(o);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 1);
+        const auto [before, after] = radii(r);
+        EXPECT_EQ(before, 1.0);
+        EXPECT_EQ(after, smallest == 0.75 ? 1.0 : 0.5);
+    }
+}
+
+// min -x^2/2 + x^4 + 3 y with the row y = 0, from its saddle point 0, which passes the test of the
+// first order once the first subproblem has left it.
+struct SaddleWithARow final : Smooth {
+    SaddleWithARow() : Smooth(Vec::Zero(2), -1e20, 1e20) {}
+    Index me() const override { return 1; }
+    double eval_f(const Vec &x) const override {
+        const double s = x(0) * x(0);
+        return s * (s - 0.5) + 3.0 * x(1);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        return Vec{{x(0) * (4.0 * x(0) * x(0) - 1.0), 3.0}};
+    }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x(1)); }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM j(1, 2);
+        j.insert(0, 1) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        return hessian(s * Vec{{12.0 * x(0) * x(0) - 1.0, 0.0}}, 0.0);
+    }
+};
+
+// The subproblem that is asked before the solve ends gives no answer, once or every time. After one
+// failure the next answer leads down. If none comes, 0 is the answer, and not the failure.
+TEST_F(ActiveSetKernelDriverSeams, NoAnswerBeforeTheEndCostsNoEnd) {
+    for (const bool once : {true, false}) {
+        SCOPED_TRACE(once);
+        int results = 0;
+        KernelSeam::on_result = [&](int, KernelResult &r) {
+            ++results;
+            if (once ? results == 2 : results >= 2) {
+                r.status = KernelStatus::kNumericalError;
+                r.reason = KernelReason::kDescentUncertified;
+                r.fall_since_left.reset();
+                r.left_end.reset();
+                std::ranges::fill(r.x, 0.0); // or the step would be tried all the same
+            }
+        };
+        const SaddleWithARow model;
+        Options o = options();
+        o.trust_region_initial = 1.0;
+        SqpSolver s(o);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+        EXPECT_GE(results, 2);
+        EXPECT_GE(r.counters.qp_failures_routed + r.counters.diagnostics.qp_numerical_exits, 1);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_NEAR(r.f, once ? -0.0625 : 0.0, 1e-10);
+        EXPECT_NEAR(r.lambda(0), -3.0, 1e-9);
+        EXPECT_EQ(r.message.find("no step along it was accepted") != std::string::npos, !once)
+            << r.message;
+    }
+}
+
+// min |x| + 3 y with the row y = 0 and the derivatives of -x^2/2 + 3 y, from its minimizer 0: no
+// step is ever better, and 0 passes the test once the first subproblem has left it.
+struct NoStepBesideARow final : Smooth {
+    NoStepBesideARow() : Smooth(Vec::Zero(2), -1e20, 1e20) {}
+    Index me() const override { return 1; }
+    double eval_f(const Vec &x) const override { return std::abs(x(0)) + 3.0 * x(1); }
+    Vec eval_grad(const Vec &x) const override { return Vec{{-x(0), 3.0}}; }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x(1)); }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM j(1, 2);
+        j.insert(0, 1) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        return hessian(s * Vec{{-1.0, 0.0}}, 0.0);
+    }
+};
+
+// The multiplier -3 has passed the test. The next subproblem leaves a point too, here with another
+// multiplier: that one is not taken.
+TEST_F(ActiveSetKernelDriverSeams, MultipliersThatPassStay) {
+    int results = 0;
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        if (++results == 2) {
+            r.left_end = {r.x, r.labels, {5.0}, r.bound_multipliers};
+            std::ranges::fill(r.left_end->x, 0.0);
+            r.fall_since_left = 1.0;
+        }
+    };
+    const NoStepBesideARow model;
+    Options o = options();
+    o.trust_region_initial = 1.0;
+    o.common.max_iterations = 2;
+    SqpSolver s(o);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/true);
+    const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(results, 2);
+    EXPECT_EQ(r.counters.rejected_steps, 2);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.lambda(0), -3.0, 1e-12);
+}
+
+// min |v| + |w| + 3 y + 2^42 with the row y = 0, from its minimizer 0. The derivatives are others:
+// without a multiplier v leads down, up to 1, and with the right one, -3, w does, up to 1/8.
+struct ShortStepBesideARow final : Smooth {
+    ShortStepBesideARow() : Smooth(Vec::Zero(3), -1e20, 1e20) {}
+    const Vec &lower() const override { return least_; }
+    const Vec &upper() const override { return most_; }
+    Index me() const override { return 1; }
+    double eval_f(const Vec &x) const override {
+        return std::abs(x(0)) + std::abs(x(1)) + 3.0 * x(2) + 0x1p42;
+    }
+    Vec eval_grad(const Vec &x) const override { return Vec{{-x(0), x(1), 3.0}}; }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x(2)); }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM j(1, 3);
+        j.insert(0, 2) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &y, const Vec &) const override {
+        return hessian(Vec{{-s - y(0), s + y(0), 0.0}}, 0.0);
+    }
+
+  private:
+    Vec least_{{-1e20, -0.125, -1e20}}, most_{{1e20, 0.125, 1e20}};
+};
+
+// The region follows the length of a rejected step here, and the step of the second subproblem is
+// so short that the next region would be below the smallest one: 0 is the answer, and neither the
+// exit for the smallest region, which a promised fall of rounding size beside |f| would take, nor a
+// restoration.
+TEST_F(ActiveSetKernelDriverSeams, AShortStepBeforeTheEndCostsNoEnd) {
+    int results = 0;
+    KernelSeam::on_result = [&](int, KernelResult &) { ++results; };
+    const ShortStepBesideARow model;
+    Options o = options();
+    o.trust_region_initial = 1.0;
+    o.trust_region_min = 0.2;
+    o.experimental.set<hven::experimental::SqpTrustRegionShrinkToStep>(true);
+    SqpSolver s(o);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/true);
+    const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(results, 2);
+    EXPECT_EQ(r.counters.rejected_steps, 2);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_EQ(r.counters.diagnostics.trust_region_floor_exits, 0);
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+    EXPECT_TRUE(r.x.isZero(0.0));
+    EXPECT_NE(r.message.find("no step along it was accepted"), std::string::npos) << r.message;
+}
+
+// The first subproblem fails after it left a point, and its own step is tried and refused: the
+// problem was evaluated last at that trial. At the limit 0 is the answer, with the multiplier of
+// that point and the problem's own row values.
+TEST_F(ActiveSetKernelDriverSeams, TheTrialOfAFailedSubproblemLeavesTheRowValues) {
+    int results = 0;
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        if (++results == 1) {
+            EXPECT_TRUE(r.left_end.has_value()) << "the premise";
+            r.status = KernelStatus::kNumericalError;
+            r.reason = KernelReason::kDescentUncertified;
+        }
+    };
+    const auto nlp = std::make_shared<hven::test_support::BowlWithADistantBound>();
+    Problem problem(nlp);
+    Options o = options();
+    o.trust_region_initial = 1.0;
+    SqpSolver s(o);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/false);
+    SolveBudget budget;
+    budget.max_iterations = 1;
+    const Vec x = Vec::Zero(2);
+    const SqpResult r = s.solve(
+        problem, x, WarmStart::seed(problem, x, Vec::Constant(1, -4.0), Vec::Zero(2)), budget);
+    ASSERT_NE(nlp->last_x, 0.0) << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_TRUE(r.x.isZero(0.0));
+    ASSERT_EQ(r.g.size(), 1);
+    EXPECT_EQ(r.g[0], 0x1p-21);
+}
+
+// These verdicts in turn, then the funnel's.
+class Verdicts final : public hven::detail::GlobalizationStrategy {
+  public:
+    explicit Verdicts(std::vector<StepVerdict> first) : first_(std::move(first)) {}
+    void reset(double h0) override { funnel_.reset(h0); }
+    void resume_from_restoration(double h) override { funnel_.resume_from_restoration(h); }
+    StepVerdict judge(const hven::detail::StepContext &c) override {
+        return next_ < first_.size() ? first_[next_++] : funnel_.judge(c);
+    }
+
+  private:
+    hven::detail::FunnelStrategy funnel_;
+    std::vector<StepVerdict> first_;
+    std::size_t next_ = 0;
+};
+std::function<std::unique_ptr<hven::detail::GlobalizationStrategy>()>
+verdicts(std::vector<StepVerdict> first) {
+    return [first] { return std::make_unique<Verdicts>(first); };
+}
+
+// A strategy that asks for a restoration gets none where the test has passed: 0 is the answer. The
+// row is missed there by less than the tolerance, so a restoration would have something to do.
+TEST_F(ActiveSetKernelDriverSeams, AnEndIsNotRestored) {
+    struct Missed final : Smooth {
+        NoStepBesideARow inner;
+        Missed() : Smooth(Vec::Zero(2), -1e20, 1e20) {}
+        Index me() const override { return 1; }
+        double eval_f(const Vec &x) const override { return inner.eval_f(x); }
+        Vec eval_grad(const Vec &x) const override { return inner.eval_grad(x); }
+        Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x(1) + 0x1p-28); }
+        SpMatRM eval_jac_e(const Vec &x) const override { return inner.eval_jac_e(x); }
+        SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &li) const override {
+            return inner.eval_hess(x, s, le, li);
+        }
+    } const model;
+    Options o = options();
+    o.trust_region_initial = 1.0;
+    o.advanced.make_strategy = verdicts({StepVerdict::kReject, StepVerdict::kRestore});
+    SqpSolver s(o);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/true);
+    const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(r.counters.rejected_steps, 1);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+    EXPECT_TRUE(r.x.isZero(0.0));
+    EXPECT_NEAR(r.lambda(0), -3.0, 1e-12);
+}
+
+// min x^2 (1/2 - y) + y^2/2 with the row y = 50 x^2, from (0, 1), where the objective bends down
+// along x. The restoration moves to the solution (0, 0), which passes the test at once: the way
+// down was at another point. Nothing is asked for it, and nothing said, also where the last
+// subproblem had seen one and not taken it.
+TEST_F(ActiveSetKernelDriverSeams, ARestorationLeavesTheWayDownBehind) {
+    struct BendsAwayFromTheRow final : Smooth {
+        BendsAwayFromTheRow() : Smooth(Vec{{0.0, 1.0}}, -1e20, 1e20) {}
+        Index me() const override { return 1; }
+        double eval_f(const Vec &x) const override {
+            return x(0) * x(0) * (0.5 - x(1)) + 0.5 * x(1) * x(1);
+        }
+        Vec eval_grad(const Vec &x) const override {
+            return Vec{{x(0) * (1.0 - 2.0 * x(1)), x(1) - x(0) * x(0)}};
+        }
+        Vec eval_ce(const Vec &x) const override {
+            return Vec::Constant(1, x(1) - 50.0 * x(0) * x(0));
+        }
+        SpMatRM eval_jac_e(const Vec &x) const override {
+            SpMatRM j(1, 2);
+            j.insert(0, 0) = -100.0 * x(0);
+            j.insert(0, 1) = 1.0;
+            j.makeCompressed();
+            return j;
+        }
+        SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &) const override {
+            return hessian(Vec{{s * (1.0 - 2.0 * x(1)) - 100.0 * le(0), s}}, -2.0 * s * x(0));
+        }
+    } const model;
+    for (const bool seen : {false, true}) {
+        SCOPED_TRACE(seen);
+        int results = 0;
+        KernelSeam::on_result = [&](int, KernelResult &r) {
+            if (r.left_end) {
+                ++results;
+            }
+            if (seen && r.finished) {
+                r.finished->search = hven::detail::kernel::DescentSearch::kSeenNotMade;
+            }
+        };
+        Options o = options();
+        o.trust_region_initial = 4.0;
+        o.advanced.make_strategy = verdicts({StepVerdict::kReject, StepVerdict::kRestore});
+        SqpSolver s(o);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/true);
+        const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+        EXPECT_GE(results, 1) << "the premise";
+        EXPECT_EQ(r.kernel.descents_left, seen ? r.kernel.asked : 0) << "the premise";
+        EXPECT_EQ(r.counters.restoration_entries, 1);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.f, 0.0, 1e-10);
+        EXPECT_EQ(r.counters.steps_accepted, 0);
+        EXPECT_EQ(r.counters.rejected_steps, 1);
+        EXPECT_EQ(r.message.find("negative curvature"), std::string::npos) << r.message;
+    }
 }
 
 TEST_F(ActiveSetKernelDriverSeams, SoIsOneThatIsTakenBack) {

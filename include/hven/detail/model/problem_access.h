@@ -155,6 +155,13 @@ struct ProblemAccess {
     static void compose_row_values_into(const Problem &problem, const Vec &x, const Vec &ce,
                                         const Vec &ci, Vec &g, Vec &violation);
 
+    /// @brief The problem's own g(@p x), one entry per declared row, where the last evaluation of
+    ///        an Nlp was at @p x; else empty. No callback is made.
+    static Vec row_values_at(const Problem &problem, const Vec &x);
+    /// @brief Makes that evaluation the last one again, for a result at an earlier @p x: its g is
+    ///        then the problem's own (SolveResult::g). No callback is made.
+    static void put_back_row_values(const Problem &problem, const Vec &x, const Vec &g);
+
     /// @brief compose_row_values_into with no problem: [ce; ci] and
     ///        [|ce|; max(ci, 0)].
     static void concatenated_row_values(const Vec &ce, const Vec &ci, Vec &g, Vec &violation);

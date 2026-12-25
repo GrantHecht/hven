@@ -487,20 +487,27 @@ void Solve::give_kept_end() {
         return;
     }
     const cert::ObjectiveChange since = cert::exact_change(p_.hessian(), p_.cost, kept_->x, x_);
-    const double fall = since.valid && since.falls ? -since.hi : 0.0;
+    const auto stays_left = [&] {
+        out_.fall_since_left = since.valid && since.falls ? -since.hi : 0.0;
+        out_.left_end = KernelResult::LeftEnd{std::move(kept_->x),
+                                              {std::move(kept_->state), std::move(kept_->side)},
+                                              std::move(kept_->row_multipliers),
+                                              std::move(kept_->bound_multipliers)};
+        kept_.reset();
+    };
     if (stands_beside_a_kept_end(out_)) {
         if (out_.status == KernelStatus::kOptimal) {
             const cert::ObjectiveChange change =
                 cert::exact_change(p_.hessian(), p_.cost, x_, kept_->x);
             out_.search.optimal_above_kept = change.valid && change.falls ? 1 : 0;
         }
-        out_.fall_since_left = fall;
+        stays_left();
         return;
     }
     if (out_.reason == KernelReason::kSecondOrderUnverified && out_.finished &&
         replaces_the_kept_end()) {
         ++out_.search.kept_replaced;
-        out_.fall_since_left = fall;
+        stays_left();
         return;
     }
     out_.replaced = ReplacedEnd{out_.status, out_.reason, out_.basis_reason};

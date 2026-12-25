@@ -796,6 +796,22 @@ reads the first level-2 heading as the release's version. At the release it beco
   rarely `numerical_error`, where they ended `optimal`, with the same objective: the step along that
   curvature is rejected, and the subproblems after it start with the side released and go the same
   way.
+- **Added (internal, the active-set QP kernel, which no option selects): a step along negative
+  curvature that is not taken gives multipliers.** A subproblem passed a point of the first order,
+  went on from there, and its step is rejected or it ends without an answer. The iterate stays, the
+  multipliers of that point replace those in hand, unless these already pass the first-order test,
+  the Hessian is formed again, and the next subproblem starts from there in a region at most half as
+  large. Before, a constraint that had been closed with a large multiplier and is no longer active
+  could go on bending the Lagrangian, and the solve ended `acceptable`, `stalled` or
+  `numerical_error` at a solution. At one iterate this can happen at most as often as the region can
+  be halved before it reaches `trust_region_min`. No result carries such multipliers without the
+  residuals measured for them.
+  - After such a step the solve does not end `optimal` at the same point before the subproblem in
+    the smaller region has been asked: the first-order test does not see the way down. If no step
+    comes of it, also because a limit or a stop is reached, the solve ends `optimal` there, and the
+    message says that a way down was found and no step along it was accepted.
+  - At such an end `g` is the problem's own value at `x`, although the problem was evaluated last at
+    another one, such as the trial point of a rejected step.
 - **Changed (internal, the active-set QP kernel, which no option selects): in the elastic ladder a
   relaxed answer that is refused as inexact is still used if its step really lowers the
   subproblem's objective.** Some solves that stopped in restoration now go on. The price: some

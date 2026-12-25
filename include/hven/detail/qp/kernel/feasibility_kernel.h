@@ -737,6 +737,15 @@ struct KernelResult {
     /// objective falls from the last point left to x, exact and rounded down; 0 where it does not
     /// fall or that is not known.
     std::optional<double> fall_since_left;
+    /// With fall_since_left: that last point left, whole. Its multipliers had passed the tests of
+    /// the first order there.
+    struct LeftEnd {
+        std::vector<double> x;
+        StartingLabels labels;
+        std::vector<double> row_multipliers;
+        std::vector<double> bound_multipliers;
+    };
+    std::optional<LeftEnd> left_end;
 
     /// The rows at x. The largest violation of a side of the caller's rows, in their units, summed
     /// exactly and rounded up, with its row; 0 and -1 if none is violated. For a crossed pair these

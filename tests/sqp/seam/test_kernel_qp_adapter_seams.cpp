@@ -176,6 +176,24 @@ TEST_F(KernelQpAdapterSeams, AStepTwiceWorseThanNoneIsRefused) {
     expect_sums();
 }
 
+TEST_F(KernelQpAdapterSeams, ThePointThatWasLeftIsTheSecondSolves) {
+    for (const int leaves : {1, 2}) {
+        SCOPED_TRACE(leaves);
+        Seam::on_result = [&](int solve, KernelResult &r) {
+            r.fall_since_left.reset();
+            r.left_end.reset();
+            if (solve == leaves) {
+                r.fall_since_left = 1.0;
+                r.left_end = {r.x, r.labels, r.row_multipliers, r.bound_multipliers};
+            }
+        };
+        const KernelQpAnswer a = solve();
+        EXPECT_EQ(a.solves, 2);
+        EXPECT_EQ(a.fall_since_left.has_value(), leaves == 2);
+        EXPECT_EQ(a.left_end.has_value(), leaves == 2);
+    }
+}
+
 TEST_F(KernelQpAdapterSeams, TheWorkOfBothSolvesIsCounted) {
     Index iterations = 0;
     Index factorizations = 0;
