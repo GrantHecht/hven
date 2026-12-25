@@ -102,14 +102,17 @@ that asserts or budgets wall-clock time is made `RUN_SERIAL`.
 
 The three gate lanes run their main build through ccache, kept between runs by
 `actions/cache` (600 MB compressed at most per cache, saved after the build
-whatever the tests say). The job log's "Compiler cache hit rate" step prints one
-line. ccache serves an object only when the compiler (as `--version` names it),
-the command line and the content of every file read all match, so a new
-compiler, flag or MKL gives a miss; the cache key names the compiler and MKL
-versions as well. `CCACHE_SLOPPINESS=pch_defines,time_macros` and
-`-fno-pch-timestamp` are what ccache's manual requires with a precompiled header
-(`docs/build.md`, "ccache"). Only the main build is saved: the other builds do
-not pin the CPU target, and `check_pch_neutrality.sh` disables ccache.
+whatever the tests say). The job log's "Compiler cache hit rate" step prints the
+hit line, then every counter, with the uncacheable calls by reason. On Windows
+the job has CMake track dependencies with `/showIncludes`, because ccache does
+not cache a `clang-cl` call with a `/clang:` option. ccache serves an object
+only when the compiler (as `--version` names it), the command line and the
+content of every file read all match, so a new compiler, flag or MKL gives a
+miss; the cache key names the compiler and MKL versions as well.
+`CCACHE_SLOPPINESS=pch_defines,time_macros` and `-fno-pch-timestamp` are what
+ccache's manual requires with a precompiled header (`docs/build.md`, "ccache").
+Only the main build is saved: the other builds do not pin the CPU target, and
+`check_pch_neutrality.sh` disables ccache.
 
 ## macOS lane (`macos-clang-release` job)
 

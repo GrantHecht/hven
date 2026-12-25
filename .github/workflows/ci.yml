@@ -225,7 +225,8 @@ jobs:
         if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
         shell: bash
         run: |
-          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:' || echo 'no cacheable compile')"
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:.*/ *[1-9]' || echo 'no cacheable compile')"
+          ccache --show-stats -vv  # the uncacheable calls, by reason
 
       # Saved straight after the build, whatever the tests then say: a red test
       # does not make the objects wrong.
@@ -601,7 +602,8 @@ jobs:
         if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
         shell: bash
         run: |
-          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:' || echo 'no cacheable compile')"
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:.*/ *[1-9]' || echo 'no cacheable compile')"
+          ccache --show-stats -vv  # the uncacheable calls, by reason
 
       # Saved straight after the build, whatever the tests then say: a red test
       # does not make the objects wrong.
@@ -923,6 +925,10 @@ jobs:
           echo 'C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin' >> "$GITHUB_PATH"
 
       # COMPILER CACHE: see linux-clang-release's "Set up the compiler cache".
+      # One thing more here. CMake asks clang-cl for each dependency file with
+      # /clang: options, and ccache does not cache a call that has one. The rules
+      # file below, read by Configure, asks with /showIncludes instead, as CMake
+      # does for cl.
       - name: Set up the compiler cache
         id: ccache
         shell: bash
@@ -933,6 +939,9 @@ jobs:
             echo "CCACHE_COMPILERCHECK=%compiler% --version"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
           } >> "$GITHUB_ENV"
+          rules="$(cygpath -m "${RUNNER_TEMP}")/ccache-rules.cmake"
+          printf '%s\n' 'set(CMAKE_DEPFILE_FLAGS_CXX "/showIncludes")' 'set(CMAKE_CXX_DEPFILE_FORMAT msvc)' > "${rules}"
+          echo "HVEN_CCACHE_RULES=${rules}" >> "$GITHUB_ENV"
           compiler="$('/c/Program Files/LLVM/bin/clang-cl.exe' --version | sha256sum | cut -c1-12)"
           echo "key=ccache-windows-${compiler}-${HVEN_ONEAPI_CACHE_KEY}" >> "$GITHUB_OUTPUT"
 
@@ -947,7 +956,7 @@ jobs:
       # Configure step (this lane also asserts the MKL-backend suite); see
       # docs/notes/2026-08-16-m3-u0-design.md §2.
       - name: Configure
-        run: cmake --preset windows-clang-release -DHVEN_SIMD_ARCH=x86-64-v3
+        run: cmake --preset windows-clang-release -DHVEN_SIMD_ARCH=x86-64-v3 "-DCMAKE_USER_MAKE_RULES_OVERRIDE_CXX=$env:HVEN_CCACHE_RULES"
 
       # `id` so the post-Test steps below can condition on THIS step rather
       # than on the default "nothing has failed yet" (replicated
@@ -962,7 +971,8 @@ jobs:
         if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
         shell: bash
         run: |
-          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:' || echo 'no cacheable compile')"
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:.*/ *[1-9]' || echo 'no cacheable compile')"
+          ccache --show-stats -vv  # the uncacheable calls, by reason
 
       # Saved straight after the build, whatever the tests then say: a red test
       # does not make the objects wrong.
