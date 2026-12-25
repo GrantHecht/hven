@@ -44,6 +44,7 @@
 #include <hven/detail/sqp/globalization/elastic.h>
 #include <hven/detail/sqp/globalization/funnel.h>
 #include <hven/detail/sqp/globalization/linearized_infeasibility.h>
+#include <hven/detail/sqp/globalization/relative_end_test.h>
 #include <hven/detail/sqp/globalization/restoration.h>
 #include <hven/detail/sqp/globalization/soc.h>
 #include <hven/detail/sqp/globalization/trust_region.h>
@@ -732,12 +733,12 @@ struct FeasibilityGates {
     bool caller_within(double tol) const { return !caller_guard || caller <= tol; }
     /// Every active gate within @p tol: the point the convergence test calls feasible.
     bool within(double tol) const { return engine_within(tol) && caller_within(tol); }
-    /// No worse than @p entry in ANY active unit system: each active gate's measure is at most
-    /// the entry's. The point reported by a failed restoration must satisfy this, so that
-    /// whenever the entry passes the convergence test's feasibility gates the reported point
-    /// does too (a point better in one unit system and worse in the other is not dominated).
+    /// The one that the solve reports (SolveResult::feasibility): in the caller's units.
+    double reported() const { return caller_guard ? caller : engine; }
+    /// No worse than @p entry in the reported feasibility. The point reported by a failed
+    /// restoration must satisfy this. False for a NaN on either side.
     bool no_worse_than(const FeasibilityGates &entry) const {
-        return engine <= entry.engine && (!caller_guard || caller <= entry.caller);
+        return reported() <= entry.reported();
     }
     /// A restoration that did its job against @p entry: every active gate either strictly below
     /// the entry's or already within @p tol.
@@ -836,7 +837,10 @@ enum class InfeasibleExitFault {
     kNoViolation,    ///< No row is violated by more than twice the feasibility tolerance.
     kRowMultipliers, ///< A row's multiplier does not fit its violation.
     kSlope,          ///< The slope of the total violation misses the tolerance within the box.
+    kSlopeOfRest,    ///< It passes there, but it is not small against the violation that is left.
     kBoundPrices,    ///< The slope passes there, but the bound prices miss it.
+    kRounding,       ///< All of that holds, but the violation may be the rows' own rounding. Never
+                     ///< from infeasible_exit_fault: it needs second derivatives.
 };
 
 /// @brief THE INFEASIBLE EXIT'S STATEMENT, tested at one point: x is a stationary point of the sum
@@ -850,7 +854,8 @@ enum class InfeasibleExitFault {
 ///  - an inequality price is >= 0, at most 1 + t, within t of 1 where the row is violated by more
 ///    than 2 f, and its product with the row's slack is at most t;
 ///  - the slope Je' lambda_e + Ji' lambda_i passes the slope rule of the convergence test against
-///    the box, and so does its difference to @p z in every component.
+///    the box, and so does its difference to @p z in every component;
+///  - the slope is small against the violation that is left (relative_end_test.h).
 ///
 /// THE SLOPE IS READ AS IT IS, never against the size of its terms, also where the linearization
 /// at x has no solution in the box: that proof certifies the word (infeasibility_certified), it
@@ -869,10 +874,12 @@ enum class InfeasibleExitFault {
 ///                        solve's. The objective in it is not read.
 /// @param column_factors  Null where the solve ran in the caller's units; else its column factors,
 ///                        ones where only rows were scaled.
+/// @param column_units    The factors of x_caller = d x, null for none: what the last test reads.
 InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec &lo, const Vec &up,
                                           const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
                                           double feasibility_tol, double optimality_tol,
-                                          const Vec *column_factors);
+                                          const Vec *column_factors,
+                                          const Vec *column_units = nullptr);
 
 /// @brief The fault in words, for the result message; empty for kNone.
 const char *infeasible_exit_fault_words(InfeasibleExitFault fault);
@@ -2655,8 +2662,8 @@ class SqpSolverImpl {
                                std::optional<std::chrono::steady_clock::time_point> outer_entry);
 
     // Reached only after the one-shot retry has been spent, and never with
-    // kInfeasible (the elastic tier consumes that status upstream), which is why
-    // the kInfeasible arm is kept only to keep the mapping total.
+    // kInfeasible (the elastic tier consumes that status upstream). Never
+    // SolveStatus::kInfeasible, which only the infeasible exit of restoration says.
     static SolveStatus map_status(QpStatus qp_status);
 
     /// This driver's bounds for an inexact QP answer (qp_inexact_acceptance.h),
@@ -3278,6 +3285,15 @@ class SqpSolverImpl {
     /// @brief The convergence test's four conjuncts on measurement @p k: stationarity, the
     ///        engine-unit feasibility gate of @p gates, NLP complementarity and the dual sign.
     bool convergence_conjuncts(const SqpKkt &k, const detail::FeasibilityGates &gates) const;
+    /// @brief May a restoration phase, converged at its iterate, end there (sub-driver only)? Yes
+    ///        where the original rows are met, where the relative end test holds
+    ///        (relative_end_test.h), and after kRelativeEndTestRefusals refusals in a row without a
+    ///        fall of the violation. Not asked after a step that kept the point and
+    ///        the multipliers: the phase can get no further. The parent asks the test again.
+    ///        Counts its refusals in @p st.
+    bool phase_may_end_here(SolveState &st, const AssemblyEvalSeam &seam) const;
+    /// @brief The original rows' values at a restoration sub-driver's iterate.
+    void restoration_wrapper_original_rows(const SolveState &st, Vec &ce, Vec &ci) const;
     /// @brief The convergence test's reading of the point @p x with evaluation @p ev,
     ///        measurement @p k and these prices: the conjuncts and, on a scaled solve, the
     ///        caller-unit feasibility guard and caller_optimal_verdict. No model call, no
@@ -3357,6 +3373,9 @@ class SqpSolverImpl {
     // columns are not limited.
     Index step_limit_block_ = -1;
     const Vec *step_limit_factors_ = nullptr;
+    // The parent's column factors on a restoration sub-driver (null: none), for the lengths of the
+    // relative end test.
+    const Vec *phase_column_units_ = nullptr;
     // The QP dump file names' solver token: unique per driver in the process.
     std::uint64_t dump_solver_id_ = detail::next_qp_dump_solver_id();
     // A per-solver-lifetime count of restoration phase runs: the sub-driver ledger prefix.
@@ -3374,6 +3393,15 @@ class SqpSolverImpl {
     // THE MODEL'S ROWS AS THE PHASE EVALUATED THEM, set beside the wrapper on the phase's
     // sub-driver while the parent has held no feasible point; null everywhere else.
     const FeasiblePointWitness *feasible_witness_ = nullptr;
+    // THE LEAST POINT of the phase: of its iterates, whatever its slacks carried, the one with the
+    // smallest largest miss of an original row. Its x-block, the miss, and the phase's multipliers
+    // there. Only this one is kept: another feasible iterate, where the objective is finite, can be
+    // lost beside it. Written by the sub-driver at every measured pass, read by the parent.
+    struct LeastPoint {
+        double miss = std::numeric_limits<double>::infinity();
+        Vec x, lambda_e, lambda_i, z;
+    };
+    LeastPoint least_point_;
     // THE SLACK RESET (sqp.restoration_slack_reset): on the phase's sub-driver,
     // a measured trial point's slack block is set to its closed form and the point measured
     // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are

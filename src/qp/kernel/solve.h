@@ -575,6 +575,8 @@ class Solve : private SolveVectors {
     Work step_down(Index q, bool known, cert::LineModel model, const FinishedEnd &e, WayDown &way);
     Work go_without_side(Index q, const cert::LineModel &model);
     [[nodiscard]] bool is_weak_side(Index l) const;
+    // A variable along which the objective and the rows are constant (cert::empty_column).
+    [[nodiscard]] bool is_empty_column(Index l) const;
     // The limit of the multiplier of l in stored units.
     [[nodiscard]] double stored_limit(Index l, Share share) const;
     // An upper bound of how far the label can go along two_.direction before it meets its own other

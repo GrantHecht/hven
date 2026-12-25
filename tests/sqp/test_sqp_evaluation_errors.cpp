@@ -1492,23 +1492,24 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
     }
 }
 
-// a^2 + u^2 + 1 == 0 with a = x0 and u = s x1; the objective is weight * (a + u). For a small s the
-// slope in x1 is below the tolerance, so restoration can end far from u = 0, near 0.45. The row
-// linearized there is above 0 for all |u| <= 0.6 and 0 near u = -0.9: without the bounds the
-// verdict would not be a certified one.
+// a^2 + (u - 0.45)^2 + 1 == 0 with a = x0 and u = s x1; the objective is weight * (a + u), from
+// u = 0.45, where the violation is least in u: far from 0 in x1 for a small s. From another u
+// restoration would have a long way to go in x1, against a slope below the tolerance. The bounds
+// make the verdict a certified one.
 Def badly_scaled_infeasible(double s, double weight) {
     Def d = shifted_circle();
     d.label = "badly_scaled_infeasible";
-    d.x0 = vec2(1.0, 0.5 / s);
+    d.x0 = vec2(1.0, 0.45 / s);
     d.xl = vec2(-10.0, -0.6 / s);
     d.xu = vec2(10.0, 0.6 / s);
     d.f = [s, weight](const VectorXd &x) { return weight * (x(0) + s * x(1)); };
     d.grad = [s, weight](const VectorXd &) { return vec2(weight, weight * s); };
     d.g = [s](const VectorXd &x) {
-        return VectorXd::Constant(1, x(0) * x(0) + s * x(1) * (s * x(1)) + 1.0);
+        const double u = s * x(1) - 0.45;
+        return VectorXd::Constant(1, x(0) * x(0) + u * u + 1.0);
     };
     d.jac = [s](const VectorXd &x) {
-        return MatrixXd(vec2(2.0 * x(0), 2.0 * s * (s * x(1))).transpose());
+        return MatrixXd(vec2(2.0 * x(0), 2.0 * s * (s * x(1) - 0.45)).transpose());
     };
     d.hess = [s](const VectorXd &, double, const VectorXd &l) {
         MatrixXd H = MatrixXd::Zero(2, 2);
@@ -2140,7 +2141,8 @@ TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsRep
     for (const FinalCase &c : final_cases()) {
         const double s = c.options.column_scaling == hven::SqpColumnScaling::kAlways ? 1e-9 : 1.0;
         Def d = badly_scaled_infeasible(s, 1.0);
-        d.xl = vec2(1.0, -kInf); // the violation is least at (1, 0), on the bound
+        d.x0 = vec2(1.0, 0.95 / s);
+        d.xl = vec2(1.0, -kInf); // the violation is least at (1, 0.45), on the bound
         d.xu = vec2(kInf, kInf);
         for (const bool scaled : {false, true}) {
             SqpOptions o;
@@ -2168,7 +2170,7 @@ TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsRep
                     EXPECT_EQ(r.evaluation_errors.count, 1);
                     ASSERT_EQ(r.x.size(), 2);
                     EXPECT_NEAR(r.x(0), 1.0, 1e-9) << "premise: the bound is active";
-                    EXPECT_GT(std::abs(s * r.x(1)), 1e-3)
+                    EXPECT_GT(std::abs(s * r.x(1) - 0.45), 1e-3)
                         << "the requesting point, not the restored";
                     ASSERT_EQ(r.z.size(), 2);
                     EXPECT_TRUE((r.z.array() == 0.0).all()) << r.z.transpose();
@@ -2192,8 +2194,10 @@ TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsRep
 }
 
 // A phase cut short by a limit hands its point back as a finished one does. Where that point cannot
-// be evaluated there is nothing to report at it, and the limit does not hide it.
+// be evaluated there is nothing to report at it, and the limit does not hide it. The best point
+// that the phase measured before it is returned, and the entry point if that end was the best.
 TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeEvaluated) {
+    int entry_returned = 0, best_returned = 0;
     for (const FinalCase &c : restored_cases()) {
         // The limit that the first phase meets after it has moved away from its start: among the
         // first ones after the iteration that asks for it, counted on a solve without a limit.
@@ -2215,6 +2219,7 @@ TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeE
             ASSERT_TRUE(in_phase) << "premise: " << c.label;
         }
         std::optional<VectorXd> entry;
+        VectorXd best; // what the same limit returns where every point can be evaluated
         for (int limit = asked + 1; limit <= asked + 12 && !entry; ++limit) {
             o.common.max_iterations = limit;
             PhaseSink sink;
@@ -2227,6 +2232,7 @@ TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeE
             if (clean.status == SolveStatus::kIterationLimit && sink.phases == 1 &&
                 sink.exits.size() == 1 && !near(clean.x, asked_at, 1e-3)) {
                 entry = asked_at;
+                best = clean.x;
             }
         }
         ASSERT_TRUE(entry.has_value()) << "premise: " << c.label;
@@ -2246,17 +2252,27 @@ TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeE
                 EXPECT_EQ(r.status, SolveStatus::kNumericalError);
                 EXPECT_EQ(r.stop_reason, StopReason::kRestorationNonFinite);
                 EXPECT_EQ(r.evaluation_errors.count, 1);
-                EXPECT_TRUE(near(r.x, *entry, 1e-12 * entry->lpNorm<Eigen::Infinity>()));
-                EXPECT_TRUE((hven::detail::engine_rows(r).lambda_e.array() == 0.0).all());
-                EXPECT_TRUE((r.z.array() == 0.0).all());
                 EXPECT_EQ(r.f, c.def.f(r.x));
-                EXPECT_TRUE(std::isnan(r.stationarity));
-                EXPECT_TRUE(std::isnan(r.complementarity));
+                if (near(r.x, *entry, 1e-12 * entry->lpNorm<Eigen::Infinity>())) {
+                    ++entry_returned;
+                    EXPECT_TRUE((hven::detail::engine_rows(r).lambda_e.array() == 0.0).all());
+                    EXPECT_TRUE((r.z.array() == 0.0).all());
+                    EXPECT_TRUE(std::isnan(r.stationarity));
+                    EXPECT_TRUE(std::isnan(r.complementarity));
+                } else {
+                    ++best_returned;
+                    EXPECT_TRUE(near(r.x, best, 1e-12 * best.lpNorm<Eigen::Infinity>()));
+                    EXPECT_LT(r.feasibility, row_and_box_violation(c.def, *entry));
+                    EXPECT_FALSE(std::isnan(r.stationarity));
+                    EXPECT_FALSE(std::isnan(r.complementarity));
+                }
                 EXPECT_NEAR(r.feasibility, row_and_box_violation(c.def, r.x), 1e-12);
                 EXPECT_EQ(r.counters.restoration_entries, 0);
             }
         }
     }
+    EXPECT_GT(entry_returned, 0) << "premise";
+    EXPECT_GT(best_returned, 0) << "premise";
 }
 
 // A stop inside a restoration returns the point restoration was asked for at, with that point's own
@@ -2431,7 +2447,8 @@ TEST(SqpEvaluationErrors, AnOverflowIsNotTakenForTheMissingObjectiveBesideIt) {
             PhaseSink sink;
             sink.on_phase_end = [&](int) { armed = true; };
             const SqpResult r = run_native(nlp, SqpOptions{}, &sink);
-            EXPECT_EQ(r.evaluation_errors.count, 1);
+            // At the phase's last point, and where that one carries no verdict also at its best.
+            EXPECT_EQ(r.evaluation_errors.count, overflow ? 2 : 1);
             if (overflow) {
                 EXPECT_EQ(r.status, SolveStatus::kNumericalError);
                 EXPECT_EQ(r.stop_reason, StopReason::kRestorationNonFinite);

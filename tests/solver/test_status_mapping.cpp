@@ -319,8 +319,6 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
               "locally infeasible (certified: the constraints linearized at the returned point "
               "have no solution within the variable bounds; if the constraints are nonlinear, the "
               "problem may still have a feasible point, and another start point may find it)");
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kSubproblemFailure),
-                    "QP subproblem is infeasible"));
     EXPECT_EQ(sqp_msg(SolveStatus::kInfeasible),
               "locally infeasible (uncertified: restoration reached a stationary point of the "
               "infeasibility measure, to first order within the tolerance; it was not proved, with "

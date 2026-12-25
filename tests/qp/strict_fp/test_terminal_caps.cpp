@@ -1886,7 +1886,8 @@ TEST_F(TerminalCapsTest, ByColumnARowOffItsSideHoldsNothing) {
 }
 
 // min v - u with u - v <= 1, whose optimum is -1, at u = v: the row is met, 1 away from its side.
-// Rounding explains that from about 4.5e15 on; the multiplier does not stay anywhere.
+// Rounding explains that from about 4.5e15 on, and there the multiplier -1 is returned. The row is
+// still off its side, so the point does not pass.
 TEST_F(TerminalCapsTest, ByColumnARowFarFromItsSideHoldsNothing) {
     for (const double x : {1.0, 2e15, 1e16, 1e17, 1e20}) {
         SCOPED_TRACE(x);
@@ -1897,10 +1898,59 @@ TEST_F(TerminalCapsTest, ByColumnARowFarFromItsSideHoldsNothing) {
         EXPECT_EQ(failed(r.caps), 4);
         EXPECT_EQ(r.caps.by_column.rows_off_side, 1);
         EXPECT_EQ(r.caps.by_column.off_side_by_rounding, x > 5e15);
-        EXPECT_EQ(r.y, Values{0.0}); // of the first reading, as all that follows
+        const bool rounding = x > 5e15;
+        EXPECT_EQ(r.y, Values{rounding ? -1.0 : 0.0});
         EXPECT_EQ(r.z, (Values{0.0, 0.0}));
-        EXPECT_EQ(r.caps.by_column.failed, 2);
-        EXPECT_EQ(r.caps.stationarity.rho, 1.0);
+        EXPECT_EQ(r.caps.by_column.failed, rounding ? 0 : 2);
+        EXPECT_EQ(r.caps.stationarity.rho, rounding ? 0.0 : 1.0);
+        EXPECT_NEAR(r.caps.complementarity.size, rounding ? 1.0 : 0.0, 1e-15);
+        EXPECT_TRUE(r.caps.sign.holds);
+        EXPECT_FALSE(r.caps.complementarity.holds);
+    }
+}
+
+// min x0 + x1 with 3x0 + x1 >= 2^25 and x1 at its bound 0. The double nearest to the answer misses
+// the row by 2^-29, more than the tolerance, and the rounding of 3x0 explains that. The multiplier
+// is 1/3, and that of the bound is then 2/3.
+TEST_F(TerminalCapsTest, ByColumnARowMissedByRoundingKeepsItsMultiplier) {
+    End p({1.0, 1.0});
+    p.column(1, 0.0, 1.0, 0.0, S::kAtLower);
+    p.x[0] = 0x1p25 / 3.0;
+    p.row({3.0, 1.0}, 0x1p25, kInf, S::kAtLower, 1.0 / 3.0);
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 1); // the rows and nothing else
+    EXPECT_EQ(r.caps.by_column.rows_off_side, 1);
+    EXPECT_FALSE(r.caps.by_column.off_side_by_rounding); // test 1 does not hold
+    EXPECT_EQ(r.y, Values{1.0 / 3.0});
+    ASSERT_EQ(r.z.size(), 2u);
+    EXPECT_EQ(r.z[0], 0.0);
+    EXPECT_DOUBLE_EQ(r.z[1], 2.0 / 3.0);
+    EXPECT_EQ(r.caps.by_column.failed, 0);
+    EXPECT_FALSE(r.caps.weakly_active);
+    EXPECT_EQ(r.caps.weak_sides, 0);
+    EXPECT_NEAR(r.caps.complementarity.size, 0x1p-29 / 3.0, 1e-24);
+}
+
+// The second reading is not asked, or is not taken: a second row that is off its side by 1e-3, a
+// row without a multiplier that is missed by 2e-9, and a multiplier with which a column fails. All
+// stays as the first reading has it.
+TEST_F(TerminalCapsTest, ByColumnARowTrulyOffItsSideLeavesTheFirstReading) {
+    for (int other = 0; other < 3; ++other) {
+        SCOPED_TRACE(other);
+        End p({1.0, other == 0 ? 1.0 : 0.0});
+        p.x = {0x1p25 / 3.0, other == 0 ? 1e-3 : 0.0};
+        p.row({3.0, 0.0}, 0x1p25, kInf, S::kAtLower, 1.0 / 3.0);
+        if (other == 0) {
+            p.row({0.0, 1.0}, 0.0, kInf, S::kAtLower, 1.0);
+        } else if (other == 1) {
+            p.row({0.0, 1.0}, 2e-9, kInf, S::kBasic, 0.0);
+        } else {
+            p.c[0] = 2.0;
+        }
+        const Reading r = by_column(p);
+        EXPECT_TRUE(r.caps.failed.contains(Cap::kRows));
+        EXPECT_EQ(r.y, Values(p.a.size(), 0.0));
+        EXPECT_EQ(r.caps.by_column.failed, other == 0 ? 2 : 1);
         EXPECT_EQ(r.caps.complementarity.size, 0.0);
     }
 }
@@ -2350,7 +2400,15 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
         const ExactEnd e = exact_end(p, r.y);
         Index fail = 0;
         for (std::size_t j = 0; j < n; ++j) {
-            if (p.nonbasic(j) && p.lower[j] != p.upper[j]) {
+            // An empty column holds nothing that is weak.
+            bool empty = p.c[j] == 0.0;
+            for (std::size_t k = 0; k < n; ++k) {
+                empty = empty && p.h[j][k] == 0.0;
+            }
+            for (std::size_t i = 0; i < p.a.size(); ++i) {
+                empty = empty && p.a[i][j] == 0.0;
+            }
+            if (p.nonbasic(j) && p.lower[j] != p.upper[j] && !empty) {
                 // Or within the rounding, which only the reading itself knows closely.
                 const double z = p.standing[j] == S::kAtLower ? r.z[j] : -r.z[j];
                 weakly = weakly || !(z > 0.0);
@@ -2410,6 +2468,25 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
     EXPECT_GT(off, 200);
     EXPECT_GT(wrong, 500);
     EXPECT_GT(summed_exactly, 300);
+}
+
+// A column is empty only without a cost, without an entry of H and without one of the rows, each
+// compared with 0 exactly. A stored 0 is no entry.
+TEST_F(TerminalCapsTest, AColumnIsEmptyWithoutAnyTerm) {
+    const std::vector<Index> start{0, 1, 2};
+    const std::vector<Index> rows{0, 0};
+    for (const double v : {0.0, -0.0, 1e-300, -1.0, kNaN}) {
+        for (int where = 0; where < 3; ++where) {
+            SCOPED_TRACE(v);
+            SCOPED_TRACE(where);
+            const Values cost{where == 0 ? v : 0.0, 1.0};
+            const Hessian h(Dense{{where == 1 ? v : 0.0, 0.0}, {0.0, 1.0}});
+            const Values value{where == 2 ? v : 0.0, 1.0};
+            const SparseColumns a{1, start, rows, value};
+            EXPECT_EQ(empty_column(h.view(), cost, a, 0), v == 0.0);
+            EXPECT_FALSE(empty_column(h.view(), cost, a, 1));
+        }
+    }
 }
 
 // ---- weak sides and the second order ----------------------------------------------------------

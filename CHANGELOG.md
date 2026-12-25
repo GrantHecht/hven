@@ -120,9 +120,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   Call them after `solve()` has returned.
 - **Fixed: `SolveResult::g` lost digits with a large row bound.** The engines work on
   `g(x) - bound`, and the value was formed again by adding the bound: for `1 <= g(x) <= 1e19` a
-  solve that ended at `g(x) = 1` reported 0, and with a bound of 1e10 the error was 9e-8. `g` is now
-  the model's own value wherever the returned `x` is the last point the engine evaluated, which is
-  so at every `kOptimal` exit; no model call is added. Other exits (an iteration limit or a stop
+  solve that ended at `g(x) = 1` reported 0, and with a bound of 1e10 the error was 9e-8. Released
+  versions up to v0.2.2 have this fault. `g` is now the model's own value at every `kOptimal` exit,
+  also where another point was evaluated last, and on other exits wherever the returned `x` is the
+  last point the engine evaluated; no model call is added. Other exits (an iteration limit or a stop
   after a rejected trial step, a best iterate returned) keep the former value where it is not. The
   same holds for `g` of the iteration event and of `best_iterate`, which is the result's `g` where
   the two are at the same `x`.
@@ -470,13 +471,15 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Changed: no `kInfeasible` after a feasible point.** Once a solve has been at a feasible point (the
   start point or an accepted iterate, in the main iteration or inside feasibility restoration, with
   every constraint and bound within `feasibility_tol` in your units), a later restoration that ends
-  at a point that still violates the constraints no longer ends the solve `kInfeasible`. It ends
+  at a point that still violates the constraints no longer ends the solve `kInfeasible`. If the
+  feasible point is an iterate of that restoration, and the objective, its gradient and the
+  constraint Jacobian are finite there, the solve can go on from it (see the entry on better points
+  among restoration's iterates). Otherwise it ends
   `kStalled` with stop reason `kNone`, `infeasibility_certified` is false,
   `infeasibility_second_order` is `kNotRun`, and the message says that feasible points were reached.
   The returned point follows the ordinary rules of a failed restoration and of `kStalled`, so it need
   not be feasible; with `common.return_best` set, `best_iterate` has the best iterate of the main
-  iteration (docs/statuses.md). The solves that change are those that would have ended
-  `kInfeasible`; the iterations are the same. The test of a restoration's own iterates reads the
+  iteration (docs/statuses.md). The test of a restoration's own iterates reads the
   constraint values that restoration computes. Where all equality constraints were set aside as
   dependent, restoration does not compute them: they are then evaluated, at
   most once at each of its iterates that meets the other constraints and the bounds, and counted in
@@ -674,6 +677,62 @@ reads the first level-2 heading as the release's version. At the release it beco
   `kNumericalError` with `kRestorationNoClaim` where the slope of the violation is above the
   tolerance, or where it is within it but the bound multipliers found do not fit it. It was
   `kInfeasible`.
+- **Fixed: a feasible problem with a constraint in a small unit could end `kInfeasible` with stop
+  reason `kNone`.** Feasibility restoration ended where the slope of the total violation was below
+  `common.optimality_tol`, whatever the violation was. `5e-7 x = 3e-6` with `x >= 0` from 0 and no
+  objective was reported infeasible beside the bound, with an uncertified verdict and
+  `infeasibility_second_order` at `kPassed`; it now ends `kOptimal`. (With an objective such a
+  problem can still end as a failed restoration, at a point within the tolerance: `x` itself as the
+  objective and a first trust radius of 0.1 give `kRestorationRefused` with exact second
+  derivatives.) Two constraints with entries near 1e7 whose slopes almost cancel could end the same
+  way. The slope must now also be small against the violation that is left: what it could take off
+  within `max(1, |x_j|)` of each variable, or up to its bound, with the rounding of the slope added,
+  is at most one millionth of the violation beyond `common.feasibility_tol`. Until then restoration
+  goes on, and it may find a feasible point. If it gets no further, the solve ends as a failed
+  restoration: as `kNumericalError` with `kRestorationNoClaim`, or before that with another stop
+  reason, `kStalled` where a subproblem comes up again, or at a limit. `docs/statuses.md` lists these ends, and says what the verdict means now and
+  where it can still be wrong or missing. The second-order check is
+  asked before the slope is compared with the violation.
+
+  **The price:** some correct verdicts are lost, certified ones among them. Where a variable is
+  large, where the violation is little more than the tolerance, or where the gradients of the
+  violated constraints vanish at the point, a problem without a feasible point can end as a failed
+  restoration. A solve that ended with a wrong `kInfeasible` can now run to its iteration limit. And
+  a restoration that goes on because of this comparison leaves a point at which the second-order
+  check could have found a way down. It can then fail, stall or run to the iteration limit, or reach
+  the constraints at another point, from which the main iteration does not get on. A solve that
+  ended `kOptimal` can then end `kNumericalError`, `kStalled`, `kAcceptable` or at its iteration
+  limit; none of these says that the problem is infeasible. This concerns every QP engine, the
+  default one included.
+- **Fixed: a constraint that is violated only by its own rounding could end a solve `kInfeasible`.** A
+  square written out, `x^2 - 2*a*x + a^2 <= 0` with `a` near 1e5, can be evaluated above
+  `common.feasibility_tol` at `x = a`, where its slope is zero. With exact second derivatives the
+  rounding of the terms is now allowed for before that verdict, at the cost of one Hessian of the
+  constraints; the solve then ends `kNumericalError` with `kRestorationNoClaim`, or `kAcceptable` if
+  the point is within the acceptable tolerances, and the message names rounding as the reason. The
+  allowance is derived for the case that every constraint with a nonzero multiplier, times the sign of
+  the multiplier, is convex and at most quadratic; for others it is an estimate. With a quasi-Newton
+  Hessian, or where the second derivatives are not finite, nothing changes. Correct verdicts can be
+  lost where the violation is within that rounding, for instance where such a row is written out
+  with a large coefficient far from zero.
+- **Fixed: restoration could pass over a better point among its iterates.** It went on or ended with
+  its last one. A feasible iterate is now where the solve goes on, so a solve that ended `kStalled`
+  or `kInfeasible` beside such a point can now be solved.
+- **Changed: a restoration that ends without a verdict returns the best of its iterates**, with the
+  multipliers it had there: the least `result.feasibility`, the largest violation in your units. It
+  returned its last one. If none is better than the point restoration began at, that one is returned
+  with its own multipliers, as before. The same holds where restoration ends at a point at which the
+  model is not finite; the point it began at was returned there. If you stop the solve inside
+  restoration, that point is still returned. On a scaled solve the comparison with it no longer reads
+  the scaled violation. The status and the stop reason are chosen as before, except that a returned
+  point within the acceptable tolerances gives `kAcceptable`.
+- **Changed: the message of an uncertified `kInfeasible` that states a distance.** It now says what
+  the distance belongs to: "every solution of these linearized constraints within the bounds moves
+  at least one variable by more than M from the returned point, in a direction in which it has no
+  bound". It read "every such solution moves ...". What is proved has not changed.
+- **Changed: `kInfeasible` no longer comes with stop reason `kSubproblemFailure`.** An infeasible QP
+  subproblem that ends the solve ends it as the failed subproblem it is, `kNumericalError`. No solve
+  is known that reached the old pair.
 - **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
   constraints linearized at the returned point have no solution within the variable bounds,
   whatever the length of the step, proved in exact arithmetic from the constraint values and the
@@ -838,6 +897,22 @@ reads the first level-2 heading as the release's version. At the release it beco
   subproblem's objective.** Some solves that stopped in restoration now go on. The price: some
   problems without a feasible point that ended `infeasible` can now run to the iteration limit
   instead. That is no false statement about them, but it is a weaker one.
+- **Changed (internal, the active-set QP kernel, which no option selects): a row that the rounding
+  explains keeps its multiplier.** A row further from its side than the feasibility tolerance lost
+  its multiplier at the end of a solve, also where the rounding of the row's value is larger than
+  that: `min x` with `3x >= 2^25` ended with the multiplier 0 in the place of 1/3. Now, at a point
+  that does not pass without it, the multiplier stays if every variable then passes its test; the
+  answer is still not called optimal. Some solves that ended `infeasible` or stalled beside a
+  solution are now optimal. The price: some that ended with a numerical error now run to the
+  iteration limit, and a few that ended `infeasible` end with a numerical error.
+- **Fixed (internal, the active-set QP kernel, which no option selects): a variable that is in no
+  term of the problem no longer hides the second order.** With no cost, no entry of the Hessian and
+  none of a row, its label was still read: between its bounds, or at a bound with the multiplier 0,
+  the answer was "second order not verified". Such a variable is now left aside: along it the
+  objective of the subproblem is constant, so a certified point is a strict minimizer in the other
+  variables only. The point that is returned does not change. Where the check of an optimal end
+  solves a subproblem, it still says "second order not verified": the problem itself need not be
+  constant along a variable that its subproblem does not see, as with `y - y^2/2 - x^4` at 0.
 - **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No

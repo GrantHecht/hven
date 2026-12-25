@@ -14420,16 +14420,16 @@ TEST(RestoMonoB2, FeasibilityGatesReadEveryActiveUnitSystem) {
     EXPECT_TRUE((FeasibilityGates{5e-7, 1e-6, true}).within(tol));
     EXPECT_FALSE((FeasibilityGates{nan, 0.0, true}).within(tol));
     EXPECT_FALSE((FeasibilityGates{0.0, nan, true}).within(tol));
-    // No worse than the entry in ANY active system: better in one and worse in the other is worse.
+    // No worse than the entry in the feasibility that is reported: the caller's units.
     const FeasibilityGates entry{10.0, 1000.0, true};
     EXPECT_TRUE((FeasibilityGates{10.0, 1000.0, true}).no_worse_than(entry));
     EXPECT_TRUE((FeasibilityGates{3.0, 5.0, true}).no_worse_than(entry));
     EXPECT_FALSE((FeasibilityGates{3.0, 1000.5, true}).no_worse_than(entry)) << "caller worse";
-    EXPECT_FALSE((FeasibilityGates{10.5, 5.0, true}).no_worse_than(entry)) << "engine worse";
+    EXPECT_TRUE((FeasibilityGates{10.5, 5.0, true}).no_worse_than(entry)) << "engine worse";
     EXPECT_TRUE(
         (FeasibilityGates{3.0, 1e9, false}).no_worse_than(FeasibilityGates{10.0, 0.0, false}))
         << "an unscaled solve reads the engine alone";
-    EXPECT_FALSE((FeasibilityGates{nan, 5.0, true}).no_worse_than(entry));
+    EXPECT_FALSE((FeasibilityGates{nan, 5.0, false}).no_worse_than(entry));
     EXPECT_FALSE((FeasibilityGates{3.0, nan, true}).no_worse_than(entry));
     // Improves on: each active gate strictly lower or already within tol.
     EXPECT_TRUE((FeasibilityGates{3.0, 5.0, true}).improves_on(entry, tol));

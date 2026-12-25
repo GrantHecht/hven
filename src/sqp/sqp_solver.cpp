@@ -1292,10 +1292,24 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
     return std::make_pair(std::move(le), std::move(li));
 }
 
+namespace {
+// The largest |ce| and positive ci; NaN where an entry is NaN (a comparison would pass over it).
+double largest_miss(const Vec &ce, const Vec &ci) {
+    double worst = 0.0;
+    for (Index i = 0; i < ce.size(); ++i) {
+        worst = std::abs(ce(i)) <= worst ? worst : std::abs(ce(i));
+    }
+    for (Index i = 0; i < ci.size(); ++i) {
+        worst = ci(i) <= worst ? worst : ci(i);
+    }
+    return ce.hasNaN() || ci.hasNaN() ? std::numeric_limits<double>::quiet_NaN() : worst;
+}
+} // namespace
+
 InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec &lo, const Vec &up,
                                           const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
                                           double feasibility_tol, double optimality_tol,
-                                          const Vec *column_factors) {
+                                          const Vec *column_factors, const Vec *column_units) {
     const Index n = x.size();
     const Index me = rows.ce.size();
     const Index mi = rows.ci.size();
@@ -1379,6 +1393,11 @@ InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec 
                       Vec::Constant(n, std::numeric_limits<double>::infinity()))) {
         return InfeasibleExitFault::kBoundPrices;
     }
+    if (!relative_end_test(rows.Je, rows.Ji, rows.ce, rows.ci, x, lo, up, lambda_e, lambda_i,
+                           feasibility_tol, column_units)
+             .passes()) {
+        return InfeasibleExitFault::kSlopeOfRest;
+    }
     return InfeasibleExitFault::kNone;
 }
 
@@ -1394,8 +1413,16 @@ const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
         return "the multipliers found do not fit the violations of all constraints";
     case InfeasibleExitFault::kSlope:
         return "the slope of the total violation is not zero to optimality_tol";
+    case InfeasibleExitFault::kSlopeOfRest:
+        return "the slope of the total violation is small, but not against the violation left "
+               "beyond feasibility_tol: a point that satisfies the constraints may lie farther "
+               "away";
     case InfeasibleExitFault::kBoundPrices:
         return "the bound multipliers found do not fit the slope of the total violation";
+    case InfeasibleExitFault::kRounding:
+        return "the slope of the total violation is small, but too little violation is left beyond "
+               "feasibility_tol and beyond what rounding in the values of the constraints can "
+               "account for: the point may satisfy them";
     }
     return "";
 }
@@ -6839,6 +6866,16 @@ struct SqpSolverImpl::SolveState {
     // violation of the last captured point, or of the phase's start before any capture. NaN
     // until the first measured pass sets it.
     double resto_best_parent_h = std::numeric_limits<double>::quiet_NaN();
+    // THE RELATIVE END TEST'S REFUSALS, on the sub-driver only: how many in a row, and the original
+    // violation at the last one that found a fall.
+    int end_refusals = 0;
+    double end_refusal_h = std::numeric_limits<double>::infinity();
+    // A PHASE'S LAST STEP LEFT THE POINT AS IT WAS, in every digit, with the radius free; and the
+    // multipliers it started from. Where the step's own are the same, the next subproblem is the
+    // last one again. Where they are new, the Hessian of the Lagrangian is new too, and the phase
+    // can still move; so it can after a step that moves the point and only counts as no motion.
+    bool stepped_zero = false;
+    Vec zero_step_lambda_e, zero_step_lambda_i;
     // THE PHASE'S STALL WINDOW FIRED at the last measured pass.
     bool resto_stalled = false;
     // EVENTS FIRED, beside `rows_pushed` and for the same reason: the identity
@@ -8712,6 +8749,32 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
 
 static bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
 
+// Whether a variable that can move has no cost here, no entry of H and none of a row, a stored 0
+// being no entry. The subproblem is constant along it, and the kernel leaves it aside when it
+// certifies a point. The problem itself need not be constant: -x^4 is empty at its maximum. One
+// triangle of H is stored, so an entry of H counts for its row and for its column.
+static bool has_empty_column(const QpProblem &qp) {
+    std::vector<bool> used(static_cast<std::size_t>(qp.n()), false);
+    for (const SpMatRM *m : {&qp.H, &qp.Ae, &qp.Ai}) {
+        for (Index i = 0; i < m->outerSize(); ++i) {
+            for (SpMatRM::InnerIterator it(*m, i); it; ++it) {
+                if (it.value() != 0.0) {
+                    used[static_cast<std::size_t>(it.col())] = true;
+                    if (m == &qp.H) {
+                        used[static_cast<std::size_t>(i)] = true;
+                    }
+                }
+            }
+        }
+    }
+    for (Index j = 0; j < qp.n(); ++j) {
+        if (!used[static_cast<std::size_t>(j)] && qp.g(j) == 0.0 && qp.lower(j) != qp.upper(j)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
                                           const AssemblyEvalSeam &seam) {
     using detail::EndWord;
@@ -8777,7 +8840,9 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
                                          seam.lower(), seam.upper(), d});
     if (!detail::falls_by_curvature(excess, st.ev.f)) {
         // A side whose price is not clearly above 0 was held all the same: it can close a way down.
-        if (qs.status != QpStatus::kOptimal || std::isnan(excess) || qs.certificate.weakly_active) {
+        // And along a variable that the subproblem does not see, nothing is known.
+        if (qs.status != QpStatus::kOptimal || std::isnan(excess) || qs.certificate.weakly_active ||
+            has_empty_column(st.qp)) {
             return ends(unverified);
         }
         ++count.certified;
@@ -9777,6 +9842,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             st.out.evaluation_errors.last_message = phase.evaluation_errors.last_message;
         }
     };
+    LeastPoint least_point; // over every run of this entry (a restart, an escape)
     const auto run_phase = [&](const RestorationModel &wrapper, int max_iter,
                                bool stop_on_qp_failure) -> SqpResult {
         SqpOptions phase_opts = ropts;
@@ -9821,6 +9887,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // THE CALLER STEP LIMIT holds on the phase's x-block, in the parent's column units.
         sub.step_limit_block_ = resto_base.n();
         sub.step_limit_factors_ = column_units_;
+        sub.phase_column_units_ = column_units_;
         // THE SUB-SOLVE'S OWN QN INSTANCE acts on the wrapper's x-block only:
         // its slack columns carry no curvature.
         if (ropts.hessian_mode == SqpHessianMode::kLbfgsDamped) {
@@ -10026,6 +10093,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         fold_elastic_stop_counts(sub);
         phase_stalled =
             phase_result.status == SolveStatus::kWorkLimit && sub.restoration_stall_fired_;
+        if (sub.least_point_.miss < least_point.miss) {
+            least_point = std::move(sub.least_point_);
+        }
         return phase_result;
     };
     SqpResult rs = run_phase(feasibility, ropts.common.max_iterations, regularize_on_failure);
@@ -10173,6 +10243,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // verdict, while one already in force when it starts makes it LIMITED with no work done. Every
     // factorization it performs is in `factorizations` and counts against max_factorizations. A
     // solve that never reaches the event moves not one counter or evaluation.
+    // Asked before the verdict's other tests, the slope against the violation left among them: at a
+    // point which those refuse, a lower one found here still leads on.
     const auto passes_first_order_gate = [&](const PhaseReading &r) {
         return feasibility_subsolve_certifies(
             experimental_.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
@@ -10181,6 +10253,40 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 seam.to_caller_scale(certificate_ev);
                 return certificate_ev;
             });
+    };
+    // relative_end_test.h at a restored point, in the caller's row units.
+    const auto slope_against_the_rest = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
+                                            const Vec &lambda_i, const SpMatRM *W = nullptr) {
+        NlpEval rows = ev;
+        seam.to_caller_scale(rows);
+        return detail::relative_end_test(rows.Je, rows.Ji, rows.ce, rows.ci, x, seam.lower(),
+                                         seam.upper(), lambda_e, lambda_i,
+                                         opts_.common.feasibility_tol, column_units_, W);
+    };
+    // The same with the priced rows' curvature, which only makes the test stricter: asked last, at
+    // a point that passed everything else, since it costs one Hessian of the rows. Only the
+    // caller's exact one is read; a quasi-Newton matrix says nothing about the rounding of a row's
+    // value. One that throws or is not finite is counted as an evaluation error, and nothing is
+    // read.
+    const auto may_be_rounding = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
+                                     const Vec &lambda_i) {
+        if (opts_.hessian_mode != SqpHessianMode::kExact || !bridge.model().has_hessian()) {
+            return false;
+        }
+        SpMatRM W;
+        ++st.out.counters.diagnostics.eval_hess_calls;
+        try {
+            bridge.model().eval_hess_in_place(x, 0.0, lambda_e, Vec(lambda_i.cwiseMax(0.0)), W);
+        } catch (const EvaluationError &e) {
+            note_evaluation_error(st.out.evaluation_errors, e.what());
+            return false;
+        }
+        if (!stored_values_finite(W)) {
+            note_evaluation_error(st.out.evaluation_errors,
+                                  "non-finite Hessian at the restored point");
+            return false;
+        }
+        return !slope_against_the_rest(x, ev, lambda_e, lambda_i, &W).passes();
     };
     // The infeasible exit's own test at a restored point (detail::infeasible_exit_fault). The phase
     // ran on the caller's rows, so the prices are in their units; its x-block is the solve's.
@@ -10196,7 +10302,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                  : nullptr;
         return detail::infeasible_exit_fault(std::move(rows), x, seam.lower(), seam.upper(),
                                              lambda_e, lambda_i, z, opts_.common.feasibility_tol,
-                                             opts_.common.optimality_tol, factors);
+                                             opts_.common.optimality_tol, factors, column_units_);
     };
     PhaseReading reading = read_phase();
     std::optional<RestorationModel> escape_restart;
@@ -10511,9 +10617,112 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.returned_pre_restoration_point = true;
     };
     Vec rs_lambda_e = std::move(reading.lambda_e);
-    const Vec x_r = std::move(reading.x);
+    Vec x_r = std::move(reading.x);
     NlpEval ev_r = std::move(reading.ev);
-    const SqpKkt kkt_r = std::move(reading.kkt);
+    SqpKkt kkt_r = std::move(reading.kkt);
+    const detail::FeasibilityGates entry_gates = mj.feasibility_gates();
+    const auto gates_at = [&](const Vec &x, const NlpEval &ev, const SqpKkt &kkt) {
+        detail::FeasibilityGates g{kkt.feasibility, std::numeric_limits<double>::quiet_NaN(),
+                                   mj.caller_guard};
+        if (mj.caller_guard) {
+            g.caller = caller_scale_row_measures(seam.lower(), seam.upper(), ev, x,
+                                                 st.solve_scaling, column_units_)
+                           .feasibility;
+        }
+        return g;
+    };
+
+    // THE LEAST POINT, READ. The phase can end at a point worse than one of its iterates. That one
+    // is resumed from where it is feasible, and else reported by an exit that claims nothing.
+    // "Least" is in the feasibility that the solve reports and the convergence test reads: the
+    // largest violation over every row, in the caller's units. The sum of the violations is the
+    // phase's direction of search only. Empty where it is the phase's end or the entry point, which
+    // have their own exits, and where a value is missing there.
+    struct LeastReading {
+        Vec x;
+        NlpEval ev;
+        SqpKkt kkt;
+        detail::FeasibilityGates gates;
+    };
+    std::optional<LeastReading> least;
+    const auto same = [](const Vec &a, const Vec &b) {
+        return a.size() == b.size() && (a.array() == b.array()).all();
+    };
+    bool least_unread =
+        least_point.x.size() == seam.n() && !same(least_point.x, x_r) && !same(least_point.x, st.x);
+    const auto read_least = [&] {
+        if (!std::exchange(least_unread, false)) {
+            return;
+        }
+        // The phase's box is this solve's; this is read_phase's guarantee.
+        Vec x = least_point.x.cwiseMax(seam.lower()).cwiseMin(seam.upper());
+        PointReading point = read_rows_then_objective(seam, x, false, false);
+        ++st.out.counters.evals_full;
+        if (!point.failure.empty()) {
+            note_evaluation_error(
+                st.out.evaluation_errors,
+                point.thrown
+                    ? point.failure
+                    : fmt::format("non-finite {} at the best point of restoration", point.failure));
+            return;
+        }
+        if (resto_rows && least_point.lambda_e.size() == resto_rows->me()) {
+            Vec over_every_row = Vec::Zero(seam.me());
+            for (std::size_t k = 0; k < st.eqb.basis.retained().size(); ++k) {
+                over_every_row(st.eqb.basis.retained()[k]) =
+                    least_point.lambda_e(static_cast<Index>(k));
+            }
+            least_point.lambda_e = std::move(over_every_row);
+        }
+        SqpKkt kkt =
+            evaluate_kkt_without_objective(seam, point.ev, x, least_point.lambda_e,
+                                           least_point.lambda_i, opts_.common.feasibility_tol);
+        if (kkt.finite) {
+            const detail::FeasibilityGates gates = gates_at(x, point.ev, kkt);
+            least.emplace(LeastReading{std::move(x), std::move(point.ev), std::move(kkt), gates});
+        }
+    };
+    // FEASIBLE: it takes the end's place here, before the resume test, so that the solve goes on
+    // from it, whatever the phase would have said about its end. Where it cannot (the objective,
+    // its gradient or the Jacobian missing there, or the scaled measure), no infeasible verdict
+    // follows either: a feasible point has then been held (held_feasible_).
+    if (!stopped_in_recovery && least_point.miss <= opts_.common.feasibility_tol &&
+        !(x_r.allFinite() && kkt_r.finite && kkt_r.feasibility <= opts_.common.feasibility_tol)) {
+        read_least();
+        if (least && least->gates.within(opts_.common.feasibility_tol)) {
+            x_r = std::move(least->x);
+            ev_r = std::move(least->ev);
+            kkt_r = std::move(least->kkt);
+            least.reset();
+        }
+    }
+    // NOT FEASIBLE: it is what an exit without a verdict reports, with the phase's multipliers
+    // there, if it is below the entry point and below @p miss, the point it would replace. False,
+    // and nothing changed, if not; a NaN refuses it.
+    double least_h = 0.0;
+    const auto report_least = [&](double miss) {
+        read_least();
+        if (!least || !(least->gates.reported() < entry_gates.reported()) ||
+            !(least->gates.reported() < miss)) {
+            return false;
+        }
+        st.x = least->x;
+        st.ev_lags_x = true;
+        st.at_start = false;
+        st.lambda_e = least_point.lambda_e;
+        st.lambda_i = least_point.lambda_i;
+        st.resto.moved_x = true;
+        st.resto.duals_cleared = false;
+        st.resto.multipliers_are_caller_scale = true;
+        st.resto.kkt = least->kkt;
+        st.resto.kkt.z = least_point.z;
+        st.resto.f = least->ev.f;
+        st.resto.diag =
+            stash_declared_diagnostics(least->ev, st.resto.kkt, st.x, st.lambda_i, seam.lower(),
+                                       seam.upper(), true, opts_.common.feasibility_tol);
+        least_h = constraint_violation_l1(least->ev);
+        return true;
+    };
     // THE EXIT AT A POINT THAT CANNOT BE USED, called at both places below.
     const auto leave_unusable_point = [&] {
         // The restoration walked somewhere the main model cannot
@@ -10538,7 +10747,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         note_exit("non_finite", std::nullopt);
         if (stopped_in_recovery) {
             return_entry_point();
-        } else if (latch_is_phase_terminal_stop) {
+            return RestorationOutcome::kExited;
+        }
+        // The entry point, unless the phase holds a measured one below it.
+        report_least(std::numeric_limits<double>::infinity());
+        if (latch_is_phase_terminal_stop) {
             st.interrupted = false;
             st.stop_return_best = false;
         }
@@ -10551,14 +10764,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // THE CONVERGENCE TEST'S FEASIBILITY GATES at the restored point and at the entry point:
     // the engine inf-norm and, on a scaled solve, the caller-unit one. The retained-rows
     // retry and the no-worse exit compare them gate by gate, in every active unit system.
-    const detail::FeasibilityGates entry_gates = mj.feasibility_gates();
-    detail::FeasibilityGates gates_r{kkt_r.feasibility, std::numeric_limits<double>::quiet_NaN(),
-                                     mj.caller_guard};
-    if (mj.caller_guard) {
-        gates_r.caller = caller_scale_row_measures(seam.lower(), seam.upper(), ev_r, x_r,
-                                                   st.solve_scaling, column_units_)
-                             .feasibility;
-    }
+    const detail::FeasibilityGates gates_r = gates_at(x_r, ev_r, kkt_r);
 
     // THE RETAINED ROWS ARE NOT THE PROBLEM. A reduced-basis phase restores the retained rows
     // only, and the dropped rows are dependent on them only to first order at the split point:
@@ -10717,9 +10923,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // AND THE EXCURSION RECORD IS WRITTEN HERE TOO, on
     // the same terms as the resume arm's: this is the phase's other MEASURED
     // outcome, `feas_out` is above `feas_tol` by the test above, and `f_out` is
-    // the objective of the point this exit reports. Written before the switch
-    // below, which decides only how the exit is SPELLED and not what was
-    // measured.
+    // the objective of the phase's last point, whichever point this exit reports. Written before
+    // the switch below, which decides only how the exit is SPELLED and not what was measured.
     record_restoration_excursion(st.out.counters, excursion_h_in, h_r, excursion_f_in, ev_r.f,
                                  rs.status, kkt_r.feasibility);
     // The entry point's own multipliers and start flag, for the no-worse exit below.
@@ -10854,6 +11059,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                             ? detail::InfeasibleExitFault::kSlope
                             : detail::InfeasibleExitFault::kBoundPrices;
             }
+            if (fault == detail::InfeasibleExitFault::kNone &&
+                may_be_rounding(x_r, ev_r, st.lambda_e, st.lambda_i)) {
+                fault = detail::InfeasibleExitFault::kRounding;
+            }
             if (fault != detail::InfeasibleExitFault::kNone) {
                 st.resto.status = SolveStatus::kNumericalError;
                 st.resto.reason = StopReason::kRestorationNoClaim;
@@ -10864,6 +11073,18 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                         : detail::infeasible_exit_fault_words(fault);
                 break;
             }
+        } else if (!slope_against_the_rest(x_r, ev_r, st.lambda_e, st.lambda_i).passes()) {
+            st.resto.status = SolveStatus::kNumericalError;
+            st.resto.reason = StopReason::kRestorationNoClaim;
+            st.resto.detail =
+                detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kSlopeOfRest);
+            break;
+        } else if (may_be_rounding(x_r, ev_r, st.lambda_e, st.lambda_i)) {
+            st.resto.status = SolveStatus::kNumericalError;
+            st.resto.reason = StopReason::kRestorationNoClaim;
+            st.resto.detail =
+                detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kRounding);
+            break;
         }
         // NO "INFEASIBLE" AFTER A FEASIBLE POINT (held_feasible_). THE ONE PLACE the word is
         // given: map_status's kInfeasible is not reached, the elastic tier takes every
@@ -10958,9 +11179,17 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.resto.detail = describe_sub_solve_failure(sub_reason, sub_detail);
         break;
     }
+    // The least point in place of the last. Not on an infeasible verdict: it speaks of the point
+    // the phase ended at. And not where a phase with a proximity term has converged: it has weighed
+    // the violation against the distance, and its end is the answer.
+    const bool weighed =
+        experimental_.restoration_proximity > 0.0 && rs.status == SolveStatus::kOptimal;
+    // Nor in a stopped phase, which returns the point it was entered from.
+    const bool reports_least = st.resto.status != SolveStatus::kInfeasible && !weighed &&
+                               !stopped_in_recovery && report_least(gates_r.reported());
     // THE NO-WORSE EXIT. A restoration that ends here has failed to restore, and
-    // the point it reports must be no worse, in the convergence test's own feasibility measure
-    // (`kkt.feasibility`, the inf-norm over rows and box), than the point it was entered from: the
+    // the point it reports must be no worse, in the feasibility that the solve reports (the
+    // inf-norm over rows and box, in the caller's units), than the point it was entered from: the
     // phase minimizes an l1 measure under its own globalization, and may leave the inf-norm (or,
     // on a reduced equality basis, the dropped rows) worse than at entry. When it does, the entry
     // point is reported with its own multipliers and measurement, and the verdict stands. The
@@ -10974,7 +11203,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const bool stalled_without_objective =
         st.resto.status == SolveStatus::kStalled && !objective_finite(ev_r);
     if (!(st.resto.status == SolveStatus::kInfeasible && st.resto.reason == StopReason::kNone) &&
-        !stopped_in_recovery &&
+        !stopped_in_recovery && !reports_least &&
         (stalled_without_objective || !gates_r.no_worse_than(entry_gates))) {
         st.x = std::move(entry_x);
         st.resto.moved_x = false;
@@ -10986,7 +11215,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.at_start = entry_at_start;
         st.ev_lags_x = false;
     }
-    if (st.resto.moved_x && !objective_finite(ev_r)) {
+    if (st.resto.moved_x && !reports_least && !objective_finite(ev_r)) {
         // Not asked for again by a scaled solve's final measurement.
         missing_at_return_.f = !std::isfinite(ev_r.f);
         missing_at_return_.gradient = !ev_r.grad.allFinite();
@@ -10995,7 +11224,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     note_exit(st.resto.status == SolveStatus::kInfeasible    ? "locally_infeasible"
               : st.resto.status == SolveStatus::kInterrupted ? "interrupted"
                                                              : "failed",
-              st.resto.moved_x ? std::optional<double>(h_r)
+              st.resto.moved_x ? std::optional<double>(reports_least ? least_h : h_r)
                                : std::optional<double>(constraint_violation_l1(st.ev)));
     if (stopped_in_recovery) {
         return_entry_point();
@@ -12097,6 +12326,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     if (restoration_wrapper_ != nullptr) {
         const double parent_h =
             restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci);
+        Vec ce, ci;
+        restoration_wrapper_original_rows(st, ce, ci);
+        const double miss = largest_miss(ce, ci); // NaN is never the least
+        if (miss < least_point_.miss && st.x.allFinite()) {
+            const Index nx = restoration_wrapper_->original_x(st.x).size();
+            least_point_ = {miss, st.x.head(nx), st.lambda_e, st.lambda_i,
+                            Vec(mj.kkt.z.head(std::min(nx, mj.kkt.z.size())))};
+        }
         if (std::isnan(st.resto_best_parent_h)) {
             st.resto_best_parent_h = parent_h;
         } else if (detail::restoration_best_improves(mj.kkt.feasibility, parent_h,
@@ -12212,6 +12449,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // stationarity measure's units (SqpKkt::dual_sign) against the same optimality_tol.
     // (convergence_conjuncts: the four, shared with read_test.)
     mj.converged = convergence_conjuncts(mj.kkt, feasibility_gates);
+    const bool stood_still = std::exchange(st.stepped_zero, false) &&
+                             st.lambda_e == st.zero_step_lambda_e &&
+                             st.lambda_i == st.zero_step_lambda_i;
+    if (mj.converged && restoration_wrapper_ != nullptr && !stood_still &&
+        !phase_may_end_here(st, seam)) {
+        mj.converged = false;
+    }
     const auto see_lower_point = [&] {
         if (st.end.kept && !st.end.open) {
             st.end.since.lower_point =
@@ -12837,6 +13081,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             return MajorOutcome::kFinishCurrent;
         }
         if (!st.asked.ask_afresh()) {
+            // A phase that has converged here and only the relative end test kept going can get no
+            // further: it ends as converged, and the parent asks its checks.
+            if (restoration_wrapper_ != nullptr && st.end_refusals > 0 &&
+                convergence_conjuncts(mj.kkt, mj.feasibility_gates())) {
+                mj.converged = true;
+                push_history(mj.row);
+                return MajorOutcome::kFinishCurrent;
+            }
             st.repeated_qp = true;
             st.exit_detail = "the same QP subproblem came up again with no step judged since, also "
                              "after one was solved with nothing kept from earlier subproblems";
@@ -14334,6 +14586,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
         }
     }
+    if (restoration_wrapper_ != nullptr && zero_step && !zero_elastic_exhaustion &&
+        mj.x_trial == st.x) {
+        st.stepped_zero = true;
+        st.zero_step_lambda_e = st.lambda_e;
+        st.zero_step_lambda_i = st.lambda_i;
+    }
     // A ZERO-STEP COMMIT HAS NO JUDGEMENT: a non-finite step
     // rollback of this commit must not retract the funnel move of an EARLIER major.
     if (zero_step && !zero_elastic_exhaustion) {
@@ -15409,8 +15667,10 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
 
 SolveStatus SqpSolverImpl::map_status(QpStatus qp_status) {
     switch (qp_status) {
+    // Not the word "infeasible": that is said of a point which passed the tests of the infeasible
+    // exit (enter_restoration), and a subproblem's answer is not asked them. No solve gets here
+    // with it: the elastic tier takes every infeasible subproblem.
     case QpStatus::kInfeasible:
-        return SolveStatus::kInfeasible;
     case QpStatus::kOptimal:
     case QpStatus::kIterationLimit:
     case QpStatus::kNumericalError:
@@ -16598,6 +16858,44 @@ bool SqpSolverImpl::convergence_conjuncts(const SqpKkt &k,
            gates.engine_within(opts_.common.feasibility_tol) &&
            k.complementarity <= opts_.common.optimality_tol &&
            detail::dual_sign_within(k, opts_.common.optimality_tol);
+}
+
+// The original rows at a restoration sub-driver's iterate: the wrapper's without their slacks
+// (RestorationModel::original_violation_l1's identities).
+void SqpSolverImpl::restoration_wrapper_original_rows(const SolveState &st, Vec &ce,
+                                                      Vec &ci) const {
+    const RestorationModel &phase = *restoration_wrapper_;
+    const Index me = st.ev.ce.size();
+    const Index mi = st.ev.ci.size();
+    const Index nx = st.x.size() - 2 * me - mi;
+    ce = st.ev.ce -
+         phase.slack_scale_e().cwiseProduct(Vec(st.x.segment(nx, me) - st.x.segment(nx + me, me)));
+    ci = st.ev.ci + phase.slack_scale_i().cwiseProduct(st.x.segment(nx + 2 * me, mi));
+}
+
+bool SqpSolverImpl::phase_may_end_here(SolveState &st, const AssemblyEvalSeam &seam) const {
+    const RestorationModel &phase = *restoration_wrapper_;
+    const Vec x = phase.original_x(st.x);
+    const Index nx = x.size();
+    Vec ce, ci;
+    restoration_wrapper_original_rows(st, ce, ci);
+    if (!(largest_miss(ce, ci) > opts_.common.feasibility_tol)) {
+        return true; // restored
+    }
+    // The wrapper's Jacobians have the slack columns behind the variables'.
+    if (detail::relative_end_test(SpMatRM(st.ev.Je.leftCols(nx)), SpMatRM(st.ev.Ji.leftCols(nx)),
+                                  ce, ci, x, seam.lower().head(nx), seam.upper().head(nx),
+                                  st.lambda_e, st.lambda_i, opts_.common.feasibility_tol,
+                                  phase_column_units_)
+            .passes()) {
+        return true;
+    }
+    const double h = phase.original_violation_l1(st.x, st.ev.ce, st.ev.ci);
+    if (h < (1.0 - 1e-6) * st.end_refusal_h) {
+        st.end_refusal_h = h;
+        st.end_refusals = 0;
+    }
+    return ++st.end_refusals > detail::kRelativeEndTestRefusals;
 }
 
 detail::TestReading SqpSolverImpl::read_test(const SolveState &st, const AssemblyEvalSeam &seam,

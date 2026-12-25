@@ -181,6 +181,7 @@ target_sources(hven PRIVATE
     sqp/equality_basis.cpp
     sqp/globalization/funnel.cpp
     sqp/globalization/linearized_infeasibility.cpp  # the exact check behind an infeasibility claim
+    sqp/globalization/relative_end_test.cpp  # is a stationary violation's slope small against it?
     sqp/globalization/soc_elastic_restoration.cpp   # one TU for the three step-recovery tiers
     sqp/globalization/second_order_certificate.cpp  # the restoration certificate's second-order check
     sqp/inner_boundary.cpp  # the driver's calls into the QP engines: which exceptions pass
@@ -355,10 +356,12 @@ endif()
 # model/bound_digest.cpp, OUT of the PCH on the unmeasured-default footing; the SQP driver's list of
 # unjudged subproblems added sqp/asked_subproblems.cpp, OUT of the PCH on the same footing; the
 # check at the end of a solve on that kernel added sqp/curvature_excess.cpp, OUT of the PCH: one
-# reading of the rows per check). Every source since the 29th has stayed OUT of the PCH on the
+# reading of the rows per check); the relative end test added
+# sqp/globalization/relative_end_test.cpp, OUT of the PCH: one O(nnz) reading per would-be end of
+# a restoration phase. Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 98)
+set(_hven_expected_source_count 99)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

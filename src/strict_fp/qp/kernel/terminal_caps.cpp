@@ -528,7 +528,9 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         see(out.wrong_signed.bounds, out.wrong_signed.column, wrong_part(s, fixed, z[j]), label);
         // z_j is that of the y of a solve. One within F_j could be 0 for another y. So could a y_i
         // that is within it in every column, and below.
-        see_active(out, s, fixed, std::fabs(z[j]) > l.rounding ? z[j] : 0.0);
+        if (!empty_column(p.hessian, p.cost, a, label)) {
+            see_active(out, s, fixed, std::fabs(z[j]) > l.rounding ? z[j] : 0.0);
+        }
         out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= limit ? 1 : 0;
         for (Index t = a.start[j]; t < a.start[j + 1]; ++t) {
             const std::size_t i = at(a.row[at(t)]);
@@ -692,22 +694,6 @@ template <class T> std::vector<T> &anew(std::vector<T> &v, std::size_t size, T v
     return v;
 }
 
-// Whether every column passes with these multipliers. The numbers of the test are kept nowhere.
-bool columns_pass(const TerminalPoint &p, const SparseColumns &a, std::span<const double> gradient,
-                  std::span<const double> gradient_error, std::span<const double> y) {
-    std::vector<double> w(gradient.size());
-    std::vector<double> z(p.x.size());
-    std::vector<std::uint8_t> weak(y.size(), 1);
-    std::vector<Held> held(y.size(), Held::kNothing);
-    TerminalCaps unused;
-    double over = kNaN;
-    multipliers(a, gradient, y, w);
-    const FpEnvGuard guard;
-    return each_column_body(p, a, gradient, gradient_error, y, w, z, weak, held, over, unused) <
-               0 &&
-           unused.stationarity.holds;
-}
-
 // The tests by column. `out` holds what needs x only, `value` the caller's matrix.
 TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::span<double> z,
                             TerminalCaps out, CapsWork &work) {
@@ -734,6 +720,7 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::sp
     if (bad >= 0) {
         return without(without_multipliers, bad + static_cast<Index>(n), y, z);
     }
+    const TerminalCaps after_signs = out;
     const ScaledRows sides{p.rows.start, p.rows.column, p.rows.value,
                            p.side_lower, p.side_upper,  p.rows.exponent};
     rows_off_side(sides, p.x, p.feasibility_tolerance, y, off, beyond_rounding, distance);
@@ -762,14 +749,39 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::sp
     if (bad >= 0) {
         return without(without_multipliers, bad, y, z);
     }
-    if (out.rows.holds && !out.complementarity.holds &&
-        std::find(beyond_rounding.begin(), beyond_rounding.end(), 1) == beyond_rounding.end()) {
-        std::vector<double> with(y.begin(), y.end());
+    // The second reading: the multipliers of (b) are put back where the rounding of the rows can
+    // explain every distance and every miss that there is. Not where the point has passed.
+    const bool passed =
+        out.rows.holds && out.stationarity.holds && out.sign.holds && out.complementarity.holds;
+    if (out.by_column.rows_off_side > 0 && !passed &&
+        std::find(beyond_rounding.begin(), beyond_rounding.end(), 1) == beyond_rounding.end() &&
+        rows_within_tolerance(p.rows, p.x, p.feasibility_tolerance).beyond_rounding == 0) {
+        std::vector<double> with_y(y.begin(), y.end());
+        std::vector<double> with_z(n);
+        const std::vector<std::uint8_t> none(m, 0);
+        TerminalCaps second = after_signs;
         {
             const FpEnvGuard guard;
-            put_back_body(p, why, with);
+            put_back_body(p, why, with_y);
+            drop_body(none, distance, with_y, why, lost, second); // the sum over all that hold
         }
-        out.by_column.off_side_by_rounding = columns_pass(p, a, gradient, gradient_error, with);
+        multipliers(a, gradient, with_y, w);
+        std::fill(weak.begin(), weak.end(), 1);
+        std::fill(held.begin(), held.end(), Held::kNothing);
+        const FpEnvGuard guard;
+        double over = kNaN;
+        const Index unformed = each_column_body(p, a, gradient, gradient_error, with_y, w, with_z,
+                                                weak, held, over, second);
+        if (unformed < 0 && second.stationarity.holds) {
+            second.by_column.rows_off_side = out.by_column.rows_off_side;
+            second.by_column.off_side_by_rounding = out.rows.holds;
+            second.sign.holds = true;
+            // The word stays: with every row met the distances are still a failed test.
+            second.complementarity.holds = !out.rows.holds;
+            std::copy(with_y.begin(), with_y.end(), y.begin());
+            std::copy(with_z.begin(), with_z.end(), z.begin());
+            out = second;
+        }
     }
     out.outcome = CapsOutcome::kFailed; // until none is in the set
     return out;
@@ -851,6 +863,24 @@ TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<dou
 }
 
 } // namespace
+
+bool empty_column(const SymCsrView &hessian, std::span<const double> cost, const SparseColumns &a,
+                  Index j) {
+    if (cost[at(j)] != 0.0) {
+        return false;
+    }
+    for (Index t = hessian.outer[j]; t < hessian.outer[j + 1]; ++t) {
+        if (hessian.values[t] != 0.0) {
+            return false;
+        }
+    }
+    for (Index t = a.start[at(j)]; t < a.start[at(j) + 1]; ++t) {
+        if (a.value[at(t)] != 0.0) {
+            return false;
+        }
+    }
+    return true;
+}
 
 TerminalCaps read_terminal_caps(const TerminalPoint &p, std::span<double> y, std::span<double> z) {
     CapsWork work;
