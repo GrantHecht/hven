@@ -2752,6 +2752,8 @@ ElasticLadderReport detail::run_elastic_ladder(
         // nothing. Before the test of the cap, whose evidence proves nothing, and before the early
         // exit below, which does not either.
         const bool open = !(v_max + rung_row_residual <= opts.common.feasibility_tol);
+        // The stop's proof speaks of the QP's rows. Where the model has more
+        // (ElasticSeedSource::all_rows) it proves nothing about them: THE LIMIT, below.
         if (stop != nullptr && open) {
             if (!least) {
                 least.emplace(elastic, opts.qp.feasibility_tol);
@@ -2863,11 +2865,27 @@ ElasticLadderReport detail::run_elastic_ladder(
     // inert at today's call site, a landmine for any later consumer of the report.
     const bool closed =
         qs_e.status == QpStatus::kOptimal && step_violation_bound <= opts.common.feasibility_tol;
-    const bool reduced =
-        qs_e.status == QpStatus::kOptimal &&
-        (must_approach
-             ? elastic.violation_l1 - step_violation_bound > elastic.useful_fall
-             : step_violation_bound <= elastic.violation_l1 - opts.common.feasibility_tol);
+    // WHERE THE QP CARRIES FEWER ROWS THAN THE MODEL (ElasticSeedSource::all_rows), an approach is
+    // a fall over all of them: a step can lower the rows it carries and raise the sum of all.
+    // THE LIMIT. The rung is least for the rows of the QP, not for those of the model. So where
+    // rows are set aside, a refusal does not prove that no step in the region gains more than
+    // kElasticUsefulShare * min(1, r) of h: another step may approach all rows. All that follows
+    // from the refusal is what follows from any exhausted ladder: restoration is asked.
+    bool reduced = false;
+    if (qs_e.status == QpStatus::kOptimal) {
+        if (must_approach && seed.all_rows != nullptr) {
+            const std::optional<double> h0 =
+                linearized_violation_all_rows(*seed.all_rows, elastic.p_ref);
+            const std::optional<double> h =
+                linearized_violation_all_rows(*seed.all_rows, p_elastic);
+            reduced = h0 && h && *h0 - *h > kElasticUsefulShare * std::min(1.0, window) * *h0;
+        } else {
+            reduced =
+                must_approach
+                    ? elastic.violation_l1 - step_violation_bound > elastic.useful_fall
+                    : step_violation_bound <= elastic.violation_l1 - opts.common.feasibility_tol;
+        }
+    }
     // EXACT ZERO, DELIBERATELY: see THE KNIFE-EDGE RULING above
     // for why a tolerance was considered and not added here.
     const bool promises_f = qs_e.status == QpStatus::kOptimal &&
@@ -12635,7 +12653,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         const double window = std::min(st.delta, opts_.qp.trust_region_radius);
         const ElasticSeedSource elastic_seed_source{
             &mj.qs, nullptr,
-            kernel_run(st) ? std::optional<double>(mj.kkt.feasibility) : std::nullopt};
+            kernel_run(st) ? std::optional<double>(mj.kkt.feasibility) : std::nullopt,
+            st.eqb.basis.reduces() ? &st.ev : nullptr};
         QpSolveOverrides rung_accuracy; // THE ROW-ACCURACY CAP (sqp_solver_impl.h)
         set_row_accuracy(st, rung_accuracy);
         // CONSUMED, NEVER RE-RUN: `++elastic_activations` lives inside the ladder, so a

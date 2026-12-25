@@ -473,7 +473,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   `common.feasibility_tol`, the promise of a lower objective is still enough. The millionth was
   found by measuring and is not a published constant. A feasible problem can end `kInfeasible` where
   the step found lowers the linearized violation by no more than that share, although the violation
-  itself can still fall.
+  itself can still fall. Where the subproblem carries only some of the dependent equality
+  constraints, the linearized violation that a step has to lower is read over all of them. The
+  step is the best one for the constraints carried, not for all: where restoration begins for this
+  reason, it is not proved that no step could have lowered the violation by more than that share.
 - **With the active-set QP kernel only: the trust radius also grows on a fall of the violation, and
   restoration hands its radius back.** The kernel is internal and has no public option, so no
   released setting changes its results. A step accepted for feasibility with the radius active used

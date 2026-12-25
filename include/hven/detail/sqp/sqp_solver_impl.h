@@ -1060,7 +1060,10 @@ struct ElasticLadderReport {
     double rung_residual_l1 = 0.0;
     bool closed = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= feas_tol: shut.
     /// kOptimal, and slack_l1 + rung_residual_l1 lies below violation_l1 by at least feas_tol; with
-    /// ElasticSeedSource::approach_from by more than ElasticQp::useful_fall.
+    /// ElasticSeedSource::approach_from by more than ElasticQp::useful_fall. With all_rows given
+    /// too, both sides of that fall are read over every row of the model
+    /// instead (linearized_violation_all_rows at p_ref and at p_elastic), and the share
+    /// kElasticUsefulShare * min(1, r) is taken of the first.
     bool reduced = false;
     bool promises_f = false; ///< kOptimal and predicted_decrease(qp, p_elastic) > 0.
     /// closed || reduced || promises_f. With ElasticSeedSource::approach_from promises_f counts
@@ -1130,6 +1133,9 @@ struct ElasticSeedSource {
     /// SqpSolverImpl::kernel_run. The value is the feasibility the convergence test reads at the
     /// iterate (SqpKkt::feasibility).
     std::optional<double> approach_from = std::nullopt;
+    /// Given where the QP carries fewer rows than the model: the evaluation at the iterate. With
+    /// approach_from an approach is read over its rows.
+    const NlpEval *all_rows = nullptr;
 };
 
 /// @brief What the active-set kernel did with the elastic rungs of one solve. Internal: no public

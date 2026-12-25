@@ -9,6 +9,7 @@ set(_hven_sqp_sources)
 list(APPEND _hven_sqp_sources
     test_active_set_kernel_driver.cpp
     test_activity_telemetry.cpp
+    test_all_rows_approach.cpp
     test_assembly_eval_seam.cpp
     test_backend_analysis_tally.cpp
     test_caller_step_limit_and_qp_dump.cpp

@@ -128,7 +128,9 @@ struct ElasticQp {
     /// The fall of violation_l1 that an open rung must exceed to be a step:
     /// kElasticUsefulShare * min(1, r) * violation_l1, r the trust radius of
     /// this subproblem (+inf: 1). A ladder that asks for no such fall
-    /// (ElasticSeedSource::approach_from) sets -inf.
+    /// (ElasticSeedSource::approach_from) sets -inf. Where the subproblem carries
+    /// fewer rows than the model (ElasticSeedSource::all_rows), the fall is read
+    /// over all rows of the model and this value is not used.
     double useful_fall = 0.0;
     /// clamp(0, lower, upper) -- the point the residuals were measured at, and
     /// the engine's own solve center for a seed whose x is zeroed. Zero whenever
@@ -234,6 +236,12 @@ inline void set_elastic_penalty(ElasticQp &e, double rho) {
 /// the radius is small. The least h within radius r is convex in r, so a least rung refused at r <
 /// 1 shows that no step of length 1 that keeps the other rows gains more than this share either:
 /// the answer does not come from the radius. The 1 is a length in the variables of the subproblem.
+///
+/// h is the sum over every row of the model, also where the subproblem carries only some of
+/// dependent equality rows (ElasticSeedSource::all_rows). THE LIMIT: a least rung of those rows is
+/// not least for h, so there the statement above is not proved. A refusal there shows only that the
+/// step of the rung does not approach all rows; all that follows from it is that restoration is
+/// asked.
 ///
 /// EMPIRICAL, no published constant (the 1e-4 of the funnel paper is a share of the TRUE
 /// violation's fall). In measurements with the active-set kernel, 1e-5, 1e-6 and 1e-8 solved the

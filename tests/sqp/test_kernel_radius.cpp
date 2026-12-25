@@ -248,18 +248,18 @@ TEST(KernelRadius, AnOpenStepBelowItsShareKeepsTheRadius) {
 }
 
 TEST(KernelRadius, AnOpenStepIsReadOverEveryRow) {
-    // 2 x = 0 and -x = 3 with -2 <= x <= 0. The subproblem keeps one of the two dependent rows. Its
-    // step to -1/2 lowers that one, and the violation of both rises from 3 to 3.5, as their
-    // linearization says: no fall was promised, and the two rises have the ratio 1.
-    QuadraticRows model(Mat::Constant(1, 1, 3.0), Vec{{-1.0}}, Vec{{0.75}},
-                        {{Mat::Zero(1, 1), Vec{{2.0}}, 0.0}, {Mat::Zero(1, 1), Vec{{-1.0}}, -3.0}},
-                        2);
-    model.lo(0) = -2.0;
-    model.up(0) = 0.0;
+    // 2 x = 0, -x = 3 and 1.8 x = 18 from 6. The subproblem keeps one of the dependent rows. Its
+    // step to 5.5 approaches all three together, from 28.2 to 27.6, as their linearization says:
+    // the share of the fall that was promised over all rows is reached, and the radius doubles.
+    const QuadraticRows model(Mat::Zero(1, 1), Vec{{0.0}}, Vec{{6.0}},
+                              {{Mat::Zero(1, 1), Vec{{2.0}}, 0.0},
+                               {Mat::Zero(1, 1), Vec{{-1.0}}, -3.0},
+                               {Mat::Zero(1, 1), Vec{{1.8}}, -18.0}},
+                              3);
     const SqpResult kernel = solve(model, Engine::kKernel, 0.5);
     ASSERT_EQ(kernel.history.at(1).sqp->verdict, StepVerdict::kAcceptFeasibilityStep);
-    ASSERT_EQ(kernel.history.at(1).sqp->violation_l1, 3.5) << "the premise: the violation rises";
-    EXPECT_EQ(radius_at(kernel, 1), 0.5);
+    ASSERT_NEAR(kernel.history.at(1).sqp->violation_l1, 27.6, 1e-9) << "the premise";
+    EXPECT_EQ(radius_at(kernel, 1), 1.0);
 }
 
 TEST(KernelRadius, ARadiusWithoutAValueStaysSo) {
