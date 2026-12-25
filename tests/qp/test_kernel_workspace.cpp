@@ -6,6 +6,7 @@
 // what it does with a new one, to the bit and in every event of its trace.
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -21,8 +22,44 @@ namespace {
 using namespace hven::kernel_test::repeat;
 using hven::kernel_test::kInf;
 
+// A solve on `work` that ends early: by the iteration limit, or by a stop request that is made
+// from the trace at its `events`-th event. The result goes back, as a caller's does.
+KernelReason end_early(const Problem &p, KernelWorkspace &work, int max_iterations, int events,
+                       basis::BasisLayer &layer) {
+    std::atomic<bool> stop{false};
+    KernelOptions o;
+    o.max_iterations = max_iterations;
+    o.stop = &stop;
+    o.trace = [&](const TraceEvent &) { stop = stop || --events == 0; };
+    KernelResult r = minimize(p.input(), {}, o, layer, work);
+    const KernelReason reason = r.reason;
+    work.take_back(std::move(r));
+    return reason;
+}
+
+// How often each of the two has ended a solve.
+struct EndedEarly {
+    int by_limit = 0;
+    int by_stop = 0;
+
+    // Both on `b`, each before a solve of `a` that `then` makes and compares.
+    template <class Layer, class Then>
+    void before(const Problem &b, KernelWorkspace &work, Layer &&layer, Then &&then) {
+        constexpr int kNever = 1 << 20;
+        // With a limit of 1, phase 1's half of it can be what ends the solve.
+        const KernelReason limited = end_early(b, work, 1, kNever, layer());
+        by_limit += limited == KernelReason::kIterationCap || limited == KernelReason::kPhase1Budget
+                        ? 1
+                        : 0;
+        then();
+        by_stop += end_early(b, work, kNever, 3, layer()) == KernelReason::kStopRequested ? 1 : 0;
+        then();
+    }
+};
+
 TEST(KernelWorkspace, NoResultDependsOnWhatItHeldBefore) {
     KernelWorkspace work;
+    EndedEarly early;
     int answers = 0;
     int others = 0;
     for (std::uint64_t seed = 1; seed <= 60; ++seed) {
@@ -45,6 +82,12 @@ TEST(KernelWorkspace, NoResultDependsOnWhatItHeldBefore) {
             (void)leave_by_exception(b, work, events);
             expect_same(a_alone, solve(a, {}, &work));
         }
+        basis::BasisLayer own;
+        const auto fresh = [&own]() -> basis::BasisLayer & {
+            own.restart({});
+            return own;
+        };
+        early.before(b, work, fresh, [&] { expect_same(a_alone, solve(a, {}, &work)); });
         if (!seeded.labels.state.empty()) {
             expect_same(solve(a, seeded, nullptr), solve(a, seeded, &work));
             expect_same(solve(a, warm, nullptr), solve(a, warm, &work));
@@ -54,6 +97,8 @@ TEST(KernelWorkspace, NoResultDependsOnWhatItHeldBefore) {
     // Both kinds of end have been before another solve.
     EXPECT_GT(answers, 10);
     EXPECT_GT(others, 0);
+    EXPECT_GT(early.by_limit, 10);
+    EXPECT_GT(early.by_stop, 10);
 }
 
 // At x = 0 every side of the box holds with the multiplier 0, and H is indefinite as a rule: the
@@ -70,6 +115,8 @@ TEST(KernelWorkspace, ASearchForAWayDownLeavesNothing) {
     };
     KernelWorkspace work;
     Index searches = 0;
+    Index kept = 0;
+    Index left = 0;
     for (std::uint64_t seed = 1; seed <= 60; ++seed) {
         SCOPED_TRACE(seed);
         const int n = 2 + static_cast<int>(seed * 7 % 9);
@@ -82,14 +129,21 @@ TEST(KernelWorkspace, ASearchForAWayDownLeavesNothing) {
         work.take_back(std::move(first.r));
         expect_same(b_alone, solve(b, {}, &work));
         expect_same(a_alone, solve(a, {}, &work));
-        searches += a_alone.r.search.searches + b_alone.r.search.searches;
+        for (const Solved *s : {&a_alone, &b_alone}) {
+            searches += s->r.search.searches;
+            kept += s->r.search.kept;
+            left += s->r.left_end.has_value() ? 1 : 0;
+        }
     }
     EXPECT_GT(searches, 20);
+    EXPECT_GT(kept, 0);
+    EXPECT_GT(left, 0);
 }
 
 // A, B, A on one layer that is started anew each time.
 TEST(KernelWorkspace, ARestartedLayerIsANewOne) {
     KernelWorkspace work;
+    EndedEarly early;
     basis::BasisLayer layer;
     const auto restarted = [&layer]() -> basis::BasisLayer & {
         layer.restart({});
@@ -115,6 +169,8 @@ TEST(KernelWorkspace, ARestartedLayerIsANewOne) {
             (void)leave_by_exception(b, work, events, restarted());
             expect_same(a_alone, solve_on(restarted(), a, {}, &work));
         }
+        early.before(b, work, restarted,
+                     [&] { expect_same(a_alone, solve_on(restarted(), a, {}, &work)); });
         if (!a_alone.r.labels.state.empty()) {
             const KernelStart seeded{StartKind::kSeeded, a_alone.r.x, a_alone.r.labels};
             const KernelStart warm{StartKind::kWarm, a_alone.r.x, a_alone.r.labels};
@@ -122,6 +178,8 @@ TEST(KernelWorkspace, ARestartedLayerIsANewOne) {
             expect_same(solve(a, warm, nullptr), solve_on(restarted(), a, warm, &work));
         }
     }
+    EXPECT_GT(early.by_limit, 10);
+    EXPECT_GT(early.by_stop, 10);
 }
 
 // Options that the LU library refuses are refused here too, and the layer goes on as it was.
