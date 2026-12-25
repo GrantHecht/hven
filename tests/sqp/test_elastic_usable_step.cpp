@@ -20,7 +20,9 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
+#include "sqp/support/curve_through_points.h"
 #include "sqp/support/two_variable_models.h"
 
 namespace {
@@ -254,17 +256,82 @@ TEST(ElasticUsableStep, TheSemismoothModeTakesEveryPromise) {
     expect_every_promise_is_taken(Engine::kKernel, opts);
 }
 
-// The phase of a run that is not the kernel's alone keeps the former rule: from this start it ends
-// at a step that approaches its rows by less than the loose tolerance, and the solve with it. By
-// the other rule the solve ends optimal.
+/// min x^2  s.t.  c(x) = 0, q(x) <= 0, from 0. At 0 the first row falls along x and the second,
+/// which holds, forbids the way: no step, and restoration begins. Restoration may miss both rows,
+/// and its first step goes the whole radius, 1/64. There c lies half a unit above its linear model,
+/// far more than one step can close. A run of the phase that starts there meets the same at 2/64.
+/// Each step of x is the only solution of a linear program.
+struct RowThatJumps final : CurvedModel {
+    static constexpr double kRadius = 1.0 / 64.0;
+    RowThatJumps() : CurvedModel(vec({0.0}), vec({0.0}), 1.0) {}
+    static test_support::CurveValue c(double x) {
+        return test_support::curve_through(
+            {{0.0, 1.0, -1.0}, {kRadius, 1.5, -1.0}, {2.0 * kRadius, 2.0, 0.0}}, x);
+    }
+    static test_support::CurveValue q(double x) {
+        return test_support::curve_through({{0.0, 0.0, 0.25}, {kRadius, -1.0, 0.0}}, x);
+    }
+    Index me() const override { return 1; }
+    Index mi() const override { return 1; }
+    Vec eval_ce(const Vec &x) const override { return vec({c(x(0)).value}); }
+    Vec eval_ci(const Vec &x) const override { return vec({q(x(0)).value}); }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        return stored(Eigen::MatrixXd::Constant(1, 1, c(x(0)).slope));
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        return stored(Eigen::MatrixXd::Constant(1, 1, q(x(0)).slope));
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &li) const override {
+        return stored(Eigen::MatrixXd::Constant(
+            1, 1, 2.0 * s + le(0) * c(x(0)).curvature + li(0) * q(x(0)).curvature));
+    }
+};
+
+/// The iterations of the restoration phases.
+struct PhaseRows final : TraceSink {
+    std::vector<IterationRecord> rows;
+    void on_iter(const IterTraceEvent &e) override {
+        if (e.record.sqp.has_value() && e.record.sqp->depth > 0) {
+            rows.push_back(e.record);
+        }
+    }
+};
+
+// The phase of a run that is not the kernel's alone keeps the former rule: a step that approaches
+// its rows by less than the (here loose) tolerance and promises no fall of its objective is none.
+// The phase ends there, begins once more from that point, ends in the same way, and the solve with
+// it, without a claim. In a run of the kernel the same step is one: the phase goes on to a point
+// where the violation is least, and the solve ends infeasible.
 TEST(ElasticUsableStep, ThePhaseOfAnyOtherRunKeepsTheFormerRule) {
+    const RowThatJumps model;
     SqpOptions opts;
+    opts.common.verbosity = Verbosity::kSilent;
     opts.common.feasibility_tol = 0.1;
-    opts.trust_region_initial = 0.01;
-    for (const Engine engine : {Engine::kWalk, Engine::kKernelAndWalk}) {
+    opts.trust_region_initial = RowThatJumps::kRadius;
+    for (const Engine engine : {Engine::kWalk, Engine::kKernelAndWalk, Engine::kKernel}) {
         SCOPED_TRACE(static_cast<int>(engine));
-        const SqpResult r = solve(test_support::ValleyProblem(), engine, opts, vec({-3.3, 3.1}));
-        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        SqpSolver solver(opts);
+        if (engine != Engine::kWalk) {
+            SqpSolverAccess::impl(solver).use_active_set_kernel(true,
+                                                                engine == Engine::kKernelAndWalk);
+        }
+        PhaseRows phase;
+        solver.attach_trace(&phase);
+        const SqpResult r = solver.solve(problem_ref(model), model.start_point());
+        ASSERT_GE(phase.rows.size(), 3u) << "the premise";
+        const double open = phase.rows[1].sqp->violation_l1;
+        ASSERT_NEAR(open, 0.5 + RowThatJumps::kRadius, 1e-12) << "the premise: the first jump";
+        ASSERT_TRUE(phase.rows[2].diagnostics.sqp->ladder.has_value()) << "the premise";
+        const SqpElasticLadderRow &ladder = *phase.rows[2].diagnostics.sqp->ladder;
+        ASSERT_EQ(ladder.rung_status, QpStatus::kOptimal) << "the premise";
+        ASSERT_GT(open - ladder.slack_l1, RowThatJumps::kRadius) << "the premise: an approach";
+        ASSERT_LT(open - ladder.slack_l1, 0.8 * opts.common.feasibility_tol) << "the premise";
+        ASSERT_FALSE(ladder.promises_f) << "the premise";
+        const bool must_approach = engine == Engine::kKernel;
+        EXPECT_EQ(ladder.reduced, must_approach);
+        EXPECT_EQ(ladder.exhausted, !must_approach);
+        EXPECT_EQ(r.status, must_approach ? SolveStatus::kInfeasible : SolveStatus::kNumericalError)
+            << r.message;
         EXPECT_EQ(r.counters.restoration_entries, 1);
     }
 }
