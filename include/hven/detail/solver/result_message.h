@@ -54,12 +54,14 @@ std::string ipm_result_message(const SolveResult &result, StopReason reason,
 /// @param way_down_refused A subproblem at the returned point went down by negative curvature, and
 ///        no step along it was taken (MainKernelCounts::way_down_refused). Its clause stands in the
 ///        place of the one of `descent_left`, on kOptimal only.
+/// @param end_clause What there is to say of the check at an optimal end (detail::end_clause());
+///        empty adds nothing.
 std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
                                const SolveBudget &budget, const std::string &unmeasured = {},
                                const std::string &proved_distance = {},
                                const std::string &inner_failures = {}, bool descent_left = false,
-                               bool way_down_refused = false);
+                               bool way_down_refused = false, const std::string &end_clause = {});
 
 /// @brief One line describing an exception for a result message: its what() when
 ///        it derives from std::exception, a fixed phrase otherwise. Never throws

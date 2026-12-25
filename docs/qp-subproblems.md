@@ -244,10 +244,11 @@ modified on the critical cone.
 
 ### Declared convexity
 
-`qp.hessian_known_convex` (a caller's assertion that `H` is positive semidefinite, never
-verified; the SQP engine sets it in quasi-Newton mode) is **never credited**: an answer whose only
-convexity ground is the assertion reads `indicated` or `unverified`, with
-`hessian_declared_convex` true. A `kOptimal` answer labelled `unverified` is therefore possible.
+`qp.hessian_known_convex` (a caller's assertion that `H` is positive semidefinite up to the
+rounding of its entries, never verified; the SQP engine sets it in quasi-Newton mode) is **never
+credited**: an answer whose only convexity ground is the assertion reads `indicated` or
+`unverified`, with `hessian_declared_convex` true. A `kOptimal` answer labelled `unverified` is
+therefore possible.
 
 ### Where you see it
 

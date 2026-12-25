@@ -820,6 +820,22 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     a = told.solve({.qp = flat.qp});
     EXPECT_EQ(a.report, cert::SecondOrder::kDeclared);
     EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    // A request can leave the word out, for itself alone: the answer is the one without it.
+    for (const bool use : {false, true}) {
+        a = told.solve({.qp = flat.qp, .use_declaration = use});
+        EXPECT_EQ(a.report == cert::SecondOrder::kDeclared, use);
+        EXPECT_EQ(a.usable() && a.solution.status == QpStatus::kOptimal, use);
+    }
+    KernelQpAdapter plain{QpOptions{}};
+    const KernelQpAnswer without = plain.solve({.qp = flat.qp});
+    KernelQpAdapter fresh{options};
+    a = fresh.solve({.qp = flat.qp, .use_declaration = false});
+    EXPECT_EQ(a.solution.status, without.solution.status);
+    EXPECT_EQ(a.solution.certificate.reason, without.solution.certificate.reason);
+    EXPECT_EQ(fresh.counters().inexact_read_optimal, plain.counters().inexact_read_optimal);
+    a = told.solve({.qp = strict.qp, .use_declaration = false});
+    EXPECT_EQ(a.report, cert::SecondOrder::kCertifiedStrict);
+    EXPECT_FALSE(a.solution.second_order.diagnostics.hessian_declared_convex);
 }
 
 // ---- a step of another engine against 0 -------------------------------------------------------

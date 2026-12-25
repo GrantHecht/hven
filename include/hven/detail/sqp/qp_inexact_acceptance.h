@@ -105,6 +105,9 @@ struct QpInexactBounds {
     /// conjunct reads.
     bool caller_units = false;
     DualSignUnits units;
+    /// Accept an answer although x'Hx < 0 along it: the check at an optimal end looks for such a
+    /// step (SqpSolverImpl::ask_at_end). The first-order readings are asked all the same.
+    bool negative_curvature = false;
 };
 
 /// @brief The bounds for a driver whose QP engine is configured with @p qp and whose own
@@ -120,7 +123,9 @@ enum class QpInexactVerdict {
     kRefusedSign,    ///< the sign conjunct failed (first or not), or dual_sign past optimality_tol
     kRefusedReading, ///< a first-order reading past its bound (NaN included), or a reason
                      ///< that is not an inexact one
-    kRefusedCurvature, ///< second order unverified and x'Hx < 0 (or NaN) along the answer
+    /// Second order unverified and x'Hx < 0 (or NaN) along the answer; < 0 not with
+    /// QpInexactBounds::negative_curvature.
+    kRefusedCurvature,
 };
 
 /// @brief The public name of a verdict (QpInexactDisposition), one to one.

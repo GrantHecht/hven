@@ -177,6 +177,7 @@ target_sources(hven PRIVATE
     sqp/asked_subproblems.cpp  # detail/sqp/asked_subproblems.h: the main QPs since a judged step
     sqp/assembly_eval_seam.cpp
     sqp/continuation.cpp
+    sqp/curvature_excess.cpp  # what a fall owes to negative curvature, in exact sums
     sqp/equality_basis.cpp
     sqp/globalization/funnel.cpp
     sqp/globalization/linearized_infeasibility.cpp  # the exact check behind an infeasibility claim
@@ -311,7 +312,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 97. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 98. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (the SQP inner boundary added sqp/inner_boundary.cpp, OUT of the PCH on the unmeasured-default
 # footing: it runs when an inner solve has thrown; linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
@@ -352,10 +353,12 @@ endif()
 # qp/kernel/second_order_release.cpp, likewise; its connection to
 # QpProblem added sqp/kernel_qp_adapter.cpp, likewise; the library's own bound digest added
 # model/bound_digest.cpp, OUT of the PCH on the unmeasured-default footing; the SQP driver's list of
-# unjudged subproblems added sqp/asked_subproblems.cpp, OUT of the PCH on the same footing). Every
-# source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source
-# history is in docs/build.md, "History: the source count".
-set(_hven_expected_source_count 97)
+# unjudged subproblems added sqp/asked_subproblems.cpp, OUT of the PCH on the same footing; the
+# check at the end of a solve on that kernel added sqp/curvature_excess.cpp, OUT of the PCH: one
+# reading of the rows per check). Every source since the 29th has stayed OUT of the PCH on the
+# unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
+# count".
+set(_hven_expected_source_count 98)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

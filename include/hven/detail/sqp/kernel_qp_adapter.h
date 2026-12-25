@@ -239,6 +239,9 @@ struct KernelQpRequest {
     bool take_lower_step = false;
     /// KernelOptions::leave_points.
     bool leave_points = true;
+    /// Whether QpOptions::hessian_known_convex counts. False where the answer is to say something
+    /// about the curvature: with the declaration it would only repeat it.
+    bool use_declaration = true;
 };
 
 /// What an answer promises against x = 0.
@@ -353,7 +356,8 @@ struct KernelQpAnswer {
 class KernelQpAdapter {
   public:
     /// The kernel gets feasibility_tol, optimality_tol, hessian_known_convex and max_iterations;
-    /// nothing else of the options has a meaning for it. The reading gets the options as they are.
+    /// nothing else of the options has a meaning for it. The reading gets the options as they are,
+    /// but without hessian_known_convex where the request does not let it count.
     /// @throws std::invalid_argument for a tolerance that is not finite and positive, or
     /// max_iterations below 1.
     explicit KernelQpAdapter(const QpOptions &options);

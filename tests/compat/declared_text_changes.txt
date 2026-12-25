@@ -5,6 +5,7 @@
 # header's diff first (scripts/declared_text.py has the format). Replace the lines at each release;
 # an empty list declares no change.
 include/hven/core/solver_counters.h | HVEN_IPQP_COUNTERS_FIELDS | ipqp_pattern_verifies | 880355b5817b128d3bbab404d6a7ba1e94166df78a12b6b3f90b4c1ae175cb31 | 2aacad3ab92e98c5c85a3916017405b555cb2cc8a46e77ad3ab507912ddc5b26
+include/hven/core/solver_counters.h | HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS | convex_certificates | e1518d18b55973973342967577db5e0b31c9dd8ea3f2757d5828d99d9201e0d6 | feac2fd229b560823cdf44ec3ef4ff6a08f9cfa1ed2eb5ad097306cb85a01a9a
 include/hven/core/solver_counters.h | HVEN_SQP_COUNTERS_FIELDS | restoration_entries | 1a472df25b8ef53cbd39fddd60ec4730f1278258b0457d3d98c9d22df4d5bd7f | 978fe2a0ed131390fa56a80a34f0122a316c08878ca667a29534c1bae420a597
 include/hven/core/solver_counters.h | HVEN_SQP_COUNTERS_FIELDS | scaled_convergence_refusals | dbf0e16b10cf9fd52b7b4ce02d52059110080fa4adbe56ab453456bb08fb1098 | 165c39684b3dd3f3696def98483eba7002ce0f92ba35cdfb2b468019eec0a5f4
 include/hven/core/solver_counters.h | HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS | eval_hess_calls | 0b643d05decd8ced87dd71552a823790fb25afd5f5f13bd33f275698fdcf00af | da32f2e1b610bbfed9f6a2e735bf6d03ebff78d1fe17f342d1868257771d1e5e

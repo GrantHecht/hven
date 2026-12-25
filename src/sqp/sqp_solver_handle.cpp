@@ -77,11 +77,14 @@ void finish_result(const SqpSolverImpl &engine, const Problem &problem, const So
     detail::ProblemAccess::report_work(problem, result);
     result.work.factorizations = result.counters.factorizations;
     result.stop_reason = engine.last_stop_reason();
+    const detail::EndCheckCounts &end = engine.kernel_counts().end;
     result.message = detail::sqp_result_message(
         result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget,
         engine.last_unmeasured_reason(), engine.last_proved_distance(),
-        engine.inner_failures().clause(), engine.kernel_counts().descent_left,
-        engine.kernel_counts().way_down_refused);
+        engine.inner_failures().clause(),
+        // Where the end was checked, the check has the later word.
+        end.word == detail::EndWord::kNotAsked && engine.kernel_counts().descent_left,
+        engine.kernel_counts().way_down_refused, detail::end_clause(end, result.status));
 }
 
 // THE SAME FINISHING FOR A SOLVE AN EXCEPTION INTERRUPTED; see the

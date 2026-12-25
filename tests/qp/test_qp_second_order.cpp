@@ -1331,9 +1331,9 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
          "const std::optional<QpSecondOrderDiagnostics> &diagnostics) noexcept {"},
         // The active-set kernel's answers: the convexity basis or nothing. What the kernel itself
         // has certified is in KernelQpAnswer::report.
-        {"src/sqp/kernel_qp_adapter.cpp", "s.second_order ="},
         {"src/sqp/kernel_qp_adapter.cpp",
-         "make_second_order_report(qp_convexity_basis(c.request.qp), std::nullopt,"},
+         "s.second_order = make_second_order_report(qp_convexity_basis(c.request.qp), "
+         "std::nullopt,"},
         {"include/hven/detail/sqp/qp_inexact_acceptance.h",
          "label != std::optional<QpSecondOrder>(QpSecondOrder::kUnverified)) {"},
         {"include/hven/detail/sqp/qp_inexact_acceptance.h",

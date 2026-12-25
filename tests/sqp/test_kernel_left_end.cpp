@@ -268,7 +268,9 @@ TEST(KernelLeftEnd, AWayDownIsAskedForBeforeTheSolveEnds) {
             const Solved r = solve(model, options(), walk_behind);
             EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
             EXPECT_NEAR(r.f, -1.0 / (16.0 * c), 1e-10);
-            EXPECT_EQ(r.counters.rejected_steps, c == 1.0 ? 1 : 3);
+            // On the kernel alone the check at the end asks, and it begins at the first radius
+            // again.
+            EXPECT_EQ(r.counters.rejected_steps, (c == 1.0 ? 1 : 3) + (walk_behind ? 0 : 1));
             EXPECT_FALSE(says(r, "negative curvature")) << r.message;
         }
     }

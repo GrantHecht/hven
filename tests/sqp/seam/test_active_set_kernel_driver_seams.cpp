@@ -566,8 +566,8 @@ struct SaddleWithARow final : Smooth {
     }
 };
 
-// The subproblem that is asked before the solve ends gives no answer, once or every time. After one
-// failure the next answer leads down. If none comes, 0 is the answer, and not the failure.
+// The subproblem that is asked before the solve ends gives no answer, once or every time: 0 is the
+// answer, and not the failure. The check at the end asks once, so one failure is enough.
 TEST_F(ActiveSetKernelDriverSeams, NoAnswerBeforeTheEndCostsNoEnd) {
     for (const bool once : {true, false}) {
         SCOPED_TRACE(once);
@@ -589,13 +589,11 @@ TEST_F(ActiveSetKernelDriverSeams, NoAnswerBeforeTheEndCostsNoEnd) {
         hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
         const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
         EXPECT_GE(results, 2);
-        EXPECT_GE(r.counters.qp_failures_routed + r.counters.diagnostics.qp_numerical_exits, 1);
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_EQ(r.stop_reason, StopReason::kNone);
-        EXPECT_NEAR(r.f, once ? -0.0625 : 0.0, 1e-10);
+        EXPECT_NEAR(r.f, 0.0, 1e-10);
         EXPECT_NEAR(r.lambda(0), -3.0, 1e-9);
-        EXPECT_EQ(r.message.find("no step along it was accepted") != std::string::npos, !once)
-            << r.message;
+        EXPECT_NE(r.message.find("no step along it was accepted"), std::string::npos) << r.message;
     }
 }
 

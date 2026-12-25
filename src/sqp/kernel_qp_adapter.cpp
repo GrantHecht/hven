@@ -105,7 +105,6 @@ struct KernelData {
         // The absent bounds are infinite by now. The sides of the rows are finite, and
         // QpProblem::infinite_bound does not speak of them.
         in.infinite_bound = kInf;
-        in.convex_declared = options.hessian_known_convex;
         return in;
     }
 
@@ -973,7 +972,9 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
                               report == cert::SecondOrder::kDeclared ||
                               (report == cert::SecondOrder::kCertifiedStrict && freed.empty());
     Vec z;
-    s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, options, kInf,
+    QpOptions reading = options;
+    reading.hessian_known_convex = c.input.convex_declared;
+    s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, reading, kInf,
                                          -1, second_order, &z);
 #ifdef HVEN_TESTING
     if (testing::KernelQpAdapterSeam::on_reading) {
@@ -1036,9 +1037,8 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
 
 // The reading `s`, as the answer of the call.
 void KernelQpAdapter::Impl::give(Call &c, const KernelResult &r, QpSolution &&s) {
-    s.second_order =
-        make_second_order_report(qp_convexity_basis(c.request.qp), std::nullopt,
-                                 s.certificate.weakly_active, options.hessian_known_convex);
+    s.second_order = make_second_order_report(qp_convexity_basis(c.request.qp), std::nullopt,
+                                              s.certificate.weakly_active, c.input.convex_declared);
     count.optimal_read_inexact +=
         r.status == KernelStatus::kOptimal && s.status == QpStatus::kInexact ? 1 : 0;
     kept = Kept{r.labels, {s.bound_state, s.ineq_active}};
@@ -1145,6 +1145,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
     const KernelData data(qp);
     Call c{request,     data,        data.input(qp, options, request.radius),
            Vec(data.n), Vec(data.n), answer};
+    c.input.convex_declared = options.hessian_known_convex && request.use_declaration;
     const bool window = is_finite(request.radius);
     const Vec *centre = window && request.seed != nullptr ? &request.seed->x : nullptr;
     for (Index j = 0; j < data.n; ++j) {

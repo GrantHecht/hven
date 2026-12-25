@@ -361,6 +361,17 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   "What `optimality_tol` and `feasibility_tol` test". An `optimal` answer with a constraint
   violated within `feasibility_tol` can report an `f` below the true optimum by about the
   constraint's price times the violation; whoever needs less tightens `feasibility_tol`.
+  `kOptimal` is a first-order statement; the point can be a saddle point. With the active-set
+  kernel, which no option selects yet, and exact second derivatives the end is checked once more
+  for this: the Hessian is evaluated once more at the final point, and where the subproblem there
+  still falls by negative curvature the solve goes on. A Hessian that is diagonal without a negative
+  entry has no negative curvature, and no subproblem is solved. The check reads second derivatives
+  only: `x^2 - y^4` passes it at its saddle point 0. A point whose second order could not be
+  verified stays `kOptimal`, and the message says so; that includes a point where a bound or a row
+  is held at a price that is not clearly above 0. It also stays the answer if the solve goes on and
+  reaches no feasible point with a lower objective (lower by at least 1e-4 of the decrease that
+  the step away from it promised). After one, a limit, a stop or a failure is the status, as on any
+  other solve, and the message names the objective of the end that was left.
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine

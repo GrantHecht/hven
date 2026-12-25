@@ -373,6 +373,22 @@ TEST(StatusMapping, SqpMessageNamesAWayDownThatWasLeft) {
     }
 }
 
+// What the check at an optimal end has to say is said on every status, after its own words, and
+// nothing if there is nothing to say.
+TEST(StatusMapping, SqpMessageSaysWhatTheCheckAtTheEndHasFound) {
+    const auto message = [](SolveStatus s, const std::string &clause) {
+        SqpResult res;
+        res.status = s;
+        return hven::detail::sqp_result_message(res, StopReason::kNone, "", SqpOptions{},
+                                                SolveBudget{}, {}, {}, {}, false, false, clause);
+    };
+    const std::string open = "second order not verified";
+    for (const SolveStatus s : {SolveStatus::kOptimal, SolveStatus::kIterationLimit}) {
+        EXPECT_EQ(message(s, open), message(s, "") + "; " + open);
+        EXPECT_EQ(message(s, "").find("; "), std::string::npos);
+    }
+}
+
 // A status that stands although the returned point could not be measured says so, after its own
 // words and before the best-iterate clause.
 TEST(StatusMapping, SqpMessageNamesAFailedFinalMeasurement) {
