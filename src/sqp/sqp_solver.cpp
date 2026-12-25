@@ -10189,6 +10189,16 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                                opts_.common.feasibility_tol);
         return r;
     };
+    const auto gates_at = [&](const Vec &x, const NlpEval &ev, const SqpKkt &kkt) {
+        detail::FeasibilityGates g{kkt.feasibility, std::numeric_limits<double>::quiet_NaN(),
+                                   mj.caller_guard};
+        if (mj.caller_guard) {
+            g.caller = caller_scale_row_measures(seam.lower(), seam.upper(), ev, x,
+                                                 st.solve_scaling, column_units_)
+                           .feasibility;
+        }
+        return g;
+    };
     // A kOptimal SUB-SOLVE CLAIMS INFEASIBILITY ONLY BEYOND 2 * feas_tol (the
     // certificate-claim arm of the switch below has the argument), and ON THE ROWS THE PHASE
     // PRICED:
@@ -10618,16 +10628,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     NlpEval ev_r = std::move(reading.ev);
     SqpKkt kkt_r = std::move(reading.kkt);
     const detail::FeasibilityGates entry_gates = mj.feasibility_gates();
-    const auto gates_at = [&](const Vec &x, const NlpEval &ev, const SqpKkt &kkt) {
-        detail::FeasibilityGates g{kkt.feasibility, std::numeric_limits<double>::quiet_NaN(),
-                                   mj.caller_guard};
-        if (mj.caller_guard) {
-            g.caller = caller_scale_row_measures(seam.lower(), seam.upper(), ev, x,
-                                                 st.solve_scaling, column_units_)
-                           .feasibility;
-        }
-        return g;
-    };
 
     // THE LEAST POINT, READ. The phase can end at a point worse than one of its iterates. That one
     // is resumed from where it is feasible, and else reported by an exit that claims nothing.
