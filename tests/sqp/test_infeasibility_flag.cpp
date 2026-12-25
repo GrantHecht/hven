@@ -29,6 +29,8 @@
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "sqp/support/curve_through_points.h"
+
 // by-value model callbacks, as every analytic fixture in this directory
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
@@ -1360,57 +1362,62 @@ TEST(FeasiblePointHeld, AnIterateInsideRestorationCounts) {
     EXPECT_NEAR(r.feasibility, 4.0, 1e-6);
 }
 
-/// Two variables, x and y. The equalities x^2/2 = 4.5 and 2x = 6 and two inequalities hold together
-/// at x = 3 only, where y is free. Below x = -2 the violation of the second equality also falls
-/// along y, by so little that no subproblem follows it: only the second-order check at x = -3 does.
+// THE PATH THROUGH 3. A row c(x) = 0 that holds at 3 and a row q(x) <= 0, from x = 2.75 with radius
+// 1/4. At 2.75 c = 1 falls along x and q, which holds, forbids the way: no step, and restoration
+// begins. It may miss both rows and goes to 3, where its linear model leaves c a slack of 3/4. The
+// rows hold there, but in one step the slack falls to 1/2 only, so the row's linear model at 3
+// sends x on to 3.125. There c = 1/2 indeed, a strict minimum along x: the run ends. Each step of
+// x is the only solution of a linear program, so the path does not depend on rounding.
+constexpr double kPathRadius = 0.25;
+test_support::CurveValue path_c(double x) {
+    return test_support::curve_through({{2.75, 1.0, -1.0}, {3.0, 0.0, 4.0}, {3.125, 0.5, 0.0, 1.0}},
+                                       x);
+}
+test_support::CurveValue path_q(double x) {
+    return test_support::curve_through({{2.75, 0.0, 0.25}, {3.0, -1.0, 0.0}}, x);
+}
+
+/// Two variables, x and y, and the rows above. Near x = 3.125 the violation of c also falls along
+/// y, by so little that no subproblem follows it: only the second-order check there does.
 Model with_a_way_along_y() {
-    Model m(Vec::Zero(2));
-    m.weight = 3.0;
+    Model m(Vec{{2.75, 0.0}});
     m.lo(1) = -0.5;
     m.up(1) = 0.5;
-    m.rows_e = 2;
-    m.rows_i = 2;
-    // t(x) = (x - 3) max(0, -x - 2)^3 with its first two derivatives
-    const auto t = [](double x) {
-        const double z = std::max(0.0, -x - 2.0);
-        return std::array<double, 3>{(x - 3.0) * z * z * z, z * z * z - 3.0 * (x - 3.0) * z * z,
-                                     -6.0 * z * z + 6.0 * (x - 3.0) * z};
+    m.rows_e = 1;
+    m.rows_i = 1;
+    const auto way = [](double x) {
+        return test_support::curve_through({{3.0, 0.0, 0.0}, {3.125, 0x1p-30, 0.0}}, x);
     };
-    const double q = 0x1p-32;
-    m.eq = [=](const Vec &x) {
-        return Vec{{0.5 * x(0) * x(0) - 4.5, 2.0 * x(0) - 6.0 - q * x(1) * x(1) * t(x(0))[0]}};
-    };
+    m.eq = [=](const Vec &x) { return Vec{{path_c(x(0)).value - way(x(0)).value * x(1) * x(1)}}; };
     m.eq_jac = [=](const Vec &x) {
-        return Mat{{x(0), 0.0}, {2.0 - q * x(1) * x(1) * t(x(0))[1], -2.0 * q * x(1) * t(x(0))[0]}};
+        return Mat{
+            {path_c(x(0)).slope - way(x(0)).slope * x(1) * x(1), -2.0 * way(x(0)).value * x(1)}};
     };
-    m.iq = [](const Vec &x) {
-        const double half = 0.5 * x(0) * x(0);
-        return Vec{{2.0 * x(0) - half - 1.5, half - 6.5}};
-    };
-    m.iq_jac = [](const Vec &x) { return Mat{{2.0 - x(0), 0.0}, {x(0), 0.0}}; };
+    m.iq = [](const Vec &x) { return Vec{{path_q(x(0)).value}}; };
+    m.iq_jac = [](const Vec &x) { return Mat{{path_q(x(0)).slope, 0.0}}; };
     m.curvature = [=](const Vec &x, const Vec &le, const Vec &li) {
-        const double w = q * le(1);
-        const double xy = -2.0 * w * x(1) * t(x(0))[1];
-        return Mat{{le(0) - w * x(1) * x(1) * t(x(0))[2] - li(0) + li(1), xy},
-                   {xy, -2.0 * w * t(x(0))[0]}};
+        const double xy = -2.0 * le(0) * way(x(0)).slope * x(1);
+        return Mat{{le(0) * (path_c(x(0)).curvature - way(x(0)).curvature * x(1) * x(1)) +
+                        li(0) * path_q(x(0)).curvature,
+                    xy},
+                   {xy, -2.0 * le(0) * way(x(0)).value}};
     };
     return m;
 }
 
-/// One variable: x^2/2 = 4.5, c (x - 3) = 0 and two inequalities, feasible at 3 only. At the start
-/// one of the equalities is set aside as dependent.
+/// One variable and the rows above, with c = 0 a second time as -c = 0: one of the two is set aside
+/// as dependent, and the path is the same whichever it is.
 Model with_a_row_set_aside() {
-    Model m(Vec::Constant(1, 1.0));
-    m.weight = 3.0;
+    Model m(Vec::Constant(1, 2.75));
     m.rows_e = 2;
-    m.rows_i = 2;
-    m.eq = [](const Vec &x) { return Vec{{0.5 * x(0) * x(0) - 4.5, 2.0 * (x(0) - 3.0)}}; };
-    m.eq_jac = [](const Vec &x) { return Mat{{x(0)}, {2.0}}; };
-    m.iq = [](const Vec &x) {
-        return Vec{{2.0 * x(0) - 0.5 * x(0) * x(0) - 1.5, 0x1p-13 * (3.0 - x(0))}};
+    m.rows_i = 1;
+    m.eq = [](const Vec &x) { return Vec{{path_c(x(0)).value, -path_c(x(0)).value}}; };
+    m.eq_jac = [](const Vec &x) { return Mat{{path_c(x(0)).slope}, {-path_c(x(0)).slope}}; };
+    m.iq = [](const Vec &x) { return Vec{{path_q(x(0)).value}}; };
+    m.iq_jac = [](const Vec &x) { return Mat{{path_q(x(0)).slope}}; };
+    m.curvature = [](const Vec &x, const Vec &le, const Vec &li) {
+        return Mat{{(le(0) - le(1)) * path_c(x(0)).curvature + li(0) * path_q(x(0)).curvature}};
     };
-    m.iq_jac = [](const Vec &x) { return Mat{{2.0 - x(0)}, {-0x1p-13}}; };
-    m.curvature = [](const Vec &, const Vec &le, const Vec &li) { return Mat{{le(0) - li(0)}}; };
     return m;
 }
 
@@ -1421,7 +1428,8 @@ struct Runs {
 };
 SqpResult solve_and_count(const Model &m, bool kernel, Runs &runs) {
     SqpOptions opts;
-    opts.trust_region_initial = 10.0;
+    opts.trust_region_initial = kPathRadius;
+    opts.trust_region_max = kPathRadius;
     opts.common.max_iterations = 200;
     SqpSolver solver(opts);
     if (kernel) {
@@ -1465,6 +1473,7 @@ TEST(FeasiblePointHeld, AnIterateBeforeRestorationStartsAgainCounts) {
             ASSERT_EQ(runs.all, 2) << "the premise";
             ASSERT_EQ(runs.first_at_three, 1) << "the premise";
             ASSERT_FALSE(runs.main_at_three) << "the premise";
+            ASSERT_EQ(r.equality_basis.dropped_rows.size(), aside ? 1u : 0u) << "the premise";
             EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, aside ? 0 : 1);
             expect_no_claim(r);
         }
