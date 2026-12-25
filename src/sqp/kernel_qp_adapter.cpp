@@ -52,6 +52,9 @@ using kernel::StartKind;
 using KIndex = basis::Index;
 using Refusal = KernelQpRefusal;
 
+// The kernel reads no QP option: its constant spells the default of QpOptions::feasibility_tol.
+static_assert(QpOptions{}.feasibility_tol == kernel::kTightTolerance);
+
 constexpr double kInf = std::numeric_limits<double>::infinity();
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }

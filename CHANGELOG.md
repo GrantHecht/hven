@@ -915,6 +915,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   variables only. The point that is returned does not change. Where the check of an optimal end
   solves a subproblem, it still says "second order not verified": the problem itself need not be
   constant along a variable that its subproblem does not see, as with `y - y^2/2 - x^4` at 0.
+- **Fixed (internal, the active-set QP kernel, which no option selects): with a QP feasibility
+  tolerance below 1e-9, a small shift of a row is taken back before the end.** A working row stands a
+  little off its side during a solve and was put back at the end only if off by more than 3.7e-11,
+  whatever the tolerance; the last test could then find the row missed and refuse the answer. Below
+  1e-9, the default, the shift is now compared with the tolerance too. At 1e-9 and above nothing
+  changes.
 - **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,
   `detail::cert::verify_farkas_exact`). Given the constraint data, the box in force and a candidate
   multiplier vector, it decides in integer arithmetic whether the candidate proves the constraints

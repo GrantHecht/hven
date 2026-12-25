@@ -156,6 +156,17 @@ TEST_F(OptimalityPhase, TheLargestMultiplierIsReadInTheCallersUnits) {
     EXPECT_EQ(released(), (std::vector<Index>{0, 1}));
 }
 
+// At the tolerance 1.28e-11 the working row stands off its side by less than 3.7e-11 in the stored
+// row, which is more than the tolerance of the caller's: it is put back before the end.
+TEST_F(OptimalityPhase, AShiftAboveATightToleranceIsTakenBack) {
+    Qp q{{{-100.0, 5.0, -7667.2}}, {{-kInf, -7667.2}}, {{-1.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {100.0, -10.0, 766720.0};
+    KernelInput in = q.input();
+    in.feasibility_tolerance = 1.28e-11;
+    const KernelResult r = solve(in);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
 // With one scale a multiplier of up to ten optimality tolerances times max(1, |c|, |Hx|) is 0.
 TEST_F(OptimalityPhase, AMultiplierWithinTheToleranceIsNoReason) {
     options.dual_rule = hven::detail::cert::DualRule::kOneScale;

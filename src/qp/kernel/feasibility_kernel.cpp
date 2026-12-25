@@ -373,8 +373,15 @@ bool Solve::phase0() {
 // ---- the resets ------------------------------------------------------------------------------
 
 bool Solve::nontrivial_shift() const {
+    const double t = p_.feasibility_tolerance;
     for (Index i = 0; i < m_; ++i) {
-        if (working(i) && std::abs(shift_[at(i)]) > kNontrivialShift) {
+        if (!working(i)) {
+            continue;
+        }
+        const double above = t < kTightTolerance
+                                 ? std::min(kNontrivialShift, std::ldexp(t, p_.exponent[at(i)]))
+                                 : kNontrivialShift;
+        if (std::abs(shift_[at(i)]) > above) {
             return true;
         }
     }

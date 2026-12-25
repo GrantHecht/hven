@@ -30,6 +30,10 @@ using basis::Index;
 /// smallest pivot of an exchange, and the size above which a shift counts as nontrivial.
 inline constexpr double kPivotTolerance = 3.7e-11;
 inline constexpr double kNontrivialShift = 3.7e-11;
+/// Where the feasibility tolerance t of a call is below this, the default of qp.feasibility_tol, a
+/// shift of row i counts as nontrivial above min(kNontrivialShift, t 2^exponent_i) already: a shift
+/// that stays may miss the row by more than t.
+inline constexpr double kTightTolerance = 1e-9;
 /// A rate below this part of a larger one makes a weak pivot beside it.
 inline constexpr double kWeakRate = 0x1p-20;
 
