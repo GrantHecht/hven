@@ -126,8 +126,9 @@ bool same_bits(const hven::Vec &a, const hven::Vec &b) { return a.size() == b.si
 // `solver`'s next solve of `problem` against a new solver's solve of the same Problem.
 // @p form_built false: the throw may have come while the Problem built the engine's form
 // of itself, whose evaluations are then the next solve's; they are not compared.
+// Returns the solve of `solver`.
 template <class Solver>
-void expect_a_new_solvers_solve(Solver &solver, Problem &problem, bool form_built = true) {
+auto expect_a_new_solvers_solve(Solver &solver, Problem &problem, bool form_built = true) {
     std::decay_t<decltype(solver.last_result())> got;
     EXPECT_NO_THROW(got = solver.solve(problem, hs071_start()));
     Solver fresh(solver.options());
@@ -154,6 +155,7 @@ void expect_a_new_solvers_solve(Solver &solver, Problem &problem, bool form_buil
             EXPECT_TRUE(hven::test::same_record(got.history[i], want.history[i])) << "row " << i;
         }
     }
+    return got;
 }
 
 template <class Solver> class SolveAfterThrow : public ::testing::Test {};
@@ -252,7 +254,8 @@ TEST(SolveAfterThrowIpm, OneThrowBeforeARepeatedAnalysis) {
                     nlp->fix_first_variable = true;
                     break;
                 case Stale::kOption:
-                    options.linear.max_refinement_steps += 1;
+                    // Read when the factorization is configured, on every backend.
+                    options.linear.pivot_perturbation_exponent += 1;
                     solver.set_options(options);
                     break;
                 case Stale::kOtherProblem:
@@ -266,7 +269,9 @@ TEST(SolveAfterThrowIpm, OneThrowBeforeARepeatedAnalysis) {
                 nlp->arm(at);
                 EXPECT_THROW((void)solver.solve(problem, hs071_start()), std::runtime_error);
                 ASSERT_EQ(nlp->fired, 1);
-                expect_a_new_solvers_solve(solver, problem);
+                const auto next = expect_a_new_solvers_solve(solver, problem);
+                // The count is of patterns laid: a forced analysis lays none.
+                EXPECT_EQ(next.counters.symbolic_analyses, stale == Stale::kForced ? 0 : 1);
                 // The Problem in between is served as well.
                 expect_a_new_solvers_solve(solver, other, /*form_built=*/false);
             }
