@@ -1326,6 +1326,117 @@ TEST(FeasiblePointHeld, AnIterateInsideRestorationCounts) {
     EXPECT_NEAR(r.feasibility, 4.0, 1e-6);
 }
 
+/// Two variables, x and y. The equalities x^2/2 = 4.5 and 2x = 6 and two inequalities hold together
+/// at x = 3 only, where y is free. Below x = -2 the violation of the second equality also falls
+/// along y, by so little that no subproblem follows it: only the second-order check at x = -3 does.
+Model with_a_way_along_y() {
+    Model m(Vec::Zero(2));
+    m.weight = 3.0;
+    m.lo(1) = -0.5;
+    m.up(1) = 0.5;
+    m.rows_e = 2;
+    m.rows_i = 2;
+    // t(x) = (x - 3) max(0, -x - 2)^3 with its first two derivatives
+    const auto t = [](double x) {
+        const double z = std::max(0.0, -x - 2.0);
+        return std::array<double, 3>{(x - 3.0) * z * z * z, z * z * z - 3.0 * (x - 3.0) * z * z,
+                                     -6.0 * z * z + 6.0 * (x - 3.0) * z};
+    };
+    const double q = 0x1p-32;
+    m.eq = [=](const Vec &x) {
+        return Vec{{0.5 * x(0) * x(0) - 4.5, 2.0 * x(0) - 6.0 - q * x(1) * x(1) * t(x(0))[0]}};
+    };
+    m.eq_jac = [=](const Vec &x) {
+        return Mat{{x(0), 0.0}, {2.0 - q * x(1) * x(1) * t(x(0))[1], -2.0 * q * x(1) * t(x(0))[0]}};
+    };
+    m.iq = [](const Vec &x) {
+        const double half = 0.5 * x(0) * x(0);
+        return Vec{{2.0 * x(0) - half - 1.5, half - 6.5}};
+    };
+    m.iq_jac = [](const Vec &x) { return Mat{{2.0 - x(0), 0.0}, {x(0), 0.0}}; };
+    m.curvature = [=](const Vec &x, const Vec &le, const Vec &li) {
+        const double w = q * le(1);
+        const double xy = -2.0 * w * x(1) * t(x(0))[1];
+        return Mat{{le(0) - w * x(1) * x(1) * t(x(0))[2] - li(0) + li(1), xy},
+                   {xy, -2.0 * w * t(x(0))[0]}};
+    };
+    return m;
+}
+
+/// One variable: x^2/2 = 4.5, c (x - 3) = 0 and two inequalities, feasible at 3 only. At the start
+/// one of the equalities is set aside as dependent.
+Model with_a_row_set_aside() {
+    Model m(Vec::Constant(1, 1.0));
+    m.weight = 3.0;
+    m.rows_e = 2;
+    m.rows_i = 2;
+    m.eq = [](const Vec &x) { return Vec{{0.5 * x(0) * x(0) - 4.5, 2.0 * (x(0) - 3.0)}}; };
+    m.eq_jac = [](const Vec &x) { return Mat{{x(0)}, {2.0}}; };
+    m.iq = [](const Vec &x) {
+        return Vec{{2.0 * x(0) - 0.5 * x(0) * x(0) - 1.5, 0x1p-13 * (3.0 - x(0))}};
+    };
+    m.iq_jac = [](const Vec &x) { return Mat{{2.0 - x(0)}, {-0x1p-13}}; };
+    m.curvature = [](const Vec &, const Vec &le, const Vec &li) { return Mat{{le(0) - li(0)}}; };
+    return m;
+}
+
+/// The runs of a solve's one restoration phase, and the first of them with an iterate at x(0) = 3.
+struct Runs {
+    int all = 0, first_at_three = 0;
+    bool main_at_three = false;
+};
+SqpResult solve_and_count(const Model &m, bool kernel, Runs &runs) {
+    SqpOptions opts;
+    opts.trust_region_initial = 10.0;
+    opts.common.max_iterations = 200;
+    SqpSolver solver(opts);
+    if (kernel) {
+#if defined(HVEN_HAS_QP_KERNEL)
+        detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+#endif
+    }
+    solver.set_iteration_callback(
+        [&runs](const IterationEvent &ev) {
+            const bool there = std::abs(ev.x(0) - 3.0) <= 1e-7;
+            if (ev.sqp->depth == 0) {
+                runs.main_at_three = runs.main_at_three || there;
+            } else {
+                runs.all += ev.iteration == 0 ? 1 : 0;
+                if (there && runs.first_at_three == 0) {
+                    runs.first_at_three = runs.all;
+                }
+            }
+            return CallbackAction::kContinue;
+        },
+        kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+    return solver.solve(detail::problem_ref(m), m.start_point());
+}
+
+TEST(FeasiblePointHeld, AnIterateBeforeRestorationStartsAgainCounts) {
+    // The first run passes 3 and ends elsewhere. Restoration starts again, from the lower point
+    // that the second-order check found or over the row that was set aside, and the second run
+    // meets no feasible point.
+    for (const bool aside : {false, true}) {
+        for (const bool kernel : {false, true}) {
+#if !defined(HVEN_HAS_QP_KERNEL)
+            if (kernel) {
+                continue;
+            }
+#endif
+            SCOPED_TRACE(testing::Message() << "aside " << aside << ", kernel " << kernel);
+            Runs runs;
+            const SqpResult r = solve_and_count(
+                aside ? with_a_row_set_aside() : with_a_way_along_y(), kernel, runs);
+            ASSERT_EQ(r.counters.restoration_entries, 1) << "the premise";
+            ASSERT_EQ(runs.all, 2) << "the premise";
+            ASSERT_EQ(runs.first_at_three, 1) << "the premise";
+            ASSERT_FALSE(runs.main_at_three) << "the premise";
+            EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, aside ? 0 : 1);
+            expect_no_claim(r);
+        }
+    }
+}
+
 #if defined(HVEN_HAS_QP_KERNEL)
 TEST(FeasiblePointHeld, WithTheKernelAnIterateInsideRestorationCounts) {
     const Quadratic m = feasible_at_three_only();

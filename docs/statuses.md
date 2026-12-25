@@ -65,9 +65,9 @@ errors in your functions; the margin is a safeguard, not a guarantee. False mean
 proof was found, and nothing more: the problem can be infeasible all the same, or feasible. The
 message says what was found instead.
 
-Certified means that the constraints as given have no solution; a point that violates them by less
-than the tolerance may still exist. Where the constraints are not affine, this speaks of the
-linearized constraints.
+For affine constraints, certified means that the constraints as given have no solution; a point
+that violates them by less than the tolerance may still exist. Where the constraints are not affine,
+this speaks of the linearized constraints.
 
 What the flag proves about the problem itself depends on the constraints:
 
