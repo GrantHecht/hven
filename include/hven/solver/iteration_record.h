@@ -238,8 +238,9 @@ struct SqpIterationDiagnostics {
     /// solved and its point was evaluated.
     std::optional<double> soc_f;
     std::optional<double> soc_h;
-    /// The l1 violation of the QP's own linearized rows at the step p, in `h_trial`'s units; null
-    /// when the QP's rows are not the model's rows (equality-basis reduction) or p is not finite.
+    /// The l1 violation that the step p leaves in the linearized constraints, in `h_trial`'s units,
+    /// over all rows of the model, also those that the equality basis has set aside; null only when
+    /// p is not finite.
     std::optional<double> h_lin;
     /// QP minor iterations and factorizations the attempt charged, EXCLUDING a restoration
     /// phase's folded work: the main QP, any cap retry, every ladder rung and the SOC re-solve.
@@ -275,14 +276,21 @@ struct IterationRecord {
     /// The three measures in the CALLER's units (the objective scale and, on an SQP solve,
     /// the row/column scaling mapped back; under column scaling each variable's residual
     /// is divided by its own column factor). Schema keys `stationarity_caller`,
-    /// `feasibility_caller`, `complementarity_caller`.
+    /// `feasibility_caller`, `complementarity_caller`. `stationarity_caller` is NaN on a row of
+    /// an interior-point feasibility phase (`IpmPhase::kSolve`) outside restoration: it is not
+    /// measured there.
     double stationarity_caller = 0.0;
     double feasibility_caller = 0.0;
     double complementarity_caller = 0.0;
     /// The three measures EXACTLY AS THE CONVERGENCE TEST COMPARES THEM with
     /// `optimality_tol` / `feasibility_tol` (the scaled problem's units; equal to the caller
     /// values on an unscaled solve). The console columns `stat feas comp` and the schema
-    /// keys `stationarity`, `feasibility`, `complementarity` print these.
+    /// keys `stationarity`, `feasibility`, `complementarity` print these. INTERIOR-POINT: both
+    /// feasibility members are the constraint rows alone; the test also compares the violation of
+    /// the declared variable bounds with `feasibility_tol`, which no member here holds, and on a
+    /// scaled solve (`objective_scale` other than 1, or `ipm.gradient_scaling`) the measures in
+    /// the caller's units with fixed bounds: stationarity 1, constraint violation 1e-4,
+    /// complementarity 1e-4.
     double stationarity = 0.0;
     double feasibility = 0.0;
     double complementarity = 0.0;

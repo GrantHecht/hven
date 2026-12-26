@@ -19,6 +19,8 @@
 #include <hven/model/objective_function.h>
 #include <hven/model/structure_identity.h>
 
+#include "bound_digest.h"
+
 namespace hven {
 
 AssemblyDeclaration::AssemblyDeclaration() = default;
@@ -511,7 +513,7 @@ void AssemblyDeclaration::validate() const {
 //     `sum(piece rows) - declared rows`, identically 0 on a declaration with
 //     no pieces.
 //   * BOUND VALUES. Only which sides are finite and whether they coincide
-//     reach the bound conjunct (detail::feed_variable_bound).
+//     reach the bound conjunct (bound_digest.cpp).
 //
 // The cost: two declarations with the same dimensions and the same box key the
 // same even if their constraint FUNCTIONS differ. The declaration surface
@@ -549,14 +551,16 @@ std::uint64_t declaration_identity_digest(const AssemblyDeclaration &declaration
 }
 
 DeclarationKey declaration_key(const AssemblyDeclaration &declaration) {
-    // Each conjunct through its own public builder, and the bound one through
-    // the SAME builder ModelStructureKey's bound conjunct uses: its input is
+    // The declaration conjunct through its public builder, and the bound one
+    // through library_bound_digest, the library's form of the public
+    // materialized_bound_digest and the SAME builder ModelStructureKey's bound
+    // conjunct uses: its input is
     // the declaration's own materialized bound records, which are declaration
     // data on both engines and under every treatment (a relaxing treatment
     // widens the BoundSet it hands the barrier, never the records the
     // declaration carries).
     return DeclarationKey{declaration_identity_digest(declaration),
-                          materialized_bound_digest(declaration)};
+                          detail::library_bound_digest(declaration)};
 }
 
 } // namespace hven

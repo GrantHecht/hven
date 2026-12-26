@@ -1357,7 +1357,7 @@ void ClassicAdaptiveGovernor::complementarity(Eigen::Ref<Eigen::VectorXd> X,
     // Keep the exact Eigen .sum()/minCoeff()/maxCoeff() reduction expressions
     // over the slack pairs unchanged. avgcomp feeds mu (see mpc_mu/loqo_mu call
     // sites), so a hand-fused loop that reorders the sum could perturb the
-    // reduction by a ULP under fast-math and change iterates -- forbidden. The
+    // reduction by a ULP and change iterates -- forbidden. The
     // buffer hoist removed the per-call heap allocation of StLI without touching
     // that ordering, and the variable-bound extension below likewise leaves it
     // alone: the bound pairs are reduced SEPARATELY and combined by count, never
@@ -2226,6 +2226,8 @@ bool SwitchingAcceptance::compute_switching_holds(const ProgressMeasures &curren
         // line-search case reads the switching condition on d and the Armijo condition as
         // f_k - f_k+1 >= alpha sigma m_f(d) > alpha_min sigma m_f(d), so the condition holds or
         // fails for the whole ladder, and alpha_min (a constant) ends a failing f-type ladder.
+        // The bound by alpha_min is not ensured for the ladder's first trial, which is tested
+        // without a comparison with alpha_min.
         // No theta_min gate (Eq. (10) has none). The model is the line search's linear model of
         // phi, predicted_reduction.objective = alpha (-grad phi' d); the Armijo test reads the
         // same model, which is all Theorem 1 uses.
@@ -2637,7 +2639,7 @@ bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_t
     }
 
     // (1a) two-condition margin test (WB Eqs. (18a)/(18b)); both margins scale
-    // by θ_current, matching Ipopt. Plain ≤ (see the Compare_le divergence note).
+    // by θ_current, matching Ipopt. Plain ≤ unless roundoff_relaxation() is on.
     if (roundoff_relaxation()) {
         // W&B 2006 §3.10 on (18a)/(18b), Ipopt IsAcceptableToCurrentIterate's Compare_le pair
         // (the experimental `ipm.line_search_alpha_min`): theta relaxed against theta_current,

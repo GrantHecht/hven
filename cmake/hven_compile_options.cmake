@@ -24,7 +24,7 @@
 # Prerequisites the caller must set before invoking (all read from caller
 # scope; the wheel path below sets two of them itself, noted per entry):
 #
-#   HVEN_FP_MODE    STRICT | SAFER_FAST | FAST. Selects FP_FLAGS. An unset or
+#   HVEN_FP_MODE    STRICT | SAFER_FAST. Selects FP_FLAGS. An unset or
 #                   unrecognized value silently yields no FP flags, so callers
 #                   should validate it first.
 #   _HVEN_WINDOWS_CLANG_NO_FINITE_MATH_ONLY_FLAG
@@ -278,10 +278,14 @@ if(NOT WIN32)
 endif()
 
 if(HVEN_FP_MODE STREQUAL "STRICT")
-    # On non-Windows, the compiler already defaults to strict FP semantics,
-    # so no flags are needed.  On Windows, /fp:strict must be set explicitly.
+    # No fast-math, and contraction as the compiler has it by default: one
+    # regime on every platform. A GNU-style front end needs no flag for that.
+    # Windows names it: /fp:precise. /fp:strict is a different regime (no
+    # contraction, strict floating-point exceptions, the caller's rounding
+    # mode) and belongs to the strict directories and lusol-cpp alone, which
+    # put it behind these flags themselves (cmake/hven_strict_fp.cmake).
     if(WIN32)
-        list(APPEND FP_FLAGS "/fp:strict")
+        list(APPEND FP_FLAGS "/fp:precise")
     endif()
 elseif(HVEN_FP_MODE STREQUAL "SAFER_FAST")
     if(WIN32)
@@ -290,12 +294,6 @@ elseif(HVEN_FP_MODE STREQUAL "SAFER_FAST")
     else()
         list(APPEND FP_FLAGS "-ffast-math")
         list(APPEND FP_FLAGS "-fno-finite-math-only")
-    endif()
-elseif(HVEN_FP_MODE STREQUAL "FAST")
-    if(WIN32)
-        list(APPEND FP_FLAGS "/fp:fast")
-    else()
-        list(APPEND FP_FLAGS "-ffast-math")
     endif()
 endif()
 

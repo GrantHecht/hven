@@ -26,6 +26,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <limits>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -34,7 +35,9 @@
 
 #include <hven/detail/kkt/kkt_assembly.h>
 #include <hven/detail/kkt/kkt_factor.h>
+#include <hven/detail/linear/dense_session.h>
 #include <hven/detail/linear/fault_injection.h>
+#include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/walk/bordered_eqp.h>
 #include <hven/detail/qp/walk/eqp_solve.h>
 #include <hven/detail/qp/walk/walk_engine.h>
@@ -244,6 +247,216 @@ TEST(QpDenseArm, EquilibrationScaleBalancesRowsAndKeepsZeroRows) {
     EXPECT_EQ(d(2), 1.0);
 }
 
+// THE SCALE'S CAP (dense_session.h kRuizScaleCap = 2^511). A row on the diagonal alone needs
+// d = |a|^(-1/2), exact for these powers of four: 2^-1020 keeps its 2^510, and 2^-1022, whose
+// scale is the cap itself, is left at 1 as a zero row is, like every smaller one.
+TEST(QpDenseArm, ARowAtTheScaleCapIsLeftUnscaled) {
+    const auto scale_of = [](double a) {
+        Eigen::MatrixXd m = Eigen::MatrixXd::Zero(2, 2);
+        m(0, 0) = 1.0;
+        m(1, 1) = a;
+        const Vec d = equilibration_scale(upper_of(m));
+        EXPECT_EQ(d(0), 1.0);
+        return d(1);
+    };
+    EXPECT_EQ(scale_of(0x1p-1018), 0x1p509);
+    EXPECT_EQ(scale_of(-0x1p-1020), 0x1p510);
+    EXPECT_EQ(scale_of(0x1p-1022), 1.0);
+    EXPECT_EQ(scale_of(1e-310), 1.0);
+    EXPECT_EQ(scale_of(0x1p-1074), 1.0);
+    EXPECT_EQ(scale_of(0.0), 1.0);
+}
+
+// THE CAP HOLDS IN EVERY SWEEP, not only at the end: a line that runs away must not disturb its
+// neighbour. The second line is coupled to a unit line by 2^-400, so its scale still moves in the
+// last sweep; the first line has one entry, 2^-1074, which couples it to the second. The second
+// line's scale is the one it has when that entry is zero. Capped only after the last sweep, the
+// first scale becomes infinite in the fifth, the second line's largest scaled entry with it, and
+// that line is no longer scaled.
+TEST(QpDenseArm, ALineAtTheCapDoesNotStopItsNeighboursScaling) {
+    const auto scales = [](double coupling) {
+        Eigen::MatrixXd m = Eigen::MatrixXd::Zero(3, 3);
+        m(0, 1) = coupling;
+        m(1, 2) = 0x1p-400;
+        m(2, 2) = 1.0;
+        return equilibration_scale(upper_of(m));
+    };
+    const Vec d = scales(0x1p-1074);
+    const Vec without = scales(0.0);
+    EXPECT_EQ(d(0), 1.0);
+    EXPECT_EQ(d(1), without(1));
+    EXPECT_EQ(d(2), without(2));
+    // The premise: five sweeps are not enough for the second line (its scale halves its distance
+    // to 2^400, in the exponent, with each of the eight).
+    EXPECT_GT(d(1), 0x1p395);
+}
+
+// The published sweep without a cap, written out: the scale a matrix must keep, bit for bit, while
+// no entry of it reaches the cap in any sweep (`largest` reports the largest it took).
+Vec uncapped_scale(const SpMatRM &A, double &largest) {
+    const Index n = A.rows();
+    Vec d = Vec::Ones(n);
+    largest = 1.0;
+    for (int sweep = 0; sweep < 8; ++sweep) {
+        Vec r = Vec::Zero(n);
+        for (Index i = 0; i < n; ++i) {
+            for (SpMatRM::InnerIterator e(A, i); e; ++e) {
+                const Index j = e.col();
+                const double w = std::abs(e.value()) * d(i) * d(j);
+                r(i) = std::max(r(i), w);
+                r(j) = std::max(r(j), w);
+            }
+        }
+        double dev = 0.0;
+        for (Index i = 0; i < n; ++i) {
+            if (r(i) > 0.0 && std::isfinite(r(i))) {
+                dev = std::max(dev, std::abs(1.0 - r(i)));
+                d(i) /= std::sqrt(r(i));
+                largest = std::max(largest, d(i));
+            }
+        }
+        if (dev <= 0.05) {
+            break;
+        }
+    }
+    return d;
+}
+
+// Over random symmetric matrices of order 1 to 7 with magnitudes from the whole double range:
+// below the cap the scale is the uncapped one bit for bit, and on every matrix each scale is
+// positive, finite and below the cap, and the product of any two is finite.
+TEST(QpDenseArm, TheCapChangesOnlyMatricesThatReachItAndKeepsEveryProductFinite) {
+    std::mt19937_64 gen(20261223);
+    int kept = 0;
+    int capped = 0;
+    for (int trial = 0; trial < 4000; ++trial) {
+        const Index n = 1 + static_cast<Index>(gen() % 7);
+        const int span = trial % 2 == 0 ? 40 : 320;
+        Eigen::MatrixXd m = Eigen::MatrixXd::Zero(n, n);
+        for (Index i = 0; i < n; ++i) {
+            for (Index j = i; j < n; ++j) {
+                if (gen() % 2 == 0) {
+                    const int e = static_cast<int>(gen() % static_cast<unsigned>(2 * span)) - span;
+                    m(i, j) = m(j, i) =
+                        static_cast<double>(1 + gen() % 9) * std::pow(10.0, std::min(e, 300));
+                }
+            }
+        }
+        const SpMatRM A = upper_of(m);
+        const Vec d = equilibration_scale(A);
+        double largest = 0.0;
+        const Vec free = uncapped_scale(A, largest);
+        if (largest < hven::linear::detail::kRuizScaleCap) {
+            ++kept;
+            ASSERT_EQ(d, free) << "trial " << trial;
+        } else {
+            ++capped;
+        }
+        ASSERT_TRUE((d.array() > 0.0).all()) << "trial " << trial;
+        ASSERT_LT(d.maxCoeff(), hven::linear::detail::kRuizScaleCap) << "trial " << trial;
+        ASSERT_TRUE(std::isfinite(d.maxCoeff() * d.maxCoeff())) << "trial " << trial;
+    }
+    EXPECT_GT(kept, 1000);
+    EXPECT_GT(capped, 100);
+}
+
+// TWO ROWS OF LARGEST ENTRY 1e-160, off the diagonal: uncapped, each needs a scale near 1e160,
+// the product of the two overflows and the zero between them became NaN, so both shifted attempts
+// were lost. Left unscaled, the rows are carried by the shift and the first attempt answers.
+TEST(QpDenseArm, RowsWhoseScalesMultiplyToInfinityAreAnsweredByTheFirstShift) {
+    for (const double t : {1e-160, 1e-200, 1e-300, 2.28e-312, 0x1p-1074, 0.0}) {
+        SCOPED_TRACE(t);
+        Eigen::MatrixXd m = Eigen::MatrixXd::Zero(4, 4);
+        m(0, 0) = m(1, 1) = 1.0;
+        m(0, 2) = m(2, 0) = m(1, 3) = m(3, 1) = t;
+        const SpMatRM K = upper_of(m);
+        KktFactor k(0, DensePolicy::kAlways);
+        Index dense_count = 0, flagged = 0, refactors = 0, retakes = 0;
+        hven::linear::FactorizeOutcome o;
+        {
+            const DenseTallyScope tally(k, dense_count, flagged, refactors, retakes);
+            ASSERT_NO_THROW(o = factorize_checked(k, K, DenseShiftSite{2}));
+        }
+        EXPECT_TRUE(k.dense_shifted);
+        EXPECT_EQ(o.arm, FactorArm::kDense);
+        EXPECT_EQ(flagged, 1);
+        EXPECT_EQ(refactors, 1);
+        EXPECT_EQ(retakes, 0);
+        EXPECT_EQ(o.inertia.positive, 2);
+        EXPECT_EQ(o.inertia.negative, 2);
+        Vec b(4);
+        b << 1.0, -2.0, 0.0, 0.0;
+        const Vec y = solve_vec(k, b);
+        ASSERT_TRUE(y.allFinite());
+        EXPECT_NEAR(y(0), 1.0, 1e-8);
+        EXPECT_NEAR(y(1), -2.0, 1e-8);
+        EXPECT_LE(y.tail(2).lpNorm<Eigen::Infinity>(), 1e-8);
+    }
+}
+
+// diag(1, 1e-310): uncapped, the second scale is finite and its square is not, so both shifted
+// attempts were lost and the platform retook the matrix. The first shifted attempt answers now.
+TEST(QpDenseArm, ASubnormalDiagonalIsShiftedNotRetaken) {
+    Eigen::MatrixXd m = Eigen::MatrixXd::Zero(2, 2);
+    m(0, 0) = 1.0;
+    m(1, 1) = 1e-310;
+    KktFactor k(0, DensePolicy::kAlways);
+    Index dense_count = 0, flagged = 0, refactors = 0, retakes = 0;
+    {
+        const DenseTallyScope tally(k, dense_count, flagged, refactors, retakes);
+        (void)factorize_checked(k, upper_of(m), DenseShiftSite{2});
+    }
+    EXPECT_EQ(flagged, 1);
+    EXPECT_EQ(refactors, 1);
+    EXPECT_EQ(retakes, 0);
+    const Vec y = solve_vec(k, Vec::Ones(2));
+    EXPECT_NEAR(y(0), 1.0, 1e-8);
+    EXPECT_EQ(y(1), 1.0 / kDenseEquilibratedShift);
+}
+
+// A SCALE NO FACTOR CAN BE TAKEN WITH IS A FAILED RESPONSE, NOT AN EXCEPTION: no attempt is made,
+// the platform retakes the matrix, and the numerics are not marked shifted.
+TEST(QpDenseArm, AnUnusableScaleGoesToThePlatformRetake) {
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const SpMatRM K = duplicated_rows_kkt();
+    for (const double bad : {inf, nan, 0.0, -1.0}) {
+        for (Index at = 0; at < 4; at += 3) {
+            SCOPED_TRACE(bad);
+            KktFactor k(0, DensePolicy::kAlways);
+            k.factor.analyze(K);
+            ASSERT_TRUE(k.factor.factorize(K).inertia.numerically_singular);
+            Vec d = Vec::Ones(4);
+            d(at) = bad;
+            hven::linear::FactorizeOutcome o;
+            ASSERT_NO_THROW(o = dense_shift_response(k, K, DenseShiftSite{2}, d));
+            EXPECT_EQ(o.arm, FactorArm::kSparse);
+            EXPECT_FALSE(k.dense_shifted);
+            EXPECT_EQ(k.dense_scale.size(), 0);
+            EXPECT_EQ(k.factor.counters().dense_shift_refactor_count, 0);
+            EXPECT_EQ(k.factor.counters().dense_retake_count, 1);
+        }
+    }
+}
+
+// A scale that is finite and overflows in the product with K: the attempt is refused, which is not
+// an exactly singular one. The original stays the one flagged factorization, and the platform
+// retakes K.
+TEST(QpDenseArm, AShiftedMatrixThatIsNotFiniteIsNotCountedAsSingular) {
+    const SpMatRM K = duplicated_rows_kkt();
+    KktFactor k(0, DensePolicy::kAlways);
+    k.factor.analyze(K);
+    ASSERT_TRUE(k.factor.factorize(K).inertia.numerically_singular);
+    ASSERT_EQ(dense_response_tally(k).flagged, 1);
+    const hven::linear::FactorizeOutcome o =
+        dense_shift_response(k, K, DenseShiftSite{2}, Vec::Constant(4, 1e200));
+    EXPECT_EQ(o.arm, FactorArm::kSparse);
+    EXPECT_EQ(k.shifted_exact_singular, 0);
+    EXPECT_EQ(dense_response_tally(k).flagged, 1);
+    EXPECT_EQ(dense_response_tally(k).refactors, 0);
+    EXPECT_EQ(dense_response_tally(k).retakes, 1);
+}
+
 // The one retry and the last resort. [[1, 1], [1, 1]] with n_primal = 1 is exactly singular; its
 // equilibrated shift diag(+s, -s) has determinant -s^2, exactly zero in floating point at
 // s = 2^-30 and taken at 256 s. With both shifted attempts read as singular
@@ -329,6 +542,18 @@ QpProblem rows_qp(const Eigen::MatrixXd &Ae, const Vec &be, double h2) {
     return qp;
 }
 
+// The rows x0 + x1 = 1 and t x2 = 0; the stored entries of the second row do not depend on t.
+constexpr double kTinyRows[] = {1e-160, 1e-300, 2.28e-312, 0x1p-1074, 0.0};
+QpProblem tiny_row_qp(double t) {
+    Eigen::MatrixXd Ae(2, 3);
+    Ae << 1.0, 1.0, 0.0, 0.0, 0.0, 1.0;
+    QpProblem qp = rows_qp(Ae, (Vec(2) << 1.0, 0.0).finished(), 1.0);
+    qp.Ae.coeffRef(1, 2) = t;
+    qp.Ae.makeCompressed();
+    return qp;
+}
+Vec tiny_row_answer() { return (Vec(3) << 0.0, 1.0, 0.0).finished(); }
+
 struct EqpRun {
     EqpResult res;
     Index dense = 0;
@@ -381,6 +606,65 @@ TEST(QpDenseArm, ARankDeficientWorkingSetAtMuZeroIsShiftedAndVerified) {
         EXPECT_EQ(d.retakes, 0);
         EXPECT_FALSE(d.res.shifted_refused);
         EXPECT_TRUE(d.res.residual_refused);
+    }
+}
+
+// A ROW TOO SMALL TO SCALE BY, on every path that asks for the shift: x0 + x1 = 1 and t x2 = 0 at
+// mu = 0, with t down to the smallest subnormal and zero. The row holds at every point, so the
+// answer is the one of the first row alone, x = (0, 1, 0). The eliminated system (solve_eqp):
+TEST(QpDenseArm, ATinyRowIsAnsweredOnTheEliminatedPath) {
+    QpOptions opts;
+    opts.dual_regularization = 0.0;
+    for (const double t : kTinyRows) {
+        SCOPED_TRACE(t);
+        EqpRun d;
+        ASSERT_NO_THROW(d = eqp_on(DensePolicy::kAlways, tiny_row_qp(t), opts));
+        EXPECT_GE(d.refactors, 1);
+        EXPECT_EQ(d.retakes, 0);
+        ASSERT_TRUE(d.res.x.allFinite());
+        EXPECT_LE((d.res.x - tiny_row_answer()).lpNorm<Eigen::Infinity>(), 1e-8);
+    }
+}
+
+// the walk's bordered K0 (rebuild_k0):
+TEST(QpDenseArm, ATinyRowIsAnsweredOnTheBorderedPath) {
+    QpOptions o;
+    o.dual_regularization = 0.0;
+    o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
+    for (const double t : kTinyRows) {
+        SCOPED_TRACE(t);
+        const QpEngine engine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
+        QpSolution s;
+        ASSERT_NO_THROW(s = engine.solve(tiny_row_qp(t)));
+        EXPECT_EQ(s.status, QpStatus::kOptimal);
+        EXPECT_GE(s.counters.diagnostics.dense_singular_refactors, 1);
+        EXPECT_EQ(s.counters.diagnostics.dense_platform_retakes, 0);
+        EXPECT_LE((s.x - tiny_row_answer()).lpNorm<Eigen::Infinity>(), 1e-8);
+    }
+}
+
+// and the semismooth engine's step and its deferred certification.
+TEST(QpDenseArm, ATinyRowIsAnsweredOnTheSemismoothPaths) {
+    QpOptions o;
+    o.dual_regularization = 0.0;
+    for (const double t : kTinyRows) {
+        for (const bool deferred : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << t << " deferred " << deferred);
+            SsnOptions so;
+            so.defer_certification = deferred;
+            SsnEngine engine(o, 0, DensePolicy::kAlways);
+            SsnResult r;
+            engine.solve(tiny_row_qp(t), SsnStart{}, so, &r);
+            EXPECT_EQ(r.status, QpStatus::kOptimal) << r.escape_detail;
+            const Index before = r.dense_singular_refactors;
+            EXPECT_GE(before, 1);
+            if (deferred) {
+                EXPECT_TRUE(engine.finish_deferred_certification(&r)) << r.escape_detail;
+                EXPECT_GT(r.dense_singular_refactors, before);
+            }
+            EXPECT_EQ(r.dense_platform_retakes, 0);
+            EXPECT_LE((r.x - tiny_row_answer()).lpNorm<Eigen::Infinity>(), 1e-6);
+        }
     }
 }
 

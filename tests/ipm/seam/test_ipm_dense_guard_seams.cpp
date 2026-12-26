@@ -561,9 +561,9 @@ TEST(IpmNoNumericsSeam, ALadderEndingWithoutNumericsReturnsTheBestIterateUnderRe
 }
 
 // The 0.2.1 search (nested restoration on) with return_best: the first factorization leaves no
-// numerics, so restoration is entered before the best-iterate tracker has recorded a row. The
-// solve must end without substituting a best it never recorded (it read an empty snapshot, a
-// segfault, before the guard) and must not claim one.
+// numerics, so restoration is entered before any iteration has ended. The entry point is the one
+// iterate recorded (nothing was, and an empty snapshot was read, a segfault, before the guard): the
+// solve returns it as the best, described in the original problem's measure.
 TEST(IpmNoNumericsSeam, TheNewSearchUnderReturnBestSurvivesARefusalBeforeTheFirstRecord) {
     // The 0.2.1 search, written out (it reached the crash: nested restoration entered before the
     // best tracker recorded a row).
@@ -590,18 +590,22 @@ TEST(IpmNoNumericsSeam, TheNewSearchUnderReturnBestSurvivesARefusalBeforeTheFirs
     EXPECT_NE(r.status, hven::SolveStatus::kOptimal) << r.message;
     ASSERT_EQ(r.x.size(), 4);
     EXPECT_TRUE(r.x.allFinite());
-    EXPECT_FALSE(r.returned_best_iterate) << r.message;
-    // No best was substituted, so the result describes the last row, as without return_best.
+    EXPECT_TRUE(r.returned_best_iterate) << r.message;
+    ASSERT_TRUE(r.best_iterate.has_value());
+    EXPECT_EQ(r.x, r.best_iterate->x);
+    // The same point as without return_best, whose block is the restoration's last row.
     o.common.return_best = hven::ReturnBest::kNever;
     RecordedSolve plain;
     {
         const Armed armed(1);
         ASSERT_NO_THROW(plain = solve_hs071_dense(o));
     }
+    EXPECT_EQ(r.status, plain.result.status);
     EXPECT_EQ(r.x, plain.result.x);
-    EXPECT_EQ(r.convergence.stationarity, plain.result.convergence.stationarity);
-    EXPECT_EQ(r.convergence.feasibility, plain.result.convergence.feasibility);
-    EXPECT_EQ(r.convergence.complementarity, plain.result.convergence.complementarity);
+    EXPECT_EQ(r.f, plain.result.f);
+    // At the start of hs071 the equality, sum of squares = 40, is violated by about 12.
+    EXPECT_NEAR(r.convergence.equality, std::abs(r.x.squaredNorm() - 40.0), 1e-10);
+    EXPECT_GT(r.convergence.equality, 10.0);
 }
 
 // Restoration configured: the numeric refusal at the first iteration enters it, with no step and
@@ -845,7 +849,8 @@ TEST(IpmNoNumericsSeam, TheAbortedIterationsRowCarriesNoBarrierObjective) {
 // Inside restoration a row's residuals are the restoration subproblem's (here the nested phase's:
 // the elastic primal residual c + n - p, 0 at entry, and the elastic stationarity |rho + y - z_n|,
 // 999 at the entry point), so a row at the acceptable tier must never become an acceptable stop.
-// The injectors stay armed through restoration, so every row is the phase's at its entry point.
+// The injectors stay armed through restoration, so every row after the entry's is the phase's at
+// its entry point.
 // The acceptable tolerances are set so that the start is NOT at the tier in the original problem
 // (HS071's equality residual there is 52 - 40 = 12 > 1; the phase entry, asserted below, shows the
 // solve did not stop at it) while the restoration rows ARE (equality residual 0; asserted, so the
@@ -866,7 +871,10 @@ TEST(IpmNoNumericsSeam, AnAcceptableRestorationRowIsNeverAnAcceptableStop) {
     const hven::IpmResult &r = run.result;
     ASSERT_GE(run.rows.size(), 2U) << r.message;
     for (const auto &row : run.rows)
-        ASSERT_TRUE(row_acceptable(row, o)) << "iteration " << row.iter << " econ " << row.econ_inf;
+        ASSERT_EQ(row_acceptable(row, o), row.recovering)
+            << "iteration " << row.iter << " econ " << row.econ_inf;
+    ASSERT_FALSE(run.rows.front().recovering);
+    ASSERT_TRUE(run.rows.back().recovering);
     EXPECT_EQ(last_ran_phase(r)->restoration_entries.value_or(0), 1) << r.message;
     EXPECT_EQ(r.status, hven::SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(run.stop_reason, hven::StopReason::kNone);

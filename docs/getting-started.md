@@ -28,7 +28,8 @@ both.
   Accelerate** on macOS. hven's CMake finds MKL through `MKLROOT` or
   `ONEAPI_ROOT`; source your oneAPI environment first (`source
   /opt/intel/oneapi/setvars.sh`) or export one of them.
-- Eigen and fmt are vendored as git submodules under `dep/`; nothing else is
+- Eigen, fmt and lusol-cpp (a sparse LU factorization, built as a static
+  library) are vendored as git submodules under `dep/`; nothing else is
   downloaded to build the library.
 
 ### Build and install
@@ -42,8 +43,9 @@ cmake --install build --prefix <prefix>
 ```
 
 The configure step prints which backend it found. The install puts
-`libhven.a`, the headers (hven's own, plus the vendored Eigen and fmt it
-needs) and the CMake package files under `<prefix>/lib64/cmake/hven` (or
+`libhven.a` and `libhven_lusol.a` (the vendored sparse LU, which `libhven.a`
+links), the headers (hven's own, plus the vendored Eigen and fmt it needs) and
+the CMake package files under `<prefix>/lib64/cmake/hven` (or
 `lib/cmake/hven`, depending on your platform's `GNUInstallDirs`).
 
 A build in tree also builds `examples/` and the test suite; pass
@@ -107,6 +109,24 @@ compile error instead of a heap corruption. The same value is recorded in
 `hvenTargets.cmake` under `INTERFACE_COMPILE_DEFINITIONS`. The
 other definitions in that list (`FMT_HEADER_ONLY`, `EIGEN_DONT_PARALLELIZE`, ...)
 belong in a hand-written compile line for the same reason.
+
+### Fast-math flags in your program
+
+hven itself is compiled without fast-math (`HVEN_FP_MODE=STRICT`, the default), whatever the flags of
+your program are. `-DHVEN_FP_MODE=SAFER_FAST` at hven's configure step compiles it with
+`-ffast-math -fno-finite-math-only`; hven's expected test results are those of `STRICT`.
+
+`-ffinite-math-only` (contained in `-ffast-math` and `/fp:fast`) is not supported in any translation
+unit linked into the same program as hven, also not in one that does not include hven. Infinity is a
+value of hven's interface (unbounded sides, absent counters, unset radii), and hven tests for NaN and
+infinity with inline functions of Eigen, of which a linker keeps one copy for the whole program.
+Compiling with `-ffast-math -fno-finite-math-only` is supported. This is about compiling only:
+`-ffast-math` at the link is a separate matter, because it can switch on the flushing of subnormal
+numbers for the whole process.
+
+Your compiler builds hven's options, declared bounds and results from the headers, so the flags of
+your program count here, not only those hven was built with. What can go wrong otherwise is item 37 of
+[known-limitations.md](known-limitations.md).
 
 ### Threads
 
@@ -297,13 +317,18 @@ both engines:
 | `t` | which tier produced the step that reached the point: `B` barrier, `R` restoration (SQP: `W` walk, `I` IPQP, `S` SSN, `E` elastic, `R` restoration; on the first row, the configured tier) |
 | `objective` | the objective at this point, in your units |
 | `stat_scl` | stationarity: the size of the Lagrangian gradient, **in the scaled problem the solver works in**. Compared with `optimality_tol` |
-| `feas_scl` | feasibility: the largest constraint or bound violation, scaled. Compared with `feasibility_tol` |
+| `feas_scl` | feasibility: the largest constraint violation, scaled (SQP: or bound violation). Compared with `feasibility_tol` |
 | `comp_scl` | complementarity: the largest `s_i * lambda_i` product, scaled. Compared with the complementarity tolerance (default `optimality_tol`) |
 | `step` | interior point: the size of the step that **reached** this point, `max_i |x_i - x_i(previous row)|` (`-` on the first row: nothing reached it). SQP: the same, `max_i |x_i - x_i(previous row)|` -- `0.00e+00` on the row after a rejected step, which stays at the same point (`-` on the first row) |
 
 `stat_scl`, `feas_scl` and `comp_scl` are exactly the numbers the convergence
 test compares with the tolerances, so you can see why a solve is still going: a
 row whose three numbers are not all under their tolerances is not finished. The
+interior-point engine tests one more number, which has no column: how far the
+point is outside the variable bounds you declared, also against
+`feasibility_tol` (`feasibility` in the result includes it). With an
+`objective_scale` other than 1 it also tests the measures in your units, against
+fixed bounds: stationarity 1, constraint violation 1e-4, complementarity 1e-4. The
 `_scl` suffix says they are in the solver's own scaled units; on an unscaled
 solve (the HS071 case) those are your units. When scaling is on, the same
 measures in your units are the `*_caller` keys of the machine trace and the
@@ -316,24 +341,25 @@ under `feasibility_tol` in your units. When the SQP engine scales the problem
 (`result.scaling` says whether it did: `row_scaling`, or `column_scaling`
 finding the start Jacobian's columns badly scaled), the tolerances hold in the
 scaled units, and two guards are added in yours: feasibility (rows and bounds)
-under `feasibility_tol`, and, when columns are scaled, stationarity component by
-component: each component of the gradient of the Lagrangian is under
-`optimality_tol` outright or relative to the size of the terms it is the sum
-of (the gradient and each constraint's contribution to that component), and
-nothing else enters a component's test. So a component may sit above
-`optimality_tol` in your units only when its own terms are large and cancel at
-their rounding level. A point the scaled test accepts and this one refuses
+under `feasibility_tol`, and stationarity and complementarity under
+`optimality_tol`. A point the scaled test accepts and this one refuses
 gets its multipliers re-estimated at the same point first; if that does not
 satisfy it, the solve iterates on and, when the refusals stop making progress,
 ends `stalled` (stop reason `caller_stationarity_stalled`; `acceptable` when
-every component passes at `acceptable_stationarity_tol`). The result's `stationarity`, `feasibility`, `complementarity` and
-`convergence` fields are always measured in your units at the point and
+every component passes at `acceptable_stationarity_tol`). The result's `stationarity`, `feasibility` and
+`complementarity` fields are always measured in your units at the point and
 multipliers returned, so they are the numbers to check against your own
-requirement; on an `optimal` exit they are always finite. The interior-point
-engine scales the problem only under the experimental `ipm.gradient_scaling`;
-there an `optimal` also needs, as in Ipopt, the stationarity in your units under
-1, the constraint violation under 1e-4 and the complementarity under 1e-4, so
-its feasibility in your units can exceed `feasibility_tol`, by at most 1e-4.
+requirement (by rounding, the stationarity can come out slightly above
+`optimality_tol` where large terms cancel); on an `optimal` exit they are
+always finite. The SQP engine's `convergence` is in your units too, but without
+column scaling it describes the inequality multipliers before the negative ones
+were set to zero. The interior-point
+engine scales the problem only under the experimental `ipm.gradient_scaling` and
+by an `objective_scale` other than 1; there an `optimal` also needs, as in Ipopt,
+the stationarity in your units under 1, the constraint violation under 1e-4 and
+the complementarity under 1e-4. Those bounds are fixed, not your tolerances, so
+these measures in your units can exceed `optimality_tol` and `feasibility_tol`
+(the feasibility only under `ipm.gradient_scaling`).
 The full statement is in [options-reference.md](options-reference.md), under the
 common options.
 

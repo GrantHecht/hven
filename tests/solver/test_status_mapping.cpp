@@ -22,21 +22,30 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/ipm/ipm_phase_status.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_message.h>
 #include <hven/ipm/ipm_options.h>
 #include <hven/solver/solve_result.h>
 #include <hven/sqp/sqp_options.h>
+#include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
+
+#include "model/support/hs_problems.h"
+#include "sqp/support/two_variable_models.h"
 
 namespace {
 
+using hven::Index;
 using hven::IpmOptions;
 using hven::SolveBudget;
 using hven::SolveResult;
 using hven::SolveStatus;
 using hven::SqpOptions;
 using hven::SqpResult;
+using hven::SqpSolver;
 using hven::StopReason;
+using hven::Vec;
+using hven::Verbosity;
 using hven::detail::IpmPhaseStop;
 
 // ---------------------------------------------------------------------------
@@ -44,13 +53,18 @@ using hven::detail::IpmPhaseStop;
 // ---------------------------------------------------------------------------
 
 TEST(StatusMapping, AHeldVerdictOutranksEveryRecordedStop) {
-    const IpmPhaseStop stops[] = {
-        IpmPhaseStop::kNone,           IpmPhaseStop::kIterationLimit,
-        IpmPhaseStop::kRestorationLocallyInfeasible, IpmPhaseStop::kStageStalled,
-        IpmPhaseStop::kCallbackStop,   IpmPhaseStop::kStopRequested,
-        IpmPhaseStop::kWorkLimit,      IpmPhaseStop::kTimeLimit,
-        IpmPhaseStop::kNonFiniteStart, IpmPhaseStop::kNonFiniteIterate,
-        IpmPhaseStop::kEvaluationFailure, IpmPhaseStop::kException};
+    const IpmPhaseStop stops[] = {IpmPhaseStop::kNone,
+                                  IpmPhaseStop::kIterationLimit,
+                                  IpmPhaseStop::kRestorationLocallyInfeasible,
+                                  IpmPhaseStop::kStageStalled,
+                                  IpmPhaseStop::kCallbackStop,
+                                  IpmPhaseStop::kStopRequested,
+                                  IpmPhaseStop::kWorkLimit,
+                                  IpmPhaseStop::kTimeLimit,
+                                  IpmPhaseStop::kNonFiniteStart,
+                                  IpmPhaseStop::kNonFiniteIterate,
+                                  IpmPhaseStop::kEvaluationFailure,
+                                  IpmPhaseStop::kException};
     for (SolveStatus held : {SolveStatus::kOptimal, SolveStatus::kAcceptable,
                              SolveStatus::kNumericalError, SolveStatus::kStalled}) {
         for (IpmPhaseStop stop : stops) {
@@ -154,7 +168,8 @@ bool has(const std::string &hay, const char *needle) {
 }
 
 TEST(StatusMapping, IpmMessageForEveryStatus) {
-    EXPECT_EQ(ipm_msg(SolveStatus::kOptimal), "converged: optimality and feasibility tolerances met");
+    EXPECT_EQ(ipm_msg(SolveStatus::kOptimal),
+              "converged: optimality and feasibility tolerances met");
     EXPECT_EQ(ipm_msg(SolveStatus::kAcceptable),
               "converged to an acceptable level: the acceptable tolerances were met");
     EXPECT_EQ(ipm_msg(SolveStatus::kAcceptable, StopReason::kNone, "no numerics left"),
@@ -170,7 +185,8 @@ TEST(StatusMapping, IpmMessageForEveryStatus) {
               "numerical error: inertia ladder");
     EXPECT_EQ(ipm_msg(SolveStatus::kNumericalError, StopReason::kNonFiniteStart, "grad[3] is NaN"),
               "numerical error: grad[3] is NaN");
-    EXPECT_EQ(ipm_msg(SolveStatus::kNumericalError, StopReason::kEvaluationFailure), "numerical error");
+    EXPECT_EQ(ipm_msg(SolveStatus::kNumericalError, StopReason::kEvaluationFailure),
+              "numerical error");
     // A reason that carries no detail rule keeps the bare label whatever detail is passed.
     EXPECT_EQ(ipm_msg(SolveStatus::kNumericalError, StopReason::kSubproblemFailure, "ignored"),
               "numerical error");
@@ -202,6 +218,68 @@ TEST(StatusMapping, IpmMessagesQuoteTheLimitsTheSolveRanUnder) {
               "time limit reached (time_limit_seconds = 2.5)");
 }
 
+// The SQP's cap counts restoration iterations and `iterations` does not: the message names both.
+TEST(StatusMapping, TheSqpIterationLimitNamesTheIterationsSpentInRestoration) {
+    SqpOptions o;
+    o.common.max_iterations = 100;
+    SqpResult r;
+    r.status = SolveStatus::kIterationLimit;
+    r.counters.major_iters = 38;
+    r.counters.restoration_iters = 62;
+    const auto message = [&] {
+        return hven::detail::sqp_result_message(r, StopReason::kNone, "", o, SolveBudget{});
+    };
+    EXPECT_EQ(message(), "iteration limit reached (max_iterations = 100: 38 main iterations and 62 "
+                         "in restoration)");
+    r.counters.major_iters = 1;
+    r.counters.restoration_iters = 99;
+    EXPECT_EQ(message(),
+              "iteration limit reached (max_iterations = 100: 1 main iteration and 99 in "
+              "restoration)");
+    r.counters.major_iters = 100;
+    r.counters.restoration_iters = 0;
+    EXPECT_EQ(message(), "iteration limit reached (max_iterations = 100)");
+}
+
+// The same from solves that the limit cuts inside a restoration: the two numbers add up to it.
+// The valley starts its restoration after several main iterations, HS40 from three times its
+// standard start after the first.
+TEST(StatusMapping, TheTwoNumbersOfTheSqpIterationLimitAddUpToIt) {
+    const auto cut = [](const hven::detail::NlpModel &model, const Vec &x0, double radius,
+                        bool after_one) {
+        int solves = 0;
+        for (Index limit = 2; limit <= 12; ++limit) {
+            SCOPED_TRACE(limit);
+            SqpOptions o;
+            o.common.verbosity = Verbosity::kSilent;
+            o.common.max_iterations = limit;
+            o.trust_region_initial = radius;
+            SqpSolver solver(o);
+            const SqpResult r = solver.solve(hven::detail::problem_ref(model), x0);
+            const Index main = r.counters.major_iters;
+            const Index in_restoration = r.counters.restoration_iters;
+            if (r.status != SolveStatus::kIterationLimit || in_restoration == 0 ||
+                (main == 1) != after_one) {
+                continue;
+            }
+            ++solves;
+            EXPECT_EQ(main + in_restoration, limit);
+            EXPECT_EQ(main, r.iterations);
+            const std::string text =
+                "iteration limit reached (max_iterations = " + std::to_string(limit) + ": " +
+                std::to_string(main) +
+                (after_one ? " main iteration and " : " main iterations and ") +
+                std::to_string(in_restoration) + " in restoration)";
+            EXPECT_EQ(r.message.rfind(text, 0), 0u) << r.message;
+        }
+        EXPECT_GE(solves, 1) << "premise: a limit falls inside the restoration";
+    };
+    const hven::test_support::ValleyProblem valley;
+    cut(valley, valley.start_point(), 8.0, false);
+    const hven::test_support::HsProblem hs40 = hven::test_support::make_hs(40);
+    cut(*hs40.model, 3.0 * hs40.model->start_point(), 1.0, true);
+}
+
 TEST(StatusMapping, TheThreeInterruptedExitsKeepDistinctWording) {
     const std::string cb = ipm_msg(SolveStatus::kInterrupted, StopReason::kCallbackStop);
     const std::string tok = ipm_msg(SolveStatus::kInterrupted, StopReason::kStopRequested);
@@ -217,28 +295,36 @@ TEST(StatusMapping, TheThreeInterruptedExitsKeepDistinctWording) {
 }
 
 TEST(StatusMapping, TheBestIterateClauseRidesOnAnyStatusItIsSetWith) {
-    EXPECT_EQ(ipm_msg(SolveStatus::kStalled, StopReason::kNone, "", IpmOptions{}, SolveBudget{}, true),
-              ipm_msg(SolveStatus::kStalled) + "; returned the best iterate");
+    EXPECT_EQ(
+        ipm_msg(SolveStatus::kStalled, StopReason::kNone, "", IpmOptions{}, SolveBudget{}, true),
+        ipm_msg(SolveStatus::kStalled) + "; returned the best iterate");
     EXPECT_EQ(sqp_msg(SolveStatus::kInterrupted, StopReason::kCallbackStop, "", SqpOptions{},
                       SolveBudget{}, true),
               "interrupted by the iteration callback; returned the best iterate");
 }
 
 TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
-    EXPECT_EQ(sqp_msg(SolveStatus::kOptimal), "converged: optimality and feasibility tolerances met");
+    EXPECT_EQ(sqp_msg(SolveStatus::kOptimal),
+              "converged: optimality and feasibility tolerances met");
     EXPECT_EQ(sqp_msg(SolveStatus::kAcceptable),
               "converged to an acceptable level: the solve stopped at a point inside the "
               "acceptable tolerances");
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kAcceptable, StopReason::kNone, "qp stalled"),
                     "acceptable tolerances: qp stalled"));
 
-    // kInfeasible: three uncertified causes and the certified one.
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kNone, "", SqpOptions{},
-                            SolveBudget{}, false, true),
-                    "(certified:"));
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kSubproblemFailure),
-                    "QP subproblem is infeasible"));
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible), "no claim is made about the model"));
+    // kInfeasible: the certified cause and the uncertified ones, each in its own words. Both say
+    // that a feasible point is not ruled out: the proof is one about the linearized constraints.
+    EXPECT_EQ(sqp_msg(SolveStatus::kInfeasible, StopReason::kNone, "", SqpOptions{}, SolveBudget{},
+                      false, true),
+              "locally infeasible (certified: the constraints linearized at the returned point "
+              "have no solution within the variable bounds; if the constraints are nonlinear, the "
+              "problem may still have a feasible point, and another start point may find it)");
+    EXPECT_EQ(sqp_msg(SolveStatus::kInfeasible),
+              "locally infeasible (uncertified: restoration reached a stationary point of the "
+              "infeasibility measure, to first order within the tolerance; it was not proved, with "
+              "a margin for rounding errors, that the constraints linearized at the returned point "
+              "have no solution within the variable bounds; the problem may still have a feasible "
+              "point)");
 
     // kStalled: one wording per cause.
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kSubproblemIterationLimit),
@@ -260,6 +346,64 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kDiverging), "diverging"));
 }
 
+// "Optimal" claims the first order. Where the last subproblem has shown more, the line says so.
+TEST(StatusMapping, SqpMessageNamesAWayDownThatWasLeft) {
+    const auto message = [](SolveStatus s, bool left, bool refused = false) {
+        SqpResult res;
+        res.status = s;
+        return hven::detail::sqp_result_message(res, StopReason::kNone, "", SqpOptions{},
+                                                SolveBudget{}, {}, {}, {}, left, refused);
+    };
+    EXPECT_EQ(message(SolveStatus::kOptimal, true),
+              message(SolveStatus::kOptimal, false) +
+                  "; the last quadratic subproblem ended where its objective can still fall by "
+                  "negative curvature, so the point may be no local minimizer");
+    for (const bool left : {false, true}) { // one clause, the one about this point
+        EXPECT_EQ(message(SolveStatus::kOptimal, left, true),
+                  message(SolveStatus::kOptimal, false) +
+                      "; a quadratic subproblem found a way down from here by negative curvature, "
+                      "and no step along it was accepted, so the point may be no local minimizer");
+    }
+    for (const SolveStatus s :
+         {SolveStatus::kIterationLimit, SolveStatus::kStalled, SolveStatus::kInfeasible}) {
+        EXPECT_EQ(message(s, true), message(s, false));
+        EXPECT_EQ(message(s, false, true), message(s, false));
+    }
+}
+
+// What the check at an optimal end has to say is said on every status, after its own words, and
+// nothing if there is nothing to say.
+TEST(StatusMapping, SqpMessageSaysWhatTheCheckAtTheEndHasFound) {
+    const auto message = [](SolveStatus s, const std::string &clause) {
+        SqpResult res;
+        res.status = s;
+        return hven::detail::sqp_result_message(res, StopReason::kNone, "", SqpOptions{},
+                                                SolveBudget{}, {}, {}, {}, false, false, clause);
+    };
+    const std::string open = "second order not verified";
+    for (const SolveStatus s : {SolveStatus::kOptimal, SolveStatus::kIterationLimit}) {
+        EXPECT_EQ(message(s, open), message(s, "") + "; " + open);
+        EXPECT_EQ(message(s, "").find("; "), std::string::npos);
+    }
+}
+
+// A status that stands although the returned point could not be measured says so, after its own
+// words and before the best-iterate clause.
+TEST(StatusMapping, SqpMessageNamesAFailedFinalMeasurement) {
+    SqpResult res;
+    res.status = SolveStatus::kIterationLimit;
+    SqpOptions o;
+    o.common.max_iterations = 5;
+    const auto message = [&] {
+        return hven::detail::sqp_result_message(res, StopReason::kNone, "", o, SolveBudget{},
+                                                "the measurement failed");
+    };
+    EXPECT_EQ(message(), "iteration limit reached (max_iterations = 5); the measurement failed");
+    res.returned_best_iterate = true;
+    EXPECT_EQ(message(), "iteration limit reached (max_iterations = 5); the measurement failed; "
+                         "returned the best iterate");
+}
+
 TEST(StatusMapping, SqpNumericalErrorWordsEachRestorationCauseDistinctly) {
     EXPECT_EQ(sqp_msg(SolveStatus::kNumericalError, StopReason::kNonFiniteStart, "f is NaN"),
               "numerical error: f is NaN");
@@ -277,6 +421,9 @@ TEST(StatusMapping, SqpNumericalErrorWordsEachRestorationCauseDistinctly) {
     EXPECT_TRUE(has(causes[1], "could not be serviced"));
     EXPECT_TRUE(has(causes[2], "not finite"));
     EXPECT_TRUE(has(causes[3], "without a claim"));
+    EXPECT_TRUE(has(
+        sqp_msg(SolveStatus::kNumericalError, StopReason::kRestorationNoClaim, "what it missed"),
+        "without a claim (what it missed)"));
     EXPECT_EQ(causes[4], "numerical error: the feasibility restoration sub-solve failed");
     EXPECT_EQ(sqp_msg(SolveStatus::kNumericalError, StopReason::kRestorationFailed, "bad KKT"),
               "numerical error: the feasibility restoration sub-solve failed: bad KKT");
@@ -292,9 +439,9 @@ TEST(StatusMapping, SqpWorkLimitDistinguishesTheMinorIterationBudget) {
               "work limit reached: minor-iteration budget");
     SolveBudget b;
     b.max_minor_iterations = 40;
-    EXPECT_EQ(sqp_msg(SolveStatus::kWorkLimit, StopReason::kNone, "", SqpOptions{}, b, false, false,
-                      3),
-              "work limit reached: minor-iteration budget (minor_budget = 40)");
+    EXPECT_EQ(
+        sqp_msg(SolveStatus::kWorkLimit, StopReason::kNone, "", SqpOptions{}, b, false, false, 3),
+        "work limit reached: minor-iteration budget (minor_budget = 40)");
     SqpOptions o;
     o.common.time_limit_seconds = 9.0;
     o.common.max_iterations = 5;

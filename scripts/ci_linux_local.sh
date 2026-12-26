@@ -1,44 +1,51 @@
 #!/usr/bin/env bash
-# Runs the Linux gate job of .github/workflows/ci.yml (linux-clang-release) on
-# this machine, step for step and in the job's order, and fails if any step
-# the job would fail on fails.
+# Runs the Linux gate jobs of .github/workflows/ci.yml (linux-clang-release,
+# linux-gcc-install-smoke, linux-release-checks) on this machine, step for step,
+# and fails if any step a job would fail on fails. That includes the checks of
+# linux-release-checks, which GitHub does NOT run on every push (only weekly, by
+# hand, and on a ready pull request to main): running them here before a push is
+# what makes leaving them out of the push run acceptable.
 #
 # Why it exists: the local checks a release candidate usually gets (a native
 # Release and Debug build, a parallel ctest, the install smoke on the system
-# compiler) skip several of the job's steps -- the PCH byte-identity check,
+# compiler) skip several of the jobs' steps -- the PCH byte-identity check,
 # the stubbed Accelerate syntax check, the clang and sequential-MKL install
 # smokes and the export-contract assertion -- and build with different flags
-# (-march=native instead of the job's x86-64-v3, no preset). A candidate can
-# pass all of them and still fail the job. This script runs what the job runs.
+# (-march=native instead of the jobs' x86-64-v3, no preset). A candidate can
+# pass all of them and still fail CI. This script runs what CI runs.
 #
 # What it does not cover: the macOS and Windows jobs (no Accelerate, no
 # clang-cl/MSVC headers here) and the main-only coverage job
 # (scripts/run_coverage.sh). Their failures still need CI.
 #
-# Steps (names as in ci.yml):
+# Steps (names as in ci.yml; one machine, so one after the other):
 #   Configure          cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3
 #                      (the preset's binary dir, <repo>/build, as in CI: the
 #                      Accelerate syntax check reads that tree's googletest)
 #   Runner CPU and MKL dispatch (informational)
 #   Build
-#   Test               MKL_NUM_THREADS=1 ctest --output-on-failure --timeout 300
-#                      (serial, as in CI, unless HVEN_CI_LOCAL_CTEST_JOBS is set)
+#   Test               MKL_NUM_THREADS=1 ctest --parallel 4 --output-on-failure
+#                      --timeout 300 (4 = the cores of the hosted runner; see
+#                      HVEN_CI_LOCAL_CTEST_JOBS)
 #   Slow suite (scheduled)  only with HVEN_CI_LOCAL_SLOW=1 (see Environment)
 #   Accelerate backend syntax check (a SKIP counts as a failure here: in CI
 #                      the build tree it needs always exists)
 #   Assert PCH neutrality
-#   Install smoke: system compiler, clang++, clang++ with sequential MKL (+ the
-#                      job's configure-log grep and readelf check)
+#   Install smoke: system compiler, clang++ (installs the tree Build made),
+#                      clang++ with sequential MKL (+ the job's configure-log
+#                      grep and readelf check)
 #   Assert installed export contract
 # As in CI, the steps after Build run whether or not Test passed (they are
-# gated on the build only).
+# gated on the build only). The compiler cache CI sets up is not reproduced:
+# CMake uses a local ccache, with its own configuration, if there is one.
 #
 # Environment:
 #   HVEN_CI_LOCAL_WORKDIR      Directory for the install-smoke trees and the
 #                              step logs (default: a fresh mktemp directory,
 #                              kept, and printed).
 #   HVEN_CI_LOCAL_JOBS         Build parallelism for every build (default 6, as CI).
-#   HVEN_CI_LOCAL_CTEST_JOBS   ctest -j (default 1, as CI).
+#   HVEN_CI_LOCAL_CTEST_JOBS   ctest --parallel (default 4, as on the hosted
+#                              runner).
 #   HVEN_CI_LOCAL_STEP_PREFIX  A command every step is run under, split on
 #                              spaces (e.g. a scheduler that grants a machine
 #                              slot per step). Default: none.
@@ -54,12 +61,12 @@ set -uo pipefail
 HVEN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${HVEN_CI_LOCAL_WORKDIR:-$(mktemp -d /tmp/hven-ci-local.XXXXXX)}"
 JOBS="${HVEN_CI_LOCAL_JOBS:-6}"
-CTEST_JOBS="${HVEN_CI_LOCAL_CTEST_JOBS:-1}"
+CTEST_JOBS="${HVEN_CI_LOCAL_CTEST_JOBS:-4}"
 read -r -a PREFIX <<< "${HVEN_CI_LOCAL_STEP_PREFIX:-}"
 mkdir -p "${WORK}/logs"
 cd "${HVEN_ROOT}" || exit 1
 
-echo "hven CI (Linux job) locally: ${HVEN_ROOT} at $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
+echo "hven CI (Linux jobs) locally: ${HVEN_ROOT} at $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
 echo "work dir: ${WORK}"
 
 declare -a NAMES=() RCS=()
@@ -86,7 +93,7 @@ step "Configure" "cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3"
 build_ok=$?
 
 if [ "${build_ok}" -eq 0 ]; then
-    step "Test" "MKL_NUM_THREADS=1 ctest --test-dir build --output-on-failure --timeout 300 -j ${CTEST_JOBS}"
+    step "Test" "MKL_NUM_THREADS=1 ctest --test-dir build --parallel ${CTEST_JOBS} --output-on-failure --timeout 300"
     if [ "${HVEN_CI_LOCAL_SLOW:-}" = "1" ]; then
         step "Slow suite (scheduled)" \
             "rc=0; for exe in model/hven_model_tests sqp/hven_sqp_tests warmstart/hven_warmstart_tests; do \
@@ -102,7 +109,7 @@ if [ "${build_ok}" -eq 0 ]; then
     smoke_ok=$?
     step "Run hven install smoke, clang front end (Linux)" \
         "HVEN_INSTALL_SMOKE_WORKDIR=${SMOKE_CLANG} HVEN_INSTALL_SMOKE_JOBS=${JOBS} \
-         ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++"
+         HVEN_INSTALL_SMOKE_BUILD_DIR=build ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++"
     step "Run hven install smoke, sequential MKL threading (Linux)" \
         "HVEN_INSTALL_SMOKE_WORKDIR=${SMOKE_SEQ} HVEN_INSTALL_SMOKE_JOBS=${JOBS} \
          ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++ -DHVEN_MKL_THREADING=sequential; \

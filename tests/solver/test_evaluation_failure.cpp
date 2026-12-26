@@ -1363,24 +1363,26 @@ TEST(RiderInterrupted, AnObjectiveScaledSolveIsReportedInTheCallersUnits) {
     }
 }
 
-// --- StopReason::kRestorationNonFinite, reached without a seam --------------
+// --- The restored point of an infeasible problem, without an objective -------
 
 // The restoration sub-solve minimizes the violation alone and ends near the
-// origin, where the objective -- which the sub-solve never reads -- is NaN: the
-// main model cannot be measured there, so the requesting point is returned
-// with its multipliers cleared.
-TEST(RiderRestorationStop, ARestorationEndingWhereTheModelIsNotFiniteIsReportedAsSuch) {
+// origin, where the objective -- which the sub-solve never reads -- is NaN. The
+// constraints were measured there, and the verdict is about them alone.
+TEST(RiderRestorationStop, AnInfeasibleVerdictStaysWhereOnlyTheObjectiveIsNotFinite) {
     auto nlp = std::make_shared<FaultyInfeasible>();
     nlp->nan_f_radius = 0.05;
     Problem problem(nlp);
     SqpSolver solver(quiet_sqp());
     SqpResult r;
     ASSERT_NO_THROW(r = solver.solve(problem, infeasible_start()));
-    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
-    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNonFinite) << r.message;
-    EXPECT_TRUE(r.x.allFinite());
-    EXPECT_GE(r.x.norm(), nlp->nan_f_radius) << "the requesting point, not the restored one";
-    EXPECT_TRUE(all_zero(r.lambda));
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_NE(r.stop_reason, StopReason::kRestorationNonFinite) << r.message;
+    ASSERT_TRUE(r.x.allFinite());
+    EXPECT_LT(r.x.norm(), nlp->nan_f_radius) << "the restored point, not the requesting one";
+    EXPECT_TRUE(std::isnan(r.f));
+    EXPECT_NEAR(r.feasibility, 1.0, 0.05 * 0.05);
+    EXPECT_EQ(r.counters.restoration_entries, 1);
+    EXPECT_TRUE(std::isnan(r.counters.diagnostics.restoration_f_out));
 }
 
 // --- return_best on a non-finite abort (further pins) ------------------------
@@ -1628,22 +1630,55 @@ TEST(TraceUnwind, AThrowingSolveLeavesTheConsoleSinkCleanForTheNextSolve) {
     }
 }
 
+// --- a throw before the first analysis -----------------------------------------------------
+
+// A first solve whose model throws at the start point leaves the solver valid (core/errors.h): the
+// next solve is the one a new solver would make. The interior-point engine used to count its first
+// symbolic analysis as done before the start point was evaluated, and every later solve on that
+// solver threw std::logic_error from the factorization.
+TEST(ThrowAtTheFirstStartPoint, TheNextSolveOnTheSameSolverIsANewSolversSolve) {
+    for (const Callback where :
+         {Callback::kObjective, Callback::kGradient, Callback::kConstraints, Callback::kJacobian}) {
+        for (const Fault fault : {Fault::kEvaluationError, Fault::kForeign}) {
+            SCOPED_TRACE(testing::Message() << "callback " << static_cast<int>(where) << ", fault "
+                                            << static_cast<int>(fault));
+            auto nlp = std::make_shared<FaultyHs071>();
+            nlp->where = where;
+            nlp->fault = fault;
+            nlp->fire_at = 1;
+            Problem problem(nlp);
+            IpmSolver solver(quiet_ipm());
+            EXPECT_ANY_THROW((void)solver.solve(problem, hs071_start()));
+            ASSERT_EQ(nlp->fired, 1);
+            nlp->fault = Fault::kNone;
+            IpmResult again;
+            ASSERT_NO_THROW(again = solver.solve(problem, hs071_start()));
+            Problem fresh_problem(std::make_shared<FaultyHs071>());
+            IpmSolver fresh(quiet_ipm());
+            const IpmResult want = fresh.solve(fresh_problem, hs071_start());
+            EXPECT_EQ(again.status, SolveStatus::kOptimal);
+            EXPECT_EQ(again.iterations, want.iterations);
+            EXPECT_EQ(again.x, want.x);
+        }
+    }
+}
+
 // --- the non-finite abort with no sink attached (sink cleanup, no sink attached)
 // ----------------------------
 
 // The abort path used to add the gradient block to the retained right-hand side TWICE (once
 // before the exit row was filled and once after), doing O(n) work with no sink and corrupting
 // the retained exit gradient that the result's declared stationarity reads. The reference is the
-// value of the single-accumulation path, measured on this fixture (single thread, deterministic);
-// the doubled path reads a different number (checked by a mutation of the sink-cleanup path).
+// model's own objective gradient at the returned x: the exit returns zero multipliers, and its
+// stationarity is measured with them.
 TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached) {
     auto nlp = std::make_shared<FaultyHs071>();
     nlp->where = Callback::kHessian;
     nlp->fault = Fault::kNaN;
-    nlp->fire_at = kFireAt;
+    nlp->fire_at = 3; // the fixture's third Hessian evaluation: laying the problem makes none
     nlp->sticky = true;
     Problem problem(nlp);
-    // The v0.2.0 search: kSingleAccumulation is its failed point's stationarity.
+    // The v0.2.0 search.
     IpmOptions o = hven::test_support::ipm_v020_search(quiet_ipm());
     o.common.return_best = hven::ReturnBest::kNever;
     IpmSolver solver(o);
@@ -1651,9 +1686,12 @@ TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached
     ASSERT_EQ(r.stop_reason, StopReason::kNonFiniteIterate);
     ASSERT_TRUE(r.x.allFinite());
     ASSERT_TRUE(all_zero(r.lambda));
+    ASSERT_TRUE(all_zero(r.z));
     ASSERT_TRUE(std::isfinite(r.stationarity)) << "premise: the exit stationarity was measured";
-    constexpr double kSingleAccumulation = 12.405766332222026;
-    EXPECT_NEAR(r.stationarity, kSingleAccumulation, 1e-6 * kSingleAccumulation);
+    hven::Vec gradient(r.x.size());
+    nlp->eval_grad_f(r.x, gradient);
+    const double expected = gradient.cwiseAbs().maxCoeff();
+    EXPECT_NEAR(r.stationarity, expected, 1e-12 * expected);
 }
 
 // ---------------------------------------------------------------------------
@@ -1668,6 +1706,8 @@ TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached
 // (x1's); at the exported zero prices it would read 1 (x0's). The Hessian is NaN everywhere.
 class NanHessianBoundModel final : public hven::Nlp {
   public:
+    // Multiplies the objective.
+    explicit NanHessianBoundModel(double weight = 1.0) : weight_(weight) {}
     hven::NlpDimensions dimensions() const override {
         hven::NlpDimensions d;
         d.n = 2;
@@ -1683,11 +1723,11 @@ class NanHessianBoundModel final : public hven::Nlp {
         xu[1] = 10.0;
     }
     double eval_f(hven::ConstVecRef x) const override {
-        return x[0] + 0.5 * (x[1] - 1.0) * (x[1] - 1.0);
+        return weight_ * (x[0] + 0.5 * (x[1] - 1.0) * (x[1] - 1.0));
     }
     void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
-        g[0] = 1.0;
-        g[1] = x[1] - 1.0;
+        g[0] = weight_;
+        g[1] = weight_ * (x[1] - 1.0);
     }
     void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
         r[0] = 0;
@@ -1700,6 +1740,9 @@ class NanHessianBoundModel final : public hven::Nlp {
         v[1] = 1.0;
     }
     std::string name() const override { return "NanHessianBoundModel"; }
+
+  private:
+    double weight_;
 };
 
 TEST(ClearedDualExit, AFiniteBundleWithANonFiniteHessianReportsNoDualDiagnosticsAtZeroPrices) {
@@ -1717,6 +1760,30 @@ TEST(ClearedDualExit, AFiniteBundleWithANonFiniteHessianReportsNoDualDiagnostics
     EXPECT_TRUE(std::isnan(r.complementarity)) << r.complementarity;
     // The primal half is still measured.
     EXPECT_FALSE(std::isnan(r.feasibility));
+}
+
+// Only the Hessian failed, which the final measurement of a scaled solve does not read: the point
+// is measured in the caller's units.
+TEST(ClearedDualExit, AHessianAloneDoesNotKeepAScaledSolveFromMeasuringItsPoint) {
+    auto nlp = std::make_shared<NanHessianBoundModel>(1e3);
+    Problem problem(nlp);
+    SqpOptions o = quiet_sqp();
+    o.row_scaling = true;
+    SqpSolver solver(o);
+    Eigen::VectorXd x0(2);
+    x0 << 0.0, 0.5;
+    const SqpResult r = solver.solve(problem, x0);
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    ASSERT_NE(r.scaling.objective, 1.0) << "premise";
+    EXPECT_EQ(r.x, x0);
+    EXPECT_EQ(r.f, 125.0);
+    EXPECT_EQ(r.feasibility, 0.0);
+    EXPECT_TRUE(std::isfinite(r.convergence.stationarity));
+    EXPECT_TRUE(std::isnan(r.stationarity)) << "as on an unscaled solve";
+    EXPECT_TRUE(std::isnan(r.complementarity));
+    EXPECT_EQ(r.evaluation_errors.count, 0);
+    EXPECT_TRUE(all_zero(r.lambda));
+    EXPECT_TRUE(all_zero(r.z));
 }
 
 } // namespace

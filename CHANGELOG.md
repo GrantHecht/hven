@@ -1,5 +1,1003 @@
 # Changelog
 
+### Unreleased (0.2.3)
+
+Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
+reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
+
+#### SQP: false verdicts on scaled solves
+
+- **Fixed: a solve scaled by columns or rows could report `optimal` or `acceptable` at a point that
+  was not.** The test of the stationarity in your units let a component pass when it was
+  small against the terms it sums (`|grad f_j| + sum_i |J_ij lambda_i|`). Such a residual is a small
+  relative change of the data, but the point can be far from every solution: where the terms are
+  large and nearly cancel, a long way down the objective can be left. Now every component is held to
+  `optimality_tol`, or to `termination.acceptable_stationarity_tol`, in your units, as on an
+  unscaled solve.
+  - *Which releases:* 0.2.0 to 0.2.2 where the columns are scaled, which `column_scaling = kAuto`,
+    the default, does when the columns of the start Jacobian are badly scaled; 0.2.2 also with
+    `row_scaling` alone (0.2.0 and 0.2.1 had no test in your units there, see 0.2.2). An unscaled
+    solve was never affected, and none changes.
+  - *For you:* most scaled solves end as before. Where large terms cancel, a solve that ended
+    `optimal` can go on to a better point, or end `stalled`, `acceptable`, at a limit or, rarely,
+    `numerical_error`.
+  - The re-estimate of the multipliers after a refusal, and the measure whose decrease keeps such a
+    solve going, are now taken against `optimality_tol` in your units as well. The re-estimate is
+    not repeated from the same point and multipliers; `stationarity_polishes` can be lower or
+    higher than before.
+- **Fixed: `infeasible`, also certified, on a column-scaled solve at a point where the violation still
+  falls.** This is a separate fault, in 0.2.0 to 0.2.2. The restoration phase measured the slope of the
+  violation in the solver's scaled variables, where it can be thousands of times smaller than in
+  yours, and its result was reported without measuring it again. The verdict is now given only where
+  that slope, measured in your units at the returned point and multipliers, is within
+  `optimality_tol`. So a solve that ended `infeasible` can now end `numerical_error` with stop
+  reason `restoration_no_claim`, or `acceptable` where the point passes that tier.
+
+#### SQP restoration
+
+- **Fixed: a second restart of one restoration read an object that had already ended** (undefined
+  behaviour, in 0.2.0 to 0.2.2). No wrong result is known.
+
+#### SQP: rows in your units on row-scaled solves
+
+- **Changed: a row-scaled solve reads its rows in your units on the way, not only at the end.**
+  A row scaled down by a factor could hold to `feasibility_tol` in the solver's units and not in
+  yours. The convergence test refused such a point, while the handling of steps, of dependent
+  equality rows, of the elastic QP and of restoration took it for feasible, so the solve could go
+  on to a limit or an error. Those places now ask for both. (Internal, the active-set QP kernel,
+  which no option selects: it solves each QP with a row tolerance small enough for the most scaled
+  row, though not below the rounding of its rows. On it, the promise of a lower objective that
+  keeps an elastic step reads the rows in the solver's units, as a merit, and so does the reading
+  of a relaxed step that lets the radius grow.)
+  - *Which solves:* only those with row or column factors. An unscaled solve does not change.
+  - *For you:* some solves that ended at a limit, `stalled`, `acceptable` or `numerical_error` end
+    `optimal`. Others go to restoration now and can end `infeasible` where they ended with one of
+    those words before, and a few that ended `optimal` no longer do and can rarely end
+    `infeasible`. The path, and with it the counters, can differ.
+- **Changed: a solve whose point was refused for a row or bound in your units, and which then asks
+  the same QP again, unchanged and with no step judged between, ends `stalled`** instead of running
+  to the iteration limit (`qp_mode` `kWalk`).
+- **Changed: the message of a solve that ends at a row it cannot meet says so.** Where the message
+  names a violated row, it adds how much the rounding of the variables alone can change that row,
+  and says when the violation is not above it. A solve that reaches its iteration limit just after
+  such a refusal now names the row or bound. No status, iterate or counter changes.
+
+#### SQP stalls
+
+- **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**
+  (`qp_mode` `kWalk`). A step within the no-motion tolerance is taken without the globalization
+  judging it. Where that leads back to a subproblem already solved, every input equal bit for bit,
+  it is solved once more with nothing kept from earlier ones; at the next repeat the solve ends with stop
+  reason `none`. Before, it ran to the iteration or another limit.
+- **Changed: that stall's message says why**: the variable with the largest stationarity residual,
+  the size of its terms and what double precision resolves there, or the row or variable with the
+  largest violation.
+- **Added: where x stands and only the stationarity fails, the multipliers are estimated once
+  more** by least squares; they are adopted, and the solve ends `optimal`, only if the whole
+  convergence test passes at them. The factorization is counted.
+  - Four experimental counters say when either happened, written only where they are not 0:
+    `sqp.repeated_qp_ends`, `sqp.unjudged_qp_list_peak`, `sqp.standing_price_fits` and
+    `sqp.standing_price_fit_adoptions`.
+  - A solve in which every step is judged is unchanged in status, iterations and counters.
+
+#### Build and dependencies
+
+- **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag
+  v0.3.1, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
+  privately, installed as `libhven_lusol.a` beside `libhven.a` and exported with hven's targets, so
+  `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; the internal
+  active-set QP kernel, which no option selects, uses it.
+- **Changed: the strict floating-point exception is a checked set of directories.** The QP kernel's
+  certificate translation units and `exact_sum.cpp` (`src/strict_fp/`), their bit-reproducible
+  tests (`tests/qp/strict_fp/`) and lusol-cpp compile with no fast-math-class flag and no
+  contraction. Everything in those directories is strict and nothing outside them is;
+  `cmake/hven_strict_fp.cmake` fails the configure if that stops holding.
+- **Removed: `HVEN_FP_MODE=FAST`.** It built hven with `-ffinite-math-only`, under which a compiler
+  may remove the library's checks for NaN and infinite values, so that a solve could end with a false
+  `optimal`; use `STRICT`, the default, or `SAFER_FAST`.
+- **Changed: hven is compiled without fast-math by default.** `HVEN_FP_MODE` is now `STRICT` unless you
+  set it, in `CMakeLists.txt` and in every preset; it was `SAFER_FAST` (`-ffast-math
+  -fno-finite-math-only`; with clang-cl `/fp:fast /clang:-fno-finite-math-only`). The compiler no
+  longer reorders sums, replaces divisions by products with a reciprocal, or ignores the sign of zero
+  in hven's code. It may still contract a product and a sum into one fused operation where it does so
+  by default, and the optimization level is the same.
+  - *For you:* a solve can take another path than with 0.2.2: other last digits, other iteration
+    counts, and on a problem at the edge of what the solver can do another status, in either
+    direction. The interface, the binary layout and the flags your own files need do not change.
+  - *Among hven's own tests* (7,141; Linux, Release) two solves are lost by the change and one is won,
+    all three decided by last digits. Lost: a QP subproblem of an optimal power flow problem on the
+    border algebra, which now ends `kIterationLimit`, and a second restoration phase of the SQP with
+    dense factorizations, which now ends `kNumericalError` as it already did with sparse ones. Won: a
+    QP subproblem that ended `kNumericalError` and is now `kOptimal`. The two weaknesses are not new;
+    `docs/known-limitations.md` describes them (items 26 and 5).
+  - *To get the old build:* `-DHVEN_FP_MODE=SAFER_FAST` when you configure hven. The expected values in
+    hven's tests are those of `STRICT`, so some tests fail in that build.
+  - A build directory configured before keeps its mode in the CMake cache: configure it afresh, or with
+    `-DHVEN_FP_MODE=STRICT`.
+  - *On Windows* `STRICT` itself changed, from `/fp:strict` to `/fp:precise`, so that the mode means the
+    same everywhere.
+
+#### Both engines
+
+- **Fixed: `solve()` called on a solver from inside its own running solve is now refused.**
+  - `SqpSolver`: refused; before, such a call could return a wrong result. Made from inside the
+    model's gradient or Hessian evaluation it could change the running solve's answer, in rare
+    cases to `optimal` at a point that is not stationary. Made from the iteration callback it was
+    not seen to change the answer, only the reported work counts and the order of the multipliers
+    in later iteration events.
+  - `IpmSolver`: refused; before, such a call could crash. The running solve read a null pointer at
+    its next factorization, at default options, whichever `Problem` the second call was given.
+
+  Every `solve()` overload now throws `std::logic_error` ("a solve is in flight on this solver")
+  when it is called from the solver's own callback, KKT hook, trace sink or model. It refuses before
+  it changes anything: a solve whose callback catches the exception goes on as if the call had not
+  been made, and one whose callback does not catch it ends as with any other exception from a
+  callback. Stopping a solve through its stop token, and replacing the callback from inside a
+  callback, work as before.
+
+  `set_options` and `attach_trace` were already refused during the iterations. They are now refused
+  during the whole solve, also while it reads the model's declaration (`bounds()`, the structures)
+  and in the sink's `on_solve_end`. Before, options changed from `bounds()` were accepted: with
+  another `common.infinite_bound` the running `IpmSolver` solve threw, and an `SqpSolver` solve went
+  on under the new options.
+
+  For a solve inside a solve use a second solver with a second `Problem`. A `Problem` serves one
+  running solve at a time; a second solver on the same `Problem` is not refused and can still make
+  the running solve fail or return a wrong result.
+- **Changed: `set_options` and `attach_trace` called from a trace sink's `on_solve_end` now throw.**
+  Both were accepted there before. They now throw `std::logic_error`, as during the rest of the
+  solve, and if your sink does not catch it, the exception leaves `solve()` and you get no result.
+  Call them after `solve()` has returned.
+- **Fixed: `SolveResult::g` lost digits with a large row bound.** The engines work on
+  `g(x) - bound`, and the value was formed again by adding the bound: for `1 <= g(x) <= 1e19` a
+  solve that ended at `g(x) = 1` reported 0, and with a bound of 1e10 the error was 9e-8. Released
+  versions up to v0.2.2 have this fault. `g` is now the model's own value at every `kOptimal` exit,
+  also where another point was evaluated last, and on other exits wherever the returned `x` is the
+  last point the engine evaluated; no model call is added. Other exits (an iteration limit or a stop
+  after a rejected trial step, a best iterate returned) keep the former value where it is not. The
+  same holds for `g` of the iteration event and of `best_iterate`, which is the result's `g` where
+  the two are at the same `x`.
+
+#### Models
+
+- **Fixed: a solve no longer evaluates the derivatives at a point you did not give it to learn where
+  their nonzeros are.** Both engines called `eval_jacobian` and `eval_hessian` once at the origin
+  projected onto the variable bounds, before they looked at the start point, and the SQP engine
+  called `eval_hessian` again each time feasibility restoration started. An `EvaluationError` thrown
+  at that origin left `solve`, even where the start point could be evaluated. The positions now come
+  from `jacobian_structure` and `hessian_structure` alone. A case that threw and now solves:
+  `min x + y` subject to `1/x + 1/y = 1` from `(3, 1.5)`, whose callbacks are undefined at 0. The
+  iterates of a problem that did not throw do not change. Its derivative callbacks are called fewer
+  times by those evaluations, and `work.jacobian_evals` and `work.hessian_evals` are lower by as much
+  (the Jacobian count is unchanged where the start point is that origin: its value was already
+  reused). Under `SqpHessianMode::kLbfgsDamped`, `eval_hessian` is now never called, as its
+  documentation says.
+
+#### Interior point
+
+- **Fixed: a solve could end `optimal` or `acceptable` at an infeasible point, or at a feasible
+  point that is not stationary, right after it entered feasibility restoration.** A nested
+  restoration phase (`advanced.restoration_mode` `kL1Nested`, the default) starts with auxiliary
+  variables that absorb the constraint violation, so its first point has almost no violation of the
+  phase's own constraints. If that point also passed the phase's own convergence test, the phase's
+  verdict was returned as the verdict of the whole solve, with `convergence.feasibility` near 0
+  while the shared `feasibility` and `stationarity` fields were NaN. Two wrong answers were
+  possible:
+  - an infeasible point. The complementarity the phase starts with is at least as large as the
+    violation, so this needs a complementarity tolerance above the violation and a feasibility
+    tolerance below it. For `optimal` these are `termination.complementarity_tol` (by default it
+    follows `common.optimality_tol`) and `common.feasibility_tol`; for `acceptable`,
+    `termination.acceptable_complementarity_tol` and the acceptable equality and inequality
+    tolerances (or the convergence tolerance, where that is the larger). The phase's stationarity
+    must pass its tolerance too. The smallest case found for `optimal` is: minimize `x^2/2` subject
+    to `x^2 + 1e-3 <= 0` from `x = 0` with `optimality_tol = 1` and `feasibility_tol = 1e-6`, which
+    ended `optimal` with a violation of 1e-3. The same program ended `acceptable` with
+    `optimality_tol = 1e-6`, once the acceptable stationarity and complementarity tolerances were 1,
+    the acceptable feasibility tolerances 1e-6 and `acceptable_iterations` 1. With the default
+    tolerances the violation is within what each status allows: 1e-6 for `optimal`, 1e-4 for
+    `acceptable`;
+  - a point within the feasibility tolerance at which the objective is not stationary, because the
+    phase's test does not contain the objective's gradient. This does not need unequal tolerances:
+    it was seen with the optimality and feasibility tolerances both 1. The default tolerances do not
+    exclude it; we have not observed it with them.
+
+  Now a convergence verdict taken while the phase is active does not end the solve as `optimal` or
+  `acceptable`. Such a solve goes on in the phase. It either returns to your problem and continues,
+  or ends there: `infeasible`, `stalled`, at a limit, `diverging`, `numerical_error`, or
+  `interrupted`. A callback or stop token that stops the solve at that point now ends it
+  `interrupted`, where the false verdict used to win. One related gap remains with loose tolerances:
+  the window of consecutive acceptable iterates also counts iterates of a restoration phase. See
+  [known limitations](docs/known-limitations.md), "Interior-point restoration exits".
+
+  If you use loose tolerances with the interior-point solver, re-run the solves that ended `optimal`
+  or `acceptable` with NaN in `feasibility`, and those that ended `acceptable` with
+  `returned_best_iterate` true and `counters.restoration_entries` above 0 (under
+  `common.return_best` `kOnAnyNonOptimal` the false `acceptable` returned the best iterate, whose
+  `feasibility` is finite).
+- **Fixed: a solve could end `optimal` or `acceptable` at a point outside your variable bounds.**
+  The solver moves every finite variable bound outward by `bound_relax_factor` (default 1e-8) times
+  `max(1, |bound|)`, and its convergence test did not measure how far the point was outside the
+  bound you declared. With the default options the violation could exceed `common.feasibility_tol`
+  (1e-6) wherever a bound larger than 100 in magnitude was active: a variable bound of 1e8 was
+  missed by 1. An infeasible problem could end `optimal` too (`x >= 1e8` with a row
+  `x <= 1e8 - 0.5`).
+
+  `optimal` now also needs the declared variable bounds within `common.feasibility_tol`, and
+  `acceptable` needs them within `termination.acceptable_inequality_tol` (or `feasibility_tol`,
+  where that is the larger). The best iterate of `common.return_best`, `best_iterate` and
+  `kStopReturnBest` is ordered by the same violation. The next entry caps the move at that
+  tolerance, so below `|bound|` about 1e10 the move alone no longer costs a solve its `optimal`;
+  where a point fails this test alone, the message says by how much it violates a declared bound.
+  `SolveResult::feasibility` always included this violation, so you can recognize an affected result
+  of an earlier release: `feasibility` above `feasibility_tol` on an `optimal` solve. Solves whose
+  finite bounds are all at most 99 in magnitude keep their iterates and results at the default
+  tolerance and relaxation. The `feasibility` columns of the console, the trace and `history` and
+  the `convergence` block keep their meaning, the constraint rows only.
+- **Changed: `bound_relax_factor` moves no variable bound by more than `common.feasibility_tol`**
+  (nor by more than 1e-4). This is a change of solve paths at default options for problems with
+  `|bound|` above about 100. The solver moves every finite bound outward by the factor times
+  `max(1, |bound|)`; without a cap it moved a bound of 1e8 by 1. Ipopt caps the same move at its
+  `constr_viol_tol`. Such problems now converge to the bound you declared: `x` and `f` differ from
+  earlier releases by what the old move was worth, iteration counts change, and some solves that
+  converged end otherwise, or the reverse. Solves whose bounds are all smaller keep every bit at the
+  default options.
+
+  The cap also holds for a factor you set: a larger one moves no bound further. No option restores
+  the uncapped move. With a feasibility tolerance below 1e-8 every bound moves by less than before,
+  so `optimal` stays attainable there: the old move of 1e-8 alone would put a point outside such a
+  tolerance.
+
+  Where the cap is smaller than the spacing of the numbers at the bound (at the default tolerance
+  from `|bound|` about 1e10 on) the bound moves by one such spacing, so equal bounds under
+  `IpmFixedVariableTreatment::kRelaxBounds` always keep an interior. From `|bound|` about 1e9 on the
+  numbers are too coarse for the default tolerances: a solve with an active bound usually ends
+  `acceptable`, and from about 1e11 on `stalled` or at the iteration limit. Those solves used to end
+  `optimal` at a point outside the bound.
+
+  A problem whose bounds and rows leave no strictly feasible point can now end `stalled` where it
+  ended `optimal`: the wide move used to give it an interior. An infeasible problem with bounds from
+  about 1e7 on often runs to the iteration limit instead of ending `infeasible`.
+- **Changed: with `objective_scale` other than 1, `optimal` and `acceptable` are also
+  tested in your units.** The factor multiplies the stationarity and the complementarity that the
+  tolerances are compared with, so a small factor could make a point far from any solution
+  `optimal`: minimizing `x^2` from `x = 3` with a factor of 1e-7 ended `optimal` at `x = 3` after
+  one iteration. The documentation already promised a check in your units; it ran only under
+  `ipm.gradient_scaling`. Now an `optimal` solve also needs, in your units, stationarity at most 1,
+  constraint violation at most 1e-4 and complementarity at most 1e-4 (Ipopt's bounds), and an
+  `acceptable` one needs the `termination.acceptable_*_tol` tolerances in your units. With a factor
+  below 1 the barrier parameter may go low enough for that, below a `barrier_min` you set. With a
+  factor of 1 or more your `barrier_min` holds, now also under `ipm.gradient_scaling`, which
+  lowered it at every factor.
+
+  Who is affected: solves that set `objective_scale` to something other than 1, and solves under
+  `ipm.gradient_scaling` that raise `barrier_min` to about `optimality_tol` or more. With factors
+  below 1 they can take more iterations, and a solve that ended `optimal` or `acceptable` too early
+  can now end at a better point or with another status. With any factor other than 1, tolerances
+  looser than these bounds (for example `feasibility_tol` above 1e-4) no longer decide alone. The
+  bounds are fixed and are not your tolerances. At small factors most `optimal` points pass them and
+  still miss `optimality_tol` in your units (factors of 1e-7 and below: 191 of 200 random convex
+  test problems by more than 10 times). To hold the result to a tolerance in your units, multiply
+  `optimality_tol` by a factor below 1, and `termination.complementarity_tol` too where you set it.
+  Where the point meets the tolerances of the scaled problem and one of these bounds refuses it, the
+  message names the measure, its value and the bound.
+  An `IpmPhase::kSolve` phase that solves the constraints does not carry the objective and is
+  unchanged. Re-run solves that used a factor below 1 if you relied on their status.
+- **Fixed (`advanced.watchdog`, off by default, on in the preset `soc_recovery_l1`): a result could
+  describe two points.** When the watchdog gave up a trial and went back to its saved point, `x`
+  and the multipliers were the saved point's, while `f`, `g`, `stationarity`, `feasibility` and
+  `complementarity` were the trial's. A solve that ended in that iteration could be reported
+  `optimal` without meeting its tolerances. Going back now takes effect after the exit test, so
+  every number belongs to the returned `x`. Some such solves now end `acceptable` instead.
+- **Fixed (`common.return_best` `kOnAnyNonOptimal`): an `acceptable` result's returned point meets
+  the acceptable tolerances.** The best iterate is chosen by violation and objective alone, and
+  could miss them. Where it does, the last iterate is returned.
+- **Fixed: the interior-point solver could end `infeasible` at a point that meets your
+  constraints.** Inside a restoration phase the solver judged a point by the size of `g(x) + s`,
+  where `s` is the slack it keeps for a row `g(x) <= 0`. That size can stay above the tolerance at a
+  point that satisfies the row: with row values near 1e10 one rounding step is already larger than
+  the default tolerance, and with loose tolerances the slack may simply not have caught up. The
+  solver now measures your constraints and variable bounds at the point it returns. When both hold
+  within `common.feasibility_tol`, the solve ends `stalled` instead of `infeasible`, and the message
+  says why. The iterates and the returned point are the same as before, except under a
+  `common.return_best` mode, which applies to `stalled` as it does elsewhere. A problem that is
+  infeasible by less than `feasibility_tol` can therefore end `stalled` too. A feasible problem can
+  still end `infeasible` at a point that violates your constraints by more than the tolerance: the
+  verdict is about that point's neighbourhood, and it is not certified (`infeasibility_certified` is
+  false).
+- **Fixed: a declared bound with one side could be read with the other side at about zero.** In a
+  program compiled by clang with `-ffinite-math-only` (contained in `-ffast-math`), a `VariableBound`
+  with only one side given could be read with the other side at about zero instead of unbounded. The
+  solve then returned `optimal` with a wrong answer, or `infeasible` for a feasible problem. This
+  concerns problems built from pieces, and so the interior-point engine.
+  `AssemblyDeclaration::set_bounds` with both sides given was not affected in our runs; with GCC 15,
+  and with clang without optimization, every such bound was right. The infinite default of
+  `qp.trust_region_radius` had the same fault: an SQP solve could run with a limit on its steps that
+  nobody set. What counts are the flags of your program, not those hven was built with. Observed with
+  0.2.2; 0.2.0 and 0.2.1 have the same lines. **Until you have this release:**
+  - compile the files that include hven with `-fno-finite-math-only` behind `-ffast-math`;
+  - or give every bound both sides, `d.set_bounds(i, i, 0.0, hven::kInfinity)`, and write
+    `options.qp.trust_region_radius = hven::kInfinity;` after the options are built. Do not write
+    `std::numeric_limits<double>::infinity()`, which clang drops in your code too.
+- **Fixed: the flags of a program could change which warm start `IpmSolver` accepts.** hven compared
+  the bounds of two problems through `materialized_bound_digest`, an inline function of its headers.
+  In a program compiled with `-ffinite-math-only` that also calls this function, the linker could use
+  the program's copy for hven's calls too, and that copy can take an unbounded side for a bounded
+  one: a warm start taken on `x >= 0` was accepted on `x <= 5`, and a saved one that fits was
+  refused. Seen with a program compiled by GCC 15 with `-Os`, and with `-O2 -fno-inline`. hven now
+  has a digest of its own with the same values, so saved warm starts stay valid.
+  `dump_counters` and the JSON trace now have their own test for an absent counter for the same
+  reason. A call that your program makes itself is not changed (item 37 of
+  [known-limitations.md](docs/known-limitations.md)).
+- **Fixed: when the model threw at the start point of an `IpmSolver`'s first solve, every later
+  solve of that problem on that solver threw too** (`std::logic_error`, "called before analyze()"),
+  although a solver stays valid after an exception. The next solve now runs as on a new solver, and
+  `kkt_pattern_is_analyzed` no longer reports the unfinished analysis as done. The same held for the
+  first solve after anything that makes the solver analyze again: a changed set of fixed variables
+  or finite bounds, a changed `linear` option other than `linear.dense_policy`, another `Problem`.
+  `SqpSolver` was not affected.
+- **Fixed: a model evaluation that fails around feasibility restoration, or at a returned point, no
+  longer escapes from `solve` or passes as a number.** An `EvaluationError` or a non-finite value
+  there is counted in `evaluation_errors`, the value is reported NaN, and the status says why the
+  solve stopped. Any other exception still propagates. A `IpmPhase::kSolve` phase no longer asks for
+  the objective to return from restoration.
+- **Fixed: an `EvaluationError` from a later evaluation of the start point left the solve.** After an
+  iteration that takes no step, because every trial is rejected, the interior-point solver evaluates
+  the start point again. A model that had answered there and failed at the later call (one with a
+  state of its own) made `solve` throw, or, with a NaN, end with `kNonFiniteStart`. The failure is
+  now counted in `evaluation_errors` and the solve ends `numerical_error` with `kNonFiniteIterate`.
+  A failure up to the first iteration's evaluation of the start point is reported as before.
+- **Fixed (experimental `ipm.gradient_scaling`): a scaling that cannot be evaluated at the start
+  point is counted in `evaluation_errors` and named in its message.** The solve goes on without the
+  scaling. A non-finite value there is treated like a thrown `EvaluationError`.
+- **Fixed: the tiny-step rule no longer acts inside a proximal restoration phase**
+  (`kProximalSwitch`). Two numerically insignificant steps in a row ask the solver to reduce the
+  barrier parameter or, when it cannot, to stop. In a `IpmPhase::kSolve` phase with a line search
+  on, a restoration phase could start between the second such step and that request, which could
+  then stop the solve at the phase's first iterate.
+- **Fixed: a step that was not taken left an entry in the filter.** When the inertia correction was
+  exhausted or a refactorization left no numerics, the line search had already recorded its accept.
+  The record is now taken back.
+- **Changed: `common.return_best` and `best_iterate` also consider the point a phase ends on when
+  its last allowed iteration leaves or, in a solve phase, enters restoration.** That point was never
+  compared with the others, although it can be the best one.
+- **Changed: with several phases and `common.return_best`, the next phase always starts at the
+  point the previous one returned.** Before, a phase that ended as above could report its best
+  iterate and hand on another point. The new start can have a larger violation at `x` than the old
+  one: on inequality constraints the order of "best" reads the solver's own residual, which
+  includes the slack variables. The next phase can take another path and end with another status,
+  better or worse. Solves with one phase, and all solves with `return_best` off, keep their path.
+- **Changed: `common.return_best`, `best_iterate` and `kStopReturnBest` also consider the point at
+  which feasibility restoration was entered.** It is an ordinary iterate, but it was not compared,
+  so a worse one could be returned. A solve that enters restoration in its first iteration now has
+  a best iterate. No evaluation is added. With several phases this too can move the point the next
+  phase starts at, with the consequences named in the entry above.
+- **Changed: `common.return_best` and `best_iterate` also consider the iterate at which a work or
+  time limit stops the solve** (`common.max_factorizations`, `common.time_limit_seconds`). It was
+  not compared, so an earlier and worse iterate could be returned.
+- **Changed: a solve whose last phase that ran is a feasibility phase
+  (`IpmPhase::kSolve`) no longer shows a stationarity.** Such a phase tests feasibility and not
+  optimality, but its `kOptimal` said "converged: optimality and feasibility tolerances met", also
+  at points that are not stationary. The message, and that of `kAcceptable`, now says that
+  optimality was not tested. `convergence.stationarity` was 0 (with variable bounds a small
+  number formed from their multipliers), is NaN: not measured, as `stationarity` already was; so is
+  `history[].stationarity_caller` on the phase's rows. In the trace event `ipm.phase.exit` of such a
+  phase, `stationarity` is NaN for the same reason and `prim_obj` was 0, is NaN. Statuses, `x`, `f`
+  and paths do not change. `phases = {kSolve}`, and `{kOptimize, kSolve}` where the first phase
+  does not end `kOptimal`, are affected; the default `{kOptimize}` is not. In the second case the
+  feasibility phase runs also after a `kAcceptable` end and decides the status and the point, which
+  can be further from optimal: this is as before and now documented at `phases`.
+- **Changed: a linear solve that the backend fails now throws `hven::BackendError`, not a plain
+  `std::runtime_error`.** A failure of the backend inside a solve with a finished factorization
+  (Pardiso's solve phase, or Accelerate's error report from it, for example when it cannot
+  allocate its workspace) left `IpmSolver::solve` as `std::runtime_error`, against the contract in
+  `hven/core/errors.h`; a failed analysis and a failed dense solve already threw `BackendError`.
+  The type is now `BackendError` there too, for `SqpSolver::solve` and for
+  `linear::SymmetricFactor` and its shared handles as well. `BackendError` derives from
+  `std::runtime_error` and the text is unchanged, so code that catches `std::runtime_error` still
+  works; code that catches `hven::Error` now sees this failure as well. `last_result()` holds the
+  interrupted solve, as after every exception. No solve that returned before is affected.
+- **Fixed: two reporting errors of `common.return_best`, and of a callback that returns
+  `CallbackAction::kStopReturnBest`, after a restoration phase.** The callback action reaches the
+  first one with every option at its default. When a phase
+  had returned to the original problem before the solve ended, the result's `convergence` fields
+  could describe another iterate than the best one that was returned (or read past the end of the
+  iteration history). They are now the best iterate's whenever the best iterate is returned. And a
+  solve whose last allowed iteration left restoration set `returned_best_iterate` although it
+  returned the point restoration had reached. It now returns the best iterate, as at every other
+  limit, and `f` and the `convergence` fields describe it. The option is off by default.
+
+  The same two corrections reach some solves that never enter restoration: in a
+  `IpmPhase::kSolve` phase with the watchdog and a restoration mode on, a feasibility stall
+  detected inside an open watchdog window also drops an iterate from the history. After it the
+  `convergence` fields could describe the wrong iterate, and when it happened in the last allowed
+  iteration `returned_best_iterate` was claimed for a point that was not the best one.
+- **Fixed: a solve that reached its iteration limit just as feasibility restoration returned
+  reported another point's numbers.** `f` was the restoration problem's, the `convergence` fields
+  came from an earlier iterate, and the shared `feasibility` and `stationarity` were NaN. Every
+  number, the message and the phase-exit trace event now describe the returned `x`. An optimize
+  phase evaluates the objective and its gradient there once more; if that fails, `stationarity` is
+  NaN and the failure is counted in `evaluation_errors`. A solve phase that enters restoration in
+  its last allowed iteration is corrected in the same way, without another evaluation.
+- **Fixed: the history and trace record of the iteration that enters a nested restoration phase held
+  the restoration problem's numbers.** `stationarity`, `feasibility`, `complementarity` (also in
+  your units) and the multiplier norms of that record were taken after the entry, although the
+  record is not marked `recovering` and its point is one of your problem. They are now the ones
+  measured at the point, as the iteration callback already showed them. The same holds for a record
+  inside the phase whose iteration re-centred the phase's auxiliary variables: it showed the next
+  record's numbers. When the entry is made in the last allowed iteration, the result's `convergence`
+  fields describe the returned `x` instead of the restoration problem. No solve we tried with the
+  default tolerances changed its path. With loose acceptable tolerances or low divergence thresholds
+  the status can change: the entering iterate now counts by your problem's residuals in the window
+  of consecutive acceptable or diverging iterates.
+- **Fixed: the result of a solve that ends at a point whose evaluation failed** (`stop_reason`
+  `kNonFiniteStart` or `kNonFiniteIterate`, no best iterate returned). The solve returned that point
+  with zero multipliers, but `g` of a one-sided row was its value less its slack, `convergence`
+  described the multipliers it had just cleared, and a single value that was not finite left
+  `stationarity`, `feasibility` and `complementarity` all NaN. All of them now describe the returned
+  `x` with zero multipliers, and are NaN only where a value they are formed from was not finite, or
+  where the evaluation threw. Where that happened inside a feasibility restoration, `convergence`
+  and the last history row no longer show the constraint residual of the point before. `warm_start`
+  of such a solve leaves out its `hven.ipm.polish.v1` extension where the rows are not finite: the
+  next solve refused it with `std::invalid_argument`, and starts from the point now. Statuses, `x`
+  and paths do not change.
+- **Fixed: the documentation of the interior-point option `max_restoration_entries`.** It was
+  described as a cap on the feasibility restorations of a phase. Since 0.2.1 that is not so by
+  default: a restoration that returned does not count, so 0 refuses restoration and every other
+  value gives the same solve, which only the iteration limit bounds. The option's text says so now,
+  and the message of a solve that stops because restoration was refused no longer speaks of a spent
+  budget. It is still a cap for `restoration_mode` `kProximalSwitch` and with
+  `ipm.line_search_alpha_min` off. No solve changes.
+- **Documented: `-ffinite-math-only` is not supported in any translation unit linked into the same
+  program as hven**, also not in one that does not include hven
+  ([getting-started.md](docs/getting-started.md), item 37 of
+  [known-limitations.md](docs/known-limitations.md)). The repaired defaults are a defence, not a
+  promise.
+
+#### SQP
+
+- **Changed: the SQP's `optimal` holds each bound multiplier to price times distance.** The test
+  read a bound multiplier for its sign only, so a variable within `common.feasibility_tol` of a
+  side passed at any price: `min -1e7 x, 0 <= x <= 1e-6` ended `optimal` at its start, a loss of
+  10, and a feasible problem with a steep constraint beside a bound could end `infeasible`. Now the
+  price times the distance to the side it pays for must be at most `common.optimality_tol`, for
+  each variable, in your units too; `acceptable` and `infeasible` use the same term, and
+  `SqpResult::convergence.complementarity` and the trace's `complementarity` include it (the former
+  is NaN where the gradient at the returned point could not be measured and a variable is near a
+  bound but not on it).
+    Where that term is all that keeps a point from passing, a step onto a bound that is within the
+    no-motion tolerance is now taken instead of being replaced by a zero step.
+    Where only that term keeps a point from passing, the solver first tries the point with those
+    variables moved onto their bounds, at the cost of one evaluation; if it ends there, the returned
+    `x` differs from the point the iteration held by at most `feasibility_tol` in each moved
+    variable (read in the solve's units or in yours), a warm start can report 0 iterations with another `x`
+    than the one given, and the message says so.
+  - *For you:* some solves take more iterations or end at another point, and a solve that ended
+    `optimal` at its start can now move. Where the objective is too coarse to show the gain, a
+    solve can end `stalled` or at a limit where it ended `optimal`. A problem without variable
+    bounds is unaffected unless the solve enters the elastic tier or restoration, whose slacks are
+    bounded variables. In the elastic tier, a zero step at a point that already passes the
+    convergence test is now taken instead of requesting restoration.
+- **Fixed: the bound multipliers are formed at the returned row multipliers.** Small negative
+  inequality multipliers are set to zero before they are returned, and `z` was formed before that,
+  so the returned `x`, `lambda` and `z` (and `best_iterate`'s) could miss the tolerance their status claims, or an exact
+  solution was lowered to `acceptable` or `stalled`. `z` is now formed again, at no evaluation,
+  and a solve without scaling can now say `optimal` where it said `acceptable`. Nothing changes
+  where no multiplier was set to zero.
+- **Fixed: with column scaling, `best_iterate` could hold a bound multiplier where the result held
+  none.** The solver's own activity tolerance, taken in your units, is `feasibility_tol` times the
+  column's factor, and a variable within it kept a price in `best_iterate` (and in the iteration
+  events) although it is off its bound for you. There `z` now follows your bounds and your
+  tolerance alone, as the result's does.
+- **Fixed: on a scaled SQP solve the best iterate was chosen by the solver's scaled violation.**
+  The order behind `common.return_best`, `best_iterate` and `kStopReturnBest` compared, within
+  `feasibility_tol`, the violation in the solver's units, so with row or column scaling it could
+  keep a point that violates your constraints by more than your tolerance although a feasible one
+  had been seen. It now compares the violation of the rows and bounds in your units. Which point is
+  returned or recorded can change on a scaled solve, and with it what is read at that point. A
+  solve without scaling is unchanged.
+- **Fixed: `kAcceptable` without scaling reads the returned point.** The label now also requires the
+  stationarity of the returned `x`, multipliers and `z` to be inside the tier; a failed restoration
+  could return bound multipliers that miss it.
+- **Changed: no `kInfeasible` after a feasible point.** Once a solve has evaluated your constraints
+  at a point where every constraint and bound holds to within `feasibility_tol` in your units (the
+  start point, an iterate, or a point that was tried and rejected, in the main iteration or inside
+  feasibility restoration), a later restoration that ends at a point that still violates the
+  constraints no longer ends the solve `kInfeasible`. It ends `kStalled` with stop reason `kNone`,
+  `infeasibility_certified` is false, `infeasibility_second_order` is `kNotRun`, and the message
+  says that feasible points were evaluated. If the feasible point is an iterate of that restoration,
+  and the objective, its gradient and the constraint Jacobian are finite there, the solve can go on
+  from it instead (see the entry on better points among restoration's iterates). The returned point
+  follows the ordinary rules of a failed restoration and of `kStalled`, so it need not be feasible;
+  with `common.return_best` set, `best_iterate` has the best iterate of the main iteration
+  (docs/statuses.md). A point does not count if your constraint function threw there or gave a value
+  that is not finite for a constraint that has a bound. A point whose constraints and bounds hold
+  counts also where the objective is not finite, and where the objective's gradient or the
+  constraint Jacobian is not finite or its evaluation throws. A point that does not count does
+  not keep the solve from ending `kInfeasible`, certified or not.
+  Versions 0.2.0 to 0.2.2 have no such rule: they can end `kInfeasible`, with
+  `infeasibility_certified` true, after a feasible point.
+- **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
+  rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
+  Where that right-hand side was too large for a double, the projection was refused and its missing
+  answer was read all the same. The refusal is now respected: the solver goes on with all rows.
+- **Changed: an exception inside a QP subproblem solve is a failed subproblem, not the end of
+  `solve()`.** The code that solves a QP subproblem, sets redundant equality rows aside or builds
+  the quasi-Newton form throws when it refuses its input or cannot continue. That exception left
+  `SqpSolver::solve` as if you had passed something wrong. It is now answered as a numerical failure
+  of that inner solve: the solver takes the route such a failure always took (a retry, the relaxed
+  subproblem, feasibility restoration, or the end of the solve with `kNumericalError`), and the
+  engine concerned starts its next solve from nothing. `message` says how many inner solves ended
+  this way, where the first one was, and its text; they have no counter of their own, and the work
+  such a call did before it stopped is not in the counters. What your own code throws still reaches
+  you unchanged, the trace sink's exceptions included, and so do a `BackendError` that leaves a QP
+  engine, `std::bad_alloc` and the error of a QP dump file that cannot be written. The work in
+  `last_result()` after an exception is not complete either: the factorizations, analyses and
+  iterations of the subproblem that was interrupted are missing from it, as before this change. A
+  `BackendError` from the search for redundant equality rows, or from the solves behind their
+  multipliers and right-hand sides, used to be taken for "no redundant rows found" or for a refused
+  solve; it reaches you now too. A matrix that the backend refuses for its numbers is still such a
+  refusal, and the solve goes on with all rows. Such a matrix inside a QP subproblem could leave
+  `solve()` as a `BackendError`; the subproblem counts as failed now, as after the exceptions above.
+- **Changed: the SQP's iteration-limit message names the iterations spent in feasibility
+  restoration.** `max_iterations` counts them, `iterations` does not, so a solve could report 38
+  iterations and a limit of 100 without a word on the difference. The message now reads
+  `iteration limit reached (max_iterations = 100: 38 main iterations and 62 in restoration)`. A
+  solve without restoration iterations keeps the old text.
+- **Changed: the console line for an elastic ladder that gives no usable step.** It read `elastic
+  ladder exhausted after 6 rungs` and now reads `elastic ladder without a usable step, 6 rungs above
+  the first`. The number always was that of the rungs above the first, and the line never said
+  whether the penalty was at its last value. The trace's keys, `elastic_exhausted` and
+  `ladder.exhausted`, are as they were; the schema now says what the second means.
+- **Fixed: an `EvaluationError` the model throws during feasibility restoration no longer leaves
+  `solve()`.** It escaped when the model could not be evaluated where a restoration phase starts:
+  at the phase's first evaluation, and at a start moved onto the variable bounds. Each of them now
+  does what a non-finite value there does, and the solve returns with an honest status. Only `EvaluationError` is contained; any other exception still
+  propagates unchanged.
+- **Fixed: examining the equality rows could lose a few bytes of memory with the MKL backend.**
+  `SqpSolver` examines the equality rows for dependence (`advanced.equality_basis`, on by
+  default). When only one of them had entries in the free variables, or when the problem's only
+  equality row was dropped, that factorized a 1 x 1 matrix with the sparse backend, and each such
+  analysis left a few bytes allocated. Such a matrix now goes to the dense
+  factorization. No result changes. For these problems `backend_symbolic_analyses` is smaller, and
+  with Apple Accelerate so is `equality_basis.gram_perturbation_unobserved`.
+- **Fixed: a scaled solve whose final measurement fails keeps its answer.** A scaled solve
+  measures the point it returns once more, in your units. A model that threw `EvaluationError`
+  there escaped `solve()`, and with column scaling (on by default for badly scaled problems)
+  `last_result()` held the start point instead of the answer; a model that returned a non-finite
+  value there gave `kOptimal` with NaN residuals. Such a solve now returns the iterate it had
+  reached with its multipliers (whatever `common.return_best` says), NaN for the diagnostics it
+  could not measure, and one count in `evaluation_errors`. The status changes only if it rests on
+  what failed: `kOptimal` becomes `kNumericalError` with stop reason `kNonFiniteIterate`;
+  `kInfeasible` does so where the constraints or their Jacobian failed, and stays where only the
+  objective or its gradient did, with `f` or `stationarity` NaN; a solve that would have been
+  labelled `kAcceptable` keeps the status, the stop reason and the best iterate it had before the
+  label; any other status stays. The message names the failed measurement. What has failed at a
+  point is not asked for again. Any other exception thrown there still propagates, and
+  `last_result()` holds what the solve had reached.
+- **Changed: on a scaled SQP solve `f` is the objective exactly as your model returned it** in the
+  final measurement. It was multiplied by the objective scale and divided by it again, which could
+  change the last digit when that scale is not 1.
+- **Changed: a restoration that finds the problem locally infeasible at a point where only the
+  objective or its gradient cannot be evaluated ends `kInfeasible`**, with `f` (or the
+  stationarity) NaN, as the interior-point engine does. It ended `kNumericalError` /
+  `kRestorationNonFinite` before, at the point restoration was entered from with zero multipliers.
+  The result is the restored point with its multipliers, also under
+  `common.return_best = kOnAnyNonOptimal`, which returned the best iterate for the old status.
+  Such an entry now counts in `restoration_entries`, writes the `restoration_*` record
+  (`restoration_f_out` is NaN where the objective is missing), and its trace message
+  `restoration_exited` reads `locally_infeasible` with the violation. `kRestorationNonFinite`
+  stays the end where the constraints or their Jacobian are not finite, and where the objective is
+  missing at a point the solve would have gone on from.
+- **Fixed: an exit that clears `lambda` clears `z` too.** A restoration that ended where the model
+  is not finite (`kRestorationNonFinite`) returned the bound multipliers that belong to the
+  discarded row multipliers; `z` is now zero there, in the warm starts as well. With column scaling
+  a solve that ended at a point that is not finite (`kNonFiniteStart`, `kNonFiniteIterate`)
+  returned `lambda` zero and, at an active bound, a `z` measured again for that `lambda`; it too is
+  now zero, in the result and in the warm starts.
+- **Changed: a scaled solve that ends with its multipliers cleared** (`kRestorationNonFinite`, or a
+  subproblem that is not finite) reports `stationarity` and `complementarity` as NaN (not
+  measured), as an unscaled solve already did. It reported numbers for multipliers of zero. Status,
+  point, objective and feasibility are unchanged.
+- **Fixed: no subproblem is solved at a point whose objective is NaN.** Where the solve moved an
+  iterate that was outside its bounds by rounding back onto them and the objective was NaN there,
+  the next subproblem was built with a zero gradient and empty Jacobians. The solve now stops at
+  that point or steps back from it, as after a thrown `EvaluationError`.
+- **Fixed: a restoration that ends at a point where the model returns a non-finite value counts
+  that evaluation in `evaluation_errors`**, as a thrown `EvaluationError` there already did.
+- **Fixed: `evaluation_errors` counts a failed trial evaluation the same whether the model threw
+  or returned a non-finite value.** Not counted before: a non-finite value at a point offered as a
+  restoration start, where a restoration phase was to restart, at the lower point the second-order
+  check hands over, and at the acceptable label's read on a scaled solve; and either kind of
+  failure in the derivatives of a rejected trial (offered as a restoration start, or read under
+  `advanced.lbfgs_update_on_reject`). `solver/solve_result.h` now says what is counted and what is
+  not. No status, point or other counter changes.
+- **Fixed: the second-order check of a restored point no longer swallows a model's own exceptions.**
+  An exception of any type out of the model during the check was read as a failed evaluation. Only
+  `EvaluationError` is now; any other exception propagates out of `solve()` unchanged, as from
+  every other evaluation, and `last_result()` includes the work the check had done.
+- **Changed: a restoration phase that starts again at a lower point starts with a smaller radius.**
+  When the second-order check refutes the point where a restoration phase ended, it hands over a
+  point nearby with a lower violation, and the phase starts again there. It started with the same
+  radius as before and could walk back to the refuted point each time, until the restarts were
+  spent and the solve ended `kInfeasible` with `kRestorationSecondOrderRefuted`. The radius is now
+  at most half the distance between the two points, or `trust_region_min` if that is larger. The
+  first step can then not go back; a later one still can. A solve whose restoration does not start
+  again in this way is unchanged. One that does can end at another point than before, or with
+  another status.
+- **Changed: a restoration phase that ends at a point its own second-order check refutes no longer
+  reports `kInfeasible`.** The check has then found a point of lower violation nearby, so the
+  returned point is no evidence that the problem is infeasible, and a feasible problem could end so.
+  Such a solve now ends as every other failed restoration does, `kNumericalError`, with the same
+  stop reason as before, `kRestorationSecondOrderRefuted`. The message says what the check found and
+  no longer contains the word "infeasible"; the trace's `restoration_exited` line says `failed`
+  instead of `locally_infeasible`. The point, the multipliers and the counters are the same,
+  `infeasibility_certified` stays false and `infeasibility_second_order` stays `kRefuted`. Code that
+  looks for this end under `kInfeasible` must look at the stop reason. With
+  `common.return_best = kOnAnyNonOptimal` the solve now returns its best iterate, which it does for
+  `kNumericalError` and not for `kInfeasible`.
+- **Changed: with exact second derivatives, the second-order check of a restored point also follows
+  curved paths.** Where a constraint is nearly flat at the end point and bends towards feasibility
+  farther away, the violation can fall along a curve and along no straight line. The check looked
+  along straight lines only, and such a solve could end `kInfeasible`, with
+  `infeasibility_certified` true in some cases, although the problem had a feasible point. Now,
+  where the check could not decide, it computes for each direction it found a curved path that keeps
+  the constraints at their kink, and evaluates the violation on it. A fall larger than an allowance
+  for rounding refutes the point, and the restoration phase goes on from the lower point. **This
+  changes results of the solver as released: exact second derivatives are the default, and no option
+  has to be set.** A solve that ended `kInfeasible` can now end `kOptimal`, but also
+  `kNumericalError`, `kStalled` or at a limit; some ends labelled `kAcceptable`, of problems whose
+  constraints nearly cancel, are failures now. Where a constraint has no value beyond some point, a
+  solve can now end `kNumericalError` where it ended `kInfeasible` before; the last good point is
+  returned. A check that decides without the curved path does the same work as before; one that
+  tries it evaluates the second derivatives of each constraint and a few constraint values more, and
+  its factorizations count. With quasi-Newton second derivatives nothing changes. The rule for steps
+  that leave constraints open, which holds with the active-set QP kernel only (below), and this check
+  are released together.
+- **Fixed: a point moved onto its variable bounds is measured there.** Where the Hessian or a
+  Jacobian is not finite at an iterate that is outside its bounds by rounding only, the solve moves
+  the iterate onto them. It then went on with the residuals of the point before the move. If the
+  model changes fast just outside the bound, a solve could end `kOptimal` at an infeasible point
+  (through the first-order test that is used where the Hessian is not finite) or `kAcceptable` at a
+  point that is not stationary; and `z`, `f`, `convergence` and the warm starts of a solve that
+  ended in that iteration were those of the point before. All of them now describe the returned
+  point, and so does that iteration's record. A Lagrangian gradient that overflows at the moved
+  point ends the solve as not finite.
+- **Changed: with column scaling, a solve that ends at a point where the model is not finite reports
+  `f`** where the objective was evaluated there, as every other solve does. It was NaN.
+- **Fixed: the SQP engine reports `f` as NaN where the objective is infinite at the start point**,
+  under every scaling, as documented: an infinite value was not evaluated. Without column scaling
+  `f` was the infinity.
+- **Fixed: `kOptimal` and `kAcceptable` hold at the multipliers that are returned.** The result's
+  negative inequality multipliers are set to zero after the convergence test. The test bounds what
+  each contributes to the stationarity; several rows that share a variable could together leave it
+  above `optimality_tol` at a solve labelled `optimal` (by a factor of 47.5 with 50 such rows), with
+  the default options. Such a solve now ends `kAcceptable` if the point is inside the acceptable
+  tier at the returned multipliers and `kStalled` otherwise, with stop reason `kNone` and a message
+  that says so. The point, the multipliers and the counters are unchanged; it is the converged
+  point also under `common.return_best = kOnAnyNonOptimal`. The label a failed solve gets at an
+  acceptable point is held to the returned multipliers as well.
+- **Documented: how far the negative multipliers set to zero can move the stationarity.** It is
+  their largest size times the largest column sum of |J| over the rows concerned; the bound stated
+  before was right for one row only. The two counters of that step are not always zero under the
+  default `qp_mode`.
+- **Fixed: a solve could end `kInfeasible` with stop reason `kNone` although a constraint had been
+  left out of the verdict.** When some equality constraints depend on the others, the solver sets
+  them aside, and feasibility restoration works on the rest. The verdict was then given for the
+  rest: a constraint that was set aside had the multiplier 0 whatever its violation, and
+  `infeasibility_second_order` could read `kPassed`. A feasible problem could end so:
+  `x - 2 = 0`, `2x - 4 = 0`, `2x - x^2 <= 0` from -3 was reported infeasible at 0, and now ends at
+  its solution 2.
+
+  Restoration now goes on over every constraint where one that was set aside is violated by more
+  than `2 * feasibility_tol`. The verdict is tested on all constraints, in your units, just before
+  it is given; where it does not hold, the solve ends `kNumericalError` with
+  `kRestorationNoClaim`, and the message says what was missing. The second-order check speaks of
+  all constraints too, and so do the multipliers from which `infeasibility_certified` is proved.
+  Where the check without the constraints set aside finds a point whose total violation over all
+  constraints is strictly lower, restoration goes on from that point, also where the point it
+  leaves is a local minimum of the violation. It does so once per restoration entry, and the step
+  counts against `advanced.max_restoration_escapes`.
+
+  Three kinds of solves can end otherwise than before. Solves with dependent equality constraints
+  can take another path in restoration. With column scaling, the slope of the violation is judged
+  in your units, by the rule of `kOptimal`; before, it was judged in the scaled variables, and some
+  points no longer pass. And with the experimental `sqp.restoration_proximity > 0`, a point ends
+  `kNumericalError` with `kRestorationNoClaim` where the slope of the violation is above the
+  tolerance, or where it is within it but the bound multipliers found do not fit it. It was
+  `kInfeasible`.
+- **Fixed: a feasible problem with a constraint in a small unit could end `kInfeasible` with stop
+  reason `kNone`.** Feasibility restoration ended where the slope of the total violation was below
+  `common.optimality_tol`, whatever the violation was. `5e-7 x = 3e-6` with `x >= 0` from 0 and no
+  objective was reported infeasible beside the bound, with an uncertified verdict and
+  `infeasibility_second_order` at `kPassed`; it now ends `kOptimal`. (With an objective such a
+  problem can still end as a failed restoration, at a point within the tolerance: `x` itself as the
+  objective and a first trust radius of 0.1 give `kRestorationRefused` with exact second
+  derivatives.) Two constraints with entries near 1e7 whose slopes almost cancel could end the same
+  way. The slope must now also be small against the violation that is left: what it could take off
+  within `max(1, |x_j|)` of each variable, or up to its bound, with the rounding of the slope added,
+  is at most one millionth of the violation beyond `common.feasibility_tol`. Until then restoration
+  goes on, and it may find a feasible point. If it gets no further, the solve ends as a failed
+  restoration: as `kNumericalError` with `kRestorationNoClaim`, or before that with another stop
+  reason, `kStalled` where a subproblem comes up again, or at a limit. `docs/statuses.md` lists
+  these ends, and says what the verdict means now and where it can still be wrong or missing. The
+  second-order check is asked before the slope is compared with the violation.
+
+  **The price:** some correct verdicts are lost, certified ones among them. Expect this above all
+  where some point misses the constraints by less than about ten times `feasibility_tol`, and more
+  often with large variables: such a solve often ends `kNumericalError` with `kRestorationNoClaim`,
+  or `kAcceptable`. The verdict is then withheld, not wrong. Where a variable is large, where the
+  violation is little more than the tolerance, or where the gradients of the violated constraints
+  vanish at the point, a problem without a feasible point can end as a failed restoration. A solve
+  that ended with a wrong `kInfeasible` can now run to its iteration limit. And a restoration that
+  goes on because of this comparison leaves a point at which the second-order check could have found
+  a way down. It can then fail, stall or run to the iteration limit, or reach the constraints at
+  another point, from which the main iteration does not get on. A solve that ended `kOptimal` can
+  then end `kNumericalError`, `kStalled`, `kAcceptable` or at its iteration limit; none of these
+  says that the problem is infeasible. This concerns every QP engine, the default one included.
+- **Fixed: a constraint that is violated only by its own rounding could end a solve `kInfeasible`.** A
+  square written out, `x^2 - 2*a*x + a^2 <= 0` with `a` near 1e5, can be evaluated above
+  `common.feasibility_tol` at `x = a`, where its slope is zero. With exact second derivatives the
+  rounding of the terms is now allowed for before that verdict, at the cost of one Hessian of the
+  constraints; the solve then ends `kNumericalError` with `kRestorationNoClaim`, or `kAcceptable` if
+  the point is within the acceptable tolerances, and the message names rounding as the reason. The
+  allowance is derived for the case that every constraint with a nonzero multiplier, times the sign of
+  the multiplier, is convex and at most quadratic; for others it is an estimate. With a quasi-Newton
+  Hessian, or where the second derivatives are not finite, nothing changes. Correct verdicts can be
+  lost where the violation is within that rounding, for instance where such a row is written out
+  with a large coefficient far from zero.
+- **Fixed: restoration could pass over a better point among its iterates.** It went on or ended with
+  its last one. A feasible iterate is now where the solve goes on, so a solve that ended `kStalled`
+  or `kInfeasible` beside such a point can now be solved.
+- **Changed: a restoration that ends without a verdict returns the best of its iterates**, with the
+  multipliers it had there: the least `result.feasibility`, the largest violation in your units. It
+  returned its last one. If none is better than the point restoration began at, that one is returned
+  with its own multipliers, as before. The same holds where restoration ends at a point at which the
+  model is not finite; the point it began at was returned there. If you stop the solve inside
+  restoration, that point is still returned. On a scaled solve the comparison with it no longer reads
+  the scaled violation. The status and the stop reason are chosen as before, except that a returned
+  point within the acceptable tolerances gives `kAcceptable`.
+- **Changed: the message of an uncertified `kInfeasible` that states a distance.** It now says what
+  the distance belongs to: "every solution of these linearized constraints within the bounds moves
+  at least one variable by more than M from the returned point, in a direction in which it has no
+  bound". It read "every such solution moves ...". What is proved has not changed.
+- **Changed: `kInfeasible` no longer comes with stop reason `kSubproblemFailure`.** An infeasible QP
+  subproblem that ends the solve ends it as the failed subproblem it is, `kNumericalError`. No solve
+  is known that reached the old pair.
+- **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
+  constraints linearized at the returned point have no solution within the variable bounds, whatever
+  the length of the step, proved in exact arithmetic from the constraint values and the Jacobian as
+  they were evaluated. Before, it meant that the restoration phase had converged at an infeasible
+  point, with a slope of the violation below `common.optimality_tol`; a feasible problem with a
+  small slope could get it. **A solve that returned true before can return false now**, also on a
+  problem that is infeasible, above all when variables have no bounds; code that reads false as "no
+  local infeasibility found" must read the status and the stop reason instead. This change alone
+  does not move the status: a solve that stops where the slope is small, and small against the
+  violation too (the entry above on a constraint in a small unit), still ends `kInfeasible`, also on
+  a feasible problem, and `infeasibility_second_order` keeps its value there. The flag proves the
+  problem itself infeasible only for affine equality and convex inequality constraints, and only if
+  the values and derivatives of the caller's functions are exact.
+- **Added: a proved distance in the message of an uncertified `kInfeasible`.** Where it can be
+  proved, the message says that every solution of the linearized constraints within the variable
+  bounds moves at least one variable by more than a stated distance, in a direction in which it has
+  no bound.
+- **Changed: the message of a `kInfeasible` with stop reason `kNone` says what it leaves open.**
+  With `infeasibility_certified` true it adds that, if the constraints are nonlinear, the problem
+  may still have a feasible point and another start point may find it: the proof is one about the
+  constraints linearized at the returned point. Without the flag it adds that the problem may still
+  have a feasible point. Only the text changes, not the flag, the status or the stop reason; both
+  messages still begin with "locally infeasible (certified:" or "locally infeasible (uncertified:".
+- **Documented: what "infeasible" and `infeasibility_certified` prove.** `docs/statuses.md` defines
+  "locally infeasible" (the point is stationary for the constraint violation within a tolerance; a
+  local minimum of the violation is not claimed) and states when the flag is a proof about the
+  problem itself: when all constraints are affine, or the equality constraints are affine and the
+  inequality constraints convex, and the values and derivatives of your functions are exact. The
+  guide for SNOPT users said that every restoration that ends at a stationary point still
+  infeasible sets the flag; it does not.
+- **Fixed (internal, the active-set QP kernel, which no option selects): the code that reads the
+  kernel's answers compares with flushing of subnormal numbers off.** In a program that has the
+  processor read subnormal numbers as 0 (on x86-64 the mode denormals-are-zero, on arm64
+  flush-to-zero), a number below about 2.2e-308 was taken for 0 there; for instance the bounds
+  [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's mode
+  comes back after each call. What was flushed before the call stays lost.
+- **With the active-set QP kernel only: a subproblem step that leaves constraints open must bring
+  them closer; otherwise feasibility restoration begins.** The kernel is internal and has no public
+  option, so no released setting changes its results; the walk, the interior-point and semismooth
+  modes and quasi-Newton solves keep the former rule. Where the linearized constraints cannot be met
+  within the trust region, the solver relaxes them, with a rising weight on their violation. Under
+  the former rule the step that comes out is taken also when it only promises a lower objective, and
+  an infeasible problem whose objective has no lower limit can go on so until the iteration limit:
+  `min -x` with the constraint `1 <= 0` ends `kIterationLimit` on the walk. Where the kernel solves
+  the subproblems, and in the restoration phase of such a solve, the step has to lower the
+  linearized violation (the sum over the constraints) by more than a millionth of it, whatever the
+  unit of a constraint; with a trust radius `r` below 1, by more than `r` millionths. That problem
+  then ends `kInfeasible`, certified, after one iteration. At a point that already meets
+  `common.feasibility_tol`, the promise of a lower objective is still enough. The millionth was
+  found by measuring and is not a published constant. A feasible problem can end `kInfeasible` where
+  the step found lowers the linearized violation by no more than that share, although the violation
+  itself can still fall. Where the subproblem carries only some of the dependent equality
+  constraints, the linearized violation that a step has to lower is read over all of them. The
+  step is the best one for the constraints carried, not for all: where restoration begins for this
+  reason, it is not proved that no step could have lowered the violation by more than that share.
+- **With the active-set QP kernel only: the trust radius also grows on a fall of the violation, and
+  restoration hands its radius back.** The kernel is internal and has no public option, so no
+  released setting changes its results. A step accepted for feasibility with the radius active used
+  to widen it only where the objective reached three quarters of the fall predicted for it, which
+  says nothing about the constraints, and a solve could keep a small radius until the iteration
+  limit. Now such a step also widens it when it meets the linearized constraints of its subproblem;
+  a step that still misses some does so when the linearization promised a fall of the violation and
+  the violation fell by at least three quarters of it (an empirical value). A corrected step and a
+  failed subproblem's own step are judged as before. A relaxed subproblem that ends with a small
+  positive slack, within the tolerance, counts as meeting the constraints; part of what the rule
+  gains comes from there. After a feasibility restoration the solve goes on with the radius the
+  phase ended with, at least 1e-4 and within `trust_region_min` and `trust_region_max`, instead of a
+  tenth of `trust_region_initial`. More solves end `kOptimal` than before, but some that did no
+  longer do: they can end at a limit, `kNumericalError` or `kInfeasible`, also on a feasible problem
+  and with `infeasibility_certified` true, which speaks of the constraints linearized at the point
+  returned.
+- **Changed: with dependent equality constraints, feasibility restoration can begin earlier.**
+  Where the equality constraints are linearly dependent, the subproblem carries only some of them.
+  A step that the globalization refuses because it does not lower the violation enough begins
+  restoration at once if no smaller step could do better (`advanced.elastic_funnel_restoration`).
+  With dependent equality constraints this was never asked, and the trust region shrank to its
+  lower limit first. Now the violation that the step leaves in the linearized constraints is read
+  over all of them. That is evidence, not proof: the step has the least violation of the
+  constraints that the subproblem carries, not of all. Some solves with dependent equality
+  constraints therefore take other steps; no status changed in our tests.
+- **Changed: `h_lin` in the iteration record and the trace has a value also with dependent
+  equality constraints.** This changes what the released solver records, on every setting. `h_lin`
+  is the violation that the step leaves in the linearized constraints. It was `null` where the
+  subproblem carried only some of the dependent equality constraints. It is now read over all
+  constraints, in your units, and is `null` only for a step that is not finite.
+- **Fixed: `SqpSolver` checked or recorded a warm start's structure with a call to your model.** A
+  solve that ended before its first subproblem called `eval_hessian` once more for the exported
+  warm start, and a warm-started solve evaluated your model at its `x0` argument, which a warm
+  solve otherwise ignores, to check the incoming one. An `EvaluationError` at either left
+  `solve()`. Both now use the positions you declare. Only where those differ from the warm start's
+  and there are equality rows (`equality_basis`) are the values and the Jacobians evaluated, at the
+  point the solve starts from. A warm-started solve that computes row factors (`row_scaling`, or
+  `column_scaling` engaging them) evaluated your model at `x0` for them; they are now read at the
+  point the solve starts from. Such a warm solve can have other row and objective factors than
+  before, and with them another iteration and another end; with `row_scaling`, a warm point where
+  the objective gradient is nearly 0 gets a large objective factor (at most `scaling_factor_max`).
+  Apart from that the status and the point of a solve that did not throw are unchanged, and where the Hessian call of
+  an ending solve failed and was contained, the exported warm start now has its structure hash.
+  **Declared change:** under `SqpHessianMode::kExact`, `diagnostics.eval_hess_calls` is one lower
+  for each solve, and each restoration phase, that ended without a subproblem, and
+  `work.hessian_evals` with it where that call reached your model; a solve that ends because its
+  start point cannot be evaluated never made that call. A warm-started solve makes one
+  `eval_hessian` call fewer, and where the declared positions match also one
+  `diagnostics.evals_values` and one Jacobian evaluation fewer, without the equality split the
+  check formed (`SqpResult::equality_basis`).
+- **Fixed: `SqpSolver` could set `returned_best_iterate` and leave `best_iterate` empty.** With
+  `common.return_best = kOnAnyNonOptimal` a failure exit that returned the best iterate and was then
+  reported `kAcceptable`, because that point passes the acceptable tolerances, dropped
+  `best_iterate`. It is kept now; the returned point and the status do not change.
+
+#### QP
+
+- **Added (internal, the active-set QP kernel, which no option selects): the kernel leaves a point
+  where the objective still falls by its curvature.** Where the first order holds and only the
+  second is not verified, it looks for a side with the multiplier 0, or a variable between its
+  bounds, that leads down, and goes on from there. If that ends without an answer, the point it left
+  is returned.
+  After an accepted step of this kind it looks again only once the objective is lower by a share of
+  what was promised, so that a solve does not go round along a curve of solutions. `optimal` claims
+  the first order, as before; if the last subproblem ended where a way down is known and was not
+  taken, the result's message says so. The price: a problem without a lower limit that ended
+  `optimal` at a point of the first order can now run to the iteration limit, and some solves with a
+  constraint whose curvature counts only through a large multiplier end `acceptable` or `stalled`,
+  rarely `numerical_error`, where they ended `optimal`, with the same objective: the step along that
+  curvature is rejected, and the subproblems after it start with the side released and go the same
+  way.
+- **Added (internal, the active-set QP kernel, which no option selects): a step along negative
+  curvature that is not taken gives multipliers.** A subproblem passed a point of the first order,
+  went on from there, and its step is rejected or it ends without an answer. The iterate stays, the
+  multipliers of that point replace those in hand, unless these already pass the first-order test,
+  the Hessian is formed again, and the next subproblem starts from there in a region at most half as
+  large. Before, a constraint that had been closed with a large multiplier and is no longer active
+  could go on bending the Lagrangian, and the solve ended `acceptable`, `stalled` or
+  `numerical_error` at a solution. At one iterate this can happen at most as often as the region can
+  be halved before it reaches `trust_region_min`. No result carries such multipliers without the
+  residuals measured for them.
+  - After such a step the solve does not end `optimal` at the same point before the subproblem in
+    the smaller region has been asked: the first-order test does not see the way down. If no step
+    comes of it, also because a limit or a stop is reached, the solve ends `optimal` there, and the
+    message says that a way down was found and no step along it was accepted.
+  - At such an end `g` is the problem's own value at `x`, although the problem was evaluated last at
+    another one, such as the trial point of a rejected step.
+- **Added, internal and off by default: with the active-set QP kernel an optimal end is checked
+  once more.** The first-order test can pass at a saddle point. The Hessian is evaluated once more
+  at the final point, and unless it is diagonal without a negative entry the kernel solves the
+  subproblem there; where it falls by more than the first-order residuals of the point can
+  explain, which only negative curvature can give, the solve goes on (HS25 from its standard
+  start: 0 in the place of 32.835). Of two ends the lower one is returned, and a certified one
+  also where it is higher by no more than the feasibility tolerance can move the objective. The
+  first end stays the answer as long as the solve has reached no feasible point with a lower
+  objective; after one, the status says how the solve ended, and the message names the objective
+  of the end that was left. That holds also where the last measurement of a later end takes its
+  "optimal" away. Where the second order could not be verified the message says so, and why; also
+  where the price of a bound or a row that is held is not clearly above 0. Such an end does not
+  count as certified in the choice between two ends either. The message does not say so where the
+  diagonal Hessian settles it. No option leads to the kernel. Without it, or with a quasi-Newton
+  Hessian, nothing changes. Setting `qp.hessian_known_convex` does not switch it off. The price:
+  one more Hessian and one small subproblem at an end that stands; and a problem without a lower
+  limit that ended `optimal` at a saddle point can now run to the iteration limit.
+- **Changed (internal, the active-set QP kernel, which no option selects): in the elastic ladder a
+  relaxed answer that is refused as inexact is still used if its step really lowers the
+  subproblem's objective.** Some solves that stopped in restoration now go on. The price: some
+  problems without a feasible point that ended `infeasible` can now run to the iteration limit
+  instead. That is no false statement about them, but it is a weaker one.
+- **Changed (internal, the active-set QP kernel, which no option selects): a row that the rounding
+  explains keeps its multiplier.** A row further from its side than the feasibility tolerance lost
+  its multiplier at the end of a solve, also where the rounding of the row's value is larger than
+  that: `min x` with `3x >= 2^25` ended with the multiplier 0 in the place of 1/3. Now, at a point
+  that does not pass without it, the multiplier stays if every variable then passes its test; the
+  answer is still not called optimal. Some solves that ended `infeasible` or stalled beside a
+  solution are now optimal. The price: some that ended with a numerical error now run to the
+  iteration limit, and a few that ended `infeasible` end with a numerical error.
+- **Fixed (internal, the active-set QP kernel, which no option selects): a variable that is in no
+  term of the problem no longer hides the second order.** With no cost, no entry of the Hessian and
+  none of a row, its label was still read: between its bounds, or at a bound with the multiplier 0,
+  the answer was "second order not verified". Such a variable is now left aside: along it the
+  objective of the subproblem is constant, so a certified point is a strict minimizer in the other
+  variables only. The point that is returned does not change. Where the check of an optimal end
+  solves a subproblem, it still says "second order not verified": the problem itself need not be
+  constant along a variable that its subproblem does not see, as with `y - y^2/2 - x^4` at 0.
+- **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
+  of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
+  of a subproblem go from call to call, so that a small subproblem spends less on allocation. No
+  result and no counter changes.
+- **Fixed (internal, the active-set QP kernel, which no option selects): with a QP feasibility
+  tolerance below 1e-9, a small shift of a row is taken back before the end.** A working row stands a
+  little off its side during a solve and was put back at the end only if off by more than 3.7e-11,
+  whatever the tolerance; the last test could then find the row missed and refuse the answer. Below
+  1e-9, the default, the shift is now compared with the tolerance too. At 1e-9 and above nothing
+  changes.
+- **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,
+  `detail::cert::verify_farkas_exact`). Given the constraint data, the box in force and a candidate
+  multiplier vector, it decides in integer arithmetic whether the candidate proves the constraints
+  infeasible over the box, and reports the gap it compared. It reads every value from its bit
+  pattern, so neither fast-math compilation nor a flush-to-zero environment changes a verdict;
+  input with bounds crossed after the absent-side cutoff is refused rather than read. The
+  active-set QP solver's exact infeasibility reading now calls it. No change in behaviour: on a
+  box whose finite bounds cross by no more than the feasibility tolerance (admitted at entry;
+  a larger crossing is reported infeasible there), which the verifier refuses, the solver keeps
+  its previous reading.
+- **Fixed: a constraint row or Hessian line with only tiny entries could end a solve with
+  `std::invalid_argument`.** When the dense factorization of a KKT matrix is judged numerically
+  singular, the matrix is scaled, shifted and factorized again. The scale of a line is the inverse
+  of its size, so for a line whose largest entry is near 1e-310 it was infinite, and the
+  factorization refused it as if the caller had passed it; for two lines near 1e-160 the product of
+  their scales was infinite and the shifted factorization was lost to NaN. No scale now passes
+  2^511, the largest power of two whose square is finite, and a line at that limit is left
+  unscaled, as a line of zeros always was. A matrix whose scales stay below the limit is factorized
+  exactly as before. A scale that cannot be used is from now on a failed factorization, answered by
+  the platform's sparse solver, never an exception. **Changed by this:** `diag(1, 1e-310)` and
+  matrices like it, which the sparse solver used to answer after both shifted attempts had failed
+  (with an infinite entry for the tiny line), are now answered by the first shifted attempt.
+  Some matrices with such a line, which the dense factorization answered directly, are now
+  answered by the shifted attempt too.
+- **Fixed: a QP subproblem with every variable on a bound could end a solve with
+  `std::invalid_argument`** from the multiplier fit of the terminal certificate, which has then
+  nothing to fit and is now refused before anything is factorized.
+- **Fixed: a matrix with a NaN or an infinite entry is no longer handed to the linear solver.** The
+  data of a problem can be finite and a matrix formed from them not: with `qp_mode` `kIpqp`, bounds
+  closer together than about 1e-155 give a curvature that overflows (`minimize x^2/2 + x` subject to
+  `x = 1` and `|x| <= 1e-160` does it), and data of very different sizes can overflow when the
+  matrix is scaled for a second factorization, in the other modes too. What a sparse backend does
+  with such a matrix is not defined: it can report a clean factorization of it, which the solver
+  could then read as an indefinite Hessian, or fail in ways hven cannot catch.
+  `linear::SymmetricFactor` and `linear::DenseSymmetricFactor` now look at every value first, after
+  hven's own scaling, and refuse the matrix. `SymmetricFactor::factorize` returns `kBackendError`
+  with the new `backend_code` `INT_MIN + 3`; `analyze` takes the pattern of such a matrix and leaves
+  the symbolic analysis to the first `factorize` with finite values.
+  `DenseSymmetricFactor::try_factorize` returns `kExactlySingular` for it, and `factorize` throws
+  `hven::BackendError`. A refused matrix is not counted as a factorization, and the text of
+  `ipqp_pattern_verifies` says what it counts then. A solve in which every matrix is finite is
+  unchanged. One that meets such a matrix can end differently than before: among random problems
+  with data from 1e-308 to 1e308, a few that ended `optimal` now end at the iteration limit or in
+  `numerical_error`.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP

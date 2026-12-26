@@ -22,11 +22,11 @@ namespace hven {
 ///
 /// kOptimal: what it certifies depends on the QP engine that produced the answer (see
 /// docs/qp-subproblems.md). From the active-set walk, including the walk's face refinement of an
-/// SSN or IPQP answer, it is a certified claim (except an accepted kInexact answer, below): the
-/// answer passed the walk's optimality test, the terminal certificate (primal and dual
-/// feasibility, stationarity, complementarity, and, on the active-set walk, an agreeing inertia
-/// read when the Hessian is not known convex; see QpSecondOrder). On an answer taken from the
-/// semismooth-Newton
+/// SSN or IPQP answer, it is a checked first-order claim (except an accepted kInexact
+/// answer, below): the answer passed the walk's optimality test, the terminal
+/// certificate (primal and dual feasibility, stationarity, complementarity, and, on the
+/// active-set walk, an agreeing inertia read when the Hessian is not known convex; see
+/// QpSecondOrder). On an answer taken from the semismooth-Newton
 /// engine without that refinement it means the engine ended kOptimal on its own exit test; on an
 /// elastic rung solved by the interior-point engine (SqpElasticRungEngine::kTier) it means the SQP
 /// engine's usable-step test accepted the exit, which admits a downgraded IPQP certificate and an
@@ -88,7 +88,9 @@ enum class QpInexactReason {
     /// The answer passes every first-order condition, but the QP's Hessian is not known convex and
     /// the inertia read at the answer was not a clean agreement (perturbed pivots, unavailable
     /// evidence, or a count that does not sum), so nothing is known about its second order.
-    /// Usable as a step when the curvature along it is not negative.
+    /// Usable as a step when the curvature along it is not negative. A main subproblem or a
+    /// second-order correction of the active-set kernel alone is not refused for that curvature;
+    /// the walk and the elastic rungs are.
     kSecondOrderUnverified,
 };
 
@@ -124,31 +126,49 @@ enum class QpInexactDisposition {
 /// subproblem or restoration exit that would otherwise be kNumericalError or
 /// kStalled -- whose returned point passes SqpOptions::termination's acceptable
 /// tier (stop reason kNone; the exit it came from is named in the message), and
-/// kStalled only through StopReason::kSubproblemIterationLimit, kTrustRegionFloor and
-/// kRestorationStalled. Both report
+/// kStalled only through StopReason::kSubproblemIterationLimit, kTrustRegionFloor,
+/// kRestorationStalled and kCallerStationarityStalled. It also gives kStalled with stop reason
+/// kNone in two cases, and the message says which: the same QP subproblem came up again with no
+/// step judged since, in the main iteration or in restoration (docs/statuses.md); or restoration
+/// would have ended the solve kInfeasible, but the solve had evaluated a point where every
+/// constraint and bound holds to within feasibility_tol (docs/statuses.md). One
+/// further exit gives either of the two, with stop reason kNone: a converged point whose
+/// stationarity exceeds optimality_tol at the multipliers returned, after small negative inequality
+/// multipliers were set to zero (kAcceptable where the acceptable tier holds at them,
+/// else kStalled; the message says so). Both report
 /// kInterrupted -- what a per-iteration callback returning CallbackAction::kStop gets, at the point
 /// the engine was standing on
 /// -- and both report kWorkLimit and kTimeLimit.
 ///
-/// kInfeasible has two shapes on the SQP engine, told apart by
-/// SolveResult::infeasibility_certified:
-/// - Certified (stop reason kNone): the restoration phase reached a stationary point of
-///   the infeasibility measure h at which h is still above feasibility_tol (the
-///   Byrd-Curtis-Nocedal rapid-detection conclusion), and the point was not refuted by
-///   the second-order check. No first-order direction reduces the constraint violation
-///   from `x`. SolveResult::infeasibility_second_order says how much more is known:
-///   kPassed (the second-order necessary condition holds on the critical cone to the stated
-///   tolerance: under exact second derivatives found by an exhaustive search, or -- in either
-///   mode -- vacuously, because the critical cone is {0}, a first-order fact) or kLimited (the
-///   check could not decide, or ran under differenced second derivatives on a cone of
-///   dimension > 0 and found nothing; a first-order certificate, as other solvers report).
-/// - Not certified: the sub-solve converged with h above feasibility_tol but the
-///   certificate gate refused it (sqp.restoration_proximity > 0, stop reason kNone), the QP
-///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
-///   lower-violation point (exact second derivatives: a proved local decrease of h;
-///   differenced: a strictly lower point within the local radius at three shrinking scales)
-///   and no escape to it was taken (kRestorationSecondOrderRefuted). No claim is made about
-///   the model.
+/// Every verdict, a certified kInfeasible included, speaks of the functions as they are
+/// evaluated: where cancellation dominates a constraint's computed value, the constraint can be
+/// reported violated at a point that satisfies it in exact arithmetic.
+///
+/// kInfeasible means that the solve stopped at a point that still violates the constraints. It
+/// does not prove that the problem has no feasible point; on a nonconvex problem it is a local
+/// statement. SolveResult::infeasibility_certified
+/// says whether the constraints linearized at that point were proved to have no solution within
+/// the variable bounds.
+///
+/// On the SQP engine kInfeasible comes with stop reason kNone alone, certified or not: the
+/// restoration phase met its own convergence test, so the slope of the infeasibility measure h at
+/// `x`, within the variable bounds, is zero to common.optimality_tol (the Byrd-Curtis-Nocedal
+/// rapid-detection criterion), and small against the violation left (docs/statuses.md); the largest
+/// violation exceeds 2 * feasibility_tol; and the second-order check did not refute the point. All
+/// of it speaks of every constraint, those that the equality split dropped included.
+/// SolveResult::infeasibility_second_order says what that check established: kPassed (the
+/// second-order necessary condition holds on the critical cone to the stated tolerance: under exact
+/// second derivatives found by an exhaustive search, or -- in either mode -- vacuously, because the
+/// critical cone is {0}, a first-order fact) or kLimited (the check could not decide, or ran under
+/// differenced second derivatives on a cone of dimension > 0 and found nothing). With
+/// sqp.restoration_proximity > 0 the slope of h alone can be above the tolerance, or be within it
+/// while the bound multipliers found do not fit it; the solve then ends kNumericalError with
+/// kRestorationNoClaim.
+/// Where the second-order check found a lower-violation point (exact second derivatives: a lower
+/// violation found by evaluation along a critical direction or a curved path; differenced: a
+/// strictly lower point within the local radius at three shrinking scales) and no escape to it
+/// was taken, the solve ends kNumericalError with kRestorationSecondOrderRefuted, never
+/// kInfeasible.
 /// An unserviceable restoration request (nested, or refused by the entry rule)
 /// is kNumericalError (kAcceptable at an acceptable point), never kInfeasible.
 ///
@@ -160,7 +180,9 @@ enum class QpInexactDisposition {
 /// engine with CommonOptions::return_best == kOnAnyNonOptimal returns its best
 /// iterate in full on that exit (returned_best_iterate set) when it recorded
 /// one, and otherwise the failed point with its multipliers cleared
-/// (returned_best_iterate false).
+/// (returned_best_iterate false). Exception: when only the final measurement of
+/// the returned point fails (StopReason::kNonFiniteIterate), the last accepted
+/// iterate is returned with its multipliers, whatever return_best says.
 enum class SolveStatus {
     kOptimal = 0,
     kAcceptable = 1,
@@ -230,8 +252,8 @@ enum class RestorationSubStatus : std::underlying_type_t<SolveStatus> {
 ///        `IpmPhaseReport::stop_reason`).
 ///
 /// kNone means the status names the cause on its own: kOptimal, kAcceptable,
-/// kIterationLimit, kWorkLimit, kTimeLimit and a certified kInfeasible (and, on the SQP,
-/// the uncertified kInfeasible of a refused certificate gate at sqp.restoration_proximity > 0).
+/// kIterationLimit, kWorkLimit, kTimeLimit and the SQP's kInfeasible when its restoration phase
+/// converged, certified or not.
 /// Every other value names which of the engine's exits produced the status beside it. As with
 /// SolveStatus, each engine reaches a subset; the engines column below says which.
 enum class StopReason {
@@ -252,15 +274,28 @@ enum class StopReason {
     kException = 3,
     /// The model returned a non-finite value (objective, gradient, constraint or
     /// derivative entry) at the solve's start point. Verdict kNumericalError,
-    /// reached before anything is factorized. The returned point is the start
-    /// point, its multipliers cleared. Both engines.
+    /// reached before any step is computed. The returned point is the start
+    /// point, its multipliers cleared; the interior-point engine's residual fields
+    /// report what its evaluation measured, NaN where it measured nothing (the
+    /// SQP engine's: see SolveResult). Both engines.
     kNonFiniteStart = 4,
     /// The model returned a non-finite value, or threw EvaluationError, at an
-    /// iterate a step had reached, and the step could not be rolled back.
+    /// iterate a step had reached, and the step could not be rolled back; or, on the
+    /// interior-point engine, at the start point evaluated again after an iteration
+    /// that took no step, or in a later phase.
     /// Verdict kNumericalError. The returned point is that iterate -- the one
     /// whose evaluation failed -- with its multipliers cleared; the residual
     /// fields report what its evaluation measured, NaN where it measured
     /// nothing. Both engines.
+    /// Also, on the SQP engine, a scaled solve that would have ended kOptimal or
+    /// kInfeasible, when the final measurement of its point in the caller's units
+    /// fails in a quantity this status rests on. The iterate had been evaluated
+    /// with success, so it is returned with its multipliers; only the values that
+    /// could not be measured read NaN, and the message names the final
+    /// measurement. kInfeasible rests on the constraints and their Jacobian only:
+    /// it stays when just the objective or its gradient fails. A solve that would
+    /// have been labelled kAcceptable keeps the status and the reason it had
+    /// before the label.
     kNonFiniteIterate = 5,
     /// Every trial evaluation of an iteration failed (EvaluationError or a
     /// non-finite value), the iterate was not acceptable and feasibility
@@ -269,23 +304,28 @@ enum class StopReason {
     /// A stage of the interior-point iteration stopped making progress. Verdict
     /// kStalled. Interior-point.
     kStageStalled = 7,
-    /// Feasibility restoration converged to a point that is still infeasible.
+    /// Feasibility restoration converged to a point that is still infeasible: the
+    /// declared constraints or variable bounds are violated by more than
+    /// feasibility_tol (at a point within it the verdict is kStalled, kStageStalled).
     /// Verdict kInfeasible, uncertified (`infeasibility_certified` false). Interior-point.
     kRestorationLocallyInfeasible = 8,
     /// The QP subproblem failed (`QpStatus::kNumericalError`) and its retry budget
-    /// was spent. Verdict kNumericalError (kAcceptable at an acceptable point), or
-    /// kInfeasible (uncertified) for an infeasible subproblem. A QP stopped by its
-    /// minor-iteration cap is kSubproblemIterationLimit instead. SQP.
+    /// was spent, or an exception ended the building of its quasi-Newton form, which
+    /// is not retried. Verdict kNumericalError (kAcceptable at an acceptable point). A QP stopped
+    /// by its minor-iteration cap is kSubproblemIterationLimit instead. SQP.
     kSubproblemFailure = 9,
     /// Feasibility restoration was requested and could not be serviced: the
     /// request came from inside a restoration sub-solve, or the per-solve entry
     /// cap was spent. Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
     kRestorationRefused = 10,
     /// Restoration ended at a point where the model is not finite. Verdict
-    /// kNumericalError. SQP.
+    /// kNumericalError. SQP. (An infeasible verdict stays kInfeasible when only
+    /// the objective or its gradient is not finite there.)
     kRestorationNonFinite = 11,
     /// The restoration sub-solve converged without a claim: the point is
-    /// neither feasible enough to resume from nor infeasible enough to certify.
+    /// neither feasible enough to resume from nor infeasible enough to certify, or it
+    /// was not confirmed over every constraint as a stationary point of the
+    /// infeasibility measure (the message says what was missing).
     /// Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
     kRestorationNoClaim = 12,
     /// The restoration sub-solve itself ended kNumericalError. Verdict
@@ -310,17 +350,17 @@ enum class StopReason {
     /// no escape went to: the restoration entry's escape budget
     /// (SqpAdvancedOptions::max_restoration_escapes) or the iteration budget was spent, or the
     /// lower point could not be evaluated (the message says which). What was verified depends on
-    /// the second derivatives: EXACT -- the violation's composite second directional derivative
-    /// along a critical direction is negative, which proves the point is NOT a local minimizer
-    /// of the violation; DIFFERENCED (quasi-Newton) -- a strictly lower-violation point exists
-    /// within the local radius of the point, confirmed at three shrinking scales, and nothing
-    /// more. Verdict kInfeasible, uncertified. SQP.
+    /// the second derivatives: EXACT -- a lower violation was found by evaluation along a critical
+    /// direction or a curved path, which can happen at a strict local least violation whose slope
+    /// is below the tolerance; DIFFERENCED (quasi-Newton) -- a strictly lower-violation point
+    /// exists within the local radius of the point, confirmed at three shrinking scales, and
+    /// nothing more. Verdict kNumericalError: the restoration failed. SQP.
     kRestorationSecondOrderRefuted = 17,
     /// A column-scaled solve converged in its scaled units, the caller-unit stationarity
-    /// guard refused the point (a component above `optimality_tol` both absolutely and
-    /// relative to its own terms), a least-squares re-estimate of the prices did not
-    /// resolve it, and kRefusalStallWindow consecutive refused majors each left x unchanged to
-    /// rounding level (componentwise |dx_j| <= 10 eps max(1, |x_j|), the engine's variables)
+    /// guard refused the point (a component above `optimality_tol`), a least-squares
+    /// re-estimate of the prices did not resolve it, and kRefusalStallWindow consecutive
+    /// refused majors each left x unchanged to rounding level (componentwise |dx_j| <= 10 eps
+    /// max(1, |x_j|), the engine's variables)
     /// without reducing the guard's measure by 10%: the iteration has stopped and what is
     /// left is below its resolution. A moving iterate, or the entry of an elastic/restoration
     /// phase, restarts the window.
@@ -331,10 +371,10 @@ enum class StopReason {
 };
 
 /// @brief What the SQP restoration certificate's second-order check established behind a
-///        kInfeasible verdict (SolveResult::infeasibility_second_order).
+///        kInfeasible verdict, or instead of one (SolveResult::infeasibility_second_order).
 enum class SecondOrderCheckState {
-    /// No second-order check stands behind the verdict: not kInfeasible, the interior-point
-    /// engine, or a certificate gate that refused before the check could run. The default.
+    /// No second-order check stands behind the verdict: neither kInfeasible nor the end where the
+    /// check refuted one, another stop reason, or the interior-point engine. The default.
     kNotRun = 0,
     /// The single-multiplier second-order necessary condition holds on the critical cone TO
     /// THE STATED TOLERANCE, found by an exhaustive search under EXACT second derivatives --
@@ -348,16 +388,18 @@ enum class SecondOrderCheckState {
     /// enters) and the condition holds vacuously. Differenced mode never passes otherwise.
     kPassed = 1,
     /// The check could neither prove the condition nor find a lower point: an enumeration or
-    /// evaluation bound, negative curvature without a confirmed decrease, differenced second
+    /// evaluation bound, negative curvature without a confirmed decrease (with exact second
+    /// derivatives: along no straight line and no curved path that was tried), differenced second
     /// derivatives on a cone of dimension > 0 (whose search finding nothing proves nothing),
     /// unclean numerics, or a stop (a stop token or a callback's stop, alike), deadline or
     /// exhausted factorization budget already in force when it started (it then does no
-    /// work). The certificate is first-order only.
+    /// work). Only the first-order test of the restoration phase stands behind the exit.
     kLimited = 2,
     /// The check found a lower-violation point no escape went to
-    /// (StopReason::kRestorationSecondOrderRefuted, uncertified). Exact second derivatives: a
-    /// proof that the point is not a local minimizer of the violation; differenced: a strictly
-    /// lower-violation point within the local radius, confirmed at three shrinking scales.
+    /// (kNumericalError, StopReason::kRestorationSecondOrderRefuted). Exact second derivatives: a
+    /// lower violation found by evaluation along a critical direction or a curved path;
+    /// differenced: a strictly lower-violation point within the local radius, confirmed at three
+    /// shrinking scales.
     kRefuted = 3,
 };
 
@@ -377,7 +419,7 @@ enum class MessageKind {
     /// The inertia ladder exhausted its attempts: `k` attempts, observed `p`/`n`/`z`,
     /// expected `expected_p`/`expected_n`.
     kInertiaExhausted = 3,
-    /// The feasibility phase stalled with its restoration budget exhausted: `a` is
+    /// The feasibility phase stalled and may not enter restoration again: `a` is
     /// the infeasibility now, `b` at the last restoration entry.
     kFeasibilityStall = 4,
     /// A phase reached kDiverging or worse; the remaining phases are skipped.

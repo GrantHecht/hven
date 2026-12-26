@@ -71,6 +71,14 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
 | `SqpResume.HvenResume` (+ `ResumeEligible`, `ResumeObs`, `SeedStart`) | hven SQP `sqp_solver.cpp:7361-7424, 8434-8502` (@ f651ed1f8; [ANCHOR-DRIFT 2026-12-14] re-anchored from a1bcf9a30 `7263-7326, 8339-8407`, cited lines unchanged); `funnel.cpp:129` | **hven's resume, clause by clause** (each constructor and field cites its line): the reduction arm compares `h_r` with `κ_r·h(REQUESTING iterate)`; a candidate only seeds the phase's start (the code takes a finite candidate iff its violation is below the requesting iterate's; `SeedStart` is an over-approximation: every code seed is a `SeedStart`, not conversely); the width appears in neither arm; the re-base is unconditional Eq. (13) |
 | `FunnelVariants.CandidateRelativeResume` | — | a HYPOTHETICAL gate relative to a rejected trial; not hven's (see Review history) |
 | `FilterParams.Shrink` | hven `Filter::clear`, `restore_acceptance_state` | `F ← G` with `F_0 ⊆ G ⊆ F`, `G` up-closed; no trigger (any shrink at any step) |
+| `LsSlack.slackAccept`, `carryAccept`, `debtNext` | WB06 §3.10 | the Armijo test with the round-off slack at every step (the default interior-point search), and with the slack carried as a debt (a rule that is not in the code @ 22b0d355d) |
+| `LsSlack.DebtStep`, `LsSlack.ChargedStep` | — | f-type steps with the debt, h-type steps and restorations. In `ChargedStep` the filter entry and (18b) read `φ − debt`, and (18b) has the slack; (18a) has none, unlike the code. Rules, not the code @ 22b0d355d |
+| hypotheses at the iterate `K` of `LsSlack.charged_tail` (`LsMixedMore`) | hven `Filter::clear`, `reset_barrier_history`, `prepare_restoration_start`, `notify_switch_to_optimality` (@ 95d966134) | a run that follows `ChargedStep` only from `K` on. The filter at `K` is up-closed and contains `F_0`; the point `K` may lie in it. The code's corner list with the separate ceiling `θ_max` is always such a set, also after a clear and after an addition outside an accept |
+| `FullStep.fullSwitching` (with `strategyS`) | KLV24 (10) at the full step; hven `SwitchingAcceptance::compute_switching_holds` for the funnel with `ipm.line_search_alpha_min` on (@ d6ed36021) | `δθ² ≤ −m/α`, the model value at `d` for a linear model. The code also asks for `m < 0`, which makes a difference only at `θ = 0`, `m = 0`. In `full_step_run` the switching test includes `α ≥ α_min`; the code does not ask this of the first trial |
+| `LsBudget.BudgetStep`, `RunStep` | WB06 §3.10 | one accepted, tested step of a filter line search in which at most `B` accepts may use the round-off slack, and only in (20); `RunStep` adds runs of steps without a test. A rule, not the code @ 22b0d355d, which gives the slack to every step, in (18) and (20) |
+| `LsRenewal.Renew`, `Event`, `RenewalStep` | — | the same with a count that is set back to zero. A renewal needs a value `v` with `tol ≤ v ≤ q r`, where `r` is the value of the last renewal; which rule decides is left open. A rule, not the code |
+| `LsRenewal.account` | — | one such rule: `v` is the largest error of the last `w + 1` counted points |
+| `LsStored.Grid`, `stored` | hven `Filter::augment` (@ 22b0d355d) | the stored value of `φ` for a filter entry, with the next smaller double where the margin rounds away. The code has the rounded value only |
 
 ## What is proved (theorem names, in plain words)
 
@@ -93,9 +101,18 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
 - `T1_filter_invariant`, the T1 statement Lemma 9 and Theorem 1 lean on. Along every run from
   `F_0`: (i) `(θ_k, φ_k) ∉ F_k` (Remark 3; used at (41) and (35)); (ii) `F_j ⊆ F_k` for `j ≤ k`;
   (iii) every `F_k` is up-closed (Remark 3, (19)); (iv) `θ_k < θ_max`.
+  **(i) is not guaranteed for the interior-point code as shipped.** By default the code relaxes
+  (18a) by `10 ε θ(x_k)` and (18b) by `10 ε |φ(x_k)|` (WB06 §3.10), but not the filter entry. The
+  region that a step adds is the set of the pairs that fail both exact tests. So a step that
+  augments the filter and passes (18) only through one of the two slacks ends inside the region that
+  it adds, for every size of `θ_k`. For `0 < θ_k ≤ 2.2e-7 |φ(x_k)|` even a step that changes
+  neither measure does this (`LsSlack.relaxed_h_test_lands_in_filter`, RULE-LEVEL). The same holds
+  for part (i) of every T1 statement about the interior-point filter line search in this library.
 - `filter_step_cases` and `filter_no_cycle`: no reference run is eventually periodic in `(θ, φ)`.
   This is W&B05 §2.2's argument around (15), assuming `η > 0` and Lemma 4's conclusion (28) at the
   iterates, stated on the model value (`m(α) < 0` at feasible iterates), so no linearity is used.
+  It needs the exact Armijo test. With the round-off slack of WB06 §3.10, which the default
+  interior-point search uses, it is false: `LsSlack.no_cycle_needs_exact_test` (RULE-LEVEL).
 - **T2** (A, for the acceptance core). `T2_run`, `T2_inside_filter`, `T2_periodic`,
   `T2_not_reference_run` and `T2_commit_not_sound` work on a feasible one-dimensional problem:
   `c(x) = 1 − x + (3/8)x² + (1/8)x³ = 0` with zero objective, the Newton direction (which is exactly
@@ -106,6 +123,54 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
   prevent. Hence the run is not a run of Algorithm I, and the commit is not a sound fallback. It is
   not a machine execution of the full solver; every modelled acceptance predicate and the commit
   match the code.
+
+**Round-off slack (`LsSlack`, `LsMixed`, `LsMixedMore`)** (B: rules in the abstract; see the entries
+of 2026-12-21)
+- With the slack `10 ε |φ|` at every step the filter and the funnel line search can repeat full
+  steps for ever without decrease (`filter_slack_cycles`, `funnel_slack_cycles`, RULE-LEVEL).
+- With the slack carried as a debt and charged to the filter, every accepted step is a step of the
+  exact method for `φ − debt` (`charged_isRun`). For the slack `10 ε |φ|`, `θ → 0` follows if the
+  slopes are bounded and `φ` is bounded below on the run (`charged_theta_tendsto_rel`), also if
+  finitely many steps are of another kind (`charged_tail_rel`). Without the charge it fails
+  (`uncharged_theta_not_tendsto`, RULE-LEVEL).
+- The debt excludes an endless repetition; it does not end one soon. With `η = 1e-8`, `κ = 5`
+  and no debt at the start, the f-type test accepts steps that leave `φ` unchanged and promise at
+  most `κ` slacks at least `2e7` times in a row (arithmetic from `carry_null_steps`, not a
+  measurement).
+
+**Switching condition at the full step (`FullStep`)** (B; see the entry of 2026-12-21)
+- `full_step_cert`, `full_step_run`: with KLV24 (10) read at the full step, a linear model and
+  `α ≥ α_min` on every f-type step, each such step decreases `φ` by at least `η δ α_min θ²`, and
+  `θ → 0` along the run. hven's interior-point funnel does not meet the hypothesis on
+  `α`, and its Armijo test has a round-off slack.
+- `full_step_needs_floor` (RULE-LEVEL): without that hypothesis `θ = 1` for ever is possible.
+- `soft_entries_repeat` (RULE-LEVEL): when a step without a filter test leads to the point where
+  restoration is entered, entries at the same `θ` can repeat for ever.
+
+**A budget of slack accepts (`LsBudget`, `LsRenewal`)** (B: rules in the abstract. The rule is a
+CANDIDATE in a comparison by measurement; the solver does not contain it; see the entry of
+2026-12-22)
+- The slack is allowed in (20) only, for at most `B` steps per barrier problem, and every other step
+  that leaves the filter unchanged passes the exact (19) and (20). Then `θ → 0`, if the slopes are
+  bounded and `φ` is bounded below (`budget_theta_tendsto`), and the measures `(θ, φ)` do not become
+  periodic, if at `θ = 0` the direction is one of descent and the step is a tested one
+  (`budget_no_cycle`). Both allow runs of steps without a test that begin at a point entered in the
+  filter. Without that entry the statement on `θ` fails (`detour_without_entry`, RULE-LEVEL).
+- The budget may be renewed when an error measure has fallen by the factor `q`. If `R` bounds the
+  first reference and `q ^ N * R < tol`, there are at most `N` renewals and `B (N + 1)` slack
+  accepts (`renewals_le`, `units_le`), for any error measure and any rule that decides. The
+  statements on `θ` and on periods stay true (`renewal_theta_tendsto`, `renewal_no_cycle`).
+- What ends a loop that does not lower the error is the budget itself: at most `B` slack accepts
+  without a renewal (`units_between`). The bound for a whole phase is large: for `B = 50`,
+  `q = 9/10`, a window of 5 errors and first errors of at most `10 ^ 10` times the tolerance it is
+  10954, if every iteration counts and uses at most one unit (`candidate_bound`), and 11000 else
+  (`units_le`).
+
+**The stored filter entry (`LsStored`)** (B: a correction that is not in the code)
+- If the margin `γ_φ θ` rounds away, an entry does not block its own point
+  (`own_point_not_blocked`, RULE-LEVEL). With the next smaller double in its place it does
+  (`own_point_blocked`), and the only new refusals are trials with exactly the same `φ`
+  (`new_refusals`). It does not give back the margin that the proof of `θ → 0` needs.
 
 **Funnel (`Funnel`, `FunnelCounterexample`)**
 - `klv_lawful`, `max_lawful`: both width updates are lawful. The max form's width bound needs the
@@ -235,7 +300,11 @@ never commits a rejected trial (`BacktrackingLineSearch::compute_next_iterate`, 
   supplied to switching and Armijo alike (`LSData.model`), in particular for KLV24's quadratic
   (5b)/(6b) along the trial step (`LSData.Quadratic`); its certificate `klv_cert` reads one value.
   It does not cover a reading in which (10) is evaluated at the full step and Armijo at `αd`
-  (paper finding 2).
+  (paper finding 2). That reading is covered by `FullStep.full_step_run`, for a linear model and
+  `α ≥ α_min > 0` on every f-type step. **Neither theorem applies to hven's interior-point funnel
+  @ d6ed36021**: with `ipm.line_search_alpha_min` on it reads (10) at the full step, and it does
+  not meet the hypothesis `α ≥ α_min` on f-type steps, because the first trial of a line search is
+  not compared with `α_min`. Its Armijo test also has a round-off slack, which neither theorem has.
 - Generic forms for reuse: `funnel_run_feasible`, `funnel_run_feasible_or_stays`,
   `refStep_class` (the per-step (16)/(17) dichotomy), `klv_cert` (the f-type certificate
   `σδh²` from (10)+(11)).
@@ -408,9 +477,13 @@ Papers:
    search: `f(k) − f(k+1) ≥ σδh²` follows from (10)+(11) when both read the predicted reduction of
    the same trial step, as Uno does (`a51dab43`, `SwitchingMethod::switching_condition`); the
    proof's line-search remark instead reads (10) at the full step and needs `α ≥ α_min > 0` on every
-   f-type step, so the constant gains a factor `α_min`. Both readings are covered: `klv_cert` (any
-   model, including the quadratic one) for the first, `wb_cert_alphaMin` (with `s_f = 1`) for the
-   second.
+   f-type step, so the constant gains a factor `α_min`. The first reading is covered by `klv_cert`
+   (any model, including the quadratic one, and any `α > 0`), the second by
+   `FullStep.full_step_cert` (linear model, `α ≥ α_min`). Without `α ≥ α_min` on the f-type steps
+   the second reading does not give `h → 0` (`FullStep.full_step_needs_floor`, RULE-LEVEL).
+   [Corrected 2026-12-21: this finding named `wb_cert_alphaMin` with `s_f = 1` for the second
+   reading. At `s_f = 1` that theorem reads (10) at the trial step
+   (`FullStep.filter_switching_one`), and `α_min` drops out of its conclusion.]
 3. **Restoration is outside (16)/(17).** Restoration iterates may raise `f`. The theorem concerns
    the optimality-phase sequence with each restoration phase collapsed into one step. KLV24's exit
    test makes that step an h-type step (`klvExit`), and an infinite restoration phase is
@@ -453,8 +526,9 @@ Audits (branch `mac/design-departures-audit` @ def47e84a):
     `max_contract_needs_membership` with `F2_run`, `klvExit`, `ipmExit`). C.11a's membership needs
     `θ̂ ≥ 0`, which holds for a violation measure.
 11. **C.2 F6** lists "every accepted f-type step has α ≥ α_min". Under the trial-step reading of
-    (10) (finding 2) this is not needed for F6. It is needed under the full-step reading and for
-    the W&B05-form switching without a slope bound (`wb_unbounded_slope_counterexample`).
+    (10) (finding 2) this is not needed for F6. It is needed under the full-step reading
+    (`FullStep.full_step_run`; without it `FullStep.full_step_needs_floor`) and for the W&B05-form
+    switching without a slope bound (`wb_unbounded_slope_counterexample`).
 
 ## The model–code gap (each item is a candidate test or assert)
 
@@ -525,6 +599,12 @@ not the stashed-count restore. The other old ranges overlap their code shifted b
    - Armijo = `armijo_holds`;
    - `hProgress` = `is_acceptable_to_current`. The code's extra objective-max-increase rule only
      makes acceptance stricter.
+
+   Since 0.2.1 the default search relaxes the Armijo test and (18b) by `10 ε |φ(x_k)|` and (18a) by
+   `10 ε θ(x_k)` (WB06 §3.10). `FStep` and `HStep` do not contain this slack. An accepted step of
+   the default search is an `FStep` or an `HStep` only when it also passes the test without the
+   slack. The slack exceeds the Armijo term for every step whose predicted decrease is below about
+   `2.2e-7 |φ(x_k)|`.
 2. The filter entry added on an h-type accept is the open corner `((1−γ_θ)θ_k, φ_k − γ_φθ_k)` of
    the **current** iterate (`Filter::augment`), and nothing else ever adds entries.
 3. The filter only grows within a fixed-μ phase. The code departs from this, outside the reference
@@ -636,6 +716,8 @@ Suggested Debug asserts:
 Suggested counter: committed-but-rejected steps (audit entry 29, experiment ii).
 
 ## Review history
+
+The authors and readers named in these records are automated; no human review is claimed.
 
 An independent review of statement faithfulness (against the papers and the hven code) found two
 blockers and two major issues in the revision at `95b796503`. Resolutions:
@@ -1382,7 +1464,7 @@ push landed, same signatures, all green and audited: `sq1_ladder_floor` (T2b),
 `sq1_trichotomy_with_hb` (T5), helper `CriticalityRun.fTail_width_const`. SQ1-T6 (the no-reset
 alternative under a named `hNoSub`) is signature-only in the statements doc, awaiting the
 decision — not proved. FLT02 standing (decided 2026-12-14): the working copy outside the repository may be consulted
-for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness reviewer lifts it. Kind:
+for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness review lifts it. Kind:
 (A) over the classified run model for the theorems as stated; (B) in force for L3/L5's contract
 reading (safeguard + Δ° reset, not shipped at f651ed1f8 — §5 findings unchanged).
 
@@ -1495,7 +1577,7 @@ calibrated); one fix round landed, and its scoped re-review is recorded at `748e
   load-bearing (a run with all other T6 rows, vanishing radii, and hNoSub failing at every
   major).
 - FLT02's UNVERIFIED-AGAINST-SOURCE labels (two earlier appends above) are LIFTED: the
-  reviewer verified Thm 7's branch structure against the SIAM PDF (case 1 pp. 55–56, case 2
+  review verified Thm 7's branch structure against the SIAM PDF (case 1 pp. 55–56, case 2
   pp. 56–57; KLV26's "[16, Lemma 4]" is Lemma 5 in the SIAM numbering).
 - F3 corrections to the append above: the cap theorems now run the SHIPPED `η = ηφ = 1e-8`
   (η = 1/2 was not a shipped constant; η enters no branch of the proofs); "the cap is the
@@ -1521,7 +1603,7 @@ conditional.
 
 **2026-12-14 (append, reviewed 2026-12-14 — P-1: does `hNoSub` propagate?):** new module
 `SqpNoSubPropagation.lean` (statements doc §10). PROVED, with one quantifier correction to the
-reviewer's sketch.
+review's sketch.
 - **The correction.** L7h's `h_{k+1} ≤ ½·n·m·M·Δ_k²` gives `μ·h_{k+1} ≤ Δ_k` only while
   `μ·C·Δ_k ≤ 1` and `Δ_k ≤ ν`. Larger radii need `h_{k+1}` small at the analysis scale. So
   "`hNoSub` once" means once at an index past an analysis-determined, code-unknown tail `K⋆`.
@@ -1785,7 +1867,7 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 **SQP driver P2 sign-off (2026-12-16).** The P2 entry below and the P1 model correction above
 (`contracts/README.md` corrections 24-34) are REVIEWED 2026-12-16: independent review
 @ `90726562e`, scoped re-review @ `3d9b14d79`, signed off. The clean-up after it (`3f5d4cdeb`: the
-impossible disjunct of `restoStep_admitted` removed; `2c0eab01f`: two docstrings) was checked by
+impossible disjunct of `restoStep_admitted` removed; `2c0eab01f`: two docstrings) was checked
 at sign-off. Reviewed means the statements and prose are faithful as scoped, nothing more. The
 per-entry and per-file "UNREVIEWED" tags for P2 and for corrections 24-34 are replaced by
 "reviewed 2026-12-16". QP-15 was, at the P1/P2 pin `ef0cc6796`, an ASSUMED row and an open code
@@ -2290,7 +2372,7 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   from their statements (`p5_w2_regime5_combined_reach`, `p5_w2_regime5_fStretch_reach`); the
   configuration's departures from shipped are listed with why each is inert. (B) At tolerance
   zero, the infinite run: `extract_hvenCritRun`, the tail, `sq1_trichotomy_tail`
-  (`p5_w2_zero_tol`). The QP answers are ARGUED, not proved: an exact-fraction hand check
+  (`p5_w2_zero_tol`). The QP answers are ARGUED, not proved: an exact-fraction check
   confirmed them, and the oracle relation is the weakest the contract rows allow.
 - **Unexercised by any P4-P5 witness:** a rejected rung (so `JudgedFin` and `p5_reject` only
   vacuously), the h-type arm on a convergent tail, a resume, stay or undo on the P5 runs, the
@@ -2307,3 +2389,263 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
 - Audit: `globalization-axioms.txt` 985 → 1591 entries across P3-P5, the 985 earlier entries a
   byte-identical prefix; `axioms.txt` and `qp-kernel-axioms.txt` unchanged; axioms
   `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`, no `native_decide`, no `axiom`.
+
+**2026-12-21 (append, REVIEWED 2026-12-21; see the review record below) — the round-off slack of
+the interior-point line search (`LsSlack`, `LsMixed`).** Kind (B): theorems about rules, not about
+the code as shipped. Code read at `22b0d355d` (`armijo_holds`, `roundoff_le`,
+`is_acceptable_to_current`).
+- **`LsSlack`, one stretch of f-type steps.** With the slack `10 ε |φ|` at every step a strictly
+  convex function of one variable gives an endless run of full steps between two points
+  (`filter_slack_cycles`, `funnel_slack_cycles`, `no_cycle_needs_exact_test`; RULE-LEVEL,
+  degenerate: `θ = 0`). A larger `η` (`larger_eta_cycles`), an augmentation at these steps
+  (`augmenting_cycles`) or a limit on the promised decrease alone (`small_promise_cycles`) does not
+  exclude it; all three are RULE-LEVEL, on the same example, two of them with a larger constant in
+  the objective. The carried rule grants the slack once per stretch: what was
+  used is a debt `e`, and a promise above `κ δ` gets no slack. A stretch then loses at most one
+  slack in total (`carry_total`), and no step of it is refused if every step truly decreases `φ` by
+  at least `c m` with `κ (c − η) ≥ 1`, every computed value has an error of at most `δ/2`, and the
+  stretch begins without a debt (`carry_no_false_refusal`). Below the limit a full debt can refuse
+  a good step at every length (`full_debt_refuses`, RULE-LEVEL).
+- **The carried rule limits the loss, not the number of steps.** A step that leaves `φ` unchanged
+  adds `η m` to the debt. From debt zero, with a constant slack `δ` and a constant promise
+  `m ≤ κ δ`, `K` such steps are all accepted exactly when `K η m ≤ δ` (`carry_null_steps`). That
+  holds for every `K ≤ 1/(η κ)`, which is `2e7` for `η = 1e-8` and `κ = 5`, and a smaller promise
+  allows more. So such a repetition ends, but only after more steps than any practical iteration
+  limit. This is arithmetic from the statement, not a measurement. Such a step is refused at once
+  only if its promise is above `κ δ` (`carry_refuses_null`). The charged rule treats
+  f-type steps in the same way.
+- **`LsMixed`, f-type steps, h-type steps and restorations.** In the charged rule the filter entry
+  and (18b) read `φ − e`, and the overrun of (18b), at most one slack, is the new debt. Every
+  accepted step is then a step of the exact method for `φ − e` (`charged_isRun`), and `(θ, φ − e)`
+  is never in the filter (`charged_T1`). `θ → 0` if the slopes are bounded and `φ` is bounded below,
+  for the slack `10 ε |φ|` (`charged_theta_tendsto_rel`, in `LsMixedMore`; a general slack has to be
+  bounded on the run, `charged_theta_tendsto`). With an uncharged filter `θ → 0` fails, whatever
+  remains of the debt after an augmentation (`uncharged_theta_not_tendsto`: RULE-LEVEL, a constant
+  slack, abstract
+  data, no smooth problem). The funnel needs no charge (`funnel_theta_tendsto`).
+- **What "no cycle" means here.** Not for ever; it does not mean "soon" (see the number above).
+  `charged_no_cycle` and `debt_no_cycle` exclude a period in the measures and the promised decreases
+  together. Unlike `filter_no_cycle` they do not exclude a period in `(θ, φ)` alone, which is
+  possible with promises that tend to zero (`measures_can_repeat`: RULE-LEVEL, degenerate, `θ = 0`
+  and a constant slack, abstract data). For the charged rule a period in `(θ, φ − e)` is excluded
+  (`charged_no_period_owing`). All of them assume a negative model value wherever `θ = 0`.
+- **Assumption on steps without a test.** Every step of the run is one of the tested kinds, so a
+  step that raises `φ` without touching the debt is outside. Finitely many such steps do no harm to
+  `θ → 0` for the charged rule (`charged_tail`, `charged_tail_rel`): it is enough that from some
+  iterate `K` on every step is a tested one, and that the filter at `K` is up-closed and contains
+  `F_0`. For infinitely many nothing is claimed.
+- **NOT covered:** second-order corrections; steps accepted without a test (soft step, watchdog,
+  tiny step); removal of filter entries (the filter-reset rule); changes of the barrier parameter
+  (for `θ → 0` with the charged rule: infinitely many of these four kinds);
+  criticality, the termination of the line search and `α_min` (the charged rule can refuse trials
+  that the exact method for `φ − e` accepts); the rounding of the tests, of the debt and of the
+  stored entry; a slack in (18a), which the code has and the charged rule has not. The gate
+  `θ ≤ θ_min` is not modelled; a step from above it that satisfies (19) and augments the filter has
+  the shape of `ChargedStep.restore`.
+- Audit: 52 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
+
+**2026-12-21 (review record — the round-off slack).** The statements of `LsSlack` (42 theorems) and
+`LsMixed` (10 theorems) are REVIEWED 2026-12-21 (independent statement review @ `3c44a7cc0`), by one
+automated reader that did not write the modules, against the code at `22b0d355d`. Verdict: sign-off
+for `LsSlack` on condition of comment changes; for `LsMixed` first no sign-off, because five
+theorems asked for a bound of the slack on all measures, which `10 ε |φ|` does not have. They now
+ask for it at the iterates of the run. The reader wrote and compiled the new form, and the
+automated author confirmed it. The changed comments say what "no cycle" excludes, that results
+about refused trials do not carry over, that (18a) has no slack in the charged rule, and that the
+examples of the cycle are degenerate. They are applied in the reader's words; no other reader has
+seen them. Not covered: the papers, which were not opened, and any C++ implementation of the rule.
+Reviewed means that the statements and the prose are faithful as scoped, nothing more.
+
+**2026-12-21 (append, REVIEWED 2026-12-21; see the review record below) — sharper hypotheses for
+the charged slack (`LsMixedMore`).** Kind (B): theorems about rules that are not in the code @
+`95d966134`. The entry on `LsSlack` and `LsMixed` above now cites them.
+- **`φ` bounded below is enough.** For a slack `ρ |φ(x_k)|` with `η κ ρ + 2 ρ ≤ 1/2`, `θ → 0` holds
+  under the hypotheses of `WB_theorem1` (`charged_theta_tendsto_rel`), and for the funnel with
+  KLV24's published width update, the debt set to zero at each update, under those of `KLV_theorem1`
+  (`funnel_theta_tendsto_rel`). A large debt needs a large `|φ|` at the step before, and if `φ` then
+  falls, the fall pays the debt. With `ρ = 10 · 2⁻⁵²` the slack is `eps10`, the one of `roundoff_le`
+  with the base `φ(x_k)`, and the condition holds whenever `η κ ≤ 1`.
+- **Finitely many other steps.** `charged_tail` and `charged_tail_rel` ask for charged steps and for
+  the bounds only from an iterate `K` on. The point `K` may lie in the filter and its debt may be
+  any number, because after one charged step `(θ, φ − e)` is outside the filter
+  (`charged_step_owing`).
+- **What this asks of the code.** The two conditions on the filter at `K` always hold there: it is a
+  list of corners with the ceiling `θ_max`, and the removal of dominated corners does not change the
+  set. What interrupts a run of the relation is a clear of the filter (the reset rule, a change of
+  the barrier parameter, `reset_barrier_history`), a corner added outside an accepted step (the
+  start of the soft step, the return from the experimental proximal restoration), a retraction, a
+  new `θ_max`, and a step without a test. `K` has to lie after the last of them.
+- **Periods.** `charged_no_cycle_all` and `debt_no_cycle_all` need no upper bound of the slacks.
+  `charged_no_period_owing` is the analogue of `filter_no_cycle` for `(θ, φ − e)`.
+  `measures_can_repeat` (RULE-LEVEL, degenerate: `θ = 0`, a constant slack, abstract data) shows
+  that `(θ, φ)` alone can repeat for ever. None of them limits the number of steps in practice; see
+  the number in the entry above.
+- `charged_step_debt`: after a step the debt is at most the slack of that step.
+- **NOT covered:** as in the entry above; `ChargedStep` with a slack whose base is not `φ(x_k)`, for
+  example `φ(x_k) − e`.
+- Audit: 10 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
+
+**2026-12-21 (review record — sharper hypotheses for the charged slack).** The statements of
+`LsMixedMore` (10 theorems) are REVIEWED 2026-12-21 (independent statement review @ `9fd965799`),
+by one automated reader, the one of the record above, against the code at `95d966134`. Verdict:
+sign-off, on condition of comment changes. Not all of the module had an independent reader:
+`charged_no_period_owing` and `measures_can_repeat` are the reader's own statements and proofs,
+which the automated author of the module took over unchanged, so the author is their only reader.
+`charged_tail` began as a statement of the reader; the author weakened its hypotheses, and the
+reader checked the new form. The reader also checked in Lean, outside this library, that the
+hypotheses of the two `ρ |φ|` theorems can hold together for `η = 1e-8`, `κ = 5` and
+`ρ = 10 · 2⁻⁵²` (for the filter with `θ > 0` at every iterate and a positive debt after the first
+step; for the funnel only with `θ = 0`), and that `charged_tail` applies to a run whose first point
+lies in the filter. The changed comments and the README texts are the reader's words; no other
+reader has seen them. Not covered: the papers, which were not opened, and any C++ implementation of
+the rule. Reviewed means that the statements and the prose are faithful as scoped, nothing more.
+
+**2026-12-21 (append; reviewed, see the review record below) — the funnel switching condition at
+the full step (`FullStep`).** Kind (B): theorems about the relation. The places in hven that they
+are compared with were read @ `d6ed36021`.
+- **Correction.** Finding 2 named `wb_cert_alphaMin` with `s_f = 1` for the reading of KLV24 (10)
+  at the full step. That theorem reads the trial step there (`filter_switching_one`).
+- **The full-step reading.** `full_step_cert` is `klv_cert` with `δ α_min` for `δ`: from
+  `δθ² ≤ −s` and `α ≥ α_min` follows `δ α_min θ² ≤ −αs`. `full_step_run` is KLV24 Theorem 1 with it,
+  for the published funnel, a linear model and `φ` bounded below on the run.
+- **The hypotheses that hven does not meet.** (i) The exact Armijo test: hven's has the round-off
+  slack `10 ε |φ|`, so an f-type step with `α = 1` can leave `φ` as it is when
+  `η δ θ² ≤ 10 ε |φ|`. (ii) `α ≥ α_min` on every f-type step. The first trial of
+  a line search is not compared with `α_min`, so an f-type step below it is possible. In a trace
+  (ii) can be checked: every f-type accept has a step of at least `α_min`.
+- `full_step_needs_floor` (RULE-LEVEL; `θ = 1`, constant slope, abstract data): f-type steps
+  `α_k → 0` for ever, `φ` bounded below, `θ` constant.
+- `soft_entries_repeat` (RULE-LEVEL, abstract data): the filter holds the point where a soft stage
+  starts, not the point that a soft step leads to. So the lower bound of `θ` at the restoration
+  entries does not bound their number. Adding the entry point to the filter does not change this.
+- **NOT covered:** a first trial below `α_min`; steps that are accepted without the funnel test
+  (soft steps, the tiny step); second-order corrections; the round-off slack; changes of the
+  barrier parameter; a width that is set anew; a model with curvature; rounding.
+- Audit: 5 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
+
+**2026-12-21 (review record — the switching condition at the full step).** The author of the
+statements and proofs of `FullStep` (5 theorems) and of the texts above is the automated reader of
+`LsSlack`, `LsMixed` and `LsMixedMore`, so that reader's own check is not an independent review. A
+second automated reader, the author of `LsSlack`, reads the module. Verdict of the second reader:
+the five theorems are faithful as scoped, after changes of wording in three comments (the round-off
+slack as a second reason why hven's funnel is outside, the restoration step in `full_step_run`, and
+what `soft_entries_repeat` states). That reader compared the module and these texts with the code @
+`d6ed36021`, compiled the module, and checked in Lean, outside this library, that `s_f = 1` is an
+admissible parameter, that for `α ≤ 1` the trial-step reading of (10) implies the full-step reading
+and not conversely, and that the round-off slack admits an f-type step without a decrease. The two
+readers have also read each other's other modules. No run of hven was made. The author checked in
+Lean, outside this library, that the hypotheses of `full_step_run` can hold together with `θ > 0` at
+every iterate, for f-type steps `α = 1` and `α_min = 1e-12`; h-type steps and restorations are not
+exercised there. The papers were not opened; what the texts say about the proof of KLV24 Theorem 1
+is taken from the entries above.
+
+**2026-12-22 (append; reviewed, see the review record below) — a correction of the SQP driver
+model: the exit of a certified restoration (`SqpDriver`, `SqpDriverRestoExit`).** `exitState` kept
+the restored point of a certified infeasible verdict only if the sub-solve's status was
+`infeasible`. The code tests the parent's status, which is `kInfeasible` exactly where the
+sub-solve ended `kOptimal` with a claim. The condition is now `o.status = .optimal ∧ o.certified =
+true` (`contracts/README.md`, correction 41; row RS-11). This is a correction of the model; the
+code was right, and nothing in it changes.
+- `exitState_certified`: a finite, certified answer of a phase that was not stopped is reported with
+  its own point and multipliers, also when it is worse than the entry point.
+- `certified_exit_differs`: with the rows `x = 0`, `x = 0`, `x = 1`, the entry point `x = 1/2` and
+  the certified point `x = 0`, the exit is at `0`; before the correction it was at `1/2`.
+  `certified_can_be_worse`: `0` minimizes the sum of the violations, and its largest violation is
+  larger than that of `1/2`.
+- No theorem became false and none changes its text. The theorems about `restoStep` and `Major` are
+  about the corrected exit now.
+- **NOT covered:** that the code certifies this point (the certificate is a recorded bit), and the
+  status that the parent reports, which is not part of the model's state.
+- Audit: 3 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
+
+**2026-12-22 (review record — the exit of a certified restoration).** The corrected `exitState`
+and the three theorems of `SqpDriverRestoExit` are REVIEWED 2026-12-22 (independent statement
+review @ `78e3ca25e`) by one automated reader, which wrote none of the statements, against the
+code @ `22b0d355d`. Verdict: sign-off, with one change of a text. The reader found that the keep
+test is the one of the code, that no other statement about `exitState` or `restoStep` became
+weaker or empty, and that the example is right. **Changed after the review:** the description of
+the field `certified`, in `SubOut` and in the contract sheet. The flag needs a claim, no
+refutation by the second-order check, and the certificate test; the sheet had named the last one
+only. The new description is in the reader's words. A second automated reader, which wrote the
+Lean text of this entry and had put the description into the files, compared it with the code @
+`907091f84` and @ `22b0d355d` and found it exact: it asks for the three things that the code
+tests, and for no other. A check that ended without a decision does not refute a point. **An
+over-approximation:** the model does not tie the bit to a claim, so it keeps an answer that is
+`optimal` and certified without one (the reader checked this in Lean, outside this library). The
+code has no such answer. **Not checked by the reader:** a build at this commit (made afterwards,
+with the audit), the line numbers at `907091f84`, and a run of hven. Reviewed means that the
+statements and the prose are faithful as scoped, nothing more.
+
+**2026-12-22 (append; reviewed, see the review record below) — a renewed budget of slack accepts
+(`LsBudget`, `LsRenewal`), and the stored filter entry (`LsStored`).** Kind (B): theorems about
+rules that are not in the code. Code read @ `22b0d355d`. **The budget rule is a candidate of a comparison by measurement. No
+rule for the solver is decided, and today's solver has no budget.**
+- **Purpose.** With the slack `10 ε |φ|` at every step an interior-point search can repeat steps
+  for ever (`LsSlack.filter_slack_cycles`). A debt excludes this only after more steps than any
+  practical limit. A budget counts the accepts that need the slack, and so ends the repetition
+  after `B` of them.
+- **`LsBudget`, one budget.** The slack is allowed in (20) only, for at most `B` f-type steps whose
+  promised decrease is at most `κ δ`. A filter that stays unchanged after an h-type step needs (19)
+  and the exact (20). `slack_count` and `slack_rise` bound the number of these steps and the rise
+  of `φ` through them. `budget_run_exists` is a run that meets all hypotheses.
+- **The limit on the promised decrease** (`-αs ≤ κ δ`) is used by no proof: the count alone ends
+  every repetition. Its purpose is speed. It refuses at once a step whose promised decrease is
+  large enough to be seen in `φ` and did not come; such a step should be shortened, not excused by
+  rounding, and it should not use up the budget. In the measurements so far its gain is seen only
+  on examples built to repeat.
+- **`LsRenewal`, the renewed budget.** The general statements are about a list of events, renewals
+  and slack accepts, in any order. They do not ask what the error is, whether it is a function of
+  the point, whether it falls between renewals, or which test the slack relaxes. They need three
+  things: every renewal value is at least `tol > 0`; it is at most `q` times the last one; the
+  first one is at most `R`. `renewals_le_log` gives the bound `1 + log (R / tol) / log (1 / q)`.
+- **The window.** `window_units_le` is the rule that renews on the largest of the last `w + 1`
+  errors: at most `N` renewals and `w + B N` slack accepts, if every iteration counts. `w = 0` is
+  the rule without a window (`plain_units_le`). A step that is taken back while its unit stays used
+  is outside these two; `units_le` covers it. `le_windowMax`: at most `w` low errors in a row do
+  not lower the reference below the level of the others. `window_bound_attained`: the bound is
+  attained for a constant error (degenerate).
+- **`LsStored`.** `run_infinite_range`: if every step either enters the point it leaves, with
+  `θ > 0`, by the corrected entry, or lowers `φ`, the run takes infinitely many values `(θ, φ)`. In
+  doubles there are only finitely many, so there such a run ends. Nothing is said about how soon.
+- **What a program must do, and what the code does today.** The table is about the filter search
+  with its default options.
+
+  | Hypothesis | Today's code |
+  |---|---|
+  | the slack only in (20), counted, at most `B` times | NOT met: no count; the slack is in (18a), (18b) and (20) of every step |
+  | after an h-type step the filter stays unchanged only if (19) and the exact (20) hold | NOT met: the verdict reads the relaxed (20) |
+  | the reference is never raised within a phase | nothing to compare. It has to live outside the state that a new barrier problem or a restoration resets, and has to be put aside during a restoration |
+  | a renewal value of at least `tol` | a program can test it: scaled by the tolerances, the error is at least 1 while the solve runs |
+  | a run of steps without a test begins at a point entered in the filter | met for soft steps and for a restoration that begin at a tested point. **NOT met for tiny steps**, and **not for the relaxed steps of the watchdog**, which is off by default. For tiny steps the hypothesis would be met if the point that a tiny step leaves were entered, like the first point of a soft stage; this is not recommended here, because the entry can refuse the ordinary step that follows |
+  | the filter is never cleared | met only after the last clear. The reset rule clears it at most 5 times per phase, and a new barrier problem starts a new filter |
+  | an accepted step is not taken back | NOT met: the code goes back if the next evaluation is not finite. The counts allow it, if the unit stays used. For the statements on `θ` and on periods such a step has to be left out of the run; that this is allowed is argued, not proved |
+  | one function `φ` | one barrier problem only. A barrier parameter that moves in every iteration is outside; the count of slack accepts is bounded there too |
+  | for the statements on periods: at a tested point with `θ = 0` the direction is one of descent, and no run of steps without a test begins there | an assumption; the code does not test it |
+  | bounded slopes, `φ` bounded below | assumptions about the problem and the run |
+  | the acceptance tests in exact reals, a linear model | assumptions of the model |
+
+- **NOT covered:** a slack in (18), paid from the budget or not: the counts hold for it, the
+  statements on `θ` and on periods are not proved; trials that are refused, so false refusals and
+  the end of a line search; optimality; the number of steps without the slack; the funnel, except
+  for the counts; a debt; the watchdog; the rounding of the tests; for `LsStored`: overflow,
+  entries with `θ = 0`, steps with a slack, and the claim that `θ_s < θ` after rounding, which is a
+  hypothesis (it can fail for subnormal `θ`).
+- Audit: 30 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
+
+**2026-12-22 (review record — a renewed budget of slack accepts, and the stored filter entry).** The
+statements of `LsBudget` (7 theorems), `LsRenewal` (15 theorems) and `LsStored` (8 theorems) are
+REVIEWED 2026-12-22 (independent statement review, before they were committed; compiled against the
+library @ `872c9cfb1`), by one automated reader, which wrote none of them, against the code @
+`22b0d355d`. Verdict: signed off, 26 FAITHFUL and 4 FAITHFUL WITH NOTE; no statement changed. The
+notes concern four docstrings of `LsRenewal`, which were corrected as the reader proposed. The
+reader also corrected the texts above, among them the bound for a whole phase: 11000, and 10954
+only if every iteration counts and uses at most one unit. The automated author of the modules
+checked in Lean, outside this library, that the doubles of `TwoSum` (no limit on the exponent) with
+any rounding to nearest meet the hypotheses of `LsStored.Grid`. Not covered: the papers, which were
+not opened, the proof steps, and any C++ implementation of the rules. Reviewed means that the
+statements and the prose are faithful as scoped, nothing more.

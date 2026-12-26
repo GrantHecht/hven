@@ -22,6 +22,9 @@ import QpKernelProofs.LabelR6
 import QpKernelProofs.TermNd
 import QpKernelProofs.ExactAcc
 import QpKernelProofs.FarkasExact
+import QpKernelProofs.MarginBox
+import QpKernelProofs.DerivedBox
+import QpKernelProofs.DerivedSteps
 import QpKernelProofs.Obligations
 import QpKernelProofs.PoR5
 import QpKernelProofs.PoScale
@@ -35,6 +38,40 @@ import QpKernelProofs.BLemmaFp
 import QpKernelProofs.CongFp
 import QpKernelProofs.DescentFp
 import QpKernelProofs.G16Models
+import QpKernelProofs.PhaseOneArith
+import QpKernelProofs.Phase1RT
+import QpKernelProofs.TermRep
+import QpKernelProofs.ResetModel
+import QpKernelProofs.Phase1Labels
+import QpKernelProofs.DriftModel
+import QpKernelProofs.SnapBox
+import QpKernelProofs.TwoSum
+import QpKernelProofs.WindowInward
+import QpKernelProofs.PhiConvert
+import QpKernelProofs.LuCert
+import QpKernelProofs.RepairInput
+import QpKernelProofs.KernelTerminal
+import QpKernelProofs.MultiplierBound
+import QpKernelProofs.SlopeBound
+import QpKernelProofs.EntryLabels
+import QpKernelProofs.PricingRestart
+import QpKernelProofs.PricingLink
+import QpKernelProofs.PriceScale
+import QpKernelProofs.RestoCertificate
+import QpKernelProofs.RestoRadius
+import QpKernelProofs.RestoReach
+import QpKernelProofs.RestoCurvature
+import QpKernelProofs.TermZero
+import QpKernelProofs.TermQp
+import QpKernelProofs.TermQpReach
+import QpKernelProofs.TermQpTest
+import QpKernelProofs.TermQpLeast
+import QpKernelProofs.TermQpModels
+import QpKernelProofs.TermQpEpochs
+import QpKernelProofs.TermQpRepeat
+import QpKernelProofs.TermQpPhaseOne
+import QpKernelProofs.TermQpFront
+import QpKernelProofs.RebasisStart
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -83,11 +120,18 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.LabelR6` — the 0.2.0 RELEASE labeller `QpSecondOrder` (r6 §1), its per-label claims
   and the negative results the release documentation cites.
 * `QpKernelProofs.TermNd` — T-R2 r5 §§3–4 TERM-ND-r5: the machine without SWAP, the `ℕ⁵` measure,
-  the window `B = 2n + 2|T₀| + 3`, concrete runs with re-basis, and terminal states.
+  the window `B = 2n + 2|T₀| + 3`, concrete runs with re-basis, terminal states, and the finite set
+  of stationary values of a quadratic.
 * `QpKernelProofs.ExactAcc` — T6(b): binary64 decoding and the integer `ExactAccumulator` (exact
   products, `int64_t` safety, top-digit bound, exact `sign()`).
 * `QpKernelProofs.FarkasExact` — T6(b): `farkas_exact_exceeds` decides the exact certificate, and
   composed with Theorem F(i) it certifies the QP's constraint system infeasible.
+* `QpKernelProofs.MarginBox` — which threshold makes that certificate exclude every point of the box
+  that passes a row test whose limit grows with the point.
+* `QpKernelProofs.DerivedBox` — finite sides derived from the rows, for every point that passes the
+  row test, and what the certificate over the derived box then excludes.
+* `QpKernelProofs.DerivedSteps` — the steps from one row or one block to such a side, and the
+  certificate for a threshold that covers the tolerance only.
 * `QpKernelProofs.PoR5` — round-5 obligations REP-EXIST, PO-3 and PO-1(b) (APP's smaller
   eigenvalue: monotonicity, and the floating-point APP-FP bound).
 * `QpKernelProofs.PoScale` — PO-SCALE: power-of-two scaling exact in the decode model (with the
@@ -97,13 +141,88 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   `Φ′_hi < 0`.
 * `QpKernelProofs.Obligations` — round-5 proof obligations (PO-RANK-NEED, …).
 * `QpKernelProofs.DescentFp` — T2, floating-point part (design §5.5, the approved 2026-12-14
-  transcription; gates the next C++ module): AXPY and Claim AX (group 15a); the line-model bounds
-  `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo` (group 15b); CERT and Theorem D-FP, modular and dense
-  end-to-end, with the `α ×dn α` endpoint proved sound (group 15c); the computed step-rule inputs
-  admissible, with `α_s` as written REFUTED and guarded by a clamp at 0 (group 15d).
+  transcription; code `descent_certificate.cpp` @ `8eb564cb5`): AXPY and Claim AX (group 15a); the
+  line-model bounds `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo` (group 15b); CERT and Theorem D-FP, modular
+  (on binary64 values, overflow included) and dense end-to-end (no overflow), with the `α ×dn α`
+  endpoint proved sound (group 15c); the computed step-rule inputs admissible, with `α_s` as written
+  REFUTED and guarded by a clamp at 0 (group 15d).
 * `QpKernelProofs.G16Models` — group 16c (the G16 review fix round): consistency models for the
   group-16 headline theorems (PO-L2a guarded, CONG constructed) in `trivialModel`, and the
   logical-model witness that the UNGUARDED PO-L2a conversion can return a negative `σ_lo`.
+* `QpKernelProofs.PhaseOneArith` — self-contained counting, headroom, 1-norm and
+  round-to-nearest lemmas for the two-phase kernel's rules.
+* `QpKernelProofs.Phase1RT` — one phase-1 iteration of the two-phase kernel. The ratio
+  test and breakpoint search end at a passing stop, every exchange pivot passes the absolute element
+  test, the per-call box keeps satisfied sides, and the size of a shift re-read.
+* `QpKernelProofs.TermRep` — finite termination across basis repairs, with the bound on
+  removals per label derived from the entry rule, for a fixed finite set of stationary values per
+  epoch.
+* `QpKernelProofs.ResetModel` — phase-1 re-entries are bounded by the reset schedule.
+* `QpKernelProofs.Phase1Labels` — phase-1 label moves, the number of superbasics, and the
+  work and separation of pricing passes.
+* `QpKernelProofs.DriftModel` — one machine for the drift protocol, the drift checks and
+  the exit answer, with bounds on protocol work, restarts, discards and re-evaluations.
+* `QpKernelProofs.SnapBox` — a crossed pair within tolerance is snapped to one point,
+  and the trust-region window cannot cross.
+* `QpKernelProofs.TwoSum` — TwoSum is exact under any nearest rounding on the 53-bit
+  grid with gradual underflow, and this does not follow from the abstract model.
+* `QpKernelProofs.WindowInward` — the trust-region window with its sides rounded inward lies in
+  the exact window, contains all its grid points and is never empty.
+* `QpKernelProofs.PhiConvert` — a reading by approximate inverse rows bounds the squared Frobenius
+  norm of the inverse without the dimension as a factor.
+* `QpKernelProofs.LuCert` — slack reduction for `±1` slack columns, a lower bound on the
+  smallest singular value from computed triangular factors, the all-slack basis, and the refresh
+  rule for certified bounds.
+* `QpKernelProofs.RepairInput` — with slacks selected first, a repair round removes
+  structural columns only, and rounds are bounded by the structural columns at the start.
+* `QpKernelProofs.KernelTerminal` — the guard for a skipped blocker, multipliers of a
+  snapped variable, and infeasibility proved over a larger box.
+* `QpKernelProofs.MultiplierBound` — a computable bound for the error of a computed multiplier, and
+  when its sign is the sign of the exact one; a bound for the residual of a computed solution.
+* `QpKernelProofs.SlopeBound` — a computable bound for the error of the computed slope of the sum of
+  infeasibilities along a stored direction.
+* `QpKernelProofs.EntryLabels` — inherited labels reconciled with a new box, completion
+  of the basis, and a re-basis that keeps the basic slacks of equality rows.
+* `QpKernelProofs.PricingRestart` — one pricing pass that starts again when the basis is
+  factorized anew, with bounds on restarts and direction solves.
+* `QpKernelProofs.PricingLink` — a run of the pricing pass in which a restart empties the ineligible
+  set is mapped to a path of the label model, for the candidates that the rule prices; the direction
+  solves and label rules over a sequence of passes.
+* `QpKernelProofs.PriceScale` — prices divided by column norms: what a common factor of all rows, or
+  the unit of one variable, does to the order of the candidates.
+* `QpKernelProofs.RestoCertificate` — what the multipliers of an l1 feasibility restoration
+  certify: a lower bound on the linearised constraint violation within a box and radii, its form for
+  scaled rows and for convex rows, and the limits of the certificate.
+* `QpKernelProofs.RestoRadius` — a candidate rule that gives such a bound with row multipliers
+  alone and chooses the radii itself: what its acceptance means, and examples of its limits.
+* `QpKernelProofs.RestoReach` — one distance within which a pass of that rule excludes a reduction of
+  the linearised violation, and its computed form.
+* `QpKernelProofs.RestoCurvature` — a lower bound on the l1 violation of nonlinear rows from the
+  Hessian of the rows, for a possible later check; no procedure uses it yet.
+* `QpKernelProofs.TermZero` — the active-set machine with departures of zero length: when its runs
+  are finite, also across basis repairs.
+* `QpKernelProofs.TermQp` — that machine on a quadratic program with sides fixed for the epoch and
+  an exact ratio test: Facts A and B, and no infinite run if all active rows are independent.
+* `QpKernelProofs.TermQpReach` — if the objective is bounded below a state of the method that is not
+  terminal has a step; a terminal state is first-order optimal for the sides of the epoch.
+* `QpKernelProofs.TermQpTest` — the tests from one solve with the basis are the predicates of the
+  machine.
+* `QpKernelProofs.TermQpLeast` — with fixed sides and an exact ratio test every run under a
+  least-label rule is finite, with no condition on the active rows.
+* `QpKernelProofs.TermQpModels` — countermodels, among them a run that cycles for ever with free
+  choices, and small instances.
+* `QpKernelProofs.TermQpEpochs` — the least-label result when the epoch changes finitely often in an
+  arbitrary way; that the changes are finitely many is a hypothesis.
+* `QpKernelProofs.TermQpRepeat` — the least-label rule, for the deleted label and the blocker, is
+  needed only after the key of a departure has repeated at the same point.
+* `QpKernelProofs.TermQpPhaseOne` — phase 1 with a fixed violated set is an epoch of the machine;
+  one stay in phase 1 is finite under the repeat rule if the other changes of the epoch are finitely
+  many; what a positive sum without a candidate says.
+* `QpKernelProofs.TermQpFront` — the repeat rule with an order of the labels that may change, but
+  not within a stall; labels that are moved to the front when a stall begins.
+* `QpKernelProofs.RebasisStart` — a re-basis attempt at the start of a solve: what a rejected attempt
+  restores, how far the estimate can fall over several attempts, when the trigger fires, and the
+  factorizations of such a start.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

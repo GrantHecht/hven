@@ -40,6 +40,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
+#include <hven/detail/solver/solve_in_flight.h>
 #include <hven/ipm/ipm_iterate.h>
 #include <hven/ipm/ipm_options.h>
 #include <hven/ipm/ipm_solver.h>
@@ -337,6 +338,10 @@ class IpmSolverImpl {
     ///        message uses: the non-finite quantity and where it was met, or the
     ///        last evaluation failure. Empty when the reason needs no detail.
     const std::string &last_stop_detail() const noexcept { return stop_detail_; }
+    /// The clause a message ends with when the four scaled measures of the returned point meet the
+    /// tolerances of kOptimal, or of kAcceptable, and a test beside them refused that label: the
+    /// declared variable bounds, a bound in the caller's units, or both. Empty otherwise.
+    const std::string &label_refusal() const noexcept { return label_refusal_; }
 
     /// @brief The result a solve an exception interrupted reached, finished
     ///        into declared space: status kInterrupted, the iterations
@@ -714,6 +719,13 @@ class IpmSolverImpl {
         this->iteration_payload_ = kDefaultIterationPayload;
         this->iteration_scope_ = CallbackScope::kTopLevel;
     }
+
+    /// @brief Marks a public solve() as running, for the scope returned. The
+    ///        public handle calls it before it touches any state.
+    /// @throws std::logic_error if one is running on this solver already: a
+    ///         solve started from inside its own user code (a callback, a hook, a
+    ///         sink or the model).
+    [[nodiscard]] PublicSolveScope enter_public_solve();
 
     // --- The interior-point-only KKT hook ---
     /// Installs the per-iteration KKT hook. The vectors and matrix it receives
@@ -1241,6 +1253,9 @@ class IpmSolverImpl {
     // The assembly buffer, the sparse symmetric factor driving it, and the
     // evidence projection the inertia machinery reads (kkt_factorization.h).
     KktFactorization kkt_sol_;
+    // The backend HAS analyzed the pattern in the buffer. Set by init_impl after the analysis and
+    // never before it: whatever leaves a solve earlier, an exception of the model included, leaves
+    // this false and the next solve analyzes.
     bool qp_analyzed_ = false;
 
     // The structure epoch the KKT sparsity analysis was laid against, and whether
@@ -1400,7 +1415,11 @@ class IpmSolverImpl {
     /// This solve's `ipm.gradient_scaling` factors (inactive: the identity). obj is folded into
     /// solve_obj_scale_; the row factors are the model's (NonLinearProgram::set_row_scaling).
     detail::ProblemScaling grad_scaling_;
-    /// Under `ipm.gradient_scaling`: one iterate's measures in the caller's units, which no
+    /// Whether the current phase's convergence and acceptable tests also read the caller's units:
+    /// under `ipm.gradient_scaling`, and in a phase that carries the objective when
+    /// solve_obj_scale_ is not 1. Set at every phase's start (alg_impl).
+    bool caller_units_tested_ = false;
+    /// While caller_units_tested_: one iterate's measures in the caller's units, which no
     /// IpmIterate field holds (it is public). Written by fill_residual_info for the iteration it
     /// fills, keyed by IpmIterate::iteration and fingerprinted by the scaled econ_inf/icon_inf it
     /// was taken with, so a reader matches a row only to the fill that produced it. Empty off.
@@ -1423,7 +1442,7 @@ class IpmSolverImpl {
     };
     /// The bounds one tier's caller-unit test compares with: stationarity and complementarity
     /// (the scaled measures over the objective factor), the equality and inequality rows'
-    /// violation.
+    /// violation; `inequality` bounds the violation of the declared variable bounds too.
     struct CallerUnitBounds {
         double stationarity = 0.0;
         double equality = 0.0;
@@ -1434,9 +1453,10 @@ class IpmSolverImpl {
     /// The caller-unit measures recorded for @p it, or nullptr (off, or no matching fill).
     const CallerUnitMeasures *caller_measures_of(const IpmIterate &it) const;
     /// One tier's caller-unit test, beside the scaled one: every measure of @p it in the caller's
-    /// units within @p bounds. True when `ipm.gradient_scaling` is off (the scaled measures are
-    /// then the caller's but for objective_scale, which the default leaves untested) and inside
-    /// a nested restoration phase; false for a row with no recorded measures.
+    /// units, the violation of the declared variable bounds among them, within @p bounds. True when
+    /// caller_units_tested_ is off (the scaled measures are then the caller's, or the phase does
+    /// not carry the objective) and inside a nested restoration phase; false for a row with no
+    /// recorded measures.
     bool caller_unit_tests_pass(const IpmIterate &it, const CallerUnitBounds &bounds) const;
     /// The convergence tier's bounds: Ipopt's unscaled termination tests
     /// (OptimalityErrorConvergenceCheck: dual_inf_tol 1, constr_viol_tol 1e-4, compl_inf_tol
@@ -1450,11 +1470,46 @@ class IpmSolverImpl {
     /// tighter than convergence in the scaled measures; in the caller's units these same values
     /// can be tighter than caller_convergence_bounds() (1, 1e-4, 1e-4, 1e-4).
     CallerUnitBounds caller_acceptable_bounds() const;
-    /// The acceptable tier of one iterate: the scaled tolerances and, under
-    /// `ipm.gradient_scaling`, the same tolerances in the caller's units.
+    /// The acceptable tier of one iterate: the scaled tolerances, the violation of the declared
+    /// variable bounds within the inequality tolerance and, under
+    /// caller_units_tested_, the same tolerances in the caller's units.
     bool iterate_acceptable(const IpmIterate &it) const;
     /// The detail of the windowed acceptable exit: the consecutive-iterate count it read.
     std::string acceptable_window_detail() const;
+
+    /// One iterate's violation of the DECLARED variable bounds, which no IpmIterate field holds
+    /// (it is public). The iteration keeps every bound at the value the barrier was given, which
+    /// bound_relax_factor moved outward, so the row's own measures cannot see it. Written at the
+    /// end of fill_residual_info and fingerprinted by the four measures of the row it was taken
+    /// with, so a reader matches a row only to a fill at that row's point. Cleared at every
+    /// phase's start, kept in iteration order; empty when no variable has a bound.
+    struct DeclaredBoundMeasure {
+        Index iteration = -1;
+        double kkt_inf = 0.0;
+        double barr_inf = 0.0;
+        double econ_inf = 0.0;
+        double icon_inf = 0.0;
+        double violation = 0.0;
+    };
+    mutable std::vector<DeclaredBoundMeasure> declared_bound_measures_;
+    /// max(0, l - x, x - u) over the declared bounds of the variables the solver iterates on
+    /// (an eliminated variable stands at its value): the box term of SolveResult::feasibility.
+    /// NaN if any distance is. One pass over the bounds, no evaluation.
+    double declared_bound_violation(ConstEigenRef<Eigen::VectorXd> x) const;
+    /// Records declared_bound_violation(@p x) for the row @p it, just filled at @p x.
+    void record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x, const IpmIterate &it) const;
+    /// The violation recorded for the row @p it. 0 on a restoration row (the phase converges on
+    /// its own problem, and its verdict is never the solve's) and when no variable has a bound;
+    /// NaN, which passes no test, for a row no fill produced.
+    double declared_bound_violation_of(const IpmIterate &it) const;
+    /// The row's feasibility as the convergence test reads it: the largest of its equality and
+    /// inequality residuals and its violation of the declared variable bounds; NaN if any is.
+    double tested_feasibility(const IpmIterate &it) const;
+    /// Sets label_refusal_ for the row a phase returns with the verdict @p verdict. A feasibility
+    /// phase's clause does not suggest that optimality was tested.
+    void note_label_refusal(const IpmIterate &it, SolveStatus verdict, bool optimality_phase);
+    /// See label_refusal(). Cleared at a solve's start; last phase wins.
+    std::string label_refusal_;
 
     // The barrier parameter the last phase of this solve ended at, on the CALLER's
     // objective scale. Written once per phase beside the rest of result_'s
@@ -1659,6 +1714,10 @@ class IpmSolverImpl {
     // other object.
     bool solve_in_flight_ = false;
 
+    // Has a public solve() of this solver not returned yet? Wider than the flag
+    // above (see detail/solver/solve_in_flight.h); read by enter_public_solve().
+    bool public_solve_in_flight_ = false;
+
     /// Has the per-iteration callback asked this call to stop? Set by
     /// fire_iteration_event when the callback returns kStop, cleared once per
     /// call at run_phase_sequence's entry (NOT per phase -- a stop in phase 0
@@ -1679,9 +1738,11 @@ class IpmSolverImpl {
     bool in_phase_loop_ = false;
     bool interrupted_point_recorded_ = false;
     bool interrupted_result_ready_ = false;
-    // TRUE UNTIL A STEP MOVES THE POINT: an evaluation failure while it
-    // holds is a failure AT THE START POINT -- an EvaluationError propagates,
-    // a non-finite value ends the solve kNumericalError (kNonFiniteStart).
+    // TRUE UNTIL AN ITERATION HAS EVALUATED THE START POINT CLEAN, all derivatives
+    // included: an evaluation failure while it holds is a failure AT THE START
+    // POINT -- an EvaluationError propagates, a non-finite value ends the solve
+    // kNumericalError (kNonFiniteStart). The same point evaluated again, after an
+    // iteration that took no step or by a later phase, is an iterate like any other.
     bool solve_at_start_ = true;
     // AN ENTRY FAILURE init_impl LEFT FOR THE PHASE'S FIRST ITERATE: a non-finite start-point (or
     // re-initialization) evaluation, or
@@ -1826,7 +1887,10 @@ class IpmSolverImpl {
                              IpmLineSearchMode lsmode, double obj_scale, double MuI,
                              Eigen::Ref<Eigen::VectorXd> xsl);
 
-    Eigen::VectorXd init_impl(const Eigen::VectorXd &x, double Mu, bool docompute);
+    // feasibility_phase: the start of a LATER kSolve phase, which no missing objective value or
+    // gradient stops (see the body).
+    Eigen::VectorXd init_impl(const Eigen::VectorXd &x, double Mu, bool docompute,
+                              bool feasibility_phase = false);
 
     // Rejects a mis-sized or non-finite staged seed: eq_mults must be sized to
     // either the problem's user-facing equality row count or the post-treatment
@@ -1983,7 +2047,10 @@ class IpmSolverImpl {
                                      double base_prox, double dual_shift, bool &exhausted,
                                      bool &dc_applied);
 
-    bool claim_kkt_analysis();
+    /// True when the entry factorization has to run the backend's symbolic analysis: there is
+    /// none for the pattern in the buffer (qp_analyzed_), or `linear.force_analysis` asks for one.
+    /// Asks only; init_impl moves the mark, once the analysis has run.
+    bool kkt_analysis_due() const;
 
     void ensure_solver_initialized();
 
@@ -2124,6 +2191,26 @@ class IpmSolverImpl {
     /// @param val        Accumulator the objective value is added into.
     void assemble_objective(double obj_scale, ConstEigenRef<VectorXd> primals, double &val);
 
+    /// @brief The true objective at a point a restoration or feasibility phase stands on, which
+    ///        that phase does not measure itself; NaN when it cannot be evaluated there.
+    ///
+    /// An EvaluationError or a non-finite value never leaves this function: it is recorded in
+    /// eval_error_log_ (one count) and reads NaN. Any other exception propagates.
+    /// @param obj_scale  Objective scale factor.
+    /// @param primals    Primal block in the solver's own space.
+    double measure_phase_objective(double obj_scale, ConstEigenRef<VectorXd> primals);
+
+    /// @brief grad f * obj_scale + J'lambda at a point a phase returns without having started an
+    ///        iteration from it; false, one count and @p prim_grad NaN when it cannot be evaluated.
+    ///
+    /// The program serves no gradient without the value, so this asks for the objective too.
+    /// EvaluationError and a non-finite value never leave it; any other exception propagates.
+    /// @param obj_scale  Objective scale factor.
+    /// @param XSL        The compound primal-dual point, in the solver's own space.
+    /// @param prim_grad  The right-hand side's primal block.
+    bool measure_returned_gradient(double obj_scale, ConstEigenRef<VectorXd> XSL,
+                                   EigenRef<VectorXd> prim_grad);
+
     void eval_kkt(double obj_scale, ConstEigenRef<VectorXd> XSL, double &val, EigenRef<VectorXd> GX,
                   EigenRef<VectorXd> AGXS_FX, Eigen::SparseMatrix<double, Eigen::RowMajor> &KKTmat);
     void eval_kkt_no(double obj_scale, ConstEigenRef<VectorXd> XSL, double &val,
@@ -2150,6 +2237,12 @@ class IpmSolverImpl {
     const char *nonfinite_quantity(double f, const Eigen::VectorXd &grad,
                                    const Eigen::VectorXd &rhs) const;
 
+    // Whether the diagonal terms the solver itself put into the last evaluation's KKT matrix are
+    // finite: the condensed variable-bound curvature, and the elastic pivots of a nested
+    // restoration. False: that evaluation overflowed in the solver's terms, and the model is not
+    // what failed.
+    bool solver_diagonals_finite() const;
+
     // THE INTERRUPTED SOLVE. record_interrupted_point runs while an
     // exception unwinds alg_impl, finish_interrupted_result while it unwinds
     // run_phase_sequence; see take_interrupted_result().
@@ -2162,12 +2255,11 @@ class IpmSolverImpl {
     // --- Feasibility-restoration exit measures (defined in ipm_solver.cpp) ---
     // Shared by every restoration exit and teardown site. While restoration is
     // active the loop's own prim_obj_ is the restoration objective, which is not
-    // comparable with the optimality filter/funnel's accumulated pairs; this
-    // helper re-evaluates the TRUE objective once at the live primals so every
-    // exit site hands notify_switch_to_optimality a measures triple in the scale
-    // of the filter or funnel it is augmenting into.
-    ProgressMeasures build_restoration_exit_measures(double obj_scale, double infeasibility,
-                                                     ConstEigenRef<VectorXd> primals,
+    // comparable with the optimality filter/funnel's accumulated pairs; so every
+    // exit site hands this helper the TRUE objective at the live primals
+    // (measure_phase_objective) and notify_switch_to_optimality gets a measures
+    // triple in the scale of the filter or funnel it is augmenting into.
+    ProgressMeasures build_restoration_exit_measures(double true_objective, double infeasibility,
                                                      double barr_obj);
 
     // --- Feasibility-restoration lifecycle (defined in ipm_solver.cpp) ---
@@ -2260,6 +2352,13 @@ class IpmSolverImpl {
     // inside a nested-active branch.
     double original_infeasibility_inf() const;
 
+    // The declared problem's largest violation at the current point of an active restoration phase
+    // (either mode): the rows in the caller's units, without the slacks, and the variable bounds as
+    // declared -- the measure of SolveResult::feasibility, which no result field holds at a
+    // restoration exit. NaN if any reading is.
+    double declared_violation_in_restoration(const ConstKktVector &v_xsl,
+                                             const ConstKktVector &v_rhs) const;
+
     // Whether this iteration's problem carries a barrier term: an inequality slack, a variable
     // bound, or -- inside a nested l1 restoration phase -- the elastic pairs (p, n), whose log
     // terms are part of the phase's barrier problem (Waechter & Biegler 2006 Eq. (31a)). The
@@ -2283,10 +2382,11 @@ class IpmSolverImpl {
     // The original problem's progress measures at the current in-phase iterate, in the units of
     // the outer line search and of the restoration reference (Ipopt TestOrigProgress reads the
     // original problem's theta and barrier objective): infeasibility = the l1 norm of the
-    // completed residual, objective = the scaled objective (one evaluation), auxiliary = the
-    // slack and variable-bound log-barrier at the stashed outer barrier parameter. Calls
-    // nested_completed_residuals.
-    ProgressMeasures nested_original_measures(double obj_scale, ConstEigenRef<Eigen::VectorXd> XSL);
+    // completed residual, objective = the scaled objective the caller measured
+    // (measure_phase_objective), auxiliary = the slack and variable-bound log-barrier at the
+    // stashed outer barrier parameter. Calls nested_completed_residuals.
+    ProgressMeasures nested_original_measures(double true_objective,
+                                              ConstEigenRef<Eigen::VectorXd> XSL);
 
     // Second-level elastic re-centering fallback for the nested l1 phase. Invoked
     // from alg_impl's kAcceptAsIs case when an in-phase line search exhausts the
@@ -2336,15 +2436,14 @@ class IpmSolverImpl {
                                    double &alphad);
 
     // --- Convergence and stepping ---
-    // The residual formulas shared by the pre-factorization early convergence
-    // check and the post-line-search fill_iter_info() call live here ONCE, so
-    // neither site can drift. fill_residual_info() sets every IpmIterate field
-    // derivable from rhs/xsl alone, and deliberately NOT barr_obj_/mu_ (settled
+    // The residual formulas live here ONCE. fill_residual_info() sets every
+    // IpmIterate field derivable from rhs/xsl alone, at the top of an iteration;
+    // the row keeps them. It deliberately does NOT set barr_obj_/mu_ (settled
     // only once the barrier update runs) or p_pivots_ (only real once this
-    // iteration's factorization has run).
+    // iteration's factorization has run). fill_iter_info() adds barr_obj_ and
+    // p_pivots_ after the line search and takes no residual again.
     void fill_residual_info(KktVector &xsl, KktVector &rhs, double pobj, IpmIterate &iter) const;
-    void fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj, double bobj, double mu,
-                        IpmIterate &iter) const;
+    void fill_iter_info(double bobj, IpmIterate &iter) const;
     SolveStatus converge_check(std::vector<IpmIterate> &iters);
 
     /// @brief Builds ONE IterationEvent from the live iterate and hands it to
@@ -2476,12 +2575,11 @@ class IpmSolverImpl {
     // the phase's first iterate), snapshots XSL/RHS into best_xsl_scratch_/
     // best_rhs_scratch_, snapshots bound_duals_ into best_bound_duals_scratch_
     // (the z pair has no XSL/RHS-carried counterpart), and records the
-    // criterion value and iteration index. The return_best_ / restoration-
+    // criterion value. Returns whether it did. The return_best_ / restoration-
     // active guard stays at the call sites, which differ in why they are
     // reached; only the scoring and snapshot live here.
-    void track_best_iterate(const std::vector<IpmIterate> &iters, int i, const VectorXd &XSL,
-                            const VectorXd &RHS, double &BestCriteriaVal, int &BestIter,
-                            bool &recorded);
+    bool track_best_iterate(const std::vector<IpmIterate> &iters, int i, const VectorXd &XSL,
+                            const VectorXd &RHS, double &BestCriteriaVal, bool &recorded);
 
     /// True when the best tracker runs: a return-best option, an installed
     /// callback or a stop token that can fire. Latched at the
@@ -2521,6 +2619,11 @@ class IpmSolverImpl {
     // `ipm.phase.begin` / `ipm.phase.end` / `ipm.kkt_analysis` /
     // `ipm.phase.exit`. There is no `fmt::print` anywhere in this engine's
     // solve path.
+
+    // The primals of the point whose evaluation failed last, empty when none did; reset at every
+    // call's entry. The exits of a restoration or feasibility phase do not ask for the objective
+    // there again.
+    Eigen::VectorXd failed_primals_;
 };
 
 /// Reaches the implementation behind a public IpmSolver. For tests that need

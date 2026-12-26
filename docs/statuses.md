@@ -11,11 +11,11 @@ spellings, never integers: the numbers of retired values are not reused.
 
 | Status | Interior-point | SQP | Meaning |
 | --- | --- | --- | --- |
-| `kOptimal` | yes | yes | The engine's convergence test passed at the returned point. |
-| `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier: the `termination.acceptable_*_tol` tolerances (default 1e-4 each, 100 times the default convergence tolerances; each tolerance in effect is the larger of the acceptable one and its convergence tolerance), met in your units as well as in the scaled problem's when the solve is scaled. The interior-point engine reports it after `termination.acceptable_iterations` (default 15) consecutive iterates inside those tolerances (the message gives the count), or when the iteration cannot continue from an iterate inside them (the message says what stopped it). On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point; on a scaled SQP solve the stationarity is read componentwise in your units, as the convergence test's caller-unit guard reads it. The stop reason is then `kNone` and the message names the exit. |
+| `kOptimal` | yes | yes | The engine's convergence test passed at the returned point. Both engines measure the variable bounds as you declared them, not as `bound_relax_factor` moved them. On the interior-point engine, where the last phase that ran was a feasibility phase (`IpmPhase::kSolve`), that test asks for feasibility and not for optimality: the message says so, and `stationarity` and `convergence.stationarity` are NaN. That includes a `kSolve` phase after a `kOptimize` that ended `kAcceptable`. |
+| `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier: the `termination.acceptable_*_tol` tolerances (default 1e-4 each, 100 times the default convergence tolerances; each tolerance in effect is the larger of the acceptable one and its convergence tolerance), met in your units as well as in the scaled problem's when the solve is scaled. The interior-point engine reports it after `termination.acceptable_iterations` (default 15) consecutive iterates inside those tolerances (the message gives the count), or when the iteration cannot continue from an iterate inside them (the message says what stopped it). On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point; on a scaled SQP solve the stationarity is read componentwise in your units, as the convergence test's caller-unit guard reads it; on an unscaled SQP solve the stationarity of the returned `x`, multipliers and `z` must be within the tolerance too. The stop reason is then `kNone` and the message names the exit. One further SQP case, also with stop reason `kNone`: a converged point whose stationarity exceeds `optimality_tol` at the returned multipliers, after small negative inequality multipliers were set to zero, and is within `termination.acceptable_stationarity_tol` there. |
 | `kIterationLimit` | yes | yes | The iteration cap was reached (`common.max_iterations`; per phase on the interior-point engine). `returned_best_iterate` says whether the best iterate was returned instead of the last (`common.return_best`). |
 | `kInfeasible` | uncertified only | certified or not | See [below](#kinfeasible-certified-or-not). |
-| `kStalled` | yes | yes | The iteration stopped making progress. On the SQP this happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`. |
+| `kStalled` | yes | yes | The iteration stopped making progress. On the SQP this happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`, or, with stop reason `kNone`, when the same QP subproblem came up again with no step judged since (below), where restoration would have ended the solve `kInfeasible` although the solve had evaluated feasible points ([below](#kinfeasible-certified-or-not); the message says so), or at a converged point whose stationarity at the returned multipliers (small negative inequality multipliers are set to zero in the result) exceeds `optimality_tol` and is outside the acceptable tier; the message says so and `stationarity` has the value. |
 | `kDiverging` | yes | never | Interior-point only: a residual became non-finite, or stayed past the `termination.divergence_*_tol` thresholds for a window of iterations. |
 | `kNumericalError` | yes | yes | No usable answer. The stop reason says which exit. |
 | `kInterrupted` | yes | yes | The callback returned `CallbackAction::kStop`, the stop token was triggered, or an exception escaped (then read `solver.last_result()`). |
@@ -25,34 +25,235 @@ spellings, never integers: the numbers of retired values are not reused.
 Limits and stops are read at iteration boundaries, and the point returned is the iterate the solve
 was on.
 
+### SQP: the same QP subproblem again
+
+A step within the no-motion tolerance is taken without being judged by the globalization. From the
+last judged step on, the SQP (`qp_mode` `kWalk`) remembers every QP subproblem it leaves without a
+judged step: the point, the multipliers, the trust radius, the regularizations and tolerances of the
+QP, the warm start, the quasi-Newton matrix and, where equality rows are set aside as dependent,
+which rows and the coefficients that read them from the others. Where the next one equals one of
+them bit for bit, the multipliers are estimated again (below). If that does not end the solve, the
+subproblem is solved once more, with nothing that a QP engine keeps from earlier subproblems
+(factorizations, and the side of each constraint that one of them remembers beyond the warm start):
+near a solution the answer can turn on them. That happens once until a step is judged again; at the
+next subproblem that repeats, the solve ends `kStalled` with stop reason `kNone`. The message says
+so and names what fails of the convergence test: the variable with the largest stationarity
+residual, the size of the terms summed there and what double precision resolves of them (with a note
+to rescale the objective or raise `optimality_tol` where that is no less than the residual), or else
+the row or variable with the largest violation. That number is only reported; no test reads it. The
+convergence test comes first, so a point that passes it is `kOptimal`. A retry after a failed
+subproblem is not ended this way. A restoration phase applies the same rule to its own subproblems;
+where it ends this way and no resume applies, the solve ends `kStalled`, and the message does not
+name what fails: the numbers would be those of the restoration's own problem.
+
+Where x stands (an unjudged step left it unchanged, or a subproblem came up again as above) and only
+the stationarity fails, the multipliers are first estimated once more by least squares: those of
+the equality rows and of the inequality rows that have one. They are adopted, and the solve ends
+`kOptimal`, only if the whole convergence test, the bounds' complementarity included, passes at them;
+otherwise the solve keeps its own. The factorization is counted, and none is made at
+`common.max_factorizations`.
+
+Every verdict, `kOptimal`, `kInfeasible` and a certified `kInfeasible` alike, speaks of your functions
+as they are evaluated. Where cancellation dominates the computed value of a constraint, the constraint
+can be reported violated at a point that satisfies it in exact arithmetic. A square written out, such
+as `x^2 - 2*a*x + a^2` with a large `a`, is of this kind near `x = a`; `(x - a)^2` is not. With exact
+second derivatives the SQP engine allows for this rounding before it reports `kInfeasible`; where too
+little violation is left beyond it, the solve ends `kNumericalError` with `kRestorationNoClaim`, or
+`kAcceptable` if the point is within the acceptable tolerances, and the message says that rounding is
+the reason. The allowance is derived for this case: every constraint with a nonzero multiplier, times
+the sign of the multiplier, is convex and at most quadratic. For others it is an estimate. With a
+quasi-Newton Hessian, or where the second derivatives cannot be evaluated or are not finite, there is
+none.
+
 ### `kInfeasible`: certified or not
 
+`kInfeasible` means that the solve stopped at a point that still violates the constraints. It does
+not prove that the problem has no feasible point: a solve from another start point may find one. On
+a nonconvex problem it is a local statement about the returned point and its neighborhood. Even there
+it can miss a way out: where a variable at its bound multiplies the only variable that would help, the
+constraints do not change to first order in the helpful variable, and the first- and second-order
+tests at the point see nothing, although a point that satisfies the constraints may be near.
+
+The message then begins with "locally infeasible", the usual term in nonlinear programming: the
+point is stationary for the constraint violation. To first order, and within a tolerance, no small
+step inside the variable bounds lowers the violation. That is not a proof that no feasible point
+exists, near the returned point or elsewhere, and it does not say that the violation has a local
+minimum there. What each engine tests is in the list at the end of this section.
+
+The SQP engine does not report `kInfeasible` once the solve has evaluated your constraints at a
+point where every constraint and bound holds to within `feasibility_tol` in your units, whether or
+not it went to that point. Where restoration would then end the solve `kInfeasible`, the solve ends
+`kStalled` with stop reason `kNone`, the message says that feasible points were evaluated, and
+`infeasibility_certified` is false. The point returned follows the rules of every failed restoration
+([below](#the-point-that-a-failed-restoration-returns)). It need not be one of the feasible points.
+
+One case is left out. A point does not count if your constraint function threw there, or gave a
+value that is not finite for a constraint that has a bound, and the solve can still end
+`kInfeasible` after such a point, also certified. A point whose constraints and bounds hold counts
+also where the objective or a derivative is not finite.
+
+To get a feasible point, set `common.return_best`. With `kOnAnyNonOptimal` the best iterate of the
+main iteration is returned. With `kOnLimit` it is only recorded, in `result.best_iterate`. By
+default (`kNever`, and neither an iteration callback nor a stop token) it is not recorded. If one of
+the main iterates was feasible in your units and the solve did not go back from it, the best iterate
+is feasible too, on a scaled solve up to rounding. A feasible point that only restoration reached,
+or that was evaluated and rejected, is never the best iterate. An iteration callback with
+`CallbackScope::kIncludeRestoration` sees the points that restoration reached.
+
 `result.infeasibility_certified` is the only field that tells a certified `kInfeasible` from an
-uncertified one (`include/hven/solver/solve_result.h`). True means the certificate holds. False
-means no claim is made about the model.
+uncertified one (`include/hven/solver/solve_result.h`). True means: the constraints, linearized at
+the returned point, have no solution within the variable bounds, however long the step: the trust
+region has no part in it. This is proved in exact arithmetic from the constraint values and the
+Jacobian that the solve formed from your functions at that point; errors in those values are not
+covered, and for a variable without a bound even one rounding error in a derivative can matter
+([known-limitations.md](known-limitations.md)). The proof must hold with a small margin for rounding
+errors in your functions; the margin is a safeguard, not a guarantee. False means that no such
+proof was found, and nothing more: the problem can be infeasible all the same, or feasible. The
+message says what was found instead.
+
+For affine constraints, certified means that the constraints as given have no solution; a point
+that violates them by less than the tolerance may still exist. Where the constraints are not affine,
+this speaks of the linearized constraints.
+
+What the flag proves about the problem itself depends on the constraints:
+
+- **All constraints are affine.** The linearized constraints are then the constraints themselves,
+  so no point within the variable bounds satisfies the constraints exactly.
+- **All equality constraints are affine and all inequality constraints, written as `c(x) <= 0`, are
+  convex.** The same holds: a convex function is nowhere below its linearization, so a point that
+  satisfies the constraints satisfies the linearized ones too. A row with a lower and an upper bound
+  is two such constraints, and both are convex only if its function is affine.
+- **Other constraints.** In general the flag is no proof about the problem: a feasible problem can
+  end with it set, and a solve from another start point may succeed. `x*y*z = 1` at the origin has
+  the linearization `-1 = 0`, which has no solution, but `(1, 1, 1)` solves the problem.
+
+The first two conclusions need exact values and derivatives from your functions; the margin above is
+all that allows for rounding errors in them. The solver does not know whether your constraints are
+affine or convex, so the message is the same in all three cases.
+
+An infeasible problem can end without the flag. When variables have no bounds, the flag is the
+exception, also for convex problems: a slope of the violation that is not exactly zero, however
+small, can then allow a long step that satisfies the linearized constraints; and where no step does,
+the proof still needs multipliers that are exact in double precision. Finite bounds on the variables
+make the proof much easier. Give realistic bounds, not very large ones: the margin grows with them,
+and with bounds of about `1e13` or more even contradictory constraints can lose the flag.
+
+Without the flag, the message can still state a distance `M` that was proved in the same way: every
+solution of the linearized constraints within the variable bounds moves at least one variable by
+more than `M`, in a direction in which it has no bound. `M` is measured from the returned point, in
+the units of your variables. If the equality constraints are affine and the inequality constraints
+convex, and your values and derivatives are exact, the same holds for every feasible point of the
+problem. For `1 - x/1e7 <= 0`, ended at `x = 0`, the message states `9.99e+06`; the solutions begin
+at `1e7`. The larger `M` is, the more it depends on small errors in your derivatives. `M` is not
+tried when the constraint Jacobian has more than 100,000 nonzeros.
+
+The proof is tried once, after the solve has ended, and neither `common.time_limit_seconds` nor a
+stop request interrupts it: at most three exact products with the constraint Jacobian, which can
+take seconds with millions of nonzeros.
 
 - **Interior-point engine:** only uncertified, with stop reason `kRestorationLocallyInfeasible`.
-  Feasibility restoration converged to a point that is still infeasible.
-- **SQP, certified** (stop reason `kNone`): the restoration phase reached a stationary point of the
-  constraint violation, the violation is still above the tolerance (the certificate requires it to
-  exceed `2 * feasibility_tol`), and the second-order check did not refute it. No first-order
-  direction reduces the violation from the returned point. `result.infeasibility_second_order`
-  says what else was checked:
+  Feasibility restoration converged to a point that is still infeasible: its violation of your
+  constraints or variable bounds is above `feasibility_tol`. At a point within the tolerance the
+  solve ends `kStalled` (`kStageStalled`) instead, also when the problem is infeasible by less than
+  the tolerance. This engine does not keep track of feasible points that it evaluated earlier
+  ([known limitation 38](known-limitations.md)).
+- **SQP, stop reason `kNone`, certified or not:** the restoration phase converged at a point whose
+  largest violation exceeds `2 * feasibility_tol`: the slope of the total violation, within the
+  variable bounds, is zero to `common.optimality_tol`, and the second-order check did not refute
+  the point. The slope is also small against the violation itself: what it could take off within one
+  length of each variable, `max(1, |x_j|)` or the way to its bound if that is shorter, is at most
+  one millionth of the violation left beyond `feasibility_tol`
+  ([what this means](#how-far-away-a-feasible-point-can-be)). All of this speaks of every constraint
+  in your units, also of equality constraints that the solver set aside as dependent
+  (`result.equality_basis.dropped_rows`). A constraint violated by at most `2 * feasibility_tol`
+  counts as satisfied here. With row or column scaling the slope is judged by the same rule as for
+  `kOptimal`. The flag then says whether the proof above succeeded.
+  `result.infeasibility_second_order` says what the second-order check established; it has no part
+  in the proof:
   - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
-    tolerance.
-  - `kLimited`: the check could not decide. This is a first-order certificate only.
-- **SQP, uncertified:**
-  - stop reason `kNone`, when `sqp.restoration_proximity > 0` and the certificate gate refused the
-    point;
-  - `kSubproblemFailure`, when the QP subproblem was infeasible;
-  - `kRestorationSecondOrderRefuted`, when the second-order check found a point of lower violation
-    and no escape reached it.
+    tolerance. It does not say that no curve from the point lowers the violation.
+  - `kLimited`: the check could not decide.
+
+Where the second-order check refutes the point, that is, finds a point of lower violation, and no
+escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
+`kRestorationSecondOrderRefuted`, as a failed restoration, and `infeasibility_second_order` is
+`kRefuted`.
+
+With exact second derivatives, refuted means that a lower violation was found by evaluation along a
+critical direction or a curved path. The restoration phase goes there because the new point is
+lower; this can happen at a strict local least violation whose slope is below the tolerance. With
+quasi-Newton second derivatives the check looks along straight lines only.
+
+An infeasible QP subproblem alone never gives this status.
+
+### How far away a feasible point can be
+
+A slope can be small because a constraint is written in a small unit: `5e-7 x = 3e-6` at `x = 0` has
+the slope `5e-7`, and `x = 6` satisfies it. The SQP engine therefore compares the slope with the
+violation before it reports `kInfeasible` with stop reason `kNone`. Take the constraints with a
+nonzero multiplier in `result.lambda`; satisfied constraints can be among them. If those that are
+equalities are affine and those that are inequalities, written as `c(x) <= 0`, are convex, and if
+your values and derivatives are exact, a point within the bounds that satisfies the constraints to
+`feasibility_tol` is at least a million lengths `max(1, |x_j|)` away in some variable. Otherwise this
+holds for the linearized constraints only. The factor of a million is a choice from experiments, not
+a derived value.
+
+The comparison can also lose a solve. Where it keeps restoration going, restoration leaves a point
+at which the second-order check could have found a way down. It can then fail, stall, run to the
+iteration limit or use up its restarts (`advanced.max_restoration_escapes`), or reach the
+constraints at another point, from which the main iteration does not get on. The solve then ends
+`kNumericalError`, `kStalled`, `kAcceptable` or at its iteration limit, although the problem can be
+solved; none of these says that the problem is infeasible. This concerns every QP engine, the
+default one included. It has been seen where only a small curvature leads to a feasible point far
+away.
+
+This leaves limits in both directions:
+
+- **On a nonconvex problem a feasible point can be near.** `1 - x <= 0` with `x - y^4 <= 0` from
+  `(0, 0)` ends `kInfeasible` there, although `(1, 1)` is feasible: a step in `y`, with `x`
+  following, lowers the total violation only by its fourth power, which neither the slope nor the
+  second-order check sees.
+- **There the flag can be true as well.** It speaks of the linearized constraints, and a row that
+  bends can lead away from them. `0.01 - 1e-9*x - 1.1e-8*x^2 <= 0` with `0 <= x <= 1000` and `x` as the
+  objective ends at `x = 0` as a certified `kInfeasible`, although `x = 1000` satisfies it.
+- **A feasible problem can still be reported infeasible** if its solutions are farther away than
+  that. `1 - x/1e7 <= 0` from `x = 0` ends so. Choose units in which a variable moves by much less
+  than `1e6`, or give a start point nearer to the solution.
+- **An infeasible problem may never be reported so where a variable is large.** The violation must
+  then be large against its slope times `|x_j|`, and the rounding error allowed for the slope, times
+  `|x_j|`, can alone keep that from happening: `700 x <= 7e5` with `700 x >= 7e5 + 1e-4` contradict
+  each other, but around `x = 1000` such a solve can end without the verdict. The same can happen
+  where the violation is not much more than `feasibility_tol` for each constraint that takes part in
+  it, and at a point where the gradients of the violated constraints vanish, which restoration
+  approaches slowly. The solve then ends as a failed restoration: `kNumericalError` with
+  `kRestorationNoClaim`, `kRestorationRefused` or `kRestorationFailed`, or at a limit; or
+  `kStalled`, where restoration comes back to a subproblem that it has solved already; or
+  `kAcceptable` if the point is within the acceptable tolerances. Expect this above all where some
+  point misses the constraints by less than about ten times `feasibility_tol`, and more often with
+  large variables: such a solve often ends `kNumericalError` with `kRestorationNoClaim`, or
+  `kAcceptable`.
+
+### The point that a failed restoration returns
+
+A restoration that ends without a verdict returns the best of its iterates, with the multipliers
+that restoration had there. They belong to the total violation, not to your objective.
+"Best" is the least `result.feasibility`: the largest violation over all constraints, in your units.
+If no point is better than the one restoration began at, that one is returned, unless the last point
+is just as good. The same holds when restoration ends where the model is not finite. A point is
+passed over if your objective or its gradient is not finite there. If you stop the solve inside
+restoration, the point restoration began at is returned
+(`result.returned_pre_restoration_point`).
+
+If the best point satisfies the constraints, the solve goes on from it instead. Restoration keeps
+one such point. Where the solve cannot go on from it, for instance because your objective is not
+finite there, the rule on feasible points still holds: the solve does not end `kInfeasible`
+([above](#kinfeasible-certified-or-not)).
 
 ## `StopReason`: which exit
 
 `kNone` means the status names the cause: `kOptimal`, `kAcceptable`, `kIterationLimit`,
-`kWorkLimit`, `kTimeLimit`, a certified `kInfeasible`, and the SQP's uncertified `kInfeasible` at
-`sqp.restoration_proximity > 0`.
+`kWorkLimit`, `kTimeLimit`, and the SQP's `kInfeasible` when its restoration phase converged,
+certified or not.
 
 | Stop reason | Engine | Status beside it | Exit |
 | --- | --- | --- | --- |
@@ -61,19 +262,19 @@ means no claim is made about the model.
 | `kStopRequested` | both | `kInterrupted` | The `SolveBudget::stop` token was triggered. A converged or acceptable verdict at the same point outranks it. |
 | `kException` | both | `kInterrupted` | An exception escaped the solve. The partial result is `last_result()`. |
 | `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. |
-| `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back. That iterate is returned with its multipliers cleared. |
+| `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back; on the interior-point engine also at the start point evaluated again after an iteration that took no step, or in a later phase. That iterate is returned with its multipliers cleared. SQP, scaled solve: also when only the final measurement of the returned point fails; then the last accepted iterate is returned with its multipliers, and the values that could not be measured are NaN. A `kInfeasible` stays when only the objective or its gradient fails there. |
 | `kEvaluationFailure` | interior-point | `kNumericalError` | Every trial evaluation of an iteration failed, and restoration could not take over. |
-| `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
+| `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; also restoration converging at a point within `feasibility_tol` from which the solve cannot resume; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
 | `kRestorationLocallyInfeasible` | interior-point | `kInfeasible` (uncertified) | Restoration converged to a point that is still infeasible. |
-| `kSubproblemFailure` | SQP | `kNumericalError`, `kAcceptable`, or `kInfeasible` (uncertified) | The QP subproblem failed and its retries were spent. An infeasible subproblem gives `kInfeasible`. |
+| `kSubproblemFailure` | SQP | `kNumericalError` or `kAcceptable` | The QP subproblem failed and its retries were spent, or its quasi-Newton form could not be built. |
 | `kRestorationRefused` | SQP | `kNumericalError` or `kAcceptable` | Restoration was requested but could not run: the request came from inside restoration, or the entry cap was spent. |
-| `kRestorationNonFinite` | SQP | `kNumericalError` | Restoration ended where the model is not finite. |
-| `kRestorationNoClaim` | SQP | `kNumericalError` or `kAcceptable` | Restoration converged at a point neither feasible enough to resume from nor infeasible enough to certify. |
+| `kRestorationNonFinite` | SQP | `kNumericalError` | Restoration ended where the model is not finite. An infeasible verdict stays `kInfeasible` when only the objective or its gradient is not finite there. |
+| `kRestorationNoClaim` | SQP | `kNumericalError` or `kAcceptable` | Restoration converged at a point neither feasible enough to resume from nor infeasible enough to certify, or at one that was not confirmed as a stationary point of the total violation of all constraints. In the second case the message says what was missing. |
 | `kRestorationFailed` | SQP | `kNumericalError` or `kAcceptable` | The restoration sub-solve itself ended `kNumericalError`. |
 | `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. |
 | `kTrustRegionFloor` | SQP | `kStalled` or `kAcceptable` | The trust radius reached its floor at a feasible point, and the rejected step promised less than the objective's rounding floor. |
 | `kRestorationStalled` | SQP | `kStalled` or `kAcceptable` | Restoration's best violation did not fall by 10% over its stall window, and the resume tests refused its point. |
-| `kRestorationSecondOrderRefuted` | SQP | `kInfeasible` (uncertified) | See [above](#kinfeasible-certified-or-not). |
+| `kRestorationSecondOrderRefuted` | SQP | `kNumericalError` | Restoration converged at a point that violates the constraints, the second-order check found a point of lower violation, and no escape reached it: the escapes of that restoration (`advanced.max_restoration_escapes`) or the iterations were spent, or the lower point could not be evaluated. The message says which. |
 | `kCallerStationarityStalled` | SQP | `kStalled` or `kAcceptable` | On a scaled solve (row, objective or column scaling), converged in scaled units, the caller-unit stationarity guard or the caller-unit complementarity test kept refusing the point, which stopped moving; the message names the measure that refused ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol` test"). |
 
 ## `QpStatus`: the verdict on one QP subproblem (SQP engine)
@@ -92,8 +293,8 @@ elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
 
 **`kOptimal`**
 
-- **Walk**, including the walk's face refinement of an SSN or IPQP answer: a certified claim. The
-  answer passed the walk's terminal certificate: primal feasibility, multiplier signs,
+- **Walk**, including the walk's face refinement of an SSN or IPQP answer: a checked first-order
+  claim. The answer passed the walk's terminal certificate: primal feasibility, multiplier signs,
   stationarity, complementarity, and, when the Hessian is not known convex, an inertia read of
   the final working face that agreed with a positive definite reduced Hessian: evidence, not a
   proof ([below](#the-qp-second-order-label)).
@@ -212,22 +413,50 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 
 ## What a status does and does not guarantee
 
-- **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility, row
+- **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility,
   complementarity and the inequality multipliers' signs, each against its tolerance
-  (`common.optimality_tol`, `common.feasibility_tol`). The test has no bound-complementarity term.
-  The result's `complementarity` field includes the bound products: each bound price is charged
-  against its active bound, and a wrong-signed one is charged to `stationarity` instead
-  (`include/hven/solver/solve_result.h`). On a problem with bounds it can therefore exceed the
-  tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a
+  (`common.optimality_tol`, `common.feasibility_tol`). Complementarity is price times distance:
+  each inequality multiplier times its row's slack, and each bound multiplier of a variable
+  within `feasibility_tol` of a side times its distance from the side that multiplier pays for.
+  The largest of these, over rows and variables, is at most `optimality_tol`.
+  - *What that bounds, to first order.* At an `optimal` solve, let `d` keep the bounds and
+    satisfy the linearized rows. Then, in your units,
+    `grad f'd >= -(optimality_tol ||d||_1 + (n_b + n_r) optimality_tol + feasibility_tol ||lambda_E||_1)`,
+    where `n_b` counts the variables with a multiplier that are near a side but not on it and
+    `n_r` the inequality rows with a positive multiplier and slack. It says nothing about
+    curvature.
+  - Where only the bounds' products keep a point from passing, the variables that exceed the
+    tolerance are first moved onto their bounds and the whole test is read there, at one
+    evaluation. The moved point is returned if it passes and is not worse in both `f` and
+    feasibility; the message then says that variables were moved.
+  - The result's `complementarity` field is a different reading of the same point: two-sided, and
+    at any distance (`include/hven/solver/solve_result.h`), so it can exceed the tolerance at an
+    `optimal` solve. `SqpResult::convergence` holds what the test compared.
+  On a
   scaled solve (row, objective or column scaling) the test passes in the scaled problem's units
   and, since v0.2.2, in yours: the feasibility (rows and box) is within `feasibility_tol`; each
-  stationarity component is within `optimality_tol` either absolutely or relative to the size of
-  the terms it sums (`|grad f_j| + sum_i |J_ij lambda_i|`; the relative arm is what lets a point
-  with large, cancelling terms pass at its rounding level); the one-sided complementarity is
-  within `optimality_tol`; and the inequality multipliers have the right sign, read in your units.
-  So the stationarity in your units can exceed `optimality_tol` at an `optimal` solve, but only in
-  a component whose own terms are larger by at least the factor 1 / `optimality_tol` (the relative test reads the tolerance at 2^-40 when it is smaller). Details in
-  the options reference's "What `optimality_tol` and `feasibility_tol` test".
+  stationarity component is within `optimality_tol`; the one-sided complementarity is
+  within `optimality_tol`, the bound products also over the variables that are near a side in your
+  units; and the inequality multipliers have the right sign, read in your units.
+  The test reads the scaled numbers, and the result reports the stationarity from the returned
+  multipliers; where large terms cancel, rounding between the two can put the reported value
+  slightly above `optimality_tol`. Up to v0.2.2 a component also passed when it was small against
+  the terms it sums (`|grad f_j| + sum_i |J_ij lambda_i|`). That could call a point `optimal` that
+  was far from every solution, and it is gone. Details in the options reference's
+  "What `optimality_tol` and `feasibility_tol` test". An `optimal` answer with a constraint
+  violated within `feasibility_tol` can report an `f` below the true optimum by about the
+  constraint's price times the violation; whoever needs less tightens `feasibility_tol`.
+  `kOptimal` is a first-order statement; the point can be a saddle point. With the active-set
+  kernel, which no option selects yet, and exact second derivatives the end is checked once more
+  for this: the Hessian is evaluated once more at the final point, and where the subproblem there
+  still falls by negative curvature the solve goes on. A Hessian that is diagonal without a negative
+  entry has no negative curvature, and no subproblem is solved. The check reads second derivatives
+  only: `x^2 - y^4` passes it at its saddle point 0. A point whose second order could not be
+  verified stays `kOptimal`, and the message says so; that includes a point where a bound or a row
+  is held at a price that is not clearly above 0. It also stays the answer if the solve goes on and
+  reaches no feasible point with a lower objective (lower by at least 1e-4 of the decrease that
+  the step away from it promised). After one, a limit, a stop or a failure is the status, as on any
+  other solve, and the message names the objective of the end that was left.
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine
@@ -240,4 +469,9 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   engine's infeasibility verdict is a diagnosis, not a certificate. The IPQP engine never reports
   it.
 - **QP `kOptimal`** is certified only from the active-set walk (above).
-- **Solve `kInfeasible`** is a claim about the model only when `infeasibility_certified` is true.
+- **Solve `kInfeasible`** proves neither that the problem has no feasible point nor that the
+  constraint violation has a local minimum at the returned point. With
+  `infeasibility_certified` true, the constraints linearized at the returned point are proved to
+  have no solution within the variable bounds; only for affine equality and convex inequality
+  constraints, with exact values and derivatives, does this hold for the problem itself
+  ([above](#kinfeasible-certified-or-not)).

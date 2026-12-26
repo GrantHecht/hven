@@ -290,9 +290,10 @@ DeclaredDiagnostics compute_declared_diagnostics_from_grad_lag(
 }
 
 // ONE VALUE FOR ONE POINT (M8 API round): see result_access.h. A pure copy -- no arithmetic --
-// and exact equality on every vector the four diagnostics are a function of, so it never
-// carries a number across two different multiplier vectors (a rescaled re-measurement, a
-// differently swept price, a non-finite point all fail the test and keep their own).
+// of `g` where x is equal, and of the diagnostics under exact equality on every vector the four
+// diagnostics are a function of, so it never carries a number across two different multiplier
+// vectors (a rescaled re-measurement, a differently swept price, a non-finite point all fail the
+// test and keep their own).
 void carry_returned_point_diagnostics(SolveResult &result) {
     if (!result.best_iterate.has_value()) {
         return;
@@ -301,8 +302,20 @@ void carry_returned_point_diagnostics(SolveResult &result) {
     const auto same = [](const Vec &a, const Vec &b) {
         return a.size() == b.size() && (a.array() == b.array()).all();
     };
-    if (result.x.size() == 0 || !same(result.x, best.x) || !same(result.lambda, best.lambda) ||
-        !same(result.z, best.z) || !same(result.g, best.g)) {
+    if (result.x.size() == 0 || !same(result.x, best.x)) {
+        return;
+    }
+    // One x, one g: the two are formed at different times, and an evaluation between them (the
+    // re-measurement of a scaled SQP solve) can have the problem's own values at x for one only.
+    // A row the result has no value for keeps the one measured.
+    if (best.g.size() == result.g.size()) {
+        for (Index i = 0; i < best.g.size(); ++i) {
+            if (!std::isnan(result.g[i])) {
+                best.g[i] = result.g[i];
+            }
+        }
+    }
+    if (!same(result.lambda, best.lambda) || !same(result.z, best.z) || !same(result.g, best.g)) {
         return;
     }
     best.stationarity = result.stationarity;

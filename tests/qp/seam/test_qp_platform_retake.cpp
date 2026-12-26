@@ -284,16 +284,16 @@ TEST(QpPlatformRetake, ARequestLeavesAnUnperturbedFactorizationOnThePlatform) {
 }
 #endif
 
-// THE ESCALATION ON A REAL FIXTURE (YORKNET restoration qp26, the round's measured case). At one
-// minor the platform numerics perturb a pivot and the refined answer misses the backward error;
-// the scaled retake still perturbs two, and its answer misses again (the backward error AND the
-// EQP-site residual check, ratio 1.7e21) -- so the escalation fires on the backward error, and this
-// fixture does not isolate the refusal clause (r2's I4 experiment: unchanged without it; the
-// clause's fixture is LakesQp0EscalatesOnTheEngineRefusal) -- and the matched retake answers.
-// Reference build: kOptimal at the landing's certified point in 23 minors on both algebras (27
-// without a response), one scaled and one matched retake (Release). Off the reference build the
-// route is recorded; the outcome contract is the walk's own (QpYrkRefusedExchange).
-TEST(QpPlatformRetake, YorknetRestorationQp26EscalatesToTheMatchedRetake) {
+// YORKNET restoration qp26: THE ANSWER DOES NOT DEPEND ON THE ROUTE TO IT. In a Release build with
+// fast-math the platform numerics perturbed a pivot at one minor and the scaled and the matched
+// retake followed (the backward-error escalation, end to end); in Debug, and in Release without
+// fast-math, every platform answer passes and no retake is asked for. All of them reach the same
+// point in the same 23 minors on both algebras (27 without the response, where it was needed), and
+// that point is the assertion; the retakes are recorded. The escalation itself is pinned by
+// TheResponseIsTieredAndPerFactorization (each tier on the backward error, on one factorization)
+// and by LakesQp0EscalatesOnTheEngineRefusal (scaled and matched retakes in a whole walk, on every
+// arithmetic measured).
+TEST(QpPlatformRetake, YorknetRestorationQp26ReachesTheSamePointWithOrWithoutARetake) {
     for (const auto alg : {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         const bool border = alg == QpWorkingSetAlgebra::kSchurBorder;
         SCOPED_TRACE(border ? "border" : "refactorize");
@@ -315,23 +315,16 @@ TEST(QpPlatformRetake, YorknetRestorationQp26EscalatesToTheMatchedRetake) {
         ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInexact));
         EXPECT_EQ(s.certificate.reason, hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
         EXPECT_EQ(s.counters.minor_iters, 23);
-#if HVEN_TEST_RELEASE_BUILD
-        // Release (the build type, not NDEBUG): the measured route. MEASURED under Debug's rounding
-        // the walk reaches the same point in 23 minors on a route whose platform answers all pass
-        // (no retake).
-        EXPECT_GE(s.counters.diagnostics.sparse_scaled_retakes, 1);
-        EXPECT_GE(s.counters.diagnostics.sparse_matched_retakes, 1);
         EXPECT_NEAR(hven::test_support::qp_dump_objective(d, s.x), 0.133368173127, 1e-6);
-#endif
 #else
+        EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
+#endif
         hven::test_support::record_off_reference_route(
             std::string("YRK_YORKNET_qp26_retake_") + (border ? "border" : "refactorize"),
             "status=" + std::to_string(static_cast<int>(s.status)) +
                 " minors=" + std::to_string(s.counters.minor_iters) +
                 " scaled=" + std::to_string(s.counters.diagnostics.sparse_scaled_retakes) +
                 " matched=" + std::to_string(s.counters.diagnostics.sparse_matched_retakes));
-        EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
-#endif
     }
 }
 
@@ -361,6 +354,24 @@ struct ArmedF3 {
 };
 
 } // namespace
+
+// The scale of a finite matrix can overflow in the product: the scale of the second line is near
+// 2^602, its square is infinite, and the stored zero on the diagonal becomes NaN. The scaled matrix
+// is refused and the platform's numerics stay.
+TEST(QpPlatformRetake, AScaledMatrixThatIsNotFiniteIsAFailedRetake) {
+    SpMatRM K(2, 2);
+    K.insert(0, 0) = std::ldexp(1.0, 569);
+    K.insert(0, 1) = std::ldexp(1.0, -318);
+    K.insert(1, 1) = 0.0;
+    K.makeCompressed();
+    KktFactor k{0, DensePolicy::kNever};
+    (void)factorize_checked(k, K, DenseShiftSite{1});
+    EXPECT_FALSE(retake_in_place(k, K, PlatformRetake::kScaled));
+    EXPECT_EQ(k.numerics, PlatformRetake::kNone);
+    EXPECT_FALSE(platform_solve_check_applies(k));
+    EXPECT_EQ(k.retake_scale.size(), 0);
+    EXPECT_EQ(k.scaled_retakes, 0) << "no factorization ran";
+}
 
 // I1 AND THE DISARM: a retake that fails -- the retake session's analysis throws a BackendError
 // (AnalyzeFaultInjector, the HVEN_TESTING seam; docs/testing.md), or the scaling refuses its input
@@ -642,7 +653,7 @@ TEST(QpPlatformRetake, LakesQp0EscalatesOnTheEngineRefusal) {
 // second_order_unverified reports kUnverified, and the engine's ledger record of that raw kInexact
 // answer carries the same report. The report rules hold on every build; the route (qp26 ends
 // kInexact / second_order_unverified) is pinned on the reference build only, as
-// YorknetRestorationQp26EscalatesToTheMatchedRetake pins it.
+// YorknetRestorationQp26ReachesTheSamePointWithOrWithoutARetake pins it.
 TEST(QpPlatformRetake, YorknetQp26SecondOrderUnverifiedAnswerReportsUnverified) {
     for (const auto alg : {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         const bool border = alg == QpWorkingSetAlgebra::kSchurBorder;

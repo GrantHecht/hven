@@ -137,11 +137,17 @@ class EqualityBasis {
 
     /// @brief Computes the split of Je's rows.
     /// @throws std::invalid_argument On a size mismatch among Je, lower and upper.
+    /// @throws BackendError When the backend fails for another reason than the rows' numbers; the
+    ///         split is then the one it was. Numbers it cannot factorize refuse the split instead.
     void compute(const SpMatRM &Je, const Vec &lower, const Vec &upper,
                  const EqualityBasisTolerances &tol = {});
 
     /// @brief Returns to the identity basis over `me` rows (verdict kNotComputed).
     void reset(Index me);
+
+    /// @brief Refuses the split of @p Je for @p why without computing it: the identity basis over
+    ///        its rows, verdict kUndecidable, jacobian_hash() that of @p Je.
+    void refuse(const SpMatRM &Je, EqualityBasisRefusal why);
 
     EqualityBasisVerdict verdict() const;
     EqualityBasisRefusal refusal() const;
@@ -163,7 +169,8 @@ class EqualityBasis {
     /// Perturbed pivots the backend reported, summed over those factorizations (any
     /// nonzero refuses the split with kCertificate).
     Index gram_perturbed_pivots() const;
-    /// Those factorizations whose backend reported no perturbed-pivot count.
+    /// Those factorizations whose backend reported no perturbed-pivot count. One of order 1 is
+    /// dense, perturbs no pivot and is not counted here.
     Index gram_perturbation_unobserved() const;
     /// n_neg(G - t_hi I) and n_neg(G - t_lo I) on clean evidence (-1 when not reached).
     Index deficiency_hi() const;
@@ -187,8 +194,10 @@ class EqualityBasis {
 
     /// @brief The combination gaps g = N^T w, w = ce + Je d with d = (l - x) on S (l as
     ///        passed to compute()), and their bands at `feas_tol`. Both sized |D|.
+    ///        On a scaled solve @p row_units holds min(1, r_i) of every row of Je, and row i may
+    ///        then be off by feas_tol times its unit; null or empty: by feas_tol.
     void read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, double feas_tol, Vec &gap,
-                   std::vector<EqualityGapBand> &band) const;
+                   std::vector<EqualityGapBand> &band, const Vec *row_units = nullptr) const;
 
     /// @brief The row indices, column indices and value bytes of Je on dropped row j
     ///        and its support rows in B; equal bytes mean identical values.
@@ -208,7 +217,8 @@ class EqualityBasis {
     /// @brief t = C (I + C^T C)^-1 gamma, |B|, through K.
     /// @param forward_bound When non-null, receives the solve's inflated a-posteriori
     ///        forward-error estimate (the header note).
-    /// @return False when the solve fails its estimate or is not finite.
+    /// @return False when the solve fails its estimate or is not finite; `t` is then the refused
+    ///         answer, or zero (|B| entries, the estimate +inf) when `gamma` has no finite norm.
     bool project_rhs(const Vec &gamma, Vec &t, double *forward_bound = nullptr) const;
     /// @brief |B| -> me, minimum norm (header), through K; lambda(B) = lambda_B - C w.
     /// @param forward_bound When non-null, receives the K solve's inflated a-posteriori
@@ -258,6 +268,8 @@ class EqualityRowSubsetModel final : public NlpModel {
     void eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                             const Vec &lambda_i, SpMatRM &out) const override;
     bool has_hessian() const override { return model_.has_hessian(); }
+    /// The model's patterns, the equality block restricted to the kept rows.
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override;
     const Vec &lower() const override;
     const Vec &upper() const override;
     Vec start_point() const override;

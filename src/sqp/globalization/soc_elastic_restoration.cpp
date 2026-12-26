@@ -15,7 +15,17 @@
 // include-what-you-use run: clang-format sorts `detail/sqp/globalization/...`
 // ahead of `detail/sqp/sqp_solver_impl.h`, which would put the three headers BEFORE the
 // definition they depend on and fail to compile.
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include <hven/core/compiler.h>
+#include <hven/core/errors.h>
 #include <hven/detail/core/inf_norm.h>
+#include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
 using namespace hven::detail;
@@ -57,8 +67,52 @@ Vec ElasticQp::slack_violations(const Vec &x_aug) const {
     return slacks(x_aug).cwiseProduct(slack_scale);
 }
 
+std::optional<ElasticQp::CallerViolation> ElasticQp::caller_violation(const Vec &x_aug) const {
+    if (units.eq.size() == 0 && units.ineq.size() == 0) {
+        return std::nullopt;
+    }
+    Vec slack = slack_violations(x_aug);
+    for (std::size_t k = 0; k < eq_slack.size(); ++k) {
+        if (eq_slack[k] != kNoSlack) {
+            slack(eq_slack[k] - n_orig) /= units.eq(static_cast<Index>(k));
+        }
+    }
+    for (std::size_t j = 0; j < ineq_slack.size(); ++j) {
+        if (ineq_slack[j] != kNoSlack) {
+            slack(ineq_slack[j] - n_orig) /= units.ineq(static_cast<Index>(j));
+        }
+    }
+    CallerViolation v;
+    if (slack.size() > 0) {
+        v.slack_max = slack.maxCoeff();
+        v.slack_sum = slack.lpNorm<1>();
+    }
+    if (qp.me() > 0) {
+        v.residual_sum += (qp.Ae * x_aug - qp.be).cwiseAbs().cwiseQuotient(units.eq).sum();
+    }
+    if (qp.mi() > 0) {
+        v.residual_sum += (qp.Ai * x_aug - qp.bi).cwiseMax(0.0).cwiseQuotient(units.ineq).sum();
+    }
+    return v;
+}
+
+double ElasticQp::largest_slack_unit() const {
+    double largest = 0.0;
+    for (std::size_t k = 0; k < eq_slack.size() && units.eq.size() > 0; ++k) {
+        if (eq_slack[k] != kNoSlack) {
+            largest = std::max(largest, units.eq(static_cast<Index>(k)));
+        }
+    }
+    for (std::size_t j = 0; j < ineq_slack.size() && units.ineq.size() > 0; ++j) {
+        if (ineq_slack[j] != kNoSlack) {
+            largest = std::max(largest, units.ineq(static_cast<Index>(j)));
+        }
+    }
+    return largest > 0.0 ? largest : 1.0;
+}
+
 ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius, double rho,
-                                           double tol) {
+                                           double tol, const CallerRowUnits *units, double cap) {
     const Index n = qp.n();
     const Index me = qp.me();
     const Index mi = qp.mi();
@@ -66,6 +120,18 @@ ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius
     ElasticQp e;
     e.n_orig = n;
     e.p_ref = Vec::Zero(n);
+    if (units != nullptr && (units->eq.size() > 0 || units->ineq.size() > 0)) {
+        if (units->eq.size() != me || units->ineq.size() != mi) {
+            throw std::invalid_argument(fmt::format(
+                "build_elastic_subproblem: row units of sizes {} and {}, expected {} and {}",
+                units->eq.size(), units->ineq.size(), me, mi));
+        }
+        e.units = *units;
+    }
+    // From what on row k is relaxed.
+    const auto relaxed_from = [&](const Vec &u, Index k) {
+        return std::min(cap, u.size() > 0 ? tol * u(k) : tol);
+    };
 
     Vec lo(n), up(n);
     const bool tr = std::isfinite(tr_radius);
@@ -83,19 +149,20 @@ ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius
     std::vector<double> scales;
     Index ns = 0;
     for (Index k = 0; k < me; ++k) {
-        if (std::abs(eq_res(k)) > tol) {
+        if (std::abs(eq_res(k)) > relaxed_from(e.units.eq, k)) {
             e.eq_slack[static_cast<std::size_t>(k)] = n + ns++;
             e.violation_l1 += std::abs(eq_res(k));
             scales.push_back(std::max(1.0, std::abs(eq_res(k))));
         }
     }
     for (Index j = 0; j < mi; ++j) {
-        if (in_res(j) > tol) {
+        if (in_res(j) > relaxed_from(e.units.ineq, j)) {
             e.ineq_slack[static_cast<std::size_t>(j)] = n + ns++;
             e.violation_l1 += in_res(j);
             scales.push_back(std::max(1.0, in_res(j)));
         }
     }
+    e.useful_fall = kElasticUsefulShare * std::min(1.0, tr_radius) * e.violation_l1;
     e.ns = ns;
     e.slack_scale = Eigen::Map<const Vec>(scales.data(), ns);
     const Index n2 = n + ns;
@@ -164,6 +231,217 @@ ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius
         e.qp.upper(n + k) = e.violation_l1 / e.slack_scale(k);
     }
     return e;
+}
+
+namespace {
+
+constexpr double kEps = std::numeric_limits<double>::epsilon();
+constexpr double kHuge = std::numeric_limits<double>::max();
+
+// The size of every row, max(1, sum |a_ij|), rounded up. eps is twice the unit roundoff, which
+// covers the rounding of the correction itself, here and below.
+Vec row_sizes(const SpMatRM &a) {
+    Vec size(a.rows());
+    for (Index i = 0; i < a.rows(); ++i) {
+        double sum = 0.0;
+        Index terms = 0;
+        for (SpMatRM::InnerIterator it(a, i); it; ++it) {
+            sum += std::abs(it.value());
+            ++terms;
+        }
+        size(i) = std::max(1.0, sum * (1.0 + static_cast<double>(terms + 1) * kEps));
+    }
+    return size;
+}
+
+std::span<const double> span_of(const Vec &v) {
+    return {v.data(), static_cast<std::size_t>(v.size())};
+}
+
+} // namespace
+
+LeastViolationTest::LeastViolationTest(const ElasticQp &e, double row_tol)
+    : e_(e), row_tol_(row_tol), lower_(e.qp.lower), upper_(e.qp.upper), size_e_(row_sizes(e.qp.Ae)),
+      size_i_(row_sizes(e.qp.Ai)), terms_(e.qp.n() + e.qp.me() + e.qp.mi() + e.ns + 8) {
+    for (Index j = 0; j < e.qp.n(); ++j) {
+        // An absent side stays as it is.
+        if (std::abs(lower_(j)) < e.qp.infinite_bound) {
+            lower_(j) = std::nextafter(lower_(j) - row_tol, -kHuge);
+        }
+        if (std::abs(upper_(j)) < e.qp.infinite_bound) {
+            upper_(j) = std::nextafter(upper_(j) + row_tol, kHuge);
+        }
+    }
+}
+
+double LeastViolationTest::margin(const Vec &y_e, const Vec &y_i) const {
+    double sum = 0.0;
+    for (Index i = 0; i < y_e.size(); ++i) {
+        sum += std::abs(y_e(i)) * size_e_(i);
+    }
+    for (Index i = 0; i < y_i.size(); ++i) {
+        sum += std::max(y_i(i), 0.0) * size_i_(i);
+    }
+    return row_tol_ * sum * (1.0 + static_cast<double>(terms_) * kEps);
+}
+
+std::optional<double> LeastViolationTest::violation_above(const Vec &x) const {
+    for (Index j = 0; j < x.size(); ++j) {
+        if (!(x(j) >= lower_(j) && x(j) <= upper_(j))) {
+            return std::nullopt;
+        }
+    }
+    double sum = 0.0;
+    // What a row is missed by, and the rounding of that, bounded by the sizes of its terms.
+    const auto add_row = [&](const SpMatRM &a, Index i, double b, double size, bool equality) {
+        double r = -b;
+        double terms = std::abs(b);
+        Index count = 2;
+        for (SpMatRM::InnerIterator it(a, i); it; ++it) {
+            const double p = it.value() * x(it.col());
+            r += p;
+            terms += std::abs(p);
+            ++count;
+        }
+        const double rounding = static_cast<double>(count) * kEps * terms;
+        const double missed = equality ? std::abs(r) : std::max(r, 0.0);
+        if (!(missed <= row_tol_ * size)) {
+            return false;
+        }
+        // An inequality with more room than the rounding is not missed at all.
+        if (equality || r + rounding > 0.0) {
+            sum += missed + rounding;
+        }
+        return true;
+    };
+    for (Index i = 0; i < e_.qp.me(); ++i) {
+        if (!add_row(e_.qp.Ae, i, e_.qp.be(i), size_e_(i), true)) {
+            return std::nullopt;
+        }
+    }
+    for (Index i = 0; i < e_.qp.mi(); ++i) {
+        if (!add_row(e_.qp.Ai, i, e_.qp.bi(i), size_i_(i), false)) {
+            return std::nullopt;
+        }
+    }
+    for (Index k = 0; k < e_.ns; ++k) {
+        // As the ladder reads it: a slack can lie below 0 by the tolerance.
+        sum += std::abs(e_.slack_scale(k) * x(e_.n_orig + k));
+    }
+    return sum * (1.0 + static_cast<double>(terms_) * kEps);
+}
+
+double LeastViolationTest::plain_gap(const Vec &y_e, const Vec &y_i, double w, double t) const {
+    Vec price = Vec::Zero(e_.qp.n());
+    price.tail(e_.ns) = w * e_.slack_scale;
+    double gap = -w * t - margin(y_e, y_i);
+    for (Index i = 0; i < e_.qp.me(); ++i) {
+        gap -= y_e(i) * e_.qp.be(i);
+        for (SpMatRM::InnerIterator it(e_.qp.Ae, i); it; ++it) {
+            price(it.col()) += it.value() * y_e(i);
+        }
+    }
+    for (Index i = 0; i < e_.qp.mi(); ++i) {
+        if (!(y_i(i) > 0.0)) {
+            continue;
+        }
+        gap -= y_i(i) * e_.qp.bi(i);
+        for (SpMatRM::InnerIterator it(e_.qp.Ai, i); it; ++it) {
+            price(it.col()) += it.value() * y_i(i);
+        }
+    }
+    for (Index j = 0; j < price.size(); ++j) {
+        if (price(j) == 0.0) {
+            continue;
+        }
+        const double side = price(j) > 0.0 ? lower_(j) : upper_(j);
+        if (!(std::abs(side) < e_.qp.infinite_bound)) {
+            return -kHuge;
+        }
+        gap += price(j) * side;
+    }
+    return gap;
+}
+
+bool LeastViolationTest::proves_above(const Vec &y_e, const Vec &y_i, double w, double t) {
+    const Index mi = e_.qp.mi();
+    if (rows_.rows() == 0) {
+        rows_ = SpMatRM(mi + 1, e_.qp.n());
+        rows_.reserve(e_.qp.Ai.nonZeros() + e_.ns);
+        for (Index i = 0; i < mi; ++i) {
+            rows_.startVec(i);
+            for (SpMatRM::InnerIterator it(e_.qp.Ai, i); it; ++it) {
+                rows_.insertBack(i, it.col()) = it.value();
+            }
+        }
+        rows_.startVec(mi);
+        for (Index k = 0; k < e_.ns; ++k) {
+            rows_.insertBack(mi, e_.n_orig + k) = e_.slack_scale(k);
+        }
+        rows_.finalize();
+    }
+    Vec b(mi + 1);
+    Vec y(mi + 1);
+    b.head(mi) = e_.qp.bi;
+    y.head(mi) = y_i;
+    b(mi) = t;
+    y(mi) = w;
+    cert::FarkasInput in;
+    in.ae = cert::csr_view(e_.qp.Ae);
+    in.be = span_of(e_.qp.be);
+    in.ai = cert::csr_view(rows_);
+    in.bi = span_of(b);
+    in.lower = span_of(lower_);
+    in.upper = span_of(upper_);
+    in.infinite_bound = e_.qp.infinite_bound;
+    in.y_e = span_of(y_e);
+    in.y_i = span_of(y);
+    in.margin = margin(y_e, y_i);
+    return cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
+}
+
+bool LeastViolationTest::proves_least(const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
+                                      double rho, const Vec &prev_e, const Vec &prev_i,
+                                      double prev_rho, double feasibility_tol,
+                                      ElasticStopCounts &counts) {
+    ++counts.asked;
+    const std::optional<double> v = violation_above(x);
+    if (!v) {
+        return false;
+    }
+    double e = std::max(kElasticLeastTolFraction * feasibility_tol, kElasticLeastRel * *v);
+    if (e_.violation_l1 - *v <= e_.useful_fall) {
+        e = std::min(e, e_.useful_fall);
+    }
+    // Not below the tolerance: a step with a violation of at most that would close the relaxation.
+    const double t = std::max(std::nextafter(*v - e, kHuge), feasibility_tol);
+    struct Candidate {
+        Vec y_e, y_i;
+        double w = 0.0;
+        double gap = 0.0; // per unit of w: how far the plain bound lies above t
+    };
+    std::vector<Candidate> candidates;
+    const auto add = [&](Vec y_e, Vec y_i, double w) {
+        const double gap = plain_gap(y_e, y_i, w, t);
+        if (gap > 0.0) {
+            candidates.push_back({std::move(y_e), std::move(y_i), w, gap / w});
+        }
+    };
+    add(lambda_e, lambda_i, rho);
+    if (prev_rho > 0.0) {
+        add(lambda_e - prev_e, lambda_i - prev_i, rho - prev_rho);
+    }
+    if (candidates.size() == 2 && candidates[1].gap > candidates[0].gap) {
+        std::swap(candidates[0], candidates[1]);
+    }
+    for (const Candidate &c : candidates) {
+        ++counts.exact;
+        if (proves_above(c.y_e, c.y_i, c.w, t)) {
+            ++counts.stops;
+            return true;
+        }
+    }
+    return false;
 }
 
 QpSolution detail::elastic_seed(const ElasticQp &e, const QpSolution &failed) {
@@ -375,16 +653,23 @@ RestorationModel::RestorationModel(const NlpModel &model, const Vec &x_entry, co
     if (start_clamps_ > 0) {
         start_.head(nx_) = x_entry.cwiseMax(lo).cwiseMin(up);
         const Vec xs = start_.head(nx_);
-        if (me_ > 0) {
-            model.eval_ce_in_place(xs, ce_start);
-        }
-        if (mi_ > 0) {
-            model.eval_ci_in_place(xs, ci_start);
-        }
-        // A model that cannot be evaluated at its own bound keeps the entry: the
+        // A model that cannot be evaluated at its own bound -- it throws EvaluationError
+        // there, or a row is not finite -- keeps the entry: the
         // sub-solve refuses a non-finite start by throwing, and the entry's rows
         // are finite (the driver requests restoration only from a measured point).
-        if (!ce_start.allFinite() || !ci_start.allFinite()) {
+        bool evaluable = true;
+        try {
+            if (me_ > 0) {
+                model.eval_ce_in_place(xs, ce_start);
+            }
+            if (mi_ > 0) {
+                model.eval_ci_in_place(xs, ci_start);
+            }
+            evaluable = ce_start.allFinite() && ci_start.allFinite();
+        } catch (const EvaluationError &) {
+            evaluable = false;
+        }
+        if (!evaluable) {
             start_clamps_ = 0;
             start_.head(nx_) = x_entry;
         }
@@ -630,19 +915,26 @@ SpMatRM RestorationModel::eval_hess(const Vec &y, double obj_scale, const Vec &l
         const double mu = std::min(1.0, curvature_violation(original_x(y)));
         // mu is not weighted by obj_scale: it models h's curvature, not the objective's,
         // and the phase's sub-solve runs unscaled (row_scaling = false), so no factor is owed.
-        const double w = zeta_ > 0.0 ? mu + obj_scale * zeta_ : mu;
-        std::vector<Eigen::Triplet<double>> t;
-        t.reserve(static_cast<std::size_t>(nx_));
-        for (Index i = 0; i < nx_; ++i) {
-            t.emplace_back(i, i, w * d_(i) * d_(i));
-        }
-        SpMatRM H(n_, n_);
-        H.setFromTriplets(t.begin(), t.end());
-        H.makeCompressed();
-        return H;
+        return regularized_hess(zeta_ > 0.0 ? mu + obj_scale * zeta_ : mu);
     }
     SpMatRM inner;
     model_.eval_hess_in_place(original_x(y), 0.0, lambda_e, lambda_i, inner);
+    return augment_hess(inner, obj_scale);
+}
+
+SpMatRM RestorationModel::regularized_hess(double weight) const {
+    std::vector<Eigen::Triplet<double>> t;
+    t.reserve(static_cast<std::size_t>(nx_));
+    for (Index i = 0; i < nx_; ++i) {
+        t.emplace_back(i, i, weight * d_(i) * d_(i));
+    }
+    SpMatRM H(n_, n_);
+    H.setFromTriplets(t.begin(), t.end());
+    H.makeCompressed();
+    return H;
+}
+
+SpMatRM RestorationModel::augment_hess(const SpMatRM &inner, double obj_scale) const {
     std::vector<Eigen::Triplet<double>> t;
     t.reserve(static_cast<std::size_t>(inner.nonZeros()) +
               (zeta_ > 0.0 ? static_cast<std::size_t>(nx_) : std::size_t{0}));
@@ -670,12 +962,15 @@ SpMatRM RestorationModel::eval_hess(const Vec &y, double obj_scale, const Vec &l
 }
 
 Eigen::SparseMatrix<double, Eigen::RowMajor> RestorationModel::eval_jac_e(const Vec &y) const {
-    Eigen::SparseMatrix<double, Eigen::RowMajor> J(me_, n_);
     if (me_ == 0) {
-        return J;
+        return SpMatRM(me_, n_);
     }
-    Eigen::SparseMatrix<double, Eigen::RowMajor> Je;
+    SpMatRM Je;
     model_.eval_jac_e_in_place(original_x(y), Je);
+    return augment_jac_e(Je);
+}
+
+SpMatRM RestorationModel::augment_jac_e(const SpMatRM &Je) const {
     std::vector<Eigen::Triplet<double>> t;
     t.reserve(static_cast<std::size_t>(Je.nonZeros() + 2 * me_));
     for (Index k = 0; k < me_; ++k) {
@@ -685,18 +980,22 @@ Eigen::SparseMatrix<double, Eigen::RowMajor> RestorationModel::eval_jac_e(const 
         t.emplace_back(k, nx_ + k, sigma_e_(k));
         t.emplace_back(k, nx_ + me_ + k, -sigma_e_(k));
     }
+    SpMatRM J(me_, n_);
     J.setFromTriplets(t.begin(), t.end());
     J.makeCompressed();
     return J;
 }
 
 Eigen::SparseMatrix<double, Eigen::RowMajor> RestorationModel::eval_jac_i(const Vec &y) const {
-    Eigen::SparseMatrix<double, Eigen::RowMajor> J(mi_, n_);
     if (mi_ == 0) {
-        return J;
+        return SpMatRM(mi_, n_);
     }
-    Eigen::SparseMatrix<double, Eigen::RowMajor> Ji;
+    SpMatRM Ji;
     model_.eval_jac_i_in_place(original_x(y), Ji);
+    return augment_jac_i(Ji);
+}
+
+SpMatRM RestorationModel::augment_jac_i(const SpMatRM &Ji) const {
     std::vector<Eigen::Triplet<double>> t;
     t.reserve(static_cast<std::size_t>(Ji.nonZeros() + mi_));
     for (Index j = 0; j < mi_; ++j) {
@@ -705,9 +1004,30 @@ Eigen::SparseMatrix<double, Eigen::RowMajor> RestorationModel::eval_jac_i(const 
         }
         t.emplace_back(j, nx_ + 2 * me_ + j, -sigma_i_(j));
     }
+    SpMatRM J(mi_, n_);
     J.setFromTriplets(t.begin(), t.end());
     J.makeCompressed();
     return J;
+}
+
+bool RestorationModel::declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const {
+    SpMatRM inner_jac_e, inner_jac_i, inner_hess;
+    if (!model_.declared_patterns(inner_jac_e, inner_jac_i, inner_hess)) {
+        return false;
+    }
+    if (!model_.has_hessian()) {
+        inner_hess = SpMatRM(nx_, nx_); // the model need not have sized it
+    }
+    augment_patterns(inner_hess, inner_jac_e, inner_jac_i, hess, jac_e, jac_i);
+    return true;
+}
+
+void RestorationModel::augment_patterns(const SpMatRM &inner_hess, const SpMatRM &inner_jac_e,
+                                        const SpMatRM &inner_jac_i, SpMatRM &hess, SpMatRM &jac_e,
+                                        SpMatRM &jac_i) const {
+    hess = regularized_ ? regularized_hess(1.0) : augment_hess(inner_hess, 1.0);
+    jac_e = augment_jac_e(inner_jac_e);
+    jac_i = augment_jac_i(inner_jac_i);
 }
 
 const Vec &RestorationModel::lower() const { return lower_; }

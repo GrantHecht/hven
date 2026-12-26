@@ -15,6 +15,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import reserved_names
+
+if __name__ == '__main__':  # before the packages are needed
+    _FILES = reserved_names.names_in(sys.argv[1])
+
 import numpy as np
 import scipy.io as sio
 import scipy.sparse as sp
@@ -59,7 +64,7 @@ def main():
     cap = int(sys.argv[3]) if len(sys.argv) > 3 else 20000
     os.makedirs(out, exist_ok=True)
     man = open(os.path.join(out, 'manifest-mm.tsv'), 'w')
-    for fn in sorted(os.listdir(raw)):
+    for fn in _FILES:
         if not fn.endswith('.mat'):
             continue
         name = fn[:-4]

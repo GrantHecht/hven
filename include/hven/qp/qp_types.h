@@ -189,7 +189,7 @@ struct QpOptions {
     /// +inf — never negative (it would silently cross lo_eff/up_eff behind an
     /// assert a Release build compiles out), never NaN (read as "disabled", a
     /// meaning only +inf has).
-    double trust_region_radius = std::numeric_limits<double>::infinity();
+    double trust_region_radius = kInfinity; // not infinity(): see core/types.h
 
     /// Keep the walk's working set linearly independent. False disables the check.
     ///
@@ -197,19 +197,18 @@ struct QpOptions {
     /// false disables the independence check.
     bool independent_working_set = true;
 
-    /// Caller assertion that H is positive semidefinite, accepted by the walk's convexity
-    /// certificate in place of its structural test. Never verified.
+    /// Your assertion that H is positive semidefinite up to the rounding of its entries. Never
+    /// verified.
     ///
-    /// CALLER-ASSERTED CONVEXITY. True says "H is positive semidefinite on all
-    /// of R^n", asserted by a caller that built H that way (the quasi-Newton mixed lift, whose
-    /// Hessian is PD by construction but not diagonal). The walk's convex certificate
-    /// (walk_engine.h section 4c) accepts it in place of its own structural test
-    /// (detail::hessian_is_nonneg_diagonal); that is the ONE read of this field, and only with
-    /// independent_working_set on. Never verified: a false assertion on an indefinite H lets a
-    /// first-order point stand where the saddle exit would have searched. The default keeps the
-    /// structural test alone, so default-constructed options behave exactly as before.
-    /// The second-order report does not credit this assertion; it records it as the
-    /// diagnostic hessian_declared_convex.
+    /// It is for a Hessian that is convex by construction although its rounded entries can miss
+    /// that, as a quasi-Newton approximation can. The SQP solver sets it by itself with
+    /// hessian_mode = kLbfgsDamped. With exact second derivatives you do not need it: a diagonal
+    /// H with nonnegative entries is seen to be convex without it, and an end that the SQP
+    /// solver checks for a way down by negative curvature is checked all the same. The solver
+    /// may leave out its search for such a direction inside a QP. If H has more negative
+    /// curvature than rounding explains, a QP can therefore end at a saddle point of its own. The
+    /// second-order report does not credit the assertion; it records it as the diagnostic
+    /// hessian_declared_convex.
     bool hessian_known_convex = false;
 };
 

@@ -300,8 +300,10 @@ theorem nrm2Lo_le {N : ℕ} (hN : N ≤ 2 ^ 26) {S s : ℝ} (hS : 0 ≤ S)
   calc M.nrm2Lo s N ≤ √(max 0 (M.divDn t D)) := M.sqrtDn_le _
     _ ≤ √S := Real.sqrt_le_sqrt hq
 
-/-- The computed sum of squares of `N ≤ 2²⁶` doubles satisfies both BK-NRM premises. -/
-theorem sumSquares_bounds (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : xs.length ≤ 2 ^ 26) :
+/-- The computed sum of squares of `N ≤ 2²⁶` numbers satisfies both BK-NRM premises. That the
+numbers are stored doubles is not needed: the square of any real is rounded within the error of
+`fl_err`. -/
+theorem sumSquares_bounds_any (xs : List ℝ) (hN : xs.length ≤ 2 ^ 26) :
     (1 - xs.length * M.u) * (xs.map fun v => v * v).sum - xs.length * (M.η / 2) ≤
         M.sumSquares xs ∧
       M.sumSquares xs ≤ (1 + M.gam xs.length) * (xs.map fun v => v * v).sum +
@@ -382,6 +384,15 @@ theorem sumSquares_bounds (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : x
       mul_le_mul_of_nonneg_right (by linarith) hS0
     nlinarith
 
+/-- The computed sum of squares of `N ≤ 2²⁶` doubles satisfies both BK-NRM premises. -/
+theorem sumSquares_bounds (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : xs.length ≤ 2 ^ 26) :
+    (1 - xs.length * M.u) * (xs.map fun v => v * v).sum - xs.length * (M.η / 2) ≤
+        M.sumSquares xs ∧
+      M.sumSquares xs ≤ (1 + M.gam xs.length) * (xs.map fun v => v * v).sum +
+        xs.length * M.η := by
+  have _ := hrep
+  exact M.sumSquares_bounds_any xs hN
+
 /-- **`nrm2_hi`, `nrm2_lo` of a stored vector** (`FO.cpp:174-180`): for `N ≤ 2²⁶` doubles,
 `nrm2_lo(x) ≤ ‖x‖₂ ≤ nrm2_hi(x)`. Proved. -/
 theorem nrm2_sound (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : xs.length ≤ 2 ^ 26) :
@@ -391,6 +402,27 @@ theorem nrm2_sound (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : xs.lengt
   have hS0 : 0 ≤ (xs.map fun v => v * v).sum := List.sum_nonneg (by
     simp only [List.mem_map]; rintro _ ⟨v, _, rfl⟩; exact mul_self_nonneg v)
   exact ⟨M.nrm2Lo_le hN hS0 h2, M.nrm2Hi_ge hN hS0 h1⟩
+
+/-- **The upper bound of a computed norm holds for any list of at most `2²⁶` reals.** `nrm2_sound`
+asks for stored doubles; the laws of the model do not say that `succ` returns one. This form also
+covers entries that were rounded outward. -/
+theorem nrm2Hi_any (xs : List ℝ) (hN : xs.length ≤ 2 ^ 26) :
+    √((xs.map fun v => v * v).sum) ≤ M.nrm2Hi (M.sumSquares xs) xs.length :=
+  M.nrm2Hi_ge hN (List.sum_nonneg (by
+    simp only [List.mem_map]; rintro _ ⟨v, _, rfl⟩; exact mul_self_nonneg v))
+    (M.sumSquares_bounds_any xs hN).1
+
+/-- A computed difference, its size stepped up (`succ(|fl(x − y)|)`), bounds the size of the exact
+difference. -/
+theorem abs_sub_le_succ (x y : ℝ) : |x - y| ≤ M.succ |M.fl (x - y)| := by
+  rcases le_total 0 (x - y) with h | h
+  · rw [abs_of_nonneg h, abs_of_nonneg (M.fl_nonneg_of_nonneg _ h)]
+    exact M.out_up _
+  · have h' : 0 ≤ -(x - y) := by linarith
+    have e : |M.fl (x - y)| = M.fl (-(x - y)) := by
+      rw [M.fl_neg, ← abs_neg, ← M.fl_neg, abs_of_nonneg (M.fl_nonneg_of_nonneg _ h')]
+    rw [abs_of_nonpos h, e]
+    exact M.out_up _
 
 /-- **BK-ABS, `sum_abs_hi`** (`FO.h:98-99`): for `N ≤ 2²⁶` doubles, `Σ|x_i| ≤ sum_abs_hi(x)`.
 Proved. -/

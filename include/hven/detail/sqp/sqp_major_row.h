@@ -186,7 +186,9 @@ struct SqpMajorRow {
     bool cap_binding = false;
     /// The globalization strategy's verdict on this trial. It is the strategy's
     /// OWN verdict iff `qp_solved && qp_status == QpStatus::kOptimal`; on any
-    /// other row no strategy was consulted.
+    /// other row no strategy was consulted. One exception: a step refused before its trial
+    /// (SqpSolverImpl::use_active_set_kernel) is a kReject that no strategy gave, on a row with
+    /// both. Its trial's fields (pred_df, f_trial, h_trial, switching_ratio) are absent.
     ///
     /// The default is deliberately kReject, and on a failed-subproblem row it is
     /// more than a safe default -- the row really was a rejection. So a consumer
@@ -333,6 +335,11 @@ struct SqpMajorRow {
     /// record, or the terminal record of a phase that ended the solve -- names the restoration.
     Index factorizations_at_point = 0;
     bool restoration_entered = false;
+    /// The step is the active-set kernel's (SqpSolverImpl::use_active_set_kernel), and not that of
+    /// the walk or the elastic ladder; of a promoted correction it says whose the correction's is.
+    /// The row's mode says kWalk for all of them. No public record has it; under HVEN_TESTING
+    /// SqpLadderSeam::kernel_steps does.
+    bool kernel_step = false;
 };
 
 } // namespace hven

@@ -2,7 +2,8 @@
 
 `.github/workflows/ci.yml` runs a three-OS matrix on every push to `main`
 and every pull request: `linux-clang-release`, `macos-clang-release`, and
-`windows-clang-release`. All three are expected green, and this project's
+`windows-clang-release`, with `linux-gcc-install-smoke` beside the Linux one.
+All are expected green, and this project's
 own merge rule treats a red lane as blocking — but that rule is a
 convention, not an enforced one: **branch protection is not enabled, so
 GitHub does not require any of them to pass before a merge.** See "Branch
@@ -15,8 +16,8 @@ newer commit lands on the same ref.
 
 Runs on `ubuntu-latest`. Steps:
 
-1. Checkout with `submodules: recursive` (pulls `dep/eigen`, `dep/fmt`).
-2. Install `clang` and `ninja-build` via apt.
+1. Checkout with `submodules: recursive` (pulls `dep/eigen`, `dep/fmt`, `dep/lusol-cpp`).
+2. Install `clang`, `ninja-build` and `ccache` via apt.
 3. Install Intel MKL, pinned to `intel-oneapi-mkl-devel-2026.2` (the lane is the reference build for the exact route pins, so
    it names its MKL; 2026.1 and 2026.2 are bit-identical on every route-pin cell)
    via the Intel oneAPI apt repository, then export `ONEAPI_ROOT` and `MKLROOT` into
@@ -39,20 +40,35 @@ Runs on `ubuntu-latest`. Steps:
    run, so a lane result is always readable against its hardware. The
    coverage lane prints `lscpu` the same way, and its configure output carries
    the verdict.
-5. Build (`cmake --build build`).
-6. Test (`ctest --test-dir build --output-on-failure`).
+5. Build (`cmake --build build`), through the compiler cache ("The compiler
+   cache" below).
+6. Test (`ctest --test-dir build --parallel "$(nproc)" --output-on-failure`;
+   "Tests in parallel" below).
 7. Accelerate backend syntax check, stubbed
    (`scripts/check_accelerate_syntax_linux.sh`) — cheap and Linux-runnable,
    so it rides in this job rather than a separate one. See that script's own
    header comment and `docs/testing.md` for exactly what it does and does
    not prove; it is not a substitute for the macOS lane below.
 
-After those, the job asserts PCH neutrality (`scripts/check_pch_neutrality.sh`),
-runs the install smoke three times (system compiler, clang, clang with
-sequential MKL) and asserts the installed export contract.
-`scripts/ci_linux_local.sh` runs every step of this job on a local Linux
-machine, in the job's order and with its preset and flags; its header says
-what it does not cover (the macOS and Windows jobs, the coverage job).
+After those, the job runs the slow suite (weekly and by hand only) and the
+install smoke's clang arm, which installs the tree just built and builds the
+consumer against it (`HVEN_INSTALL_SMOKE_BUILD_DIR`).
+
+Two more Linux jobs stand beside it:
+
+- `linux-gcc-install-smoke`, on every run: the install smoke under the system
+  compiler (GCC), which builds the library again, and the installed export
+  contract.
+- `linux-release-checks`: PCH neutrality (`scripts/check_pch_neutrality.sh`)
+  and the install smoke with sequential MKL. It runs **not** on every push but
+  weekly, on `workflow_dispatch`, and on a pull request to `main` that is not a
+  draft (marking a draft ready starts it: the `ready_for_review` type of the
+  `pull_request` trigger). Otherwise GitHub shows it as skipped.
+
+`scripts/ci_linux_local.sh` runs every step of these three jobs on a local
+Linux machine, including those the push run leaves out, with their preset and
+flags; its header says what it does not cover (the macOS and Windows jobs, the
+coverage job).
 
 This lane is observed, repeatedly, on GitHub's own infrastructure — it is
 no longer a claim resting on local verification plus a lint check. At the
@@ -63,6 +79,40 @@ workflow). Locally, the same configure/build/ctest sequence (steps 4-6
 above) is also re-verified by hand before every push to this lane, on both
 the release and debug presets — 116/116 tests passing, 0 failed, at the
 commit that added the three-OS matrix.
+
+## Tests in parallel
+
+All three lanes run one test process per core. A test that cannot share the
+machine says so to ctest where it is registered:
+
+- `RUN_SERIAL`: the three corpus-runner wall-deadline tests (`tests/bench`,
+  not on Windows) and the forced time-limit exit test (`tests/solver`), whose
+  outcome depends on how soon a process is scheduled.
+- `RESOURCE_LOCK`: the compile-fail probes and `HeaderSelfContained`, which
+  run a nested build in the one build directory.
+- A longer `TIMEOUT` for the one test that needs about three minutes alone
+  (`tests/qp`).
+
+The test executables link their own main (`tests/support/gtest_main.cpp`), so
+that with `GTEST_OUTPUT` naming a directory every process writes a report of its
+own name. A new test that writes a file uses a name no other test uses; one
+that asserts or budgets wall-clock time is made `RUN_SERIAL`.
+
+## The compiler cache
+
+The three gate lanes run their main build through ccache, kept between runs by
+`actions/cache` (600 MB compressed at most per cache, saved after the build
+whatever the tests say). The job log's "Compiler cache hit rate" step prints the
+hit line, then every counter, with the uncacheable calls by reason. On Windows
+the job has CMake track dependencies with `/showIncludes`, because ccache does
+not cache a `clang-cl` call with a `/clang:` option. ccache serves an object
+only when the compiler (as `--version` names it), the command line and the
+content of every file read all match, so a new compiler, flag or MKL gives a
+miss; the cache key names the compiler and MKL versions as well.
+`CCACHE_SLOPPINESS=pch_defines,time_macros` and `-fno-pch-timestamp` are what
+ccache's manual requires with a precompiled header (`docs/build.md`, "ccache").
+Only the main build is saved: the other builds do not pin the CPU target, and
+`check_pch_neutrality.sh` disables ccache.
 
 ## macOS lane (`macos-clang-release` job)
 
@@ -86,8 +136,9 @@ Runs on `macos-latest` (Apple Silicon). Steps:
    which is how the lane behaved before this step existed.
 4. Configure with the new `macos-clang-release` CMake preset
    (`CMakePresets.json`; `binaryDir` `build-macos/`).
-5. Build (`cmake --build build-macos`).
-6. Test (`ctest --test-dir build-macos --output-on-failure`) — the one lane
+5. Build (`cmake --build build-macos`), through the compiler cache.
+6. Test (`ctest --test-dir build-macos --parallel "$(sysctl -n hw.ncpu)"
+   --output-on-failure`) — the one lane
    whose run asserts committed float rows rather than reporting them as
    context-mismatched. The step sets `VECLIB_MAXIMUM_THREADS=1` (to make
    Accelerate's results run-to-run deterministic): two runs of identical code differed on 19 of 68
@@ -185,7 +236,7 @@ claim-ceiling bookkeeping and the project's Mac docket.
 Runs on `windows-latest`. Steps:
 
 1. Checkout with `submodules: recursive`.
-2. Install Ninja (`choco install ninja`) — LLVM/clang-cl is preinstalled on
+2. Install Ninja and ccache (`choco install ninja ccache`) — LLVM/clang-cl is preinstalled on
    the runner image at `C:\Program Files\LLVM\bin\clang-cl.exe`, the same
    path tycho's own `x64-Clang-Release` preset (`CMakePresets.json`, read
    read-only as this job's clang-cl precedent) hard-codes.
@@ -194,8 +245,9 @@ Runs on `windows-latest`. Steps:
    (`CMakePresets.json`; `binaryDir` `build-windows/`) — its
    `CMAKE_C(XX)_COMPILER*`/`CMAKE_LINKER`/architecture/toolset block is
    tycho's `x64-Clang-Release` preset verbatim.
-5. Build (`cmake --build build-windows`).
-6. Test (`ctest --test-dir build-windows --output-on-failure`).
+5. Build (`cmake --build build-windows`), through the compiler cache.
+6. Test (`ctest --test-dir build-windows --parallel $env:NUMBER_OF_PROCESSORS
+   --output-on-failure`).
 
 **MKL install, cached.** Intel MKL has no Windows apt-equivalent one-liner,
 and its offline installer is large (~1.9 GB for the combined oneAPI
@@ -276,16 +328,19 @@ them on this exact runner image: `HVEN_FP_MODE=SAFER_FAST`'s clang-cl
 oneAPI, and the combination of all of the above with
 `cmake/hven_sparse_backend.cmake`'s non-Apple branch. Those first-contact
 risks are now resolved: green Windows runs have executed the
-feature-detection check, resolved a freshly installed or cache-restored
+feature-detection check (`SAFER_FAST` was the default mode until 0.2.3; the
+job now builds `STRICT` and does not reach it), resolved a freshly installed or cache-restored
 oneAPI tree through `cmake/FindMKL.cmake`'s Windows hints, and configured
 the non-Apple branch, before building and passing the full Windows test
 set — with no first-contact failures surfacing to document.
 
 **Formal closure of a parked item:** the earlier "`HVEN_FP_MODE=SAFER_FAST` is
 unexercised by numeric code" deferral (never formally closed in these docs)
-is superseded — `SAFER_FAST` now runs under every golden-rig trace at 1e-14
-relative tolerances on Linux, macOS, and Windows alike, this section's
-feature-detection evidence included; nothing left to decide.
+was superseded while `SAFER_FAST` was the default: it ran under every golden-rig
+trace at 1e-14 relative tolerances on Linux, macOS, and Windows alike, this
+section's feature-detection evidence included. Since 0.2.3 the default is
+`STRICT`, every job builds that, and no job builds `SAFER_FAST`: the mode can
+still be selected, and is exercised only where somebody selects it.
 
 ## Coverage lane (`linux-clang-coverage` job) — added 2026-09-14
 
@@ -373,11 +428,14 @@ not touched by it.
 Not automatable by this repository's own files — a human with admin access
 to `GrantHecht/hven` needs to open **Settings → Branches → Branch protection
 rules** for `main` and set **Require status checks to pass before merging**
-to include all three job names:
+to include these job names:
 
 - `linux-clang-release`
+- `linux-gcc-install-smoke`
 - `macos-clang-release`
 - `windows-clang-release`
+- `linux-release-checks` (skipped where its condition is false, which GitHub
+  counts as passing)
 
 Do this once all three have recorded at least one successful run on a real
 pull request against `main` — requiring a check that has never gone green
@@ -411,7 +469,7 @@ configure/build/ctest result.
 
 ```bash
 mkdir build && cd build
-cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release -DHVEN_FP_MODE=SAFER_FAST
+cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release
 ninja
 ctest --output-on-failure
 ```
@@ -550,8 +608,10 @@ Three mechanics worth knowing before reading one:
 - **The value names a DIRECTORY** (trailing slash),
   `${{ runner.temp }}/gtest-xml/`, not a file. `gtest_discover_tests` invokes
   the test binary once per test case; GoogleTest's directory-mode writer
-  generates a fresh collision-free filename per invocation, where a fixed path
-  would leave only the last test's output behind.
+  generates a fresh filename per invocation, where a fixed path would leave
+  only the last test's output behind. That choice is not safe between processes
+  running side by side, so the tests' own main (`tests/support/gtest_main.cpp`)
+  turns the directory form into `<executable>-<pid>-<time>.xml`.
 - **`if-no-files-found: warn`**, deliberately: the artifact is diagnostic
   output, and a missing one is not itself a failure the way a missing
   `rig-report-accelerate.txt` is (that one is `error`, because it is the

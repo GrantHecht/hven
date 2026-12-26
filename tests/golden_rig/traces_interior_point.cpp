@@ -67,6 +67,7 @@ TEST_P(InteriorPointTrace, P1_IterateLoopLifecycle) {
             << "the barrier rung must change values only, never the pattern";
         ASSERT_EQ(seam.factorize(fx.K).status, hl::FactorizeOutcome::Status::kOk);
         info = seam.solve(fx.rhs, x);
+        expect_answers_system(fx.K, x, fx.rhs);
         run.record(Observation::real("P1", run.label(),
                                      "relative_residual_iterate_" + std::to_string(k),
                                      relative_residual(fx.K, x, fx.rhs), 1e-8));

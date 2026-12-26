@@ -598,7 +598,8 @@ What each value does, on both engines:
 - `kOnAnyNonOptimal` adds every other non-optimal exit (kStalled, kDiverging, kNumericalError,
   kAcceptable). The SQP gains it here: its non-finite iterate and subproblem-failure exits and its
   restoration exits now return the best iterate in full when one was recorded, as the interior-point
-  engine does. The IPM gains `kOnLimit` (it had only the all-or-nothing bool).
+  engine does (from 0.2.3 a `kNonFiniteIterate` exit that comes only from a failed final measurement
+  of a scaled solve keeps its last accepted iterate). The IPM gains `kOnLimit` (it had only the all-or-nothing bool).
 - **A kInfeasible exit never substitutes**, certified or not, and neither does kInterrupted or
   kOptimal. A best point is not evidence about infeasibility.
 - The interior-point engine's work and time limit exits under return-best used to claim
@@ -607,7 +608,9 @@ What each value does, on both engines:
 
 "Best" is one ordering on both engines, always (no override): smaller
 feasibility measure first (each engine's own convergence measure: the IPM's
-`max(equality, inequality)`, the SQP's `feasibility`), every point within `common.feasibility_tol`
+`max(equality, inequality)`, since 0.2.3 with the violation of the declared variable bounds, the
+SQP's `feasibility`, since 0.2.3 in your units on a scaled solve), every point within
+`common.feasibility_tol`
 tied, then the smaller objective; a later point replaces the best only if strictly better. Before,
 the IPM default compared the equality residual alone with `<=` (on a problem with no equalities it
 picked the latest iterate) and the SQP compared (l1 violation, f) with no band.
@@ -1162,7 +1165,8 @@ unchanged (reporting only); `docs/notes/2026-11-m8-rf1-design.md` section 1 has 
   `acceptable_equality_tol` 1e-3, `acceptable_inequality_tol` 1e-3, `acceptable_complementarity_tol` 1e-3;
   each finite, > 0 and >= its convergence tolerance. Same dumped names as the IPM's.
 - Restoration sub-solves are never relabelled (`restoration_sub_status` keeps its values).
-- A relabelled exit carries no `best_iterate`, as no kAcceptable does.
+- A relabelled exit carries `best_iterate` only where that is the returned point
+  (`returned_best_iterate`), as every kAcceptable does.
 
 ## The walk QP's release re-admission and its certificate (M8)
 
@@ -1440,11 +1444,11 @@ wrong-signed at their active upper bounds. Before: `complementarity = 2 x (5 - 1
 `stationarity = 0`. After: `complementarity = 0`, `stationarity = 2`. Solver behaviour (iterates,
 statuses, counters, `SqpResult::convergence`) does not change.
 
-Known limitation, stated plainly: the SQP's termination test contains no bound-complementarity
-term -- bounds enter it only through its sign-tolerant stationarity, at the engine's own activity
-tolerance and units -- so the engine's convergence test and the reported diagnostic are not yet one
-function. A `kOptimal` SQP solve bounds `SqpResult::convergence`, not by itself the reported
-`complementarity`, which on a problem with bounds can be the larger.
+A limitation of releases before 0.2.3: the SQP's termination test contained no
+bound-complementarity term -- bounds entered it only through its sign-tolerant stationarity, at the
+engine's own activity tolerance and units. In those releases a `kOptimal` SQP solve bounded
+`SqpResult::convergence`, not by itself the reported `complementarity`, which on a problem with
+bounds could be the larger. From 0.2.3 the test charges a bound's price times its distance.
 
 Comparable solvers: Ipopt keeps two nonnegative bound multipliers and never produces a
 wrong-signed price, so its products are the sign split above. SNOPT's user guide (Major optimality

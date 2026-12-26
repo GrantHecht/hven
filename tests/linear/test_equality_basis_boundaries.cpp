@@ -20,9 +20,12 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
+#include <hven/detail/linear/analysis_tally.h>
+#include <hven/detail/linear/non_finite_values.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/sqp/equality_basis.h>
+#include <hven/linear/symmetric_factor.h>
 
 namespace hven::detail {
 namespace {
@@ -180,12 +183,10 @@ TEST(EqualityBasisBoundaries, ADroppedRowBasisRefusesEveryMismatchedSizeByName) 
 
     Vec gap;
     std::vector<EqualityGapBand> band;
-    expect_refusal(
-        [&] { c.basis.read_gaps(Vec::Zero(3), c.Je, Vec::Zero(5), 1e-8, gap, band); },
-        {"read_gaps", "disagree with the basis (4 x 5)"});
-    expect_refusal(
-        [&] { c.basis.read_gaps(Vec::Zero(4), c.Je, Vec::Zero(4), 1e-8, gap, band); },
-        {"read_gaps", "x 4"});
+    expect_refusal([&] { c.basis.read_gaps(Vec::Zero(3), c.Je, Vec::Zero(5), 1e-8, gap, band); },
+                   {"read_gaps", "disagree with the basis (4 x 5)"});
+    expect_refusal([&] { c.basis.read_gaps(Vec::Zero(4), c.Je, Vec::Zero(4), 1e-8, gap, band); },
+                   {"read_gaps", "x 4"});
 
     expect_refusal([&] { c.basis.group_bytes(c.Je, 1); }, {"group_bytes", "dropped index 1"});
     expect_refusal([&] { c.basis.group_bytes(c.Je, -1); }, {"group_bytes", "dropped index -1"});
@@ -383,6 +384,162 @@ TEST(EqualityBasisBoundaries, ARowWhoseEntriesAreAllOnFixedColumnsIsDroppedWithA
     ASSERT_EQ(reduced.size(), 2);
     EXPECT_NEAR(reduced(0), 1.0, 1e-14);
     EXPECT_NEAR(reduced(1), 2.0, 1e-14);
+}
+
+// THE SYSTEMS OF ORDER 1. The sparse backend counts every analysis it makes, the dense
+// factorization makes none, and both count their solves: no analysis beside a solve says that
+// the dense one was used.
+struct BackendWork {
+    linear::detail::AnalysisTally analyses;
+    linear::detail::SolveTally solves;
+    Index ordinary() const { return solves.solves(linear::detail::SolveContext::kOrdinary); }
+};
+
+TEST(EqualityBasisBoundaries, TheGramMatrixOfOneRowIsFactoredDensely) {
+    // The row has unit norm after scaling, so the matrix is [1 - t] at the shift t.
+    struct Case {
+        const char *name;
+        double gap_ratio;
+        Index k_hi, k_lo; // negative pivots at the two shifts, -1 where not reached
+        Index grams, solves;
+        bool full_rank;
+    };
+    const Case cases[] = {
+        {"1 - 1e-6, the default", 1e4, 0, -1, 1, 1, true},
+        {"-1, then 1 - 1e-10", 2e10, 1, 0, 2, 2, true},
+        // Refused, and not solved with: the dense factorization has no numerics for these two.
+        {"0", 1e10, -1, -1, 1, 0, false},
+        {"-inf", std::numeric_limits<double>::infinity(), -1, -1, 1, 0, false},
+    };
+    Eigen::MatrixXd A = Eigen::MatrixXd::Zero(1, 3);
+    A(0, 0) = 3.0;
+    for (const Case &c : cases) {
+        SCOPED_TRACE(c.name);
+        EqualityBasisTolerances tol;
+        tol.gap_ratio = c.gap_ratio;
+        EqualityBasis basis;
+        const BackendWork work;
+        ASSERT_NO_THROW(basis.compute(to_sparse(A), -free_box(3), free_box(3), tol));
+        EXPECT_EQ(work.analyses.analyses(), 0);
+        EXPECT_EQ(work.ordinary(), c.solves);
+        EXPECT_EQ(basis.verdict(), c.full_rank ? EqualityBasisVerdict::kFullRank
+                                               : EqualityBasisVerdict::kUndecidable);
+        EXPECT_EQ(basis.refusal(),
+                  c.full_rank ? EqualityBasisRefusal::kNone : EqualityBasisRefusal::kCertificate);
+        EXPECT_EQ(basis.deficiency_hi(), c.k_hi);
+        EXPECT_EQ(basis.deficiency_lo(), c.k_lo);
+        EXPECT_EQ(basis.gram_factorizations(), c.grams);
+        EXPECT_EQ(basis.gram_perturbed_pivots(), 0);
+        EXPECT_EQ(basis.gram_perturbation_unobserved(), 0);
+        // The row is kept, and with nothing dropped every operation is the identity.
+        EXPECT_EQ(basis.retained(), (std::vector<Index>{0}));
+        EXPECT_FALSE(basis.reduces());
+        Vec lambda;
+        EXPECT_TRUE(basis.lift(Vec::Constant(1, 3.0), lambda));
+        EXPECT_EQ(lambda, Vec::Constant(1, 3.0));
+    }
+}
+
+TEST(EqualityBasisBoundaries, NoOtherUnusablePivotReachesTheGramMatrixOfOneRow) {
+    // -0, +inf and NaN could only come from the row itself, and such a row is sorted out before.
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const double v : {-0.0, inf, -inf, nan}) {
+        SCOPED_TRACE(v);
+        SpMatRM Je(1, 3);
+        Je.insert(0, 0) = v;
+        Je.makeCompressed();
+        EqualityBasis basis;
+        const BackendWork work;
+        ASSERT_NO_THROW(basis.compute(Je, -free_box(3), free_box(3)));
+        EXPECT_EQ(basis.gram_factorizations(), 0);
+        EXPECT_EQ(work.analyses.analyses(), 0);
+        if (v == 0.0) { // an empty row: dropped, K = [-1]
+            EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kReduced);
+            EXPECT_EQ(work.ordinary(), 1);
+        } else {
+            EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kUndecidable);
+            EXPECT_EQ(basis.refusal(), EqualityBasisRefusal::kNonFinite);
+            EXPECT_EQ(work.ordinary(), 0);
+        }
+    }
+}
+
+TEST(EqualityBasisBoundaries, TheDenseFactorizationReportsAPivotOfOrderOneItCannotUse) {
+    // What the refusals above rest on: such a factorization is an error, never a perturbed one,
+    // and a solve with it throws (compute() makes none).
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    linear::SymmetricFactor::Options opts;
+    opts.threads = 1;
+    opts.dense_policy = linear::DensePolicy::kAlways;
+    opts.dense_singular_policy = linear::DenseSingularPolicy::kReport;
+    for (const double a : {0.0, -0.0, inf, -inf, nan}) {
+        SCOPED_TRACE(a);
+        SpMatRM A(1, 1);
+        A.insert(0, 0) = a;
+        A.makeCompressed();
+        linear::SymmetricFactor factor(opts);
+        factor.analyze(A);
+        const linear::FactorizeOutcome out = factor.factorize(A);
+        EXPECT_EQ(out.status, linear::FactorizeOutcome::Status::kBackendError);
+        EXPECT_EQ(out.backend_code,
+                  a == 0.0 ? linear::kDenseSingular : linear::detail::kNonFiniteValues);
+        Vec x = Vec::Zero(1);
+        EXPECT_THROW(factor.solve(Vec::Ones(1), x), std::logic_error);
+    }
+}
+
+TEST(EqualityBasisBoundaries, TheLiftSystemOfOneDroppedRowIsFactoredDensely) {
+    // One row, empty on the free columns: it is dropped and nothing is retained, K = [-1].
+    Eigen::MatrixXd on_fixed = Eigen::MatrixXd::Zero(1, 3);
+    on_fixed(0, 1) = 5.0;
+    for (const Eigen::MatrixXd &A : {on_fixed, Eigen::MatrixXd(Eigen::MatrixXd::Zero(1, 3))}) {
+        Vec lower = -free_box(3);
+        Vec upper = free_box(3);
+        lower(1) = upper(1) = 0.5;
+        EqualityBasis basis;
+        const BackendWork work;
+        basis.compute(to_sparse(A), lower, upper);
+        EXPECT_EQ(work.analyses.analyses(), 0);
+        EXPECT_EQ(work.ordinary(), 1); // the probe
+        ASSERT_EQ(basis.verdict(), EqualityBasisVerdict::kReduced);
+        EXPECT_EQ(basis.dropped(), (std::vector<Index>{0}));
+        EXPECT_EQ(basis.gram_factorizations(), 0);
+
+        Vec lambda;
+        double bound = -1.0;
+        EXPECT_TRUE(basis.lift(Vec(0), lambda, &bound));
+        EXPECT_EQ(lambda, Vec::Zero(1));
+        EXPECT_EQ(bound, 0.0);
+        Vec t;
+        EXPECT_TRUE(basis.project_rhs(Vec::Constant(1, 3.0), t, &bound));
+        EXPECT_EQ(t.size(), 0);
+        EXPECT_GT(bound, 0.0);
+        EXPECT_LT(bound, 1e-14);
+        EXPECT_EQ(work.ordinary(), 3);
+        EXPECT_EQ(work.analyses.analyses(), 0);
+    }
+}
+
+TEST(EqualityBasisBoundaries, ASystemOfOrderTwoStaysWithTheSparseBackend) {
+    Eigen::MatrixXd A = Eigen::MatrixXd::Zero(2, 3);
+    A.row(0) << 1.0, 0.0, 3.0;
+    A.row(1) << 0.0, 0.0, 1.0;
+    {
+        EqualityBasis basis;
+        const BackendWork work;
+        basis.compute(to_sparse(A), -free_box(3), free_box(3));
+        EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kFullRank);
+        EXPECT_EQ(work.analyses.analyses(), 1);
+    }
+    // The second row empty: its Gram matrix has order 1, K = diag(1, -1) has order 2.
+    A.row(1).setZero();
+    EqualityBasis basis;
+    const BackendWork work;
+    basis.compute(to_sparse(A), -free_box(3), free_box(3));
+    EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kReduced);
+    EXPECT_EQ(work.analyses.analyses(), 1);
 }
 
 TEST(EqualityBasisBoundaries, TheJacobianHashCoversShapePatternAndValues) {

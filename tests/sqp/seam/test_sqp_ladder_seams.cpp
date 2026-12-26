@@ -44,6 +44,7 @@
 #include <hven/trace/trace.h>
 
 #include "qp/support/qp_as_nlp_model.h"
+#include "sqp/support/unproved_infeasibility.h"
 
 using namespace hven::detail;
 
@@ -1083,7 +1084,7 @@ TEST(SqpLadderSeam, AFailedPhaseSubproblemRestartsThePhaseOnTheRegularizedModel)
         EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, arm.switches);
         // The same certified answer either way.
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -1179,7 +1180,7 @@ TEST(SqpLadderSeam, AnExhaustedElasticTierInsideThePhaseTakesTheRegularizedResta
         EXPECT_EQ(sol.counters.restoration_entries, 1);
         EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, switches ? 1 : 0);
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -1424,7 +1425,7 @@ TEST(SqpLadderSeam, EveryRowBlockIsReadOncePerCountedQueryWithBothRowKinds) {
         ASSERT_GE(sol.counters.restoration_entries, 1) << "fixture premise: the phase runs";
         EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, forced);
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
         EXPECT_EQ(model.n_ci, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
     }
@@ -1971,7 +1972,8 @@ TEST(Rf1RestorationSeam, APhaseShorterThanThePassFloorIsNotCutAtAnyWindow) {
         return SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
     };
     const SqpResult none = solve(1000000);
-    ASSERT_EQ(none.status, SolveStatus::kInfeasible) << "fixture premise: the phase certifies";
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(none))
+        << "fixture premise: the phase ends in its own verdict";
     for (const Index window : {Index{0}, Index{1}, Index{2}}) {
         SCOPED_TRACE(window);
         const SqpResult cut = solve(window);
@@ -1981,6 +1983,7 @@ TEST(Rf1RestorationSeam, APhaseShorterThanThePassFloorIsNotCutAtAnyWindow) {
         EXPECT_EQ(cut.counters.restoration_iters, none.counters.restoration_iters);
         EXPECT_EQ(cut.counters.factorizations, none.counters.factorizations);
         EXPECT_EQ(cut.infeasibility_certified, none.infeasibility_certified);
+        EXPECT_EQ(cut.infeasibility_second_order, none.infeasibility_second_order);
     }
     const double t = 1.0 / std::sqrt(2.0);
     EXPECT_NEAR(none.x(0), t, 1e-5);
@@ -2009,7 +2012,7 @@ TEST(Rf1RestorationSeam, ARowRefusalOnTheSwitchRunTakesTheSwitch) {
     EXPECT_EQ(refused.counters.elastic_activations, plain.counters.elastic_activations);
     EXPECT_EQ(refused.counters.restoration_iters, plain.counters.restoration_iters);
     EXPECT_EQ(refused.status, SolveStatus::kInfeasible);
-    EXPECT_TRUE(refused.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(refused));
 }
 
 // A must-kill: the reduction resume reads the stall's
@@ -2043,6 +2046,7 @@ TEST(Rf1RestorationSeam, TheStallExitTakesTheReductionResume) {
               0.1 * on.counters.diagnostics.restoration_h_in);
     EXPECT_GT(on.counters.major_iters, off.counters.major_iters) << "the solve went on";
     EXPECT_FALSE(on.infeasibility_certified);
+    EXPECT_FALSE(hven::test_support::stationary_and_unproved(on)) << "nor to a stationary point";
 }
 
 // A must-kill: the sub-driver hands back the point its
@@ -2191,7 +2195,10 @@ TEST(Rf1RestorationSeam, ThePhaseHandsBackItsBestPointNotItsLast) {
     ASSERT_EQ(limited.counters.restoration_iters, 3) << "the limit moves no iterate";
     EXPECT_DOUBLE_EQ(limited.counters.diagnostics.restoration_h_out, 19.0)
         << "the order's point (the first improvement), not the phase's last";
-    EXPECT_DOUBLE_EQ(limited.x(0), 19.0);
+    // The point that is returned is another one: the phase's iterate with the least largest
+    // violation, which the capture limit does not touch.
+    EXPECT_DOUBLE_EQ(limited.x(0), 13.0);
+    EXPECT_DOUBLE_EQ(limited.x(0), free_run.x(0));
 }
 
 // The YORKNET 055-057 must-kill: the curvature-switch run's switch exit hands
@@ -2486,7 +2493,7 @@ TEST(Rf1RestorationSeam, B1AnUncertifiedRefutedExitIsNeverWorseThanItsEntry) {
     o.trust_region_initial = 1.0;
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(sol.counters.restoration_entries, 1);
-    ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
+    ASSERT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
     ASSERT_FALSE(sol.infeasibility_certified);
     ASSERT_EQ(sol.stop_reason, StopReason::kRestorationSecondOrderRefuted);
     ASSERT_GT(sol.counters.diagnostics.restoration_feas_out, 10.0 + 1e-9)
@@ -2508,8 +2515,10 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
     o.trust_region_initial = 1.0;
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(sol.counters.restoration_entries, 1);
-    ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
-    ASSERT_FALSE(sol.infeasibility_certified) << "the gate refused";
+    ASSERT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+    ASSERT_EQ(sol.stop_reason, StopReason::kRestorationNoClaim);
+    ASSERT_FALSE(sol.infeasibility_certified);
+    ASSERT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun) << "the gate refused";
     ASSERT_GT(sol.counters.diagnostics.restoration_feas_out, 10.0 + 1e-9)
         << "the phase's point is worse";
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
@@ -2521,6 +2530,9 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
 // solver failure there is not a failure at a feasible point and restoration is requested.
 TEST(SqpLadderSeam, B2G2ReadsTheCallerUnitFeasibilityToo) {
     const SeamReset guard;
+    // The failed QP at a row off in the caller's units goes to the elastic rung; that tier is
+    // exhausted here so that the failure reaches the exit under test.
+    Seam::exhaust_main_elastic = 1000;
     Seam::fail_walk_qps = 1000;
     Seam::as_e2_termination = false;
     DenseRowsModel model(
@@ -2553,6 +2565,9 @@ TEST(SqpLadderSeam, B2G2ReadsTheCallerUnitFeasibilityToo) {
 // instead of ending the solve kStalled / kTrustRegionFloor at once.
 TEST(SqpLadderSeam, B2TrustRegionFloorExitReadsTheCallerUnitFeasibilityToo) {
     const SeamReset guard;
+    // The failed QP at a row off in the caller's units goes to the elastic rung; that tier is
+    // exhausted here so that the failure reaches the exit under test.
+    Seam::exhaust_main_elastic = 1000;
     Seam::fail_walk_qps = 1000;
     Seam::as_e2_termination = false;
     Seam::forced_point = {0.0,
@@ -2580,6 +2595,8 @@ TEST(SqpLadderSeam, B2TrustRegionFloorExitReadsTheCallerUnitFeasibilityToo) {
     // Restoration is requested (the old head ended the solve at the floor, entries 0). The solve
     // may well end at a floor exit LATER -- the restored point passes both gates -- so the floor
     // exit's count and the final stop reason are not asserted.
+    // This holds the route to restoration; the floor exit's own reading of the caller's units is
+    // held by QpRowLimitSolves.TheRejectedStepsFloorExitReadsTheCallersUnits.
     EXPECT_GE(sol.counters.restoration_entries, 1)
         << "the floor exit must not pre-empt restoration at a point the caller-unit gate refuses; "
         << "status " << static_cast<int>(sol.status) << ": " << sol.message;
@@ -3011,14 +3028,14 @@ TEST(SqpBoxTrialsSeam, AProjectedZeroStepAtAStationaryPointEndsTheSolveConverged
 }
 
 // THE PROJECTED ZERO STEP ON A ROW-SCALED SOLVE (v0.2.2): the convergence test that decides first
-// (converges_with_answer) holds the optimal tier's caller-unit half on every scaled solve. The
+// (test_answer) holds the optimal tier's caller-unit half on every scaled solve. The
 // corner fixture under the row layer alone with scaling_max_gradient 1e-7: the objective factor is
 // 5e-8 (grad f(x0) = (-1, 2)), so (0, 0) passes the scaled test (x0's component reads 5e-8, x1's
 // sits on its bound with a sign-feasible residual) while x0's component is 1 in the caller's units.
 // The convergence test's caller-unit half refuses the start; the first subproblem's step is
 // replaced by one pointing only out of x1's bound, which the projection zeroes. The answer's
 // multipliers do not make x stationary in the caller's units either, so the answer is refused and
-// routed. (Without the caller-unit half in converges_with_answer the zero step was committed as
+// routed. (Without the caller-unit half in test_answer the zero step was committed as
 // converged.) The solve then approaches the optimum (0.5, 0); at an objective factor this small
 // the scaled iteration may not resolve x0's component to optimality_tol in the caller's units, in
 // which case it ends at the guard's stall exit, labelled acceptable -- never kOptimal short of it.
@@ -3088,6 +3105,190 @@ TEST(SqpBoxTrialsSeam, ARefusedProjectedZeroStepIsNotOfferedAsAFailureStep) {
     EXPECT_NEAR(sol.x(0), 0.5, 1e-8);
 }
 
+// ---------------------------------------------------------------------------
+// A STEP ONTO A BOUND IS NOT REPLACED BY ZERO where only the bound's price times distance keeps x
+// from passing. min 1e4 x0 + 2 x1  s.t.  1e7 (x0 - x2) = 0, x0, x1 >= 0, from (5e-10, 0, 5e-10):
+// x0's product is 5e-6, and moving x0 alone would break the row. The step replaced below moves x0
+// and x2 onto the solution and pushes x1 out of its bound, so the projection changes it.
+// ---------------------------------------------------------------------------
+namespace {
+
+QpAsNlpModel tied_side_model() {
+    const double inf = std::numeric_limits<double>::infinity();
+    QpProblem qp;
+    qp.H = SpMatRM(3, 3);
+    qp.g = (Vec(3) << 1e4, 2.0, 0.0).finished();
+    qp.Ae = SpMatRM(1, 3);
+    qp.Ae.insert(0, 0) = 1e7;
+    qp.Ae.insert(0, 2) = -1e7;
+    qp.be = Vec::Zero(1);
+    qp.Ai = SpMatRM(0, 3);
+    qp.bi = Vec(0);
+    qp.lower = (Vec(3) << 0.0, 0.0, -inf).finished();
+    qp.upper = (Vec(3) << 10.0, 10.0, inf).finished();
+    return QpAsNlpModel(std::move(qp), (Vec(3) << 5e-10, 0.0, 5e-10).finished());
+}
+
+void expect_the_step_is_kept(const std::vector<double> &replacement) {
+    const SeamReset guard;
+    QpAsNlpModel model = tied_side_model();
+    Seam::replace_optimal_walk_steps = 1;
+    Seam::replacement_step = replacement;
+    const SqpResult sol =
+        SqpSolver(box_options()).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_EQ(sol.counters.major_iters, 1) << "the projected step, committed";
+    EXPECT_EQ(sol.counters.qp_failures_routed, 0);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 0);
+    EXPECT_EQ(sol.x(0), 0.0);
+    EXPECT_EQ(sol.x(2), 0.0);
+}
+
+} // namespace
+
+// A step within the no-motion tolerance that the projection changes.
+TEST(SqpBoxTrialsSeam, AZeroStepOntoABoundThatTheTestNeedsIsCommitted) {
+    expect_the_step_is_kept({-5e-10, -1e-10, -5e-10});
+}
+
+// A step above the tolerance that the projection brings within it.
+TEST(SqpBoxTrialsSeam, AProjectedZeroStepOntoABoundThatTheTestNeedsIsCommitted) {
+    expect_the_step_is_kept({-5e-10, -1e-7, -5e-10});
+}
+
+// The same step kept on the elastic tier at a feasible point: the walk is refused for a row, and
+// the elastic answer's step is replaced by one the projection brings within the tolerance.
+TEST(SqpBoxTrialsSeam, AnElasticProjectedZeroStepOntoABoundThatTheTestNeedsIsCommitted) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1;
+    Seam::as_e2_termination = false;
+    Seam::as_row_refusal = true;
+    Seam::replace_elastic_answers = 1;
+    Seam::replacement_step = {-5e-10, -1e-7, -5e-10};
+    QpAsNlpModel model = tied_side_model();
+    const SqpResult sol =
+        SqpSolver(box_options()).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(Seam::replaced_elastic_answers, 1) << "the seam must have fired";
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_EQ(sol.counters.elastic_activations, 1);
+    EXPECT_EQ(sol.counters.major_iters, 1) << "the projected step, committed";
+    EXPECT_EQ(sol.counters.qp_failures_routed, 0);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 0);
+    EXPECT_EQ(sol.x(0), 0.0);
+    EXPECT_EQ(sol.x(2), 0.0);
+}
+
+// THE SAME ON THE ELASTIC TIER ABOVE feas_tol. The tied pair with two rows on free variables,
+// x1 + 6e-7 = 0 and x2 + 6e-7 = 0: each is within feasibility_tol at 0, their sum 1.2e-6 is not. A
+// row refusal sends the walk to the elastic tier, whose multipliers (0, -2, -2) make x stationary
+// for min 1e4 x0 + 2 (x1 + x2 + x4), x0, x4 >= 0; the product of x0 alone, 5e-6, keeps x from
+// passing. The answer's step is replaced by one that moves only the pair, onto the solution. A zero
+// step of the elastic tier at h > feas_tol requests restoration; this one ends at a point that
+// passes the test and is kept.
+namespace {
+
+void expect_no_restoration_at_a_summed_violation(const std::vector<double> &replacement) {
+    const SeamReset guard;
+    const double inf = std::numeric_limits<double>::infinity();
+    QpProblem qp;
+    qp.H = SpMatRM(5, 5);
+    qp.g = (Vec(5) << 1e4, 2.0, 2.0, 0.0, 2.0).finished();
+    qp.Ae = SpMatRM(3, 5);
+    qp.Ae.insert(0, 0) = 1e7;
+    qp.Ae.insert(0, 3) = -1e7;
+    qp.Ae.insert(1, 1) = 1.0;
+    qp.Ae.insert(2, 2) = 1.0;
+    qp.be = (Vec(3) << 0.0, -6e-7, -6e-7).finished();
+    qp.Ai = SpMatRM(0, 5);
+    qp.bi = Vec(0);
+    qp.lower = (Vec(5) << 0.0, -inf, -inf, -inf, 0.0).finished();
+    qp.upper = (Vec(5) << 10.0, inf, inf, inf, 10.0).finished();
+    QpAsNlpModel model(std::move(qp), (Vec(5) << 5e-10, 0.0, 0.0, 5e-10, 0.0).finished());
+    Seam::fail_walk_qps = 1;
+    Seam::as_e2_termination = false;
+    Seam::as_row_refusal = true;
+    Seam::replace_elastic_answers = 1;
+    Seam::replacement_step = replacement;
+    const SqpResult sol =
+        SqpSolver(box_options()).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(Seam::forced, 1) << "the walk must have been refused";
+    ASSERT_EQ(Seam::replaced_elastic_answers, 1) << "the seam must have fired";
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_EQ(sol.counters.elastic_activations, 1);
+    EXPECT_EQ(sol.counters.restoration_entries, 0);
+    EXPECT_EQ(sol.counters.major_iters, 1);
+    EXPECT_EQ(sol.x, Vec::Zero(5));
+}
+
+} // namespace
+
+// The projection changes this step (x4's bound).
+TEST(SqpBoxTrialsSeam, AKeptElasticStepAtASummedViolationIsNoRestorationRequest) {
+    expect_no_restoration_at_a_summed_violation({-5e-10, 0.0, 0.0, -5e-10, -1e-10});
+}
+
+// The projection leaves this one as it is, and it is asked all the same.
+TEST(SqpBoxTrialsSeam, AnUnprojectedElasticZeroStepAtASummedViolationIsAsked) {
+    expect_no_restoration_at_a_summed_violation({-5e-10, 0.0, 0.0, -5e-10, 0.0});
+}
+
+// NO BOUNDS. Two rows x_i + 6e-7 = 0 are each within feasibility_tol at 0, their sum is not. A row
+// refusal sends the walk to the elastic tier, whose multipliers make 0 stationary for min 2 x0 +
+// 2 x1; its step, replaced by a zero step, is one the projection cannot change. x passes the whole
+// test with those multipliers: x itself is committed and restoration is not entered.
+namespace {
+
+void expect_x_is_committed_at_a_point_that_passes(const std::vector<double> &replacement) {
+    const SeamReset guard;
+    QpProblem qp;
+    qp.H = SpMatRM(2, 2);
+    qp.g = (Vec(2) << 2.0, 2.0).finished();
+    qp.Ae = SpMatRM(2, 2);
+    qp.Ae.insert(0, 0) = 1.0;
+    qp.Ae.insert(1, 1) = 1.0;
+    qp.be = (Vec(2) << -6e-7, -6e-7).finished();
+    qp.Ai = SpMatRM(0, 2);
+    qp.bi = Vec(0);
+    const double inf = std::numeric_limits<double>::infinity();
+    qp.lower = Vec::Constant(2, -inf);
+    qp.upper = Vec::Constant(2, inf);
+    QpAsNlpModel model(std::move(qp), Vec::Zero(2));
+    Seam::fail_walk_qps = 1;
+    Seam::as_e2_termination = false;
+    Seam::as_row_refusal = true;
+    Seam::replace_elastic_answers = 1;
+    Seam::replacement_step = replacement;
+    const SqpResult sol =
+        SqpSolver(box_options()).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(Seam::forced, 1) << "the walk must have been refused";
+    ASSERT_EQ(Seam::replaced_elastic_answers, 1) << "the seam must have fired";
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_EQ(sol.counters.elastic_activations, 1);
+    EXPECT_EQ(sol.counters.restoration_entries, 0);
+    EXPECT_EQ(sol.counters.major_iters, 1);
+    EXPECT_EQ(sol.x, Vec::Zero(2));
+    // The record of the attempt is that of p = 0, not of the step the tier answered with.
+    ASSERT_EQ(sol.history.size(), 2u);
+    ASSERT_TRUE(sol.history[1].diagnostics.sqp.has_value());
+    const auto &d = *sol.history[1].diagnostics.sqp;
+    ASSERT_TRUE(d.predicted_decrease.has_value());
+    EXPECT_EQ(*d.predicted_decrease, 0.0);
+    ASSERT_TRUE(d.h_lin.has_value());
+    EXPECT_NEAR(*d.h_lin, 1.2e-6, 1e-15);
+}
+
+} // namespace
+
+TEST(SqpBoxTrialsSeam, AnElasticZeroStepAtAPointThatPassesIsNoRestorationRequest) {
+    expect_x_is_committed_at_a_point_that_passes({0.0, 0.0});
+}
+
+// A zero step by the no-motion tolerance that is not exactly zero.
+TEST(SqpBoxTrialsSeam, ASmallElasticStepAtAPointThatPassesIsCommittedAsXItself) {
+    expect_x_is_committed_at_a_point_that_passes({-5e-10, -5e-10});
+}
+
 // THE ELASTIC TIER AT A FEASIBLE POINT: a row refusal sends the main subproblem to the elastic
 // tier at h = 0 (the retry ladder's row-refusal route), whose answer's step is replaced by one
 // pointing only out of x1's bound. x = (0, 0) is not stationary (grad f = (-1, 2), x0 free), so the
@@ -3144,4 +3345,103 @@ TEST(SqpBoxTrialsSeam, TheFloorExitPricesTheProjectedStep) {
     EXPECT_EQ(sol.x(1), 0.0);
 }
 
+} // namespace hven
+
+namespace hven {
+namespace {
+
+// Variable 0's stationarity cannot be met: curvature 1e15, gradient 1e-3, so every step leaves x.
+// Variable 1 sits on its upper bound with a gradient that holds it there, so each subproblem's
+// answer has a working set and a failed one has the cold start to try.
+class StandingPairModel : public NlpModel {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return (Vec(2) << 1e-3, -1.0).finished(); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s * 1e15;
+        h.insert(1, 1) = s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override {
+        static const Vec l = Vec::Constant(2, -1e20);
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u = (Vec(2) << 1e20, 1.0).finished();
+        return u;
+    }
+    Vec start_point() const override { return Vec::Ones(2); }
+};
+
+// The second subproblem is failed once, leaving x. The cold start it takes asks the first
+// subproblem again, bit for bit: a retry is not compared, so it is solved, and the end comes one
+// major later, when the failed subproblem itself comes up again. Comparing the retry ends a major
+// early; forgetting the failed subproblem ends a major late.
+TEST(SqpLadderSeams, ARetryOfAnAskedSubproblemIsSolvedAndTheFailedOneStillCounts) {
+    const SeamReset reset;
+    Seam::pass_walk_qps = 1;
+    Seam::fail_walk_qps = 1;
+    Seam::forced_point = {1.0, 1.0};
+    Seam::as_e2_termination = false;
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.common.max_iterations = 20;
+    o.advanced.adaptive_dual_regularization = false; // its first value is the first major's alone
+    SqpSolver solver(o);
+    const StandingPairModel m;
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(Seam::forced, 1);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 1);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 4); // one of them with nothing kept
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.unjudged_qp_list_peak"), 3);
+}
+
+// The further solve after a repeat keeps nothing from earlier QPs, the retry engines' state
+// included. In the two tests below a retry engine solves the first QP and no later one, so what it
+// keeps at the end is what the further solve left it.
+TEST(SqpLadderSeams, TheFurtherSolveDropsWhatTheCapRetryKept) {
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.common.max_iterations = 20;
+    o.advanced.qp_iteration_limit_retry = true;
+    o.qp.max_iterations = 1; // the first QP needs more, and the retry's 2 are enough
+    SqpSolver solver(o);
+    const StandingPairModel m;
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(r.counters.diagnostics.qp_cap_retries, 1);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+    EXPECT_FALSE(detail::SqpSolverAccess::cap_retry_keeps_state(solver));
+}
+
+// The retry on the other algebra: from the refactorizing one, so that its engine keeps a border.
+TEST(SqpLadderSeams, TheFurtherSolveDropsWhatTheAlgebraRetryKept) {
+    const SeamReset reset;
+    Seam::fail_walk_qps = 1;
+    Seam::as_e2_termination = false;
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.common.max_iterations = 20;
+    o.qp.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
+    SqpSolver solver(o);
+    const StandingPairModel m;
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 1);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+    EXPECT_FALSE(detail::SqpSolverAccess::algebra_retry_keeps_state(solver));
+}
+
+} // namespace
 } // namespace hven

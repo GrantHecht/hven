@@ -13,11 +13,11 @@
 //
 // THE `!(x > 0.0)` IDIOM APPEARS HERE FOR THE SAME REASON IT APPEARS IN
 // sqp/sqp_options.cpp, and that file's banner carries the full argument:
-// under SAFER_FAST (`-ffast-math -fno-finite-math-only`, this library's one
-// uniform flag regime) the negated form is the one that REJECTS NaN, because
-// NaN compares false against everything. A row norm that came back NaN must
-// take the "no usable data" branch and yield 1.0; it must never reach the
-// clamp, where it would propagate into every value the row carries.
+// in every HVEN_FP_MODE (none has finite-math-only) the negated form is the one
+// that REJECTS NaN, because NaN compares false against everything. A row norm
+// that came back NaN must take the "no usable data" branch and yield 1.0; it
+// must never reach the clamp, where it would propagate into every value the
+// row carries.
 
 #include <algorithm>
 #include <cmath>
@@ -233,7 +233,7 @@ ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &
             "compute_column_scaling: the Jacobians have {} and {} columns, expected n = {}",
             Je.cols(), Ji.cols(), n));
     }
-    // Negated so a NaN floor is refused too (the banner's SAFER_FAST note).
+    // Negated so a NaN floor is refused too (the banner's note).
     if (!(rule.no_data_floor >= 0.0 && rule.no_data_floor < 1.0)) {
         throw std::invalid_argument(
             fmt::format("compute_column_scaling: no_data_floor is {}; it must be in [0, 1)",

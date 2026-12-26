@@ -41,6 +41,7 @@
 
 #include "model/support/claim_stream_double.h"
 #include "model/support/hs_problems.h"
+#include "sqp/support/unproved_infeasibility.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -1151,7 +1152,7 @@ TEST(ProblemScalingRestoration, TheAdoptedSelectorsAreNotMappedTwice) {
     SqpSolver off{off_opts};
     const SqpResult a = off.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(SolveStatus::kInfeasible, a.status);
-    ASSERT_TRUE(a.infeasibility_certified);
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(a));
 
     SqpOptions on_opts = off_opts;
     on_opts.row_scaling = true;
@@ -1165,7 +1166,7 @@ TEST(ProblemScalingRestoration, TheAdoptedSelectorsAreNotMappedTwice) {
     EXPECT_DOUBLE_EQ(1.0, b.scaling.row_max);
     ASSERT_EQ(SolveStatus::kInfeasible, b.status)
         << "the scaled solve must still reach the restoration exit this pin is about";
-    EXPECT_TRUE(b.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(b));
 
     // THE SELECTORS ARE THE SUB-SOLVE'S OWN, on the caller's scale, and they
     // are ADMISSIBLE -- |selector| <= 1 is what makes them a certificate at
@@ -1496,6 +1497,8 @@ class InfiniteCurvatureStartModel final : public NlpModel {
         return std::pow(std::abs(x(0)), 1.5) + (x(1) - 1.0) * (x(1) - 1.0);
     }
     Vec eval_grad(const Vec &x) const override {
+        last_grad_x = x;
+        grad_after_hess = true;
         Vec g(2);
         g << 1.5 * std::sqrt(std::abs(x(0))) * (x(0) < 0.0 ? -1.0 : 1.0), 2.0 * (x(1) - 1.0);
         return g;
@@ -1503,6 +1506,7 @@ class InfiniteCurvatureStartModel final : public NlpModel {
     Vec eval_ce(const Vec &) const override { return Vec(0); }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
     SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        grad_after_hess = false;
         SpMatRM h(2, 2);
         h.insert(0, 0) = s * 0.75 / std::sqrt(std::abs(x(0))); // +inf at x0 = 0
         h.insert(1, 1) = s * 2.0;
@@ -1514,6 +1518,8 @@ class InfiniteCurvatureStartModel final : public NlpModel {
     const Vec &lower() const override { return lo_; }
     const Vec &upper() const override { return up_; }
     Vec start_point() const override { return Vec::Zero(2); }
+    mutable Vec last_grad_x;
+    mutable bool grad_after_hess = false;
 
   private:
     Vec lo_ = Vec::Constant(2, -10.0);
@@ -1536,6 +1542,156 @@ TEST(CallerUnitOptimalTier, TheHessianFreeCertificateOnARowScaledSolveReadsYourU
     EXPECT_EQ(sol.stop_reason, StopReason::kNonFiniteStart);
     EXPECT_GT(sol.convergence.stationarity, o.common.optimality_tol);
     EXPECT_EQ(sol.x.lpNorm<Eigen::Infinity>(), 0.0) << "the start point";
+    // Only the Hessian failed, so the final measurement in the caller's units takes place.
+    EXPECT_TRUE(model.grad_after_hess);
+    EXPECT_EQ(model.last_grad_x, sol.x);
+    EXPECT_NEAR(sol.convergence.stationarity, 2.0, 1e-12);
+    EXPECT_EQ(sol.feasibility, 0.0);
+    EXPECT_EQ(sol.evaluation_errors.count, 0);
+}
+
+} // namespace hven
+
+// ===========================================================================
+// THE BEST ITERATE ON A SCALED SOLVE: the order reads the violation in your units.
+// ===========================================================================
+namespace hven {
+namespace {
+
+// min -x0 - x1   s.t.  S (x0^2 - 1) <= 0,  a (x1 - 1) <= 0,  -10 <= x <= 10, from (x0, 0).
+// The start is feasible. Later iterates overshoot x0 = 1: they have a lower objective, and a
+// violation that is small in the solver's scaled units and above feasibility_tol in yours.
+class OvershootModel : public NlpModel {
+  public:
+    OvershootModel(double s, double a, double x0) : s_(s), a_(a), x0_(x0) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 2; }
+    double eval_f(const Vec &x) const override { return -x(0) - x(1); }
+    Vec eval_grad(const Vec &) const override { return Vec::Constant(2, -1.0); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        return Vec{{s_ * (x(0) * x(0) - 1.0), a_ * (x(1) - 1.0)}};
+    }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &lambda_i) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = 2.0 * s_ * lambda_i(0);
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        SpMatRM j(2, 2);
+        j.insert(0, 0) = 2.0 * s_ * x(0);
+        j.insert(1, 1) = a_;
+        j.makeCompressed();
+        return j;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec{{x0_, 0.0}}; }
+    double violation(const Vec &x) const { return std::max(0.0, eval_ci(x).maxCoeff()); }
+
+  private:
+    double s_, a_, x0_;
+    Vec lo_ = Vec::Constant(2, -10.0);
+    Vec up_ = Vec::Constant(2, 10.0);
+};
+
+SqpResult capped_return_best(const OvershootModel &model, SqpOptions opts, Index cap) {
+    opts.common.max_iterations = cap;
+    opts.common.return_best = ReturnBest::kOnLimit;
+    return SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// Where the best iterate is returned, `best_iterate` is that point, in the same units.
+void expect_the_record_of_the_returned_point(const SqpResult &sol) {
+    ASSERT_TRUE(sol.best_iterate.has_value());
+    const IterationSnapshot &best = *sol.best_iterate;
+    const auto near = [](double a, double b) {
+        return std::abs(a - b) <= 1e-9 * (1.0 + std::abs(a));
+    };
+    ASSERT_EQ(best.x.size(), sol.x.size());
+    ASSERT_EQ(best.lambda.size(), sol.lambda.size());
+    ASSERT_EQ(best.z.size(), sol.z.size());
+    for (Index i = 0; i < sol.x.size(); ++i) {
+        EXPECT_PRED2(near, sol.x(i), best.x(i));
+        EXPECT_PRED2(near, sol.z(i), best.z(i));
+    }
+    for (Index i = 0; i < sol.lambda.size(); ++i) {
+        EXPECT_PRED2(near, sol.lambda(i), best.lambda(i));
+    }
+    EXPECT_PRED2(near, sol.f, best.f);
+    EXPECT_PRED2(near, sol.feasibility, best.feasibility);
+    EXPECT_PRED2(near, sol.complementarity, best.complementarity);
+    EXPECT_PRED2(near, sol.stationarity, best.stationarity);
+}
+
+void expect_a_returned_point_within_your_tolerance(const OvershootModel &model,
+                                                   const SqpResult &sol, double tol) {
+    ASSERT_EQ(sol.status, SolveStatus::kIterationLimit) << sol.message;
+    ASSERT_TRUE(sol.returned_best_iterate);
+    EXPECT_LE(model.violation(sol.x), tol) << "x = " << sol.x.transpose();
+    ASSERT_TRUE(sol.best_iterate.has_value());
+    EXPECT_LE(model.violation(sol.best_iterate->x), tol);
+    expect_the_record_of_the_returned_point(sol);
+}
+
+} // namespace
+
+TEST(ReturnBestOnAScaledSolve, TheOrderReadsYourViolationUnderRowScaling) {
+    const OvershootModel model(1e6, 1.0, 0.9);
+    SqpOptions opts;
+    opts.row_scaling = true;
+    opts.column_scaling = SqpColumnScaling::kOff;
+    const SqpResult sol = capped_return_best(model, opts, 3);
+    ASSERT_TRUE(sol.scaling.active);
+    expect_a_returned_point_within_your_tolerance(model, sol, opts.common.feasibility_tol);
+}
+
+TEST(ReturnBestOnAScaledSolve, TheOrderReadsYourViolationUnderColumnScaling) {
+    const OvershootModel model(1e6, 1e-10, 0.52);
+    SqpOptions opts; // column_scaling kAuto, the default, which engages the row factors
+    opts.scaling_max_gradient = 1.0;
+    opts.trust_region_initial = 1e4;
+    const SqpResult sol = capped_return_best(model, opts, 4);
+    ASSERT_TRUE(sol.scaling.columns_active);
+    ASSERT_TRUE(sol.scaling.active);
+    expect_a_returned_point_within_your_tolerance(model, sol, opts.common.feasibility_tol);
+}
+
+// The returned best iterate that is also the current one hands on the current working set, and is
+// found to be so by the same measure the order keeps.
+TEST(ReturnBestOnAScaledSolve, TheCurrentIterateReturnedAsBestKeepsItsWorkingSet) {
+    const OvershootModel model(1e6, 1.0, 3.0);
+    SqpOptions opts;
+    opts.row_scaling = true;
+    opts.column_scaling = SqpColumnScaling::kOff;
+    opts.common.max_iterations = 2;
+    const SqpResult last =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+    const SqpResult sol = capped_return_best(model, opts, 2);
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_TRUE(sol.returned_best_iterate);
+    ASSERT_EQ(sol.x, last.x);
+    ASSERT_GT(model.violation(sol.x), opts.common.feasibility_tol);
+    const auto &kept = SqpWarmAccess::state(sol.sqp_warm_start).ineq_active;
+    const auto &current = SqpWarmAccess::state(last.sqp_warm_start).ineq_active;
+    ASSERT_EQ(current.size(), 2u);
+    ASSERT_NE(current[0], 0);
+    EXPECT_EQ(kept, current);
+}
+
+// The control: without scaling the two measures are one, and the later, lower iterate is kept.
+TEST(ReturnBestOnAScaledSolve, AnUnscaledSolveKeepsTheLaterLowerFeasibleIterate) {
+    const OvershootModel model(1e6, 1.0, 0.9);
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kOff;
+    const SqpResult sol = capped_return_best(model, opts, 2);
+    ASSERT_FALSE(sol.scaling.active);
+    expect_a_returned_point_within_your_tolerance(model, sol, opts.common.feasibility_tol);
+    EXPECT_GT(sol.best_iterate->iteration, 0);
+    EXPECT_LT(sol.f, model.eval_f(model.start_point()));
 }
 
 } // namespace hven

@@ -34,16 +34,12 @@
 // NaN and would let a NaN tolerance or a NaN radius through into the solve.
 //
 // That reasoning only holds if the compiler is not permitted to assume NaN
-// cannot occur. hven builds with `-ffast-math`, which alone implies
-// `-ffinite-math-only`, under which the compiler MAY rewrite `!(x > 0.0)` into
+// cannot occur. Under `-ffinite-math-only` it MAY rewrite `!(x > 0.0)` into
 // `x <= 0.0` -- the two are equivalent exactly when NaN is excluded by
-// assumption. hven therefore appends `-fno-finite-math-only` immediately after
-// `-ffast-math` in the SAFER_FAST FP mode that is this library's default and
-// its one uniform flag regime
-// (cmake/hven_compile_options.cmake, the HVEN_FP_MODE block: `-ffast-math`
-// then `-fno-finite-math-only`; on Windows `/fp:fast` plus the probed spelling
-// of the same). SAFER_FAST is exactly this: fast math WITHOUT the finiteness
-// assumption.
+// assumption. No HVEN_FP_MODE has that flag (cmake/hven_compile_options.cmake):
+// STRICT, the default, has no fast-math flag, and SAFER_FAST appends
+// `-fno-finite-math-only` immediately after `-ffast-math`, which alone implies
+// it (on Windows `/fp:fast` plus the probed spelling of the same).
 //
 // **THIS PREMISE IS PINNED BY DISASSEMBLY, NOT BY ASSERTION.** The proof
 // battery for this file disassembles this TU's object and checks that the NaN-catching

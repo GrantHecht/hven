@@ -16,6 +16,8 @@
 
 #include <fmt/format.h>
 
+#include <hven/core/pattern_hash.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
@@ -38,6 +40,13 @@ constexpr double kSubproblemInfiniteBound = std::numeric_limits<double>::infinit
 /// identity on a model's negative zeros too. The seam header carries the
 /// argument in full.
 inline constexpr double kArenaSeed = -0.0;
+
+/// The location table of a residual arena: every row lands in its own place.
+std::vector<int> identity_rows(Index count) {
+    std::vector<int> rows(static_cast<std::size_t>(count));
+    std::iota(rows.begin(), rows.end(), 0);
+    return rows;
+}
 
 /// One domain's claims, in the walk order the provider handed them out.
 struct DomainClaims {
@@ -608,7 +617,10 @@ void AssemblyEvalSeam::scale_jacobian_rows(const Vec &factors, SpMatRM &jac) {
     }
 }
 
-void AssemblyEvalSeam::scale_values(NlpEval &ev) const {
+void AssemblyEvalSeam::finish_values(NlpEval &ev, const Vec &x) const {
+    if (rows_of_ != nullptr) {
+        ev.rows = ProblemAccess::row_values_at(*rows_of_, x);
+    }
     if (!scaling_.active) {
         return;
     }
@@ -707,6 +719,8 @@ NlpEval AssemblyEvalSeam::eval_nlp(const Vec &x, const Vec &, const Vec &) {
     CandidateValues values{ev.f, ev.ce, ev.ci};
     aggregate_->evaluate_candidate_values(CandidatePoint{x, no_multipliers, no_multipliers, 1.0},
                                           values);
+    // Before the derivatives: a point whose derivatives throw was evaluated all the same.
+    this->finish_values(ev, x);
 
     this->assemble_gradient_and_jacobians(x);
     ev.grad = gradient_arena_;
@@ -718,7 +732,6 @@ NlpEval AssemblyEvalSeam::eval_nlp(const Vec &x, const Vec &, const Vec &) {
     // overflow, and a screen taken before the multiply would certify a bundle
     // the driver then reads as infinite. Screening the values the driver will
     // actually read is the only reading of `all_finite` that means anything.
-    this->scale_values(ev);
     this->scale_derivatives(ev, /*include_gradient=*/true);
 
     // Exactly eval_nlp's screen. The two residual conjuncts are unconditional
@@ -743,7 +756,7 @@ NlpEval AssemblyEvalSeam::eval_nlp_values(const Vec &x) {
 
     // The value half only: this moment fills no derivative, and the empty
     // linearization written below is empty in BOTH spaces.
-    this->scale_values(ev);
+    this->finish_values(ev, x);
     ev.all_finite = std::isfinite(ev.f) && ev.ce.allFinite() && ev.ci.allFinite();
     // The honestly-empty linearization, NOT this seam's claim patterns: a
     // caller that mistakenly reads a derivative here gets zeros of the right
@@ -752,6 +765,62 @@ NlpEval AssemblyEvalSeam::eval_nlp_values(const Vec &x) {
     ev.Je = SpMatRM(equality_rows_, primal_vars_);
     ev.Ji = SpMatRM(inequality_rows_, primal_vars_);
     return ev;
+}
+
+NlpEval AssemblyEvalSeam::eval_constraints(const Vec &x) {
+    this->relay_if_stale();
+
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    NlpEval ev;
+    ev.f = nan;
+    ev.grad = Vec::Constant(primal_vars_, nan);
+    ev.ce.setConstant(equality_rows_, kArenaSeed);
+    ev.ci.setConstant(inequality_rows_, kArenaSeed);
+    this->seed_kkt_segment(equality_jacobian_);
+    this->seed_kkt_segment(inequality_jacobian_);
+
+    const std::vector<int> rows = identity_rows(std::max(equality_rows_, inequality_rows_));
+    const RhsLocationTable equality_table(rows.data(), static_cast<int>(equality_rows_));
+    const RhsLocationTable inequality_table(rows.data(), static_cast<int>(inequality_rows_));
+    RhsScatterView rhs;
+    rhs.equality_residuals = {ev.ce.data(), static_cast<int>(equality_rows_), &equality_table};
+    rhs.inequality_residuals = {ev.ci.data(), static_cast<int>(inequality_rows_),
+                                &inequality_table};
+    const Vec no_multipliers;
+    aggregate_->assemble(CandidatePoint{x, no_multipliers, no_multipliers, 1.0},
+                         kRequestConstraintResidualsAndJacobian, this->kkt_view(), rhs);
+    this->publish_matrix(equality_jacobian_, equality_pattern_, ev.Je);
+    this->publish_matrix(inequality_jacobian_, inequality_pattern_, ev.Ji);
+
+    this->finish_values(ev, x);
+    this->scale_derivatives(ev, /*include_gradient=*/false);
+    ev.all_finite = false;
+    return ev;
+}
+
+void AssemblyEvalSeam::add_objective_value(NlpEval &ev, const Vec &x) {
+    this->relay_if_stale();
+    this->require_bundle_matches_layout(ev, "add_objective_value");
+
+    double f = kArenaSeed;
+    const Vec no_multipliers;
+    RhsScatterView rhs;
+    rhs.objective = &f;
+    aggregate_->assemble(CandidatePoint{x, no_multipliers, no_multipliers, 1.0},
+                         kRequestObjectiveOnly, KktScatterView{}, rhs);
+    ev.f = scaling_.active ? scaling_.obj * f : f;
+}
+
+void AssemblyEvalSeam::add_objective_gradient(NlpEval &ev, const Vec &x) {
+    this->relay_if_stale();
+    this->require_bundle_matches_layout(ev, "add_objective_gradient");
+
+    // The Jacobians land in the segments, which every reader of them seeds first.
+    this->assemble_gradient_and_jacobians(x);
+    ev.grad = gradient_arena_;
+    if (scaling_.active) {
+        ev.grad *= scaling_.obj;
+    }
 }
 
 void AssemblyEvalSeam::refresh_derivatives(NlpEval &ev, const Vec &x) {
@@ -851,6 +920,27 @@ std::vector<char> AssemblyEvalSeam::nonlinear_variables() {
         }
     }
     return out;
+}
+
+const SpMatRM &AssemblyEvalSeam::hessian_pattern() {
+    this->relay_if_stale();
+    return hessian_pattern_;
+}
+
+const SpMatRM &AssemblyEvalSeam::equality_pattern() {
+    this->relay_if_stale();
+    return equality_pattern_;
+}
+
+const SpMatRM &AssemblyEvalSeam::inequality_pattern() {
+    this->relay_if_stale();
+    return inequality_pattern_;
+}
+
+std::uint64_t AssemblyEvalSeam::subproblem_structure_hash(const NlpEval &ev) {
+    this->relay_if_stale();
+    this->require_bundle_matches_layout(ev, "subproblem_structure_hash");
+    return combined_pattern_hash(hessian_pattern_, ev.Je, ev.Ji);
 }
 
 QpProblem AssemblyEvalSeam::build_subproblem_without_hessian(const NlpEval &ev, const Vec &x,

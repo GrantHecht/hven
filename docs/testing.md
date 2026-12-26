@@ -13,12 +13,13 @@ model, kkt, qp, warmstart, solver, trace, ipm, sqp; `bench/` pins the bench inst
 live in `tests/<dir>/support/` and are included from the tests root (`"qp/support/ssn_fixtures.h"`);
 `tests/support/` holds fixtures no component owns. Bench headers are included as `"bench/<h>.h"`
 (repository root, `INCLUDE_BENCH`). Fixture basenames are unique across all `support/`
-directories (the configure refuses a repeat). Also here: `golden_rig/` (below) and `install_smoke/`
+directories (the configure refuses a repeat). Sources in `tests/<dir>/strict_fp/` are compiled
+strict floating-point (CLAUDE.md section 7; `cmake/hven_strict_fp.cmake`). Also here: `golden_rig/` (below) and `install_smoke/`
 (a standalone consumer of an installed package, driven by `scripts/check_install_smoke.sh`).
 
 **Executables.** One `hven_<dir>_tests` per directory, at most one `hven_<dir>_seam_tests` (its
 sources are `tests/<dir>/seam/*.cpp`; the directories with one are linear, kkt, qp, solver, ipm and
-sqp), and `hven_linear_alloc_tests` (replaces global `operator new`, so it needs its own process).
+sqp), `hven_linear_alloc_tests` and `hven_qp_alloc_tests` (each replaces global `operator new`, so it needs its own process).
 `tests/CMakeLists.txt` defines the helpers; `<build>/hven_test_membership.txt` lists which
 executable each source landed in.
 
@@ -26,6 +27,12 @@ executable each source landed in.
 `build/tests/qp/hven_qp_tests --gtest_filter='SsnEngine.*'`; or through ctest,
 `ctest --test-dir build -R '^SsnEngine\.' -j4` (ctest names are `Suite.Test`; `ctest -N` lists them).
 `ScaleF7Slow.*` suites are excluded from ctest registration and run directly with a gtest filter.
+
+**Run the suite in parallel.** `ctest --test-dir build --parallel 4` (CI uses one process per core,
+`docs/ci.md` "Tests in parallel"). A test that writes a file uses a name no other test uses; one that
+asserts or budgets wall-clock time is registered `RUN_SERIAL`; one that builds in the build directory
+takes the `hven_compile_fail_nested_build` lock. The executables link `tests/support/gtest_main.cpp`,
+not `GTest::gtest_main`, so that parallel processes write separate XML reports.
 
 **Add a test.** Put `tests/<dir>/test_<subject>.cpp` (named after what it pins) in the directory of
 the component whose contract it pins, and add the file name, sorted, to the source list in
@@ -319,7 +326,10 @@ guarded by `#ifdef HVEN_TESTING`:
   the symbolic phase's own reordering/sizing failures unreachable from any
   fixture; the consumer is the interior-point engine's
   record-the-status-and-continue behavior on that path.
-- `DenseFactorizeFaultInjector` (both backends; M8 DN-1d) — `active`, `pass`. Once
+- `DenseFactorizeFaultInjector` (both backends; M8 DN-1d) — `active`, `pass`,
+  `illegal_argument`. With the last one set the skipped attempt throws the
+  `BackendError` of an illegal LAPACK argument, which no input of this surface causes;
+  the consumer is `KktFactorization::refactorize()`, which must let it pass. Otherwise: once
   `pass` dense attempts have run since it was armed, each later dense attempt in
   `SymmetricFactor`'s shared dense dispatch (`factorize()` and
   `factorize_equilibrated()`) is skipped, the dense session's numerics are dropped
@@ -1315,9 +1325,10 @@ Apache-2.0 file this repository wrote; no deviation):
 
 - `disable_hand_off` — the zero-step hand-off at a suspected inconsistency does
   nothing. It is `SqpEqualityBasis.F9`'s negative control
-  (`SqpEqualityBasisSeam.T6DisabledHandOffRunsF9ToMaxIter`: 100/100 majors and
-  `kIterationLimit` in every `qp_mode`), so F9's `kInfeasible` is shown to be the
-  hand-off's doing.
+  (`SqpEqualityBasisSeam.T6WithoutTheHandOffF9IsNotFoundInfeasible`: `kStalled` in
+  `kWalk`, where the zero steps repeat one subproblem, and 100/100 majors and
+  `kIterationLimit` in the two other `qp_mode`s), so F9's `kInfeasible` is shown to be
+  the hand-off's doing.
 - `prox_lift_forward_tol` — when positive, an SSN prox-centre lift is accepted only
   if its own (not injected) inflated a-posteriori estimate is `≤` this times
   `‖λ_B‖₂`; a rejected one takes the zero-scatter lift exactly as a lift failing its
@@ -1635,21 +1646,38 @@ reads are compiled only under `HVEN_TESTING`, which no production or ordinary te
 ## A tenth seam, on a throwing solve (stat-guard re-review fixes)
 
 `hven::linear::detail::testing::SolveThrowInjector` (`hven/detail/linear/fault_injection.h`),
-`#ifdef HVEN_TESTING` only, read at the top of `SymmetricFactor::solve()` and `solve_single()` in
-`symmetric_factor_mkl.cpp` and `symmetric_factor_accelerate.cpp` (the Apache-2.0 adapter files: the
-boundary, no MPL-derived session file touched, no `notices/` entry). Once `pass` solves have run
-untouched, every later solve throws `std::runtime_error` INSTEAD of running -- the raw exception a
-platform session can raise from a solve; the dense arm raises `BackendError`. No input this
-repository can build makes a solve through a healthy factor throw. Nothing is touched before the
-throw, so the factor's state is what a real throwing solve leaves; the injector is faithful for any
-consumer that asks only whether the call returned.
+`#ifdef HVEN_TESTING` only, read in `symmetric_factor_mkl.cpp` and
+`symmetric_factor_accelerate.cpp` (the Apache-2.0 adapter files: the boundary, no MPL-derived
+session file touched, no `notices/` entry). Once `pass` solves have run untouched, every later solve
+throws INSTEAD of running, where a real one would and with the type it has there:
 
-Its one consumer is the SQP multiplier polish (`detail::polish_stationarity_multipliers`): a failure
-of its factorization or of ANY of its refinement solves is no proposal and the guard's refusal
-stands, never an exception out of the solve (`tests/sqp/seam/test_sqp_polish_solve_seams.cpp`,
-`SqpPolishSolveSeam.*`, in `hven_sqp_seam_tests`, both dense policies, a throw at each of the
-three solves). Cost to production: none; the injector and its reads compile only under
-`HVEN_TESTING`.
+- on the sparse arm in place of the session's solve, INSIDE the adapter's `backend_call`, the raw
+  `std::runtime_error` a platform session raises. `backend_call` turns it into the `BackendError`
+  `core/errors.h` promises, so a caller sees what a real failure shows, and a test fails when that
+  translation is missing. The two shared solve bodies hold the read, so a solve through a shared
+  `Factorization` handle is reached too;
+- on the dense arm at the top of `SymmetricFactor::solve()` and `solve_single()`, the `BackendError`
+  the dense session raises itself.
+
+No input this repository can build makes a solve through a healthy factor throw. Nothing of the
+backend is touched before the throw, so the factor's state is what a real throwing solve leaves; the
+injector is faithful for any consumer that asks only whether, and with what type, the call ended.
+
+It has three consumers:
+
+- the adapter's own translation, the vector and the matrix entry each on its own
+  (`tests/linear/seam/test_fault_injection.cpp`, `SolveFailure.*`, in `hven_linear_seam_tests`);
+- both engines, at every linear solve of a small problem in turn: the failure leaves `solve()` as a
+  `BackendError`, `last_result()` holds the interrupted solve, and the SQP's inner boundary does not
+  answer it as a failed subproblem (`tests/solver/seam/test_backend_error_seams.cpp`,
+  `BackendErrorSeam.AFailedSolve*`, in `hven_solver_seam_tests`);
+- the SQP multiplier polish (`detail::polish_stationarity_multipliers`): a failure of its
+  factorization or of ANY of its refinement solves is no proposal and the guard's refusal stands,
+  never an exception out of the solve (`tests/sqp/seam/test_sqp_polish_solve_seams.cpp`,
+  `SqpPolishSolveSeam.*`, in `hven_sqp_seam_tests`, both dense policies, a throw at each of the
+  three solves).
+
+Cost to production: none; the injector and its reads compile only under `HVEN_TESTING`.
 
 ## An eleventh seam, in the experimental-options registry: the registry probe (M8 step 7)
 
@@ -1748,6 +1776,257 @@ a claim about the factorization's evidence (inertia and perturbed pivots are the
 Consumer: `tests/ipm/seam/test_ipm_step_residual_seams.cpp` (`IpmStepResidualSeam.*`, in
 `hven_ipm_seam_tests`). Cost to production: none; the struct and both reads compile only under
 `HVEN_TESTING`.
+
+## A fourteenth seam, on the QP kernel's basis factorization (0.2.3)
+
+`hven/detail/qp/kernel/basis_factor_seam.h` holds `BasisFactorSeam`: per-thread hooks, compiled only under
+`HVEN_TESTING` and read only by `hven_qp_seam_tests` (`BasisFactorSeams.*`, `FactorStorage.*`). They sit in
+`src/qp/kernel/basis_factor.cpp`, hven's own Apache-2.0 code around lusol-cpp, where an answer of the LU
+library arrives: no deviation, no `notices/` entry.
+
+* `on_factorize(request)` sees every factorization asked for (which LU object, ladder entry, pivoting,
+  tolerances) and may answer in the library's place. An injected answer leaves the library's object alone and
+  counts as leaving no usable factors.
+* `on_solve(kind, output)` may alter the output of a forward, transposed or spike solve.
+* `on_update(result)` may alter the outcome, the diagonal or the norm of a column replacement.
+* `on_select()` may answer a rectangular pivot selection (a short starting basis, a re-basis) with an overflow
+  or an exhausted storage cap.
+* `on_positions(positions)` may alter copies of the row order, the column order, the flagged positions and the
+  column of the smallest diagonal of a factorization, before they are checked and used as indices. The library
+  gives no wrong one that is known; the check keeps such a fault from writing outside an array.
+* `on_condition(kappa)` may alter the condition reading `factor_condition()` returns. Finite input can
+  make it infinite, but not for a chosen basis only, and no input is known that makes it NaN.
+* `refutes()` is asked before a certified reading is made and may answer that it refutes the basis. A reading
+  bounds its own error, so no altered solve makes it refute a sound basis.
+* `before_factorization(object)` gets the library's object right before each factorization on it. These objects
+  keep their storage from one factorization to the next; `FactorStorage.*` overwrites all of it with NaN and
+  indices out of range there and compares the solves with undisturbed ones to the bit. The state is reached
+  through lusol-cpp's own access for tests (`src/factorization_impl.hpp`, not installed), which the seam test
+  alone includes.
+
+**Why it is needed.** The wrapper's reactions depend on answers that finite input gives rarely or not at a chosen
+place: all 21 ladder entries overflowing, an unstable factorization at entry k, an overflow in the
+rank-revealing factorization alone, a residual that fails on fresh factors, the library's misuse statuses.
+**What it is not faithful for:** after an injected update outcome the library's factors are those of the real
+update, so a test may read the labels, the flags and the counters, not solve with the factors. What the library
+itself does is asserted without the seam, in `BasisLuAssumptions.*`.
+
+The same hooks drive the basis layer above it (`BasisLayerSeams.*`): each reaction to an update outcome, the
+rounds of a repair, a re-basis that is given up, and a random run that checks the stated bounds on
+factorizations and removals. `FeasibilityKernelSeams.*` drives the feasibility phases with the same hooks: a
+refactorization inside a pricing pass, a direction that is never finite, a repair before an iteration, a seeded
+start without a factorization, a multiplier that points at a side that does not exist, and a floating-point mode
+that foreign code changed inside the solve.
+
+## A fifteenth seam, on the QP kernel's feasibility phases (0.2.3)
+
+`hven/detail/qp/kernel/feasibility_kernel_seam.h` holds `FeasibilityKernelSeam`: per-thread hooks, compiled only
+under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`FeasibilityKernelSeams.*`). They sit in
+`src/qp/kernel/feasibility_kernel.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+
+* `after_phase0(x)` may move the point before the first iteration; activities and shifts are then formed at the new
+  point.
+* `on_end_point(x)` may move the point before the end-point tests read it; activities and shifts are then formed
+  at the new point.
+* `refuses_superbasic(label)` answers in the basis layer's place that a label cannot become superbasic, which the
+  layer does for a broken precondition only.
+* `hides_after_release(label)` takes a label off the list of violated sides, once, right after a release.
+* `barred_at_return(label)` says at the return to a saved point that repairs have barred a label.
+* `on_multipliers(pi, updated)` may change the multipliers of phase 1 after the check of their solve. `updated` says
+  whether the factors were updated since they were made.
+* `skips_opening()` leaves out the opening of the snapped pairs, as a wrong order of the late steps of phase 1 would.
+
+**Why it is needed.** The final correction, the release of failing rows, the return and the test of the point put
+back into its bounds are the answer to rare points. A chosen point off its working rows (phase 0 puts the basic
+variables of any start onto them), a refusal by the layer and a column removed twice by repairs between
+a release and the return are not known to follow from any input. A failing row that phase 1 does not see after a
+release cannot follow from one: its violation is above the limit, half the limit makes it a violated row, and the
+rounding error of its activity is below the rest. An error of the multipliers that comes from updated factors is
+rounding noise, so what the factorization before a move of the row sides prevents cannot be shown from input.
+Nor can the check that the row sides are moved only after the opening was tried: the order of the calls sees to it.
+**What it is not faithful for:** `barred_at_return` gives the answer, not the state: the layer's removal counts stay
+as they are, so a test may read which way the return went, not what a later repair would do. The errors that the
+tests give to `on_multipliers` are larger than any an accepted solve leaves: they show what the rule does, not how
+often it is needed.
+
+## A sixteenth seam, on the QP kernel's optimality phase (0.2.3)
+
+`hven/detail/qp/kernel/optimality_phase_seam.h` holds `OptimalityPhaseSeam`: per-thread hooks, compiled only
+under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
+`OptimalityPhaseBooked.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
+`ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
+`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `WithoutUnits.*`,
+`LabelTrial.*`, `NoBoundWithTheThird.*`, `RefusedByTheTrial.*`, `Remembered.*`, `WithoutTheBoundOfTheOthers.*`,
+`MayNotJoin.*`, `WithTheRowOfItsColumn.*`, `HeldTogether.*`, `DualRuleSeams.*`, `HeldAgainWithoutAStep.*`,
+`AskedNewtonStep.*`, `AskedStepAtABound.*`, `StepWithinNoise.*`, `Ledger.*`, `LedgerOfPhaseOne.*`, `LeastIndex.*`,
+`PlaceOfPhaseOne.*`, `SecondChance*.*`).
+They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+
+* `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
+  `on_direction(d, updated)` the direction that is about to be followed. `updated` says whether the factors were
+  updated since they were made. `on_refinement(pi)` may change the multipliers of the second solve, which the
+  rule by column asks for, before they are compared with the first ones, and `on_second_solve(outcome)` the
+  outcome of that solve, so that it has failed. Of the failures of a solve only `kNonfiniteSolve` comes with
+  usable factors.
+* `on_rates(rates)` may change the rates of a direction, by label, before the ratio test reads them.
+* `on_entering(column)` may change the entry of the column that is to replace a basic label, and say that repairs
+  have barred it.
+* `refuses_descent(exact)` and `refuses_end_point()` answer "not certified" for a step that passed.
+* `on_change(change, label)` may alter the exact change of the objective between the two stored points, which is
+  asked for where a step has no certificate. `label` is the one that stops the step, or -1.
+* `refuses_ray()` says that the report on a ray without a side does not stand.
+* `on_finished_point(x)` may move a finished point before its tests, `on_caps(tests)` may alter those tests, and
+  `on_reading(outcome)` the answer of the basis layer to the last reading of the basis. `on_free(labels)` may alter
+  the list of superbasic labels that the judgement of that point reads from the states.
+* `stops(iteration, carried)` is asked before each part of an iteration and may end the loop there, as if the
+  reduced Hessian had no bound. `carries()` may name a held label that is from now on the released one, as if it
+  had moved to where it stands.
+* `is_late()` makes a Newton step the first one that needs the bound of the curvature, and `late_size` says how
+  large the largest multiplier was before the step in front of it.
+* `without_matrix()` is asked after each run of the loop over the labels that move together, and may take its matrix
+  away, as if the reduced Hessian were not positive definite. `without_bound()` does the same with the bound alone.
+  `on_bound(labels, kept)` is told before each part of an iteration what is kept of the last bound.
+* `holds_back(label)` may keep a label out of the first choice of the labels that move together, so that it has to
+  join by itself, and `on_trial(run, label)` may alter what is found for it then. Where several labels join together
+  the run is over all of them, and `label` is the first.
+* `own_column_ends_with_the_basis` ends the refusal of a label for the error of its own column where the basis changes,
+  as every other refusal ends there.
+* `ledger` leaves the ledger of releases out, or its refusals alone, `ledger_lines` gives it room for a few lines, and
+  `free_releases` says how many releases after a milestone are not read, in both phases: with 0 each one is.
+  `refuses(label)` refuses the release of a label as a line would, where the release is read.
+* `repeats()` is asked before each part of an iteration and may make it do nothing but ask for another. No input is
+  known that goes in a circle there, and the limit that ends one (`rounds_of_an_iteration()`) must be shown to end
+  it.
+
+Under `HVEN_TESTING` the solve also counts the rounds of the optimality phase, of which an iteration has at least
+one, and throws `std::logic_error` above `4 (iterations + n + m) + 100`: the iteration limit does not end a circle
+that counts no iteration, and a test must not hang in one.
+
+**Why it is needed.** A solve that is off by much is caught by its own check, so how far updated factors put a
+multiplier off is rounding noise, and what the rule against ends on such factors prevents cannot be shown from
+input. The same holds for a rate that is noise on a bound, a step refused at a chosen place, and a column that
+repairs have barred just before it is to enter. **What it is not faithful for:** a barred column is an answer,
+not the layer's state, as for `barred_at_return` above; and an error in `pi` as large as the tests use is larger
+than any an accepted solve leaves, so those tests show what the rule does, not how often it is needed. A stop at a
+chosen place shows what is said of the point there, not that the loop would have to stop.
+
+**Paths without a test.** No input is known that takes these, and no hook above leads to them:
+
+* A held label is refused because its curvature has no certified sign, is released, and at the minimizer along its
+  line, where the curvature has one, gets the trial that it did not have before. Between the two the labels of the
+  factor would have to change so that the sign becomes certain, but each label that joins makes the curvature
+  smaller, and its error does not shrink with it. `on_direction` changes only the direction that is followed, not
+  the one that is read when a label asks to join.
+* With one scale, a label that is released when no other is left has a slope within the tolerance and no sign of its
+  curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
+  leads there. The same holds where its curvature has a sign and it is refused before it has moved: then it is held at
+  its minimizer, and does not go back as by column.
+* A label that is released when no other is left stays the last one if new factors are made and the same label is
+  released again in the same iteration (`MayNotJoin.TheLastIsStillTheLastOnFreshFactors`). That this holds for no other
+  label, and not in a later iteration, has no test. Without either limit such a label would go back once more before the
+  second chance, where the solve now ends.
+* At the minimizer along its line, where a label gets no bound or finds the factor full, it is held. It is marked as
+  one not to be tried again in the same place only if it had been held before and has not moved. No test shows what
+  a mark on the others would do. Such a label is wanted again there only if its multiplier is still beyond the limit
+  for work: by rounding, or, if it has not moved, because it is within the larger limit up to which a label is kept.
+  If the factor is full, its second release ends the solve with `kSuperbasicLimit`; marked, it would be passed over,
+  and the end could be `kInexact`. If the factor has room, the second release can make a step; marked, it could cost
+  the second chance or, if that is spent, the answer. A false answer is not in danger: the finished point is tested
+  without the marks. For a label that is held because another side was added there is a test,
+  `ALabelHeldAtAnotherSideIsNotSetAside`.
+
+**Rules without a test of their own.** Tests run this code, but none would fail without the rule:
+
+* The last question before an end is put only to held labels whose multiplier is within the limit up to which a label is
+  kept. No test shows what it would do to the others whose refusal still stands. Without that refusal a label asks for
+  its place in the factor again: if the factor is full, its second time at its minimizer ends the solve with
+  `kSuperbasicLimit`, where it is now held. It would also be released before its turn.
+* A held label with whose multiplier the end passes is left out before the ledger of releases is asked. No test shows
+  the other order. A ledger that refuses such a label takes no milestone from then on: it stays in force to the end,
+  costs its time again, and can refuse later releases.
+* A label at a side is released in its order whether or not a trial has refused it. No test shows what the rule for held
+  labels would do to it: it would be left as it is where the end passes with its multiplier. The point would still be
+  within its limits, but the objective could be larger. If the finished point drops the multiplier of a row that the
+  loop still counts, the point could also fail its test (`cert::passing_limit()`).
+* The step of a label that is released when no other is left may be dropped for the second chance only before the label
+  has moved. No test shows this for one that has moved to a side of a basic label where no column can enter the basis:
+  the end is `kBasis`, and without the condition the label would be held and the solve go on.
+
+`hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
+`src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units
+(`RunInUnits.*`, `WithoutUnits.*`). The factor and the directions have to be the same with and without them, and
+that is seen only beside a run without. `compares` forms the bound of every run once more without units, from the
+same solutions, and counts the runs in which one of the two alone has a bound. **What it is not faithful for:** the
+test of a pivot before a label joins, which then compares mixed numbers: the labels in the factor have the unit 1 and
+the new one its own. It is a forecast, and no bound rests on it, but the solve is not always that of a kernel without
+units. `compares` does not count a run that ends before the test of the eigenvalue.
+
+`hven/detail/qp/kernel/reduced_reuse_seam.h` holds `ReducedReuseSeam`, per thread and under the same terms, in
+`src/qp/kernel/reduced_hessian_run.cpp` and `reduced_start.cpp`. Solutions, matrices and bounds that a run over the
+reduced Hessian has formed are taken over by the next one while the factors of the basis stay
+(`ReducedReuse`). In a build with `HVEN_TESTING` every run and every column of a first choice that takes something
+over is formed again from nothing and compared bit by bit; a difference throws `std::logic_error`. So each seam test
+that solves a QP with the kernel is a test of this too. A number of other factors is nearly right as a rule, and no
+result would show it. `off` keeps nothing, for whole solves side by side (`ReducedReuseSeams.*`, `OneAfterAnother.*`).
+**What it is not faithful for:** `BasisCounters::solves` counts the solves of the second time, and
+`BasisCounters::solves_saved` is less by as many; their sum, which the work limit of the certified readings reads, is
+that of a production build. Nothing is compared while a test gives the solves other answers
+(`BasisFactorSeam::on_solve`), because the second time would get others again.
+
+### The origin of a step (0.2.3)
+
+`SqpLadderSeam::kernel_steps` has one entry for each row of the top-level driver's history: whether the step is
+the active-set kernel's (the internal switch `SqpSolverImpl::use_active_set_kernel`), and not the walk's or the elastic
+ladder's. For a promoted second-order correction it says whether the correction was the kernel's. The rows of both engines say `kWalk`, the configured mode, and no public record tells them apart;
+`ActiveSetKernelDriverSeams.*` reads it. A production build sets the flag on the internal row and has no reader.
+
+## A seventeenth seam, on the QP kernel behind the QpProblem interface (0.2.3)
+
+`hven/detail/sqp/kernel_qp_adapter_seam.h` holds `KernelQpAdapterSeam`: three per-thread hooks, compiled only
+under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`, `KernelQpAdapterSigns.*`, `KernelQpAdapterModeSeams.*`, and
+`ActiveSetKernelDriverSeams.*` for what the SQP driver does without an answer of the kernel). It sits in
+`src/sqp/kernel_qp_adapter.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+
+* `on_result(solve, result)` is called after each solve of the kernel, with 1 or 2 for the solve of the call, before
+  anything has been read from the result. It may change the result, or throw as if the kernel had.
+* `on_reading(sides_let_go, certificate)` is called after each reading of an answer and may change it.
+* `on_start(start)` is called once per call of the adapter, before its first solve, with what that
+  solve starts from, and only reads it (`KernelCorrections.*`).
+
+**Why it is needed.** The adapter refuses a step that is twice above the value at 0 where 0 meets every row, a
+proof that does not hold on the problem as given, a point far off its rows, a number that is not finite, and
+"infeasible" after a point has been found, and it restores its counters and drops the factors when the kernel throws.
+No input is known that has the kernel do any of this, and none whose reading fails and then holds after a side was
+let go, which the adapter refuses. **What it is not faithful for:** the state behind a changed
+result, the basis layer's above all, is that of the solve as it was. So a test may read what the adapter
+makes of the result and not how the kernel would go on from there.
+
+## An eighteenth seam, on the SQP driver's inner boundary (0.2.3)
+
+`InnerThrowSeam` (`hven/detail/sqp/inner_boundary_testing.h`) throws from inside one of the calls
+that `InnerPlace` names (`inner_boundary.h`): those the SQP driver makes into a QP engine, the
+equality basis or the quasi-Newton lift, before the call starts or after it has finished, in the
+main solve or in a restoration sub-solve. No small problem makes a sound engine throw at a chosen
+place. `tests/sqp/seam/test_sqp_inner_boundary_seams.cpp` throws at each of them and holds that
+nothing leaves `solve()`, that the message says so, that no infeasibility is claimed and that a
+claimed optimum is the problem's; that a `BackendError` thrown at each of them leaves `solve()`,
+unless it is the refusal of a matrix for its numbers (`src/kkt/numeric_refusal.h`); and
+that a walk which ended in an exception takes the rungs of the retry ladder that the same walk's own
+failure takes. The restoration sub-solve always runs the walk and sets no equality row aside, so it
+passes six of the places; the test holds which. How long the step would have been that an exception
+left missing is not known, so the ladder tries a smaller region for it also where the walk's own
+failure, with a short step, would not. The seam sits in the Apache-2.0 header that owns the
+boundary (`inner_boundary.h`), and a library built without `HVEN_TESTING` has no trace of it.
+
+FAITHFUL FOR: what the driver does with an exception, and the engine state a finished solve leaves.
+NOT FAITHFUL FOR: an engine stopped halfway through its own work. The state such an engine is left
+in is not constructed here; the boundary does not depend on it, because it discards all of it. Nor
+for an exception after a projection of the equality rows: `EqualityBasis::reduce` writes the
+subproblem last, and nothing that throws follows, so the tests throw before those calls only.
+
+That a factorization's refusal arrives as one is shown with `FactorizeFaultInjector`, which is
+faithful for the FIRST factorization of a session only. A refusal in the middle of a walk on the
+sparse arm, after factorizations that succeeded, is not constructed.
 
 ## The linear injectors through the public handles (M8)
 
@@ -2077,6 +2356,18 @@ build it records the observed signature as the `mkl_dispatch` gtest property. Re
 zero changed lines inside `#if HVEN_TEST_ROUTE_REFERENCE`. Design:
 `docs/notes/2026-10-m7-wx-ci-design.md`.
 
+**Counts that the last bits decide.** Some readings differ between the reference
+host's Release and Debug builds, and what separates the two is the arithmetic
+(fused multiply-adds, which the Release flags turn on through the SIMD target),
+not the build type. A Debug build given `-march`, or a run under
+`MKL_ENABLE_INSTRUCTIONS`, is on the reference host and reproduces neither
+column as a whole. A test with such a count asks
+`hven::test_support::rounding_column()` (`route_reference.h`): it asserts the
+exact count for `kRelease` or `kDebug`, and for `kNone` what the count is there
+to guard (the status, a relation between two arms, a budget, or a band with its
+width explained). The answer is recorded as the gtest property
+`rounding_column`, so a run's XML shows which arm it took.
+
 **A route claim across two processes is a route claim too** (`QpDump.PythonReader`).
 The dump self-test (`tests/qp/oracle_harness/qpio_selftest.py`) replays a
 fixture once in the version-1 route's process and once, from the version-2 dump
@@ -2377,6 +2668,20 @@ the deriving — still asserts every counter, state, presence, and bool row
 exactly as strictly as ever, and reports (without asserting) the float rows,
 which is the correct outcome for a value this project has never claimed is
 portable across microarchitectures in the first place.
+
+**The build configuration includes the floating-point mode where the values
+depend on it.** The rig's recipes are compiled with `HVEN_FP_MODE`, and on the
+collocation chain fast-math rounds some entries of the matrix the other way.
+The exact solution keeps its 16 digits, but the backend's rounding error comes
+out differently: the computed entries differ by up to 4e-12 relative on one
+Mac image and 2e-10 on the Linux box. The six tables on that fixture
+(P1, T1, T3, T4, T4b, T8) say so in a `strict-default-rederivation` note. Their
+MKL rows were read again when `STRICT` became the default, and the Accelerate
+float rows were read again on 2026-12-25. An Accelerate row dated
+before that is a fast-math reading, which a `STRICT` Mac build reports as
+`CONTEXT-MISMATCH`; a row dated then or later is asserted. What those traces claim in every context is
+asserted in every context: the counters, the bitwise clauses, and that the
+solution answers its system.
 
 ### What a row has to survive before it is committed
 
@@ -2777,9 +3082,10 @@ corpus). **(b) arithmetic-path assertion** — the reference-side expression
 combines two or more independently-rounded terms (a sum/difference where at
 least one term is a product, or a value delivered through the engine's
 duplicate-slot Hessian accumulation) — widened to `1e-12`, this file's
-existing precedent, because hven's default `HVEN_FP_MODE=SAFER_FAST` build
-compiles with `-ffast-math`, which permits per-translation-unit reassociation
-even when the test and the production code write the nominally same formula.
+existing precedent, because `HVEN_FP_MODE=SAFER_FAST`, the default build when
+this was written, compiles with `-ffast-math`, which permits
+per-translation-unit reassociation (and `STRICT`, the default since 0.2.3, still
+permits contraction) even when the test and the production code write the nominally same formula.
 **(c) exact-by-construction** — a bare literal, a direct copy, a single
 negation, or a single multiplication/division with no summed terms: fast-math
 reassociation has nothing to act on when there is only one operation, so
@@ -2856,6 +3162,7 @@ Two kinds of process stay separate, as they must:
 | `hven_ipm_seam_tests` | the IPM dense guard seam; whole library from `hven_testing_library` | `ipm/seam/test_ipm_dense_guard_seams.cpp` |
 | `hven_sqp_seam_tests` | the equality-basis and ladder seams; whole library from `hven_testing_library` | `sqp/seam/test_sqp_equality_basis_seams.cpp`, `sqp/seam/test_sqp_ladder_seams.cpp` |
 | `hven_linear_alloc_tests` | the dense arm's allocation-free hot path; replaces the global `operator new` and wraps malloc at link time (formerly `hven_dense_alloc_tests`) | `linear/test_dense_arm_allocation.cpp` |
+| `hven_qp_alloc_tests` | the QP kernel's strict functions obtain and release no memory while their floating-point guard stands; replaces the global `operator new` | `qp/test_strict_fp_allocation.cpp` |
 
 At most one seam executable per directory; each is defined by `hven_add_seam_executable`, which defines `HVEN_TESTING`
 target-wide, never links `hven::hven`, and registers itself so that `hven_check_seam_targets()` fails the configure if

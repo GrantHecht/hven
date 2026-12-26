@@ -2,6 +2,7 @@
 // (see LICENSE).
 
 #include <hven/core/errors.h>
+#include <hven/detail/core/finite_screen.h>
 #include <hven/linear/dense_symmetric_factor.h>
 
 // The 2x2 block read, shared with the dense arm's block walk.
@@ -9,6 +10,7 @@
 // The per-call thread scope, shared with the sparse session.
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 #include <fmt/format.h>
@@ -35,6 +37,10 @@ using hven::linear::detail::LAPACKE_dsytrs_work;
 namespace hven::linear {
 
 namespace {
+
+// factorize_core()'s answer for a matrix with a NaN or an infinite entry: above
+// zero, as the pivot index of a singular matrix is, and no index dsytrf returns.
+constexpr int kNonFiniteInfo = std::numeric_limits<int>::max();
 
 // The dsytrf/dsytrs `uplo` char for a Triangle, validated at the boundary:
 // an enum class value can still be a foreign integer cast into the enum,
@@ -78,6 +84,16 @@ int DenseSymmetricFactor::factorize_core(ConstMatRef A, Triangle triangle, const
     factors_ = A;
     ipiv_.assign(static_cast<std::size_t>(n), 0);
 
+    // LAPACK is not given a NaN or an infinity. Only the named triangle is read.
+    for (Index j = 0; j < n; ++j) {
+        const Index first = triangle == Triangle::kUpper ? 0 : j;
+        const Index count = triangle == Triangle::kUpper ? j + 1 : n - j;
+        if (!hven::detail::all_finite(factors_.col(j).data() + first,
+                                      static_cast<std::size_t>(count))) {
+            return kNonFiniteInfo;
+        }
+    }
+
     // APPLIED FOR THIS CALL AND UNDONE AFTER IT. The scope is a
     // no-op at 0, which is the default and every earlier caller's value, so
     // the emitted call is what it always was unless a count was asked for.
@@ -93,6 +109,10 @@ void DenseSymmetricFactor::factorize(ConstMatRef A) { factorize(A, Triangle::kUp
 
 void DenseSymmetricFactor::factorize(ConstMatRef A, Triangle triangle) {
     const int info = factorize_core(A, triangle, "factorize");
+    if (info == kNonFiniteInfo) {
+        throw hven::BackendError("DenseSymmetricFactor::factorize: refused, the matrix has a NaN "
+                                 "or an infinite entry");
+    }
     if (info != 0) {
         throw hven::BackendError(fmt::format(
             "DenseSymmetricFactor::factorize: LAPACKE_dsytrf failed, info={} ({})", info,
@@ -105,7 +125,7 @@ DenseFactorizeOutcome DenseSymmetricFactor::try_factorize(ConstMatRef A, Triangl
     if (info < 0) {
         // A bug in this class's own call, not a property of A: still a
         // throw here, exactly as in factorize(). Only info > 0 -- exact
-        // singularity, a fact ABOUT A -- is demoted to an outcome.
+        // singularity or a non-finite entry, a fact ABOUT A -- is demoted to an outcome.
         throw hven::BackendError(
             fmt::format("DenseSymmetricFactor::try_factorize: LAPACKE_dsytrf failed, info={} "
                         "(illegal argument value)",

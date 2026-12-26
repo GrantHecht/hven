@@ -87,31 +87,49 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    is the nested l1 mode (`kL1Nested`). The presets `filter_l1`, `soc_recovery_l1` and `merit_l1` select the nested l1 mode
    (`kL1Nested`) and `soc_proximal` the proximal mode (`kProximalSwitch`); setting
    `advanced.restoration_mode` selects them too.
-   - In both modes, when the restoration subproblem converges at a point within
-     `100 * common.feasibility_tol` of feasible (the nested mode measures the largest violation,
-     the proximal mode the sum), the phase resumes from it without the infeasibility-reduction
-     test against the entry point that its other exit requires (in the nested mode, also without
-     the per-iteration reduction ratchet).
-   - In the nested mode the exit test compares the largest violation of the original constraints
-     with the entry point's sum of violations, and the same largest violation is what the
-     acceptance strategy is given at the exit (the funnel's width is re-based on it under
-     `kFunnel`; the filter gains it as an entry under `kFilter`), while the line search of
-     `kFilter` and `kFunnel` measures sums.
+   - In the proximal mode, when the restoration subproblem converges at a point whose sum of
+     violations is within `100 * common.feasibility_tol`, the phase resumes from it without the
+     infeasibility-reduction test against the entry point that its other exit requires. The nested
+     mode has no such exit: it returns only from a point that passes its return test. A converged
+     point the test refuses ends the solve `infeasible`, or, if its largest violation is within that
+     bound, tightens the phase's tolerances (once) and, refused again, ends it `stalled` or
+     `infeasible`. In both modes the end is `stalled`, never `infeasible`, at a point that meets
+     your constraints and variable bounds within `common.feasibility_tol`. So a problem that is
+     infeasible by less than that tolerance can end `stalled` too. *Today:* the shared
+     `feasibility` field is NaN at such an end unless a best iterate is returned, so evaluate your
+     constraints at the returned `x`, and if you set a loose `common.optimality_tol`, solve again
+     with a tighter one.
+   - The `acceptable` status needs `termination.acceptable_iterations` consecutive iterates inside
+     the acceptable tolerances, and the count includes iterates recorded during a restoration phase,
+     whose residuals are the restoration subproblem's. The first iterate after a return can
+     therefore complete the window. That iterate passes the acceptable tolerances for your problem,
+     but the ones before it may not have. We have seen this only with very loose acceptable
+     tolerances.
+   - With a divergence tolerance lowered far below its default, a solve can end `diverging` on the
+     residuals of the restoration subproblem instead of your problem's.
 4. **SQP restoration hand-back.** The Lean proofs establish `h → 0` across resumes from
    restoration only as a conditional result, under a hypothesis the shipped SQP does not meet:
    every other accepted step must be judged by the funnel. Warm full-step accepts, the watchdog
    restore and zero-step commits are not (`proofs/lean/GlobalizationProofs/README.md`,
-   `SqpResume`).
+   `SqpResume`). A run of zero-step commits that comes back to a QP subproblem it has already asked
+   ends `stalled` (limitation 18); the unjudged commits themselves remain.
 5. **SQP restoration: the point reported when restoration fails.** When a restoration phase ends
-   the solve without resuming, the reported point must be no worse than the point restoration was
-   entered from in the convergence test's feasibility measure: the largest violation over rows
-   and bounds, in engine units and, on a row- or column-scaled solve, also in caller units.
-   Otherwise the entry point is reported. The restoration phase minimizes, and the funnel
-   measures, the sum of the row violations, which this comparison does not read, so the reported
-   point can have a larger sum than the entry point. A certified `kInfeasible` exit keeps the
-   restored point without the comparison: it is where the certificate was taken.
-6. **SQP restoration's second-order check refutes on probe evidence.** Before a local
-   infeasibility verdict is certified, the restored point is checked to second order
+   the solve without resuming, the point with the least `result.feasibility` among its iterates is
+   reported, and the point restoration was entered from if none is better: the largest violation
+   over rows and bounds, in caller units. The restoration phase minimizes, and the funnel measures,
+   the sum of the row violations, which this comparison does not read, so the reported point can
+   have a larger sum than the entry point. A `kInfeasible` exit with stop reason `kNone`
+   keeps the restored point without the comparison, whether `infeasibility_certified` is set or
+   not.
+   A phase can fail where the violation could still be reduced. It is a solve of its own that has
+   no restoration to fall back on: where it would ask for one, the phase ends, and with it the
+   solve, `kNumericalError`. *Seen:* one of hven's tests
+   (`SqpSolverRestorationEntries.ASecondRequestAfterProgressIsServicedOnlyAboveACapOfOne`), where
+   the violated row's gradient vanishes nowhere, ends its second phase this way. *Today:* the
+   result's message says so, and the reported point is no worse than the entry point in the measure
+   above.
+6. **SQP restoration's second-order check refutes on probe evidence.** Before the solve ends
+   `kInfeasible` with stop reason `kNone`, the restored point is checked to second order
    (`SolveResult::infeasibility_second_order`). With exact second derivatives, the code's own
    documentation calls a negative curvature reading of the violation along a critical direction a
    proof that the point is not a local minimizer of the violation
@@ -121,8 +139,29 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    classification (violated, at its kink, inactive) decided to tolerances. The noise bound is
    built from the constraint values and Jacobian magnitudes at the current point only, not at
    the probe points. A refuted point is never certified: the phase restarts from the lower point
-   (an escape), or the solve ends `kInfeasible` uncertified with stop reason
+   (an escape), or the solve ends `kNumericalError` with stop reason
    `kRestorationSecondOrderRefuted`.
+
+   With exact second derivatives the check also follows curved paths; there one evaluation decides:
+   the violation on the path is below the violation at the point by more than an allowance for
+   rounding at both. The allowance is estimated from the sizes of the terms of each constraint;
+   larger errors in the values your model returns are not covered.
+
+   With quasi-Newton second derivatives, the second-order check at the end of a restoration phase
+   looks along straight lines only. Where a constraint is nearly flat at the end point and bends
+   towards feasibility farther away, a solve can end `kInfeasible` although the problem has a
+   feasible point, and `infeasibility_certified` can be true there: the flag speaks of the
+   constraints linearized at that point. With exact second derivatives the check also follows curved
+   paths, and such ends are rarer; they are not excluded.
+
+   **SQP: a certified infeasibility is about the evaluated Jacobian.** `infeasibility_certified` is
+   proved from the constraint values and the Jacobian as your functions returned them. For a
+   variable without a bound on one or both sides, a rounding error in one derivative can decide the
+   answer: two constraints whose gradients are equal as returned, but differ slightly before
+   rounding, can have no common solution as returned and one very far away before rounding. The
+   flag can be true there. *Today:* give the variables finite bounds where you know them. The
+   proof's margin then covers ordinary rounding errors in the rows; it is a safeguard, not a
+   guarantee.
 7. **SQP warm full-step mode.** `advanced.warm_full_step` (default true, labeled experimental)
    applies to warm solves only (`start_level` resolved to `kWarm` or above). While it is armed, an
    accepted step is not checked against the funnel; only a non-finite guard runs. *Today:* set
@@ -140,9 +179,17 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    schemas: they establish the feasibility half of convergence (`h → 0`) on an abstract model of
    the acceptance core, under stated hypotheses, and are not guarantees about any solver run. No
    stationarity (optimality) result is proved for either engine. For a line-search funnel, the
-   interior-point engine's `kFunnel` mode, such a result is open in the literature. The SQP
+   interior-point engine's `kFunnel` mode, such a result is open in the literature. The
+   feasibility result does not cover that mode (not the default) with
+   `experimental.ipm.line_search_alpha_min` on, for a further reason than the slack named below: it
+   assumes a minimum length for the steps accepted for their decrease of the objective, and the
+   line search does not compare its first trial with the minimum. The SQP
    engine's step does not yet guarantee a sufficient decrease of the model, which the convergence
-   theory of its trust-region funnel method assumes of every step; that is planned work.
+   theory of its trust-region funnel method assumes of every step; that is planned work. The
+   convergence results use the acceptance tests without the round-off slack of the interior-point
+   line search. With the slack, the default search can repeat steps that do not decrease the
+   objective, when the objective is very large compared with its possible decrease, for example
+   because of a large constant part. *Today:* subtract the constant from the objective.
 10. **Non-finite Hessian after a restoration resume (SQP).** The resume does not re-evaluate the
     model. If the Hessian at the resumed point is not finite and the Hessian-free certificate does
     not apply, the solve ends `kNumericalError` with stop reason `kNonFiniteIterate` on a
@@ -153,6 +200,7 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     - `ResumeNonfiniteHessian.ShippedDefaultsFailHonestly` pins today's behaviour;
     - the disabled `ResumeNonfiniteHessian.DISABLED_ShippedDefaultsSolveTheWellPosedNlp` states
       what the fix must deliver.
+
 11. **In-house SQP restoration rules without a proof.** The Lean proofs do not cover three rules:
     - the elastic early-restoration trigger (`advanced.elastic_funnel_restoration`, default true);
     - the restoration phase funnel's absolute width floor;
@@ -203,44 +251,54 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
 *Planned theme: termination and reporting.*
 
-16. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
-    stationarity, feasibility, row complementarity (`max |lambda_i| max(0, -c_i)`, each multiplier
-    against its row's feasible-side slack, since 0.2.2) and the signs of the inequality
-    multipliers. It has no bound-complementarity term. Bounds enter only through stationarity,
-    whose bound multipliers are implied by the gradient: a variable within the activity tolerance
-    of a bound counts as on it, but it is not moved onto it.
-    - The reported `SolveResult::complementarity` does include bound products. Each bound price is
-      charged against the bound it prices, and a wrong-signed price at an active bound is charged to
-      `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS"). It is also two-sided
-      on the inequality rows: `|lambda_j c_j|` on either side of the row's bound.
-    - So the test and the reported value are not one function. At an `optimal` solve the reported
-      `complementarity` can exceed `common.optimality_tol`, on a problem with bounds, and also where
-      an inequality row is violated within `feasibility_tol` while its multiplier is large (the
-      SQP's own test charges that row nothing).
+16. **SQP complementarity is a per-variable and per-row limit.** The SQP's convergence test holds
+    the largest price times distance, over rows and variable bounds, to `common.optimality_tol`
+    ([statuses.md](statuses.md)). What it does not do:
+    - It does not limit the sum. With many variables near a side but not on it, the first-order
+      gain still open can reach their number times the tolerance.
+    - It does not charge the feasibility tolerance. A row or bound passed within
+      `common.feasibility_tol` costs nothing here, and an equality row met only to that tolerance
+      at a large multiplier can leave the objective that multiplier times the tolerance from its
+      value on the row.
+    - Where the gain from moving onto a side is below the rounding of the objective (an objective
+      of 1e15 with a gain of 0.05), a solve may be unable to finish and ends `stalled` or at a
+      limit, where earlier releases ended `optimal`.
+    - The second-order check of a restoration still holds a variable between two nearly equal
+      bounds, whatever its multiplier.
+    - The reported `SolveResult::complementarity` is another reading: two-sided and at any
+      distance, so it can exceed `common.optimality_tol` at an `optimal` solve.
 
     *Today:* `SqpResult::convergence` holds the values the test actually compared.
 17. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
     absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
     can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
     and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
-    problem the tolerances are compared against. A scaled SQP `optimal` is also held to them in
-    your units, with one relative arm: a stationarity component passes when it is within
-    `optimality_tol` relative to the size of the terms it sums, so a component of large,
-    cancelling terms can sit above `optimality_tol` in your units at an `optimal` solve
-    ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol`
-    test"). With `row_scaling` and a very small objective scale factor (about 1e-6 or below) the
-    scaled iteration may be unable to reach `optimality_tol` in your units; such a solve ends at the
-    caller-unit stall exit, labelled `acceptable` if inside that tier, otherwise `stalled`.
+    problem the tolerances are compared against. An interior-point `optimal` with `objective_scale`
+    other than 1 is held in your units only to fixed bounds (stationarity 1, constraint violation
+    1e-4, complementarity 1e-4), not to these tolerances; with a very large factor (about 1e8 or
+    above) they can fall below the rounding level, and the solve ends `acceptable` or `stalled`.
+    A scaled SQP `optimal` is also held to them in
+    your units, whatever the size of the terms a stationarity component sums; so a scaled solve
+    meets the same floor as an unscaled one where large terms cancel, and can end `stalled` or
+    `acceptable` there. By rounding, the reported `stationarity` can lie slightly above
+    `optimality_tol` at an `optimal` solve ([options-reference.md](options-reference.md), "What
+    `optimality_tol` and `feasibility_tol` test"). Without rows the floor is
+    plain: for `min 2.5e10 x^2 - 1.1e11 x` the computed gradient is at least 1.5e-5 at every double
+    near the minimizer 2.2, so no point passes 1e-6; such an SQP solve ends `stalled`, and the
+    message gives the residual and what double precision resolves there. With `row_scaling` and a
+    very small objective scale factor (about 1e-6 or below), or with a small column factor, the
+    scaled iteration may stop before `optimality_tol` holds in your units; such a solve ends at the
+    caller-unit stall exit, labelled `acceptable` if inside that tier, otherwise `stalled`. Where
+    very small steps keep moving the point, it can run to a limit instead.
 18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
-    without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
-    ends at the iteration cap (`kIterationLimit`). What you see: status `iteration_limit` and a step
-    norm of zero in the trace's `step` column for the repeated rows. The QP subproblem returning a zero
-    step at a point that does not pass the convergence test is committed and the solve continues;
-    in the non-default QP modes this can repeat until the iteration limit. The default mode was
-    not observed to do this on the benchmark sets. It is being addressed with the QP engine work.
-    The SQP's stall exit for a point that has stopped
-    moving, `kCallerStationarityStalled`, applies only to scaled solves. *Today:* bound the solve with
-    `common.max_iterations` or `common.max_factorizations`.
+    without being judged, also where the point does not pass the convergence test. When a
+    subproblem comes up again with no step judged since, every input equal bit for bit, it is solved
+    once more with nothing kept from earlier ones, and at the next repeat the solve ends `stalled` with
+    stop reason none ([statuses.md](statuses.md)). What it does not end: a run
+    of zero steps that keeps changing the multipliers, the radius or the last bits of `x` without
+    repeating exactly runs to the iteration cap; and the non-default QP modes (`kSsn`, `kIpqp`)
+    have no such rule. *Today:* bound the solve with `common.max_iterations` or
+    `common.max_factorizations`.
 19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
@@ -289,14 +347,34 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
     *Today:* read `kOptimal` as a KKT point. Where a minimizer matters, compare against a known
     value or solve from other starting points.
-24. **Constraint terms near 1e10 cannot meet the default feasibility tolerance.**
-    `common.feasibility_tol` (default 1e-6) is absolute, and a constraint is evaluated in double
-    precision. Where the terms of a constraint function are of magnitude about 1e10, one unit of
-    rounding at that magnitude is about 2e-6 (1e10 times the machine epsilon 2.2e-16), already
-    above the tolerance, so the residual cannot be driven below it: the solve stalls at the
-    rounding floor and ends at a failure exit rather than `optimal`. *Today:* scale the
-    constraints so their terms are of moderate size, or loosen `common.feasibility_tol` to above
-    the rounding floor of the largest terms.
+24. **Constraints whose terms are near 1e10 or larger cannot be judged at the default feasibility
+    tolerance.** `common.feasibility_tol` (default 1e-6) is absolute, and a constraint is judged by
+    the value that your function returns, in double precision. Where the terms of a constraint are
+    of magnitude about 1e10, one unit of rounding at that magnitude is about 2e-6 (1e10 times the
+    machine epsilon 2.2e-16), already above the tolerance. On which side of the tolerance the
+    returned value falls is then partly chance: the solve can stall or run to its iteration limit,
+    and it can also end `optimal` at a point where the constraint, computed without rounding,
+    misses the tolerance by about the size of that rounding. *Today:* scale such a constraint so
+    that its terms are of moderate size, or raise `common.feasibility_tol` above the rounding of
+    its largest terms.
+
+38. **The interior-point engine can end `infeasible` although it evaluated a feasible point.** Its
+    feasibility restoration judges the point where it ends: if the constraints are violated there
+    and restoration makes no further progress, the solve ends `kInfeasible` with stop reason
+    `kRestorationLocallyInfeasible`. It does not look back at the points evaluated before, so this
+    can also happen when an earlier iterate, or your start point, satisfied every constraint and
+    bound within `feasibility_tol`. The status is never certified on this engine. The SQP engine
+    keeps track of such points and ends `kStalled` instead
+    ([statuses.md](statuses.md#kinfeasible-certified-or-not)). *Today:* before you take this status
+    as a statement about your problem, evaluate the constraints at your start point, and solve from
+    another start point or with the SQP engine.
+
+39. **Contradicting constraints can keep an SQP solve running to its iteration limit.** Where
+    constraints contradict each other and the objective has no lowest value, the solve can run to
+    its iteration limit instead of ending `infeasible`, whatever the size of the contradiction. With
+    `row_scaling` on, this can also happen with a bounded objective, where the contradiction is below
+    `common.feasibility_tol` in the solver's units. *Today:* where a solve ends at the limit and the
+    violation does not fall, look for constraints that contradict each other.
 
 ## The QP engine
 
@@ -315,6 +393,18 @@ experimental options).*
       `include/hven/detail/qp/walk/walk_engine.h` ("THE CYCLE-PROOF MEMORY"). It is not mechanized.
     - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
       That exit certifies nothing.
+    - On the border algebra (`qp.working_set_algebra` `kSchurBorder`, the default) the walk can stand
+      on a working set whose full steps, of about 1e-8, do not bring the iterate onto its rows. Such
+      a standstill is read after ten passes without progress, and at most four times in a solve it
+      may release a member; the next one ends the walk `kIterationLimit`. The walk starts again on a
+      fresh factorization of each working set only where the factor's inertia also reads wrong, and
+      in a standstill the last digits decide that. *Seen:* one subproblem of an optimal power flow
+      problem with 118 buses, among hven's tests
+      (`QpE2Fix9StandstillRetreat.Acopr118Qp4Border`), ends this way since hven is built without
+      fast-math (0.2.3, Linux, Release), with its rows missed by 9e-5; Debug, and the build with
+      fast-math, solve it. *Today:* `kRefactorize` solves it. In an SQP solve such a subproblem is a
+      failure that the solve tries to get past, with a smaller region, a cold start or the other
+      algebra.
 
 27. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
     `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
@@ -325,7 +415,16 @@ experimental options).*
     regularized matrix in floating point. *Today:* read `qp_second_order` together with
     `qp_status`; the label is reporting only and changes no solver decision.
 28. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
-    probes each working member whose multiplier is (near) zero by releasing it alone. That cannot
+    probes the working members whose multiplier is (near) zero by releasing each alone. A release
+    that exposes negative curvature is kept and the walk goes on; that member is not probed again
+    in the same solve. This leaves two gaps.
+
+    A single weak member can be missed. After a kept release the walk may have to restart, and the
+    restart can put the released bound back at the same point. The bound is then not probed again,
+    and the walk can return `kOptimal` at the point where the probe had just found negative
+    curvature. Observed on macOS arm64 with Apple Accelerate; not checked on Linux or Windows.
+
+    Two weak members can hide a direction together. Releasing one member at a time cannot
     see a direction of negative curvature that needs two members released together. Lean proves
     (statement reviewed) that at these two points the KKT conditions hold with both multipliers
     zero, that releasing either bound alone exposes no negative curvature (in the second example
@@ -346,8 +445,9 @@ experimental options).*
       at the origin, labelled `indicated` (the declaration carried as a diagnostic, not credited).
     - *Windows:* not yet observed.
 
-    *Today:* a `kOptimal` walk answer with `weak_working_members > 0` and label `indicated` is not
-    known to be a local minimizer of the QP.
+    *Today:* a `kOptimal` walk answer with `weak_working_members > 0` (one is enough) and label
+    `indicated` is not known to be a local minimizer of the QP. The walk never labels an answer
+    `certified`.
 29. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
     memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
     every candidate whose remaining slack after the step, `rho = max(0, slack - alpha_min * rate)`,
@@ -371,6 +471,11 @@ experimental options).*
     - The experimental registry holds 26 keys: nine SQP-scope keys, all off by default, and 17
       interior-point keys, eleven of which are on by default since 0.2.1 (the ten boolean keys of
       the default search and `ipm.slack_reset_rule = 2`; CHANGELOG.md).
+    - Under `experimental.ipm.gradient_scaling` (off by default) the interior-point engine still
+      orders its best iterate (`common.return_best`, `best_iterate`) by the row residuals in its
+      own, scaled units. So the point kept can violate your constraints by more than
+      `common.feasibility_tol` although a point within it had been seen. *Today:* leave the key
+      off, or evaluate your constraints at the returned `x`.
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
@@ -398,3 +503,54 @@ experimental options).*
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).
+36. **Results can differ from run to run with more than one linear-algebra thread.** With several
+    threads the backend need not add up its sums in the same order in every run, so the last digits
+    of a result can differ. On an ill-conditioned or degenerate problem that can change the path of
+    the solve, the iteration counts and occasionally the final status.
+    - *macOS arm64, Apple Accelerate:* observed with the default QP engine (the active-set walk).
+      Repeated runs of one program on one QP did not all end with the same status; with one thread
+      they did.
+    - *Linux and Windows, Intel MKL:* the same is possible in principle; not measured for this entry.
+
+    *Today:* use one thread where runs must agree.
+    - With MKL, set `common.threads = 1`. The default is 8 for the interior-point engine; for the
+      SQP engine it is 0, which leaves the choice to `MKL_NUM_THREADS`. The interior-point engine
+      also has `linear.conditional_reproducibility`, MKL's own mode for a factorization that does
+      not depend on the thread count; it needs `linear.dense_policy = kNever`
+      ([options-reference.md](options-reference.md)).
+    - On macOS, set the environment variable `VECLIB_MAXIMUM_THREADS=1` before the program starts.
+      Do not rely on `common.threads` there: the factorization stores it and does not apply it.
+
+    One thread removes this cause, not every difference: the last digits, and in rare cases a
+    counter, can still differ between two runs ([concurrency.md](concurrency.md),
+    [testing.md](testing.md)).
+37. **No support for `-ffinite-math-only` in a program that links hven.**
+    The flag (contained in `-ffast-math` and `/fp:fast`) is not supported in any translation unit
+    linked into the same program, also not in one that does not include hven. Infinity is a value of
+    hven's interface (unbounded sides, absent counters, unset radii). Compiling with
+    `-ffast-math -fno-finite-math-only` is supported. This is about compiling only: `-ffast-math` at
+    the link is a separate matter, because it can switch on the flushing of subnormal numbers for the
+    whole process.
+    Under the flag a compiler may assume that no value is infinite or NaN. clang then leaves a member
+    unwritten whose default is a call of `std::numeric_limits<double>::infinity()` or `quiet_NaN()`:
+    it holds whatever was in memory before. A test for infinity or NaN may be answered wrongly.
+    - *Written so that the compilers we tried keep them, a defence and not a promise:* the infinite
+      defaults of `QpOptions::trust_region_radius`, `VariableBound::lower` and `VariableBound::upper`.
+    - *Not changed:* 34 members of result and record types whose default is NaN or infinity, among
+      them `f`, `stationarity`, `feasibility` and `complementarity` of a result, the members of
+      `IpmConvergence`, `SqpConvergence` and `IterationSnapshot`, and `ipqp_alpha_p_min` and
+      `ipqp_alpha_d_min` of the counters. hven fills them in a solve; one that your program builds
+      itself is undefined until a solve is assigned to it.
+    - *Not changed:* hven tests vectors for NaN and infinity with inline functions of Eigen. A program
+      file that uses Eigen and is compiled with the flag can supply the copy that the linker keeps for
+      hven's calls too; we saw this with clang at `-O0`. That copy calls a vector with NaN finite. We
+      have not seen a wrong answer of hven from it.
+    - *Not changed in your program's own calls:* two inline functions that test for infinity.
+      `materialized_bound_digest` can give declarations with different unbounded sides the same
+      digest, and `counter_absent_at_pos_inf` can take a value for an absent one or the reverse. hven
+      itself no longer calls them: a linker may use your program's copy of an inline function for the
+      library's calls too, and `IpmSolver` could then accept a warm start taken on a problem with
+      other unbounded sides, or refuse one that fits.
+
+    *Today:* compile every file of the program without the flag, or add `-fno-finite-math-only`
+    behind `-ffast-math`.

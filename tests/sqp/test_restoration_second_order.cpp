@@ -31,6 +31,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -39,6 +40,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
+#include <hven/core/errors.h>
 #include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
@@ -47,6 +49,8 @@
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/trace.h>
+
+#include "sqp/support/unproved_infeasibility.h"
 
 // by-value model callbacks, as every analytic fixture in this directory
 HVEN_SUPPRESS_DEPRECATED_BEGIN
@@ -214,9 +218,9 @@ FnModel annulus() {
     return m;
 }
 
-// CONTROL, NONSMOOTH GENUINE MINIMUM (LEWISPOL-like). cE1 = x2 - x1^2 (kink, price 1/2: strong,
-// cone d2 = 0), cE2 = (x2 - 1)/2 violated. Single-multiplier curvature -1 along e1, but the
-// composite h'' = |q1| + 0 = 2 > 0: h = 1/2 + t^2 along it, a strict local minimum.
+// A MINIMUM ON EVERY STRAIGHT LINE ONLY (LEWISPOL-like). cE1 = x2 - x1^2 (kink, price 1/2:
+// strong, cone d2 = 0), cE2 = (x2 - 1)/2 violated. Along e1 the composite h'' = |q1| + 0 = 2:
+// h = 1/2 + t^2. On the parabola of the kink row h = 1/2 - t^2/2, down to 0 at (+-1, 1).
 FnModel lewispol() {
     FnModel m(2, 2, 0);
     m.f = [](const Vec &x) { return x(1); };
@@ -686,15 +690,20 @@ TEST_P(SecondOrderCheck, AFlatMinimumPassesZeroCurvatureNeverRefutes) {
     expect_pass_or_differenced_limited(r, GetParam());
 }
 
-TEST_P(SecondOrderCheck, ANonsmoothGenuineMinimumIsLimitedNeverRefuted) {
+TEST_P(SecondOrderCheck, AMinimumOnStraightLinesOnlyIsRefutedAlongTheArc) {
     const FnModel m = lewispol();
     const SecondOrderCheckResult r = check_restoration_second_order(
         input_at(m, Vec::Zero(2), Vec{{0.5, -1.0}}, Vec(0), GetParam()));
-    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited)
-        << "the single multiplier shows -1 on the cone, the composite +2: neither proven";
-    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kUnconfirmed);
     EXPECT_NEAR(r.generator_curvature, -1.0, 1e-5);
-    EXPECT_NEAR(r.composite_curvature, 2.0, 1e-5);
+    if (GetParam()) {
+        ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+        EXPECT_NEAR(r.composite_curvature, -1.0, 1e-12) << "on the parabola";
+        EXPECT_LT(r.h_escape, 0.5);
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kUnconfirmed);
+        EXPECT_NEAR(r.composite_curvature, 2.0, 1e-5) << "on the straight line";
+    }
     EXPECT_EQ(r.cone_dim, 1);
 }
 
@@ -852,14 +861,19 @@ TEST_P(SecondOrderCheck, LargeTierPassesOnlyOnACleanInertiaProof) {
     }
 }
 
-TEST_P(SecondOrderCheck, LargeTierIsLimitedWhenTheCompositeRefusesTheGenerator) {
+TEST_P(SecondOrderCheck, LargeTierFollowsTheArcWhenTheCompositeRefusesTheGenerator) {
     const FnModel m = large_lewispol();
     const SecondOrderCheckResult r = check_restoration_second_order(
         input_at(m, Vec::Zero(kLargeN), Vec{{0.5, -1.0}}, Vec(0), GetParam()));
     EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
-    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
     EXPECT_GE(r.candidates, 1) << static_cast<int>(r.limited_reason) << " faces " << r.faces;
-    EXPECT_NEAR(r.composite_curvature, 2.0, 1e-4);
+    if (GetParam()) {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+        EXPECT_NEAR(r.composite_curvature, -1.0, 1e-4);
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_NEAR(r.composite_curvature, 2.0, 1e-4);
+    }
 }
 
 TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
@@ -906,6 +920,68 @@ TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
                       k == 1 ? SecondOrderOutcome::kLimited : SecondOrderOutcome::kStopped)
                 << k;
             EXPECT_EQ(r.stopped_by, which) << k;
+        }
+    }
+}
+
+// WHICHEVER CALL OF THE MODEL FAILS: an EvaluationError is contained and never makes the check
+// pass; an exception of any other type leaves it unchanged, with the work done so far reported.
+TEST_P(SecondOrderCheck, OnlyAnEvaluationErrorIsAFailedEvaluation) {
+    struct Case {
+        const char *name;
+        FnModel m;
+        SecondOrderCheckInput in;
+    };
+    std::vector<Case> cases;
+    cases.push_back({"maximum", fletcher(), {}});
+    cases.back().in = input_at(cases.back().m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
+    cases.push_back({"saddle", saddle(), {}});
+    cases.back().in = input_at(cases.back().m, Vec::Zero(2), Vec(0), Vec{{1.0}}, GetParam());
+    cases.push_back({"minimum", convex_pair(), {}});
+    cases.back().in =
+        input_at(cases.back().m, Vec{{0.75, 0.75}}, Vec{{1.0, -1.0}}, Vec(0), GetParam());
+    cases.push_back({"large saddle", large_quadratic(1.0), {}});
+    cases.back().in = input_at(cases.back().m, Vec::Zero(kLargeN), Vec{{1.0}}, Vec(0), GetParam());
+    cases.push_back({"large minimum", large_quadratic(-1.0), {}});
+    cases.back().in = input_at(cases.back().m, Vec::Zero(kLargeN), Vec{{1.0}}, Vec(0), GetParam());
+    for (const Case &c : cases) {
+        SCOPED_TRACE(c.name);
+        const CallCounting clean(c.m);
+        SecondOrderCheckInput in = c.in;
+        in.model = &clean;
+        (void)check_restoration_second_order(in);
+        const Index calls = clean.calls;
+        ASSERT_GE(calls, 2) << "the rows and the Jacobian at the point";
+        for (Index k = 1; k <= calls; ++k) {
+            if (k > 12 && k + 6 < calls) {
+                continue; // the large tier's differenced products are all one kind of call
+            }
+            SCOPED_TRACE("call " + std::to_string(k) + " of " + std::to_string(calls));
+            CallCounting failing(c.m);
+            failing.act_at = k;
+            failing.act = [] { throw EvaluationError("not here"); };
+            in.model = &failing;
+            SecondOrderCheckResult r;
+            ASSERT_NO_THROW(r = check_restoration_second_order(in));
+            EXPECT_GE(failing.calls, k);
+            EXPECT_NE(r.outcome, SecondOrderOutcome::kPassed);
+            if (k <= 2) {
+                EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+                EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kEvaluationFailed);
+            }
+
+            CallCounting foreign(c.m);
+            foreign.act_at = k;
+            foreign.act = [] { throw std::runtime_error("the caller's own"); };
+            in.model = &foreign;
+            SecondOrderCheckResult partial;
+            try {
+                check_restoration_second_order(in, partial);
+                ADD_FAILURE() << "the model's std::runtime_error was swallowed";
+            } catch (const std::runtime_error &e) {
+                EXPECT_STREQ(e.what(), "the caller's own");
+            }
+            EXPECT_EQ(partial.full_evals, 1) << "the work done is still reported";
         }
     }
 }
@@ -1192,13 +1268,15 @@ TEST_P(SqpSecondOrderCertificate, AConvexInconsistentPairStaysCertifiedAndPasses
         o.advanced.equality_basis = basis;
         const SqpResult r = solve(m, o);
         ASSERT_EQ(r.status, SolveStatus::kInfeasible) << basis;
+        // Provable without bounds: the two rows have equal coefficients, so opposite weights cancel
+        // the slopes exactly, and the check also tries the weights rounded to 2^-10.
         EXPECT_TRUE(r.infeasibility_certified) << basis;
         EXPECT_EQ(r.stop_reason, StopReason::kNone) << basis;
         EXPECT_EQ(r.infeasibility_second_order,
                   GetParam() ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed)
             << basis;
         EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0) << basis;
-        EXPECT_NE(r.message.find(GetParam() ? "certified to first order"
+        EXPECT_NE(r.message.find(GetParam() ? "the second-order check was limited"
                                             : "passed the second-order check"),
                   std::string::npos)
             << basis << " " << r.message;
@@ -1210,20 +1288,33 @@ TEST_P(SqpSecondOrderCertificate, AGenuinelyInfeasibleFlatProblemStaysCertified)
     const FnModel m = annulus();
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    // Provable without bounds: the two rows have opposite coefficients at every point, so equal
+    // weights cancel the slopes exactly, and the check also tries the weights rounded to 2^-10.
     EXPECT_TRUE(r.infeasibility_certified);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
 }
 
-TEST_P(SqpSecondOrderCertificate, ANonsmoothGenuineMinimumStaysCertifiedAndSaysItIsLimited) {
+TEST_P(SqpSecondOrderCertificate, AMinimumOnStraightLinesOnlySolvesWithExactDerivatives) {
+    // (1, 1) and (-1, 1) are feasible. Without exact second derivatives no arc is followed: the
+    // solve ends at the origin, and the message says that the check was limited.
     const FnModel m = lewispol();
     const SqpResult r = solve(m, options(GetParam()));
+    if (!GetParam()) {
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(std::abs(r.x(0)), 1.0, 1e-5);
+        EXPECT_NEAR(r.x(1), 1.0, 1e-5);
+        EXPECT_GE(r.counters.diagnostics.restoration_second_order_escapes, 1);
+        return;
+    }
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
-    EXPECT_TRUE(r.infeasibility_certified);
+    // The slope of the kink row in x1 is -2 x1, and x1 has no bound: only an exact 0 gives a proof.
+    // Whether the solve returns 0 or a value near 1e-25 depends on the platform's arithmetic.
+    EXPECT_EQ(r.infeasibility_certified, r.x(0) == 0.0) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
     EXPECT_GE(r.counters.diagnostics.restoration_second_order_limited, 1);
-    EXPECT_NE(r.message.find("certified to first order"), std::string::npos) << r.message;
+    EXPECT_NE(r.message.find("the second-order check was limited"), std::string::npos) << r.message;
 }
 
 TEST_P(SqpSecondOrderCertificate, ReviewA_DuplicateKinkRowsSolve) {
@@ -1232,7 +1323,10 @@ TEST_P(SqpSecondOrderCertificate, ReviewA_DuplicateKinkRowsSolve) {
         SqpOptions o = options(GetParam());
         o.advanced.equality_basis = basis;
         const SqpResult r = solve(m, o);
-        EXPECT_FALSE(r.status == SolveStatus::kInfeasible && r.infeasibility_certified) << basis;
+        EXPECT_FALSE(r.infeasibility_certified) << basis;
+        // Nor is the saddle accepted by the second-order check. The flag alone would not show that:
+        // without bounds it needs a slope of exactly 0.
+        EXPECT_FALSE(test_support::stationary_and_unproved(r)) << basis;
         if (r.status == SolveStatus::kOptimal) {
             EXPECT_NEAR(r.x(1), 1.0, 1e-5) << basis;
         }
@@ -1243,7 +1337,10 @@ TEST_P(SqpSecondOrderCertificate, ReviewB_TheStrictLocalMinimizerStaysCertified)
     const FnModel m = remote_decrease();
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
-    EXPECT_TRUE(r.infeasibility_certified);
+    // No bounds, and both slopes are 0 only at 0: the proof needs exactly that point.
+    EXPECT_EQ(r.infeasibility_certified, r.x(0) == 0.0) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NEAR(r.x(0), 0.0, 1e-3);
 }
@@ -1260,9 +1357,10 @@ TEST_P(SqpSecondOrderCertificate, ARefutedPointPastTheBudgetIsNeverCertifiedAndS
     SqpOptions o = options(GetParam());
     o.advanced.max_restoration_escapes = 0;
     const SqpResult r = solve(m, o);
-    ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError);
     EXPECT_FALSE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    EXPECT_EQ(r.message.find("infeasible"), std::string::npos) << r.message;
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 1);
@@ -1318,7 +1416,7 @@ TEST(SqpSecondOrderCertificateEscapes, ThreeCompletedEscapesInOneEntry) {
     EXPECT_EQ(r.counters.restoration_entries, 1);
     expect_partition(r.counters);
     const SqpResult r4 = solve(staircase(4), options(true));
-    EXPECT_EQ(r4.status, SolveStatus::kInfeasible);
+    EXPECT_EQ(r4.status, SolveStatus::kNumericalError);
     EXPECT_FALSE(r4.infeasibility_certified);
     EXPECT_EQ(r4.stop_reason, StopReason::kRestorationSecondOrderRefuted);
     EXPECT_EQ(r4.infeasibility_second_order, SecondOrderCheckState::kRefuted);
@@ -1328,6 +1426,78 @@ TEST(SqpSecondOrderCertificateEscapes, ThreeCompletedEscapesInOneEntry) {
     const SqpResult rx = solve(staircase(3), options(false));
     EXPECT_EQ(rx.status, SolveStatus::kOptimal);
     EXPECT_GE(rx.counters.diagnostics.restoration_second_order_escapes, 1);
+}
+
+// THE WAY BACK. cE1 = (2 - x1 - x2)/4 and cI = (x2^2 - x1^2)/8 + 3/4 (x2 - 1), x1 <= 3 and
+// 1 <= x2 <= 2. The only feasible point is (1, 1). At (-1, 1) the violation is 1/2 and has slope 0
+// along x1, and it falls on both sides of the kink of cI: the check refutes the point and hands
+// over (x1, 1) with a violation of about 0.1. A phase that starts there with radius 1 walks back to
+// (-1, 1), every time. x3 = 0 is stated @p copies times: stated twice, one of the two is set aside
+// and holds where the check refutes, so that restoration goes on from the lower point over every
+// row.
+FnModel way_back(Index copies) {
+    FnModel m(3, 1 + copies, 1);
+    m.lo_(1) = 1.0;
+    m.up_(0) = 3.0;
+    m.up_(1) = 2.0;
+    m.x0_ << -2.0, 0.0, 0.0;
+    m.f = [](const Vec &x) {
+        return -0.5 * x(0) * x(0) + 1.5 * x(1) * x(1) + 0.5 * x(2) * x(2) + x(0) + 4 * x(1);
+    };
+    m.grad = [](const Vec &x) { return Vec{{1 - x(0), 3 * x(1) + 4, x(2)}}; };
+    m.ce = [copies](const Vec &x) {
+        Vec c = Vec::Constant(1 + copies, x(2));
+        c(0) = (2 - x(0) - x(1)) / 4;
+        return c;
+    };
+    m.je = [copies](const Vec &) {
+        Mat J = Mat::Zero(1 + copies, 3);
+        J.col(2).setOnes();
+        J.row(0) << -0.25, -0.25, 0.0;
+        return J;
+    };
+    m.ci = [](const Vec &x) { return Vec{{(x(1) * x(1) - x(0) * x(0)) / 8 + 0.75 * (x(1) - 1)}}; };
+    m.ji = [](const Vec &x) { return Mat{{-x(0) / 4, x(1) / 4 + 0.75, 0.0}}; };
+    m.hess = [](const Vec &, double o, const Vec &, const Vec &li) {
+        return Mat{{-o - li(0) / 4, 0.0, 0.0}, {0.0, 3 * o + li(0) / 4, 0.0}, {0.0, 0.0, o}};
+    };
+    return m;
+}
+
+TEST_P(SqpSecondOrderCertificate, TheRestartedPhaseDoesNotWalkBackToTheRefutedPoint) {
+    for (const Index copies : {Index{1}, Index{2}}) {
+        SCOPED_TRACE(copies);
+        SqpOptions o = options(GetParam());
+        o.trust_region_initial = 10.0;
+        o.advanced.equality_basis = true;
+        const SqpResult r = solve(way_back(copies), o);
+        ASSERT_EQ(r.equality_basis.dropped_rows.size(), copies > 1 ? 1U : 0U) << "premise";
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.x(0), 1.0, 1e-5);
+        EXPECT_NEAR(r.x(1), 1.0, 1e-5);
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 0);
+        expect_partition(r.counters);
+    }
+}
+
+// The same problem without an escape: it has a feasible point, and the solve must not call it
+// infeasible at the point the check refuted.
+TEST_P(SqpSecondOrderCertificate, ARefutedPointOfAFeasibleProblemIsAFailedRestoration) {
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled);
+        SqpOptions o = options(GetParam());
+        o.trust_region_initial = 10.0;
+        o.row_scaling = scaled;
+        o.advanced.max_restoration_escapes = 0;
+        const SqpResult r = solve(way_back(1), o);
+        EXPECT_NEAR(r.x(0), -1.0, 1e-5) << "premise: the refuted point";
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
+        EXPECT_FALSE(r.infeasibility_certified);
+        EXPECT_EQ(r.message.find("infeasible"), std::string::npos) << r.message;
+    }
 }
 
 // The check's first column difference (quasi-Newton dense tier) evaluates the Jacobian at
@@ -1483,7 +1653,7 @@ TEST_P(SqpSecondOrderCertificate, V3_1b_TheRefutedExitSaysExactlyWhatEachModeVer
                   std::string::npos)
             << r.message;
         EXPECT_EQ(r.message.find("refuted"), std::string::npos) << r.message;
-        EXPECT_EQ(r.message.find("decreases locally"), std::string::npos) << r.message;
+        EXPECT_EQ(r.message.find("curved path"), std::string::npos) << r.message;
     } else {
         EXPECT_NE(r.message.find("exact second derivatives"), std::string::npos) << r.message;
     }
@@ -1493,6 +1663,7 @@ TEST_P(SqpSecondOrderCertificate, V3_2_DifferencedModeNeverPasses) {
     const FnModel m = convex_pair();
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    // The rows of AConvexInconsistentPairStaysCertifiedAndPasses: the slopes cancel exactly.
     EXPECT_TRUE(r.infeasibility_certified);
     if (GetParam()) {
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
@@ -1517,7 +1688,10 @@ TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkBudgetExhaustedAtTheCheckIsLimitedA
     o.common.max_factorizations = full.counters.factorizations - check_f;
     const SqpResult r = solve(m, o);
     EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
-    EXPECT_TRUE(r.infeasibility_certified) << "the first-order certificate stands";
+    // The first-order verdict stands (kNone, and the state below). x1 has no bound and its slope is
+    // -2 x1, so a proof needs an exact 0.
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_EQ(r.infeasibility_certified, r.x(0) == 0.0) << r.message;
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 0);
@@ -1573,9 +1747,10 @@ TEST_P(SqpSecondOrderCertificate, V3_5_AnUnevaluableLowerPointSaysSo) {
                                      : (x(1) - 3) * (x(1) - 3);
     };
     const SqpResult r = solve(m, options(GetParam()));
-    ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_FALSE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    EXPECT_EQ(r.message.find("infeasible"), std::string::npos) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 1);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NE(r.message.find("could not be evaluated"), std::string::npos) << r.message;
@@ -1590,8 +1765,9 @@ TEST_P(SqpSecondOrderCertificate, V3_7_AZeroDimensionalConePassesInBothModes) {
     SecondOrderMessages msgs;
     const SqpResult r = solve(m, options(GetParam()), &msgs);
     ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
-    EXPECT_TRUE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    // `infeasibility_certified` is not asserted: without bounds it depends on the last bits of the
+    // multipliers, and the subject is the check.
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed, 1);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_jacobian_evals, 0);

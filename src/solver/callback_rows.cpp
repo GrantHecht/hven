@@ -17,10 +17,10 @@ void compose_event_lambda(const Problem *problem, const Vec &lambda_e, const Vec
     scratch.tail(lambda_i.size()) = lambda_i;
 }
 
-void compose_event_rows(const Problem *problem, const Vec &ce, const Vec &ci, Vec &g,
+void compose_event_rows(const Problem *problem, const Vec &x, const Vec &ce, const Vec &ci, Vec &g,
                         Vec &violation) {
     if (problem != nullptr) {
-        ProblemAccess::compose_row_values_into(*problem, ce, ci, g, violation);
+        ProblemAccess::compose_row_values_into(*problem, x, ce, ci, g, violation);
         return;
     }
     ProblemAccess::concatenated_row_values(ce, ci, g, violation);

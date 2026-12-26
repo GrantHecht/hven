@@ -297,9 +297,9 @@ TEST(BarrierModelSlope, TheLagrangianSlopeCanHaveTheWrongSign) {
     d.run(/*barrier_slope=*/false, off);
     d.run(/*barrier_slope=*/true, on);
     const double fd = ladder_fd_slope(on);
-    // The same 4-term dot product, compiled in two places under the build's fast-math flags: the
-    // compiler may contract it into fused multiply-adds or reassociate it differently in each
-    // (arm64 Release does; x86-64 happens not to), so the claim is equality up to the product's
+    // The same 4-term dot product, compiled in two places: the compiler may contract it into fused
+    // multiply-adds, or with SAFER_FAST reassociate it, differently in each (seen with SAFER_FAST:
+    // arm64 Release does, x86-64 happens not to), so the claim is equality up to the product's
     // rounding error, a few ulps of sum |rhs_i dxsl_i| -- far below the 10 |true_slope| that
     // separates it from the barrier slope.
     EXPECT_NEAR(the_slope(off), d.lagrangian_slope(),

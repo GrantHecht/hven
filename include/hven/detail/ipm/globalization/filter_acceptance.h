@@ -106,9 +106,12 @@ class Filter {
 ///      (ii) two-condition margin (WB Eqs. (18a)/(18b)):
 ///          theta_trial <= (1-gamma_theta)*theta_ref  OR
 ///          phi_trial <= phi_ref - gamma_phi*theta_ref.
-///          BOTH margins scale by theta_ref. Plain <= is used where the
-///          reference applies a machine-epsilon-scaled comparison (affects only
-///          trials within a few ULP of a margin; matches the paper's stated form).
+///          BOTH margins scale by theta_ref. With set_roundoff_relaxation on
+///          (the default outside kClassicMerit) the two comparisons are relaxed
+///          by 10 eps theta_ref and 10 eps |phi_ref| (W&B 2006 Sec. 3.10); the
+///          entry added at augmentation is not, so a step that passes only
+///          through one of the two slacks ends inside the entry it adds. Off:
+///          plain <=.
 ///  - MEMBERSHIP (every trial, F-type included): acceptable w.r.t. EVERY stored
 ///    entry (per-coordinate <=); no margin is re-applied here — margins are
 ///    baked into stored pairs at augmentation time.
@@ -135,14 +138,18 @@ class Filter {
 /// counter unincremented and the cap unenforced.
 ///
 /// Feasibility-restoration hooks:
-///  - Entry: augment the optimality filter with the ENTRY pair, STASH the whole
-///    optimality working state, reinitialize FRESH working state (empty filter,
+///  - Entry: augment the optimality filter with the ENTRY pair (not after a soft
+///    pre-stage that augmented at its own start, see prepare_restoration_start),
+///    STASH the whole optimality working state, reinitialize FRESH working state (empty filter,
 ///    zeroed counters), re-arm the lazy theta_0 init, set the flag.
 ///  - Exit test: theta_trial <= max(kKappaResto*theta_ref, injected tolerance
 ///    floor) AND acceptable to the PRESERVED optimality filter AND acceptable
-///    w.r.t. the preserved entry pair (margined like the live test).
-///  - Exit: restore the stash and augment the restored filter with the EXIT
-///    pair; clear the flag (the stash itself is left as a harmless leftover,
+///    w.r.t. the preserved entry pair (margined like the live test). Under
+///    set_nested_return_test (the default restoration mode) without the first
+///    condition, which the caller tests on the max-norm.
+///  - Exit: restore the stash and, except under set_nested_return_test, augment
+///    the restored filter with the EXIT pair;
+///    clear the flag (the stash itself is left as a harmless leftover,
 ///    dropped by the next outside-phase reset()).
 ///  - mu-event invariant: while the flag is set, reset() clears WORKING state
 ///    only — the stashed optimality filter survives so a mid-restoration reset

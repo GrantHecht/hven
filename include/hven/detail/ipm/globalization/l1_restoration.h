@@ -134,8 +134,8 @@ inline ElasticSlackInit l1_elastic_slack_init(double c, double resto_mu, double 
 ///      tolerance pair in both the entry guard and stall classification;
 ///      boundary behavior can differ where two tolerances would diverge.
 ///  (d) No separate restoration iteration budget: the outer iteration limit
-///      bounds this in-place phase; the shared max_feas_rest_ ENTRY budget and
-///      entry_permitted() gating match the proximal switch.
+///      bounds this in-place phase. Entry is gated by the shared
+///      entry_permitted(), which counts entries differently here by default.
 ///  (e) Second-level re-centering fallback (recenter_elastics): on in-phase
 ///      line-search failure the separable elastic subproblem is re-solved in
 ///      closed form holding x,s fixed. Two adaptations, disclosed: (i) z is

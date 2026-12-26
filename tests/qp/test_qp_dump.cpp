@@ -649,6 +649,63 @@ TEST(QpDump, TheWriterRefusesASolveWithoutAnExperimentalConfiguration) {
     fs::remove_all(dir);
 }
 
+// Each way in which a dump cannot be written has its own text and one type, which passes through
+// the solver, where another std::runtime_error out of a QP engine is taken for a failed subproblem.
+TEST(QpDump, ADumpThatCannotBeWrittenIsAQpDumpError) {
+    namespace fs = std::filesystem;
+    const QpDump d = hven::test_support::load_qp_dump(round_trip_sample().front().path.string());
+    const fs::path dir = fs::temp_directory_path() /
+                         ("hven_qpdump_v2_in_the_way_" + std::to_string(std::random_device{}()));
+    fs::remove_all(dir);
+    const hven::QpCounters counters;
+    const hven::detail::QpExperimental experimental;
+    hven::detail::QpDumpSolve ds;
+    ds.qp = &d.qp;
+    ds.opts = &d.opts;
+    ds.overrides = &d.overrides;
+    ds.counters = &counters;
+    ds.x_final = &d.x_final;
+    ds.experimental = &experimental;
+    hven::detail::QpDumpConfig cfg;
+    cfg.dir = dir.string();
+    cfg.policy = hven::QpDumpPolicy::kAll;
+    const auto write = [&] {
+        return hven::detail::write_qp_dump(cfg, hven::detail::QpDumpTag{}, ds);
+    };
+    const auto refusal = [&] {
+        try {
+            (void)write();
+        } catch (const hven::detail::QpDumpError &e) {
+            return std::string(e.what());
+        }
+        return std::string("no QpDumpError");
+    };
+    // The names count up: the one after `path` is known.
+    const auto after = [&](const std::string &path) {
+        const std::string mark = "_s" + std::to_string(cfg.solver_id) + "_";
+        const std::size_t at = path.rfind(mark) + mark.size();
+        std::string digits = std::to_string(std::stol(path.substr(at, 5)) + 1);
+        digits.insert(0, 5 - digits.size(), '0');
+        return path.substr(0, at) + digits + path.substr(at + 5);
+    };
+    // A directory where the temporary file is to be.
+    const std::string first = after(write());
+    fs::create_directories(fs::path(first + ".tmp") / "occupied");
+    std::string text = refusal();
+    EXPECT_EQ(text, "QP dump: cannot write '" + first + ".tmp'");
+    // A file of the final name.
+    const std::string second = after(first);
+    std::ofstream(second) << "kept";
+    text = refusal();
+    EXPECT_EQ(text, "QP dump: cannot create '" + second + "': the file exists");
+    EXPECT_EQ(read_text(second), "kept");
+    // A file where the directory is to be.
+    cfg.dir = second;
+    text = refusal();
+    EXPECT_EQ(text.rfind("QP dump: cannot create directory '" + second + "'", 0), 0U) << text;
+    fs::remove_all(dir);
+}
+
 TEST(QpDump, ThePythonReadersKeyTableMirrorsTheRegistry) {
     std::map<std::string, std::string> want;
     for (const hven::detail::QpDumpKey &k : hven::detail::qp_dump_keys()) {

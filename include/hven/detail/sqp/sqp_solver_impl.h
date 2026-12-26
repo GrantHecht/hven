@@ -28,6 +28,7 @@
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/nlp_model_assembly.h>
+#include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
@@ -37,12 +38,18 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
+#include <hven/detail/solver/solve_in_flight.h>
+#include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/elastic.h>
 #include <hven/detail/sqp/globalization/funnel.h>
+#include <hven/detail/sqp/globalization/linearized_infeasibility.h>
+#include <hven/detail/sqp/globalization/relative_end_test.h>
 #include <hven/detail/sqp/globalization/restoration.h>
 #include <hven/detail/sqp/globalization/soc.h>
 #include <hven/detail/sqp/globalization/trust_region.h>
+#include <hven/detail/sqp/inner_boundary.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/nlp_eval.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
@@ -65,6 +72,8 @@ class FanOutTraceSink;
 } // namespace hven
 
 namespace hven::detail {
+
+class FeasiblePointJudge;
 
 /// @brief Forward-declared, not included: only
 /// two `unique_ptr` members name these types here, and including
@@ -113,6 +122,15 @@ void upgrade_to_full(const NlpModel &model, const Vec &x, NlpEval &ev);
 ///         propagate deliberately rather than being swallowed here.
 double constraint_violation_l1(const NlpEval &ev);
 
+/// @brief The same measure of the rows linearized at the point of @p ev: ||cE + Je p||_1 plus the
+///        positive parts of cI + Ji p, over every row of the model, whatever rows a QP carries.
+/// @param sc Row scales of the solve, to read the sum in the caller's units. Only a record passes
+///           them; a decision reads the units of the solve.
+/// @return Null when @p p is not finite or not of the size of the gradient. An infinite entry
+///         would else read as an infinite violation, which no step in the radius could lower.
+std::optional<double> linearized_violation_all_rows(const NlpEval &ev, const Vec &p,
+                                                    const ProblemScaling &sc = {});
+
 /// @brief The box half of the violation: sum_i max(0, l_i - x_i) + max(0, x_i - u_i).
 ///
 /// Read beside constraint_violation_l1 wherever h DECIDES the ladder -- as its own
@@ -130,8 +148,15 @@ struct SqpKkt {
     double stationarity = 0.0;
     /// @brief inf-norm constraint violation, bounds included.
     double feasibility = 0.0;
-    /// @brief inf-norm complementarity residual.
+    /// @brief inf-norm complementarity residual, the larger of the two parts below.
     double complementarity = 0.0;
+    /// @brief The inequality rows' part: max_j |lambda_i(j)| max(0, -cI_j).
+    double row_complementarity = 0.0;
+    /// @brief The variable bounds' part: the largest bound_price_product over the variables, at
+    ///        the activity tolerance of the measurement.
+    double bound_complementarity = 0.0;
+    /// @brief bound_price_product per variable.
+    Vec bound_products;
     /// @brief The worst wrong-signed inequality price in the
     ///        stationarity measure's units, max_j max(0, -lambda_i(j)) max(1, ||grad cI_j||inf);
     ///        0 when every lambda_i >= 0. The convergence test and the acceptable tier read it
@@ -152,6 +177,26 @@ struct SqpKkt {
     /// @return max(stationarity, feasibility); NaN when `finite` is false.
     double residual() const { return std::max(stationarity, feasibility); }
 };
+
+/// @brief The price of one variable's bound times the variable's distance from the side that
+///        price pays for: max(0, g) max(0, x - lo) where the lower side is active and
+///        max(0, -g) max(0, up - x) where the upper side is, `g` being the variable's component
+///        of the Lagrangian gradient. 0 where no side is active; at most one term is nonzero.
+///        A point beyond its side is charged nothing here (feasibility charges it).
+inline double bound_price_product(double g, double x, double lo, double up, bool at_lower,
+                                  bool at_upper) noexcept {
+    if (at_lower && g > 0.0) {
+        return g * std::max(0.0, x - lo);
+    }
+    if (at_upper && g < 0.0) {
+        return -g * std::max(0.0, up - x);
+    }
+    return 0.0;
+}
+
+/// @brief What the convergence test says of a point: it passes, only the variable bounds' price
+///        times distance keeps it from passing, or something else does.
+enum class TestReading { kPasses, kBoundProductsOnly, kFails };
 
 /// @brief The SHARED declared diagnostics of one point, taken at the moment the
 ///        engine still holds the evaluation they are computed from.
@@ -200,6 +245,12 @@ struct DeclaredDiagnosticsStash {
     Vec lambda_i_swept_at;
     double stationarity_swept = std::numeric_limits<double>::quiet_NaN();
     double complementarity_swept = std::numeric_limits<double>::quiet_NaN();
+    /// THE BOUND PRICES FORMED AGAIN AT THE SWEPT PRICES, from grad L there, and the dual half
+    /// with them: what `finish` returns where the bound prices are this measurement's own. Set
+    /// with `swept_measured`; `z_at` where grad L was formed without the objective's gradient.
+    Vec z_reformed;
+    double stationarity_reformed = std::numeric_limits<double>::quiet_NaN();
+    double complementarity_reformed = std::numeric_limits<double>::quiet_NaN();
 };
 
 /// @brief Fills a stash from an evaluation and the KKT measurement taken at the
@@ -225,6 +276,11 @@ DeclaredDiagnosticsStash
 stash_declared_diagnostics(const NlpEval &ev, const SqpKkt &kkt, const Vec &x, const Vec &lambda_i,
                            const Vec &lo, const Vec &up, bool duals_describe_the_measurement = true,
                            std::optional<double> bound_activity_tol = std::nullopt);
+
+/// @brief The bound prices a warm start carries: @p z with 0 for every entry that is not finite.
+///        A price that was not measured is NaN in the result, which is a report; a warm start is
+///        a suggestion, and 0 is no price there. Every place that fills one calls this.
+Vec warm_start_prices(const Vec &z);
 
 /// @brief The arithmetic of evaluate_kkt, over the five quantities it reads off
 ///        its first argument. Evaluates nothing: every model quantity arrives
@@ -253,11 +309,6 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
 SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &up,
                          const NlpEval &ev, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                          const Vec &bound_tol);
-
-/// @brief The relative-error floor of the caller-unit stationarity guard: 2^-40, the
-///        rounding of a component's own summands over k = 2^13 steps (gamma_k, u = 2^-53).
-///        A tolerance under it is read at it. docs/notes/2026-12-caller-stationarity-guard.md.
-inline constexpr double kStationarityRoundingAllowance = 0x1p-40;
 
 /// @brief A bound-activity tolerance given in the CALLER's variable units, as the engine
 ///        variable x~ = x / d reads it: a variable is active within tol (caller units) when
@@ -289,19 +340,25 @@ double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, co
 struct CallerStationarityVerdict {
     /// True when every component passes (and the measurement is finite).
     bool accepted = false;
-    /// max_j s~_j / max(obj d_j, S~_j) (engine units, see below), which is
-    /// max_j |r_j| / max(1, S_j) in the caller's: the smallest tolerance at or above
-    /// kStationarityRoundingAllowance under which the point passes. NaN when not finite.
+    /// max_j s~_j / (obj d_j), which is max_j r_j in the caller's units: the smallest
+    /// tolerance under which the point passes. NaN when not finite.
     double measure = 0.0;
     /// The component attaining `measure`; -1 when none (n = 0 or not finite).
     Index worst = -1;
+    /// bound_price_product per variable over the CALLER'S active set, in engine units (the
+    /// caller's product times `obj`; no column factor enters a product). Empty when the guard
+    /// could not read the point; `bound_product`, its largest entry, is NaN then.
+    Vec bound_products;
+    double bound_product = 0.0;
 };
 
 /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER on a scaled solve (the row/objective layer,
 ///        the column layer, or both): the stationarity guard's verdict (unit column factors
 ///        when no column is scaled) and the one-sided NLP complementarity in the caller's
 ///        units, the engine's over the objective factor (the row factors cancel in
-///        |lambda_j| max(0, -cI_j); no column factor enters a row's value).
+///        |lambda_j| max(0, -cI_j); no column factor enters a row's value). The bounds'
+///        products (price times distance; the column factor cancels) are read over the
+///        engine's active set and over the caller's.
 struct CallerOptimalVerdict {
     CallerStationarityVerdict stationarity;
     /// The complementarity in the caller's units; NaN when the measurement is not finite.
@@ -324,27 +381,17 @@ struct CallerOptimalVerdict {
 };
 
 /// @brief THE CALLER-UNIT STATIONARITY GUARD of a scaled solve (unit column factors when no
-///        column is scaled): each component
-///        must pass an absolute or a componentwise (Oettli-Prager) test, each reading only
-///        quantities of its own component.
+///        column is scaled): the test an unscaled solve applies, on every component, in the
+///        caller's units.
 ///
 /// Let r_j be component j's residual in the CALLER's units (the sided arms of
-/// evaluate_kkt over `kkt.grad_lag`, divided by obj * d_j) and
-/// S_j = |grad f_j| + sum_i |J_ij lambda_i| its own summands (equality and inequality
-/// rows, caller units). Component j passes when
-///   r_j <= tol                                            (absolute), or
-///   r_j <= max(tol, kStationarityRoundingAllowance) * S_j (componentwise).
-/// The first is the test an unscaled solve applies. The second is a relative backward
-/// error: (x, lambda) is an exact stationary point of a problem whose gradient and
-/// Jacobian entries in column j are each perturbed by at most that relative amount.
-/// r_j / S_j is invariant under every positive diagonal scaling of variables, rows and
-/// the objective, so the arithmetic runs in engine units (the test reads
-/// s~_j <= max(tol obj d_j, rel S~_j)). NEITHER ARM READS A QUANTITY OF ANOTHER
-/// COMPONENT: a price on a row with no entry in column j, however large, cannot move
-/// column j's threshold (the retired normwise arm, tol (1 + ||lambda||inf), could; see
-/// docs/notes/2026-12-caller-stationarity-guard.md, "B2"). All summands zero gives
-/// r_j = 0, which passes. The bound price z_j adds no summand: where a sided arm reads it,
-/// a residual is non-zero only when the sign-feasible price is 0.
+/// evaluate_kkt over `kkt.grad_lag`, divided by obj * d_j). Component j passes when r_j <= tol;
+/// the arithmetic runs in engine units (s~_j <= tol obj d_j).
+///
+/// THE SIZE OF THE TERMS IS NOT READ. A residual small against |grad f_j| + sum_i |J_ij lambda_i|
+/// is a small relative change of the data, but x can still be far from every solution: with
+/// min 1e8 x - (1e8 - 0.5) y, 1e8 (x - y) + z = 0 and |z| <= 1 the slope along x = y is 0.5 at
+/// every x, and 2.5e-9 of its terms.
 /// @param kkt        The measurement of @p x (engine units).
 /// @param ev         The evaluation it was taken from.
 /// @param lambda_e   Equality prices it was taken at (engine units).
@@ -391,12 +438,12 @@ inline constexpr int kStationarityPolishRefinementSteps = 2;
 /// terms the scaling made small therefore keeps a caller-unit residual the iteration does not
 /// see -- measured on SAWPATH under sqp-qn: x at the optimum to 1e-11, one row price off by
 /// 4e-4 of itself, every later major leaving it there. The polish solves
-///   min_dlambda || W (r~ + J~_U' dlambda) ||_2,  W = diag(1 / min(1, max(obj d_j, S~_j)))
+///   min_dlambda || W (r~ + J~_U' dlambda) ||_2,  W = diag(1 / min(1, obj d_j))
 /// over the free (not bound-active) components j and the rows U = every equality row and
 /// every inequality row with a positive price (the others keep theirs), in engine units. The
 /// weight is the reciprocal of the tightest of the engine test (s~_j <= tol) and the guard
-/// (s~_j <= tol max(obj d_j, S~_j)), so a component's weighted residual reads its residual
-/// against what a certificate needs of it. Columns of W J~_U' are normalized to unit 2-norm,
+/// (s~_j <= tol obj d_j), so a component's weighted residual reads its residual against what
+/// a certificate needs of it. Columns of W J~_U' are normalized to unit 2-norm,
 /// the system [[I, M], [M', -delta^2 I]] (delta = kStationarityPolishDelta) is factorized once
 /// (hven::linear) and refined kStationarityPolishRefinementSteps times toward the unregularized
 /// least squares.
@@ -405,8 +452,8 @@ inline constexpr int kStationarityPolishRefinementSteps = 2;
 /// adopts it only when the engine's convergence test and the guard both pass there.
 /// @return The candidate prices (engine units), or std::nullopt when nothing could be
 ///         proposed: a non-finite or mis-sized input, no free component or no row to move,
-///         a factorization or solve the backend refused or threw on (any std::exception: the
-///         dense arm's BackendError, a platform session's raw runtime_error), a non-finite
+///         a factorization or solve the backend refused or threw on (any std::exception: a
+///         failed solve throws BackendError on either arm), a non-finite
 ///         solve, or an inequality price the solve drove negative.
 /// @param factorizations When non-null, incremented once if the polish reached its
 ///        factorization (the attempt, whether or not the backend accepted it), so the caller
@@ -419,6 +466,28 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
                                 double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
                                 int threads, hven::linear::DensePolicy dense,
                                 Index *factorizations = nullptr, bool sign_screen = true);
+
+/// @brief What describe_failing_test reads: an iterate, its measurement and its multipliers, in
+///        engine units.
+struct FailingTest {
+    const SqpKkt &kkt; ///< a measurement of x; a finite one
+    const NlpEval &ev;
+    const Vec &x, &lambda_e, &lambda_i, &lower, &upper;
+    const Vec &d;                     ///< column factors, one per variable
+    const Vec &bound_tol;             ///< per-variable bound activity, or empty
+    const ProblemScaling &scaling;    ///< the solve's row and objective factors
+    const SpMatRM *hessian = nullptr; ///< exact Hessian, upper triangle, or null
+    double optimality_tol = 0.0;
+    double feasibility_tol = 0.0;
+};
+
+/// @brief What fails of the convergence test at x, in the caller's units, for the message of a
+///        stall: the variable with the largest stationarity residual, the size of its terms and
+///        what double precision resolves there; else the row or variable with the largest
+///        violation. No number that is not finite is written, and a row or variable is named only
+///        by a finite one.
+/// @return The words, or an empty string where nothing can be named. No test reads them.
+std::string describe_failing_test(const FailingTest &in);
 
 /// @brief The most rows hessian_free_multipliers drops in sign-repair passes before it gives up.
 inline constexpr int kHessianFreeMultiplierPasses = 8;
@@ -634,10 +703,11 @@ inline constexpr double kRetryRegularizationCap = 1e-4;
 struct RetryRungInputs {
     std::uint8_t used = 0;      ///< Rungs already taken at this iterate (RetryRung bits).
     bool window_active = false; ///< The failed solve's trust-region window was active.
-    double step_inf = 0.0;      ///< ||qs.x||_inf of the failed solve (0 when unusable).
+    /// ||qs.x||_inf of the failed solve: 0 when unusable, infinite when not known (x_stands_in).
+    double step_inf = 0.0;
     double shrunk_radius = 0.0; ///< The radius R1 would shrink to.
     bool warm_nonempty = false; ///< The failed solve started from a non-empty working set.
-    bool walk_owned = true;     ///< The walk answered the failed subproblem.
+    bool walk_owned = true;     ///< The walk answered the failed subproblem, and would again.
     bool dependent_or_zero_motion = false; ///< A dependent-blocker or zero-motion termination.
     double primal_regularization = 0.0;    ///< The configured primal regularization.
 };
@@ -663,14 +733,17 @@ struct FeasibilityGates {
     bool engine_within(double tol) const { return engine <= tol; }
     /// True when no caller-unit gate applies (an unscaled solve), else the gate itself.
     bool caller_within(double tol) const { return !caller_guard || caller <= tol; }
+    /// Off its rows: the violation @p h above @p tol, or, on a scaled solve, some row or bound
+    /// above it in the caller's units. A point is feasible only if it is in those too.
+    bool off_rows(double h, double tol) const { return h > tol || !caller_within(tol); }
     /// Every active gate within @p tol: the point the convergence test calls feasible.
     bool within(double tol) const { return engine_within(tol) && caller_within(tol); }
-    /// No worse than @p entry in ANY active unit system: each active gate's measure is at most
-    /// the entry's. The point reported by a failed restoration must satisfy this, so that
-    /// whenever the entry passes the convergence test's feasibility gates the reported point
-    /// does too (a point better in one unit system and worse in the other is not dominated).
+    /// The one that the solve reports (SolveResult::feasibility): in the caller's units.
+    double reported() const { return caller_guard ? caller : engine; }
+    /// No worse than @p entry in the reported feasibility. The point reported by a failed
+    /// restoration must satisfy this. False for a NaN on either side.
     bool no_worse_than(const FeasibilityGates &entry) const {
-        return engine <= entry.engine && (!caller_guard || caller <= entry.caller);
+        return reported() <= entry.reported();
     }
     /// A restoration that did its job against @p entry: every active gate either strictly below
     /// the entry's or already within @p tol.
@@ -755,13 +828,72 @@ inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
     return !kNlpDualSignConjunct || kkt.dual_sign <= tol;
 }
 
+/// @brief The slope rule of a verdict where the solve ran in the caller's units. The convergence
+///        test and the infeasible exit (infeasible_exit_fault) both call it; on a scaled solve both
+///        call caller_stationarity_guard. A NaN measure never passes.
+inline bool stationarity_within(const SqpKkt &kkt, double tol) noexcept {
+    return kkt.stationarity <= tol;
+}
+
+/// @brief Why a point may not be reported kInfeasible with StopReason::kNone.
+enum class InfeasibleExitFault {
+    kNone,           ///< The statement holds.
+    kNotMeasured,    ///< A size is wrong, or a row, a derivative, a price or x is not finite.
+    kNoViolation,    ///< No row is violated by more than twice the feasibility tolerance.
+    kRowMultipliers, ///< A row's multiplier does not fit its violation.
+    kSlope,          ///< The slope of the total violation misses the tolerance within the box.
+    kSlopeOfRest,    ///< It passes there, but it is not small against the violation that is left.
+    kBoundPrices,    ///< The slope passes there, but the bound prices miss it.
+    kRounding,       ///< All of that holds, but the violation may be the rows' own rounding. Never
+                     ///< from infeasible_exit_fault: it needs second derivatives.
+};
+
+/// @brief THE INFEASIBLE EXIT'S STATEMENT, tested at one point: x is a stationary point of the sum
+///        of the violations of EVERY row over the box, and the prices show it. It knows nothing of
+///        how the point was reached, or of the rows that a phase carried.
+///
+/// With f and t the two tolerances and every row in the caller's units:
+///  - some row is violated by more than 2 f;
+///  - an equality price is in [-1, 1] to t, and within t of the sign of its residual where that
+///    exceeds 2 f in size;
+///  - an inequality price is >= 0, at most 1 + t, within t of 1 where the row is violated by more
+///    than 2 f, and its product with the row's slack is at most t;
+///  - the slope Je' lambda_e + Ji' lambda_i passes the slope rule of the convergence test against
+///    the box, and so does its difference to @p z in every component;
+///  - the slope is small against the violation that is left (relative_end_test.h).
+///
+/// THE SLOPE IS READ AS IT IS, never against the size of its terms, also where the linearization
+/// at x has no solution in the box: that proof certifies the word (infeasibility_certified), it
+/// does not replace the slope. x^2 - 1 = 0 in |x| <= 100 at x = 0.001: the linearized row needs a
+/// step of 500, the slope is 0.002, and x = 1 is feasible.
+///
+/// WHAT IT GUARDS. The phase's sub-solve runs in the solve's columns and is not told their
+/// factors, so on a column-scaled solve its "optimal" is a slope in scaled units, which can pass
+/// where the caller's is far above the tolerance. This test alone keeps that from being reported
+/// as kInfeasible.
+///
+/// WHY 2 f. A converged phase leaves each of its rows within f and prices a row's slack only where
+/// that carries more than f, so up to 2 f it says nothing about a price. A row within 2 f counts as
+/// satisfied and may have any price of its interval, 0 included.
+/// @param rows            Rows and Jacobians at @p x, rows in the caller's units, columns in the
+///                        solve's. The objective in it is not read.
+/// @param column_factors  Null where the solve ran in the caller's units; else its column factors,
+///                        ones where only rows were scaled.
+/// @param column_units    The factors of x_caller = d x, null for none: what the last test reads.
+InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec &lo, const Vec &up,
+                                          const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                                          double feasibility_tol, double optimality_tol,
+                                          const Vec *column_factors,
+                                          const Vec *column_units = nullptr);
+
+/// @brief The fault in words, for the result message; empty for kNone.
+const char *infeasible_exit_fault_words(InfeasibleExitFault fault);
+
 /// @brief The acceptable tier as the engine reads it: SqpOptions::termination with each
 ///        acceptable tolerance raised to its convergence counterpart when below it
 ///        (stationarity and complementarity: common.optimality_tol; equality and inequality:
-///        common.feasibility_tol), so the tier is never tighter than convergence in the scaled
-///        measures (in the caller's units it can be tighter than what the convergence test
-///        checks there). The one place the acceptable tolerances are read; an options dump still
-///        prints the caller's values.
+///        common.feasibility_tol), so the tier is never tighter than convergence. The one place
+///        the acceptable tolerances are read; an options dump still prints the caller's values.
 SqpTerminationOptions effective_acceptable_tolerances(const SqpOptions &opts);
 
 /// @brief Does a returned point pass SqpOptions::termination's acceptable tier, in the
@@ -917,6 +1049,15 @@ void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one);
 ///              overwritten, and every other field sums.
 void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one);
 
+/// @brief Adds the work and the diagnostics of one subproblem's answer to a solve's running
+///        total, the two folds below included.
+/// @param total The running total, updated in place.
+/// @param one   The counters of the answer. Called for the major's answer, the retry re-solve, the
+///              SOC re-solve and each elastic rung. `k0_reused` and the acceptance and
+///              second-order censuses are not here: the driver reads them where it judges the
+///              answer.
+void accumulate_qp_counters(SqpCounters &total, const QpCounters &one);
+
 /// @brief Folds one walk QP solve's degeneracy-perturbation and cycle-proof memory counters
 ///        (`perturb_activations`, `perturb_resets`, `perturb_resumes`, `cycle_events`,
 ///        `cycle_stops`, `point_memory_holds`) into the SQP solve's diagnostics fields of the same
@@ -985,21 +1126,44 @@ struct ElasticLadderReport {
     /// l1 residual of the rung's OWN rows at qs_e (equalities |.|, inequalities positive
     /// part); 0.0 when not kOptimal. slack_l1 + this bounds the step's linearized violation.
     double rung_residual_l1 = 0.0;
-    bool closed = false;  ///< kOptimal && slack_l1 + rung_residual_l1 <= feas_tol: shut.
-    bool reduced = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= violation_l1 - feas_tol.
+    /// kOptimal, and slack_l1 + rung_residual_l1 within feas_tol, read in the caller's units where
+    /// a row is scaled: shut.
+    bool closed = false;
+    /// closed as read in the solver's units alone, where `closed` also reads the caller's; a merit,
+    /// read only where the radius may widen.
+    bool closed_in_solver_units = false;
+    /// kOptimal, and slack_l1 + rung_residual_l1 lies below violation_l1 by at least feas_tol; with
+    /// ElasticSeedSource::approach_from by more than ElasticQp::useful_fall. With all_rows given
+    /// too, both sides of that fall are read over every row of the model
+    /// instead (linearized_violation_all_rows at p_ref and at p_elastic), and the share
+    /// kElasticUsefulShare * min(1, r) is taken of the first.
+    bool reduced = false;
     bool promises_f = false; ///< kOptimal and predicted_decrease(qp, p_elastic) > 0.
-    bool usable = false;     ///< kOptimal && (closed || reduced || promises_f).
-    /// @brief True iff the penalty can no longer lower this step's linearized violation, read
-    /// from the ladder's own rungs: the final rung solved kOptimal AND either (a) it ran at
-    /// kElasticRhoMax and the preceding rung's violation bound differs from its own by at most
-    /// kElasticWeightGainRel (relative to max(1, bound), either sign: flat within tolerance; a
-    /// bound that WORSENED by more than the tolerance is not exhausted), or it had no preceding
-    /// rung. The stall early-exit does NOT count: two equal rungs do not say a
-    /// higher weight cannot help. False whenever the weight could still be raised, and on a
-    /// last-optimal-rung hand-back. It is evidence, not a proof: the l1 penalty is exact only
-    /// past a threshold the ladder does not compute, the cap is the largest weight this tier
-    /// ever tries, and flatness at the cap does not prove the step minimizes the linearized
-    /// violation (a step pinned by the radius on a large objective slope looks flat too).
+    /// closed || reduced || promises_f. With ElasticSeedSource::approach_from promises_f counts
+    /// only at an iterate whose rows are met in the solver's units: elsewhere a step that leaves
+    /// rows open and does not approach them is no step. The published methods restore there, and
+    /// with f unbounded below such steps never end.
+    bool usable = false;
+    /// @brief True iff the penalty can no longer lower this step's linearized violation. The final
+    /// rung solved kOptimal, and one of two things holds:
+    ///
+    /// PROVED. The multiplier stop ended the ladder, at any weight: no step that the elastic QP
+    /// allows has a violation smaller by more than e (LeastViolationTest). Only with that stop
+    /// switched on.
+    ///
+    /// EVIDENCE. The rung ran at kElasticRhoMax and the preceding rung's violation bound differs
+    /// from its own by at most kElasticWeightGainRel (relative to max(1, bound), either sign: flat
+    /// within tolerance; a bound that WORSENED by more than the tolerance is not exhausted), or it
+    /// had no preceding rung. That is no proof: the l1 penalty is exact only past a threshold the
+    /// ladder does not compute, the cap is the largest weight this tier ever tries, and flatness at
+    /// the cap does not prove the step minimizes the linearized violation (a step pinned by the
+    /// radius on a large objective slope looks flat too).
+    ///
+    /// The stall early-exit does NOT count: two equal rungs do not say a higher weight cannot help.
+    /// False on a last-optimal-rung hand-back.
+    ///
+    /// NOT THE `exhausted` OF THE HISTORY ROW and of the kElasticExhausted message: those say that
+    /// the ladder gave no usable step (!usable).
     bool weight_exhausted = false;
     QpStatus qp_status = QpStatus::kOptimal; ///< qs_e.status, for the history row.
     Index qp_minor_iters = 0;                ///< qs_e's own count, for the row.
@@ -1038,11 +1202,51 @@ struct ElasticSeedSource {
     /// the WORKING SET at the evidence's least-infeasible point (the ratio rule on
     /// its retained duals, geometric activity when they are absent).
     const IpqpInfeasibilityEvidence *evidence = nullptr;
+    /// Not a seed: given where a step that leaves rows open must approach them, the runs of
+    /// SqpSolverImpl::kernel_run. The value is the feasibility the convergence test reads at the
+    /// iterate (SqpKkt::feasibility).
+    std::optional<double> approach_from = std::nullopt;
+    /// Given where the QP carries fewer rows than the model: the evaluation at the iterate. With
+    /// approach_from an approach is read over its rows.
+    const NlpEval *all_rows = nullptr;
+};
+
+/// @brief What the active-set kernel did with the subproblems of one solve that stand beside the
+///        main one. Internal: no public counter.
+///        asked = optimal + inexact + infeasible + the sum of `refused`.
+struct SideKernelCounts {
+    Index asked = 0;
+    Index optimal = 0;
+    Index inexact = 0; ///< and accepted
+    Index infeasible = 0;
+    std::array<Index, static_cast<std::size_t>(KernelQpRefusal::kCount)> refused{};
+    Index warm = 0;       ///< of `asked`, those that started from the labels of an answer
+    Index iterations = 0; ///< refused ones included, as in factorizations
+    Index factorizations = 0;
+};
+
+/// @brief The same for the elastic rungs. A rung has a point by construction
+///        (build_elastic_subproblem), so `infeasible` is a finding there. It is taken for a failed
+///        rung: it is no statement about the subproblem or the problem.
+struct ElasticKernelCounts : SideKernelCounts {
+    /// Of inexact: those the rule refuses, taken because the step is really lower.
+    Index taken_refused = 0;
+    /// Ladders with a rung that has no answer: ended by the last answered rung, or without one.
+    Index ended_by_last_answer = 0;
+    Index ended_without_answer = 0;
+};
+
+/// @brief The active-set kernel as the engine of a ladder's rungs.
+struct ElasticRungKernel {
+    KernelQpAdapter &adapter; ///< a rung has a shape of its own: not the main subproblem's adapter
+    const std::atomic<bool> *stop = nullptr;
+    ElasticKernelCounts &counts;
+    double row_limit = 0.0; ///< of the rungs of this entry; 0: the option (qp_row_limit.h)
 };
 
 // Preconditions are documented, not validated: every arm of `seed` degrades to
 // "no hint" on a size it cannot use or a block that never fired, and the ladder
-// never reads it for a verdict.
+// never reads it for a verdict. `approach_from` is no arm and is read for `usable`.
 
 /// @brief Runs the rho ladder to exhaustion and judges the rung it stopped on.
 /// @param engine The engine every rung solves with.
@@ -1082,12 +1286,25 @@ struct ElasticSeedSource {
 /// @param row_accuracy_cap, row_accuracy_eq_rows  THE ROW-ACCURACY CAP every walk rung is solved
 ///               under (QpSolveOverrides' two fields; the defaults are no cap). Not read by the
 ///               tier arm.
+/// @param failures  Where an exception out of a rung's engine, answered as a failed rung, is noted
+///               (inner_boundary.h); null notes it nowhere.
+/// @param stop   Non-null switches the multiplier stop on (LeastViolationTest) and counts what it
+///               did: an open rung whose violation is proved least ends the ladder, with
+///               weight_exhausted true. NULL -- the default -- is the ladder without it, unchanged.
+/// @param kernel Non-null, with @p tier and @p qn null, hands every rung to the active-set kernel
+///               (ElasticRungKernel); the walk is not asked. The first rung gets the walk's seed,
+///               the next ones go on from the last rung's point, and every row that misses the
+///               reference point by more than qp.feasibility_tol is relaxed. A rung without an
+///               answer ends the ladder with the last answered one, or as a failed rung if there is
+///               none. NULL -- the default -- is the walk, unchanged.
 ElasticLadderReport run_elastic_ladder(
     QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
     const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override = std::nullopt,
     TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
     double row_accuracy_cap = std::numeric_limits<double>::infinity(),
-    Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr);
+    Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr,
+    InnerFailures *failures = nullptr, ElasticStopCounts *stop = nullptr,
+    ElasticRungKernel *kernel = nullptr, const CallerRowUnits *row_units = nullptr);
 
 /// @brief The escape branch's single entry: a bounded two-rung ladder. Rung A is
 ///        the elastic QP at the evidence's own rho_0; rung B is a cold walk,
@@ -1119,6 +1336,8 @@ ElasticLadderReport run_elastic_ladder(
 ///                  carries that refusal.
 /// @param qn        Forwarded to rung A's ladder, and rung B's cold walk goes through it;
 ///                  see `run_elastic_ladder`.
+/// @param failures  As `run_elastic_ladder`'s, for both rungs.
+/// @param stop      As `run_elastic_ladder`'s, for rung A.
 /// @return Rung A's step in the original variables, or rung B's walk solution
 ///         unchanged.
 /// @throws std::invalid_argument if `window` is negative or NaN.
@@ -1128,7 +1347,8 @@ QpSolution certified_feasibility_fallback(
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
     TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
-    const detail::DualSignUnits *dual_sign_units = nullptr);
+    const detail::DualSignUnits *dual_sign_units = nullptr, InnerFailures *failures = nullptr,
+    ElasticStopCounts *stop = nullptr, const CallerRowUnits *row_units = nullptr);
 
 // --- Adaptive dual regularization -------------------------------------------
 //
@@ -1190,6 +1410,111 @@ inline double row_accuracy_cap_of(double h) {
 // public header `hven/sqp/sqp_solver.h` does not pull it in; a consumer
 // that names it includes `hven/warmstart/seeding.h`. This implementation
 // header includes that file for its own use.
+
+/// The iterate that was left last by a step which a subproblem reached along negative curvature.
+struct LeftIterate {
+    double f = 0.0;    ///< the objective there, as the solve scales it
+    double fall = 0.0; ///< KernelResult::fall_since_left of that subproblem
+};
+/// Whether the kernel may look for such a step at an iterate with the objective f. It is lower
+/// than at the iterate left last, and by at least the funnel's share kFunnelSigma of the fall that
+/// was promised there. The first alone excludes a return: the values at the iterates left fall
+/// strictly. The second alone does not, because the share can round to nothing.
+[[nodiscard]] bool may_leave_again(double f, const LeftIterate &left);
+
+/// What is known of the second order at an optimal end (SqpSolverImpl::ask_at_end).
+enum class EndWord : std::uint8_t {
+    kNotAsked,     ///< there is no such check for this solve, or it did not end so
+    kCertified,    ///< the subproblem at the end is certified and does not fall by curvature, or
+                   ///< the entries of its Hessian show that it cannot
+    kNotVerified,  ///< no answer that says anything, or no budget for the question
+    kNotEvaluated, ///< the Hessian could not be evaluated there, or is not finite
+    kWayDownLeft,  ///< a way down by negative curvature was seen, and the solve ends here
+    kGoesOn,       ///< no end: the way down is a trial step
+};
+/// The checks of one solve at its optimal ends.
+struct EndCheckCounts {
+    Index convex = 0; ///< ends not asked: the Hessian there is diagonal, without a negative entry
+    Index asked = 0;  ///< subproblems solved for it, in a smaller region once more included
+    Index iterations = 0;
+    Index factorizations = 0;
+    Index certified = 0;
+    Index certified_with_step = 0; ///< of them, with a step whose fall the residuals can explain
+    Index trials = 0;              ///< answers that became a trial step
+    Index left = 0;                ///< ends that the solve has left by such a step
+    Index withheld = 0; ///< ways down not taken, by may_leave_again() with the end left last
+    bool kept_end_returned = false;    ///< the solve went on, and an earlier end is returned
+    EndWord word = EndWord::kNotAsked; ///< on the point that is returned, where that is optimal
+    /// The objective of the end that the solve left last, in the units of the caller, if that end
+    /// is not the one returned.
+    std::optional<double> f_left_behind;
+    bool still_falling = false; ///< the last major took a step, to the lowest objective since
+};
+/// The clause of the result's message, empty where there is nothing to add. On kOptimal it is about
+/// the second order at the point, on any other status about the end that was left.
+[[nodiscard]] std::string end_clause(const EndCheckCounts &end, SolveStatus status);
+
+/// Whether the end with the objective `f`, at which the first-order test has just passed again, is
+/// returned and not the one that was kept when the solve left it. The lower one is; a certified one
+/// also where it is higher by no more than the feasibility tolerance can move the objective, by the
+/// smaller amount of the two ends (feasibility_moves_f). The kept one is never certified.
+[[nodiscard]] bool new_end_is_returned(double f, bool certified, double moves, double kept_f,
+                                       double kept_moves);
+
+/// What the active-set kernel did with the main subproblems of one solve
+/// (SqpSolverImpl::use_active_set_kernel).
+/// asked = optimal + inexact + infeasible + the refused_*.
+struct MainKernelCounts {
+    Index asked = 0;
+    /// Subproblems that would have been asked but for qp.converged_refinement; not in `asked`.
+    Index not_asked_refinement = 0;
+    Index optimal = 0;
+    Index inexact = 0; ///< and accepted
+    Index infeasible = 0;
+    Index infeasible_in_window = 0; ///< of them, where the radius cuts the box
+    Index refused_stopped = 0;
+    Index refused_limit = 0;
+    Index refused_unproved = 0;    ///< infeasible without a proof
+    Index refused_uncertified = 0; ///< a descent, a rank or a curvature
+    Index refused_basis = 0;
+    Index refused_inexact = 0;
+    Index refused_worse_than_zero = 0; ///< twice above the value of the zero step
+    Index refused_other = 0;           ///< a call that ended in an exception included
+    Index zero_unproved = 0; ///< answers above the value of the zero step, which misses a row
+    Index warm = 0;          ///< of `asked`, those that started from the labels of an answer
+    Index iterations = 0;    ///< refused answers included, as in factorizations
+    Index factorizations = 0;
+    // Without the walk behind the kernel: the refusals that left a point to try, those of them that
+    // were tried, and those that were taken.
+    Index last_points = 0;
+    Index last_points_judged = 0;
+    Index last_points_accepted = 0;
+    // Where only the second order is not verified (kernel::DescentSearch): the labels released for
+    // their curvature, the answers, refused or taken, that leave a way down, and those whose
+    // ways down all have length 0. The two flags are those of the last subproblem, and false where
+    // another engine made the step from it.
+    Index descents_released = 0;
+    Index descents_left = 0;
+    Index descents_blocked = 0;
+    Index descents_withheld = 0; ///< subproblems without the search, by may_leave_again()
+    bool descent_left = false;
+    bool descent_blocked = false;
+    /// The solve ended optimal at x although a subproblem there had gone down by negative
+    /// curvature: no step along it was taken, in no region that was asked.
+    bool way_down_refused = false;
+    /// x moved without the kernel's step: what it said of a way down does not hold there.
+    void forget_way_down() { descent_left = descent_blocked = false; }
+    // The steps of the walk after a refusal: not compared with the zero step, or compared (read).
+    Index walk_step_zero_outside_box = 0;
+    Index walk_step_zero_misses_within_tol = 0; ///< of qp.feasibility_tol
+    Index walk_step_zero_misses_rows = 0;
+    Index walk_step_read = 0;
+    Index walk_step_refused = 0;   ///< rejected without a trial
+    Index walk_step_marked = 0;    ///< above it and taken: the smallest radius or full-step mode
+    Index walk_step_converged = 0; ///< replaced by the zero step, which passes the exit test
+    /// The check at the end. Its subproblems are in none of the numbers above.
+    EndCheckCounts end;
+};
 
 /// @brief The SQP driver: a trust-region SQP major loop over one QpEngine.
 /// Every member below -- and every free function declared above -- is defined
@@ -1283,6 +1608,71 @@ class SqpSolverImpl {
 
     // --- THE STOP REASON AND THE INTERRUPTED SOLVE ------------------
 
+    /// @brief INTERNAL, for tests and measurements; no option reaches it, and it is off in every
+    ///        driver until it is called. On: the main subproblem of an exact Hessian is given to
+    ///        the active-set QP kernel first and to the walk if the kernel gives no answer. Not
+    ///        with a qp_mode other than kWalk, with qp.converged_refinement, with a hot handle, on
+    ///        the retry rungs kAlgebra and kRegularization (after kShrink and kCold the kernel is
+    ///        asked again), or in the restoration; the elastic and the correction subproblems stay
+    ///        the walk's (but see walk_behind). It outlives set_options(). What the kernel keeps of
+    ///        a subproblem for the next one it forgets at the start of every solve.
+    ///
+    /// KNOWN LIMITS. A feasible problem whose violated rows all have very small slopes can end
+    /// kInfeasible, with the kernel as without it. infeasibility_certified means the same with
+    /// both: the constraints linearized at the returned point have no solution within the bounds.
+    /// It does not say that the problem itself has none. With affine equalities and convex
+    /// inequalities a feasible problem has feasible linearizations, so it ends uncertified
+    /// (rounding in the model's values: linearized_infeasibility.h, THE MARGIN). With other rows
+    /// the flag can be true on a feasible problem: xyz = 1 from (1, 0, 1) ends at the origin with
+    /// the walk behind the kernel. The trace has no qp.mode line for a subproblem that the kernel
+    /// answered. The kernel's steps and factorizations count towards the work limits, also where it
+    /// gave no answer.
+    ///
+    /// @throws std::invalid_argument if @p on in a build that does not contain the kernel;
+    ///         std::logic_error if a solve is in flight.
+    ///
+    /// @param walk_behind With false the walk does not solve the main subproblem where the kernel
+    ///        gives no answer. That is a failed subproblem then, with the kernel's last point: it
+    ///        can be tried as the step of a failed walk is (SqpOptions::qp_failure_step), and the
+    ///        retries ask the kernel again. The kernel is asked on the first subproblem of a hot
+    ///        start, too. The rungs of the elastic ladders are the kernel's as well, with the
+    ///        multiplier stop (use_elastic_multiplier_stop); not with
+    ///        SqpOptions::elastic_rung_engine = kTier. So are the second-order corrections: they
+    ///        start from the labels of the rejected step's subproblem, which has the same matrices
+    ///        and radius. Where the correction is not taken those labels are put back, and the next
+    ///        subproblem starts from the labels it would have had without it. Restoration,
+    ///        qp.converged_refinement and quasi-Newton Hessians stay the walk's.
+    ///        AFTER A REFUSAL, in this order: the kernel's last point as a trial; a smaller radius
+    ///        or a cold start, each at most once at an iterate, where the kernel is asked again;
+    ///        at an iterate off its rows the elastic ladder; the end as a failed subproblem. A
+    ///        subproblem that is proved infeasible goes to the ladder at once.
+    void use_active_set_kernel(bool on, bool walk_behind = true);
+    /// @brief What the kernel did in the last solve; all 0 if it was not asked.
+    const MainKernelCounts &kernel_counts() const noexcept { return kernel_counts_; }
+    /// @brief The same for the rungs of the elastic ladders; all 0 with the walk behind the kernel.
+    const ElasticKernelCounts &elastic_kernel_counts() const noexcept {
+        return elastic_kernel_counts_;
+    }
+    /// @brief The same for the second-order corrections.
+    const SideKernelCounts &correction_kernel_counts() const noexcept {
+        return correction_kernel_counts_;
+    }
+
+    /// @brief THE MULTIPLIER STOP OF THE ELASTIC LADDER: ends a ladder at the first rung whose
+    ///        linearized violation is proved least by its multipliers (LeastViolationTest), and not
+    ///        only at the last weight. Off by default; internal, as the kernel's switch above.
+    ///
+    /// It holds for the solve's restoration phases too. The step is then that of a lower weight: a
+    /// higher one has at most the test's e less violation, and, where the rung is a global
+    /// minimizer (a convex model), no better model value. And
+    /// ElasticLadderReport::weight_exhausted is true at such a weight, so that
+    /// elastic_step_requests_restoration can act there.
+    /// @throws std::logic_error if a solve is in flight.
+    /// Always on without the walk behind the active-set kernel (use_active_set_kernel).
+    void use_elastic_multiplier_stop(bool on);
+    /// @brief What the stop did in the last solve; all 0 where it was off.
+    const ElasticStopCounts &elastic_stop_counts() const noexcept { return elastic_stop_counts_; }
+
     /// @brief Why the most recent solve ended, beside its status; see
     ///        StopReason. kException after a solve an exception escaped.
     StopReason last_stop_reason() const noexcept { return last_stop_reason_; }
@@ -1290,6 +1680,19 @@ class SqpSolverImpl {
     ///        non-finite quantity and where it was met, or the exception's
     ///        description. Empty when the reason needs none.
     const std::string &last_stop_detail() const noexcept { return stop_detail_; }
+    /// @brief Why the diagnostics of the returned point are unmeasured although the most recent
+    ///        solve kept its status and stop reason: its final measurement failed. Empty
+    ///        otherwise; where the failure changed the status, last_stop_detail() says it.
+    const std::string &last_unmeasured_reason() const noexcept { return unmeasured_reason_; }
+    /// @brief On an uncertified kInfeasible exit, a number M such that every solution of the
+    ///        constraints linearized at the returned point moves at least one variable by more
+    ///        than M in a direction in which it has no bound
+    ///        (detail::LinearizedInfeasibility::distance); empty when none was proved.
+    const std::string &last_proved_distance() const noexcept { return proved_distance_; }
+    /// @brief The exceptions out of the QP engines and the equality basis that the most recent
+    ///        solve answered as failed inner solves, a restoration sub-solve's included
+    ///        (inner_boundary.h). The result's message is where a caller reads them.
+    const detail::InnerFailures &inner_failures() const noexcept { return inner_failures_; }
     /// @brief What a solve an exception interrupted reached (status
     ///        kInterrupted, the majors taken, the current iterate and its
     ///        multipliers in the caller's units and variables, the counters);
@@ -1310,6 +1713,7 @@ class SqpSolverImpl {
     void note_exception_stop(std::string what) noexcept {
         last_stop_reason_ = StopReason::kException;
         stop_detail_ = std::move(what);
+        unmeasured_reason_.clear();
     }
 
     /// @brief Solves from the model's own start_point().
@@ -1358,6 +1762,18 @@ class SqpSolverImpl {
     ///             itself, in the kIpqp dispatch arm.
     /// @throws std::logic_error if a solve is in flight on this driver.
     void attach_trace(TraceSink *sink);
+
+    /// @brief Marks a public solve() as running, for the scope returned. The
+    ///        public handle calls it before it touches any state.
+    /// @throws std::logic_error if one is running on this driver already: a
+    ///         solve started from inside its own user code (a callback, a sink or
+    ///         the model).
+    [[nodiscard]] PublicSolveScope enter_public_solve();
+
+    /// @brief That refusal alone, for a caller that would change something before
+    ///        its first solve (run_continuation poses the model first).
+    /// @throws std::logic_error if a public solve is running on this driver.
+    void refuse_public_solve_in_flight() const;
 
     // --- The shared per-iteration callback ---
     /// @brief Installs the per-iteration callback both engines take.
@@ -1525,6 +1941,8 @@ class SqpSolverImpl {
     ///        or nullptr (the engine's own [lambda_e; lambda_i] concatenation).
     ///        Installed by the public handle for the duration of one solve.
     void set_callback_rows(const Problem *problem) noexcept { callback_rows_ = problem; }
+    /// @brief The judge of the public solve in flight; null ends it (FeasiblePointScope).
+    void set_feasible_point_judge(const FeasiblePointJudge *judge) noexcept { judge_ = judge; }
 
     /// @brief Emits `solve.end` for a result the handle has finished (normal return only).
     void emit_solve_end(const SqpResult &result);
@@ -1899,6 +2317,7 @@ class SqpSolverImpl {
     ///
     /// Forward-declared and nothing more: a `.cpp`-internal shape, not a surface,
     /// and no consumer of this header can name it.
+    struct KeptEnd;
     struct SolveState;
 
     /// @brief The pre-loop setup.
@@ -1966,8 +2385,91 @@ class SqpSolverImpl {
     // main-iteration walk solve at st's iterate -- kappa * h_k over st.qp's equality rows --
     // under qp.converged_refinement outside restoration; leaves it at "no cap" otherwise.
     void set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const;
+    /// @brief Whether the QP about to be dispatched is one left unjudged since the last judged
+    ///        step, with every input equal bit for bit (asked_subproblems.h). Builds nothing while
+    ///        the list is empty.
+    /// @param st      The solve-scope state.
+    /// @param mj      The major; its asked_* fields hold this dispatch's scalar inputs.
+    /// @param compare False: answer false.
+    bool repeats_asked_subproblem(SolveState &st, const MajorState &mj, bool compare);
+    /// @brief Remembers this major's main QP, unless a step was judged since it was dispatched.
+    ///        Called before anything it was asked with changes.
+    void remember_unjudged_subproblem(SolveState &st, const MajorState &mj);
+    /// @brief At a step of the main QP that is not taken: takes the multipliers and the labels of
+    ///        the point that the kernel left on its way to that step. x stays. The caller shrinks
+    ///        the region with it, each time.
+    /// @return False, with the multipliers and the seed untouched, if there is none, if the step is
+    ///         the elastic ladder's, or if the multipliers do not lift to all equality rows.
+    bool take_left_end(SolveState &st, MajorState &mj);
+    /// @brief At an optimal end: makes the row values of st.ev, which are those at st.x, the
+    ///        problem's last ones again, for the result's g (SolveResult::g).
+    void put_back_row_values(const SolveState &st) const;
+    /// @brief The inputs of this major's main QP besides its own data.
+    detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
+    /// @brief The least-squares estimate of the multipliers (polish_stationarity_multipliers) at
+    ///        st.x, for fit_standing_prices and for the refusal of a scaled solve; its
+    ///        factorization is counted.
+    std::optional<std::pair<Vec, Vec>> estimate_prices(SolveState &st, const SqpKkt &kkt,
+                                                       const AssemblyEvalSeam &seam);
+    /// @brief Where only the stationarity fails at x, estimates the multipliers once per x by
+    ///        least squares (polish_stationarity_multipliers: over the equality rows and the
+    ///        inequality rows that have one) and adopts them only if the whole convergence test
+    ///        passes at them.
+    /// @return True if adopted: the multipliers and mj.kkt are the new ones.
+    bool fit_standing_prices(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+    /// @brief detail::describe_failing_test at this major's iterate.
+    std::string describe_failing_test(const SolveState &st, const MajorState &mj,
+                                      const AssemblyEvalSeam &seam) const;
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);
+
+    /// @brief The main subproblem on the active-set kernel (use_active_set_kernel). True: `mj.qs`
+    ///        is its answer, resolved as an answer of the walk is, and the walk is not run. False:
+    ///        the kernel was not asked or gave no answer (`mj.kernel_refused`), and `st` and
+    ///        `mj.qs` are as they were but for the work done, which is counted. A refusal is no
+    ///        failed subproblem and never reaches the retries. Without the walk behind the kernel
+    ///        it is one: true, and `mj.qs` is what a failed walk leaves (`mj.kernel_failed`).
+    /// @param start The seed the walk would get, or null.
+    bool solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start);
+
+    /// @brief Whether an optimal end of this solve is checked: the kernel without the walk behind
+    ///        it and exact second derivatives, and not the restoration phase.
+    bool end_is_checked(const SolveState &st) const noexcept;
+    /// @brief THE CHECK AT AN OPTIMAL END. The first-order test has passed at `st.x`, and `st.qp`
+    ///        is the subproblem there, with the multipliers of the test. The kernel solves it in a
+    ///        fresh region, or in the smaller one after a rejected step. "Optimal" claims the first
+    ///        order, and no answer takes it back. Only a feasible point with a lower objective,
+    ///        once reached, is more than the end, and then the status is that of the rest of the
+    ///        solve.
+    ///
+    ///        kCertified without a subproblem where the entries of the Hessian show that it is
+    ///        convex (hessian_is_nonneg_diagonal: diagonal, none negative) and no row multiplier is
+    ///        negative, so that the multipliers it belongs to are the ones returned.
+    ///
+    ///        kGoesOn if the step falls by more than the first-order residuals of the point can
+    ///        explain (curvature_excess), which only negative curvature can give, and by more than
+    ///        the rounding of the objective: `mj` then holds the step as an ordinary answer, the
+    ///        end is kept in `st.end`, and the step is judged like any other. After an earlier end
+    ///        was left, only from one that is lower by a share of the fall promised there
+    ///        (may_leave_again), so the solve cannot go round.
+    ///
+    ///        Any other word ends the solve; `st` and `mj` are then as before but for the work.
+    detail::EndWord ask_at_end(SolveState &st, MajorState &mj, const AssemblyEvalSeam &seam);
+    /// @brief The end at hand, into `st.end.here`, before the check touches the solve's state.
+    void keep_end(SolveState &st, const MajorState &mj) const;
+    /// @brief A kept end back into the solve's state, whole; counters and history stay.
+    void put_back_end(SolveState &st, MajorState &mj, KeptEnd &&end);
+    /// @brief How far the feasibility tolerance can move the objective at a point with these
+    ///        multipliers: the tolerance times their sum, in the units in which the solve has f.
+    double feasibility_moves_f(const SolveState &st, const Vec &lambda_e, const Vec &lambda_i,
+                               const Vec &z) const;
+
+    /// @brief The walk's step in the place of a refused kernel answer, projected, against p = 0.
+    ///        A rejection costs radius and an iteration and never ends the solve by itself: where
+    ///        the next radius would be below trust_region_min, the step is taken as without the
+    ///        rule.
+    enum class WalkStep { kTake, kZeroStep, kReject };
+    WalkStep compare_walk_step(SolveState &st, MajorState &mj, const AssemblyEvalSeam &seam);
 
     /// @brief The subproblem at the current iterate under SqpHessianMode::kLbfgsDamped:
     ///        no eval_hess; H = sigma I on the structural block, the rest of B
@@ -2037,6 +2539,11 @@ class SqpSolverImpl {
     struct RestorationCandidate {
         const Vec *x = nullptr;
         NlpEval *values_ev = nullptr;
+        /// The full measurement at `x` (engine units) from which the phase goes on over every row:
+        /// it starts there without comparing the violation with the entry's, and evaluates nothing.
+        const NlpEval *continue_from = nullptr;
+        /// With `continue_from` after an escape: an upper limit for the phase's initial radius.
+        double radius_limit = std::numeric_limits<double>::infinity();
     };
 
     /// @brief The restoration phase.
@@ -2056,10 +2563,12 @@ class SqpSolverImpl {
     ///               the call's own retry after a retained-rows phase left
     ///               the full violation no lower than at entry. False at every request site.
     /// @return What the phase decided.
-    RestorationOutcome enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                         NlpModelAssembly &bridge, Index iter,
-                                         RestorationCandidate cand = {nullptr, nullptr},
-                                         bool all_rows = false);
+    RestorationOutcome
+    enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                      NlpModelAssembly &bridge, Index iter,
+                      RestorationCandidate cand = {nullptr, nullptr, nullptr,
+                                                   std::numeric_limits<double>::infinity()},
+                      bool all_rows = false);
 
     /// @brief One major: the KKT measurement of the iterate it starts at,
     ///        through to the history row it emits.
@@ -2180,8 +2689,8 @@ class SqpSolverImpl {
                                std::optional<std::chrono::steady_clock::time_point> outer_entry);
 
     // Reached only after the one-shot retry has been spent, and never with
-    // kInfeasible (the elastic tier consumes that status upstream), which is why
-    // the kInfeasible arm is kept only to keep the mapping total.
+    // kInfeasible (the elastic tier consumes that status upstream). Never
+    // SolveStatus::kInfeasible, which only the infeasible exit of restoration says.
     static SolveStatus map_status(QpStatus qp_status);
 
     /// This driver's bounds for an inexact QP answer (qp_inexact_acceptance.h),
@@ -2193,6 +2702,15 @@ class SqpSolverImpl {
             b.caller_units = true;
             b.units = *u;
         }
+        return b;
+    }
+
+    /// The bounds for an answer of main_kernel() -- to a main subproblem, a second-order
+    /// correction or the check at an optimal end: with no walk behind the kernel it is a step
+    /// (QpInexactBounds::step_only).
+    detail::QpInexactBounds main_kernel_bounds() const noexcept {
+        detail::QpInexactBounds b = inexact_bounds();
+        b.step_only = !walk_behind_kernel_;
         return b;
     }
     /// The caller's units for the dual-sign reading on a SCALED
@@ -2224,7 +2742,8 @@ class SqpSolverImpl {
     bool shrink_hits_floor(double delta) const;
     double shrunk_radius(double delta) const;
 
-    // The radius the main loop resumes at after a restoration, and the floor under
+    // The radius the main loop resumes at after a restoration (on the kernel alone it
+    // goes on with the phase's, see kResumedRadiusFloor), and the floor under
     // the radius the restoration phase itself is given: a fraction of the caller's
     // own starting radius, +inf resolved to trust_region_max, never below the floor.
     double restoration_restart_radius() const;
@@ -2239,6 +2758,10 @@ class SqpSolverImpl {
     // shrunk (KLV Sec. 2.3.1), otherwise shrunk_radius(delta). A non-finite `delta` or
     // `step_inf` takes shrunk_radius(delta).
     double rejected_radius(double delta, double step_inf) const;
+    // min(delta, step_inf) shrunk, whatever the key says; shrunk_radius(delta) if step_inf is not
+    // finite. For a step that its own subproblem refuses: halving a radius that did not bind it
+    // would give it again.
+    double radius_below_step(double delta, double step_inf) const;
 
     // The radius floor, read on the radius a rejection would leave: true iff `delta` is finite
     // and rejected_radius(delta, step_inf) < trust_region_min. Off the key it is
@@ -2351,9 +2874,9 @@ class SqpSolverImpl {
     /// @param activity          The best-known QpSolution whose activity still
     ///                          describes the point being returned, or nullptr.
     /// @param qp                The subproblem the activity belongs to.
-    /// @param qp_built          False with a non-null `probe_ev`/`probe_x` pays
-    ///                          one extra eval_hess to hash a probe subproblem
-    ///                          at the exit point.
+    /// @param qp_built          False with a non-null `probe_ev`/`probe_x`
+    ///                          hashes the structure a subproblem at the exit
+    ///                          point would have. No model call.
     /// @param probe_ev          The probe evaluation, or nullptr to emit a cold
     ///                          object instead.
     /// @param probe_x           The point the probe is taken at.
@@ -2363,9 +2886,8 @@ class SqpSolverImpl {
     /// @param strategy          The globalization strategy, read for its state.
     /// @param hot               The hot handle to carry, if any.
     ///
-    /// CURVATURE SOURCE: the probe calls eval_hess under kExact (counted in
-    /// `SqpCounters::diagnostics.eval_hess_calls`, folded at `finish`) and NOT under kLbfgsDamped,
-    /// where it hashes the unlifted QN structure.
+    /// CURVATURE SOURCE: the structure hashed is the laid Hessian pattern under kExact and the
+    /// unlifted QN structure under kLbfgsDamped.
     ///
     /// @return The warm start to attach to `SqpResult::warm_start`.
     /// @see docs/notes/2026-09-header-prose-archive.md §sqp_solver.h
@@ -2422,10 +2944,12 @@ class SqpSolverImpl {
     ///
     /// Called after solve_impl's argument validation and before the major loop,
     /// so a mis-sized or non-finite x0 is still refused as it always was. Costs
-    /// one extra model evaluation, and only when the toggle is on.
+    /// one extra model evaluation, and only when the toggle is on. A kSeeded
+    /// ingest that the seeded dual clamp degrades to kCold spends it twice: the
+    /// factors are read again at x0.
     ///
     /// @param seam The solve's evaluation seam, unscaled on entry.
-    /// @param x0   The start point the factors are read at.
+    /// @param x0   The point the factors are read at: the one the solve starts from.
     /// @return The count of extra derivative evaluations spent (0 or 1), for the
     ///         caller to charge to its own counters.
     Index install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0) const;
@@ -2446,8 +2970,9 @@ class SqpSolverImpl {
     /// inside solve_impl and before its `sqp.solve.end` emission; the decision rides
     /// the exported warm start (d, or all ones when unscaled).
     /// The rule point is decided before the ingest's later checks: a kSeeded ingest
-    /// that the seeded dual clamp degrades to kCold stands on x0, but the factors were
-    /// read at warm.x and stay installed for that solve.
+    /// that the seeded dual clamp degrades to kCold stands on x0, but the COLUMN factors
+    /// were read at warm.x and stay installed for that solve (the row and objective
+    /// factors are read again at x0).
     /// Argument refusals are solve_impl's: a mis-sized or non-finite x0, or a seam
     /// and bridge over different providers, is handed to it unscaled to throw.
     SqpResult solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAssembly &bridge, const Vec &x0,
@@ -2474,14 +2999,32 @@ class SqpSolverImpl {
     /// mapped, z = z~ / d; the exported warm start mapped and stripped of
     /// scaled-space state.
     void map_column_scaled_answer(SqpResult &out);
+    /// The same where a column was scaled and it was not done yet, and what the solve had reached
+    /// is kept if the model throws there.
+    void finish_columns(SqpResult &out);
+    /// @brief Sets SolveResult::infeasibility_certified, the only place that does: true iff the
+    ///        constraints linearized at the returned point are proved to have no solution within
+    ///        the variable bounds (detail/sqp/globalization/linearized_infeasibility.h), with the
+    ///        returned multipliers as weights. Called by solve_impl on the finished result in the
+    ///        caller's units, before the `sqp.solve.end` emission; not for a restoration sub-solve.
+    ///
+    /// Tried only on a kInfeasible result with stop reason kNone whose multipliers are the
+    /// feasibility problem's (`finish_exported_feasibility_price_`, false when the exit put the
+    /// restoration-entry point back) and whose rows (`returned_rows_`) were taken at exactly the
+    /// returned x. Otherwise the flag stays false. Without a proof it keeps the proved distance,
+    /// if there is one, for the message (last_proved_distance()). No evaluation, no change of any
+    /// other field.
+    ///
+    /// @param caller_seam The seam of the caller's variables: its bounds are read.
+    void prove_returned_infeasibility(const AssemblyEvalSeam &caller_seam, SqpResult &out);
     /// The acceptable label's caller-unit half: true on an unscaled solve; on a scaled one
     /// (row/objective or column layer), the point @p x at the engine prices @p lambda_e,
     /// @p lambda_i re-measured (one evaluation, counted in `evals_full`) must pass the caller-unit
     /// stationarity guard at the effective `acceptable_stationarity_tol` and the caller-unit
     /// complementarity at the effective `acceptable_complementarity_tol`
-    /// (effective_acceptable_tolerances). The prices are the engine multipliers handed to finish,
-    /// before the export's engine-to-caller map and sign sweep: the ones sqp_point_acceptable's
-    /// own measurement (finish's @p kkt) read, not the multipliers the result returns. False
+    /// (effective_acceptable_tolerances). The prices are the engine's: finish passes them with the
+    /// negative inequality prices set to 0, so the point is judged at the multipliers the result
+    /// returns. False
     /// (fails closed) when the prices are caller-scale prices of the restoration problem, on a
     /// non-finite or mis-sized point, and when the evaluation fails (an EvaluationError or a
     /// non-finite value, counted in `evaluation_errors` as at a failed trial evaluation).
@@ -2527,6 +3070,58 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
+    // NO "INFEASIBLE" ONCE A FEASIBLE POINT WAS EVALUATED. The judge of the public solve in
+    // flight (set_feasible_point_judge), read where the phase's infeasibility verdict is given,
+    // the one place: the verdict is then kStalled. Null on a restoration sub-driver, whose verdict
+    // is its parent's to give, and on a solve that did not come in through the public handle.
+    const FeasiblePointJudge *judge_ = nullptr;
+    bool feasible_point_held() const noexcept;
+    // The trust radius of the warm state finish() last exported; 0 before any. A solve on the
+    // kernel reads it off its restoration phase.
+    double finished_radius_ = 0.0;
+    // An exit that cleared the row multipliers cleared z too, which the column layer then does
+    // not measure again. Reset at solve_impl's entry.
+    bool finish_cleared_prices_ = false;
+    // The answer of this solve is in the caller's columns (finish_columns). Reset at solve_impl's
+    // entry.
+    bool columns_finished_ = false;
+    // WHAT THE MODEL COULD NOT GIVE AT THE RETURNED POINT, which a scaled solve does not ask for
+    // (again): set where the solve hands back the iterate that failed, at a restored point without
+    // an objective, and where the final measurement or the acceptable label's read failed. Reset
+    // at solve_impl's entry.
+    struct MissingValues {
+        // The constraint values, their Jacobians, or the Lagrangian gradient's sum: nothing is
+        // asked for at such a point.
+        bool constraints = false;
+        bool f = false;
+        bool gradient = false;
+        bool any() const { return constraints || f || gradient; }
+        // Whether a final measurement still has something to read. A verdict that rests on the
+        // constraints alone still has them without the objective.
+        bool measurable(bool rests_on_rows) const {
+            return !any() || (rests_on_rows && !constraints);
+        }
+    };
+    MissingValues missing_at_return_;
+    // THE EXIT BEFORE THE ACCEPTABLE LABEL, put back when the measurement after the label fails.
+    // Kept on a column-scaled solve only: no other has a measurement after it.
+    struct ExitBeforeLabel {
+        SolveStatus status = SolveStatus::kNumericalError;
+        StopReason reason = StopReason::kNone;
+        std::string detail;
+        std::optional<IterationSnapshot> best_iterate;
+    };
+    std::optional<ExitBeforeLabel> before_label_;
+    // The best iterate a success status does not report, kept until the final measurement of a
+    // scaled solve has succeeded.
+    std::optional<IterationSnapshot> withheld_best_;
+    // THE CALLER'S CONSTRAINTS AT THE RETURNED POINT, unscaled, for
+    // prove_returned_infeasibility: kept where a kInfeasible exit has them anyway (the restored
+    // point's evaluation; on a scaled solve the caller-unit re-measurement). Reset at
+    // solve_impl's entry and consumed at its end.
+    std::optional<detail::LinearizedRows> returned_rows_;
+    // See last_proved_distance().
+    std::string proved_distance_;
     // ONE engine for the whole driver, deliberately: it is what makes warm seeding
     // possible across majors, and it makes SqpSolver exactly as thread-unsafe as
     // QpEngine -- use one driver per thread.
@@ -2554,6 +3149,46 @@ class SqpSolverImpl {
     // why it is a second instance and why its QpOptions carry an explicit
     // `max_iter`. Null unless a capped subproblem has actually been retried.
     std::unique_ptr<QpEngine> cap_retry_engine_;
+    // The active-set kernel, built at its first use with the options of `engine_`, and dropped by
+    // set_options for the same reason as the engines above. Shared only in name: a unique_ptr would
+    // need the destructor, which a build without the kernel does not contain.
+    std::shared_ptr<detail::KernelQpAdapter> kernel_engine_;
+    bool active_set_kernel_ = false; // use_active_set_kernel
+    bool walk_behind_kernel_ = true; // the same
+    MainKernelCounts kernel_counts_; // of the last solve, zeroed at the entry of the next
+    // The kernel of the elastic rungs, on the terms of kernel_engine_. A second one: each keeps
+    // what it knows of its own shape of problem.
+    std::shared_ptr<detail::KernelQpAdapter> kernel_rung_engine_;
+    ElasticKernelCounts elastic_kernel_counts_; // as kernel_counts_
+    SideKernelCounts correction_kernel_counts_; // the same
+    /// The kernel of the main subproblem and of its corrections, built if it is not there yet.
+    KernelQpAdapter &main_kernel();
+    /// The second-order correction on the kernel of the main subproblem, whose shape it has.
+    /// `qs_soc` as a correction of the walk leaves it, but not yet judged as an inexact one.
+    QpSolution solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
+                                          const QpSolution &seed);
+    /// Whether this solve's subproblems and rungs are the kernel's, with no walk behind it.
+    bool kernel_alone(const SolveState &st) const noexcept;
+    /// Whether this run's main subproblems are the kernel's alone. A restoration phase, whose own
+    /// subproblems the walk solves, answers for the solve that began it.
+    bool kernel_run(const SolveState &st) const noexcept;
+    bool phase_of_kernel_run_ = false; // told by the parent
+    /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
+    std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
+    // What a ladder of this solve is given for its multiplier stop: null is off.
+    bool elastic_stop_applies() const noexcept {
+        return elastic_stop_on_ || (active_set_kernel_ && !walk_behind_kernel_);
+    }
+    ElasticStopCounts *elastic_stop() noexcept {
+        return elastic_stop_applies() ? &elastic_stop_counts_ : nullptr;
+    }
+    bool elastic_stop_on_ = false;          // use_elastic_multiplier_stop
+    ElasticStopCounts elastic_stop_counts_; // as kernel_counts_
+    void fold_elastic_stop_counts(const SqpSolverImpl &phase) noexcept {
+        elastic_stop_counts_.asked += phase.elastic_stop_counts_.asked;
+        elastic_stop_counts_.exact += phase.elastic_stop_counts_.exact;
+        elastic_stop_counts_.stops += phase.elastic_stop_counts_.stops;
+    }
     // The absolute cap `cap_retry_engine_` was built with, so a request for a
     // different one rebuilds rather than silently running at the old cap.
     // Meaningless while the pointer is null.
@@ -2658,10 +3293,18 @@ class SqpSolverImpl {
     Index solve_absent_bounds_ = 0;
 
     // THE STOP REASON AND THE INTERRUPTED SOLVE: see last_stop_reason(),
-    // last_stop_detail(), take_interrupted_result() and last_result(). The first
-    // three are reset at every solve_impl entry.
+    // last_stop_detail(), last_unmeasured_reason(), inner_failures(), take_interrupted_result() and
+    // last_result(). All but the last are reset at every solve_impl entry.
     StopReason last_stop_reason_ = StopReason::kNone;
+    /// Whether the ending rests on the constraints alone, so that its final measurement needs no
+    /// objective: an infeasible verdict, and the end where the second-order check refuted one.
+    bool rests_on_rows(SolveStatus status) const {
+        return status == SolveStatus::kInfeasible ||
+               last_stop_reason_ == StopReason::kRestorationSecondOrderRefuted;
+    }
     std::string stop_detail_;
+    std::string unmeasured_reason_;
+    detail::InnerFailures inner_failures_;
     SqpResult interrupted_result_;
     bool interrupted_ready_ = false;
     SqpResult last_result_;
@@ -2684,36 +3327,76 @@ class SqpSolverImpl {
     /// @brief The convergence test's four conjuncts on measurement @p k: stationarity, the
     ///        engine-unit feasibility gate of @p gates, NLP complementarity and the dual sign.
     bool convergence_conjuncts(const SqpKkt &k, const detail::FeasibilityGates &gates) const;
-    /// @brief THE PROJECTED ZERO STEP'S TEST (v0.2.2): does the convergence test pass at the
-    ///        major's x with the multipliers of the subproblem answer @p qs, as a committed zero
-    ///        step would present them at the next major (the conjuncts and, on a scaled solve,
-    ///        the caller-unit feasibility guard and caller_optimal_verdict)? No model call, no
+    /// @brief May a restoration phase, converged at its iterate, end there (sub-driver only)? Yes
+    ///        where the original rows are met, where the relative end test holds
+    ///        (relative_end_test.h), and after kRelativeEndTestRefusals refusals in a row without a
+    ///        fall of the violation. Not asked after a step that kept the point and
+    ///        the multipliers: the phase can get no further. The parent asks the test again.
+    ///        Counts its refusals in @p st.
+    bool phase_may_end_here(SolveState &st, const AssemblyEvalSeam &seam) const;
+    /// @brief The original rows' values at a restoration sub-driver's iterate.
+    void restoration_wrapper_original_rows(const SolveState &st, Vec &ce, Vec &ci) const;
+    /// @brief The convergence test's reading of the point @p x with evaluation @p ev,
+    ///        measurement @p k and these prices: the conjuncts and, on a scaled solve, the
+    ///        caller-unit feasibility guard and caller_optimal_verdict. No model call, no
     ///        factorization, nothing written: the multiplier polish, which factorizes, is not
     ///        tried.
-    bool converges_with_answer(const SolveState &st, const MajorState &mj,
-                               const AssemblyEvalSeam &seam, const QpSolution &qs) const;
+    detail::TestReading read_test(const SolveState &st, const AssemblyEvalSeam &seam,
+                                  const NlpEval &ev, const Vec &x, const SqpKkt &k,
+                                  const Vec &lambda_e, const Vec &lambda_i) const;
+    /// @brief THE PROJECTED ZERO STEP'S TEST (v0.2.2): read_test at the major's x with the
+    ///        multipliers of the subproblem answer @p qs, as a committed zero step would present
+    ///        them at the next major.
+    detail::TestReading test_answer(const SolveState &st, const AssemblyEvalSeam &seam,
+                                    const QpSolution &qs) const;
+    /// @brief Does the point x + p pass the test with @p qs's multipliers, p being the step of
+    ///        @p qs projected onto the box around x? One full evaluation, counted in
+    ///        `evals_full`; false without one where p is zero. Asked where only the bounds'
+    ///        products keep x from passing: such a step is then committed, not replaced by zero.
+    bool projected_step_passes(SolveState &st, AssemblyEvalSeam &seam, const QpSolution &qs);
+    /// @brief THE MOVE ONTO THE BOUNDS: where only the bounds' price times distance keeps the
+    ///        major's x from passing (read_test), moves every variable whose own product exceeds
+    ///        optimality_tol onto the side its price pays for and evaluates there once. Adopts the
+    ///        point (x, its evaluation and `mj.kkt`; the multipliers stay) when the whole test
+    ///        passes at it and it is not worse than x in both f and feasibility. At most one
+    ///        attempt per point and multipliers.
+    /// @return True when the point was adopted; it then passes the convergence test.
+    bool try_move_onto_bounds(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
     /// @brief Is this solve scaled (the row/objective layer installed, or column factors)? The
     ///        optimal tier's caller-unit half applies exactly then; an unscaled solve's engine
     ///        units are the caller's.
     bool caller_units_differ(const SolveState &st) const;
-    /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER (v0.2.2) on a scaled solve, at the major's
-    ///        x and evaluation and the prices of @p k: the stationarity guard
+    /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER (v0.2.2) on a scaled solve, at the point
+    ///        @p x with evaluation @p ev and the prices of @p k: the stationarity guard
     ///        (detail::caller_stationarity_guard) with the column factors, unit ones when no
     ///        column is scaled, and the complementarity over the objective factor, both against
     ///        @p tol. No model call, no factorization.
     detail::CallerOptimalVerdict caller_optimal_verdict(const SolveState &st,
                                                         const AssemblyEvalSeam &seam,
+                                                        const NlpEval &ev, const Vec &x,
                                                         const SqpKkt &k, const Vec &lambda_e,
                                                         const Vec &lambda_i, double tol) const;
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
     // Hessian propagates at the start point of a top-level solve and otherwise
     // hands back a subproblem with a NaN Hessian, which the subproblem guard
-    // rejects (rollback, or the exit).
-    QpProblem build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam);
+    // rejects (rollback, or the exit). `at_an_end`: x has passed the test (ask_at_end,
+    // MajorState::passed_before_asking), and the error never propagates.
+    QpProblem build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam, bool at_an_end);
     // Folds SqpOptions::caller_step_limit into `st.qp`'s box and records its sides.
     void limit_subproblem_step(SolveState &st) const;
     // Runs while an exception unwinds solve_impl_body; see the recorder there.
     void record_interrupted_solve(SolveState &st, const AssemblyEvalSeam &seam) noexcept;
+    // The same record for an exception that arrives after solve_impl_body returned, from the
+    // caller-unit measurement of a column-scaled answer. `out` has its x, multipliers and z in
+    // the caller's units and variables already.
+    void keep_interrupted_answer(SqpResult out) noexcept;
+    // THE STATUS AFTER A FINAL MEASUREMENT IN WHICH SOMETHING FAILED (a scaled solve measures the
+    // point it returns once more in the caller's units). It changes only if the verdict rests on
+    // what failed: kOptimal then becomes kNumericalError, kNonFiniteIterate, and so does
+    // kInfeasible where the constraints were not measured; an acceptable label is taken back. A
+    // limit, a stop and a failure exit stay, and so does an infeasible verdict that misses only
+    // the objective. The point and its multipliers stay; return-best never replaces them.
+    void settle_verdict(SqpResult &out, bool verdict_measured, const std::string &why);
 
     // THE PER-VARIABLE BOUND-ACTIVITY TOLERANCE OF THE CONVERGENCE MEASUREMENT, or
     // empty for the scalar `feas_tol` every other driver uses. Set only by the restoration
@@ -2732,6 +3415,9 @@ class SqpSolverImpl {
     // columns are not limited.
     Index step_limit_block_ = -1;
     const Vec *step_limit_factors_ = nullptr;
+    // The parent's column factors on a restoration sub-driver (null: none), for the lengths of the
+    // relative end test.
+    const Vec *phase_column_units_ = nullptr;
     // The QP dump file names' solver token: unique per driver in the process.
     std::uint64_t dump_solver_id_ = detail::next_qp_dump_solver_id();
     // A per-solver-lifetime count of restoration phase runs: the sub-driver ledger prefix.
@@ -2746,6 +3432,15 @@ class SqpSolverImpl {
     // for the length of one sub-solve: the best tracker reads the parent's violation off it
     // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
     const RestorationModel *restoration_wrapper_ = nullptr;
+    // THE LEAST POINT of the phase: of its iterates, whatever its slacks carried, the one with the
+    // smallest largest miss of an original row. Its x-block, the miss, and the phase's multipliers
+    // there. Only this one is kept: another feasible iterate, where the objective is finite, can be
+    // lost beside it. Written by the sub-driver at every measured pass, read by the parent.
+    struct LeastPoint {
+        double miss = std::numeric_limits<double>::infinity();
+        Vec x, lambda_e, lambda_i, z;
+    };
+    LeastPoint least_point_;
     // THE SLACK RESET (sqp.restoration_slack_reset): on the phase's sub-driver,
     // a measured trial point's slack block is set to its closed form and the point measured
     // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are
@@ -2767,9 +3462,6 @@ class SqpSolverImpl {
     // the engine stationarity, which the scaled test already passed there and which therefore
     // says nothing. Set at the exit, reset at every solve's entry.
     bool caller_guard_acceptable_ = false;
-    // eval_hess calls make_warm_start's exit probe made, folded by `finish` (whose arguments
-    // include that call, so the probe cannot write the result it is evaluated beside).
-    Index exit_probe_hess_calls_ = 0;
 
     // Is a public solve on THIS driver currently running? Set by an RAII guard
     // at solve_impl()'s entry -- the ONE place all four public solve() overloads
@@ -2781,6 +3473,10 @@ class SqpSolverImpl {
     // restoration is not like this: it runs in place on the one solver. Its own
     // guard comment says so.)
     bool solve_in_flight_ = false;
+
+    // Has a public solve() of this driver not returned yet? Wider than the flag
+    // above (see detail/solver/solve_in_flight.h); read by enter_public_solve().
+    bool public_solve_in_flight_ = false;
 
     // See attach_ledger's doc comment above for the whole contract;
     // nullptr (ledger_) is "off", exactly like QpEngine's own ledger_.
@@ -2904,6 +3600,19 @@ class SqpSolverImpl {
 struct SqpSolverAccess {
     static SqpSolverImpl &impl(SqpSolver &solver) { return solver.impl(); }
     static const SqpSolverImpl &impl(const SqpSolver &solver) { return solver.impl(); }
+    /// The engine of the elastic ladders' rungs exists and keeps labels of an earlier rung. Only in
+    /// a build with the QP kernel.
+    static bool rung_kernel_keeps_labels(const SqpSolver &solver);
+    /// The engine of the iteration-cap retry, or of the other-algebra retry, exists and keeps state
+    /// of an earlier QP.
+    static bool cap_retry_keeps_state(const SqpSolver &solver) {
+        const auto &e = solver.impl().cap_retry_engine_;
+        return e != nullptr && e->hot_state() != nullptr;
+    }
+    static bool algebra_retry_keeps_state(const SqpSolver &solver) {
+        const auto &e = solver.impl().algebra_retry_engine_;
+        return e != nullptr && e->hot_state() != nullptr;
+    }
     /// True when no stop flag is held by the driver or by any QP engine it owns
     /// (the flag is withdrawn at every solve exit).
     static bool qp_stop_disarmed(const SqpSolver &solver) {
@@ -2912,6 +3621,12 @@ struct SqpSolverAccess {
         return d.qp_stop_ == nullptr && off(d.engine_) && off(d.ssn_engine_) &&
                off(d.ipqp_engine_) && off(d.elastic_ipqp_engine_) && off(d.cap_retry_engine_) &&
                off(d.algebra_retry_engine_);
+    }
+    /// The thread count in force on the walk engine's live K0 factor. The solver builds that
+    /// engine with itself, so there is always one to read: a hot handle, which exports the same
+    /// factor, exists only when the last subproblem ended at a KKT point.
+    static int walk_tier_threads(const SqpSolver &solver) {
+        return solver.impl().engine_->num_threads();
     }
     /// The thread count in force on the SSN tier's live factor, or -1 before the
     /// solver has built that tier (the tiers are built lazily at first use).

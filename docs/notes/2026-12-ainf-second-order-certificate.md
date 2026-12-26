@@ -40,6 +40,12 @@ breach of the counters contract:
 
 ## 1. What the check may claim (R1)
 
+*Changed in 0.2.3 for exact second derivatives: where (i) and (ii) below give no answer, the check
+also follows curved paths, and there one evaluation of a lower h refutes. That is no proof that x is
+not a local minimizer: with a slope below the stationarity tolerance the lower point can lie beyond
+a strict local minimizer. The rule and its limits are in the header note of
+`second_order_certificate.h`, question (iii).*
+
 Two questions, kept separate.
 
 **(i) Refuting** the claim "x is a local minimizer of h" must be SOUND: only a rigorously local
@@ -270,7 +276,7 @@ residual at `restoration_proximity > 0`) -- and the check runs only at a point t
 | PASSED (exact only) | `kInfeasible`, certified, `infeasibility_second_order = kPassed`, stop reason kNone |
 | LIMITED | `kInfeasible`, certified (the first-order certificate, which is what IPOPT and SNOPT report), `infeasibility_second_order = kLimited`, a message that says "certified to first order" |
 | REFUTED, budget left | escape: the phase restarts from the lower point (`max_restoration_escapes = 3` per entry, within `max_restoration_entries`) |
-| REFUTED, budget spent or lower point unevaluable | `kInfeasible`, **uncertified**, `StopReason::kRestorationSecondOrderRefuted` (new), `infeasibility_second_order = kRefuted`; v3: the message states the mode's claim and the actual cause (escape budget spent / no iterations left / the lower point could not be evaluated), section 13.4 |
+| REFUTED, budget spent or lower point unevaluable | `kNumericalError` since 0.2.3, before that `kInfeasible`, **uncertified**, `StopReason::kRestorationSecondOrderRefuted` (new), `infeasibility_second_order = kRefuted`; v3: the message states the mode's claim and the actual cause (escape budget spent / no iterations left / the lower point could not be evaluated), section 13.4 |
 | a work / time / stop limit arriving inside the check (honoured before an operation) | `kWorkLimit` / `kTimeLimit` at the restored point, or `kInterrupted` / `kStopRequested` at the restoration-entry point -- the paths a sub-solve stopped by the same limit takes; never a verdict |
 | (v3) a work / time / stop limit already in force when the check starts | LIMITED, no work done: `kInfeasible`, certified to first order, `infeasibility_second_order = kLimited`, counted in `restoration_second_order_limited`; the message names the limit |
 

@@ -8,8 +8,8 @@
 //
 // CLAUDE.md section 4: every refusal is a single `throw std::invalid_argument(fmt::format(...))`
 // naming the key. The range test is written in the negated-acceptance form (`!(v > lo)`), which
-// refuses NaN under the library's SAFER_FAST flag regime (`-fno-finite-math-only`; the reasoning
-// is recorded in src/sqp/sqp_options.cpp).
+// refuses NaN in every HVEN_FP_MODE, because none has finite-math-only (the reasoning is recorded
+// in src/sqp/sqp_options.cpp).
 //
 // THE TAG-FREE RULE: this file expands the key list's macro with its own row macros and never
 // includes <hven/experimental/options.h>; the library defines no tag type.

@@ -30,12 +30,18 @@
       "(complementarity) measure. The SQP engine reads it against its\n"                           \
       "stationarity measure and its NLP complementarity. Each engine compares it\n"                \
       "with its own measure, reported under its result's `convergence` fields.\n"                  \
+      "On a scaled SQP solve the stationarity is held to it in your units too. The\n"              \
+      "test reads the solver's scaled numbers and the result's `stationarity` is\n"                \
+      "measured from the returned multipliers, so by rounding that value can lie\n"                \
+      "slightly above this one.\n"                                                                 \
       "Default 1e-6. Must be finite and > 0.")                                                     \
     X(feasibility_tol, r_gt(0.0),                                                                  \
-      "Feasibility tolerance on the equality and inequality residuals; the SQP also uses it as "   \
+      "Feasibility tolerance on the equality and inequality residuals and on the violation of "    \
+      "the variable bounds as declared; the SQP also uses it as "                                  \
       "the bound-activity tolerance of its stationarity measure.\n"                                \
       "\n"                                                                                         \
-      "Feasibility tolerance: the equality and inequality residuals. The SQP\n"                    \
+      "Feasibility tolerance: the equality and inequality residuals and the\n"                     \
+      "violation of the variable bounds as declared. The SQP\n"                                    \
       "engine also uses it as the bound-activity tolerance of its stationarity\n"                  \
       "measure. Default 1e-6. Must be finite and > 0.")                                            \
     X(max_iterations, r_closed(c.engine == OptionEngine::kIpm ? 1.0 : 0.0, 2147483647.0),          \

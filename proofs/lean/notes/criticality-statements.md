@@ -33,7 +33,7 @@ Review changes applied (2026-12-14):
 - **S3**: T4 carries the liminf well-definedness (`IsBoundedUnder`) facts explicitly.
 - FLT02 standing (decided 2026-12-14): the working copy outside the repository has standing and may be consulted for
   structure; the UNVERIFIED-AGAINST-SOURCE label is LIFTED (faithfulness review, 2026-12-14):
-  the reviewer verified Theorem 7's branch structure against the SIAM PDF (case 1 pp. 55–56,
+  the review verified Theorem 7's branch structure against the SIAM PDF (case 1 pp. 55–56,
   case 2 pp. 56–57), noting KLV26 cites "[16, Lemma 4]" for what is Lemma 5 in the SIAM
   version. IF-2 was later RELEASED (statements-first) and is proved in
   `FilterCriticality.lean`.
@@ -42,7 +42,7 @@ Review changes applied (2026-12-14):
 previous global, χ-ungated hL3/hL7f/hL7h rows were STRICTLY STRONGER than the sources and
 unsatisfiable on ordinary runs: KLV26 Lemma 4 (p. 340) / FLT02 Lemma 5 (p. 52) supply the
 certificate only in a NEIGHBOURHOOD of a feasible non-KKT MFCQ point, with point-dependent
-constants (reviewer's witness: f = x₁ + ½x₂², c = x₁ at (−h, 0) has pred = −h < 0 on every
+constants (the review's witness: f = x₁ + ½x₂², c = x₁ at (−h, 0) has pred = −h < 0 on every
 compatible step with χ = 0, so an ungated hL3 demands 0 ≤ −h; near a KKT point approached from
 the infeasible side with λᵀc < 0 the needed μc is unbounded). The three rows are now
 PER-ε-PACKAGED: `∀ ε > 0, ∃ K₀ c₁ μc, ∀ k ≥ K₀, ε ≤ χ_k → ∀ Δ ≥ μc·h_k, …`, each package's
@@ -526,7 +526,7 @@ index live inside each ε-package — re-gated 2026-12-14).
   covers only trials with `elastic_applied == false`.]
 - Assert shape [CORRECTED 2026-12-14 — the previous row "the safeguard's own acceptance check
   is the assert" is WRONG as written]: an UNCONDITIONAL per-step assert on the total `pred_df`
-  would fire on legitimate iterates (pred < 0 at χ = 0 — reviewer's witness under finding A).
+  would fire on legitimate iterates (pred < 0 at χ = 0 — the review's witness under finding A).
   What is code-measurable for the v0.2.1 safeguard: the TANGENTIAL bound measured from the
   normal point (GT 2010 (2.24)'s own form), or a χ-gated probe (a diagnostic only); restricted
   to trials with `elastic_applied == false`. The Lean rows themselves (ε-tail constants) are
@@ -686,7 +686,7 @@ named binders in every signature; none is folded into the others.
 Citation discipline as ordered: the trichotomy's structure follows **FLT02 Theorem 7 as
 reported by KLV26** (KLV26 Theorem 2's proof defers to [16, Theorem 7] with a notation map;
 KLV26 Lemma 4 ↔ FLT02 Lemma 5, KLV26 Lemma 3 ↔ FLT02 Lemma 4). The UNVERIFIED-AGAINST-SOURCE
-label is **LIFTED** (faithfulness review, 2026-12-14): the reviewer verified Theorem 7's
+label is **LIFTED** (faithfulness review, 2026-12-14): the review verified Theorem 7's
 branch structure against the SIAM PDF — case 1 pp. 55–56, case 2 pp. 56–57 — noting KLV26
 cites "[16, Lemma 4]" for what is Lemma 5 in the SIAM version. The Lean development remains
 self-contained: every statement stands on the L1–L7 hypotheses above, none imports an FLT02
@@ -702,9 +702,9 @@ no FLT02 text is copied into the repository.
 
 **Decision (2026-12-14, statement review):** the local copy HAS standing and may be
 consulted for structure. The UNVERIFIED-AGAINST-SOURCE label STAYS regardless — it is lifted
-only by the faithfulness reviewer, never by the author of these statements.
+only by the faithfulness review, never by the author of these statements.
 
-**Lifted (2026-12-14):** the faithfulness reviewer verified Theorem 7's branch structure
+**Lifted (2026-12-14):** the faithfulness review verified Theorem 7's branch structure
 against the SIAM PDF (case 1 pp. 55–56, case 2 pp. 56–57); the label is lifted on that
 authority, with the citation note that KLV26's "[16, Lemma 4]" is Lemma 5 in the SIAM
 version.
@@ -888,7 +888,7 @@ into a restoration request.
 [Added 2026-12-14, review R6.] The "radii vanish" conjunct cannot happen in shipped code,
 because the floor intervenes. Reading the model's radii as engine units at the default
 `trust_region_min = 1e-10`, the first shrink that would cross the floor is at major 18. This is
-the reviewer's count, checked here: `Δ_17 = 2·4^{-17} ≈ 1.16e-10`, and halving it falls below
+the review's count, checked here: `Δ_17 = 2·4^{-17} ≈ 1.16e-10`, and halving it falls below
 `1e-10`. The solve then takes one of the outcomes listed in the FINDING below.
 `sq1_noSub_early_index_countermodel_ungated_ladder` (proved) shows that the countermodel also
 fits an UNGATED first-acceptable-rung ladder: at every major `k ≥ 1`, rungs 0–1 fail Armijo

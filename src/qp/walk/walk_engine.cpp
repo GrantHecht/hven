@@ -36,11 +36,13 @@
 #include <cstdint>
 #include <exception>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <hven/detail/core/inf_norm.h>
+#include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/stationarity_witness.h>
@@ -68,14 +70,16 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
     return s;
 }
 
-// THE EXACT READING of a Farkas candidate (farkas_certifies' last step): the certificate's value
-//   S = min_{l <= x <= u} (A'y)'x - y'b
-// evaluated EXACTLY in integer arithmetic (detail::ExactAccumulator), compared with `threshold`.
-// Per column the exact sign of w_i = sum_j a_ji y_j picks the bound the minimum uses (w_i > 0 the
-// lower, w_i < 0 the upper; a needed side at or beyond infinite_bound fails); S is then the exact
-// sum of the triple products a_ji y_j c_i minus the exact sum of y_j b_j. Nothing here rounds, so
-// no product that underflows, no cancellation and no FP mode can make a non-certificate pass.
-bool farkas_exact_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, double threshold) {
+// THE ENGINE'S READING ON A CROSSED BOX. Step 0 of solve() admits a box whose finite sides cross
+// by no more than feasibility_tol (l_j > u_j within the tolerance: feasible within tolerance, not
+// an empty box), and the walk runs on it as given. The standalone verifier refuses such input --
+// on an empty box its side-by-side minimum is not a minimum over anything -- so on it the engine
+// keeps the reading it has always made, reproduced here unchanged: per column the exact sign of
+// w_j = sum_i a_ij y_i picks l_j (w_j > 0) or u_j (w_j < 0), and S = sum of the exact triple
+// products a_ij y_i c_j minus y'b minus the threshold must be positive. This keeps every engine
+// outcome on such a box what it was before the verifier existed; it is not a proof over the
+// tolerance-widened box (see the verifier's contract for what a proof is).
+bool crossed_box_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, double threshold) {
     const Index n = qp.n();
     const Eigen::SparseMatrix<double> ae = qp.Ae; // column access
     const Eigen::SparseMatrix<double> ai = qp.Ai;
@@ -118,6 +122,42 @@ bool farkas_exact_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, d
     }
     total.add_product({threshold}, /*negate=*/true);
     return total.sign() == detail::ExactSign::kPositive;
+}
+
+// THE EXACT READING of a Farkas candidate (farkas_certifies' last step): the standalone verifier
+// (detail/qp/kernel/farkas_verifier.h) on this problem's data and box -- the EFFECTIVE box, since
+// `qp` is the walk's effective problem (trust-region window folded into lower/upper) -- with
+// `threshold` as its margin. It evaluates
+//   S = min_{l <= x <= u} (A'y)'x - y'b - threshold
+// EXACTLY in integer arithmetic and certifies iff S > 0 (a needed side at or beyond
+// infinite_bound declines). Nothing there rounds, so no product that underflows, no cancellation
+// and no FP mode can make a non-certificate pass. An empty block's multiplier vector is not read
+// (the callers may pass one of any size there), as before. A box with crossed finite sides, which
+// the verifier refuses, keeps the engine's previous reading (crossed_box_exceeds above).
+bool farkas_exact_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, double threshold) {
+    const auto as_span = [](const Vec &v) {
+        return std::span<const double>(v.data(), static_cast<std::size_t>(v.size()));
+    };
+    detail::cert::FarkasInput in;
+    in.ae = detail::cert::csr_view(qp.Ae);
+    in.be = as_span(qp.be);
+    in.ai = detail::cert::csr_view(qp.Ai);
+    in.bi = as_span(qp.bi);
+    in.lower = as_span(qp.lower);
+    in.upper = as_span(qp.upper);
+    in.infinite_bound = qp.infinite_bound;
+    if (qp.me() > 0) {
+        in.y_e = as_span(y_e);
+    }
+    if (qp.mi() > 0) {
+        in.y_i = as_span(y_i);
+    }
+    in.margin = threshold;
+    const detail::cert::FarkasReading r = detail::cert::verify_farkas_exact(in);
+    if (r.refusal == detail::cert::FarkasRefusal::kCrossedSides) {
+        return crossed_box_exceeds(qp, y_e, y_i, threshold);
+    }
+    return r.verdict == detail::cert::FarkasVerdict::kCertified;
 }
 
 } // namespace
@@ -4442,6 +4482,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     }
 
     return out;
+}
+
+void QpEngine::discard_state() const {
+    border_valid_ = false;
+    dump_tag_.site = QpDumpTag{}.site;
+    border_ = std::make_shared<BorderState>(threads_, dense_policy_);
 }
 
 Vec QpEngine::start_center(const QpProblem &qp, const QpSolution *seed, WorkingSet &ws) {

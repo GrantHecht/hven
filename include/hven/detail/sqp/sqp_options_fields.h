@@ -147,7 +147,11 @@
       "with a flat augmented objective the ladder ends at an arbitrary point of\n"                 \
       "many equally optimal ones, so turning it on there is a deliberate\n"                        \
       "trajectory choice rather than a free cost cut. No cheap runtime test\n"                     \
-      "separates the two cases.")                                                                  \
+      "separates the two cases.\n"                                                                 \
+      "\n"                                                                                         \
+      "This stop is no proof that a higher weight cannot help: a later rung can still have "       \
+      "less\n"                                                                                     \
+      "violation, so `elastic_funnel_restoration` does not read it as an exhausted penalty.")      \
     X(crash_basis, r_any(),                                                                        \
       "EXPERIMENTAL — no corpus win established.\n"                                                \
       "Seed a cold solve's first QP working set from the activity geometry at x0.\n"               \
@@ -361,7 +365,8 @@
       "step rejected by the funnel's h-type sufficient decrease (Eq. (12)) requests "              \
       "restoration at\n"                                                                           \
       "once, instead of shrinking the radius, when all of: the iterate is infeasible\n"            \
-      "(h > feasibility_tol); the elastic ladder is exhausted (`ElasticLadderReport::\n"           \
+      "(h > feasibility_tol, or a row is off in the caller's units); the elastic ladder is "       \
+      "exhausted (`ElasticLadderReport::\n"                                                        \
       "weight_exhausted`: it ended at its maximum penalty with the last increase moving the\n"     \
       "violation bound by under 0.1%, in either direction), which reads the step as the "          \
       "linearized-violation minimizer inside the\n"                                                \
@@ -484,17 +489,22 @@
       "must be >= 0.\n"                                                                            \
       "\n"                                                                                         \
       "A kOptimal restoration sub-solve at a point that still violates the constraints is\n"       \
-      "first-order evidence of local infeasibility only. Before it is certified the point\n"       \
-      "must pass the second-order necessary condition of the feasibility problem on its\n"         \
-      "critical cone (detail/sqp/globalization/second_order_certificate.h): where the\n"           \
-      "violation's composite second derivative along a critical direction is negative (exact\n"    \
-      "second derivatives: a proof the point is not a local minimizer; quasi-Newton: a\n"          \
-      "differenced reading, verifying only a strictly lower-violation point within the local\n"    \
-      "radius) AND the true violation decreases along it at three shrinking scales, the\n"         \
-      "certificate is refused and the phase restarts from the lower-violation point found --\n"    \
-      "an ESCAPE. The check runs only at that certification event, so a solve that\n"              \
+      "first-order evidence of local infeasibility only. Before the solve ends there, the\n"       \
+      "point is checked against the second-order necessary condition of the feasibility\n"         \
+      "problem on its critical cone\n"                                                             \
+      "(detail/sqp/globalization/second_order_certificate.h). A check that cannot decide\n"        \
+      "lets the solve end (SecondOrderCheckState::kLimited). Where it finds a point of lower\n"    \
+      "violation, the point is refused and the phase restarts from the lower one -- an ESCAPE.\n"  \
+      "It looks along a critical direction in which the composite second derivative of the\n"      \
+      "violation is negative, and asks that the violation decreases at three shrinking scales.\n"  \
+      "With exact second derivatives, where that gives no answer, it also looks along curved\n"    \
+      "paths that keep constraints at their kink, and asks for one value lower by more than an\n"  \
+      "allowance for rounding. With quasi-Newton second derivatives the curvature is a\n"          \
+      "differenced reading and only straight lines are tried. An escape is taken because the\n"    \
+      "new point is lower; that does not prove that the refused one is no local minimizer of\n"    \
+      "the violation. The check runs only at such a point, so a solve that\n"                      \
       "never reaches one is untouched. Once an entry has escaped this many times a further\n"      \
-      "refuted point ends the solve kInfeasible UNCERTIFIED (never certified); 0 therefore\n"      \
+      "refuted point ends the solve kNumericalError (a failed restoration); 0 therefore\n"         \
       "keeps the check and never escapes. Together with `max_restoration_entries` this\n"          \
       "bounds the escapes of one solve by their product.")                                         \
     X(trust_region_growth, r_any(),                                                                \
@@ -604,14 +614,12 @@
       "`f`, its multiplier blocks and every history row report CALLER-scale\n"                     \
       "values. A kOptimal also needs the tolerances met in the caller's units (v0.2.2): each\n"    \
       "row residual over its row factor <= common.feasibility_tol; each caller-unit\n"             \
-      "stationarity component r_j within common.optimality_tol either absolutely or relative\n"    \
-      "to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|); and the complementarity\n"   \
-      "over the objective factor <= common.optimality_tol (refusals counted in\n"                 \
-      "SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). So a\n"   \
-      "kOptimal solve may report a caller-scale `kkt_residual` above `common.optimality_tol`\n"    \
-      "(its stationarity part, and then only through the relative arm: a stationarity\n"          \
-      "component whose own terms are larger than it by at least 1 / common.optimality_tol;\n"     \
-      "the feasibility part is read against common.feasibility_tol). `SqpScalingReport` carries both the\n"      \
+      "stationarity component within common.optimality_tol; and the complementarity\n"             \
+      "over the objective factor <= common.optimality_tol (refusals counted in\n"                  \
+      "SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). The test\n" \
+      "reads the scaled numbers and the result is measured from the returned multipliers, so by\n" \
+      "rounding a kOptimal may report a `stationarity` slightly above the tolerance.\n"            \
+      "`SqpScalingReport` carries both the\n"                                                      \
       "factors and the scaled residual the scaled test read.")                                     \
     X(scaling_max_gradient, r_gt(0.0),                                                             \
       "The inf-norm the scaled objective gradient and each scaled Jacobian row\n"                  \
@@ -664,10 +672,9 @@
       "not carried (they are scaled-space state).\n"                                               \
       "\n"                                                                                         \
       "A kOptimal on a scaled solve (column factors, the row/objective layer, or both) also\n"     \
-      "needs every caller-unit stationarity component r_j to pass |r_j| <= common.optimality_tol\n" \
-      "or, relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <=\n"           \
-      "common.optimality_tol (a guard against a factor that hides an O(1) gradient; no quantity\n" \
-      "of another component enters component j's test), and the complementarity over the\n"       \
+      "needs every caller-unit stationarity component to be <= common.optimality_tol, whatever the\n" \
+      "size of the terms it sums (a guard against a factor that hides an O(1) gradient), and the\n" \
+      "complementarity over the\n"                                                                 \
       "objective factor to be <= common.optimality_tol. A point whose stationarity they refuse has\n" \
       "its row prices re-estimated at the same x (SqpCounters::diagnostics.stationarity_polishes,\n" \
       "adopted only when every test passes; a point refused by complementarity alone is not\n"    \

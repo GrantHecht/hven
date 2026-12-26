@@ -20,13 +20,16 @@
 //   T5  OFF on a DEPENDENT QP is byte-identical to the equality basis's pre-merge base.
 //   plus the row-subset model the restoration phase wraps.
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -34,6 +37,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
+#include <hven/core/errors.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/equality_basis.h>
@@ -41,8 +45,10 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/warm_start_access.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
 #include "qp/support/qp_as_nlp_model.h"
+#include "sqp/support/curve_through_points.h"
 #include "sqp/support/equality_basis_off_golden.h"
 #include "sqp/support/equality_basis_off_golden_data.h"
 #include "support/route_reference.h"
@@ -206,8 +212,11 @@ TEST_P(EqualityBasisModes, F2InconsistentRedundantRowIsCertifiedInfeasible) {
     EXPECT_EQ(res.stop_reason, StopReason::kNone) << "the basis's own exit is retired";
     // RE-DERIVED: the certified message names the second-order check's state; an
     // affine pair's violation is convex, so the check passes.
-    EXPECT_EQ(res.message, "locally infeasible (certified: restoration reached a stationary point "
-                           "of the infeasibility measure, and it passed the second-order check)");
+    EXPECT_EQ(res.message,
+              "locally infeasible (certified: the constraints linearized at the returned "
+              "point have no solution within the variable bounds; if the constraints are "
+              "nonlinear, the problem may still have a feasible point, and another start point "
+              "may find it; the point passed the second-order check)");
     EXPECT_EQ(res.infeasibility_second_order, hven::SecondOrderCheckState::kPassed);
     const SqpEqualityBasisReport &rep = res.equality_basis;
     EXPECT_TRUE(rep.handed_off);
@@ -821,13 +830,22 @@ TEST(SqpEqualityBasis, F6RestorationRunsOverTheRetainedRowsAndResumes) {
 // c0 = x0 - 1, c1 = x0 (1 + x1) - 1: at the start (0, 0.1) the two gradients are (1, 0) and
 // (1.1, 0), so the basis drops one row; away from x0 = 0 the dependence is gone. The problem is
 // feasible (the minimiser of (x0 - 1)^2 + x1^2 is (1, 0), where both rows vanish).
+//
+// With a scale and a curvature the second row is scale (x0 (1 + x1) + curvature x0^2 - 1): the
+// gradients are parallel at the start all the same.
 class StaleSplit final : public NlpModel {
   public:
+    explicit StaleSplit(double scale = 1.0, double curvature = 0.0)
+        : scale_(scale), curvature_(curvature) {}
+    // Runs before each evaluation of the objective; what it returns is added to the value.
+    std::function<double()> on_f;
+
     Index n() const override { return 2; }
     Index me() const override { return 2; }
     Index mi() const override { return 0; }
     double eval_f(const Vec &x) const override {
-        return (x(0) - 1.0) * (x(0) - 1.0) + (x(1) - 0.1) * (x(1) - 0.1);
+        const double f = (x(0) - 1.0) * (x(0) - 1.0) + (x(1) - 0.1) * (x(1) - 0.1);
+        return on_f ? f + on_f() : f;
     }
     Vec eval_grad(const Vec &x) const override {
         Vec g(2);
@@ -836,16 +854,17 @@ class StaleSplit final : public NlpModel {
     }
     Vec eval_ce(const Vec &x) const override {
         Vec c(2);
-        c << x(0) - 1.0, x(0) * (1.0 + x(1)) - 1.0;
+        c << x(0) - 1.0, scale_ * (x(0) * (1.0 + x(1)) + curvature_ * x(0) * x(0) - 1.0);
         return c;
     }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
     SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &lambda_e,
                       const Vec &) const override {
-        // Upper triangle, fixed pattern: 2 obj_scale I, plus lambda_1 on (0, 1).
+        // Upper triangle, fixed pattern: 2 obj_scale I, plus the second row's.
         SpMatRM S(2, 2);
+        const double l = scale_ * lambda_e(1);
         std::vector<Eigen::Triplet<double>> t = {
-            {0, 0, 2.0 * obj_scale}, {0, 1, lambda_e(1)}, {1, 1, 2.0 * obj_scale}};
+            {0, 0, 2.0 * obj_scale + 2.0 * curvature_ * l}, {0, 1, l}, {1, 1, 2.0 * obj_scale}};
         S.setFromTriplets(t.begin(), t.end());
         S.makeCompressed();
         return S;
@@ -853,7 +872,10 @@ class StaleSplit final : public NlpModel {
     SpMatRM eval_jac_e(const Vec &x) const override {
         SpMatRM S(2, 2);
         std::vector<Eigen::Triplet<double>> t = {
-            {0, 0, 1.0}, {0, 1, 0.0}, {1, 0, 1.0 + x(1)}, {1, 1, x(0)}};
+            {0, 0, 1.0},
+            {0, 1, 0.0},
+            {1, 0, scale_ * (1.0 + x(1) + 2.0 * curvature_ * x(0))},
+            {1, 1, scale_ * x(0)}};
         S.setFromTriplets(t.begin(), t.end());
         S.makeCompressed();
         return S;
@@ -868,6 +890,8 @@ class StaleSplit final : public NlpModel {
     }
 
   private:
+    double scale_;
+    double curvature_;
     Vec lo_ = Vec::Constant(2, -1e20);
     Vec up_ = Vec::Constant(2, 1e20);
 };
@@ -894,6 +918,517 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     EXPECT_EQ(res.status, SolveStatus::kOptimal);
     EXPECT_NEAR(res.x(0), 1.0, 1e-6);
     EXPECT_NEAR(res.x(1), 0.0, 1e-6);
+}
+
+// A phase over the retained rows that leaves the violation over every row no lower than it was is
+// run once more over every row. That question is about the rows: an objective that cannot be
+// evaluated at the first phase's point does not stand in its way.
+TEST(SqpEqualityBasis, TheRunOverEveryRowTakesPlaceWithoutAnObjectiveAtTheFirstPoint) {
+    struct PhaseEnds : hven::TraceSink {
+        int open = 0;
+        int phases = 0;
+        bool armed = false;
+        void on_solve_begin(const hven::SolveBeginTraceEvent &) override { ++open; }
+        void on_solve_end(const hven::SolveEndTraceEvent &) override {
+            if (open-- == 2) {
+                armed = ++phases == 1;
+            }
+        }
+    };
+    const auto solve = [](StaleSplit &model, PhaseEnds &sink) {
+        SqpOptions o = opts_for(QpMode::kWalk);
+        o.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
+            return std::make_unique<RestoreOnce>();
+        };
+        SqpSolver solver(o);
+        solver.attach_trace(&sink);
+        return solver.solve(hven::detail::problem_ref(model), model.start_point());
+    };
+    StaleSplit sound(0.5, 6.0);
+    PhaseEnds sound_sink;
+    const SqpResult clean = solve(sound, sound_sink);
+    ASSERT_GE(sound_sink.phases, 2) << "premise: the second run takes place";
+    for (const bool throws : {true, false}) {
+        SCOPED_TRACE(throws);
+        StaleSplit model(0.5, 6.0);
+        PhaseEnds sink;
+        int failed = 0;
+        model.on_f = [&]() -> double {
+            if (!std::exchange(sink.armed, false)) {
+                return 0.0;
+            }
+            ++failed;
+            if (throws) {
+                throw hven::EvaluationError("no objective here");
+            }
+            return std::numeric_limits<double>::quiet_NaN();
+        };
+        const SqpResult res = solve(model, sink);
+        ASSERT_EQ(failed, 1);
+        EXPECT_EQ(sink.phases, sound_sink.phases);
+        EXPECT_EQ(res.status, clean.status) << res.message;
+        EXPECT_EQ(res.x, clean.x);
+        EXPECT_EQ(res.counters.restoration_entries, clean.counters.restoration_entries);
+        EXPECT_EQ(res.evaluation_errors.count, 1);
+    }
+}
+
+// WHAT kInfeasible SAYS AFTER A SPLIT (v0.2.3): a phase over the retained rows claims nothing about
+// a dropped row. Two rows with parallel gradients at the start, so that the split drops the second;
+// the parent's first judgement asks for restoration. Rows and Hessian from callables, no objective.
+class TwoRowsApart final : public NlpModel {
+  public:
+    std::function<Vec(const Vec &)> ce, ci = [](const Vec &) { return Vec(0); };
+    std::function<Eigen::MatrixXd(const Vec &)> je;
+    std::function<Eigen::MatrixXd(const Vec &)> ji = [](const Vec &x) {
+        return Eigen::MatrixXd(0, x.size());
+    };
+    std::function<Eigen::MatrixXd(const Vec &, const Vec &)> curvature; // of lambda_e, lambda_i
+
+    TwoRowsApart(Vec x0, Index mi)
+        : x0_(std::move(x0)), lo_(Vec::Constant(x0_.size(), -50.0)), up_(-lo_), mi_(mi) {}
+    Index n() const override { return x0_.size(); }
+    Index me() const override { return 2; }
+    Index mi() const override { return mi_; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return Vec::Zero(n()); }
+    Vec eval_ce(const Vec &x) const override { return ce(x); }
+    Vec eval_ci(const Vec &x) const override { return ci(x); }
+    SpMatRM eval_jac_e(const Vec &x) const override { return stored(je(x), false); }
+    SpMatRM eval_jac_i(const Vec &x) const override { return stored(ji(x), false); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &le, const Vec &li) const override {
+        return stored(curvature(le, li), true);
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return x0_; }
+
+  private:
+    static SpMatRM stored(const Eigen::MatrixXd &a, bool upper) {
+        SpMatRM s(a.rows(), a.cols());
+        for (Index r = 0; r < a.rows(); ++r) {
+            for (Index c = upper ? r : 0; c < a.cols(); ++c) {
+                s.insert(r, c) = a(r, c);
+            }
+        }
+        s.makeCompressed();
+        return s;
+    }
+    Vec x0_, lo_, up_;
+    Index mi_;
+};
+
+SqpOptions restore_first_options() {
+    SqpOptions o;
+    o.common.max_iterations = 100;
+    o.trust_region_initial = 1.0;
+    o.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
+        return std::make_unique<RestoreOnce>();
+    };
+    return o;
+}
+
+SqpResult restore_first(const TwoRowsApart &model, bool row_scaling = false,
+                        hven::TraceSink *sink = nullptr) {
+    SqpOptions o = restore_first_options();
+    o.row_scaling = row_scaling;
+    SqpSolver solver(o);
+    solver.attach_trace(sink);
+    return solver.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// 1 + x^2 - y^2 = 0 and s x + k y (x - 1) = 0 from (1, 0). The first row alone has a saddle at the
+// origin, violated by 1: the second-order check over the retained row refutes it.
+TwoRowsApart saddle_with_a_dropped_row(double s, double k) {
+    TwoRowsApart m(Vec{{1.0, 0.0}}, 0);
+    m.ce = [s, k](const Vec &x) {
+        return Vec{{1.0 + x(0) * x(0) - x(1) * x(1), s * x(0) + k * x(1) * (x(0) - 1.0)}};
+    };
+    m.je = [s, k](const Vec &x) {
+        return Eigen::MatrixXd{{2.0 * x(0), -2.0 * x(1)}, {s + k * x(1), k * (x(0) - 1.0)}};
+    };
+    m.curvature = [k](const Vec &le, const Vec &) {
+        return Eigen::MatrixXd{{2.0 * le(0), k * le(1)}, {k * le(1), -2.0 * le(0)}};
+    };
+    return m;
+}
+
+TEST(SqpEqualityBasis, ARefutationOverTheRetainedRowsIsReadAgainOverEveryRow) {
+    // Near the origin the violation is 1 - y^2 + k |y| along the axis: a local minimum.
+    const SqpResult r = restore_first(saddle_with_a_dropped_row(0.5, 1.0));
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_LE(r.x.lpNorm<Eigen::Infinity>(), 1e-6);
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
+}
+
+// THE KEPT POINT: a point that refutes the retained row can lie lower over every row too, beyond a
+// rise. Two equality rows and one inequality in one variable, times f; each row a x^2 + b x + c.
+TwoRowsApart three_parabolas(double start, const Eigen::Matrix3d &abc, double f = 1.0) {
+    TwoRowsApart m(Vec::Constant(1, start), 1);
+    const auto value = [abc, f](Index i, double x) {
+        return f * ((abc(i, 0) * x + abc(i, 1)) * x + abc(i, 2));
+    };
+    const auto slope = [abc, f](Index i, double x) {
+        return f * (2.0 * abc(i, 0) * x + abc(i, 1));
+    };
+    m.ce = [value](const Vec &x) { return Vec{{value(0, x(0)), value(1, x(0))}}; };
+    m.ci = [value](const Vec &x) { return Vec{{value(2, x(0))}}; };
+    m.je = [slope](const Vec &x) { return Eigen::MatrixXd{{slope(0, x(0))}, {slope(1, x(0))}}; };
+    m.ji = [slope](const Vec &x) { return Eigen::MatrixXd{{slope(2, x(0))}}; };
+    m.curvature = [abc, f](const Vec &le, const Vec &li) {
+        return Eigen::MatrixXd{
+            {2.0 * f * (le(0) * abc(0, 0) + le(1) * abc(1, 0) + li(0) * abc(2, 0))}};
+    };
+    return m;
+}
+
+// 2x - 2 = 0, x^2 - 1 = 0 and 1 - x^2 <= 0 from -1. The violation is 4 there and rises on both
+// sides (slopes 2 and 4): a local minimum. Without the second row it falls all the way to 1.
+const Eigen::Matrix3d kSolvedBeyondARise{{0.0, 2.0, -2.0}, {1.0, 0.0, -1.0}, {-1.0, 0.0, 1.0}};
+
+struct SecondOrderReadings final : hven::TraceSink {
+    std::vector<std::string> verdicts;
+    std::vector<double> here, lower;
+    void on_message(const hven::MessageTraceEvent &e) override {
+        if (e.kind == hven::MessageKind::kRestorationSecondOrder) {
+            verdicts.emplace_back(e.s.value_or(""));
+            here.push_back(e.a.value_or(-1.0));
+            lower.push_back(e.b.value_or(-1.0));
+        }
+    }
+};
+
+TEST(SqpEqualityBasis, APointLowerOverEveryRowIsKept) {
+    // The second row, which is dropped, reads 5e-7 at -1: within the tolerance, and it counts.
+    Eigen::Matrix3d abc = kSolvedBeyondARise;
+    abc(1, 2) += 5e-7;
+    TwoRowsApart model = three_parabolas(-1.0, abc);
+    std::vector<double> evaluated;
+    model.ce = [&evaluated, ce = model.ce](const Vec &x) {
+        evaluated.push_back(x(0));
+        return ce(x);
+    };
+    SecondOrderReadings readings;
+    const SqpResult r = restore_first(model, false, &readings);
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    // The kept point satisfies the rows to the tolerance: the solve resumes there, no verdict.
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.x(0), 1.0, 1e-6);
+    // Both readings are over every row, and the lower one is that of a point evaluated.
+    ASSERT_EQ(readings.verdicts, std::vector<std::string>{"escaped"});
+    EXPECT_NEAR(readings.here[0], 4.0 + 5e-7, 1e-9);
+    EXPECT_LT(readings.lower[0], 1e-5);
+    EXPECT_TRUE(std::any_of(evaluated.begin(), evaluated.end(), [&](double x) {
+        const double dropped = std::abs(x * x + abc(1, 2)), last = std::max(0.0, 1.0 - x * x);
+        return std::abs(std::abs(2.0 * x - 2.0) + dropped + last - readings.lower[0]) < 1e-12;
+    })) << readings.lower[0];
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+    EXPECT_EQ(r.counters.restoration_entries, 1);
+    // The comparison is counted: what the counters read beyond the calls is as without it.
+    const auto beyond_the_calls = [&evaluated](const SqpResult &q) {
+        return q.counters.evals_full + q.counters.diagnostics.evals_values -
+               static_cast<Index>(evaluated.size());
+    };
+    const Index with_it = beyond_the_calls(r);
+    evaluated.clear();
+    SqpOptions o = restore_first_options();
+    o.advanced.max_restoration_escapes = 0;
+    SqpSolver without(o);
+    const SqpResult plain = without.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(with_it, beyond_the_calls(plain));
+}
+
+TEST(SqpEqualityBasis, APointLowerOverEveryRowIsAnEscape) {
+    // Without an escape nothing is compared: the point stands as the local minimum that it is. The
+    // problem is solved at x = 1, which the check over the retained rows evaluates: no
+    // "infeasible".
+    TwoRowsApart model = three_parabolas(-1.0, kSolvedBeyondARise);
+    std::vector<double> evaluated;
+    model.ce = [&evaluated, ce = model.ce](const Vec &x) {
+        evaluated.push_back(x(0));
+        return ce(x);
+    };
+    SqpOptions o = restore_first_options();
+    o.advanced.max_restoration_escapes = 0;
+    SqpSolver solver(o);
+    const SqpResult r = solver.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_TRUE(std::any_of(evaluated.begin(), evaluated.end(), [](double x) {
+        return std::abs(x - 1.0) <= 5e-7;
+    })) << "the premise: a feasible point was evaluated";
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 0);
+    EXPECT_GE(r.counters.diagnostics.restoration_second_order_passed, 1) << "over every row";
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed,
+              r.counters.diagnostics.restoration_second_order_checks);
+    EXPECT_NEAR(r.x(0), -1.0, 1e-9);
+}
+
+// Four equal rows e(x) = 0, flat at the start, so that all are set aside, and p(x) + 0.02 y^2 <= 0,
+// in units of 1e-3. At the origin e = 0 and p = 3; far out e = 0.9 and p <= 0. Tolerance 1e-3.
+class FourRowsSetAside final : public NlpModel {
+  public:
+    mutable std::vector<Vec> whole; // where both blocks were evaluated
+    Index n() const override { return 2; }
+    Index me() const override { return 4; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return Vec::Zero(2); }
+    Vec eval_ce(const Vec &x) const override {
+        at_ = x;
+        return Vec::Constant(4, 1e-3 * e(x(0)).value);
+    }
+    Vec eval_ci(const Vec &x) const override {
+        if (at_.size() == 2 && at_ == x) {
+            whole.push_back(x);
+        }
+        return Vec::Constant(1, 1e-3 * (p(x(0)).value + 20.0 * x(1) * x(1)));
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        return stored(Vec::Constant(4, 1e-3 * e(x(0)).slope), Vec::Zero(4));
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        return stored(Vec::Constant(1, 1e-3 * p(x(0)).slope), Vec::Constant(1, 0.04 * x(1)));
+    }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return SpMatRM(2, 2); // not read: quasi-Newton
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec{{0.0, 0.5}}; }
+
+  private:
+    static test_support::CurveValue e(double x) {
+        return test_support::curve_through({{-.3, .9, 0}, {0, 0, 0, 20}, {.3, .9, 0}}, x);
+    }
+    static test_support::CurveValue p(double x) {
+        return test_support::curve_through({{-1, 0, 0}, {0, 3, 0, -6}, {1, 0, 0}}, x);
+    }
+    static SpMatRM stored(const Vec &first, const Vec &second) {
+        SpMatRM s(first.size(), 2);
+        for (Index r = 0; r < first.size(); ++r) {
+            s.insert(r, 0) = first(r);
+            s.insert(r, 1) = second(r);
+        }
+        s.makeCompressed();
+        return s;
+    }
+    Vec lo_ = Vec::Constant(2, -2.0), up_ = Vec::Constant(2, 2.0);
+    mutable Vec at_;
+};
+
+// The check over the retained rows finds a point that satisfies every row to the tolerance. The sum
+// of what the rows miss there is above the one here, so it is not kept. It was evaluated.
+TEST(SqpEqualityBasis, APointNotLowerOverEveryRowCountsIfItIsFeasible) {
+    for (const bool kernel : {false, true}) {
+#if !defined(HVEN_HAS_QP_KERNEL)
+        if (kernel) {
+            continue;
+        }
+#endif
+        SCOPED_TRACE(kernel ? "kernel" : "walk");
+        const FourRowsSetAside model;
+        SqpOptions o = restore_first_options();
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.common.feasibility_tol = 1e-3;
+        SqpSolver solver(o);
+#if defined(HVEN_HAS_QP_KERNEL)
+        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(kernel, false);
+#endif
+        const SqpResult r = solver.solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_EQ(r.equality_basis.dropped_rows.size(), 4u) << "the premise";
+        EXPECT_TRUE(std::any_of(model.whole.begin(), model.whole.end(), [](const Vec &x) {
+            return std::abs(x(0)) >= 1.0 && std::abs(x(1)) <= 1e-6;
+        })) << "the premise: a feasible point was evaluated";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0) << "the premise";
+        EXPECT_NEAR(r.x(0), 0.0, 1e-9);
+        EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+        EXPECT_FALSE(r.infeasibility_certified);
+        EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
+    }
+}
+
+// 1 + x^2 - y^2 = 0 and x + k y^2 = 0 from (1, 0). The retained row leads to the origin, violated
+// by 1, and falls along y. `value` gives the second row's part in y^2 where it is not k y^2.
+TwoRowsApart saddle_and_parabola(double k, Index mi,
+                                 std::function<double(double)> value = nullptr) {
+    TwoRowsApart m(Vec{{1.0, 0.0}}, mi);
+    m.ce = [k, value](const Vec &x) {
+        const double b = x(1) * x(1);
+        return Vec{{1.0 + x(0) * x(0) - b, x(0) + (value ? value(b) : k * b)}};
+    };
+    m.je = [k](const Vec &x) {
+        return Eigen::MatrixXd{{2.0 * x(0), -2.0 * x(1)}, {1.0, 2.0 * k * x(1)}};
+    };
+    m.curvature = [k](const Vec &le, const Vec &) {
+        return Eigen::MatrixXd{{2.0 * le(0), 0.0}, {0.0, 2.0 * (k * le(1) - le(0))}};
+    };
+    return m;
+}
+
+TEST(SqpEqualityBasis, APointAsHighOrWithoutAValueIsNotKept) {
+    // The third row, -x <= 0, keeps x from making good what the second one loses along y: over all
+    // three the violation is least at the origin, on straight lines and on curves. At k = 1 (beyond
+    // |y| = 1 the second row is x + 2 - y^2) it is 1 all along the axis: a tie. At k = 2 it rises,
+    // and beyond |y| = 0.05 that row has no value.
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    for (const double k : {1.0, 2.0}) {
+        SCOPED_TRACE(k);
+        TwoRowsApart m = saddle_and_parabola(k, 1, [k, none](double b) {
+            return k == 1.0 ? (b <= 1.0 ? b : 2.0 - b) : b > 0.0025 ? none : k * b;
+        });
+        m.ci = [](const Vec &x) { return Vec{{-x(0)}}; };
+        m.ji = [](const Vec &) { return Eigen::MatrixXd{{-1.0, 0.0}}; };
+        const SqpResult r = restore_first(m);
+        ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1);
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_LE(r.x.lpNorm<Eigen::Infinity>(), 1e-6);
+    }
+}
+
+TEST(SqpEqualityBasis, ALowerPointOverEveryRowIsFoundAlongACurve) {
+    // Without that third row the origin is not least. On straight lines through it both rows
+    // together do not fall; on x = -k y^2 the second row stays 0 and the first is
+    // 1 - y^2 + k^2 y^4, least at y^2 = 1 / (2 k^2).
+    for (const double k : {1.0, 2.0}) {
+        SCOPED_TRACE(k);
+        const SqpResult r = restore_first(saddle_and_parabola(k, 0));
+        ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+        EXPECT_EQ(r.counters.restoration_entries, 1);
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_NEAR(r.x(0), -0.5 / k, 1e-3);
+        EXPECT_NEAR(std::abs(r.x(1)), std::sqrt(0.5) / k, 1e-3);
+    }
+}
+
+TEST(SqpEqualityBasis, AtTheEdgeOfTheValuesNothingIsClaimed) {
+    // The same curve at k = 2, but the second row has no value beyond |y| = 0.05: the violation
+    // falls up to that edge. No word about feasibility holds there, and the lower point is
+    // returned.
+    const SqpResult r = restore_first(saddle_and_parabola(2.0, 0, [](double b) {
+        return b > 0.0025 ? std::numeric_limits<double>::quiet_NaN() : 2.0 * b;
+    }));
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_NEAR(std::abs(r.x(1)), 0.05, 1e-6);
+    EXPECT_NEAR(r.x(0), -2.0 * r.x(1) * r.x(1), 1e-6);
+}
+
+TEST(SqpEqualityBasis, ThePointIsComparedInTheCallersUnits) {
+    // 1e4 times x^2 - 2x = 0 twice and 2x - 2 <= 0, from 2: 2e4 there, and more than a fifth of
+    // that at the lower point. Row scaling shows the solve less than that at 2 already.
+    const Eigen::Matrix3d abc{{1.0, -2.0, 0.0}, {1.0, -2.0, 0.0}, {0.0, 2.0, -2.0}};
+    SecondOrderReadings readings;
+    const SqpResult r = restore_first(three_parabolas(2.0, abc, 1e4), true, &readings);
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    ASSERT_FALSE(readings.here.empty());
+    EXPECT_NEAR(readings.here[0], 2e4, 1e-4);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.x(0), 0.0, 1e-6);
+}
+
+TEST(SqpEqualityBasis, FromALowerPointOverEveryRowThePhaseGoesOnOverEveryRow) {
+    // At k = 0.01 the check finds a lower point over both rows too (1 - y^2 + k |y| < 1).
+    const SqpResult r = restore_first(saddle_with_a_dropped_row(0.5, 0.01));
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+    EXPECT_EQ(r.counters.restoration_entries, 1);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    // The phase itself ends at a point that satisfies both rows: nothing is left for the solve.
+    EXPECT_EQ(r.iterations, 1);
+}
+
+// x - 2 = 0, 2x - x^2 <= 0 and a second row a x^2 + b x + v that is twice the first at the start,
+// -3. The first and the third are least violated at 0, where the second row reads v.
+TwoRowsApart dropped_row_reads(double v) {
+    const double a = (4.0 + v) / 9.0, b = 2.0 + 6.0 * a;
+    TwoRowsApart m(Vec::Constant(1, -3.0), 1);
+    m.ce = [=](const Vec &x) { return Vec{{x(0) - 2.0, a * x(0) * x(0) + b * x(0) + v}}; };
+    m.je = [=](const Vec &x) { return Eigen::MatrixXd{{1.0}, {2.0 * a * x(0) + b}}; };
+    m.ci = [](const Vec &x) { return Vec{{2.0 * x(0) - x(0) * x(0)}}; };
+    m.ji = [](const Vec &x) { return Eigen::MatrixXd{{2.0 - 2.0 * x(0)}}; };
+    m.curvature = [=](const Vec &le, const Vec &li) {
+        return Eigen::MatrixXd{{2.0 * a * le(1) - 2.0 * li(0)}};
+    };
+    return m;
+}
+
+TEST(SqpEqualityBasis, ADroppedRowNearItsToleranceLimitsWhatIsSaid) {
+    // Up to 1e-6 the row is satisfied, and a check over the retained rows is one over all of them.
+    // Up to 2e-6 it may keep the multiplier 0, and the check over every row establishes nothing.
+    // Beyond that the phase goes on over every row, and the row gets a price.
+    for (const double v : {5e-7, 1.5e-6, 2.6e-6, 1.0}) {
+        SCOPED_TRACE(v);
+        const SqpResult r = restore_first(dropped_row_reads(v));
+        ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+        ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_EQ(r.infeasibility_second_order,
+                  v == 1.5e-6 ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed);
+        EXPECT_EQ(r.lambda(1) == 0.0, v < 2e-6) << r.lambda(1);
+        EXPECT_EQ(r.counters.restoration_entries, 1);
+    }
+}
+
+TEST(SqpEqualityBasis, OverEveryRowThePhaseStartsWhereTheRetainedRowsLedIt) {
+    // The start of dropped_row_reads, with a second row of third degree in u = x + 3 that is -10 at
+    // the entry (x = -3) and 20 at 0. Over every row the violation has two valleys, at the row's
+    // zeros x = -2.06 and x = 0.80. From 0, although the violation there is the larger one, the
+    // phase finds the second; from the entry it would find the first.
+    const double c = 12.0, d = -28.0 / 9.0;
+    TwoRowsApart m = dropped_row_reads(20.0);
+    m.ce = [=](const Vec &x) {
+        const double u = x(0) + 3.0;
+        return Vec{{x(0) - 2.0, -10.0 + u * (2.0 + u * (c + u * d))}};
+    };
+    m.je = [=](const Vec &x) {
+        const double u = x(0) + 3.0;
+        return Eigen::MatrixXd{{1.0}, {2.0 + u * (2.0 * c + 3.0 * u * d)}};
+    };
+    m.curvature = [=](const Vec &le, const Vec &li) {
+        return Eigen::MatrixXd{{le(1) * (2.0 * c + 6.0 * 3.8 * d) - 2.0 * li(0)}}; // at x = 0.8
+    };
+    const SqpResult r = restore_first(m);
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_NEAR(r.x(0), 0.8, 0.01);
+}
+
+TEST(SqpEqualityBasis, ADroppedRowOfAScaledSolveIsReadInTheCallersUnits) {
+    // x = 0, and 1e4 (2 x + 5e-9 (1 - x)^2) = 0, dropped, reads 5e-5 at 0: a violation. Row scaling
+    // shows the solve 2.5e-7. z <= -1 and z >= 1 make the problem infeasible.
+    TwoRowsApart m(Vec{{1.0, 2.0}}, 2);
+    m.ce = [](const Vec &x) {
+        const double u = 1.0 - x(0);
+        return Vec{{x(0), 1e4 * (2.0 * x(0) + 5e-9 * u * u)}};
+    };
+    m.je = [](const Vec &x) {
+        return Eigen::MatrixXd{{1.0, 0.0}, {1e4 * (2.0 - 1e-8 * (1.0 - x(0))), 0.0}};
+    };
+    m.ci = [](const Vec &x) { return Vec{{x(1) + 1.0, 1.0 - x(1)}}; };
+    m.ji = [](const Vec &) { return Eigen::MatrixXd{{0.0, 1.0}, {0.0, -1.0}}; };
+    m.curvature = [](const Vec &le, const Vec &) {
+        return Eigen::MatrixXd{{1e-4 * le(1), 0.0}, {0.0, 0.0}};
+    };
+    const SqpResult r = restore_first(m, true);
+    ASSERT_TRUE(r.scaling.active) << "the premise";
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_LE(std::abs(m.ce(r.x)(1)), 2e-6) << "the row that asks for more is satisfied";
 }
 
 // T5: with equality_basis = false, a dependent and consistent network QP (F1's
@@ -1012,6 +1547,24 @@ TEST(SqpEqualityBasis, F7OffComputesNothing) {
     EXPECT_FALSE(res.equality_basis.computed);
     EXPECT_TRUE(res.equality_basis.dropped_rows.empty());
     EXPECT_EQ(hven::detail::engine_rows(res).lambda_e.size(), 9);
+}
+
+// Two dependent rows, x = -1e150 and -1e250 x = 0, all data finite: the right-hand side of the
+// dropped row overflows in the projection. The basis is refused, and the solve ends with a status.
+TEST(SqpEqualityBasis, AnOverflowingProjectionRefusesTheBasisAndTheSolveReturns) {
+    const Eigen::MatrixXd A = (Eigen::MatrixXd(2, 1) << 1.0, -1e250).finished();
+    const Vec zero = Vec::Zero(1);
+    const Vec inf = Vec::Constant(1, std::numeric_limits<double>::infinity());
+    const QpAsNlpModel model(make_qp(A, (Vec(2) << -1e150, 0.0).finished(), zero, zero, -inf, inf),
+                             zero);
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    SqpSolver solver(o);
+    const SqpResult res = solver.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_GE(res.equality_basis.lift_refusal_sites.qp_projection, 1);
+    EXPECT_NE(res.status, SolveStatus::kOptimal);
+    EXPECT_NE(res.status, SolveStatus::kAcceptable);
+    EXPECT_NE(res.status, SolveStatus::kInterrupted);
 }
 
 TEST(SqpEqualityBasis, RowSubsetModelRestrictsTheEqualityBlock) {

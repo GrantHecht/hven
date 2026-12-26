@@ -98,10 +98,10 @@
       "the violation-only objective does not. Default 0 = off. At 0 the term is branched out "    \
       "of `eval_f`, `eval_grad` and `eval_hess` (not added as zeros), so the objective, the "     \
       "gradient and the Hessian's sparsity pattern are the violation-only ones. At `zeta > 0` "   \
-      "the phase can no longer certify infeasibility for free: "                                 \
-      "`SqpResult::infeasibility_certified` is set only when the explicitly computed "            \
-      "`||J^T lambda - z_sub||_inf <= common.optimality_tol`, so a phase that moved does not "    \
-      "certify. Uncalibrated: no value is recommended. `set` refuses a negative, NaN or "         \
+      "the phase's own convergence no longer says that the slope of the violation is small: "     \
+      "it is computed explicitly, and only where "                                                \
+      "`||J^T lambda - z_sub||_inf <= common.optimality_tol` does the second-order check run. "   \
+      "Uncalibrated: no value is recommended. `set` refuses a negative, NaN or "                  \
       "non-finite value; `validate()` refuses a value > 0 with `hessian_mode == kLbfgsDamped` "   \
       "(the exact zeta D^2 term has no quasi-Newton split). Not a curvature source "              \
       "(docs/counters.md): the `zeta D^2` block is the term's own exact second derivative.")     \
@@ -361,7 +361,8 @@
       "each in effect the larger of it and its convergence tolerance), so the caller-unit "       \
       "feasibility of an optimal point "                                                          \
       "can exceed feasibility_tol, by at most 1e-4 (the barrier parameter's floor carries 1e-4 "    \
-      "times the objective factor, and its smallest value is at most half that, as Ipopt's); the " \
+      "times the objective factor, and with a total factor below 1 its smallest value is at "      \
+      "most half that, as Ipopt's); the "                                                          \
       "result's objective, multipliers, constraint values and its "                               \
       "stationarity, feasibility and complementarity are the caller's, re-measured at the "       \
       "returned point. A warm start's multipliers are read and written in the caller's units. "    \

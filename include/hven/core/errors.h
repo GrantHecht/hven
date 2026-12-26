@@ -26,17 +26,28 @@
 //     point it was handed. Thrown at a TRIAL point (a line-search or trust-region
 //     trial, a second-order correction, a restoration trial, or the derivatives
 //     at a point a step has just reached) the engine rejects the trial and backs
-//     off; it is counted in SolveResult::evaluation_errors and never leaves the
-//     solve. Thrown at the START point it propagates out of `solve`.
+//     off; it never leaves the solve. SolveResult::evaluation_errors counts it,
+//     with the exceptions listed there (solver/solve_result.h). Thrown at the START point it
+//     propagates out of `solve`; no other point is evaluated before it (model/nlp.h).
+//     On the interior-point engine that holds up to and including the first iteration's
+//     evaluation there. It evaluates the start point again after an iteration that took no
+//     step, or in a later phase; a model that fails only then (one with a state of its own)
+//     is contained as at a point a step reached, and with no step to roll back the solve
+//     ends kNumericalError (kNonFiniteIterate).
 //   * A non-finite value (NaN or +-Inf) in the objective, a constraint value or
 //     a derivative entry is treated exactly as a thrown EvaluationError at a
 //     trial point. At the start point it ends the solve with
 //     SolveStatus::kNumericalError (kNonFiniteStart) and a message naming the
-//     quantity, before anything is factorized; the solve never continues from
+//     quantity, before any step is computed; the solve never continues from
 //     it. At a point a step reached, the step is rolled back where it can be;
 //     where it cannot, the solve ends kNumericalError (kNonFiniteIterate).
-//     Either exit returns the point whose evaluation failed with its
-//     multipliers cleared (solver_status.h states which exits roll back).
+//     Unless CommonOptions::return_best substitutes the best iterate, either
+//     exit returns the point whose evaluation failed with its multipliers
+//     cleared (solver_status.h states which exits roll back). A solve whose
+//     final measurement at its last accepted iterate fails returns that iterate
+//     with its multipliers; only the values that could not be measured read NaN,
+//     the objective value included. (The SQP engine takes such a measurement on a
+//     scaled solve, after the iterate was evaluated with success.)
 //     ONE EXCEPTION, SQP engine: when the Lagrangian Hessian is the only
 //     non-finite quantity at a point (start point included; an EvaluationError
 //     from eval_hess past the start point counts too), the first-order test is

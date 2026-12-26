@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 
 #include <hven/sqp/sqp_options.h>
@@ -29,6 +30,38 @@ inline constexpr double kTrShrinkFactor = 0.5;
 /// predicted objective decrease is at most `kNoiseFloorFactor * eps * max(1, |f|)` promised
 /// nothing the objective's rounding can resolve.
 inline constexpr double kNoiseFloorFactor = 100.0;
+
+/// SOLVES ON THE ACTIVE-SET KERNEL ALONE (SqpSolverImpl::kernel_run) have two more radius rules,
+/// feasibility_step_widens and resumed_radius.
+///
+/// The share of the promised fall of the violation that a relaxed step must reach to widen the
+/// radius. Empirical.
+inline constexpr double kOpenStepGrowShare = 0.75;
+/// The least radius the main loop goes on with after a restoration, unless trust_region_max is
+/// smaller. The value that FLT02, p. 57, gives as an example ("say") for its lower bound on the
+/// radius an iteration starts with.
+inline constexpr double kResumedRadiusFloor = 1e-4;
+
+/// Whether a step accepted for feasibility with the radius active widens it. A step that meets the
+/// rows of its subproblem does (the funnel method of KLV, Algorithm 3, widens after every accepted
+/// step on the radius). A relaxed step that still misses rows (@p open) has no counterpart there:
+/// it widens only if the linearization promised a fall of the violation, h_old - h_lin > 0, and the
+/// violation fell by at least kOpenStepGrowShare of it. @p h_lin is read over every row; only an
+/// open step reads it. An open step from an iterate whose rows are met to the tolerance in the
+/// solver's units need promise no fall: a ladder offers it there for its objective promise alone.
+inline bool feasibility_step_widens(bool open, double h_old, double h_lin, double h_new) {
+    if (!open) {
+        return true;
+    }
+    return h_old - h_lin > 0.0 && (h_old - h_new) / (h_old - h_lin) >= kOpenStepGrowShare;
+}
+
+/// The radius the main loop goes on with after a restoration phase that ended with @p phase_radius:
+/// that radius, at least kResumedRadiusFloor and @p radius_min, at most @p radius_max, which holds
+/// also where it is below the floor (as in KLV, whose phases share one radius).
+inline double resumed_radius(double phase_radius, double radius_min, double radius_max) {
+    return std::min(std::max({phase_radius, kResumedRadiusFloor, radius_min}), radius_max);
+}
 
 /// Whether an ACCEPTED step grows the radius under `rule`. `delta_finite` and `tr_binding` are the
 /// radius being finite and active at the step; `failure_step` marks a failed subproblem's own step,

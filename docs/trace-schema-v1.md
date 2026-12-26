@@ -135,24 +135,28 @@ Core, in wire order:
 | `f_recovery` | double | `prim_obj` while recovering | `SqpIterate::f` at depth 1 | not recovering |
 | `stationarity` | double | `kkt_inf` (the scaled problem's units: exactly what `converge_check` compares with `optimality_tol`) | `SqpKkt::stationarity` as measured on the engine's scaled problem (what the convergence test compares with `optimality_tol`) | never (`"nan"` if non-finite) |
 | `feasibility` | double | `max(econ_inf, icon_inf)` (each compared with `feasibility_tol`) | `SqpKkt::feasibility`, engine units (compared with `feasibility_tol`) | never |
-| `complementarity` | double | `barr_inf` (compared with the effective complementarity tolerance) | `SqpKkt::complementarity`, engine units (compared with `optimality_tol`) | never |
+| `complementarity` | double | `barr_inf` (compared with the effective complementarity tolerance) | `SqpKkt::complementarity` (rows and active bounds), engine units (compared with `optimality_tol`) | never |
 | `step_norm` | double | inf-norm over x (slacks excluded) of the primal step that REACHED the point, `\|x_k - x_(k-1)\|_inf` up to rounding (IPOPT's `\|\|d\|\|` is the unscaled direction incl. slacks: a declared departure) | `\|x_k - x_(k-1)\|_inf` over x in the caller's units, measured between the two records' points: 0 after a rejected or failed attempt, the phase's displacement on a hand-back record (depth 1: the phase's x-block) | IPM: no line-searched step reached the point (a phase's first row; after a restoration dispatch, re-centre or non-finite direction). SQP: a first record only |
 | `accepted` | bool | that step's line search accepted a trial | the attempt's `verdict` is an accept | no step (SQP: the attempt's QP did not solve to optimal, a hand-back record, a first record) |
 | `soc` | bool | SOC supplied the step that reached the point | SOC supplied the attempt's step | a first row |
 | `watchdog` | bool | the watchdog **armed** during the step that reached the point | the watchdog **restored** this point (state; never shifts) | IPM: a phase's first row; the meanings differ by engine |
 | `rolled_back` | bool | the attempt ending at this row was undone: set on the row AT the restored point (state; never shifts) | the same: on the record AT the point a non-finite rollback restored | never |
 | `factorizations` | int | the call's running KKT factorization count when the point was reached; a row a step reached exceeds the previous row's by exactly `1 + inertia_corrections` (both of that step's factorization) | the (sub-)solve's running `counters.factorizations` when the point was measured (the SOLVE'S TOTAL so far: `diagnostics.sqp.factorizations_delta` is the attempt's own) | never |
-| `stationarity_caller` | double | `kkt_inf / obj_scale`: the caller's objective scale | on a column-scaled solve, `max_j s_j / (obj_scale * d_j)` over the per-variable residuals `s_j` of `SqpKkt::stationarity` (the caller-unit residual the stationarity guard reads); else `SqpKkt::stationarity / obj_scale` when row scaling is active, else as `stationarity` | never |
+| `stationarity_caller` | double | `kkt_inf / obj_scale`: the caller's objective scale; `"nan"` on a feasibility phase's row outside restoration (no objective gradient: `stationarity` is then the bound multipliers' part alone) | on a column-scaled solve, `max_j s_j / (obj_scale * d_j)` over the per-variable residuals `s_j` of `SqpKkt::stationarity` (the caller-unit residual the stationarity guard reads); else `SqpKkt::stationarity / obj_scale` when row scaling is active, else as `stationarity` | never |
 | `feasibility_caller` | double | `max(econ_inf, icon_inf)` (the IPM scales no rows: equal to `feasibility`) | feasibility of the caller's rows and box (row/column factors removed); equals `feasibility` on an unscaled solve | never |
 | `complementarity_caller` | double | `barr_inf / obj_scale` | `SqpKkt::complementarity / obj_scale` when row scaling is active, else as `complementarity` | never |
 
 **`stationarity`, `feasibility`, `complementarity` are the quantities the termination test compares with the
-tolerances**: the scaled problem's own values, so a reader sees convergence against `optimality_tol` /
-`feasibility_tol` (section 3.2) directly in the stream. On an unscaled solve they equal the `_caller` keys. The `_caller`
+tolerances** (on the interior-point engine `feasibility` is the constraint rows alone; the test compares the violation of
+the declared variable bounds with `feasibility_tol` too, and no `iter` key shows it): the scaled problem's own values, so a reader sees convergence against `optimality_tol` /
+`feasibility_tol` (section 3.2) directly in the stream. On an interior-point solve with an `objective_scale` other than 1
+or under `ipm.gradient_scaling`, `optimal` also needs `stationarity_caller` at most 1, `complementarity_caller` at most
+1e-4, and each row and declared variable bound violated by at most 1e-4 in the caller's units. On an unscaled solve they equal the `_caller` keys. The `_caller`
 keys are the same measures mapped back to the caller's units (`IterationRecord::stationarity_caller` and its two siblings) under every
 scaling, the column layer included. The callback's `IterationEvent::stationarity` and its siblings are the SHARED diagnostics
 (`SolveResult`'s definition, with its bound terms) of the same point, also in the caller's variables and units, so they are
-not these keys: SQP `complementarity` there adds the bound products the engine's measure omits. Under scaling the `_caller` keys are what the user's own check of the returned point would read, and can be
+not these keys: SQP `complementarity` there charges rows and bounds on both sides and at any distance, where the
+engine's charges the feasible side of an active limit only. Under scaling the `_caller` keys are what the user's own check of the returned point would read, and can be
 orders of magnitude from the tested value (an objective scaled up by 7e4 reads a tested stationarity 7e4 times the
 caller's). `solve.end.convergence` is the engine measure of the returned point.
 
@@ -220,7 +224,9 @@ numerically at a violated iterate; `refused_certificate` -- its infeasibility ce
 `ipqp_fallback` -- the certified fallback's rung A), `main_status` (the main QP's status, before the ladder -- not necessarily the row's `qp_status`, see below;
 on `ipqp_fallback` the interior-point tier's status at its escape),
 `rung_status` (the final rung's), `rho` (the final rung's penalty), `rungs` (climbed above the first), `closed`,
-`reduced`, `promises_f`, `slack_l1` (0 unless the final rung is optimal), `exhausted`, then (I19-1) `rho_0` (the
+`reduced`, `promises_f`, `slack_l1` (0 unless the final rung is optimal), `exhausted` (the ladder gave no
+usable step: its final rung is not optimal, is neither `closed` nor `reduced` nor `promises_f`, or its step is zero once
+projected onto the bounds; it does not say that the penalty is at its last value), then (I19-1) `rho_0` (the
 surviving ladder's first penalty: after a certified fallback's floor retry that is the floor, not the first
 attempt's value), `minor_iterations` and `factorizations` (the ladder's own QP work over every rung it
 solved; a certified fallback's floor retry includes its first ladder). The same object is the `message`
@@ -229,6 +235,12 @@ solved; a certified fallback's floor retry includes its first ladder). The same 
 usable ladder it is the status of the rung that supplied the step (normally `optimal`). So `qp_status:
 "optimal"` with `ladder.main_status: "infeasible"` is a main QP that was infeasible and an elastic rung that
 produced the step.
+
+`reduced` is a fall of the linearized violation by at least `common.feasibility_tol`. In a solve whose main QPs the
+internal active-set kernel solves alone, and in its restoration phase, it is a fall by more than 1e-6 min(1, r) of the
+violation, r the trust radius, and `promises_f` keeps a ladder from being `exhausted` only at an iterate whose
+rows are met to the tolerance in the solver's units. There `reduced` is read over all rows of the model. `slack_l1` is over the rows of the
+subproblem, which are fewer where the equality basis has set rows aside.
 
 **Binding flags (I19-1).** `trust_region_binding` is true when the trust RADIUS held at least one variable of the
 step; `step_limit_binding` is true when a `caller_step_limit` pin did. Before that change this key (then spelled `tr_binding`) was the merged flag
@@ -258,9 +270,11 @@ the quantity was not computed): `f_trial` and `soc_f` read `"nan"` and `h_trial`
 bundle's violation (`"inf"` or `"nan"`). `soc_f` and `soc_h` are the same two at the second-order-correction point and are
 `null` unless a SOC re-solve solved and its point was evaluated (the row's `soc` flag says the correction won the
 step; `soc_*` can be present on a row where it did not). `h_lin` is the l1 violation the QP step leaves in the
-QP's own linearized rows (`sum |Ae p - be| + sum max(0, Ai p - bi)`), so `h_old - h_lin` is the violation the
-model promised to remove; `null` when the step is not finite or the QP's rows are not row for row the model's
-(an equality-basis reduction). Bound violations are not in `h_*`.
+linearized constraints, over all rows of the model (`sum |cE + JE p| + sum max(0, cI + JI p)`), also those that
+the equality basis has set aside, so `h_old - h_lin` is the violation the model promised to remove; `null` only
+when the step is not finite. Bound violations are not in `h_*`. Changed in 0.2.3, in what the released solver
+records: before, `h_lin` was also `null` where the equality basis had set a row aside. The key and its type are
+unchanged, and a reader must still accept `null` (a step that is not finite).
 
 **Elastic activation.** A row's major ran an elastic ladder if and only if its `ladder` block is non-null (the
 `elastic` flag marks the narrower case that an elastic solve supplied the step).
@@ -316,10 +330,10 @@ the objective's rounding floor), as is `restoration_stalled` (SQP, beside `stall
 made no progress over its stall window and handed back a point the resume tests refused), stat-guard adds `caller_stationarity_stalled` (SQP, beside `stalled` or, at a point whose
 caller-unit stationarity passes at `acceptable_stationarity_tol`, as the origin of an `acceptable`:
 a column-scaled solve whose caller-unit stationarity guard refused 10 consecutive scaled-converged
-majors without its measure falling by 10%), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `infeasible`,
-uncertified: the second-order check found a lower-violation point no escape went to -- under exact second
-derivatives a proof that the restored point is not a local minimizer of the violation, under differenced ones only
-that a strictly lower-violation point exists within the local radius; `message` names the mode's claim and the
+majors without its measure falling by 10%), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `numerical_error`;
+before 0.2.3 beside `infeasible`, uncertified: the second-order check found a lower-violation point no escape went to -- under exact second
+derivatives by evaluation along a critical direction or a curved path, under differenced ones as a
+strictly lower-violation point within the local radius; `message` names the mode's claim and the
 cause), and an SQP failure exit whose
 returned point passes `termination`'s acceptable tier is written `status` `acceptable`, `stop_reason` `none`,
 with the exit it came from named at the end of `message` (`exit restoration_refused`, ...).
@@ -344,7 +358,7 @@ object (section 3.1), set on `elastic_exhausted` only.
 | `phase_diverged` | warning | `phase` |
 | `stop_skipping_phases` | notice | IPM. `phase`; `s` = `callback`/`token`: a callback's stop or the budget's stop token was honoured between phases, and the remaining phases are skipped |
 | `restoration_entered` | notice | both engines. `a` = violation at entry (IPM theta, SQP `h`), `iteration` = the requesting row. Lines == `counters.restoration_entries` on the IPM; on the SQP the counter counts completed (measured) excursions, so lines == `restoration_entries` + the `restoration_exited` lines with `a` absent: the `s: non_finite` exit and the `s: interrupted` exit an exception out of the restoration phase writes (follow-up to resto-mono; both are paired and neither is counted) |
-| `restoration_exited` | warning unless `s == resumed` | both engines; one per entered. `s` = `resumed`/`locally_infeasible`/`failed`/`non_finite`/`interrupted`; `a` = violation at exit (absent for `non_finite` on the SQP, and for an `interrupted` written by an exception out of the phase, where no point was measured; the `interrupted` of a consumer's stop carries it), `b` = the threshold judged against (IPM: 100x `feasibility_tol`; SQP: `feasibility_tol`) |
+| `restoration_exited` | warning unless `s == resumed` | both engines; one per entered. `s` = `resumed`/`locally_infeasible`/`failed`/`non_finite`/`interrupted`; `a` = violation at exit (absent for `non_finite` on the SQP, and for an `interrupted` written by an exception out of the phase, where no point was measured; the `interrupted` of a consumer's stop carries it), `b` = the threshold judged against (IPM: 100x `feasibility_tol`; SQP: `feasibility_tol`). On the IPM `a` includes the slack residual, so `failed` can carry `a` above `b` where the point itself is within `feasibility_tol` |
 | `restoration_refused` | warning | SQP. `s` = `nested`/`entry_rule`/`budget`; written at both depths (a refusal inside a restoration sub-solve is `nested`) |
 | `subproblem_failure` | notice while the solve continues, warning when it ends it | SQP, both depths. `s` = `iteration_limit`/`numerical_error`/`non_finite`; `k` = the driver's run of consecutive failures once the exit was handled. Lines == `qp_maxiter_exits + qp_numerical_exits + nonfinite_subproblems` (the spec's `- nonfinite_box_projections` does not apply: the projection precedes the guard and is not in `nonfinite_subproblems`) |
 | `elastic_exhausted` | warning | SQP. `k` = rungs climbed above the first; `ladder` = the exhausted ladder's block |
@@ -352,7 +366,7 @@ object (section 3.1), set on `elastic_exhausted` only.
 | `start_point_clamped` | notice | SQP, depth 0, once, first message; `k` = `start_point_clamps` |
 | `scaled_convergence_refused` | notice | SQP. `iteration`; lines == `scaled_convergence_refusals` |
 | `stop_at_iteration` | notice | both engines, depth 0. `s` = `callback`/`token`, `iteration` = the row the stop landed on; at most one, and one iff `stop_reason` is `callback_stop` or `stop_requested` |
-| `restoration_second_order` | warning when `s` is `escaped`/`refuted`, else notice | SQP, depth 0 (ainf-fix v3). One per would-be certificate of infeasibility that passed the first-order certificate gate, between its `restoration_entered` and `restoration_exited`; lines == `restoration_second_order_checks`. `s` = `passed`/`limited`/`stopped`/`escaped`/`refuted`, `a` = the violation `h` at the point, `b` = `h` at the lower point found (`escaped`/`refuted` only), `k` = the dimension of the critical cone's span. `passed` occurs under exact second derivatives, to the check's stated tolerance, and in either mode when `k` = 0 (a critical cone {0} is a first-order fact); `escaped`/`refuted` assert, under exact second derivatives, a proved local decrease of `h`, and under differenced (quasi-Newton) ones only a strictly lower-violation point within the local radius confirmed at three shrinking scales; `limited` includes a limit already in force when the check started (no work done; a stop token and a callback's stop alike) |
+| `restoration_second_order` | warning when `s` is `escaped`/`refuted`, else notice | SQP, depth 0 (ainf-fix v3). One per would-be certificate of infeasibility that passed the first-order certificate gate, between its `restoration_entered` and `restoration_exited`; lines == `restoration_second_order_checks`. `s` = `passed`/`limited`/`stopped`/`escaped`/`refuted`, `a` = the violation `h` at the point, `b` = `h` at the lower point found (`escaped`/`refuted` only), `k` = the dimension of the critical cone's span. `passed` occurs under exact second derivatives, to the check's stated tolerance, and in either mode when `k` = 0 (a critical cone {0} is a first-order fact); `escaped`/`refuted` assert, under exact second derivatives, that a lower `h` was found by evaluation along a critical direction or a curved path, and under differenced (quasi-Newton) ones only a strictly lower-violation point within the local radius confirmed at three shrinking scales; `limited` includes a limit already in force when the check started (no work done; a stop token and a callback's stop alike) |
 
 ### 3.5 Unchanged records
 
@@ -374,7 +388,10 @@ its v0 keys `prim_obj`, `econ_inf`, `icon_inf` and renames `kkt_inf` -> `station
 2. When `returned_best_iterate == false` and scaling is inactive, the final depth-0 `iter` core residuals
    (`stationarity`, `feasibility`, `complementarity`, and equally the `_caller` keys) equal `solve.end.convergence`'s.
    A row whose `stationarity <= optimality_tol`, `feasibility <= feasibility_tol` and `complementarity <= tolerance`
-   is the row a converged solve stops on (the test is on these printed values).
+   is the row a converged solve stops on (the test is on these printed values). On the interior-point engine that
+   needs one more thing the row does not print: the declared variable bounds within `feasibility_tol`.
+   `solve.end.feasibility` includes them. With an `objective_scale` other than 1 the caller-unit bounds of section 3.1
+   apply too.
 3. `factorizations` on the last row <= `solve.end.work.factorizations`.
 4. The message identities of spec 2.7, and v0's QP-tier identities.
 5. One `IterationEvent` per depth-0 `iter` line, and ONE MEANING on every carrier: the callback event, the
@@ -481,7 +498,11 @@ The column header is reprinted at the first row, every 20 rows and after a messa
 exist at that row (no step reached the point, on both engines). Every `stat_scl feas_scl comp_scl` value is **the number the convergence
 test compares with its tolerance**, in the scaled problem's units (`_scl`: the units the solver works in; on an unscaled
 solve they are the caller's units). The tolerances are on the `tolerances` header line; a solve ends `Optimal` when
-every column below that has a tolerance is at or under it (the IPM tests strictly under). Caller-unit values are the
+every column below that has a tolerance is at or under it (the IPM tests strictly under). The IPM tests one more
+quantity, which no column shows: the violation of the declared variable bounds, against `feasibility_tol`
+(`solve.end`'s `feasibility` includes it). With an `objective_scale` other than 1, or under `ipm.gradient_scaling`, it
+also tests the measures in the caller's units against fixed bounds: stationarity 1, constraint violation 1e-4,
+complementarity 1e-4. Caller-unit values are the
 `*_caller` keys of the JSON `iter` record, not console columns.
 
 Common to both engines:

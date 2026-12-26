@@ -571,6 +571,7 @@ inductive SolveStatus
 
 /-- The restoration sub-solve's answer (`restoration-subsolve.md`, `SubOut`). -/
 structure SubOut (σ : Sig) where
+  /-- `rs.status`, the sub-solve's own status, not the one the parent reports -/
   status : SolveStatus
   xr : Option (Vec σ.n)
   evr : Vals σ
@@ -580,6 +581,9 @@ structure SubOut (σ : Sig) where
   hR : Rd
   pricedFeas : Rd
   stalled : Bool
+  /-- The flag as the claiming arm writes it (S:8791-8799): the phase ended optimal with a claim,
+  the second-order check did not refute the point, and `feasibility_subsolve_certifies(…)` holds;
+  false on every other answer. RECORDED: the model does not tie the bit to a claim. -/
   certified : Bool
   /-- `stopped_in_recovery` (S:8460-8482) -/
   stopped : Bool
@@ -1447,10 +1451,10 @@ def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DS
            pending := none, fp := none, stale := true, haveSeed := false, latch := o.latch }
 
 /-- RS-10/RS-11/RS-15: the exit writes (S:8487-8515, 8654-8902). What moves, by branch:
-* **kept restored point** (finite read-back, not stopped, and a certified `kInfeasible` or no
-  worse than the entry): `x := xr` (S:8661), `atStart := false` (S:8663), `λ` from the sub's
+* **kept restored point** (finite read-back, not stopped, and a certified infeasible verdict or
+  no worse than the entry): `x := xr` (S:8661), `atStart := false` (S:8663), `λ` from the sub's
   selectors (S:8668-8669); the latch from the sub.
-* **no-worse revert** (S:8877-8888: not a certified `kInfeasible`, not stopped, worse than the
+* **no-worse revert** (S:8877-8888: no certified infeasible verdict, not stopped, worse than the
   entry): `x`, `λ` and `atStart` go back to the entry values stashed at S:8657-8660
   (`st.at_start = entry_at_start`, S:8886). The model writes that as "unchanged": the state
   `exitState` receives is the requester's, whose `x`, `λ`, `atStart` the admission writes do
@@ -1461,10 +1465,16 @@ def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DS
   moves. This holds on the non-finite exit too: its `λ := 0` (S:8494-8495) is undone by the
   stash restore.
 * **non-finite exit, not stopped** (S:8487-8515): `λ := 0`, `x` and `atStart` kept.
-`ev` is never updated on an exit (S:8662 sets `ev_lags_x` instead). -/
+`ev` is never updated on an exit (S:8662 sets `ev_lags_x` instead).
+
+**The certified verdict is `status = optimal` and `certified`** (corrected 2026-12-22,
+`contracts/README.md` correction 41). `o.status` is the status of the SUB-SOLVE. The code tests the
+status that the parent reports, `st.resto.status == kInfeasible` (S:8877), and the only place that
+writes it is the arm of a sub-solve that ended `kOptimal` (S:8716-8800), where the certified flag
+is set too. The model had `o.status = .infeasible`, which no certified answer has. -/
 def exitState (s : DState σ) (o : SubOut σ) : DState σ :=
   let keep : Prop := o.kktFin = true ∧ o.stopped = false ∧
-    (o.status = .infeasible ∧ o.certified = true ∨ o.noWorse = true)
+    (o.status = .optimal ∧ o.certified = true ∨ o.noWorse = true)
   let nonFin : DState σ :=
     if o.stopped = true then { s with latch := o.latch }
     else { s with lamE := 0, lamI := 0, latch := o.latch }

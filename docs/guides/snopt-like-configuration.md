@@ -66,7 +66,10 @@ elastic ladder inside the QP tier (rho escalation over relaxed subproblems,
 feasibility restoration phase (a nested solve of an infeasibility measure,
 bounded by `advanced.max_restoration_entries`, default 10) which, when it
 ends at a stationary point of the violation that is still infeasible, returns
-`SolveStatus::kInfeasible` with `SolveResult::infeasibility_certified == true`.
+`SolveStatus::kInfeasible`. `SolveResult::infeasibility_certified` is then true only
+if the constraints linearized at that point were also proved to have no solution
+within the variable bounds; for nonlinear constraints that is in general no proof
+that the problem has no feasible point ([statuses.md](../statuses.md#kinfeasible-certified-or-not)).
 Neither takes an elastic weight option. Both are automatic; there is no
 switch to force "elastic mode from the start".
 
@@ -266,16 +269,16 @@ SNOPT user guide:
 | hven `SolveStatus` | SNOPT INFO family |
 | --- | --- |
 | `kOptimal` | finished successfully (optimality conditions satisfied) |
-| `kAcceptable` | reported by the SQP engine only when a failure exit returns a point inside the acceptable tier (`termination.acceptable_*_tol`, each read as the larger of it and its convergence tolerance; on a scaled solve also in the caller's units); the stop reason is then `kNone` and the message names the exit |
-| `kInfeasible`, `infeasibility_certified == true` | "problem appears to be infeasible" (nonlinear infeasibilities minimized). `SolveResult::infeasibility_second_order` says whether the point also passed hven's second-order check (`kPassed`, exact second derivatives only, to the check's stated tolerance) or the certificate is first-order only (`kLimited`, what SNOPT itself reports; always the case under quasi-Newton second derivatives) |
-| `kInfeasible`, not certified (`kSubproblemFailure`, `kRestorationSecondOrderRefuted`) | infeasible family, weaker: no claim about the model. `kRestorationSecondOrderRefuted` means hven found a lower-violation point it did not escape to (escape or iteration budget spent, or the point could not be evaluated): with exact second derivatives a proof that the point is NOT a local minimizer of the violation, with quasi-Newton ones only that a strictly lower-violation point exists within the local radius; nearest to SNOPT's "cannot satisfy the nonlinear constraints" codes. |
+| `kAcceptable` | reported by the SQP engine only when a failure exit returns a point inside the acceptable tier (`termination.acceptable_*_tol`, each read as the larger of it and its convergence tolerance; on a scaled solve also in the caller's units); the stop reason is then `kNone` and the message names the exit. Also a converged point that misses `optimality_tol` at the returned multipliers and is inside that tier |
+| `kInfeasible`, stop reason `kNone` | "problem appears to be infeasible" (nonlinear infeasibilities minimized). hven does not claim a minimum: the point is stationary for the violation, to a tolerance. `SolveResult::infeasibility_second_order` says whether it also passed hven's second-order check (`kPassed`, to the check's stated tolerance) or the evidence is first-order only (`kLimited`, what SNOPT itself reports; under quasi-Newton second derivatives always, unless the point has no critical direction). `infeasibility_certified == true` adds a proof that the constraints linearized at the point have no solution within the variable bounds; for nonlinear constraints that is in general no proof about the problem |
+| `kNumericalError` with `kRestorationSecondOrderRefuted` | no claim about the model: hven found a lower-violation point it did not escape to (escape or iteration budget spent, or the point could not be evaluated): with exact second derivatives a proof that the point is NOT a local minimizer of the violation, with quasi-Newton ones only that a strictly lower-violation point exists within the local radius; nearest to SNOPT's "cannot satisfy the nonlinear constraints" codes. |
 | `kIterationLimit` | iteration limit reached (major) |
 | `kWorkLimit` | iteration/work limit family (minor-iteration budget or factorization cap) |
 | `kTimeLimit` | no standard SNOPT INFO; the shim must choose (a resource-limit code, or its own) |
 | `kNumericalError` | numerical difficulties; also covers unserviceable restoration and non-finite evaluation (`StopReason::kNonFiniteStart`, `kNonFiniteIterate`, `kRestorationRefused`, ...). SNOPT's "function evaluation error" family is the right target for the non-finite stops. |
 | `kInterrupted` | user requested stop (callback `kStop`, `SolveBudget::stop`, or an escaped exception: `StopReason::kCallbackStop`, `kStopRequested`, `kException`) |
 | unbounded | The SQP engine has no unbounded status. An unbounded problem presents as `kNumericalError` or an iteration limit. Do not report SNOPT's unbounded code from hven's result without extra evidence. |
-| `kStalled` | no direct SNOPT INFO; nearest are "current point cannot be improved" (numerical difficulties family) and the minor-iteration limit for `kSubproblemIterationLimit`. The SQP engine reports it only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled` (see [statuses.md](../statuses.md)); the stop reason says which, and the shim maps on it |
+| `kStalled` | no direct SNOPT INFO; nearest are "current point cannot be improved" (numerical difficulties family) and the minor-iteration limit for `kSubproblemIterationLimit`. The SQP engine reports it only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`, or with `kNone` at a converged point that misses `optimality_tol` at the returned multipliers (see [statuses.md](../statuses.md)); the stop reason says which, and the shim maps on it |
 | `kDiverging` | not reported by the SQP engine (interior point only) |
 
 Counts for the shim's outputs (`hven/solver/solve_result.h`,
@@ -318,11 +321,9 @@ lower bound before the shim negates anything. Do not assume the two agree.
 - **Scaled versus caller units.** With scaling engaged (`column_scaling`
   `kAuto` firing, or `row_scaling`), hven gates convergence on scaled
   residuals but reports `x`, `f`, multipliers and the four terminal residuals
-  in caller units. A `kOptimal` result may therefore show a caller-scale
-  `kkt_residual` above `optimality_tol` (`SqpResult::scaling` carries both).
-  Column-scaled solves also require a caller-unit feasibility check and a
-  componentwise caller-unit stationarity check: each component within
-  `optimality_tol` absolutely or relative to its own terms
+  in caller units (`SqpResult::scaling` carries the scaled residual).
+  Scaled solves also require, in caller units, feasibility within
+  `feasibility_tol` and each stationarity component within `optimality_tol`
   (`SqpCounters::scaled_convergence_refusals`). This is not SNOPT's test: SNOPT tests its
   reduced gradients against `Major optimality tolerance` scaled by the size of the duals, on its
   scaled problem (User's Guide v7, section 7.7, eq. (7.2)). A point the check refuses gets its

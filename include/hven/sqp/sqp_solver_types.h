@@ -162,7 +162,8 @@ struct SqpEqualityBasisReport {
     /// kCertificate, so 0 is the expectation and the IPARM-SURFACE evidence).
     Index gram_perturbed_pivots = 0;
     /// Of those factorizations, the ones whose backend reported no perturbed-pivot
-    /// count (0 on MKL; Accelerate UNOBSERVED).
+    /// count (0 on MKL; Accelerate UNOBSERVED). The Gram matrix of a single row is factorized
+    /// densely, which perturbs no pivot, and is not counted here.
     Index gram_perturbation_unobserved = 0;
     /// Three consecutive majors recomputed; the QPs carried every row thereafter.
     bool switched_off = false;
@@ -185,7 +186,8 @@ struct SqpEqualityBasisReport {
         Index compute = 0;        ///< kLift refusals of the solve's own splits.
         Index qp_projection = 0;  ///< The QP subproblem's rhs projection.
         Index soc_projection = 0; ///< The SOC subproblem's rhs projection.
-        Index commit_lift = 0;    ///< The two commit lifts (direct and SOC acceptance).
+        Index commit_lift = 0;    ///< The two commit lifts (direct and SOC acceptance), and that of
+                                  ///< the multipliers taken at a rejected step.
         Index prox_centre = 0;    ///< The SSN prox-centre lift.
     };
     LiftRefusalSites lift_refusal_sites;
@@ -242,31 +244,40 @@ struct SqpTiming {
 /// shared SolveResult diagnostics are a different, declared-space measurement.
 ///
 /// All four are NaN on the non-finite-iterate kNumericalError exit: nothing was
-/// measured there. On a certified kInfeasible exit they measure the problem's
-/// own KKT conditions at the returned (infeasible) point, so `feasibility` is
-/// large by construction and `stationarity` is the ordinary grad-L measure, not
-/// the subgradient certificate's residual.
+/// measured there. On a kInfeasible exit they measure the problem's own KKT
+/// conditions at the returned (infeasible) point, so `feasibility` is large by
+/// construction and `stationarity` is the ordinary grad-L measure, not the slope
+/// of the constraint violation.
 ///
 /// One qualification, on the engine's own columns: when
 /// `counters.ssn.ssn_sign_swept > 0` the sign sweep clamped negative inequality
 /// prices AFTER this measurement, so these describe the PRE-SWEEP multipliers
-/// while `lambda` holds the swept ones; `stationarity` is then optimistic by at
-/// most `ssn_sign_sweep_max * ||Ji||inf`, and `complementarity` can only be
-/// over-stated. Not on a column-scaled solve (`scaling.columns_active`): there
-/// the four are re-measured on the caller's model at the returned, post-sweep
-/// multipliers. The shared base is measured at the SWEPT prices: its `stationarity`
-/// and `complementarity` describe exactly the `lambda` and `z` returned (since
-/// 2026-12; before, a sweep left them NaN).
+/// while `lambda` holds the swept ones: the `stationarity` here can differ from
+/// the one at the returned multipliers by at most `ssn_sign_sweep_max` times the
+/// largest column sum of |Ji| over the swept rows, and `complementarity` can only
+/// be over-stated. The status is held against the returned multipliers: a
+/// kOptimal or kAcceptable means its stationarity tolerance there too. Not on a column-scaled solve
+/// (`scaling.columns_active`): there the four are re-measured on the caller's model at the
+/// returned, post-sweep multipliers. The shared base is measured at the SWEPT prices: its
+/// `stationarity` and `complementarity` describe exactly the `lambda` and `z` returned (since
+/// 2026-12; before, a sweep left them NaN). Where a price was set to 0, the returned `z` is formed
+/// again from grad L at the returned `lambda` (0.2.3), except where the prices are a
+/// restoration's own.
 struct SqpConvergence {
     /// Reduced/projected ||grad L||inf at the returned point.
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     /// max(||cE||inf, max(cI)+, bound violation) at the returned point.
     double feasibility = std::numeric_limits<double>::quiet_NaN();
-    /// max_j |lambda_i(j)| * max(0, -cI_j(x)) at the returned point: each inequality price
-    /// against its row's slack on the feasible side, zero for a row at or beyond its bound (a
-    /// violation is in `feasibility`, not here; one-sided since v0.2.2). A range row is two
-    /// inequality rows, each against its own bound; equality rows carry no term. Gated at
-    /// common.optimality_tol on a kOptimal exit -- see IterationRecord::complementarity.
+    /// The largest price times distance at the returned point, over the inequality rows,
+    /// |lambda_i(j)| * max(0, -cI_j(x)), and over the variable bounds that count as active
+    /// (within common.feasibility_tol), the bound price times the distance to the side that
+    /// price pays for. One-sided: a row or bound at or beyond its limit charges nothing (a
+    /// violation is in `feasibility`, not here). A range row is two inequality rows, each
+    /// against its own bound; equality rows carry no term. Gated at common.optimality_tol on a
+    /// kOptimal exit -- see IterationRecord::complementarity. A bound price needs the objective's
+    /// gradient and the rows' Jacobians: where one could not be measured at the returned point,
+    /// this is NaN if a variable is beside a side it counts as active at. On the side its product
+    /// is 0 at any price, and if that holds for all of them this is the rows' part.
     double complementarity = std::numeric_limits<double>::quiet_NaN();
     /// max(stationarity, feasibility). Not the whole convergence test:
     /// complementarity is gated separately.
@@ -282,20 +293,29 @@ struct SqpConvergence {
 ///
 /// On a non-kOptimal exit `x` is the FINAL ITERATE reached and the multipliers
 /// are whatever the last successful subproblem priced -- NOT cleared, because they
-/// are the caller's evidence about where the solve stopped.
+/// are the caller's evidence about where the solve stopped. Where a restoration phase ended the
+/// solve without a verdict, `x` is the iterate of the phase with the least feasibility residual,
+/// with the restoration problem's multipliers there (see below), or, if none is better or if the
+/// solve was stopped inside the phase, the point it was entered from, with the multipliers held
+/// there (docs/statuses.md).
 ///
-/// On a certified kInfeasible exit the multipliers mean something stronger and
-/// DIFFERENT, and must not be read as prices of the NLP's own constraints: they
-/// are the RESTORATION problem's multipliers, a SUBGRADIENT CERTIFICATE that the
-/// returned x is a stationary point of h(x) = the sum of the rows' violations
-/// (the l1 norm of the equality residuals plus the positive parts of the
-/// inequality ones). Over the rows: the Jacobian-transpose product of `lambda`
-/// minus `z` is zero; an equality row's multiplier lies in [-1, 1] and equals the
-/// sign of its residual wherever that is nonzero; an inequality row's multiplier
-/// lies in [0, 1], is 1 where the row is violated and 0 where it is slack. There
-/// is no objective-gradient term, which is what makes it a certificate of
-/// infeasibility rather than of optimality. `z` on this exit is likewise the
-/// restoration problem's bound price.
+/// On a kInfeasible exit with stop reason kNone, certified or not, the multipliers
+/// mean something DIFFERENT, and must not be read as prices of the NLP's own
+/// constraints: they are the RESTORATION problem's multipliers, the subgradient
+/// from which its convergence test read that the returned x is a stationary point,
+/// to its tolerances, of h(x) = the sum of the rows' violations (the l1 norm of the
+/// equality residuals plus the positive parts of the inequality ones). Just before
+/// the status is set, this is tested over every row, in your units, those that the
+/// equality split dropped included, to common.optimality_tol: the Jacobian-transpose
+/// product of `lambda` minus `z` is zero; an equality row's multiplier lies in
+/// [-1, 1] and equals the sign of its residual wherever that exceeds
+/// 2 * common.feasibility_tol in size; an inequality row's multiplier lies in [0, 1]
+/// and is 1 where the row is violated by more than that; where the row is slack, the
+/// multiplier times the slack is zero. A row within 2 * common.feasibility_tol counts
+/// as satisfied and may have any multiplier of its interval. There is
+/// no objective-gradient term: they describe the violation, not the objective. They
+/// are not the proof behind SolveResult::infeasibility_certified, which may use other
+/// multipliers. `z` on this exit is likewise the restoration problem's bound price.
 ///
 /// The one exception is the non-finite-iterate kNumericalError exit, where
 /// `lambda` and `z` are cleared: at a NaN iterate nothing was measured. `f` is

@@ -6,6 +6,7 @@
 // claim stream, opened by its dimension preamble, and the MATERIALIZED
 // variable-bound structure.
 
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
@@ -262,4 +263,41 @@ TEST(BoundStructureDigest, OrderIsSignificant) {
     feed_variable_bound(reversed, VariableBound{1, 0.0, 1.0});
 
     EXPECT_NE(forward.value(), reversed.value());
+}
+
+// ---------------------------------------------------------------------------
+// The library's own bound digest
+// ---------------------------------------------------------------------------
+
+// declaration_key takes its bound conjunct from the library's own function, not from the public
+// materialized_bound_digest. The two must agree, or a saved warm start would no longer fit.
+TEST(DeclarationKeyTest, BoundConjunctIsThePublicBoundDigest) {
+    const double largest = std::numeric_limits<double>::max();
+    const double tiny = std::numeric_limits<double>::denorm_min();
+    const double sides[] = {
+        -kInf,   -largest, -2.0, -tiny, -0.0, 0.0, tiny, 0.5, 0.75, 2.0, std::nextafter(2.0, 3.0),
+        largest, kInf};
+    int compared = 0;
+    for (const double lower : sides) {
+        for (const double upper : sides) {
+            if (lower > upper) {
+                continue; // an empty interval, refused by both
+            }
+            const AssemblyDeclaration declaration =
+                bounded(3, {VariableBound{1, lower, upper}, VariableBound{2, -kInf, 4.0}});
+            EXPECT_EQ(hven::declaration_key(declaration).bound_digest,
+                      materialized_bound_digest(declaration))
+                << lower << " <= x <= " << upper;
+            ++compared;
+        }
+    }
+    EXPECT_EQ(compared, 92);
+
+    // One value written out, so that the two cannot change together: x1 >= 0, x0 and x2 free.
+    Fnv1a hash;
+    for (const int fed : {0, 0, 1, 1, 2, 0}) {
+        hash.feed_index(fed);
+    }
+    EXPECT_EQ(hven::declaration_key(bounded(3, {VariableBound{1, 0.0, kInf}})).bound_digest,
+              hash.value());
 }

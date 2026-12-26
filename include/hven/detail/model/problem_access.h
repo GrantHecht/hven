@@ -24,6 +24,8 @@ struct SolveResult;
 
 namespace hven::detail {
 
+class FeasiblePointJudge;
+
 struct NonLinearProgram;
 class NlpModel;
 class NlpModelAssembly;
@@ -37,10 +39,14 @@ Problem problem_from_program(NonLinearProgram &program);
 /// @brief A Problem over an SQP model. The interior-point engine transcribes it
 ///        on its first solve (NlpAdapterCore, then make_nlp_program).
 Problem problem_from_model(std::shared_ptr<const NlpModel> model);
-/// @brief A Problem over a borrowed SQP model.
+/// @brief A Problem over a borrowed SQP model. A model's two blocks of rows are read separately,
+///        so a point counts against kInfeasible only where both were read at it. Where every
+///        equality row was set aside as dependent, restoration reads no equalities: a point it
+///        tries does not count, and the solve can still end kInfeasible after it.
 Problem problem_from_model(const NlpModel &model);
 
-/// @brief A Problem over a borrowed claim-stream bridge; SQP only.
+/// @brief A Problem over a borrowed claim-stream bridge; SQP only. Its points are not judged: a
+///        solve of it can end kInfeasible after it evaluated a point that is feasible.
 Problem problem_from_assembly(NlpModelAssembly &bridge);
 
 /// @brief A temporary Problem that binds to a solver's `Problem &` parameter for
@@ -99,6 +105,12 @@ struct ProblemAccess {
     /// @brief The interior-point program if one is built; nullptr otherwise.
     static const NonLinearProgram *built_ipm_program(const Problem &problem) noexcept;
 
+    /// @brief Shows every evaluation of the problem's rows to @p judge from here on, null ending
+    ///        it, and returns the judge there was: for the time of one solve, after sqp_target()
+    ///        (which can build the model anew). A Problem from a bridge or from pieces is not
+    ///        judged.
+    static FeasiblePointJudge *show_rows_to(Problem &problem, FeasiblePointJudge *judge) noexcept;
+
     /// @brief The SQP's form, refreshed for this solve.
     /// @param exact_hessian Whether the solve reads the problem's Hessian.
     /// @param infinite_bound The solve's CommonOptions::infinite_bound: an Nlp's
@@ -149,11 +161,18 @@ struct ProblemAccess {
     static void compose_rows_into(const Problem &problem, const Vec &lambda_e, const Vec &lambda_i,
                                   Vec &out);
 
-    /// @brief The engines' constraint blocks as row values @p g (SolveResult::g's
+    /// @brief The engines' constraint blocks at @p x as row values @p g (SolveResult::g's
     ///        definition) and row violation @p violation (>= 0, 0 on a free row,
     ///        NaN kept); both empty when a block is not at its row count.
-    static void compose_row_values_into(const Problem &problem, const Vec &ce, const Vec &ci,
-                                        Vec &g, Vec &violation);
+    static void compose_row_values_into(const Problem &problem, const Vec &x, const Vec &ce,
+                                        const Vec &ci, Vec &g, Vec &violation);
+
+    /// @brief The problem's own g(@p x), one entry per declared row, where the last evaluation of
+    ///        an Nlp was at @p x; else empty. No callback is made.
+    static Vec row_values_at(const Problem &problem, const Vec &x);
+    /// @brief Makes that evaluation the last one again, for a result at an earlier @p x: its g is
+    ///        then the problem's own (SolveResult::g). No callback is made.
+    static void put_back_row_values(const Problem &problem, const Vec &x, const Vec &g);
 
     /// @brief compose_row_values_into with no problem: [ce; ci] and
     ///        [|ce|; max(ci, 0)].

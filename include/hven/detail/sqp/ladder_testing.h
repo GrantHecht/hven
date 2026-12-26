@@ -93,6 +93,9 @@ struct SqpLadderSeam {
     static inline int off_rows_inloop_rungs = 0;
     /// How many rungs `off_rows_rungs` / `off_rows_inloop_rungs` replaced (read by the test).
     static inline int off_rows_forced = 0;
+    /// THE STEP'S ORIGIN (0.2.3): SqpMajorRow::kernel_step of each row of the TOP-LEVEL driver's
+    /// history, in its order, since the last reset (read by the test).
+    static inline std::vector<bool> kernel_steps;
     /// ZERO-STEP AGREEMENT: > 0 adds +this to column 2 and -this to column 4 (column 0 alone on a
     /// QP of at most 5 columns) of every kOptimal walk step of the restoration sub-driver that
     /// the walk itself reads as NO MOTION (inf-norm within qp_no_motion_tol): a noise step, net
@@ -110,8 +113,9 @@ struct SqpLadderSeam {
     /// How many steps were replaced (read by the test).
     static inline int replaced_optimal_walk_steps = 0;
     /// The same for the elastic tier: the step of the next `replace_elastic_answers` usable
-    /// elastic answers of the TOP-LEVEL driver at a violation within feas_tol (where the driver
-    /// tests the answer's projection) is replaced by `replacement_step`, multipliers kept. 0 = off.
+    /// elastic answers of the TOP-LEVEL driver is replaced by `replacement_step`, multipliers
+    /// kept: before the projection test where the violation is within feas_tol, on adoption
+    /// above it. 0 = off.
     static inline int replace_elastic_answers = 0;
     /// How many elastic answers were replaced (read by the test).
     static inline int replaced_elastic_answers = 0;
@@ -318,6 +322,7 @@ struct SqpLadderSeam {
         replaced_optimal_walk_steps = 0;
         replace_elastic_answers = 0;
         replaced_elastic_answers = 0;
+        kernel_steps.clear();
     }
 };
 

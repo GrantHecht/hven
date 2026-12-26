@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <deque>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -34,7 +35,8 @@ namespace hven::detail {
 /// The fraction of trust_region_initial the trust region restarts at when the main loop
 /// resumes from restoration: one order of magnitude is the conservative reading
 /// of "start again", and the growth rule earns it back (see sqp_solver.h's
-/// WHAT RESUMING DOES).
+/// WHAT RESUMING DOES). A solve on the active-set kernel alone goes on with the phase's
+/// radius instead (globalization/trust_region.h, resumed_radius).
 inline constexpr double kRestoreRadiusFactor = 0.1;
 
 /// The fraction of the windowed best parent h the phase must reach to stay alive: a
@@ -298,9 +300,9 @@ class RestorationModel final : public NlpModel {
     Index curvature_residual_evals() const;
 
     /// Components of `x_entry` strictly outside the box, clamped into it for
-    /// the start point. 0 on an in-box entry, and 0 when the rows are not finite
-    /// at the clamped point, where the start stays the entry (the centre, at
-    /// zeta > 0, is clamped regardless).
+    /// the start point. 0 on an in-box entry, and 0 when the model throws
+    /// EvaluationError or returns a non-finite row at the clamped point, where the
+    /// start stays the entry (the centre, at zeta > 0, is clamped regardless).
     Index start_clamps() const;
 
     double eval_f(const Vec &y) const override;
@@ -311,9 +313,9 @@ class RestorationModel final : public NlpModel {
     /// rather than of some trade-off against f. At zeta > 0 the x-block is
     /// `zeta D^2 (x - x_k)` and the stationarity claim changes with it -- what a
     /// stationary point of the wrapper is then stationary for is `h + P`, which
-    /// is why the driver computes `||J^T lambda - z_sub||_inf` EXPLICITLY before
-    /// it certifies anything, rather than reading the claim off the sub-solve's
-    /// own kOptimal (SqpResult::infeasibility_certified). The argument is named
+    /// is why the driver computes `||J^T lambda - z_sub||_inf` EXPLICITLY for its
+    /// first-order test (feasibility_subsolve_certifies), rather than reading it off
+    /// the sub-solve's own kOptimal. The argument is named
     /// at both weights because the vector depends on it at one of them.
     Vec eval_grad(const Vec &y) const override;
 
@@ -362,17 +364,35 @@ class RestorationModel final : public NlpModel {
     /// unregularized one reads its constraint Hessian, so it answers for it.
     bool has_hessian() const override { return regularized_ || model_.has_hessian(); }
 
+    /// The wrapped model's declared patterns, augmented exactly as eval_jac_e, eval_jac_i and
+    /// eval_hess augment its values: nothing is evaluated, at the start point or elsewhere.
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override;
+
     /// [ Je(x) | diag(sigmaE) | -diag(sigmaE) | 0 ]
     Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &y) const override;
 
     /// [ Ji(x) | 0 | 0 | -diag(sigmaI) ]
     Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &y) const override;
 
+    /// The patterns eval_hess, eval_jac_e and eval_jac_i return, from the wrapped model's own
+    /// (@p inner_hess, @p inner_jac_e, @p inner_jac_i: compressed, values ignored) and without a
+    /// model call. The stored values of the results mean nothing.
+    void augment_patterns(const SpMatRM &inner_hess, const SpMatRM &inner_jac_e,
+                          const SpMatRM &inner_jac_i, SpMatRM &hess, SpMatRM &jac_e,
+                          SpMatRM &jac_i) const;
+
     const Vec &lower() const override;
     const Vec &upper() const override;
     Vec start_point() const override;
 
   private:
+    /// The augmented matrices, built from the wrapped model's own: the one body of each
+    /// evaluation and of augment_patterns.
+    SpMatRM augment_hess(const SpMatRM &inner, double obj_scale) const;
+    SpMatRM regularized_hess(double weight) const;
+    SpMatRM augment_jac_e(const SpMatRM &inner) const;
+    SpMatRM augment_jac_i(const SpMatRM &inner) const;
+
     const NlpModel &model_;
     Index nx_ = 0, me_ = 0, mi_ = 0, n_ = 0;
     Vec sigma_e_, sigma_i_;
@@ -407,7 +427,7 @@ class RestorationModel final : public NlpModel {
 /// `||Je^T lambda_e + Ji^T lambda_i - z||_inf`.
 ///
 /// A subgradient of `h`, not of the Lagrangian: there is NO `grad f` term --
-/// that absence is what makes it a certificate of infeasibility -- and `z` is
+/// that absence is what makes it a first-order statement about the violation -- and `z` is
 /// the restoration sub-problem's own bound price, UNCORRECTED. Subtracting
 /// `grad P` from it would make this identically zero at every
 /// wrapper-stationary point, i.e. certify everything.
@@ -418,8 +438,9 @@ class RestorationModel final : public NlpModel {
 double subgradient_certificate_residual_inf(const NlpEval &ev, const Vec &lambda_e,
                                             const Vec &lambda_i, const Vec &z);
 
-/// @brief The certificate's GATE at a kOptimal feasibility sub-solve: may that
-/// sub-solve's verdict be read as a certificate of infeasibility for `h`?
+/// @brief The first-order test at a kOptimal feasibility sub-solve: may that
+/// sub-solve's verdict be read as stationarity of `h`, to the tolerance? It is not a
+/// proof of infeasibility and does not set SolveResult::infeasibility_certified.
 ///
 /// AT `proximity == 0` THE ANSWER IS YES WITHOUT READING ANYTHING, and that is
 /// the point of this function's shape rather than an optimization. The

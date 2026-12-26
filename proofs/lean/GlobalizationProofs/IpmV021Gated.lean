@@ -65,7 +65,9 @@ for the gate to open eventually, `hcoh` for the open-gate tail's rejection claus
 
 **Tolerance gaps (rule 7).** Exact reals, as `IpmV021A7`: the code compares `θ ≤ θ_min`,
 evaluates (19) with `std::pow`, uses the roundoff-relaxed Armijo test under the key and a margined
-filter entry; `θ_min`'s lazy derivation from `θ₀` is not modelled. One μ-phase (F9). The
+filter entry; the statements do not cover a run with infinitely many steps that pass only through
+the round-off slack of (18) or (20), nor T1 (i) at a step that passes (18) only through it.
+`θ_min`'s lazy derivation from `θ₀` is not modelled. One μ-phase (F9). The
 filter-reset heuristic is an exception, not modelled by the unlabelled constructors.
 -/
 

@@ -218,7 +218,8 @@ target_compile_definitions(hven_sqp_ipqp_e1_arm PRIVATE
 # E1's generator was compiled at plain `-O3 -DNDEBUG -std=c++20`
 # (docs/notes/data/2026-08-m6-e1-acquisition/generator/build_e1.sh): baseline
 # ISA, no fast-math, no FMA contraction. This repository's uniform regime
-# (CLAUDE.md §7) adds `-march=native -ffast-math`, and all three differences
+# (CLAUDE.md §7) adds `-march=native` and allows contraction, and
+# HVEN_FP_MODE=SAFER_FAST adds `-ffast-math`; all three differences
 # matter — contraction moves the constructed `g` and the verifier's
 # cancellation residual, while the ISA and reassociation flags move Eigen's
 # SimplicialLDLT and hence `licq_d_min`. Turning ALL of them off for THIS

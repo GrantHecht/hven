@@ -44,6 +44,7 @@
 // positive one. Nothing downstream reads a sign bit off a zero, but the
 // preservation bar here is bit-identity, and this costs nothing to keep.
 
+#include <cstdint>
 #include <vector>
 
 #include <Eigen/Core>
@@ -56,6 +57,10 @@
 #include <hven/model/claim_space.h>
 #include <hven/model/claim_stream_source.h>
 #include <hven/model/structure_identity.h>
+
+namespace hven {
+class Problem;
+}
 
 namespace hven::detail {
 
@@ -109,6 +114,10 @@ class AssemblyEvalSeam {
     ///        current destinations were laid against.
     StructureEpoch epoch() const noexcept { return epoch_at_lay_; }
 
+    /// @brief Names the problem whose declared row values every bundle carries from now on
+    ///        (NlpEval::rows); null for none. It must outlive this seam.
+    void read_row_values_of(const Problem *problem) noexcept { rows_of_ = problem; }
+
     /// @brief The provider this seam is bound to.
     ClaimStreamSource &aggregate() const noexcept { return *aggregate_; }
 
@@ -143,6 +152,33 @@ class AssemblyEvalSeam {
     /// @param x the point, in declaration space.
     /// @return the bundle.
     NlpEval eval_nlp_values(const Vec &x);
+
+    /// @brief The constraint half of eval_nlp alone: cE, cI, Je, Ji. The model's objective
+    ///        and its gradient are not called; f and grad are NaN and `all_finite` is false.
+    ///
+    /// With add_objective_value and add_objective_gradient, a full evaluation in which a failure
+    /// of the objective is told from a failure of the constraints, without evaluating anything
+    /// again that has failed.
+    ///
+    /// @param x the point, in declaration space.
+    /// @return the bundle.
+    NlpEval eval_constraints(const Vec &x);
+
+    /// @brief Fills f of a bundle from eval_constraints. `all_finite` is left to the caller, as
+    ///        below; an exception leaves @p ev as it was.
+    /// @param ev the bundle to complete, taken at THIS x.
+    /// @param x  the point, in declaration space.
+    void add_objective_value(NlpEval &ev, const Vec &x);
+
+    /// @brief Fills grad of a bundle from eval_constraints.
+    ///
+    /// The request shape that names the gradient without the objective value names the Jacobians
+    /// too: they are read again and discarded (a Problem's adapter keeps them, so the user's
+    /// callback is not called again).
+    ///
+    /// @param ev the bundle to complete, taken at THIS x.
+    /// @param x  the point, in declaration space.
+    void add_objective_gradient(NlpEval &ev, const Vec &x);
 
     /// @brief Upgrades a values-only bundle at @p x to a full one in place:
     ///        grad, Je, Ji, with the GRADIENT's finiteness folded into
@@ -203,6 +239,22 @@ class AssemblyEvalSeam {
     ///         n_struct outside [0, n()].
     QpProblem build_subproblem_without_hessian(const NlpEval &ev, const Vec &x, double obj_scale,
                                                Index n_struct, double sigma);
+
+    /// @brief The laid patterns of the Lagrangian Hessian and of the two Jacobians, as every
+    ///        published block carries them. Only the structure is meaningful: the values are
+    ///        unread. No model call; re-lays first if the structure epoch has moved.
+    const SpMatRM &hessian_pattern();
+    const SpMatRM &equality_pattern();
+    const SpMatRM &inequality_pattern();
+
+    /// @brief detail::structural_hash of the subproblem build_subproblem would return for `ev`,
+    ///        from the laid Hessian pattern. No model call: build_subproblem publishes every
+    ///        Hessian on that same pattern, so the value cannot differ from an evaluated one's.
+    ///        A model whose Hessian does not keep its laid pattern is therefore not refused here
+    ///        (NlpModelAssembly's require_claimed_nonzeros), but where the first subproblem of a
+    ///        solve is built.
+    /// @throws std::invalid_argument on a stale bundle, as build_subproblem.
+    std::uint64_t subproblem_structure_hash(const NlpEval &ev);
 
     /// @brief Installs the problem scaling (problem_scaling.h) this seam serves its outputs
     ///        under, for the rest of the solve.
@@ -303,9 +355,10 @@ class AssemblyEvalSeam {
     /// The Jacobians-alone shape: the probe's derivative bill.
     void assemble_jacobians(const Vec &x);
 
-    /// Multiplies a freshly-produced bundle's VALUE half -- f, cE, cI -- by the
-    /// installed factors. No-op when the scaling is inactive.
-    void scale_values(NlpEval &ev) const;
+    /// THE ONE STEP that ends the VALUE half of every bundle: reads the declared row values at
+    /// @p x (NlpEval::rows), without a call of the problem, and multiplies f, cE and cI by the
+    /// installed factors if the scaling is active.
+    void finish_values(NlpEval &ev, const Vec &x) const;
 
     /// Multiplies a freshly-produced bundle's DERIVATIVE half by the installed
     /// factors: the two Jacobians always, the gradient only when
@@ -321,6 +374,8 @@ class AssemblyEvalSeam {
     // arithmetic it has always run -- which is what makes the shipped default
     // (SqpOptions::row_scaling == false) cost nothing at all.
     detail::ProblemScaling scaling_;
+
+    const Problem *rows_of_ = nullptr;
 
     ClaimStreamSource *aggregate_ = nullptr;
 

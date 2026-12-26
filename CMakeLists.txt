@@ -118,26 +118,27 @@ else()
     unset(MKL_USE_SEQUENTIAL)
 endif()
 
-# Floating-point optimization policy.
-# STRICT: no fast-math relaxations
+# Floating-point optimization policy, for the library, its tests and its bench alike.
+# STRICT: no fast-math relaxations (the default; the expected values in tests/ belong to it)
 # SAFER_FAST: all fast-math optimizations except finite-math-only
-# FAST: full fast-math
-set(_HVEN_FP_MODE_DEFAULT "SAFER_FAST")
+# For the flags of a program that uses hven see docs/getting-started.md, "Fast-math flags in your
+# program".
+set(_HVEN_FP_MODE_DEFAULT "STRICT")
 
 set(HVEN_FP_MODE "${_HVEN_FP_MODE_DEFAULT}" CACHE STRING
-    "Floating-point optimization mode. Valid values: STRICT, SAFER_FAST, FAST."
+    "Floating-point optimization mode. Valid values: STRICT, SAFER_FAST."
 )
-set_property(CACHE HVEN_FP_MODE PROPERTY STRINGS STRICT SAFER_FAST FAST)
+set_property(CACHE HVEN_FP_MODE PROPERTY STRINGS STRICT SAFER_FAST)
 
 # Normalize to uppercase for comparison without FORCE-writing back to the cache,
 # so that ccmake / cmake-gui edits are not silently overwritten on re-configure.
 string(TOUPPER "${HVEN_FP_MODE}" HVEN_FP_MODE)
 
-set(_HVEN_VALID_FP_MODES STRICT SAFER_FAST FAST)
+set(_HVEN_VALID_FP_MODES STRICT SAFER_FAST)
 list(FIND _HVEN_VALID_FP_MODES "${HVEN_FP_MODE}" _HVEN_FP_MODE_INDEX)
 if(_HVEN_FP_MODE_INDEX EQUAL -1)
     message(FATAL_ERROR
-        "Invalid HVEN_FP_MODE='${HVEN_FP_MODE}'. Valid values: STRICT, SAFER_FAST, FAST."
+        "Invalid HVEN_FP_MODE='${HVEN_FP_MODE}'. Valid values: STRICT, SAFER_FAST."
     )
 endif()
 
@@ -187,13 +188,19 @@ endif()
 include(cmake/hven_compile_options.cmake)
 hven_compile_options()
 
+# The one exception to that uniform regime (CLAUDE.md section 7): the sources of the strict
+# directories and the vendored LU library are compiled strict floating-point. The helpers build
+# and register those targets; the check runs at the end of this directory, after src/ and tests/
+# have registered theirs, and fails the configure if one lost its strict options or strict code
+# is compiled any other way.
+include(cmake/hven_strict_fp.cmake)
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hven_check_strict_fp)
+
 message(STATUS "Floating-point mode: ${HVEN_FP_MODE}")
 if(HVEN_FP_MODE STREQUAL "STRICT")
     message(STATUS "IEEE 754 compliance: STRICT (no fast-math relaxations)")
-elseif(HVEN_FP_MODE STREQUAL "SAFER_FAST")
-    message(STATUS "IEEE 754 compliance: SAFER_FAST (fast-math except finite-math-only)")
 else()
-    message(STATUS "IEEE 754 compliance: FAST (full fast-math)")
+    message(STATUS "IEEE 754 compliance: SAFER_FAST (fast-math except finite-math-only)")
 endif()
 
 if(UNIX AND NOT APPLE AND NOT HVEN_MKL_THREADING STREQUAL "sequential")
@@ -210,7 +217,7 @@ endif()
 ###################### Find and set our dependencies ###########################
 ################################################################################
 
-foreach(_hven_dep eigen fmt)
+foreach(_hven_dep eigen fmt lusol-cpp)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/dep/${_hven_dep}/CMakeLists.txt")
         message(FATAL_ERROR
             "Bundled ${_hven_dep} not found at dep/${_hven_dep}/. "
@@ -236,6 +243,32 @@ target_include_directories(hven_dep_fmt SYSTEM INTERFACE
 )
 target_compile_definitions(hven_dep_fmt INTERFACE FMT_HEADER_ONLY)
 add_library(fmt::fmt-header-only ALIAS hven_dep_fmt)
+
+# lusol-cpp -- the sparse LU factorization (a C++ port of LUSOL), vendored at dep/lusol-cpp and
+# built from its own CMakeLists.txt as the static library `lusol` (alias lusol::lusol). Its tests,
+# examples and install rules stay off (they default off under add_subdirectory; set here so a
+# parent's cache cannot turn them on). hven links it PRIVATE: no public hven header includes it.
+# Because libhven.a is static, the link still reaches every consumer, so `lusol` is installed and
+# exported with hven's own targets (the install block below) as hven::lusol, a link-only target
+# nobody names: find_package(hven) and add_subdirectory(hven) consumers need nothing new.
+set(LUSOL_BUILD_TESTS OFF)
+set(LUSOL_BUILD_EXAMPLES OFF)
+set(LUSOL_INSTALL OFF)
+add_subdirectory(dep/lusol-cpp)
+# The strict floating-point exception (CLAUDE.md section 7): lusol-cpp's arithmetic is validated
+# bit-for-bit against the reference LUSOL with contraction off; it already compiles with
+# -ffp-contract=off and no fast-math flag of its own, and this pins it (on every frontend) and
+# registers it for the check.
+hven_strict_fp_target(lusol)
+# The exported target is link-only: its headers are not installed (no public hven header needs
+# them), so lusol-cpp's own $<INSTALL_INTERFACE:include> would name headers that are not there.
+# Keep its build-tree include directory only.
+set_property(TARGET lusol PROPERTY INTERFACE_INCLUDE_DIRECTORIES
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/dep/lusol-cpp/include>")
+# hven's copy installs as libhven_lusol.a, so it cannot collide with a separately installed
+# lusol-cpp (liblusol.a) in the same prefix. Only the archive's file name changes; the target
+# is still `lusol` and is exported as hven::lusol.
+set_target_properties(lusol PROPERTIES OUTPUT_NAME hven_lusol)
 
 # Set up external dependencies
 find_package(Threads REQUIRED)
@@ -352,6 +385,11 @@ target_link_libraries(hven PUBLIC
     $<BUILD_INTERFACE:fmt::fmt-header-only>
     $<BUILD_INTERFACE:Threads::Threads>
 )
+# lusol-cpp: PRIVATE and NOT BUILD_INTERFACE-wrapped. A static library's private dependency is
+# still on its consumers' link line ($<LINK_ONLY:hven::lusol> in hvenTargets.cmake), so the
+# target is exported with hven (the install block below) instead of re-attached by
+# hvenConfig.cmake.in.
+target_link_libraries(hven PRIVATE lusol::lusol)
 target_include_directories(hven PUBLIC $<BUILD_INTERFACE:${INCLUDE_DIRS}>)
 target_link_libraries(hven PUBLIC $<BUILD_INTERFACE:${LINK_LIBS}>)
 if(APPLE)
@@ -600,6 +638,17 @@ else()
                    "building WITHOUT SNOPT (the SQP suite stays at its no-SNOPT size)")
 endif()
 
+# One Accelerate thread for every test: with more, counters can differ from run to run.
+# HVEN_GTEST_PROPERTIES goes to every gtest_discover_tests() call and is empty off Apple; the
+# function at the end of this file gives the add_test() tests the same setting.
+# ENVIRONMENT_MODIFICATION applies on top of a test's own ENVIRONMENT, which it keeps.
+set(HVEN_GTEST_PROPERTIES "")
+if(APPLE)
+    set(HVEN_TEST_THREAD_ENVIRONMENT "VECLIB_MAXIMUM_THREADS=set:1")
+    set(HVEN_GTEST_PROPERTIES
+        PROPERTIES ENVIRONMENT_MODIFICATION "${HVEN_TEST_THREAD_ENVIRONMENT}")
+endif()
+
 if(HVEN_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
@@ -639,9 +688,10 @@ endif()
 # cmake/git-submodule-*.cmake and the FATAL_ERROR guards above, which run
 # the same regardless of who is the top-level project).
 #
-# Only the `hven` target itself is installed/exported. hven_dep_eigen and
-# hven_dep_fmt (the local INTERFACE targets ALIASed to Eigen3::Eigen /
-# fmt::fmt-header-only) are deliberately NOT part of hvenTargets: every link
+# Only the `hven` target and the vendored `lusol` library it links are
+# installed/exported. hven_dep_eigen and hven_dep_fmt (the local INTERFACE
+# targets ALIASed to Eigen3::Eigen / fmt::fmt-header-only) are deliberately
+# NOT part of hvenTargets: every link
 # to them on the `hven` target above is BUILD_INTERFACE-wrapped, so they
 # never appear in the exported target's usage requirements in the first
 # place, and install(EXPORT) never has to reason about exporting an ALIAS of
@@ -656,6 +706,17 @@ include(CMakePackageConfigHelpers)
 # DESTINATION on top of that duplicated the same path twice in the generated
 # hvenTargets.cmake's INTERFACE_INCLUDE_DIRECTORIES. One source of truth.
 install(TARGETS hven
+    EXPORT hvenTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+# lusol-cpp's static library (libhven_lusol.a), in the same export set: libhven.a's link interface
+# names it, so install(EXPORT) requires it there, and hvenTargets.cmake defines it as
+# hven::lusol for that link line alone. Its headers are not installed (see the lusol-cpp block
+# above); its licence is in notices/.
+install(TARGETS lusol
     EXPORT hvenTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -756,3 +817,28 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/hvenConfigVersion.cmake"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/hven
 )
+
+################################################################################
+# One Accelerate thread for the add_test() tests (see HVEN_GTEST_PROPERTIES above). Last in the
+# file, so that every directory's tests exist.
+################################################################################
+if(APPLE)
+    function(_hven_pin_test_threads dir)
+        get_property(_tests DIRECTORY "${dir}" PROPERTY TESTS)
+        if(_tests)
+            set_property(TEST ${_tests} DIRECTORY "${dir}" APPEND PROPERTY
+                ENVIRONMENT_MODIFICATION "${HVEN_TEST_THREAD_ENVIRONMENT}")
+        endif()
+        get_property(_subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+        foreach(_subdir IN LISTS _subdirs)
+            _hven_pin_test_threads("${_subdir}")
+        endforeach()
+    endfunction()
+    # set_property(TEST ... DIRECTORY) needs CMake 3.28.
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
+        _hven_pin_test_threads("${CMAKE_CURRENT_SOURCE_DIR}")
+    else()
+        message(STATUS "hven tests: CMake older than 3.28; VECLIB_MAXIMUM_THREADS=1 is set for "
+                       "the Google Test tests only")
+    endif()
+endif()

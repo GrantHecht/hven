@@ -85,6 +85,7 @@
 #include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/types.h>
+#include <hven/detail/qp/dual_factors.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
 #include <hven/detail/qp/working_set.h>
@@ -95,8 +96,7 @@ namespace hven::detail {
 
 /// tau_P = kCertificateRowFactor * feasibility_tol (the classifier's structural margin factor).
 inline constexpr double kCertificateRowFactor = 10.0;
-/// tau_S = tau_D = kCertificateStationarityFactor * optimality_tol.
-inline constexpr double kCertificateStationarityFactor = 10.0;
+// tau_S = tau_D = kCertificateStationarityFactor * optimality_tol (detail/qp/dual_factors.h).
 /// tau_C = kCertificateComplementarityFactor * feasibility_tol (the polish's complementarity
 /// factor).
 inline constexpr double kCertificateComplementarityFactor = 100.0;
@@ -163,7 +163,8 @@ constexpr double kCertificateMultiplierFitTarget = 0.1;
 /// the certificate on the result. Reads @p lambda_e and @p lambda_i on entry (sized me, mi, else
 /// std::invalid_argument) and overwrites them (zero off the fit); each
 /// factorization increments @p factorizations and counters.diagnostics.terminal_certificate
-/// .resolves. False when a factorization fails or the fit is not finite.
+/// .resolves. False when a factorization fails, when the fit is not finite, or when no column of
+/// the face is free (there is nothing to fit, and nothing is factorized).
 bool certificate_multiplier_fit(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                 int threads, hven::linear::DensePolicy dense, const QpOptions &opts,
                                 Vec &lambda_e, Vec &lambda_i, Index &factorizations,

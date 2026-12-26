@@ -66,6 +66,7 @@ void write_report(std::ostream &out) {
         << "================================================================\n"
         << "machine : " << p.machine << "\n"
         << "backend : " << p.backend << "\n"
+        << "fp mode : " << p.fp_mode << "\n"
         << "commit  : " << p.commit << "\n"
         << "date    : " << p.date << "\n\n";
 

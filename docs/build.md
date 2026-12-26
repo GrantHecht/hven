@@ -72,7 +72,9 @@ then `sqp/globalization/soc_elastic_restoration.cpp`, then
 `sqp/continuation.cpp`)
 *and* `libhven.a` itself
 are byte-identical with and without the PCH — which is what
-`scripts/check_pch_neutrality.sh` re-proves on demand and in CI.
+`scripts/check_pch_neutrality.sh` re-proves on demand and in CI (weekly, by
+hand and on ready pull requests to `main`, not on every push;
+`scripts/ci_linux_local.sh` runs it before a push).
 
 Several TUs get faster with the PCH but produce a *non*-byte-identical
 object, and are excluded for that reason alone. Their code is not wrong
@@ -159,6 +161,10 @@ enough to be worth stating precisely:
   a silent re-parse. The remedy is the compiler guard in
   `src/CMakeLists.txt`, not a ccache setting: nothing in a ccache config
   makes a GCC `.gch` validate its own inputs.
+
+CI (`.github/workflows/ci.yml`) sets the same `sloppiness` through
+`CCACHE_SLOPPINESS`, and `CCACHE_COMPILERCHECK=%compiler% --version`; see
+`docs/ci.md` "The compiler cache".
 
 The safeguard that actually protects the verification path is none of
 these: `scripts/check_pch_neutrality.sh` exports `CCACHE_DISABLE=1` for
@@ -843,5 +849,9 @@ that file.
 #     validate or construction;
 #   core/experimental_counters.cpp, the experimental counter store's lookups, run per read;
 #   qp/second_order_report.cpp, the QP second-order report's builders, one call per QP answer;
-#   qp/qp_problem.cpp, QpProblem::validate_values, one O(nnz) value check per QP engine entry.
+#   qp/qp_problem.cpp, QpProblem::validate_values, one O(nnz) value check per QP engine entry;
+#   sqp/kernel_qp_adapter.cpp, the active-set kernel as an engine for a QpProblem.
+# 80 as of sqp/globalization/linearized_infeasibility.cpp, the exact check behind an infeasibility
+# claim: runs at most once per solve, at an infeasible exit, NOT a PCH source. (76-79, the QP
+# kernel's certificate TUs, are recorded in src/CMakeLists.txt.)
 ```

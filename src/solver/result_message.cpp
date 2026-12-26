@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 #include <fmt/format.h>
 
@@ -79,11 +80,16 @@ std::string interrupted_message(StopReason reason, const std::string &detail) {
 
 std::string ipm_status_message(const SolveResult &result, StopReason reason,
                                const std::string &detail, const IpmOptions &options,
-                               const SolveBudget &budget) {
+                               const SolveBudget &budget, bool optimality_tested) {
     const CommonOptions &common = options.common;
+    // What a feasibility phase's convergence test leaves out.
+    const char *const untested =
+        optimality_tested ? ""
+                          : " by a feasibility phase (IpmPhase::kSolve); optimality was not tested";
     switch (result.status) {
     case SolveStatus::kOptimal:
-        return "converged: optimality and feasibility tolerances met";
+        return optimality_tested ? "converged: optimality and feasibility tolerances met"
+                                 : fmt::format("converged: feasibility tolerance met{}", untested);
     case SolveStatus::kAcceptable:
         // detail: the window's consecutive-iterate count (termination.acceptable_iterations),
         // or, at a stop at an acceptable iterate, what stopped it: an iteration's KKT
@@ -92,9 +98,11 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
         // tiny-step rule's ending. Empty at an un-evaluable step's acceptable stop.
         if (!detail.empty()) {
             return fmt::format(
-                "converged to an acceptable level: the acceptable tolerances were met; {}", detail);
+                "converged to an acceptable level: the acceptable tolerances were met{}; {}",
+                untested, detail);
         }
-        return "converged to an acceptable level: the acceptable tolerances were met";
+        return fmt::format("converged to an acceptable level: the acceptable tolerances were met{}",
+                           untested);
     case SolveStatus::kIterationLimit:
         return iteration_limit_message(effective_iteration_cap(common, budget));
     case SolveStatus::kInfeasible:
@@ -134,61 +142,80 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
     return "unrecognized status";
 }
 
+// kInfeasible with stop reason kNone: what was proved about the constraints linearized at the
+// returned point, how the restoration phase ended there, and what the second-order check said.
+// The solver does not know which constraints are affine, where the proof is one about the problem:
+// the certified words must hold for all.
+std::string linearized_infeasibility_message(const SqpResult &result, const std::string &detail,
+                                             const std::string &proved_distance) {
+    std::string second_order;
+    if (result.infeasibility_second_order == SecondOrderCheckState::kPassed) {
+        second_order = "; the point passed the second-order check";
+    } else if (result.infeasibility_second_order == SecondOrderCheckState::kLimited) {
+        // `detail` (the engine's) says why, where the reason is one a reader must see: a limit in
+        // force at the check's entry, or a differenced search that found no negative curvature.
+        second_order =
+            detail.empty()
+                ? "; the second-order check was limited and established nothing more"
+                : fmt::format(
+                      "; the second-order check was limited and established nothing more: {}",
+                      detail);
+    }
+    if (result.infeasibility_certified) {
+        return fmt::format("locally infeasible (certified: the constraints linearized at the "
+                           "returned point have no solution within the variable bounds; if the "
+                           "constraints are nonlinear, the problem may still have a feasible "
+                           "point, and another start point may find it{})",
+                           second_order);
+    }
+    const std::string distance =
+        proved_distance.empty()
+            ? std::string()
+            : fmt::format(
+                  "; every solution of these linearized constraints within the bounds moves at "
+                  "least one variable by more than {} from the returned point, in a "
+                  "direction in which it has no bound",
+                  proved_distance);
+    return fmt::format(
+        "locally infeasible (uncertified: restoration reached a stationary point of the "
+        "infeasibility measure, to first order within the tolerance; it was not proved, with a "
+        "margin for rounding errors, that the constraints linearized at the returned point have no "
+        "solution within the variable bounds{}{}; the problem may still have a feasible point)",
+        distance, second_order);
+}
+
 std::string sqp_status_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
-                               const SolveBudget &budget) {
+                               const SolveBudget &budget, const std::string &proved_distance) {
     const CommonOptions &common = options.common;
     switch (result.status) {
     case SolveStatus::kOptimal:
-        return "converged: optimality and feasibility tolerances met";
+        // The detail: empty unless the returned point is one moved onto its bounds.
+        return detail.empty()
+                   ? std::string("converged: optimality and feasibility tolerances met")
+                   : fmt::format("converged: optimality and feasibility tolerances met; {}",
+                                 detail);
     case SolveStatus::kAcceptable:
         // THE SQP REACHES kAcceptable ONLY BY LABELLING A FAILURE EXIT (RF-1); `detail` names
         // the exit, and the stop reason is kNone as for any acceptable verdict.
         return with_detail("converged to an acceptable level: the solve stopped at a point "
                            "inside the acceptable tolerances",
                            detail);
-    case SolveStatus::kIterationLimit:
-        return iteration_limit_message(effective_iteration_cap(common, budget));
+    case SolveStatus::kIterationLimit: {
+        // The cap counts restoration iterations too; result.iterations does not. The detail: empty
+        // unless the last point was refused for a row or bound.
+        const std::string limit =
+            result.counters.restoration_iters > 0
+                ? fmt::format("iteration limit reached (max_iterations = {}: {} main iteration{} "
+                              "and {} in restoration)",
+                              effective_iteration_cap(common, budget), result.counters.major_iters,
+                              result.counters.major_iters == 1 ? "" : "s",
+                              result.counters.restoration_iters)
+                : iteration_limit_message(effective_iteration_cap(common, budget));
+        return detail.empty() ? limit : fmt::format("{}: {}", limit, detail);
+    }
     case SolveStatus::kInfeasible:
-        if (result.infeasibility_certified) {
-            if (result.infeasibility_second_order == SecondOrderCheckState::kPassed) {
-                return "locally infeasible (certified: restoration reached a stationary point of "
-                       "the infeasibility measure, and it passed the second-order check)";
-            }
-            if (result.infeasibility_second_order == SecondOrderCheckState::kLimited) {
-                // `detail` (the engine's) says why, where the reason is one a reader must see:
-                // a limit in force at the check's entry, or a differenced search that found no
-                // negative curvature (ainf-fix v3).
-                if (!detail.empty()) {
-                    return fmt::format("locally infeasible (certified to first order: restoration "
-                                       "reached a stationary point of the infeasibility measure; "
-                                       "the second-order check was limited and established "
-                                       "nothing more: {})",
-                                       detail);
-                }
-                return "locally infeasible (certified to first order: restoration reached a "
-                       "stationary point of the infeasibility measure; the second-order check "
-                       "was limited and established nothing more)";
-            }
-            return "locally infeasible (certified: restoration reached a stationary point of the "
-                   "infeasibility measure)";
-        }
-        if (reason == StopReason::kRestorationSecondOrderRefuted) {
-            // `detail` (the engine's) states what the check verified -- exact second
-            // derivatives: a proved local decrease; differenced: a strictly lower point within
-            // the local radius at three shrinking scales -- and why no escape was taken (ainf-fix
-            // v3).
-            if (!detail.empty()) {
-                return fmt::format("locally infeasible (uncertified: {})", detail);
-            }
-            return "locally infeasible (uncertified: the second-order check found a "
-                   "lower-violation "
-                   "point and no escape to it was taken)";
-        }
-        if (reason == StopReason::kSubproblemFailure) {
-            return "locally infeasible (uncertified: the QP subproblem is infeasible)";
-        }
-        return "locally infeasible (uncertified: no claim is made about the model)";
+        return linearized_infeasibility_message(result, detail, proved_distance);
     case SolveStatus::kStalled:
         if (reason == StopReason::kSubproblemIterationLimit) {
             return "stalled: the QP subproblem reached its minor-iteration cap and its retry "
@@ -209,7 +236,8 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                 "stalled: the scaled iteration converged in its own units but not in yours",
                 detail);
         }
-        return "stalled: the iteration stopped making progress";
+        // The detail: a converged point that misses optimality_tol at the multipliers returned.
+        return with_detail("stalled: the iteration stopped making progress", detail);
     case SolveStatus::kDiverging:
         return "diverging: the iterates grew without bound";
     case SolveStatus::kNumericalError:
@@ -218,15 +246,35 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         case StopReason::kNonFiniteIterate:
             return with_detail("numerical error", detail);
         case StopReason::kSubproblemFailure:
-            return "numerical error: the QP subproblem failed and its retry budget was spent";
+            // The detail: a subproblem that could not be built, which has no retry.
+            return detail.empty()
+                       ? "numerical error: the QP subproblem failed and its retry budget was spent"
+                       : with_detail("numerical error: the QP subproblem failed", detail);
         case StopReason::kRestorationRefused:
             return "numerical error: feasibility restoration was requested and could not be "
                    "serviced (a request from inside restoration, or the entry cap spent)";
         case StopReason::kRestorationNonFinite:
             return "numerical error: feasibility restoration ended where the model is not finite";
         case StopReason::kRestorationNoClaim:
+            // The detail: what the test of the infeasible exit missed at the point.
+            if (!detail.empty()) {
+                return fmt::format("numerical error: feasibility restoration converged at a point "
+                                   "that still violates the constraints, and without a claim ({})",
+                                   detail);
+            }
             return "numerical error: feasibility restoration converged without a claim (the "
                    "point is neither feasible enough to resume nor infeasible enough to certify)";
+        case StopReason::kRestorationSecondOrderRefuted:
+            // `detail` (the engine's) states what the check verified -- exact second derivatives:
+            // a lower violation found by evaluation along a critical direction or a curved path;
+            // differenced: a strictly lower point within the local radius at three shrinking
+            // scales -- and why the phase did not go on from there.
+            return fmt::format("numerical error: feasibility restoration converged at a point that "
+                               "still violates the constraints and that its second-order check "
+                               "does not accept ({})",
+                               detail.empty() ? "the second-order check found a lower-violation "
+                                                "point and no escape to it was taken"
+                                              : detail);
         case StopReason::kRestorationFailed:
             return with_detail("numerical error: the feasibility restoration sub-solve failed",
                                detail);
@@ -254,16 +302,37 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
 
 std::string ipm_result_message(const SolveResult &result, StopReason reason,
                                const std::string &detail, const IpmOptions &options,
-                               const SolveBudget &budget) {
-    return with_best_clause(ipm_status_message(result, reason, detail, options, budget),
-                            result.returned_best_iterate);
+                               const SolveBudget &budget, bool optimality_tested) {
+    return with_best_clause(
+        ipm_status_message(result, reason, detail, options, budget, optimality_tested),
+        result.returned_best_iterate);
 }
 
 std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
-                               const SolveBudget &budget) {
-    return with_best_clause(sqp_status_message(result, reason, detail, options, budget),
-                            result.returned_best_iterate);
+                               const SolveBudget &budget, const std::string &unmeasured,
+                               const std::string &proved_distance,
+                               const std::string &inner_failures, bool descent_left,
+                               bool way_down_refused, const std::string &end_clause) {
+    std::string message =
+        sqp_status_message(result, reason, detail, options, budget, proved_distance);
+    if (way_down_refused && result.status == SolveStatus::kOptimal) {
+        message += "; a quadratic subproblem found a way down from here by negative curvature, and "
+                   "no step along it was accepted, so the point may be no local minimizer";
+    } else if (descent_left && result.status == SolveStatus::kOptimal) {
+        message += "; the last quadratic subproblem ended where its objective can still fall by "
+                   "negative curvature, so the point may be no local minimizer";
+    }
+    if (!end_clause.empty()) {
+        message += "; " + end_clause;
+    }
+    if (!unmeasured.empty()) {
+        message += "; " + unmeasured;
+    }
+    if (!inner_failures.empty()) {
+        message += "; " + inner_failures;
+    }
+    return with_best_clause(std::move(message), result.returned_best_iterate);
 }
 
 std::string describe_exception(const std::exception_ptr &error) noexcept {

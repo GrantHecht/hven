@@ -17,6 +17,13 @@
 //   ipqp   detail::IpqpEngine, default IpqpOptions, the trust region folded into the box
 //   ssn    detail::SsnEngine, default SsnOptions, start x = the dump's seed x (or 0) with zero
 //          multipliers, the dump's overrides
+//   kernel        detail::KernelQpAdapter: the active-set kernel as an engine for the same problem,
+//                 the answer compared with x = 0 as for a main subproblem, the tolerance of the NLP
+//                 1e-6.
+//   kernel_plain  the same without that comparison, as for every other subproblem
+//   kernel_judged as kernel, and an inexact answer has to meet the SQP driver's default bounds: one
+//                 that does not is refused, and a side can be let go for them (signs_freed). For
+//                 the elastic rungs, `_rung<number>` in the dump's name, x = 0 is no reference
 // A dump whose `result` line carries `src=external` (corpus B, written by mm_convert.py) runs on
 // default-constructed QpOptions instead of the dumped opts line.
 //
@@ -27,7 +34,12 @@
 //   gate's reading on the exported point: gate_holds, gate_kind, gate_bound_worst, gate_signs_hold,
 //   gate_row_gray), then the vectors `x n`, `lambda_e me`, `lambda_i mi`, `z n`, `tr_active n` (one
 //   value per line, %.17g).
-// An arm that throws writes `status threw` and the message on a `what` line, no vectors.
+// A kernel arm without an answer has the status `refused` and the adapter's word as its reason. Its
+// lines `s <name> <word>` say how the kernel ended; `proof_e me` and `proof_i mi` follow the
+// vectors where there is a proof of infeasibility, for the box with the trust region folded in, and
+// `k proof_without_radius` says whether the same proof holds without it. `signs_freed_at K` and K
+// indices follow `tr_active` where a side was let go. kernel_judge.py reads them. An arm that
+// throws writes `status threw` and the message on a `what` line, no vectors.
 
 #include <algorithm>
 #include <chrono>
@@ -45,6 +57,12 @@
 #include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/qp/working_set.h>
+
+#ifdef HVEN_QPH_KERNEL
+#include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
+#include <hven/sqp/sqp_options.h>
+#endif
 
 #include "qp/support/qp_dump.h"
 
@@ -100,8 +118,11 @@ struct ArmOut {
     std::string reason; ///< QpSolution::inexact_reason's spelling; empty when absent
     double wall = 0.0;
     std::vector<std::pair<std::string, double>> k;
+    std::vector<std::pair<std::string, std::string>> s;
     Vec x, le, li, z;
     std::vector<bool> tr_active;
+    Vec proof_e, proof_i;
+    std::vector<Index> signs_freed_at;
     std::string what;
 };
 
@@ -131,6 +152,9 @@ void write_out(const std::string &path, const std::string &arm, const ArmOut &o)
     for (const auto &[name, v] : o.k) {
         std::fprintf(f, "k %s %.17g\n", name.c_str(), v);
     }
+    for (const auto &[name, v] : o.s) {
+        std::fprintf(f, "s %s %s\n", name.c_str(), v.c_str());
+    }
     if (o.status != "threw") {
         put_vec(f, "x", o.x);
         put_vec(f, "lambda_e", o.le);
@@ -139,6 +163,16 @@ void write_out(const std::string &path, const std::string &arm, const ArmOut &o)
         std::fprintf(f, "tr_active %ld\n", static_cast<long>(o.tr_active.size()));
         for (const bool b : o.tr_active) {
             std::fprintf(f, "%d\n", b ? 1 : 0);
+        }
+        if (!o.signs_freed_at.empty()) {
+            std::fprintf(f, "signs_freed_at %ld\n", static_cast<long>(o.signs_freed_at.size()));
+            for (const Index j : o.signs_freed_at) {
+                std::fprintf(f, "%ld\n", static_cast<long>(j));
+            }
+        }
+        if (o.proof_e.size() + o.proof_i.size() > 0) {
+            put_vec(f, "proof_e", o.proof_e);
+            put_vec(f, "proof_i", o.proof_i);
         }
     }
     std::fclose(f);
@@ -420,6 +454,106 @@ ArmOut run_ssn(const QpDump &d, const hven::QpOptions &opts) {
     return o;
 }
 
+#ifdef HVEN_QPH_KERNEL
+ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_with_zero,
+                  bool judged) {
+    namespace kernel = hven::detail::kernel;
+    ArmOut o;
+    hven::detail::KernelQpAdapter adapter{opts};
+    const hven::SqpOptions sqp;
+    const auto bounds = hven::detail::qp_inexact_bounds(opts, sqp.common.feasibility_tol,
+                                                        sqp.common.optimality_tol);
+    const auto t0 = std::chrono::steady_clock::now();
+    const hven::detail::KernelQpAnswer a = adapter.solve({.qp = d.qp,
+                                                          .seed = d.has_seed ? &d.seed : nullptr,
+                                                          .radius = effective_tr(d),
+                                                          .inexact = judged ? &bounds : nullptr,
+                                                          .compare_with_zero = compare_with_zero,
+                                                          .nlp_feasibility_tol = 1e-6});
+    o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if (a.usable()) {
+        o.status = status_name(a.solution.status);
+        if (a.solution.inexact_reason) {
+            o.reason = hven::to_string(*a.solution.inexact_reason);
+        }
+        o.x = a.solution.x;
+        o.le = a.solution.lambda_e;
+        o.li = a.solution.lambda_i;
+        o.z = a.solution.z;
+        o.tr_active = a.solution.tr_active;
+        o.signs_freed_at = a.sides_let_go;
+        o.proof_e = a.proof_e;
+        o.proof_i = a.proof_i;
+        if (a.solution.status == QpStatus::kInfeasible) {
+            o.k.emplace_back("proof_without_radius", a.without_window ? 1.0 : 0.0);
+        }
+        if (a.solution.status == QpStatus::kInexact) {
+            // What the SQP driver would do with it at its default tolerances (QpInexactVerdict).
+            o.k.emplace_back("driver_verdict",
+                             static_cast<double>(static_cast<int>(hven::detail::qp_inexact_verdict(
+                                 a.solution.certificate, bounds))));
+        }
+    } else {
+        o.status = "refused";
+        o.reason = to_string(a.refusal);
+    }
+    o.k.emplace_back("solves", a.solves);
+    if (a.solves > 0) {
+        o.k.emplace_back("kernel_status", static_cast<double>(static_cast<int>(a.status)));
+        o.s.emplace_back("kernel_reason", kernel::to_string(a.reason));
+        o.k.emplace_back("minors", static_cast<double>(a.iterations));
+        o.k.emplace_back("facts", static_cast<double>(a.factorizations));
+        o.k.emplace_back("start", static_cast<double>(static_cast<int>(a.start)));
+        o.k.emplace_back("report", static_cast<double>(static_cast<int>(a.report)));
+        o.k.emplace_back("basis_evidence", static_cast<double>(static_cast<int>(a.basis_evidence)));
+        o.k.emplace_back("basic_structurals", static_cast<double>(a.basic_structurals));
+        o.k.emplace_back("superbasics", static_cast<double>(a.superbasics));
+    }
+    const hven::detail::KernelQpCounters &c = adapter.counters();
+#define HVEN_QPH_KERNEL_PUT(f) o.k.emplace_back(#f, static_cast<double>(c.f));
+    HVEN_QPH_KERNEL_PUT(zero_read)
+    HVEN_QPH_KERNEL_PUT(zero_failed)
+    HVEN_QPH_KERNEL_PUT(zero_repaired)
+    HVEN_QPH_KERNEL_PUT(zero_given_unproved)
+    HVEN_QPH_KERNEL_PUT(zero_failed_again)
+    HVEN_QPH_KERNEL_PUT(zero_repeat_no_point)
+    HVEN_QPH_KERNEL_PUT(zero_repeat_infeasible)
+    HVEN_QPH_KERNEL_PUT(zero_repeat_refused)
+    HVEN_QPH_KERNEL_PUT(zero_failed_convex)
+    HVEN_QPH_KERNEL_PUT(optimal_read_inexact)
+    HVEN_QPH_KERNEL_PUT(inexact_read_optimal)
+    HVEN_QPH_KERNEL_PUT(signs_freed)
+    HVEN_QPH_KERNEL_PUT(signs_off_side)
+    HVEN_QPH_KERNEL_PUT(signs_too_dear)
+#undef HVEN_QPH_KERNEL_PUT
+    if (a.let_go.multiplier > 0.0) {
+        o.k.emplace_back("let_go_multiplier", a.let_go.multiplier);
+        o.k.emplace_back("let_go_relative", a.let_go.relative);
+        o.k.emplace_back("let_go_gain", a.let_go.gain);
+        o.k.emplace_back("let_go_decrease", a.let_go.decrease);
+    }
+    o.k.emplace_back("zero_missed", a.zero.missed);
+    o.k.emplace_back("zero_value_hi", a.zero.value_hi);
+    o.k.emplace_back("zero_allowance", a.zero.allowance);
+    o.k.emplace_back("zero_last_read", a.zero.read ? 1.0 : 0.0);
+    // 0 not compared, 1 holds, 2 unproved (ZeroComparison)
+    o.k.emplace_back("against_zero", static_cast<double>(static_cast<int>(a.against_zero)));
+    o.k.emplace_back("zero_first_excess", a.zero_first_excess);
+    return o;
+}
+#endif
+
+#ifdef HVEN_QPH_KERNEL
+// `rung_algebra` is the site of a main subproblem that is solved again.
+bool is_elastic_rung(const std::string &dump_path) {
+    const std::string name = std::filesystem::path(dump_path).filename().string();
+    const std::string tag = "_rung";
+    const std::size_t at = name.rfind(tag);
+    return at != std::string::npos && at + tag.size() < name.size() &&
+           name[at + tag.size()] >= '0' && name[at + tag.size()] <= '9';
+}
+#endif
+
 std::string arm_dump_dir(const std::string &root, const std::string &arm) {
     return root.empty() ? std::string() : (std::filesystem::path(root) / arm).string();
 }
@@ -480,6 +614,13 @@ int main(int argc, char **argv) {
                 o = run_ipqp(d, opts);
             } else if (arm == "ssn") {
                 o = run_ssn(d, opts);
+#ifdef HVEN_QPH_KERNEL
+            } else if (arm == "kernel" || arm == "kernel_plain" || arm == "kernel_judged") {
+                const bool judged = arm == "kernel_judged";
+                o = run_kernel(d, opts,
+                               arm != "kernel_plain" && !(judged && is_elastic_rung(dump_path)),
+                               judged);
+#endif
             } else {
                 std::fprintf(stderr, "qp_oracle_replay: unknown arm %s\n", arm.c_str());
                 rc = 2;

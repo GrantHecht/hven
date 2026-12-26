@@ -795,11 +795,11 @@ FIRST `double`s IN THE DIRECT BLOCK.**
 
 | counter | type | source | meaning |
 |---|---|---|---|
-| `restoration_entries` | integer | `SqpCounters::restoration_entries` | restoration phases that RAN and were MEASURED — the resume arm and the not-feasible-enough arm. NOT `restoration_iters`, which counts the sub-solve's majors: one entry of sixteen iterations reads `1` here and `16` there. The three refusals (nested, the entry rule -- `SqpOptions::max_restoration_entries` and its progress guard -- and no budget) and the non-finite exit move nothing |
+| `restoration_entries` | integer | `SqpCounters::restoration_entries` | restoration phases that RAN and were MEASURED — the resume arm and the not-feasible-enough arm. NOT `restoration_iters`, which counts the sub-solve's majors: one entry of sixteen iterations reads `1` here and `16` there. The three refusals (nested, the entry rule -- `SqpOptions::max_restoration_entries` and its progress guard -- and no budget) and the non-finite exit move nothing. The non-finite exit: the restored point, its constraints or their Jacobian are not finite, or only the objective or its gradient is not finite and the phase did not find the problem infeasible |
 | `restoration_h_in` | number | `SqpCounters::restoration_h_in` | the l1 constraint violation `sum \|c_e\| + sum max(0, c_i)` at the iterate that REQUESTED the last measured entry — not at the seed the phase may have started from |
 | `restoration_h_out` | number | `SqpCounters::restoration_h_out` | the same quantity at the point that entry RETURNED. Not the resume test's reading since M7 (that is `restoration_feas_out`, the inf-norm); as an l1 sum it bounds the rows' inf-norm from above, so `restoration_h_out <= feas_tol` on an in-box point implies the entry resumed, not conversely |
 | `restoration_f_in` | number | `SqpCounters::restoration_f_in` | the objective at the requesting iterate. An ABSOLUTE, never a ratio: a ratio is undefined near `f_in = 0` and meaningless across a sign change |
-| `restoration_f_out` | number | `SqpCounters::restoration_f_out` | the objective at the returned point — with `restoration_f_in`, the excursion the phase made. On the resume arm it is the `f` the solve carries forward, so the next `sqp.major` line's `f` is this value |
+| `restoration_f_out` | number | `SqpCounters::restoration_f_out` | the objective at the returned point — with `restoration_f_in`, the excursion the phase made. On the resume arm it is the `f` the solve carries forward, so the next `sqp.major` line's `f` is this value. `"nan"` when the phase found the problem infeasible at a point where the objective is not finite or could not be evaluated |
 
 All five are **LAST in the table and last in the struct**, appended after
 `qp_cap_retries` for that group's own reason — so the counters object gains
@@ -923,7 +923,7 @@ group; `SqpOptions::hessian_mode`).
 
 | counter | type | source | meaning |
 |---|---|---|---|
-| `eval_hess_calls` | integer | `SqpCounters::eval_hess_calls` | Lagrangian-Hessian evaluations (subproblem builds and warm-start structure probes) under `kExact`; 0 under `kLbfgsDamped`. Folded |
+| `eval_hess_calls` | integer | `SqpCounters::eval_hess_calls` | Lagrangian-Hessian evaluations (subproblem builds) under `kExact`; 0 under `kLbfgsDamped`. Folded |
 | `qn_updates` | integer | `SqpCounters::qn_updates` | pairs accepted into the L-BFGS window. Folded |
 | `qn_damped` | integer | `SqpCounters::qn_damped` | of those, Powell-damped. Folded |
 | `qn_skipped_nonfinite` | integer | `SqpCounters::qn_skipped_nonfinite` | pairs skipped: non-finite data. Folded |
@@ -990,8 +990,8 @@ group; `SqpOptions::hessian_mode`).
 | `converged_refinement_arms` | integer | `SqpCounters::converged_refinement_arms` | walk subproblems that re-admitted a released row and converged every EQP solve's mu-free refinement from then on (0 or 1 per walk; summed over every walk subproblem, restoration included) (M8) |
 | `certificate_gate_refusals` | integer | `SqpCounters::certificate_gate_refusals` | would-be kOptimal walk exits refused by the certificate's data half (rows past 10 feas_tol, the row-local complementarity product or a priced working row's / pinned bound's slack past 100 feas_tol, stationarity beyond rounding past 10 opt_tol, a multiplier off the working set, or a non-finite value -- read from the QP's data); each a kNumericalError (M8) |
 | `restoration_second_order_checks` | integer | `SqpCounters::restoration_second_order_checks` | would-be certificates of infeasibility (a kOptimal restoration sub-solve that claims, past the first-order certificate gate) at which the second-order check ran (ainf-fix v2); = passed + limited + escapes + refuted_stops + limit_stops |
-| `restoration_second_order_passed` | integer | `SqpCounters::restoration_second_order_passed` | checks that proved the single-multiplier second-order necessary condition on the critical cone by an exhaustive search: certified |
-| `restoration_second_order_limited` | integer | `SqpCounters::restoration_second_order_limited` | checks that could neither prove the condition nor refute the point: certified to first order only (`SolveResult::infeasibility_second_order` = limited) |
+| `restoration_second_order_passed` | integer | `SqpCounters::restoration_second_order_passed` | checks that proved the single-multiplier second-order necessary condition on the critical cone by an exhaustive search |
+| `restoration_second_order_limited` | integer | `SqpCounters::restoration_second_order_limited` | checks that could neither prove the condition nor refute the point (`SolveResult::infeasibility_second_order` = limited) |
 | `restoration_second_order_escapes` | integer | `SqpCounters::restoration_second_order_escapes` | checks that refuted the point by a confirmed local decrease of the violation and restarted the phase from the lower point |
 | `restoration_second_order_refuted_stops` | integer | `SqpCounters::restoration_second_order_refuted_stops` | checks that refuted the point with no escape left (budget, or the lower point not evaluable): kInfeasible, uncertified, `restoration_second_order_refuted` |
 | `restoration_second_order_limit_stops` | integer | `SqpCounters::restoration_second_order_limit_stops` | checks that hit a work, time or stop limit: that limit's exit, no verdict |

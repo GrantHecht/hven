@@ -6,11 +6,13 @@
 #include <cstring>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <fmt/format.h>
 
 #include <hven/detail/model/absent_bound.h>
+#include <hven/detail/model/feasible_point.h>
 #include <hven/detail/model/nlp_problem_model.h>
 
 using namespace hven::detail;
@@ -528,6 +530,38 @@ void NlpProblemModel::invalidate_cache() const {
     jac_valid_ = false;
 }
 
+void NlpProblemModel::put_back_rows(const Vec &x, const Vec &g) const {
+    if (g.size() != m_) {
+        throw std::invalid_argument(
+            fmt::format("{}: {} row values for {} rows", problem_->name(), g.size(), m_));
+    }
+    this->sync_x(x);
+    g_cache_ = g;
+    g_valid_ = true;
+}
+
+FeasiblePointJudge *NlpProblemModel::show_rows_to(FeasiblePointJudge *judge) const noexcept {
+    if (judge != nullptr) {
+        this->invalidate_cache();
+    }
+    return std::exchange(judge_, judge);
+}
+
+// The rows as the engine will read them, sign * (g - bound); free rows are no rows.
+void NlpProblemModel::judge_rows(const Vec &x) const {
+    for (const ResTarget &t : eq_res_) {
+        if (!judge_->equality_holds(t.sign_ * (g_cache_[t.row_] - t.shift_))) {
+            return;
+        }
+    }
+    for (const ResTarget &t : iq_res_) {
+        if (!judge_->inequality_holds(t.sign_ * (g_cache_[t.row_] - t.shift_))) {
+            return;
+        }
+    }
+    judge_->rows_hold_at(x, x_lower_, x_upper_);
+}
+
 void NlpProblemModel::refresh_g(const Vec &x) const {
     this->sync_x(x);
     if (!g_valid_) {
@@ -535,6 +569,9 @@ void NlpProblemModel::refresh_g(const Vec &x) const {
             problem_->eval_g(x, g_cache_);
         }
         g_valid_ = true;
+        if (judge_ != nullptr && !judge_->held()) {
+            this->judge_rows(x);
+        }
     }
 }
 
@@ -613,6 +650,13 @@ void NlpProblemModel::eval_hess_in_place(const Vec &x, double obj_scale, const V
     for (int k = 0; k < hess_nnz_; k++) {
         out.valuePtr()[hess_value_index_[static_cast<std::size_t>(k)]] += hess_vals_[k];
     }
+}
+
+bool NlpProblemModel::declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const {
+    jac_e = jac_e_;
+    jac_i = jac_i_;
+    hess = hess_;
+    return true;
 }
 
 // The by-value contract: the same fill into a member of this model, then one

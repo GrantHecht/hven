@@ -3,11 +3,16 @@
 usage: cert_curves.py EVAL.tsv > curves.md"""
 import csv
 import math
+import os
 import sys
 
-import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-rows = list(csv.DictReader(open(sys.argv[1]), delimiter='\t'))
+import reserved_names
+
+rows = list(csv.DictReader(reserved_names.read_lines(sys.argv[1]), delimiter='\t'))
+
+import numpy as np
 
 
 def f(r, c):

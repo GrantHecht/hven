@@ -67,8 +67,9 @@ class ExactSum {
 /// factor count outside 1..3). Up to 2^30 products between
 /// normalizations (done automatically), any number in total below 2^60.
 ///
-/// Used by the Farkas verifier's exact reading (QpEngine::farkas_certifies), where the certificate
-/// value min_box (A'y)'x - y'b is a sum of triple products a_ij y_j c_i and pairs y_j b_j.
+/// Used by the exact Farkas verifier (detail::cert::verify_farkas_exact, called by
+/// QpEngine::farkas_certifies), where the certificate value min_box (A'y)'x - y'b is a sum of
+/// triple products a_ij y_j c_i and pairs y_j b_j.
 class ExactAccumulator {
   public:
     /// Adds (or with @p negate subtracts) the exact product of 1..3 @p factors. A zero factor adds

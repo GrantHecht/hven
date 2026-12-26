@@ -3,7 +3,12 @@ name: ci
 on:
   push:
     branches: [main]
+  # ready_for_review is not among pull_request's default types: without it,
+  # marking a draft ready would not start the jobs that wait for that
+  # (linux-release-checks). Listing any type replaces the defaults, so the three
+  # defaults are spelled out.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # Manual trigger, for the one thing this workflow does that is not a
   # gate: the macOS job's report-mode artifact is the only route this
   # project has to a real Accelerate observation, and asking for one
@@ -11,7 +16,9 @@ on:
   workflow_dispatch:
   # Weekly run of the slow suite (ScaleF7Slow.*), which ctest does not
   # register: the Linux job's "Slow suite" step runs only on this trigger and
-  # on workflow_dispatch, and the other jobs are skipped on it.
+  # on workflow_dispatch. The weekly run also carries the checks that are not
+  # run on every push (linux-release-checks). The coverage, macOS and Windows
+  # jobs are skipped on it.
   schedule:
     - cron: '0 6 * * 1'
 
@@ -124,10 +131,10 @@ jobs:
       - uses: actions/checkout@v4
         with: {submodules: recursive}
 
-      - name: Install ninja and clang
+      - name: Install ninja, clang and ccache
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang ninja-build libomp-dev
+          sudo apt-get install -y clang ninja-build libomp-dev ccache
 
       - name: Install Intel MKL via the oneAPI apt repository
         run: |
@@ -149,9 +156,42 @@ jobs:
           echo "ONEAPI_ROOT=/opt/intel/oneapi" >> "$GITHUB_ENV"
           echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
 
+      # COMPILER CACHE (all three platforms; docs/ci.md). CMake picks ccache up
+      # from PATH by itself. A cached object is served only when ccache's hash of
+      # the compiler, the command line and the content of every file read matches:
+      #   - CCACHE_COMPILERCHECK: the compiler is identified by what it says of
+      #     itself (version and build), not by the driver file's mtime;
+      #   - the flags, and so the SIMD target, are part of the hash. Only this
+      #     job's main Build is saved, and it pins -march (Configure below), so no
+      #     object built for one runner's CPU reaches another;
+      #   - MKL's and the system's headers are hashed like any other file.
+      # CCACHE_SLOPPINESS is what ccache's manual requires for a precompiled
+      # header (with -fno-pch-timestamp, which src/CMakeLists.txt sets). The key
+      # names the compiler and MKL versions so that a new one starts a new line of
+      # caches; correctness does not rest on the key.
+      - name: Set up the compiler cache
+        id: ccache
+        run: |
+          {
+            echo "CCACHE_DIR=${RUNNER_TEMP}/ccache"
+            echo "CCACHE_MAXSIZE=600M"
+            echo "CCACHE_COMPILERCHECK=%compiler% --version"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+          } >> "$GITHUB_ENV"
+          compiler="$(clang++ --version | sha256sum | cut -c1-12)"
+          mkl="$(dpkg-query -W -f='${Version}' intel-oneapi-mkl-devel-2026.2)"
+          echo "key=ccache-linux-${compiler}-mkl-${mkl}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ccache.outputs.key }}-
+
       # HVEN_SIMD_ARCH=x86-64-v3 pins this lane's ISA (the uniform-flag-regime CI
       # posture): under the unified flag regime the asserting binaries carry
-      # -ffast-math SIMD codegen, and `-march=native` on a heterogeneous
+      # the library's SIMD and contraction codegen, and `-march=native` on a heterogeneous
       # runner pool would make the lane's arithmetic a per-runner lottery
       # (see
       # docs/notes/2026-08-16-m3-u0-design.md §2). A fixed baseline makes any
@@ -177,7 +217,25 @@ jobs:
       # from the macOS lane -- see its Build step's comment for why).
       - name: Build
         id: build
-        run: cmake --build build
+        run: |
+          ccache --zero-stats > /dev/null
+          cmake --build build
+
+      - name: Compiler cache hit rate
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        shell: bash
+        run: |
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:.*/ *[1-9]' || echo 'no cacheable compile')"
+          ccache --show-stats -vv  # the uncacheable calls, by reason
+
+      # Saved straight after the build, whatever the tests then say: a red test
+      # does not make the objects wrong.
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Test
         # No HVEN_RIG_MACHINE here, by design: the committed MKL float rows are
@@ -215,10 +273,15 @@ jobs:
         # the class is tracked in
         # docs/notes/2026-08-15-linux-runner-divergence-register.md (L-1) —
         # residual explanation: runner microarch / MKL kernel dispatch variance.
+        #
+        # --parallel: one test process per core of the runner. The few tests that
+        # cannot share the machine say so to ctest themselves (RUN_SERIAL,
+        # RESOURCE_LOCK in the tests/ CMakeLists), and the tests' own main
+        # (tests/support/gtest_main.cpp) names one XML report per process.
         env:
           GTEST_OUTPUT: "xml:${{ runner.temp }}/gtest-xml/"
           MKL_NUM_THREADS: "1"
-        run: ctest --test-dir build --output-on-failure --timeout 300
+        run: ctest --test-dir build --parallel "$(nproc)" --output-on-failure --timeout 300
 
       # The slow suite: tests excluded from ctest registration by their
       # TEST_FILTER "-ScaleF7Slow.*" (tests/model, tests/sqp, tests/warmstart).
@@ -249,96 +312,84 @@ jobs:
         # does not prove; it is not a substitute for the Mac hardware leg.
         run: ./scripts/check_accelerate_syntax_linux.sh
 
-      # Precompiled-header neutrality: builds hven twice (with and without
-      # the PCH) and requires every object and libhven.a to come out
-      # byte-identical, plus asserts the PCH is actually engaged on exactly the
-      # translation units it is opted in for -- the count is DERIVED from
-      # _hven_pch_sources in src/CMakeLists.txt by the script itself and never
-      # restated here, so this comment cannot go stale against that list the
-      # way its literal-count predecessor did .
-      #
-      # This is the enforcement half of the PCH's licence to exist. The PCH
-      # sits over engine headers and is permitted only because it changes
-      # nothing the compiler emits; that was measured once when it landed,
-      # and without this step it would decay silently -- reordering
-      # src/hven_pch.h's include list, or letting clang-format alphabetize
-      # the include block of src/ipm/ipm_solver.cpp, breaks
-      # the property without breaking the build. See docs/build.md.
-      #
-      # Linux only. The full two-build comparison is the expensive half, and
-      # this is the lane where a regression would be introduced and caught
-      # first; the macOS and Windows lanes get the cheap engagement half
-      # instead (see their own steps below), because a full neutrality run on
-      # those lanes is Mac-leg territory. docs/build.md records that
-      # disposition.
-      # Gated on `steps.build.outcome`, not default success-chaining
-      # -- same fix as the macOS lane's identically-commented steps, replicated
-      # here because this pattern (a step with no `if:` inherits `success()`,
-      # so a red Test silently skips every check below it even though none of
-      # them reads a test result) is not macOS-specific. See the macOS Build
-      # step's comment for the full rationale.
-      - name: Assert PCH neutrality (Linux)
+      # INSTALL SMOKE, CLANG FRONT END. Installs the tree this job has built and
+      # tested, and builds the small consumer against it with clang++. The
+      # default (GCC) arm, the export contract and the reasons for having two
+      # arms are in linux-gcc-install-smoke; the sequential MKL arm is in
+      # linux-release-checks.
+      - name: Run hven install smoke, clang front end (Linux)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
-          HVEN_PCH_NEUTRALITY_JOBS: "6"
-        run: ./scripts/check_pch_neutrality.sh
+          HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke-clang
+          HVEN_INSTALL_SMOKE_BUILD_DIR: build
+          HVEN_INSTALL_SMOKE_JOBS: "6"
+        run: ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++
+
+      - name: Upload gtest XML (Linux)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gtest-xml-linux
+          path: ${{ runner.temp }}/gtest-xml
+          if-no-files-found: warn
+
+  # The install smoke under the system compiler, with the export contract of the
+  # tree it installs. A job of its own because it builds the library again, with
+  # another compiler: beside the main job it adds nothing to the wait.
+  linux-gcc-install-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: recursive}
+
+      - name: Install ninja and clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build libomp-dev
+
+      - name: Install Intel MKL via the oneAPI apt repository
+        # Same install as linux-clang-release above, same reasoning for the
+        # two exported roots -- see that step's comment.
+        id: mkl
+        run: |
+          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
+            | gpg --dearmor | sudo tee /usr/share/keyrings/oneapi-archive-keyring.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] https://apt.repos.intel.com/oneapi all main" \
+            | sudo tee /etc/apt/sources.list.d/oneAPI.list
+          sudo apt-get update
+          sudo apt-get install -y intel-oneapi-mkl-devel-2026.2
+          echo "ONEAPI_ROOT=/opt/intel/oneapi" >> "$GITHUB_ENV"
+          echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
 
       # Install-verification: proves `cmake --install` + a downstream
       # `find_package(hven)` consumer actually link and run, and that the
       # exported hvenTargets.cmake carries exactly the platform/ABI
       # contract the root CMakeLists.txt documents (no more, no less).
-      # Run on all three lanes -- see the matching steps in the macOS and
+      # Run on all three platforms -- see the matching steps in the macOS and
       # Windows jobs below, and scripts/check_export_contract.sh (shared
       # by all three) for what "exactly the contract" means. HVEN_INSTALL_
       # SMOKE_WORKDIR keeps the scratch build/install tree around after
       # the script returns so the next step can inspect the installed
       # hvenTargets.cmake and the hven configure log; a plain local run of
       # the script (no env var set) still self-cleans as before.
-      # TWO ARMS. The first is the default front end (GCC on
+      # TWO ARMS. The first, here, is the default front end (GCC on
       # this runner, unpinned on purpose -- a consumer compiles with its own
-      # toolchain); the second passes -DCMAKE_CXX_COMPILER=clang++ through the
-      # script's existing passthrough. One run proves one front end, and after
+      # toolchain); it configures and builds the library itself. The second, in
+      # linux-clang-release, passes -DCMAKE_CXX_COMPILER=clang++ to a consumer
+      # of the tree that job built. One run proves one front end, and after
       # the LTO-archive finding that is load-bearing rather than
       # hygienic: with HVEN_LINK_TIME_OPT=ON the installed archive's members are
       # bitcode and the two front ends do not behave alike. LTO is OFF here, as
       # it is in every lane -- the bitcode constraint is docs/build.md's "LTO
       # installs" section and is not exercised by either arm.
-      #
-      # SEPARATE WORKDIRS: the export-contract step below inspects the DEFAULT
-      # arm's install tree and configure log, so the clang arm must not
-      # configure over them.
       - name: Run hven install smoke (configure/build/install/consume)
         id: install_smoke
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke
           HVEN_INSTALL_SMOKE_JOBS: "6"
         run: ./scripts/check_install_smoke.sh
-
-      - name: Run hven install smoke, clang front end (Linux)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke-clang
-          HVEN_INSTALL_SMOKE_JOBS: "6"
-        run: ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++
-
-      # PF-6: the sequential MKL threading layer, end to end through the
-      # installed package (the build records the choice in hvenConfig.cmake, so
-      # the consumer must come out sequential too). Asserts the consumer binary
-      # needs no OpenMP runtime. Separate workdir for the same reason as above.
-      - name: Run hven install smoke, sequential MKL threading (Linux)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke-seq
-          HVEN_INSTALL_SMOKE_JOBS: "6"
-        run: |
-          set -euo pipefail
-          ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++ -DHVEN_MKL_THREADING=sequential
-          grep -q 'MKL threading layer = sequential' "${HVEN_INSTALL_SMOKE_WORKDIR}/hven-configure.log"
-          if readelf -d "${HVEN_INSTALL_SMOKE_WORKDIR}/smoke-build/hven_install_smoke" | grep -q 'iomp5'; then
-            echo "sequential consumer still needs libiomp5" >&2
-            exit 1
-          fi
 
       # Gated on the smoke step specifically, not `!cancelled()` alone, same
       # reason as the macOS lane: this step inspects the install tree the
@@ -362,13 +413,88 @@ jobs:
           fi
           ./scripts/check_export_contract.sh "${targets_file}" linux "${align}"
 
-      - name: Upload gtest XML (Linux)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gtest-xml-linux
-          path: ${{ runner.temp }}/gtest-xml
-          if-no-files-found: warn
+  # The two checks that each build the library again and are not run on every
+  # push. They run weekly, by hand (workflow_dispatch), and on a pull request to
+  # main that is not a draft -- the last gate before a release. Marking a draft
+  # ready starts them (pull_request's ready_for_review type above). Where the
+  # condition is false GitHub reports the job as skipped, which is not a failure
+  # and does not block a merge. scripts/ci_linux_local.sh runs both before every
+  # push.
+  linux-release-checks:
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+      github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: recursive}
+
+      - name: Install ninja and clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build libomp-dev
+
+      - name: Install Intel MKL via the oneAPI apt repository
+        # Same install as linux-clang-release above, same reasoning for the
+        # two exported roots -- see that step's comment.
+        id: mkl
+        run: |
+          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
+            | gpg --dearmor | sudo tee /usr/share/keyrings/oneapi-archive-keyring.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] https://apt.repos.intel.com/oneapi all main" \
+            | sudo tee /etc/apt/sources.list.d/oneAPI.list
+          sudo apt-get update
+          sudo apt-get install -y intel-oneapi-mkl-devel-2026.2
+          echo "ONEAPI_ROOT=/opt/intel/oneapi" >> "$GITHUB_ENV"
+          echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
+
+      # Precompiled-header neutrality: builds hven twice (with and without
+      # the PCH) and requires every object and libhven.a to come out
+      # byte-identical, plus asserts the PCH is actually engaged on exactly the
+      # translation units it is opted in for -- the count is DERIVED from
+      # _hven_pch_sources in src/CMakeLists.txt by the script itself and never
+      # restated here, so this comment cannot go stale against that list the
+      # way its literal-count predecessor did .
+      #
+      # This is the enforcement half of the PCH's licence to exist. The PCH
+      # sits over engine headers and is permitted only because it changes
+      # nothing the compiler emits; that was measured once when it landed,
+      # and without this step it would decay silently -- reordering
+      # src/hven_pch.h's include list, or letting clang-format alphabetize
+      # the include block of src/ipm/ipm_solver.cpp, breaks
+      # the property without breaking the build. See docs/build.md.
+      #
+      # Linux only. The full two-build comparison is the expensive half, and
+      # this is the lane where a regression would be introduced and caught
+      # first; the macOS and Windows lanes get the cheap engagement half
+      # instead (see their own steps below), because a full neutrality run on
+      # those lanes is Mac-leg territory. docs/build.md records that
+      # disposition.
+      - name: Assert PCH neutrality (Linux)
+        env:
+          HVEN_PCH_NEUTRALITY_JOBS: "6"
+        run: ./scripts/check_pch_neutrality.sh
+
+      # PF-6: the sequential MKL threading layer, end to end through the
+      # installed package (the build records the choice in hvenConfig.cmake, so
+      # the consumer must come out sequential too). Asserts the consumer binary
+      # needs no OpenMP runtime.
+      - name: Run hven install smoke, sequential MKL threading (Linux)
+        if: ${{ !cancelled() && steps.mkl.outcome == 'success' }}
+        env:
+          HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke-seq
+          HVEN_INSTALL_SMOKE_JOBS: "6"
+        run: |
+          set -euo pipefail
+          ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++ -DHVEN_MKL_THREADING=sequential
+          grep -q 'MKL threading layer = sequential' "${HVEN_INSTALL_SMOKE_WORKDIR}/hven-configure.log"
+          if readelf -d "${HVEN_INSTALL_SMOKE_WORKDIR}/smoke-build/hven_install_smoke" | grep -q 'iomp5'; then
+            echo "sequential consumer still needs libiomp5" >&2
+            exit 1
+          fi
 
   macos-clang-release:
     # This job raised the milestone's Apple-hardware claim ceiling: the
@@ -392,14 +518,14 @@ jobs:
       - uses: actions/checkout@v4
         with: {submodules: recursive}
 
-      - name: Install ninja
+      - name: Install ninja and ccache
         # AppleClang (the Xcode Command Line Tools' compiler) is used as-is
         # via CMAKE_CXX_COMPILER left unset in the macos-clang-release
         # preset -- no LLVM to install. Accelerate ships with the OS, so
         # there is no package-install step for the sparse backend either;
         # cmake/FindAccelerateSparse.cmake finds it via the SDK's default
         # framework search path.
-        run: brew install ninja
+        run: brew install ninja ccache
 
       # ONE SOURCE for this job's machine label, exported to every later step.
       # It has two consumers and they must agree: the Test step, where the
@@ -436,6 +562,27 @@ jobs:
           echo "machine label for this job: $label"
           echo "HVEN_RIG_MACHINE=$label" >> "$GITHUB_ENV"
 
+      # COMPILER CACHE: see linux-clang-release's "Set up the compiler cache".
+      # Accelerate has no version of its own to key on; its SDK headers are
+      # hashed with every other header.
+      - name: Set up the compiler cache
+        id: ccache
+        run: |
+          {
+            echo "CCACHE_DIR=${RUNNER_TEMP}/ccache"
+            echo "CCACHE_MAXSIZE=600M"
+            echo "CCACHE_COMPILERCHECK=%compiler% --version"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+          } >> "$GITHUB_ENV"
+          echo "key=ccache-macos-$(clang++ --version | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ccache.outputs.key }}-
+
       # HVEN_SIMD_ARCH=apple-m1 (-mcpu=apple-m1, the wheel path's own Apple
       # baseline) pins this lane's ISA — same uniform-flag CI posture as the Linux
       # lane's Configure step; see docs/notes/2026-08-16-m3-u0-design.md §2.
@@ -447,7 +594,25 @@ jobs:
       # build tree and none of them needs a test result.
       - name: Build
         id: build
-        run: cmake --build build-macos
+        run: |
+          ccache --zero-stats > /dev/null
+          cmake --build build-macos
+
+      - name: Compiler cache hit rate
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        shell: bash
+        run: |
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:.*/ *[1-9]' || echo 'no cacheable compile')"
+          ccache --show-stats -vv  # the uncacheable calls, by reason
+
+      # Saved straight after the build, whatever the tests then say: a red test
+      # does not make the objects wrong.
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Test
         # HVEN_RIG_MACHINE comes from the label step above (via $GITHUB_ENV),
@@ -483,7 +648,7 @@ jobs:
         env:
           GTEST_OUTPUT: "xml:${{ runner.temp }}/gtest-xml/"
           VECLIB_MAXIMUM_THREADS: "1"
-        run: ctest --test-dir build-macos --output-on-failure --timeout 300
+        run: ctest --test-dir build-macos --parallel "$(sysctl -n hw.ncpu)" --output-on-failure --timeout 300
 
       # Cheap half of the PCH check: assert the precompiled header is actually
       # applied to exactly the translation units it is opted in for -- the count
@@ -493,9 +658,9 @@ jobs:
       # macOS" -- a build-time regression no test would notice -- for the cost
       # of reading a JSON file.
       #
-      # The full two-build byte-identity comparison runs on the Linux lane
-      # only; doing it here would double this lane's build. docs/build.md
-      # records that split and what it does and does not prove.
+      # The full two-build byte-identity comparison runs on Linux only
+      # (linux-release-checks); doing it here would double this lane's build.
+      # docs/build.md records that split and what it does and does not prove.
       #
       # WHY THIS AND THE THREE STEPS BELOW CARRY A CONDITION. A
       # step with no `if:` runs only while no earlier step has failed, so a red
@@ -633,8 +798,8 @@ jobs:
     # is a byte-for-byte copy of an already-Windows-verified flag set
     # (compared directly against it at the time this job was written), but
     # hven's own CMake plumbing
-    # around it -- HVEN_FP_MODE's SAFER_FAST clang-cl feature-detection
-    # check, cmake/FindMKL.cmake's Windows hint paths, MKL discovery via a
+    # around it -- HVEN_FP_MODE=SAFER_FAST's clang-cl feature-detection
+    # check (the default until 0.2.3, no longer run by this job), cmake/FindMKL.cmake's Windows hint paths, MKL discovery via a
     # freshly-installed oneAPI on this exact runner image -- had not run
     # before this job. Green Windows runs have since exercised all of it
     # repeatedly; see docs/ci.md for the run-by-run evidence.
@@ -653,8 +818,8 @@ jobs:
       - uses: actions/checkout@v4
         with: {submodules: recursive}
 
-      - name: Install ninja
-        run: choco install ninja --no-progress -y
+      - name: Install ninja and ccache
+        run: choco install ninja ccache --no-progress -y
 
       - name: Report runner image and MSVC toolset
         shell: pwsh
@@ -759,18 +924,64 @@ jobs:
           echo 'C:\Program Files (x86)\Intel\oneAPI\mkl\latest\bin' >> "$GITHUB_PATH"
           echo 'C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin' >> "$GITHUB_PATH"
 
+      # COMPILER CACHE: see linux-clang-release's "Set up the compiler cache".
+      # One thing more here. CMake asks clang-cl for each dependency file with
+      # /clang: options, and ccache does not cache a call that has one. The rules
+      # file below, read by Configure, asks with /showIncludes instead, as CMake
+      # does for cl.
+      - name: Set up the compiler cache
+        id: ccache
+        shell: bash
+        run: |
+          {
+            echo "CCACHE_DIR=${RUNNER_TEMP}/ccache"
+            echo "CCACHE_MAXSIZE=600M"
+            echo "CCACHE_COMPILERCHECK=%compiler% --version"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+          } >> "$GITHUB_ENV"
+          rules="$(cygpath -m "${RUNNER_TEMP}")/ccache-rules.cmake"
+          printf '%s\n' 'set(CMAKE_DEPFILE_FLAGS_CXX "/showIncludes")' 'set(CMAKE_CXX_DEPFILE_FORMAT msvc)' > "${rules}"
+          echo "HVEN_CCACHE_RULES=${rules}" >> "$GITHUB_ENV"
+          compiler="$('/c/Program Files/LLVM/bin/clang-cl.exe' --version | sha256sum | cut -c1-12)"
+          echo "key=ccache-windows-${compiler}-${HVEN_ONEAPI_CACHE_KEY}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ccache.outputs.key }}-
+
       # HVEN_SIMD_ARCH=x86-64-v3 — same uniform-flag CI posture as the Linux lane's
       # Configure step (this lane also asserts the MKL-backend suite); see
       # docs/notes/2026-08-16-m3-u0-design.md §2.
       - name: Configure
-        run: cmake --preset windows-clang-release -DHVEN_SIMD_ARCH=x86-64-v3
+        run: cmake --preset windows-clang-release -DHVEN_SIMD_ARCH=x86-64-v3 "-DCMAKE_USER_MAKE_RULES_OVERRIDE_CXX=$env:HVEN_CCACHE_RULES"
 
       # `id` so the post-Test steps below can condition on THIS step rather
       # than on the default "nothing has failed yet" (replicated
       # from the macOS lane -- see its Build step's comment for why).
       - name: Build
         id: build
-        run: cmake --build build-windows
+        run: |
+          ccache --zero-stats | Out-Null
+          cmake --build build-windows
+
+      - name: Compiler cache hit rate
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        shell: bash
+        run: |
+          echo "compiler cache: $(ccache --show-stats | grep -m1 'Hits:.*/ *[1-9]' || echo 'no cacheable compile')"
+          ccache --show-stats -vv  # the uncacheable calls, by reason
+
+      # Saved straight after the build, whatever the tests then say: a red test
+      # does not make the objects wrong.
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Test
         # No HVEN_RIG_MACHINE here, by design -- same reason as the Linux lane:
@@ -789,7 +1000,7 @@ jobs:
         env:
           GTEST_OUTPUT: "xml:${{ runner.temp }}/gtest-xml/"
           MKL_NUM_THREADS: "1"
-        run: ctest --test-dir build-windows --output-on-failure --timeout 300
+        run: ctest --test-dir build-windows --parallel $env:NUMBER_OF_PROCESSORS --output-on-failure --timeout 300
 
       # Cheap half of the PCH check: assert the precompiled header is actually
       # applied to exactly the translation units it is opted in for -- the count
@@ -799,9 +1010,9 @@ jobs:
       # Windows" -- a build-time regression no test would notice -- for the cost
       # of reading a JSON file.
       #
-      # The full two-build byte-identity comparison runs on the Linux lane
-      # only; doing it here would double this lane's build. docs/build.md
-      # records that split and what it does and does not prove.
+      # The full two-build byte-identity comparison runs on Linux only
+      # (linux-release-checks); doing it here would double this lane's build.
+      # docs/build.md records that split and what it does and does not prove.
       # Gated on `steps.build.outcome`, not default success-chaining
       # -- same fix as the macOS lane's identically-commented steps, replicated
       # here because this pattern (a step with no `if:` inherits `success()`,

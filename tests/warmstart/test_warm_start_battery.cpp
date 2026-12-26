@@ -261,6 +261,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -745,7 +746,7 @@ void check_ledger_agrees_with_the_driver() {
 // resolved kCold on 4 of its 5 solves and F3stress/warm+pred on 2 of 5,
 // because a step that converged at ZERO majors emitted a hand-off carrying
 // structure_hash == 0 and the next solve read that sentinel as a mismatch.
-// sqp_solver.h's make_warm_start now probes the model's structure on exactly
+// sqp_solver.h's make_warm_start now hashes the laid structure on exactly
 // those exits (see TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain)
 // for the mechanism, isolated from any sweep), so EVERY arm now chains
 // perfectly and the predicted arm is checked by the same loop as the others
@@ -1238,9 +1239,22 @@ const FamilyPin kPins[] = {
       {5, 5, 13, 5, 0, 0, 5, 0, 0, 0, 17, 0}}},
     {"F2",
      {{5, 8, 16, 8, 0, 0, 5, 0, 0, 0, 17, 0},
+// STRICT DEFAULT (fast-math removed; declared): the reference Release build reads border_refine 18
+// on the warm and hot arms (17 under fast-math), and so do an Intel AVX-512 Linux runner and the
+// Windows one; Debug and macOS (apple-m1) read 17. The step between is one undecided refinement
+// pass, decided by rounding, so off the reference build the column is held to a band
+// (check_pinned_corpus_totals).
+#ifdef NDEBUG
+      {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 18, 0},
+#else
       {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 17, 0},
+#endif
       {5, 7, 14, 7, 0, 6, 1, 4, 0, 4, 14, 0},
+#ifdef NDEBUG
+      {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 18, 0},
+#else
       {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 17, 0},
+#endif
       {5, 8, 16, 8, 0, 0, 5, 0, 0, 0, 17, 0}}},
     // RE-MEASURED (declared mover): minors and
     // border_refine only, every arm -- cold and cold@pred 158/159 -> 148/149,
@@ -1250,9 +1264,19 @@ const FamilyPin kPins[] = {
     // zero-motion re-entry rule shorten the QP walks.
     {"F2far",
      {{5, 19, 148, 24, 0, 0, 5, 0, 0, 0, 184, 5},
+// STRICT DEFAULT: the warm and hot arms' border_refine 51 -> 52 in Release, on the same terms as
+// F2's above.
+#ifdef NDEBUG
+      {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 52, 1},
+#else
       {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 51, 1},
+#endif
       {5, 9, 40, 10, 0, 6, 1, 4, 0, 4, 48, 1},
+#ifdef NDEBUG
+      {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 52, 1},
+#else
       {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 51, 1},
+#endif
       {5, 19, 148, 24, 0, 0, 5, 0, 0, 0, 184, 5}}},
     // ===========================================================================
     // THE RE-MEASUREMENT OF THE THREE F3 FAMILIES
@@ -1400,43 +1424,33 @@ const FamilyPin kPins[] = {
 #else
          {5, 15, 39, 11, 0, 10, 1, 4, 0, 0, 43, 0},
 #endif
-// RE-MEASURED after a repair. The only row in the corpus
-// where accepting a zero-major hand-off changes WORK and not just the
-// level histogram: 2/3/0 -> 1/4/0, and with the reseeded working set and
-// multipliers the step that used to re-solve cold now costs one fewer
-// factorization (11 -> 10) and one fewer QP minor (94 -> 93, mirrored in
-// border_refine), while full_step_majors rises 5 -> 6 because the extra
-// warm-resolved solve arms the full-step rule for its own first major.
-// Majors (11) and the step count are unchanged.
-//
-// RE-MEASURED AGAIN (the ratio-tested predictor path):
-// 11 majors / 93 minors / 10 factorizations -> 7 / 18 / 6, with
-// full_step_majors 6 -> 2. Same shape as the F3n1000 row above -- this
-// family is the same ceiling crossing at n = 200 with dp pinned at 0.5,
-// so it overshot the same way and is repaired the same way.
-//
-// RE-MEASURED at U0 (phase-C flag unification, 2026-08-16, declared --
-// docs/notes/2026-08-16-m3-u0-design.md), RELEASE ONLY: 7 majors /
-// 18 minors -> 8 / 20, full_step_majors 2 -> 3, border_refine 18 -> 20
-// (tracking minors as everywhere). Factorizations (6), steps, the
-// level histogram and the predictor-call count are unchanged. This is
-// the ONLY kPins row the unified flags moved -- this family is the
-// corpus's knife-edge (the two RE-MEASURED notes above are the same
-// row moving under earlier perturbations). The table banner's
-// "Release and Debug (identical)" claim is AMENDED at U0 for this one
-// row: Debug carries no -ffast-math/-march (Release-only genexes), its
-// arithmetic did not move, and it still measures the pre-U0 7/18 row
-// (config-split pin per phase-C plan §6(c)1; tolerance not widened,
-// both configs still pinned exactly). Two fresh reproductions agreed
-// per config.
-#ifdef NDEBUG
-         {5, 8, 21, 6, 0, 3, 1, 4, 0, 4, 23, 0},
-#else
-         // Declared (the SAME event the note above describes): this
-         // config-split row's minors and border_refine move 18 -> 19, one minor where
-         // Release's moved one too. Majors (7) and every other column hold.
+         // RE-MEASURED after a repair. The only row in the corpus
+         // where accepting a zero-major hand-off changes WORK and not just the
+         // level histogram: 2/3/0 -> 1/4/0, and with the reseeded working set and
+         // multipliers the step that used to re-solve cold now costs one fewer
+         // factorization (11 -> 10) and one fewer QP minor (94 -> 93, mirrored in
+         // border_refine), while full_step_majors rises 5 -> 6 because the extra
+         // warm-resolved solve arms the full-step rule for its own first major.
+         // Majors (11) and the step count are unchanged.
+         //
+         // RE-MEASURED AGAIN (the ratio-tested predictor path):
+         // 11 majors / 93 minors / 10 factorizations -> 7 / 18 / 6, with
+         // full_step_majors 6 -> 2. Same shape as the F3n1000 row above -- this
+         // family is the same ceiling crossing at n = 200 with dp pinned at 0.5,
+         // so it overshot the same way and is repaired the same way.
+         //
+         // RE-MEASURED at U0 (phase-C flag unification, 2026-08-16, declared --
+         // docs/notes/2026-08-16-m3-u0-design.md): Release, then built with fast-math, moved to 8
+         // majors / 21 minors / full_step_majors 3 while Debug kept 7 / 19 / 2, and the row was
+         // config-split.
+         //
+         // STRICT DEFAULT (fast-math removed; declared): Release reads Debug's 7 majors / 19 minors
+         // / full_step_majors 2 again, so the split is gone. Observed on Linux x86-64-v3 (twice)
+         // and native, and on macOS (apple-m1, Accelerate); Windows is not re-observed.
+         // Factorizations (6), steps, the level histogram and the predictor-call count are
+         // unchanged. border_refine is recorded, not pinned (below); Linux Release and Debug both
+         // read 20.
          {5, 7, 19, 6, 0, 2, 1, 4, 0, 4, 20, 0},
-#endif
 #ifdef NDEBUG
          {5, 15, 39, 11, 4, 10, 1, 0, 4, 0, 42, 0},
 #else
@@ -1475,6 +1489,7 @@ void check_pin(const CellStats &c, const Pin &p, const std::string &table,
 }
 
 void check_pinned_corpus_totals() {
+    const auto column = hven::test_support::rounding_column();
     for (const FamilyPin &fp : kPins) {
         const FamilyCells &f = family(fp.name);
         // Dense-arm default flip (declared): F3n50's KKT patterns are below the SQP's kAuto
@@ -1498,7 +1513,7 @@ void check_pinned_corpus_totals() {
         // is TOOLCHAIN-local, not a property of Debug arithmetic: on Apple M1 Pro /
         // AppleClang 21 / Accelerate, Debug reads F3n1000 at the RELEASE row exactly
         // (162/91/32/91/107 against the Linux-Debug 164/93/34/93/109) and F3stress at
-        // 100/42/20/42/100 -- a THIRD rounding, matching NEITHER config's Linux pin
+        // 100/42/20/42/100 -- a THIRD rounding, matching NEITHER config's Linux pin of the time
         // (99/42/23/42/99 Release, 102/43/20/43/102 Debug). A constant that moves with the
         // toolchain's rounding is a measurement, not an invariant, so on these two families
         // the column is recorded (the F3n50 convention above) and asserted through what must
@@ -1506,20 +1521,34 @@ void check_pinned_corpus_totals() {
         // minors from above (open item O-6) by at most one undecided pass per sweep solve,
         // and the hot arm -- the warm trajectory plus K0 reuse, same run -- reads the same
         // count as the warm arm. Every other column of every cell is still pinned exactly,
-        // in both configs, including F3stress warm+pred's genuine config split in
-        // majors/minors (which Accelerate Debug reproduces: 7/19).
+        // in both configs, including F3stress warm+pred's majors/minors.
         const bool refine_unpinned =
             std::string(fp.name) == "F3n1000" || std::string(fp.name) == "F3stress";
+        // F1, F2 AND F2far: the same undecided passes, so the column is pinned on the two
+        // reference builds (route_reference.h) and held near that pin elsewhere: the STRICT F2 and
+        // F2far warm and hot cells read one step more on x86 Release builds than on Apple M1, and
+        // so does a Debug build given -march. On every toolchain observed
+        // at most one pass per solve of the sweep was decided differently, so the band is the
+        // number of solves; the lower bound and the hot-equals-warm equality are those of the two
+        // families above.
+        const bool refine_near_pin = column == hven::test_support::RoundingColumn::kNone &&
+                                     !dense_unpinned && !refine_unpinned;
+        const bool refine_pinned = !(dense_unpinned || refine_unpinned || refine_near_pin);
         for (int a = 0; a < kArmCount; ++a) {
             const CellStats &c = f.cell[0][a];
             const Pin &p = fp.arm[a];
             SCOPED_TRACE(fmt::format("{} / {}", fp.name, arm_name(a)));
-            if (dense_unpinned || refine_unpinned) {
+            if (!refine_pinned) {
                 ::testing::Test::RecordProperty(
                     fmt::format("{}_{}_border_refine", fp.name, arm_name(a)),
                     static_cast<int>(c.border_refine));
             }
-            check_pin(c, p, corpus_table(), !(dense_unpinned || refine_unpinned));
+            check_pin(c, p, corpus_table(), refine_pinned);
+            if (refine_near_pin) {
+                EXPECT_GE(c.border_refine, c.minors) << corpus_table();
+                EXPECT_LE(std::abs(c.border_refine - p.border_refine), static_cast<Index>(c.steps))
+                    << corpus_table();
+            }
             if (refine_unpinned) {
                 // The backend-independent reading of the unpinned column: every
                 // refinement step follows a QP minor (O-6's tracking, the lower
@@ -1553,7 +1582,7 @@ void check_pinned_corpus_totals() {
             // itself is checked inside check_pin() above, against p.
             EXPECT_EQ(c.restoration_iters, 0);
         }
-        if (refine_unpinned) {
+        if (refine_unpinned || refine_near_pin) {
             // The exact equality the unpinned column keeps, because both sides
             // come from THIS run: the hot arm is the warm arm's trajectory with
             // the K0 reuse on top (section (7) already pins its majors and
@@ -1640,14 +1669,14 @@ TEST(WarmStartBattery, Corpus) {
 // the better the predictor got the more often the chain broke. This test was
 // written to make that defect EXECUTABLE evidence rather than prose.
 //
-// WHAT IT PINS NOW (the repair). make_warm_start PROBES the
-// model's structure at the exit point when no subproblem was ever built --
-// the same build_subproblem/structural_hash machinery the ordinary path uses,
-// at the same recipe (zero multipliers) the INGEST side's own probe uses -- so
-// a zero-major exit emits the same hash any other exit on that model does and
-// the chain survives. The two halves below are both load-bearing: the hash
-// must be non-zero (or the ingest rejects it) AND it must equal the one an
-// ordinary exit computes (or the ingest's own probe would not match it).
+// WHAT IT PINS NOW (the repair). make_warm_start hashes the laid structure
+// when no subproblem was ever built (AssemblyEvalSeam::subproblem_structure_hash)
+// -- the pattern build_subproblem publishes every Hessian on, and the one the
+// INGEST side's own probe hashes -- so a zero-major exit emits the same hash any
+// other exit on that model does and the chain survives. The two halves
+// below are both load-bearing: the hash must be non-zero (or the ingest rejects
+// it) AND it must equal the one an ordinary exit computes (or the ingest's own
+// probe would not match it).
 // ---------------------------------------------------------------------
 TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain) {
     F1BoxQp model(0.5);
@@ -1671,10 +1700,11 @@ TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain) {
     // THE REPAIR: solve 2 built nothing, and its hand-off is still hash-valid,
     // with the SAME hash the subproblem-building solve 1 emitted.
     EXPECT_NE(SqpWarmAccess::state(s2.sqp_warm_start).structure_hash, 0u)
-        << "make_warm_start probes the model when qp_built is false -- see this test's own note";
+        << "make_warm_start hashes the laid structure when qp_built is false -- see this test's "
+           "own note";
     EXPECT_EQ(SqpWarmAccess::state(s2.sqp_warm_start).structure_hash,
               SqpWarmAccess::state(s1.sqp_warm_start).structure_hash)
-        << "the probe hashes the SAME model's H/Ae/Ai pattern, so it cannot differ from the "
+        << "it hashes the SAME model's H/Ae/Ai pattern, so it cannot differ from the "
            "hash a built subproblem produces";
     EXPECT_TRUE(SqpWarmAccess::state(s2.sqp_warm_start).valid);
 

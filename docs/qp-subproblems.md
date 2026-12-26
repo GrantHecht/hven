@@ -14,11 +14,11 @@ The verdict on one QP solve is a `QpStatus`.
 **`kOptimal`.** What it certifies depends on the QP engine that produced the answer:
 
 - From the active-set walk (the default `qp_mode`), including the walk's face refinement of an SSN
-  or IPQP answer, it is a certified claim, except for an accepted `kInexact` answer (below). The
-  answer passed the walk's optimality test, the terminal certificate: it is primal feasible, its
-  multipliers have the right signs, it is stationary, complementarity holds, and, when the QP's
-  Hessian is not known convex, the inertia reported by the factorization of the final working
-  face agreed with the count a positive definite reduced Hessian gives. That agreement is
+  or IPQP answer, it is a checked first-order claim, except for an accepted `kInexact` answer
+  (below). The answer passed the walk's optimality test, the terminal certificate: it is primal
+  feasible, its multipliers have the right signs, it is stationary, complementarity holds, and, when
+  the QP's Hessian is not known convex, the inertia reported by the factorization of the final
+  working face agreed with the count a positive definite reduced Hessian gives. That agreement is
   evidence, not a proof (see [Second-order evidence](#second-order-evidence)). The other QP
   kernels can return `kOptimal` without it.
 - On an answer taken from the semismooth-Newton engine (`qp_mode` `kSsn`, or the SSN warm grade
@@ -82,7 +82,7 @@ answer fails.
 | `kMultiplierSign` | `multiplier_sign` | A multiplier has the wrong sign past the QP's tolerance: the set of constraints the answer holds active is not the optimal one. The multipliers are not a usable estimate, and the SQP engine always refuses such an answer. |
 | `kStationarity` | `stationarity` | The QP's stationarity residual exceeds its tolerance: the step is feasible and correctly signed but not quite optimal for the subproblem. Usable when the residual is small against the SQP's own optimality tolerance. |
 | `kComplementarity` | `complementarity` | The complementarity gap exceeds its tolerance: a multiplier prices a constraint the answer does not sit on. Usable when the gap is small. |
-| `kSecondOrderUnverified` | `second_order_unverified` | Every first-order condition holds, but the QP's Hessian is not known convex and the inertia read at the answer was not a clean agreement (perturbed pivots, unavailable evidence, or a count that does not sum), so nothing is known about its second order. Usable when the curvature along the step is not negative. |
+| `kSecondOrderUnverified` | `second_order_unverified` | Every first-order condition holds, but the QP's Hessian is not known convex and the inertia read at the answer was not a clean agreement (perturbed pivots, unavailable evidence, or a count that does not sum), so nothing is known about its second order. Usable when the curvature along the step is not negative (one exception: condition 3 below). |
 
 ## When the SQP engine accepts an inexact answer as optimal
 
@@ -106,7 +106,10 @@ allowed), only when all four conditions hold, checked in this order:
 3. **Curvature.** When the subproblem's Hessian is not known convex and the walk's inertia read
    at the answer was not a clean agreement, the curvature along the answer (dᵀHd for the step d)
    is not negative. Otherwise: `refused_curvature`. This rule is unchanged in 0.2.0; it does not
-   read the second-order label, and it is scheduled for replacement.
+   read the second-order label, and it is scheduled for replacement. It is not asked of the
+   active-set kernel's main subproblem, second-order correction or check at an optimal end where no
+   walk stands behind the kernel: the answer is then a step to try, with its multipliers, and says
+   nothing about the second order by itself.
 4. A reading that is not a number fails its condition.
 
 At the defaults (`qp` tolerances 1e-9, SQP tolerances 1e-6) the residual bounds are 1e-7 for rows,
@@ -116,6 +119,14 @@ is invisible to the SQP's convergence tests.
 A **refused** answer is reported with status `kNumericalError` and its multipliers are discarded.
 It is then handled as any failed subproblem: the retry, the elastic mode, then restoration. A
 refused face refinement leaves the answer it was refining in place.
+
+In the elastic ladder an answer of the active-set kernel that these limits refuse is also used, and
+counted as accepted, if its step really lowers the subproblem's objective.
+
+The active-set kernel applies the same limits to its own inexact answer before the driver sees it.
+An answer refused there is a failed one of the kernel and moves none of the
+`qp_inexact_refused_*` counters, in the main subproblem, an elastic rung and a second-order
+correction alike.
 
 The rule is applied at every place the SQP engine solves a subproblem: the main subproblem and its
 retry, the interior-point QP's fallback, the second-order correction, each elastic rung, the face
@@ -241,10 +252,11 @@ modified on the critical cone.
 
 ### Declared convexity
 
-`qp.hessian_known_convex` (a caller's assertion that `H` is positive semidefinite, never
-verified; the SQP engine sets it in quasi-Newton mode) is **never credited**: an answer whose only
-convexity ground is the assertion reads `indicated` or `unverified`, with
-`hessian_declared_convex` true. A `kOptimal` answer labelled `unverified` is therefore possible.
+`qp.hessian_known_convex` (a caller's assertion that `H` is positive semidefinite up to the
+rounding of its entries, never verified; the SQP engine sets it in quasi-Newton mode) is **never
+credited**: an answer whose only convexity ground is the assertion reads `indicated` or
+`unverified`, with `hessian_declared_convex` true. A `kOptimal` answer labelled `unverified` is
+therefore possible.
 
 ### Where you see it
 

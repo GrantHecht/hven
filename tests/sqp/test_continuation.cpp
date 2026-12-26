@@ -123,6 +123,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/model/nlp_model.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/continuation.h>
 #include <hven/detail/sqp/predictor.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -835,7 +836,7 @@ TEST(Continuation, NearEndpointFailureDoesNotRepeatTheSameProposal) {
     // warm-ingest regression: a zero-budget solve builds no subproblem, so its
     // SqpWarmState::structure_hash stayed at the "never computed" sentinel and the
     // next solve's ingest could not match it. sqp_solver.h's make_warm_start
-    // now PROBES the model's structure on exactly that exit, so a solve that
+    // now hashes the laid structure on exactly that exit, so a solve that
     // spends no major still hands off a hash-valid object and the chain
     // survives. NOTHING ELSE IN THIS FIXTURE MOVED -- the same five proposals,
     // the same shrink arithmetic, the same statuses, still zero majors
@@ -1262,33 +1263,33 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // With the QP-failure retry ladder: CONFIG-SPLIT at the 200 cap -- Release 559, Debug 501 (the
     // restoration phase's factorizations; majors, minors and the status agree).
     // macOS (Accelerate) Release reads 686 (CI run 44991274789); Windows Release reads 559.
-    // An off-reference Intel Linux Release runner (Xeon 6975P-C, avx512, mkl_auto_branch=14; CI
-    // run 45064036804) reads 558: off the reference build, 558 or 559 is accepted (recorded).
-    // A Windows Release runner (clang-cl, MKL 2026.1, off-reference; CI run 45090941397 at
-    // 6dea31140, reading from the run's gtest XML) reads 560 -- Windows flips run to run
-    // and read 559 on an earlier run. The reference build still reads 559 (this test passes at 559
-    // on the reference Linux runner of that run and on the box, Release and Debug 501): off the
-    // reference build 558, 559 or 560 is accepted (recorded).
+    // Declared (STRICT default, fast-math removed): the reference build's Release reads 565
+    // (x86-64-v3 twice and native once); Debug and the status, majors and minors are unchanged.
+    // macOS (Accelerate) reads 686 under STRICT too.
+    // The count is the restoration phase's work, and rounding moves it: 501 and 565 are the two
+    // reference builds, and off the reference 558, 559, 560 and 565 have been read on x86. So the
+    // exact count is asserted on the reference builds only (route_reference.h). Elsewhere it has to
+    // lie between 450 and 750, about a tenth outside everything read on any build (501 to 686),
+    // and arm B, below, has to come in under it.
 #if defined(USE_ACCELERATE_SPARSE)
-    constexpr Index kArmAFactorizations = 686;
-#elif defined(NDEBUG)
-    constexpr Index kArmAFactorizations = 559;
+    EXPECT_EQ(off.steps[1].counters.factorizations, 686) << trajectory(off);
 #else
-    constexpr Index kArmAFactorizations = 501;
+    switch (hven::test_support::rounding_column()) {
+    case hven::test_support::RoundingColumn::kRelease:
+        EXPECT_EQ(off.steps[1].counters.factorizations, 565) << trajectory(off);
+        break;
+    case hven::test_support::RoundingColumn::kDebug:
+        EXPECT_EQ(off.steps[1].counters.factorizations, 501) << trajectory(off);
+        break;
+    case hven::test_support::RoundingColumn::kNone:
+        hven::test_support::record_off_reference_route(
+            "Continuation.probe_budget_arm_a_factorizations",
+            std::to_string(off.steps[1].counters.factorizations));
+        EXPECT_GE(off.steps[1].counters.factorizations, 450) << trajectory(off);
+        EXPECT_LE(off.steps[1].counters.factorizations, 750) << trajectory(off);
+        break;
+    }
 #endif
-#if defined(NDEBUG) && !HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
-    hven::test_support::record_off_reference_route(
-        "Continuation.probe_budget_arm_a_factorizations",
-        std::to_string(off.steps[1].counters.factorizations));
-    EXPECT_TRUE(off.steps[1].counters.factorizations == kArmAFactorizations ||
-                off.steps[1].counters.factorizations == kArmAFactorizations - 1 ||
-                off.steps[1].counters.factorizations == kArmAFactorizations + 1)
-#else
-    EXPECT_EQ(off.steps[1].counters.factorizations, kArmAFactorizations)
-#endif
-        << "MKL Pardiso (303 before M7 W2 E2); Accelerate observed 304 pre-E2 (origin D19, "
-           "re-adjudicated as M3-2)\n"
-        << trajectory(off);
     // The Accelerate arm (304; then 303 -> 18 UNOBSERVED) is deleted -- macOS run 40905599627
     // (head 864f5814, Accelerate pinned to one thread) reads 18 here, MKL's value. The
     // divergence register's entry carries the LATER DISPOSITION.
@@ -1341,6 +1342,8 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
         "probe_budget_arm_b_minors", std::to_string(on.steps[1].counters.qp_minor_iters));
 #endif
     EXPECT_EQ(on.steps[1].counters.factorizations, 5) << trajectory(on);
+    EXPECT_LT(on.steps[1].counters.factorizations, off.steps[1].counters.factorizations)
+        << trajectory(on);
 
     // ---- ARM C: the same budget under SqpOptions::return_best_on_max_iterations -------------
     // THE TWO BUDGETS MUST NOT FIGHT (sqp_solver.h's PROBE BUDGET note, part
@@ -1681,6 +1684,37 @@ TEST(Continuation, FailedRunReturnsRatherThanThrows) {
     EXPECT_FALSE(res2.reached_p1) << trajectory(res2);
     EXPECT_GE(res2.steps.size(), 2u) << trajectory(res2);
     EXPECT_NE(res2.steps.back().status, SolveStatus::kOptimal) << trajectory(res2);
+}
+
+// A sweep asked for from inside a solve of its own driver is refused before it poses
+// the model: the running solve may be on that model, and set_parameters(p0) would
+// change the problem under it.
+TEST(Continuation, ASweepOnADriverInFlightIsRefusedBeforeItPosesTheModel) {
+    F1BoxQp model(0.5);
+    const auto solve_at_half = [&model](SqpSolver &driver) {
+        return driver.solve(detail::problem_ref(model), model.start_point());
+    };
+    SqpSolver undisturbed(sweep_options());
+    const SqpResult want = solve_at_half(undisturbed);
+
+    SqpSolver driver(sweep_options());
+    int refused = 0;
+    driver.set_iteration_callback([&](const IterationEvent &) {
+        EXPECT_THROW((void)run_continuation(model, p_vec(0.0), p_vec(1.0), driver),
+                     std::logic_error);
+        EXPECT_EQ(model.parameters()(0), 0.5);
+        ++refused;
+        return CallbackAction::kContinue;
+    });
+    const SqpResult got = solve_at_half(driver);
+    EXPECT_GT(refused, 0);
+    EXPECT_EQ(got.status, want.status);
+    EXPECT_EQ(got.iterations, want.iterations);
+    EXPECT_EQ(got.x, want.x);
+
+    // Between solves the same call runs.
+    driver.clear_iteration_callback();
+    EXPECT_TRUE(run_continuation(model, p_vec(0.0), p_vec(1.0), driver).reached_p1);
 }
 
 } // namespace

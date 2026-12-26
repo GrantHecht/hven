@@ -20,12 +20,21 @@ set(_hven_ipm_sources
     test_funnel_acceptance.cpp
     test_ipm_counters.cpp
     test_ipm_default_search.cpp
+    test_ipm_entry_point_candidate.cpp
+    test_ipm_last_point_candidate.cpp
+    test_ipm_late_writes.cpp
+    test_ipm_evaluation_containment.cpp
+    test_ipm_feasibility_phase_end.cpp
+    test_ipm_history_row.cpp
+    test_ipm_nonfinite_abort.cpp
     test_ipm_phase_status.cpp
+    test_ipm_returned_point.cpp
     test_ipm_solver_entry.cpp
     test_ipm_solver_presets.cpp
     test_ipm_stop_reason.cpp
     test_ipm_trace.cpp
     test_ipm_warm_start.cpp
+    test_ipm_watchdog_returned_point.cpp
     test_l1_restoration.cpp
     test_line_search_alpha_min.cpp
     test_merit_rules.cpp
@@ -37,6 +46,7 @@ set(_hven_ipm_sources
     test_objective_scale_reporting.cpp
     test_gradient_scaling.cpp
     test_unscaled_termination.cpp
+    test_objective_scale_termination.cpp
     test_funnel_klv.cpp
     test_published_multiplier_estimate.cpp
     test_step_residual_test.cpp
@@ -44,8 +54,10 @@ set(_hven_ipm_sources
     test_relax_inequality_rows.cpp
     test_proximal_restoration.cpp
     test_recovery_dispatch_gate.cpp
+    test_restoration_verdict.cpp
     test_soc.cpp
     test_stop_recovery.cpp
+    test_ipm_declared_bounds.cpp
     test_structure_epoch_gating.cpp
     test_switching_acceptance.cpp
     test_watchdog.cpp

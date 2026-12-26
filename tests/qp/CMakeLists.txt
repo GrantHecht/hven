@@ -7,11 +7,14 @@
 # test_route_reference is the reference-build sentinel for the route pins asserted by the walk
 # tests and the seam tests (tests/support/route_reference.h); it sits in the ordinary executable
 # because it needs no HVEN_TESTING build.
-# Flags: the project's level.
+# Flags: the project's level, except the sources in strict_fp/ (strict floating point, below).
 ################################################################################
 
 set(_hven_qp_sources)
 list(APPEND _hven_qp_sources
+    test_basis_factor.cpp
+    test_basis_layer.cpp
+    test_basis_lu_assumptions.cpp
     test_degeneracy_bands.cpp
     test_dense_oracle.cpp
     test_eqp_refine_ab.cpp
@@ -19,6 +22,7 @@ list(APPEND _hven_qp_sources
     test_exact_sum.cpp
     test_farkas_unbounded.cpp
     test_farkas_underflow.cpp
+    test_farkas_verifier.cpp
     test_ipqp_acceptance.cpp
     test_ipqp_certification.cpp
     test_ipqp_counters.cpp
@@ -52,6 +56,48 @@ list(APPEND _hven_qp_sources
     test_walk_polish_stale_face.cpp
 )
 
+# The active-set kernel.
+list(APPEND _hven_qp_sources
+    test_dual_rule.cpp
+    test_exact_terminal.cpp
+    test_feasibility_kernel.cpp
+    test_finished_point.cpp
+    test_kernel_crash.cpp
+    test_kernel_expand.cpp
+    test_kernel_far_sides.cpp
+    test_kernel_optimality_ratio.cpp
+    test_kernel_problem.cpp
+    test_kernel_price_rule.cpp
+    test_known_answers.cpp
+    test_kernel_proofs.cpp
+    test_kernel_row_sides.cpp
+    test_kernel_rules_compared.cpp
+    test_kernel_workspace.cpp
+    test_optimality_phase.cpp
+    test_quadratic_solves.cpp
+    test_reduced_hessian_run.cpp
+    test_reduced_space.cpp
+    test_reduced_start.cpp
+    test_release_ledger.cpp
+    test_search_direction.cpp
+)
+set(_hven_qp_kernel_seam_sources seam/test_dual_rule_seams.cpp
+    seam/test_feasibility_kernel_seams.cpp
+    seam/test_factor_storage_seams.cpp
+    seam/test_finished_point_seams.cpp seam/test_label_change_seams.cpp
+    seam/test_label_trial_seams.cpp seam/test_optimality_phase_seams.cpp
+    seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_reuse_seams.cpp
+    seam/test_reduced_space_seams.cpp seam/test_release_ledger_seams.cpp
+    seam/test_second_order_release_seams.cpp)
+# None of its files compiles where NaN and infinity are assumed away.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
+    add_test(NAME KernelBuildMode.RefusesFiniteMathOnly
+        COMMAND ${CMAKE_CXX_COMPILER} -x c++ -ffinite-math-only -fsyntax-only
+                "${HVEN_REPO_ROOT}/src/qp/kernel/build_mode.h")
+    set_tests_properties(KernelBuildMode.RefusesFiniteMathOnly PROPERTIES
+        PASS_REGULAR_EXPRESSION "the QP kernel does not compile with -ffinite-math-only")
+endif()
+
 hven_add_test_executable(hven_qp_tests
     SOURCES ${_hven_qp_sources}
     INCLUDE_BENCH
@@ -65,6 +111,25 @@ hven_add_test_executable(hven_qp_tests
         HVEN_A4_GATE_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-shipped-defaults.csv"
         HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-mu1e-2.csv"
         HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src")
+
+# The strict floating-point sources of this executable, strict_fp/*.cpp (CLAUDE.md section 7):
+#   - test_rank_certificate.cpp and test_descent_certificate.cpp generate their cases with
+#     floating-point code (Householder, R^-1, least squares) whose results must be bit-identical in
+#     every build type and on every platform (their determinism hash pins assert it);
+#   - test_basis_certificate.cpp repeats a reading's written sequence of operations and compares the
+#     results bit for bit;
+#   - test_kernel_arithmetic.cpp and test_farkas_margin.cpp build cases at the edge of the exact
+#     decisions and bounds they check;
+#   - test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly and is compiled
+#     like the library it calls. hven links that PRIVATE, so its headers reach this executable
+#     only through its own link.
+target_link_libraries(hven_qp_tests PRIVATE lusol::lusol)
+hven_add_strict_fp_library(hven_qp_strict_fp_tests
+    LIKE hven_qp_tests
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/strict_fp")
+target_sources(hven_qp_tests PRIVATE $<TARGET_OBJECTS:hven_qp_strict_fp_tests>)
+get_target_property(_hven_qp_strict_sources hven_qp_strict_fp_tests SOURCES)
+_hven_claim_test_sources(hven_qp_tests ${_hven_qp_strict_sources})
 
 ################################################################################
 # QP-tier seam tests (docs/testing.md, "Seam tests"): ONE standalone executable that takes the
@@ -84,10 +149,17 @@ hven_add_test_executable(hven_qp_tests
 # directory is irrelevant.
 ################################################################################
 
+# Its own executable, because the test replaces the global operator new.
+hven_add_isolated_test_executable(hven_qp_alloc_tests
+    SOURCES test_strict_fp_allocation.cpp)
+
 hven_add_seam_executable(hven_qp_seam_tests
     WHOLE_LIBRARY
     SOURCES
+        seam/test_basis_factor_seams.cpp
+        seam/test_basis_layer_seams.cpp
         seam/test_dense_solve_wound_seams.cpp
+        ${_hven_qp_kernel_seam_sources}
         seam/test_ipqp_seams.cpp
         seam/test_qp_anti_cycling_arm.cpp
         seam/test_qp_ascent_footprint.cpp
@@ -151,6 +223,7 @@ add_executable(hven_qp_oracle_replay oracle_harness/qp_oracle_replay.cpp)
 target_link_libraries(hven_qp_oracle_replay PRIVATE hven::hven)
 target_compile_options(hven_qp_oracle_replay PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_qp_oracle_replay PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+target_compile_definitions(hven_qp_oracle_replay PRIVATE HVEN_QPH_KERNEL=1)
 set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_replay)
 
 # The harness's per-minor companion (qp_trace_replay.cpp): the same replay, one arm, built against
@@ -158,17 +231,43 @@ set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_re
 # tool: no gtest, no ctest registration. Run by hand, serialized on a quiet machine.
 _hven_testing_library()
 add_executable(hven_qp_trace_replay $<TARGET_OBJECTS:hven_testing_library>
+    $<TARGET_OBJECTS:hven_strict_fp_testing>
     oracle_harness/qp_trace_replay.cpp)
 target_compile_definitions(hven_qp_trace_replay PRIVATE
     $<TARGET_PROPERTY:hven,COMPILE_DEFINITIONS> HVEN_TESTING=1)
 target_include_directories(hven_qp_trace_replay PRIVATE
     $<TARGET_PROPERTY:hven,INCLUDE_DIRECTORIES> ${HVEN_TESTS_INCLUDE_ROOT})
 target_link_libraries(hven_qp_trace_replay PRIVATE
-    Eigen3::Eigen fmt::fmt-header-only Threads::Threads ${LINK_LIBS})
+    Eigen3::Eigen fmt::fmt-header-only lusol::lusol Threads::Threads ${LINK_LIBS})
 if(APPLE)
     target_link_libraries(hven_qp_trace_replay PRIVATE AccelerateSparse::AccelerateSparse)
 endif()
 target_compile_options(hven_qp_trace_replay PRIVATE ${COMPILE_FLAGS})
+
+################################################################################
+# QP kernel dump (kernel_dump/kernel_dump.cpp): a TEST-ONLY plain executable, like
+# hven_witness_replay above (no gtest, no ctest registration). It writes everything the active-set
+# kernel returns for 12000 random problems, so that the results of two builds can be compared byte
+# for byte.
+################################################################################
+
+add_executable(hven_qp_kernel_dump kernel_dump/kernel_dump.cpp)
+target_link_libraries(hven_qp_kernel_dump PRIVATE hven::hven)
+target_compile_options(hven_qp_kernel_dump PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_qp_kernel_dump PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_dump)
+
+################################################################################
+# QP kernel sets (kernel_sets/kernel_sets.cpp): a TEST-ONLY plain executable like the one above. It
+# solves problems with a known answer (support/known_answers.h) and judges every end. The problems
+# and the judgement have a test in hven_qp_tests, test_known_answers.cpp.
+################################################################################
+
+add_executable(hven_qp_kernel_sets kernel_sets/kernel_sets.cpp)
+target_link_libraries(hven_qp_kernel_sets PRIVATE hven::hven)
+target_compile_options(hven_qp_kernel_sets PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_qp_kernel_sets PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_sets)
 
 ################################################################################
 # The Python dump reader's self-test (tests/qp/oracle_harness/qpio_selftest.py): qpio.py's grammar
@@ -192,6 +291,38 @@ if(Python3_Interpreter_FOUND)
             "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/qpio_selftest.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/fixtures" $<TARGET_FILE:hven_qp_oracle_replay>
             ${_hven_qpio_route})
+    # The checks of the replay's kernel arms (oracle_harness/kernel_judge.py) on answers made by hand.
+    add_test(NAME QpOracleHarness.KernelJudge
+        COMMAND Python3::Interpreter -I
+            "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/kernel_judge_selftest.py")
+    # No script of oracle_harness/ takes a problem reserved for final evaluation (reserved_names.py).
+    add_test(NAME QpOracleHarness.ReservedNames
+        COMMAND Python3::Interpreter -I
+            "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/reserved_names_selftest.py")
+    # judge.py and cert_eval.py with spawned pool workers, on every platform, and run_corpus.sh with a
+    # QP that cannot be judged, where bash, taskset and timeout are. Needs numpy and scipy:
+    # without them it ends with 77 and is reported as skipped.
+    add_test(NAME QpOracleHarness.SpawnedWorkers
+        COMMAND Python3::Interpreter -I
+            "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/pool_selftest.py")
+    set_tests_properties(QpOracleHarness.SpawnedWorkers PROPERTIES SKIP_RETURN_CODE 77)
 else()
-    message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader is not registered")
+    message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader and the "
+                   "QpOracleHarness.* tests are not registered")
 endif()
+
+# This one test takes about three minutes on a hosted runner when it has the machine to itself, and
+# longer beside others under ctest --parallel: more than the workflow's --timeout 300 allows for.
+# Unoptimized code and sanitizers are far slower (761 s in a Debug build, 1914 s with the sanitizers
+# on it), and this property overrides ctest --timeout, so a build that is not Release gets about
+# three times the larger reading.
+set(_hven_long_test_timeout 900)
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(_hven_long_test_timeout 6000)
+endif()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/long_test_timeout.cmake"
+    "set_tests_properties(\n"
+    "    QpReleaseReadmission.F7PathCorruptedQp1SolvesAtItsOwnRegularization\n"
+    "    PROPERTIES TIMEOUT ${_hven_long_test_timeout})\n")
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/long_test_timeout.cmake")

@@ -29,6 +29,7 @@
 // in fact while the macro still says 1; the sentinel test
 // RouteReference.TheReferenceBuildRunsAtMklsAutoDispatch fails both cases.
 
+#include <cstdlib>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -51,6 +52,35 @@
 #endif
 
 namespace hven::test_support {
+
+/// @brief Which column of a pin that the last bits decide this run reproduces.
+///
+/// Some readings differ between the Release and the Debug build, and what separates the two is
+/// not the build type: the Release flags turn on the SIMD target, so it fuses multiply-adds, and
+/// the Debug flags do not. A Debug build given -march has Release's arithmetic on most such
+/// readings and Debug's on others, and MKL_ENABLE_INSTRUCTIONS moves the sparse kernels under a
+/// binary that was probed without it. So a column is named only for the two builds the readings
+/// were taken on; every other run, on the reference host or not, gets kNone and asserts what the
+/// test guards instead of the count.
+enum class RoundingColumn { kNone, kRelease, kDebug };
+
+inline RoundingColumn rounding_column() {
+    RoundingColumn column = RoundingColumn::kNone;
+#if HVEN_TEST_ROUTE_REFERENCE
+    if (std::getenv("MKL_ENABLE_INSTRUCTIONS") == nullptr) {
+#if HVEN_TEST_RELEASE_BUILD && defined(__FMA__)
+        column = RoundingColumn::kRelease;
+#elif !defined(NDEBUG) && !defined(__FMA__)
+        column = RoundingColumn::kDebug;
+#endif
+    }
+#endif
+    ::testing::Test::RecordProperty("rounding_column", column == RoundingColumn::kRelease
+                                                           ? "release"
+                                                       : column == RoundingColumn::kDebug ? "debug"
+                                                                                          : "none");
+    return column;
+}
 
 /// @brief Records the route observed off the reference build as a gtest property
 ///        `<key>_route` (it lands in the gtest XML), tagged so a reader cannot mistake it for

@@ -73,7 +73,8 @@ class SqpSolver {
     /// and engines in force. There is no fast path: a replacement with
     /// identical options rebuilds too. Legal between solves only.
     /// @throws std::invalid_argument if `o` fails validation.
-    /// @throws std::logic_error if a solve is in flight on this solver.
+    /// @throws std::logic_error if a solve is in flight on this solver (a call
+    ///         from inside a callback, a trace sink or the model).
     void set_options(SqpOptions o);
 
     /// Solves `problem` from `x0`, optionally starting from a warm start.
@@ -81,6 +82,18 @@ class SqpSolver {
     /// The problem is borrowed for the call. Its per-solve re-read runs first
     /// (model/problem.h). `lambda` and `g` on the result are in the problem's row
     /// space.
+    ///
+    /// Re-entrant use is refused: a solve started on this solver from inside its
+    /// own running solve (a callback, a trace sink or the model) throws and
+    /// leaves that solve as it was. A refusal the user code does not catch ends the
+    /// running solve like any other exception of user code; inside a model function it
+    /// is not taken for a rejected trial point. Concurrent use stays unsupported.
+    ///
+    /// `problem` serves one running solve at a time. While this solve runs, no other
+    /// solver may solve the same `Problem`, from inside this solve's callbacks or model
+    /// either: that is not refused, and this solve can then fail or report a wrong
+    /// answer, `kOptimal` at a point that is not optimal included. For a solve inside a
+    /// solve use a second solver with a second `Problem`.
     ///
     /// The warm start is the shared currency: the declared-space value both
     /// engines accept, that `SolveResult::warm_start` hands back and that travels
@@ -127,6 +140,8 @@ class SqpSolver {
     ///         mis-sized or holds a non-finite or negative bound dual; any block
     ///         is not at the problem's declared dimensions; or the declaration
     ///         stamp is not this problem's.
+    /// @throws std::logic_error if a solve is in flight on this solver, before
+    ///         any state is touched.
     /// @throws hven::EvaluationError if the model throws one at the
     ///         start point. At a trial point it is a rejected trial, never
     ///         thrown; a non-finite value is treated exactly the same, and at
@@ -134,6 +149,9 @@ class SqpSolver {
     ///         states the whole contract).
     /// @throws hven::BackendError if the linear-algebra backend fails
     ///         in a way no status can report.
+    /// @throws std::runtime_error if a file of the QP dump you switched on
+    ///         cannot be written.
+    /// @throws std::bad_alloc if memory runs out.
     /// @throws Any other exception a user callback throws, unchanged. The
     ///         interrupted solve's result is then `last_result()`.
     SqpResult solve(Problem &problem, ConstVecRef x0, const WarmStart &warm = {},
@@ -162,6 +180,8 @@ class SqpSolver {
     /// `SqpWarmStart` declares no default constructor.
     /// @param x0 The start point; ignored whenever `warm` resolves above
     ///           `kCold`, where the solve starts from the object's point.
+    /// @throws std::logic_error if a solve is in flight on this solver, before
+    ///         any state is touched.
     /// @throws std::invalid_argument as the overload above, checked before `warm`
     ///         is looked at; and everything else the overload above throws, under
     ///         the same contract.
@@ -176,11 +196,13 @@ class SqpSolver {
     /// start point with no majors when nothing was reached. `z` is read off the
     /// iterate's last evaluation, and is empty when there is none for it. The
     /// other evaluation-derived fields are unmeasured (`g` empty, `f` and the
-    /// shared diagnostics NaN): the exception may have arrived mid-evaluation. A
+    /// shared diagnostics NaN): the exception may have arrived mid-evaluation.
+    /// Neither warm-start value is filled (`warm_start` is empty and
+    /// `sqp_warm_start.valid()` is false): start the next solve from `x`. A
     /// `solve()` that
     /// returns leaves it empty (default-constructed): the returned value is the
-    /// result. Cleared at the start of every `solve()`; default-constructed
-    /// before the first solve.
+    /// result. Cleared at the start of every `solve()` (a refused re-entrant call
+    /// leaves it alone); default-constructed before the first solve.
     /// @throws std::logic_error on a moved-from solver.
     const SqpResult &last_result() const;
 
@@ -273,11 +295,11 @@ class SqpSolver {
     /// a caller's sink and the caller's stream is the same with printing on and
     /// off. A console sink the caller attaches itself prints in addition to that
     /// one: a hand-built `ConsoleTraceSink` together with a non-silent
-    /// `common.verbosity` prints twice. The restoration phase's internal sub-solver never prints. The sink
-    /// is also forwarded to the internal IPQP engine.
+    /// `common.verbosity` prints twice. The restoration phase's internal sub-solver never prints.
+    /// The sink is also forwarded to the internal IPQP engine.
     /// @throws std::logic_error if a solve is in flight. The composition is
-    ///         fixed for the solve, so a call from inside a callback or a sink
-    ///         could not take effect in it.
+    ///         fixed for the solve, so a call from inside a callback, a sink or
+    ///         the model could not take effect in it.
     void attach_trace(TraceSink *sink);
 
     /// Attaches a ledger; `nullptr` detaches. One `SqpSolveRecord` is written

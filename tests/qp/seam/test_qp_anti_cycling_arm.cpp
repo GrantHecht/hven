@@ -2844,35 +2844,27 @@ TEST(QpE4ProximalEqp, TheAcopp57PrimaryQpCostsTwoMinorsOnBothAlgebras) {
 }
 
 TEST(QpE4ProximalEqp, TheSteenbrbRestorationQp2ExitsFiniteAndSaysWhy) {
-    // This cell, and the one clause that is NOT a conversion -- declared as
-    // such and unchanged here. With the proximal arm alone this dump produced a NaN
-    // objective: the factor fails at pass 0 with a residual of 9.3e+10 and the walk
-    // stepped toward the answer anyway. THE EQP-SITE RESIDUAL CHECK refuses that
-    // answer, and what this fixture pins is the HONEST EXIT it buys.
+    // THE EQP-SITE RESIDUAL CHECK. With the proximal arm alone this dump produced a NaN
+    // objective: the factor fails at pass 0 with a residual of 9.3e+10 and the walk stepped toward
+    // the answer anyway. The check refuses that answer, and what this fixture pins is what the
+    // refusal buys: a finite point whose rows are met, an honest status, and a counter that says
+    // why (`eqp_residual_refusals`), asserted rather than narrated.
     //
-    // MEASURED, both algebras: kNumericalError in 547 minors -- NOT optimal, and that
-    // is the declared reading -- with a FINITE objective (-990729858499, against the
-    // base's -990591855583) and the equality rows met to 1.19e-15 where the base left
-    // them at 6.55e-07. `eqp_residual_refusals` is nonzero, which is the counter that
-    // says WHY the exit is what it is, and it is asserted rather than narrated.
-    //
-    // WHAT WOULD MAKE THIS CELL OPTIMAL, and why it is not taken: a polish step cap of
-    // 1e-5 converts it (kOptimal in 554 minors, measured's cap search)
-    // and loses `ACOPR57_def`/qp4's base certificate on both algebras in the same
-    // motion. The cap stays at 1e-6 and this cell stays kNumericalError.
+    // THE STATUS IS NOT PART OF THAT, because the cell sits at the edge of the polish step cap. The
+    // refused answer is replaced on every build; where the walk ends 500 minors later depends on
+    // the arithmetic. In a Release build with fast-math it was kNumericalError in 547 minors, and
+    // this test declared that reading; a cap of 1e-5 converted it but lost `ACOPR57_def`/qp4's base
+    // certificate, so the cap stayed at 1e-6. Without fast-math Release ends kOptimal with the same
+    // cap, as every other platform already did, and that is the pin now: losing it again is a
+    // regression. Debug may read either.
     const QpDump d = e2d4_dump("STEENBRB_def-qp2.txt");
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
         SCOPED_TRACE(e2_name(alg));
         const QpSolution s = e2d4_solve(d, alg);
         const hven::test_support::QpDumpKkt k = hven::test_support::qp_dump_kkt(d, s);
-#if HVEN_TEST_ROUTE_REFERENCE
-        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError))
-            << "declared: this cell is not optimal at the shipped polish step cap";
+#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
+        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
 #else
-        // The declared kNumericalError is the reference build's reading of a fixture that sits
-        // at the polish step cap's edge (a cap of 1e-5 converts it); Windows, macOS and every
-        // MKL_CBWR branch read kOptimal (WX design section 4.2). The honest outcome set is
-        // kOptimal or kNumericalError, and a kOptimal read is a KKT point.
         hven::test_support::record_off_reference_route(
             std::string("steenbrb_qp2_") + e2_name(alg),
             "status=" + std::to_string(static_cast<int>(s.status)) +
@@ -2880,15 +2872,15 @@ TEST(QpE4ProximalEqp, TheSteenbrbRestorationQp2ExitsFiniteAndSaysWhy) {
                 std::to_string(s.counters.diagnostics.eqp_residual_refusals));
         EXPECT_TRUE(s.status == QpStatus::kOptimal || s.status == QpStatus::kNumericalError)
             << static_cast<int>(s.status);
+#endif
         if (s.status == QpStatus::kOptimal) {
             expect_e2d4_kkt(d, s);
         }
-#endif
         EXPECT_TRUE(s.x.allFinite()) << "no NaN may reach the caller";
         EXPECT_TRUE(std::isfinite(hven::test_support::qp_dump_objective(d, s.x)));
         EXPECT_LE(k.eq, 1e-12) << "and the rows it does report are met";
         EXPECT_GE(s.counters.diagnostics.eqp_residual_refusals, 1)
             << "the refusal is what makes the exit honest; without it this cell was a NaN";
-        EXPECT_LT(s.counters.minor_iters, 1000) << "measured 547";
+        EXPECT_LT(s.counters.minor_iters, 1000) << "measured 547 with fast-math";
     }
 }

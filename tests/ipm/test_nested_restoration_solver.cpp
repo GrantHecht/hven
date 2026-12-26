@@ -22,6 +22,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -85,6 +86,39 @@ struct WaechterBieglerExample final : hven::Nlp {
         v << 2.0 * lambda[0];
     }
     std::string name() const override { return "WaechterBieglerExample"; }
+};
+
+// The same program with x1, x2 >= 0 written as rows instead of variable bounds.
+struct WaechterBieglerRows final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {3, 4, 6, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl.setConstant(-inf);
+        xu.setConstant(inf);
+        gl << 1.0, 0.5, 0.0, 0.0;
+        gu << 1.0, 0.5, inf, inf;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 1.0, 0.0, 0.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] - x[1], x[0] - x[2], x[1], x[2];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0, 1, 1, 2, 3;
+        c << 0, 1, 0, 2, 1, 2;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], -1.0, 1.0, -1.0, 1.0, 1.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << 2.0 * lambda[0];
+    }
+    std::string name() const override { return "WaechterBieglerRows"; }
 };
 
 // Locally infeasible equality row: x0^2 + x1^2 + 1 = 0 has no solution; the l1 violation
@@ -180,6 +214,16 @@ struct NestedRestorationProbe {
         return s.resto_entry_z_lower_;
     }
     static double stashed_mu(const IpmSolverImpl &s) { return s.stashed_mu_; }
+    static const Eigen::VectorXd &entry_slacks(const IpmSolverImpl &s) {
+        return s.resto_entry_slacks_;
+    }
+    static const Eigen::VectorXd &entry_iq_mults(const IpmSolverImpl &s) {
+        return s.resto_entry_iq_mults_;
+    }
+    // The slacks at the phase's last evaluated point: (g + s) - g of its inequality rows.
+    static Eigen::VectorXd phase_slacks(const IpmSolverImpl &s) {
+        return s.resto_ic_scratch_ - s.resto_ig_scratch_;
+    }
     static double ic_delta_last(const IpmSolverImpl &s) { return s.ic_delta_last_; }
     static void set_ic_delta_last(IpmSolverImpl &s, double v) { s.ic_delta_last_ = v; }
     static bool dc_latched(const IpmSolverImpl &s) { return s.dc_latched_; }
@@ -201,6 +245,8 @@ namespace {
 constexpr int kRefuseReturns = -1;
 // `reject_nested_ladder` value: every trial of the original problem is refused.
 constexpr int kRefuseOuterTrials = -2;
+// `reject_nested_ladder` value: every trial of the original problem is accepted.
+constexpr int kAcceptOuterTrials = -3;
 
 // Delegates every call to the solver's own strategy and records what the nested phase hands it.
 // `reject_nested_ladder`: every trial of that nested ladder (1-based) is refused, so the ladder
@@ -246,6 +292,8 @@ class RecordingWrapper final : public AcceptanceStrategy {
         }
         if (reject_ == kRefuseOuterTrials && !NestedRestorationProbe::nested_active(impl_))
             return false;
+        if (reject_ == kAcceptOuterTrials && !NestedRestorationProbe::restoration_active(impl_))
+            return true;
         const bool accepted =
             inner_->is_iterate_acceptable(current, trial, pred, objective_multiplier, step_length);
         if (!NestedRestorationProbe::nested_active(impl_))
@@ -305,7 +353,10 @@ class RecordingWrapper final : public AcceptanceStrategy {
                             NestedRestorationProbe::entry_z_lower(impl_),
                             NestedRestorationProbe::bound_duals(impl_).z_lower_,
                             NestedRestorationProbe::stashed_mu(impl_),
-                            rows_ != nullptr ? rows_->size() : 0});
+                            rows_ != nullptr ? rows_->size() : 0,
+                            NestedRestorationProbe::entry_slacks(impl_),
+                            NestedRestorationProbe::entry_iq_mults(impl_),
+                            NestedRestorationProbe::phase_slacks(impl_)});
         if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
             theta_max_in_phase_.push_back(s->theta_max());
         ic_memory_at_return_.push_back({NestedRestorationProbe::ic_delta_last(impl_),
@@ -363,10 +414,13 @@ class RecordingWrapper final : public AcceptanceStrategy {
     // At each return: the entry primals and lower-bound multipliers, the returned lower-bound
     // multipliers, and the outer mu.
     // row: the index the next recorded row takes (the returned point's).
+    // s_entry, y_entry, s_returned: the inequality rows' slacks and multipliers at the entry, and
+    // the slacks at the returned point.
     struct Return {
         Eigen::VectorXd x_entry, z_entry, z_returned;
         double mu;
         std::size_t row;
+        Eigen::VectorXd s_entry, y_entry, s_returned;
     };
     std::vector<Return> returns_;
     // The inertia-correction memory (delta_w^last, the degeneracy latch) at each entry, before the
@@ -389,6 +443,7 @@ struct SolveRecord {
     hven::IpmResult result;
     RecordingWrapper *wrapper = nullptr;
     std::vector<Eigen::VectorXd> xs;
+    std::vector<Eigen::VectorXd> lambdas; // the row multipliers, beside xs
     std::vector<std::size_t> nested_free_filter_sizes;
     std::vector<double> nested_tolerance_factors;
     std::vector<bool> recovering;
@@ -436,6 +491,7 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
                 acc = std::move(w);
             }
             r.xs.emplace_back(e.x);
+            r.lambdas.emplace_back(e.lambda);
             r.recovering.push_back(e.recovering);
             if (on_row)
                 on_row(impl, r.xs.size());
@@ -827,6 +883,117 @@ TEST(NestedRestorationSolver, TheSolveEquationsStallEntryCancelsAnOpenWatchdogWi
     EXPECT_TRUE(spy->cancelled_outside_restoration_);
 }
 
+// The tiny-step rule's request (two consecutive tiny steps ask the next iteration to reduce the
+// barrier parameter, or to stop when there is none left to reduce) does not act inside a
+// restoration phase. A phase of the solve-equations stage can start between the two: the stall
+// test runs at the top of the iteration, before the request is read.
+//
+// The program walks the start 94 to the entry. Its one row c(x) = 0 has the violation 1 at the
+// start and 2 from the first step on, so the stall test fires at iteration 50, and its derivative
+// sets the length of each Newton step -c/c':
+//   iterations 0 to 44    x = 94 - 2k, steps of -2
+//   iterations 45 to 47   from x = 4 to 2^-10, to 2^-34, to 0 (in stages, so that an error of 1e-8
+//                         relative to each step leaves x far below the next steps)
+//   iterations 48 and 49  x = 0 and -1e-15, steps of -1e-15: tiny (below 10 eps (1 + |x|))
+//   the phase, from x = -2e-15: a step of -2, to a point with c = 0
+// The solve must go through the phase to that point, a solution. With the request acting in the
+// phase the solve ends kStalled at the phase's first iterate instead. The violation and the
+// derivative are functions of x alone, as the callbacks must be: a program that changed them
+// between iterations would be read at the old values wherever the iterate did not move (the
+// evaluations are kept per iterate), and a tiny step can leave it where it was.
+namespace {
+
+struct StagedRow final : hven::Nlp {
+    static constexpr double kStart = 94.0;
+    static constexpr double kTinyStep = 1.0e-15;
+    static double value(double x) { return x > kStart - 1.0 ? 1.0 : (x > -1.0 ? 2.0 : 0.0); }
+    static double newton_step(double x) {
+        if (x > 5.0)
+            return -2.0;
+        if (x > 2.0)
+            return 0x1p-10 - x;
+        if (x > 0x1p-20)
+            return 0x1p-34 - x;
+        if (x > 0x1p-40)
+            return -x;
+        if (x > -1.5 * kTinyStep)
+            return -kTinyStep;
+        return -2.0;
+    }
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf;
+        xu << inf;
+        gl << 0.0;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef) const override { return 0.0; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 0.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << value(x[0]); }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override {
+        const double c = value(x[0]);
+        a << (c > 0.0 ? -c / newton_step(x[0]) : 1.0);
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef h) const override {
+        h << 1.0;
+    }
+    std::string name() const override { return "StagedRow"; }
+};
+
+} // namespace
+
+TEST(ProximalRestorationSolver, ATinyStepRequestFromBeforeThePhaseDoesNotEndTheSolveInIt) {
+    hven::IpmOptions o;
+    o.phases = {hven::IpmPhase::kSolve};
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.common.max_iterations = 200;
+    o.advanced.solve_line_search_mode = hven::IpmLineSearchMode::kAugmentedLagrangian;
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    o.advanced.max_restoration_entries = 1;
+    // No barrier schedule without a barrier term, so the request is to stop, not to reduce mu.
+    o.experimental.set("ipm.monotone_barrier", "false");
+    // The multiplier of the earlier iterations times the 2e15 derivative is not divergence.
+    o.termination.divergence_stationarity_tol = 1.0e300;
+
+    hven::IpmSolver solver(o);
+    IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+    const auto nlp = std::make_shared<StagedRow>();
+    bool wrapped = false;
+    int outer_rows = 0, phase_rows = 0;
+    solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+        if (!wrapped) {
+            auto &acc = NestedRestorationProbe::acceptance(impl);
+            acc = std::make_unique<RecordingWrapper>(std::move(acc), impl, kAcceptOuterTrials);
+            wrapped = true;
+        }
+        if (e.recovering)
+            ++phase_rows;
+        else if (phase_rows == 0)
+            ++outer_rows;
+        return hven::CallbackAction::kContinue;
+    });
+    const auto program = hven::detail::make_nlp_program(nlp);
+    const hven::IpmResult r = solver.solve(hven::detail::problem_ref(*program),
+                                           Eigen::VectorXd::Constant(1, StagedRow::kStart));
+    // The fixture's premise: the two tiny steps are the last two before the entry.
+    ASSERT_EQ(r.counters.restoration_entries, 1) << r.message;
+    ASSERT_EQ(outer_rows, 50);
+    ASSERT_EQ(r.counters.diagnostics.experimental.get("ipm.line_search_tiny_steps"), 2);
+    ASSERT_GE(phase_rows, 1);
+    EXPECT_EQ(r.status, hven::SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(StagedRow::value(r.x[0]), 0.0) << r.x[0];
+}
+
 // v0.2.1 H4. Under ipm.line_search_alpha_min with nested restoration a failed line search at an
 // acceptable iterate ends the solve there (Ipopt BacktrackingLineSearch::FindAcceptableTrialPoint:
 // CurrentIsAcceptable before the almost-feasible guard and PerformRestoration). Every original
@@ -922,6 +1089,69 @@ TEST(NestedRestorationSolver, TheReturnsMultiplierStepIsOneStepFromTheEntryItera
                 EXPECT_LE(alpha, 1.0 + 1e-12);
             }
         }
+    EXPECT_GT(checked, 0) << "vacuous: every return reset its multipliers";
+}
+
+// The equality multipliers of a nested phase are the restoration subproblem's: the original problem
+// resumes with zero ones (Ipopt MinC_1NrmRestorationPhase: least_square_mults at the default reset
+// threshold 0). Both rows of the program are equalities, so the first row after a return shows
+// every one of them.
+TEST(NestedRestorationSolver, TheReturnDoesNotKeepThePhasesEqualityMultipliers) {
+    int checked = 0;
+    for (const auto &[name, options] : nested_configurations())
+        for (const double x0 : {-3.0, -2.0, -1.0, -0.5, 0.0}) {
+            SCOPED_TRACE(name + " from x0 " + std::to_string(x0));
+            const SolveRecord r = run_with(options, 0, Eigen::Vector3d(x0, 0.1, 0.1));
+            for (std::size_t k = 1; k < r.recovering.size(); ++k) {
+                if (!r.recovering[k - 1] || r.recovering[k])
+                    continue;
+                if (r.lambdas[k - 1].lpNorm<Eigen::Infinity>() > 0.0)
+                    ++checked;
+                EXPECT_EQ(r.lambdas[k].lpNorm<Eigen::Infinity>(), 0.0) << "row " << k;
+            }
+        }
+    EXPECT_GT(checked, 0) << "vacuous: no return from a phase with nonzero multipliers";
+}
+
+// The one step from the entry iterate (TheReturnsMultiplierStepIsOneStepFromTheEntryIterate), for
+// the inequality rows' multipliers, d the row's slack: neither the phase's multipliers nor the
+// clamped ones it started from are kept.
+TEST(NestedRestorationSolver, TheReturnsRowMultiplierStepIsOneStepFromTheEntryIterate) {
+    int checked = 0;
+    for (const auto &[name, options] : nested_configurations())
+        for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
+            for (const double x12 : {0.1, 1.0, 3.0}) {
+                SCOPED_TRACE(name + " from x0 " + std::to_string(x0) +
+                             ", x1 = x2 = " + std::to_string(x12));
+                const SolveRecord r = run_with(options, 0, Eigen::Vector3d(x0, x12, x12),
+                                               std::make_shared<WaechterBieglerRows>());
+                ASSERT_NE(r.wrapper, nullptr);
+                for (const auto &ret : r.wrapper->returns_) {
+                    if (ret.row == 0 || ret.row >= r.xs.size() || r.recovering[ret.row])
+                        continue; // the teardown of a phase that ended the solve
+                    ASSERT_EQ(ret.y_entry.size(), 2);
+                    const Eigen::Vector2d y = r.lambdas[ret.row].tail(2).cwiseAbs();
+                    if ((y.array() == 1.0).all())
+                        continue; // reset to 1 (above the threshold)
+                    ++checked;
+                    Eigen::Vector2d dy;
+                    for (int i = 0; i < 2; ++i)
+                        dy[i] = (ret.mu + ret.y_entry[i] * (ret.s_entry[i] - ret.s_returned[i])) /
+                                    ret.s_entry[i] -
+                                ret.y_entry[i];
+                    // The shared step length, read from the row that moves more.
+                    Eigen::Index m = 0;
+                    const double dy_max = dy.cwiseAbs().maxCoeff(&m);
+                    ASSERT_GT(dy_max, 0.0);
+                    const double alpha = (y[m] - ret.y_entry[m]) / dy[m];
+                    for (int i = 0; i < 2; ++i)
+                        EXPECT_NEAR(y[i], ret.y_entry[i] + alpha * dy[i],
+                                    1e-8 * std::max({1.0, y[i], ret.y_entry[i], dy_max}))
+                            << "row " << i;
+                    EXPECT_GT(alpha, 0.0);
+                    EXPECT_LE(alpha, 1.0 + 1e-9);
+                }
+            }
     EXPECT_GT(checked, 0) << "vacuous: every return reset its multipliers";
 }
 
@@ -1172,6 +1402,11 @@ TEST(NestedRestorationSolver, ARefusedFeasiblePhasePointTightensOnceThenFails) {
             continue; // this configuration never enters the phase from this start
         EXPECT_EQ(r.result.status, hven::SolveStatus::kStalled) << r.result.message;
         EXPECT_EQ(r.result.stop_reason, hven::StopReason::kStageStalled);
+        // The phase's own classification, not the solve's teardown of a converged verdict that got
+        // past the tightening, which reports the same status and reason.
+        EXPECT_EQ(r.result.message.find("converged without returning to the original problem"),
+                  std::string::npos)
+            << r.result.message;
         EXPECT_FALSE(r.wrapper->exits_.empty());
         // Tightened exactly once, inside the phase, and only to 1e-2.
         ASSERT_FALSE(r.nested_tolerance_factors.empty());
@@ -1181,6 +1416,48 @@ TEST(NestedRestorationSolver, ARefusedFeasiblePhasePointTightensOnceThenFails) {
             EXPECT_TRUE(f == 1.0 || f == 1e-2) << f;
         EXPECT_LE(l1_violation(r.result.x), 1e2 * 1e-6);
     }
+}
+
+// The first point of EVERY phase of a solve is held, not only of the first phase: the guard is
+// armed at each entry. The program has no feasible point and every trial of the original problem is
+// refused, so each return is followed by another entry. The optimality tolerance is above the
+// phase's penalty parameter (1000), so the point a phase is entered at always passes the phase's
+// own convergence test. The phase must still take a step before it may end the solve: with the
+// guard armed only once per solve, the second phase ended it kInfeasible at its entry point, where
+// a step still reduces the violation.
+TEST(NestedRestorationSolver, EveryPhaseOfASolveTakesAStepBeforeItMayEndIt) {
+    int later_phases = 0, ended_in_a_later_phase = 0;
+    for (const auto &[name, options] : nested_configurations())
+        for (const double x0 : {1.0, 2.0, 3.0}) {
+            SCOPED_TRACE(name + " from x0 " + std::to_string(x0));
+            hven::IpmOptions o = options;
+            o.common.optimality_tol = 1.0e4;
+            o.common.max_iterations = 100;
+            o.advanced.max_restoration_entries = 100;
+            const SolveRecord r = run_with(o, kRefuseOuterTrials, Eigen::Vector2d(x0, 0.5),
+                                           std::make_shared<InfeasibleCircle>());
+            // The rows of the last phase. A return drops the row it leaves from.
+            std::size_t last = 0;
+            int phases = 0;
+            for (std::size_t k = 0; k < r.recovering.size(); ++k) {
+                if (!r.recovering[k])
+                    continue;
+                if (k == 0 || !r.recovering[k - 1]) {
+                    ++phases;
+                    last = 0;
+                }
+                ++last;
+            }
+            if (phases < 2)
+                continue;
+            later_phases += phases - 1;
+            if (r.result.status == hven::SolveStatus::kInfeasible && r.recovering.back()) {
+                ++ended_in_a_later_phase;
+                EXPECT_GE(last, 2U) << r.result.message;
+            }
+        }
+    EXPECT_GT(later_phases, 0) << "vacuous: no solve entered twice";
+    EXPECT_GT(ended_in_a_later_phase, 0) << "vacuous: no later phase ended a solve";
 }
 
 // The tightened tolerance belongs to the phase: a solve an exception ends inside a tightened phase
@@ -2049,13 +2326,16 @@ TEST(SecondOrderCorrection, UnderTheAlphaMinKeyRefusedCorrectionsLeaveTheLadderA
 // from the first iteration). A mechanism wrapper records, at every main step, the step's barrier
 // parameter, whether a nested phase is active, and the primal fraction-to-the-boundary step the
 // line search scaled the direction by, next to the steps the slack and bound blocks allow at
-// WB06 (8)'s tau = max(0.99, 1 - mu) and at the constant 0.99.
+// WB06 (8)'s tau = max(0.99, 1 - mu) and at the constant 0.99. A second-order correction inside
+// the step has a direction of its own and its own fraction to the boundary (WB06 (28)); each one
+// tried is recorded, and a step that ends corrected carries the readings of the accepted one.
 class MuTauRecorder final : public hven::detail::GlobalizationMechanism {
   public:
     struct Step {
         double mu;
         bool nested;
         double alphap, alpha_wb06, alpha_const;
+        bool corrected = false;
     };
     explicit MuTauRecorder(std::unique_ptr<hven::detail::GlobalizationMechanism> inner)
         : inner_(std::move(inner)) {}
@@ -2068,19 +2348,36 @@ class MuTauRecorder final : public hven::detail::GlobalizationMechanism {
                         hven::detail::SolverContext &ctx) override {
         const bool nested = ctx.restoration_ != nullptr && ctx.restoration_->is_active() &&
                             ctx.restoration_->is_nested();
-        const double tau = std::max(0.99, 1.0 - mu);
-        const double a_wb = primal_alpha(XSL, DXSL, tau, ctx);
-        const double a_c = primal_alpha(XSL, DXSL, 0.99, ctx);
+        double a_wb = primal_alpha(XSL, DXSL, std::max(0.99, 1.0 - mu), ctx);
+        double a_c = primal_alpha(XSL, DXSL, 0.99, ctx);
+        const std::size_t tried = corrections.size();
+        step_mu_ = mu;
         const double r =
             inner_->compute_step(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS,
                                  RHS2, acceptance, alphap, alphad, Citer, iters, ctx);
-        steps.push_back({mu, nested, alphap, a_wb, a_c});
+        step_mu_.reset();
+        // The loop of corrections ends at the accepted one, so it is the last one scaled.
+        const bool corrected = Citer.soc && corrections.size() > tried;
+        if (corrected) {
+            a_wb = corrections.back().alpha_wb06;
+            a_c = corrections.back().alpha_const;
+        }
+        steps.push_back({mu, nested, alphap, a_wb, a_c, corrected});
         return r;
     }
+    // Inside a step this is the entry every corrected direction is scaled through; the step's own
+    // direction is scaled by the wrapped mechanism itself and does not pass here.
     void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
                               double &alphap, double &alphad,
                               const hven::detail::SolverContext &ctx) override {
+        if (!step_mu_.has_value()) {
+            inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+            return;
+        }
+        const double a_wb = primal_alpha(XSL, DXSL, std::max(0.99, 1.0 - *step_mu_), ctx);
+        const double a_c = primal_alpha(XSL, DXSL, 0.99, ctx);
         inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+        corrections.push_back({*step_mu_, false, alphap, a_wb, a_c, true});
     }
     double run_acceptance_backtrack(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
                                     double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
@@ -2096,8 +2393,10 @@ class MuTauRecorder final : public hven::detail::GlobalizationMechanism {
     void reset() override { inner_->reset(); }
 
     std::vector<Step> steps;
+    std::vector<Step> corrections; // every corrected direction tried, accepted or not
 
   private:
+    std::optional<double> step_mu_; // set while a step is being computed
     // The slack and variable-bound blocks' fraction-to-the-boundary step (the kernel the solver
     // runs), outside a nested phase.
     static double primal_alpha(const Eigen::VectorXd &XSL, const Eigen::VectorXd &DXSL, double tau,
@@ -2146,10 +2445,10 @@ hven::IpmOptions monotone_new_search(bool key = true) {
     return o;
 }
 
-std::vector<MuTauRecorder::Step> record_mu_tau(hven::IpmOptions o,
-                                               const std::shared_ptr<hven::Nlp> &nlp,
-                                               const Eigen::VectorXd &start,
-                                               hven::IpmResult *result = nullptr) {
+std::vector<MuTauRecorder::Step>
+record_mu_tau(hven::IpmOptions o, const std::shared_ptr<hven::Nlp> &nlp,
+              const Eigen::VectorXd &start, hven::IpmResult *result = nullptr,
+              std::vector<MuTauRecorder::Step> *corrections = nullptr) {
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.phases = {hven::IpmPhase::kOptimize};
@@ -2169,6 +2468,8 @@ std::vector<MuTauRecorder::Step> record_mu_tau(hven::IpmOptions o,
     const hven::IpmResult r = solver.solve(hven::detail::problem_ref(*program), start);
     if (result != nullptr)
         *result = r;
+    if (corrections != nullptr && rec != nullptr)
+        *corrections = rec->corrections;
     return rec != nullptr ? rec->steps : std::vector<MuTauRecorder::Step>{};
 }
 
@@ -2265,24 +2566,104 @@ TEST(MonotoneBarrier, MuDecreasesWithoutBarrierTerms) {
     }
 }
 
-// WB06 (8): every step's primal fraction to the boundary is taken at tau = max(0.99, 1 - mu).
-// Vacuity guard: at least one step where that differs from the constant 0.99.
+// WB06 (8): every step's primal fraction to the boundary is taken at tau = max(0.99, 1 - mu), on
+// the direction the step takes: a second-order correction is cut on its own direction (WB06 (28)),
+// so an accepted one can be far shorter than the uncorrected direction allowed. That is what the
+// start (-0.5, 1, 1) does at its tenth step, where the correction is cut to 0.002 and the
+// uncorrected direction could have been taken whole; which start accepts a correction, and
+// whether one does, depends on the arithmetic of the build, so nothing here asks for it. Vacuity
+// guards: a step where tau = 1 - mu differs from the constant 0.99, and a correction tried.
 TEST(MonotoneBarrier, TheFractionToTheBoundaryIsOneMinusMu) {
     int distinct = 0;
+    std::size_t tried = 0;
     for (const double x0 : {-3.0, -2.0, -1.0, -0.5, 0.5, 1.5, 3.0})
         for (const double x12 : {0.1, 1.0}) {
             SCOPED_TRACE("x0 " + std::to_string(x0) + " x12 " + std::to_string(x12));
+            hven::IpmResult res;
+            std::vector<MuTauRecorder::Step> corrections;
             const auto steps =
                 record_mu_tau(monotone_new_search(), std::make_shared<WaechterBieglerExample>(),
-                              Eigen::Vector3d(x0, x12, x12));
+                              Eigen::Vector3d(x0, x12, x12), &res, &corrections);
             for (const auto &st : steps) {
                 if (st.nested)
                     continue;
-                EXPECT_EQ(st.alphap, st.alpha_wb06) << "mu " << st.mu;
+                EXPECT_EQ(st.alphap, st.alpha_wb06)
+                    << "mu " << st.mu << (st.corrected ? " corrected" : "");
                 distinct += st.alpha_wb06 != st.alpha_const ? 1 : 0;
             }
+            for (const auto &c : corrections)
+                EXPECT_EQ(c.alphap, c.alpha_wb06) << "a correction tried at mu " << c.mu;
+            EXPECT_EQ(corrections.size(), static_cast<std::size_t>(res.counters.soc_steps))
+                << "the recorder saw every correction";
+            tried += corrections.size();
         }
     EXPECT_GE(distinct, 1) << "vacuous: no step where tau = 1 - mu binds";
+    EXPECT_GE(tried, 1U) << "vacuous: no correction was tried";
+}
+
+// Built so that its first step tries a second-order correction that the bound cuts. From (0, 0, 1),
+// with y >= 0: the objective asks x0 for a unit step, which the row x1 + kWall x0^2 = 0, flat in x0
+// at the start, answers with a violation of order kWall, past the filter's ceiling (1e4 there); and
+// it asks y for a step to about -2, past its bound. y and the pair (x0, x1) share no term, so every
+// correction, which changes x1 alone, keeps y's direction and is cut at the same bound.
+struct CurvedWallBesideABound final : hven::Nlp {
+    static constexpr double kWall = 1e6;
+    hven::NlpDimensions dimensions() const override { return {3, 1, 2, 3}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf, -inf, 0.0;
+        xu.setConstant(inf);
+        gl << 0.0;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return 0.5 * ((x[0] - 1.0) * (x[0] - 1.0) + x[1] * x[1] + (x[2] + 2.0) * (x[2] + 2.0));
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] - 1.0, x[1], x[2] + 2.0;
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[1] + kWall * x[0] * x[0];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * kWall * x[0], 1.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1, 2;
+        c << 0, 1, 2;
+    }
+    void eval_hessian(hven::ConstVecRef, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << sigma + 2.0 * kWall * lambda[0], sigma, sigma;
+    }
+    std::string name() const override { return "CurvedWallBesideABound"; }
+};
+
+// WB06 (28) uses (8)'s tau too. The grid above cannot show it: every correction there is tried at
+// mu = 0.1, where max(0.99, 1 - mu) is 0.99, the constant a wrong implementation would use. Here
+// the corrections are tried at mu = 1e-4, where the two differ, and the bound cuts them.
+TEST(MonotoneBarrier, ACorrectionsFractionToTheBoundaryIsOneMinusMu) {
+    hven::IpmOptions o = monotone_new_search();
+    o.barrier_initial = 1e-4;
+    o.common.max_iterations = 1;
+    hven::IpmResult res;
+    std::vector<MuTauRecorder::Step> corrections;
+    const auto steps = record_mu_tau(o, std::make_shared<CurvedWallBesideABound>(),
+                                     Eigen::Vector3d(0.0, 0.0, 1.0), &res, &corrections);
+    ASSERT_GE(steps.size(), 1u);
+    EXPECT_EQ(steps[0].mu, 1e-4);
+    ASSERT_GE(corrections.size(), 1u) << "vacuous: no correction was tried";
+    EXPECT_EQ(corrections.size(), static_cast<std::size_t>(res.counters.soc_steps));
+    for (const auto &c : corrections) {
+        EXPECT_EQ(c.mu, 1e-4);
+        EXPECT_LT(c.alpha_const, c.alpha_wb06) << "vacuous: the bound does not cut this correction";
+        EXPECT_LT(c.alpha_wb06, 1.0);
+        EXPECT_EQ(c.alphap, c.alpha_wb06);
+    }
 }
 
 // WB06 Sec. 3.3.1 with Ipopt's first-iteration rule: a nested phase starts at its entry mu-bar >=

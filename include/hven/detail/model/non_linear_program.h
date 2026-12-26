@@ -447,12 +447,17 @@ struct NonLinearProgram : public NlpAssembly {
     ///
     /// Called once at solve setup. Idempotent and re-entrant: a call that
     /// repeats the same treatment, the same relax factor, and the same bound
-    /// state returns immediately having changed nothing; a call that changes the
+    /// state returns immediately having changed nothing (another @p max_bound_shift alone
+    /// rewrites the recorded bound values and nothing else); a call that changes the
     /// treatment, the factor, or arrives after the bounds were re-materialized
     /// (make_nlp / clear_variable_bounds) reclassifies from scratch. Every
     /// rewritten output map is regenerated from the pristine input map, which is
     /// never edited, and every internal fixing row is dropped before the new
     /// classification derives its own, so repeated configuration cannot compound.
+    ///
+    /// @param max_bound_shift The most any finite bound is moved, > 0: a bound b moves by
+    ///        min(max_bound_shift, bound_relax_factor * max(1, |b|)), and by one unit in the last
+    ///        place at least where the factor is positive.
     ///
     /// @return true iff this call rebuilt the KKT/RHS structures, in which case
     ///         the caller must re-read the dimensions and recompute the sparsity
@@ -460,13 +465,13 @@ struct NonLinearProgram : public NlpAssembly {
     ///         means nothing changed.
     ///
     /// @throws std::invalid_argument for an unrecognized treatment, for a
-    ///         negative or non-finite relax factor, for an infinite fixing
-    ///         value, for a zero relax factor under RelaxBounds while a variable
-    ///         is fixed (the pair would be pushed nowhere and the barrier would
-    ///         divide by zero), and, under MakeParameter only, for a problem all
-    ///         of whose variables are fixed.
+    ///         negative or non-finite relax factor, for a cap that is not > 0, for an infinite
+    ///         fixing value, for a zero relax factor under RelaxBounds while a variable is fixed
+    ///         (the pair would be pushed nowhere and the barrier would divide by zero), and, under
+    ///         MakeParameter only, for a problem all of whose variables are fixed.
     bool configure_variable_treatment(IpmFixedVariableTreatment treatment,
-                                      double bound_relax_factor);
+                                      double bound_relax_factor,
+                                      double max_bound_shift = kMaxBoundShift);
 
     /// Width of the primal block of the KKT system the solver factorizes:
     /// primal_vars_ minus the eliminated variables. This is the size of every
@@ -561,6 +566,10 @@ struct NonLinearProgram : public NlpAssembly {
     IpmFixedVariableTreatment variable_treatment_ = IpmFixedVariableTreatment::kMakeParameter;
     /// Relax factor, as last configured.
     double bound_relax_factor_ = 0.0;
+    /// The cap on a bound's move, as last configured.
+    double max_bound_shift_ = kMaxBoundShift;
+    /// Rewrites the bound set's values from the declared bounds, the factor and the cap.
+    void record_relaxed_bounds();
 
   public:
     /// Bumped whenever x_lower_/x_upper_ are (re)materialized or dropped, so

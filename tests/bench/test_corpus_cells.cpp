@@ -42,6 +42,7 @@
 
 #include "bench/corpus_cells.h"
 #include "bench/ipm_corpus_leg.h"
+#include "support/route_reference.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -4025,8 +4026,12 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
             // QP-CERT-CONTRACT RE-DERIVATION (declared, see the w[] override above): the
             // wrong-signed face prices are no longer adopted, so there is nothing for the R6 clamp
             // to price; measured from an actual run of this tree (Release, MKL_NUM_THREADS=1).
+            //
+            // STRICT DEFAULT (fast-math removed; declared): kkt_residual and stationarity
+            // 9.198141534e-09 -> 9.198491638e-09 (3.8e-05 relative, 3.5e-13 absolute), read from
+            // x86-64-v3 (twice) and native runs. The other three columns are unchanged.
             {"f7_n1000_path_neutral",
-             {"9.198141534e-09", "9.198141534e-09", "3.328449738e-10", "0.000000000e+00",
+             {"9.198491638e-09", "9.198491638e-09", "3.328449738e-10", "0.000000000e+00",
               "1.275271432e-13"}},
         };
         // U0 FOLLOW-UP (2026-08-16, the SAME event, after its first CI push):
@@ -4064,9 +4069,17 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // something -- and a lever that did something would move an integer
         // column or the per-QP shape, every one of which stays BYTE-STRICT
         // above on every job. The subject of this test is untouched.
+        //
+        // OFF THE REFERENCE BUILD THE FACTOR IS 1e-4 (support/route_reference.h). The 1e-6
+        // accuracy above is that of forming the norm at one point; the point itself moves with
+        // the rounding of the solves. On f7_n1000_path_neutral, whose stationarity is 9.2e-09
+        // since the certificate contract, the same code read 9.198141534e-09 (fast-math),
+        // 9.198491638e-09 (STRICT) and 9.198440188e-09 (Debug) on the derivation machine and
+        // 9.198373953e-09 on an Intel AVX-512 runner: 3.8e-05 relative from end to end, 3.5e-13
+        // absolute. A factor of 1e-5 therefore holds on the derivation build only.
         const U0Residuals &exp9 = kU0ReleaseResiduals.at(id);
         ::testing::Test::RecordProperty(fmt::format("task6b_residuals_observed_{}", id), residuals);
-        constexpr double kHostRelTol = 1e-5;
+        constexpr double kHostRelTol = HVEN_TEST_ROUTE_REFERENCE ? 1e-5 : 1e-4;
         const auto close = [&](double observed, const char *derived, const char *what) {
             const double want = std::stod(derived);
             // A NON-FINITE VALUE NEVER REACHES THE ARITHMETIC BELOW. With `observed` infinite and

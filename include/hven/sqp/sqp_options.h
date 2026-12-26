@@ -199,6 +199,9 @@ struct SqpAdvancedOptions {
     /// many equally optimal ones, so turning it on there is a deliberate
     /// trajectory choice rather than a free cost cut. No cheap runtime test
     /// separates the two cases.
+    ///
+    /// This stop is no proof that a higher weight cannot help: a later rung can still have less
+    /// violation, so `elastic_funnel_restoration` does not read it as an exhausted penalty.
     bool elastic_ladder_early_exit = false;
 
     /// EXPERIMENTAL — no corpus win established.
@@ -426,7 +429,8 @@ struct SqpAdvancedOptions {
     /// The elastic step's funnel restoration (2026-12 restoration speed). True: an elastic-tier
     /// step rejected by the funnel's h-type sufficient decrease (Eq. (12)) requests restoration at
     /// once, instead of shrinking the radius, when all of: the iterate is infeasible
-    /// (h > feasibility_tol); the elastic ladder is exhausted (`ElasticLadderReport::
+    /// (h > feasibility_tol, or a row is off in the caller's units); the elastic ladder is
+    /// exhausted (`ElasticLadderReport::
     /// weight_exhausted`: it ended at its maximum penalty with the last increase moving the
     /// violation bound by under 0.1%, in either direction), which reads the step as the
     /// linearized-violation minimizer inside the
@@ -550,17 +554,22 @@ struct SqpAdvancedOptions {
     /// must be >= 0.
     ///
     /// A kOptimal restoration sub-solve at a point that still violates the constraints is
-    /// first-order evidence of local infeasibility only. Before it is certified the point
-    /// must pass the second-order necessary condition of the feasibility problem on its
-    /// critical cone (detail/sqp/globalization/second_order_certificate.h): where the
-    /// violation's composite second derivative along a critical direction is negative (exact
-    /// second derivatives: a proof the point is not a local minimizer; quasi-Newton: a
-    /// differenced reading, verifying only a strictly lower-violation point within the local
-    /// radius) AND the true violation decreases along it at three shrinking scales, the
-    /// certificate is refused and the phase restarts from the lower-violation point found --
-    /// an ESCAPE. The check runs only at that certification event, so a solve that
+    /// first-order evidence of local infeasibility only. Before the solve ends there, the
+    /// point is checked against the second-order necessary condition of the feasibility
+    /// problem on its critical cone
+    /// (detail/sqp/globalization/second_order_certificate.h). A check that cannot decide
+    /// lets the solve end (SecondOrderCheckState::kLimited). Where it finds a point of lower
+    /// violation, the point is refused and the phase restarts from the lower one -- an ESCAPE.
+    /// It looks along a critical direction in which the composite second derivative of the
+    /// violation is negative, and asks that the violation decreases at three shrinking scales.
+    /// With exact second derivatives, where that gives no answer, it also looks along curved
+    /// paths that keep constraints at their kink, and asks for one value lower by more than an
+    /// allowance for rounding. With quasi-Newton second derivatives the curvature is a
+    /// differenced reading and only straight lines are tried. An escape is taken because the
+    /// new point is lower; that does not prove that the refused one is no local minimizer of
+    /// the violation. The check runs only at such a point, so a solve that
     /// never reaches one is untouched. Once an entry has escaped this many times a further
-    /// refuted point ends the solve kInfeasible UNCERTIFIED (never certified); 0 therefore
+    /// refuted point ends the solve kNumericalError (a failed restoration); 0 therefore
     /// keeps the check and never escapes. Together with `max_restoration_entries` this
     /// bounds the escapes of one solve by their product.
     Index max_restoration_escapes = 3;
@@ -613,10 +622,8 @@ struct SqpAdvancedOptions {
 /// componentwise, as the convergence test's caller-unit guard reads `optimality_tol`. Each tier
 /// tolerance in effect is the larger of the acceptable tolerance and its convergence tolerance
 /// (stationarity and complementarity: `optimality_tol`; equality and inequality:
-/// `feasibility_tol`), so the tier is never tighter than convergence in the solver's scaled
-/// measures; in the caller's units it reads the same tolerances, which can be tighter than what the
-/// convergence test checks there (a row-scaled solve's convergence test reads the scaled
-/// stationarity and complementarity only).
+/// `feasibility_tol`), so the tier is never tighter than convergence, in the solver's units or in
+/// the caller's.
 ///
 /// Member comments are generated from `HVEN_SQP_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct SqpTerminationOptions {
@@ -780,15 +787,12 @@ struct SqpOptions {
     /// `f`, its multiplier blocks and every history row report CALLER-scale
     /// values. A kOptimal also needs the tolerances met in the caller's units (v0.2.2): each
     /// row residual over its row factor <= common.feasibility_tol; each caller-unit
-    /// stationarity component r_j within common.optimality_tol either absolutely or relative
-    /// to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|); and the complementarity
+    /// stationarity component within common.optimality_tol; and the complementarity
     /// over the objective factor <= common.optimality_tol (refusals counted in
-    /// SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). So a
-    /// kOptimal solve may report a caller-scale `kkt_residual` above `common.optimality_tol`
-    /// (its stationarity part, and then only through the relative arm: a stationarity
-    /// component whose own terms are larger than it by at least 1 / common.optimality_tol;
-    /// the feasibility part is read against common.feasibility_tol). `SqpScalingReport` carries
-    /// both the
+    /// SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). The test
+    /// reads the scaled numbers and the result is measured from the returned multipliers, so by
+    /// rounding a kOptimal may report a `stationarity` slightly above the tolerance.
+    /// `SqpScalingReport` carries both the
     /// factors and the scaled residual the scaled test read.
     bool row_scaling = false;
 
@@ -836,10 +840,9 @@ struct SqpOptions {
     /// not carried (they are scaled-space state).
     ///
     /// A kOptimal on a scaled solve (column factors, the row/objective layer, or both) also
-    /// needs every caller-unit stationarity component r_j to pass |r_j| <= common.optimality_tol
-    /// or, relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <=
-    /// common.optimality_tol (a guard against a factor that hides an O(1) gradient; no quantity
-    /// of another component enters component j's test), and the complementarity over the
+    /// needs every caller-unit stationarity component to be <= common.optimality_tol, whatever the
+    /// size of the terms it sums (a guard against a factor that hides an O(1) gradient), and the
+    /// complementarity over the
     /// objective factor to be <= common.optimality_tol. A point whose stationarity they refuse has
     /// its row prices re-estimated at the same x (SqpCounters::diagnostics.stationarity_polishes,
     /// adopted only when every test passes; a point refused by complementarity alone is not

@@ -23,8 +23,8 @@ history is what the two exceptions below are about.
 - Public headers: `include/hven/`
 - CMake target: `hven::hven`, consumable either via `add_subdirectory`
   (tycho's mode) or as an installed CMake package: `cmake --install`
-  produces libhven.a, the flattened headers (hven's own plus its vendored
-  Eigen/fmt), and `hvenConfig.cmake`/`hvenTargets.cmake` under
+  produces libhven.a and the vendored lusol-cpp's libhven_lusol.a, the flattened
+  headers (hven's own plus its vendored Eigen/fmt), and `hvenConfig.cmake`/`hvenTargets.cmake` under
   `<prefix>/lib/cmake/hven` (or `lib64/` on Linux via GNUInstallDirs), so `find_package(hven)` +
   `target_link_libraries(app hven::hven)` works against an install tree.
   See `scripts/check_install_smoke.sh` for the standalone install/consume
@@ -119,7 +119,7 @@ bindings/          reserved for the optional Python module (nothing builds yet)
 scripts/           gates and instruments (install smoke, export contract,
                     P-SYM, PCH neutrality, census and replay runners)
 cmake/             Find* modules, compile options, the package config template
-dep/               vendored submodules (Eigen, fmt)
+dep/               vendored submodules (Eigen, fmt, lusol-cpp)
 notices/           third-party license notices (protected: §6)
 docs/              engineering documentation; docs/notes/ holds frozen records
 ```
@@ -306,6 +306,27 @@ no exceptions:
   one **declared event** — phase C's task U0 — governed by the protocol
   above, not an exception to it. See
   `docs/notes/2026-08-15-m3-phase-c-plan.md` §0 and §6 U0.
+- **One exception to that regime: strict floating point** (owner ruling,
+  2026-12-19). Strict floating-point code lives in the strict directories,
+  `src/strict_fp/` and `tests/qp/strict_fp/`: every `.cpp` under them
+  compiles with no fast-math-class flag and no contraction, and nothing
+  outside them does, except the vendored LU library target `lusol`
+  (`dep/lusol-cpp`). Today's members: the QP kernel's certificate
+  translation units `fp_outward.cpp`, `rank_certificate.cpp` and
+  `descent_certificate.cpp` (`src/strict_fp/qp/kernel/`); the exact Farkas
+  recheck's summation `src/strict_fp/qp/walk/exact_sum.cpp`; and the test
+  files `test_rank_certificate.cpp`, `test_descent_certificate.cpp` and
+  `test_lusol_smoke.cpp` (`tests/qp/strict_fp/`, which must reproduce the
+  arithmetic bit for bit). Their correctness arguments assume IEEE binary64
+  round-to-nearest evaluation, one operation at a time, without
+  contraction or reassociation. `cmake/hven_strict_fp.cmake` builds these
+  targets, and its configure-time check fails if one loses its strict
+  options or strict code is compiled any other way. Adding a file to a
+  strict directory needs the same owner approval, with one standing
+  approval (owner, 2026-12-19): a further certificate module of the QP
+  kernel, and the test file that checks it, may be added without a separate
+  request; this list is updated with it. Anything outside that category
+  still needs the owner's approval.
 
 ## 8. Process rules for agents
 

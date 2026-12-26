@@ -70,6 +70,7 @@
 #include "ipm/support/ipm_row_view.h"
 #include "model/support/hs071_problem.h"
 #include "solver/support/iteration_record_eq.h"
+#include "sqp/support/unproved_infeasibility.h"
 
 namespace {
 
@@ -987,14 +988,14 @@ TEST(Callback, SqpStopInsideRestorationArrivesAsTheSubSolvesOwnVerdict) {
     InfeasibleCircleLineModel model;
     const SqpOptions opts = quiet_sqp();
 
-    // The reference: restoration runs to a CERTIFICATE of local infeasibility.
+    // The reference: restoration runs to a stationary point of the violation (kInfeasible).
     SqpSolver reference_driver(opts);
     const SqpResult reference =
         reference_driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(reference.status, SolveStatus::kInfeasible);
-    ASSERT_TRUE(reference.infeasibility_certified)
-        << "fixture premise: the restoration phase must reach the certificate, or the pin "
-           "below cannot show a stop withholding it";
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(reference))
+        << "fixture premise: without a stop the restoration phase ends in its own verdict, or the "
+           "statuses below show nothing about a stop";
     ASSERT_GE(reference.counters.restoration_iters, 2);
 
     SqpSolver driver(opts);
@@ -1024,7 +1025,7 @@ TEST(Callback, SqpStopInsideRestorationArrivesAsTheSubSolvesOwnVerdict) {
     // OWN kOptimal certifies; a phase the caller stopped has proved nothing
     // about the model, and must not be allowed to say otherwise.
     EXPECT_FALSE(sol.infeasibility_certified);
-    EXPECT_TRUE(reference.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(reference));
 
     // RE-DERIVED (declared, stop path only): the result is the
     // restoration-ENTRY point -- the last depth-0 event's, which the requesting
@@ -1232,7 +1233,7 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedEx
     const SqpResult reference =
         reference_driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(reference.status, SolveStatus::kInfeasible);
-    ASSERT_TRUE(reference.infeasibility_certified)
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(reference))
         << "fixture premise: the restoration phase reaches its own kOptimal certificate";
 
     // The LAST depth-1 event of the reference run is the sub-solve's converged
@@ -1262,7 +1263,7 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedEx
     EXPECT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
     EXPECT_NE(sol.status, SolveStatus::kInterrupted);
     EXPECT_EQ(sol.stop_reason, reference.stop_reason);
-    EXPECT_TRUE(sol.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
     EXPECT_FALSE(sol.returned_pre_restoration_point);
     EXPECT_EQ(sol.counters.restoration_iters, reference.counters.restoration_iters);
     // THE POINT AND THE CERTIFICATE ARE THE UNSTOPPED RUN'S, bit for bit.
@@ -1370,7 +1371,7 @@ TEST(Callback, SqpTokenStopInsideRestorationReturnsTheEntryPointAndWithholdsTheC
     SqpSolver reference_driver(opts);
     const SqpResult reference =
         reference_driver.solve(hven::detail::problem_ref(model), (model).start_point());
-    ASSERT_TRUE(reference.infeasibility_certified);
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(reference));
     ASSERT_GE(reference.counters.restoration_iters, 2);
 
     const TokenStopInRestoration r = solve_with_token_on_first_depth1_row(model, opts);
@@ -1408,7 +1409,7 @@ TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOpAndKeepsTheC
     const SqpResult reference =
         reference_driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(reference.status, SolveStatus::kInfeasible);
-    ASSERT_TRUE(reference.infeasibility_certified);
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(reference));
     Index last_depth1 = -1;
     for (const Seen &e : ref_seen) {
         if ((e.sqp ? e.sqp->depth : Index{0}) == 1) {
@@ -1436,7 +1437,7 @@ TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOpAndKeepsTheC
     ASSERT_TRUE(requested);
     EXPECT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
     EXPECT_EQ(sol.stop_reason, reference.stop_reason);
-    EXPECT_TRUE(sol.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
     EXPECT_FALSE(sol.returned_pre_restoration_point);
     EXPECT_EQ(sol.counters.restoration_iters, reference.counters.restoration_iters);
     EXPECT_TRUE(bit_equal(sol.x, reference.x));
@@ -2345,7 +2346,7 @@ TEST(Callback, IpmTerminalEventDescribesTheReturnedPointUnderReturnBest) {
     // whose objective RISES is what makes the best iterate an early one, so the
     // substitution has something to substitute.
     bool ran = false;
-    for (const double acc : {1.0e-1, 1.0e-2, 1.0e-3}) {
+    for (const double acc : {1.0e-1, 1.0e-2, 1.0e-3, 1.0e1, 1.0e2}) {
         if (ran) {
             break;
         }
@@ -2395,6 +2396,18 @@ TEST(Callback, IpmTerminalEventDescribesTheReturnedPointUnderReturnBest) {
         ran = true;
         ::testing::Test::RecordProperty("acc_tol", acc);
         ::testing::Test::RecordProperty("exit_status", static_cast<int>(b.status));
+
+        // THE CASE ITSELF IS SOUND: the substitution is claimed, and the returned point meets the
+        // acceptable tolerances in force.
+        EXPECT_TRUE(b.returned_best_iterate);
+        const auto &tier = with.options().termination;
+        EXPECT_LT(b.stationarity, tier.acceptable_stationarity_tol);
+        EXPECT_LT(b.complementarity, tier.acceptable_complementarity_tol);
+        EXPECT_LT(b.feasibility, tier.acceptable_equality_tol);
+        EXPECT_LT(b.convergence.stationarity, tier.acceptable_stationarity_tol);
+        EXPECT_LT(b.convergence.complementarity, tier.acceptable_complementarity_tol);
+        EXPECT_LT(b.convergence.equality, tier.acceptable_equality_tol);
+        EXPECT_LT(b.convergence.inequality, tier.acceptable_inequality_tol);
 
         ASSERT_FALSE(rec.seen.empty());
         const Seen &last = rec.seen.back();
@@ -4612,7 +4625,7 @@ TEST(Callback, SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheC
     const SqpResult reference =
         reference_driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(reference.status, SolveStatus::kInfeasible);
-    ASSERT_TRUE(reference.infeasibility_certified);
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(reference));
     ASSERT_EQ(reference.counters.diagnostics.restoration_second_order_checks, 1);
     Index last_depth1 = -1;
     for (const Seen &e : ref_seen) {
@@ -4662,7 +4675,7 @@ TEST(Callback, SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheC
         const char *which = r == &by_callback ? "callback" : "token";
         EXPECT_EQ(r->status, SolveStatus::kInfeasible) << which << ": " << r->message;
         EXPECT_EQ(r->stop_reason, reference.stop_reason) << which;
-        EXPECT_TRUE(r->infeasibility_certified) << which;
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(*r)) << which;
         EXPECT_EQ(r->infeasibility_second_order, hven::SecondOrderCheckState::kLimited) << which;
         EXPECT_EQ(r->counters.diagnostics.restoration_second_order_checks, 1) << which;
         EXPECT_EQ(r->counters.diagnostics.restoration_second_order_limited, 1) << which;

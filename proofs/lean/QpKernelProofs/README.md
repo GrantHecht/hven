@@ -9,7 +9,8 @@ records below). Later groups add an abstract floating-point rounding model (`FPM
 model of the exact accumulator, and prove pieces of the shipped kernel code against them with
 `file:line` citations at the pinned commits, exact cores of later design rounds, and conditional
 schemas for code not yet written. Each statement cites the design section or the code lines it
-models; what may be cited, and in which words, is the Permitted summary below.
+models; what may be cited, and in which words, is the Permitted summary below. Group 18 (2026-12-21) is not
+about the QP kernel but about the l1 feasibility restoration.
 
 ## Permitted summary
 
@@ -28,6 +29,37 @@ This is the only sanctioned wording for citing these results:
 > It proves only the arithmetic skeleton of the SWAP counterexample; independent checking confirms that unrestricted round-4 SWAP makes the r4 TERM-ND false. Not formalized: general T0 sufficiency, KKT necessity and GMSW Lemma 4.5; the derivation of the machine's Facts from QP data; the implementation's refinement of the machine and executable repair completion; every floating-point verifier other than the rank-certificate pieces above; the meaning of the shipped 0.2.0 QpSecondOrder label (the Lean labeller's "declared" report has no 0.2.0 counterpart).
 
 *Note (2026-12-13; the paragraph above stands as reviewed; the claim of this note is carried since 2026-12-14 by the reviewed paragraph on the 0.2.0 `QpSecondOrder` label below):* "the meaning of the shipped 0.2.0 QpSecondOrder label" is addressed by the r6 release labeller `QpKernelProofs.LabelR6` (group 10f; proved (statement reviewed), covered by the review at `9b02b23b6`, note of 2026-12-14 below).
+
+*Note (2026-12-21, the two reviewed paragraphs on groups 9–10 above stand verbatim):* the sentences on the
+abstract r5 machine are read as follows since `e0b4c3704`. (1) Fact C is about values: a finite set of real
+numbers contains the objective's value at every stationary state in P with no blocker held, so a working set
+may have a line of stationary points. For a quadratic objective, finitely many rows and a finite set of
+right-hand sides, Fact C is no longer a hypothesis but proved (`qpTermModel`). Facts A, B and T3 stay hypotheses
+of the abstract machine; for a quadratic program see the next note. (2) The window is `2n + 2|T₀| + 4`
+consecutive steps inside a run, that is, at most `2n + 2|T₀| + 3` steps lie between two departures; it is now
+stated for finite runs. (3) "Reaches a state where no guard fires" means that some finite run leads there, from
+a state that satisfies the invariant and a condition `P` that the chosen steps keep. That such steps exist
+(`Enabled`) is a hypothesis of the abstract machine.
+
+*Note (2026-12-21, the active-set machine on a quadratic program; the reviewed paragraphs above stand
+verbatim):* one of them lists "the derivation of the machine's Facts from QP data" among the things
+that are not formalized. That was so at its review. Since then the modules `TermZero`, `TermQp`,
+`TermQpReach`, `TermQpTest`, `TermQpLeast` (group 17) prove a part of it, in exact arithmetic and
+for the FINITE MODE only, that is, for the exact ratio test and sides that are fixed once per epoch.
+Facts A and B are proved. In a state of the method the tests for stationarity, for a THAW and for a
+DELETE, from one solve with the basis, are the predicates of the machine. T3 is not proved: it can fail for the
+direction of the method, also with independent active rows (`newton_departure_blocked`). Departures of length
+zero take its place. No run through states of the method is then infinite if (a) all rows at a side, together
+with the frozen rows, are independent at the points of the run, or (b) from some index on every step that keeps
+the point obeys the least-label rule, with one label order for the deletion and for the blocker. With neither,
+free choices can cycle for ever (`wheel_cycles`). If the objective is bounded below on the feasible set, a state
+of the method that is not terminal has a step; a terminal state is first-order optimal. The limits: a multiplier
+threshold of exactly zero; no element test in the ratio test and no skipped blocker; no capped step, no release
+move and no reset inside the epoch. If a side was widened at the start of the epoch, "feasible" and
+"first-order" refer to the widened problem, not to the original one. If the interval of an equality row was
+widened, the machine can delete that row and the method never does. Runs of the method are then still finite
+under the least-label rule (`no_infinite_run_rank`), but that they end at a first-order point is not proved.
+Nothing is claimed for a mode with expanding tolerances, for rounding, or for the curvature at the end.
 
 > For group 11, Lean proves, in exact integer arithmetic with every C++ integer operation shown to stay within its `uint32_t`/`uint64_t`/`int64_t` type and every array index in range, that the integer `ExactAccumulator` shipped at 786a41b95 (identical to the formalized 8b9280332) decodes finite binary64 words exactly, places every product of one to three factors exactly, normalizes without overflow for up to 2²⁵⁴ products, and returns the exact sign of the real sum; and that `farkas_exact_exceeds`, modelled as a dense walk over finite inputs, returns true exactly when every column with a nonzero exact coefficient has a usable needed side and the exact certificate value exceeds the threshold. Composed with Theorem F(i): when `farkas_certifies` returns true with a non-negative threshold, the QP object it was given (its box, trust region included) has no real solution of its equality, inequality and box constraints. The equivalence of the dense model with the code's sparse walk, and the finiteness of the inputs on a true result, are argued from the code, not formalized. The threshold is non-negative unless `feasibility_tol < 0` and `dual_regularization` is non-finite, which no validation is known to exclude. The tolerance-relaxed form needs the threshold to cover the exact slack term, which the rounded margin is not proved to do. Not formalized: the rounded filter, the floating-point margin, V0 validation.
 >
@@ -58,10 +90,19 @@ mentions `FPModelR`; platform assumptions at group 15a below). Groups 14a–14l 
 below, with the review's classification caveats recorded on the sections they concern:
 `streamSigmaLo_sound` proves the final conversion only (group 14g); CONG-FP is a conditional
 component (group 14k); `band_untied_refuted` is an abstract-model counterexample (group 14e).
+
+*Note (2026-12-21, the reviewed paragraph above stands verbatim):* its last sentence and its overflow
+scope are out of date. The C++ descent module exists (`src/qp/kernel/descent_certificate.cpp` @
+`8eb564cb5`; the solver does not call it). Its formulas were compared with the transcription by
+reading, and the descent test `T_hi` also by running the compiled code; no theorem is about the C++
+itself. The descent test is now proved for operations on binary64 values WITH overflow (group 15c,
+`OutwardOps.certified_descent_fp`, `certified_descent_of_total`); every other group-15 theorem keeps
+the no-overflow scope. Also, "no groups 9–14 file mentions `FPModelR`" in the note above is not
+exact: `FpModel.lean` and `CongFp.lean` name it in docstrings; no groups 9–14 theorem uses it.
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); the statements of `PricingLink` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `6935fbf48`); the statements of `TermZero`, `TermQp`, `TermQpReach`, `TermQpTest`, `TermQpLeast`, `TermQpModels` and `TermQpEpochs` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `f0700080c`); the statements of `TermQpRepeat` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `6d639c426`); the statements of `TermQpPhaseOne` and `TermQpFront` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `4c2bf643b`); the statements of `RebasisStart` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `4f9695a47`); the statements of `MultiplierBound` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `659b10c28`); the statements of `SlopeBound` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `092a9bc3c`; `slope_split` and `least_certified`, which that reader wrote, by another automated reader on the same day); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`; `RestoRadius` @ `25207d6e9`, its additions @ `e0907b7ab`; `RestoCurvature` @ `946cccb54`; `RestoReach` @ `092a9bc3c`); the statements of 2026-12-22 on the carried bound, the all-slack basis and the residual of a computed solution (groups 9, 14f and 17) are REVIEWED 2026-12-22 (independent statement review @ `c6865400d` and @ `3e761b6eb`, each part by the automated reader that did not write it); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -74,6 +115,8 @@ that commit; the Lean theorems are unchanged (the hypothesis is discharged by co
 `3834e933e`). The sentence stays true of the formalized pin `8b9280332`.
 
 ## Independent review records
+
+The authors and readers named in these records are automated; no human review is claimed.
 
 *Added 2026-12-18.* One entry per reviewed group set: the commit the independent review read, its
 date, its verdict in its own words, and a one-line digest of its per-theorem classification. A
@@ -155,12 +198,358 @@ names the review commit of its group (the Lean docstrings carry no review status
   2 FAITHFUL-WITH-WORDING (`congZhi`/`congZhi_ge`, `cong_fp_constructed_stored`). Its permitted
   wording is the group 16 paragraph below.
 
+- **Group 17** — independent statement review, 2026-12-21, in four parts with two cross-reads. It
+  covers the statements at `b499bb8f1`. The readers read them at earlier commits, the last one
+  `d1dafd21a`; no statement that remains has changed since it was read, and later docstring changes
+  follow the readers' notes. Two parts first ended "SIGNOFF: no" (`no_bar_diverges` was too weak;
+  the removals made at the entry of a solve were not counted); after one fix round all four end
+  "SIGNOFF: yes". Both cross-reads of the pricing statements end "SIGNOFF: no (1 blocking finding:
+  run_is_path)"; that theorem is removed at `b499bb8f1`, so no blocking finding is open. Not
+  covered: the proof steps, and any C++ procedure. It gives no permitted wording.
+
+- **Group 15c, value-level theorems** (`OutwardOps`, `landedOps` and their theorems, and
+  `FPModelR.certified_descent_fp` as their corollary) — independent statement review, 2026-12-21, of
+  the module and of `descent-certificate.md`. The text was read before it was committed; the
+  definitions, statements and proofs at `68a7aa137` are the ones that were read, and docstrings changed
+  afterwards, following the reader's notes. Verdict: "SIGNOFF: yes". Classification (18 rows): 14
+  FAITHFUL, 3 FAITHFUL WITH NOTE (`NonfiniteRules`, `concealed_overflow`, the contract sheet), and one
+  row for the older theorems of the module: statements unchanged. The reader also compared the
+  scalar operations and the descent test with the compiled code on edge values and random inputs, and
+  found no difference. Not covered: the proof steps, and the design text behind the approved
+  transcription. It gives no permitted wording.
+
+- **Groups 10b and 17, termination in value form** (`TermNd`, `TermRep`, and one docstring of
+  `Transitions`) — independent statement review, 2026-12-21, with one cross-read. The three files at
+  `e0b4c3704` are byte for byte the text that was read last. New against the reviews at `f67159034` and
+  `b499bb8f1`: Fact C asks for finitely many stationary VALUES; the windows and the theorem on a
+  deterministic rule are about finite runs; `Enabled`, `progress` and `reaches_terminal` are about the
+  states with a condition `P`; `shifted_faces_infinite` and `other_steps_reachable` say more; and the
+  theorems on quadratic programs are new. Verdict: first "SIGNOFF: no" twice (two docstrings, then one
+  sentence of a docstring, claimed more than the theorems), after the fixes "SIGNOFF: yes"; no
+  statement was found wrong. Classification at the first reading (30 rows): 22 FAITHFUL, 6 FAITHFUL
+  WITH NOTE, 2 NOT FAITHFUL (docstrings only). Four statements go back to the reader.
+  `stationary_values_infinite`, `qpTermModel` and `frozen_at_bound_no_run` were proposed by the reader
+  (the author changed one field of `qpTermModel`); a second reader read these three before the last
+  docstring changes, with the verdict "SIGNOFF: yes" (1 FAITHFUL, 2 FAITHFUL WITH NOTE). For `dependent_rows_not_enabled` only the idea is the reader's;
+  the author restated and proved it, and the first reader alone read it. Not covered: the proof steps,
+  this README, and any C++ procedure. It gives no permitted wording.
+
+- **Group 17, labels at infinite sides** (`EntryLabels`, and docstrings of `Phase1Labels` and `LuCert`) —
+  independent statement review, 2026-12-21, with one cross-read. New against the review at `b499bb8f1`:
+  the entry reads which sides are finite; `reconcile_structural`, `reconcile_part`, `ingested_part`,
+  `entry_part`, `entry_then_phase1` and `reconcile_of_part` have one more hypothesis; `reconcile_count`
+  counts the variables without a finite side; `entry_example` has all sides finite; twenty theorems are new. Verdict: "SIGNOFF: yes", no blocking
+  finding. Classification (28 new or changed theorems): 23 FAITHFUL, 5 FAITHFUL WITH NOTE. The text was read
+  before it was committed; afterwards the reader's notes were applied in the reader's own text, and
+  `EntryLabels` at `19aeef4b4` is byte for byte the version that the reader compiled with them. Two statements
+  thus go back to the reader: the first two parts of `exit_relabel`, and `step_needs_side`. A second reader
+  read these two and the docstrings of `keep` and `drop` in `LuCert`: "SIGNOFF: yes" (2 FAITHFUL, 2 FAITHFUL
+  WITH NOTE); the two docstrings at `19aeef4b4` are the text that this reader proposed, and no other
+  reader has read them. Not covered: the proof steps, this README except the table row, which the first
+  reader saw as a draft, and any C++ procedure. It gives no permitted wording.
+
+- **Group 17, the link between the two pricing models** (`PricingLink`, and the head of `PricingRestart`) —
+  independent statement review, 2026-12-21, by two readers, read before it was committed. The first reader read
+  the draft: "SIGNOFF: yes, with the text changes N1 and N2 applied", no blocking finding; they were applied.
+  That reader wrote `endNone_without_run`, `side_split` and `passes_between`. The second reader read these three,
+  `path_without_run` (shortened after the first reading), three docstrings and the texts for this README in the
+  form with these changes: the four statements true, but "SIGNOFF: no (2 blocking findings)", both on wording. The
+  docstrings of `passes_between` and `passes_work` spoke of every state between two events, the theorem of one;
+  and two README texts left out the condition that a restart empties the ineligible set. Both are closed with the
+  second reader's own words, taken over unchanged, and so are the notes on `entry_passes_work` and
+  `endNone_without_run`. `PricingLink` at `6935fbf48` is byte for byte the file that this reader compiled with
+  them; the code is the one that was read. This reader then read the changes in place at `76042cfea` and ended
+  with "SIGNOFF: yes", on condition of two text changes: the entry for the module in `QpKernelProofs.lean`, and
+  this record. Both are made in this reader's words. No other reader has seen these two texts, the four
+  docstrings or the new README texts. Not covered: the proof steps, how many events return to pricing, and any
+  C++ procedure. It gives no permitted wording.
+
+- **Group 17, the active-set machine on a quadratic program** (`TermZero`, `TermQp`, `TermQpReach`,
+  `TermQpTest`, `TermQpLeast`, `TermQpModels`, `TermQpEpochs`, and docstrings of `TermNd` and
+  `TermRep`) — independent statement review, 2026-12-21, in steps. There were two authors, and each
+  was the only reader of what the other wrote; there was no third reader. The first author wrote the
+  draft, and later `budget` and `budget_least`. The second author wrote `stepZ_mu_lt`,
+  `infinite_runZ_deletes`, `infinite_runZ_stalls`, `infinite_run_repZ_epoch`,
+  `no_infinite_run_qp_often`, `Good.kkt_of_no_step`, the statements of `TermQpLeast`, in
+  `TermQpModels` those from `dup` on, `budget_rank`, and small lemmas for these. The draft, read by
+  the second author: "SIGNOFF: YES for all statements. No statement has to change", with six text
+  changes. The second author's statements, without `LeastRank`, `no_infinite_run_rank` and
+  `budget_rank`, read by the first: "SIGNOFF: YES", with text changes. The divided modules, their
+  texts, the README texts and `budget`, `budget_least`, read by the second author: "SIGNOFF YES" for
+  the texts, provided the replacements given there were applied, and "SIGNOFF YES" for the two
+  statements. `LeastRank`, `no_infinite_run_rank` and `budget_rank` were written in that reading;
+  the first author read them and the replacements: "SIGNOFF: YES", on condition of seven further
+  text changes. They say that nothing is proved about the end of a run in which an equality row with
+  a widened interval is never deleted, that all epochs have the same variables and labels, that the
+  counting invariant is asked after a change of the epoch, and that only a state of the method is
+  shown to have a step. All these changes were applied before the commit. The second author then
+  read the seven changes and the new README texts in place at `e4ab7e2d0`: "SIGNOFF YES", on
+  condition of changes to this record, the note, the heading of the group, three rows of its table
+  and three rows of the table of files, which are applied in that reader's words; no other reader has
+  read these. Between the steps no statement was changed; `no_infinite_run_least` and `budget_least`
+  got new proofs. The modules at `f0700080c` are the files of the first author's last reading, byte
+  for byte. Not covered: the proof steps, whether the method has a budget for the changes of the
+  epoch and is in one of its states (`Good`) after each of them, and any C++ procedure. It gives no
+  permitted wording.
+
+- **Group 17, a re-basis attempt at the start of a solve** (`RebasisStart`) — independent statement review,
+  2026-12-21, by one reader, read before it was committed. 35 theorems: 20 FAITHFUL, 15 WITH NOTE; no statement
+  had to change. "SIGNOFF: yes, on condition that" four changes of text were applied in the module and in this
+  README, "without them no". They say (1) every reason for which a candidate is rejected, not a repair only;
+  (2) that the starts counted for the trigger are warm ones, and that a repair, which also writes the
+  condition record, is not modelled; (3) what the estimate is not: a bound on the smallest singular value, from
+  either side; (4) that the refactorization of the restored basis is assumed to succeed. These four and the
+  smaller notes are applied in the reader's own words. `RebasisStart` at `4f9695a47` is byte for byte the file that
+  this reader compiled with these words in it; the code is the one that was read. No other reader has seen them.
+  Read by no reader: this record. Not covered: the proof steps, that an accepted reading lies within the limits
+  assumed for it, whether a repeated factorization gives the same values, and any C++ procedure. It gives no
+  permitted wording.
+
+- **Group 17, the rule with a repeated departure** (`TermQpRepeat`) — independent statement review,
+  2026-12-21, by one reader that did not write the module and that had written `TermQpLeast` and part
+  of `TermQpEpochs`, on which it rests. Verdict: "SIGNOFF YES", on condition of text changes in the
+  module and in the README; no statement and no proof was changed. They say that the rule is about
+  the blocker as well as the deleted label, that all keys have to be kept, which form has one order
+  of the labels and which one for each epoch, and what is an argument and not a theorem. They are
+  applied in the reader's words; no other reader has seen them. Not covered: the proof steps, the
+  other modules, and any C++ procedure. It gives no permitted wording.
+
+- **Group 17, phase 1 in the finite mode** (`TermQpPhaseOne`) — independent statement review,
+  2026-12-21, by one automated reader that did not write the module and that had written
+  `TermQpLeast` and part of `TermQpEpochs`, on which it rests. Verdict: "SIGNOFF YES", on condition
+  of changes in the module and in this README. `no_entry` was made more general by the reader: it
+  speaks of one label, with a tolerance for each side. No other statement was changed. The texts say
+  that a step at which a label becomes violated has to be counted by the number whose existence is a
+  hypothesis, that the result is about one stay in phase 1, and what the end does not say about the
+  original sides. They are applied in the reader's words. The author of the module has read the new
+  form of `no_entry` and agrees; no other reader has seen the texts. Not covered: the proof
+  steps, that the rules of the kernel supply the number, and any C++ procedure. It gives no
+  permitted wording.
+
+- **Group 17, an order that changes when a stall begins** (`TermQpFront`) — independent statement
+  review, 2026-12-21, by one automated reader that did not write the module and that had written
+  `TermQpLeast` and part of `TermQpEpochs`, on which it rests. Verdict: "SIGNOFF YES", on condition
+  of text changes in the module and in this README; no statement and no proof was changed. They say
+  that the stalls of a method may be longer than those of the proof, and that orders as the rule
+  asks for exist for every run, which is an argument and not a theorem. They are applied in the
+  reader's words; no other reader has seen them. Not covered: the proof steps, whether the rule
+  makes a run shorter, and any C++ procedure. It gives no permitted wording.
+
+- **Group 17, the error bound of a multiplier** (`MultiplierBound`) — independent statement review,
+  2026-12-21, by one automated reader that did not write the module, read before it was committed.
+  34 theorems, no statement had to change. Verdict: "SIGNOFF: yes" for the file with the reader's
+  changes of comments. They say that the readings are hypotheses, which order of the operations is
+  covered, that the hypothesis of `certified_iff` is not visible at run time, that `mult_scaled`
+  scales the gradient too, that `slope_err_exact` has no rounding, and what the only instance does
+  not exercise. `MultiplierBound` at `659b10c28` is byte for byte the file that the reader compiled
+  with them; no other reader has seen them. Not covered: the proof steps, how `σ` is obtained, other
+  orders of summation, overflow, and any C++ procedure. It gives no permitted wording.
+
+- **Group 17, the error bound of a computed slope** (`SlopeBound`) — independent statement review,
+  2026-12-21, by one automated reader, read before it was committed. 16 theorems; no statement had to
+  change. The reader wrote the statements of `slope_split` and `least_certified`, so this verdict does
+  not cover them. A second automated reader, which wrote no part of the module, has read these two at
+  `092a9bc3c`: `slope_split` FAITHFUL, `least_certified` FAITHFUL WITH NOTE (labels that the rule may not
+  choose have to be left out; an undecided label before the chosen one is not covered). Verdict of that
+  reader: "SIGNOFF: yes". The other 14: 12 FAITHFUL, 2 FAITHFUL WITH NOTE
+  (`solve_split`, `slope_err`). Verdict: "SIGNOFF: yes" for the file with the reader's changes of comments.
+  They say that the list of members has to be complete, which count of products enters the reading of a
+  residual, and that a row whose slack does not move still counts. `SlopeBound` at `092a9bc3c` is byte for
+  byte the file that the reader compiled with them; the second reader has read them too and finds them
+  right. Not covered: the proof steps, how large the residuals of a real solve are, other orders of summation, overflow, and any C++
+  procedure. It gives no permitted wording.
+
+- **Group 17, the bound of `‖B⁻¹‖_F²` from a reading by rows** (`PhiConvert`, and the events
+  `freshRows` and `nucleusRows` of `LuCert`) — statement review, 2026-12-21, read before it was
+  committed (`c909c3311`). Two automated authors wrote and read it: each statement was read by the
+  one that did not write it, and by no other reader. First part, 5 theorems (`frobConvert_sound`,
+  `streamSigmaLoGuarded_frob`, `po_l2a_phi`, `frobConvert_needs_frob`, `third_trigger_implied`): 3
+  FAITHFUL, 2 FAITHFUL WITH NOTE, "SIGNOFF: yes". The notes: the order in which a column is summed,
+  and a hypothesis on `σ²·Φ` that was only argued. The reader answered both with statements of its
+  own. Second part, 11 theorems, the definitions `rowPhi`, `rowResidOrd` and `RowReading` and the
+  two events, written by that reader and read by the author of the first part: 9 FAITHFUL, 2
+  FAITHFUL WITH NOTE (`po_l2a_phi_ordered`, `refresh_rows_consistent`), "SIGNOFF: yes". The notes:
+  that entries which are not stored may be left out of a sum is said in a docstring and not proved;
+  the example does not say which event it uses. `refresh_invariant` keeps its text and now also
+  covers the two events. The statements were compared by reading with code that is not yet part of
+  the repository. Not covered: the proof steps, that the C++ performs the operations of the model,
+  overflow, and any C++ procedure. It gives no permitted wording.
+
+- **Groups 9, 14f and 17, the carried bound, the all-slack basis and the residual of a computed
+  solution** (additions to `FpKernels`, `WeylFp`, `LuCert` and `MultiplierBound`) — two statement
+  reviews, 2026-12-22, by two automated readers. Each part was read by the one that did not write
+  it, and by no other reader. First part, read @ `c6865400d`: `weylAt`, `weylAt_sound`, the
+  changed event `Refresh.Step.warm`, `Step.warm_rounded`, `Step.carried`,
+  `Refresh.allSlack_order`, `all_slack_order`, `refresh_carried_consistent`, `dHat_err_eDot`,
+  `absSum_ge` and `residual_ge`. Verdict: "SIGNOFF: yes (all new statements and the changed event;
+  no blocking finding)". That reader had written two other events of `LuCert` (`freshRows`,
+  `nucleusRows`) and part of the wording of the rule. Its two additions to this README are
+  applied. It also found that the bound `ε` and the two norms of a residual need not stay
+  hypotheses, and wrote the statements of the second part. Second part, read by the author of the
+  first, put into the library in `3e761b6eb`: `sumSquares_bounds_any`, `nrm2Hi_any`,
+  `abs_sub_le_succ`, `nrm2HiV_any`, `diff_norm`, `Step.carried_diff`, `residual_prog` and
+  `refresh_carried_two`: 6 FAITHFUL, 2 FAITHFUL WITH NOTE (`diff_norm`, `Step.carried_diff`),
+  "SIGNOFF: yes"; no statement was changed, but that the arithmetic model became an implicit
+  argument of `Step.carried_diff`. The notes: the entries of the scaled matrix are exact numbers
+  there, so a program must refuse a scaled entry that was rounded; and a place stands for one
+  stored entry, so an entry stored in several parts is not covered. The docstrings of the second
+  part and the proof of `refresh_carried_two` are by its reader; a third automated reader, which
+  had proposed the form of `weylAt_sound`, read them on the same day: one docstring lacked the
+  limit of `2²⁶` entries (`nrm2Hi_any`), now added, and that of `residual_prog` now names the
+  limit on the order and that the right side is stored; otherwise they claim no more than the
+  statements. The statements were compared by reading with an earlier copy of code that is not
+  part of the repository. Not covered: the proof steps, that the C++ performs the operations of
+  the model, overflow, and any C++ procedure. It gives no permitted wording.
+
+- **Group 17, the window rounded inward** (`WindowInward`, and the docstring of
+  `TwoSum.window_rounds_inward`) — statement review, 2026-12-22, @ `fdaba03c3`, by one automated
+  reader, which wrote none of it. Verdict: "SIGNOFF" for all statements; one text was changed, the
+  remark on overflow: a finite sum does not exclude an overflow inside TwoSum. That reader also
+  wrote the statements and proofs for a sum that overflows, `window_up_over` and `window_lo_over`.
+  They were read by the author of the module, and by no other reader: 2 FAITHFUL. They hold for
+  any number `Ω` that meets the hypotheses; that `Ω` is the largest finite double is the use, not
+  a premise. **Added afterwards:** `gridCeil_of_nearest_lt`, `gridFloor_add_over`,
+  `gridCeil_sub_over`, and the argument on paper that no other step of TwoSum overflows; read @
+  `3e98fc41c` by the first reader, which wrote none of them but had pointed out the overflow and
+  the form with `e ≥ 0`: "SIGNOFF", 3 FAITHFUL, the argument right line by line and without a
+  failure in all pairs of seven small formats. A run with 3.5 million pairs of large doubles,
+  compared with exact fractions, agrees with it: 8484 times `s − c` overflowed, each time with the
+  largest finite half-width, and no other step did; the side in the form of the module was right
+  every time, and the form with `e < 0` was wrong in all 8484 cases. Compared with a design text
+  that is not part of the repository. Not covered: the proof steps, that a program overflows only
+  under the hypotheses, and any C++ procedure. It gives no permitted wording.
+
+- **Group 11, a margin for row limits that depend on the point** (`MarginBox`) — statement review,
+  2026-12-22, read before it was committed, by one automated reader, which wrote none of it. Its
+  finding is about `certifies_no_accepted`: the theorem says what the design text cites; its
+  hypotheses can be met; it speaks about the threshold that was passed, so it applies only if that
+  threshold covers the weighted sum of the limits. A second automated reader, which put the module
+  into the library and wrote none of these four statements, has read `certifies_no_accepted`,
+  `rowLim_le`, `abs_le_box` and `rowLim_hull`: 4 FAITHFUL. They are unchanged since; the docstrings
+  are by that second reader. Added by the second reader and read on the same day by another
+  automated reader, which wrote none of the module: `certifies_no_accepted_weighted`,
+  `margin_example`, the four values `wv_*` and the docstrings: FAITHFUL. The reason for the
+  first: a row without a finite side can enter the test with weight 0 and an arbitrary side, and
+  then a point that passes the row test need not satisfy the hypothesis of `certifies_no_accepted`
+  on that row. The new statement assumes nothing of rows with weight 0, and the reviewed one now
+  follows from it. Compared with a design text that is not part of the repository. Not covered: the
+  proof steps, that a program rounds its limits and its threshold in the safe direction, and any
+  C++ procedure. It gives no permitted wording.
+
+- **Group 11, sides derived from the rows** (`DerivedBox`) — statement review, 2026-12-22, read
+  before it was committed, by one automated reader, which wrote none of the statements; their author
+  is automated too. 8 statements: 3 FAITHFUL, 5 FAITHFUL WITH NOTE. The notes concern docstrings,
+  which the reader wrote anew; the statements and proofs are unchanged. One finding is about the
+  use: `derived_excludes_tol` assumes the acceptance of every row, so it is not enough for an input
+  in which a row of weight 0 stands for a side that does not exist. Compared with a design text that
+  is not part of the repository. Not covered: the proof steps, that a program rounds its sides
+  outwards, which rows it reads, and any C++ procedure. The new docstrings were read on the same day
+  by the reader of `DerivedSteps`: they are true. If a row side was read that is not in the input of
+  the test, `derived_excludes_weighted` does not apply; `DerivedSteps` has the form that does. It
+  gives no permitted wording.
+
+- **Group 11, the steps to a derived side** (`DerivedSteps`) — statement review, 2026-12-22, read
+  before it was committed, by one automated reader, which wrote none of the statements. Statements
+  and proofs are by the reader of `DerivedBox`, also automated. 10 statements: 8 FAITHFUL, 2
+  FAITHFUL WITH NOTE; statements and proofs are unchanged. The notes:
+  `derived_excludes_tol_weighted`, like `derived_excludes_weighted`, needs every row side that was
+  read to be a row of the input. For an input with one side per inequality row use
+  `derived_excludes_of` and `derived_excludes_tol_of`. The docstring of `derived_example` did not
+  name the class of its counterexample. The module has an instance for `derived_excludes_weighted`
+  only; the reader compiled small instances of the other statements, a block of two rows among
+  them, which are not part of the library. Compared with a design text that is not part of the
+  repository, and with the input of the verifier at `22b0d355d`. Not covered: the proof steps, that
+  a program rounds its sides outwards, which rows it reads, and any C++ procedure. It gives no
+  permitted wording.
+
+- **Group 17, prices divided by column norms** (`PriceScale`) — statements and proofs by an
+  automated reader of the design text, 2026-12-22; the author of that text, also automated, has
+  recalculated and compiled them before they were committed. A third automated reader, which put
+  the module into the library, has read `score_rows`, `score_rows_phase1`, `score_rows_phase2`,
+  `score_column`, `same_best` and `violated_needed`: 6 FAITHFUL; their statements are unchanged
+  since, and one of them has a new name (`violated_needed`). Added by that third reader, and read on
+  the same day by a fourth automated reader, which wrote none of the module: FAITHFUL:
+  `price_column` (the signs of the reduced costs for the unit of one variable, which
+  `score_column` does not state), `mult_rows` as a statement of its own (it was a step in the proof
+  of `score_rows`), and the docstrings. Not covered: rounding, the ratio test, tolerances, and any C++
+  procedure. It gives no permitted wording.
+
+- **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
+  file at `c10218270` is byte for byte the text that the first reader read last. Verdict: first "no signoff"
+  (2 blocking findings, both in the text at the head of the module: it equated a small `G` with
+  stationarity, and left two items out of the list of what is not modelled), after the fixes "SIGNOFF:
+  yes". Classification at the first reading (26 rows): 21 FAITHFUL, 5 FAITHFUL WITH NOTE. Five theorems
+  were added after that reading. `small_ratio_slope`, `outside_convexRows`, `outside_valid` and
+  `outside_not_feasible` were stated by the first reader and read by a second reader, which signed off
+  (3 FAITHFUL, `outside_not_feasible` WITH NOTE); docstrings of the last two changed afterwards and were
+  read by the first reader only. The fifth, `unweighted_countermodel`, was replaced after the second
+  reader had read it: its present data were proposed by the second reader and read by the first. The
+  first reader also compared the signs, the row values, the bounds and the row factors with the solver's
+  code by reading. The first reader also read the README text of this group at `2334d7efb` (the same text
+  as at `620766c20`), with no blocking finding, and gave two wordings, applied in `06fd7f15b`. Not
+  covered: the proof steps, and any C++ procedure; no code computes the certificate yet. It gives no
+  permitted wording.
+
+- **Group 18, the rule for the radii** (`RestoRadius`) — independent statement review, 2026-12-21, by two
+  readers, in three versions of the text, read before it was committed. First version (52 theorems): "SIGNOFF:
+  no", 44 FAITHFUL, 6 FAITHFUL WITH NOTE, 2 NOT FAITHFUL with one cause: the two theorems on nonlinear rows
+  spoke of the radii of some valid multiplier, not of one that passed the test. They were replaced by
+  `Accepts.weighted_ge` and `Accepts.not_feasible`, which the first reader wrote. Second version (50
+  theorems): the first reader signed off all but these two; the second reader signed off these two. Third
+  version: `satisfied_row_needed` was replaced, mostly by a text of the first reader, and the second reader
+  read it: FAITHFUL WITH NOTE. The second reader also read a draft of the README text for this module and found
+  one sentence false: the row "the rule" did not say that the steps must end in the box. The reader's own
+  sentence stands there now. `RestoRadius` at `25207d6e9` differs from the third version in three docstrings only,
+  in the second reader's words, which no other reader has seen. Read by no reader: this record, the words
+  "after every step that ends in the box and stays within the radii" in the row "closed form", and the entry
+  for the module in `QpKernelProofs.lean`. Not covered: the proof steps, rounding, the attribution to
+  Oettli and Prager (not checked against the source), whether the rule chooses good radii, and any C++
+  procedure. It gives no permitted wording.
+
+- **Group 18, the curvature bound** (`RestoCurvature`) — independent statement review, 2026-12-21, by two
+  readers, in three versions of the text, read before it was committed. First version (18 theorems): "SIGNOFF:
+  yes", 15 FAITHFUL, 3 FAITHFUL WITH NOTE. Second version (19 theorems): the first reader had written
+  `loss_le_free` and the last parts of `line_refused` and `cap_not_covered`, for the row multiplier `1`; the
+  second reader read these three: 1 FAITHFUL, 2 FAITHFUL WITH NOTE, signed off. The first reader signed off
+  the rest. Third version: these two last parts hold for every row multiplier, in a form that the second
+  reader wrote and the first reader read: FAITHFUL WITH NOTE, "SIGNOFF: yes". `RestoCurvature` at `946cccb54`
+  differs from the third version in the docstrings of these two theorems only, by the words of that note,
+  which no other reader has seen. The first reader found the draft of the README row right; the row was then
+  extended. Read by no reader: this record; the additions to the row (for which steps the bound and the costs
+  hold, "a bound for a possible later check, not part of the rule above", "`m = 0` only if `H` is", the
+  sentence on the examples, and in the last column `loss_le_curvCost`, the symmetry of `H` and "yet"); the
+  entry for the module in `QpKernelProofs.lean`. Not covered: the proof steps, rounding, the choice of `m`, of the radii and of the
+  remainder bound, and any C++ procedure; none uses this bound yet. It gives no permitted wording.
+
+- **Group 18, additions to the rule for the radii** (`RestoRadius`: a changed Jacobian, and the rounded test) —
+  independent statement review, 2026-12-21, by one reader, read before it was committed. 11 theorems and the
+  structures `RoundedTest`, `RoundedTest.Bounds` and `RoundedTest.Sound`: 10 FAITHFUL, 1 WITH NOTE, "SIGNOFF:
+  yes". The note is on `radius_down_countermodel`: the reader calls it RULE-LEVEL, the author LOGICAL
+  COUNTERMODEL. The author's label stays, because the rule rounds the radius up and the example shows that this
+  hypothesis is needed; the reader's remark on radii `≤ 0` was added to the docstring. This is the only
+  difference between the text that was read and `e0907b7ab`; the code is the same. The earlier statements of the
+  module are unchanged. The sign-off names the statements and the structures; it does not mention the two new
+  results and the changed limits in the head of the module. Read by no reader: the README text for these
+  additions, this record, and the added remark in its place. Not covered: the proof steps, how code computes numbers with these properties, errors in
+  the evaluation of the rows and the Jacobian, and any C++ procedure. It gives no permitted wording.
+
+- **Group 18, one distance for the rule for the radii** (`RestoReach`) — independent statement review,
+  2026-12-21, by one automated reader that did not write the module, read before it was committed. 13
+  theorems: 10 FAITHFUL, 3 FAITHFUL WITH NOTE (`Reach.far`, `Accepts.reach`, `reach_example`); no statement
+  had to change. Verdict: "SIGNOFF: yes" for the file with the reader's changes of comments. They say that
+  the stored threshold is a little larger than 1/100, that there is one reference size for all columns, where
+  the claim comes from if the reference size is reported, and that the example does not choose its columns as
+  the rule does. `RestoReach` at `092a9bc3c` is byte for byte the file that the reader compiled with them. A
+  second automated reader has read these changes, not the module, and finds them right. The reader also compared the theorems with the written rule for the computed
+  distance, by reading. Not covered: the proof steps, a reference size per column, that code computes numbers
+  with the assumed properties, overflow, and any C++ procedure. It gives no permitted wording.
+
 ## Contract sheets
 
 *Added 2026-12-14. Review state as documents, per sheet: `rank-certificate.md`: its groups 9–10
-claims reviewed 2026-12-18; `descent-certificate.md`: its `FPModelR` isolation note reviewed
-2026-12-18; the rest of those two sheets, and the other sheets, not independently reviewed as
-documents. Each sheet's status line states the review state of the claims it cites.* One sheet per standalone module, written from the reviewed wording and the
+claims reviewed 2026-12-18, the rest not; `descent-certificate.md`: reviewed 2026-12-21, before the
+review's notes were applied and its code pin was completed; the other sheets not independently
+reviewed as documents. Each sheet's status line states the review state of the claims it cites.* One sheet per standalone module, written from the reviewed wording and the
 theorem tables: what is proved, under which hypotheses, and what the code must guarantee for the
 hypotheses to hold. They are the C++ header-comment contracts and test-oracle checklists for the
 Linux implementations.
@@ -186,12 +575,15 @@ Linux implementations.
 | `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Binary64 model with unbounded exponent (no-overflow executions), outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
 | `FpSigma.lean` | code `rank_certificate` @ `a4a67e874` | S-FP as implemented: serial dot error bounds, the components of `η_hi` and `ξ_hi`, `columnNorms_sound`, `certify_sigma_min_sound` (group 9c) |
 | `FpRank.lean` | rev8 §5.2; code `rank_certificate` @ `61aad73a5` | Theorems R, G in coordinates; `certify_rank_sound` for the shipped `c_hi`, `grow_sigma_sound` (group 10a) |
-| `TermNd.lean` | T-R2 r5 §§3–4 | the r5 machine without SWAP: measure decrease, no infinite run, the departure window, reaching a terminal state (group 10b) |
+| `TermNd.lean` | T-R2 r5 §§3–4 | the r5 machine without SWAP: measure decrease, no infinite run, the departure window, a deterministic rule stops, reaching a terminal state, and finitely many stationary values of a quadratic (group 10b); for the machine on a quadratic program see the `TermQp` files |
 | `Bridge.lean` | T-R2 r5 §7 | BRIDGE-1, BRIDGE-2 and its monotonicity in `σ` (group 10c) |
 | `Label.lean` | T-R2 r5 §1.3 | Theorem LABEL for the r5 design labeller: per-status and per-second-order-label claims under verifier soundness, `declared_counterexample` (group 10e) |
 | `LabelR6.lean` | r6 spec §1 | the 0.2.0 release labeller `QpSecondOrder` (`labelR6`): per-label claims, `kStructural` positive semidefiniteness, the `kIndicated` counterexamples, irrelevance of the declaration (group 10f) |
 | `ExactAcc.lean` | §11 T6(b), code `exact_sum` @ `8b9280332` | binary64 decoding and the integer `ExactAccumulator`: exact placement, no integer overflow, exact sign (groups 11a–11b) |
 | `FarkasExact.lean` | §5.4.3, §11 T6(b), code `walk_engine` @ `8b9280332` | `farkas_exact_exceeds` decides the exact certificate; composition with Theorem F(i) (group 11c) |
+| `MarginBox.lean` | two-phase kernel rules | a threshold with which that certificate excludes every point of the box that passes a row test whose limit depends on the point (group 11c) |
+| `DerivedBox.lean` | two-phase kernel rules | finite sides derived from the rows, for every point that passes the row test, and the certificate over the derived box (group 11c) |
+| `DerivedSteps.lean` | two-phase kernel rules | from one row or one block to such a side; the certificate for a threshold that covers the tolerance only (group 11c) |
 | `Obligations.lean` | r5 PO B1, T-R2 r5 §1.2 | PO-RANK-NEED counterexamples and the Frobenius-norm perturbation bound (group 12) |
 | `FpEta.lean` | code `rank_certificate` @ `61aad73a5` | The five dropped-`η` mutants: gap lemma, `nrm2_hi` floor, per-entry `θ` errors, each reading sound without its term (group 13a) |
 | `PoR5.lean` | PO (r5), T-LU r5 §5.1, T-R2 r5 | REP-EXIST, PO-3, PO-1(b) (group 13b) |
@@ -201,12 +593,46 @@ Linux implementations.
 | `FrobTrackFpFix.lean` | T-LU r5 §3.3, decided 2026-12-14 | the corrected FROB-TRACK-FP step, sound (group 14b) |
 | `R1Fp.lean` | T-LU r5 §3.5/PO-L1, decided 2026-12-14 | rung r1's corrected conversion `(m /up σ) /up σ` (group 14c) |
 | `BandFp.lean` | T-LU r5 §3.2/§3.4 | BAND-FP parts (i), (ii) + the untied-(ii) refutation (group 14e); PO-L2a streamed `σ_lo` conversion (group 14g); PO-L2a's streaming prefix invariant composed with the final conversion (group 16a); the errata-G16-guarded conversion and the concrete residual with its diagonal `fl(dot − 1)` (group 16c) — a CONDITIONAL SCHEMA over row-level reading contracts; no C++ rF implementation is proved |
-| `WeylFp.lean` | PO-WEYL-FP, decided 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` (group 14f) |
+| `WeylFp.lean` | PO-WEYL-FP, decided 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` for every positive scale factor not above the exact one (group 14f) |
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the adopted divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
 | `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); `e_y` constructed from `ν_Sβρ_π` and an upward ℓ1 aggregation of BK-DOT errors (group 16b); the errata-G20 `fl(ŷ_q + 1)` enclosure for `z_hi` (group 16c) — a CONDITIONAL SCHEMA, requiring the external `λ_lo ≥ 0` guard; no C++ CONG implementation is proved |
 | `G16Models.lean` | PROCESS rules 4–5 | consistency models for the group-16 headline theorems; the unguarded PO-L2a conversion's negative `σ_lo` (LOGICAL COUNTERMODEL) (group 16c) |
-| `DescentFp.lean` | dense design §5.5, approved transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
+| `DescentFp.lean` | dense design §5.5, approved transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP, no-overflow and on binary64 values with overflow (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
+| `PhaseOneArith.lean` | two-phase kernel rules | counting bounds, tolerance headroom, a 1-norm lower bound on `σ_min`, round-to-nearest lemmas (group 17) |
+| `Phase1RT.lean` | two-phase kernel rules | one phase-1 iteration: the ratio test, the breakpoint search, the per-call box (group 17) |
+| `SnapBox.lean` | two-phase kernel rules | a crossed pair within tolerance is snapped to one point; the window around the centre is ordered (group 17) |
+| `TwoSum.lean` | two-phase kernel rules | TwoSum is exact on the 53-bit grid with gradual underflow and no overflow; an inhabitant of `FPModelR` on that grid (group 17) |
+| `WindowInward.lean` | two-phase kernel rules | the trust-region window with its sides rounded inward on that grid (group 17) |
+| `PhiConvert.lean` | two-phase kernel rules | a reading by approximate inverse rows bounds `‖B⁻¹‖_F²` without the dimension as a factor (group 17) |
+| `LuCert.lean` | two-phase kernel rules | signed slack reduction, a lower bound on `σ_min` from triangular factors, the all-slack basis, the refresh rule (group 17) |
+| `RepairInput.lean` | two-phase kernel rules | with slacks selected first, a repair round removes structural columns only (group 17) |
+| `KernelTerminal.lean` | two-phase kernel rules | the guard for a skipped blocker, multipliers of a snapped variable, infeasibility over a larger box (group 17) |
+| `MultiplierBound.lean` | two-phase kernel rules | the error bound of a computed multiplier, in exact arithmetic and in the rounding model; the residual of a computed solution (group 17) |
+| `SlopeBound.lean` | two-phase kernel rules | the error bound of the computed slope of the sum of infeasibilities, in the rounding model (group 17) |
+| `TermRep.lean` | two-phase kernel rules | termination across basis repairs, with countermodels and two small quadratic programs (group 17) |
+| `TermZero.lean` | two-phase kernel rules | the active-set machine with departures of zero length, also across repairs (group 17) |
+| `TermQp.lean` | two-phase kernel rules | that machine on a quadratic program with fixed sides: Facts A and B, no infinite run with independent active rows (group 17) |
+| `TermQpReach.lean` | two-phase kernel rules | if the objective is bounded below, a state of the method that is not terminal has a step; terminal states of the method are first-order optimal for the sides of the epoch (group 17) |
+| `TermQpTest.lean` | two-phase kernel rules | the tests from one solve with the basis are the predicates of the machine (group 17) |
+| `TermQpLeast.lean` | two-phase kernel rules | finite runs under a least-label rule, with fixed sides and an exact ratio test (group 17) |
+| `TermQpEpochs.lean` | two-phase kernel rules | finite runs under a least-label rule across changes of the epoch; that the changes are finitely many is a hypothesis (group 17) |
+| `TermQpModels.lean` | two-phase kernel rules | countermodels and small runs (group 17) |
+| `TermQpRepeat.lean` | two-phase kernel rules | finite runs, with fixed sides and an exact ratio test, when the least-label rule is used only after the key of a departure has repeated at the same point (group 17) |
+| `TermQpPhaseOne.lean` | two-phase kernel rules | phase 1 in the finite mode: one stay is finite if the other changes of the epoch are finitely many, which is a hypothesis; what its end says about feasibility (group 17) |
+| `TermQpFront.lean` | two-phase kernel rules | finite runs under the repeat rule when the order of the labels changes, but not within a stall, in both phases; that the changes of the epoch are finitely many is a hypothesis (group 17) |
+| `ResetModel.lean` | two-phase kernel rules | re-entries to phase 1 are bounded by the reset schedule (group 17) |
+| `Phase1Labels.lean` | two-phase kernel rules | label moves of phase 1, the number of superbasics, pricing passes (group 17) |
+| `EntryLabels.lean` | two-phase kernel rules | labels at the entry of a solve, completion of the basis, the reduced re-basis (group 17) |
+| `RebasisStart.lean` | two-phase kernel rules | a re-basis attempt at the start of a solve: comparison, restoration, trigger, work (group 17) |
+| `PricingRestart.lean` | two-phase kernel rules | one pricing pass that starts again on new factors: bounds on restarts and solves (group 17) |
+| `PricingLink.lean` | two-phase kernel rules | a run of the pricing pass as a path of the label model; direction solves and label rules over a sequence of passes (group 17) |
+| `PriceScale.lean` | two-phase kernel rules | prices divided by column norms: a common factor of all rows, and the unit of one variable (group 17) |
+| `DriftModel.lean` | two-phase kernel rules | the drift protocol, the drift checks and the exit answer as one machine (group 17) |
+| `RestoCertificate.lean` | l1 feasibility restoration | what the multipliers of a restoration certify about the constraint violation: a lower bound on the linearised violation within a box and radii, its transfer to scaled rows, exclusion of feasible points for convex rows, and the limits of the certificate (group 18) |
+| `RestoRadius.lean` | l1 feasibility restoration | a candidate rule that bounds the linearised l1 violation from below with row multipliers alone: closed form with radii and distances to the bounds, a ladder of multipliers, what acceptance means, a changed Jacobian, what a rounded evaluation has to satisfy, and examples of its limits (group 18) |
+| `RestoReach.lean` | l1 feasibility restoration | one distance for the rule of `RestoRadius`: what it excludes, longer steps, how far an exact solution is, and its computed form (group 18) |
+| `RestoCurvature.lean` | l1 feasibility restoration | a lower bound on the l1 violation of nonlinear rows from the Hessian of the rows: costs per column, a diagonal-dominance choice, and examples (group 18) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
 9–10 (independent review at `f67159034`, with a 19-row per-theorem classification; see Independent
@@ -372,6 +798,7 @@ code line it models.
 | `flSum_lower`, `flSum_upper`, `flSum_abs`, `θ_le_gam` | the `s += q` loops | proved | first addition into `0.0` is exact |
 | `eDot_ge` | `FO.cpp:129-131` (BK-DOT) | proved | — |
 | `nrm2Hi_ge`, `nrm2Lo_le`, `sumSquares_bounds`, `nrm2_sound` | `FO.cpp:133-180` (BK-NRM) | proved | `nrm2Lo_le` covers the clamped form only; that the two clamps in `nrm2_lo` are not needed for the inequality is argued, not proved (they prevent NaN) |
+| `sumSquares_bounds_any`, `nrm2Hi_any`, `abs_sub_le_succ` | the same loops, `succ` | proved | [ADDED 2026-12-22; REVIEWED 2026-12-22, independent statement review @ `3e761b6eb`] the bounds of the sum of squares, and the upper bound of `nrm2_hi`, for any list of at most `2²⁶` reals, so also for entries rounded outward; `sumSquares_bounds` keeps its statement and is now a corollary; `succ(\|fl(x − y)\|)` bounds `\|x − y\|` |
 | `sumAbsHi_ge` | `FO.cpp:182-188` (BK-ABS) | proved | — |
 | `eDot_needs_eta`, `nrm2Hi_needs_eta` | `FO.cpp:130, 140` | proved: the `N·η` terms are NECESSARY | given `fl(η/4) = 0` (true in binary64) |
 | `dotFl_err`, `dotFl_sub_one_err` | `RC.cpp:191-215` | proved | `K`-term dot `≤ Γ(K')·Σ|ab| + Kη`; diagonal of `Ĝ` costs `K + 1` |
@@ -380,7 +807,7 @@ code line it models.
 | `certify_sigma_min_sound` | `RC.cpp:181-253` (S-FP) at `a4a67e874`; transfers to `RC.cpp:191-269` at `61aad73a5` (only the refusal changed: the new acceptance condition implies the old one, values unchanged) | proved | defined ⇒ `σ_lo‖w‖ ≤ ‖Aw‖`; hypotheses: entries of `X̂` finite doubles (no hypothesis on `A`'s entries), `m·m, n·m, n + 1 ≤ 2²⁶` (else `Γ` is NaN and the code is undefined), `α_F ≥ ‖A‖_F`, no overflow in the execution. CAVEAT: two overflow paths still return a defined certificate and are not covered — a `+∞` second arm of `xi_hi`'s `min`, and the final `div_dn` returning `pred(+∞) = DBL_MAX`; both sound by monotonicity, argued, not formalized; the code at `61aad73a5` argues the second cannot arise (`RC.cpp:261-263`) |
 | `chi_term_wrong_sign` | `RC.cpp:310-312` | proved: UNSOUNDNESS, found REACHABLE by the independent review | if `σ_lo²` underflows, `mul_dn(σ, σ) = −η` and `g_hi /up (σ ×dn σ)` is negative; a valid reading with `c_hi < 0` was exhibited numerically and reproduced on the C++ (not a Lean theorem); fixed at `61aad73a5` |
 
-### Group 10 (T-R2 r5, T-LU r5, code R-FP/G-FP) — proved; reviewed @ `f67159034` (2026-12-13), re-scoped review @ `ff233ad5b` (2026-12-18); the LabelR6 rows @ `9b02b23b6`
+### Group 10 (T-R2 r5, T-LU r5, code R-FP/G-FP) — proved; reviewed @ `f67159034` (2026-12-13), re-scoped review @ `ff233ad5b` (2026-12-18); the LabelR6 rows @ `9b02b23b6`; the TermNd rows REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`)
 
 *(2026-12-14: the LabelR6 rows of this table — `labelR6`, `labelR6_sound`, `structural_psd`,
 `structural_symm`, `convex_kkt_globalMin`, `indicated_not_localMin_vacuous`,
@@ -388,6 +815,9 @@ code line it models.
 `declared_counterexample` — are proved (statement reviewed), covered by the review at
 `9b02b23b6`; the rest of group 10 is covered by the review at `f67159034` and the re-scoped review
 at `ff233ad5b`; the `FpRank` re-pin to `61aad73a5` by the review at `9b02b23b6`.)*
+
+*(2026-12-21: the five TermNd rows, from `TermModel.Step` to `qpTermModel`, are covered by the statement
+review @ `e0b4c3704`, which replaces the earlier reviews for them.)*
 
 | Lean name | Design / code | Verdict | Caveat / added hypotheses |
 |---|---|---|---|
@@ -397,11 +827,12 @@ at `ff233ad5b`; the `FpRank` re-pin to `61aad73a5` by the review at `9b02b23b6`.
 | `bridge1` | T-R2 r5 §7 BRIDGE-1 | proved, TRUE | `A_W = [B_W S_W]` after a column permutation |
 | `bridge2`, `bridge2_scalar` | T-R2 r5 §7 BRIDGE-2 | proved, TRUE as written | `ν ≥ 0` not needed |
 | `bridge2_mono` | T-R2 r5 §7 (monotonicity in `σ`) | proved | `0 ≤ σ' ≤ σ` |
-| `RepairRule.run_sound`, `run_potential`, `round_card_lt`, `nonempty_of_not_accepted` | T-LU r5 §5.2–5.3 REPAIR-TERM with H-SLACK | proved | the REPAIR-r5 schedule (at most four rounds, ending at an accepted basis; three readings by the shape of run) under H-SLACK with abstract acceptance and removal rules; round 4 = all-slack and certified exactly; `D ≤ m_s` is only the trivial cardinality bound, and the re-entry pass is not modelled. Hypotheses: H-SLACK (`accepted ∅`), removal sets nonempty subsets. B.8's N4 transition out of the all-slack state is outside REPAIR (not modelled) |
-| `TermModel.Step`, `step_measure_lt`, `no_infinite_run`, `no_self_step` | T-R2 r5 §4 TERM-ND-r5 (route 2: `μ ∈ ℕ⁵` decreases at every step) | proved, TRUE as stated given the encoding | machine: MOVE-to-blocker, MOVE-to-minimizer, ADD (exchange internal, X2), THAW-APPEND, APPEND, merged THAW-MOVE/DELETE-MOVE; no SWAP; START not a step; rule C priorities as guards, free choice within a class (covers every tie rule). Facts A, B, T3 are conditions on the steps, Fact C a model field; invariant `|W ∪ T| ≤ n` with a held blocker new and fitting (Fact B); a carried direction is created only by a departure, never by ADD |
-| `run_window`, `no_infinite_run_core`, `deterministic_run_finite` | T-R2 r5 §4 Corollary (route 1, `term_nd_core` window) | proved with exactly `B = 2n + 2|T₀| + 3` | potential `Φ = (2(n − |W ∪ T|) − b) + 4|T| + 2c + (1 − [s = 0 ∧ b = 0])`; uses `|T| ≤ |W ∪ T|` and "ADD never creates a carried direction" |
-| `concrete_window` | T-R2 r5 §3 X3 / §4 (`2B + 1` concrete steps) | proved | re-basis = concrete step with abstract state fixed, never two in a row |
-| `terminal_no_step`, `progress`, `reaches_terminal` | T-R2 r5 §4 terminal description | proved, WEAKER than the design's termination statement | the `Enabled` hypothesis (T2, T3, Fact B existence) is assumed, terminal predicates are abstract, and the exact guards and inertia control are not modelled; enabledness (T2, T3, Fact B existence) as the hypothesis `Enabled`; multipliers/curvature abstracted as the candidate predicates |
+| `RepairRule.run_sound`, `run_potential`, `round_card_lt`, `nonempty_of_not_accepted` | T-LU r5 §5.2–5.3 REPAIR-TERM with H-SLACK | proved | the REPAIR-r5 schedule (at most four rounds, ending at an accepted basis; three readings by the shape of run) under H-SLACK with abstract acceptance and removal rules; round 4 = all-slack and certified exactly; `D ≤ m_s` is only the trivial cardinality bound, and the re-entry pass is not modelled. Hypotheses: H-SLACK (`accepted ∅`), removal sets are subsets, and nonempty for a basis that is not accepted [CHANGED 2026-12-21, group 17]. B.8's N4 transition out of the all-slack state is outside REPAIR (not modelled) |
+| `TermModel.Step`, `step_measure_lt`, `no_infinite_run`, `no_self_step` | T-R2 r5 §4 TERM-ND-r5 (route 2: `μ ∈ ℕ⁵` decreases at every step) | proved, TRUE as stated given the encoding | machine: MOVE-to-blocker, MOVE-to-minimizer, ADD (exchange internal, X2), THAW-APPEND, APPEND, merged THAW-MOVE/DELETE-MOVE; no SWAP; START not a step; rule C priorities as guards, free choice within a class (the runs of every deterministic tie rule are runs of the machine). Facts A, B, T3 are conditions on the steps, Fact C a model field in value form: a finite set of real numbers contains `q` at every stationary state in P with no blocker held; the stationary points may be infinite in number. Invariant `\|W ∪ T\| ≤ n` with a held blocker new and fitting (Fact B); a carried direction is created only by a departure, never by ADD |
+| `run_window`, `no_infinite_run_core`, `deterministic_run_finite` | T-R2 r5 §4 Corollary (route 1, `term_nd_core` window) | proved with exactly `B = 2n + 2\|T₀\| + 3`: every `B + 1` consecutive steps inside a finite run contain a departure | potential `Φ = (2(n − \|W ∪ T\|) − b) + 4\|T\| + 2c + (1 − [s = 0 ∧ b = 0])`; uses `\|T\| ≤ \|W ∪ T\|` and "ADD never creates a carried direction". No bound on the length of a run. `deterministic_run_finite`: a rule that depends only on the abstract state and may stop does stop after finitely many steps; that its last state is terminal is not claimed. A degenerate instance with runs of every even length: `stairs_rule_run` |
+| `concrete_window` | T-R2 r5 §3 X3 / §4 (`2B + 1` concrete steps) | proved, for finite concrete runs: at most `2B + 1` concrete steps lie between two departures | re-basis = concrete step with abstract state fixed, never two in a row |
+| `terminal_no_step`, `progress`, `reaches_terminal` | T-R2 r5 §4 terminal description | proved, WEAKER than the design's termination statement | the `Enabled` hypothesis (T2, T3, Fact B existence) is assumed, but only at states with a condition `P` that the chosen steps keep. For a quadratic program `P` should say: feasible, on the face of the working set, the rows of `W` and `T` linearly independent, a held blocker active and independent of them. `Enabled` is proved for two small quadratic programs (`lineQP_enabled`, `model_enabled`, with `lineQP_reaches` and `model_reaches` as results), and, with fixed sides, for every quadratic program whose objective is bounded below on the feasible set, if at every feasible point all rows at a side are independent together with the frozen rows and every temporary is strictly between its sides (`enabled_of_licq`, group 17); the directions chosen there are not those of the method. Without independent rows it can fail (`dependent_rows_not_enabled`). With a variable frozen at its bound there may be no run to a terminal state at the solution (shown for one start, `frozen_at_bound_no_run`). Terminal predicates are abstract, multipliers and curvature being the candidate predicates; the exact guards and inertia control are not modelled |
+| `qModel_eq_of_faceStationary`, `stationary_values_finite`, `stationary_values_infinite`, `qpTermModel` | Fact C for a quadratic objective | proved for symmetric `H` of any sign | a quadratic has one value on the stationary points of a face; finitely many rows and a finite set `S` of right-hand sides give finitely many stationary values, and the finiteness of `S` cannot be dropped. `qpTermModel` (a definition) is the machine's model of a quadratic program with Fact C proved; its `done` in K and the candidate predicates are free. That the test the method makes in state P means this `done`, for a right-hand side in `S`, is proved in exact arithmetic for the states of the method, with sides that are fixed during the epoch and an exact ratio test (`method_test_iff_done`, `Good.mem_R`, group 17); with a minimum step the right-hand side can leave the set of the sides and the start values, and then it is false (`minimum_step_rhs_outside`). A shift computed during the epoch and outside `S` is not covered |
 | `status_sound`, `report_sound`, `label_sound_every_run` | T-R2 r5 §1.3 Theorem LABEL (ii) for the r5 DESIGN labeller (NOT the 0.2.0 release: r6 has no `declared`, its `kIndicated` is one inertia read), split per review A.1 into `Status` and `Report` | proved | `optimal` ⇒ KKT assumes a SOUND first-order verifier — not the meaning of the shipped `kOptimal`; `QP(r)` = perturbed by the computed residuals (r6's "by the reported tolerances" not yet identified with it); verifier soundness is the hypothesis `TerminalData.Sound` (floating-point verifiers not formalized); certified curvature sound only with certified rank; Farkas = Form A exact on the decoded system (decoder not formalized). Claims: `optimal` ⇒ KKT of `QP(r)`; `infeasible` ⇒ decoded system infeasible; `certifiedStrict` ⇒ KKT ∧ strict local min of `QP(r)`; `certifiedLocal` ⇒ KKT ∧ local min; `convex` ⇒ `H ⪰ 0` ∧ (KKT ⇒ global min); `declared` ⇒ declaration recorded ∧ (if `H ⪰ 0`, KKT ⇒ global min); `indicated` ⇒ the indicated verdicts held (no QP claim); F8 statuses, `unverified`: none |
 | `label_run_independent`, `status_claim_bearing_indep_stop` | T-R2 r5 §1.3 Theorem LABEL (i) | proved | the recorded stop reason selects only among claim-free statuses; `label_run_independent` is trivial by construction and says nothing about the implementation |
 | `certified_needs_rank`, `optimal_kkt` | T-R2 r5 §1.3 Corollary; row F5 | proved | |
@@ -579,7 +1010,7 @@ binary64 run is exhibited or claimed; the `σ_lo > 0` guard stays required regar
 the unclamped `α_s` refutation (group 15d) HAS a genuine binary64 counterexample (any positive
 quotient `< η/2` rounds to `0` and `pred`s to `−η`) and remains stated as such.
 
-### Group 14f (PO-WEYL-FP) — proved (statement reviewed @ `79475b9bb`)
+### Group 14f (PO-WEYL-FP) — proved (statement reviewed @ `79475b9bb`; `weylAt` and `weylAt_sound` REVIEWED 2026-12-22, independent statement review @ `c6865400d`; `diff_norm` @ `3e761b6eb`)
 
 The adopted transcription of WEYL-S (2026-12-14): `s := ρ_s ×dn γ_s` required finite `> 0`;
 `Φ̃_hi := (Φ_old /up s) /up s` (sequential, never `Φ_old /up s²`); `t := sqrt_up(Φ̃_hi) ×up ε`
@@ -590,6 +1021,9 @@ non-finite or `≤ 0`. `WeylFp.lean`, against the exact `weyl_s` (group 13b-adja
 |---|---|---|---|
 | `FPModel.weylBound` | the executable bound with its four refusals | definition | the non-finiteness refusals are outside the no-overflow model; they only narrow the defined cases |
 | `weylBound_sound` | a non-refused `bound` certifies `B_new` nonsingular and `‖B_new⁻¹‖_F² ≤ bound` | proved | hypotheses: exactly `weyl_s`'s data hypotheses (old basis nonsingular, `Φ_old ≥ ‖B_old⁻¹‖_F²`, positive diagonals, `ρ_s ≤ min R_new/R_old`, `γ_s ≤ min C_new/C_old`, `ε ≥ ‖E‖₂`) plus `ε ≥ 0`; the exact premise `√Φ̃·ε < 1` is NOT assumed — the FP guard `t < 1` implies it; no-overflow execution |
+| `FPModel.weylAt` | the same bound with the scale factor `s` as an argument, with the same four refusals | definition | [ADDED 2026-12-22] `weylBound` is now defined as the instance `s := ρ_s ×dn γ_s`; it unfolds to its former text |
+| `weylAt_sound` | a non-refused `weylAt` certifies `B_new` nonsingular and `‖B_new⁻¹‖_F² ≤ bound`, for every `s ≤ ρ_s·γ_s` | proved | [ADDED 2026-12-22] the hypotheses of `weylBound_sound` and `s ≤ ρ_s·γ_s`; `0 < s` follows from the first refusal; the exact product `s = ρ_s·γ_s` is allowed, which `weylBound_sound` does not cover; `weylBound_sound` keeps its name and statement and is now a corollary; no-overflow execution |
+| `FPModel.diff_norm` | the `ε` of a program: for a list of the places where `T` and `S` differ, each once and at most `2²⁶`, `nrm2_hi` of the differences, each stepped up, bounds `‖T − S‖₂` | proved | [ADDED 2026-12-22] the entries of `T` and `S` are exact numbers: a scaled entry that was rounded is not covered, nor an entry stored in several parts |
 
 ### Group 14g (PO-L2a, the streamed `σ_lo` — final conversion only) — proved (statement reviewed @ `79475b9bb`)
 
@@ -650,7 +1084,7 @@ formalized" in the group 7 list): for the slack-reduced basis `B = [[B₁₁, 0]
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `frobSq_fromBlocks`, `frobSq_one`, `frobSq_neg`, `frobSq_mul_le` | block Frobenius decomposition; `‖I‖_F² = card`; `‖NM‖_F² ≤ ν²‖M‖_F²` for an operator-2 bound `ν` on `N` | proved | helpers |
-| `slack_red` | `B` nonsingular and `‖B⁻¹‖_F² ≤ (1 + ν²)‖B₁₁⁻¹‖_F² + (m − m_s)` | proved | hypotheses: `B₁₁` nonsingular, `0 ≤ ν`, `ν ≥ ‖B₂₁‖₂` encoded as `∀ v, ‖B₂₁v‖ ≤ ν‖v‖`; the slack block is `I` (a `±1` slack diagonal only flips signs in the inverse and is not separately stated). Route: explicit block inverse `[[B₁₁⁻¹, 0], [−B₂₁B₁₁⁻¹, I]]` |
+| `slack_red` | `B` nonsingular and `‖B⁻¹‖_F² ≤ (1 + ν²)‖B₁₁⁻¹‖_F² + (m − m_s)` | proved | hypotheses: `B₁₁` nonsingular, `0 ≤ ν`, `ν ≥ ‖B₂₁‖₂` encoded as `∀ v, ‖B₂₁v‖ ≤ ν‖v‖`; the slack block is `I` (the same bound for a diagonal block with entries `±1` is `slack_red_signed`, for `−I` `slack_red_neg`, and `slack_red_needs_unit` shows that entries that are only nonzero are not enough; all three in `LuCert.lean`). Route: explicit block inverse `[[B₁₁⁻¹, 0], [−B₂₁B₁₁⁻¹, I]]` |
 
 ### Group 14k (CONG-FP, PO-1(a) — conditional component) — proved (statement reviewed @ `79475b9bb`)
 
@@ -686,12 +1120,14 @@ explicit residuals); no new statement is needed for it. `ModeB.lean` (section `P
 
 ### Group 15a (AXPY, Claim AX) — proved (statement reviewed @ `79475b9bb`)
 
-*(2026-12-14)* The descent certificate in floating point, group 15: formalized against the APPROVED
-TRANSCRIPTION of the dense design §5.5 (errata G5/G6 applied; decided 2026-12-14) — these theorems
-gate the next C++ module, so there is no code pin; each definition transcribes the approved formula.
+*(2026-12-14; code pin added 2026-12-21)* The descent certificate in floating point, group 15:
+formalized against the APPROVED TRANSCRIPTION of the dense design §5.5 (errata G5/G6 applied; decided
+2026-12-14); each definition transcribes the approved formula. The code is
+`src/qp/kernel/descent_certificate.cpp` @ `8eb564cb5`, compared with the transcription by reading.
 `DescentFp.lean`. Same no-overflow scope as groups 9–14, over the extended model `FPModelR`
-(groups 9–14's `FPModel` plus the two result-relative laws below); the design's non-finiteness
-refusals have no counterpart here and only narrow the defined cases.
+(groups 9–14's `FPModel` plus the two result-relative laws below), except the value-level theorems of
+group 15c, which cover overflow in the descent test. The design's other non-finiteness refusals have
+no counterpart here and only narrow the defined cases.
 
 **Model extension (15a; isolated in `FPModelR` on 2026-12-14):** two result-relative rounding
 laws — `fl_err_res` (`|fl(x) − x| ≤ u·|fl(x)| + η/2`) and `fl_add_err_res`
@@ -705,11 +1141,12 @@ NEITHER is derivable from `fl_err`/`fl_add_err` — relative-to-exact leaves a s
 `u²(|s_j| + |t_j|)/(1 − u)` deficit that the formula's `η` cannot absorb, so without the new laws
 Claim AX as written is not provable.
 
-Platform assumptions under which the two laws, and so every group-15 theorem, describe a real
-execution (also in the `FPModelR` docstring): round-to-nearest-even with flush-to-zero and
-denormals-are-zero cleared (`FpEnvGuard`; the guard's AArch64 half has never been compiled); no x87
-extended-precision evaluation; no FMA contraction and no reassociation — a requirement on the
-descent module, which is not yet written; no overflow (no theorem takes a no-overflow argument).
+Platform assumptions under which the two laws, and so every group-15 theorem over `FPModelR`, describe
+a real execution (also in the `FPModelR` docstring): round-to-nearest-even with flush-to-zero and
+denormals-are-zero cleared (`FpEnvGuard`; the guard's AArch64 half was compiled on one arm64 Mac, and
+one flush-to-zero and rounding check passed there); no x87 extended-precision evaluation; no FMA
+contraction and no reassociation — a requirement on the descent module; no overflow (no theorem over
+`FPModelR` takes a no-overflow argument).
 
 *Note (2026-12-14, field isolation at `5303d13ea`; REVIEWED 2026-12-18 by the groups 5–10
 re-scoped review @ `ff233ad5b` — the `79475b9bb` review predates it and could not see it; its first
@@ -749,13 +1186,20 @@ lower bound, which `dotHi_ge`/`dotHiV_ge`/`dotHiV_ge_mul_abs` discharge for the 
 | `kappaHi_sound`, `kappaLo_sound` | `κ_lo ≤ κ ≤ κ_hi` with `κ_hi := κ̂ +up E_dot(n, P_κ) +up dot_hi(\|d\|, ε_h)`, `κ_lo := (κ̂ −dn E_dot(n, P_κ)) −dn dot_hi(\|d\|, ε_h)` | proved | `κ` = the true `dᵀHd`; same shape of hypotheses with `ε_h` from `rowHHat_err` |
 | `gammaHiF_ge_dotFl`, `kappaLoF_le_dotFl` | `γ̂ ≤ γ_hi` and `κ_lo ≤ κ̂` (the error terms are non-negative) | proved | what branch (b)'s orientation `γ_hi < 0 ⇒ γ̂ < 0` and the step rule's `κ_lo > 0 ⇒ κ̂ > 0` rest on (used by group 15d) |
 
-### Group 15c (CERT and Theorem D-FP) — proved (statement reviewed @ `79475b9bb`)
+### Group 15c (CERT and Theorem D-FP) — proved (statement reviewed @ `79475b9bb`; the value-level theorems REVIEWED 2026-12-21, independent statement review @ `68a7aa137`)
 
 *(2026-12-14)* Design §5.5, errata G5 applied. `T_hi(α)` transcribed verbatim: left-associated
 `+up` chain of `α ×up γ_hi`, `Q := 0.5 ×up P`, `Σup_j (BIG_j ×up δ_hi,j)` and
-`(0.5 ×up h_max) ×up S ×up S` with `S := Σup_j δ_hi,j`. `CERT(α)`'s finiteness clause is outside
-the no-overflow model (narrows the defined cases only); the Lean `CERT` is `0 < α` plus
-`T_hi(α) < 0`. `DescentFp.lean`.
+`(0.5 ×up h_max) ×up S ×up S` with `S := Σup_j δ_hi,j`. In the no-overflow model every quantity is
+finite, so `CERT` there is `0 < α` plus `T_hi(α) < 0`. `DescentFp.lean`.
+
+*(2026-12-21)* **The test with overflow.** `succ(−∞) = −DBL_MAX` and `pred(+∞) = DBL_MAX`, so an
+overflowed operation can return a finite bound. Theorem D-FP is therefore also stated for operations
+on binary64 VALUES (finite, `±∞`, NaN), from three facts, each for finite operands and a finite
+result: `a + b ≤ add_up(a, b)`, `a·b ≤ mul_up(a, b)`, `mul_dn(a, b) ≤ a·b`. The no-overflow theorem
+is a corollary. A finite `T_hi` implies that every value the test computes is finite, so the code's
+`isfinite(t_hi)` is the only finiteness test needed on those values; the other hypotheses stay. The
+code can certify a step after a concealed overflow, and the descent is still true.
 
 **The `α ×dn α` decision (the shape flagged at review): SOUND as written, no guard needed — proved,
 `certP_ge`.** When `α²` underflows, `α ×dn α = pred(0) = −η < 0`; still `α ×dn α ≤ α²` by Claim
@@ -768,7 +1212,14 @@ multiplication cannot.
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `certP_ge` | `α²κ ≤ P` for `κ ≤ κ_hi`, both branches of errata G5's `P`, underflowed `α ×dn α = −η` included | proved | needs no sign test on `α ×dn α` and no `α > 0` |
-| `certified_descent_fp` | **Theorem D-FP** (modular): `0 < α` and `T_hi(α) < 0` imply `q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H` | proved | hypotheses are exactly groups 15a/15b's claims: `γ ≤ γ_hi`, `κ ≤ κ_hi`, per-coordinate `ε_g`/`ε_h` validity, per-coordinate `\|x⁺_j − (x_j + αd_j)\| ≤ δ_hi,j`, plus `\|H_ij\| ≤ h_max` and `0 ≤ h_max` (a max of absolute values). Proof is the sketch given at review: `lemmaD_identity` twice (`y = x + αd`, then `δ = x⁺ − y` at step 1), `\|∇q(y)_j\| ≤ \|ĝ_j\| + ε_g,j + α(\|ĥ_j\| + ε_h,j)`, `\|δᵀHδ\| ≤ h_max(Σ\|δ_j\|)²` |
+| `FPModelR.certified_descent_fp` | **Theorem D-FP** (modular, no overflow): `0 < α` and `T_hi(α) < 0` imply `q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H` | proved | hypotheses are exactly groups 15a/15b's claims: `γ ≤ γ_hi`, `κ ≤ κ_hi`, per-coordinate `ε_g`/`ε_h` validity, per-coordinate `\|x⁺_j − (x_j + αd_j)\| ≤ δ_hi,j`, plus `\|H_ij\| ≤ h_max` and `0 ≤ h_max` (a max of absolute values). Proof is the sketch given at review: `lemmaD_identity` twice (`y = x + αd`, then `δ = x⁺ − y` at step 1), `\|∇q(y)_j\| ≤ \|ĝ_j\| + ε_g,j + α(\|ĥ_j\| + ε_h,j)`, `\|δᵀHδ\| ≤ h_max(Σ\|δ_j\|)²`. Statement unchanged; since 2026-12-21 a corollary of `OutwardOps.certified_descent_fp` (`valueOps`) |
+| `OutwardOps.certThi_ge`, `OutwardOps.certified_descent_fp` | **Theorem D-FP on values, overflow not excluded**: `q(x⁺) − q(x) ≤ T_hi(α)`, and descent when `T_hi(α) < 0`, if every value of `CertFinite` is finite | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | arithmetic: only the three facts of `OutwardOps`. The other hypotheses are those of `FPModelR.certified_descent_fp` |
+| `OutwardOps.certFinite_of_total` | a finite `T_hi` implies every value of `CertFinite` | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | `NonfiniteRules` (how the operations treat `±∞` and NaN), `0 < α`, `0 ≤ h_max`, `0 ≤ δ_hi,j` |
+| `OutwardOps.certified_descent_of_total` | **the test the code makes**: `T_hi(α)` finite and `< 0` gives descent | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | `NonfiniteRules` and the other hypotheses of the modular theorem; the test itself does not check that the bounds are true |
+| `OutwardOps.finite_list_needed` | with the three facts alone, a finite `T_hi < 0` does not imply descent | proved (countermodel); REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | operations that return a finite value from non-finite operands |
+| `landedOps`, `landedOps_rules` | the code's `succ(a + b)`, `succ(a·b)`, `pred(a·b)` with a largest finite value `Ω` satisfy the three facts and `NonfiniteRules` | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | `Ω` representable; no no-overflow premise. Rests on `FPModel`; IEEE overflow is the definition `rndX` |
+| `landed_mulUp_conceals`, `landed_mulDn_conceals` | a product that overflowed to `−∞` (up) or `+∞` (down) is returned as `−Ω` or `Ω` | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | — |
+| `concealed_overflow` | a certified, true descent with `fl(α·γ_hi) = −∞` | proved (instance); REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | EXACT ARITHMETIC with `Ω = 64`, not a binary64 execution; it also shows that the hypotheses of `certified_descent_of_total` can be met |
 | `denseGHat_err`, `denseHHat_err` | the dense (`r_j = n`) `ε_g`/`ε_h` claims with computed `dot_hi` values | proved | composition of `rowGHat_err`/`rowHHat_err` with `dotHi_ge` |
 | `dense_descent_fp` | **Theorem D-FP, end to end**: `T_hi(α) < 0` with EVERY input computed as designed (`ĝ`, `ε_g`, `ĥ`, `ε_h`, `γ_hi`, `κ_hi`, the `dot_hi` values, the AXPY `δ_hi`) gives exact descent of the stored step | proved | hypotheses: `x`, `g` stored doubles; `n + 1 ≤ 2²⁶`; `0 < α`; `h_max` bounds; `x⁺` arbitrary per coordinate (snap/clamp covered) |
 | `dense_kappaLo_sound` | the dense `κ_lo ≤ dᵀHd` | proved | what the step rule's `κ_lo > 0` reads |
@@ -850,7 +1301,8 @@ REMOVABLE; "Lean" = settled by a theorem here, "argued" = a paper argument, not 
    `kappaLoF_le_dotFl`, not an assumption about the data.
 8. **`CERT`'s finiteness clause and the rule's non-finite refusals** have no counterpart in the
    no-overflow model; as in groups 14b/14c/14f they only narrow the defined cases, so omitting them
-   cannot make a proved defined case unsound.
+   cannot make a proved defined case unsound. *(2026-12-21: `CERT`'s clause now has a counterpart in
+   the value-level theorems of group 15c.)*
 
 ### Group 16 — permitted wording (from the G16 scoped re-review, 2026-12-14; replaces the first review's paragraph)
 
@@ -952,7 +1404,7 @@ the LOGICAL COUNTERMODEL for the unguarded conversion. `BandFp.lean`, `CongFp.le
 `G16Models.lean`.
 
 Edge examples, documented and NOT Lean theorems (the `BandFp.lean` group-16c docstring has the
-full values): the review's binary64 one-row hand check (`B = X̂ = [1]`, `ρ_acc = 14η` subnormal,
+full values): the review's binary64 one-row check (`B = X̂ = [1]`, `ρ_acc = 14η` subnormal,
 `σ_lo = 0x1.ffffffffffff6p-1 > 0`), reproduced in a Python binary64 transcription of the
 primitives; and the binary64 OVERFLOW path `ξ_acc = +∞ ⇒ div_dn(num, +∞) = pred(0) = −η`, which
 the divisor-finiteness and final guards catch. In binary64 without overflow, once the numerator
@@ -994,6 +1446,146 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 | `cong_fp_constructed_consistent`, `cong_fp_constructed_stored_consistent` | consistency models: `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`, `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2` (stored form: `z_w = 2`, `w = [2]`) | proved | NOT exercised: genuine rounding, underflow, `k > 1` (ℓ1 aggregation over several components), nonzero residuals (`ρ_π = 0`), loose norm bounds, a non-trivial `msG`, `λ_lo = 0` and the caller's `λ_lo < 0` refusal, the positivity of `λ′_lo` (not computed), overflow |
 | `streamSigmaLo_unguarded_neg` | in `trivialModel`, valid readings (`B = [η]`, `X̂ = [η⁻¹]`, `ρ_acc = 0`, `ξ_acc = η⁻²`) make the UNGUARDED conversion return `some σ`, `σ < 0`; the guarded one refuses | proved — LOGICAL COUNTERMODEL | not a binary64 execution (`ξ_acc = η⁻²` overflows); the binary64 analogue is the `ξ_acc = +∞` path (hand reasoning). No C++ rF exists, so no shipped-behaviour claim |
 
+### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`; the `PricingLink` row @ `6935fbf48`; the seven rows from `TermZero` to `TermQpModels` @ `f0700080c`; the `TermQpRepeat` row @ `6d639c426`; the `RebasisStart` row @ `4f9695a47`; the `TermQpPhaseOne` and `TermQpFront` rows @ `4c2bf643b`; the `MultiplierBound` row @ `659b10c28`; the `SlopeBound` row @ `092a9bc3c`; the `PhiConvert` row and the two events of the `LuCert` row @ `c909c3311`; the statements of 2026-12-22 in `LuCert` and `MultiplierBound`, the changed event `warm` included, listed in the two notes of that date, REVIEWED 2026-12-22 @ `c6865400d` and @ `3e761b6eb`)
+
+*(2026-12-21)* Statements that the rules of the two-phase active-set kernel rest on, proved before the kernel
+code exists. Independent automated readers compared each statement with the design; "reviewed" means that the statements
+and docstrings say what the design says, within the scope given here, and nothing more. No C++ procedure is
+covered by this group. Several corrections follow a reader's own proposal: the countermodels of `TermRep` and
+the statements about a pricing pass were therefore read by a second reader, the others only by the reader that
+proposed them.
+
+*(2026-12-21)* The last cross-read, of `d1dafd21a`, ends with "SIGNOFF: no (1 blocking finding: run_is_path)".
+That theorem was to show that the two pricing models agree, but its statement did not tie the path of the
+label model to the run. The same cross-read found `segment_solves_le` faithful. `b499bb8f1` removes
+`run_is_path`, on which no other theorem rested, and changes no other statement. So no blocking finding is
+open, and the review holds for everything that remains. What that theorem was meant to say is proved since, in
+one direction, in `PricingLink`: a run of the model of a pass in which a restart empties the ineligible set, as the
+rule says, is mapped, event by event, to a path of the label model, for candidates that are unpinned and nonbasic
+or superbasic. The label model also has paths that are no run.
+
+*(2026-12-21)* `TermRep` changed after that review and was read again @ `e0b4c3704` (see the record of groups 10b
+and 17 above): an epoch now needs finitely many stationary values, not points, and for two small
+quadratic programs a run to a terminal state at a solution is proved from every state that satisfies the
+invariant and the condition `P` of `Enabled`.
+
+*(2026-12-21)* `EntryLabels` changed after that review and was read again @ `19aeef4b4` (see its record above). The
+entry now also treats inherited nonbasic labels at an infinite side: such a label moves to the other side if
+that is finite, else the variable becomes superbasic. So, under the two hypotheses named in the table, no
+variable is nonbasic at a side that does not exist after the entry and through phase 1. In `Phase1Labels` and
+`LuCert` only docstrings changed.
+
+*(2026-12-22)* **Changed: the event `warm` of the refresh rule.** It took the scale factor `s =
+ρ_s ×dn γ_s`, rounded down (`weylBound`). A program whose scale factors are powers of two has the
+exact product and uses it, and its sharper bound was not covered. The event now takes any `s ≤
+ρ_s·γ_s` with the bound `weylAt`, which refuses `s ≤ 0`. Every former event is still one
+(`Step.warm_rounded`), `Step.carried` is the case of the exact product, and `refresh_invariant`
+keeps its text and holds for more runs. No statement is retired or weakened. Added on the same
+day: `Step.warm_rounded`, `Step.carried`, `Refresh.allSlack_order`, `all_slack_order` and
+`refresh_carried_consistent` in `LuCert`; `dHat_err_eDot`, `absSum_ge` and `residual_ge` in
+`MultiplierBound`; `weylAt` and `weylAt_sound` in `WeylFp` (group 14f). The review of `LuCert` of
+2026-12-21 does not cover the changed event; that of 2026-12-22 does (see the record).
+
+*(2026-12-22)* A second set removes the hypotheses on computed norms:
+`FPModel.sumSquares_bounds_any`, `FPModel.nrm2Hi_any` and `FPModel.abs_sub_le_succ` in
+`FpKernels`; `FPModel.nrm2HiV_any` and `residual_prog` in `MultiplierBound`; `FPModel.diff_norm`
+in `WeylFp`; `Refresh.Step.carried_diff` and the example `refresh_carried_two` in `LuCert`. The
+proof of `sumSquares_bounds` never used that the numbers are stored doubles, so the upper bound of
+a computed norm also holds for entries that were stepped up. With it the `ε` of a carried bound
+and the residuals of an exchange are proved for the numbers a program computes, in the model.
+Reviewed on the same day (see the record).
+
+Five kinds of result, not to be confused:
+- *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `PhiConvert`, `LuCert`,
+  `KernelTerminal`, `MultiplierBound`, `SlopeBound`. The exponent range is unbounded, so overflow is
+  outside the statements;
+- *exact real arithmetic*: `PriceScale`;
+- *the 53-bit grid*: `TwoSum` proves exactness for every nearest rounding with subnormals, without overflow. It
+  cannot be derived from the laws of `FPModel` (`twosum_not_from_FPModel`);
+- *abstract machines*: `TermRep`, `TermZero`, `ResetModel`, `Phase1Labels`, `EntryLabels`, `RebasisStart`,
+  `PricingRestart`, `PricingLink`, `DriftModel`, `RepairInput`, and the refresh rule in `LuCert`. Numerical
+  outcomes are free choices within the stated hypotheses. That the code follows the machine is not proved.
+  `EntryLabels` also has exact linear algebra;
+- *the machine on a quadratic program, exact arithmetic*: `TermQp`, `TermQpReach`, `TermQpTest`, `TermQpLeast`,
+  `TermQpEpochs`, `TermQpRepeat`, `TermQpPhaseOne`, `TermQpFront`, `TermQpModels`. That the code follows it is
+  not proved either.
+
+| Module | Main results | What it says | Scope and hypotheses |
+|---|---|---|---|
+| `PhaseOneArith` | `reentry_event_bound`, `reset_arith`, `headroom_arith`, `sigma_ind_scaled_le`, `ascent_telescope`, `twosum_exact_decision` | counting bound for capped events; at most `√(M/5)` resets when their gaps fit in a budget `M`; the constants of the tolerance budget leave room for `n ≤ 12000`; a scaled lower bound on `σ_min` from the 1-norm of the inverse; the ascent budget telescopes | self-contained lemmas. `twosum_exact_decision` takes exactness as a hypothesis; `TwoSum` proves it for nearest rounding on the grid |
+| `Phase1RT` | `search_ends_passing`, `pivot_passes`, `held_sides`, `clamp_reread`, `stays_in_box` | for an eligible entering variable the two-pass ratio test ends at a finite step, at a basic variable that passed the element test or at a side or breakpoint of the entering variable itself; every exchange pivot is at least `τ` in magnitude; sides that were held stay held after the clamped step, and a point in the box stays in it; after a clamped step the residual of a row differs from its shift by a bounded amount | one phase-1 iteration; rounding monotone with `fl 0 = 0`; the inner difference is assumed not to overflow; residuals in `clamp_reread` are exact |
+| `SnapBox` | `snap_box_consistent`, `window_ordered`, `window_inf`, `centre_rep` | a box crossed by at most the tolerance is snapped to one point within the tolerance of both sides; the trust-region window cannot cross | finite sides are doubles; the half-width is not negative |
+| `TwoSum` | `twoSum_exact`, `twosum_decision`, `window_rounds_inward` | the entry decision `l − u ≤ t` is exact; an example in which the window rounded to nearest is smaller than the exact one, so infeasibility in it does not carry over (it can also be larger, `nearest_side_outside`) | `l`, `u`, `t` are doubles; operands in the order `(l, −u)`; no overflow; subnormals kept |
+| `WindowInward` | `window_up_inward`, `window_lo_inward`, `window_inward_ordered`, `window_inward_zero`, `window_inward_feasible`, `gridFloor_add`, `gridCeil_sub`, `gridFloor_add_over`, `gridCeil_sub_over`, `window_up_over`, `window_lo_over`; examples `nearest_side_outside`, `inward_excludes_reals` | added and REVIEWED 2026-12-22 (the record is above). The upper side is rounded down to the grid, the lower side up. For each side separately: every point of the stored window lies in the box and in the exact window, and every grid point of these lies in the stored window. The window contains its centre, so it is never empty, and with half-width `0` it is the centre alone. A feasible point carries over to the exact window; infeasibility carries over for grid points only. The sides from TwoSum: the rounded sum, or its neighbour towards the centre if the error term says that the sum went outward. If the step `s − c` of TwoSum overflows, the side is the neighbour, so a program must write "`s` if `e ≥ 0`, else the number before `s`" and not test `e < 0` (upper side; for the lower one "`s` if `e ≤ 0`, else the number after `s`"). If the sum itself overflows, the largest finite double takes its place | the centre is a double in the box, the half-width is not negative (a double for `gridFloor_add` and `gridCeil_sub`); box sides may be infinite; subnormals kept. A finite error term is an assumption of `gridFloor_add` and `gridCeil_sub`; a finite sum does not give it. The hypotheses of the other four stand for the two overflows; that a program overflows only under them is not part of the model. That no other step of TwoSum overflows is an argument on paper, in the module. No code is claimed to compute the window in this way |
+| `PhiConvert` | `po_l2a_phi`, `po_l2a_phi_ordered`, `RowReading.sound`, `sigmaOfPhi_sound`; limit `frobConvert_needs_frob`; `third_trigger_implied` | the guarded reading by approximate inverse rows returns `σ` with `σ·‖B⁻¹‖_F ≤ 1`, so `(1 /up σ) /up σ` bounds `‖B⁻¹‖_F²`; the way back from a bound to a `σ` of the same kind; a refresh trigger on `σ` that follows from the one on the bound and its estimate | needs what the reading proves: for a `σ` that is only at most `σ_min(B)` the statement is false and the factor `m` is needed (`frobConvert_needs_frob`, a LOGICAL COUNTERMODEL); the upper readings of the norms are hypotheses; at most one entry for each row and column, in any order; no overflow; that the estimate is close to the true norm is not claimed; the instance `rowReading_consistent` is degenerate |
+| `LuCert` | `slack_red_signed`, `nucleusConv_sound`, `po_l1_lusol`, `Refresh.refresh_invariant`; added 2026-12-22: `Refresh.Step.carried`, `Refresh.Step.carried_diff`, `Refresh.Step.warm_rounded`, `all_slack_order`, `Refresh.allSlack_order` | with slack columns `±e_i`, a bound for the nucleus gives one for the basis; a lower bound on `σ_min` from triangular factors with a certified residual; from a start without a bound, the refresh rule never stores an unsound one, whether a reading is converted with the dimension as a factor or, for a reading by rows, without it; a bound may be carried to a changed and rescaled matrix with any positive scale factor not above `ρ_s·γ_s`, the exact product included; the all-slack basis, with its columns in any order, has `‖B⁻¹‖_F² = m` and `‖Bv‖ = ‖v‖`, whatever event led to it | how bounds on the inverses of the triangular factors are computed is not modelled; the reading from factors is switched off in the rule; when a reading is due is not modelled; that the program has the scale factor and the scaled entries exactly is a hypothesis of a carried bound; that its `ε` bounds the norm of the difference is proved for a list of at most `2²⁶` differences, each rounded up (`Refresh.Step.carried_diff`); the instance `refresh_carried_consistent` is degenerate, `refresh_carried_two` has dimension two and no rounding |
+| `RepairInput` | `slack_isLib`, `round_spec`, `rounds_le`, `slacks_first_needed`, `remove_ne_fails` | with slacks selected first a repair round removes structural columns only, and there are at most as many rounds as structural columns at the start; without that order a round can remove nothing | the library facts are hypotheses; `rounds_le` assumes that every round names a column; that a rejected basis names a column is not derived |
+| `KernelTerminal` | `depblk_guard_sound`, `depblk_guard_fp`, `depblk_zero_tol_fp`, `snapped_kkt`, `label_sound_snapped`, `label_sound_hull` | the guard for a skipped blocker is sound, and as computed it never holds at tolerance zero; the multiplier of a snapped variable, of either sign, splits into two valid ones; infeasibility of a box carries over to boxes inside it | computed rate and residual are given numbers |
+| `MultiplierBound` | `zt_defect`, `rhoHi_ge`, `mult_err`, `mult_err_cheap`, `neg_certified`, `pos_certified`, `certified_iff`, `slack_err`, `mult_scaled`, `slope_err_exact`; added 2026-12-22: `dHat_err_eDot`, `absSum_ge`, `residual_ge`, `residual_prog`; limit `sigma_needed` | for any computed solution of the transposed system, the computed multiplier of a column differs from the exact one of the stored basis by at most a bound made of the residual, a lower bound of the smallest singular value, the norm of the column, the rounding of one dot product and the error of the gradient; a sign read beyond the bound is the exact sign; if no exact multiplier lies between minus twice its bound and 0, exactly the negative ones are certified; the norm of the residual `Ax − g` of any computed solution is at most the upward sum of a reading of the computed residual and one of its error bounds `E_dot` | the lower bound of the singular value is a hypothesis, which an estimate of a condition number does not give; without it a sign read beyond the bound can be false (`sigma_needed`, a LOGICAL COUNTERMODEL in exact arithmetic); no overflow; the entries are taken in the stored order, without fused operations; the upper readings are hypotheses, `rhoHi_ge` proves the one of the residual from the others; `residual_ge` asks for a right side of stored numbers and for fewer than `2²⁶` entries in each row, and the upper readings of the two norms are its hypotheses; `residual_prog` has the computed norms in their place; the only instance (`certified_example`) is degenerate; nothing about termination |
+| `SlopeBound` | `along_eq`, `slope_split`, `rowHi_ge`, `solve_split`, `slope_err`, `slope_neg`, `step_lowers`, `least_certified`; limit `defect_needed` | the computed sum of the rates of the violated variables and rows differs from the exact slope of their signed sum along the stored direction by at most the rounding of the additions, the rates that are left out, and the residuals of the violated rows in the linear system for the direction; the residual of the solve can be used; a sum below minus this bound shows that the exact slope is negative; a test on computed numbers that shows that a chosen label is the least one with a wrong sign | the list of violated members is fixed and has to be complete, a row whose slack does not move included; costs are `1` or `-1`; the residual is that of the direction that gives the rates; for the statements on the slope no bound of a singular value is needed, and they say nothing about the exact solution of the system or the sign of a multiplier; `least_certified` is about signs of multipliers and has their error bounds as a HYPOTHESIS, and it says nothing if a label before the chosen one is undecided; the step is the exact point on the ray, not the rounded, clamped or snapped one; no overflow; the stored order, without fused operations; without the residuals the conclusion is false (`defect_needed`, a LOGICAL COUNTERMODEL); the instance `slope_example` is degenerate |
+| `TermRep` | `step_measure_lt_rep`, `no_infinite_run_rep`, `stutter_bound`; countermodels `no_bar_diverges`, `data_change_diverges`, `stutter_between_only_fails`; examples `line_run`, `lineQP_reaches`, `model_reaches`, `frozen_at_bound_no_run` | no infinite run across basis repairs when a label removed twice may not enter again; without that bar, or when the data change without a repair, there is one | exact arithmetic; finitely many stationary values per epoch (a working set may have a line of stationary points, `line_run`); departures have positive length (`TermZero` adds those of length zero); the three countermodels are about the abstract machine, not a QP; the examples are two small convex QPs |
+| `TermZero` | `stepZ_measure_lt`, `no_infinite_runZ`, `reaches_terminalZ`, `stepZ_mu_lt`, `infinite_runZ_deletes`, `infinite_runZ_stalls`, `no_infinite_run_repZ`, `infinite_run_repZ_epoch` | the machine with departures of length zero, which T3 excluded. A THAW of length zero lowers the measure of `TermNd`, so T3 is not needed for it. No run is infinite, also across repairs, if at every state the labels that matter at the point fit next to the working ones (`Need`); without that an infinite run comes to rest at one point and deletes there for ever | exact arithmetic, abstract states; `Need` is a hypothesis here (`TermQp` proves it for a quadratic program with independent active rows); a repair keeps the point; not covered: sides that change inside an epoch, capped steps, a skipped blocker, release moves, resets |
+| `TermQp` | `q_lt`, `blocker_indep`, `Good.mem_R`, `Good.done_iff`, `Good.need`, `no_infinite_run_qp`, `no_infinite_run_qp_often`, `move_stepZ`, `delete_stepZ`, `thaw_stepZ` | for a quadratic program Facts A and B are theorems, the steps of the method are steps of the machine, and no run through states of the method (`Good`) is infinite, whatever the choice of the deleted label and of the blocker, if at the points of the run all rows at a side are independent together with the frozen rows | exact arithmetic; the finite mode only: exact ratio test, sides fixed once per epoch, a multiplier threshold of exactly zero, no element test, no skipped blocker, no capped step, no release move and no reset inside the epoch; symmetric `H` of any sign. Independent WORKING rows, which the basis gives, are not enough. A row that starts an epoch beyond its side keeps the widened interval for the whole epoch, and "feasible" refers to it |
+| `TermQpReach` | `ratio_test`, `exists_move`, `Good.progress`, `Good.kkt`, `Kkt.global_min`, `Good.kkt_of_no_step`, `qp_reaches`, `enabled_of_licq` | if the objective is bounded below on the feasible set, a state of the method that is not terminal has a step. A terminal state is first-order optimal, and a global minimizer if `H` is positive semidefinite. Some finite run ends there if also the active rows are independent | exact arithmetic; the finite mode only: exact ratio test, sides fixed once per epoch, a multiplier threshold of exactly zero, no element test, no skipped blocker, no capped step, no release move and no reset inside the epoch; "feasible", "first-order" and "global minimizer" refer to the sides of the epoch, that is, to the widened problem if a side was widened; if the interval of an equality row was widened, the machine can delete that row and the method never does, so a state at which the method stops need not be terminal here; `qp_reaches` and `enabled_of_licq` ask that at every feasible point all rows at a side are independent together with the frozen rows; nothing about the curvature at the end; that a direction of the method qualifies is a hypothesis of the step lemmas |
+| `TermQpTest` | `nonbasic_independent`, `reduced_test_iff`, `multipliers_eq_redCost`, `method_test_iff_done`, `method_tests`, `line_min_stat` | the reduced gradient from one solve with a nonsingular basis decides stationarity on the face, and at a stationary point its signs decide which label may be thawed or deleted, exactly as the machine defines it | exact arithmetic, all thresholds zero, a nonsingular basis; labels are the variables and the slacks; `method_tests` is about states of the method (`Good`), and that the steps stay in such states is proved for sides fixed for the epoch and an exact ratio test; `method_test_iff_done` does not assume `Good`, but there `done`, in a state in P, means two things: the reduced gradient vanishes on the superbasic labels, and every nonbasic label has at the point a value from its given finite set. The method tests only the first; `Good.mem_R` proves the second for states of the method, and a minimum step can break it (`minimum_step_rhs_outside`); `line_min_stat` takes the effect of inertia control as a hypothesis |
+| `TermQpLeast` | `no_infinite_run_least`, `Good.progress_least`, `qp_reaches_least`, `no_infinite_run_rep_least`, `no_infinite_run_rank` | a run through states of the method (`Good`) is finite if from some index on every step that keeps the point deletes only the least label that may be deleted and holds only the least label that blocks; no condition on the active rows; the same across basis repairs (`no_infinite_run_rep_least`). If the objective is also bounded below on the feasible set, this rule is never stuck at a state of the method that is not terminal, and from every state of the method some run that obeys it ends at a first-order point. `no_infinite_run_rank` is about a second rule: at the steps that keep the point the labels of a given set, such as equality rows with a widened interval, are never deleted, and of the others only the least one that may be deleted leaves. Its runs are finite too, and only the counting invariant at the start is asked, not `Good`; that this second rule is never stuck, or that a run under it ends at a first-order point, is not proved | exact arithmetic; the finite mode only: exact ratio test, sides fixed once per epoch, a multiplier threshold of exactly zero, no element test, no skipped blocker, no capped step, no release move and no reset inside the epoch; "first-order" refers to the sides of the epoch, that is, to the widened problem if a side was widened; for `no_infinite_run_rank` nothing is proved about where a run ends; ONE order of the labels for both choices; EVERY label with a nonzero rate takes part, so a preference for large pivots at a tie is outside too; repairs keep the point; the switch from another mode is not modelled |
+| `TermQpEpochs` | `TermModel.budget`, `budget_least`, `budget_rank` | a run under a least-label rule is finite also when the epoch changes finitely often. At a change the step is arbitrary, provided the new state satisfies the counting invariant: it may move the point, raise the objective and replace the working labels, the temporaries, the objective, the rows and the sides. All epochs have the same variables and the same labels. `budget_rank` allows each epoch its own label order and its own labels that are never deleted at a step that keeps the point. `TermModel.budget`, without a rule: an infinite run stays from some index on in one epoch and at one point | exact arithmetic; inside an epoch the finite mode only: exact ratio test, sides fixed, a multiplier threshold of exactly zero, no element test, no skipped blocker, no capped step; a release move or a reset has to count as a change of the epoch; from some index on the steps that keep the point obey the rule, for `budget_least` with ONE order of the labels; that some natural number drops at every change of the epoch is a HYPOTHESIS; if only a limit on the iterations supplies it, nothing is gained; nothing about where a run ends |
+| `TermQpModels` | countermodels `minimum_step_rhs_outside`, `newton_departure_blocked`, `fan_stuck`, `wheel_cycles`, `dup_active_dependent`, `fan_active_dependent`, `ray_no_step`; instances `corner_reaches`, `corner_run`, `frozen_run`, `wheel_reaches_least` | with a minimum step the right-hand side can leave the finite set of sides and start values; T3 can fail for the direction of the method, and without independent active rows the machine with T3 can be stuck; with free choices a run can cycle for ever on a strictly convex program with three variables and six rows; a nonsingular basis does not make the active rows independent; the hypotheses can be met | exact arithmetic, at most three variables; the cycle uses choices made by hand and is not a run of the least-label rule; `ray_no_step` is a LOGICAL COUNTERMODEL, the others are RULE-LEVEL; not exercised: a label with equal sides, APPEND, a MOVE along a carried direction, a repair, an explicit run of the least-label rule at a tie |
+| `TermQpRepeat` | `no_infinite_run_repeat`, `budget_repeat`, `budget_repeat_rank`, `budget_repeat_now`, `budget_count`, `leastRank_last_iff`; countermodel `wheel_short_memory` | the choices are free until the key of a DELETE equals the key of an earlier DELETE made since the point and the epoch last changed. If from this DELETE on, itself included, until the point or the epoch changes, every step that keeps both obeys the least-label rule, the run is finite. The rule is about both choices, the deleted label and the blocker, also at a step that deletes nothing. The key may be any quantity with finitely many values, a hash included. The rule may be switched off again at the next DELETE whose key is new (`budget_repeat_now`), but the keys of all DELETEs have to be kept until the point or the epoch changes: with a memory of five DELETEs a run can cycle for ever. A fixed number of DELETEs at one point is a sufficient sign too, whatever the number (`budget_count`). If the labels that are never deleted come last in the order, the rule that never deletes them is the least-label rule on a step that deletes none of them | exact arithmetic; inside an epoch the finite mode only: exact ratio test, sides fixed, a multiplier threshold of exactly zero, no element test, no skipped blocker, no capped step; `no_infinite_run_repeat` is about one epoch and states of the method (`Good`); the budget forms ask the counting invariant at every index, and that some natural number drops at every change of the epoch is a HYPOTHESIS; `budget_repeat` has ONE order of the labels, `budget_repeat_rank` and `budget_repeat_now` one for each epoch; that a method which keeps more keys, or keeps them longer, is covered is an argument, not a theorem; `wheel_short_memory` is RULE-LEVEL, with choices made by hand; nothing about where a run ends or how long it is |
+| `TermQpPhaseOne` | `iteration`, `inf_le`, `phase1_finite`, `no_entry`, `min_of_no_candidate`, `infeasible_of_no_candidate`, `infeasible_of_widened`, `infeasible_of_gap`; countermodels `entry_from_allowance`, `never_priced_not_infeasible`, `tightened_not_infeasible` | with a fixed violated set phase 1 is an epoch of the machine with `H = 0`; pricing a nonbasic label is two of its steps, and the sum of the infeasibilities never rises within an epoch. One stay in phase 1 is finite under the repeat rule, with labels that are never priced, if at every index one of three things happens: a step of the machine in the present epoch; the violated and the superbasic labels together become fewer while a number `c` stays; or `c` drops. A label does not become violated if the allowance of its satisfied side is at most the tolerance with which this side is tested; with a larger one it can, and the sum rises. Without a candidate the sum is minimal among the points that respect the sides of the epoch and in which the working labels that are never priced keep their value. If moreover no label is excluded and no side was tightened, a positive sum means that the original sides have no common point; if one of the two fails, the problem can be feasible | exact arithmetic; the scope of `TermQpRepeat`, with the rule for the deleted label and for the blocker; that the number `c` exists is a HYPOTHESIS: it has to drop at repairs, at resets, and at every step at which a label becomes violated; if only a limit on the iterations supplies it, nothing is gained; one stay only, not the number of stays; the countermodels are RULE-LEVEL, with one variable, and how a run gets to their starts is not shown; nothing about the number of steps, about a tolerance for the reduced costs at the end, or about a verdict of the code |
+| `TermQpFront` | `budget_repeat_rank_iter`, `phase1_finite_iter`, `moveFront`, `FrontRule`, `FrontRule.finite`, `FrontRule.finite_phase1`, `moveFront_last` | the finiteness results of `TermQpRepeat` and `TermQpPhaseOne` with an order of the labels for each index of the run: it has to stay the same only within a stall, and may change at any other time, also inside an epoch. This covers the rule that moves a set of labels to the front of the order when a stall begins, the choice that begins the stall included. The set is arbitrary, so labels that were put at the end earlier may be moved or not; labels that come last and are not moved still come last. The stalls of a method may be longer than those of the repeat rule | exact arithmetic; the scope of the two modules: inside an epoch sides fixed, exact ratio test, every label with a nonzero rate takes part, no skipped blocker, no capped step; the rule is about the deleted label and the blocker; that the budget, in phase 1 the number `c`, exists is a HYPOTHESIS; no statement about the number of steps, so nothing here shows that the move helps; no example shows that the order has to stay the same within a stall; nothing about where a run ends |
+| `ResetModel` | `reentry_bound`, `bound_attained`, `bound_fails_without_raise` | at most `2 + √(M/5)` re-entries to phase 1 in `M` minor iterations; this fails if a re-entry does not lengthen the sequence | counters only |
+| `Phase1Labels` | `superbasic_count`, `solves_le`, `tried_once`, `next_pass_differs`, `pass_separated`, `cut_short_by_restart`, `part_path`, `basis_path` | the number of superbasics does not rise at a step; at most `nx` direction solves between two restarts of a pass; a variable with equal bounds never becomes superbasic, if the partition rule holds at the start | label moves of phase 1 only; which variables have equal bounds is given; termination of phase 1 is not claimed |
+| `EntryLabels` | `bs_reduced_extends`, `entry_part`, `entry_then_phase1`, `entry_then_phase1_sides`, `exit_relabel`, `one_sided_escapes`, `shortfall_frees_row`, `reduced_choice_ignores_coupling` | if the basic and superbasic columns have full row rank, every nonsingular choice on the reduced matrix gives a nonsingular basis with the kept slacks; from arbitrary inherited labels the partition rule holds, and every nonbasic variable is at a finite side, after the entry and through phase 1; so a variable without a finite side is never nonbasic, and making it superbasic is not a removal; if a solve ends inside an exchange, the old labels with the entering variable made superbasic satisfy the same rules; a good choice on the reduced rows can be badly conditioned on all rows | which sides are finite is given, for one box in the entry and in phase 1; that both sides of a variable or row with equal bounds are finite is a hypothesis; the entry check of the kernel has to guarantee it; that a phase-1 step ends at a finite side is a hypothesis too; values are not modelled; the matrix part and the label part are not linked by a theorem; no bound on conditioning |
+| `RebasisStart` | `outcome_part`, `outcome_cert`, `attempts_est`, `unchanged_fires_iff`, `grown_fires`, `rejections_le_scaled`, `start_work_one`; limits `plain_loses`, `alternating_fires_iff`, `estimate_too_large` | after an accepted or a rejected re-basis attempt at the start of a solve the partition rule, the finite sides, the basis size and a certified bound stand; an attempt is rejected if the new basis needs a repair, cannot be factorized, has too many superbasics or lowers the estimate below `f` times the old one; one attempt leaves at least `f` times the estimate, `k` attempts in a row at least `f ^ k` times; with an unchanged condition reading and no repair the trigger fires at every 23rd warm start; at most 46 factorizations at a start with one attempt, failed ones included, 45 if it is accepted | a stated limit: several accepted attempts can together lower the estimate by the factor `f ^ k`, and the comparison does not prevent it; estimates are real numbers and nothing is claimed about singular values: an estimate can be far too large; that a rejection restores the state is the rule itself, and that the restored basis can be factorized again is assumed; the labels of a candidate are assumed to be a reduced re-basis, and a certified bound to follow the refresh rule; at most one attempt per start, and limits on the reading, are hypotheses; repairs are not counted, and a repair that writes the condition record is not modelled; no bound on the number of attempts over many solves |
+| `PricingRestart` | `restarts_le`, `restarts_attained`, `segment_solves_le`, `pass_solves_le`, `result_from_standing` | at most 21 restarts in one pass, and the model allows 21; at most `n` direction solves between two restarts, `n` the size of a set that contains every candidate; at most `22·nx` in the whole pass, `nx` the number of labels that are not basic; the result rests on the factors that stand at the end | what makes a solve fail is a free choice; solves repeated inside a reaction to test new factors are not counted; the link to the label model in `Phase1Labels` is in `PricingLink` |
+| `PricingLink` | `run_iff_trace`, `trace_path`, `tried_image`, `trace_counts`, `passes_work`, `passes_between`, `entry_passes_work`; limits `path_without_run`, `endNone_without_run`, `kept_set_no_refactor` | every run of the model of a pass (`PricingRestart`) in which a restart empties the ineligible set, as the rule says, is mapped, event by event, to a path of the label model (`Phase1Labels`), with the same tries in the same order, except those whose solve failed, and the same restarts on new factors, also when the pass is cut by a repair or an error; over a sequence of passes joined by label events, from arbitrary inherited labels too, the partition rule, the finite sides and the size of the basis are kept, and at most `22·nx·(c + 1)` direction solves are made, failed ones included, `c` the number of steps, abandoned exchanges, repairs, discarded answers, re-evaluations and resets | one direction only: the label model has paths that are no run; a restart that keeps the ineligible set is no `refactor` event of the label model; the number `c` is not bounded here, so neither is the work of phase 1; candidates are unpinned and nonbasic or superbasic; both sides of a variable or row with equal bounds are finite, and every step ends at a finite side; one stay in phase 1; not counted: multiplier solves, refinement, solves repeated inside a reaction; the order of the candidates and what makes a solve fail are free; that a pass starts on the factors the one before it left is not modelled |
+| `PriceScale` | `mult_rows`, `score_rows`, `score_rows_phase1`, `score_rows_phase2`, `score_column`, `price_column`, `same_best`; limit `violated_needed` | added and REVIEWED 2026-12-22 (the record is above). Candidates are ordered by the size of the reduced cost over the 2-norm of the stored column (1 for a slack). A common factor `r` of all rows leaves every phase-1 score unchanged, if no structural variable is outside its box, and divides every phase-2 score by `r`; the unit of one variable leaves every score unchanged, in phase 1 if that variable is inside its box. Without the first condition the order can change | exact arithmetic, a nonsingular basis, no empty structural column among those scaled, a given set of candidates; nothing about the ratio test, tolerances or the number of iterations; no code is claimed to use this order |
+| `DriftModel` | `protocol_bound`, `protocol_progress`, `protocol_status`, `unfixable_once`, `quiescent_only`, `exit_rerun_bound`, `answer_not_stale`, `phase_one_residual` | work of one drift protocol run (at most 23 factorizations, 22 without a remake); checks run only at quiescent points; an exit answer is acted on only after its tests were evaluated at the current point and with the standing factors | drift is a function of the point and the working data (a deterministic row pass in the code); that one evaluation of the exit tests uses the standing factors is part of the rules |
+
+[CHANGED 2026-12-21] `RepairRule.remove_ne` (group 10d) asks for a nonempty removal set only when the basis is NOT
+accepted; the earlier form was false of the rule. `run_sound` states the all-slack certificate for a matrix of
+any size. Runs that end in a status are outside the structure.
+
+### Group 18 (a first-order certificate for the l1 constraint violation) — REVIEWED 2026-12-21 (independent statement review @ `c10218270`; the `RestoRadius` rows @ `25207d6e9`, those on a changed Jacobian and the rounded test @ `e0907b7ab`; the `RestoCurvature` row @ `946cccb54`; the `RestoReach` row @ `092a9bc3c`)
+
+*(2026-12-21)* What the multipliers of an l1 feasibility restoration certify when it stops at a point `x` that
+violates the constraints. A certified point is "locally infeasible" in this sense: no step within the bounds and
+the radii `D_j` reduces the linearised constraint violation by more than the fraction `G`, on the solver's scaled
+rows. Without convexity this does not show that the problem is infeasible, nor that `x` is a local minimiser of
+the violation: `first_order_limit` has `G = 0` at a maximum of the violation, while another point satisfies the
+row. "Reviewed" means that the statements and docstrings say what is intended, within the scope given here. No C++
+procedure is covered by this group.
+
+Exact real arithmetic. The multipliers are free parameters: any values within the stated limits give a valid
+bound, whether or not the restoration has converged. The rows and the box are the ones the solver works with: an
+inequality row enters with its value without the slack, and the bounds are the relaxed ones. Not modelled:
+rounding, except for what the rows on the rounded test and on `RestoReach` below assume; the choice of the threshold for `G` and, in
+`RestoCertificate`, of the radii; the solver's own residuals and stopping test; the proximal-switch mode of the
+restoration.
+
+*(2026-12-21)* `RestoRadius` is about one candidate rule that needs row multipliers only and chooses the radii
+`D_j` itself. The thresholds of its ladder are a parameter of the statements. The examples show what the radii
+`θ / κ_j`, the ladder and the entries at other points are for, not that they are sufficient; an accepted point
+can have a feasible point far away, also in the convex case (`parallel_rows_accepted`).
+
+| Part | Main results | What it says | Scope and hypotheses |
+|---|---|---|---|
+| linearised violation | `linViol_ge_core`, `linViol_ge_lower`, `linViol_ge_of_test`, `linViol_ge_ratio`, `ratio_nonneg` | a lower bound on the l1 violation of the linearised rows after any step that ends in the box: without a radius, within radii, as a test without division, and as the fraction `1 − G` of a positive violation at `x` | equality multipliers in `[-1, 1]`, inequality multipliers in `[0, 1]`, bound multipliers not negative and zero on infinite sides; rows `c_I ≤ 0`. The end of the step lies in the box; `x` itself, and radii that are not negative, only for `ratio_nonneg` |
+| scaled rows | `linViol_scale`, `weighted_ge_lower`, `weighted_ge_of_test`, `weighted_ge_ratio` | a certificate for the rows `s_i c_i` bounds the violation weighted by the `s_i` | factors not negative; the unweighted violation is not certified (`unweighted_countermodel`) |
+| convex rows | `tangent_le_of_convexOn`, `ConvexRows.firstOrder`, `nonlinear_ge_ratio`, `nonlinear_ge_ratio_dilated`, `not_feasible_within`, `not_feasible_of_dist_lt`, `not_feasible_in_box` | the same bounds for the nonlinear weighted violation; `G < 1` excludes feasible points of the box within the radii, at sup-norm distance less than `D / G`, or in the whole box | affine equality rows, inequality rows convex on a set that contains `x` and the points in question, true values and Jacobians at `x`, a positive weighted violation at `x`. The forms beyond the radii (`nonlinear_ge_ratio_dilated`, and `D / G` with a scalar radius `D > 0`) need `x` in the box; the form for the whole box needs, for each column, a zero residual or a radius that covers its interval |
+| limits and countermodels | `first_order_limit`, `small_ratio_slope`, `unweighted_countermodel`; `orientation_countermodel`, `infinite_side_countermodel`, `slack_countermodel` | `G = 0` can hold at a maximum of the violation; a small `G` does not limit the slope; the violation of the unscaled rows is not certified; the bound is false for rows read as `c_I ≥ 0`, for a nonzero multiplier on an infinite side, and for the slack-completed value `g + s` in place of `g` | statements about the certificate and its hypotheses, not about a run of the solver |
+| instances | `example_valid`, `example_attained`, `outside_convexRows`, `outside_valid`, `outside_not_feasible`, `convexRow_not_feasible` | the hypotheses can be met with `0 < G < 1` and both kinds of rows, also with `x` outside the box and with row factors; the bound is attained | small examples; the solver only scales rows down, so it does not produce the factor `2` of the `outside_*` instance; `convexRow_not_feasible` is degenerate (no equality row, no bound) |
+| `RestoRadius`: closed form | `linViol_ge_lowerC`, `neg_travel_le`, `lowerC_attained`, `lower_le_lowerC` | `yᵀc − Σ_j abs t_j * min(D_j, room_j)` with `t = Jᵀy` bounds the linearised violation from below after every step that ends in the box and stays within the radii; it is the minimum of `yᵀc + tᵀd` over these steps, and no bound multipliers improve it | valid row multipliers; the last two need `x` in the box and `D ≥ 0` |
+| `RestoRadius`: the rule | `Verdict.passes`, `passes_of_zeroed`, `Accepts.linViol_ge_dilated`, `Accepts.not_feasible`, `Passes.linViol_ge`, `slope_eq_zero_of_kappa_eq_zero` | radii `D_j = max X (θ / κ_j)`, `κ_j = Σ_i abs y_i * B_ij`; the test may be tried with several multipliers, and one that passes excludes, among the steps that end in the box and stay within `t` times its radii, `t ≥ 1`, those that bring the linearised violation below `(1 − t ε) θ`; for `t ε < 1` no feasible point of the box there | valid row multipliers; `B ≥ abs J` at `x`; `B`, `X` and `ε` are given numbers; `x` in the box; `not_feasible` only for affine equality rows and convex inequality rows. That the rule chooses good radii is not proved |
+| `RestoRadius`: meaning of acceptance | `Accepts.column`, `slope_le_iff_exists_jac`, `Passes.backward_error` | in every column `abs t_j ≤ ε κ_j` or `abs t_j * room_j ≤ ε θ`; for some Jacobian within `ε B` no step in the box, whatever its length, brings the linearised violation below `(1 − ε) θ` | `B ≥ abs J` at `x`, `x` in the box; a statement about a nearby Jacobian, not about the given one |
+| `RestoRadius`: a changed Jacobian | `Accepts.linViol_ge_of_jac`, `Accepts.linViol_pos_of_jac` | for the same row values and any Jacobian within `δ B` of the given one, the lower bound `(1 − ε) θ` falls by at most `δ Σ_j κ_j * abs d_j`, for a step `d` that ends in the box and stays within the exact radii `D_j = max X (θ / κ_j)`; if `δ Σ_j κ_j D_j < (1 − ε) θ`, the sum over the columns with `κ_j > 0`, no step that ends in the box and has `abs d_j ≤ D_j` in these columns solves the changed linearised rows | one accepted valid multiplier, whose radii are meant; for the second theorem also `δ ≥ 0` and `B ≥ abs J` at `x`; nothing about steps beyond the radii |
+| `RestoRadius`: the rounded test | `Accepts.of_rounded`, `RoundedTest.Sound.accepts`, `RoundedTest.Sound.linViol_ge`; `rounded_example`, `radius_down_countermodel` | a pass of the test with outward rounded numbers is a pass of the exact test, so the statements about `Accepts` hold with the EXACT radii `max X (θ / κ_j)`; for the STORED radii, which are not smaller and may be infinite, `RoundedTest.Sound.linViol_ge`: no step that ends in the box and stays within them brings the linearised violation below `(1 − ε) θ`. The obligations can be met; with a radius below the exact one the comparison can pass while the exact test fails | the inequalities listed in `RoundedTest.Bounds` (`Accepts.of_rounded`) or, step by step, in `RoundedTest.Sound` (the other two), which contain `x` in the box and that a number that is not zero is not treated as zero; all numbers finite except radii, distances to the bounds and their minimum, and this minimum finite in every column that is not skipped; the claim for the stored radii needs a valid multiplier, and the statements about `Accepts` keep their own hypotheses. That code computes such numbers is not proved; the rows and the Jacobian are taken as stored |
+| `RestoReach` | `Reach.linViol_ge`, `Reach.linViol_ge_box`, `Reach.linViol_ge_dilated`, `Reach.far`, `Accepts.reach`, `Reach.of_rounded`, `Reach.of_rounded_top`; limit `far_attained` | one distance `R`: no step that ends in the box and changes no variable by more than `R` brings the linearised violation below `(1 − ε) θ`; within `s R`, `s ≥ 1`, it stays at least `(1 − s ε) θ`; a step in the box that solves the linearised rows changes some variable by at least `R / ε`, and equality occurs; a pass gives the reference size `X` as such a distance; the form computed in one pass with outward rounded numbers is one, and if every used column has a finite distance to its bound and all charges fit, there is no limit on the step but the box | valid row multipliers; `x` in the box for the second and third statement, for the third also `θ > 0` and `0 < ε < 1`; positive size factors; one `X` for all columns; `R` is not claimed to be the largest such distance; nothing about the nonlinear rows; the rounded numbers enter through inequalities, overflow is not modelled |
+| `RestoRadius`: what motivates the rule | `scalar_radius_too_short`, `largest_entry_too_short`, `violated_rows_too_short`; `small_multiplier`, `square_row`, `satisfied_row_needed` | shorter radii accept a point with a feasible point far away, and the rule rejects it; a small multiplier, a radius from the entries at `x` alone, or `0` on a satisfied inequality row can make the test fail on rows that have no solution | small examples about the rule, not about a run of the solver |
+| `RestoRadius`: limits and instances | `cap_row_accepted`; `parallel_rows_accepted`, `other_point_accepted`; `slopeRows_accepted`; `outside_countermodel`; `rule_example` | the rule accepts a nonconvex row with a feasible point within the radius, and affine or convex rows with a feasible point far away; it does not limit the slope of the violation; the comparison with bound multipliers needs `x` in the box; one accepted instance with three kinds of columns | small examples about the rule, not about a run of the solver |
+| `RestoCurvature` | `viol_ge_of_cost`, `loss_le_curvCost`, `viol_ge_curvLower`, `curvCost_isGreatest`, `loss_le_free`, `neg_curvature_cost`, `posSemidef_of_sub_diagonal`, `posSemidef_sub_diagonal`, `quadratic_rows`; `square_accepted`, `line_refused`, `cap_not_covered` | a bound for a possible later check, not part of the rule above: with `H − diag m` positive semidefinite (`m = 0` only if `H` is), the violation after a step is at least `yᵀc` minus one cost per column, minus a remainder bound, for every step whose loss `−(t_j d_j + m_j d_j² / 2)` in each column is at most the cost of that column; the cost for `m_j ≥ 0` in closed form, for steps that end in the box and stay within the radii, and for `m_j > 0` also for steps of any length; for `m_j ≤ 0` from both ends of the interval that contains `d_j`; a Hessian that is not positive semidefinite admits no `m ≥ 0`. Of the three examples one is accepted; in the other two no valid multiplier and no admissible `m` give a positive bound over all steps up to a given length | valid row multipliers; `x` and the end of the step in the box, `D ≥ 0` (for `loss_le_curvCost` and `viol_ge_curvLower`); `H` symmetric for `posSemidef_sub_diagonal`; `H` is the Hessian of the rows alone; remainder zero for quadratic rows, a hypothesis otherwise; the choice of `m` and of the radii is not justified by a theorem. No solver procedure uses this bound yet |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed @ `9b02b23b6`)
 
 Formalized against `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
@@ -1011,6 +1603,9 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 | `scan_sign`, `sign_exact`, `run_sign`, `accSign_exact` | `ES.cpp:233-247` | proved | `sign()` = sign of the exact real sum of the products, for any run of `≤ 2²⁵⁴` valid calls (`1..3` finite factors) |
 | `exceeds_iff` | `WE.cpp:77-121` `farkas_exact_exceeds` | proved | for finite inputs: `true` iff every column with exact `w_i ≠ 0` has its needed side usable (`|c| < infinite_bound`) and the exact `S − T > 0`, `S = Σ_{w_i≠0} w_i c_i − y_Eᵀb_E − y_Iᵀb_I`, `T` the threshold double entered as the negated one-factor product; sparse walk modelled dense (equal for finite inputs) |
 | `certifies_infeasible`, `certifies_infeasible_tol` | `WE.cpp:6929-7084` `farkas_certifies` (its exact last step) | proved | with `y_I ≥ 0` (the clipped `y`) and `T ≥ 0`: no `x` with `A_E x = b_E`, `A_I x ≤ b_I` in the box (only usable sides constrain `x`, so every point of the QP's box qualifies), through `theoremF_i`; the TOLERANCE form (rows within `ρ`) needs the extra hypothesis `T ≥ Σ|y_E|ρ_E + Σ y_I ρ_I`, which the code's rounded `10·margin` is not proved to satisfy |
+| `certifies_no_accepted`, `certifies_no_accepted_weighted`, `rowLim_hull`; instance `margin_example` (`MarginBox`) | none; a rule for a later kernel | proved; added and REVIEWED 2026-12-22 (see its record) | a row test at `x` with the limit `t + g (Σ_j abs a_j * abs x_j + abs b) + u`: if the threshold is at least the weighted sum of these limits with bounds `X_j` in the place of `abs x_j`, a `true` of the exact test excludes every point of the box that passes the row test. `X_j` is needed only where a row of nonzero weight has an entry; without a finite bound there the statement does not apply. Limits, row sums and the weighted sum are exact numbers: that a program rounds them in the safe direction is not proved. It says nothing about the shipped `10·margin`. In the weighted form nothing is assumed of a row of weight 0 except that its numbers are finite |
+| `row_bound`, `row_bound_neg`, `block_bound`, `steps_keep`, `derived_excludes_weighted`; `derived_excludes`, `derived_excludes_tol` (`DerivedBox`) | none; a rule for a later kernel | proved; added and REVIEWED 2026-12-22 (see its record) | sides derived from the rows hold for every point that passes the row test, although its limit grows with the variable that is bounded. If the derived box keeps every accepted point of the first box (a hypothesis), a `true` of the exact test over it excludes every point of the first box that is accepted by the rows of nonzero weight and by the rows that were read. `derived_excludes` and `derived_excludes_tol` assume the acceptance of every row of the input, those of weight 0 included. Exact numbers: that a program rounds the sides outwards is not proved |
+| `term_le`, `quot_le`, `row_side`, `block_row`, `derived_excludes_of`, `derived_excludes_tol_of`, `derived_excludes_tol_weighted`; instance `derived_example` (`DerivedSteps`) | none; a rule for a later kernel | proved; added and REVIEWED 2026-12-22 (see its record) | the steps from finite sides and a quotient to `row_bound`, and from a row with two sides to `block_bound`; the certificate for any acceptance that includes the weighted rows; the one for a threshold that covers the tolerance only, with nothing assumed of the other rows. The instance has a side derived from a row of weight 0, and a logical countermodel: the acceptance of the weighted rows alone is not enough |
 
 ### Group 12 (round-5 proof obligations, the selected picks) — proved (statement reviewed @ `9b02b23b6`)
 
@@ -1034,14 +1629,26 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 - (Updated 2026-12-18; groups 9–16 model the floating-point layer.) IEEE binary64 itself: the
   floating-point theorems hold in the abstract `FPModel`/`FPModelR`, whose fields (outward rounding
   and Claim OUT, the absolute underflow terms, the rounding laws) are assumptions, not derived from
-  IEEE 754; there is no binary64-grid inhabitant, and the no-overflow premise is not a Lean theorem
-  (no theorem takes a no-overflow argument). The overflow paths of S-FP are argued only. SCALE's
+  IEEE 754. One inhabitant of `FPModelR`, `GridModel.gridModel` (`TwoSum.lean`), has as its
+  representable numbers exactly the `m·2^e` with integers `|m| < 2⁵³` and `e ≥ −1074`: the finite
+  binary64 numbers with the upper limit on the exponent removed, so nothing overflows in it. Its
+  rounding is to a nearest such number, with ties broken in an unspecified symmetric way, and its
+  `succ` is an upper bound of the next grid number, not that number. The no-overflow premise is not a
+  Lean theorem (no theorem takes a no-overflow argument); overflow is modelled only in the descent
+  test (group 15c), where the overflow rule is a definition (`rndX`). The overflow paths of S-FP are argued only. SCALE's
   exactness (T16) is proved for one guarded power-of-two multiplication (13c), not for the code.
-- The derivation of the r5 machine's Facts A, B, C, T3 and enabledness from QP data, and the
-  implementation's refinement of the machine (group 10b takes them as hypotheses); the executable
+- The implementation's refinement of the active-set machine. From QP data, in exact arithmetic and for the
+  finite mode only (exact ratio test, sides fixed once per epoch), group 17 proves Facts A and B, the meaning
+  of the tests, the existence of steps if the objective is bounded below, and finite runs under independent
+  active rows or a least-label rule; T3 is not proved and can fail. Outside it: expanding tolerances, minimum
+  steps, shifts that arise during an epoch, a multiplier threshold above zero, an element test in the ratio
+  test, a skipped blocker, capped steps, release moves, resets inside an epoch, a proof that the epoch changes
+  only finitely often, the switch between the modes, inertia control; the executable
   REPAIR rule (group 10d's acceptance and removal rules are abstract, the re-entry pass is not
   modelled).
-- No C++ rF, CONG or descent module is proved: groups 14k, 15 and 16 gate code not yet written.
+- No C++ rF or CONG module is proved: groups 14k and 16 gate code not yet written. The descent module
+  exists (`descent_certificate.cpp` @ `8eb564cb5`); group 15 is proved about its formulas, compared by
+  reading, not about the C++ itself.
 - §11 T6(b) beyond group 11: V0 validation (`kInvalidInput`), the `< 2³¹` dimension limits, the
   rounded filter of `farkas_certifies` (it only ever rejects), and the floating-point computation of
   `margin`. (The design's 68/104-limb accumulators are superseded by the shipped 204-digit

@@ -24,8 +24,13 @@
 // computed over the DECLARED problem in the CALLER's units, from the evaluation
 // the engine already held at the returned point, so they are comparable across
 // engines. Each engine's own convergence measure stays on its own result.
-// Where no finite evaluation of the returned point exists every diagnostic is
-// NaN -- unmeasured, never zero-filled.
+// A diagnostic that was not measured is NaN, never zero-filled. At a point whose
+// evaluation failed the engines differ. Interior-point: each diagnostic is NaN
+// where a value it is formed from was not finite, and all are where the
+// evaluation threw; where such a point is returned with its multipliers cleared,
+// `stationarity` is that of the objective's gradient alone (NaN in a feasibility
+// phase, which measures none). SQP: all are NaN where f, its gradient or a row
+// value was not finite, or the Lagrangian gradient formed from them.
 
 #include <functional>
 #include <limits>
@@ -116,9 +121,9 @@ void validate(const SolveBudget &budget);
 /// `factorizations` equals `SqpCounters::factorizations` by design. `hessian_evals`
 /// does NOT always equal `SqpCounters::diagnostics.eval_hess_calls`: this one counts calls that
 /// reach the caller's model, while `eval_hess_calls` also counts the evaluations the
-/// restoration wrapper and the pattern walk make on the engine's side. When the two
-/// differ, `SqpCounters::diagnostics.eval_hess_calls` (core/solver_counters.h) is the engine's
-/// own measured count.
+/// restoration wrapper makes on the engine's side. When the two differ,
+/// `SqpCounters::diagnostics.eval_hess_calls` (core/solver_counters.h) is the engine's own
+/// measured count.
 struct WorkCounters {
     Index objective_evals = 0;
     Index gradient_evals = 0;
@@ -136,6 +141,32 @@ struct WorkCounters {
 /// derivative entry. Each one was treated as a failed trial -- the step was
 /// rejected or backed off, never accepted -- so a nonzero count says the
 /// trajectory met points the model cannot evaluate, not that the answer is wrong.
+///
+/// Rejections are counted, not calls of the model. A shorter radius can lead to the
+/// same trial point again; it is then rejected and counted again, also when hven
+/// reuses the value it already has and does not call the model.
+///
+/// A step that the SQP engine rolls back is one count, also when the quantity
+/// that was not finite is one it computed from the model's values.
+///
+/// On a scaled SQP solve a failure of the final measurement of the returned point
+/// is one count. A point that has already failed is not measured again.
+///
+/// Not counted on the SQP engine:
+///   - The derivatives at a point a step has reached, when the step cannot be
+///     rolled back: the solve ends there with StopReason::kNonFiniteIterate, a
+///     restoration phase ends as failed. Nor a Lagrangian Hessian that fails at a
+///     point where the first-order test then ends the solve kOptimal.
+///   - Evaluations that test no step. The second-order check of a restored point
+///     reads the model at nearby points; the solve does not move there, and a point
+///     that cannot be evaluated is not used and never makes the check pass. Its
+///     result is SolveResult::infeasibility_second_order. (A lower point that the
+///     check hands over as a new start is counted.) The same holds for the second
+///     Jacobian read of the column scaling.
+///   - The evaluations at the start point, those for scaling, for a warm start and
+///     for the sparsity pattern included, and what a restoration phase evaluates at
+///     its own start point before its first step. (A point offered as that start is
+///     evaluated before; a failure there is counted.)
 struct EvaluationErrors {
     /// Number of rejected evaluations.
     Index count = 0;
@@ -187,7 +218,8 @@ struct SolveResult {
 
     /// @brief Which of the engine's exits produced @ref status. kNone when the
     ///        status names the cause on its own (kOptimal, kAcceptable,
-    ///        kIterationLimit, kWorkLimit, kTimeLimit, a certified kInfeasible).
+    ///        kIterationLimit, kWorkLimit, kTimeLimit, and the SQP's kInfeasible
+    ///        when its restoration phase converged).
     ///        The interior-point engine reports its last phase's reason
     ///        (IpmPhaseReport::stop_reason). After a solve an exception escaped,
     ///        the solver's `last_result()` carries kException.
@@ -207,8 +239,12 @@ struct SolveResult {
     /// and kInterrupted. A non-finite abort returns the best iterate in full -- x, multipliers
     /// and every residual column -- with this set, when one was recorded; when none was (a
     /// non-finite start, a phase's first iterate, a failed initial factorization) it returns
-    /// the failed point with its multipliers cleared and this false. The interior-point engine
-    /// substitutes in the last phase that ran. The message gains "; returned the best iterate"
+    /// the failed point with its multipliers cleared and this false. Exception: when only the
+    /// final measurement of the returned point fails (StopReason::kNonFiniteIterate), nothing is
+    /// substituted: the last accepted iterate is returned with its multipliers, and this keeps
+    /// the value it had. The interior-point engine
+    /// substitutes in the last phase that ran, also when the last allowed iteration is the one
+    /// that leaves feasibility restoration. The message gains "; returned the best iterate"
     /// whenever it is set. Also set, on both engines, by a callback's
     /// CallbackAction::kStopReturnBest that found a recorded best iterate (with
     /// kInterrupted).
@@ -221,15 +257,19 @@ struct SolveResult {
     ///        "; returned the point before feasibility restoration".
     bool returned_pre_restoration_point = false;
 
-    /// @brief The best iterate the solve visited, when best tracking was armed,
-    ///        recorded an iterate, and the solve did not end kOptimal or
-    ///        kAcceptable; else nullopt.
+    /// @brief The best iterate the solve visited, when best tracking was armed and
+    ///        recorded one: always where it is the returned point
+    ///        (@ref returned_best_iterate, kAcceptable included), otherwise only
+    ///        where the solve ended neither kOptimal nor kAcceptable; else nullopt.
     ///
     /// Armed whenever a return-best option is on, an iteration callback is
     /// installed or SolveBudget::stop can fire. Never affects the trajectory.
     /// Best by the shared ordering (see ReturnBest; interior-point: last phase that ran), over the
-    /// caller's own iterates, never a feasibility-restoration point. Every vector is filled;
-    /// `iteration`, `step_norm` and `ipm`/`sqp` are those of the iterate's own event.
+    /// caller's own iterates, never a feasibility-restoration point; the point restoration was
+    /// entered from is one of them, and so is the one it returned in a phase's last iteration.
+    /// Every vector is filled; `iteration`, `step_norm` and `ipm`/`sqp` are those of the iterate's
+    /// own event (a point returned in the last iteration has none: its `iteration` is the next
+    /// one's number).
     /// @ref returned_best_iterate says whether the primary point is this one.
     /// Invariant, both engines: returned_best_iterate implies best_iterate is set.
     /// It is set whenever the best was substituted for the primary point
@@ -238,37 +278,54 @@ struct SolveResult {
     /// Its `stationarity`, `feasibility` and `complementarity` are in the caller's variables
     /// and units under every scaling, measured at the multipliers it exports (SQP: after the
     /// export's sign repair). Where it describes exactly the primary point (`x`, `lambda`,
-    /// `z`, `g` equal) they are the primary's own stored values.
+    /// `z`, `g` equal) they are the primary's own stored values. At the primary's `x` its `g` is
+    /// the primary's, except that a row the primary has no value for (NaN) keeps the one measured.
     std::optional<IterationSnapshot> best_iterate;
 
     /// @brief SQP engine only (the interior-point engine leaves it false). True
-    ///        only on the certified infeasibility exit: the restoration phase ran
-    ///        to its own KKT test, that test passed, and the returned point fails
-    ///        the convergence test's inf-norm feasibility reading, so
-    ///        (x, lambda, z) is a subgradient certificate that no direction
-    ///        reduces the constraint violation from `x`.
+    ///        means: the constraints, linearized at `x`, are proved to have no solution
+    ///        within the variable bounds, whatever the length of the step (the trust
+    ///        region has no part in it).
     ///
-    /// The certificate requires the restoration point's inf-norm violation to
-    /// exceed `2 * feasibility_tol`; a point at or below that takes the no-claim exit
-    /// (kNumericalError). At `sqp.restoration_proximity > 0` the driver
-    /// also recomputes the certificate residual explicitly at the restored point
-    /// and requires it to be <= common.optimality_tol.
+    /// Proved in exact arithmetic from the constraint values and the Jacobian that the solve
+    /// formed from the caller's functions at `x`; errors in those values are not covered. The proof
+    /// must exceed a margin for rounding.
+    ///
+    /// What it proves about the problem itself: if every constraint is affine, the linearized
+    /// constraints are the constraints, and no point within the bounds satisfies the constraints
+    /// exactly. The same holds if every equality constraint is affine and every inequality
+    /// constraint (as c(x) <= 0) convex. Both need exact values and derivatives, and the solver
+    /// checks neither case. For other constraints it is in general no proof about the problem: a
+    /// feasible problem can end with the flag set, and another start point may succeed. xyz = 1 at
+    /// the origin has the linearization -1 = 0, yet (1, 1, 1) is feasible.
+    ///
+    /// Tried only where the solve ends kInfeasible with stop reason kNone. The multipliers of the
+    /// proof are not returned: `lambda` and `z` are those of the restoration phase and need not
+    /// prove it. False says neither that the linearized constraints have a solution nor that the
+    /// problem is feasible. A kInfeasible with stop reason kNone says without the flag that `x` is
+    /// stationary for the constraint violation, to the tolerance (core/solver_status.h), and not
+    /// that the problem has no feasible point. Without bounds on the variables the proof is the
+    /// exception, also on a convex infeasible problem. `message` says what was found instead, and
+    /// can state a proved distance: every solution of the linearized constraints within the bounds
+    /// moves some variable by more than it from the returned point, in a direction in which that
+    /// variable has no bound.
     ///
     /// Never set on an interrupted exit: a stop landing on the restoration phase's
     /// converged row leaves that phase's verdict alone (converged beats stop), so the
-    /// exit stays kInfeasible and certified.
+    /// exit stays kInfeasible, and the proof is still tried.
     ///
     /// False on every other exit, including other kInfeasible ones, and it is not
     /// derivable from the status or the counters: it is the only field that tells
-    /// a certified kInfeasible from an uncertified one. A one-way guarantee: true
-    /// means the certificate holds; false means no claim is made about the model.
+    /// a certified kInfeasible from an uncertified one.
     bool infeasibility_certified = false;
 
     /// @brief SQP engine only (the interior-point engine leaves it kNotRun). What the
-    ///        restoration certificate's second-order check established behind a kInfeasible
-    ///        verdict: kPassed or kLimited on a certified one (kLimited: a first-order
-    ///        certificate only -- never to be read as kPassed), kRefuted on the uncertified
-    ///        StopReason::kRestorationSecondOrderRefuted exit, kNotRun everywhere else
+    ///        restoration phase's second-order check established behind a kInfeasible
+    ///        verdict: kPassed or kLimited where the phase converged and the solve ends
+    ///        kInfeasible (kLimited: the check could
+    ///        not decide -- never to be read as kPassed), kRefuted beside kNumericalError on the
+    ///        StopReason::kRestorationSecondOrderRefuted exit, kNotRun everywhere else. It has no
+    ///        part in @ref infeasibility_certified and can be set without it
     ///        (core/solver_status.h; docs/notes/2026-12-ainf-second-order-certificate.md).
     SecondOrderCheckState infeasibility_second_order = SecondOrderCheckState::kNotRun;
 
@@ -291,13 +348,16 @@ struct SolveResult {
     Vec z;
 
     /// @brief Objective value at @ref x, on the caller's scale. NaN when
-    ///        nothing was evaluated there.
+    ///        nothing was evaluated there, or when the model could not evaluate it
+    ///        there. The status is then still about what was measured: kInfeasible is a
+    ///        statement about the constraints.
     double f = std::numeric_limits<double>::quiet_NaN();
 
     // --- The shared diagnostics ---
     //
     // Over the DECLARED problem in the CALLER's units, from the evaluation the
-    // engine already held at the returned point. NaN means UNMEASURED and
+    // engine already held at the returned point; a scaled SQP solve evaluates that
+    // point again, without the scaling. NaN means UNMEASURED and
     // nothing else: the engines never zero-fill a diagnostic they did not take.
     //
     // These are the SHARED measures: the same three definitions whichever engine
@@ -321,14 +381,16 @@ struct SolveResult {
     // (z = z_lower - z_upper, both nonnegative): the split is by sign throughout. The two
     // readings agree whenever every price has the right sign at its active bound.
     //
-    // KNOWN DIFFERENCE (SQP): the engine's own termination test has no bound-complementarity
-    // term -- bounds enter it only through its sign-tolerant stationarity, at the engine's own
-    // activity tolerance and in its own units -- and its row complementarity is one-sided
-    // (|lambda_j| max(0, -c_j): a row violated within the feasibility tolerance is charged
-    // nothing), while the measure here is two-sided. So `complementarity` here and
-    // SqpResult::convergence's are not one function: it can be the larger on a problem with
-    // bounds, and also where an inequality row is violated within the feasibility tolerance while
-    // its multiplier is large. A kOptimal solve does not by itself bound it by optimality_tol.
+    // KNOWN DIFFERENCE (SQP): the engine's own termination test is one-sided and charges only
+    // sides it counts as active: |lambda_j| max(0, -c_j) on a row, and a bound price times
+    // max(0, distance) to the side that price pays for, where that side is within the activity
+    // tolerance (on a scaled solve, the solve's and yours). A row or a variable beyond its limit
+    // within the feasibility tolerance is charged nothing there, and a price away from every side
+    // is held by the stationarity test instead. The measure here is two-sided and splits an
+    // inactive variable's price by sign. So `complementarity` here and SqpResult::convergence's
+    // are not one function: this one can be the larger where a row or a bound is passed within
+    // the feasibility tolerance while its multiplier is large, or where a small price meets a
+    // long distance. A kOptimal solve does not by itself bound it by optimality_tol.
     /// @brief inf-norm dual residual over the measured declared coordinates; on the SQP
     ///        engine it includes the dual-sign violations described under BOUNDS above.
     double stationarity = std::numeric_limits<double>::quiet_NaN();
@@ -341,7 +403,11 @@ struct SolveResult {
 
     /// @brief Row values at @ref x in the same row space as @ref lambda: g(x) for an
     ///        Nlp problem, [c_E(x); c_I(x)] for a pieces problem, mapped from the
-    ///        engine's own measurement (no callback is made to report it). A free
+    ///        engine's own measurement (no callback is made to report it). For an
+    ///        Nlp problem it is the problem's own value to the last bit where x is the
+    ///        point the engine evaluated last, and at every kOptimal exit, also where another
+    ///        point was evaluated last; elsewhere (most exits that return an earlier point) it is
+    ///        formed from the measured g(x) - bound and carries the rounding of the bound. A free
     ///        Nlp row, which no engine measures, reads NaN (unmeasured); it is
     ///        never evaluated. EMPTY when the engine's row blocks are unmeasured --
     ///        never a zero vector, which would read as a feasible point.
@@ -376,8 +442,8 @@ struct SolveResult {
     /// which a solve accepts as "no warm start". Per engine: the interior-point
     /// engine leaves it empty only on a numerical-error exit taken before the
     /// first iterate; the SQP engine NEVER does -- every one of its exits, the
-    /// non-finite start included, carries a finite point, zero multipliers and a
-    /// valid stamp.
+    /// non-finite start included, carries a finite point, the multipliers of this
+    /// result (zero where they were cleared or could not be measured) and a valid stamp.
     WarmStart warm_start;
 
   private:

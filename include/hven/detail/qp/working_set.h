@@ -27,6 +27,14 @@ class WorkingSet {
     WorkingSet(Index n, Index mi)
         : n_(n), mi_(mi), bound_state_(static_cast<std::size_t>(n), BoundState::kFree) {}
 
+    /// Makes this a new one of these sizes and keeps the storage.
+    void reset(Index n, Index mi) {
+        n_ = n;
+        mi_ = mi;
+        bound_state_.assign(static_cast<std::size_t>(n), BoundState::kFree);
+        active_ineq_.clear();
+    }
+
     std::vector<BoundState> &bound_state() { return bound_state_; }
     const std::vector<BoundState> &bound_state() const { return bound_state_; }
 

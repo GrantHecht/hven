@@ -32,7 +32,20 @@
 // reallocarray) are left alone; nothing on the measured path calls them. The
 // counter is thread-local and does nothing but return while disarmed, so no
 // code outside the measured window is affected by its presence.
-#if defined(__GLIBC__)
+//
+// Not in an address, thread or memory sanitizer build: the runtime must own the
+// allocator there. It allocates before it has finished initializing, so a
+// replaced malloc that is itself instrumented crashes the executable before
+// main, and a block from __libc_malloc is unknown to the runtime's free.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define HVEN_TEST_SANITIZER_OWNS_ALLOCATOR 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) ||                         \
+    __has_feature(memory_sanitizer)
+#define HVEN_TEST_SANITIZER_OWNS_ALLOCATOR 1
+#endif
+#endif
+#if defined(__GLIBC__) && !defined(HVEN_TEST_SANITIZER_OWNS_ALLOCATOR)
 #define HVEN_TEST_HAS_ALLOC_COUNTER 1
 extern "C" void *__libc_malloc(std::size_t);
 extern "C" void *__libc_calloc(std::size_t, std::size_t);
@@ -191,7 +204,7 @@ TEST(NlpAdapterAllocationTest, TheCounterSeesEachInterposedAllocator) {
     EXPECT_EQ(rc, 0);
     std::free(block);
 #else
-    GTEST_SKIP() << "no allocator interposition on this platform";
+    GTEST_SKIP() << "no allocator interposition on this platform or in this sanitizer build";
 #endif
 }
 
@@ -260,7 +273,7 @@ TEST(NlpAdapterAllocationTest, AWarmAssemblyAllocatesNothing) {
 #if HVEN_TEST_HAS_ALLOC_COUNTER
     EXPECT_EQ(hits, 0u) << "a warm assembly reached the allocator " << hits << " times";
 #else
-    (void)hits; // no interposition on this platform; the identity check below stands alone
+    (void)hits; // no interposition in this build; the identity check below stands alone
 #endif
 
     // The portable half, and the reason the count is zero: nothing moved. A

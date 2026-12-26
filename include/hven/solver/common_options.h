@@ -41,10 +41,19 @@ enum class Verbosity {
 ///
 /// Substitution never happens on a kOptimal, kInterrupted or kInfeasible exit (a best point is
 /// not evidence about infeasibility, certified or not); an interrupt returns the point its stop
-/// rule names. Reading `SolveResult::returned_best_iterate` says whether it applied. "Best" is one
+/// rule names. Nor when only the final measurement of the returned point fails (SQP, a scaled
+/// solve; StopReason::kNonFiniteIterate): the last accepted iterate is returned. Nor when a
+/// converged SQP point ends kStalled, or kAcceptable, only because its stationarity exceeds
+/// `CommonOptions::optimality_tol` at the returned multipliers (stop reason kNone): that point is
+/// returned, and a kStalled one has the best iterate in `SolveResult::best_iterate`.
+/// Reading `SolveResult::returned_best_iterate` says whether it applied. "Best" is one
 /// ordering on both engines: smaller
 /// feasibility measure first, with every point within `CommonOptions::feasibility_tol` tied, then
-/// the smaller objective; a later point replaces the best only if strictly better.
+/// the smaller objective; a later point replaces the best only if strictly better. On a scaled
+/// SQP solve the measure is the violation of the rows and bounds in your units. On the
+/// interior-point engine, a point that feasibility restoration has just handed back is not
+/// compared if a limit ends the solve before the next iteration from it is completed, even if its
+/// violation is smaller; whether it should be is a question for a measured comparison.
 enum class ReturnBest {
     /// Return the last iterate. The default.
     kNever,
@@ -53,7 +62,8 @@ enum class ReturnBest {
     /// exit.)
     kOnLimit,
     /// Substitute on every other non-optimal exit too (kStalled, kDiverging, kNumericalError,
-    /// kAcceptable), except as above.
+    /// kAcceptable), except as above. A kAcceptable exit's returned point meets the acceptable
+    /// tolerances: where the best iterate does not, the last iterate is returned instead.
     kOnAnyNonOptimal,
 };
 
@@ -75,13 +85,19 @@ struct CommonOptions {
     /// (complementarity) measure. The SQP engine reads it against its
     /// stationarity measure and its NLP complementarity. Each engine compares it
     /// with its own measure, reported under its result's `convergence` fields.
+    /// On a scaled SQP solve the stationarity is held to it in your units too. The
+    /// test reads the solver's scaled numbers and the result's `stationarity` is
+    /// measured from the returned multipliers, so by rounding that value can lie
+    /// slightly above this one.
     /// Default 1e-6. Must be finite and > 0.
     double optimality_tol = 1e-6;
 
-    /// Feasibility tolerance on the equality and inequality residuals; the SQP also uses it as the
-    /// bound-activity tolerance of its stationarity measure.
+    /// Feasibility tolerance on the equality and inequality residuals and on the violation of the
+    /// variable bounds as declared; the SQP also uses it as the bound-activity tolerance of its
+    /// stationarity measure.
     ///
-    /// Feasibility tolerance: the equality and inequality residuals. The SQP
+    /// Feasibility tolerance: the equality and inequality residuals and the
+    /// violation of the variable bounds as declared. The SQP
     /// engine also uses it as the bound-activity tolerance of its stationarity
     /// measure. Default 1e-6. Must be finite and > 0.
     double feasibility_tol = 1e-6;
