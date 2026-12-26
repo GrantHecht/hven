@@ -329,8 +329,8 @@ TEST_F(KernelElasticRungs, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
 }
 
 // A restoration phase of the kernel climbs no ladder here: judged by the violation every iterate of
-// it has its slacks in closed form, so every subproblem has a point (restoration.h). No hook makes
-// a rung of such a phase ask the kernel, and the stop in it has no test of its own any more.
+// it has its slacks in closed form, so every subproblem has a point (restoration.h). A rung of such
+// a phase, and a stop in it, are tested in test_kernel_restoration_seams.cpp.
 TEST_F(KernelElasticRungs, APhaseJudgedByTheViolationClimbsNoLadder) {
     const auto p = test_support::make_hs(77);
     SqpSolver s(quiet(10.0));

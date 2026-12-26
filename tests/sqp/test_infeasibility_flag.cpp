@@ -1338,14 +1338,15 @@ Quadratic one_row(bool equality, double q, double a, double b) {
 struct OneVariable final : detail::NlpModel {
     using Curve = test_support::CurveValue (*)(double);
     Curve f = nullptr, c = nullptr,
-          q = nullptr;     // the objective, the row c, an inequality q or none
+          q = nullptr,     // the objective, the row c, an inequality q or none
+        u = nullptr;       // and a second one, only beside q
     bool equality = false; // c is c(x) = 0, else c(x) <= 0
     Vec lo = Vec::Constant(1, -kInf), up = Vec::Constant(1, kInf), start = Vec::Zero(1);
     mutable std::vector<double> asked; // where the rows were evaluated
 
     Index n() const override { return 1; }
     Index me() const override { return equality ? 1 : 0; }
-    Index mi() const override { return (equality ? 0 : 1) + (q != nullptr ? 1 : 0); }
+    Index mi() const override { return (equality ? 0 : 1) + (q != nullptr) + (u != nullptr); }
     const Vec &lower() const override { return lo; }
     const Vec &upper() const override { return up; }
     Vec start_point() const override { return start; }
@@ -1364,8 +1365,10 @@ struct OneVariable final : detail::NlpModel {
         if (!equality) {
             r(k++) = c(x(0)).value;
         }
-        if (q != nullptr) {
-            r(k++) = q(x(0)).value;
+        for (const Curve row : {q, u}) {
+            if (row != nullptr) {
+                r(k++) = row(x(0)).value;
+            }
         }
         return r;
     }
@@ -1385,8 +1388,10 @@ struct OneVariable final : detail::NlpModel {
         if (!equality) {
             v.push_back(c(x(0)).slope);
         }
-        if (q != nullptr) {
-            v.push_back(q(x(0)).slope);
+        for (const Curve row : {q, u}) {
+            if (row != nullptr) {
+                v.push_back(row(x(0)).slope);
+            }
         }
         return column(v);
     }
@@ -1394,8 +1399,10 @@ struct OneVariable final : detail::NlpModel {
         double h = s * f(x(0)).curvature;
         Index k = 0;
         h += (equality ? le(0) : li(k++)) * c(x(0)).curvature;
-        if (q != nullptr) {
-            h += li(k++) * q(x(0)).curvature;
+        for (const Curve row : {q, u}) {
+            if (row != nullptr) {
+                h += li(k++) * row(x(0)).curvature;
+            }
         }
         return column({h});
     }
@@ -1448,7 +1455,8 @@ struct Kind {
     double radius = 1.0;
     bool soc = true;
     Index qp_iterations = 0;
-    double point = 0.0; // evaluated and not taken
+    double point = 0.0;           // evaluated and not taken
+    double feasibility_tol = 0.0; // 0: the default
 };
 
 Kind main_kind(OneVariable::Curve c, OneVariable::Curve f, double radius, double point) {
@@ -1473,6 +1481,36 @@ Kind phase_kind(OneVariable::Curve c, OneVariable::Curve q, double point, bool s
     return k;
 }
 
+// A phase of the kernel is judged by the violation (restoration.h), so a point is left only if its
+// violation is not lower, and for it to count each row is within the tolerance, here 0.1. Three
+// rows, c = 0, q <= 0 and u <= 0. At 3 only c misses, by 0.25. The linear program steps to 3.125,
+// where each row misses by 0.09: a violation of 0.27, and a feasible point. From 3 a shorter step
+// reaches 3.0625, where c misses by 0.22 and the phase ends: "infeasible", were no point held.
+CurveValue kernel_phase_row(double x) {
+    return curve_through(
+        {{2.75, 1, -2}, {3, .25, -2}, {3.0625, .22, -.5}, {3.125, .09, 0}, {3.17, .3, 0}}, x);
+}
+CurveValue kernel_phase_inequality(double x) {
+    return curve_through({{2.75, 0, 0}, {3, 0, .2}, {3.0625, 0, 1}, {3.125, .09, 0}, {3.17, 0, 0}},
+                         x);
+}
+// Here the trial at 3.125 misses c by 0.5, and its correction reaches 3.25, where each row misses
+// by 0.09.
+CurveValue kernel_phase_corrected_row(double x) {
+    return curve_through(
+        {{2.75, 1, -2}, {3, .25, -2}, {3.0625, .22, -.5}, {3.125, .5, 0}, {3.25, .09, 0}}, x);
+}
+CurveValue kernel_phase_corrected_inequality(double x) {
+    return curve_through({{2.75, 0, 0}, {3, 0, .2}, {3.0625, 0, 1}, {3.125, 0, 0}, {3.25, .09, 0}},
+                         x);
+}
+Kind kernel_phase_kind(OneVariable::Curve c, OneVariable::Curve q, double point, bool soc) {
+    Kind k = phase_kind(c, q, point, soc);
+    k.model.u = q;
+    k.feasibility_tol = 0.1;
+    return k;
+}
+
 // Walk or kernel, and the model handed in as it is or as an Nlp.
 class EvaluatedPoint : public ::testing::TestWithParam<std::tuple<bool, bool>> {
   protected:
@@ -1484,6 +1522,9 @@ class EvaluatedPoint : public ::testing::TestWithParam<std::tuple<bool, bool>> {
         o.trust_region_initial = k.radius;
         o.trust_region_max = k.radius;
         o.advanced.second_order_correction = k.soc;
+        if (k.feasibility_tol > 0.0) {
+            o.common.feasibility_tol = k.feasibility_tol;
+        }
         if (k.qp_iterations > 0) {
             o.qp.max_iterations = k.qp_iterations;
         }
@@ -1555,24 +1596,20 @@ TEST_P(EvaluatedPoint, AnElasticStepsPointCounts) {
     EXPECT_NEAR(k.model.asked[1], k.point, 1e-9);
 }
 TEST_P(EvaluatedPoint, ARestorationTrialPointCounts) {
-    // A phase of the kernel is judged by the violation (restoration.h): a feasible trial point
-    // lowers it to 0 and is taken, so there is no such point that no iterate stood at.
-    if (std::get<0>(GetParam())) {
-        GTEST_SKIP() << "a feasible trial point of a phase of the kernel is taken";
-    }
     for (const bool soc : {false, true}) {
         SCOPED_TRACE(soc);
-        expect_no_claim(solve_kind(phase_kind(phase_row, phase_inequality, 3.0, soc)));
+        expect_no_claim(solve_kind(
+            std::get<0>(GetParam())
+                ? kernel_phase_kind(kernel_phase_row, kernel_phase_inequality, 3.125, soc)
+                : phase_kind(phase_row, phase_inequality, 3.0, soc)));
     }
 }
 TEST_P(EvaluatedPoint, ARestorationCorrectionPointCounts) {
-    // Judged by the violation the phase takes another path, on which no correction reaches the
-    // point; a correction is measured as a trial is (test_kernel_restoration_seams.cpp).
-    if (std::get<0>(GetParam())) {
-        GTEST_SKIP() << "no correction of the phase of the kernel reaches the point";
-    }
     expect_no_claim(
-        solve_kind(phase_kind(phase_corrected_row, phase_corrected_inequality, 2.5, true)));
+        solve_kind(std::get<0>(GetParam())
+                       ? kernel_phase_kind(kernel_phase_corrected_row,
+                                           kernel_phase_corrected_inequality, 3.25, true)
+                       : phase_kind(phase_corrected_row, phase_corrected_inequality, 2.5, true)));
 }
 TEST_P(EvaluatedPoint, APointWithinTheToleranceCountsAndOneBeyondItDoesNot) {
     expect_no_claim(solve_kind(main_kind(main_row_just_within, falls_then_high, 1.0, 1.0)));
@@ -2104,7 +2141,8 @@ TEST(FeasiblePointHeld, AnIterateBeforeRestorationStartsAgainCounts) {
             }
 #endif
             // A phase of the kernel is judged by the violation and ends at the first feasible
-            // point, here 3: on these models it has no second run to start again.
+            // point, here 3: on these models it has no second run to start again. Its case is in
+            // seam/test_kernel_restoration_seams.cpp.
             if (kernel) {
                 continue;
             }

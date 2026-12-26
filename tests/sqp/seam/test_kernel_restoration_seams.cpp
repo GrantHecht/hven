@@ -30,8 +30,10 @@
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
 #include "qp/support/qp_as_nlp_model.h"
+#include "sqp/support/curve_through_points.h"
 #include "sqp/support/two_variable_models.h"
 
 namespace {
@@ -153,17 +155,31 @@ QpAsNlpModel sum_is_four(const Vec &from = Vec::Zero(2)) {
     return QpAsNlpModel(std::move(q), from);
 }
 
-// min 1/2 |x|^2  s.t.  |x|^2 = 100, |x_j| <= 1, from (0.1, 0.2): infeasible, and the violation, 100
-// less |x|^2, is concave. So a phase on the exact curvature has nonconvex subproblems, from the
-// second on: in the first the multipliers are 0.
+// min 1/2 |x|^2  s.t.  q |x|^2 = 100, |x_j| <= 1, from (0.1, 0.2): infeasible, and the violation,
+// 100 less q |x|^2, is concave. So a phase on the exact curvature has nonconvex subproblems, from
+// the second on: in the first the multipliers are 0.
 struct FarCircle final : TwoVariableModel {
-    FarCircle() : TwoVariableModel(0.1, 0.2, 1.0) {}
+    explicit FarCircle(double times = 1.0) : TwoVariableModel(0.1, 0.2, 1.0), q(times) {}
     double f(double a, double b) const override { return 0.5 * (a * a + b * b); }
     Vec g(double a, double b) const override { return pair(a, b); }
-    double c(double a, double b) const override { return a * a + b * b - 100.0; }
-    Vec row(double a, double b) const override { return pair(2.0 * a, 2.0 * b); }
+    double c(double a, double b) const override { return q * (a * a + b * b) - 100.0; }
+    Vec row(double a, double b) const override { return pair(2.0 * q * a, 2.0 * q * b); }
     Vec curvature(double, double, double s, double l) const override {
-        return pair(s + 2.0 * l, s + 2.0 * l);
+        return pair(s + 2.0 * q * l, s + 2.0 * q * l);
+    }
+    double q;
+};
+
+// min x0  s.t.  4 - |x|^2 = 0, |x_j| <= 10, from (0.1, 0.2), inside the circle: there the violation
+// is concave, as in FarCircle, and the problem has solutions.
+struct NearCircle final : TwoVariableModel {
+    NearCircle() : TwoVariableModel(0.1, 0.2, 10.0) {}
+    double f(double a, double) const override { return a; }
+    Vec g(double, double) const override { return pair(1.0, 0.0); }
+    double c(double a, double b) const override { return 4.0 - a * a - b * b; }
+    Vec row(double a, double b) const override { return pair(-2.0 * a, -2.0 * b); }
+    Vec curvature(double, double, double, double l) const override {
+        return pair(-2.0 * l, -2.0 * l);
     }
 };
 
@@ -237,19 +253,29 @@ void no_descent(KernelResult &r) {
 
 // The same results come back refused for the second order alone: the kernel has not verified it,
 // and in the reading every test of the first order holds and the curvature along the step is
-// negative. `also` changes the result further, `reading` what is read.
+// negative. The kernel says that only of a Hessian that its entries do not show to be convex, so
+// those alone are counted and changed. `also` changes the result further, `reading` what is read.
 using Reading = std::function<void(TerminalCertificate &)>;
 void second_order_unverified_in_phase(int k, int times, const Change &also = nullptr,
                                       const Reading &reading = nullptr) {
     const auto changed = std::make_shared<bool>(false);
-    change_in_phase(k, times, [also, changed](KernelResult &r) {
+    Seam::on_result = [k, times, also, changed, call = 0](int solve, KernelResult &r) mutable {
+        if (!in_phase() || r.x.size() != kPhaseColumns || !r.finished ||
+            r.finished->report == SecondOrder::kConvex) {
+            return;
+        }
+        call += solve == 1 ? 1 : 0;
+        if (call < k || (times >= 0 && call >= k + times)) {
+            return;
+        }
         r.status = KernelStatus::kInexact;
         r.reason = KernelReason::kSecondOrderUnverified;
+        r.finished->report = SecondOrder::kUnverified;
         if (also) {
             also(r);
         }
         *changed = true;
-    });
+    };
     Seam::on_reading = [reading, changed](bool, TerminalCertificate &c) {
         if (std::exchange(*changed, false)) {
             c.failed = 0;
@@ -443,43 +469,6 @@ TEST_F(KernelRestoration, TheCallersWordOnConvexityIsNotPassedOn) {
 }
 
 // ---------------------------------------------------------------- how an answer is judged
-
-// As a main subproblem of the solve, such an answer of a phase is a step (main_kernel_bounds): the
-// phase goes on with it, on the exact curvature.
-TEST_F(KernelRestoration, AnAnswerRefusedForTheSecondOrderAloneIsAStep) {
-    second_order_unverified_in_phase(1, 1);
-    const Solved r = solve(ValleyProblem());
-    ASSERT_EQ(r.runs.size(), 1u);
-    EXPECT_EQ(r.runs[0].main.refused_inexact, 0);
-    EXPECT_EQ(r.runs[0].main.inexact, 1);
-    EXPECT_EQ(r.switches(), 0);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
-}
-
-// But it carries no "infeasible": the problem is infeasible and the phase ends where its violation
-// is least, on multipliers of such answers. With nonnegative curvature along the step, which was
-// accepted before this rule too, the same end is called infeasible.
-TEST_F(KernelRestoration, NoInfeasibleRestsOnAnAnswerWithoutItsSecondOrder) {
-    for (const double curvature : {-1.0, 1.0}) {
-        SCOPED_TRACE(curvature);
-        reset();
-        second_order_unverified_in_phase(
-            1, -1, nullptr, [curvature](TerminalCertificate &c) { c.curvature = curvature; });
-        const Solved r = solve(sum_is_four());
-        ASSERT_FALSE(r.runs.empty()) << "no restoration";
-        EXPECT_GE(r.in_runs(&MainKernelCounts::inexact), 1);
-        EXPECT_NEAR(r.feasibility, 2.0, 1e-6);
-        if (curvature < 0.0) {
-            EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
-            EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
-            EXPECT_NE(r.message.find("second order"), std::string::npos) << r.message;
-            EXPECT_FALSE(r.infeasibility_certified);
-        } else {
-            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
-        }
-    }
-}
 
 // The phase has no check at its optimal end: that is a rule of the solve around it.
 TEST_F(KernelRestoration, ItsOptimalEndIsNotChecked) {
@@ -709,13 +698,31 @@ double violation(const NlpModel &m, const Vec &x) {
     return (ce.size() > 0 ? ce.lpNorm<1>() : 0.0) + (ci.size() > 0 ? ci.cwiseMax(0.0).sum() : 0.0);
 }
 
+// What an iteration record says of the second order of its subproblem fits what it says of the
+// answer (qp_second_order_row_identities_hold, which a Debug build asserts too).
+struct SecondOrderIdentities final : TraceSink {
+    int refused = 0; ///< records of an answer refused for the second order
+    void on_iter(const IterTraceEvent &e) override {
+        const IterationRecord &r = e.record;
+        ASSERT_TRUE(r.sqp.has_value() && r.diagnostics.sqp.has_value());
+        EXPECT_TRUE(hven::detail::qp_second_order_row_identities_hold(
+            r.sqp->qp_solved, r.sqp->qp_inexact_reason, r.sqp->qp_second_order,
+            r.diagnostics.sqp->qp_second_order_diagnostics))
+            << "iteration " << r.iteration << " at depth " << r.sqp->depth;
+        refused += r.sqp->qp_inexact_reason == QpInexactReason::kSecondOrderUnverified ? 1 : 0;
+    }
+};
+
 // The violation at every iterate of every sub-solve of the phases of a solve, one list each.
 struct Followed {
     Solved result;
     std::vector<std::vector<double>> paths;
+    int refused_for_second_order = 0;
 };
 Followed follow(const NlpModel &m, const SqpOptions &o, bool walk_behind = false) {
     SqpSolver s = solver(o, walk_behind);
+    SecondOrderIdentities identities;
+    s.attach_trace(&identities);
     Followed out;
     Index last = std::numeric_limits<Index>::max();
     s.set_iteration_callback(
@@ -731,6 +738,7 @@ Followed follow(const NlpModel &m, const SqpOptions &o, bool walk_behind = false
         },
         kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
     out.result = solve_with(s, m);
+    out.refused_for_second_order = identities.refused;
     return out;
 }
 
@@ -882,6 +890,213 @@ TEST_F(KernelRestoration, NoPhaseEndsAboveItsEntry) {
         }
     }
     EXPECT_GE(phases, 500);
+}
+
+// ---------------------------------------------------------------- an answer without its second
+// order
+
+// Without the elastic seed the phase starts at the iterate, and has nonconvex subproblems from the
+// second on.
+SqpOptions unseeded(double radius) {
+    SqpOptions o = quiet(radius);
+    o.advanced.restoration_elastic_seed = false;
+    return o;
+}
+
+// As a main subproblem of the solve, such an answer of a phase is a step (main_kernel_bounds): the
+// phase goes on with it, on the exact curvature.
+TEST_F(KernelRestoration, AnAnswerRefusedForTheSecondOrderAloneIsAStep) {
+    second_order_unverified_in_phase(1, 1);
+    Ladder::exhaust_main_elastic = 1;
+    const Followed f = follow(NearCircle(), unseeded(0.25));
+    const Solved &r = f.result;
+    EXPECT_GE(f.refused_for_second_order, 1) << "no record shows the answer";
+    ASSERT_EQ(r.runs.size(), 1u);
+    EXPECT_EQ(r.runs[0].main.refused_inexact, 0);
+    EXPECT_EQ(r.runs[0].main.inexact, 1);
+    EXPECT_EQ(r.switches(), 0);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+}
+
+// But it carries no "infeasible": the problem, a circle flat enough that no window holds back a
+// slack, is infeasible and the phase ends where its violation
+// is least, on multipliers of such answers. With nonnegative curvature along the step, which was
+// accepted before this rule too, the same end is called infeasible.
+TEST_F(KernelRestoration, NoInfeasibleRestsOnAnAnswerWithoutItsSecondOrder) {
+    for (const double curvature : {-1.0, 1.0}) {
+        SCOPED_TRACE(curvature);
+        reset();
+        second_order_unverified_in_phase(
+            1, -1, nullptr, [curvature](TerminalCertificate &c) { c.curvature = curvature; });
+        Ladder::exhaust_main_elastic = 1;
+        Ladder::exhaust_main_elastic = 1;
+        const Followed f = follow(FarCircle(0.25), unseeded(0.25));
+        const Solved &r = f.result;
+        EXPECT_GE(f.refused_for_second_order, 1) << "no record shows the answer";
+        ASSERT_FALSE(r.runs.empty()) << "no restoration";
+        EXPECT_GE(r.in_runs(&MainKernelCounts::inexact), 1);
+        EXPECT_NEAR(r.feasibility, 99.5, 1e-6);
+        if (curvature < 0.0) {
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+            EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+            EXPECT_NE(r.message.find("second order"), std::string::npos) << r.message;
+            EXPECT_FALSE(r.infeasibility_certified);
+        } else {
+            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        }
+    }
+}
+
+// The phase's kernel is given the token, the one of its subproblems and the one of its rungs: asked
+// for as one of them starts, the stop is seen by the kernel itself, which ends that solve.
+TEST_F(KernelRestoration, AStopReachesThePhasesKernel) {
+    for (const bool rung : {false, true}) {
+        SCOPED_TRACE(rung);
+        reset();
+        StopSource source;
+        std::vector<KernelReason> ends;
+        const auto there = [rung] {
+            return in_phase() && (!rung || Ladder::forced_restoration == 1);
+        };
+        Seam::on_start = [&](const KernelStart &) {
+            if (there()) {
+                source.request_stop();
+            }
+        };
+        Seam::on_result = [&](int, KernelResult &r) {
+            if (there() && source.stop_requested()) {
+                ends.push_back(r.reason);
+            }
+        };
+        if (rung) {
+            Ladder::exhaust_main_elastic = 1;
+            Ladder::pass_restoration_walk_qps = 1;
+            Ladder::fail_restoration_walk_qps = 1;
+            Ladder::exhaust_restoration_elastic = 1;
+        }
+        const FarCircle circle(0.25);
+        const ValleyProblem valley;
+        SqpSolver s = solver(rung ? unseeded(0.25) : quiet());
+        SolveBudget budget;
+        budget.stop = source.token();
+        const Solved r = solve_with(
+            s, rung ? static_cast<const NlpModel &>(circle) : static_cast<const NlpModel &>(valley),
+            budget);
+        ASSERT_EQ(ends.size(), 1u);
+        EXPECT_EQ(ends.front(), KernelReason::kStopRequested);
+        EXPECT_EQ(r.status, SolveStatus::kInterrupted);
+        EXPECT_FALSE(r.infeasibility_certified);
+    }
+}
+
+// A phase comes to a rung only after a failed subproblem that reads as infeasible (restoration.h).
+// The rungs there are the kernel's, on the phase's Hessian, which is not convex here, and the
+// caller's word on convexity does not reach them.
+TEST_F(KernelRestoration, ARungOfAPhaseIsTheKernelsAndHasNotTheCallersWord) {
+    // The phase has no row off, so a rung has the shape of the subproblem: the rung is the first
+    // answer after the forced one.
+    std::vector<SecondOrder> rung;
+    Seam::on_result = [&](int, KernelResult &r) {
+        if (in_phase() && Ladder::forced_restoration == 1 && rung.empty() && r.finished) {
+            rung.push_back(r.finished->report);
+        }
+    };
+    SqpOptions o = unseeded(0.25);
+    o.qp.hessian_known_convex = true;
+    Ladder::exhaust_main_elastic = 1;
+    Ladder::pass_restoration_walk_qps = 1; // the first one has no multipliers, and H = 0
+    Ladder::fail_restoration_walk_qps = 1;
+    Ladder::exhaust_restoration_elastic = 1;
+    const Solved r = solve(FarCircle(0.25), o);
+    ASSERT_EQ(Ladder::forced_restoration, 1);
+    ASSERT_FALSE(r.runs.empty()) << "no restoration";
+    EXPECT_EQ(r.runs.front().elastic.asked, 1);
+    ASSERT_EQ(rung.size(), 1u);
+    EXPECT_NE(rung.front(), SecondOrder::kDeclared);
+    EXPECT_NE(rung.front(), SecondOrder::kConvex) << "the rung is convex";
+    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+}
+
+// Two rows of one variable along a path of the phase from 2.75: at 3 they miss by 0.07 each, within
+// the tolerance of 0.1, though their violation, 0.14, is not; at 3.125 the violation is 0.12 and
+// one row misses by all of it. There the subproblem gets no answer, with a step of 0, and the phase
+// starts again; its second run stays at 3.125, with no iterate within the tolerance.
+struct TwoRowPath final : hven::detail::NlpModel {
+    static hven::test_support::CurveValue c(double x) {
+        return hven::test_support::curve_through(
+            {{2.75, 1.0, -2.0}, {3.0, 0.07, -0.56}, {3.125, 0.0, 0.0}}, x);
+    }
+    static hven::test_support::CurveValue q(double x) {
+        return hven::test_support::curve_through(
+            {{2.75, 0.07, 0.0}, {3.0, 0.07, 0.1}, {3.125, 0.12, -0.1}}, x);
+    }
+    static SpMatRM one(double v) {
+        SpMatRM out(1, 1);
+        out.insert(0, 0) = v;
+        out.makeCompressed();
+        return out;
+    }
+    Index n() const override { return 1; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override { return 0.5 * x(0) * x(0); }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, x(0)); }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, c(x(0)).value); }
+    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, q(x(0)).value); }
+    // No curvature: every subproblem is a linear program.
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return one(0.0);
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override { return one(c(x(0)).slope); }
+    SpMatRM eval_jac_i(const Vec &x) const override { return one(q(x(0)).slope); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Constant(1, 2.75); }
+    Vec lower_ = Vec::Constant(1, -10.0);
+    Vec upper_ = Vec::Constant(1, 10.0);
+};
+
+// The feasible point is held across the two runs: the solve goes on from it.
+TEST_F(KernelRestoration, AFeasiblePointOfTheFirstRunIsHeldAcrossTheRestart) {
+    change_in_phase(3, -1, [](KernelResult &r) {
+        put(r, 0.0);
+        no_descent(r);
+    });
+    Ladder::exhaust_main_elastic = 1;
+    SqpOptions o = unseeded(0.25);
+    o.trust_region_max = o.trust_region_initial;
+    o.common.feasibility_tol = 0.1;
+    SqpSolver s = solver(o);
+    std::vector<std::vector<double>> paths;
+    std::vector<double> main;
+    s.set_iteration_callback(
+        [&](const IterationEvent &e) {
+            if (e.sqp->depth == 0) {
+                main.push_back(e.x(0));
+            } else {
+                if (e.iteration == 0) {
+                    paths.emplace_back();
+                }
+                paths.back().push_back(e.x(0));
+            }
+            return CallbackAction::kContinue;
+        },
+        kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+    const Solved r = solve_with(s, TwoRowPath());
+    ASSERT_GE(r.runs.size(), 2u) << "the premise";
+    ASSERT_EQ(paths.size(), r.runs.size()) << "the premise";
+    ASSERT_GE(paths.front().size(), 3u) << "the premise: 2.75, 3, 3.125";
+    EXPECT_NEAR(paths.front()[1], 3.0, 1e-7) << "the premise";
+    EXPECT_NEAR(paths.front().back(), 3.125, 1e-7) << "the premise";
+    for (const double x : paths[1]) {
+        EXPECT_NEAR(x, 3.125, 1e-7) << "the premise: the second run stays";
+    }
+    EXPECT_TRUE(
+        std::any_of(main.begin(), main.end(), [](double x) { return std::abs(x - 3.0) <= 1e-7; }))
+        << "the solve did not go on from 3: " << r.message;
+    EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified) << r.message;
 }
 
 // ---------------------------------------------------------------- the end of a phase
