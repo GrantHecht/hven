@@ -2511,20 +2511,21 @@ TEST_P(SqpNoWordWithoutTheCheck, ASlopeIntoABoundOrOfAFixedVariableKeepsItsWord)
     }
 }
 
-// 2 (x - y) = 0, 1 - (1 + s) x + y <= 0 and x - v^2 / 10 <= 0 from (0, 0, 1e-6). With s = 1e-4 it
-// is feasible at x = y = 1e4. The phase ends at x = -0.004 with the multiplier 1e-4 on the last
-// row, which is satisfied there by far more than the tolerance: without that row the violation has
-// the slope 1e-4, and the check does not pass. With s = 0 there is no slope and no feasible point.
+// 2 (x - y) = 0, 1 - (1 + s) x + y <= 0 and x - v^2 / 100 <= 0 from (0, 0, 0.2). With s = 1e-4 it
+// is feasible at x = y = 1e4. The phase ends at x = 0.0015, v = 0.4 with the multiplier 1e-4 on the
+// last row, which is satisfied there by far more than the tolerance: without that row the violation
+// has the slope 1e-4, and the check does not pass. With s = 0 there is no slope and no feasible
+// point.
 TEST_P(SqpNoWordWithoutTheCheck, TheCheckDoesNotPassWhereASlopeIsLeft) {
     for (const double s : {0.0, 1e-4}) {
         SCOPED_TRACE(s);
         Mat last = Mat::Zero(3, 3);
-        last(2, 2) = -0.1;
+        last(2, 2) = -0.01;
         const Mat zero = Mat::Zero(3, 3);
         FnModel m = quadratic_rows(
             {{0.0, Vec{{2.0, -2.0, 0.0}}, zero}},
             {{1.0, Vec{{-(1.0 + s), 1.0, 0.0}}, zero}, {0.0, Vec{{1.0, 0.0, 0.0}}, last}},
-            Vec::Constant(3, -1e8), Vec{{0.0, 0.0, 1e-6}});
+            Vec::Constant(3, -1e8), Vec{{0.0, 0.0, 0.2}});
         m.up_.setConstant(1e8);
         SqpOptions o = options(false);
         o.trust_region_initial = 0.1;
@@ -2534,7 +2535,7 @@ TEST_P(SqpNoWordWithoutTheCheck, TheCheckDoesNotPassWhereASlopeIsLeft) {
         EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
         EXPECT_EQ(r.stop_reason, StopReason::kNone);
         if (s > 0.0) {
-            ASSERT_LT(m.ci(r.x)(1), -1e-4) << "premise: the last row is not active";
+            ASSERT_LT(m.ci(r.x)(1), -5e-5) << "premise: the last row is not active";
         }
         EXPECT_EQ(r.infeasibility_second_order,
                   s > 0.0 ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed);

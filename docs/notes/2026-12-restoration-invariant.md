@@ -157,6 +157,8 @@ the phase, whose l1 globalization may legitimately wander.
 - **R1, every row when the retained rows are not the problem.** When the phase ran on a reduced
   equality basis and its point is no better than the entry in `kkt.feasibility` (all rows), the
   phase is run once more over every row from the requesting iterate (same entry, remaining budget).
+  Later the same for a phase that leaves a row it did not carry violated, from its own point where
+  that is better than the entry.
   Kept as a separate commit: on LEWISPOL it turns 24 numerical_error exits at a worse point into
   mostly second-order-verified local-infeasibility certificates (and the TR-floor exit at a feasible
   point from six starts) -- honest, but a status change the settler may want to rule on.

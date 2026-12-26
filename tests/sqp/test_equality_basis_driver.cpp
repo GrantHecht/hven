@@ -27,6 +27,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -38,6 +39,7 @@
 
 #include <hven/core/compiler.h>
 #include <hven/core/errors.h>
+#include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/equality_basis.h>
@@ -900,8 +902,9 @@ class StaleSplit final : public NlpModel {
 // that makes them feasible has priced no violation, whatever the dropped row reads at its point.
 // Forced at the first judgement from the start, the phase restores the retained row only and
 // ends where the dropped row is violated by ~0.1 with its gradient out of the retained row's
-// span -- not a stationary point of h. That is no certificate: the phase hands the point back
-// through the reduction resume (h 2 -> 0.1) and the solve converges.
+// span -- not a stationary point of h. That is no certificate: the dropped row is violated, so the
+// phase goes on over every row (before the reduction resume, which h 2 -> 0.1 would allow) and the
+// solve converges.
 TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     const StaleSplit model;
     SqpOptions o = opts_for(QpMode::kWalk);
@@ -914,10 +917,96 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     EXPECT_EQ(res.counters.restoration_entries, 1);
     EXPECT_FALSE(res.infeasibility_certified);
     EXPECT_NE(res.status, SolveStatus::kInfeasible);
-    EXPECT_EQ(res.counters.diagnostics.restoration_reduction_resumes, 1);
+    EXPECT_EQ(res.counters.diagnostics.restoration_reduction_resumes, 0);
     EXPECT_EQ(res.status, SolveStatus::kOptimal);
     EXPECT_NEAR(res.x(0), 1.0, 1e-6);
     EXPECT_NEAR(res.x(1), 0.0, 1e-6);
+
+    // With a budget of two iterations none is left to go on over every row when the phase ends. The
+    // claim is still read over the retained rows, so nothing stands for "infeasible" and the word
+    // is the limit's; read over every row the phase would be one that converged at a violating
+    // point.
+    o.common.max_iterations = 2;
+    for (const bool kernel : {false, true}) {
+        SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the walk");
+        SqpSolver short_of(o);
+        if (kernel) {
+            hven::detail::SqpSolverAccess::impl(short_of).use_active_set_kernel(true, false);
+        }
+        const SqpResult r = short_of.solve(hven::detail::problem_ref(model), (model).start_point());
+        EXPECT_EQ(r.counters.restoration_entries, 1) << "the premise";
+        EXPECT_EQ(r.counters.restoration_iters, 1) << "the premise";
+        EXPECT_EQ(r.status, SolveStatus::kIterationLimit) << r.message;
+        EXPECT_FALSE(r.infeasibility_certified);
+    }
+}
+
+// A phase over the retained rows that LOWERS the violation and leaves the dropped row violated has
+// not restored it: it never priced that row. It goes on over every row, on either engine.
+// StaleSplit with half the second row and a curvature: from (0, 0.1) the retained row is met at x0
+// = 1, where the dropped row reads 0.55, under the entry's 1 and over a tenth of it. Left there,
+// the solve ended numerical_error with that row off. The only feasible point is (1, -1).
+TEST(SqpEqualityBasis, APhaseThatLeavesADroppedRowViolatedGoesOnOverEveryRow) {
+    std::mt19937 gen(20261226);
+    // A number moved by 1e-15 to 1e-9.
+    const auto nudge = [&gen]() {
+        const double u = static_cast<double>(gen()) / 4294967296.0;
+        const double sign = gen() % 2 == 0 ? 1.0 : -1.0;
+        return sign * std::pow(10.0, -15.0 + 6.0 * u);
+    };
+    for (int i = 0; i <= 1000; ++i) {
+        SCOPED_TRACE(i);
+        // Move 0 is none.
+        const auto moved = [&](double v) { return i == 0 ? v : v + nudge(); };
+        const StaleSplit model(moved(0.5), moved(1.0));
+        // x0 stays 0: there the two gradients are parallel, which is what the split needs.
+        const Vec x0{{0.0, moved(0.1)}};
+        for (const bool kernel : {false, true}) {
+            SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the default engine");
+            SqpOptions o;
+            o.common.verbosity = Verbosity::kSilent;
+            o.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
+                return std::make_unique<RestoreOnce>();
+            };
+            SqpSolver solver(o);
+            if (kernel) {
+                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            }
+            // The point each run of the phase starts from, and the equality rows of each
+            // sub-solve after the solve's own.
+            std::vector<Vec> starts;
+            struct Rows : hven::TraceSink {
+                std::vector<Index> of;
+                void on_solve_begin(const hven::SolveBeginTraceEvent &e) override {
+                    of.push_back(e.sqp->equality_rows);
+                }
+            } rows;
+            solver.attach_trace(&rows);
+            solver.set_iteration_callback(
+                [&](const IterationEvent &e) {
+                    if (e.sqp->depth > 0 && e.iteration == 0) {
+                        starts.push_back(e.x.head(2));
+                    }
+                    return CallbackAction::kContinue;
+                },
+                kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+            const SqpResult res = solver.solve(hven::detail::problem_ref(model), x0);
+            ASSERT_EQ(res.equality_basis.dropped_peak, 1) << "the premise";
+            ASSERT_EQ(res.counters.restoration_entries, 1) << "the premise";
+            ASSERT_EQ(rows.of, (std::vector<Index>{2, 1, 2}))
+                << "a second run, over every row: " << res.message;
+            ASSERT_EQ(starts.size(), 2u);
+            // It starts where the first run got to, not back at the entry.
+            EXPECT_NEAR(starts[1](0), 1.0, 1e-6);
+            EXPECT_GT(std::abs(model.eval_ce(starts[1])(1)), 0.5) << "the premise";
+            ASSERT_EQ(res.status, SolveStatus::kOptimal) << res.message;
+            EXPECT_NEAR(res.x(0), 1.0, 1e-6);
+            EXPECT_NEAR(res.x(1), -1.0, 1e-6);
+        }
+        if (::testing::Test::HasFailure()) {
+            break;
+        }
+    }
 }
 
 // A phase over the retained rows that leaves the violation over every row no lower than it was is
@@ -1366,62 +1455,98 @@ TwoRowsApart dropped_row_reads(double v) {
     return m;
 }
 
-TEST(SqpEqualityBasis, ADroppedRowNearItsToleranceLimitsWhatIsSaid) {
+TEST(SqpEqualityBasis, ADroppedRowBeyondItsToleranceIsPriced) {
     // Up to 1e-6 the row is satisfied, and a check over the retained rows is one over all of them.
-    // Up to 2e-6 it may keep the multiplier 0. Over every row the violated row counts in full, the
-    // multipliers are then not stationary, and the solve gives no word. That is decided behaviour,
-    // also where the problem is infeasible as here: docs/known-limitations.md, entry 6.
-    // Beyond that the phase goes on over every row, and the row gets a price.
+    // Beyond that, however little, the phase goes on over every row and the row gets a price: the
+    // word and the check that supports it then rest on every row.
     for (const double v : {5e-7, 1.5e-6, 2.6e-6, 1.0}) {
         SCOPED_TRACE(v);
         const SqpResult r = restore_first(dropped_row_reads(v));
         ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
-        const bool word = v != 1.5e-6;
-        ASSERT_EQ(r.status, word ? SolveStatus::kInfeasible : SolveStatus::kNumericalError)
-            << r.message;
-        EXPECT_EQ(r.stop_reason, word ? StopReason::kNone : StopReason::kRestorationNoClaim);
-        EXPECT_EQ(r.infeasibility_second_order,
-                  word ? SecondOrderCheckState::kPassed : SecondOrderCheckState::kNotRun);
-        for (const char *words : {"converged at a point that still violates the constraints, and "
-                                  "without a claim",
-                                  "such as an equality that was set aside as dependent"}) {
-            EXPECT_EQ(r.message.find(words) != std::string::npos, !word) << r.message;
+        ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed);
+        if (v <= 1e-6) {
+            EXPECT_EQ(r.lambda(1), 0.0);
+        } else {
+            EXPECT_GT(std::abs(r.lambda(1)), 1e-2);
         }
-        EXPECT_EQ(r.lambda(1) == 0.0, v < 2e-6) << r.lambda(1);
         EXPECT_EQ(r.counters.restoration_entries, 1);
     }
 }
 
-TEST(SqpEqualityBasis, ADroppedRowThatPullsAVariableOffItsBoundGivesNoWord) {
+TEST(SqpEqualityBasis, ADroppedRowThatPullsAVariableOffItsBoundIsPriced) {
     // x - 150 = 0 and x - 150 + t x^2 = 0 from 0, x <= 50: the phase over the first row ends at the
-    // bound, where the second one reads v. Its slope there is 5, against 1 of the first: with
-    // v = 1.5e-6 it counts in full, and the violation of both falls as x leaves the bound. With
-    // v = 5e-7 it is satisfied, and x = 50 is the least violation of the first.
-    for (const bool kernel : {false, true}) {
+    // bound, where the second one reads v. Its slope there is 5, against 1 of the first. With
+    // v = 5e-7 it is satisfied, and x = 50 is the least violation of the first. With v = 1.5e-6 the
+    // violation of both falls as x leaves the bound: the phase goes on over both, to where the
+    // second one holds, and "infeasible" speaks of that point. Where no iteration is left for that
+    // there is no word.
+    std::mt19937 gen(20261228);
+    for (int i = 0; i <= 160; ++i) {
+        // A number moved by a part in 1e15 to 1e9; move 0 is none.
+        const auto moved = [&gen, i](double x) {
+            const double u = static_cast<double>(gen()) / 4294967296.0;
+            const double sign = gen() % 2 == 0 ? 1.0 : -1.0;
+            return i == 0 ? x : x * (1.0 + sign * std::pow(10.0, -15.0 + 6.0 * u));
+        };
         for (const double v : {5e-7, 1.5e-6}) {
-            SCOPED_TRACE(fmt::format("kernel {}, v {}", kernel, v));
-            const double t = (100.0 + v) / 2500.0;
+            const double t = moved((100.0 + v) / 2500.0), radius = moved(1.0);
+            const double p = moved(150.0), q = moved(150.0), one = moved(1.0), un = moved(1.0);
             TwoRowsApart m(Vec::Zero(1), 0);
-            m.ce = [t](const Vec &x) {
-                return Vec{{x(0) - 150.0, x(0) - 150.0 + t * x(0) * x(0)}};
+            m.ce = [=](const Vec &x) {
+                return Vec{{one * x(0) - p, un * x(0) - q + t * x(0) * x(0)}};
             };
-            m.je = [t](const Vec &x) { return Eigen::MatrixXd{{1.0}, {1.0 + 2.0 * t * x(0)}}; };
-            m.curvature = [t](const Vec &le, const Vec &) {
+            m.je = [=](const Vec &x) { return Eigen::MatrixXd{{one}, {un + 2.0 * t * x(0)}}; };
+            m.curvature = [=](const Vec &le, const Vec &) {
                 return Eigen::MatrixXd{{2.0 * t * le(1)}};
             };
-            SqpSolver solver(restore_first_options());
-            if (kernel) {
-                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            for (const bool kernel : {false, true}) {
+                SCOPED_TRACE(fmt::format("move {}, kernel {}, v {}", i, kernel, v));
+                const auto run = [&](int cap) {
+                    SqpOptions o = restore_first_options();
+                    o.common.max_iterations = cap;
+                    o.trust_region_initial = radius;
+                    SqpSolver solver(o);
+                    if (kernel) {
+                        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true,
+                                                                                          false);
+                    }
+                    return solver.solve(hven::detail::problem_ref(m), m.start_point());
+                };
+                const bool satisfied = v < 1e-6;
+                const SqpResult r = run(100);
+                ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+                ASSERT_NEAR(r.x(0), 50.0, 1e-6) << "the premise";
+                EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+                EXPECT_EQ(r.stop_reason, StopReason::kNone);
+                EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed);
+                EXPECT_EQ(r.lambda(1) == 0.0, satisfied) << r.lambda(1);
+                EXPECT_LE(std::abs(m.ce(r.x)(1)), 1e-6);
+
+                int cut_short = 0;
+                for (int cap = 1; cap <= 12; ++cap) {
+                    SCOPED_TRACE(cap);
+                    const SqpResult c = run(cap);
+                    if (c.status == SolveStatus::kInfeasible) {
+                        EXPECT_LE(std::abs(m.ce(c.x)(1)), 1e-6);
+                    }
+                    if (c.stop_reason != StopReason::kRestorationNoClaim) {
+                        continue;
+                    }
+                    ++cut_short;
+                    EXPECT_EQ(c.status, SolveStatus::kNumericalError);
+                    EXPECT_EQ(c.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+                    EXPECT_NE(c.message.find("a constraint that was set aside as dependent is "
+                                             "violated, and no iterations were left"),
+                              std::string::npos)
+                        << c.message;
+                }
+                EXPECT_EQ(cut_short > 0, !satisfied) << "the premise: a limit that ends it there";
             }
-            const SqpResult r = solver.solve(hven::detail::problem_ref(m), m.start_point());
-            ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
-            ASSERT_NEAR(r.x(0), 50.0, 1e-9) << "the premise";
-            const bool word = v < 1e-6;
-            EXPECT_EQ(r.status, word ? SolveStatus::kInfeasible : SolveStatus::kNumericalError)
-                << r.message;
-            EXPECT_EQ(r.stop_reason, word ? StopReason::kNone : StopReason::kRestorationNoClaim);
-            EXPECT_EQ(r.infeasibility_second_order,
-                      word ? SecondOrderCheckState::kPassed : SecondOrderCheckState::kNotRun);
+        }
+        if (::testing::Test::HasFailure()) {
+            break;
         }
     }
 }
@@ -1628,6 +1753,104 @@ TEST(SqpEqualityBasis, RowSubsetModelRestrictsTheEqualityBlock) {
     EXPECT_EQ(Eigen::MatrixXd(J).row(2), net.A.row(5));
     EXPECT_THROW(detail::EqualityRowSubsetModel(model, {2, 1}), std::invalid_argument);
     EXPECT_THROW(detail::EqualityRowSubsetModel(model, {9}), std::invalid_argument);
+}
+
+// The run over every row gives the word "infeasible" only with its own second-order check: a stop
+// in force when that check is due ends the solve with it, and second derivatives that cannot be
+// had there give an evaluation failure. Both on either engine. The model is that of
+// ADroppedRowBeyondItsToleranceIsPriced; at 1.0 the first run claims nothing and makes no check, at
+// 1.5e-6 it makes one of its own, which decides nothing: the dropped row has no price yet.
+TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
+    std::mt19937 gen(20261227);
+    // A number moved by 1e-15 to 1e-9.
+    const auto nudge = [&gen]() {
+        const double u = static_cast<double>(gen()) / 4294967296.0;
+        const double sign = gen() % 2 == 0 ? 1.0 : -1.0;
+        return sign * std::pow(10.0, -15.0 + 6.0 * u);
+    };
+    for (int i = 0; i <= 120; ++i) {
+        // Move 0 is none.
+        const auto moved = [&](double v) { return i == 0 ? v : v * (1.0 + nudge()); };
+        const double reads = i % 2 == 0 ? 1.0 : 1.5e-6;
+        SCOPED_TRACE(fmt::format("move {}, the dropped row reads {}", i, reads));
+        const double v = moved(reads), a = moved((4.0 + reads) / 9.0), b = moved(2.0 + 6.0 * a);
+        const double p = moved(2.0), two = moved(2.0), one = moved(1.0);
+        const double start = moved(-3.0), radius = moved(1.0);
+        bool no_hessian = false;
+        TwoRowsApart m(Vec::Constant(1, start), 1);
+        m.ce = [=](const Vec &x) { return Vec{{x(0) - p, a * x(0) * x(0) + b * x(0) + v}}; };
+        m.je = [=](const Vec &x) { return Eigen::MatrixXd{{1.0}, {2.0 * a * x(0) + b}}; };
+        m.ci = [=](const Vec &x) { return Vec{{two * x(0) - one * x(0) * x(0)}}; };
+        m.ji = [=](const Vec &x) { return Eigen::MatrixXd{{two - 2.0 * one * x(0)}}; };
+        m.curvature = [=, &no_hessian](const Vec &le, const Vec &li) {
+            if (no_hessian && (le.array() != 0.0).any()) {
+                throw EvaluationError("no second derivative");
+            }
+            return Eigen::MatrixXd{{2.0 * a * le(1) - 2.0 * one * li(0)}};
+        };
+        for (const bool kernel : {false, true}) {
+            SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the default engine");
+            enum class How { kNothing, kStop, kToken, kNoHessian };
+            Index rows = 0, last = -1, runs = 0;
+            const auto run = [&](How how) {
+                SqpOptions o = restore_first_options();
+                o.trust_region_initial = radius;
+                SqpSolver solver(o);
+                if (kernel) {
+                    hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+                }
+                StopSource source;
+                SolveBudget budget;
+                budget.stop = source.token();
+                rows = 0;
+                runs = 0;
+                no_hessian = false;
+                solver.set_iteration_callback(
+                    [&](const IterationEvent &e) {
+                        if (e.sqp->depth == 0) {
+                            return CallbackAction::kContinue;
+                        }
+                        runs += e.iteration == 0;
+                        if (rows++ != last) {
+                            return CallbackAction::kContinue;
+                        }
+                        if (how == How::kToken) {
+                            source.request_stop();
+                        }
+                        no_hessian = how == How::kNoHessian;
+                        return how == How::kStop ? CallbackAction::kStop
+                                                 : CallbackAction::kContinue;
+                    },
+                    kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+                return solver.solve(hven::detail::problem_ref(m), m.start_point(), WarmStart{},
+                                    budget);
+            };
+            last = -1;
+            const SqpResult plain = run(How::kNothing);
+            ASSERT_EQ(plain.status, SolveStatus::kInfeasible) << plain.message;
+            ASSERT_EQ(runs, 2) << "the premise: a second run, over every row";
+            const Index checks = plain.counters.diagnostics.restoration_second_order_checks;
+            ASSERT_EQ(checks, reads > 1.0e-3 ? 1 : 2) << "the premise";
+            last = rows - 1; // the second run's last row: it has converged, and its check is due
+            for (const How how : {How::kStop, How::kToken, How::kNoHessian}) {
+                SCOPED_TRACE(static_cast<int>(how));
+                const SqpResult r = run(how);
+                const bool stop = how != How::kNoHessian;
+                EXPECT_EQ(r.status, stop ? SolveStatus::kInterrupted : SolveStatus::kNumericalError)
+                    << r.message;
+                EXPECT_EQ(r.stop_reason, how == How::kStop    ? StopReason::kCallbackStop
+                                         : how == How::kToken ? StopReason::kStopRequested
+                                                              : StopReason::kEvaluationFailure)
+                    << r.message;
+                EXPECT_FALSE(r.infeasibility_certified);
+                EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+                EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, checks);
+            }
+        }
+        if (::testing::Test::HasFailure()) {
+            break;
+        }
+    }
 }
 
 } // namespace

@@ -331,8 +331,8 @@ TEST(QpRowLimitSolves, EachReadingDecidesItsSolve) {
          10, 1.01, true, 1, 1e6, 0.1, true, SolveStatus::kOptimal},
         {"restoration's measure and its end are in the caller's units", 1e4, 1e-4, 0, 1, 1.01,
          false, 0, 100, 1.0, true, SolveStatus::kOptimal},
-        {"restoration resumes only where the caller's rows hold", 1e3, 1e-5, 1e-7, 1, 4, true, 1,
-         1e4, 10.0, true, SolveStatus::kNumericalError},
+        {"restoration resumes only where the caller's rows hold", 1e6, 1e-5, 1e-9, 1, 4, true, 1,
+         100, 0.1, true, SolveStatus::kNumericalError},
         {"a relaxed step is closed in the caller's units", 1e4, 1e-5, 1e-11, 1, 4, true, 0, 100,
          0.1, false, SolveStatus::kOptimal},
         {"the end check's QP has the row limit", 1e4, 1e-5, 1e-9, 1, 4, false, 1, 100, 10.0, true,
@@ -343,6 +343,10 @@ TEST(QpRowLimitSolves, EachReadingDecidesItsSolve) {
          SolveStatus::kOptimal},
         {"a slack is for each row's own unit", 1, 1e-5, 0, 10, 1.01, true, 0, 1e6, 0.1, false,
          SolveStatus::kOptimal},
+        {"restoration's check of its end for a way down is in the caller's units", 1e4, 1e-4, 0, 1,
+         4, false, 0, 100, 1.0, true, SolveStatus::kOptimal},
+        {"a failed QP at a row off in the caller's units is a violated linearization", 1e6, 1e-6,
+         1e-7, 10, 4, true, 0, 100, 10.0, true, SolveStatus::kOptimal},
     };
     for (const PlaceCase &c : cases) {
 #if !defined(HVEN_HAS_QP_KERNEL)

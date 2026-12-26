@@ -1338,14 +1338,15 @@ Quadratic one_row(bool equality, double q, double a, double b) {
 struct OneVariable final : detail::NlpModel {
     using Curve = test_support::CurveValue (*)(double);
     Curve f = nullptr, c = nullptr,
-          q = nullptr;     // the objective, the row c, an inequality q or none
+          q = nullptr,     // the objective, the row c, an inequality q or none
+        u = nullptr;       // and a second one, only beside q
     bool equality = false; // c is c(x) = 0, else c(x) <= 0
     Vec lo = Vec::Constant(1, -kInf), up = Vec::Constant(1, kInf), start = Vec::Zero(1);
     mutable std::vector<double> asked; // where the rows were evaluated
 
     Index n() const override { return 1; }
     Index me() const override { return equality ? 1 : 0; }
-    Index mi() const override { return (equality ? 0 : 1) + (q != nullptr ? 1 : 0); }
+    Index mi() const override { return (equality ? 0 : 1) + (q != nullptr) + (u != nullptr); }
     const Vec &lower() const override { return lo; }
     const Vec &upper() const override { return up; }
     Vec start_point() const override { return start; }
@@ -1364,8 +1365,10 @@ struct OneVariable final : detail::NlpModel {
         if (!equality) {
             r(k++) = c(x(0)).value;
         }
-        if (q != nullptr) {
-            r(k++) = q(x(0)).value;
+        for (const Curve row : {q, u}) {
+            if (row != nullptr) {
+                r(k++) = row(x(0)).value;
+            }
         }
         return r;
     }
@@ -1385,8 +1388,10 @@ struct OneVariable final : detail::NlpModel {
         if (!equality) {
             v.push_back(c(x(0)).slope);
         }
-        if (q != nullptr) {
-            v.push_back(q(x(0)).slope);
+        for (const Curve row : {q, u}) {
+            if (row != nullptr) {
+                v.push_back(row(x(0)).slope);
+            }
         }
         return column(v);
     }
@@ -1394,8 +1399,10 @@ struct OneVariable final : detail::NlpModel {
         double h = s * f(x(0)).curvature;
         Index k = 0;
         h += (equality ? le(0) : li(k++)) * c(x(0)).curvature;
-        if (q != nullptr) {
-            h += li(k++) * q(x(0)).curvature;
+        for (const Curve row : {q, u}) {
+            if (row != nullptr) {
+                h += li(k++) * row(x(0)).curvature;
+            }
         }
         return column({h});
     }
@@ -1448,7 +1455,8 @@ struct Kind {
     double radius = 1.0;
     bool soc = true;
     Index qp_iterations = 0;
-    double point = 0.0; // evaluated and not taken
+    double point = 0.0;           // evaluated and not taken
+    double feasibility_tol = 0.0; // 0: the default
 };
 
 Kind main_kind(OneVariable::Curve c, OneVariable::Curve f, double radius, double point) {
@@ -1473,6 +1481,36 @@ Kind phase_kind(OneVariable::Curve c, OneVariable::Curve q, double point, bool s
     return k;
 }
 
+// A phase of the kernel is judged by the violation (restoration.h), so a point is left only if its
+// violation is not lower, and for it to count each row is within the tolerance, here 0.1. Three
+// rows, c = 0, q <= 0 and u <= 0. At 3 only c misses, by 0.25. The linear program steps to 3.125,
+// where each row misses by 0.09: a violation of 0.27, and a feasible point. From 3 a shorter step
+// reaches 3.0625, where c misses by 0.22 and the phase ends: "infeasible", were no point held.
+CurveValue kernel_phase_row(double x) {
+    return curve_through(
+        {{2.75, 1, -2}, {3, .25, -2}, {3.0625, .22, -.5}, {3.125, .09, 0}, {3.17, .3, 0}}, x);
+}
+CurveValue kernel_phase_inequality(double x) {
+    return curve_through({{2.75, 0, 0}, {3, 0, .2}, {3.0625, 0, 1}, {3.125, .09, 0}, {3.17, 0, 0}},
+                         x);
+}
+// Here the trial at 3.125 misses c by 0.5, and its correction reaches 3.25, where each row misses
+// by 0.09.
+CurveValue kernel_phase_corrected_row(double x) {
+    return curve_through(
+        {{2.75, 1, -2}, {3, .25, -2}, {3.0625, .22, -.5}, {3.125, .5, 0}, {3.25, .09, 0}}, x);
+}
+CurveValue kernel_phase_corrected_inequality(double x) {
+    return curve_through({{2.75, 0, 0}, {3, 0, .2}, {3.0625, 0, 1}, {3.125, 0, 0}, {3.25, .09, 0}},
+                         x);
+}
+Kind kernel_phase_kind(OneVariable::Curve c, OneVariable::Curve q, double point, bool soc) {
+    Kind k = phase_kind(c, q, point, soc);
+    k.model.u = q;
+    k.feasibility_tol = 0.1;
+    return k;
+}
+
 // Walk or kernel, and the model handed in as it is or as an Nlp.
 class EvaluatedPoint : public ::testing::TestWithParam<std::tuple<bool, bool>> {
   protected:
@@ -1484,6 +1522,9 @@ class EvaluatedPoint : public ::testing::TestWithParam<std::tuple<bool, bool>> {
         o.trust_region_initial = k.radius;
         o.trust_region_max = k.radius;
         o.advanced.second_order_correction = k.soc;
+        if (k.feasibility_tol > 0.0) {
+            o.common.feasibility_tol = k.feasibility_tol;
+        }
         if (k.qp_iterations > 0) {
             o.qp.max_iterations = k.qp_iterations;
         }
@@ -1522,7 +1563,15 @@ TEST_P(EvaluatedPoint, ThePointOfAFailedSubproblemCounts) {
     Kind k = main_kind(main_row, falls_then_high, 1.0, 1.0);
     k.qp_iterations = 1;
     const SqpResult r = solve_kind(k);
-    expect_no_claim(r);
+    if (std::get<0>(GetParam())) {
+        // One iteration answers no subproblem of the kernel, the phase's neither: it fails, and
+        // nothing is claimed. So this does not show that the point counts; the test of this name in
+        // seam/test_kernel_restoration_seams.cpp does.
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        EXPECT_FALSE(r.infeasibility_certified);
+    } else {
+        expect_no_claim(r);
+    }
     // The first subproblem failed, and the solve went on: the point is that of its attempt.
     EXPECT_GT(r.counters.qp_failures_routed, 0);
     ASSERT_GT(r.history.size(), 1U);
@@ -1550,12 +1599,18 @@ TEST_P(EvaluatedPoint, AnElasticStepsPointCounts) {
 TEST_P(EvaluatedPoint, ARestorationTrialPointCounts) {
     for (const bool soc : {false, true}) {
         SCOPED_TRACE(soc);
-        expect_no_claim(solve_kind(phase_kind(phase_row, phase_inequality, 3.0, soc)));
+        expect_no_claim(solve_kind(
+            std::get<0>(GetParam())
+                ? kernel_phase_kind(kernel_phase_row, kernel_phase_inequality, 3.125, soc)
+                : phase_kind(phase_row, phase_inequality, 3.0, soc)));
     }
 }
 TEST_P(EvaluatedPoint, ARestorationCorrectionPointCounts) {
     expect_no_claim(
-        solve_kind(phase_kind(phase_corrected_row, phase_corrected_inequality, 2.5, true)));
+        solve_kind(std::get<0>(GetParam())
+                       ? kernel_phase_kind(kernel_phase_corrected_row,
+                                           kernel_phase_corrected_inequality, 3.25, true)
+                       : phase_kind(phase_corrected_row, phase_corrected_inequality, 2.5, true)));
 }
 TEST_P(EvaluatedPoint, APointWithinTheToleranceCountsAndOneBeyondItDoesNot) {
     expect_no_claim(solve_kind(main_kind(main_row_just_within, falls_then_high, 1.0, 1.0)));
@@ -2047,17 +2102,12 @@ struct Runs {
     int all = 0, first_at_three = 0;
     bool main_at_three = false;
 };
-SqpResult solve_and_count(const Model &m, bool kernel, Runs &runs) {
+SqpResult solve_and_count(const Model &m, Runs &runs) {
     SqpOptions opts;
     opts.trust_region_initial = kPathRadius;
     opts.trust_region_max = kPathRadius;
     opts.common.max_iterations = 200;
     SqpSolver solver(opts);
-    if (kernel) {
-#if defined(HVEN_HAS_QP_KERNEL)
-        detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
-#endif
-    }
     solver.set_iteration_callback(
         [&runs](const IterationEvent &ev) {
             const bool there = std::abs(ev.x(0) - 3.0) <= 1e-7;
@@ -2079,36 +2129,32 @@ TEST(FeasiblePointHeld, AnIterateBeforeRestorationStartsAgainCounts) {
     // The first run passes 3 and ends elsewhere. Restoration starts again, from the lower point
     // that the second-order check found or over the row that was set aside, and the second run
     // meets no feasible point.
+    // A phase of the kernel is judged by the violation and ends at the first feasible point, here
+    // 3: on these models it has no second run to start again. Its case is the test of this name in
+    // seam/test_kernel_restoration_seams.cpp.
     for (const bool aside : {false, true}) {
-        for (const bool kernel : {false, true}) {
-#if !defined(HVEN_HAS_QP_KERNEL)
-            if (kernel) {
-                continue;
-            }
-#endif
-            SCOPED_TRACE(testing::Message() << "aside " << aside << ", kernel " << kernel);
-            Runs runs;
-            Model m = aside ? with_a_row_set_aside() : with_a_way_along_y();
-            {
-                // With an objective at 3 the solve goes on from there, and 3 is the solution. The
-                // run over the row that was set aside is then not needed.
-                const SqpResult solved = solve_and_count(m, kernel, runs);
-                ASSERT_EQ(runs.all, aside ? 1 : 2) << "the premise";
-                ASSERT_EQ(runs.first_at_three, 1) << "the premise";
-                EXPECT_EQ(solved.status, SolveStatus::kOptimal) << solved.message;
-                EXPECT_NEAR(solved.x(0), 3.0, 1e-6);
-                runs = Runs{};
-            }
-            m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
-            const SqpResult r = solve_and_count(m, kernel, runs);
-            ASSERT_EQ(r.counters.restoration_entries, 1) << "the premise";
-            ASSERT_EQ(runs.all, 2) << "the premise";
+        SCOPED_TRACE(testing::Message() << "aside " << aside);
+        Runs runs;
+        Model m = aside ? with_a_row_set_aside() : with_a_way_along_y();
+        {
+            // With an objective at 3 the solve goes on from there, and 3 is the solution. The
+            // run over the row that was set aside is then not needed.
+            const SqpResult solved = solve_and_count(m, runs);
+            ASSERT_EQ(runs.all, aside ? 1 : 2) << "the premise";
             ASSERT_EQ(runs.first_at_three, 1) << "the premise";
-            ASSERT_FALSE(runs.main_at_three) << "the premise";
-            ASSERT_EQ(r.equality_basis.dropped_rows.size(), aside ? 1u : 0u) << "the premise";
-            EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, aside ? 0 : 1);
-            expect_no_claim(r);
+            EXPECT_EQ(solved.status, SolveStatus::kOptimal) << solved.message;
+            EXPECT_NEAR(solved.x(0), 3.0, 1e-6);
+            runs = Runs{};
         }
+        m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
+        const SqpResult r = solve_and_count(m, runs);
+        ASSERT_EQ(r.counters.restoration_entries, 1) << "the premise";
+        ASSERT_EQ(runs.all, 2) << "the premise";
+        ASSERT_EQ(runs.first_at_three, 1) << "the premise";
+        ASSERT_FALSE(runs.main_at_three) << "the premise";
+        ASSERT_EQ(r.equality_basis.dropped_rows.size(), aside ? 1u : 0u) << "the premise";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, aside ? 0 : 1);
+        expect_no_claim(r);
     }
 }
 
@@ -2117,14 +2163,17 @@ TEST(FeasiblePointHeld, WithTheKernelTheSolveGoesOnFromAnIterateInsideRestoratio
     expect_solved_at_three(true);
 }
 
-TEST(FeasiblePointHeld, WithTheKernelAnIterateInsideRestorationCounts) {
+// The phase on the kernel ends at the feasible point itself. Without an objective there the solve
+// cannot go on from it, and nothing is claimed.
+TEST(FeasiblePointHeld, WithTheKernelAPhaseThatEndsWithoutAnObjectiveClaimsNothing) {
     Quadratic m = feasible_at_three_only();
-    m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
+    m.blind_at = 3.0;
     SqpOptions opts;
     opts.trust_region_initial = 10.0;
     const SqpResult r = solve_on(m, opts, true);
-    expect_no_claim(r);
-    EXPECT_NEAR(r.x(0), 1.0, 1e-6);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_TRUE(says(r, "where the model is not finite")) << r.message;
 }
 
 TEST(FeasiblePointHeld, WithTheKernelAnAcceptedIterateCounts) {

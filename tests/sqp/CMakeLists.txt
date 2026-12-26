@@ -76,7 +76,8 @@ list(APPEND _hven_sqp_sources
 list(APPEND _hven_sqp_sources test_kernel_qp_adapter.cpp)
 set(_hven_sqp_kernel_seam_sources seam/test_active_set_kernel_driver_seams.cpp
     seam/test_kernel_corrections_seams.cpp seam/test_kernel_elastic_rungs_seams.cpp
-    seam/test_kernel_last_point_seams.cpp seam/test_kernel_qp_adapter_seams.cpp)
+    seam/test_kernel_last_point_seams.cpp seam/test_kernel_qp_adapter_seams.cpp
+    seam/test_kernel_restoration_seams.cpp)
 
 hven_add_test_executable(hven_sqp_tests
     SOURCES ${_hven_sqp_sources}

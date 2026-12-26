@@ -716,6 +716,21 @@ Vec RestorationModel::original_x(const Vec &y) const {
     return y.size() >= nx_ ? Vec(y.head(nx_)) : Vec::Zero(nx_);
 }
 
+StepVerdict RestorationViolationStrategy::judge(const StepContext &ctx) {
+    last_cause_ = RejectCause::kNone;
+    if (!std::isfinite(ctx.f_old) || !std::isfinite(ctx.f_new) || !std::isfinite(ctx.pred_df)) {
+        last_cause_ = RejectCause::kNonFinite;
+        return StepVerdict::kReject;
+    }
+    const double fall = ctx.f_old - ctx.f_new;
+    // fall > 0 too: kFunnelSigma * pred_df can round to 0.
+    if (ctx.pred_df > 0.0 && fall > 0.0 && fall >= kFunnelSigma * ctx.pred_df) {
+        return StepVerdict::kAcceptObjectiveStep;
+    }
+    last_cause_ = RejectCause::kArmijo;
+    return StepVerdict::kReject;
+}
+
 double RestorationModel::original_violation_l1(const Vec &y, const Vec &ce, const Vec &ci) const {
     if (y.size() != n_ || ce.size() != me_ || ci.size() != mi_) {
         throw std::invalid_argument(fmt::format(

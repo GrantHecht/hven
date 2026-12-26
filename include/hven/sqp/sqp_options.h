@@ -459,12 +459,14 @@ struct SqpAdvancedOptions {
     double restoration_resume_reduction = 0.1;
 
     /// The restoration phase's stall window: the phase ends when its best violation has not fallen
-    /// by 10% over this many factorizations and at least five passes; a window of 0 means after
-    /// five passes.
+    /// by 10% over this many units of work and at least five passes; a window of 0 means after five
+    /// passes.
     ///
-    /// The restoration phase's stall window, in factorizations; >= 0, default 5000.
+    /// The restoration phase's stall window, in units of work; >= 0, default 5000. A unit is a
+    /// factorization of the walk; on the internal active-set QP kernel, which no option selects, it
+    /// is a minor iteration, for a subproblem there can need no factorization at all.
     /// The phase ends when its best parent violation (over every phase iterate) has not fallen
-    /// by at least 10% over the last this-many factorizations, measured against a reference at
+    /// by at least 10% over the last this-many units, measured against a reference at
     /// least five passes back: a stall verdict rests on at least six passes of the
     /// current run, so a window of 0 means "after five passes". A regularized restart starts a
     /// fresh window but keeps the best. A stalled phase ends at its best-h point; one the

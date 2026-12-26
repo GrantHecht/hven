@@ -311,7 +311,7 @@ their intervals. Both read the rows in the caller's units and judge the slope in
 | Row violated by more than `f`, at most `2 f` | any multiplier of its interval | multiplier 1 or -1 |
 | Row within `f` of its bound | any multiplier of its interval | the returned one, cut to its interval |
 | Inequality satisfied by more than `f` | can carry a multiplier; multiplier times distance at most `t`, for each row alone | not counted |
-| Equality set aside as dependent | multiplier 0; a violation above `2 f` gives no verdict | not counted within `f`; else counted with 1 or -1 |
+| Equality set aside as dependent | multiplier 0. Violated by more than `f`, restoration first goes on over every row and gives it one; with no iteration left for that, a violation above `2 f` gives no verdict | not counted within `f`; else counted with 1 or -1 |
 
 The interval of a multiplier is [-1, 1] for an equality and [0, 1] for an inequality.
 

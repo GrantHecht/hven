@@ -1984,14 +1984,15 @@ ladder's. For a promoted second-order correction it says whether the correction 
 
 `hven/detail/sqp/kernel_qp_adapter_seam.h` holds `KernelQpAdapterSeam`: three per-thread hooks, compiled only
 under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`, `KernelQpAdapterSigns.*`, `KernelQpAdapterModeSeams.*`, and
-`ActiveSetKernelDriverSeams.*` for what the SQP driver does without an answer of the kernel). It sits in
+for what the SQP driver does without an answer of the kernel `ActiveSetKernelDriverSeams.*`, `KernelLastPoint.*`,
+`KernelElasticRungs.*`, `KernelCorrections.*` and `KernelRestoration.*`). It sits in
 `src/sqp/kernel_qp_adapter.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_result(solve, result)` is called after each solve of the kernel, with 1 or 2 for the solve of the call, before
   anything has been read from the result. It may change the result, or throw as if the kernel had.
 * `on_reading(sides_let_go, certificate)` is called after each reading of an answer and may change it.
 * `on_start(start)` is called once per call of the adapter, before its first solve, with what that
-  solve starts from, and only reads it (`KernelCorrections.*`).
+  solve starts from, and only reads it (`KernelCorrections.*`, `KernelRestoration.*`).
 
 **Why it is needed.** The adapter refuses a step that is twice above the value at 0 where 0 meets every row, a
 proof that does not hold on the problem as given, a point far off its rows, a number that is not finite, and
@@ -2012,8 +2013,9 @@ nothing leaves `solve()`, that the message says so, that no infeasibility is cla
 claimed optimum is the problem's; that a `BackendError` thrown at each of them leaves `solve()`,
 unless it is the refusal of a matrix for its numbers (`src/kkt/numeric_refusal.h`); and
 that a walk which ended in an exception takes the rungs of the retry ladder that the same walk's own
-failure takes. The restoration sub-solve always runs the walk and sets no equality row aside, so it
-passes six of the places; the test holds which. How long the step would have been that an exception
+failure takes. The restoration sub-solve runs the walk, or the active-set kernel where that is on
+with no walk behind it, and sets no equality row aside, so it passes nine of the places; the test
+holds which. How long the step would have been that an exception
 left missing is not known, so the ladder tries a smaller region for it also where the walk's own
 failure, with a short step, would not. The seam sits in the Apache-2.0 header that owns the
 boundary (`inner_boundary.h`), and a library built without `HVEN_TESTING` has no trace of it.

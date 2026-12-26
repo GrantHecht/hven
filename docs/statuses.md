@@ -178,10 +178,13 @@ take seconds with millions of nonzeros.
   of the violation left beyond `feasibility_tol`
   ([what this means](#how-far-away-a-feasible-point-can-be)). All of this speaks of every constraint
   in your units, also of equality constraints that the solver set aside as dependent
-  (`result.equality_basis.dropped_rows`). In the verdict's own test a constraint violated by at most
-  `2 * feasibility_tol` counts as satisfied; the second-order check, and with it the second sentence
-  above, counts it as violated from `feasibility_tol` on. With row or column scaling the slope is
-  judged by the same rule as for `kOptimal`. The flag then says whether the proof above succeeded.
+  (`result.equality_basis.dropped_rows`). Restoration first works without those, and goes on over
+  every constraint where one of them is then violated by more than `feasibility_tol`; where no
+  iteration is left for that, the same tests decide at the point reached. In the verdict's own test a
+  constraint violated by at most `2 * feasibility_tol` counts as satisfied; the second-order check,
+  and with it the second sentence above, counts it as violated from `feasibility_tol` on. With row or
+  column scaling the slope is judged by the same rule as for `kOptimal`. The flag then says whether
+  the proof above succeeded.
   `result.infeasibility_second_order` says what the second-order check established; it has no part
   in the proof:
   - `kPassed`: over the constraints of the second sentence the slope is zero to `optimality_tol`,

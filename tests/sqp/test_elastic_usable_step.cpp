@@ -5,7 +5,8 @@
 // Where the active-set kernel alone solves the main subproblems, and in the restoration phase of
 // such a run: if it lowers the linearized violation by a share of it that shrinks with the radius
 // (ElasticQp::useful_fall), or if the iterate's rows are met in the solver's units and the model
-// promises a fall of f. Otherwise restoration begins. Everywhere else the promise of f is always enough.
+// promises a fall of f. Otherwise restoration begins. Everywhere else the promise of f is always
+// enough.
 
 #include <cstddef>
 #include <initializer_list>
@@ -300,8 +301,7 @@ struct PhaseRows final : TraceSink {
 // The phase of a run that is not the kernel's alone keeps the former rule: a step that approaches
 // its rows by less than the (here loose) tolerance and promises no fall of its objective is none.
 // The phase ends there, begins once more from that point, ends in the same way, and the solve with
-// it, without a claim. In a run of the kernel the same step is one: the phase goes on to a point
-// where the violation is least, and the solve ends infeasible.
+// it, without a claim. A phase of the kernel alone climbs no ladder here at all.
 TEST(ElasticUsableStep, ThePhaseOfAnyOtherRunKeepsTheFormerRule) {
     const RowThatJumps model;
     SqpOptions opts;
@@ -318,6 +318,18 @@ TEST(ElasticUsableStep, ThePhaseOfAnyOtherRunKeepsTheFormerRule) {
         PhaseRows phase;
         solver.attach_trace(&phase);
         const SqpResult r = solver.solve(problem_ref(model), model.start_point());
+        if (engine == Engine::kKernel) {
+            // A phase of the kernel is judged by the violation (restoration.h): every iterate of
+            // it has its slacks in closed form, so no subproblem is without a point and no
+            // ladder, with either rule, is climbed. The solve ends infeasible as before.
+            ASSERT_GE(phase.rows.size(), 3u) << "the premise";
+            for (const IterationRecord &row : phase.rows) {
+                EXPECT_FALSE(row.diagnostics.sqp->ladder.has_value());
+            }
+            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+            EXPECT_EQ(r.counters.restoration_entries, 1);
+            continue;
+        }
         ASSERT_GE(phase.rows.size(), 3u) << "the premise";
         const double open = phase.rows[1].sqp->violation_l1;
         ASSERT_NEAR(open, 0.5 + RowThatJumps::kRadius, 1e-12) << "the premise: the first jump";
@@ -327,11 +339,9 @@ TEST(ElasticUsableStep, ThePhaseOfAnyOtherRunKeepsTheFormerRule) {
         ASSERT_GT(open - ladder.slack_l1, RowThatJumps::kRadius) << "the premise: an approach";
         ASSERT_LT(open - ladder.slack_l1, 0.8 * opts.common.feasibility_tol) << "the premise";
         ASSERT_FALSE(ladder.promises_f) << "the premise";
-        const bool must_approach = engine == Engine::kKernel;
-        EXPECT_EQ(ladder.reduced, must_approach);
-        EXPECT_EQ(ladder.exhausted, !must_approach);
-        EXPECT_EQ(r.status, must_approach ? SolveStatus::kInfeasible : SolveStatus::kNumericalError)
-            << r.message;
+        EXPECT_FALSE(ladder.reduced);
+        EXPECT_TRUE(ladder.exhausted);
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
         EXPECT_EQ(r.counters.restoration_entries, 1);
     }
 }
@@ -485,21 +495,6 @@ TEST(ElasticUsableStep, AStepThatOnlyPromisesFDoesNotLeadToTheOrigin) {
     ASSERT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_NEAR(r.x.prod(), 1.0, 1e-6);
     EXPECT_NEAR(r.f, 3.0, 1e-5);
-}
-
-// The restoration phase of a run on the kernel follows the rule too, though the walk solves its
-// subproblems. With the loose tolerance a step within the small radius approaches the phase's rows
-// by less than the tolerance and promises no fall of the phase's objective: by the former rule the
-// phase ends there, and with it the solve.
-TEST(ElasticUsableStep, ThePhaseOfAKernelRunFollowsTheRun) {
-    SqpOptions opts;
-    opts.common.feasibility_tol = 0.1;
-    opts.trust_region_initial = 1.0;
-    const SqpResult r =
-        solve(test_support::ValleyProblem(), Engine::kKernel, opts, vec({-1.0, 3.5}));
-    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-    EXPECT_EQ(r.counters.restoration_entries, 1);
-    EXPECT_NEAR(r.x(1), -2.5e-10, 1e-6);
 }
 
 #endif // HVEN_HAS_QP_KERNEL

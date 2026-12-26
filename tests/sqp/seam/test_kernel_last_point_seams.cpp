@@ -485,8 +485,8 @@ TEST_F(KernelLastPoint, LeavesNoHotHandle) {
     EXPECT_EQ(hven::detail::SqpWarmAccess::state(r.sqp_warm_start).hot, nullptr);
 }
 
-// The walk's solves by place: none for the main subproblem and its correction, and what stays with
-// it is seen.
+// The walk's solves by place: none without the walk behind the kernel, in a restoration neither,
+// and what stays with the walk is seen.
 TEST_F(KernelLastPoint, TheWalksSolvesAreCountedByPlace) {
     const Solved circle = solve(CircleProblem());
     ASSERT_EQ(circle.status, SolveStatus::kOptimal);
@@ -498,8 +498,15 @@ TEST_F(KernelLastPoint, TheWalksSolvesAreCountedByPlace) {
     o.trust_region_initial = 8.0;
     const Solved valley = solve(ValleyProblem(), o);
     ASSERT_GT(valley.counters.restoration_iters, 0);
-    EXPECT_EQ(valley.walks(InnerPlace::kWalk), 0);
-    EXPECT_GE(valley.walks_in_restoration(), valley.counters.restoration_iters);
+    EXPECT_EQ(valley.walks(), 0);
+    EXPECT_EQ(valley.walks_in_restoration(), 0);
+
+    SqpSolver both(o);
+    SqpSolverAccess::impl(both).use_active_set_kernel(true, /*walk_behind=*/true);
+    const ValleyProblem v;
+    const Solved behind = solve_with(both, hven::detail::problem_ref(v), v.start_point());
+    ASSERT_GT(behind.counters.restoration_iters, 0);
+    EXPECT_GE(behind.walks_in_restoration(), behind.counters.restoration_iters);
 
     SqpSolver plain(quiet());
     const LineProblem m(0.0, 0.0);

@@ -197,9 +197,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    are common.
 
    **Where the solve ends without a statement.** An equality constraint that the solver set aside as
-   dependent (`equality_basis.dropped_rows`) can be violated by one to two `feasibility_tol` where a
-   restoration phase ends, and has no multiplier of its own there. The solve can then end
-   `kNumericalError` with stop reason `kRestorationNoClaim`, also where the problem is infeasible.
+   dependent (`equality_basis.dropped_rows`) has no multiplier of its own where a restoration phase
+   ends. Where it is violated there, restoration goes on over every constraint. If
+   `common.max_iterations` leaves no iteration for that, the solve can end `kNumericalError` with
+   stop reason `kRestorationNoClaim`, also where the problem is infeasible.
 
    **SQP: a certified infeasibility is about the evaluated Jacobian.** `infeasibility_certified` is
    proved from the constraint values and the Jacobian as your functions returned them. For a

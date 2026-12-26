@@ -97,7 +97,7 @@ struct Arranged {
     std::vector<InnerPlace> reaches_in_restoration;
     bool warm = false;   // solve once undisturbed first and start from its answer
     bool kernel = false; // the active-set kernel solves the main subproblems
-    bool alone = false;  // and the elastic rungs, with no walk behind it
+    bool alone = false;  // and everything else on this route, with no walk behind it
     // The model's solution, given where how the undisturbed solve ends is not asked. A solve that
     // claims a solution must be there.
     std::optional<Vec> solution;
@@ -290,8 +290,8 @@ std::vector<Arranged> setups() {
         o.advanced.qp_iteration_limit_retry = true;
         out.push_back({"lift, cap retry", line, o, none, {InnerPlace::kQuasiNewtonCapRetry}, {}});
     }
-    // The restoration sub-solve always runs the walk. It passes the projection and the lift on its
-    // way, where no row is set aside: six places.
+    // The restoration sub-solve runs the walk, or the kernel where that is alone. It passes the
+    // projection and the lift on its way, where no row is set aside.
     {
         SqpOptions o = quiet();
         o.trust_region_initial = 8.0;
@@ -325,13 +325,39 @@ std::vector<Arranged> setups() {
         o.advanced.qp_iteration_limit_retry = true;
         out.push_back({"restoration, cap retry", valley, o, none, {}, {InnerPlace::kCapRetry}});
     }
+#if defined(HVEN_HAS_QP_KERNEL)
+    {
+        SqpOptions o = quiet();
+        o.trust_region_initial = 8.0;
+        Arranged s{"kernel, restoration", valley, o, none, {}, {InnerPlace::kKernel}};
+        s.kernel = true;
+        s.alone = true;
+        out.push_back(s);
+        s.name = "kernel, restoration, elastic";
+        s.arrange = [] {
+            Ladder::fail_restoration_walk_qps = 1;
+            Ladder::exhaust_restoration_elastic = 1;
+        };
+        s.reaches_in_restoration = {InnerPlace::kElasticKernel};
+        out.push_back(s);
+        s.name = "kernel, restoration, correction";
+        s.model = flat_valley;
+        s.arrange = none;
+        s.options.advanced.second_order_correction = true;
+        s.options.trust_region_initial = 4.0; // from 8 the kernel's phase corrects nothing
+        s.reaches_in_restoration = {InnerPlace::kCorrectionKernel};
+        s.solution = (Vec(2) << 5e-7, -2.5e-10).finished();
+        out.push_back(s);
+    }
+#endif
     return out;
 }
 
-// The kernel's calls of the last solve(): each has one end, a converted one included.
+// The kernel's calls of the last solve(), and those of its restorations: each has one end, a
+// converted one included.
 MainKernelCounts kernel_counts;
-void expect_kernel_sum() {
-    const MainKernelCounts &k = kernel_counts;
+std::vector<hven::detail::RestorationRunKernelCounts> phase_counts;
+void expect_kernel_sum(const MainKernelCounts &k) {
     EXPECT_EQ(k.asked, k.optimal + k.inexact + k.infeasible + k.refused_stopped + k.refused_limit +
                            k.refused_unproved + k.refused_uncertified + k.refused_basis +
                            k.refused_inexact + k.refused_worse_than_zero + k.refused_other);
@@ -364,6 +390,7 @@ SqpResult solve(const Arranged &s, TwoVariableModel &model, const std::function<
         throw;
     }
     kernel_counts = SqpSolverAccess::impl(solver).kernel_counts();
+    phase_counts = SqpSolverAccess::impl(solver).restoration_kernel_counts();
     return r;
 }
 
@@ -435,9 +462,15 @@ void inject(const Arranged &s, InnerPlace place, bool nested, double f_star, Out
                 EXPECT_NE(r.message.find(inner_place_name(place)), std::string::npos) << r.message;
                 EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
                 EXPECT_TRUE(r.x.allFinite());
-                expect_kernel_sum();
-                EXPECT_EQ(kernel_counts.refused_other,
-                          place == InnerPlace::kKernel ? Throw::thrown : 0);
+                expect_kernel_sum(kernel_counts);
+                Index in_phases = 0;
+                for (const auto &run : phase_counts) {
+                    expect_kernel_sum(run.main);
+                    in_phases += run.main.refused_other;
+                }
+                const Index converted = place == InnerPlace::kKernel ? Throw::thrown : 0;
+                EXPECT_EQ(kernel_counts.refused_other, nested ? 0 : converted);
+                EXPECT_EQ(in_phases, nested ? converted : 0);
                 expect_a_claim_is_right(s, *model, r, f_star);
             }
         }
@@ -485,9 +518,13 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
         EXPECT_EQ(main_seen[static_cast<std::size_t>(p)],
                   in_build && place != InnerPlace::kFallbackAfterLadder)
             << p;
+        const bool on_the_kernel = place == InnerPlace::kKernel ||
+                                   place == InnerPlace::kElasticKernel ||
+                                   place == InnerPlace::kCorrectionKernel;
         const bool nested = place == InnerPlace::kWalk || place == InnerPlace::kCapRetry ||
                             place == InnerPlace::kElasticWalk || place == InnerPlace::kCorrection ||
-                            place == InnerPlace::kProjection || place == InnerPlace::kLiftStep;
+                            place == InnerPlace::kProjection || place == InnerPlace::kLiftStep ||
+                            (in_build && on_the_kernel);
         EXPECT_EQ(nested_seen[static_cast<std::size_t>(p)], nested) << p;
     }
     std::string ended;
@@ -1312,7 +1349,7 @@ TEST(SqpInnerBoundarySeam, TheKernelAndTheWalkBehindItBothFail) {
     EXPECT_GE(Throw::thrown, 1);
     EXPECT_GE(kernel_counts.asked, 1);
     EXPECT_EQ(kernel_counts.refused_other, kernel_counts.asked);
-    expect_kernel_sum();
+    expect_kernel_sum(kernel_counts);
     EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_NE(r.message.find("the kernel's exception"), std::string::npos) << r.message;
 }
