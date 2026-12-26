@@ -39,8 +39,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   behaviour, in 0.2.0 to 0.2.2). No wrong result is known.
 - **Fixed: `infeasible`, also certified, although the second-order check had not run.** A fault of
   released versions, 0.2.0 to 0.2.2, with two causes: a factorization limit, a deadline, a stop
-  token or a callback's stop that was already in force when the check was due; and second
-  derivatives that the model could not give there (`EvaluationError`) or returned not finite. In
+  token or a callback's stop that was already in force when the check was due; and a model that
+  could not give what the check asked for (`EvaluationError`, or a value that is not finite): second
+  derivatives, or the constraints at a trial point near the returned one. In
   both the solve could end `infeasible` on a feasible problem, for example at a start point that
   maximizes the violation.
   - *Now:* a limit or stop ends the solve with that limit or stop. A check that cannot evaluate the

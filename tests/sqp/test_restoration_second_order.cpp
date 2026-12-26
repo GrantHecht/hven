@@ -1985,11 +1985,52 @@ TEST_P(SqpNoWordWithoutTheCheck, ACheckThatCannotEvaluateTheModelGivesNoWord) {
                 << which << " c " << c;
             EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1) << which;
             EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1) << which;
-            EXPECT_NE(r.message.find("second derivatives could not be evaluated"),
-                      std::string::npos)
+            EXPECT_NE(r.message.find("the model could not be evaluated"), std::string::npos)
                 << which << " c " << c << ": " << r.message;
             ASSERT_EQ(r.x.size(), 1);
             EXPECT_LE(std::abs(r.x(0)), 1e-6) << which << " c " << c;
+            expect_partition(r.counters);
+        }
+    }
+}
+
+// The rows have no value beside the point, where the check tries its directions. It cannot confirm
+// what the second derivatives show, and that is no verdict either.
+TEST_P(SqpNoWordWithoutTheCheck, RowsWithoutAValueAtTheTrialPointsGiveNoWord) {
+    for (const bool inequality : {false, true}) {
+        for (const bool not_finite : {false, true}) {
+            FnModel m = parabola(2.0);
+            const auto rows = [not_finite](const Vec &x) {
+                if (x(0) != 0.0) {
+                    if (not_finite) {
+                        return Vec{{std::numeric_limits<double>::quiet_NaN()}};
+                    }
+                    throw EvaluationError("no value beside 0");
+                }
+                return Vec{{2.0 - x(0) * x(0)}};
+            };
+            if (inequality) {
+                m.me_ = 0;
+                m.mi_ = 1;
+                m.ci = rows;
+                m.ji = m.je;
+                m.ce = [](const Vec &) { return Vec(0); };
+                m.je = [](const Vec &) { return Mat(0, 1); };
+                m.hess = [](const Vec &, double s, const Vec &, const Vec &li) {
+                    return Mat{{s - 2 * li(0)}};
+                };
+            } else {
+                m.ce = rows;
+            }
+            SqpSolver s(options(false));
+            use_engine(s, GetParam());
+            const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError)
+                << inequality << not_finite << ": " << r.message;
+            EXPECT_EQ(r.stop_reason, StopReason::kEvaluationFailure)
+                << inequality << not_finite << ": " << r.message;
+            EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1)
+                << inequality << not_finite;
             expect_partition(r.counters);
         }
     }

@@ -11230,9 +11230,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             st.resto.detail = second_order_detail;
         }
         if (st.resto.reason == StopReason::kEvaluationFailure) {
-            st.resto.detail = "the second derivatives could not be evaluated where the "
-                              "second-order check of feasibility restoration needed them; the "
-                              "point violates the constraints, and no statement is made about them";
+            st.resto.detail = "the model could not be evaluated where the second-order check of "
+                              "feasibility restoration needed it (second derivatives, or the "
+                              "constraints at a trial point); the point violates the constraints, "
+                              "and no statement is made about them";
         }
         if (st.resto.status == SolveStatus::kStalled) {
             st.resto.detail = "feasibility restoration ended where the constraints are still "

@@ -145,8 +145,9 @@ enum class SecondOrderLimitedReason {
     kNumerical,              ///< a decomposition, factorization or solve failed or was unclean
     kRankUnestablished,      ///< large tier: full row rank of the held rows not established
     kMultiplierInconsistent, ///< the multiplier is not stationary to kSecondOrderMultiplierGross
-    kEvaluationFailed,       ///< a model evaluation threw EvaluationError or was not finite: the
-                             ///< solve ends as an evaluation failure, with no word
+    kEvaluationFailed,       ///< a model evaluation threw EvaluationError or was not finite, a
+                             ///< derivative or the rows at a trial point: the solve ends as an
+                             ///< evaluation failure, with no word
     kDifferencedNoProof,     ///< differenced mode, a cone of dimension > 0: the search found no
                              ///< negative curvature at the differencing resolution, which proves
                              ///< nothing (a cone {0} passes in both modes)

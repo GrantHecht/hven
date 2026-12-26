@@ -180,7 +180,9 @@ ends the solve with that limit or stop (`kWorkLimit`, `kTimeLimit` or `kInterrup
 check needs second derivatives that your model cannot give (an `EvaluationError`) or that are not
 finite, the solve ends `kNumericalError` with stop reason `kEvaluationFailure`, at a point that
 violates the constraints, with no statement about them. Under quasi-Newton second derivatives the
-same holds for the constraint Jacobian at the points the check differences.
+same holds for the constraint Jacobian at the points the check differences. So it does where the
+check cannot decide because your constraints have no finite value at a point near the returned one
+that it tried.
 
 Where the second-order check refutes the point, that is, finds a point of lower violation, and no
 escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with

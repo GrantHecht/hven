@@ -474,8 +474,8 @@ refutes with an evaluated lower point.
 
 * **V3-3a** (finding 3, limits arriving during the terminal operation): no code change; the true
   statement is "limits are honoured before every operation" (section 7, corrected).
-* **V3-3b** (finding 3, limits already in force): reversed, section 7. Bucket: `_limited`; since 0.2.3 `_limit_stops`, and the
-  solve ends with the limit.
+* **V3-3b** (finding 3, limits already in force): reversed, section 7. Bucket: `_limited`; since 0.2.3
+  `_limit_stops`, and the solve ends with the limit.
 * **V3-4** (finding 4): the large tier's pass is a shifted-tolerance statement by design: no reduced
   eigenvalue below `-1e-6 max|H_ij|` (`kSecondOrderLargeShiftRel`); the dense tier's is "no reduced
   eigenvalue below `-max(64 n eps ||H||_F, ||H - H'||_F)`". Both are now written "passed to the
@@ -570,8 +570,8 @@ failing_first_v2.log, ctest logs, movers.txt, v2_to_v3.txt, states.txt, cost.txt
   (the two solves agree on status, state, message and every counter) and the second-order
   assertions added to `Callback.SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedExit`.
   (Since 0.2.3 a stop in force ends the solve `kInterrupted`, from either source; section 7. The
-  two tests are now `...LimitTheCheckAlike`'s successor `...StopBeforeTheCheckAlike` and
-  `...StopsBeforeTheSecondOrderCheck`.)
+  two tests are now `Callback.SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowStopBeforeTheCheckAlike`
+  and `Callback.SqpStopOnTheRestorationsConvergedRowStopsBeforeTheSecondOrderCheck`.)
 
 ### 13.8 Evidence (V3-7, V3-8)
 

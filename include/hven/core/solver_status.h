@@ -301,7 +301,8 @@ enum class StopReason {
     /// non-finite value), the iterate was not acceptable and feasibility
     /// restoration could not take over. Verdict kNumericalError. Interior-point.
     /// On the SQP engine: the second-order check of a restoration could not evaluate the model
-    /// where it needed it, so no statement is made about the violated constraints.
+    /// where it needed it (derivatives, or rows at a trial point), so no statement is made about
+    /// the violated constraints.
     kEvaluationFailure = 6,
     /// A stage of the interior-point iteration stopped making progress. Verdict
     /// kStalled. Interior-point.
