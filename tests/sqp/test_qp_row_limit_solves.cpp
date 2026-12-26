@@ -108,6 +108,74 @@ struct TwoRows final : NlpModel {
     }
 };
 
+/// Two rows of a slope with curvature far away, beside e + x_3^2 - x_3^3 / Y <= 0, which has a
+/// local minimum of its violation at x_3 = 0 and is met far from it. Both problems used here are
+/// feasible.
+struct SlopeRows final : NlpModel {
+    double K, r, s, W, q, u, e, Y, v, x3;
+    bool eq;
+    Vec lo = Vec::Constant(4, -kInf), up = Vec::Constant(4, kInf);
+    SlopeRows(double K_, double r_, double s_, double W_, double q_, double u_, double e_,
+              double Y_, double v_, bool eq_, double x3_)
+        : K(K_), r(r_), s(s_), W(W_), q(q_), u(u_), e(e_), Y(Y_), v(v_), x3(x3_), eq(eq_) {
+        lo(0) = 0.0;
+        up(0) = W;
+        lo(1) = -W - 1.0;
+        up(1) = W + 1.0;
+        lo(3) = -Y;
+        up(3) = 4.0 * Y;
+    }
+    Vec rows(const Vec &x) const {
+        Vec c(3);
+        c(0) = K * (x(0) - x(1)) + r / 2.0;
+        c(1) = r / 2.0 - (K + s) * x(0) + K * x(1) - q * x(0) * x(0) / 2.0;
+        c(2) = e + x(3) * x(3) - x(3) * x(3) * x(3) / Y;
+        return c;
+    }
+    Index n() const override { return 4; }
+    Index me() const override { return eq ? 1 : 0; }
+    Index mi() const override { return eq ? 2 : 3; }
+    const Vec &lower() const override { return lo; }
+    const Vec &upper() const override { return up; }
+    Vec start_point() const override { return (Vec(4) << 0.0, 0.0, 0.0, x3).finished(); }
+    double eval_f(const Vec &x) const override {
+        return u * x(0) + (x(2) - 5.0) * (x(2) - 5.0) / 2.0 + v * x(3);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        return (Vec(4) << u, 0.0, x(2) - 5.0, v).finished();
+    }
+    Vec eval_ce(const Vec &x) const override { return Vec(rows(x).head(me())); }
+    Vec eval_ci(const Vec &x) const override { return Vec(rows(x).tail(mi())); }
+    SpMatRM jac(Index from, Index count, const Vec &x) const {
+        SpMatRM j(count, 4);
+        for (Index i = 0; i < count; ++i) {
+            const Index row = from + i;
+            if (row == 0) {
+                j.insert(i, 0) = K;
+                j.insert(i, 1) = -K;
+            } else if (row == 1) {
+                j.insert(i, 0) = -(K + s) - q * x(0);
+                j.insert(i, 1) = K;
+            } else {
+                j.insert(i, 3) = 2.0 * x(3) - 3.0 * x(3) * x(3) / Y;
+            }
+        }
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override { return jac(0, me(), x); }
+    SpMatRM eval_jac_i(const Vec &x) const override { return jac(me(), mi(), x); }
+    SpMatRM eval_hess(const Vec &x, double sigma, const Vec &, const Vec &li) const override {
+        const Index o = eq ? 0 : 1;
+        SpMatRM h(4, 4);
+        h.insert(0, 0) = -q * li(o);
+        h.insert(2, 2) = sigma;
+        h.insert(3, 3) = li(o + 1) * (2.0 - 6.0 * x(3) / Y);
+        h.makeCompressed();
+        return h;
+    }
+};
+
 SqpOptions scaled_options(double radius) {
     SqpOptions o;
     o.common.verbosity = Verbosity::kSilent;
@@ -168,6 +236,29 @@ TEST(QpRowLimitSolves, ARungRelaxesARowFromTheKernelsLimitOn) {
 
 #endif // HVEN_HAS_QP_KERNEL
 
+#if defined(HVEN_HAS_QP_KERNEL)
+
+// The promise of f that keeps an elastic step reads the rows in the solver's units: a merit.
+TEST(QpRowLimitSolves, TheElasticStepsPromiseIsAMerit) {
+    const SlopeRows m(1.097e+04, 2.127e-05, 3.405e-12, 38.57, 3.34e-08, 0.0, 1.647e-07, 2.18, 0.0,
+                      false, 0.0);
+    const SqpResult r = solve(m, scaled_options(0.204), true);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_LE(r.feasibility, 1e-6);
+}
+
+// Whether a relaxed step was shut, which lets the radius grow, is read in the solver's units: a
+// merit, where the claim `closed` is in the caller's.
+TEST(QpRowLimitSolves, TheRadiusReadsARelaxedStepInTheSolversUnits) {
+    const SlopeRows m(564.3, 1.57e-05, 1.801e-09, 130.6, 2.866e-09, 0.0, 3.28e-07, 13.77, 0.08882,
+                      false, 0.0);
+    const SqpResult r = solve(m, scaled_options(1.024), true);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_LE(r.feasibility, 1e-6);
+}
+
+#endif // HVEN_HAS_QP_KERNEL
+
 /// Solves of the made family with a row scaled, each ending as it does because of one reading in
 /// the caller's units.
 struct PlaceCase {
@@ -192,8 +283,6 @@ TEST(QpRowLimitSolves, EachReadingDecidesItsSolve) {
          1e6, 10.0, true, SolveStatus::kNumericalError},
         {"a relaxed step is closed in the caller's units", 1e4, 1e-5, 1e-11, 1, 4, true, 0, 100,
          0.1, false, SolveStatus::kOptimal},
-        {"the promise of f counts the violation in the caller's units", 1e4, 1e-5, 9e-7, 10, 1.01,
-         false, 1, 1e6, 10.0, true, SolveStatus::kNumericalError},
         {"the end check's QP has the row limit", 1e4, 1e-5, 1e-9, 1, 4, false, 1, 100, 10.0, true,
          SolveStatus::kOptimal},
         {"a QP refused for a row is compared with the next one", 1, 1e-4, 0, 1, 4, true, 0, 1e6,

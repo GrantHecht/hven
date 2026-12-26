@@ -369,6 +369,13 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     as a statement about your problem, evaluate the constraints at your start point, and solve from
     another start point or with the SQP engine.
 
+39. **Contradicting constraints can keep an SQP solve running to its iteration limit.** Where
+    constraints contradict each other and the objective has no lowest value, the solve can run to
+    its iteration limit instead of ending `infeasible`, whatever the size of the contradiction. With
+    `row_scaling` on, this can also happen with a bounded objective, where the contradiction is below
+    `common.feasibility_tol` in the solver's units. *Today:* where a solve ends at the limit and the
+    violation does not fall, look for constraints that contradict each other.
+
 ## The QP engine
 
 *Planned theme: the active-set walk's degeneracy handling (work in progress, partly behind

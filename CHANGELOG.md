@@ -46,7 +46,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   equality rows, of the elastic QP and of restoration took it for feasible, so the solve could go
   on to a limit or an error. Those places now ask for both. (Internal, the active-set QP kernel,
   which no option selects: it solves each QP with a row tolerance small enough for the most scaled
-  row, though not below the rounding of its rows.)
+  row, though not below the rounding of its rows. On it, the promise of a lower objective that
+  keeps an elastic step reads the rows in the solver's units, as a merit, and so does the reading
+  of a relaxed step that lets the radius grow.)
   - *Which solves:* only those with row or column factors. An unscaled solve does not change.
   - *For you:* some solves that ended at a limit, `stalled`, `acceptable` or `numerical_error` end
     `optimal`. Others go to restoration now and can end `infeasible` where they ended with one of
