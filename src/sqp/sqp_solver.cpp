@@ -6645,7 +6645,8 @@ struct SqpSolverImpl::SolveState {
     detail::AskedSubproblems asked;
     bool repeated_qp = false;
     // Whether lambda_e and lambda_i are those of an answer taken without its second order
-    // (detail::taken_without_second_order). False once they are estimated anew.
+    // (detail::taken_without_second_order), or of a point the kernel left (take_left_end). False
+    // once they are estimated anew.
     bool prices_without_second_order = false;
     // PRICES ESTIMATED AGAIN (fit_standing_prices): whether the last commit was an unjudged step
     // that left x as it was, and the points already tried.
@@ -8666,6 +8667,7 @@ bool SqpSolverImpl::take_left_end(SolveState &st, MajorState &mj) {
     }
     st.lambda_e = std::move(lambda_e);
     st.lambda_i = std::move(mj.left_end->lambda_i);
+    st.prices_without_second_order = true; // the kernel left the point: the objective fell there
     st.seed = std::move(*mj.left_end);
     st.seed.x.setZero(); // never re-center the radius; see WARM SEEDING
     st.have_seed = true;
@@ -12468,7 +12470,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // whether or not the hand-back is armed: the stall window reads it too.
     bool resto_better = false;
     if (restoration_wrapper_ != nullptr) {
-        phase_prices_without_second_order_ = st.prices_without_second_order;
         const double parent_h =
             restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci);
         Vec ce, ci;
@@ -14689,7 +14690,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                          !elastic_zero_passes &&
                                          mj.off_rows(mj.ctx.h_old, opts_.common.feasibility_tol);
     StepVerdict verdict = zero_elastic_exhaustion ? StepVerdict::kRestore
-                          : zero_step ? StepVerdict::kAcceptObjectiveStep
+                          : zero_step             ? StepVerdict::kAcceptObjectiveStep
                                       : judge_trial(st, seam, mj.ctx, mj.x_trial, mj.ev_trial);
     mj.unjudged = zero_step;
     if (!zero_step) {
@@ -15633,6 +15634,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // the WARM SEEDING note for why it always still describes
             // this x rather than some earlier one.
             check_major_pushed_once(iter);
+            // A phase reads this where it converged, which is here: every writer of the
+            // prices in the last pass is behind.
+            phase_prices_without_second_order_ = st.prices_without_second_order;
             // A check that has found an answer has the later word on it.
             kernel_counts_.way_down_refused =
                 mj.converged && st.way_down_here &&

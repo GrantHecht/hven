@@ -948,6 +948,74 @@ TEST_F(KernelRestoration, NoInfeasibleRestsOnAnAnswerWithoutItsSecondOrder) {
     }
 }
 
+// The mark that the prices lack their second order goes with the prices the phase ends on, not
+// with those of an earlier point of the last pass. Every answer here lacks its second order and
+// carries no prices. At the corner of least violation the step does not move, and the prices are
+// estimated again there: no answer is behind those.
+TEST_F(KernelRestoration, PricesEstimatedAgainCarryNoWordOfTheAnswersBefore) {
+    second_order_unverified_in_phase(1, -1, [](KernelResult &r) {
+        for (double &y : r.row_multipliers) {
+            y *= 3.0;
+        }
+    });
+    Ladder::exhaust_main_elastic = 1;
+    SqpSolver s = solver(unseeded(0.25));
+    const FarCircle circle(0.25);
+    const SqpResult r = s.solve(problem_ref(circle), circle.start_point());
+    EXPECT_GE(r.counters.diagnostics.experimental.get("sqp.standing_price_fit_adoptions"), 1)
+        << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+}
+
+// A phase can end on the prices of a point that the kernel left because the objective fell from
+// there. Nothing verified their second order, and no "infeasible" rests on them. The first answer
+// steps to the corner of least violation and its prices are taken away; the second steps off the
+// corner, is rejected, and leaves a point with the prices of the first.
+TEST_F(KernelRestoration, NoInfeasibleRestsOnThePricesOfAPointLeft) {
+    std::vector<double> prices;
+    int asked = 0;
+    bool forged = false;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        if (!in_phase() || r.x.size() != kPhaseColumns || !r.finished) {
+            return;
+        }
+        asked += solve == 1 ? 1 : 0;
+        if (asked > 2) {
+            return;
+        }
+        // Accepted as before: the second order is not verified, the curvature not negative.
+        r.status = KernelStatus::kInexact;
+        r.reason = KernelReason::kSecondOrderUnverified;
+        r.finished->report = SecondOrder::kUnverified;
+        forged = true;
+        if (asked == 1) {
+            prices = r.row_multipliers;
+            std::fill(r.row_multipliers.begin(), r.row_multipliers.end(), 0.0);
+        } else {
+            r.left_end = {r.x, r.labels, prices, r.bound_multipliers};
+            r.fall_since_left = 1.0;
+            r.x[0] = -0.5;
+        }
+    };
+    Seam::on_reading = [&forged](bool, TerminalCertificate &c) {
+        if (std::exchange(forged, false)) {
+            c.failed = 0;
+            c.row = c.bound = c.stationarity = c.sign = c.dual_sign = c.complementarity = 0.0;
+            c.nonconvex = true;
+            c.inertia_trusted = false;
+            c.curvature = 1.0;
+        }
+    };
+    Ladder::exhaust_main_elastic = 1;
+    SqpOptions o = quiet();
+    o.advanced.restoration_elastic_seed = false;
+    const Solved r = solve(sum_is_four(), o);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+    EXPECT_NE(r.message.find("second order"), std::string::npos) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+}
+
 // The phase's kernel is given the token, the one of its subproblems and the one of its rungs: asked
 // for as one of them starts, the stop is seen by the kernel itself, which ends that solve.
 TEST_F(KernelRestoration, AStopReachesThePhasesKernel) {
