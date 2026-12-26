@@ -303,12 +303,12 @@ struct SolveResult {
     /// proof are not returned: `lambda` and `z` are those of the restoration phase and need not
     /// prove it. False says neither that the linearized constraints have a solution nor that the
     /// problem is feasible. A kInfeasible with stop reason kNone says without the flag that `x` is
-    /// stationary for the constraint violation, to the tolerance (core/solver_status.h), and not
-    /// that the problem has no feasible point. Without bounds on the variables the proof is the
-    /// exception, also on a convex infeasible problem. `message` says what was found instead, and
-    /// can state a proved distance: every solution of the linearized constraints within the bounds
-    /// moves some variable by more than it from the returned point, in a direction in which that
-    /// variable has no bound.
+    /// stationary for the constraint violation with the multipliers returned, to the tolerances of
+    /// core/solver_status.h, and not that the problem has no feasible point. Without bounds on the
+    /// variables the proof is the exception, also on a convex infeasible problem. `message` says
+    /// what was found instead, and can state a proved distance: every solution of the linearized
+    /// constraints within the bounds moves some variable by more than it from the returned point,
+    /// in a direction in which that variable has no bound.
     ///
     /// Never set on an interrupted exit. A stop in force when the second-order check of a
     /// restoration phase is due -- also one returned on that phase's converged row -- ends

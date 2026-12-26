@@ -337,20 +337,20 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
                                                 SolveBudget{});
     };
     EXPECT_EQ(limited(true, ""),
-              "locally infeasible to first order only (the returned point is stationary for the "
-              "constraint violation, within the tolerance; whether it is a local minimizer of it "
-              "was not decided: the second-order check was limited; if the constraints are "
-              "nonlinear, a point of lower violation may be close by; certified is only that the "
+              "locally infeasible to first order only (with the multipliers returned, the point is "
+              "stationary for the constraint violation; whether it is a local minimizer of it was "
+              "not decided, because the second-order check was limited; certified is only that the "
               "constraints linearized at the returned point have no solution within the variable "
-              "bounds; if the constraints are nonlinear, the problem may still have a feasible "
-              "point, and another start point may find it)");
+              "bounds; if the constraints are nonlinear, a point of lower violation may be close "
+              "by, the problem may still have a feasible point, and another start point may find "
+              "it)");
     EXPECT_EQ(limited(false, "the reason"),
-              "locally infeasible to first order only (the returned point is stationary for the "
-              "constraint violation, within the tolerance; whether it is a local minimizer of it "
-              "was not decided: the second-order check was limited, the reason; if the "
-              "constraints are nonlinear, a point of lower violation may be close by; uncertified: "
+              "locally infeasible to first order only (with the multipliers returned, the point is "
+              "stationary for the constraint violation; whether it is a local minimizer of it was "
+              "not decided, because the second-order check was limited: the reason; uncertified: "
               "it was not proved, with a margin for rounding errors, that the constraints "
-              "linearized at the returned point have no solution within the variable bounds; the "
+              "linearized at the returned point have no solution within the variable bounds; if "
+              "the constraints are nonlinear, a point of lower violation may be close by; the "
               "problem may still have a feasible point)");
 
     // kStalled: one wording per cause.

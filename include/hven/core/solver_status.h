@@ -151,22 +151,28 @@ enum class QpInexactDisposition {
 /// the variable bounds.
 ///
 /// On the SQP engine kInfeasible comes with stop reason kNone alone, certified or not: the
-/// restoration phase met its own convergence test, so the slope of the infeasibility measure h at
-/// `x`, within the variable bounds, is zero to common.optimality_tol (the Byrd-Curtis-Nocedal
-/// rapid-detection criterion), and small against the violation left (docs/statuses.md); the largest
-/// violation exceeds 2 * feasibility_tol; and the second-order check did not refute the point. All
-/// of it speaks of every constraint, those that the equality split dropped included.
+/// restoration phase met its own convergence test (the Byrd-Curtis-Nocedal rapid-detection
+/// criterion). With the returned multipliers the slope J'lambda of the infeasibility measure h at
+/// `x` is zero to common.optimality_tol in every variable, apart from what a variable bound within
+/// feasibility_tol holds back; a satisfied constraint can carry a multiplier, and multiplier times
+/// distance is then at most optimality_tol for each. Counting only constraints violated, or
+/// satisfied by at most feasibility_tol, those violated by more than that with multiplier 1 or -1,
+/// the slope is at most a thousandth of the sum of the absolute terms in that variable, plus
+/// optimality_tol. It is small against the violation left (docs/statuses.md); the largest violation
+/// exceeds 2 * feasibility_tol; and the second-order check did not refute the point. All of it
+/// speaks of every constraint, those that the equality split dropped included.
 /// SolveResult::infeasibility_second_order says what that check established: kPassed (the
-/// second-order necessary condition holds on the critical cone to the stated tolerance: under exact
-/// second derivatives found by an exhaustive search, or -- in either mode -- vacuously, because the
-/// critical cone is {0}, a first-order fact) or kLimited (the check could not decide, or ran under
-/// differenced second derivatives on a cone of dimension > 0 and found nothing: whether the point
-/// is a local minimizer of h is then not known, a point of lower violation can be close by,
-/// certified or not, and the message opens with this). With sqp.restoration_proximity > 0 the slope
-/// of h alone can be above the tolerance, or be within it while the bound multipliers found do not
-/// fit it; the solve then ends kNumericalError with kRestorationNoClaim. So it does where the
-/// second-order check finds that the multipliers are not stationary once only the constraints
-/// violated or active to feasibility_tol are counted. Where the second-order check found a
+/// second-order necessary condition holds on the critical cone to the stated tolerance, over those
+/// counted constraints, whose slope is then zero to optimality_tol: under exact second derivatives
+/// found by an exhaustive search, or -- in either mode -- vacuously, because the critical cone is
+/// {0}, a first-order fact) or kLimited (the check could not decide, or ran under differenced
+/// second derivatives on a cone of dimension > 0 and found nothing: whether the point is a local
+/// minimizer of h is then not known, a point of lower violation can be close by, certified or not,
+/// and the message opens with this). With sqp.restoration_proximity > 0 the slope of h alone can be
+/// above the tolerance, or be within it while the bound multipliers found do not fit it; the solve
+/// then ends kNumericalError with kRestorationNoClaim. So it does where the second-order check
+/// finds neither a lower violation nor, over the constraints violated or active to feasibility_tol,
+/// a slope within that thousandth at the multipliers found. Where the second-order check found a
 /// lower-violation point (exact second derivatives: a lower violation found by evaluation along a
 /// critical direction or a curved path; differenced: a strictly lower point within the local radius
 /// at three shrinking scales) and no escape to it was taken, the solve ends kNumericalError with
@@ -381,8 +387,11 @@ enum class SecondOrderCheckState {
     /// No second-order check stands behind the verdict: neither kInfeasible nor the end where the
     /// check refuted one, another stop reason, or the interior-point engine. The default.
     kNotRun = 0,
-    /// The single-multiplier second-order necessary condition holds on the critical cone TO
-    /// THE STATED TOLERANCE, found by an exhaustive search under EXACT second derivatives --
+    /// Over the constraints violated, or satisfied by at most feasibility_tol, the slope of the
+    /// violation at the multipliers found is zero to optimality_tol, and the single-multiplier
+    /// second-order necessary condition holds on the critical cone TO THE STATED TOLERANCE. It says
+    /// nothing about constraints satisfied by more, also where one carries a multiplier, or about
+    /// curved paths. Found by an exhaustive search under EXACT second derivatives --
     /// n <= 105: every face fully eigen-decomposed, no reduced eigenvalue below
     /// -max(64 n eps ||H||_F, ||H - H'||_F) (the eigen-solver's backward error); n > 105: a
     /// clean inertia read on the cone's span, no reduced eigenvalue below -1e-6 max|H_ij| (a
@@ -396,9 +405,11 @@ enum class SecondOrderCheckState {
     /// evaluation bound, negative curvature without a confirmed decrease (with exact second
     /// derivatives: along no straight line and no curved path that was tried), differenced second
     /// derivatives on a cone of dimension > 0 (whose search finding nothing proves nothing),
-    /// or unclean numerics. Only the first-order test of the restoration phase stands behind the
-    /// exit: x is stationary for the violation, and whether it is a local minimizer of it was not
-    /// decided. A lower violation, or a feasible point, can be close by, also where
+    /// a slope over the constraints it counts that is above optimality_tol, or unclean numerics.
+    /// Only the first-order tests stand behind the exit (SolveStatus::kInfeasible): x is stationary
+    /// for the violation with the multipliers returned, and whether it is a local minimizer of it
+    /// was
+    /// not decided. A lower violation, or a feasible point, can be close by, also where
     /// SolveResult::infeasibility_certified is true (docs/known-limitations.md has the kinds). A
     /// limit or stop, a model the check cannot evaluate, and multipliers that it finds not
     /// stationary give no word: they end the solve with their own status.

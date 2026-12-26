@@ -282,7 +282,7 @@ residual at `restoration_proximity > 0`) -- and the check runs only at a point t
 | outcome | the solve |
 |---|---|
 | PASSED (exact only) | `kInfeasible`, certified, `infeasibility_second_order = kPassed`, stop reason kNone |
-| LIMITED | `kInfeasible`, certified (the first-order certificate, which is what IPOPT and SNOPT report), `infeasibility_second_order = kLimited`, a message that says "certified to first order" |
+| LIMITED | `kInfeasible`, certified (the first-order certificate, which is what IPOPT and SNOPT report), `infeasibility_second_order = kLimited`, a message that began with "certified to first order" up to 0.2.2 and begins with "locally infeasible to first order only" since 0.2.3 |
 | REFUTED, budget left | escape: the phase restarts from the lower point (`max_restoration_escapes = 3` per entry, within `max_restoration_entries`) |
 | REFUTED, budget spent or lower point unevaluable | `kNumericalError` since 0.2.3, before that `kInfeasible`, **uncertified**, `StopReason::kRestorationSecondOrderRefuted` (new), `infeasibility_second_order = kRefuted`; v3: the message states the mode's claim and the actual cause (escape budget spent / no iterations left / the lower point could not be evaluated), section 13.4 |
 | a work / time / stop limit arriving inside the check (honoured before an operation) | `kWorkLimit` / `kTimeLimit` at the restored point, or `kInterrupted` / `kStopRequested` at the restoration-entry point -- the paths a sub-solve stopped by the same limit takes; never a verdict |
@@ -293,6 +293,46 @@ residual at `restoration_proximity > 0`) -- and the check runs only at a point t
 `SecondOrderCheckState` (core/solver_status.h) is `{kNotRun, kPassed, kLimited, kRefuted}`: the
 ruling named three states; `kRefuted` is added (flagged) because the refuted exit would otherwise
 have to report "not run" or "limited", both false.
+
+### 6.1 What the verdict and the check verify, term by term (0.2.3)
+
+`f` is `feasibility_tol`, `t` is `optimality_tol`, `J` the constraint Jacobian at the returned point,
+`a` one of its rows, `d` a direction. The verdict's test runs after the check, at the returned point
+and with the returned `lambda` and `z`. The check uses the same point, with the multipliers cut to
+their intervals. Both read the rows in the caller's units and judge the slope in the caller's columns.
+
+| Term | The verdict's test | The check |
+| --- | --- | --- |
+| Free variable | component of `J'lambda` at most `t` in size | at most 1e-3 times the sum of the absolute terms over the counted rows, plus `t`; for "passed" at most `t` |
+| Variable within `f` of one bound | the part that points away from the bound at most `t`; bound multiplier times distance at most `t` | the part that points away from the bound: as for a free variable |
+| Variable within `f` of both bounds, or fixed | only bound multiplier times distance, at most `t`; the slope itself has no limit | nothing. The variable can move by at most `f` each way |
+| Row violated by more than `2 f` | multiplier within `t` of 1 or -1 | multiplier 1 or -1 |
+| Row violated by more than `f`, at most `2 f` | any multiplier of its interval | multiplier 1 or -1 |
+| Row within `f` of its bound | any multiplier of its interval | the returned one, cut to its interval |
+| Inequality satisfied by more than `f` | can carry a multiplier; multiplier times distance at most `t`, for each row alone | not counted |
+| Equality set aside as dependent | multiplier 0; a violation above `2 f` gives no verdict | not counted within `f`; else counted with 1 or -1 |
+
+The interval of a multiplier is [-1, 1] for an equality and [0, 1] for an inequality.
+
+The second-order statement:
+
+| Term | Directions looked at | Multiplier with which its curvature enters |
+| --- | --- | --- |
+| Row violated by more than `f` | no condition | 1 or -1 |
+| Row within `f`, multiplier more than 1e-6 inside its interval | held: `a.d = 0` | the returned one |
+| Row within `f`, multiplier at an end of its interval | one side of `a.d = 0` | the returned one |
+| Inequality satisfied by more than `f` | no condition | none, also where it carries a multiplier |
+| Equality set aside, within `f` | no condition | none; as a held row it would only narrow the directions |
+| Variable within `f` of one bound | held if its slope exceeds `t` plus 1e-6 times the size of the terms, else one side | - |
+| Variable within `f` of both bounds, or fixed | held | - |
+| Free variable | no condition | - |
+
+The check says "passed" only with exact second derivatives, or where no direction but zero is left.
+A satisfied inequality with a small multiplier can be far from its bound and still hold the slope,
+and its curvature is then not read. That is why "passed" needs the slope over the counted
+constraints: `2 (x - y) = 0`, `1 - 1.0001 x + y <= 0`, `x - v^2/10 <= 0` is feasible at `x = y = 1e4`,
+and the phase can end at `x = y = -0.004`, `v = 0`, where the last constraint is satisfied by 4000
+tolerances with the multiplier 1e-4, and along `v = sqrt(10 x)` the violation falls from 1 to 0.
 
 ## 7. Accounting and limits (R5)
 

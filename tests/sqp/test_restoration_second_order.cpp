@@ -2424,6 +2424,10 @@ TEST_P(SqpNoWordWithoutTheCheck, TheCheckDoesNotPassWhereASlopeIsLeft) {
         }
         EXPECT_EQ(r.infeasibility_second_order,
                   s > 0.0 ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed);
+        EXPECT_EQ(r.message.find("the slope of the violation is above optimality_tol") !=
+                      std::string::npos,
+                  s > 0.0)
+            << r.message;
     }
 }
 
@@ -2564,10 +2568,10 @@ TEST_P(SqpNoWordWithoutTheCheck, AnUndecidedCheckIsWhatTheMessageOpensWith) {
             EXPECT_LT(r.x.lpNorm<Eigen::Infinity>(), 1e-9);
             EXPECT_TRUE(r.infeasibility_certified);
             EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
-            EXPECT_EQ(r.message.rfind("locally infeasible to first order only (the returned point "
-                                      "is stationary for the constraint violation, within the "
-                                      "tolerance; whether it is a local minimizer of it was not "
-                                      "decided",
+            EXPECT_EQ(r.message.rfind("locally infeasible to first order only (with the "
+                                      "multipliers returned, the point is stationary for the "
+                                      "constraint violation; whether it is a local minimizer of it "
+                                      "was not decided, because",
                                       0),
                       0u)
                 << r.message;

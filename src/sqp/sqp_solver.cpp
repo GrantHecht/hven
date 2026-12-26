@@ -1420,9 +1420,10 @@ const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
                "beyond feasibility_tol: a point that satisfies the constraints may lie farther "
                "away";
     case InfeasibleExitFault::kSlopeOfActive:
-        return "the slope of the total violation is not zero to optimality_tol when only the "
-               "constraints that are violated or active there to feasibility_tol are counted: the "
-               "multipliers found need another constraint, or miss a violated one";
+        return "with the multipliers found, the slope of the total violation is not zero to "
+               "optimality_tol when only the constraints that are violated or active there to "
+               "feasibility_tol are counted: they need another constraint, or miss one that is "
+               "violated by one to two times feasibility_tol";
     case InfeasibleExitFault::kBoundPrices:
         return "the bound multipliers found do not fit the slope of the total violation";
     case InfeasibleExitFault::kRounding:
@@ -10617,6 +10618,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 second_order_detail =
                     "no negative curvature was found at the differencing resolution, which under "
                     "differenced second derivatives proves nothing";
+            } else if (so.limited_reason ==
+                       detail::SecondOrderLimitedReason::kSlopeAboveTolerance) {
+                second_order_detail =
+                    "the slope of the violation is above optimality_tol when only "
+                    "the constraints that are violated or active there to "
+                    "feasibility_tol are counted";
             }
         } else if (refuted && !escape_evaluated) {
             const char *claim =

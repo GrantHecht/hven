@@ -152,14 +152,18 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    ends `kInfeasible` although `x = 2^(1/4)` satisfies it.
 
    **Where the check cannot decide.** The solve then ends `kInfeasible` with
-   `infeasibility_second_order` at `kLimited`: the point is stationary for the violation, and
-   whether it is a local minimizer of it is not known. A point of lower violation, also a feasible
-   one, can be close by, and `infeasibility_certified` can be true there: the flag speaks of the
-   constraints linearized at that point. We have seen feasible problems end so:
+   `infeasibility_second_order` at `kLimited`: with the multipliers returned the point is stationary
+   for the violation ([in this sense](statuses.md#kinfeasible-certified-or-not)), and whether it is a
+   local minimizer of it is not known. A point of lower violation, also a feasible one, can be close
+   by, and `infeasibility_certified` can be true there: the flag speaks of the constraints linearized
+   at that point. We have seen feasible problems end so:
    - where several sets of multipliers fit the point, because constraints that are active there have
      gradients that depend on each other: the check takes its directions from the one set it has;
    - where many bounds or inequalities are active without a multiplier: it tries at most 64
      combinations of them;
+   - where a constraint that is satisfied by more than `feasibility_tol` carries a multiplier: the
+     check counts only the constraints that are violated, or satisfied by at most that, so its
+     directions and its curvature leave this one out, also where bending along it is the way down;
    - with more than 105 variables and quasi-Newton second derivatives, where an active constraint
      equals an active variable bound: it could not tell which of them are independent;
    - with more than 105 variables and quasi-Newton second derivatives, otherwise: it searches only a

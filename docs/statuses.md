@@ -75,13 +75,13 @@ it can miss a way out: where a variable at its bound multiplies the only variabl
 constraints do not change to first order in the helpful variable, and the first- and second-order
 tests at the point see nothing, although a point that satisfies the constraints may be near.
 
-The message then begins with "locally infeasible", the usual term in nonlinear programming: the
-point is stationary for the constraint violation. To first order, and within a tolerance, no small
-step inside the variable bounds lowers the violation. That is not a proof that no feasible point
+The message then begins with "locally infeasible", the usual term in nonlinear programming: with the
+multipliers that the solve found, the point is stationary for the constraint violation, within the
+tolerances given in the list at the end of this section. That is not a proof that no feasible point
 exists, near the returned point or elsewhere, and it does not say that the violation has a local
 minimum there. Where the SQP engine's second-order check could not decide that either, the message
 begins with "locally infeasible to first order only", also at a certified end. What each engine
-tests is in the list at the end of this section.
+tests is in the same list.
 
 The SQP engine does not report `kInfeasible` once the solve has evaluated your constraints at a
 point where every constraint and bound holds to within `feasibility_tol` in your units, whether or
@@ -162,23 +162,35 @@ take seconds with millions of nonzeros.
   the tolerance. This engine does not keep track of feasible points that it evaluated earlier
   ([known limitation 38](known-limitations.md)).
 - **SQP, stop reason `kNone`, certified or not:** the restoration phase converged at a point whose
-  largest violation exceeds `2 * feasibility_tol`: the slope of the total violation, within the
-  variable bounds, is zero to `common.optimality_tol`, and the second-order check did not refute
-  the point. The slope is also small against the violation itself: what it could take off within one
-  length of each variable, `max(1, |x_j|)` or the way to its bound if that is shorter, is at most
-  one millionth of the violation left beyond `feasibility_tol`
+  largest violation exceeds `2 * feasibility_tol`, and the second-order check did not refute the
+  point. The point is stationary for the total violation in this sense:
+  - With the returned multipliers, the slope of the constraints (`J' lambda`, with `J` the constraint
+    Jacobian) is zero to `common.optimality_tol` in every variable, apart from what a variable bound
+    within `feasibility_tol` holds back. A satisfied constraint can carry a multiplier: multiplier
+    times distance is then at most `optimality_tol` for each.
+  - Count only the constraints that are violated, or satisfied by at most `feasibility_tol`, and
+    those violated by more than that with multiplier 1 or -1. The slope is then at most one
+    thousandth of the sum of the absolute terms in that variable, plus `optimality_tol`, again apart
+    from what a bound holds back.
+
+  The slope is also small against the violation itself: what it could take off within one length of
+  each variable, `max(1, |x_j|)` or the way to its bound if that is shorter, is at most one millionth
+  of the violation left beyond `feasibility_tol`
   ([what this means](#how-far-away-a-feasible-point-can-be)). All of this speaks of every constraint
   in your units, also of equality constraints that the solver set aside as dependent
-  (`result.equality_basis.dropped_rows`). A constraint violated by at most `2 * feasibility_tol`
-  counts as satisfied here. With row or column scaling the slope is judged by the same rule as for
-  `kOptimal`. The flag then says whether the proof above succeeded.
+  (`result.equality_basis.dropped_rows`). In the verdict's own test a constraint violated by at most
+  `2 * feasibility_tol` counts as satisfied; the second-order check, and with it the second sentence
+  above, counts it as violated from `feasibility_tol` on. With row or column scaling the slope is
+  judged by the same rule as for `kOptimal`. The flag then says whether the proof above succeeded.
   `result.infeasibility_second_order` says what the second-order check established; it has no part
   in the proof:
-  - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
-    tolerance. It does not say that no curve from the point lowers the violation.
-  - `kLimited`: the check could not decide. The point is stationary for the violation; whether it is
-    a local minimizer of it is not known, and a point of lower violation, or one that satisfies the
-    constraints, can be close by. The flag does not exclude this.
+  - `kPassed`: over the constraints of the second sentence the slope is zero to `optimality_tol`, and
+    along no straight line that keeps it zero to first order does their curvature, weighted with the
+    multipliers, lower the violation, to the stated tolerance. It says nothing about constraints
+    satisfied by more than `feasibility_tol`, or about curved paths.
+  - `kLimited`: the check could not decide. The point is stationary in the sense above; whether it is
+    a local minimizer of the violation is not known, and a point of lower violation, or one that
+    satisfies the constraints, can be close by. The flag does not exclude this.
     [Known limitation 6](known-limitations.md) names the kinds of problems where we have seen it.
     Under quasi-Newton second derivatives nearly every `kInfeasible` is of this sort.
 
@@ -194,9 +206,11 @@ that it tried.
 
 The check also reads the slope again, over the constraints that are violated or active at the point
 to `feasibility_tol`. The restoration phase can end with a multiplier on an inequality that is
-satisfied by a little more than that, or without one on an equality that was set aside and is
-violated by a little more. If the multipliers are then not stationary, the point is not a stationary
-point of the violation, and the solve ends `kNumericalError` with stop reason `kRestorationNoClaim`.
+satisfied by more than that, or without the full one on a constraint that is violated by one
+to two times `feasibility_tol`. At the multipliers found the slope can then be above the limit of the
+second sentence above. Where the check finds no point of lower violation either, the solve ends
+`kNumericalError` with stop reason `kRestorationNoClaim`. That does not say that the point is not
+stationary: other multipliers might show that it is.
 
 Where the second-order check refutes the point, that is, finds a point of lower violation, and no
 escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
