@@ -162,9 +162,9 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    curvature of another. With column scaling the check reads this limit in the solver's scaled
    variables. It also reads there which variables are at a bound, and whether the multiplier of a
    bound is large enough to hold its variable. So it can also miss a slope or a curvature along a
-   variable near its bound. And it treats a constraint that is close to its limit as blocking: where
-   such a constraint changes only slightly along a direction, a longer step in that direction can
-   lower the violation although the check has passed. No `qp_mode` avoids this. *Today:* bring the
+   variable near its bound. And it treats a constraint that is close to its limit as blocking. Where
+   such a constraint changes only slightly along a direction, a step in that direction can lower
+   the violation although the check has passed. No `qp_mode` avoids this. *Today:* bring the
    variables to comparable size, and start again from another point where an `infeasible` is in
    doubt.
 

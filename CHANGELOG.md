@@ -78,7 +78,8 @@ reads the first level-2 heading as the release's version. At the release it beco
     the multipliers were not stationary to `optimality_tol` in your units. Such an end is now
     `kLimited`, and the message says why; its status and `infeasibility_certified` do not change.
     What a passed check can still miss, above all with variables in very different units and with
-    column scaling, is in `docs/known-limitations.md`, entry 6.
+    column scaling, is in `docs/known-limitations.md`, entry 6. The gap named there for a constraint
+    that is close to its limit and changes only slightly along a direction is in 0.2.2 too.
   - *Now:* the check looks for a point of lower violation there too. Where it finds one the solve
     goes on from it, and can end `optimal`. Where it finds none the solve ends `numerical_error`
     with stop reason `restoration_no_claim`, and the message says why; one that had evaluated a
