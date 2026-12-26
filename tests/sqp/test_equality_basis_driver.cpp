@@ -1983,5 +1983,112 @@ TEST(SqpEqualityBasis, ARestorationWithoutAVerdictReturnsTheBestIterateOfBothRun
     }
 }
 
+// Asks for restoration at its first judgement and again at its third.
+class RestoreTwice final : public GlobalizationStrategy {
+  public:
+    StepVerdict judge(const StepContext &ctx) override {
+        ++calls_;
+        return calls_ == 1 || calls_ == 3 ? StepVerdict::kRestore : inner_.judge(ctx);
+    }
+    void reset(double h0) override { inner_.reset(h0); }
+    void resume_from_restoration(double h) override { inner_.resume_from_restoration(h); }
+
+  private:
+    FunnelStrategy inner_;
+    int calls_ = 0;
+};
+
+// min 1/2 (a - 3)^2  s.t.  b - k a^2 = 0, from (0, 1).
+class Parabola final : public NlpModel {
+  public:
+    Parabola(double k, double a0, double b0) : k_(k), x0_(Vec{{a0, b0}}) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return 0.5 * (x(0) - 3.0) * (x(0) - 3.0); }
+    Vec eval_grad(const Vec &x) const override { return Vec{{x(0) - 3.0, 0.0}}; }
+    Vec eval_ce(const Vec &x) const override { return Vec{{x(1) - k_ * x(0) * x(0)}}; }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM j(1, 2);
+        j.insert(0, 0) = -2.0 * k_ * x(0);
+        j.insert(0, 1) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &le, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s - 2.0 * k_ * le(0);
+        h.insert(1, 1) = 0.0;
+        h.makeCompressed();
+        return h;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return x0_; }
+
+  private:
+    double k_;
+    Vec x0_, lo_ = Vec::Constant(2, -50.0), up_ = Vec::Constant(2, 50.0);
+};
+
+// The first restoration ends at a point that satisfies the constraint, and the solve moves on. The
+// second is cut by the iteration limit. It returns the best of its own iterates, or the point it
+// began at: nothing of the first restoration.
+TEST(SqpEqualityBasis, ALaterRestorationReturnsNoPointOfAnEarlierOne) {
+    std::mt19937 gen(20261230);
+    // A number moved by 1e-15 to 1e-9.
+    const auto moved = [&gen](double v) {
+        const double u = static_cast<double>(gen()) / 4294967296.0;
+        const double sign = gen() % 2 == 0 ? 1.0 : -1.0;
+        return v * (1.0 + sign * std::pow(10.0, -15.0 + 6.0 * u));
+    };
+    for (const bool kernel : {false, true}) {
+        Index cut_in_the_second = 0;
+        for (int i = 0; i < 480; ++i) {
+            const Parabola m(moved(1.0), 0.0, moved(1.0));
+            SqpOptions o = restore_first_options();
+            o.trust_region_initial = moved(1.0);
+            o.common.max_iterations = 3 + i % 8;
+            o.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
+                return std::make_unique<RestoreTwice>();
+            };
+            SCOPED_TRACE(fmt::format("{}, move {}, max_iterations {}",
+                                     kernel ? "the active-set kernel alone" : "the default engine",
+                                     i, o.common.max_iterations));
+            SqpSolver solver(o);
+            if (kernel) {
+                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            }
+            const auto violation = [&](const Vec &x) { return std::abs(m.eval_ce(x)(0)); };
+            double first = std::numeric_limits<double>::infinity(), second = first;
+            Index entries = 0;
+            bool inside = false;
+            solver.set_iteration_callback(
+                [&](const IterationEvent &e) {
+                    const bool phase = e.sqp->depth > 0;
+                    entries += phase && !inside;
+                    inside = phase;
+                    if (phase) {
+                        double &least = entries == 1 ? first : second;
+                        least = std::min(least, violation(e.x.head(2)));
+                    }
+                    return CallbackAction::kContinue;
+                },
+                kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+            const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+            if (r.status != SolveStatus::kIterationLimit || entries != 2 ||
+                !(second > o.common.feasibility_tol)) {
+                continue;
+            }
+            ++cut_in_the_second;
+            EXPECT_LT(first, second) << "the premise";
+            EXPECT_NEAR(r.feasibility, second, 1e-12);
+        }
+        EXPECT_GE(cut_in_the_second, 40) << "the premise";
+    }
+}
+
 } // namespace
 } // namespace hven
