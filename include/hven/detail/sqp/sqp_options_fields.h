@@ -621,7 +621,8 @@
       "over the objective factor <= common.optimality_tol (refusals counted in\n"                  \
       "SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). The test\n" \
       "reads the scaled numbers and the result is measured from the returned multipliers, so by\n" \
-      "rounding a kOptimal may report a `stationarity` slightly above the tolerance.\n"            \
+      "rounding a kOptimal may report a `stationarity` above the tolerance (see\n"                  \
+      "common.optimality_tol).\n"                                                                   \
       "`SqpScalingReport` carries both the\n"                                                      \
       "factors and the scaled residual the scaled test read.")                                     \
     X(scaling_max_gradient, r_gt(0.0),                                                             \

@@ -30,10 +30,11 @@
       "(complementarity) measure. The SQP engine reads it against its\n"                           \
       "stationarity measure and its NLP complementarity. Each engine compares it\n"                \
       "with its own measure, reported under its result's `convergence` fields.\n"                  \
-      "On a scaled SQP solve the stationarity is held to it in your units too. The\n"              \
-      "test reads the solver's scaled numbers and the result's `stationarity` is\n"                \
-      "measured from the returned multipliers, so by rounding that value can lie\n"                \
-      "slightly above this one.\n"                                                                 \
+      "On a scaled SQP solve the stationarity is held to it in your units too.\n"                  \
+      "The test is made in double precision: the true stationarity can exceed this\n"              \
+      "value by the rounding of the terms it sums, and the reported one carries the\n"             \
+      "same rounding (docs/options-reference.md, \"What `optimality_tol` and\n"                     \
+      "`feasibility_tol` test\").\n"                                                                \
       "Default 1e-6. Must be finite and > 0.")                                                     \
     X(feasibility_tol, r_gt(0.0),                                                                  \
       "Feasibility tolerance on the equality and inequality residuals and on the violation of "    \

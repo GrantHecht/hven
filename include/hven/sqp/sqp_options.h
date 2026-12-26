@@ -794,7 +794,8 @@ struct SqpOptions {
     /// over the objective factor <= common.optimality_tol (refusals counted in
     /// SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). The test
     /// reads the scaled numbers and the result is measured from the returned multipliers, so by
-    /// rounding a kOptimal may report a `stationarity` slightly above the tolerance.
+    /// rounding a kOptimal may report a `stationarity` above the tolerance (see
+    /// common.optimality_tol).
     /// `SqpScalingReport` carries both the
     /// factors and the scaled residual the scaled test read.
     bool row_scaling = false;

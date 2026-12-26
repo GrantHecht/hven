@@ -349,9 +349,9 @@ ends `stalled` (stop reason `caller_stationarity_stalled`; `acceptable` when
 every component passes at `acceptable_stationarity_tol`). The result's `stationarity`, `feasibility` and
 `complementarity` fields are always measured in your units at the point and
 multipliers returned, so they are the numbers to check against your own
-requirement (by rounding, the stationarity can come out slightly above
-`optimality_tol` where large terms cancel); on an `optimal` exit they are
-always finite. The SQP engine's `convergence` is in your units too, but without
+requirement (all three carry the rounding of the terms summed:
+[options reference](options-reference.md#what-optimality_tol-and-feasibility_tol-test-and-what-optimal-guarantees));
+on an `optimal` exit they are always finite. The SQP engine's `convergence` is in your units too, but without
 column scaling it describes the inequality multipliers before the negative ones
 were set to zero. The interior-point
 engine scales the problem only under the experimental `ipm.gradient_scaling` and

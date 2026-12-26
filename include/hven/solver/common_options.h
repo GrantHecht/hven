@@ -85,10 +85,11 @@ struct CommonOptions {
     /// (complementarity) measure. The SQP engine reads it against its
     /// stationarity measure and its NLP complementarity. Each engine compares it
     /// with its own measure, reported under its result's `convergence` fields.
-    /// On a scaled SQP solve the stationarity is held to it in your units too. The
-    /// test reads the solver's scaled numbers and the result's `stationarity` is
-    /// measured from the returned multipliers, so by rounding that value can lie
-    /// slightly above this one.
+    /// On a scaled SQP solve the stationarity is held to it in your units too.
+    /// The test is made in double precision: the true stationarity can exceed this
+    /// value by the rounding of the terms it sums, and the reported one carries the
+    /// same rounding (docs/options-reference.md, "What `optimality_tol` and
+    /// `feasibility_tol` test").
     /// Default 1e-6. Must be finite and > 0.
     double optimality_tol = 1e-6;
 

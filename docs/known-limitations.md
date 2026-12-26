@@ -280,12 +280,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     A scaled SQP `optimal` is also held to them in
     your units, whatever the size of the terms a stationarity component sums; so a scaled solve
     meets the same floor as an unscaled one where large terms cancel, and can end `stalled` or
-    `acceptable` there. By rounding, the reported `stationarity` can lie slightly above
-    `optimality_tol` at an `optimal` solve ([options-reference.md](options-reference.md), "What
-    `optimality_tol` and `feasibility_tol` test"). Without rows the floor is
-    plain: for `min 2.5e10 x^2 - 1.1e11 x` the computed gradient is at least 1.5e-5 at every double
-    near the minimizer 2.2, so no point passes 1e-6; such an SQP solve ends `stalled`, and the
-    message gives the residual and what double precision resolves there. With `row_scaling` and a
+    `acceptable` there. The test itself is made in double precision, so an `optimal` point can miss
+    `optimality_tol` by the rounding of those terms
+    ([options-reference.md](options-reference.md#what-optimality_tol-and-feasibility_tol-test-and-what-optimal-guarantees)).
+    Without rows the floor is plain: for `min 2.5e10 x^2 - 1.1e11 x` the computed gradient is at
+    least 1.5e-5 at every double near the minimizer 2.2, so no point passes 1e-6; such an SQP solve
+    ends `stalled`, and the message gives the residual and what double precision resolves there. With `row_scaling` and a
     very small objective scale factor (about 1e-6 or below), or with a small column factor, the
     scaled iteration may stop before `optimality_tol` holds in your units; such a solve ends at the
     caller-unit stall exit, labelled `acceptable` if inside that tier, otherwise `stalled`. Where
@@ -375,6 +375,15 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     `row_scaling` on, this can also happen with a bounded objective, where the contradiction is below
     `common.feasibility_tol` in the solver's units. *Today:* where a solve ends at the limit and the
     violation does not fall, look for constraints that contradict each other.
+40. **Where constraint gradients vanish or become dependent, `optimal` can be reported beside a
+    point that is no minimizer (SQP).** There the multipliers can grow without bound, and a large
+    multiplier makes up for a small gradient: the first-order tests pass, and so does the curvature
+    along the constraints. *Example:* minimize x^2 + y^2 + x + y subject to x^2 - y^2 = 0. The two
+    lines of the constraint cross at the origin, and the minimizer is (-1/2, -1/2). Started at
+    (1e-7, -1e-7), the SQP engine at its default options ends `kOptimal` next to the origin, with a
+    multiplier of about -5e6. *Today:* look at `result.lambda`: a very large value is the sign.
+    Solve from another start point, and where the problem allows it, write the constraint so that
+    its gradient does not vanish.
 41. **Dependent equality rows of very different sizes can cost the split of dependent rows
     (SQP).** On a solve with row factors, where equality rows that depend on one another differ in
     size by a factor of about 1e7 or more, a solve with the split can fail its accuracy test. The

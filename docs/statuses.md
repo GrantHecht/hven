@@ -439,8 +439,11 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   within `optimality_tol`, the bound products also over the variables that are near a side in your
   units; and the inequality multipliers have the right sign, read in your units.
   The test reads the scaled numbers, and the result reports the stationarity from the returned
-  multipliers; where large terms cancel, rounding between the two can put the reported value
-  slightly above `optimality_tol`. Up to v0.2.2 a component also passed when it was small against
+  multipliers. The test is made in double precision: on any solve the true stationarity can exceed
+  `optimality_tol` by the rounding of the terms it sums, and the reported value carries the same
+  rounding
+  ([options reference](options-reference.md#what-optimality_tol-and-feasibility_tol-test-and-what-optimal-guarantees)).
+  Up to v0.2.2 a component also passed when it was small against
   the terms it sums (`|grad f_j| + sum_i |J_ij lambda_i|`). That could call a point `optimal` that
   was far from every solution, and it is gone. Details in the options reference's
   "What `optimality_tol` and `feasibility_tol` test". An `optimal` answer with a constraint

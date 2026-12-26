@@ -241,9 +241,7 @@ void write_options_reference(std::ostream &os) {
          "stationarity component <= "
          "`termination.acceptable_stationarity_tol`, and the complementarity at "
          "`termination.acceptable_complementarity_tol`. The test reads the scaled numbers; the "
-         "result reports the stationarity from the returned multipliers. Where large terms cancel, "
-         "the rounding between the two can put the reported value slightly above "
-         "`optimality_tol`. The result's "
+         "result reports the stationarity from the returned multipliers. The result's "
          "`stationarity`, `feasibility` and "
          "`complementarity` fields are re-measured in your units at the returned point and "
          "multipliers, so check them when the bound matters. (`convergence` is in your units "
@@ -266,7 +264,15 @@ void write_options_reference(std::ostream &os) {
          "objective factor, the equality and inequality rows' violation), where Ipopt's "
          "unscaled acceptable caps are the looser 1e10, 1e-2 and 1e-2. Where the last phase of an "
          "interior-point solve was a feasibility phase (`IpmPhase::kSolve`), `optimal` and "
-         "`acceptable` say nothing about optimality: the stationarity is reported as NaN.\n\n");
+         "`acceptable` say nothing about optimality: the stationarity is reported as NaN.\n\n"
+         "The test is made in double precision. On any solve, scaled or not, the true "
+         "stationarity can exceed `optimality_tol` by the rounding of the terms it sums: about "
+         "1e-16 times |grad f_j| + sum_i |J_ij lambda_i|, plus the rounding of your own "
+         "derivatives, that of J multiplied by |lambda|. From terms of about 1e10 on, this is "
+         "more than 1e-6, and it has no fixed limit. The reported value has the same rounding: "
+         "it can read 0, and on a solve with objective or row scaling it can lie above the "
+         "tolerance. The complementarity and the bound on `f` hold up to the same rounding."
+         "\n\n");
 
     emit(os, "## Interior-point engine: user options\n\n"
              "The stable tier: these fields change only at a breaking release (a patch release may "
