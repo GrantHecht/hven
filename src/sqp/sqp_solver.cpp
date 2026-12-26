@@ -11362,8 +11362,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     if (stopped_in_recovery) {
         return_entry_point();
     } else if (latch_is_phase_terminal_stop) {
-        // The stop landed on the converged phase's own terminal row: the verdict above is the
-        // exit -- the second-order check's kInterrupted, or one that claims no infeasibility.
+        // The stop landed on the converged phase's own terminal row and no second-order check
+        // was due (a due one ends with the stop, which leaves rs.status kInterrupted and the
+        // branch above): no-op, so the verdict above, which claims no infeasibility, is the exit.
         st.interrupted = false;
         st.stop_return_best = false;
     }

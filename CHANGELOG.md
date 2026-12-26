@@ -763,9 +763,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   the point is within the acceptable tolerances, and the message names rounding as the reason. The
   allowance is derived for the case that every constraint with a nonzero multiplier, times the sign of
   the multiplier, is convex and at most quadratic; for others it is an estimate. With a quasi-Newton
-  Hessian nothing changes. Where that Hessian cannot be evaluated or is not finite, no verdict is
-  given: the solve ends `numerical_error` with stop reason `evaluation_failure`. Correct verdicts can be
-  lost where the violation is within that rounding, for instance where such a row is written out
+  Hessian nothing changes. Where the exact second derivatives cannot be evaluated or are not finite,
+  no verdict is given: the solve ends `numerical_error` with stop reason `evaluation_failure`. Correct
+  verdicts can be lost where the violation is within that rounding, for instance where such a row is written out
   with a large coefficient far from zero.
 - **Fixed: restoration could pass over a better point among its iterates.** It went on or ended with
   its last one. A feasible iterate is now where the solve goes on, so a solve that ended `kStalled`

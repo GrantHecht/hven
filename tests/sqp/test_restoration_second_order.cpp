@@ -1907,10 +1907,6 @@ TEST_P(SqpNoWordWithoutTheCheck, AStopOrDeadlineInForceAtTheCheckEndsTheSolve) {
     }
 }
 
-// Second derivatives that the model cannot give, or that are not finite, where the check needs
-// them: no word, on a feasible problem and on an infeasible one. Under differences the second
-// derivatives are made from the Jacobian, so a Jacobian that cannot be evaluated beside the point
-// is the same case.
 // The start is feasible, so no infeasibility is claimed anywhere in the solve; a check that cannot
 // evaluate the model afterwards does not replace that answer.
 TEST_P(SqpNoWordWithoutTheCheck, AFeasiblePointSeenStillEndsStalled) {
@@ -1945,6 +1941,10 @@ TEST_P(SqpNoWordWithoutTheCheck, AFeasiblePointSeenStillEndsStalled) {
     expect_partition(r.counters);
 }
 
+// Second derivatives that the model cannot give, or that are not finite, where the check needs
+// them: no word, on a feasible problem and on an infeasible one. Under differences the second
+// derivatives are made from the Jacobian, so a Jacobian that cannot be evaluated beside the point
+// is the same case.
 TEST_P(SqpNoWordWithoutTheCheck, ACheckThatCannotEvaluateTheModelGivesNoWord) {
     enum class Fails { kThrows, kNotFinite, kJacobianBesideThePoint };
     for (const Fails fails : {Fails::kThrows, Fails::kNotFinite, Fails::kJacobianBesideThePoint}) {
