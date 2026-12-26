@@ -171,20 +171,20 @@ TEST(KernelRadius, AStepForTheObjectiveAsksForItsShareOfTheObjective) {
 }
 
 TEST(KernelRadius, TheRestorationPhaseOfAKernelSolveWidensToo) {
-    // From (-4, -2), outside its box, the main loop has no step. The phase widens its radius, and
-    // the main loop resumes with 1/8; without the widening in the phase it would be 1/16.
-    QuadraticRows model(matrix(5.0, 0.0, 3.0), Vec{{-1.0, 4.0}}, Vec{{-4.0, -2.0}},
-                        {{matrix(0.0, 0.0, 1.0), Vec{{-2.0, 0.0}}, 0.0},
-                         {Mat::Zero(2, 2), Vec{{-1.0, 1.0}}, -1.0},
-                         {Mat::Zero(2, 2), Vec{{0.0, -3.0}}, 4.0},
-                         {matrix(2.0, 0.0, 2.0), Vec{{0.0, 2.0}}, -13.25}},
+    // From (-3, -3), outside its box, the main loop has no step. The phase widens its radius, and
+    // the main loop resumes with 4.
+    QuadraticRows model(matrix(6.0, 0.0, 3.0), Vec{{-2.0, 6.0}}, Vec{{-3.0, -3.0}},
+                        {{matrix(0.0, 0.0, 2.0), Vec{{-4.0, 2.0}}, 0.0},
+                         {Mat::Zero(2, 2), Vec{{-1.0, 1.0}}, 0.0},
+                         {Mat::Zero(2, 2), Vec{{0.0, -3.0}}, 5.0},
+                         {matrix(2.0, 0.0, 2.0), Vec{{0.0, 2.0}}, -16.25}},
                         2);
     model.lo(0) = 1.0;
     model.up(1) = 4.0;
     const SqpResult kernel = solve(model, Engine::kKernel);
     EXPECT_EQ(kernel.status, SolveStatus::kOptimal);
     ASSERT_EQ(kernel.history.at(1).sqp->verdict, StepVerdict::kRestore);
-    EXPECT_EQ(radius_at(kernel, 1), 0.125);
+    EXPECT_EQ(radius_at(kernel, 1), 4.0);
 }
 
 TEST(KernelRadius, ACorrectedStepKeepsTheRadius) {
