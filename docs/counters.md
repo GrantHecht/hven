@@ -249,8 +249,9 @@ and the IPQP fallback's cold walk (site `main`), the SOC re-solve (`soc`), each 
 is folded -- decides a `kInexact` answer with one rule: accepted iff every first-order reading is within
 max(its certificate tolerance, 0.1 x the SQP's own tolerance: `feasibility_tol` for rows and bounds,
 `optimality_tol` for stationarity, signs and complementarity), the failing reason is not a wrong sign,
-and, when the answer's second order is unverified, its curvature x'Hx >= 0. An accepted answer is an
-ordinary step. `qp_inexact_accepted_row_feasibility`, `_stationarity`, `_complementarity`, `_second_order_unverified`
+and, when the answer's second order is unverified, its curvature x'Hx >= 0. A main subproblem or a
+correction of the active-set kernel alone (no walk behind it) is not refused for that curvature; the walk
+and the elastic rungs are. An accepted answer is an ordinary step. `qp_inexact_accepted_row_feasibility`, `_stationarity`, `_complementarity`, `_second_order_unverified`
 count acceptances by reason and `qp_inexact_accepted_main`, `_soc`, `_elastic`, `_face` by site (the two
 partitions sum to the same total); `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature` count refusals by
 verdict. A refused main, SOC or rung answer becomes a failed subproblem (`kNumericalError`, multipliers

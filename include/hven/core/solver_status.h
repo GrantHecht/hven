@@ -88,7 +88,9 @@ enum class QpInexactReason {
     /// The answer passes every first-order condition, but the QP's Hessian is not known convex and
     /// the inertia read at the answer was not a clean agreement (perturbed pivots, unavailable
     /// evidence, or a count that does not sum), so nothing is known about its second order.
-    /// Usable as a step when the curvature along it is not negative.
+    /// Usable as a step when the curvature along it is not negative. A main subproblem or a
+    /// second-order correction of the active-set kernel alone is not refused for that curvature;
+    /// the walk and the elastic rungs are.
     kSecondOrderUnverified,
 };
 

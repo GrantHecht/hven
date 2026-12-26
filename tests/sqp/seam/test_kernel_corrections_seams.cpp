@@ -239,6 +239,99 @@ TEST_F(KernelCorrections, WithoutItsSecondOrderIsTakenAsAStepIs) {
     EXPECT_GE(unverified, 1);
 }
 
+// The circle problem with its objective multiplied by 1000 and its row by 10, which makes the
+// row's multiplier large: the reading then calls a row missed by some 1e-7 a gray one, which the
+// rule of acceptance judges, and not one that is missed outright. The Hessian has an entry beside
+// the diagonal, as in CircleNotByEntries. Keeps the point of the last Jacobian.
+struct SteepCircle final : CircleProblem {
+    mutable Vec at;
+    double f(double a, double b) const override { return 1000.0 * CircleProblem::f(a, b); }
+    Vec g(double a, double b) const override { return 1000.0 * CircleProblem::g(a, b); }
+    double c(double a, double b) const override { return 10.0 * CircleProblem::c(a, b); }
+    Vec row(double a, double b) const override { return 10.0 * CircleProblem::row(a, b); }
+    Vec curvature(double a, double b, double s, double l) const override {
+        return CircleProblem::curvature(a, b, 1000.0 * s, 10.0 * l);
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &li) const override {
+        SpMatRM H = CircleProblem::eval_hess(x, s, le, li);
+        H.coeffRef(0, 1) = 1e-30;
+        H.makeCompressed();
+        return H;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        at = x;
+        return CircleProblem::eval_jac_e(x);
+    }
+};
+
+// One answer of the kernel with three things wrong at once: its row is missed, its second order
+// is not verified and x'H x < 0. It is a step all the same as long as the miss is within the row
+// limit of an accepted answer (docs/qp-subproblems.md), relative to max(1, |b|, |a|_1 |x|_inf):
+// not asking the second order does not stop asking the rows.
+TEST_F(KernelCorrections, AMissedRowIsJudgedAlsoWhereTheSecondOrderIsNot) {
+    const SqpOptions o = quiet();
+    const double limit = std::max(10.0 * o.qp.feasibility_tol, 0.1 * o.common.feasibility_tol);
+    int correction = 0;
+    {
+        const Solved plain = solve(SteepCircle());
+        for (std::size_t i = 0; i < plain.history.size() && correction == 0; ++i) {
+            const auto &row = plain.history[i];
+            correction = row.sqp && row.soc.value_or(false) ? static_cast<int>(i) + 1 : 0;
+        }
+    }
+    ASSERT_GT(correction, 1) << "no correction was taken";
+
+    for (const bool main : {true, false}) {
+        for (const double times : {0.25, 4.0}) {
+            SCOPED_TRACE(::testing::Message() << "main " << main << " times " << times);
+            const SteepCircle model;
+            int call = 0;
+            bool here = false;
+            Index read = 0;
+            Seam::on_result = [&](int solve_of_call, KernelResult &r) {
+                call += solve_of_call == 1 ? 1 : 0;
+                here = solve_of_call == 1 && call == (main ? 1 : correction);
+                if (!here) {
+                    return;
+                }
+                const Vec a = model.row(model.at(0), model.at(1));
+                Eigen::Map<Vec> x(r.x.data(), a.size());
+                const double scale = std::max(
+                    {1.0, std::abs(a.dot(x)), a.lpNorm<1>() * x.lpNorm<Eigen::Infinity>()});
+                x += times * limit * scale / a.squaredNorm() * a;
+                r.status = KernelStatus::kInexact;
+                r.reason = KernelReason::kRowFeasibility;
+            };
+            Seam::on_reading = [&](bool, TerminalCertificate &c) {
+                if (!here) {
+                    return;
+                }
+                ++read;
+                // the miss is what was meant, and it is not one that is refused outright
+                EXPECT_NEAR(c.row, times * limit, 0.05 * times * limit);
+                EXPECT_FALSE(c.fails(QpCertificateRefusal::kRowStructural));
+                c.holds = false;
+                c.failed |=
+                    1u << static_cast<unsigned>(QpCertificateRefusal::kSecondOrderUnverified);
+                c.nonconvex = true;
+                c.inertia_trusted = false;
+                c.curvature = -1.0;
+            };
+            const Solved r = solve(model);
+            const Index taken = times < 1.0 ? 1 : 0;
+            EXPECT_EQ(read, 1);
+            const Index refused_here =
+                main ? r.kernel.refused_inexact
+                     : r.corrections
+                           .refused[static_cast<std::size_t>(KernelQpRefusal::kInexactRefused)];
+            EXPECT_EQ(refused_here, 1 - taken);
+            const auto &d = r.counters.diagnostics;
+            EXPECT_EQ(main ? d.qp_inexact_accepted_main : d.qp_inexact_accepted_soc, taken);
+            EXPECT_EQ(d.qp_inexact_accepted_row_feasibility, taken);
+        }
+    }
+}
+
 // Which call of the kernel is the first correction, counting from 1: that after the first rejected
 // step, if it is taken. 0 where none is.
 int first_taken_correction() {
