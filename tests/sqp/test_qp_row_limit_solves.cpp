@@ -259,6 +259,58 @@ TEST(QpRowLimitSolves, TheRadiusReadsARelaxedStepInTheSolversUnits) {
 
 #endif // HVEN_HAS_QP_KERNEL
 
+/// a x = 0 and b x = c in one variable, beside x^2 / 2: dependent rows that no point meets
+/// exactly. Row factors make the second row count for far less in the solver's units.
+struct DependentPair final : NlpModel {
+    double a, b, c, x0;
+    Vec lo = Vec::Constant(1, -kInf), up = Vec::Constant(1, kInf);
+    DependentPair(double a_, double b_, double c_, double x0_) : a(a_), b(b_), c(c_), x0(x0_) {}
+    Index n() const override { return 1; }
+    Index me() const override { return 2; }
+    Index mi() const override { return 0; }
+    const Vec &lower() const override { return lo; }
+    const Vec &upper() const override { return up; }
+    Vec start_point() const override { return Vec::Constant(1, x0); }
+    double eval_f(const Vec &x) const override { return 0.5 * x(0) * x(0); }
+    Vec eval_grad(const Vec &x) const override { return x; }
+    Vec eval_ce(const Vec &x) const override {
+        return (Vec(2) << a * x(0), b * x(0) - c).finished();
+    }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM j(2, 1);
+        j.insert(0, 0) = a;
+        j.insert(1, 0) = b;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_hess(const Vec &, double sigma, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = sigma;
+        h.makeCompressed();
+        return h;
+    }
+};
+
+// One of the two rows is set aside, and the gap is shared out in the caller's units: the point
+// x = c / b meets both rows. Shared out in the solver's units the second row is missed by far
+// more than the tolerance.
+TEST(QpRowLimitSolves, TheShareOfADependentRowIsInTheCallersUnits) {
+    const DependentPair m(100.0, 1e6, 5e-3, 1.0);
+#if defined(HVEN_HAS_QP_KERNEL)
+    for (const bool kernel : {false, true}) {
+#else
+    for (const bool kernel : {false}) {
+#endif
+        SCOPED_TRACE(kernel ? "kernel" : "walk");
+        const SqpResult r = solve(m, scaled_options(1.0), kernel);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.equality_basis.dropped_rows.size(), 1u);
+        EXPECT_LE(m.eval_ce(r.x).lpNorm<Eigen::Infinity>(), 1e-6);
+    }
+}
+
 /// Solves of the made family with a row scaled, each ending as it does because of one reading in
 /// the caller's units.
 struct PlaceCase {
