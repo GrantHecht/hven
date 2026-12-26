@@ -70,6 +70,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <hven/core/types.h>
@@ -293,10 +294,21 @@ class EqualityRowSubsetModel final : public NlpModel {
     /// @brief The rows of a full-size vector or matrix that this model keeps.
     Vec restrict(const Vec &full) const;
     SpMatRM restrict(const SpMatRM &full) const;
+    /// @brief @p kept, one entry for each kept row, over every row of the model; 0 on the others.
+    /// @throws std::invalid_argument On another size of @p kept.
+    Vec over_every_row(const Vec &kept) const;
+    /// @brief The values of EVERY equality row at @p x, which this model evaluates to keep some of
+    ///        them, where they were evaluated at that very x since the last call; else none. Drops
+    ///        what is held, so that only the evaluations between two calls are.
+    std::optional<Vec> take_every_row_at(const Vec &x) const;
 
   private:
+    struct Evaluated {
+        Vec x, ce;
+    };
     const NlpModel &model_;
     std::vector<Index> rows_;
+    mutable std::vector<Evaluated> evaluated_;
 };
 
 /// A dropped row's gradient is NEGLIGIBLE when its linear reach over the scale of the motion is

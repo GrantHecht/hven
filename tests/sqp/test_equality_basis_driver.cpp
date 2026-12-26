@@ -1754,6 +1754,21 @@ TEST(SqpEqualityBasis, RowSubsetModelRestrictsTheEqualityBlock) {
     sub.eval_jac_e_in_place(x, J);
     EXPECT_EQ(J.rows(), 4);
     EXPECT_EQ(Eigen::MatrixXd(J).row(2), net.A.row(5));
+    // The values of every row, also of those it does not keep, are had where it was evaluated since
+    // they were last asked for; so they are where it keeps none and nobody asks for its equalities.
+    Vec ce_other;
+    sub.eval_ce_in_place(Vec::Zero(11), ce_other);
+    ASSERT_TRUE(sub.take_every_row_at(x).has_value());
+    EXPECT_FALSE(sub.take_every_row_at(x).has_value());
+    sub.eval_ce_in_place(x, ce_sub);
+    EXPECT_EQ(sub.take_every_row_at(x), ce_full);
+    const detail::EqualityRowSubsetModel none(model, {});
+    Vec ci;
+    none.eval_ci_in_place(x, ci);
+    EXPECT_EQ(none.take_every_row_at(x), ce_full);
+    EXPECT_EQ(sub.over_every_row(ce_sub)(8), ce_full(8));
+    EXPECT_EQ(sub.over_every_row(ce_sub)(1), 0.0);
+    EXPECT_THROW(sub.over_every_row(ce_full), std::invalid_argument);
     EXPECT_THROW(detail::EqualityRowSubsetModel(model, {2, 1}), std::invalid_argument);
     EXPECT_THROW(detail::EqualityRowSubsetModel(model, {9}), std::invalid_argument);
 }
@@ -1886,6 +1901,85 @@ TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
         if (::testing::Test::HasFailure()) {
             break;
         }
+    }
+}
+
+// x = 0 and x^2 - 4 = 0 from 0.5, where the gradients depend on each other and the second row is
+// set aside. The first run of restoration moves to 0.7, which is better over both rows than the
+// entry and than every point after it, and ends at 0. An iteration limit leaves no room for the
+// second run or cuts it: the returned point is the best iterate of both, with its own multipliers.
+TEST(SqpEqualityBasis, ARestorationWithoutAVerdictReturnsTheBestIterateOfBothRuns) {
+    std::mt19937 gen(20261229);
+    // A number moved by 1e-15 to 1e-9.
+    const auto nudge = [&gen]() {
+        const double u = static_cast<double>(gen()) / 4294967296.0;
+        const double sign = gen() % 2 == 0 ? 1.0 : -1.0;
+        return sign * std::pow(10.0, -15.0 + 6.0 * u);
+    };
+    for (const bool kernel : {false, true}) {
+        Index one_run = 0, two_runs = 0;
+        for (int i = 0; i <= 244; ++i) {
+            // Move 0 is none.
+            const auto moved = [&](double v) { return i == 0 ? v : v * (1.0 + nudge()); };
+            const double one = moved(1.0), bend = moved(1.0), four = moved(4.0);
+            TwoRowsApart m(Vec::Constant(1, moved(0.5)), 0);
+            m.ce = [=](const Vec &x) { return Vec{{one * x(0), bend * x(0) * x(0) - four}}; };
+            m.je = [=](const Vec &x) { return Eigen::MatrixXd{{one}, {2.0 * bend * x(0)}}; };
+            m.curvature = [=](const Vec &le, const Vec &) {
+                return Eigen::MatrixXd{{2.0 * bend * le(1)}};
+            };
+            SqpOptions o = restore_first_options();
+            o.trust_region_initial = moved(0.2);
+            o.common.max_iterations = 3 + i % 4;
+            SCOPED_TRACE(fmt::format("{}, move {}, max_iterations {}",
+                                     kernel ? "the active-set kernel alone" : "the default engine",
+                                     i, o.common.max_iterations));
+            const auto solver = [&] {
+                auto s = std::make_unique<SqpSolver>(o);
+                if (kernel) {
+                    hven::detail::SqpSolverAccess::impl(*s).use_active_set_kernel(true, false);
+                }
+                return s;
+            };
+            const auto violation = [&](const Vec &x) { return m.ce(x).lpNorm<Eigen::Infinity>(); };
+            const auto kept = solver();
+            Vec best = m.start_point();
+            Index runs = 0, best_run = 0;
+            kept->set_iteration_callback(
+                [&](const IterationEvent &e) {
+                    if (e.sqp->depth > 0) {
+                        runs += e.iteration == 0;
+                        const Vec x = e.x.head(1);
+                        if (violation(x) < violation(best)) {
+                            best = x;
+                            best_run = runs;
+                        }
+                    }
+                    return CallbackAction::kContinue;
+                },
+                kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+            const SqpResult r = kept->solve(detail::problem_ref(m), m.start_point());
+            if (r.status != SolveStatus::kInfeasible) { // else a verdict on its own point
+                ++(runs > 1 ? two_runs : one_run);
+                EXPECT_LT(violation(best), violation(m.start_point()) - 0.1) << "the premise";
+                EXPECT_EQ(r.x(0), best(0));
+                EXPECT_NEAR(r.feasibility, violation(best), 1e-12);
+                if (best_run == 1) {
+                    EXPECT_EQ(r.lambda(1), 0.0); // the first run did not carry this row
+                }
+            }
+            // Nothing of it stays in the solver.
+            const SqpResult again = kept->solve(detail::problem_ref(m), m.start_point());
+            const SqpResult fresh = solver()->solve(detail::problem_ref(m), m.start_point());
+            EXPECT_EQ(again.x, fresh.x);
+            EXPECT_EQ(again.lambda, fresh.lambda);
+            EXPECT_EQ(fresh.x, r.x);
+            if (::testing::Test::HasFailure()) {
+                return;
+            }
+        }
+        EXPECT_GE(one_run, 40) << "the premise";
+        EXPECT_GE(two_runs, 40) << "the premise";
     }
 }
 

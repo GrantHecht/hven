@@ -3478,15 +3478,19 @@ class SqpSolverImpl {
     // for the length of one sub-solve: the best tracker reads the parent's violation off it
     // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
     const RestorationModel *restoration_wrapper_ = nullptr;
-    // THE LEAST POINT of the phase: of its iterates, whatever its slacks carried, the one with the
-    // smallest largest miss of an original row. Its x-block, the miss, and the phase's multipliers
-    // there. Only this one is kept: another feasible iterate, where the objective is finite, can be
-    // lost beside it. Written by the sub-driver at every measured pass, read by the parent.
+    // THE LEAST POINT of a restoration entry: of the iterates of all its runs, whatever their
+    // slacks carried, the one with the smallest largest miss of a row, over EVERY row, also those a
+    // run did not carry. Its x-block, the miss, and the phase's multipliers there (0 on a row that
+    // was not carried). Only this one is kept: another feasible iterate, where the objective is
+    // finite, can be lost beside it. The entry holds it (SolveState::RestorationExit::least_point);
+    // the sub-driver writes to it at every measured pass.
     struct LeastPoint {
         double miss = std::numeric_limits<double>::infinity();
         Vec x, lambda_e, lambda_i, z;
     };
-    LeastPoint least_point_;
+    LeastPoint *least_point_ = nullptr;
+    // The rows a phase carries where it does not carry them all; null: all.
+    const detail::EqualityRowSubsetModel *restoration_rows_ = nullptr;
     // WHETHER THIS DRIVER IS A PHASE JUDGED BY THE VIOLATION (restoration.h, WHICH JUDGE A
     // RESTORATION PHASE HAS): set by the phase with the strategy it gives the sub-driver.
     bool phase_judged_by_violation_ = false;

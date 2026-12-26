@@ -6517,6 +6517,8 @@ struct SqpSolverImpl::SolveState {
         // carried to its all-rows attempt (both attempts are one entry, under
         // `max_restoration_escapes`). Written only on the way into the retry.
         Index escapes_carry = 0;
+        // The least point of the CURRENT entry, over both attempts.
+        LeastPoint least_point;
         // A `restoration_entered` has been emitted whose `restoration_exited` has not: set where
         // the entry is announced, cleared by whichever exit closes it (the all-rows continuation's
         // included), and read by the entry's unwind owner, which closes an entry an exception
@@ -9974,7 +9976,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             st.out.evaluation_errors.last_message = phase.evaluation_errors.last_message;
         }
     };
-    LeastPoint least_point; // over every run of this entry (a restart, an escape)
+    // Over every run of this entry (a restart, an escape, the all-rows attempt).
+    LeastPoint &least_point = st.resto.least_point;
+    if (!continuation) {
+        least_point = {};
+    }
     const auto run_phase = [&](const RestorationModel &wrapper, int max_iter,
                                bool stop_on_qp_failure) -> SqpResult {
         SqpOptions phase_opts = ropts;
@@ -10008,6 +10014,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         sub.active_set_kernel_ = kernel_alone(st);
         sub.walk_behind_kernel_ = !sub.active_set_kernel_;
         sub.restoration_wrapper_ = &wrapper;
+        sub.restoration_rows_ = resto_rows ? &*resto_rows : nullptr;
+        sub.least_point_ = &least_point;
         sub.restoration_stall_ = &phase_stall;
         sub.restoration_stall_offset_ =
             detail::restoration_work(st.out.counters, kernel_alone(st)) - phase_work_entry;
@@ -10237,9 +10245,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         keep_kernel_counts(sub);
         phase_stalled =
             phase_result.status == SolveStatus::kWorkLimit && sub.restoration_stall_fired_;
-        if (sub.least_point_.miss < least_point.miss) {
-            least_point = std::move(sub.least_point_);
-        }
         return phase_result;
     };
     SqpResult rs = run_phase(feasibility, ropts.common.max_iterations, regularize_on_failure);
@@ -10831,14 +10836,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                     ? point.failure
                     : fmt::format("non-finite {} at the best point of restoration", point.failure));
             return;
-        }
-        if (resto_rows && least_point.lambda_e.size() == resto_rows->me()) {
-            Vec over_every_row = Vec::Zero(seam.me());
-            for (std::size_t k = 0; k < st.eqb.basis.retained().size(); ++k) {
-                over_every_row(st.eqb.basis.retained()[k]) =
-                    least_point.lambda_e(static_cast<Index>(k));
-            }
-            least_point.lambda_e = std::move(over_every_row);
         }
         SqpKkt kkt =
             evaluate_kkt_without_objective(seam, point.ev, x, least_point.lambda_e,
@@ -12495,11 +12492,18 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci);
         Vec ce, ci;
         restoration_wrapper_original_rows(st, ce, ci);
-        const double miss = largest_miss(ce, ci); // NaN is never the least
-        if (miss < least_point_.miss && st.x.allFinite()) {
-            const Index nx = restoration_wrapper_->original_x(st.x).size();
-            least_point_ = {miss, st.x.head(nx), st.lambda_e, st.lambda_i,
-                            Vec(mj.kkt.z.head(std::min(nx, mj.kkt.z.size())))};
+        const Vec x = restoration_wrapper_->original_x(st.x);
+        // An iterate is measured where it is new: it was evaluated since the pass before. One
+        // whose rows are not held any more was measured then.
+        std::optional<Vec> every_ce =
+            restoration_rows_ ? restoration_rows_->take_every_row_at(x) : std::optional<Vec>(ce);
+        const double miss =
+            every_ce ? largest_miss(*every_ce, ci) : std::numeric_limits<double>::infinity();
+        if (miss < least_point_->miss && st.x.allFinite()) { // NaN is never the least
+            *least_point_ = {miss, x,
+                             restoration_rows_ ? restoration_rows_->over_every_row(st.lambda_e)
+                                               : st.lambda_e,
+                             st.lambda_i, Vec(mj.kkt.z.head(std::min(x.size(), mj.kkt.z.size())))};
         }
         if (std::isnan(st.resto_best_parent_h)) {
             st.resto_best_parent_h = parent_h;

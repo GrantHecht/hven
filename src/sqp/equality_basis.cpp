@@ -1379,6 +1379,31 @@ Vec EqualityRowSubsetModel::restrict(const Vec &full) const {
     return out;
 }
 
+Vec EqualityRowSubsetModel::over_every_row(const Vec &kept) const {
+    if (kept.size() != me()) {
+        throw std::invalid_argument(
+            fmt::format("EqualityRowSubsetModel::over_every_row: {} entries for {} kept rows",
+                        kept.size(), me()));
+    }
+    Vec out = Vec::Zero(model_.me());
+    for (std::size_t k = 0; k < rows_.size(); ++k) {
+        out(rows_[k]) = kept(static_cast<Index>(k));
+    }
+    return out;
+}
+
+std::optional<Vec> EqualityRowSubsetModel::take_every_row_at(const Vec &x) const {
+    std::optional<Vec> out;
+    for (Evaluated &at : evaluated_) {
+        if (at.x == x) {
+            out = std::move(at.ce);
+            break;
+        }
+    }
+    evaluated_.clear();
+    return out;
+}
+
 SpMatRM EqualityRowSubsetModel::restrict(const SpMatRM &full) const {
     SpMatRM out(me(), full.cols());
     Index nnz = 0;
@@ -1437,9 +1462,14 @@ void EqualityRowSubsetModel::eval_ce_in_place(const Vec &x, Vec &out) const {
     Vec full;
     model_.eval_ce_in_place(x, full);
     out = restrict(full);
+    evaluated_.push_back({x, std::move(full)});
 }
 void EqualityRowSubsetModel::eval_ci_in_place(const Vec &x, Vec &out) const {
     model_.eval_ci_in_place(x, out);
+    if (rows_.empty()) { // nobody asks for the equality rows of a model that keeps none
+        Vec none;
+        eval_ce_in_place(x, none);
+    }
 }
 void EqualityRowSubsetModel::eval_jac_e_in_place(const Vec &x, SpMatRM &out) const {
     SpMatRM full;
@@ -1451,16 +1481,7 @@ void EqualityRowSubsetModel::eval_jac_i_in_place(const Vec &x, SpMatRM &out) con
 }
 void EqualityRowSubsetModel::eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                                                 const Vec &lambda_i, SpMatRM &out) const {
-    if (lambda_e.size() != me()) {
-        throw std::invalid_argument(
-            fmt::format("EqualityRowSubsetModel::eval_hess: lambda_e has size {}, expected {}",
-                        lambda_e.size(), me()));
-    }
-    Vec full = Vec::Zero(model_.me());
-    for (std::size_t k = 0; k < rows_.size(); ++k) {
-        full(rows_[k]) = lambda_e(static_cast<Index>(k));
-    }
-    model_.eval_hess_in_place(x, obj_scale, full, lambda_i, out);
+    model_.eval_hess_in_place(x, obj_scale, over_every_row(lambda_e), lambda_i, out);
 }
 bool EqualityRowSubsetModel::declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i,
                                                SpMatRM &hess) const {
