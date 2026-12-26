@@ -3482,6 +3482,14 @@ class SqpSolverImpl {
         Vec x, lambda_e, lambda_i, z;
     };
     LeastPoint least_point_;
+    // WHETHER THIS DRIVER IS A PHASE JUDGED BY THE VIOLATION (restoration.h, WHICH JUDGE A
+    // RESTORATION PHASE HAS): set by the phase with the strategy it gives the sub-driver.
+    bool phase_judged_by_violation_ = false;
+    // The strategy's judgement of the trial @p x with its values @p ev. In a phase judged by the
+    // violation the trial is first given its closed-form slacks and measured again, and
+    // @p ctx.f_new is read there; where it is accepted @p x and @p ev are replaced by that point.
+    StepVerdict judge_trial(SolveState &st, AssemblyEvalSeam &seam, StepContext &ctx, Vec &x,
+                            NlpEval &ev);
     // THE SLACK RESET (sqp.restoration_slack_reset): on the phase's sub-driver,
     // a measured trial point's slack block is set to its closed form and the point measured
     // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are

@@ -29,6 +29,7 @@
 #include <hven/core/types.h>
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/nlp_model.h>
+#include <hven/detail/sqp/globalization/funnel.h>
 #include <hven/detail/sqp/nlp_eval.h>
 
 namespace hven::detail {
@@ -151,6 +152,57 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
     return judged_acceptable && parent_h_reset < parent_h_old;
 }
 
+/// @brief WHICH JUDGE A RESTORATION PHASE HAS. It is said here, and chosen in one place, where
+/// SqpSolverImpl::enter_restoration builds the driver of a phase's sub-solve:
+///  - a phase whose subproblems are the active-set kernel's alone (SqpSolverImpl::kernel_alone) is
+///    judged by the violation itself, by this strategy. It has no funnel, no width and no
+///    feasibility step, and the experimental slack reset has nothing left to do in it;
+///  - every other phase (the walk's, and the kernel's with the walk behind it) is judged as the
+///    solve around it is, by the funnel.
+///
+/// THE CLOSED FORM. A phase minimizes, over (x, sp, sm, si),
+///     sum_i sigmaE_i (sp_i + sm_i) + sum_j sigmaI_j si_j
+///     s.t.  cE_i(x) + sigmaE_i (sp_i - sm_i) = 0,  cI_j(x) - sigmaI_j si_j <= 0,
+///           sp, sm, si >= 0,
+/// with the row factors sigma = max(1, ||grad c(x_entry)||inf) >= 1 (RestorationModel). For a fixed
+/// x the smallest slacks that satisfy the rows are
+///     sp_i = max(0, -cE_i(x)) / sigmaE_i,   sm_i = max(0, cE_i(x)) / sigmaE_i,
+///     si_j = max(0, cI_j(x)) / sigmaI_j.
+/// They are nonnegative, the equality rows are then 0 (cE + max(0, -cE) - max(0, cE) = 0), the
+/// inequality rows are cI - max(0, cI) = min(0, cI) <= 0, and the objective is
+///     h(x) = ||cE(x)||_1 + sum_j max(0, cI_j(x)),
+/// the violation, in the units of the rows the phase is given. RestorationModel::reset_slacks sets
+/// them, at every trial point, second-order correction and last point of a failed subproblem that
+/// is judged, and the point is measured again. So every iterate of the phase carries them (a zero
+/// step, taken unjudged, moves them by no more than it moves x). A rejected trial keeps the slacks
+/// of the subproblem's step, whose rows are what a second-order correction corrects.
+///
+/// THE JUDGE. From y_k with its slacks in closed form the subproblem's step d promises the fall
+///     pred = h(x_k) - l(d) - d_x' H d_x / 2,
+/// where l(d) is the value of the phase's objective after the step, which is at least the violation
+/// of the linearized rows at x_k + d_x. With y+ the trial with its slacks in closed form, the step
+/// is accepted only if
+///     pred > 0   and   h(x_k) - h(x+) >= kFunnelSigma * pred,   h(x+) < h(x_k),
+/// and is rejected otherwise, to be taken again in a smaller region. So an accepted step lowers the
+/// violation. This is sufficient decrease of the constraint violation in the restoration phase:
+/// Kiessling, Leyffer and Vanaret, "A unified funnel restoration SQP algorithm", Math. Program.
+/// 217 (2026), Algorithm 2, whose restoration phase "simply enforces the Armijo condition on the
+/// constraint violation"; their solver Uno uses an l1 merit function there. (With the experimental
+/// proximity term, RestorationModel's objective is h plus that term, and so are both sides.)
+class RestorationViolationStrategy final : public GlobalizationStrategy {
+  public:
+    /// kAcceptObjectiveStep (the phase's objective is the violation) or kReject. @p ctx.f_old and
+    /// @p ctx.f_new are that objective at the iterate and at the trial, both with the slacks in
+    /// closed form, and @p ctx.pred_df the fall the subproblem promises. No other member is read.
+    StepVerdict judge(const StepContext &ctx) override;
+    /// Nothing to reset: the judge holds no width.
+    void reset(double) override { last_cause_ = RejectCause::kNone; }
+    RejectCause last_reject_cause() const override { return last_cause_; }
+
+  private:
+    RejectCause last_cause_ = RejectCause::kNone;
+};
+
 /// @brief The l1 FEASIBILITY PROBLEM of the restoration phase, as an NlpModel
 /// wrapping the caller's own model:
 ///
@@ -267,7 +319,9 @@ class RestorationModel final : public NlpModel {
     /// NaN in, NaN out.
     /// @throws std::invalid_argument if a size is not the wrapper's.
     double original_violation_l1(const Vec &y, const Vec &ce, const Vec &ci) const;
-    /// THE SLACK RESET (sqp.restoration_slack_reset). Rewrites the slack block
+    /// THE CLOSED FORM OF THE SLACKS: for a phase judged by the violation
+    /// (RestorationViolationStrategy), and for the slack reset of the funnel's phase
+    /// (sqp.restoration_slack_reset). Rewrites the slack block
     /// of the augmented point @p y in place to the closed-form values for its original variables:
     /// each row's whole violation in the one slack that absorbs it, in that slack's units --
     /// exactly the construction of the start point. @p ce and @p ci are the WRAPPER's own row

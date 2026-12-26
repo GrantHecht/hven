@@ -9987,7 +9987,16 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             phase_opts.common.time_limit_seconds = std::max(
                 *opts_.common.time_limit_seconds - spent_s, std::numeric_limits<double>::min());
         }
+        // WHICH JUDGE THE PHASE HAS (restoration.h). On the kernel alone the violation itself
+        // judges, in place of the funnel, its width and its feasibility steps.
+        const bool by_violation = kernel_alone(st);
+        if (by_violation) {
+            phase_opts.advanced.make_strategy = [] {
+                return std::make_unique<detail::RestorationViolationStrategy>();
+            };
+        }
         SqpSolverImpl sub(phase_opts, SqpSolverImpl::RestorationSubDriverTag{});
+        sub.phase_judged_by_violation_ = by_violation;
         sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
         sub.elastic_stop_on_ = elastic_stop_applies();
         // With the walk behind the kernel the phase is the walk's (use_active_set_kernel).
@@ -13939,7 +13948,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.ctx.rejections_at_iterate = st.rejections_at_iterate;
                 ++st.out.counters.diagnostics.qp_failure_steps_judged;
                 kernel_counts_.last_points_judged += mj.kernel_failed ? 1 : 0;
-                const StepVerdict verdict = st.strategy->judge(mj.ctx);
+                const StepVerdict verdict = judge_trial(st, seam, mj.ctx, mj.x_trial, mj.ev_trial);
                 mj.judged = true;
                 st.asked.clear();
                 if (verdict == StepVerdict::kAcceptObjectiveStep ||
@@ -14643,8 +14652,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                          !elastic_zero_passes &&
                                          mj.off_rows(mj.ctx.h_old, opts_.common.feasibility_tol);
     StepVerdict verdict = zero_elastic_exhaustion ? StepVerdict::kRestore
-                          : zero_step             ? StepVerdict::kAcceptObjectiveStep
-                                                  : st.strategy->judge(mj.ctx);
+                          : zero_step ? StepVerdict::kAcceptObjectiveStep
+                                      : judge_trial(st, seam, mj.ctx, mj.x_trial, mj.ev_trial);
     mj.unjudged = zero_step;
     if (!zero_step) {
         mj.judged = true;
@@ -14858,7 +14867,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             soc_ctx.tr_active = mj.row.region_limited;
             soc_ctx.rejections_at_iterate = st.rejections_at_iterate;
 
-            const StepVerdict soc_verdict = st.strategy->judge(soc_ctx);
+            const StepVerdict soc_verdict = judge_trial(st, seam, soc_ctx, mj.x_soc, mj.ev_soc);
             if (soc_verdict == StepVerdict::kAcceptObjectiveStep ||
                 soc_verdict == StepVerdict::kAcceptFeasibilityStep) {
                 mj.soc_applied = true;
@@ -17407,6 +17416,32 @@ SqpResult SqpSolverImpl::take_interrupted_result() {
     }
     interrupted_ready_ = false;
     return std::move(interrupted_result_);
+}
+
+StepVerdict SqpSolverImpl::judge_trial(SolveState &st, AssemblyEvalSeam &seam, StepContext &ctx,
+                                       Vec &x, NlpEval &ev) {
+    if (!phase_judged_by_violation_) {
+        return st.strategy->judge(ctx);
+    }
+    // A trial whose values are not finite has no slacks: it is rejected.
+    ctx.f_new = std::numeric_limits<double>::quiet_NaN();
+    if (!ev.all_finite) {
+        return st.strategy->judge(ctx);
+    }
+    Vec x_closed = x;
+    restoration_wrapper_->reset_slacks(x_closed, ev.ce, ev.ci);
+    // Measured by the model, never patched by arithmetic.
+    NlpEval ev_closed = trial_values(seam, x_closed, st.out.evaluation_errors);
+    ++st.out.counters.diagnostics.evals_values;
+    if (ev_closed.all_finite) {
+        ctx.f_new = ev_closed.f;
+    }
+    const StepVerdict verdict = st.strategy->judge(ctx);
+    if (verdict == StepVerdict::kAcceptObjectiveStep) {
+        x = std::move(x_closed);
+        ev = std::move(ev_closed);
+    }
+    return verdict;
 }
 
 // THE SLACK RESET (sqp.restoration_slack_reset; 2026-12 restoration speed).
