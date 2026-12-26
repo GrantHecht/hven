@@ -2699,6 +2699,14 @@ class SqpSolverImpl {
         }
         return b;
     }
+
+    /// The bounds for the active-set kernel's answer to a main subproblem or to the check at an
+    /// optimal end: with no walk behind the kernel it is a step (QpInexactBounds::step_only).
+    detail::QpInexactBounds main_kernel_bounds() const noexcept {
+        detail::QpInexactBounds b = inexact_bounds();
+        b.step_only = !walk_behind_kernel_;
+        return b;
+    }
     /// The caller's units for the dual-sign reading on a SCALED
     /// solve (row layer or column layer on), read off the solve's seam and its current engine
     /// evaluation; null on an unscaled solve, whose engine units ARE the caller's (that path is

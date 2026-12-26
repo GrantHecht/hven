@@ -4923,7 +4923,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -4944,7 +4946,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -4965,7 +4969,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -4986,7 +4992,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5007,7 +5015,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5028,7 +5038,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5049,7 +5061,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5073,7 +5087,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5094,7 +5110,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5115,7 +5133,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5136,7 +5156,9 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem where no walk stands
+    ///        behind it).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -8730,7 +8752,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8762,7 +8786,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8794,7 +8820,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8826,7 +8854,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8858,7 +8888,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8890,7 +8922,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8922,7 +8956,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8959,7 +8995,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8991,7 +9029,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -9023,7 +9063,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -9055,7 +9097,9 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem where no walk stands\n"        \
+      "       behind it).\n"                                                                       \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \

@@ -1412,6 +1412,62 @@ TEST_F(ActiveSetKernelDriverSeams, AnInexactAnswerIsJudgedByTheDriversBounds) {
     EXPECT_EQ(bad.iterations, good.iterations);
 }
 
+// Every reading of the kernel says: first order met, second order not verified, x'H x < 0.
+void read_as_not_verified() {
+    KernelSeam::on_reading = [](bool, TerminalCertificate &c) {
+        c.holds = false;
+        c.reason = QpCertificateRefusal::kSecondOrderUnverified;
+        c.failed = 1u << static_cast<unsigned>(QpCertificateRefusal::kSecondOrderUnverified);
+        c.nonconvex = true;
+        c.inertia_trusted = false;
+        c.curvature = -1.0;
+    };
+}
+
+Solved solve_with_the_kernel(const NlpModel &m, bool walk_behind) {
+    SqpSolver s = solver(options());
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, walk_behind);
+    return solve_with(s, hven::detail::problem_ref(m), m.start_point());
+}
+
+// With no walk behind the kernel such an answer to a main subproblem is the step, and its
+// multipliers are those of the next point. The row's price, 1/2, is new with that step.
+TEST_F(ActiveSetKernelDriverSeams, AnAnswerWithoutItsSecondOrderIsTheStepAndItsMultipliers) {
+    const QpAsNlpModel model = hill(1.0, true, 0.5);
+    const Solved plain = solve_with_the_kernel(model, false);
+    ASSERT_EQ(plain.status, SolveStatus::kOptimal) << plain.message;
+    ASSERT_NE(plain.lambda(0), 0.0);
+    read_as_not_verified();
+    const Solved r = solve_with_the_kernel(model, false);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.x, plain.x);
+    EXPECT_EQ(r.lambda, plain.lambda);
+    EXPECT_EQ(r.iterations, plain.iterations);
+    EXPECT_GE(r.counters.diagnostics.qp_inexact_accepted_second_order_unverified, 1);
+    EXPECT_EQ(r.kernel.refused_inexact, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_failure_steps_judged, 0);
+    // With the walk behind it the kernel gives no such answer, and the walk is asked.
+    const Solved walked = solve_with_the_kernel(model, true);
+    EXPECT_GE(walked.kernel.refused_inexact, 1);
+}
+
+// Such an answer is no word: an end at which the subproblem has only such a one says that the
+// second order is not verified.
+TEST_F(ActiveSetKernelDriverSeams, AnAnswerWithoutItsSecondOrderCertifiesNoEnd) {
+    constexpr const char *kSaid = "second order not verified";
+    const QpAsNlpModel model = hill(1.0, true, 0.5);
+    const Solved plain = solve_with_the_kernel(model, false);
+    ASSERT_EQ(plain.status, SolveStatus::kOptimal) << plain.message;
+    ASSERT_EQ(plain.message.find(kSaid), std::string::npos);
+    ASSERT_GE(plain.kernel.end.asked, 1);
+    read_as_not_verified();
+    const Solved r = solve_with_the_kernel(model, false);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_GE(r.kernel.end.asked, 1);
+    EXPECT_EQ(r.kernel.end.certified, 0);
+    EXPECT_NE(r.message.find(kSaid), std::string::npos) << r.message;
+}
+
 // A row missed by less than the tolerance of the NLP still leaves 0 a reference for the kernel's
 // answer: one that is above it is solved again, from 0.
 TEST_F(ActiveSetKernelDriverSeams, TheToleranceOfTheNlpReachesTheKernel) {

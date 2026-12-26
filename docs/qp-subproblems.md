@@ -82,7 +82,7 @@ answer fails.
 | `kMultiplierSign` | `multiplier_sign` | A multiplier has the wrong sign past the QP's tolerance: the set of constraints the answer holds active is not the optimal one. The multipliers are not a usable estimate, and the SQP engine always refuses such an answer. |
 | `kStationarity` | `stationarity` | The QP's stationarity residual exceeds its tolerance: the step is feasible and correctly signed but not quite optimal for the subproblem. Usable when the residual is small against the SQP's own optimality tolerance. |
 | `kComplementarity` | `complementarity` | The complementarity gap exceeds its tolerance: a multiplier prices a constraint the answer does not sit on. Usable when the gap is small. |
-| `kSecondOrderUnverified` | `second_order_unverified` | Every first-order condition holds, but the QP's Hessian is not known convex and the inertia read at the answer was not a clean agreement (perturbed pivots, unavailable evidence, or a count that does not sum), so nothing is known about its second order. Usable when the curvature along the step is not negative. |
+| `kSecondOrderUnverified` | `second_order_unverified` | Every first-order condition holds, but the QP's Hessian is not known convex and the inertia read at the answer was not a clean agreement (perturbed pivots, unavailable evidence, or a count that does not sum), so nothing is known about its second order. Usable when the curvature along the step is not negative (one exception: condition 3 below). |
 
 ## When the SQP engine accepts an inexact answer as optimal
 
@@ -106,7 +106,10 @@ allowed), only when all four conditions hold, checked in this order:
 3. **Curvature.** When the subproblem's Hessian is not known convex and the walk's inertia read
    at the answer was not a clean agreement, the curvature along the answer (dᵀHd for the step d)
    is not negative. Otherwise: `refused_curvature`. This rule is unchanged in 0.2.0; it does not
-   read the second-order label, and it is scheduled for replacement.
+   read the second-order label, and it is scheduled for replacement. It is not asked of the
+   active-set kernel's main subproblem, or of the check at an optimal end, where no walk stands
+   behind the kernel: the answer is then a step to try, with its multipliers, and says nothing
+   about the second order by itself.
 4. A reading that is not a number fails its condition.
 
 At the defaults (`qp` tolerances 1e-9, SQP tolerances 1e-6) the residual bounds are 1e-7 for rows,

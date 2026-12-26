@@ -8770,7 +8770,7 @@ detail::KernelQpAdapter &SqpSolverImpl::main_kernel() {
 
 bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start) {
     detail::KernelQpAdapter &kernel = main_kernel();
-    const detail::QpInexactBounds bounds = inexact_bounds();
+    const detail::QpInexactBounds bounds = main_kernel_bounds();
     mj.kernel_asked = true;
     const bool search = st.looks_for_descent();
     kernel_counts_.descents_withheld += search ? 0 : 1;
@@ -8903,8 +8903,7 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
         return EndWord::kCertified;
     }
     detail::KernelQpAdapter &kernel = main_kernel();
-    detail::QpInexactBounds bounds = inexact_bounds();
-    bounds.negative_curvature = true; // no reason to refuse here: it is what the check looks for
+    const detail::QpInexactBounds bounds = main_kernel_bounds(); // the kernel alone, here
     const double radius = st.end.open ? st.delta : opts_.trust_region_initial;
     // Without a seed: the activity of the last answer can hide the way down. And without the
     // caller's declaration that H is convex, which would answer the question unasked.

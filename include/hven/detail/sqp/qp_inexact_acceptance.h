@@ -27,7 +27,8 @@
 //   wrong-signed member is not a usable direction until the sign is repaired);
 //   and, when the answer's second order is unverified (an H not known convex whose inertia read
 //   at the answer was not a clean agreement), only with nonnegative curvature along the answer,
-//   x'Hx >= 0 (for a step subproblem x is the step d).
+//   x'Hx >= 0 (for a step subproblem x is the step d). This last condition is not asked where the
+//   answer is a step and no more (QpInexactBounds::step_only).
 //
 // The bound is the stage-A invariant `kCert x qp_tol <= sqp_tol / 10` carried from "certified"
 // to "usable". The invariant holds at the defaults (qp 1e-9 against SQP 1e-6); a caller who
@@ -105,9 +106,13 @@ struct QpInexactBounds {
     /// conjunct reads.
     bool caller_units = false;
     DualSignUnits units;
-    /// Accept an answer although x'Hx < 0 along it: the check at an optimal end looks for such a
-    /// step (SqpSolverImpl::ask_at_end). The first-order readings are asked all the same.
-    bool negative_curvature = false;
+    /// The answer is a step to try, with its multipliers, and no word by itself: its second order
+    /// is not asked (x'Hx < 0 is no refusal). The first-order readings are asked all the same. Set
+    /// for the active-set kernel with no walk behind it, in its main subproblems and in the check
+    /// at an optimal end. Not for an elastic rung: the mark of its refusal
+    /// (KernelQpAnswer::taken_refused) keeps an uncertified rung out of the evidence for
+    /// "infeasible".
+    bool step_only = false;
 };
 
 /// @brief The bounds for a driver whose QP engine is configured with @p qp and whose own
@@ -123,8 +128,8 @@ enum class QpInexactVerdict {
     kRefusedSign,    ///< the sign conjunct failed (first or not), or dual_sign past optimality_tol
     kRefusedReading, ///< a first-order reading past its bound (NaN included), or a reason
                      ///< that is not an inexact one
-    /// Second order unverified and x'Hx < 0 (or NaN) along the answer; < 0 not with
-    /// QpInexactBounds::negative_curvature.
+    /// Second order unverified and x'Hx < 0 (or NaN) along the answer; not with
+    /// QpInexactBounds::step_only.
     kRefusedCurvature,
 };
 

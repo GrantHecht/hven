@@ -628,6 +628,25 @@ TEST_F(KernelElasticRungs, ARefusedRungThatIsNotLowerIsAFailedOne) {
     EXPECT_EQ(l.rungs.ended_without_answer, 1);
 }
 
+// A rung whose answer only lacks its second order is refused all the same, unlike a main
+// subproblem of the kernel alone: it is marked, and no evidence rests on it.
+TEST_F(KernelElasticRungs, ARungWithoutItsSecondOrderIsMarkedAndNoEvidence) {
+    const Ladder answered = climb(steep(), /*on_kernel=*/true, /*stop=*/false);
+    EXPECT_TRUE(answered.report.weight_exhausted);
+    Seam::on_reading = [](bool, TerminalCertificate &cert) {
+        cert.holds = false;
+        cert.reason = QpCertificateRefusal::kSecondOrderUnverified;
+        cert.failed = 1u << static_cast<unsigned>(QpCertificateRefusal::kSecondOrderUnverified);
+        cert.nonconvex = true;
+        cert.inertia_trusted = false;
+        cert.curvature = -1.0;
+    };
+    const Ladder unverified = climb(steep(), /*on_kernel=*/true, /*stop=*/false);
+    ASSERT_EQ(unverified.report.qp_status, QpStatus::kOptimal);
+    EXPECT_EQ(unverified.rungs.taken_refused, unverified.rungs.asked);
+    EXPECT_FALSE(unverified.report.weight_exhausted);
+}
+
 // The evidence at the last weight is not read off a rung that is taken although it is refused; the
 // proof of the multiplier stop is, since it needs no minimizer.
 TEST_F(KernelElasticRungs, ATakenRungIsNoEvidenceThatTheWeightIsExhausted) {
