@@ -212,13 +212,15 @@ to `feasibility_tol`. The restoration phase can end with a multiplier on an ineq
 satisfied by more than that, or without the full one on a constraint that is violated by one
 to two times `feasibility_tol`. At the multipliers found the slope can then be above the limit of the
 second sentence above. Where the check could evaluate your model and finds no point of lower
-violation either, the solve ends `kNumericalError` with stop reason `kRestorationNoClaim`. That does not say that the point is not
-stationary: other multipliers might show that it is.
+violation either, the solve ends `kNumericalError` with stop reason `kRestorationNoClaim`. That does
+not say that the point is not stationary: other multipliers might show that it is.
 
 Where the second-order check refutes the point, that is, finds a point of lower violation, and no
 escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
 `kRestorationSecondOrderRefuted`, as a failed restoration, and `infeasibility_second_order` is
-`kRefuted`.
+`kRefuted`. If the slope there is also not small against the violation that is left, or the
+violation may be rounding, the stop reason is `kRestorationNoClaim` instead,
+`infeasibility_second_order` is `kNotRun`, and the solve can end `kAcceptable`.
 
 With exact second derivatives, refuted means that a lower violation was found by evaluation along a
 straight line or a curved path. The restoration phase goes there because the new point is
@@ -315,7 +317,7 @@ certified or not.
 | `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. |
 | `kTrustRegionFloor` | SQP | `kStalled` or `kAcceptable` | The trust radius reached its floor at a feasible point, and the rejected step promised less than the objective's rounding floor. |
 | `kRestorationStalled` | SQP | `kStalled` or `kAcceptable` | Restoration's best violation did not fall by 10% over its stall window, and the resume tests refused its point. |
-| `kRestorationSecondOrderRefuted` | SQP | `kNumericalError` | Restoration converged at a point that violates the constraints, the second-order check found a point of lower violation, and no escape reached it: the escapes of that restoration (`advanced.max_restoration_escapes`) or the iterations were spent, or the lower point could not be evaluated. The message says which. |
+| `kRestorationSecondOrderRefuted` | SQP | `kNumericalError` | Restoration converged at a point that violates the constraints, the second-order check found a point of lower violation, and no escape reached it: the escapes of that restoration (`advanced.max_restoration_escapes`) or the iterations were spent, or the lower point could not be evaluated. The message says which. If the slope there is also not small against the violation that is left, or the violation may be rounding, the reason is `kRestorationNoClaim`. |
 | `kCallerStationarityStalled` | SQP | `kStalled` or `kAcceptable` | On a scaled solve (row, objective or column scaling), converged in scaled units, the caller-unit stationarity guard or the caller-unit complementarity test kept refusing the point, which stopped moving; the message names the measure that refused ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol` test"). |
 
 ## `QpStatus`: the verdict on one QP subproblem (SQP engine)

@@ -176,9 +176,10 @@ enum class QpInexactDisposition {
 /// lower-violation point (exact second derivatives: a lower violation found by evaluation along a
 /// straight line or a curved path; differenced: a strictly lower point within the local radius
 /// at three shrinking scales) and no escape to it was taken, the solve ends kNumericalError with
-/// kRestorationSecondOrderRefuted, never kInfeasible. An unserviceable restoration request (nested,
-/// or refused by the entry rule) is kNumericalError (kAcceptable at an acceptable point), never
-/// kInfeasible.
+/// kRestorationSecondOrderRefuted, never kInfeasible; if the slope there is also not small against
+/// the violation left, or the violation may be rounding, with kRestorationNoClaim (kAcceptable at
+/// an acceptable point). An unserviceable restoration request (nested, or refused by the entry
+/// rule) is kNumericalError (kAcceptable at an acceptable point), never kInfeasible.
 ///
 /// A solve that exhausts its major-iteration cap reports kIterationLimit;
 /// SolveResult::returned_best_iterate says whether the point returned is the
@@ -365,7 +366,9 @@ enum class StopReason {
     /// line or a curved path, which can happen at a strict local least violation whose slope
     /// is below the tolerance; DIFFERENCED (quasi-Newton) -- a strictly lower-violation point
     /// exists within the local radius of the point, confirmed at three shrinking scales, and
-    /// nothing more. Verdict kNumericalError: the restoration failed. SQP.
+    /// nothing more. If the slope there is also not small against the violation left, or the
+    /// violation may be rounding, the reason is kRestorationNoClaim instead. Verdict
+    /// kNumericalError: the restoration failed. SQP.
     kRestorationSecondOrderRefuted = 17,
     /// A column-scaled solve converged in its scaled units, the caller-unit stationarity
     /// guard refused the point (a component above `optimality_tol`), a least-squares

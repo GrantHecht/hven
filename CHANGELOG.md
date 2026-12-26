@@ -73,9 +73,12 @@ reads the first level-2 heading as the release's version. At the release it beco
     feasible point ends `stalled`, as before.
   - *For you:* a solve that ended `infeasible` this way no longer does, also where the problem is in
     fact infeasible. With `advanced.max_restoration_escapes` at 0 or used up, a solve that ended
-    `acceptable` can now end `numerical_error`, and its message says that a point of lower violation
-    was found. Under a small `max_factorizations` the longer search can use the limit up, and the
-    solve then ends `work_limit`.
+    `acceptable` can now end `numerical_error` with stop reason `restoration_second_order_refuted`,
+    and its message says that a point of lower violation was found. Where the slope at the point is
+    not small against the violation that is left, the solve ends as before, `acceptable` or
+    `numerical_error` with `restoration_no_claim`, and the message names only that. Under a small
+    `max_factorizations` the longer search can use the limit up, and the solve then ends
+    `work_limit`.
 - **Changed: the message of an `infeasible` whose second-order check could not decide opens with
   that.** It began with "locally infeasible (certified to first order: ...". A
   point of lower violation, also a feasible one, can be close to such an end, and
@@ -681,10 +684,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   reports `kInfeasible`.** The check has then found a point of lower violation nearby, so the
   returned point is no evidence that the problem is infeasible, and a feasible problem could end so.
   Such a solve now ends as every other failed restoration does, `kNumericalError`, with the same
-  stop reason as before, `kRestorationSecondOrderRefuted`. The message says what the check found and
+  stop reason as before, `kRestorationSecondOrderRefuted`; or, if the slope there is also not small
+  against the violation that is left, or the violation may be rounding, with `kRestorationNoClaim`,
+  and it can then end `kAcceptable`. With the first reason the message says what the check found and
   no longer contains the word "infeasible"; the trace's `restoration_exited` line says `failed`
   instead of `locally_infeasible`. The point, the multipliers and the counters are the same,
-  `infeasibility_certified` stays false and `infeasibility_second_order` stays `kRefuted`. Code that
+  `infeasibility_certified` stays false and `infeasibility_second_order` stays `kRefuted`, but is
+  `kNotRun` with `kRestorationNoClaim`. Code that
   looks for this end under `kInfeasible` must look at the stop reason. With
   `common.return_best = kOnAnyNonOptimal` the solve now returns its best iterate, which it does for
   `kNumericalError` and not for `kInfeasible`.

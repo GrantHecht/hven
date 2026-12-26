@@ -140,7 +140,8 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    built from the constraint values and Jacobian magnitudes at the current point only, not at
    the probe points. A refuted point is never certified: the phase restarts from the lower point
    (an escape), or the solve ends `kNumericalError` with stop reason
-   `kRestorationSecondOrderRefuted`.
+   `kRestorationSecondOrderRefuted`, or without a claim
+   ([when](statuses.md#kinfeasible-certified-or-not)).
 
    With exact second derivatives the check also follows curved paths; there one evaluation decides:
    the violation on the path is below the violation at the point by more than an allowance for
