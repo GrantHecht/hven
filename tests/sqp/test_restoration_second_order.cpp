@@ -1780,8 +1780,9 @@ INSTANTIATE_TEST_SUITE_P(ExactAndQuasiNewton, SqpSecondOrderCertificate, ::testi
 // =================================================================================================
 // NO WORD WITHOUT THE CHECK. A limit or stop already in force when the check is due ends the solve
 // with that limit or stop, and a check that cannot evaluate the model ends it as an evaluation
-// failure. Nor is there a word where the check finds that the point is not stationary. All on the
-// default QP engine and on the active-set kernel (the parameter).
+// failure. Nor is there a word where the check finds that the point is not stationary, and where it
+// cannot decide the message opens with that. All on the default QP engine and on the active-set
+// kernel (the parameter).
 
 /// min x^2/2 s.t. c - x^2 = 0, |x| <= 10, from 0. At x = 0 the violation is stationary. With c = 2
 /// it is largest there and the solutions are +-sqrt(2); with c = -1 it is least there and the
@@ -2155,6 +2156,182 @@ TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneReachedUnderQuasiNewton) {
     SqpSolver s(o);
     use_engine(s, GetParam());
     expect_no_word_at_the_inactive_row(s.solve(detail::problem_ref(m), m.start_point()), k);
+}
+
+/// c + b'x + x'Qx.
+struct QuadraticRow {
+    double c;
+    Vec b;
+    Mat Q;
+};
+
+/// The rows @p e = 0 and @p i <= 0 within [@p lo, 10], no objective, from @p x0.
+FnModel quadratic_rows(const std::vector<QuadraticRow> &e, const std::vector<QuadraticRow> &i,
+                       const Vec &lo, const Vec &x0) {
+    using Rows = std::vector<QuadraticRow>;
+    FnModel m(x0.size(), static_cast<Index>(e.size()), static_cast<Index>(i.size()));
+    m.lo_ = lo;
+    m.up_.setConstant(10.0);
+    m.x0_ = x0;
+    const auto values = [](const Rows &rows, const Vec &x) {
+        Vec c(static_cast<Index>(rows.size()));
+        for (Index r = 0; r < c.size(); ++r) {
+            const QuadraticRow &row = rows[static_cast<std::size_t>(r)];
+            c(r) = row.c + row.b.dot(x) + x.dot(row.Q * x);
+        }
+        return c;
+    };
+    const auto slopes = [](const Rows &rows, const Vec &x) {
+        Mat J(static_cast<Index>(rows.size()), x.size());
+        for (Index r = 0; r < J.rows(); ++r) {
+            const QuadraticRow &row = rows[static_cast<std::size_t>(r)];
+            J.row(r) = row.b + 2 * row.Q * x;
+        }
+        return J;
+    };
+    m.ce = [=](const Vec &x) { return values(e, x); };
+    m.ci = [=](const Vec &x) { return values(i, x); };
+    m.je = [=](const Vec &x) { return slopes(e, x); };
+    m.ji = [=](const Vec &x) { return slopes(i, x); };
+    m.hess = [=](const Vec &x, double, const Vec &le, const Vec &li) {
+        Mat H = Mat::Zero(x.size(), x.size());
+        for (std::size_t r = 0; r < e.size(); ++r) {
+            H += 2 * le(static_cast<Index>(r)) * e[r].Q;
+        }
+        for (std::size_t r = 0; r < i.size(); ++r) {
+            H += 2 * li(static_cast<Index>(r)) * i[r].Q;
+        }
+        return H;
+    };
+    return m;
+}
+
+/// A feasible problem whose restoration ends at 0, where the violation is 1 and stationary but no
+/// local minimum: `lower` has a lower one. The linearized rows have no solution there.
+struct LimitedCase {
+    const char *name;
+    FnModel m;
+    Vec feasible, lower;
+    bool exact, quasi_newton; ///< The modes in which the check cannot decide.
+};
+
+/// The kinds that docs/known-limitations.md, entry 6, names.
+std::vector<LimitedCase> limited_cases() {
+    const auto at = [](Index n, std::vector<std::pair<Index, double>> entries) {
+        Vec x = Vec::Zero(n);
+        for (const auto &[j, t] : entries) {
+            x(j) = t;
+        }
+        return x;
+    };
+    struct Entry {
+        Index r, c;
+        double t;
+    };
+    const auto sym = [](Index n, std::vector<Entry> entries) {
+        Mat Q = Mat::Zero(n, n);
+        for (const Entry &q : entries) {
+            Q(q.r, q.c) = Q(q.c, q.r) = q.t;
+        }
+        return Q;
+    };
+    const auto box = [](Index n) { return Vec(Vec::Constant(n, -10.0)); };
+    // 1 + x/5 - y^2 = 0 beside rows that hold x at 0 or above: on them y is the way to a feasible
+    // point, and the multiplier 1/5 is theirs.
+    const auto saddle = [&](Index n) {
+        return QuadraticRow{1.0, at(n, {{0, 0.2}}), sym(n, {{1, 1, -1.0}})};
+    };
+    std::vector<LimitedCase> cases;
+    {
+        // -x + 2.5 y^2 + 20 y z - 25 z^2 + 25 w^2 <= 0, and the same with z and w exchanged. With
+        // the multiplier on either row the curvature is most negative beside its own z or w, where
+        // the other row rises. The way down is y with x = 2.5 y^2.
+        const std::vector<QuadraticRow> i{
+            {0.0, at(4, {{0, -1.0}}),
+             sym(4, {{1, 1, 2.5}, {1, 2, 10.0}, {2, 2, -25.0}, {3, 3, 25.0}})},
+            {0.0, at(4, {{0, -1.0}}),
+             sym(4, {{1, 1, 2.5}, {1, 3, 10.0}, {2, 2, 25.0}, {3, 3, -25.0}})}};
+        cases.push_back(
+            {"several sets of multipliers", quadratic_rows({saddle(4)}, i, box(4), Vec::Zero(4)),
+             at(4, {{0, 5.0}, {1, std::sqrt(2.0)}}), at(4, {{0, 2.5e-4}, {1, 0.01}}), true, true});
+    }
+    // 1 - x_0^2/10 + 10 x_0 (x_1 + ... + x_{k-1}) = 0 with x_0, ..., x_{k-1} >= 0: down along x_0
+    // alone.
+    const auto many_bounds = [&](Index k, Index n) {
+        Mat Q = Mat::Zero(n, n);
+        Q(0, 0) = -0.1;
+        Q.row(0).segment(1, k - 1).setConstant(5.0);
+        Q.col(0).segment(1, k - 1).setConstant(5.0);
+        Vec lo = box(n);
+        lo.head(k).setZero();
+        return quadratic_rows({{1.0, Vec::Zero(n), Q}}, {}, lo, Vec::Zero(n));
+    };
+    cases.push_back({"many active bounds", many_bounds(8, 8), at(8, {{0, std::sqrt(10.0)}}),
+                     at(8, {{0, 0.01}}), true, true});
+    cases.push_back({"more than 105 variables", many_bounds(6, 110),
+                     at(110, {{0, std::sqrt(10.0)}}), at(110, {{0, 0.01}}), false, true});
+    {
+        // x >= 0 as a row and as a bound.
+        Vec lo = box(110);
+        lo(0) = 0.0;
+        cases.push_back({"a row equal to a bound",
+                         quadratic_rows({saddle(110)}, {{0.0, at(110, {{0, -1.0}}), sym(110, {})}},
+                                        lo, Vec::Zero(110)),
+                         at(110, {{1, 1.0}}), at(110, {{1, 0.01}}), false, true});
+    }
+    // x + y^2 = 0 and 1 + x/2 <= 0: down along x = -y^2.
+    cases.push_back({"a curved way down",
+                     quadratic_rows({{0.0, at(2, {{0, 1.0}}), sym(2, {{1, 1, 1.0}})}},
+                                    {{1.0, at(2, {{0, 0.5}}), sym(2, {})}}, box(2), Vec::Zero(2)),
+                     at(2, {{0, -2.0}, {1, std::sqrt(2.0)}}), at(2, {{0, -1e-4}, {1, 0.01}}), false,
+                     true});
+    {
+        // -x - r y^2/100 <= 0 for r = 1, ..., 120: y alone leads down.
+        std::vector<QuadraticRow> i;
+        for (int r = 1; r <= 120; ++r) {
+            i.push_back({0.0, at(2, {{0, -1.0}}), sym(2, {{1, 1, -0.01 * r}})});
+        }
+        cases.push_back({"many curved rows",
+                         quadratic_rows({saddle(2)}, i, box(2), at(2, {{0, 2.0}})),
+                         at(2, {{1, 1.0}}), at(2, {{1, 0.01}}), true, false});
+    }
+    return cases;
+}
+
+// "Infeasible" beside a check that could not decide is a statement to first order. The message
+// opens with that, the flag keeps its meaning, and a lower violation is close by.
+TEST_P(SqpNoWordWithoutTheCheck, AnUndecidedCheckIsWhatTheMessageOpensWith) {
+    for (const LimitedCase &c : limited_cases()) {
+        const auto violation = [&](const Vec &x) {
+            return c.m.ce(x).lpNorm<1>() + c.m.ci(x).cwiseMax(0.0).sum();
+        };
+        ASSERT_LT(violation(c.feasible), 1e-12) << c.name;
+        ASSERT_LT(violation(c.lower), 1.0 - 1e-6) << c.name;
+        for (const bool qn : {false, true}) {
+            if (!(qn ? c.quasi_newton : c.exact)) {
+                continue;
+            }
+            SCOPED_TRACE(std::string(c.name) + (qn ? ", quasi-Newton" : ", exact"));
+            SqpSolver s(options(qn));
+            use_engine(s, GetParam());
+            const SqpResult r = s.solve(detail::problem_ref(c.m), c.m.start_point());
+            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+            EXPECT_EQ(r.stop_reason, StopReason::kNone);
+            EXPECT_LT(r.x.lpNorm<Eigen::Infinity>(), 1e-9);
+            EXPECT_TRUE(r.infeasibility_certified);
+            EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
+            EXPECT_EQ(r.message.rfind("locally infeasible to first order only (the returned point "
+                                      "is stationary for the constraint violation, within the "
+                                      "tolerance; whether it is a local minimizer of it was not "
+                                      "decided",
+                                      0),
+                      0u)
+                << r.message;
+            EXPECT_NE(r.message.find("certified is only that the constraints linearized"),
+                      std::string::npos)
+                << r.message;
+        }
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(DefaultAndKernel, SqpNoWordWithoutTheCheck, ::testing::Bool(),

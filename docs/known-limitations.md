@@ -151,12 +151,29 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    violation, a maximizer of the violation can pass the check: `2 - x^4 = 0` started at `x = 0`
    ends `kInfeasible` although `x = 2^(1/4)` satisfies it.
 
-   With quasi-Newton second derivatives, the second-order check at the end of a restoration phase
-   looks along straight lines only. Where a constraint is nearly flat at the end point and bends
-   towards feasibility farther away, a solve can end `kInfeasible` although the problem has a
-   feasible point, and `infeasibility_certified` can be true there: the flag speaks of the
-   constraints linearized at that point. With exact second derivatives the check also follows curved
-   paths, and such ends are rarer; they are not excluded.
+   **Where the check cannot decide.** The solve then ends `kInfeasible` with
+   `infeasibility_second_order` at `kLimited`: the point is stationary for the violation, and
+   whether it is a local minimizer of it is not known. A point of lower violation, also a feasible
+   one, can be close by, and `infeasibility_certified` can be true there: the flag speaks of the
+   constraints linearized at that point. We have seen feasible problems end so:
+   - where several sets of multipliers fit the point, because constraints that are active there have
+     gradients that depend on each other: the check takes its directions from the one set it has;
+   - where many bounds or inequalities are active without a multiplier: it tries at most 64
+     combinations of them;
+   - with more than 105 variables and quasi-Newton second derivatives, where an active constraint
+     equals an active variable bound: it could not tell which of them are independent;
+   - with more than 105 variables and quasi-Newton second derivatives, otherwise: it searches only a
+     few of the directions there are;
+   - with quasi-Newton second derivatives, where the way down is curved: a constraint is nearly flat
+     at the point and bends towards feasibility farther away, and the check looks along straight
+     lines only;
+   - with exact second derivatives, where more than about 100 active constraints are curved: it
+     evaluates the second derivatives of each, up to a bound.
+
+   How often, on our test problems: with quasi-Newton second derivatives nearly every `kInfeasible`
+   has a limited check. With exact ones, most ends of problems without a feasible point have passed
+   it, except where many constraints depend on each other, as in network models: there limited checks
+   are common.
 
    **SQP: a certified infeasibility is about the evaluated Jacobian.** `infeasibility_certified` is
    proved from the constraint values and the Jacobian as your functions returned them. For a

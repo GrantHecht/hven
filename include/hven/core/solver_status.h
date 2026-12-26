@@ -160,18 +160,19 @@ enum class QpInexactDisposition {
 /// second-order necessary condition holds on the critical cone to the stated tolerance: under exact
 /// second derivatives found by an exhaustive search, or -- in either mode -- vacuously, because the
 /// critical cone is {0}, a first-order fact) or kLimited (the check could not decide, or ran under
-/// differenced second derivatives on a cone of dimension > 0 and found nothing). With
-/// sqp.restoration_proximity > 0 the slope of h alone can be above the tolerance, or be within it
-/// while the bound multipliers found do not fit it; the solve then ends kNumericalError with
-/// kRestorationNoClaim. So it does where the second-order check finds that the multipliers are not
-/// stationary once only the constraints violated or active to feasibility_tol are counted.
-/// Where the second-order check found a lower-violation point (exact second derivatives: a lower
-/// violation found by evaluation along a critical direction or a curved path; differenced: a
-/// strictly lower point within the local radius at three shrinking scales) and no escape to it
-/// was taken, the solve ends kNumericalError with kRestorationSecondOrderRefuted, never
+/// differenced second derivatives on a cone of dimension > 0 and found nothing: whether the point
+/// is a local minimizer of h is then not known, a point of lower violation can be close by,
+/// certified or not, and the message opens with this). With sqp.restoration_proximity > 0 the slope
+/// of h alone can be above the tolerance, or be within it while the bound multipliers found do not
+/// fit it; the solve then ends kNumericalError with kRestorationNoClaim. So it does where the
+/// second-order check finds that the multipliers are not stationary once only the constraints
+/// violated or active to feasibility_tol are counted. Where the second-order check found a
+/// lower-violation point (exact second derivatives: a lower violation found by evaluation along a
+/// critical direction or a curved path; differenced: a strictly lower point within the local radius
+/// at three shrinking scales) and no escape to it was taken, the solve ends kNumericalError with
+/// kRestorationSecondOrderRefuted, never kInfeasible. An unserviceable restoration request (nested,
+/// or refused by the entry rule) is kNumericalError (kAcceptable at an acceptable point), never
 /// kInfeasible.
-/// An unserviceable restoration request (nested, or refused by the entry rule)
-/// is kNumericalError (kAcceptable at an acceptable point), never kInfeasible.
 ///
 /// A solve that exhausts its major-iteration cap reports kIterationLimit;
 /// SolveResult::returned_best_iterate says whether the point returned is the
@@ -396,8 +397,11 @@ enum class SecondOrderCheckState {
     /// derivatives: along no straight line and no curved path that was tried), differenced second
     /// derivatives on a cone of dimension > 0 (whose search finding nothing proves nothing),
     /// or unclean numerics. Only the first-order test of the restoration phase stands behind the
-    /// exit. A limit or stop, and a model the check cannot evaluate, give no word: they end the
-    /// solve with their own status.
+    /// exit: x is stationary for the violation, and whether it is a local minimizer of it was not
+    /// decided. A lower violation, or a feasible point, can be close by, also where
+    /// SolveResult::infeasibility_certified is true (docs/known-limitations.md has the kinds). A
+    /// limit or stop, a model the check cannot evaluate, and multipliers that it finds not
+    /// stationary give no word: they end the solve with their own status.
     kLimited = 2,
     /// The check found a lower-violation point no escape went to
     /// (kNumericalError, StopReason::kRestorationSecondOrderRefuted). Exact second derivatives: a

@@ -466,8 +466,9 @@ generator, `||H - H'|| = 0`, and v2 PASSED. A symmetric difference bias is invis
 asymmetry estimate. v3: differenced mode never reports PASSED in any tier. An exhaustive dense
 search that finds nothing (including a cone `{0}`) is LIMITED (`kDifferencedNoProof`), and the
 message says "no negative curvature was found at the differencing resolution, which under
-differenced second derivatives proves nothing"; the large tier was already never a pass
-(`kNotExhaustive`). **Over-broad on the cone `{0}`: corrected by ruling V3-7, section 13.7.** Exact mode is unchanged on this point; on finding 2 it reads `c'' = -2` exactly,
+differenced second derivatives proves nothing" (since 0.2.3 every message of a LIMITED check opens
+with what was not decided, and names the linearized proof after it); the large tier was already
+never a pass (`kNotExhaustive`). **Over-broad on the cone `{0}`: corrected by ruling V3-7, section 13.7.** Exact mode is unchanged on this point; on finding 2 it reads `c'' = -2` exactly,
 a `+e1` candidate's probes see h rise (the cubic) and are refused by the noise guard, and `-e1`
 refutes with an evaluated lower point.
 

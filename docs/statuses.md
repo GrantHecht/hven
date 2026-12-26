@@ -79,7 +79,9 @@ The message then begins with "locally infeasible", the usual term in nonlinear p
 point is stationary for the constraint violation. To first order, and within a tolerance, no small
 step inside the variable bounds lowers the violation. That is not a proof that no feasible point
 exists, near the returned point or elsewhere, and it does not say that the violation has a local
-minimum there. What each engine tests is in the list at the end of this section.
+minimum there. Where the SQP engine's second-order check could not decide that either, the message
+begins with "locally infeasible to first order only", also at a certified end. What each engine
+tests is in the list at the end of this section.
 
 The SQP engine does not report `kInfeasible` once the solve has evaluated your constraints at a
 point where every constraint and bound holds to within `feasibility_tol` in your units, whether or
@@ -114,7 +116,8 @@ message says what was found instead.
 
 For affine constraints, certified means that the constraints as given have no solution; a point
 that violates them by less than the tolerance may still exist. Where the constraints are not affine,
-this speaks of the linearized constraints.
+this speaks of the linearized constraints, and of nothing beyond them: a point of lower violation
+can be close to the returned one.
 
 What the flag proves about the problem itself depends on the constraints:
 
@@ -173,7 +176,11 @@ take seconds with millions of nonzeros.
   in the proof:
   - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
     tolerance. It does not say that no curve from the point lowers the violation.
-  - `kLimited`: the check could not decide.
+  - `kLimited`: the check could not decide. The point is stationary for the violation; whether it is
+    a local minimizer of it is not known, and a point of lower violation, or one that satisfies the
+    constraints, can be close by. The flag does not exclude this.
+    [Known limitation 6](known-limitations.md) names the kinds of problems where we have seen it.
+    Under quasi-Newton second derivatives nearly every `kInfeasible` is of this sort.
 
 No solve ends `kInfeasible` here without this check. A factorization limit, a deadline, a stop
 request or a callback's stop that is in force when the check is due, or that arrives inside it,
@@ -494,4 +501,5 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   `infeasibility_certified` true, the constraints linearized at the returned point are proved to
   have no solution within the variable bounds; only for affine equality and convex inequality
   constraints, with exact values and derivatives, does this hold for the problem itself
-  ([above](#kinfeasible-certified-or-not)).
+  ([above](#kinfeasible-certified-or-not)). With `infeasibility_second_order` at `kLimited` a lower
+  violation can be close by, whatever the flag says.

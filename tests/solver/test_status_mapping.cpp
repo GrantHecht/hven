@@ -37,6 +37,7 @@ namespace {
 
 using hven::Index;
 using hven::IpmOptions;
+using hven::SecondOrderCheckState;
 using hven::SolveBudget;
 using hven::SolveResult;
 using hven::SolveStatus;
@@ -325,6 +326,32 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
               "a margin for rounding errors, that the constraints linearized at the returned point "
               "have no solution within the variable bounds; the problem may still have a feasible "
               "point)");
+    // A check that could not decide: the message opens with what is not known, also where the
+    // linearized constraints have their proof.
+    const auto limited = [](bool certified, const char *detail) {
+        SqpResult res;
+        res.status = SolveStatus::kInfeasible;
+        res.infeasibility_certified = certified;
+        res.infeasibility_second_order = SecondOrderCheckState::kLimited;
+        return hven::detail::sqp_result_message(res, StopReason::kNone, detail, SqpOptions{},
+                                                SolveBudget{});
+    };
+    EXPECT_EQ(limited(true, ""),
+              "locally infeasible to first order only (the returned point is stationary for the "
+              "constraint violation, within the tolerance; whether it is a local minimizer of it "
+              "was not decided: the second-order check was limited; if the constraints are "
+              "nonlinear, a point of lower violation may be close by; certified is only that the "
+              "constraints linearized at the returned point have no solution within the variable "
+              "bounds; if the constraints are nonlinear, the problem may still have a feasible "
+              "point, and another start point may find it)");
+    EXPECT_EQ(limited(false, "the reason"),
+              "locally infeasible to first order only (the returned point is stationary for the "
+              "constraint violation, within the tolerance; whether it is a local minimizer of it "
+              "was not decided: the second-order check was limited, the reason; if the "
+              "constraints are nonlinear, a point of lower violation may be close by; uncertified: "
+              "it was not proved, with a margin for rounding errors, that the constraints "
+              "linearized at the returned point have no solution within the variable bounds; the "
+              "problem may still have a feasible point)");
 
     // kStalled: one wording per cause.
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kSubproblemIterationLimit),

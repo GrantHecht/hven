@@ -15,8 +15,8 @@
 // The restoration sub-solve's kOptimal tests first-order stationarity only, to the phase's
 // tolerance. The check runs only at a point that has already passed the first-order gate. It has
 // no part in SolveResult::infeasibility_certified, which is a proof about the linearized
-// constraints at x; that proof does not say that x is a local minimizer of h, and a point that
-// this check refutes is never certified.
+// constraints at x; that proof does not say that x is a local minimizer of h, also not where this
+// check is kLimited, and a point that this check refutes is never certified.
 //
 // THREE SEPARATE QUESTIONS, and what each MODE verifies.
 //  (i) REFUTE: along a critical direction d (h'(x; d) = 0, d feasible for the box), the

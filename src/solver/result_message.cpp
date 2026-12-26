@@ -144,29 +144,33 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
 
 // kInfeasible with stop reason kNone: what was proved about the constraints linearized at the
 // returned point, how the restoration phase ended there, and what the second-order check said.
-// The solver does not know which constraints are affine, where the proof is one about the problem:
-// the certified words must hold for all.
+// Where that check could not decide, the message opens with this: the proof speaks of the
+// linearized constraints alone, and a point of lower violation can be close by. The solver does not
+// know which constraints are affine, where the proof is one about the problem: the words must hold
+// for all.
 std::string linearized_infeasibility_message(const SqpResult &result, const std::string &detail,
                                              const std::string &proved_distance) {
-    std::string second_order;
-    if (result.infeasibility_second_order == SecondOrderCheckState::kPassed) {
-        second_order = "; the point passed the second-order check";
-    } else if (result.infeasibility_second_order == SecondOrderCheckState::kLimited) {
-        // `detail` (the engine's) says why, where the reason is one a reader must see: a
-        // differenced search that found no negative curvature.
-        second_order =
-            detail.empty()
-                ? "; the second-order check was limited and established nothing more"
-                : fmt::format(
-                      "; the second-order check was limited and established nothing more: {}",
-                      detail);
-    }
+    const bool limited = result.infeasibility_second_order == SecondOrderCheckState::kLimited;
+    const std::string opening =
+        limited
+            ? fmt::format(
+                  "locally infeasible to first order only (the returned point is stationary for "
+                  "the constraint violation, within the tolerance; whether it is a local "
+                  "minimizer of it was not decided: the second-order check was limited{}{}; if "
+                  "the constraints are nonlinear, a point of lower violation may be close by; ",
+                  // `detail` (the engine's) says why, where the reason is one a reader must
+                  // see: a differenced search that found no negative curvature.
+                  detail.empty() ? "" : ", ", detail)
+            : std::string("locally infeasible (");
+    const std::string passed = result.infeasibility_second_order == SecondOrderCheckState::kPassed
+                                   ? "; the point passed the second-order check"
+                                   : "";
     if (result.infeasibility_certified) {
-        return fmt::format("locally infeasible (certified: the constraints linearized at the "
-                           "returned point have no solution within the variable bounds; if the "
-                           "constraints are nonlinear, the problem may still have a feasible "
-                           "point, and another start point may find it{})",
-                           second_order);
+        return fmt::format("{}{} the constraints linearized at the returned point have no "
+                           "solution within the variable bounds; if the constraints are "
+                           "nonlinear, the problem may still have a feasible point, and another "
+                           "start point may find it{})",
+                           opening, limited ? "certified is only that" : "certified:", passed);
     }
     const std::string distance =
         proved_distance.empty()
@@ -177,11 +181,14 @@ std::string linearized_infeasibility_message(const SqpResult &result, const std:
                   "direction in which it has no bound",
                   proved_distance);
     return fmt::format(
-        "locally infeasible (uncertified: restoration reached a stationary point of the "
-        "infeasibility measure, to first order within the tolerance; it was not proved, with a "
-        "margin for rounding errors, that the constraints linearized at the returned point have no "
-        "solution within the variable bounds{}{}; the problem may still have a feasible point)",
-        distance, second_order);
+        "{}uncertified: {}it was not proved, with a margin for rounding errors, that the "
+        "constraints linearized at the returned point have no solution within the variable "
+        "bounds{}{}; the problem may still have a feasible point)",
+        opening,
+        limited ? ""
+                : "restoration reached a stationary point of the infeasibility measure, to first "
+                  "order within the tolerance; ",
+        distance, passed);
 }
 
 std::string sqp_status_message(const SqpResult &result, StopReason reason,

@@ -62,6 +62,14 @@ reads the first level-2 heading as the release's version. At the release it beco
     message says why; one that had evaluated a feasible point ends `stalled`, as before.
   - *For you:* a solve that ended `infeasible` this way no longer does, also where the problem is in
     fact infeasible.
+- **Changed: the message of an `infeasible` whose second-order check could not decide opens with
+  that.** It began with "locally infeasible (certified: ...", and named the limited check last. A
+  point of lower violation, also a feasible one, can be close to such an end, and
+  `infeasibility_certified` proves nothing about it: the flag speaks of the constraints linearized
+  at the returned point. The message now begins with "locally infeasible to first order only" and
+  names that proof after it. Status, flag and `infeasibility_second_order` (`kLimited`) are the same.
+  `docs/known-limitations.md`, entry 6, names the kinds of problems where we have seen feasible
+  problems end so.
 
 #### SQP: rows in your units on row-scaled solves
 
