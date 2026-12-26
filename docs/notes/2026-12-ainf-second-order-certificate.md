@@ -280,6 +280,7 @@ residual at `restoration_proximity > 0`) -- and the check runs only at a point t
 | a work / time / stop limit arriving inside the check (honoured before an operation) | `kWorkLimit` / `kTimeLimit` at the restored point, or `kInterrupted` / `kStopRequested` at the restoration-entry point -- the paths a sub-solve stopped by the same limit takes; never a verdict |
 | (0.2.3) a work / time / stop limit already in force when the check is due | as a limit arriving inside it (the row above), with no work done; counted in `restoration_second_order_limit_stops` |
 | (0.2.3) the check cannot evaluate the model (`kEvaluationFailed`) | `kNumericalError` with `StopReason::kEvaluationFailure`; no word |
+| (0.2.3) LIMITED because the multiplier is not stationary (`kMultiplierInconsistent`) | `kNumericalError` with `StopReason::kRestorationNoClaim`: the word says that the point is stationary; no word |
 
 `SecondOrderCheckState` (core/solver_status.h) is `{kNotRun, kPassed, kLimited, kRefuted}`: the
 ruling named three states; `kRefuted` is added (flagged) because the refuted exit would otherwise

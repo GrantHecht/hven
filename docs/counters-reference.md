@@ -2188,8 +2188,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so; or it could not evaluate the model and the solve ends kNumericalError,
-       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       says so; or the solve gives no word and ends kNumericalError: the model could not
+       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was found by
        evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
@@ -2218,8 +2219,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so; or it could not evaluate the model and the solve ends kNumericalError,
-       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       says so; or the solve gives no word and ends kNumericalError: the model could not
+       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was found by
        evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
@@ -2248,8 +2250,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so; or it could not evaluate the model and the solve ends kNumericalError,
-       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       says so; or the solve gives no word and ends kNumericalError: the model could not
+       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was found by
        evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
@@ -2278,8 +2281,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so; or it could not evaluate the model and the solve ends kNumericalError,
-       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       says so; or the solve gives no word and ends kNumericalError: the model could not
+       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was found by
        evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
@@ -2308,8 +2312,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so; or it could not evaluate the model and the solve ends kNumericalError,
-       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       says so; or the solve gives no word and ends kNumericalError: the model could not
+       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was found by
        evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
@@ -2338,8 +2343,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so; or it could not evaluate the model and the solve ends kNumericalError,
-       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       says so; or the solve gives no word and ends kNumericalError: the model could not
+       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was found by
        evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
@@ -2368,8 +2374,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so; or it could not evaluate the model and the solve ends kNumericalError,
-       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       says so; or the solve gives no word and ends kNumericalError: the model could not
+       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was found by
        evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
@@ -2398,8 +2405,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so; or it could not evaluate the model and the solve ends kNumericalError,
-       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       says so; or the solve gives no word and ends kNumericalError: the model could not
+       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was found by
        evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,

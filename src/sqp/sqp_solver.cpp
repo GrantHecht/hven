@@ -1419,6 +1419,10 @@ const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
         return "the slope of the total violation is small, but not against the violation left "
                "beyond feasibility_tol: a point that satisfies the constraints may lie farther "
                "away";
+    case InfeasibleExitFault::kSlopeOfActive:
+        return "the slope of the total violation is not zero to optimality_tol when only the "
+               "constraints that are violated or active there to feasibility_tol are counted: the "
+               "multipliers found need another constraint, or miss a violated one";
     case InfeasibleExitFault::kBoundPrices:
         return "the bound multipliers found do not fit the slope of the total violation";
     case InfeasibleExitFault::kRounding:
@@ -10368,13 +10372,16 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // which (or when the lower point cannot be evaluated) the exit is that of a failed restoration,
     // kNumericalError, with StopReason::kRestorationSecondOrderRefuted; LIMITED keeps it as a
     // first-order one and says so (SolveResult::infeasibility_second_order, and the message's
-    // detail). NO WORD WITHOUT THE CHECK: a work, time or stop limit, in force when the check is
-    // due or arriving inside it, is that limit's exit; a check, or the rounding test after it, that
-    // cannot evaluate the model ends the solve kNumericalError with StopReason::kEvaluationFailure.
-    // Every factorization it performs is in `factorizations` and counts against max_factorizations.
-    // A solve that never reaches the event moves not one counter or evaluation. Asked before the
-    // verdict's other tests, the slope against the violation left among them: at a point which
-    // those refuse, a lower one found here still leads on.
+    // detail), unless it is limited because the multipliers are not stationary over the rows
+    // violated or active at the point: "infeasible" says that the point is stationary, so there is
+    // no word (StopReason::kRestorationNoClaim). NO WORD WITHOUT THE CHECK: a work, time or stop
+    // limit, in force when the check is due or arriving inside it, is that limit's exit; a check,
+    // or the rounding test after it, that cannot evaluate the model ends the solve kNumericalError
+    // with StopReason::kEvaluationFailure. Every factorization it performs is in `factorizations`
+    // and counts against max_factorizations. A solve that never reaches the event moves not one
+    // counter or evaluation. Asked before the verdict's other tests, the slope against the
+    // violation left among them: at a point which those refuse, a lower one found here still leads
+    // on.
     const auto passes_first_order_gate = [&](const PhaseReading &r) {
         return feasibility_subsolve_certifies(
             experimental_.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
@@ -10385,6 +10392,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             });
     };
     bool model_unevaluated = false; // a test of the word could not evaluate the model
+    bool not_stationary = false;    // the last second-order check: the multipliers are not
     // relative_end_test.h at a restored point, in the caller's row units.
     const auto slope_against_the_rest = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
                                             const Vec &lambda_i, const SpMatRM *W = nullptr) {
@@ -10680,6 +10688,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         model_unevaluated =
             so.limited_reason == detail::SecondOrderLimitedReason::kEvaluationFailed;
+        not_stationary =
+            so.limited_reason == detail::SecondOrderLimitedReason::kMultiplierInconsistent;
         if (!refuted) {
             break;
         }
@@ -11180,6 +11190,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                 detail::InfeasibleExitFault::kSlope
                             ? detail::InfeasibleExitFault::kSlope
                             : detail::InfeasibleExitFault::kBoundPrices;
+            }
+            // Where a feasible point was evaluated, the exit below says more.
+            if (fault == detail::InfeasibleExitFault::kNone && not_stationary &&
+                !feasible_point_held()) {
+                fault = detail::InfeasibleExitFault::kSlopeOfActive;
             }
             if (fault == detail::InfeasibleExitFault::kNone &&
                 may_be_rounding(x_r, ev_r, st.lambda_e, st.lambda_i)) {

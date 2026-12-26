@@ -163,7 +163,8 @@ enum class QpInexactDisposition {
 /// differenced second derivatives on a cone of dimension > 0 and found nothing). With
 /// sqp.restoration_proximity > 0 the slope of h alone can be above the tolerance, or be within it
 /// while the bound multipliers found do not fit it; the solve then ends kNumericalError with
-/// kRestorationNoClaim.
+/// kRestorationNoClaim. So it does where the second-order check finds that the multipliers are not
+/// stationary once only the constraints violated or active to feasibility_tol are counted.
 /// Where the second-order check found a lower-violation point (exact second derivatives: a lower
 /// violation found by evaluation along a critical direction or a curved path; differenced: a
 /// strictly lower point within the local radius at three shrinking scales) and no escape to it

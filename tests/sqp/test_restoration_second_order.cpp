@@ -34,6 +34,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <Eigen/SparseCore>
@@ -43,6 +44,7 @@
 #include <hven/core/errors.h>
 #include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/globalization/funnel.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/model/nlp.h>
@@ -1778,7 +1780,8 @@ INSTANTIATE_TEST_SUITE_P(ExactAndQuasiNewton, SqpSecondOrderCertificate, ::testi
 // =================================================================================================
 // NO WORD WITHOUT THE CHECK. A limit or stop already in force when the check is due ends the solve
 // with that limit or stop, and a check that cannot evaluate the model ends it as an evaluation
-// failure. Both on the default QP engine and on the active-set kernel (the parameter).
+// failure. Nor is there a word where the check finds that the point is not stationary. All on the
+// default QP engine and on the active-set kernel (the parameter).
 
 /// min x^2/2 s.t. c - x^2 = 0, |x| <= 10, from 0. At x = 0 the violation is stationary. With c = 2
 /// it is largest there and the solutions are +-sqrt(2); with c = -1 it is least there and the
@@ -2071,6 +2074,87 @@ TEST_P(SqpNoWordWithoutTheCheck, ARoundingTestThatCannotRunGivesNoWord) {
         EXPECT_NE(r.message.find("the model could not be evaluated"), std::string::npos)
             << which << ": " << r.message;
     }
+}
+
+/// The funnel, but the first step asks for restoration.
+class RestoresFirst final : public detail::GlobalizationStrategy {
+  public:
+    StepVerdict judge(const detail::StepContext &step) override {
+        return std::exchange(asked_, true) ? funnel_.judge(step) : StepVerdict::kRestore;
+    }
+    void reset(double h) override { funnel_.reset(h); }
+    void resume_from_restoration(double h) override { funnel_.resume_from_restoration(h); }
+
+  private:
+    detail::FunnelStrategy funnel_;
+    bool asked_ = false;
+};
+
+/// 1 + a x - y^2 = 0 (or <= 0, as the first of two inequalities) and -x - k x^2 <= 0, no
+/// objective, x >= -1, from (x0, 0). (0, 1) is feasible. On y = 0 the violation of the first row
+/// falls with x until the second row holds x at 0. The phase ends just before, with x (1 + k x)
+/// between one and ten feasibility tolerances, which its complementarity test allows, and with the
+/// price a on the second row. That row is neither violated nor active there, so the violation has
+/// the slope a: the point is not stationary for it, and in y it is a maximum.
+FnModel held_by_an_inactive_row(double a, double k, double x0, double box, bool equality) {
+    FnModel m(2, equality ? 1 : 0, equality ? 1 : 2);
+    m.lo_ = Vec{{-1.0, -box}};
+    m.up_ = Vec{{box, box}};
+    m.x0_ = Vec{{x0, 0.0}};
+    const auto c = [a](const Vec &x) { return 1 + a * x(0) - x(1) * x(1); };
+    const auto wall = [k](const Vec &x) { return -x(0) - k * x(0) * x(0); };
+    if (equality) {
+        m.ce = [c](const Vec &x) { return Vec{{c(x)}}; };
+        m.je = [a](const Vec &x) { return Mat{{a, -2 * x(1)}}; };
+        m.ci = [wall](const Vec &x) { return Vec{{wall(x)}}; };
+        m.ji = [k](const Vec &x) { return Mat{{-1 - 2 * k * x(0), 0.0}}; };
+    } else {
+        m.ci = [c, wall](const Vec &x) { return Vec{{c(x), wall(x)}}; };
+        m.ji = [a, k](const Vec &x) { return Mat{{a, -2 * x(1)}, {-1 - 2 * k * x(0), 0.0}}; };
+    }
+    m.hess = [k, equality](const Vec &, double, const Vec &le, const Vec &li) {
+        const double of_c = equality ? le(0) : li(0);
+        return Mat{{-2 * k * li(equality ? 0 : 1), 0.0}, {0.0, -2 * of_c}};
+    };
+    return m;
+}
+
+void expect_no_word_at_the_inactive_row(const SqpResult &r, double k) {
+    const double slack = r.x(0) * (1 + k * r.x(0));
+    ASSERT_GT(slack, 1.1e-6) << "premise: the second row is not active";
+    ASSERT_LT(slack, 1e-5);
+    ASSERT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1);
+    ASSERT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_NE(r.message.find("violated or active there to feasibility_tol"), std::string::npos)
+        << r.message;
+    expect_partition(r.counters);
+}
+
+// The check finds that the multipliers are not stationary: "infeasible" says that the point is, so
+// the solve gives no word.
+TEST_P(SqpNoWordWithoutTheCheck, APointThatIsNotStationaryGivesNoWord) {
+    const double k = 1.5e-6;
+    const FnModel m = held_by_an_inactive_row(0.2, k, 2.0, 10.0, true);
+    SqpOptions o = options(false);
+    o.advanced.make_strategy = [] { return std::make_unique<RestoresFirst>(); };
+    SqpSolver s(o);
+    use_engine(s, GetParam());
+    expect_no_word_at_the_inactive_row(s.solve(detail::problem_ref(m), m.start_point()), k);
+}
+
+// The same on the solver's own way there, with quasi-Newton second derivatives.
+TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneReachedUnderQuasiNewton) {
+    const double k = 3e-7;
+    const FnModel m = held_by_an_inactive_row(0.002, k, 17.0, 100.0, false);
+    SqpOptions o = options(true);
+    o.trust_region_initial = 0.27;
+    SqpSolver s(o);
+    use_engine(s, GetParam());
+    expect_no_word_at_the_inactive_row(s.solve(detail::problem_ref(m), m.start_point()), k);
 }
 
 INSTANTIATE_TEST_SUITE_P(DefaultAndKernel, SqpNoWordWithoutTheCheck, ::testing::Bool(),

@@ -69,7 +69,9 @@
 // kRefuted: a point of lower h was found by evaluation, x_escape (exact: along a critical direction
 // or arc; differenced: verified as above). It is taken because it is lower; that can happen at a
 // strict local minimizer of h whose slope is below the tolerance. kLimited (neither, by the
-// check's own bounds: only the first-order test stands, and the result says so), and kStopped (a
+// check's own bounds: only the first-order test stands, and the result says so; not even that where
+// the multipliers are not stationary, kMultiplierInconsistent, and the solve then gives no word),
+// and kStopped (a
 // work, time or stop limit, already in force at entry or arriving later, honoured before an
 // operation: no verdict). A limit arriving DURING the operation that completes a verdict leaves
 // that verdict standing. A check that cannot evaluate the model (kLimited with kEvaluationFailed)
@@ -135,7 +137,7 @@ inline constexpr double kSecondOrderRowRounding = 0x1p-43;
 enum class SecondOrderOutcome { kPassed, kRefuted, kLimited, kStopped };
 
 /// Why a check is kLimited. Every one leaves the first-order certificate, except
-/// kEvaluationFailed.
+/// kMultiplierInconsistent and kEvaluationFailed: with these the solve gives no word.
 enum class SecondOrderLimitedReason {
     kNone,
     kNotExhaustive,          ///< large tier: no clean inertia proof of a pass (differences, or
@@ -145,6 +147,8 @@ enum class SecondOrderLimitedReason {
     kNumerical,              ///< a decomposition, factorization or solve failed or was unclean
     kRankUnestablished,      ///< large tier: full row rank of the held rows not established
     kMultiplierInconsistent, ///< the multiplier is not stationary to kSecondOrderMultiplierGross
+                             ///< over the rows violated or active here: the point is not shown to
+                             ///< be stationary for h, which is what the word says
     kEvaluationFailed,       ///< a model evaluation threw EvaluationError or was not finite, a
                              ///< derivative or the rows at a trial point: the solve ends as an
                              ///< evaluation failure, with no word

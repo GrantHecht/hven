@@ -185,6 +185,12 @@ same holds for the constraint Jacobian at the points the check differences. So i
 check cannot decide because your constraints have no finite value at a point near the returned one
 that it tried.
 
+The check also reads the slope again, over the constraints that are violated or active at the point
+to `feasibility_tol`. The restoration phase can end with a multiplier on an inequality that is
+satisfied by a little more than that, or without one on an equality that was set aside and is
+violated by a little more. If the multipliers are then not stationary, the point is not a stationary
+point of the violation, and the solve ends `kNumericalError` with stop reason `kRestorationNoClaim`.
+
 Where the second-order check refutes the point, that is, finds a point of lower violation, and no
 escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
 `kRestorationSecondOrderRefuted`, as a failed restoration, and `infeasibility_second_order` is

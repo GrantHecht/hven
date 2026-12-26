@@ -844,6 +844,9 @@ enum class InfeasibleExitFault {
     kSlope,          ///< The slope of the total violation misses the tolerance within the box.
     kSlopeOfRest,    ///< It passes there, but it is not small against the violation that is left.
     kBoundPrices,    ///< The slope passes there, but the bound prices miss it.
+    kSlopeOfActive,  ///< It passes only with the price of a row that is neither violated nor active
+                     ///< to the feasibility tolerance, or without that of a violated one. Never
+                     ///< from infeasible_exit_fault: the second-order check finds it.
     kRounding,       ///< All of that holds, but the violation may be the rows' own rounding. Never
                      ///< from infeasible_exit_fault: it needs second derivatives.
 };

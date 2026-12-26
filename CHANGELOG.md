@@ -52,6 +52,16 @@ reads the first level-2 heading as the release's version. At the release it beco
     the solve `interrupted` at the point restoration was entered from. Solves with no limit or stop
     in force and a model that can be evaluated do not change. `restoration_second_order_limit_stops`
     now counts the limits that were in force, which `restoration_second_order_limited` counted.
+- **Fixed: `infeasible`, also certified, at a point that is not stationary for the violation**, although
+  the verdict says that it is. A fault of released versions, 0.2.0 to 0.2.2. The restoration phase
+  can end with a multiplier on an inequality that is satisfied by a little more than
+  `feasibility_tol`; without that constraint the slope of the total violation is not zero. The
+  second-order check found this, and the solve reported `infeasible` all the same, on feasible
+  problems too. It is rare, and less so with quasi-Newton second derivatives than with exact ones.
+  - *Now:* such a solve ends `numerical_error` with stop reason `restoration_no_claim`, and the
+    message says why; one that had evaluated a feasible point ends `stalled`, as before.
+  - *For you:* a solve that ended `infeasible` this way no longer does, also where the problem is in
+    fact infeasible.
 
 #### SQP: rows in your units on row-scaled solves
 
