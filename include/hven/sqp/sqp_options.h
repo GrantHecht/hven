@@ -563,7 +563,7 @@ struct SqpAdvancedOptions {
     /// (detail/sqp/globalization/second_order_certificate.h). A check that cannot decide
     /// lets the solve end (SecondOrderCheckState::kLimited). Where it finds a point of lower
     /// violation, the point is refused and the phase restarts from the lower one -- an ESCAPE.
-    /// It looks along a critical direction in which the composite second derivative of the
+    /// It looks along a straight line on which the composite second derivative of the
     /// violation is negative, and asks that the violation decreases at three shrinking scales.
     /// With exact second derivatives, where that gives no answer, it also looks along curved
     /// paths that keep constraints at their kink, and asks for one value lower by more than an

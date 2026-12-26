@@ -174,7 +174,7 @@ enum class QpInexactDisposition {
 /// finds neither a lower violation nor, over the constraints violated or active to feasibility_tol,
 /// a slope within that thousandth at the multipliers found. Where the second-order check found a
 /// lower-violation point (exact second derivatives: a lower violation found by evaluation along a
-/// critical direction or a curved path; differenced: a strictly lower point within the local radius
+/// straight line or a curved path; differenced: a strictly lower point within the local radius
 /// at three shrinking scales) and no escape to it was taken, the solve ends kNumericalError with
 /// kRestorationSecondOrderRefuted, never kInfeasible. An unserviceable restoration request (nested,
 /// or refused by the entry rule) is kNumericalError (kAcceptable at an acceptable point), never
@@ -361,8 +361,8 @@ enum class StopReason {
     /// no escape went to: the restoration entry's escape budget
     /// (SqpAdvancedOptions::max_restoration_escapes) or the iteration budget was spent, or the
     /// lower point could not be evaluated (the message says which). What was verified depends on
-    /// the second derivatives: EXACT -- a lower violation was found by evaluation along a critical
-    /// direction or a curved path, which can happen at a strict local least violation whose slope
+    /// the second derivatives: EXACT -- a lower violation was found by evaluation along a straight
+    /// line or a curved path, which can happen at a strict local least violation whose slope
     /// is below the tolerance; DIFFERENCED (quasi-Newton) -- a strictly lower-violation point
     /// exists within the local radius of the point, confirmed at three shrinking scales, and
     /// nothing more. Verdict kNumericalError: the restoration failed. SQP.
@@ -416,7 +416,7 @@ enum class SecondOrderCheckState {
     kLimited = 2,
     /// The check found a lower-violation point no escape went to
     /// (kNumericalError, StopReason::kRestorationSecondOrderRefuted). Exact second derivatives: a
-    /// lower violation found by evaluation along a critical direction or a curved path;
+    /// lower violation found by evaluation along a straight line or a curved path;
     /// differenced: a strictly lower-violation point within the local radius, confirmed at three
     /// shrinking scales.
     kRefuted = 3,

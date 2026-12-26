@@ -218,7 +218,7 @@ escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalErro
 `kRefuted`.
 
 With exact second derivatives, refuted means that a lower violation was found by evaluation along a
-critical direction or a curved path. The restoration phase goes there because the new point is
+straight line or a curved path. The restoration phase goes there because the new point is
 lower; this can happen at a strict local least violation whose slope is below the tolerance. With
 quasi-Newton second derivatives the check looks along straight lines only.
 

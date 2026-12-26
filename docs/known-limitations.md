@@ -182,6 +182,11 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    it, except where many constraints depend on each other, as in network models: there limited checks
    are common.
 
+   **Where the solve ends without a statement.** An equality constraint that the solver set aside as
+   dependent (`equality_basis.dropped_rows`) can be violated by one to two `feasibility_tol` where a
+   restoration phase ends, and has no multiplier of its own there. The solve can then end
+   `kNumericalError` with stop reason `kRestorationNoClaim`, also where the problem is infeasible.
+
    **SQP: a certified infeasibility is about the evaluated Jacobian.** `infeasibility_certified` is
    proved from the constraint values and the Jacobian as your functions returned them. For a
    variable without a bound on one or both sides, a rounding error in one derivative can decide the

@@ -499,6 +499,10 @@ On finding 1, exact mode reads `|q1| + q2 = 2K + 0 > 0`: no candidate, LIMITED (
   starts from the 4 t1 probe point itself (h already evaluated there, the same expression) and only
   moves to a point whose evaluated h is lower; the final test `h_best < h0` refuses otherwise. This
   was already the case in v2 and is now asserted by tests.
+* **(0.2.3) Where the multiplier leaves a slope** the cone made from it is not the critical one, and
+  h can fall along the direction to first order already. The proof under EXACT does not apply; what
+  is claimed is the evaluated lower point. The public texts therefore say "along a straight line or
+  a curved path" and not "along a critical direction".
 
 The public prose (SecondOrderCheckState, StopReason::kRestorationSecondOrderRefuted, the
 `restoration_second_order` message kind, the result message, CHANGELOG, trace schema) says this per

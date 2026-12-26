@@ -1422,8 +1422,9 @@ const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
     case InfeasibleExitFault::kSlopeOfActive:
         return "with the multipliers found, the slope of the total violation is not zero to "
                "optimality_tol when only the constraints that are violated or active there to "
-               "feasibility_tol are counted: they need another constraint, or miss one that is "
-               "violated by one to two times feasibility_tol";
+               "feasibility_tol are counted: these multipliers also rest on another constraint, or "
+               "leave one out that is violated by one to two times feasibility_tol, such as an "
+               "equality that was set aside as dependent";
     case InfeasibleExitFault::kBoundPrices:
         return "the bound multipliers found do not fit the slope of the total violation";
     case InfeasibleExitFault::kRounding:
@@ -10367,7 +10368,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // point that passes it, so never at a point stationary only for h + the proximity term.
     // Its outcomes: PASSED (exact second derivatives, exhaustive, to the stated tolerance; or a
     // critical cone {0} in either mode, a first-order fact) keeps the verdict; REFUTED (exact: a
-    // lower h found by evaluation along a critical direction or a curved path; differenced: a
+    // lower h found by evaluation along a straight line or a curved path; differenced: a
     // strictly lower point verified within the local radius at three shrinking scales) restarts the
     // phase from the lower point, at most `advanced.max_restoration_escapes` times per entry, past
     // which (or when the lower point cannot be evaluated) the exit is that of a failed restoration,
@@ -10629,7 +10630,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             const char *claim =
                 exact_hessian
                     ? "second-order evidence refuted the point -- a lower violation was found by "
-                      "evaluation along a critical direction or a curved path (exact second "
+                      "evaluation along a straight line or a curved path (exact second "
                       "derivatives)"
                     : "a strictly lower-violation point exists within the local radius of the "
                       "point, confirmed at three shrinking scales (differenced second derivatives)";

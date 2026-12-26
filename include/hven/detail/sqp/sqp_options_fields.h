@@ -498,7 +498,7 @@
       "(detail/sqp/globalization/second_order_certificate.h). A check that cannot decide\n"        \
       "lets the solve end (SecondOrderCheckState::kLimited). Where it finds a point of lower\n"    \
       "violation, the point is refused and the phase restarts from the lower one -- an ESCAPE.\n"  \
-      "It looks along a critical direction in which the composite second derivative of the\n"      \
+      "It looks along a straight line on which the composite second derivative of the\n"           \
       "violation is negative, and asks that the violation decreases at three shrinking scales.\n"  \
       "With exact second derivatives, where that gives no answer, it also looks along curved\n"    \
       "paths that keep constraints at their kink, and asks for one value lower by more than an\n"  \

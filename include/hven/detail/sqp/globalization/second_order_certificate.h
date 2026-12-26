@@ -29,6 +29,9 @@
 //      evaluation with multipliers sigma, each kink row from its own with a unit multiplier,
 //      objective weight 0). h''(x; d) < 0 on a critical d PROVES x is not a local minimizer;
 //      three shrinking probes of the true h guard against evaluation noise only.
+//      Where the multiplier leaves a slope (kMultiplierInconsistent, kSlopeAboveTolerance) the
+//      cone made from it is not the critical one: h can fall along d to first order already, so
+//      only the evaluated lower point is claimed.
 //      DIFFERENCED (quasi-Newton): q_k from one forward difference of the Jacobian, whose
 //      truncation error has no a-priori bound. Confirmed by three shrinking probes inside a
 //      capped local radius agreeing with the reading, what is verified is exactly: a strictly
@@ -68,8 +71,8 @@
 // second-order necessary condition holds at x, over the rows violated or active there, whose
 // multiplier is stationary to stationarity_tol (above it the check still searches and can refute,
 // but ends kLimited, kSlopeAboveTolerance); it does not say that no curve from x lowers h.
-// kRefuted: a point of lower h was found by evaluation, x_escape (exact: along a critical direction
-// or arc; differenced: verified as above). It is taken because it is lower; that can happen at a
+// kRefuted: a point of lower h was found by evaluation, x_escape (exact: along a straight line or
+// an arc; differenced: verified as above). It is taken because it is lower; that can happen at a
 // strict local minimizer of h whose slope is below the tolerance. kLimited (neither, by the
 // check's own bounds: only the first-order test stands, and the result says so; not even that where
 // the multipliers are not stationary, kMultiplierInconsistent, and the solve then gives no word),
