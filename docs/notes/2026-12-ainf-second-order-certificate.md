@@ -106,7 +106,9 @@ C is defined by h alone; every stationary multiplier describes the same set. Num
   pass. The check still searches there, since a refutation is a lower violation that was evaluated
   and holds whatever the multiplier is; where the search finds nothing the outcome is LIMITED for
   this reason. Between `stationarity_tol` and that limit the check does not pass either: LIMITED
-  (`kSlopeAboveTolerance`).
+  (`kSlopeAboveTolerance`). In both limits the tolerance is one in the caller's columns: under
+  column scaling, with `d_i` the caller's unit of the solve's variable i, it is
+  `stationarity_tol * d_i` for the `g_i` read here.
 * **Rank** is revealed, never counted (v1's defect 1): an SVD of the unit-normalized strong rows
   (small tier) with singular values `<= 1e-10 s_max` dependent -- a loose rank, which again can
   only enlarge the cone -- or a clean factorization of `[I A'; A 0]` with exactly m negative

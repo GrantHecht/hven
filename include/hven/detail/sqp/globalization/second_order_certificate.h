@@ -177,8 +177,12 @@ struct SecondOrderCheckInput {
     Vec lambda_e, lambda_i;          ///< The sub-solve's row prices, model rows.
     double feas_tol = 0.0;           ///< Row / bound activity tolerance (the phase's).
     double stationarity_tol = 0.0;   ///< The phase's stationarity tolerance (price floor).
-    bool exact_hessian = true;       ///< false: differences of J'm, H never evaluated.
-    int threads = 0;                 ///< Applied to every decomposition and factorization.
+    /// The caller's variable over the engine's, per column (> 0); null: the same. The slope of h
+    /// that the outcome speaks of is held to stationarity_tol in the caller's columns; the
+    /// directions, the bounds and the price floor stay in the engine's.
+    const Vec *column_units = nullptr;
+    bool exact_hessian = true; ///< false: differences of J'm, H never evaluated.
+    int threads = 0;           ///< Applied to every decomposition and factorization.
     /// Decompositions + factorizations the check may still perform; empty: unlimited.
     std::optional<Index> factorizations_left;
     /// Polled once at entry (a limit then in force: kStopped, no work) and before every

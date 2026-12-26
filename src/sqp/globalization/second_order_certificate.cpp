@@ -559,11 +559,14 @@ bool Checker::classify() {
         const double floor = bound_floor_(i);
         const bool at_lo = x_(i) - lo_(i) <= tol;
         const bool at_up = up_(i) - x_(i) <= tol;
-        // The multiplier must be stationary: no slope that the coordinate can follow downhill.
+        // The multiplier must be stationary: no slope that the coordinate can follow downhill. The
+        // tolerance is one in the caller's columns.
         const double slope = std::max(at_up ? 0.0 : -g(i), at_lo ? 0.0 : g(i));
-        const bool gross = slope > kSecondOrderMultiplierGross * zscale(i) + in_.stationarity_tol;
+        const double slope_tol =
+            in_.stationarity_tol * (in_.column_units != nullptr ? (*in_.column_units)(i) : 1.0);
+        const bool gross = slope > kSecondOrderMultiplierGross * zscale(i) + slope_tol;
         inconsistent_ = inconsistent_ || gross;
-        stationary_ = stationary_ && slope <= in_.stationarity_tol;
+        stationary_ = stationary_ && slope <= slope_tol;
         if (!at_lo && !at_up) {
             if (gross) {
                 return false;
@@ -2058,11 +2061,13 @@ void check_restoration_second_order(const SecondOrderCheckInput &in, SecondOrder
     const NlpModel &model = *in.model;
     const Index n = model.n(), me = model.me(), mi = model.mi();
     if (in.x.size() != n || in.lambda_e.size() != me || in.lambda_i.size() != mi ||
-        model.lower().size() != n || model.upper().size() != n || in.threads < 0) {
+        model.lower().size() != n || model.upper().size() != n || in.threads < 0 ||
+        (in.column_units != nullptr && in.column_units->size() != n)) {
         throw std::invalid_argument(fmt::format(
-            "check_restoration_second_order: x {} / lambda_e {} / lambda_i {} / threads {} "
-            "disagree with the model ({} x {} + {})",
-            in.x.size(), in.lambda_e.size(), in.lambda_i.size(), in.threads, n, me, mi));
+            "check_restoration_second_order: x {} / lambda_e {} / lambda_i {} / threads {} / "
+            "column_units {} disagree with the model ({} x {} + {})",
+            in.x.size(), in.lambda_e.size(), in.lambda_i.size(), in.threads,
+            in.column_units != nullptr ? in.column_units->size() : n, n, me, mi));
     }
     res = SecondOrderCheckResult{};
     Checker(in, res).run();

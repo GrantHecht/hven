@@ -2427,6 +2427,29 @@ TEST_P(SqpNoWordWithoutTheCheck, TheCheckDoesNotPassWhereASlopeIsLeft) {
     }
 }
 
+// With y = 40 x: 5 - (1 + 1e-7) y <= 0, 5 + y <= 0 and (y - 1) - (y - 1)^2 / 10 <= 0 from 0. The
+// phase ends with the multiplier 1e-7 on the last row, which is satisfied by more than the
+// tolerance. The slope left without it is 4e-6 in x, and below 1e-6 in the scaled variable of the
+// solve: what "passed" says is about x.
+TEST_P(SqpNoWordWithoutTheCheck, ThePassReadsTheSlopeInTheCallersColumns) {
+    const double u = 40.0;
+    FnModel m = quadratic_rows({},
+                               {{5.0, Vec{{-(1.0 + 1e-7) * u}}, Mat{{0.0}}},
+                                {5.0, Vec{{u}}, Mat{{0.0}}},
+                                {-1.1, Vec{{1.2 * u}}, Mat{{-0.1 * u * u}}}},
+                               Vec{{-1.0}}, Vec{{0.0}});
+    m.up_(0) = 1.0;
+    SqpOptions o = options(false);
+    o.trust_region_initial = 1.0;
+    o.column_scaling = SqpColumnScaling::kAlways;
+    SqpSolver solver(o);
+    use_engine(solver, GetParam());
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    ASSERT_LT(m.ci(r.x)(2), -1.1e-6) << "premise: the last row is not active";
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited) << r.message;
+}
+
 /// A feasible problem whose restoration ends at 0, where the violation is 1 and stationary but no
 /// local minimum: `lower` has a lower one. The linearized rows have no solution there.
 struct LimitedCase {

@@ -10500,6 +10500,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             check.lambda_i = detail::engine_rows(rs).lambda_i;
             check.feas_tol = opts_.common.feasibility_tol;
             check.stationarity_tol = opts_.common.optimality_tol;
+            check.column_units = column_units_;
             check.exact_hessian = exact_hessian;
             check.threads = opts_.common.threads;
             if (opts_.common.max_factorizations) {
