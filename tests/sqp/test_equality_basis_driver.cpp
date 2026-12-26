@@ -22,14 +22,17 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1756,8 +1759,8 @@ TEST(SqpEqualityBasis, RowSubsetModelRestrictsTheEqualityBlock) {
 }
 
 // The run over every row gives the word "infeasible" only with its own second-order check: a stop
-// in force when that check is due ends the solve with it, and second derivatives that cannot be
-// had there give an evaluation failure. Both on either engine. The model is that of
+// or a limit in force when that check is due ends the solve with it, and second derivatives that
+// cannot be had there give an evaluation failure. Both on either engine. The model is that of
 // ADroppedRowBeyondItsToleranceIsPriced; at 1.0 the first run claims nothing and makes no check, at
 // 1.5e-6 it makes one of its own, which decides nothing: the dropped row has no price yet.
 TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
@@ -1790,11 +1793,18 @@ TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
         };
         for (const bool kernel : {false, true}) {
             SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the default engine");
-            enum class How { kNothing, kStop, kToken, kNoHessian };
+            enum class How { kNothing, kStop, kToken, kNoHessian, kDeadline };
             Index rows = 0, last = -1, runs = 0;
-            const auto run = [&](How how) {
+            const auto run = [&](How how, std::optional<Index> factorizations = std::nullopt) {
                 SqpOptions o = restore_first_options();
                 o.trust_region_initial = radius;
+                o.common.max_factorizations = factorizations;
+                // Far beyond what the solve needs. The row acted on waits until it is over.
+                const auto limit = std::chrono::seconds(2);
+                if (how == How::kDeadline) {
+                    o.common.time_limit_seconds = static_cast<double>(limit.count());
+                }
+                std::optional<std::chrono::steady_clock::time_point> first_event;
                 SqpSolver solver(o);
                 if (kernel) {
                     hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
@@ -1807,6 +1817,9 @@ TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
                 no_hessian = false;
                 solver.set_iteration_callback(
                     [&](const IterationEvent &e) {
+                        if (!first_event) {
+                            first_event = std::chrono::steady_clock::now();
+                        }
                         if (e.sqp->depth == 0) {
                             return CallbackAction::kContinue;
                         }
@@ -1816,6 +1829,9 @@ TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
                         }
                         if (how == How::kToken) {
                             source.request_stop();
+                        }
+                        if (how == How::kDeadline) {
+                            std::this_thread::sleep_until(*first_event + limit);
                         }
                         no_hessian = how == How::kNoHessian;
                         return how == How::kStop ? CallbackAction::kStop
@@ -1846,6 +1862,26 @@ TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
                 EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
                 EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, checks);
             }
+            if (i > 1) {
+                continue;
+            }
+            const SqpResult late = run(How::kDeadline);
+            EXPECT_EQ(late.status, SolveStatus::kTimeLimit) << late.message;
+            EXPECT_FALSE(late.infeasibility_certified);
+            EXPECT_EQ(late.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+            // Every factorization limit below what the solve needs: which of them is spent when the
+            // second run's check is due depends on the engine.
+            Index at_the_check = 0;
+            for (Index f = 1; f < plain.counters.factorizations; ++f) {
+                SCOPED_TRACE(fmt::format("max_factorizations {}", f));
+                const SqpResult r = run(How::kNothing, f);
+                EXPECT_EQ(r.status, SolveStatus::kWorkLimit) << r.message;
+                EXPECT_FALSE(r.infeasibility_certified);
+                EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+                at_the_check += runs == 2 && rows == last + 1 &&
+                                r.counters.diagnostics.restoration_second_order_limit_stops == 1;
+            }
+            EXPECT_GE(at_the_check, 1) << "the premise: a limit spent when that check is due";
         }
         if (::testing::Test::HasFailure()) {
             break;
