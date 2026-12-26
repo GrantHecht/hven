@@ -105,7 +105,8 @@ C is defined by h alone; every stationary multiplier describes the same set. Num
   falls away from the bound. It was read as a bound without a price before, and the check could
   pass. The check still searches there, since a refutation is a lower violation that was evaluated
   and holds whatever the multiplier is; where the search finds nothing the outcome is LIMITED for
-  this reason.
+  this reason. Between `stationarity_tol` and that limit the check does not pass either: LIMITED
+  (`kSlopeAboveTolerance`).
 * **Rank** is revealed, never counted (v1's defect 1): an SVD of the unit-normalized strong rows
   (small tier) with singular values `<= 1e-10 s_max` dependent -- a loose rank, which again can
   only enlarge the cone -- or a clean factorization of `[I A'; A 0]` with exactly m negative

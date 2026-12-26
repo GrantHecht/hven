@@ -738,6 +738,50 @@ TEST_P(SecondOrderCheck, ASlopeAwayFromABoundDoesNotStopTheSearch) {
     }
 }
 
+// 1 + x - q y^2 = 0 beside 2 x = 0 with the multiplier -(1 - delta) / 2: the violation has the
+// slope delta in x, and in y the point is its maximum (q = 1) or nothing (q = 0). The check passes
+// only where the slope is within the stationarity tolerance, and refutes also above it.
+TEST_P(SecondOrderCheck, APassNeedsASlopeWithinTheTolerance) {
+    for (const Index n : {2, 110}) { // both tiers
+        for (const double q : {0.0, 1.0}) {
+            for (const double delta : {0.9e-8, 1.1e-8, 1e-3}) {
+                SCOPED_TRACE(fmt::format("n {}, q {}, slope {}", n, q, delta));
+                FnModel m(n, 2, 0);
+                m.ce = [q](const Vec &x) { return Vec{{1 + x(0) - q * x(1) * x(1), 2 * x(0)}}; };
+                m.je = [q, n](const Vec &x) {
+                    Mat J = Mat::Zero(2, n);
+                    J(0, 0) = 1.0;
+                    J(1, 0) = 2.0;
+                    J(0, 1) = -2 * q * x(1);
+                    return J;
+                };
+                m.hess = [q, n](const Vec &, double, const Vec &le, const Vec &) {
+                    Mat H = Mat::Zero(n, n);
+                    H(1, 1) = -2 * q * le(0);
+                    return H;
+                };
+                // Without curvature only a cone {0} passes under differences: the other variables
+                // are held between equal bounds.
+                m.lo_.tail(n - 2).setZero();
+                m.up_.tail(n - 2).setZero();
+                if (q == 0.0) {
+                    m.lo_(1) = m.up_(1) = 0.0;
+                }
+                const SecondOrderCheckResult r = check_restoration_second_order(input_at(
+                    m, Vec::Zero(n), Vec{{1.0, -0.5 * (1.0 - delta)}}, Vec(0), GetParam()));
+                if (q == 1.0) {
+                    EXPECT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+                } else if (delta < 1e-8) {
+                    EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed);
+                } else {
+                    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+                    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kSlopeAboveTolerance);
+                }
+            }
+        }
+    }
+}
+
 TEST_P(SecondOrderCheck, ARidgeOnAnUnpricedBoundIsRefutedIntoTheBox) {
     const FnModel m = ridge();
     const SecondOrderCheckResult r = check_restoration_second_order(
@@ -2350,6 +2394,36 @@ TEST_P(SqpNoWordWithoutTheCheck, ASlopeIntoABoundOrOfAFixedVariableKeepsItsWord)
         EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
         EXPECT_TRUE(r.infeasibility_certified) << r.message;
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
+    }
+}
+
+// 2 (x - y) = 0, 1 - (1 + s) x + y <= 0 and x - v^2 / 10 <= 0 from (0, 0, 1e-6). With s = 1e-4 it
+// is feasible at x = y = 1e4. The phase ends at x = -0.004 with the multiplier 1e-4 on the last
+// row, which is satisfied there by far more than the tolerance: without that row the violation has
+// the slope 1e-4, and the check does not pass. With s = 0 there is no slope and no feasible point.
+TEST_P(SqpNoWordWithoutTheCheck, TheCheckDoesNotPassWhereASlopeIsLeft) {
+    for (const double s : {0.0, 1e-4}) {
+        SCOPED_TRACE(s);
+        Mat last = Mat::Zero(3, 3);
+        last(2, 2) = -0.1;
+        const Mat zero = Mat::Zero(3, 3);
+        FnModel m = quadratic_rows(
+            {{0.0, Vec{{2.0, -2.0, 0.0}}, zero}},
+            {{1.0, Vec{{-(1.0 + s), 1.0, 0.0}}, zero}, {0.0, Vec{{1.0, 0.0, 0.0}}, last}},
+            Vec::Constant(3, -1e8), Vec{{0.0, 0.0, 1e-6}});
+        m.up_.setConstant(1e8);
+        SqpOptions o = options(false);
+        o.trust_region_initial = 0.1;
+        SqpSolver solver(o);
+        use_engine(solver, GetParam());
+        const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        if (s > 0.0) {
+            ASSERT_LT(m.ci(r.x)(1), -1e-4) << "premise: the last row is not active";
+        }
+        EXPECT_EQ(r.infeasibility_second_order,
+                  s > 0.0 ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed);
     }
 }
 

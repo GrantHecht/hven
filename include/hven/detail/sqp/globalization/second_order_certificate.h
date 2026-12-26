@@ -65,7 +65,9 @@
 // shifted tolerance kSecondOrderLargeShiftRel * max|H_ij|.
 //
 // OUTCOMES. kPassed (to the stated tolerance: exact only, or a cone {0} in either mode): the
-// second-order necessary condition holds at x; it does not say that no curve from x lowers h.
+// second-order necessary condition holds at x, over the rows violated or active there, whose
+// multiplier is stationary to stationarity_tol (above it the check still searches and can refute,
+// but ends kLimited, kSlopeAboveTolerance); it does not say that no curve from x lowers h.
 // kRefuted: a point of lower h was found by evaluation, x_escape (exact: along a critical direction
 // or arc; differenced: verified as above). It is taken because it is lower; that can happen at a
 // strict local minimizer of h whose slope is below the tolerance. kLimited (neither, by the
@@ -159,6 +161,9 @@ enum class SecondOrderLimitedReason {
                              ///< nothing (a cone {0} passes in both modes)
     kCurvatureEvalBound,     ///< exact mode: the decision curvatures need more than
                              ///< kSecondOrderMaxCurvatureEvals Hessian evaluations
+    kSlopeAboveTolerance,    ///< the search found nothing, but over the rows violated or active
+                             ///< here the multiplier is stationary only to
+                             ///< kSecondOrderMultiplierGross, not to stationarity_tol: no pass
 };
 
 enum class SecondOrderTier { kDense, kLarge };

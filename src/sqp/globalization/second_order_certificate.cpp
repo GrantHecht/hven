@@ -314,6 +314,7 @@ class Checker {
     std::vector<signed char> weak_bound_;  ///< +1: d_i >= 0 allowed only; -1: d_i <= 0
     std::vector<Index> weak_bound_row_;    ///< weak_ index of a weak bound row, or -1
     Vec bound_slope_, bound_floor_; ///< J'm and the least slope that prices a bound, per variable
+    bool stationary_ = true;        ///< The multiplier is, to stationarity_tol: a pass's premise.
     bool inconsistent_ = false;     ///< The multiplier is not stationary, to the gross limit.
     double xinf_ = 0.0;
     int candidates_left_ = kSecondOrderMaxCandidates;
@@ -562,6 +563,7 @@ bool Checker::classify() {
         const double slope = std::max(at_up ? 0.0 : -g(i), at_lo ? 0.0 : g(i));
         const bool gross = slope > kSecondOrderMultiplierGross * zscale(i) + in_.stationarity_tol;
         inconsistent_ = inconsistent_ || gross;
+        stationary_ = stationary_ && slope <= in_.stationarity_tol;
         if (!at_lo && !at_up) {
             if (gross) {
                 return false;
@@ -1935,6 +1937,8 @@ void Checker::run() {
         res_.outcome == SecondOrderOutcome::kPassed || res_.outcome == SecondOrderOutcome::kLimited;
     if (found_nothing && inconsistent_) {
         limited(SecondOrderLimitedReason::kMultiplierInconsistent);
+    } else if (res_.outcome == SecondOrderOutcome::kPassed && !stationary_) {
+        limited(SecondOrderLimitedReason::kSlopeAboveTolerance);
     }
 }
 
