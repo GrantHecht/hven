@@ -6644,6 +6644,9 @@ struct SqpSolverImpl::SolveState {
     // ended because one came up again.
     detail::AskedSubproblems asked;
     bool repeated_qp = false;
+    // Whether lambda_e and lambda_i are those of an answer taken without its second order
+    // (detail::taken_without_second_order). False once they are estimated anew.
+    bool prices_without_second_order = false;
     // PRICES ESTIMATED AGAIN (fit_standing_prices): whether the last commit was an unjudged step
     // that left x as it was, and the points already tried.
     bool x_stood = false;
@@ -6857,6 +6860,7 @@ struct SqpSolverImpl::SolveState {
         std::optional<detail::LeftIterate> left_downhill; // before the step
         bool way_down_here = false;                       // the same
         bool moved_onto_bounds = false;                   // the same
+        bool prices_without_second_order = false;         // the same
         EndCheck::Since since_end;                        // before the step
     };
     NonfiniteRollback rollback;
@@ -9709,6 +9713,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // a parent exit that a failed sub-solve decides.
     StopReason sub_reason = StopReason::kNone;
     std::string sub_detail;
+    // Whether the last sub-solve ended with multipliers of an answer taken without its second
+    // order.
+    bool end_without_second_order = false;
     Index phase_run = 0;
     // THE PHASE'S STALL WINDOW (in place of a fixed budget): the
     // phase is cut only when its best parent h has not fallen by at least 10% over the last
@@ -10226,6 +10233,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         sub_reason = sub.last_stop_reason();
         sub_detail = sub.last_stop_detail();
+        end_without_second_order = sub.phase_prices_without_second_order_;
         phase_end_radius = sub.finished_radius_;
         inner_failures_.fold(sub.inner_failures());
         fold_elastic_stop_counts(sub);
@@ -10965,8 +10973,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // The claim's measure (priced_feasibility_of, above). Read here too, so "certifies nothing"
     // means one thing in both places.
     const double priced_feasibility = priced_feasibility_of(rs_lambda_e, x_r, ev_r, kkt_r);
-    const bool optimal_claims =
+    // Nor on the multipliers of an answer taken without its second order (main_kernel_bounds).
+    const bool violation_left =
         priced_feasibility > kCertificateViolationMargin * opts_.common.feasibility_tol;
+    const bool optimal_claims = violation_left && !end_without_second_order;
     const bool reduction_resume =
         opts_.advanced.restoration_resume_reduction > 0.0 && !feasible_resume &&
         box_r <= opts_.common.feasibility_tol &&
@@ -11180,7 +11190,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         if (!optimal_claims) {
             st.resto.status = SolveStatus::kNumericalError;
             st.resto.reason = StopReason::kRestorationNoClaim;
-            st.resto.detail.clear();
+            st.resto.detail = violation_left && end_without_second_order
+                                  ? "the multipliers at the end of the phase are of a subproblem "
+                                    "answer whose second order was not verified"
+                                  : "";
             break;
         }
         // A point the second-order check refuted, past the entry's escape budget (or whose
@@ -12096,6 +12109,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         std::swap(st.ev, st.rollback.ev);
         st.lambda_e = st.rollback.lambda_e;
         st.lambda_i = st.rollback.lambda_i;
+        st.prices_without_second_order = st.rollback.prices_without_second_order;
         st.delta = rejected_radius(st.rollback.delta, st.rollback.step_inf);
         st.rejections_at_iterate = st.rollback.rejections_at_iterate + 1;
         st.counted_run_at_iterate = st.rollback.counted_run_at_iterate;
@@ -12442,6 +12456,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // whether or not the hand-back is armed: the stall window reads it too.
     bool resto_better = false;
     if (restoration_wrapper_ != nullptr) {
+        phase_prices_without_second_order_ = st.prices_without_second_order;
         const double parent_h =
             restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci);
         Vec ce, ci;
@@ -12676,6 +12691,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                         .accepted()) {
                     st.lambda_e = polished->first;
                     st.lambda_i = polished->second;
+                    st.prices_without_second_order = false;
                     mj.kkt = k;
                     measure_iterate();
                     ++st.out.counters.diagnostics.stationarity_polish_adoptions;
@@ -13058,6 +13074,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             if (hessian_free_certificate(st, mj, seam, le, li, k)) {
                 st.lambda_e = std::move(le);
                 st.lambda_i = std::move(li);
+                st.prices_without_second_order = false;
                 mj.kkt = std::move(k);
                 measure_iterate();
                 mj.converged = true;
@@ -15445,6 +15462,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             st.rollback.counted_run_at_iterate = st.counted_run_at_iterate;
             st.rollback.lambda_e = st.lambda_e;
             st.rollback.lambda_i = st.lambda_i;
+            st.rollback.prices_without_second_order = st.prices_without_second_order;
             st.rollback.left_downhill = st.left_downhill;
             st.rollback.way_down_here = std::exchange(st.way_down_here, false);
             st.rollback.moved_onto_bounds = std::exchange(st.moved_onto_bounds, false);
@@ -15525,6 +15543,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                     st.eqb.refuse_pending = true; // st.lambda_e is the zero-scatter lift
                 }
                 st.lambda_i = mj.qs_soc.lambda_i;
+                st.prices_without_second_order = detail::taken_without_second_order(mj.qs_soc);
                 st.seed = std::move(mj.qs_soc);
             } else {
                 // UPGRADE TO FULL: a DIRECT acceptance (no SOC, or
@@ -15558,6 +15577,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                         st.eqb.refuse_pending = true; // st.lambda_e is the zero-scatter lift
                     }
                     st.lambda_i = mj.qs.lambda_i;
+                    st.prices_without_second_order = detail::taken_without_second_order(mj.qs);
                 }
                 st.seed = std::move(mj.qs);
             }
@@ -17250,6 +17270,7 @@ bool SqpSolverImpl::fit_standing_prices(SolveState &st, MajorState &mj, Assembly
     }
     st.lambda_e = std::move(prices->first);
     st.lambda_i = std::move(prices->second);
+    st.prices_without_second_order = false;
     st.subproblem_is_stale = true;
     mj.kkt = std::move(kkt);
     ++counter_on_use(xc, detail::kExpSlotSqpStandingPriceFitAdoptions);

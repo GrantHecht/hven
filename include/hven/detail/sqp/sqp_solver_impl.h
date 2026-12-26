@@ -1659,18 +1659,20 @@ class SqpSolverImpl {
     ///        at an iterate off its rows the elastic ladder; the end as a failed subproblem. A
     ///        subproblem that is proved infeasible goes to the ladder at once.
     ///
-    /// A PHASE ON THE KERNEL. The method of a restoration phase is that of a phase of the walk;
-    /// only the engine differs. Each sub-solve has kernels of its own: no labels and no basis
-    /// cross between it and the solve around it, since the phase has other columns, the slacks,
-    /// and another scaling of the rows. A subproblem of a phase without a seed starts from the
-    /// activity of the iterate, where p = 0 is feasible at the start of a sub-solve; the cold rung
-    /// after it would be the same solve again and is not taken. The caller's word on convexity
-    /// (QpOptions::hessian_known_convex) is about the Hessian of his own problem and is not passed
-    /// on. An answer of a phase keeps every refusal: the phase's end can become "infeasible" and
-    /// no check follows it (main_kernel_bounds, end_is_checked). A subproblem without an answer is
-    /// a failed one and switches the phase to the regularized curvature as a failed walk does.
-    /// The phase's stall window (SqpAdvancedOptions::restoration_stall_factorizations) counts the
-    /// kernel's minor iterations (restoration_work).
+    /// A PHASE ON THE KERNEL. The problem a restoration phase minimizes is that of a phase of the
+    /// walk; the engine and the judge of its steps differ. Each sub-solve has kernels of its own:
+    /// no labels and no basis cross between it and the solve around it, since the phase has other
+    /// columns, the slacks, and another scaling of the rows. A subproblem of a phase without a seed
+    /// starts from the activity of the iterate, where p = 0 is feasible at the start of a
+    /// sub-solve; the cold rung after it would be the same solve again and is not taken. The
+    /// caller's word on convexity (QpOptions::hessian_known_convex) is about the Hessian of his own
+    /// problem and is not passed on. An answer refused for its second order alone is a step there
+    /// as in the solve around it, and carries no "infeasible" (main_kernel_bounds). A subproblem
+    /// without an answer is a failed one and switches the phase to the regularized curvature as a
+    /// failed walk does. What judges the phase's steps is not the walk's phase's judge:
+    /// restoration.h, WHICH JUDGE A RESTORATION PHASE HAS. The phase's stall window
+    /// (SqpAdvancedOptions::restoration_stall_factorizations) counts the kernel's minor iterations
+    /// (restoration_work).
     void use_active_set_kernel(bool on, bool walk_behind = true);
     /// @brief What the kernel did in the last solve; all 0 if it was not asked.
     const MainKernelCounts &kernel_counts() const noexcept { return kernel_counts_; }
@@ -2736,11 +2738,12 @@ class SqpSolverImpl {
 
     /// The bounds for an answer of main_kernel() -- to a main subproblem, a second-order
     /// correction or the check at an optimal end: with no walk behind the kernel it is a step
-    /// (QpInexactBounds::step_only). Not in a restoration phase, whose end can become
-    /// "infeasible" with no check behind it: there every refusal stays.
+    /// (QpInexactBounds::step_only), in a restoration phase too. A phase's end can become
+    /// "infeasible", which its multipliers decide: where those are of an answer that only this
+    /// lets through (detail::taken_without_second_order), no "infeasible" is claimed.
     detail::QpInexactBounds main_kernel_bounds() const noexcept {
         detail::QpInexactBounds b = inexact_bounds();
-        b.step_only = !walk_behind_kernel_ && !is_restoration_sub_driver_;
+        b.step_only = !walk_behind_kernel_;
         return b;
     }
     /// The options of a kernel: opts_.qp and not those of `engine_`, whose word on convexity can be
@@ -3482,6 +3485,9 @@ class SqpSolverImpl {
         Vec x, lambda_e, lambda_i, z;
     };
     LeastPoint least_point_;
+    // On a phase's sub-driver, at the last measured pass: whether the multipliers in hand are of an
+    // answer taken without its second order (detail::taken_without_second_order).
+    bool phase_prices_without_second_order_ = false;
     // WHETHER THIS DRIVER IS A PHASE JUDGED BY THE VIOLATION (restoration.h, WHICH JUDGE A
     // RESTORATION PHASE HAS): set by the phase with the strategy it gives the sub-driver.
     bool phase_judged_by_violation_ = false;
