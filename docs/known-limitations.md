@@ -147,6 +147,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    rounding at both. The allowance is estimated from the sizes of the terms of each constraint;
    larger errors in the values your model returns are not covered.
 
+   Where the second derivatives of the constraints vanish at the point as well as the slope of the
+   violation, a maximizer of the violation can pass the check: `2 - x^4 = 0` started at `x = 0`
+   ends `kInfeasible` although `x = 2^(1/4)` satisfies it.
+
    With quasi-Newton second derivatives, the second-order check at the end of a restoration phase
    looks along straight lines only. Where a constraint is nearly flat at the end point and bends
    towards feasibility farther away, a solve can end `kInfeasible` although the problem has a
