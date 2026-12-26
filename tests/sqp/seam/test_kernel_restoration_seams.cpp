@@ -927,6 +927,29 @@ TEST_F(KernelRestoration, APhaseStopsAtItsFirstFeasiblePoint) {
     }
 }
 
+// 1 - x0 - 2 x0^2 = 0 from x0 = 0: the step to the edge of a region of 1/2 meets the row, while the
+// linearized row is still missed by 1/2 there, so the multiplier in hand is that of an open row
+// and the phase's own optimality test fails at the feasible point.
+struct ArcRow final : TwoVariableModel {
+    ArcRow() : TwoVariableModel(0.0, 0.0, 10.0) {}
+    double f(double, double b) const override { return 0.5 * b * b; }
+    Vec g(double, double b) const override { return pair(0.0, b); }
+    double c(double a, double) const override { return 1.0 - a - 2.0 * a * a; }
+    Vec row(double a, double) const override { return pair(-1.0 - 4.0 * a, 0.0); }
+    Vec curvature(double, double, double s, double l) const override { return pair(-4.0 * l, s); }
+};
+
+TEST_F(KernelRestoration, APhaseEndsAtAFeasiblePointWhateverItsMultipliers) {
+    Ladder::exhaust_main_elastic = 1;
+    SqpOptions o = bent_options(0.5, 60, false);
+    o.advanced.restoration_elastic_seed = false;
+    const Followed f = follow(ArcRow(), o);
+    ASSERT_EQ(f.paths.size(), 1u);
+    ASSERT_EQ(f.paths.front().size(), 2u) << "one step, to the feasible point";
+    EXPECT_LE(f.paths.front().back(), o.common.feasibility_tol);
+    EXPECT_EQ(f.result.status, SolveStatus::kOptimal) << f.result.message;
+}
+
 // The judge alone: at least kFunnelSigma of the promised fall, and a fall.
 TEST_F(KernelRestoration, TheJudgeAsksForAShareOfThePromisedFall) {
     hven::detail::RestorationViolationStrategy judge;
