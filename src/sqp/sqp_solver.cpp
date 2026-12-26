@@ -1950,25 +1950,47 @@ std::string detail::describe_failing_test(const FailingTest &in) {
     };
     double worst = 0.0;
     std::string what;
+    // Of the named row, how much the rounding of the variables can change its value (row_rounding),
+    // in the caller's units. Terms that the Jacobian does not show are not in it.
+    double rho = 0.0;
     const auto offer = [&](double value, const char *kind, Index i) {
         if (std::isfinite(value) && value > worst) {
             worst = value;
             what = fmt::format("{} {}", kind, i);
+            rho = 0.0;
+            return true;
         }
+        return false;
     };
+    const Vec size = in.x.cwiseAbs();
     for (Index i = 0; i < in.ev.ce.size(); ++i) {
-        offer(std::abs(in.ev.ce(i)) / row_factor(sc.eq_rows, i), "equality row", i);
+        const double r = row_factor(sc.eq_rows, i);
+        if (offer(std::abs(in.ev.ce(i)) / r, "equality row", i)) {
+            rho = detail::row_rounding(in.ev.Je, i, size) / r;
+        }
     }
     for (Index i = 0; i < in.ev.ci.size(); ++i) {
-        offer(in.ev.ci(i) / row_factor(sc.ineq_rows, i), "inequality row", i);
+        const double r = row_factor(sc.ineq_rows, i);
+        if (offer(in.ev.ci(i) / r, "inequality row", i)) {
+            rho = detail::row_rounding(in.ev.Ji, i, size) / r;
+        }
     }
     for (Index j = 0; j < n; ++j) {
         offer(std::max(in.lower(j) - in.x(j), in.x(j) - in.upper(j)) * in.d(j),
               "the bounds of variable", j);
     }
     if (worst > in.feasibility_tol) {
-        return fmt::format("{} is violated by {:.3g} (feasibility_tol {:.3g})", what, worst,
-                           in.feasibility_tol);
+        std::string out = fmt::format("{} is violated by {:.3g} (feasibility_tol {:.3g})", what,
+                                      worst, in.feasibility_tol);
+        if (rho > 0.0 && std::isfinite(rho)) {
+            out += fmt::format(
+                "; the rounding of the variables alone can change it by about {:.3g}", rho);
+            if (rho >= worst) {
+                out += ", so it cannot be decided at this scale: rescale the row or raise "
+                       "feasibility_tol";
+            }
+        }
+        return out;
     }
     worst = 0.0;
     what.clear();
@@ -7032,6 +7054,8 @@ struct SqpSolverImpl::MajorState {
     // A caller-unit test of stationarity or complementarity refused a point the scaled test had
     // passed, on this major.
     bool caller_refused = false;
+    // The caller-unit gate of rows and bounds refused this major's point; read by the message only.
+    bool refused_by_row = false;
     // THE MAIN QP'S SCALAR INPUTS AND ROW SPLIT AS DISPATCHED, which the driver may change before
     // it has left the QP (remember_unjudged_subproblem), whether the kernel was asked for it, and
     // whether a step has been judged since.
@@ -12488,6 +12512,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     if (mj.converged && (st.solve_scaling.active || column_units_ != nullptr) &&
         !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
         mj.converged = false;
+        mj.refused_by_row = true;
         ++st.out.counters.scaled_convergence_refusals;
         emit_note(MessageKind::kScaledConvergenceRefused, iter);
     }
@@ -15492,6 +15517,11 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                        ? fmt::format("{}, and {}", stationarity, complementarity)
                                    : st.guard_stall_complementarity ? std::string(complementarity)
                                                                     : std::string(stationarity);
+                }
+                // At the iteration limit after a refusal by a row or bound: what fails.
+                if (!mj.converged && !mj.interrupted_exit && !st.repeated_qp && mj.refused_by_row &&
+                    st.limit_exit == SolveStatus::kOptimal && !is_restoration_sub_driver_) {
+                    guard_detail = describe_failing_test(st, mj, seam);
                 }
                 publish_stop_at(iter,
                                 !mj.converged && mj.interrupted_exit ? interrupt_reason(mj)

@@ -347,14 +347,16 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
     *Today:* read `kOptimal` as a KKT point. Where a minimizer matters, compare against a known
     value or solve from other starting points.
-24. **Constraint terms near 1e10 cannot meet the default feasibility tolerance.**
-    `common.feasibility_tol` (default 1e-6) is absolute, and a constraint is evaluated in double
-    precision. Where the terms of a constraint function are of magnitude about 1e10, one unit of
-    rounding at that magnitude is about 2e-6 (1e10 times the machine epsilon 2.2e-16), already
-    above the tolerance, so the residual cannot be driven below it: the solve stalls at the
-    rounding floor and ends at a failure exit rather than `optimal`. *Today:* scale the
-    constraints so their terms are of moderate size, or loosen `common.feasibility_tol` to above
-    the rounding floor of the largest terms.
+24. **Constraints whose terms are near 1e10 or larger cannot be judged at the default feasibility
+    tolerance.** `common.feasibility_tol` (default 1e-6) is absolute, and a constraint is judged by
+    the value that your function returns, in double precision. Where the terms of a constraint are
+    of magnitude about 1e10, one unit of rounding at that magnitude is about 2e-6 (1e10 times the
+    machine epsilon 2.2e-16), already above the tolerance. On which side of the tolerance the
+    returned value falls is then partly chance: the solve can stall or run to its iteration limit,
+    and it can also end `optimal` at a point where the constraint, computed without rounding,
+    misses the tolerance by about the size of that rounding. *Today:* scale such a constraint so
+    that its terms are of moderate size, or raise `common.feasibility_tol` above the rounding of
+    its largest terms.
 
 38. **The interior-point engine can end `infeasible` although it evaluated a feasible point.** Its
     feasibility restoration judges the point where it ends: if the constraints are violated there

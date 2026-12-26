@@ -54,6 +54,10 @@ reads the first level-2 heading as the release's version. At the release it beco
     `infeasible`. The path, and with it the counters, can differ.
 - **Changed: a solve whose QP was refused for a row or bound in your units and is asked again,
   unchanged, ends `stalled`** instead of running to the iteration limit.
+- **Changed: the message of a solve that ends at a row it cannot meet says so.** Where the message
+  names a violated row, it adds how much the rounding of the variables alone can change that row,
+  and says when the violation is not above it. A solve that reaches its iteration limit just after
+  such a refusal now names the row or bound. No status, iterate or counter changes.
 
 #### SQP stalls
 

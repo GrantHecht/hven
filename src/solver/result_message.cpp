@@ -201,16 +201,19 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         return with_detail("converged to an acceptable level: the solve stopped at a point "
                            "inside the acceptable tolerances",
                            detail);
-    case SolveStatus::kIterationLimit:
-        // The cap counts restoration iterations too; result.iterations does not.
-        if (result.counters.restoration_iters > 0) {
-            return fmt::format("iteration limit reached (max_iterations = {}: {} main iteration{} "
-                               "and {} in restoration)",
-                               effective_iteration_cap(common, budget), result.counters.major_iters,
-                               result.counters.major_iters == 1 ? "" : "s",
-                               result.counters.restoration_iters);
-        }
-        return iteration_limit_message(effective_iteration_cap(common, budget));
+    case SolveStatus::kIterationLimit: {
+        // The cap counts restoration iterations too; result.iterations does not. The detail: empty
+        // unless the last point was refused for a row or bound.
+        const std::string limit =
+            result.counters.restoration_iters > 0
+                ? fmt::format("iteration limit reached (max_iterations = {}: {} main iteration{} "
+                              "and {} in restoration)",
+                              effective_iteration_cap(common, budget), result.counters.major_iters,
+                              result.counters.major_iters == 1 ? "" : "s",
+                              result.counters.restoration_iters)
+                : iteration_limit_message(effective_iteration_cap(common, budget));
+        return detail.empty() ? limit : fmt::format("{}: {}", limit, detail);
+    }
     case SolveStatus::kInfeasible:
         return linearized_infeasibility_message(result, detail, proved_distance);
     case SolveStatus::kStalled:

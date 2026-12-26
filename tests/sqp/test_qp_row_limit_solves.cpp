@@ -321,6 +321,37 @@ TEST(QpRowLimitSolves, AQpRefusedByARowAndAskedAgainEndsTheSolve) {
     }
 }
 
+// A row whose terms are near 1e10 cannot be decided at 1e-6. The message of the end names it and
+// says so; at the iteration limit too where the last point was refused for the row, and not where
+// the limit ends a solve that was not refused.
+TEST(QpRowLimitSolves, TheMessageNamesTheRowThatCannotBeDecided) {
+    const SteepRow model(1e10);
+    const std::string cannot = "so it cannot be decided at this scale";
+#if defined(HVEN_HAS_QP_KERNEL)
+    for (const bool kernel : {false, true}) {
+#else
+    for (const bool kernel : {false}) {
+#endif
+        SCOPED_TRACE(kernel ? "kernel" : "walk");
+        SqpOptions o = scaled_options(SqpOptions{}.trust_region_initial);
+        const SqpResult repeated = solve(model, o, kernel);
+        EXPECT_EQ(repeated.status, SolveStatus::kStalled);
+        EXPECT_NE(repeated.message.find("the rounding of the variables alone can change it by"),
+                  std::string::npos)
+            << repeated.message;
+        EXPECT_NE(repeated.message.find(cannot), std::string::npos) << repeated.message;
+        o.common.max_iterations = static_cast<int>(repeated.counters.major_iters) - 1;
+        const SqpResult capped = solve(model, o, kernel);
+        EXPECT_EQ(capped.status, SolveStatus::kIterationLimit) << capped.message;
+        EXPECT_NE(capped.message.find("equality row 0 is violated by"), std::string::npos)
+            << capped.message;
+        EXPECT_NE(capped.message.find(cannot), std::string::npos) << capped.message;
+        o.common.max_iterations = 1;
+        const SqpResult early = solve(model, o, kernel);
+        EXPECT_EQ(early.message, "iteration limit reached (max_iterations = 1)");
+    }
+}
+
 // Each call makes its own limit: a second solve on one solver, with other row factors, is the
 // solve of a fresh solver.
 TEST(QpRowLimitSolves, ASecondSolveMakesItsOwnLimit) {
