@@ -8832,9 +8832,9 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     return true;
 }
 
-QpSolution SqpSolverImpl::solve_correction_on_kernel(const SolveState &st, const QpProblem &qp,
+QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
                                                      const QpSolution &seed) {
-    const detail::QpInexactBounds bounds = inexact_bounds();
+    const detail::QpInexactBounds bounds = main_kernel_bounds();
     // The value of the model at 0 is no reference: the correction has other sides than the
     // subproblem whose step it corrects, and 0 misses them. No stop flag, as for the walk's.
     // Only the main subproblem looks for a way down where its second order is not verified
@@ -8857,6 +8857,8 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(const SolveState &st, const
         a.solution.status = QpStatus::kIterationLimit;
     }
     (void)admit_qp_answer(*engine_, qp, a.solution);
+    // Decided here, by the bounds that the adapter has asked, as for a main subproblem.
+    detail::resolve_qp_inexact(a.solution, bounds, detail::QpInexactSite::kSoc, st.out.counters);
     return std::move(a.solution);
 }
 

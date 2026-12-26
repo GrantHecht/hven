@@ -2700,8 +2700,9 @@ class SqpSolverImpl {
         return b;
     }
 
-    /// The bounds for the active-set kernel's answer to a main subproblem or to the check at an
-    /// optimal end: with no walk behind the kernel it is a step (QpInexactBounds::step_only).
+    /// The bounds for an answer of main_kernel() -- to a main subproblem, a second-order
+    /// correction or the check at an optimal end: with no walk behind the kernel it is a step
+    /// (QpInexactBounds::step_only).
     detail::QpInexactBounds main_kernel_bounds() const noexcept {
         detail::QpInexactBounds b = inexact_bounds();
         b.step_only = !walk_behind_kernel_;
@@ -3159,7 +3160,7 @@ class SqpSolverImpl {
     KernelQpAdapter &main_kernel();
     /// The second-order correction on the kernel of the main subproblem, whose shape it has.
     /// `qs_soc` as a correction of the walk leaves it, but not yet judged as an inexact one.
-    QpSolution solve_correction_on_kernel(const SolveState &st, const QpProblem &qp,
+    QpSolution solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
                                           const QpSolution &seed);
     /// Whether this solve's subproblems and rungs are the kernel's, with no walk behind it.
     bool kernel_alone(const SolveState &st) const noexcept;

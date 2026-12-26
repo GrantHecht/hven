@@ -107,9 +107,9 @@ allowed), only when all four conditions hold, checked in this order:
    at the answer was not a clean agreement, the curvature along the answer (dᵀHd for the step d)
    is not negative. Otherwise: `refused_curvature`. This rule is unchanged in 0.2.0; it does not
    read the second-order label, and it is scheduled for replacement. It is not asked of the
-   active-set kernel's main subproblem, or of the check at an optimal end, where no walk stands
-   behind the kernel: the answer is then a step to try, with its multipliers, and says nothing
-   about the second order by itself.
+   active-set kernel's main subproblem, second-order correction or check at an optimal end where no
+   walk stands behind the kernel: the answer is then a step to try, with its multipliers, and says
+   nothing about the second order by itself.
 4. A reading that is not a number fails its condition.
 
 At the defaults (`qp` tolerances 1e-9, SQP tolerances 1e-6) the residual bounds are 1e-7 for rows,

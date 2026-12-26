@@ -197,6 +197,28 @@ TEST_F(KernelCorrections, StayTheWalksWithTheWalkBehindTheKernel) {
     EXPECT_EQ(r.corrections.asked, 0);
 }
 
+// A correction needs a step, not a proof: an answer that only lacks its second order is taken, as
+// that of a main subproblem is.
+TEST_F(KernelCorrections, WithoutItsSecondOrderIsTakenAsAStepIs) {
+    const Solved plain = solve(CircleProblem());
+    ASSERT_GE(plain.counters.diagnostics.soc_applied, 1) << "no correction was taken";
+    Seam::on_reading = [](bool, TerminalCertificate &c) {
+        c.holds = false;
+        c.reason = QpCertificateRefusal::kSecondOrderUnverified;
+        c.failed = 1u << static_cast<unsigned>(QpCertificateRefusal::kSecondOrderUnverified);
+        c.nonconvex = true;
+        c.inertia_trusted = false;
+        c.curvature = -1.0;
+    };
+    const Solved r = solve(CircleProblem());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.x, plain.x);
+    EXPECT_EQ(r.counters.soc_steps, plain.counters.soc_steps);
+    EXPECT_EQ(r.counters.diagnostics.soc_applied, plain.counters.diagnostics.soc_applied);
+    EXPECT_EQ(refused(r.corrections), 0);
+    EXPECT_GE(r.counters.diagnostics.qp_inexact_accepted_soc, 1);
+}
+
 // Which call of the kernel is the first correction, counting from 1: that after the first rejected
 // step, if it is taken. 0 where none is.
 int first_taken_correction() {
