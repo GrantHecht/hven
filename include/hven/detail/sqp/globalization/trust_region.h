@@ -47,8 +47,8 @@ inline constexpr double kResumedRadiusFloor = 1e-4;
 /// step on the radius). A relaxed step that still misses rows (@p open) has no counterpart there:
 /// it widens only if the linearization promised a fall of the violation, h_old - h_lin > 0, and the
 /// violation fell by at least kOpenStepGrowShare of it. @p h_lin is read over every row; only an
-/// open step reads it. An open step from an iterate that is feasible to the tolerance need promise
-/// no fall: a ladder offers it there for its promise of the objective alone.
+/// open step reads it. An open step from an iterate whose rows are met to the tolerance in the
+/// solver's units need promise no fall: a ladder offers it there for its objective promise alone.
 inline bool feasibility_step_widens(bool open, double h_old, double h_lin, double h_new) {
     if (!open) {
         return true;

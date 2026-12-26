@@ -3250,9 +3250,10 @@ ElasticLadderReport detail::run_elastic_ladder(
     const bool promises_f = qs_e.status == QpStatus::kOptimal &&
                             (qn != nullptr ? qn->predicted_decrease(qp, p_elastic)
                                            : predicted_decrease(qp, p_elastic)) > 0.0;
-    // WHERE A STEP MUST APPROACH, A PROMISE OF f COUNTS ONLY IF THE ROWS ARE MET. The ladder ends
-    // on the LARGEST miss and `closed` reads the SUM, so a rung at a feasible iterate can be open:
-    // restoration would have nothing to restore there.
+    // WHERE A STEP MUST APPROACH, A PROMISE OF f COUNTS ONLY IF THE ROWS ARE MET, in the solver's
+    // units: that is a merit, not a claim. The ladder ends on the LARGEST miss and `closed` reads
+    // the SUM, so a rung at a feasible iterate can be open: restoration would have nothing to
+    // restore there.
     const bool promise_counts =
         !must_approach || *seed.approach_from <= opts.common.feasibility_tol;
     const bool usable = closed || reduced || (promises_f && promise_counts);
@@ -13973,9 +13974,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         const double window = std::min(st.delta, opts_.qp.trust_region_radius);
         const ElasticSeedSource elastic_seed_source{
             &mj.qs, nullptr,
-            kernel_run(st)
-                ? std::optional<double>(std::max(mj.kkt.feasibility, mj.caller_violation()))
-                : std::nullopt,
+            kernel_run(st) ? std::optional<double>(mj.kkt.feasibility) : std::nullopt,
             st.eqb.basis.reduces() ? &st.ev : nullptr};
         QpSolveOverrides rung_accuracy; // THE ROW-ACCURACY CAP (sqp_solver_impl.h)
         set_row_accuracy(st, rung_accuracy);

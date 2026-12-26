@@ -1135,7 +1135,7 @@ struct ElasticLadderReport {
     bool reduced = false;
     bool promises_f = false; ///< kOptimal and predicted_decrease(qp, p_elastic) > 0.
     /// closed || reduced || promises_f. With ElasticSeedSource::approach_from promises_f counts
-    /// only at an iterate that the convergence test calls feasible: elsewhere a step that leaves
+    /// only at an iterate whose rows are met in the solver's units: elsewhere a step that leaves
     /// rows open and does not approach them is no step. The published methods restore there, and
     /// with f unbounded below such steps never end.
     bool usable = false;

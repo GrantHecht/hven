@@ -238,8 +238,8 @@ produced the step.
 
 `reduced` is a fall of the linearized violation by at least `common.feasibility_tol`. In a solve whose main QPs the
 internal active-set kernel solves alone, and in its restoration phase, it is a fall by more than 1e-6 min(1, r) of the
-violation, r the trust radius, and `promises_f` keeps a ladder from being `exhausted` only at an iterate that is
-feasible to the tolerance. There `reduced` is read over all rows of the model. `slack_l1` is over the rows of the
+violation, r the trust radius, and `promises_f` keeps a ladder from being `exhausted` only at an iterate whose
+rows are met to the tolerance in the solver's units. There `reduced` is read over all rows of the model. `slack_l1` is over the rows of the
 subproblem, which are fewer where the equality basis has set rows aside.
 
 **Binding flags (I19-1).** `trust_region_binding` is true when the trust RADIUS held at least one variable of the

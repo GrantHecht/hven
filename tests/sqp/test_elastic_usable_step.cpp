@@ -4,8 +4,8 @@
 // WHEN A STEP OF THE ELASTIC LADDER THAT LEAVES ROWS OPEN IS A STEP (ElasticLadderReport::usable).
 // Where the active-set kernel alone solves the main subproblems, and in the restoration phase of
 // such a run: if it lowers the linearized violation by a share of it that shrinks with the radius
-// (ElasticQp::useful_fall), or if the iterate is feasible to the tolerance and the model promises a
-// fall of f. Otherwise restoration begins. Everywhere else the promise of f is always enough.
+// (ElasticQp::useful_fall), or if the iterate's rows are met in the solver's units and the model
+// promises a fall of f. Otherwise restoration begins. Everywhere else the promise of f is always enough.
 
 #include <cstddef>
 #include <initializer_list>
