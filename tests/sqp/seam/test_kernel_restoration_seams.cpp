@@ -966,49 +966,52 @@ TEST_F(KernelRestoration, PricesEstimatedAgainCarryNoWordOfTheAnswersBefore) {
     EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
 }
 
+// min 1/2 x^2  s.t.  1 - 1/2 x^2 <= 0,  1 <= 0,  |x| <= 1.45, from 1: infeasible by the constant
+// row, with the least violation 1 at every |x| >= sqrt(2). From 1 a phase steps to the bound, with
+// multiplier 1 on the first row, which is off by 0.05 there in the linearization and holds in
+// truth.
+struct RowPastItsRoot final : hven::detail::NlpModel {
+    static SpMatRM column(const Vec &v) {
+        SpMatRM out(v.size(), 1);
+        for (Index i = 0; i < v.size(); ++i) {
+            out.insert(i, 0) = v(i);
+        }
+        out.makeCompressed();
+        return out;
+    }
+    Index n() const override { return 1; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 2; }
+    double eval_f(const Vec &x) const override { return 0.5 * x(0) * x(0); }
+    Vec eval_grad(const Vec &x) const override { return x; }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override { return Vec{{1.0 - 0.5 * x(0) * x(0), 1.0}}; }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &l) const override {
+        return column(Vec::Constant(1, s - l(0)));
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &x) const override { return column(Vec{{-x(0), 0.0}}); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Constant(1, 1.0); }
+    Vec lower_ = Vec::Constant(1, -1.45);
+    Vec upper_ = Vec::Constant(1, 1.45);
+};
+
 // A phase can end on the prices of a point that the kernel left because the objective fell from
-// there. Nothing verified their second order, and no "infeasible" rests on them. The first answer
-// steps to the corner of least violation and its prices are taken away; the second steps off the
-// corner, is rejected, and leaves a point with the prices of the first.
+// there. Nothing verified their second order, and no "infeasible" rests on them, also where it
+// would be true, as here. No answer is changed: at the bound the first row holds and its multiplier
+// in hand makes the subproblem concave, so the kernel leaves x and stops where the linearized row
+// begins to be off. The violation has not fallen there and the step is rejected. Of the point left
+// the first row has no price, and with that the phase ends at the bound.
 TEST_F(KernelRestoration, NoInfeasibleRestsOnThePricesOfAPointLeft) {
-    std::vector<double> prices;
-    int asked = 0;
-    bool forged = false;
-    Seam::on_result = [&](int solve, KernelResult &r) {
-        if (!in_phase() || r.x.size() != kPhaseColumns || !r.finished) {
-            return;
-        }
-        asked += solve == 1 ? 1 : 0;
-        if (asked > 2) {
-            return;
-        }
-        // Accepted as before: the second order is not verified, the curvature not negative.
-        r.status = KernelStatus::kInexact;
-        r.reason = KernelReason::kSecondOrderUnverified;
-        r.finished->report = SecondOrder::kUnverified;
-        forged = true;
-        if (asked == 1) {
-            prices = r.row_multipliers;
-            std::fill(r.row_multipliers.begin(), r.row_multipliers.end(), 0.0);
-        } else {
-            r.left_end = {r.x, r.labels, prices, r.bound_multipliers};
-            r.fall_since_left = 1.0;
-            r.x[0] = -0.5;
-        }
-    };
-    Seam::on_reading = [&forged](bool, TerminalCertificate &c) {
-        if (std::exchange(forged, false)) {
-            c.failed = 0;
-            c.row = c.bound = c.stationarity = c.sign = c.dual_sign = c.complementarity = 0.0;
-            c.nonconvex = true;
-            c.inertia_trusted = false;
-            c.curvature = 1.0;
-        }
-    };
+    int left = 0;
+    Seam::on_result = [&left](int, KernelResult &r) { left += in_phase() && r.left_end ? 1 : 0; };
     Ladder::exhaust_main_elastic = 1;
-    SqpOptions o = quiet();
-    o.advanced.restoration_elastic_seed = false;
-    const Solved r = solve(sum_is_four(), o);
+    const Followed f = follow(RowPastItsRoot(), unseeded(1.0));
+    const Solved &r = f.result;
+    EXPECT_EQ(left, 1) << "the premise";
+    EXPECT_NEAR(r.x(0), 1.45, 1e-9);
     EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
     EXPECT_NE(r.message.find("second order"), std::string::npos) << r.message;
