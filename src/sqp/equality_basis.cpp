@@ -1481,6 +1481,11 @@ void EqualityRowSubsetModel::eval_jac_i_in_place(const Vec &x, SpMatRM &out) con
 }
 void EqualityRowSubsetModel::eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                                                 const Vec &lambda_i, SpMatRM &out) const {
+    if (lambda_e.size() != me()) {
+        throw std::invalid_argument(
+            fmt::format("EqualityRowSubsetModel::eval_hess: lambda_e has size {}, expected {}",
+                        lambda_e.size(), me()));
+    }
     model_.eval_hess_in_place(x, obj_scale, over_every_row(lambda_e), lambda_i, out);
 }
 bool EqualityRowSubsetModel::declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i,
