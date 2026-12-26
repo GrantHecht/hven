@@ -247,6 +247,16 @@ TEST(QpRowLimitSolves, TheElasticStepsPromiseIsAMerit) {
     EXPECT_LE(r.feasibility, 1e-6);
 }
 
+// Whether a relaxed step was shut, which lets the radius grow, is read in the solver's units: a
+// merit, where the claim `closed` is in the caller's.
+TEST(QpRowLimitSolves, TheRadiusReadsARelaxedStepInTheSolversUnits) {
+    const SlopeRows m(564.3, 1.57e-05, 1.801e-09, 130.6, 2.866e-09, 0.0, 3.28e-07, 13.77, 0.08882,
+                      false, 0.0);
+    const SqpResult r = solve(m, scaled_options(1.024), true);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_LE(r.feasibility, 1e-6);
+}
+
 #endif // HVEN_HAS_QP_KERNEL
 
 /// Solves of the made family with a row scaled, each ending as it does because of one reading in

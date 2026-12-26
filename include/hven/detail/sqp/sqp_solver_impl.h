@@ -1126,7 +1126,12 @@ struct ElasticLadderReport {
     /// l1 residual of the rung's OWN rows at qs_e (equalities |.|, inequalities positive
     /// part); 0.0 when not kOptimal. slack_l1 + this bounds the step's linearized violation.
     double rung_residual_l1 = 0.0;
-    bool closed = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= feas_tol: shut.
+    /// kOptimal, and slack_l1 + rung_residual_l1 within feas_tol, read in the caller's units where
+    /// a row is scaled: shut.
+    bool closed = false;
+    /// closed as read in the solver's units alone, where `closed` also reads the caller's; a merit,
+    /// read only where the radius may widen.
+    bool closed_in_solver_units = false;
     /// kOptimal, and slack_l1 + rung_residual_l1 lies below violation_l1 by at least feas_tol; with
     /// ElasticSeedSource::approach_from by more than ElasticQp::useful_fall. With all_rows given
     /// too, both sides of that fall are read over every row of the model

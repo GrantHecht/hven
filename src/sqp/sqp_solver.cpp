@@ -3266,6 +3266,8 @@ ElasticLadderReport detail::run_elastic_ladder(
     report.rung_residual_l1 = rung_residual_l1;
     report.p_elastic = p_elastic;
     report.closed = closed;
+    report.closed_in_solver_units =
+        qs_e.status == QpStatus::kOptimal && step_violation_bound <= opts.common.feasibility_tol;
     report.reduced = reduced;
     report.promises_f = promises_f;
     report.usable = usable;
@@ -13444,7 +13446,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // exhausted: conservative by design -- that route shrinks the radius as it always did.
     bool elastic_weight_exhausted = false;
     bool rho0_ceiling_hit = mj.fallback_report && mj.fallback_report->rho0_ceiling_hit;
-    mj.relaxed_step_open = mj.fallback_report && !mj.fallback_report->closed;
+    mj.relaxed_step_open = mj.fallback_report && !mj.fallback_report->closed_in_solver_units;
 #ifdef HVEN_TESTING
     bool seam_exhaust_elastic = false;
     if (detail::testing::SqpLadderSeam::corrupt_optimal_qps > 0 && !is_restoration_sub_driver_ &&
@@ -14230,7 +14232,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
 #endif
         elastic_applied = true;
         elastic_weight_exhausted = report.weight_exhausted;
-        mj.relaxed_step_open = !report.closed;
+        mj.relaxed_step_open = !report.closed_in_solver_units;
     }
 
     describe_answer();
