@@ -705,22 +705,22 @@ TEST_P(SecondOrderCheck, OneLimitForASlopeThatIsFreeAndOneAtABound) {
     }
 }
 
-// 1 + x - y^2 = 0 at the upper bound 0 of x: the violation falls away from the bound, and in y the
+// 1 + x - y^2 = 0 at x = 0, free or at its upper bound: the violation falls with x, and in y the
 // point is its maximum. The slope takes the word only where the check finds no lower point.
-TEST_P(SecondOrderCheck, ASlopeAwayFromABoundDoesNotStopTheSearch) {
+TEST_P(SecondOrderCheck, ASlopeDoesNotStopTheSearch) {
     for (const Index n : {2, 110}) { // both tiers
-        for (const double q : {1.0, -1.0}) {
-            SCOPED_TRACE(fmt::format("n {}, q {}", n, q));
+        for (const auto &[q, up] : {std::pair{1.0, 0.0}, {-1.0, 0.0}, {1.0, 1.0}, {-1.0, 1.0}}) {
+            SCOPED_TRACE(fmt::format("n {}, q {}, x <= {}", n, q, up));
             FnModel m(n, 1, 0);
-            m.up_(0) = 0.0;
-            m.ce = [q](const Vec &x) { return Vec{{1 + x(0) - q * x(1) * x(1)}}; };
-            m.je = [q, n](const Vec &x) {
+            m.up_(0) = up;
+            m.ce = [q = q](const Vec &x) { return Vec{{1 + x(0) - q * x(1) * x(1)}}; };
+            m.je = [q = q, n](const Vec &x) {
                 Mat J = Mat::Zero(1, n);
                 J(0, 0) = 1.0;
                 J(0, 1) = -2 * q * x(1);
                 return J;
             };
-            m.hess = [q, n](const Vec &, double, const Vec &le, const Vec &) {
+            m.hess = [q = q, n](const Vec &, double, const Vec &le, const Vec &) {
                 Mat H = Mat::Zero(n, n);
                 H(1, 1) = -2 * q * le(0);
                 return H;
@@ -2258,31 +2258,37 @@ class RestoresFirst final : public detail::GlobalizationStrategy {
     bool asked_ = false;
 };
 
-/// 1 + a x - y^2 = 0 (or <= 0, as the first of two inequalities) and -x - k x^2 <= 0, no
-/// objective, x >= -1, from (x0, 0). (0, 1) is feasible. On y = 0 the violation of the first row
-/// falls with x until the second row holds x at 0. The phase ends just before, with x (1 + k x)
-/// between one and ten feasibility tolerances, which its complementarity test allows, and with the
-/// price a on the second row. That row is neither violated nor active there, so the violation has
-/// the slope a: the point is not stationary for it, and in y it is a maximum.
-FnModel held_by_an_inactive_row(double a, double k, double x0, double box, bool equality) {
+/// 1 + a x - q y^2 = 0 (or <= 0, as the first of two inequalities) and -x - k x^2 - w y^2 <= 0, no
+/// objective, x >= -1, from (x0, 0). On y = 0 the violation of the first row falls with x until the
+/// second row holds x at 0. The phase ends just before, with x (1 + k x) between one and ten
+/// feasibility tolerances, which its complementarity test allows, and with the price a on the
+/// second row. That row is neither violated nor active there, so the violation has the slope a: the
+/// point is not stationary for it. With q = 1 and w = 0 it is a maximum in y, and (0, 1) is
+/// feasible. With q = -1 and a w = 2 it is a minimum in y, and the violation falls along x = -w
+/// y^2.
+FnModel held_by_an_inactive_row(double a, double k, double x0, double box, bool equality, double q,
+                                double w) {
     FnModel m(2, equality ? 1 : 0, equality ? 1 : 2);
     m.lo_ = Vec{{-1.0, -box}};
     m.up_ = Vec{{box, box}};
     m.x0_ = Vec{{x0, 0.0}};
-    const auto c = [a](const Vec &x) { return 1 + a * x(0) - x(1) * x(1); };
-    const auto wall = [k](const Vec &x) { return -x(0) - k * x(0) * x(0); };
+    const auto c = [a, q](const Vec &x) { return 1 + a * x(0) - q * x(1) * x(1); };
+    const auto wall = [k, w](const Vec &x) { return -x(0) - k * x(0) * x(0) - w * x(1) * x(1); };
     if (equality) {
         m.ce = [c](const Vec &x) { return Vec{{c(x)}}; };
-        m.je = [a](const Vec &x) { return Mat{{a, -2 * x(1)}}; };
+        m.je = [a, q](const Vec &x) { return Mat{{a, -2 * q * x(1)}}; };
         m.ci = [wall](const Vec &x) { return Vec{{wall(x)}}; };
-        m.ji = [k](const Vec &x) { return Mat{{-1 - 2 * k * x(0), 0.0}}; };
+        m.ji = [k, w](const Vec &x) { return Mat{{-1 - 2 * k * x(0), -2 * w * x(1)}}; };
     } else {
         m.ci = [c, wall](const Vec &x) { return Vec{{c(x), wall(x)}}; };
-        m.ji = [a, k](const Vec &x) { return Mat{{a, -2 * x(1)}, {-1 - 2 * k * x(0), 0.0}}; };
+        m.ji = [a, k, q, w](const Vec &x) {
+            return Mat{{a, -2 * q * x(1)}, {-1 - 2 * k * x(0), -2 * w * x(1)}};
+        };
     }
-    m.hess = [k, equality](const Vec &, double, const Vec &le, const Vec &li) {
+    m.hess = [k, q, w, equality](const Vec &, double, const Vec &le, const Vec &li) {
         const double of_c = equality ? le(0) : li(0);
-        return Mat{{-2 * k * li(equality ? 0 : 1), 0.0}, {0.0, -2 * of_c}};
+        const double of_wall = li(equality ? 0 : 1);
+        return Mat{{-2 * k * of_wall, 0.0}, {0.0, -2 * q * of_c - 2 * w * of_wall}};
     };
     return m;
 }
@@ -2307,7 +2313,7 @@ void expect_no_word_at_the_inactive_row(const SqpResult &r, double s, double k) 
 // the solve gives no word.
 TEST_P(SqpNoWordWithoutTheCheck, APointThatIsNotStationaryGivesNoWord) {
     const double k = 1.5e-6;
-    const FnModel m = held_by_an_inactive_row(0.2, k, 2.0, 10.0, true);
+    const FnModel m = held_by_an_inactive_row(0.2, k, 2.0, 10.0, true, -1.0, 10.0);
     SqpOptions o = options(false);
     o.advanced.make_strategy = [] { return std::make_unique<RestoresFirst>(); };
     SqpSolver s(o);
@@ -2318,12 +2324,34 @@ TEST_P(SqpNoWordWithoutTheCheck, APointThatIsNotStationaryGivesNoWord) {
 // The same on the solver's own way there, with quasi-Newton second derivatives.
 TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneReachedUnderQuasiNewton) {
     const double k = 3e-7;
-    const FnModel m = held_by_an_inactive_row(0.002, k, 17.0, 100.0, false);
+    const FnModel m = held_by_an_inactive_row(0.002, k, 17.0, 100.0, false, -1.0, 1000.0);
     SqpOptions o = options(true);
     o.trust_region_initial = 0.27;
     SqpSolver s(o);
     use_engine(s, GetParam());
     expect_no_word_at_the_inactive_row(s.solve(detail::problem_ref(m), m.start_point()), 1.0, k);
+}
+
+// Both with a point that is a maximum in y: the check finds a lower one, and the solve goes on to a
+// feasible point.
+TEST_P(SqpNoWordWithoutTheCheck, WhereTheCheckFindsALowerPointTheSolveGoesOn) {
+    for (const bool qn : {false, true}) {
+        SCOPED_TRACE(qn ? "quasi-Newton, on the solver's own way" : "exact");
+        const FnModel m = qn ? held_by_an_inactive_row(0.002, 3e-7, 17.0, 100.0, false, 1.0, 0.0)
+                             : held_by_an_inactive_row(0.2, 1.5e-6, 2.0, 10.0, true, 1.0, 0.0);
+        SqpOptions o = options(qn);
+        if (qn) {
+            o.trust_region_initial = 0.27;
+        } else {
+            o.advanced.make_strategy = [] { return std::make_unique<RestoresFirst>(); };
+        }
+        SqpSolver s(o);
+        use_engine(s, GetParam());
+        const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
+        expect_partition(r.counters);
+    }
 }
 
 /// c + b'x + x'Qx.
@@ -2418,7 +2446,8 @@ TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneWhereTheVariableIsAtItsBound) {
 }
 
 // 1 + s x / 5 - y^2 in the place of the violated row of beside_a_bound, with no value where y is
-// not 0: the check cannot try the way down, and the solve ends as a failed evaluation.
+// not 0: the check cannot try the way down, and the solve ends as a failed evaluation. The same
+// with x free.
 TEST_P(SqpNoWordWithoutTheCheck, AFailedEvaluationKeepsItsStatusWhereASlopeIsLeft) {
     for (const double s : {1.0, -1.0}) {
         SCOPED_TRACE(s);
@@ -2445,6 +2474,20 @@ TEST_P(SqpNoWordWithoutTheCheck, AFailedEvaluationKeepsItsStatusWhereASlopeIsLef
         EXPECT_EQ(r.stop_reason, StopReason::kEvaluationFailure) << r.message;
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     }
+    FnModel m = held_by_an_inactive_row(0.2, 1.5e-6, 2.0, 10.0, true, 1.0, 0.0);
+    m.ce = [row = m.ce](const Vec &x) {
+        if (x(1) != 0.0) {
+            throw EvaluationError("no value beside y = 0");
+        }
+        return row(x);
+    };
+    SqpOptions o = options(false);
+    o.advanced.make_strategy = [] { return std::make_unique<RestoresFirst>(); };
+    SqpSolver solver(o);
+    use_engine(solver, GetParam());
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kEvaluationFailure) << r.message;
 }
 
 // 1 + s x / 5 + y^2 = 0 with x >= 0, x <= 0 or x = 0. Where the violation falls into the bound, or

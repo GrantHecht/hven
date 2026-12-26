@@ -272,7 +272,7 @@ class Checker {
 
     // ---- the pieces -----------------------------------------------------------------------
     bool read_point();
-    bool classify();
+    void classify();
     double box_room(const Vec &d) const;
     bool clean_direction(Vec &d) const;
     Composite composite(const Vec &d, double t_box);
@@ -470,7 +470,7 @@ bool Checker::read_point() {
 // the strong rows (two-sided: a.d = 0) and the weak rows (one-sided, oriented w.d <= 0); bounds
 // priced by g = J'm against a stationarity floor. A price within the margin of its interval's
 // end is read at the end (the larger cone).
-bool Checker::classify() {
+void Checker::classify() {
     const double tol = in_.feas_tol;
     const double end = 1.0 - kSecondOrderPriceMargin;
     m_e_ = Vec::Zero(me_);
@@ -568,9 +568,6 @@ bool Checker::classify() {
         inconsistent_ = inconsistent_ || gross;
         stationary_ = stationary_ && slope <= slope_tol;
         if (!at_lo && !at_up) {
-            if (gross) {
-                return false;
-            }
             continue;
         }
         const bool priced = at_lo ? g(i) > floor : -g(i) > floor;
@@ -583,7 +580,6 @@ bool Checker::classify() {
             weak_.push_back({{i, at_lo ? -1.0 : 1.0}});
         }
     }
-    return true;
 }
 
 /// The largest t with x + t d inside the box (d box-feasible on the active bounds).
@@ -1889,10 +1885,7 @@ void Checker::run() {
             limited(SecondOrderLimitedReason::kNumerical);
             return;
         }
-        if (!classify()) {
-            limited(SecondOrderLimitedReason::kMultiplierInconsistent);
-            return;
-        }
+        classify();
         bool large = n_ > kSecondOrderDenseMaxN;
 #ifdef HVEN_TESTING
         large = large || testing::SecondOrderCheckSeam::force_large_tier;

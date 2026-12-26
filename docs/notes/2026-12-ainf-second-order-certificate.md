@@ -100,12 +100,13 @@ C is defined by h alone; every stationary multiplier describes the same set. Num
   roundoff did). Again the floor can only enlarge the cone.
 * **The multiplier must be stationary**: on every free coordinate `|g_i| <=
   kSecondOrderMultiplierGross (1e-3) * sum_r |J_ri| |m_r| + stationarity_tol`; otherwise the
-  derivation's premise fails and the outcome is LIMITED (`kMultiplierInconsistent`). Since 0.2.3 the
-  same limit holds at a coordinate at one of its bounds for a `g_i` of the wrong sign, a slope that
-  falls away from the bound. It was read as a bound without a price before, and the check could
-  pass. The check still searches there, since a refutation is a lower violation that was evaluated
-  and holds whatever the multiplier is; where the search finds nothing the outcome is LIMITED for
-  this reason. Between `stationarity_tol` and that limit the check does not pass either: LIMITED
+  derivation's premise fails and the check cannot pass. Since 0.2.3 the same limit holds at a
+  coordinate at one of its bounds for a `g_i` of the wrong sign, a slope that falls away from the
+  bound. It was read as a bound without a price before, and the check could pass. Also since 0.2.3
+  the check searches where the limit is exceeded, since a refutation is a lower violation that was
+  evaluated and holds whatever the multiplier is; before, it ended there at a free coordinate. Where
+  the search finds nothing the outcome is LIMITED for this reason (`kMultiplierInconsistent`).
+  Between `stationarity_tol` and that limit the check does not pass either: LIMITED
   (`kSlopeAboveTolerance`). In both limits the tolerance is one in the caller's columns: under
   column scaling, with `d_i` the caller's unit of the solve's variable i, it is
   `stationarity_tol * d_i` for the `g_i` read here.

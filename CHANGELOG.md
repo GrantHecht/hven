@@ -65,8 +65,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   - In the same releases `kPassed` could be reported although, over the constraints the check counts,
     the multipliers were not stationary to `optimality_tol` in your units. Such an end is now
     `kLimited`, and the message says why; its status and `infeasibility_certified` do not change.
-  - *Now:* such a solve ends `numerical_error` with stop reason `restoration_no_claim`, and the
-    message says why; one that had evaluated a feasible point ends `stalled`, as before.
+  - *Now:* the check looks for a point of lower violation there too. Where it finds one the solve
+    goes on from it, and can end `optimal`. Where it finds none the solve ends `numerical_error`
+    with stop reason `restoration_no_claim`, and the message says why; one that had evaluated a
+    feasible point ends `stalled`, as before.
   - *For you:* a solve that ended `infeasible` this way no longer does, also where the problem is in
     fact infeasible.
 - **Changed: the message of an `infeasible` whose second-order check could not decide opens with
