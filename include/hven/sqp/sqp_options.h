@@ -396,6 +396,9 @@ struct SqpAdvancedOptions {
     /// it on the non-fixed columns (`detail/sqp/equality_basis.h`); every QP
     /// then carries only B with a projected rhs, and multipliers stay full-size.
     /// A split that drops nothing leaves every QP byte-identical to off.
+    /// On a solve with row factors the gap of the rows in D is shared out, and
+    /// their multipliers are lifted, by least squares weighted with min(1, factor),
+    /// so in your units.
     /// `SqpResult::equality_basis` reports what happened. Default true; the split's
     /// linear algebra is the hven::linear backend's.
     bool equality_basis = true;

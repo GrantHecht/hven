@@ -375,6 +375,13 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     `row_scaling` on, this can also happen with a bounded objective, where the contradiction is below
     `common.feasibility_tol` in the solver's units. *Today:* where a solve ends at the limit and the
     violation does not fall, look for constraints that contradict each other.
+41. **Dependent equality rows of very different sizes can cost the split of dependent rows
+    (SQP).** On a solve with row factors, where equality rows that depend on one another differ in
+    size by a factor of about 1e7 or more, a solve with the split can fail its accuracy test. The
+    split is then refused and every row goes into the QP, and a solve can end `stalled`, at a limit
+    or `numerical_error` although a point meets every row. *Today:*
+    `result.equality_basis.lift_refusals` counts the refusals; write rows that depend on one another
+    in similar sizes.
 
 ## The QP engine
 

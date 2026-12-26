@@ -54,6 +54,12 @@ reads the first level-2 heading as the release's version. At the release it beco
     `optimal`. Others go to restoration now and can end `infeasible` where they ended with one of
     those words before, and a few that ended `optimal` no longer do and can rarely end
     `infeasible`. The path, and with it the counters, can differ.
+- **Fixed: a row-scaled solve could miss a dependent equality row in your units and end `stalled`
+  or at a limit.** The miss of equality rows set aside as dependent is now shared out, and their
+  multipliers are lifted, in your units. Unscaled solves do not change; a row-scaled solve with such
+  rows can take another path, and a few end with another status in either direction. Where such rows
+  differ in size by a factor of about 1e7 or more, the split of dependent rows can be refused, every
+  row then goes into the QP, and some solves that ended `optimal` before no longer do.
 - **Changed: a solve whose point was refused for a row or bound in your units, and which then asks
   the same QP again, unchanged and with no step judged between, ends `stalled`** instead of running
   to the iteration limit (`qp_mode` `kWalk`).

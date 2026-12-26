@@ -559,8 +559,11 @@ struct EqualityBasis::Impl {
     Vec fixed_lower;            // l on S
     std::vector<char> is_fixed; // n
     SpMatCM C;                  // |B| x |D|
-    SpMatCM C_abs;              // |C|
-    // The lift and projection system K = [I_B C; C^T -I_D] (rows B then D): its
+    Vec units;                  // min(1, r_i), me entries; empty: all 1
+    Vec ub, ud;                 // the units of the rows of B and of D
+    SpMatCM Cs;                 // Ub C Ud^-1, what K is made of
+    SpMatCM Cs_abs;             // |Cs|
+    // The lift and projection system K = [I_B Cs; Cs^T -I_D] (rows B then D): its
     // upper triangle for the backend, the backend's factor, gamma_{w+1} of its
     // residual's rounding term (w = K's largest row count), the outward inflation of
     // the computed estimate (solve_k()), and the acceptance.
@@ -624,11 +627,11 @@ struct EqualityBasis::Impl {
         Vec y(nb + nd);
         if (absolute) {
             const Vec ax = x.cwiseAbs();
-            y.head(nb) = ax.head(nb) + C_abs * ax.tail(nd);
-            y.tail(nd) = C_abs.transpose() * ax.head(nb) + ax.tail(nd);
+            y.head(nb) = ax.head(nb) + Cs_abs * ax.tail(nd);
+            y.tail(nd) = Cs_abs.transpose() * ax.head(nb) + ax.tail(nd);
         } else {
-            y.head(nb) = x.head(nb) + C * x.tail(nd);
-            y.tail(nd) = C.transpose() * x.head(nb) - x.tail(nd);
+            y.head(nb) = x.head(nb) + Cs * x.tail(nd);
+            y.tail(nd) = Cs.transpose() * x.head(nb) - x.tail(nd);
         }
         return y;
     }
@@ -698,6 +701,8 @@ EqualityBasis::EqualityBasis() : impl_(std::make_unique<Impl>()) {}
 EqualityBasis::~EqualityBasis() = default;
 EqualityBasis::EqualityBasis(EqualityBasis &&) noexcept = default;
 EqualityBasis &EqualityBasis::operator=(EqualityBasis &&) noexcept = default;
+
+void EqualityBasis::set_row_units(const Vec &units) { impl_->units = units; }
 
 void EqualityBasis::reset(Index me) {
     impl_ = std::make_unique<Impl>();
@@ -775,9 +780,14 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
             tol.pivot_factor, tol.gap_ratio, tol.coef_cap, tol.lift_forward_tol,
             tol.gram_pivot_perturb_exp));
     }
+    if (impl_->units.size() != 0 && impl_->units.size() != me) {
+        throw std::invalid_argument(fmt::format(
+            "EqualityBasis::compute: row units of size {}, expected {}", impl_->units.size(), me));
+    }
 
     auto next = std::make_unique<Impl>();
     Impl &b = *next;
+    b.units = impl_->units;
     b.n = n;
     b.hash = hash_jacobian(Je);
     b.is_fixed.assign(static_cast<std::size_t>(n), 0);
@@ -808,7 +818,8 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
         b.refusal = why;
         b.max_coef = 0.0;
         b.max_residual = 0.0;
-        b.C_abs = SpMatCM();
+        b.Cs = SpMatCM();
+        b.Cs_abs = SpMatCM();
         b.k_upper = SpMatRM();
         b.k_factor.reset();
         impl_ = std::move(next);
@@ -945,9 +956,25 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
             return;
         }
     }
-    b.C_abs = b.C.cwiseAbs();
+    b.ub = Vec::Ones(nb);
+    b.ud = Vec::Ones(nd);
+    if (b.units.size() != 0) {
+        for (Index k = 0; k < nb; ++k) {
+            b.ub(k) = b.units(b.retained[static_cast<std::size_t>(k)]);
+        }
+        for (Index j = 0; j < nd; ++j) {
+            b.ud(j) = b.units(b.dropped[static_cast<std::size_t>(j)]);
+        }
+    }
+    b.Cs = b.C;
+    for (Index j = 0; j < nd; ++j) {
+        for (SpMatCM::InnerIterator it(b.Cs, j); it; ++it) {
+            it.valueRef() = it.value() * b.ub(it.row()) / b.ud(j);
+        }
+    }
+    b.Cs_abs = b.Cs.cwiseAbs();
 
-    // K = [I_B C; C^T -I_D] through the backend: symmetric quasidefinite, so its
+    // K = [I_B Cs; Cs^T -I_D] through the backend: symmetric quasidefinite, so its
     // inertia is exactly (|B|, |D|, 0) and every symmetric ordering factors it
     // stably. Clean evidence (as the certificate's) and that inertia, then a
     // probe solve through the same estimate lift() and project_rhs() apply;
@@ -962,7 +989,7 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
         }
         for (Index j = 0; j < nd; ++j) {
             kt.emplace_back(static_cast<int>(nb + j), static_cast<int>(nb + j), -1.0);
-            for (SpMatCM::InnerIterator it(b.C, j); it; ++it) {
+            for (SpMatCM::InnerIterator it(b.Cs, j); it; ++it) {
                 kt.emplace_back(static_cast<int>(it.row()), static_cast<int>(nb + j), it.value());
                 ++row_count[static_cast<std::size_t>(it.row())];
                 ++row_count[static_cast<std::size_t>(nb + j)];
@@ -1174,7 +1201,7 @@ bool EqualityBasis::project_rhs(const Vec &gamma, Vec &t, double *forward_bound)
     const Index nb = static_cast<Index>(b.retained.size());
     const Index nd = static_cast<Index>(b.dropped.size());
     Vec rhs(nb + nd);
-    rhs << Vec::Zero(nb), -gamma;
+    rhs << Vec::Zero(nb), -gamma.cwiseQuotient(b.ud);
     Vec x;
     double bound = kInf;
     const bool ok = b.solve_k(rhs, x, bound);
@@ -1187,7 +1214,7 @@ bool EqualityBasis::project_rhs(const Vec &gamma, Vec &t, double *forward_bound)
         t = Vec::Zero(nb);
         return false;
     }
-    t = b.C * Vec(x.tail(nd));
+    t = b.ub.cwiseProduct(Vec(b.Cs * Vec(x.tail(nd))));
     return ok && t.allFinite();
 }
 
@@ -1283,14 +1310,14 @@ bool EqualityBasis::lift(const Vec &lambda_B, Vec &out, double *forward_bound) c
     }
     const Index nd = static_cast<Index>(b.dropped.size());
     Vec rhs(nb + nd);
-    rhs << lambda_B, Vec::Zero(nd);
+    rhs << b.ub.cwiseProduct(lambda_B), Vec::Zero(nd);
     Vec x;
     double bound = kInf;
     bool ok = b.solve_k(rhs, x, bound);
     if (forward_bound != nullptr) {
         *forward_bound = bound;
     }
-    const Vec w = ok ? Vec(x.tail(nd)) : Vec::Zero(nd);
+    const Vec w = ok ? Vec(x.tail(nd).cwiseQuotient(b.ud)) : Vec::Zero(nd);
     const Vec lb = ok ? Vec(lambda_B - b.C * w) : lambda_B;
     ok = ok && lb.allFinite();
     out = Vec::Zero(b.me);

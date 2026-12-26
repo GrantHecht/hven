@@ -333,6 +333,9 @@
       "it on the non-fixed columns (`detail/sqp/equality_basis.h`); every QP\n"                    \
       "then carries only B with a projected rhs, and multipliers stay full-size.\n"                \
       "A split that drops nothing leaves every QP byte-identical to off.\n"                        \
+      "On a solve with row factors the gap of the rows in D is shared out, and\n"                   \
+      "their multipliers are lifted, by least squares weighted with min(1, factor),\n"             \
+      "so in your units.\n"                                                                        \
       "`SqpResult::equality_basis` reports what happened. Default true; the split's\n"             \
       "linear algebra is the hven::linear backend's.")                                             \
     X(elastic_witness_start, r_any(),                                                              \

@@ -5986,6 +5986,7 @@ struct EqualityBasisState {
     detail::EqualityBasis basis;
     Index streak = 0;
     Index last_recompute_major = -1;
+    Vec row_units;                  // the solve's; every split of the solve is made in them
     std::vector<Evidence> evidence; // |D|, the inconsistency evidence per dropped row
     Vec gap;
     std::vector<detail::EqualityGapBand> band;
@@ -6060,6 +6061,7 @@ void record_computation(SqpEqualityBasisReport &rep, const detail::EqualityBasis
 void recompute_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
                               const SpMatRM &Je, const Vec &lower, const Vec &upper, Index major) {
     detail::EqualityBasis next;
+    next.set_row_units(eb.row_units);
     detail::inner_basis(detail::InnerPlace::kBasis, eb.failures, next, Je, lower, upper);
     record_computation(rep, next);
     if (next.refusal() == detail::EqualityBasisRefusal::kNonFinite) {
@@ -6137,8 +6139,7 @@ struct EqualityRefresh {
 // non-negligible row the report names the evidence; on a negligible row it does not.
 EqualityRefresh refresh_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
                                        const NlpEval &ev, const Vec &x, const Vec &lower,
-                                       const Vec &upper, double feas_tol, Index major,
-                                       const Vec &row_units) {
+                                       const Vec &upper, double feas_tol, Index major) {
     EqualityRefresh out;
     eb.suspect = false;
     if (!eb.on || !eb.basis.reduces() || !ev.all_finite || !jacobian_values_finite(ev)) {
@@ -6155,7 +6156,7 @@ EqualityRefresh refresh_equality_basis(EqualityBasisState &eb, SqpEqualityBasisR
             return out;
         }
     }
-    eb.basis.read_gaps(ev.ce, ev.Je, x, feas_tol, eb.gap, eb.band, &row_units);
+    eb.basis.read_gaps(ev.ce, ev.Je, x, feas_tol, eb.gap, eb.band, &eb.row_units);
     const std::vector<Index> &dropped = eb.basis.dropped();
     for (std::size_t j = 0; j < dropped.size(); ++j) {
         const double g = eb.gap(static_cast<Index>(j));
@@ -7509,6 +7510,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
                                                                         /*n_struct=*/0, 1.0);
                 probe.H = probe_hessian;
                 detail::EqualityBasis probe_basis;
+                probe_basis.set_row_units(detail::caller_row_units(solve_scaling, nullptr).eq);
                 detail::inner_basis(detail::InnerPlace::kBasisWarmProbe, &inner_failures_,
                                     probe_basis, probe_ev.Je, seam.lower(), seam.upper());
                 record_computation(out.equality_basis, probe_basis);
@@ -7802,6 +7804,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     st.eqb.basis.reset(seam.me());
     st.eqb.on = opts_.advanced.equality_basis && seam.me() > 0;
     st.eqb.failures = &inner_failures_;
+    st.eqb.row_units = detail::caller_row_units(st.solve_scaling, nullptr).eq;
     if (st.eqb.on && ev.all_finite && jacobian_values_finite(ev)) {
         recompute_equality_basis(st.eqb, out.equality_basis, ev.Je, seam.lower(), seam.upper(), 0);
         if (st.eqb.basis.reduces() && ipqp_staged_seed_.has_value() &&
@@ -12876,8 +12879,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     if (st.subproblem_is_stale && st.eqb.on) {
         const EqualityRefresh refresh =
             refresh_equality_basis(st.eqb, st.out.equality_basis, st.ev, st.x, seam.lower(),
-                                   seam.upper(), opts_.common.feasibility_tol, iter,
-                                   detail::caller_row_units(st.solve_scaling, nullptr).eq);
+                                   seam.upper(), opts_.common.feasibility_tol, iter);
         if (refresh.split_changed) {
             drop_row_coordinate_carries(st);
         }
