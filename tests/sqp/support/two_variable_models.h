@@ -152,6 +152,7 @@ struct LogProblem final : TwoVariableModel {
 /// steepness >= 0; with little of it the objective is nearly linear along x1, which makes the way
 /// there harder.
 struct ValleyProblem final : TwoVariableModel {
+    static constexpr double kOptimum = -2.5e-9; ///< at a steepness of 5
     explicit ValleyProblem(double steepness = 5.0)
         : TwoVariableModel(0.0, 0.5, 1e20), k(steepness) {}
     double f(double a, double b) const override {

@@ -31,7 +31,7 @@ inline constexpr double kTrShrinkFactor = 0.5;
 /// nothing the objective's rounding can resolve.
 inline constexpr double kNoiseFloorFactor = 100.0;
 
-/// SOLVES ON THE ACTIVE-SET KERNEL ALONE (SqpSolverImpl::kernel_run) have two more radius rules,
+/// SOLVES ON THE ACTIVE-SET KERNEL ALONE (SqpSolverImpl::kernel_alone) have two more radius rules,
 /// feasibility_step_widens and resumed_radius.
 ///
 /// The share of the promised fall of the violation that a relaxed step must reach to widen the

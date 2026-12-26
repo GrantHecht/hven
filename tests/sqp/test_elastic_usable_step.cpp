@@ -487,21 +487,6 @@ TEST(ElasticUsableStep, AStepThatOnlyPromisesFDoesNotLeadToTheOrigin) {
     EXPECT_NEAR(r.f, 3.0, 1e-5);
 }
 
-// The restoration phase of a run on the kernel follows the rule too, though the walk solves its
-// subproblems. With the loose tolerance a step within the small radius approaches the phase's rows
-// by less than the tolerance and promises no fall of the phase's objective: by the former rule the
-// phase ends there, and with it the solve.
-TEST(ElasticUsableStep, ThePhaseOfAKernelRunFollowsTheRun) {
-    SqpOptions opts;
-    opts.common.feasibility_tol = 0.1;
-    opts.trust_region_initial = 1.0;
-    const SqpResult r =
-        solve(test_support::ValleyProblem(), Engine::kKernel, opts, vec({-1.0, 3.5}));
-    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-    EXPECT_EQ(r.counters.restoration_entries, 1);
-    EXPECT_NEAR(r.x(1), -2.5e-10, 1e-6);
-}
-
 #endif // HVEN_HAS_QP_KERNEL
 
 } // namespace

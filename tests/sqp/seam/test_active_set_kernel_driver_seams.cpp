@@ -519,7 +519,8 @@ TEST_F(AFailedSubproblem, LeavesNothingWhereTheRegionCannotShrink) {
         SCOPED_TRACE(smallest);
         bool failed = false;
         KernelSeam::on_result = [&](int, KernelResult &r) {
-            if (r.status == KernelStatus::kOptimal && r.x[1] < 0.75 &&
+            // A phase's subproblems have the slacks too.
+            if (r.status == KernelStatus::kOptimal && r.x.size() == 2 && r.x[1] < 0.75 &&
                 !std::exchange(failed, true)) {
                 r.status = KernelStatus::kNumericalError;
                 r.reason = KernelReason::kDescentUncertified;
@@ -1339,7 +1340,7 @@ TEST_F(ActiveSetKernelDriverSeams, TheCallersWordOnConvexityReachesTheKernel) {
     }
 }
 
-// A restoration's own subproblems are the walk's.
+// With the walk behind the kernel a restoration's own subproblems are the walk's.
 TEST_F(ActiveSetKernelDriverSeams, NotInTheRestoration) {
     std::ptrdiff_t calls = 0;
     KernelSeam::on_result = [&](int, KernelResult &) { ++calls; };

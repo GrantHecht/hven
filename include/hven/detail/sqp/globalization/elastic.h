@@ -249,12 +249,12 @@ inline void set_elastic_penalty(ElasticQp &e, double rho) {
     e.qp.g.tail(e.ns) = rho * e.slack_scale;
 }
 
-/// Where the active-set kernel solves the main subproblems (SqpSolverImpl::kernel_run), a rung that
-/// leaves rows open is worth offering only if it lowers the linearized violation h of the iterate
-/// by more than this share of min(1, r) h, r the trust radius (ElasticQp::useful_fall). A share, so
-/// that it means the same in every unit of the rows: a full step moves a row in a small unit by
-/// less than the feasibility tolerance, and that absolute measure would send feasible problems to
-/// restoration.
+/// Where the active-set kernel solves the main subproblems (SqpSolverImpl::kernel_alone), a rung
+/// that leaves rows open is worth offering only if it lowers the linearized violation h of the
+/// iterate by more than this share of min(1, r) h, r the trust radius (ElasticQp::useful_fall). A
+/// share, so that it means the same in every unit of the rows: a full step moves a row in a small
+/// unit by less than the feasibility tolerance, and that absolute measure would send feasible
+/// problems to restoration.
 ///
 /// The radius, because what a step can gain is bounded by it: without it every step is refused once
 /// the radius is small. The least h within radius r is convex in r, so a least rung refused at r <

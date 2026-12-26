@@ -80,17 +80,17 @@ TEST(KernelLeftEnd, TheMultipliersOfRowsLeftOutComeBack) {
     EXPECT_EQ(r.lambda(2), 0.0);
 }
 
-// At x0 = -1, x1 = -2 the bound on x0 and the equality row can each hold the same gradient, and the
-// price of the other row, which bends the Lagrangian down along x1, is large with either. The
-// multipliers change from one holder to the other while x stays, and a step is taken only once the
-// region is small.
+// From x0 = -1, x1 = -2, with x2 just short of -2.5: the bound on x0 and the equality row can each
+// hold the same gradient, and the price of the other row, which bends the Lagrangian down along x1,
+// is large with either. The multipliers change from one holder to the other while x stays, and a
+// step is taken only once the region is small.
 QuadraticRows two_holders() {
     Mat h(3, 3);
     h << 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 2.0;
     Mat q = Mat::Zero(3, 3);
     q(1, 1) = q(2, 2) = -1e-5;
     QuadraticRows model(
-        h, Vec{{1.0, 0.0, 2.0}}, Vec{{1.25, -2.0, 0.0}},
+        h, Vec{{1.0, 0.0, 2.0}}, Vec{{-1.0, -2.0, -2.5017}},
         {{Mat::Zero(3, 3), Vec{{-2e-5, 0.0, 1e-5}}, 5e-6}, {q, Vec{{0.0, -2e-5, 0.0}}, 1.125e-5}},
         1);
     model.lo.head(2) << -1.0, -2.0;
@@ -102,7 +102,7 @@ TEST(KernelLeftEnd, MoreThanOnceAtOnePoint) {
     const Solved r = solve(two_holders());
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_NEAR(r.f, -1.975, 1e-6);
-    EXPECT_EQ(r.counters.rejected_steps, 7);
+    EXPECT_EQ(r.counters.rejected_steps, 6);
 }
 
 // The solve is stopped right after such a step: what it returns are the multipliers that it took,
@@ -111,7 +111,7 @@ TEST(KernelLeftEnd, AStopRightAfterReturnsThemMeasured) {
     const QuadraticRows model = two_holders();
     std::vector<Vec> lambda;
     std::vector<Vec> x;
-    for (const Index limit : {6, 7}) { // two of them in a restoration
+    for (const Index limit : {2, 3}) {
         SqpOptions o = options();
         o.common.max_iterations = limit;
         const Solved r = solve(model, o);

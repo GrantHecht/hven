@@ -1522,7 +1522,14 @@ TEST_P(EvaluatedPoint, ThePointOfAFailedSubproblemCounts) {
     Kind k = main_kind(main_row, falls_then_high, 1.0, 1.0);
     k.qp_iterations = 1;
     const SqpResult r = solve_kind(k);
-    expect_no_claim(r);
+    if (std::get<0>(GetParam())) {
+        // One iteration answers no subproblem of the kernel, the phase's neither: it fails, and
+        // nothing is claimed.
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        EXPECT_FALSE(r.infeasibility_certified);
+    } else {
+        expect_no_claim(r);
+    }
     // The first subproblem failed, and the solve went on: the point is that of its attempt.
     EXPECT_GT(r.counters.qp_failures_routed, 0);
     ASSERT_GT(r.history.size(), 1U);
@@ -2117,14 +2124,17 @@ TEST(FeasiblePointHeld, WithTheKernelTheSolveGoesOnFromAnIterateInsideRestoratio
     expect_solved_at_three(true);
 }
 
-TEST(FeasiblePointHeld, WithTheKernelAnIterateInsideRestorationCounts) {
+// The phase on the kernel ends at the feasible point itself. Without an objective there the solve
+// cannot go on from it, and nothing is claimed.
+TEST(FeasiblePointHeld, WithTheKernelAPhaseThatEndsWithoutAnObjectiveClaimsNothing) {
     Quadratic m = feasible_at_three_only();
-    m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
+    m.blind_at = 3.0;
     SqpOptions opts;
     opts.trust_region_initial = 10.0;
     const SqpResult r = solve_on(m, opts, true);
-    expect_no_claim(r);
-    EXPECT_NEAR(r.x(0), 1.0, 1e-6);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_TRUE(says(r, "where the model is not finite")) << r.message;
 }
 
 TEST(FeasiblePointHeld, WithTheKernelAnAcceptedIterateCounts) {

@@ -21,6 +21,7 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
+#include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
@@ -327,17 +328,22 @@ TEST_F(KernelElasticRungs, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
     EXPECT_GE(compared, 8);
 }
 
-// The subproblems of a restoration are the walk's, and so are the rungs of a ladder there. The stop
-// is in force there too.
+// The rungs of a ladder in a restoration phase are the kernel's too, and the stop is in force
+// there.
 TEST_F(KernelElasticRungs, TheStopIsInForceInTheRestoration) {
     const auto p = test_support::make_hs(77);
     SqpSolver s(quiet(10.0));
     SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
     (void)s.solve(problem_ref(*p.model), Vec{{0.4, -4.4, 3.6, -0.8, -3.2}});
     const SqpSolverImpl &impl = SqpSolverAccess::impl(s);
-    ASSERT_GE(impl.inner_failures()
+    Index in_phases = 0;
+    for (const auto &run : impl.restoration_kernel_counts()) {
+        in_phases += run.elastic.asked;
+    }
+    ASSERT_GE(in_phases, 1) << "no rung in a phase";
+    EXPECT_EQ(impl.inner_failures()
                   .walks_in_restoration[static_cast<std::size_t>(InnerPlace::kElasticWalk)],
-              1);
+              0);
     // Outside the restoration the stop is asked at most once for each rung of the kernel.
     EXPECT_GT(impl.elastic_stop_counts().asked, impl.elastic_kernel_counts().asked);
 }
@@ -591,6 +597,9 @@ TEST_F(KernelElasticRungs, NoVerdictRestsOnARungWithoutAnAnswer) {
 // one that the rule of acceptance refuses: a stationarity far too large.
 void read_as_far_from_a_minimizer(int call) {
     Seam::on_reading = [call, seen = 0](bool freed, TerminalCertificate &cert) mutable {
+        if (hven::detail::testing::SqpLadderSeam::sub_driver_depth > 0) {
+            return; // a restoration phase reads its own answers
+        }
         seen += freed ? 0 : 1;
         if (call == 0 || seen == call) {
             cert.holds = false;

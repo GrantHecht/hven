@@ -1203,7 +1203,7 @@ struct ElasticSeedSource {
     /// its retained duals, geometric activity when they are absent).
     const IpqpInfeasibilityEvidence *evidence = nullptr;
     /// Not a seed: given where a step that leaves rows open must approach them, the runs of
-    /// SqpSolverImpl::kernel_run. The value is the feasibility the convergence test reads at the
+    /// SqpSolverImpl::kernel_alone. The value is the feasibility the convergence test reads at the
     /// iterate (SqpKkt::feasibility).
     std::optional<double> approach_from = std::nullopt;
     /// Given where the QP carries fewer rows than the model: the evaluation at the iterate. With
@@ -1516,6 +1516,17 @@ struct MainKernelCounts {
     EndCheckCounts end;
 };
 
+/// @brief What the active-set kernel did in one sub-solve of a restoration phase. Internal, for
+///        tests and measurements: the counts of SqpSolverImpl beside these are those of the solve
+///        that asked for the restoration, and none of the phase is in them.
+struct RestorationRunKernelCounts {
+    MainKernelCounts main;
+    ElasticKernelCounts elastic;
+    SideKernelCounts correction;
+    /// Whether the sub-solve could still switch to the regularized curvature.
+    bool can_switch = false;
+};
+
 /// @brief The SQP driver: a trust-region SQP major loop over one QpEngine.
 /// Every member below -- and every free function declared above -- is defined
 /// in src/sqp/sqp_solver.cpp; read that file's banner before changing this
@@ -1613,7 +1624,7 @@ class SqpSolverImpl {
     ///        the active-set QP kernel first and to the walk if the kernel gives no answer. Not
     ///        with a qp_mode other than kWalk, with qp.converged_refinement, with a hot handle, on
     ///        the retry rungs kAlgebra and kRegularization (after kShrink and kCold the kernel is
-    ///        asked again), or in the restoration; the elastic and the correction subproblems stay
+    ///        asked again); the elastic and the correction subproblems and the restoration stay
     ///        the walk's (but see walk_behind). It outlives set_options(). What the kernel keeps of
     ///        a subproblem for the next one it forgets at the start of every solve.
     ///
@@ -1640,12 +1651,26 @@ class SqpSolverImpl {
     ///        SqpOptions::elastic_rung_engine = kTier. So are the second-order corrections: they
     ///        start from the labels of the rejected step's subproblem, which has the same matrices
     ///        and radius. Where the correction is not taken those labels are put back, and the next
-    ///        subproblem starts from the labels it would have had without it. Restoration,
-    ///        qp.converged_refinement and quasi-Newton Hessians stay the walk's.
+    ///        subproblem starts from the labels it would have had without it. And so are the
+    ///        subproblems, rungs and corrections of a restoration phase (A PHASE ON THE KERNEL).
+    ///        qp.converged_refinement and quasi-Newton Hessians stay the walk's, in a phase too.
     ///        AFTER A REFUSAL, in this order: the kernel's last point as a trial; a smaller radius
     ///        or a cold start, each at most once until it answers, where the kernel is asked again;
     ///        at an iterate off its rows the elastic ladder; the end as a failed subproblem. A
     ///        subproblem that is proved infeasible goes to the ladder at once.
+    ///
+    /// A PHASE ON THE KERNEL. The method of a restoration phase is that of a phase of the walk;
+    /// only the engine differs. Each sub-solve has kernels of its own: no labels and no basis
+    /// cross between it and the solve around it, since the phase has other columns, the slacks,
+    /// and another scaling of the rows. A subproblem of a phase without a seed starts from the
+    /// activity of the iterate, where p = 0 is feasible at the start of a sub-solve; the cold rung
+    /// after it would be the same solve again and is not taken. The caller's word on convexity
+    /// (QpOptions::hessian_known_convex) is about the Hessian of his own problem and is not passed
+    /// on. An answer of a phase keeps every refusal: the phase's end can become "infeasible" and
+    /// no check follows it (main_kernel_bounds, end_is_checked). A subproblem without an answer is
+    /// a failed one and switches the phase to the regularized curvature as a failed walk does.
+    /// The phase's stall window (SqpAdvancedOptions::restoration_stall_factorizations) counts the
+    /// kernel's minor iterations (restoration_work).
     void use_active_set_kernel(bool on, bool walk_behind = true);
     /// @brief What the kernel did in the last solve; all 0 if it was not asked.
     const MainKernelCounts &kernel_counts() const noexcept { return kernel_counts_; }
@@ -1656,6 +1681,10 @@ class SqpSolverImpl {
     /// @brief The same for the second-order corrections.
     const SideKernelCounts &correction_kernel_counts() const noexcept {
         return correction_kernel_counts_;
+    }
+    /// @brief The same for each sub-solve of the last solve's restoration phases, in their order.
+    const std::vector<RestorationRunKernelCounts> &restoration_kernel_counts() const noexcept {
+        return restoration_kernel_counts_;
     }
 
     /// @brief THE MULTIPLIER STOP OF THE ELASTIC LADDER: ends a ladder at the first rung whose
@@ -2707,11 +2736,20 @@ class SqpSolverImpl {
 
     /// The bounds for an answer of main_kernel() -- to a main subproblem, a second-order
     /// correction or the check at an optimal end: with no walk behind the kernel it is a step
-    /// (QpInexactBounds::step_only).
+    /// (QpInexactBounds::step_only). Not in a restoration phase, whose end can become
+    /// "infeasible" with no check behind it: there every refusal stays.
     detail::QpInexactBounds main_kernel_bounds() const noexcept {
         detail::QpInexactBounds b = inexact_bounds();
-        b.step_only = !walk_behind_kernel_;
+        b.step_only = !walk_behind_kernel_ && !is_restoration_sub_driver_;
         return b;
+    }
+    /// The options of a kernel: opts_.qp and not those of `engine_`, whose word on convexity can be
+    /// that of a quasi-Newton form. The caller's is kept, but not in a restoration phase, whose H
+    /// is the curvature of the rows with multipliers of either sign.
+    QpOptions kernel_options() const {
+        QpOptions q = opts_.qp;
+        q.hessian_known_convex = q.hessian_known_convex && !is_restoration_sub_driver_;
+        return q;
     }
     /// The caller's units for the dual-sign reading on a SCALED
     /// solve (row layer or column layer on), read off the solve's seam and its current engine
@@ -3159,8 +3197,15 @@ class SqpSolverImpl {
     // The kernel of the elastic rungs, on the terms of kernel_engine_. A second one: each keeps
     // what it knows of its own shape of problem.
     std::shared_ptr<detail::KernelQpAdapter> kernel_rung_engine_;
-    ElasticKernelCounts elastic_kernel_counts_; // as kernel_counts_
-    SideKernelCounts correction_kernel_counts_; // the same
+    ElasticKernelCounts elastic_kernel_counts_;                         // as kernel_counts_
+    SideKernelCounts correction_kernel_counts_;                         // the same
+    std::vector<RestorationRunKernelCounts> restoration_kernel_counts_; // the same
+    /// Keeps what the kernel did in a sub-solve of a phase.
+    void keep_kernel_counts(const SqpSolverImpl &phase) {
+        restoration_kernel_counts_.push_back({phase.kernel_counts_, phase.elastic_kernel_counts_,
+                                              phase.correction_kernel_counts_,
+                                              phase.stop_phase_on_qp_failure_});
+    }
     /// The kernel of the main subproblem and of its corrections, built if it is not there yet.
     KernelQpAdapter &main_kernel();
     /// The second-order correction on the kernel of the main subproblem, whose shape it has.
@@ -3169,10 +3214,6 @@ class SqpSolverImpl {
                                           const QpSolution &seed);
     /// Whether this solve's subproblems and rungs are the kernel's, with no walk behind it.
     bool kernel_alone(const SolveState &st) const noexcept;
-    /// Whether this run's main subproblems are the kernel's alone. A restoration phase, whose own
-    /// subproblems the walk solves, answers for the solve that began it.
-    bool kernel_run(const SolveState &st) const noexcept;
-    bool phase_of_kernel_run_ = false; // told by the parent
     /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
     std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
     // What a ladder of this solve is given for its multiplier stop: null is off.
@@ -3424,7 +3465,7 @@ class SqpSolverImpl {
     Index restoration_phase_runs_ = 0;
     // THE PHASE'S CURVATURE SWITCH: set only by the restoration phase on its
     // sub-driver under SqpOptions::restoration_curvature == kModelThenRegularized. The
-    // first failed walk subproblem then ends this sub-solve at its iterate, and an exhausted
+    // first failed subproblem then ends this sub-solve at its iterate, and an exhausted
     // elastic tier's refused nested request is counted the same way
     // (`restoration_curvature_switches`), for the parent to restart on the regularized model.
     bool stop_phase_on_qp_failure_ = false;

@@ -1,0 +1,687 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The restoration phase on the active-set kernel, where SqpSolverImpl::use_active_set_kernel(true,
+// false) puts it: whose subproblems are whose, their starts, how their answers are judged, the
+// stall window, and what a phase may claim. The refusals come in through KernelQpAdapterSeam
+// (docs/testing.md); the solves behind them are real. Compiled only into hven_sqp_seam_tests.
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <memory>
+#include <numbers>
+#include <numeric>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/core/errors.h>
+#include <hven/core/stop.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/kernel_qp_adapter_seam.h>
+#include <hven/detail/sqp/ladder_testing.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/sqp/sqp_solver_types.h>
+
+#include "qp/support/qp_as_nlp_model.h"
+#include "sqp/support/two_variable_models.h"
+
+namespace {
+
+using namespace hven;
+using hven::detail::ElasticKernelCounts;
+using hven::detail::InnerFailures;
+using hven::detail::MainKernelCounts;
+using hven::detail::problem_ref;
+using hven::detail::QpProblem;
+using hven::detail::RestorationRunKernelCounts;
+using hven::detail::SideKernelCounts;
+using hven::detail::SqpSolverAccess;
+using hven::detail::SqpSolverImpl;
+using hven::detail::TerminalCertificate;
+using hven::detail::cert::SecondOrder;
+using hven::detail::kernel::KernelReason;
+using hven::detail::kernel::KernelResult;
+using hven::detail::kernel::KernelStart;
+using hven::detail::kernel::KernelStatus;
+using hven::detail::kernel::LabelState;
+using hven::detail::kernel::StartKind;
+using hven::test_support::QpAsNlpModel;
+using hven::test_support::TwoVariableModel;
+using hven::test_support::ValleyProblem;
+using Seam = hven::detail::testing::KernelQpAdapterSeam;
+using Ladder = hven::detail::testing::SqpLadderSeam;
+
+// A phase of the two-variable problems has their x and two slacks of the row.
+constexpr std::size_t kPhaseColumns = 4;
+
+bool in_phase() { return Ladder::sub_driver_depth > 0; }
+
+class KernelRestoration : public ::testing::Test {
+  protected:
+    void SetUp() override { reset(); }
+    void TearDown() override { reset(); }
+    static void reset() {
+        Seam::reset();
+        Ladder::reset();
+    }
+};
+
+struct Solved : SqpResult {
+    MainKernelCounts kernel;
+    ElasticKernelCounts rungs;
+    SideKernelCounts corrections;
+    std::vector<RestorationRunKernelCounts> runs;
+    InnerFailures inner;
+
+    Index walks() const {
+        return std::accumulate(inner.walks.begin(), inner.walks.end(), Index{0});
+    }
+    Index walks_in_restoration() const {
+        return std::accumulate(inner.walks_in_restoration.begin(), inner.walks_in_restoration.end(),
+                               Index{0});
+    }
+    Index switches() const { return counters.diagnostics.restoration_curvature_switches; }
+    Index in_runs(Index MainKernelCounts::*count) const {
+        Index sum = 0;
+        for (const RestorationRunKernelCounts &run : runs) {
+            sum += run.main.*count;
+        }
+        return sum;
+    }
+};
+
+// From a radius of 8 the steps leave the valley. Without corrections, whose problems have the shape
+// of the phase's own, a phase's subproblems can be counted by their size.
+SqpOptions quiet(double radius = 8.0) {
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = radius;
+    o.advanced.second_order_correction = false;
+    return o;
+}
+SqpOptions with_corrections() {
+    SqpOptions o = quiet();
+    o.advanced.second_order_correction = true;
+    return o;
+}
+
+template <class... Args> Solved solve_with(SqpSolver &s, const NlpModel &m, Args &&...args) {
+    Solved r{
+        s.solve(problem_ref(m), m.start_point(), std::forward<Args>(args)...), {}, {}, {}, {}, {}};
+    const SqpSolverImpl &impl = SqpSolverAccess::impl(s);
+    r.kernel = impl.kernel_counts();
+    r.rungs = impl.elastic_kernel_counts();
+    r.corrections = impl.correction_kernel_counts();
+    r.runs = impl.restoration_kernel_counts();
+    r.inner = impl.inner_failures();
+    return r;
+}
+
+SqpSolver solver(const SqpOptions &o = quiet(), bool walk_behind = false) {
+    SqpSolver s(o);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true, walk_behind);
+    return s;
+}
+
+Solved solve(const NlpModel &m, const SqpOptions &o = quiet(), bool walk_behind = false) {
+    SqpSolver s = solver(o, walk_behind);
+    return solve_with(s, m);
+}
+
+// x0 + x1 = 4 on |x_j| <= 1, no objective: infeasible, with the least violation 2 at (1, 1).
+QpAsNlpModel sum_is_four(const Vec &from = Vec::Zero(2)) {
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.g = Vec::Zero(2);
+    q.Ae = SpMatRM(1, 2);
+    q.Ae.insert(0, 0) = 1.0;
+    q.Ae.insert(0, 1) = 1.0;
+    q.be = Vec::Constant(1, 4.0);
+    q.Ai = SpMatRM(0, 2);
+    q.bi = Vec(0);
+    q.lower = Vec::Constant(2, -1.0);
+    q.upper = Vec::Constant(2, 1.0);
+    return QpAsNlpModel(std::move(q), from);
+}
+
+// min 1/2 |x|^2  s.t.  |x|^2 = 100, |x_j| <= 1, from (0.1, 0.2): infeasible, and the violation, 100
+// less |x|^2, is concave. So a phase on the exact curvature has nonconvex subproblems, from the
+// second on: in the first the multipliers are 0.
+struct FarCircle final : TwoVariableModel {
+    FarCircle() : TwoVariableModel(0.1, 0.2, 1.0) {}
+    double f(double a, double b) const override { return 0.5 * (a * a + b * b); }
+    Vec g(double a, double b) const override { return pair(a, b); }
+    double c(double a, double b) const override { return a * a + b * b - 100.0; }
+    Vec row(double a, double b) const override { return pair(2.0 * a, 2.0 * b); }
+    Vec curvature(double, double, double s, double l) const override {
+        return pair(s + 2.0 * l, s + 2.0 * l);
+    }
+};
+
+// min 1/2 x1^2  s.t.  w(x0) + x0/8 + x1/64 + 1 = 0, from (0, 0). There w and its slope are 0; at
+// x0 = -4 w has the value `height`, as height/16 x0^2, or as height sin^2(pi x0 / 8), whose slope
+// is 0 again and whose curvature is negative there.
+//
+// Within a radius of 4 the linearized row has no point, and where the elastic ladder that follows
+// is made to fail the restoration starts at (0, 0), with the violation 1 and that radius. Its first
+// step is (-4, -4). It takes 9/16 off the slack, as the model says, and leaves the row off by
+// `height`. All these numbers are exact in double.
+struct BentRow final : TwoVariableModel {
+    explicit BentRow(double w_at_4, bool is_wave = false)
+        : TwoVariableModel(0.0, 0.0, 1e20), height(w_at_4), wave(is_wave) {}
+    double f(double, double b) const override { return 0.5 * b * b; }
+    Vec g(double, double b) const override { return pair(0.0, b); }
+    double c(double a, double b) const override {
+        const double s = std::sin(kPi / 8.0 * a);
+        return (wave ? height * s * s : height / 16.0 * a * a) + a / 8.0 + b / 64.0 + 1.0;
+    }
+    Vec row(double a, double) const override {
+        return pair((wave ? height * kPi / 8.0 * std::sin(kPi / 4.0 * a) : height / 8.0 * a) +
+                        1.0 / 8.0,
+                    1.0 / 64.0);
+    }
+    Vec curvature(double a, double, double s, double l) const override {
+        return pair(l * (wave ? height * kPi * kPi / 32.0 * std::cos(kPi / 4.0 * a) : height / 8.0),
+                    s);
+    }
+    static constexpr double kPi = std::numbers::pi;
+    double height;
+    bool wave;
+};
+
+Solved bend(const BentRow &m, int majors, SqpOptions o = quiet(4.0)) {
+    Ladder::exhaust_main_elastic = 1;
+    o.common.max_iterations = majors;
+    return solve(m, o);
+}
+
+using Change = std::function<void(KernelResult &)>;
+
+// Another point in the place of the kernel's, with no label held.
+void put(KernelResult &r, double times) {
+    for (double &x : r.x) {
+        x *= times;
+    }
+    std::fill(r.labels.state.begin(), r.labels.state.end(), LabelState::kBasic);
+}
+
+// Hands `change` the results of a phase's subproblems from the k-th on, `times` of them, all with a
+// negative number. The rungs and corrections of the phase and the calls of the main solve are left
+// alone; a second solve of one call is changed as its first.
+void change_in_phase(int k, int times, Change change) {
+    Seam::on_result = [k, times, change = std::move(change), call = 0](int solve,
+                                                                       KernelResult &r) mutable {
+        if (!in_phase() || r.x.size() != kPhaseColumns) {
+            return;
+        }
+        call += solve == 1 ? 1 : 0;
+        if (call >= k && (times < 0 || call < k + times)) {
+            change(r);
+        }
+    };
+}
+
+void no_descent(KernelResult &r) {
+    r.status = KernelStatus::kNumericalError;
+    r.reason = KernelReason::kDescentUncertified;
+}
+
+// The same results come back refused for the second order alone: the kernel has not verified it,
+// and in the reading every test of the first order holds and the curvature along the step is
+// negative. `also` changes the result further, `reading` what is read.
+using Reading = std::function<void(TerminalCertificate &)>;
+void second_order_unverified_in_phase(int k, int times, const Change &also = nullptr,
+                                      const Reading &reading = nullptr) {
+    const auto changed = std::make_shared<bool>(false);
+    change_in_phase(k, times, [also, changed](KernelResult &r) {
+        r.status = KernelStatus::kInexact;
+        r.reason = KernelReason::kSecondOrderUnverified;
+        if (also) {
+            also(r);
+        }
+        *changed = true;
+    });
+    Seam::on_reading = [reading, changed](bool, TerminalCertificate &c) {
+        if (std::exchange(*changed, false)) {
+            c.failed = 0;
+            c.row = c.bound = c.stationarity = c.sign = c.dual_sign = c.complementarity = 0.0;
+            c.nonconvex = true;
+            c.inertia_trusted = false;
+            c.curvature = -1.0;
+            if (reading) {
+                reading(c);
+            }
+        }
+    };
+}
+
+// ---------------------------------------------------------------- whose subproblems they are
+
+TEST_F(KernelRestoration, IsTheKernelsWithoutTheWalkBehindIt) {
+    SqpSolver s = solver(with_corrections());
+    int of_the_main = 0;
+    int of_the_phase = 0;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        if (solve == 1 && !in_phase() && r.x.size() == 2) {
+            ++of_the_main;
+        } else if (solve == 1 && in_phase() && r.x.size() == kPhaseColumns) {
+            ++of_the_phase;
+        }
+    };
+    std::vector<Index> iterations;
+    // Twice: the counts are of one solve, and the second one starts as the first did.
+    for (int i = 0; i < 2; ++i) {
+        of_the_main = of_the_phase = 0;
+        const Solved r = solve_with(s, ValleyProblem());
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.f, ValleyProblem::kOptimum, 1e-5);
+        ASSERT_GT(r.counters.restoration_iters, 0) << "no restoration";
+        EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+        ASSERT_FALSE(r.runs.empty());
+        // The phase's counts are its own, and the solve's work is that of both.
+        EXPECT_EQ(r.kernel.asked + r.corrections.asked, of_the_main);
+        EXPECT_GE(r.in_runs(&MainKernelCounts::asked), 1);
+        Index asked = 0;
+        Index all = r.kernel.iterations + r.rungs.iterations + r.corrections.iterations;
+        for (const RestorationRunKernelCounts &run : r.runs) {
+            asked += run.main.asked + run.correction.asked;
+            all += run.main.iterations + run.elastic.iterations + run.correction.iterations;
+        }
+        EXPECT_EQ(asked, of_the_phase);
+        EXPECT_EQ(r.counters.qp_minor_iters, all);
+        iterations.push_back(all);
+    }
+    EXPECT_EQ(iterations[0], iterations[1]);
+}
+
+TEST_F(KernelRestoration, StaysTheWalksWhereTheWalkIsBehindTheKernelOrTheHessianIsNotExact) {
+    SqpOptions lifted = quiet();
+    lifted.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    int in_a_phase = 0;
+    Seam::on_result = [&](int, KernelResult &) { in_a_phase += in_phase() ? 1 : 0; };
+    for (const Solved &r : {solve(ValleyProblem(), quiet(), /*walk_behind=*/true),
+                            solve(sum_is_four(), lifted, /*walk_behind=*/false)}) {
+        ASSERT_GT(r.counters.restoration_iters, 0) << "no restoration";
+        EXPECT_GE(r.walks_in_restoration(), 1);
+        EXPECT_EQ(r.in_runs(&MainKernelCounts::asked), 0);
+    }
+    EXPECT_EQ(in_a_phase, 0);
+}
+
+// ValleyProblem(0.0005) from a radius of 4: the phase rejects many steps, and corrects them.
+TEST_F(KernelRestoration, ItsCorrectionsAreTheKernelsToo) {
+    SqpOptions o = with_corrections();
+    o.trust_region_initial = 4.0;
+    const Solved r = solve(ValleyProblem(0.0005), o);
+    Index corrections = 0;
+    for (const RestorationRunKernelCounts &run : r.runs) {
+        corrections += run.correction.asked;
+    }
+    EXPECT_GE(corrections, 1);
+    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+}
+
+// ---------------------------------------------------------------- the start of a subproblem
+
+// Every subproblem of a phase has a start, and the first one of a sub-solve has the activity of the
+// iterate: one of the two slacks of the violated row is on its bound and the other is not. The
+// labels are those of no other subproblem. After the phase the main subproblem is cold.
+TEST_F(KernelRestoration, EverySubproblemHasAStartAndNoLabelsCrossItsBorder) {
+    struct Start {
+        bool phase;
+        StartKind kind;
+        std::vector<bool> held;
+    };
+    std::vector<Start> starts;
+    Seam::on_start = [&](const KernelStart &s) {
+        std::vector<bool> held;
+        for (const LabelState state : s.labels.state) {
+            held.push_back(state == LabelState::kNonbasic);
+        }
+        starts.push_back({in_phase(), s.kind, std::move(held)});
+    };
+    const Solved r = solve(ValleyProblem());
+    ASSERT_FALSE(r.runs.empty());
+    int entered = 0;
+    int left = 0;
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        SCOPED_TRACE(i);
+        const Start &s = starts[i];
+        const bool before = i > 0 && starts[i - 1].phase;
+        if (s.phase) {
+            EXPECT_NE(s.kind, StartKind::kCold);
+        }
+        if (s.phase && !before) {
+            ++entered;
+            EXPECT_EQ(s.kind, StartKind::kSeeded);
+            ASSERT_EQ(s.held.size(), kPhaseColumns + 1);
+            EXPECT_FALSE(s.held[0] || s.held[1]) << "x has no bounds";
+            EXPECT_NE(s.held[2], s.held[3]) << "one slack is on its bound";
+            EXPECT_TRUE(s.held[4]) << "the row";
+        } else if (!s.phase && before) {
+            ++left;
+            EXPECT_EQ(s.kind, StartKind::kCold);
+        }
+    }
+    EXPECT_GE(entered, 1);
+    EXPECT_GE(left, 1);
+}
+
+// A variable next to its bound is held if it is as near as the subproblem's own tolerance, 1e-9,
+// and not already if it is as near as that of the nonlinear problem, 1e-6.
+TEST_F(KernelRestoration, ItsStartHoldsWhatIsOnABoundWithinTheSubproblemsTolerance) {
+    std::vector<bool> held;
+    Seam::on_start = [&](const KernelStart &s) {
+        if (in_phase() && held.empty()) {
+            for (const LabelState state : s.labels.state) {
+                held.push_back(state == LabelState::kNonbasic);
+            }
+        }
+    };
+    SqpOptions o = quiet();
+    o.advanced.restoration_elastic_seed = false; // the phase starts where the solve stands
+    Ladder::exhaust_main_elastic = 1;
+    Vec from(2);
+    from << 1.0 - 1e-10, 1.0 - 1e-7;
+    (void)solve(sum_is_four(from), o);
+    ASSERT_EQ(held.size(), kPhaseColumns + 1);
+    EXPECT_TRUE(held[0]);
+    EXPECT_FALSE(held[1]);
+}
+
+// The start that a phase gives itself without a seed is the one that the cold rung would lead to,
+// so that this rung would ask the same question again. The refused step is 0: a smaller radius
+// would not change it either.
+// With crash_basis the phase's first subproblem has a seed of its own, the same activity: the cold
+// rung would repeat it too.
+TEST_F(KernelRestoration, TheFirstSubproblemIsNotRepeatedByTheColdRung) {
+    for (const bool crash_basis : {false, true}) {
+        SCOPED_TRACE(crash_basis);
+        reset();
+        change_in_phase(1, -1, [](KernelResult &r) {
+            put(r, 0.0);
+            no_descent(r);
+        });
+        SqpOptions o = quiet();
+        o.advanced.crash_basis = crash_basis;
+        const Solved r = solve(ValleyProblem(), o);
+        ASSERT_GE(r.runs.size(), 2u) << "the run on the exact curvature and the regularized one";
+        EXPECT_EQ(r.runs[1].main.asked, 1);
+        EXPECT_EQ(r.runs[1].main.refused_uncertified, 1);
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 0);
+    }
+}
+
+// The caller's word is about the Hessian of his own problem, and here it would be wrong of the
+// phase's, whose curvature is that of the violation. The kernel asks for the word only where the
+// entries do not show a Hessian to be convex. The phase starts at the first iterate, far from the
+// corner where the violation is least, so that it has subproblems with multipliers in hand.
+TEST_F(KernelRestoration, TheCallersWordOnConvexityIsNotPassedOn) {
+    int unshown = 0;
+    Seam::on_result = [&](int, KernelResult &r) {
+        if (in_phase() && r.finished) {
+            EXPECT_NE(r.finished->report, SecondOrder::kDeclared);
+            unshown += r.finished->report != SecondOrder::kConvex ? 1 : 0;
+        }
+    };
+    SqpOptions o = quiet(0.25);
+    o.qp.hessian_known_convex = true;
+    o.advanced.restoration_elastic_seed = false;
+    Ladder::exhaust_main_elastic = 1;
+    const Solved r = solve(FarCircle(), o);
+    ASSERT_FALSE(r.runs.empty()) << "no restoration";
+    EXPECT_GE(unshown, 1) << "no subproblem of the phase was nonconvex";
+}
+
+// ---------------------------------------------------------------- how an answer is judged
+
+// The same answer of a main subproblem of the solve is a step (main_kernel_bounds). In a phase it
+// is refused: the phase's end can become "infeasible", and no check follows it. So the phase takes
+// the route of any failed subproblem, the switch of its curvature, without trying the point.
+TEST_F(KernelRestoration, AnAnswerRefusedForTheSecondOrderAloneStaysRefused) {
+    second_order_unverified_in_phase(1, 1);
+    const Solved r = solve(ValleyProblem());
+    ASSERT_GE(r.runs.size(), 2u);
+    EXPECT_EQ(r.runs[0].main.refused_inexact, 1);
+    EXPECT_EQ(r.runs[0].main.asked, 1);
+    EXPECT_EQ(r.runs[0].main.inexact, 0);
+    EXPECT_EQ(r.switches(), 1);
+    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+}
+
+// The phase has no check at its optimal end: that is a rule of the solve around it.
+TEST_F(KernelRestoration, ItsOptimalEndIsNotChecked) {
+    const Solved r = solve(sum_is_four());
+    ASSERT_FALSE(r.runs.empty());
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    for (const RestorationRunKernelCounts &run : r.runs) {
+        EXPECT_EQ(run.main.end.asked + run.main.end.convex, 0);
+    }
+}
+
+// ---------------------------------------------------------------- the switch of the curvature
+
+// After any other refusal the phase switches at once, however good the point is.
+TEST_F(KernelRestoration, EveryOtherRefusalSwitchesAtOnce) {
+    const std::vector<std::pair<KernelStatus, KernelReason>> ends{
+        {KernelStatus::kNumericalError, KernelReason::kDescentUncertified},
+        {KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified},
+        {KernelStatus::kIterationLimit, KernelReason::kIterationCap}};
+    for (const auto &[status, reason] : ends) {
+        SCOPED_TRACE(std::string(to_string(reason)));
+        reset();
+        change_in_phase(1, 1, [status, reason](KernelResult &r) {
+            r.status = status;
+            r.reason = reason;
+        });
+        const Solved r = solve(ValleyProblem());
+        ASSERT_GE(r.runs.size(), 2u);
+        EXPECT_TRUE(r.runs[0].can_switch);
+        EXPECT_FALSE(r.runs[1].can_switch);
+        EXPECT_EQ(r.runs[0].main.asked, 1);
+        EXPECT_EQ(r.runs[0].main.last_points, 1);
+        EXPECT_EQ(r.runs[0].main.last_points_judged, 0);
+        EXPECT_EQ(r.switches(), 1);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+    }
+}
+
+// The regularized run has no switch left: there a refused point is tried whatever the refusal is.
+TEST_F(KernelRestoration, TheRegularizedRunTriesThePointOfEveryRefusal) {
+    change_in_phase(1, 2, no_descent);
+    const Solved r = solve(ValleyProblem());
+    ASSERT_GE(r.runs.size(), 2u);
+    EXPECT_EQ(r.runs[1].main.last_points, 1);
+    EXPECT_EQ(r.runs[1].main.last_points_judged, 1);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+}
+
+// An exhausted ladder of a phase is the other occasion of the switch, and its rungs are the
+// kernel's.
+TEST_F(KernelRestoration, AnExhaustedLadderSwitches) {
+    Ladder::fail_restoration_walk_qps = 1;
+    Ladder::exhaust_restoration_elastic = 1;
+    const Solved r = solve(ValleyProblem());
+    ASSERT_EQ(Ladder::forced_restoration, 1);
+    ASSERT_GE(r.runs.size(), 2u);
+    EXPECT_GE(r.runs[0].elastic.asked, 1);
+    EXPECT_EQ(r.switches(), 1);
+    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+}
+
+// No hook makes this subproblem infeasible: after the first step the row is off by 50, its slope is
+// 1/8 again, and within twice the first radius x and the slack take off no more than 9 1/8. The
+// rungs are the kernel's, on a Hessian that is negative along x0, and the caller's word on
+// convexity does not reach them. The problem has solutions, and nothing else is claimed.
+TEST_F(KernelRestoration, ASubproblemWithoutAPointInItsWindowGoesToTheKernelsRungs) {
+    int unshown = 0;
+    Seam::on_result = [&](int, KernelResult &r) {
+        if (in_phase() && r.x.size() > kPhaseColumns && r.finished) {
+            EXPECT_NE(r.finished->report, SecondOrder::kDeclared);
+            unshown += r.finished->report != SecondOrder::kConvex ? 1 : 0;
+        }
+    };
+    SqpOptions o = quiet(4.0);
+    o.qp.hessian_known_convex = true;
+    const Solved r = bend(BentRow(50.0, /*is_wave=*/true), 6, o);
+    ASSERT_FALSE(r.runs.empty()) << "no restoration";
+    EXPECT_GE(r.runs.front().main.infeasible_in_window, 1);
+    EXPECT_GE(r.runs.front().elastic.asked, 1);
+    EXPECT_GE(unshown, 1) << "no rung of the phase was nonconvex";
+    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+    EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified) << r.message;
+}
+
+// ---------------------------------------------------------------- the stall window
+
+// With a radius of 1e-3 the violation, 4, falls by 1e-3 a step. The kernel solves these subproblems
+// with fewer factorizations than iterations, so a window that all factorizations of the phase would
+// not fill passes in iterations. That ends the phase as stalled, and as such it can go on by the
+// reduction it has reached; at its iteration limit it cannot.
+TEST_F(KernelRestoration, ItsStallWindowCountsTheKernelsIterations) {
+    const auto creep = [](Index window, double resume) {
+        reset();
+        Ladder::exhaust_main_elastic = 1;
+        SqpOptions o = quiet(1e-3);
+        o.trust_region_max = 1e-3;
+        o.common.max_iterations = 60;
+        o.advanced.restoration_stall_factorizations = window;
+        o.advanced.restoration_resume_reduction = resume;
+        return solve(sum_is_four(), o);
+    };
+    const Solved slow = creep(100000, 0.9999);
+    ASSERT_EQ(slow.runs.size(), 1u);
+    ASSERT_EQ(slow.status, SolveStatus::kIterationLimit) << slow.message;
+    EXPECT_EQ(slow.counters.diagnostics.restoration_reduction_resumes, 0);
+    const Index window = slow.in_runs(&MainKernelCounts::factorizations) + 1;
+    ASSERT_GT(slow.in_runs(&MainKernelCounts::iterations), window) << "no phase to tell them apart";
+
+    const Solved stalled = creep(window, 0.0);
+    EXPECT_LT(stalled.counters.restoration_iters, slow.counters.restoration_iters);
+    EXPECT_EQ(stalled.status, SolveStatus::kStalled) << stalled.message;
+    EXPECT_EQ(stalled.stop_reason, StopReason::kRestorationStalled);
+
+    const Solved resumed = creep(window, 0.9999);
+    EXPECT_GE(resumed.counters.diagnostics.restoration_reduction_resumes, 1);
+}
+// ---------------------------------------------------------------- what a phase may claim
+
+TEST_F(KernelRestoration, AtALeastViolationIsCalledInfeasible) {
+    const Solved r = solve(sum_is_four());
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_TRUE(r.infeasibility_certified) << r.message;
+    EXPECT_NEAR(r.feasibility, 2.0, 1e-6);
+    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+}
+
+// Neither "infeasible" nor the certified flag comes from a refusal, a limit or an exception. The
+// first problem is infeasible: with every subproblem of its phase unanswered nothing is claimed.
+// The second has a solution: it is never called infeasible, from whichever subproblem on the
+// answers stop, for one of them or for good.
+TEST_F(KernelRestoration, NoVerdictRestsOnASubproblemWithoutAnAnswer) {
+    const auto ends_with = [](KernelStatus status, KernelReason reason) {
+        return [status, reason](KernelResult &r) {
+            r.status = status;
+            r.reason = reason;
+        };
+    };
+    const std::vector<std::pair<std::string, Change>> unanswered{
+        {"no descent", no_descent},
+        {"infeasible without a proof",
+         ends_with(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified)},
+        {"the iteration limit",
+         ends_with(KernelStatus::kIterationLimit, KernelReason::kIterationCap)},
+        {"unbounded", ends_with(KernelStatus::kNumericalError, KernelReason::kUnbounded)},
+        {"no usable point",
+         [](KernelResult &r) {
+             std::fill(r.x.begin(), r.x.end(), 100.0);
+             no_descent(r);
+         }},
+        {"not finite",
+         [](KernelResult &r) { r.x.assign(r.x.size(), std::numeric_limits<double>::quiet_NaN()); }},
+        {"an exception", [](KernelResult &) { throw std::runtime_error("test"); }}};
+    for (const auto &[name, change] : unanswered) {
+        SCOPED_TRACE(name);
+        reset();
+        change_in_phase(1, -1, change);
+        const Solved none = solve(sum_is_four());
+        EXPECT_FALSE(none.runs.empty());
+        EXPECT_NE(none.status, SolveStatus::kInfeasible) << none.message;
+        EXPECT_NE(none.status, SolveStatus::kOptimal) << none.message;
+        EXPECT_FALSE(none.infeasibility_certified) << none.message;
+        EXPECT_EQ(none.walks() + none.walks_in_restoration(), 0);
+        for (const int times : {1, -1}) {
+            for (int k = 1; k <= 6; ++k) {
+                SCOPED_TRACE(::testing::Message() << "from call " << k << ", " << times);
+                reset();
+                change_in_phase(k, times, change);
+                const Solved r = solve(ValleyProblem());
+                EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+                EXPECT_FALSE(r.infeasibility_certified) << r.message;
+                EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+                if (r.status == SolveStatus::kOptimal) {
+                    EXPECT_NEAR(r.f, ValleyProblem::kOptimum, 1e-5);
+                }
+            }
+        }
+    }
+}
+
+// The limit is that of the options, and not only that of a hook. A subproblem with a row takes two
+// iterations at least, so here none has an answer, and of an infeasible problem nothing is said.
+TEST_F(KernelRestoration, AtTheIterationLimitClaimsNothing) {
+    SqpOptions o = quiet();
+    o.qp.max_iterations = 1;
+    const Solved r = solve(sum_is_four(), o);
+    ASSERT_FALSE(r.runs.empty()) << "no restoration";
+    EXPECT_GE(r.in_runs(&MainKernelCounts::asked), 1);
+    EXPECT_EQ(r.in_runs(&MainKernelCounts::refused_limit), r.in_runs(&MainKernelCounts::asked));
+    EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+}
+
+// A stop that arrives in a phase ends the solve there: no second run and no other subproblem.
+TEST_F(KernelRestoration, AStopEndsTheSolve) {
+    StopSource source;
+    int after = 0;
+    change_in_phase(1, -1, [&](KernelResult &r) {
+        ++after;
+        source.request_stop();
+        r.status = KernelStatus::kIterationLimit;
+        r.reason = KernelReason::kStopRequested;
+    });
+    SolveBudget budget;
+    budget.stop = source.token();
+    SqpSolver s = solver();
+    const Solved r = solve_with(s, ValleyProblem(), budget);
+    EXPECT_EQ(after, 1);
+    EXPECT_EQ(r.status, SolveStatus::kInterrupted);
+    EXPECT_EQ(r.stop_reason, StopReason::kStopRequested);
+    EXPECT_FALSE(r.infeasibility_certified);
+}
+
+// An error that is not the kernel's ends the solve, and what the phase had counted by then is kept:
+// its first subproblem, and not the one that threw. The radius is small, so that there is a second.
+TEST_F(KernelRestoration, AnErrorThatLeavesTheSolveKeepsTheCounts) {
+    change_in_phase(2, -1, [](KernelResult &) { throw BackendError("test"); });
+    Ladder::exhaust_main_elastic = 1;
+    SqpSolver s = solver(quiet(1e-3));
+    const QpAsNlpModel m = sum_is_four();
+    EXPECT_THROW((void)s.solve(problem_ref(m), m.start_point()), BackendError);
+    const SqpSolverImpl &impl = SqpSolverAccess::impl(s);
+    ASSERT_EQ(impl.restoration_kernel_counts().size(), 1u);
+    EXPECT_EQ(impl.restoration_kernel_counts().front().main.asked, 1);
+}
+
+} // namespace

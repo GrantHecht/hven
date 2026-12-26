@@ -7231,6 +7231,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     kernel_counts_ = {};
     elastic_kernel_counts_ = {};
     correction_kernel_counts_ = {};
+    restoration_kernel_counts_.clear();
     elastic_stop_counts_ = {};
 #if defined(HVEN_HAS_QP_KERNEL)
     // The kernel's labels and basis layer go from major to major and not from solve to solve: a
@@ -8704,20 +8705,29 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
     mj.row_qp_mode = QpTraceMode::kWalk;
     detail::QnLiftBridge *const qn = st.qn_bridge ? &*st.qn_bridge : nullptr;
     // R2's condition: did this solve start from a non-empty working set?
-    const QpSolution *const start = (offer_hot || have_seed) ? &seed
-                                    : use_crash              ? &crash_seed
-                                                             : nullptr;
+    const QpSolution *start = (offer_hot || have_seed) ? &seed : use_crash ? &crash_seed : nullptr;
     st.last_solve_warm_nonempty =
         start != nullptr && (std::any_of(start->bound_state.begin(), start->bound_state.end(),
                                          [](BoundState b) { return b != BoundState::kFree; }) ||
                              std::any_of(start->ineq_active.begin(), start->ineq_active.end(),
                                          [](bool b) { return b; }));
 #if defined(HVEN_HAS_QP_KERNEL) // use_active_set_kernel() refuses elsewhere
+    // A phase on the kernel always has a start (use_active_set_kernel): without a seed the activity
+    // of the iterate, within the tolerance of the subproblem's rows, so that a held side hardly
+    // moves the start off them. The cold rung after it would be the same solve again.
+    if (is_restoration_sub_driver_ && kernel_alone(st) && !offer_hot && !have_seed) {
+        if (start == nullptr) {
+            Index rows = 0;
+            Index bounds = 0;
+            (void)detail::crash_basis_seed(qp, opts_.qp.feasibility_tol, crash_seed, rows, bounds);
+            start = &crash_seed;
+        }
+        st.last_solve_warm_nonempty = false;
+    }
     // Not where the walk stands in for a tier, and not with a hot handle, a retry rung or the exact
     // step on the active set: these are the walk's own. The last is counted. Without the walk
     // behind the kernel a hot handle is not used, and those two rungs are never taken (next_rung).
-    if (active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && !is_restoration_sub_driver_ &&
-        qn == nullptr &&
+    if (active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && qn == nullptr &&
         (!walk_behind_kernel_ || (!offer_hot && st.pending_rung == RetryRung::kNone))) {
         if (experimental_.qp.converged_refinement) {
             ++kernel_counts_.not_asked_refinement;
@@ -8769,8 +8779,7 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
 #if defined(HVEN_HAS_QP_KERNEL)
 detail::KernelQpAdapter &SqpSolverImpl::main_kernel() {
     if (kernel_engine_ == nullptr) {
-        // opts_.qp and not engine_qp_options: only the caller declares a Hessian convex here.
-        kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(opts_.qp);
+        kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(kernel_options());
     }
     return *kernel_engine_;
 }
@@ -9587,7 +9596,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // first sub-solve always runs on the solve's own curvature; the regularized wrapper
     // is built only for the restart below (whole-phase kRegularized was removed in 0.2.0).
     // kModelThenRegularized: the phase runs on the solve's own curvature and,
-    // at its first failed walk subproblem, is restarted from that point on the
+    // at its first failed subproblem, is restarted from that point on the
     // regularized model (below). Under kLbfgsDamped the phase's QN model is convex by
     // construction, so the mode is kModel there.
     const bool regularize_on_failure =
@@ -9632,7 +9641,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     ropts.common.return_best = ReturnBest::kOnAnyNonOptimal;
     ropts.advanced.equality_basis = false;
     // THE RESTORATION SUB-SOLVE RUNS THE WALK, WHATEVER THE CALLER'S
-    // MODE IS. Without this line the copy above would carry `qp_mode`
+    // MODE IS, or the active-set kernel in the walk's place (use_active_set_kernel). Without this
+    // line the copy above would carry `qp_mode`
     // in with everything else, so a kSsn caller would silently run
     // the semismooth kernel through the whole restoration phase --
     // flatly contradicting this header's own WHAT IS NOT ROUTED
@@ -9694,7 +9704,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // only under kExact (`regularize_on_failure`).
     // ONE SUB-SOLVE OF THE PHASE, on `wrapper`, with `max_iter` majors of the budget. A
     // phase is one call, or two under kModelThenRegularized when the first one stops at a
-    // failed walk subproblem (`stop_on_qp_failure`).
+    // failed subproblem (`stop_on_qp_failure`).
     // WHY THE LAST SUB-SOLVE ENDED, in its own words, for the message of
     // a parent exit that a failed sub-solve decides.
     StopReason sub_reason = StopReason::kNone;
@@ -9702,11 +9712,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     Index phase_run = 0;
     // THE PHASE'S STALL WINDOW (in place of a fixed budget): the
     // phase is cut only when its best parent h has not fallen by at least 10% over the last
-    // `advanced.restoration_stall_factorizations` factorizations and at least five passes,
+    // `advanced.restoration_stall_factorizations` factorizations (on the active-set kernel its
+    // minor iterations, restoration_work) and at least five passes,
     // counted within the current run (a regularized restart starts a fresh window; the running
     // best is kept across runs).
     // The caller's `common.max_factorizations` stays the hard cap.
-    const Index phase_f_entry = st.out.counters.factorizations;
+    const Index phase_work_entry = detail::restoration_work(st.out.counters, kernel_alone(st));
     detail::RestorationStallWindow phase_stall(opts_.advanced.restoration_stall_factorizations);
     bool phase_stalled = false;
     // The radius the last sub-solve of the phase ended with.
@@ -9948,7 +9959,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // mode never engages on a cold solve. Folding a guaranteed
         // zero would only suggest it might not be one.
         // THE PHASE'S CURVATURE SWITCHES fold as work: each is a sub-solve
-        // stopped at its first failed walk subproblem to be restarted on the regularized model.
+        // stopped at its first failed subproblem to be restarted on the regularized model.
         st.out.counters.diagnostics.restoration_curvature_switches +=
             phase.counters.diagnostics.restoration_curvature_switches;
         // THE SUB-SOLVE'S REJECTED EVALUATIONS are this solve's: the
@@ -9979,10 +9990,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         SqpSolverImpl sub(phase_opts, SqpSolverImpl::RestorationSubDriverTag{});
         sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
         sub.elastic_stop_on_ = elastic_stop_applies();
-        sub.phase_of_kernel_run_ = kernel_run(st);
+        // With the walk behind the kernel the phase is the walk's (use_active_set_kernel).
+        sub.active_set_kernel_ = kernel_alone(st);
+        sub.walk_behind_kernel_ = !sub.active_set_kernel_;
         sub.restoration_wrapper_ = &wrapper;
         sub.restoration_stall_ = &phase_stall;
-        sub.restoration_stall_offset_ = st.out.counters.factorizations - phase_f_entry;
+        sub.restoration_stall_offset_ =
+            detail::restoration_work(st.out.counters, kernel_alone(st)) - phase_work_entry;
         // THE PHASE'S QPs ARE LEDGERED: the prefix carries this solve's entry, the phase run within
         // it (a regularized restart is a second run) and this driver's lifetime run count, so
         // labels stay unique across runs, entries and solves.
@@ -10195,6 +10209,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             try {
                 inner_failures_.fold(sub.inner_failures());
                 fold_elastic_stop_counts(sub);
+                keep_kernel_counts(sub);
                 fold_phase(sub.take_interrupted_result(), wrapper);
             } catch (...) {
             }
@@ -10205,6 +10220,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         phase_end_radius = sub.finished_radius_;
         inner_failures_.fold(sub.inner_failures());
         fold_elastic_stop_counts(sub);
+        keep_kernel_counts(sub);
         phase_stalled =
             phase_result.status == SolveStatus::kWorkLimit && sub.restoration_stall_fired_;
         if (sub.least_point_.miss < least_point.miss) {
@@ -10217,7 +10233,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     fold_phase(rs, feasibility);
 
     // THE REGULARIZED RESTART (kModelThenRegularized). The first sub-solve
-    // stopped at its first failed walk subproblem: the phase continues FROM THAT POINT on
+    // stopped at its first failed subproblem: the phase continues FROM THAT POINT on
     // the regularized model -- a fresh wrapper built there (its sigmas and slacks read at
     // that point, so its start is again feasible with objective h), with what is left of
     // the phase's budget. One full evaluation, counted. A point the model cannot be
@@ -11007,7 +11023,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.full_step_funnel = nullptr;
         st.delta = restoration_restart_radius();
         // ON THE KERNEL ALONE the main loop goes on with the radius the phase ended with.
-        if (kernel_run(st) && phase_end_radius > 0.0) {
+        if (kernel_alone(st) && phase_end_radius > 0.0) {
             st.delta = detail::resumed_radius(phase_end_radius, opts_.trust_region_min,
                                               opts_.trust_region_max);
         }
@@ -12454,7 +12470,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // keeps the running minimum.
         if (restoration_stall_ != nullptr) {
             st.resto_stalled = restoration_stall_->observe(
-                restoration_stall_offset_ + st.out.counters.factorizations, parent_h);
+                restoration_stall_offset_ +
+                    detail::restoration_work(st.out.counters, kernel_alone(st)),
+                parent_h);
         }
     }
     if (st.best_armed) {
@@ -13649,7 +13667,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // refusal (formerly kInfeasible without a verified certificate) goes to elastic AT ANY
     // h: at h <= feas_tol the shrink ladder replayed it (MSS2 sqp-qn).
     // NOT ON THE PHASE'S CURVATURE-SWITCH RUN, as the other failure routes are
-    // not: there a failed walk subproblem is the switch's trigger, and a row refusal keeps the
+    // not: there a failed subproblem is the switch's trigger, and a row refusal keeps the
     // bound refusal's rule. Routed to elastic at the phase's feasible start, it bypassed the
     // regularized restart (CRESC50: the phase went on, on the exact model, to another resume
     // point, and the solve later certified a local infeasibility of a feasible problem).
@@ -13980,7 +13998,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         const double window = std::min(st.delta, opts_.qp.trust_region_radius);
         const ElasticSeedSource elastic_seed_source{
             &mj.qs, nullptr,
-            kernel_run(st) ? std::optional<double>(mj.kkt.feasibility) : std::nullopt,
+            kernel_alone(st) ? std::optional<double>(mj.kkt.feasibility) : std::nullopt,
             st.eqb.basis.reduces() ? &st.ev : nullptr};
         QpSolveOverrides rung_accuracy; // THE ROW-ACCURACY CAP (sqp_solver_impl.h)
         set_row_accuracy(st, rung_accuracy);
@@ -15443,11 +15461,11 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             if (!mj.row.kernel_step || mj.soc_applied) {
                 kernel_counts_.forget_way_down();
             }
-            // ON THE KERNEL ALONE (kernel_run) a feasibility step can earn the larger radius
+            // ON THE KERNEL ALONE (kernel_alone) a feasibility step can earn the larger radius
             // without the ratio; see feasibility_step_widens. Not a corrected step, whose first
             // promise is not the step taken, and not a failed subproblem's own.
             const bool widens_for_feasibility =
-                kernel_run(st) && mj.row.verdict == StepVerdict::kAcceptFeasibilityStep &&
+                kernel_alone(st) && mj.row.verdict == StepVerdict::kAcceptFeasibilityStep &&
                 !mj.soc_applied && !mj.failure_step && mj.row.region_limited &&
                 std::isfinite(st.delta) &&
                 detail::feasibility_step_widens(
@@ -16004,18 +16022,15 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
 bool SqpSolverImpl::kernel_alone([[maybe_unused]] const SolveState &st) const noexcept {
 #if defined(HVEN_HAS_QP_KERNEL)
     return active_set_kernel_ && !walk_behind_kernel_ && opts_.qp_mode == QpMode::kWalk &&
-           !is_restoration_sub_driver_ && !st.qn_bridge && !experimental_.qp.converged_refinement;
+           !st.qn_bridge && !experimental_.qp.converged_refinement;
 #else
     return false;
 #endif
 }
 
-bool SqpSolverImpl::kernel_run(const SolveState &st) const noexcept {
-    return is_restoration_sub_driver_ ? phase_of_kernel_run_ : kernel_alone(st);
-}
-
 bool SqpSolverImpl::end_is_checked(const SolveState &st) const noexcept {
-    return kernel_alone(st) && opts_.hessian_mode == SqpHessianMode::kExact;
+    return kernel_alone(st) && !is_restoration_sub_driver_ &&
+           opts_.hessian_mode == SqpHessianMode::kExact;
 }
 
 void SqpSolverImpl::keep_end(SolveState &st, const MajorState &mj) const {
@@ -16082,7 +16097,7 @@ SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
 #if defined(HVEN_HAS_QP_KERNEL)
     if (kernel_alone(st) && opts_.advanced.elastic_rung_engine == SqpElasticRungEngine::kWalk) {
         if (kernel_rung_engine_ == nullptr) {
-            kernel_rung_engine_ = std::make_shared<detail::KernelQpAdapter>(opts_.qp);
+            kernel_rung_engine_ = std::make_shared<detail::KernelQpAdapter>(kernel_options());
         }
         return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_};
     }

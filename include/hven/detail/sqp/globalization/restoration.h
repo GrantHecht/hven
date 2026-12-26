@@ -25,6 +25,7 @@
 #include <Eigen/SparseCore>
 #include <fmt/format.h>
 
+#include <hven/core/solver_counters.h>
 #include <hven/core/types.h>
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/nlp_model.h>
@@ -49,34 +50,36 @@ inline constexpr std::size_t kRestorationStallMinPasses = 5;
 
 /// @brief The restoration phase's stall test (in place of a fixed
 ///        budget): the phase is stalled when its best parent h has not fallen by at least
-///        10% over the last `window` factorizations and at least five passes.
+///        10% over the last `window` units of work and at least five passes.
 ///
-/// `observe(F, h)` is called once per measured pass with the phase's cumulative
-/// factorizations F (across the phase's runs) and that pass's parent h. The window's
+/// The unit (restoration_work) is a factorization of the walk. On the active-set kernel it is a
+/// minor iteration: a subproblem there needs few factorizations or none, but at least one
+/// iteration, as one of the walk needs a factorization.
+///
+/// `observe(W, h)` is called once per measured pass with the phase's cumulative
+/// work W (across the phase's runs) and that pass's parent h. The window's
 /// best is the running minimum of every h observed, so a regularized restart whose own
 /// incumbent starts higher does not undo progress; `new_run()` forgets the samples but
-/// keeps that best. Stalled at F iff at least kRestorationStallMinPasses + 1 = 6 passes
+/// keeps that best. Stalled at W iff at least kRestorationStallMinPasses + 1 = 6 passes
 /// have been observed in this run (since construction or the last `new_run()`) and
-/// best(F) > kRestorationStallFraction * the reference best. The reference is the best
-/// recorded at the latest sample that lies at or before F - window AND at least
+/// best(W) > kRestorationStallFraction * the reference best. The reference is the best
+/// recorded at the latest sample that lies at or before W - window AND at least
 /// kRestorationStallMinPasses passes before this one; with no such sample there is no
 /// verdict. A NaN observation never improves the best.
 class RestorationStallWindow {
   public:
     explicit RestorationStallWindow(Index window) : window_(window) {}
 
-    bool observe(Index factorizations, double best_h) {
+    bool observe(Index work, double best_h) {
         if (best_h < best_) {
             best_ = best_h;
         }
-        samples_.push_back({factorizations, best_});
-        const Index horizon = factorizations - window_;
-        while (samples_.size() > kRestorationStallMinPasses + 1 &&
-               samples_[1].factorizations <= horizon) {
+        samples_.push_back({work, best_});
+        const Index horizon = work - window_;
+        while (samples_.size() > kRestorationStallMinPasses + 1 && samples_[1].work <= horizon) {
             samples_.pop_front();
         }
-        return samples_.size() > kRestorationStallMinPasses &&
-               samples_.front().factorizations <= horizon &&
+        return samples_.size() > kRestorationStallMinPasses && samples_.front().work <= horizon &&
                !(best_ <= kRestorationStallFraction * samples_.front().best_h);
     }
 
@@ -85,13 +88,18 @@ class RestorationStallWindow {
 
   private:
     struct Sample {
-        Index factorizations;
+        Index work;
         double best_h;
     };
     Index window_;
     double best_ = std::numeric_limits<double>::infinity();
     std::deque<Sample> samples_;
 };
+
+/// The work of a solve in the unit of the phase's stall window (RestorationStallWindow).
+inline Index restoration_work(const SqpCounters &counters, bool on_kernel) {
+    return on_kernel ? counters.qp_minor_iters : counters.factorizations;
+}
 
 /// The upper bound on a slack: none. Written as +inf, the one spelling of an
 /// absent side under every CommonOptions::infinite_bound (a finite stand-in would
