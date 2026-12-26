@@ -35,6 +35,18 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP restoration
 
+- **Changed: a restoration over a reduced equality basis goes on over every row while a row it set
+  aside is violated.** Before, the phase carried only the rows the basis kept, and once it had
+  lowered the violation the solve could end, or go on, with a row that was set aside still violated:
+  such a row is dependent on the kept ones only to first order at the point of the split. Now the
+  phase is continued over every row, from the point it reached where that is better than where it
+  was entered, within the same restoration entry and the same budget.
+  - *Which solves:* those with linearly dependent equality rows at the point of the split
+    (`advanced.equality_basis`, on by default) that enter restoration and leave a set-aside row off
+    by more than `feasibility_tol` in your units (by more than twice that, where the restoration
+    was about to report `infeasible`). No other solve changes.
+  - *For you:* such a solve can end differently (`optimal` where it ended `numerical_error`, for
+    one), and its counters can differ.
 - **Fixed: a second restart of one restoration read an object that had already ended** (undefined
   behaviour, in 0.2.0 to 0.2.2). No wrong result is known.
 

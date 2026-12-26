@@ -10921,24 +10921,45 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // retry and the no-worse exit compare them gate by gate, in every active unit system.
     const detail::FeasibilityGates gates_r = gates_at(x_r, ev_r, kkt_r);
 
+    // The claim's measure (priced_feasibility_of, above). Read here too, so "certifies nothing"
+    // means one thing in both places.
+    const double priced_feasibility = priced_feasibility_of(rs_lambda_e, x_r, ev_r, kkt_r);
+    // Nor on the multipliers of an answer taken without its second order (main_kernel_bounds).
+    const bool violation_left =
+        priced_feasibility > kCertificateViolationMargin * opts_.common.feasibility_tol;
+    const bool optimal_claims = violation_left && !end_without_second_order;
+
     // THE RETAINED ROWS ARE NOT THE PROBLEM. A reduced-basis phase restores the retained rows
     // only, and the dropped rows are dependent on them only to first order at the split point:
     // a phase that drives the retained rows to zero can leave the dropped ones worse than at
     // entry (LEWISPOL: 9 rows in 6 variables, the retained 6 restored exactly, the full l1
     // violation 27 -> 35, a no-claim exit at the worse point). Measured on every row -- the
     // convergence test's own inf-norm, `kkt_r` -- a restored point no better than the entry is
-    // no restoration, so the phase is run once more over EVERY row, from the same entry, with
-    // what is left of the budget; the retry is the same entry (not counted twice). Not after a
-    // stop or a limit, which end the phase on their own terms.
-    // ONCE, FROM ONE OF TWO POINTS: where the phase would have claimed (go_on_over_every_row), from
-    // the point it reached, which may be better than the entry; else from the entry.
+    // no restoration. Nor is one that leaves a DROPPED row off, however much the rest gained: the
+    // phase never priced that row, so it has nothing to say about it, and the exits below would
+    // end the solve there, or resume it on a reduced violation, with that row still violated
+    // (LEWISPOL from a moved start: the retained rows met, dropped rows off by 2). In both cases
+    // the phase is run once more over EVERY row, with what is left of the budget; the retry is the
+    // same entry (not counted twice). Not after a stop or a limit, which end the phase on their
+    // own terms. One dropped row is left as it is: where the phase is about to claim and the row
+    // misses by no more than the claim's own margin (kCertificateViolationMargin), the claim
+    // stands, for a row so near its tolerance can keep the multiplier 0.
+    // ONCE, FROM ONE OF TWO POINTS: from the point the phase reached where it would have claimed
+    // there (go_on_over_every_row) or where that point is better than the entry; else from the
+    // entry.
     const bool iterations_left = iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter;
+    const bool better_than_entry = gates_r.improves_on(entry_gates, opts_.common.feasibility_tol);
+    // In the caller's units; 0 where the phase carried every row.
+    const double dropped_miss = worst_dropped_row(ev_r);
+    const bool claim_stands =
+        rs.status == SolveStatus::kOptimal && optimal_claims &&
+        dropped_miss <= kCertificateViolationMargin * opts_.common.feasibility_tol;
+    const bool dropped_row_violated = dropped_miss > opts_.common.feasibility_tol && !claim_stands;
     if (resto_rows && !stopped_in_recovery && !latch_is_phase_terminal_stop &&
         rs.status != SolveStatus::kInterrupted && rs.status != SolveStatus::kTimeLimit &&
         !(rs.status == SolveStatus::kWorkLimit && !phase_stalled) &&
         !gates_r.within(opts_.common.feasibility_tol) &&
-        (go_on_over_every_row || !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol)) &&
-        iterations_left) {
+        (go_on_over_every_row || dropped_row_violated || !better_than_entry) && iterations_left) {
         // The entry stays open: no exit event, no entry count; the escapes spent so far carry.
         st.resto.escapes_carry = escapes_this_entry;
         if (go_on_over_every_row) {
@@ -10947,6 +10968,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 lower_x ? RestorationCandidate{&*lower_x, nullptr, &lower_ev, lower_radius}
                         : RestorationCandidate{&x_r, nullptr, &ev_r},
                 /*all_rows=*/true);
+        }
+        if (better_than_entry) {
+            return enter_restoration(st, mj, seam, bridge, iter,
+                                     RestorationCandidate{&x_r, nullptr, &ev_r},
+                                     /*all_rows=*/true);
         }
         // From the requesting iterate: a measured candidate's bundle was consumed above.
         return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{},
@@ -10970,13 +10996,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // its own exit. The box must hold as it does for the feasible resume.
     const double box_r = box_violation_l1(x_r, seam.lower(), seam.upper());
     const bool feasible_resume = gates_r.within(opts_.common.feasibility_tol);
-    // The claim's measure (priced_feasibility_of, above). Read here too, so "certifies nothing"
-    // means one thing in both places.
-    const double priced_feasibility = priced_feasibility_of(rs_lambda_e, x_r, ev_r, kkt_r);
-    // Nor on the multipliers of an answer taken without its second order (main_kernel_bounds).
-    const bool violation_left =
-        priced_feasibility > kCertificateViolationMargin * opts_.common.feasibility_tol;
-    const bool optimal_claims = violation_left && !end_without_second_order;
     const bool reduction_resume =
         opts_.advanced.restoration_resume_reduction > 0.0 && !feasible_resume &&
         box_r <= opts_.common.feasibility_tol &&

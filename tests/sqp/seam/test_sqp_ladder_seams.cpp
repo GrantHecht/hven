@@ -2333,9 +2333,18 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
     o.advanced.restoration_stall_factorizations = 1;
     o.advanced.restoration_resume_reduction = 0.0;
     SqpSolver solver(o);
+    // The model's ten rows are one row ten times. Nine are set aside, and after the stall the phase
+    // runs once more over every row: its rows are not the restart's, and are not counted.
+    struct Over : hven::TraceSink {
+        hven::Index rows = 0; // equality rows of the sub-solve that began last
+        void on_solve_begin(const hven::SolveBeginTraceEvent &e) override {
+            rows = e.sqp->equality_rows;
+        }
+    } over;
+    solver.attach_trace(&over);
     solver.set_iteration_callback(
-        [&statuses](const IterationEvent &e) {
-            if (e.sqp && e.sqp->depth >= 1) {
+        [&statuses, &over](const IterationEvent &e) {
+            if (e.sqp && e.sqp->depth >= 1 && over.rows == 1) {
                 // An unsolved row's status is absent; it reads as not failed, as the
                 // earlier default kOptimal did.
                 statuses.push_back(e.sqp->qp_status.value_or(QpStatus::kOptimal));

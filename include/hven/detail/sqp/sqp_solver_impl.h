@@ -2591,8 +2591,8 @@ class SqpSolverImpl {
     /// @param cand   The point to restore from, and its values-only bundle when
     ///               the site has already measured it.
     /// @param all_rows Restore every equality row even when the equality basis is reduced:
-    ///               the call's own retry after a retained-rows phase left
-    ///               the full violation no lower than at entry. False at every request site.
+    ///               the call's own retry after a retained-rows phase left the full violation no
+    ///               lower than at entry, or a dropped row violated. False at every request site.
     /// @return What the phase decided.
     RestorationOutcome
     enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,

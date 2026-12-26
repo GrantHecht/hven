@@ -27,6 +27,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -900,8 +901,9 @@ class StaleSplit final : public NlpModel {
 // that makes them feasible has priced no violation, whatever the dropped row reads at its point.
 // Forced at the first judgement from the start, the phase restores the retained row only and
 // ends where the dropped row is violated by ~0.1 with its gradient out of the retained row's
-// span -- not a stationary point of h. That is no certificate: the phase hands the point back
-// through the reduction resume (h 2 -> 0.1) and the solve converges.
+// span -- not a stationary point of h. That is no certificate: the dropped row is violated, so the
+// phase goes on over every row (before the reduction resume, which h 2 -> 0.1 would allow) and the
+// solve converges.
 TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     const StaleSplit model;
     SqpOptions o = opts_for(QpMode::kWalk);
@@ -914,10 +916,78 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     EXPECT_EQ(res.counters.restoration_entries, 1);
     EXPECT_FALSE(res.infeasibility_certified);
     EXPECT_NE(res.status, SolveStatus::kInfeasible);
-    EXPECT_EQ(res.counters.diagnostics.restoration_reduction_resumes, 1);
+    EXPECT_EQ(res.counters.diagnostics.restoration_reduction_resumes, 0);
     EXPECT_EQ(res.status, SolveStatus::kOptimal);
     EXPECT_NEAR(res.x(0), 1.0, 1e-6);
     EXPECT_NEAR(res.x(1), 0.0, 1e-6);
+}
+
+// A phase over the retained rows that LOWERS the violation and leaves the dropped row violated has
+// not restored it: it never priced that row. It goes on over every row, on either engine.
+// StaleSplit with half the second row and a curvature: from (0, 0.1) the retained row is met at x0
+// = 1, where the dropped row reads 0.55, under the entry's 1 and over a tenth of it. Left there,
+// the solve ended numerical_error with that row off. The only feasible point is (1, -1).
+TEST(SqpEqualityBasis, APhaseThatLeavesADroppedRowViolatedGoesOnOverEveryRow) {
+    std::mt19937 gen(20261226);
+    // A number moved by 1e-15 to 1e-9.
+    const auto nudge = [&gen]() {
+        const double u = static_cast<double>(gen()) / 4294967296.0;
+        const double sign = gen() % 2 == 0 ? 1.0 : -1.0;
+        return sign * std::pow(10.0, -15.0 + 6.0 * u);
+    };
+    for (int i = 0; i <= 1000; ++i) {
+        SCOPED_TRACE(i);
+        // Move 0 is none.
+        const auto moved = [&](double v) { return i == 0 ? v : v + nudge(); };
+        const StaleSplit model(moved(0.5), moved(1.0));
+        // x0 stays 0: there the two gradients are parallel, which is what the split needs.
+        const Vec x0{{0.0, moved(0.1)}};
+        for (const bool kernel : {false, true}) {
+            SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the default engine");
+            SqpOptions o;
+            o.common.verbosity = Verbosity::kSilent;
+            o.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
+                return std::make_unique<RestoreOnce>();
+            };
+            SqpSolver solver(o);
+            if (kernel) {
+                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            }
+            // The point each run of the phase starts from, and the equality rows of each
+            // sub-solve after the solve's own.
+            std::vector<Vec> starts;
+            struct Rows : hven::TraceSink {
+                std::vector<Index> of;
+                void on_solve_begin(const hven::SolveBeginTraceEvent &e) override {
+                    of.push_back(e.sqp->equality_rows);
+                }
+            } rows;
+            solver.attach_trace(&rows);
+            solver.set_iteration_callback(
+                [&](const IterationEvent &e) {
+                    if (e.sqp->depth > 0 && e.iteration == 0) {
+                        starts.push_back(e.x.head(2));
+                    }
+                    return CallbackAction::kContinue;
+                },
+                kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+            const SqpResult res = solver.solve(hven::detail::problem_ref(model), x0);
+            ASSERT_EQ(res.equality_basis.dropped_peak, 1) << "the premise";
+            ASSERT_EQ(res.counters.restoration_entries, 1) << "the premise";
+            ASSERT_EQ(rows.of, (std::vector<Index>{2, 1, 2}))
+                << "a second run, over every row: " << res.message;
+            ASSERT_EQ(starts.size(), 2u);
+            // It starts where the first run got to, not back at the entry.
+            EXPECT_NEAR(starts[1](0), 1.0, 1e-6);
+            EXPECT_GT(std::abs(model.eval_ce(starts[1])(1)), 0.5) << "the premise";
+            ASSERT_EQ(res.status, SolveStatus::kOptimal) << res.message;
+            EXPECT_NEAR(res.x(0), 1.0, 1e-6);
+            EXPECT_NEAR(res.x(1), -1.0, 1e-6);
+        }
+        if (::testing::Test::HasFailure()) {
+            break;
+        }
+    }
 }
 
 // A phase over the retained rows that leaves the violation over every row no lower than it was is
