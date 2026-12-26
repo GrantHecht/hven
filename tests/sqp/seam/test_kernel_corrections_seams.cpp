@@ -8,7 +8,10 @@
 // shows what a call starts from; the solves behind them are real. Compiled only into
 // hven_sqp_seam_tests.
 
+#include <algorithm>
+#include <cmath>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -75,8 +78,8 @@ KernelQpAnswer ask(KernelQpAdapter &k, const QpProblem &qp, const QpSolution *se
 }
 
 // Another problem of the same shape is solved in between, with another working set. Its labels are
-// the wrong ones for the first activity, and with those put back the first problem is solved
-// without an iteration.
+// the wrong ones for the first activity, and with those put back the first problem is solved with
+// the work of a repeat.
 TEST_F(KernelCorrections, LabelsThatArePutBackAreTheOldOnes) {
     KernelQpAdapter k{QpOptions{}};
     EXPECT_FALSE(k.keeps_labels());
@@ -90,6 +93,7 @@ TEST_F(KernelCorrections, LabelsThatArePutBackAreTheOldOnes) {
     for (const bool put_back : {false, true}) {
         SCOPED_TRACE(put_back);
         ASSERT_EQ(ask(k, first, &seed).solution.status, QpStatus::kOptimal);
+        const KernelQpAnswer repeat = ask(k, first, &seed);
         ASSERT_TRUE(k.keeps_labels());
         k.set_labels_aside();
         ASSERT_EQ(ask(k, other, &seed).solution.status, QpStatus::kOptimal);
@@ -99,6 +103,10 @@ TEST_F(KernelCorrections, LabelsThatArePutBackAreTheOldOnes) {
         const KernelQpAnswer again = ask(k, first, &seed);
         ASSERT_EQ(again.solution.status, QpStatus::kOptimal);
         EXPECT_EQ(again.start, put_back ? StartKind::kWarm : StartKind::kSeeded);
+        if (put_back) {
+            EXPECT_EQ(again.iterations, repeat.iterations);
+            EXPECT_EQ(again.factorizations, repeat.factorizations);
+        }
         EXPECT_EQ(again.solution.x, a.solution.x);
     }
 }
@@ -118,6 +126,11 @@ TEST_F(KernelCorrections, LabelsOfAnotherShapeAreNotPutBack) {
     k.set_labels_aside();
     k.put_back_labels();
     EXPECT_TRUE(k.keeps_labels());
+    // What was put back is no longer aside.
+    k.put_back_labels();
+    EXPECT_FALSE(k.keeps_labels());
+
+    ASSERT_EQ(ask(k, first, nullptr).solution.status, QpStatus::kOptimal);
 
     k.set_labels_aside();
     QpProblem wider = first;
@@ -207,6 +220,18 @@ TEST_F(KernelCorrections, StartWarmAndAreStartedFrom) {
     EXPECT_EQ(r.kernel.warm, r.kernel.asked - 1);
 }
 
+// Changes the side of the first basic label, which says nothing. Returns how many it changed.
+std::size_t mark_a_basic_label(KernelResult &r) {
+    for (std::size_t k = 0; k < r.labels.state.size(); ++k) {
+        if (r.labels.state[k] == LabelState::kBasic) {
+            r.labels.side[k] = r.labels.side[k] == NonbasicSide::kLower ? NonbasicSide::kUpper
+                                                                        : NonbasicSide::kLower;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // The answers of the rejected step and of its correction can have one activity, and then a start is
 // warm from either. So the labels of the correction are marked -- the side of a basic label, which
 // says nothing -- and the next call is to start with the mark.
@@ -228,15 +253,8 @@ TEST_F(KernelCorrections, ThatIsTakenGivesTheNextSubproblemItsLabels) {
         if (solve != 1 || call != first) {
             return;
         }
-        for (std::size_t k = 0; k < r.labels.state.size(); ++k) {
-            if (r.labels.state[k] == LabelState::kBasic) {
-                r.labels.side[k] = r.labels.side[k] == NonbasicSide::kLower ? NonbasicSide::kUpper
-                                                                            : NonbasicSide::kLower;
-                expected = r.labels.side;
-                ++marked;
-                break;
-            }
-        }
+        marked = mark_a_basic_label(r);
+        expected = r.labels.side;
     };
     const Solved r = solve(CircleProblem());
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
@@ -283,6 +301,90 @@ TEST_F(KernelCorrections, ThatIsTakenForgetsTheWayDownOfTheRejectedStep) {
         ASSERT_EQ(s.solve(problem_ref(model), model.start_point()).status, SolveStatus::kOptimal);
         ASSERT_TRUE(of_the_rejected_step);
         EXPECT_FALSE(after_the_correction);
+    }
+}
+
+// The circle problem, with the objective raised at the next point where it is read after `raise`
+// is set.
+struct RaisedCircle final : CircleProblem {
+    mutable bool raise = false;
+    double f(double a, double b) const override {
+        return CircleProblem::f(a, b) + (std::exchange(raise, false) ? 1e3 : 0.0);
+    }
+};
+
+// A correction with an answer, whose step is rejected as well. The next subproblem, at the same x
+// with a smaller radius, starts from the labels of the rejected step: the correction's are marked.
+TEST_F(KernelCorrections, ThatIsRejectedLeavesTheLabelsOfTheRejectedStep) {
+    const int first = first_taken_correction();
+    ASSERT_GT(first, 1) << "no correction was taken";
+    const RaisedCircle model;
+    int result = 0;
+    int start = 0;
+    std::size_t marked = 0;
+    std::vector<NonbasicSide> of_the_step;
+    std::vector<NonbasicSide> of_the_correction;
+    std::vector<NonbasicSide> next;
+    StartKind next_kind = StartKind::kCold;
+    Seam::on_start = [&](const KernelStart &s) {
+        if (++start == first + 1) {
+            next = s.labels.side;
+            next_kind = s.kind;
+        }
+    };
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        if (solve != 1) {
+            return;
+        }
+        ++result;
+        if (result == first - 1) {
+            of_the_step = r.labels.side;
+        } else if (result == first) {
+            marked = mark_a_basic_label(r);
+            of_the_correction = r.labels.side;
+            model.raise = true;
+        }
+    };
+    const Solved r = solve(model);
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    ASSERT_GE(r.counters.diagnostics.soc_rejected, 1) << "the correction was not rejected";
+    ASSERT_EQ(refused(r.corrections), 0);
+    ASSERT_EQ(marked, 1u) << "the correction has no basic label";
+    ASSERT_NE(of_the_correction, of_the_step);
+    EXPECT_EQ(next_kind, StartKind::kWarm);
+    EXPECT_EQ(next, of_the_step);
+}
+
+// A correction has the radius of the subproblem whose step it corrects, the smaller of the trust
+// region's and the one of the QP options. Here either of them holds the second step and its
+// correction: the largest entry of both is the radius.
+TEST_F(KernelCorrections, HasTheRadiusOfTheRejectedStep) {
+    constexpr double kRadius = 0.05;
+    for (const bool of_the_qp_options : {false, true}) {
+        SCOPED_TRACE(of_the_qp_options);
+        SqpOptions o = quiet();
+        o.common.max_iterations = 2;
+        if (of_the_qp_options) {
+            o.qp.trust_region_radius = kRadius;
+        } else {
+            o.trust_region_initial = kRadius;
+        }
+        std::vector<double> largest;
+        Seam::on_result = [&](int solve, KernelResult &r) {
+            if (solve == 1) {
+                double m = 0.0;
+                for (const double v : r.x) {
+                    m = std::max(m, std::abs(v));
+                }
+                largest.push_back(m);
+            }
+        };
+        const Solved r = solve(CircleProblem(), /*walk_behind=*/false, o);
+        ASSERT_EQ(r.counters.soc_steps, 1);
+        ASSERT_EQ(r.corrections.asked, 1);
+        ASSERT_EQ(largest.size(), 3u); // two steps and the correction of the second
+        EXPECT_DOUBLE_EQ(largest[1], kRadius);
+        EXPECT_DOUBLE_EQ(largest[2], kRadius);
     }
 }
 

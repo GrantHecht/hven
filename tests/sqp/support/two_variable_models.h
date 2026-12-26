@@ -120,7 +120,7 @@ struct EdgeProblem final : TwoVariableModel {
 
 /// N. Maratos's example: min 2 (|x|^2 - 1) - x0  s.t.  |x|^2 = 1. Solution (1, 0); a full step from
 /// a feasible point raises both the objective and the violation, so a correction is solved.
-struct CircleProblem final : TwoVariableModel {
+struct CircleProblem : TwoVariableModel {
     CircleProblem() : TwoVariableModel(std::cos(0.1), std::sin(0.1), 1e20) {}
     double f(double a, double b) const override { return 2.0 * (a * a + b * b - 1.0) - a; }
     Vec g(double a, double b) const override { return pair(4.0 * a - 1.0, 4.0 * b); }
