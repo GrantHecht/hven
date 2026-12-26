@@ -208,8 +208,8 @@ The check also reads the slope again, over the constraints that are violated or 
 to `feasibility_tol`. The restoration phase can end with a multiplier on an inequality that is
 satisfied by more than that, or without the full one on a constraint that is violated by one
 to two times `feasibility_tol`. At the multipliers found the slope can then be above the limit of the
-second sentence above. Where the check finds no point of lower violation either, the solve ends
-`kNumericalError` with stop reason `kRestorationNoClaim`. That does not say that the point is not
+second sentence above. Where the check could evaluate your model and finds no point of lower
+violation either, the solve ends `kNumericalError` with stop reason `kRestorationNoClaim`. That does not say that the point is not
 stationary: other multipliers might show that it is.
 
 Where the second-order check refutes the point, that is, finds a point of lower violation, and no

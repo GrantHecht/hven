@@ -1935,9 +1935,11 @@ void Checker::run() {
         limited(SecondOrderLimitedReason::kEvaluationFailed);
     }
     // THE SLOPE SPEAKS LAST, and only where the search found nothing: a refutation is a lower
-    // violation that was evaluated, and holds whatever the multiplier is.
-    const bool found_nothing =
-        res_.outcome == SecondOrderOutcome::kPassed || res_.outcome == SecondOrderOutcome::kLimited;
+    // violation that was evaluated, and holds whatever the multiplier is. A search that could not
+    // read the model did not find nothing: it stays a failed evaluation.
+    const bool found_nothing = res_.outcome == SecondOrderOutcome::kPassed ||
+                               (res_.outcome == SecondOrderOutcome::kLimited &&
+                                res_.limited_reason != SecondOrderLimitedReason::kEvaluationFailed);
     if (found_nothing && inconsistent_) {
         limited(SecondOrderLimitedReason::kMultiplierInconsistent);
     } else if (res_.outcome == SecondOrderOutcome::kPassed && !stationary_) {

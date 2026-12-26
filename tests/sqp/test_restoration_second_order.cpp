@@ -738,6 +738,47 @@ TEST_P(SecondOrderCheck, ASlopeAwayFromABoundDoesNotStopTheSearch) {
     }
 }
 
+// 1 + x + y^2 = 0 or 1 + x - y^2 = 0 at the upper bound 0 of x, with a slope that falls away from
+// it, on a model that has no derivatives, or no values, where y is not 0. The check could not look
+// for a lower point: that is what it says, not that the multipliers leave a slope.
+TEST_P(SecondOrderCheck, AFailedEvaluationIsNotTakenForAnInconsistentSlope) {
+    for (const Index n : {2, 110}) { // both tiers
+        for (const bool values : {false, true}) {
+            SCOPED_TRACE(fmt::format("n {}, no {}", n, values ? "values" : "derivatives"));
+            const double q = values ? 1.0 : -1.0;
+            FnModel m(n, 1, 0);
+            m.up_(0) = 0.0;
+            m.ce = [=](const Vec &x) {
+                if (values && x(1) != 0.0) {
+                    throw EvaluationError("no value beside y = 0");
+                }
+                return Vec{{1 + x(0) - q * x(1) * x(1)}};
+            };
+            m.je = [=](const Vec &x) {
+                if (!values && x(1) != 0.0) {
+                    throw EvaluationError("no derivative beside y = 0");
+                }
+                Mat J = Mat::Zero(1, n);
+                J(0, 0) = 1.0;
+                J(0, 1) = -2 * q * x(1);
+                return J;
+            };
+            m.hess = [=](const Vec &, double, const Vec &le, const Vec &) {
+                if (!values) {
+                    throw EvaluationError("no second derivative");
+                }
+                Mat H = Mat::Zero(n, n);
+                H(1, 1) = -2 * q * le(0);
+                return H;
+            };
+            const SecondOrderCheckResult r = check_restoration_second_order(
+                input_at(m, Vec::Zero(n), Vec{{1.0}}, Vec(0), GetParam()));
+            EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+            EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kEvaluationFailed);
+        }
+    }
+}
+
 // 1 + x - q y^2 = 0 beside 2 x = 0 with the multiplier -(1 - delta) / 2: the violation has the
 // slope delta in x, and in y the point is its maximum (q = 1) or nothing (q = 0). The check passes
 // only where the slope is within the stationarity tolerance, and refutes also above it.
@@ -2373,6 +2414,36 @@ TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneWhereTheVariableIsAtItsBound) {
             ASSERT_LE(c.bound - s * r.x(0), 1e-6) << "premise: x is at its bound";
             expect_no_word_at_the_inactive_row(r, s, c.k);
         }
+    }
+}
+
+// 1 + s x / 5 - y^2 in the place of the violated row of beside_a_bound, with no value where y is
+// not 0: the check cannot try the way down, and the solve ends as a failed evaluation.
+TEST_P(SqpNoWordWithoutTheCheck, AFailedEvaluationKeepsItsStatusWhereASlopeIsLeft) {
+    for (const double s : {1.0, -1.0}) {
+        SCOPED_TRACE(s);
+        FnModel m = beside_a_bound(6e-8, 2e-6 * s, -7.5 * s, false);
+        const auto rows = m.ci;
+        m.ci = [rows](const Vec &x) {
+            if (x(1) != 0.0) {
+                throw EvaluationError("no value beside y = 0");
+            }
+            return rows(x);
+        };
+        m.hess = [](const Vec &, double, const Vec &, const Vec &li) {
+            return Mat{{-2 * 6e-8 * li(1), 0.0}, {0.0, -2 * li(0) - 20 * li(1)}};
+        };
+        SqpOptions o = options(false);
+        o.trust_region_initial = 6.0;
+        o.advanced.make_strategy = [] { return std::make_unique<RestoresFirst>(); };
+        SqpSolver solver(o);
+        use_engine(solver, GetParam());
+        const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+        ASSERT_LE(2e-6 - s * r.x(0), 1e-6) << "premise: x is at its bound";
+        ASSERT_GT(-rows(r.x)(1), 1.1e-6) << "premise: the second row is not active";
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kEvaluationFailure) << r.message;
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     }
 }
 
