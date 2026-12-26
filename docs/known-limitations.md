@@ -164,6 +164,9 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
      equals an active variable bound: it could not tell which of them are independent;
    - with more than 105 variables and quasi-Newton second derivatives, otherwise: it searches only a
      few of the directions there are;
+   - with up to 105 variables and quasi-Newton second derivatives, where a constraint bends very
+     little: the check takes the curvature from differences of the Jacobian over a small step, and
+     curvature below about 1e-7 times the size of the Jacobian's entries is lost in their rounding;
    - with quasi-Newton second derivatives, where the way down is curved: a constraint is nearly flat
      at the point and bends towards feasibility farther away, and the check looks along straight
      lines only;
