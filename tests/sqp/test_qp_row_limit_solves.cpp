@@ -323,16 +323,16 @@ struct PlaceCase {
 };
 
 // With the reading it is named for put back to the solver's units, a case ends with another status.
-// The cases are chosen so that rounding does not decide them: the status stays when K, r, s, W, the
-// second row's factor or the radius move by a relative 1e-9 or less.
+// The cases are chosen so that rounding does not decide them: the status stays when K, r, s, W, f,
+// u, the second row's factor or the radius move by a relative 1e-9 or less; a zero stays zero.
 TEST(QpRowLimitSolves, EachReadingDecidesItsSolve) {
     const PlaceCase cases[] = {
         {"a failed QP goes to the elastic rung for rows off in the caller's units", 1e2, 1e-5, 9e-7,
          10, 1.01, true, 1, 1e6, 0.1, true, SolveStatus::kOptimal},
         {"restoration's measure and its end are in the caller's units", 1e4, 1e-4, 0, 1, 1.01,
          false, 0, 100, 1.0, true, SolveStatus::kOptimal},
-        {"restoration resumes only where the caller's rows hold", 1e4, 1e-5, 0, 1, 1.01, true, 0,
-         1e6, 10.0, true, SolveStatus::kNumericalError},
+        {"restoration resumes only where the caller's rows hold", 1e3, 1e-5, 1e-7, 1, 4, true, 1,
+         1e4, 10.0, true, SolveStatus::kNumericalError},
         {"a relaxed step is closed in the caller's units", 1e4, 1e-5, 1e-11, 1, 4, true, 0, 100,
          0.1, false, SolveStatus::kOptimal},
         {"the end check's QP has the row limit", 1e4, 1e-5, 1e-9, 1, 4, false, 1, 100, 10.0, true,
