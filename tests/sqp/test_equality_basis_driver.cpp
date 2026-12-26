@@ -920,6 +920,24 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     EXPECT_EQ(res.status, SolveStatus::kOptimal);
     EXPECT_NEAR(res.x(0), 1.0, 1e-6);
     EXPECT_NEAR(res.x(1), 0.0, 1e-6);
+
+    // With a budget of two iterations none is left to go on over every row when the phase ends. The
+    // claim is still read over the retained rows, so nothing stands for "infeasible" and the word
+    // is the limit's; read over every row the phase would be one that converged at a violating
+    // point.
+    o.common.max_iterations = 2;
+    for (const bool kernel : {false, true}) {
+        SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the walk");
+        SqpSolver short_of(o);
+        if (kernel) {
+            hven::detail::SqpSolverAccess::impl(short_of).use_active_set_kernel(true, false);
+        }
+        const SqpResult r = short_of.solve(hven::detail::problem_ref(model), (model).start_point());
+        EXPECT_EQ(r.counters.restoration_entries, 1) << "the premise";
+        EXPECT_EQ(r.counters.restoration_iters, 1) << "the premise";
+        EXPECT_EQ(r.status, SolveStatus::kIterationLimit) << r.message;
+        EXPECT_FALSE(r.infeasibility_certified);
+    }
 }
 
 // A phase over the retained rows that LOWERS the violation and leaves the dropped row violated has

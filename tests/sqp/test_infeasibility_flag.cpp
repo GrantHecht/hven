@@ -1565,7 +1565,8 @@ TEST_P(EvaluatedPoint, ThePointOfAFailedSubproblemCounts) {
     const SqpResult r = solve_kind(k);
     if (std::get<0>(GetParam())) {
         // One iteration answers no subproblem of the kernel, the phase's neither: it fails, and
-        // nothing is claimed.
+        // nothing is claimed. So this does not show that the point counts; the test of this name in
+        // seam/test_kernel_restoration_seams.cpp does.
         EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
         EXPECT_FALSE(r.infeasibility_certified);
     } else {
@@ -2101,17 +2102,12 @@ struct Runs {
     int all = 0, first_at_three = 0;
     bool main_at_three = false;
 };
-SqpResult solve_and_count(const Model &m, bool kernel, Runs &runs) {
+SqpResult solve_and_count(const Model &m, Runs &runs) {
     SqpOptions opts;
     opts.trust_region_initial = kPathRadius;
     opts.trust_region_max = kPathRadius;
     opts.common.max_iterations = 200;
     SqpSolver solver(opts);
-    if (kernel) {
-#if defined(HVEN_HAS_QP_KERNEL)
-        detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
-#endif
-    }
     solver.set_iteration_callback(
         [&runs](const IterationEvent &ev) {
             const bool there = std::abs(ev.x(0) - 3.0) <= 1e-7;
@@ -2133,42 +2129,32 @@ TEST(FeasiblePointHeld, AnIterateBeforeRestorationStartsAgainCounts) {
     // The first run passes 3 and ends elsewhere. Restoration starts again, from the lower point
     // that the second-order check found or over the row that was set aside, and the second run
     // meets no feasible point.
+    // A phase of the kernel is judged by the violation and ends at the first feasible point, here
+    // 3: on these models it has no second run to start again. Its case is the test of this name in
+    // seam/test_kernel_restoration_seams.cpp.
     for (const bool aside : {false, true}) {
-        for (const bool kernel : {false, true}) {
-#if !defined(HVEN_HAS_QP_KERNEL)
-            if (kernel) {
-                continue;
-            }
-#endif
-            // A phase of the kernel is judged by the violation and ends at the first feasible
-            // point, here 3: on these models it has no second run to start again. Its case is in
-            // seam/test_kernel_restoration_seams.cpp.
-            if (kernel) {
-                continue;
-            }
-            SCOPED_TRACE(testing::Message() << "aside " << aside << ", kernel " << kernel);
-            Runs runs;
-            Model m = aside ? with_a_row_set_aside() : with_a_way_along_y();
-            {
-                // With an objective at 3 the solve goes on from there, and 3 is the solution. The
-                // run over the row that was set aside is then not needed.
-                const SqpResult solved = solve_and_count(m, kernel, runs);
-                ASSERT_EQ(runs.all, aside ? 1 : 2) << "the premise";
-                ASSERT_EQ(runs.first_at_three, 1) << "the premise";
-                EXPECT_EQ(solved.status, SolveStatus::kOptimal) << solved.message;
-                EXPECT_NEAR(solved.x(0), 3.0, 1e-6);
-                runs = Runs{};
-            }
-            m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
-            const SqpResult r = solve_and_count(m, kernel, runs);
-            ASSERT_EQ(r.counters.restoration_entries, 1) << "the premise";
-            ASSERT_EQ(runs.all, 2) << "the premise";
+        SCOPED_TRACE(testing::Message() << "aside " << aside);
+        Runs runs;
+        Model m = aside ? with_a_row_set_aside() : with_a_way_along_y();
+        {
+            // With an objective at 3 the solve goes on from there, and 3 is the solution. The
+            // run over the row that was set aside is then not needed.
+            const SqpResult solved = solve_and_count(m, runs);
+            ASSERT_EQ(runs.all, aside ? 1 : 2) << "the premise";
             ASSERT_EQ(runs.first_at_three, 1) << "the premise";
-            ASSERT_FALSE(runs.main_at_three) << "the premise";
-            ASSERT_EQ(r.equality_basis.dropped_rows.size(), aside ? 1u : 0u) << "the premise";
-            EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, aside ? 0 : 1);
-            expect_no_claim(r);
+            EXPECT_EQ(solved.status, SolveStatus::kOptimal) << solved.message;
+            EXPECT_NEAR(solved.x(0), 3.0, 1e-6);
+            runs = Runs{};
         }
+        m.blind_at = 3.0; // no objective there, so the solve cannot go on from it
+        const SqpResult r = solve_and_count(m, runs);
+        ASSERT_EQ(r.counters.restoration_entries, 1) << "the premise";
+        ASSERT_EQ(runs.all, 2) << "the premise";
+        ASSERT_EQ(runs.first_at_three, 1) << "the premise";
+        ASSERT_FALSE(runs.main_at_three) << "the premise";
+        ASSERT_EQ(r.equality_basis.dropped_rows.size(), aside ? 1u : 0u) << "the premise";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, aside ? 0 : 1);
+        expect_no_claim(r);
     }
 }
 

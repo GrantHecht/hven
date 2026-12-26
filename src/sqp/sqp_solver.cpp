@@ -8667,7 +8667,9 @@ bool SqpSolverImpl::take_left_end(SolveState &st, MajorState &mj) {
     }
     st.lambda_e = std::move(lambda_e);
     st.lambda_i = std::move(mj.left_end->lambda_i);
-    st.prices_without_second_order = true; // the kernel left the point: the objective fell there
+    // The kernel left the point, as the objective fell there. The mark says less for it: it
+    // withholds "infeasible" and does not say that the word would be false.
+    st.prices_without_second_order = true;
     st.seed = std::move(*mj.left_end);
     st.seed.x.setZero(); // never re-center the radius; see WARM SEEDING
     st.have_seed = true;

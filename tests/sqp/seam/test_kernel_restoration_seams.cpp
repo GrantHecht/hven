@@ -1166,6 +1166,164 @@ TEST_F(KernelRestoration, AFeasiblePointOfTheFirstRunIsHeldAcrossTheRestart) {
     EXPECT_FALSE(r.infeasibility_certified) << r.message;
 }
 
+// Three rows along a path of falling violation. At 3 each is within the tolerance of 0.1, though
+// their violation, 0.27, is not. It is least at the upper bound, 3.25, where it is 0.245 and one
+// row misses by 0.24, more than twice the tolerance. There is no objective at 3, so the solve
+// cannot go on from that point.
+struct PathPastAFeasiblePoint final : hven::detail::NlpModel {
+    static hven::test_support::CurveValue c(double x) {
+        return hven::test_support::curve_through(
+            {{2.75, 1.0, -2.0}, {3.0, 0.09, -0.72}, {3.125, 0.04, -0.32}, {3.25, 0.005, -0.24}}, x);
+    }
+    static hven::test_support::CurveValue q(double x) {
+        return hven::test_support::curve_through(
+            {{2.75, 0.09, 0.0}, {3.0, 0.09, 0.64}, {3.125, 0.17, 0.64}, {3.25, 0.24, -0.2}}, x);
+    }
+    static hven::test_support::CurveValue u(double x) {
+        return hven::test_support::curve_through(
+            {{2.75, 0.09, 0.0}, {3.0, 0.09, -0.36}, {3.125, 0.045, -0.36}, {3.25, -0.02, -0.36}},
+            x);
+    }
+    static SpMatRM two(double a, double b) {
+        SpMatRM out(2, 1);
+        out.insert(0, 0) = a;
+        out.insert(1, 0) = b;
+        out.makeCompressed();
+        return out;
+    }
+    Index n() const override { return 1; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 2; }
+    double eval_f(const Vec &x) const override {
+        return std::abs(x(0) - 3.0) <= 1e-7 ? std::numeric_limits<double>::quiet_NaN()
+                                            : 0.5 * x(0) * x(0);
+    }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, x(0)); }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, c(x(0)).value); }
+    Vec eval_ci(const Vec &x) const override { return Vec{{q(x(0)).value, u(x(0)).value}}; }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return TwoRowPath::one(0.0);
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override { return TwoRowPath::one(c(x(0)).slope); }
+    SpMatRM eval_jac_i(const Vec &x) const override { return two(q(x(0)).slope, u(x(0)).slope); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Constant(1, 2.75); }
+    Vec lower_ = Vec::Constant(1, -10.0);
+    Vec upper_ = Vec::Constant(1, 3.25);
+};
+
+// The first run of the phase passes 3, where every row is within the tolerance, and gets no answer
+// at 3.125. The second run starts from there and ends where the violation is least, never back at
+// a feasible point. The first run's point still counts: nothing is claimed.
+TEST_F(KernelRestoration, AnIterateBeforeRestorationStartsAgainCounts) {
+    Seam::on_result = [call = 0](int solve, KernelResult &r) mutable {
+        if (!in_phase()) {
+            return;
+        }
+        call += solve == 1 ? 1 : 0;
+        if (call == 3) {
+            put(r, 0.0);
+            no_descent(r);
+        }
+    };
+    Ladder::exhaust_main_elastic = 1;
+    SqpOptions o = unseeded(0.25);
+    o.trust_region_max = o.trust_region_initial;
+    o.common.feasibility_tol = 0.1;
+    SqpSolver s = solver(o);
+    std::vector<std::vector<double>> paths;
+    s.set_iteration_callback(
+        [&](const IterationEvent &e) {
+            if (e.sqp->depth > 0) {
+                if (e.iteration == 0) {
+                    paths.emplace_back();
+                }
+                paths.back().push_back(e.x(0));
+            }
+            return CallbackAction::kContinue;
+        },
+        kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+    const Solved r = solve_with(s, PathPastAFeasiblePoint());
+    ASSERT_EQ(r.runs.size(), 2u) << "the premise";
+    ASSERT_EQ(paths.size(), 2u) << "the premise";
+    EXPECT_TRUE(std::any_of(paths[0].begin(), paths[0].end(), [](double x) {
+        return std::abs(x - 3.0) <= 1e-7;
+    })) << "the premise: the first run passes 3";
+    for (const double x : paths[1]) {
+        EXPECT_GE(x, 3.125 - 1e-7) << "the premise: the second run meets no feasible point";
+    }
+    EXPECT_NEAR(r.x(0), 3.25, 1e-7) << "the premise: the least violation";
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+}
+
+// c(x) = 0 in one variable, from 0, with an objective that falls and then rises. The first
+// subproblem's step, to 1, reaches a point where the row holds; nowhere else near does it.
+struct RowHoldsAtTheFirstStep final : hven::detail::NlpModel {
+    static hven::test_support::CurveValue c(double x) {
+        return hven::test_support::curve_through(
+            {{0, 1, -1}, {.5, .5, 0, 1}, {.75, 1, 0}, {1, 0, -1}}, x);
+    }
+    static hven::test_support::CurveValue f(double x) {
+        return hven::test_support::curve_through({{0, 0, -4}, {.5, -1, 0}, {1, 5, 0}}, x);
+    }
+    Index n() const override { return 1; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return f(x(0)).value; }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, f(x(0)).slope); }
+    Vec eval_ce(const Vec &x) const override {
+        asked.push_back(x(0));
+        return Vec::Constant(1, c(x(0)).value);
+    }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &) const override {
+        return TwoRowPath::one(s * f(x(0)).curvature + le(0) * c(x(0)).curvature);
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override { return TwoRowPath::one(c(x(0)).slope); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Zero(1); }
+    Vec lower_ = Vec::Constant(1, -std::numeric_limits<double>::infinity());
+    Vec upper_ = Vec::Constant(1, std::numeric_limits<double>::infinity());
+    mutable std::vector<double> asked; ///< where the row was evaluated
+};
+
+// The first subproblem gets no answer; its last point, 1, is tried, found feasible and not taken.
+// The solve ends where the row is violated, and that point alone keeps "infeasible" from being
+// said.
+TEST_F(KernelRestoration, ThePointOfAFailedSubproblemCounts) {
+    // The first answer is none.
+    Seam::on_result = [call = 0](int solve, KernelResult &r) mutable {
+        call += solve == 1 ? 1 : 0;
+        if (call == 1) {
+            no_descent(r);
+        }
+    };
+    SqpOptions o = quiet(1.001); // the step to 1 is inside the region, not on its edge
+    o.trust_region_max = o.trust_region_initial;
+    SqpSolver s = solver(o);
+    std::vector<double> iterates;
+    s.set_iteration_callback(
+        [&](const IterationEvent &e) {
+            iterates.push_back(e.x(0));
+            return CallbackAction::kContinue;
+        },
+        kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+    const RowHoldsAtTheFirstStep m;
+    const Solved r = solve_with(s, m);
+    const auto there = [](double x) { return std::abs(x - 1.0) <= 1e-7; };
+    EXPECT_GE(r.counters.qp_failures_routed, 1) << "the premise";
+    EXPECT_TRUE(std::any_of(m.asked.begin(), m.asked.end(), there)) << "the premise: tried";
+    EXPECT_TRUE(std::none_of(iterates.begin(), iterates.end(), there)) << "the premise: not taken";
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+}
+
 // ---------------------------------------------------------------- the end of a phase
 
 // scale (x0^2 + x0 + x1 - 4) = 0: within a radius of 1/4 the linearized row has no point.

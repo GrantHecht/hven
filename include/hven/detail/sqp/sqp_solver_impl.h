@@ -2741,7 +2741,8 @@ class SqpSolverImpl {
     /// (QpInexactBounds::step_only), in a restoration phase too. A phase's end can become
     /// "infeasible", which its multipliers decide: where those are of an answer that only this
     /// lets through (detail::taken_without_second_order), or are those of a point the kernel left
-    /// (take_left_end), no "infeasible" is claimed.
+    /// (take_left_end), no "infeasible" is claimed. The mark only withholds the word; it does not
+    /// say that "infeasible" would be false at such an end.
     detail::QpInexactBounds main_kernel_bounds() const noexcept {
         detail::QpInexactBounds b = inexact_bounds();
         b.step_only = !walk_behind_kernel_;
@@ -3488,7 +3489,8 @@ class SqpSolverImpl {
     LeastPoint least_point_;
     // On a phase's sub-driver, where its run ended with its point: whether the multipliers it ended
     // on are of an answer taken without its second order (detail::taken_without_second_order) or of
-    // a point the kernel left (take_left_end).
+    // a point the kernel left (take_left_end). Such an end claims no "infeasible", which is not to
+    // say that the claim would be false there.
     bool phase_prices_without_second_order_ = false;
     // WHETHER THIS DRIVER IS A PHASE JUDGED BY THE VIOLATION (restoration.h, WHICH JUDGE A
     // RESTORATION PHASE HAS): set by the phase with the strategy it gives the sub-driver.
