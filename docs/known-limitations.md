@@ -151,6 +151,19 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    violation, a maximizer of the violation can pass the check: `2 - x^4 = 0` started at `x = 0`
    ends `kInfeasible` although `x = 2^(1/4)` satisfies it.
 
+   **What a passed check can miss.** `kPassed` can be reported although the violation falls along a
+   direction, where the negative curvature along it is small against the second derivatives of the
+   constraints as a whole (each constraint weighted with its multiplier). With up to 105 variables
+   the check does not count curvature within `64 n eps` times the norm of that matrix, an allowance
+   for the rounding of the whole matrix (`n` the number of variables, `eps` = 2.2e-16); with more
+   variables, within one millionth of its largest entry. Variables in very different units bring this
+   about: the entries grow with the square of a variable's unit, so one variable can hide the
+   curvature of another. With column scaling the check reads this limit in the solver's scaled
+   variables. It also reads there which variables are at a bound, and whether the multiplier of a
+   bound is large enough to hold its variable. So it can also miss a slope or a curvature along a
+   variable near its bound. No `qp_mode` avoids this. *Today:* bring the variables to comparable
+   size, and start again from another point where an `infeasible` is in doubt.
+
    **Where the check cannot decide.** The solve then ends `kInfeasible` with
    `infeasibility_second_order` at `kLimited`: with the multipliers returned the point is stationary
    for the violation ([in this sense](statuses.md#kinfeasible-certified-or-not)), and whether it is a

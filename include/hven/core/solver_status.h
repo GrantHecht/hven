@@ -396,7 +396,9 @@ enum class SecondOrderCheckState {
     /// n <= 105: every face fully eigen-decomposed, no reduced eigenvalue below
     /// -max(64 n eps ||H||_F, ||H - H'||_F) (the eigen-solver's backward error); n > 105: a
     /// clean inertia read on the cone's span, no reduced eigenvalue below -1e-6 max|H_ij| (a
-    /// shifted tolerance: negative curvature inside the shift is not seen). It implies the
+    /// shifted tolerance: negative curvature inside the shift is not seen). Smaller negative
+    /// curvature passes in both, and column scaling moves these limits and what counts as at a
+    /// bound (docs/known-limitations.md, 6, says when that can hide a way down). It implies the
     /// necessary condition taken over the whole multiplier set, to that tolerance. In EITHER
     /// mode, exact or differenced (quasi-Newton), a critical cone of dimension 0 passes: that
     /// is a first-order fact (the exact Jacobian and the multipliers; no second derivative

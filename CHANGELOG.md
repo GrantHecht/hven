@@ -65,6 +65,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   - In the same releases `kPassed` could be reported although, over the constraints the check counts,
     the multipliers were not stationary to `optimality_tol` in your units. Such an end is now
     `kLimited`, and the message says why; its status and `infeasibility_certified` do not change.
+    What a passed check can still miss, above all with variables in very different units and with
+    column scaling, is in `docs/known-limitations.md`, entry 6.
   - *Now:* the check looks for a point of lower violation there too. Where it finds one the solve
     goes on from it, and can end `optimal`. Where it finds none the solve ends `numerical_error`
     with stop reason `restoration_no_claim`, and the message says why; one that had evaluated a

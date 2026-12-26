@@ -187,8 +187,10 @@ take seconds with millions of nonzeros.
   - `kPassed`: over the constraints of the second sentence the slope is zero to `optimality_tol`,
     apart from what a variable bound within `feasibility_tol` holds back, and along no straight line
     that keeps it zero to first order does their curvature, weighted with the multipliers, lower the
-    violation, to the stated tolerance. It says nothing about constraints satisfied by more than
-    `feasibility_tol`, or about curved paths.
+    violation, to a tolerance relative to the size of all their second derivatives. Smaller negative
+    curvature can be missed, and with column scaling also a slope or a curvature along a variable
+    near its bound: [known limitation 6](known-limitations.md) says when, and what helps. `kPassed`
+    says nothing about constraints satisfied by more than `feasibility_tol`, or about curved paths.
   - `kLimited`: the check could not decide. The point is stationary in the sense above; whether it is
     a local minimizer of the violation is not known, and a point of lower violation, or one that
     satisfies the constraints, can be close by. The flag does not exclude this.
