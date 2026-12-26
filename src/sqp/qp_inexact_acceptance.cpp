@@ -73,20 +73,6 @@ QpInexactBounds qp_inexact_bounds(const QpOptions &qp, double sqp_feasibility_to
     return b;
 }
 
-namespace {
-
-// The one condition that QpInexactBounds::step_only does not ask.
-bool no_second_order(const TerminalCertificate &cert) noexcept {
-    return cert.nonconvex && !cert.inertia_trusted && !(cert.curvature >= 0.0);
-}
-
-} // namespace
-
-bool taken_without_second_order(const QpSolution &qs) noexcept {
-    return qs.inexact_disposition == QpInexactDisposition::kAccepted &&
-           no_second_order(qs.certificate);
-}
-
 QpInexactVerdict qp_inexact_verdict(const TerminalCertificate &cert,
                                     const QpInexactBounds &b) noexcept {
     // A WRONG SIGN IS NEVER ACCEPTED (R1, R2'): the certificate's sign conjunct failed, whichever
@@ -109,7 +95,7 @@ QpInexactVerdict qp_inexact_verdict(const TerminalCertificate &cert,
     if (!first_order) {
         return QpInexactVerdict::kRefusedReading;
     }
-    if (!b.step_only && no_second_order(cert)) {
+    if (!b.step_only && cert.nonconvex && !cert.inertia_trusted && !(cert.curvature >= 0.0)) {
         return QpInexactVerdict::kRefusedCurvature;
     }
     return QpInexactVerdict::kAccepted;

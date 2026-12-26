@@ -1670,7 +1670,7 @@ class SqpSolverImpl {
     /// sub-solve; the cold rung after it would be the same solve again and is not taken. The
     /// caller's word on convexity (QpOptions::hessian_known_convex) is about the Hessian of the
     /// caller's own problem and is not passed on. An answer refused for its second order alone is a
-    /// step there as in the solve around it, and carries no "infeasible" (main_kernel_bounds). A
+    /// step there as in the solve around it (main_kernel_bounds). A
     /// subproblem without an answer is a failed one and switches the phase to the regularized
     /// curvature as a failed walk does. What judges the phase's steps is not the walk's phase's
     /// judge: restoration.h, WHICH JUDGE A RESTORATION PHASE HAS. The phase's stall window
@@ -2741,11 +2741,8 @@ class SqpSolverImpl {
 
     /// The bounds for an answer of main_kernel() -- to a main subproblem, a second-order
     /// correction or the check at an optimal end: with no walk behind the kernel it is a step
-    /// (QpInexactBounds::step_only), in a restoration phase too. A phase's end can become
-    /// "infeasible", which its multipliers decide: where those are of an answer that only this
-    /// lets through (detail::taken_without_second_order), or are those of a point the kernel left
-    /// (take_left_end), no "infeasible" is claimed. The mark only withholds the word; it does not
-    /// say that "infeasible" would be false at such an end.
+    /// (QpInexactBounds::step_only), in a restoration phase too. A phase can end on its
+    /// multipliers: the tests of "infeasible" read them and the point, not where they come from.
     detail::QpInexactBounds main_kernel_bounds() const noexcept {
         detail::QpInexactBounds b = inexact_bounds();
         b.step_only = !walk_behind_kernel_;
@@ -3490,11 +3487,6 @@ class SqpSolverImpl {
         Vec x, lambda_e, lambda_i, z;
     };
     LeastPoint least_point_;
-    // On a phase's sub-driver, where its run ended with its point: whether the multipliers it ended
-    // on are of an answer taken without its second order (detail::taken_without_second_order) or of
-    // a point the kernel left (take_left_end). Such an end claims no "infeasible", which is not to
-    // say that the claim would be false there.
-    bool phase_prices_without_second_order_ = false;
     // WHETHER THIS DRIVER IS A PHASE JUDGED BY THE VIOLATION (restoration.h, WHICH JUDGE A
     // RESTORATION PHASE HAS): set by the phase with the strategy it gives the sub-driver.
     bool phase_judged_by_violation_ = false;

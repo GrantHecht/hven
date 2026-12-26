@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include <hven/core/errors.h>
@@ -919,11 +920,10 @@ TEST_F(KernelRestoration, AnAnswerRefusedForTheSecondOrderAloneIsAStep) {
     EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
 }
 
-// But it carries no "infeasible": the problem, a circle flat enough that no window holds back a
-// slack, is infeasible and the phase ends where its violation
-// is least, on multipliers of such answers. With nonnegative curvature along the step, which was
-// accepted before this rule too, the same end is called infeasible.
-TEST_F(KernelRestoration, NoInfeasibleRestsOnAnAnswerWithoutItsSecondOrder) {
+// The tests of "infeasible" read the point and the multipliers, not where these come from. The
+// problem, a circle flat enough that no window holds back a slack, is infeasible, and the phase
+// ends where its violation is least, on multipliers of such answers.
+TEST_F(KernelRestoration, TheTestsOfInfeasibleDecideOnAnAnswerWithoutItsSecondOrder) {
     for (const double curvature : {-1.0, 1.0}) {
         SCOPED_TRACE(curvature);
         reset();
@@ -936,22 +936,81 @@ TEST_F(KernelRestoration, NoInfeasibleRestsOnAnAnswerWithoutItsSecondOrder) {
         ASSERT_FALSE(r.runs.empty()) << "no restoration";
         EXPECT_GE(r.in_runs(&MainKernelCounts::inexact), 1);
         EXPECT_NEAR(r.feasibility, 99.5, 1e-6);
-        if (curvature < 0.0) {
-            EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
-            EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
-            EXPECT_NE(r.message.find("second order"), std::string::npos) << r.message;
-            EXPECT_FALSE(r.infeasibility_certified);
-        } else {
-            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
-        }
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     }
 }
 
-// The mark that the prices lack their second order goes with the prices the phase ends on, not
-// with those of an earlier point of the last pass. Every answer here lacks its second order and
-// carries no prices. At the corner of least violation the step does not move, and the prices are
-// estimated again there: no answer is behind those.
-TEST_F(KernelRestoration, PricesEstimatedAgainCarryNoWordOfTheAnswersBefore) {
+// min 1/2 |x|^2  s.t.  10 - x0 - x1^2 = 0, |x_j| <= 1, from (0.1, 0): infeasible, and along x1 = 0
+// the phase comes to (1, 0), where the slope of the violation is 0 but for the price of the bound,
+// and from where the violation falls along x1. Every number passes through `move`.
+struct Ridge final : TwoVariableModel {
+    using Move = std::function<double(double)>;
+    explicit Ridge(const Move &move)
+        : TwoVariableModel(move(0.1), 0.0, move(1.0)), to(move(10.0)), slope(move(1.0)),
+          bend(move(1.0)) {}
+    double f(double a, double b) const override { return 0.5 * (a * a + b * b); }
+    Vec g(double a, double b) const override { return pair(a, b); }
+    double c(double a, double b) const override { return to - slope * a - bend * b * b; }
+    Vec row(double, double b) const override { return pair(-slope, -2.0 * bend * b); }
+    Vec curvature(double a, double, double s, double l) const override {
+        if (hole && a > 0.99 && l != 0.0) {
+            throw EvaluationError("no second derivative");
+        }
+        return pair(s, s - 2.0 * bend * l);
+    }
+    bool hole = false; // no second derivative of the row where the phase ends
+    double to, slope, bend;
+};
+
+// Nor do they say less there: a point that the second-order check refutes, and one where it cannot
+// evaluate the model, end with that reason, whether the answer's curvature was verified or not.
+TEST_F(KernelRestoration, TheCheckKeepsItsWordOnAnAnswerWithoutItsSecondOrder) {
+    std::mt19937 gen(20261228);
+    std::array<int, 4> forced{}; // by curvature and hole
+    for (int i = 0; i < 244; ++i) {
+        // The first four are not moved.
+        const auto move = [&gen, i](double v) { return i < 4 ? v : moved(gen, v); };
+        const double curvature = i % 2 == 0 ? -1.0 : 1.0;
+        Ridge m(move);
+        m.hole = i % 4 >= 2;
+        SCOPED_TRACE(fmt::format("move {}, curvature {}, hole {}", i, curvature, m.hole));
+        reset();
+        second_order_unverified_in_phase(
+            1, -1,
+            [](KernelResult &r) { // stays on the ridge
+                r.x[1] = 0.0;
+                r.labels.state[1] = LabelState::kBasic;
+            },
+            [curvature](TerminalCertificate &c) { c.curvature = curvature; });
+        Ladder::exhaust_main_elastic = 1;
+        SqpOptions o = unseeded(move(0.25));
+        o.advanced.max_restoration_escapes = 0;
+        const Followed f = follow(m, o);
+        const Solved &r = f.result;
+        // Rounding in the last step can end the phase before such an answer.
+        forced[static_cast<std::size_t>(i % 4)] += f.refused_for_second_order >= 1 ? 1 : 0;
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1) << "the premise";
+        EXPECT_NEAR(r.x(0), 1.0, 1e-8) << "the premise";
+        EXPECT_EQ(r.x(1), 0.0) << "the premise";
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        EXPECT_EQ(r.stop_reason, m.hole ? StopReason::kEvaluationFailure
+                                        : StopReason::kRestorationSecondOrderRefuted)
+            << r.message;
+        EXPECT_EQ(r.infeasibility_second_order,
+                  m.hole ? SecondOrderCheckState::kNotRun : SecondOrderCheckState::kRefuted);
+        if (::testing::Test::HasFailure()) {
+            break;
+        }
+    }
+    for (const int count : forced) {
+        EXPECT_GE(count, 40) << "the premise: a record shows the answer";
+    }
+}
+
+// Every answer here lacks its second order and carries no prices. At the corner of least violation
+// the step does not move, and the prices are estimated again there: "infeasible" rests on those.
+TEST_F(KernelRestoration, InfeasibleCanRestOnPricesEstimatedAgain) {
     second_order_unverified_in_phase(1, -1, [](KernelResult &r) {
         for (double &y : r.row_multipliers) {
             y *= 3.0;
@@ -969,8 +1028,11 @@ TEST_F(KernelRestoration, PricesEstimatedAgainCarryNoWordOfTheAnswersBefore) {
 // min 1/2 x^2  s.t.  1 - 1/2 x^2 <= 0,  1 <= 0,  |x| <= 1.45, from 1: infeasible by the constant
 // row, with the least violation 1 at every |x| >= sqrt(2). From 1 a phase steps to the bound, with
 // multiplier 1 on the first row, which is off by 0.05 there in the linearization and holds in
-// truth.
+// truth. Every number passes through `move`.
 struct RowPastItsRoot final : hven::detail::NlpModel {
+    explicit RowPastItsRoot(const std::function<double(double)> &move)
+        : first(move(1.0)), bend(move(0.5)), second(move(1.0)), lower_(Vec::Constant(1, -1.45)),
+          upper_(Vec::Constant(1, move(1.45))), start_(Vec::Constant(1, move(1.0))) {}
     static SpMatRM column(const Vec &v) {
         SpMatRM out(v.size(), 1);
         for (Index i = 0; i < v.size(); ++i) {
@@ -985,37 +1047,51 @@ struct RowPastItsRoot final : hven::detail::NlpModel {
     double eval_f(const Vec &x) const override { return 0.5 * x(0) * x(0); }
     Vec eval_grad(const Vec &x) const override { return x; }
     Vec eval_ce(const Vec &) const override { return Vec(0); }
-    Vec eval_ci(const Vec &x) const override { return Vec{{1.0 - 0.5 * x(0) * x(0), 1.0}}; }
+    Vec eval_ci(const Vec &x) const override { return Vec{{first - bend * x(0) * x(0), second}}; }
     SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &l) const override {
-        return column(Vec::Constant(1, s - l(0)));
+        return column(Vec::Constant(1, s - 2.0 * bend * l(0)));
     }
     SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
-    SpMatRM eval_jac_i(const Vec &x) const override { return column(Vec{{-x(0), 0.0}}); }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        return column(Vec{{-2.0 * bend * x(0), 0.0}});
+    }
     const Vec &lower() const override { return lower_; }
     const Vec &upper() const override { return upper_; }
-    Vec start_point() const override { return Vec::Constant(1, 1.0); }
-    Vec lower_ = Vec::Constant(1, -1.45);
-    Vec upper_ = Vec::Constant(1, 1.45);
+    Vec start_point() const override { return start_; }
+    double first, bend, second;
+    Vec lower_, upper_, start_;
 };
 
 // A phase can end on the prices of a point that the kernel left because the objective fell from
-// there. Nothing verified their second order, and no "infeasible" rests on them, also where it
-// would be true, as here. No answer is changed: at the bound the first row holds and its multiplier
-// in hand makes the subproblem concave, so the kernel leaves x and stops where the linearized row
-// begins to be off. The violation has not fallen there and the step is rejected. Of the point left
-// the first row has no price, and with that the phase ends at the bound.
-TEST_F(KernelRestoration, NoInfeasibleRestsOnThePricesOfAPointLeft) {
-    int left = 0;
-    Seam::on_result = [&left](int, KernelResult &r) { left += in_phase() && r.left_end ? 1 : 0; };
-    Ladder::exhaust_main_elastic = 1;
-    const Followed f = follow(RowPastItsRoot(), unseeded(1.0));
-    const Solved &r = f.result;
-    EXPECT_EQ(left, 1) << "the premise";
-    EXPECT_NEAR(r.x(0), 1.45, 1e-9);
-    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
-    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
-    EXPECT_NE(r.message.find("second order"), std::string::npos) << r.message;
-    EXPECT_FALSE(r.infeasibility_certified);
+// there, and "infeasible" can rest on them, as here, where it is true. No answer is changed: at the
+// bound the first row holds and its multiplier in hand makes the subproblem concave, so the kernel
+// leaves x and stops where the linearized row begins to be off. The violation has not fallen there
+// and the step is rejected. Of the point left the first row has no price, and with that the phase
+// ends at the bound.
+TEST_F(KernelRestoration, InfeasibleCanRestOnThePricesOfAPointLeft) {
+    std::mt19937 gen(20261229);
+    for (int i = 0; i < 80; ++i) {
+        SCOPED_TRACE(fmt::format("move {}", i)); // the first is not moved
+        reset();
+        int left = 0;
+        Seam::on_result = [&left](int, KernelResult &r) {
+            left += in_phase() && r.left_end ? 1 : 0;
+        };
+        Ladder::exhaust_main_elastic = 1;
+        const RowPastItsRoot m([&gen, i](double v) { return i == 0 ? v : moved(gen, v); });
+        const Followed f = follow(m, unseeded(1.0));
+        const Solved &r = f.result;
+        EXPECT_EQ(left, 1) << "the premise";
+        EXPECT_NEAR(r.x(0), 1.45, 1e-8);
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_TRUE(r.infeasibility_certified) << r.message;
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
+        EXPECT_NEAR(r.feasibility, 1.0, 1e-8);
+        if (::testing::Test::HasFailure()) {
+            break;
+        }
+    }
 }
 
 // The phase's kernel is given the token, the one of its subproblems and the one of its rungs: asked
