@@ -75,7 +75,7 @@ reads the first level-2 heading as the release's version. At the release it beco
     fact infeasible. With `advanced.max_restoration_escapes` at 0 or used up, a solve that ended
     `acceptable` can now end `numerical_error` with stop reason `restoration_second_order_refuted`,
     and its message says that a point of lower violation was found. Where the slope at the point is
-    not small against the violation that is left, the solve ends as before, `acceptable` or
+    not small against the violation that is left, the solve can still end `acceptable`, or
     `numerical_error` with `restoration_no_claim`, and the message names only that. Under a small
     `max_factorizations` the longer search can use the limit up, and the solve then ends
     `work_limit`.
