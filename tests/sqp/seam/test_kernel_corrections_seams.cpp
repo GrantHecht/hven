@@ -197,10 +197,21 @@ TEST_F(KernelCorrections, StayTheWalksWithTheWalkBehindTheKernel) {
     EXPECT_EQ(r.corrections.asked, 0);
 }
 
+// The circle problem with an entry beside the diagonal of its Hessian, too small to change a step:
+// the entries no longer say that H is convex, so a reading can find its second order unverified.
+struct CircleNotByEntries final : CircleProblem {
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &li) const override {
+        SpMatRM H = CircleProblem::eval_hess(x, s, le, li);
+        H.coeffRef(0, 1) = 1e-30;
+        H.makeCompressed();
+        return H;
+    }
+};
+
 // A correction needs a step, not a proof: an answer that only lacks its second order is taken, as
 // that of a main subproblem is.
 TEST_F(KernelCorrections, WithoutItsSecondOrderIsTakenAsAStepIs) {
-    const Solved plain = solve(CircleProblem());
+    const Solved plain = solve(CircleNotByEntries());
     ASSERT_GE(plain.counters.diagnostics.soc_applied, 1) << "no correction was taken";
     Seam::on_reading = [](bool, TerminalCertificate &c) {
         c.holds = false;
@@ -210,13 +221,22 @@ TEST_F(KernelCorrections, WithoutItsSecondOrderIsTakenAsAStepIs) {
         c.inertia_trusted = false;
         c.curvature = -1.0;
     };
-    const Solved r = solve(CircleProblem());
+    const Solved r = solve(CircleNotByEntries());
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_EQ(r.x, plain.x);
     EXPECT_EQ(r.counters.soc_steps, plain.counters.soc_steps);
     EXPECT_EQ(r.counters.diagnostics.soc_applied, plain.counters.diagnostics.soc_applied);
     EXPECT_EQ(refused(r.corrections), 0);
     EXPECT_GE(r.counters.diagnostics.qp_inexact_accepted_soc, 1);
+    Index unverified = 0;
+    for (const auto &record : r.history) {
+        if (record.sqp && record.sqp->qp_inexact_reason) {
+            ++unverified;
+            EXPECT_EQ(record.sqp->qp_inexact_reason, QpInexactReason::kSecondOrderUnverified);
+            EXPECT_EQ(record.sqp->qp_second_order, QpSecondOrder::kUnverified);
+        }
+    }
+    EXPECT_GE(unverified, 1);
 }
 
 // Which call of the kernel is the first correction, counting from 1: that after the first rejected

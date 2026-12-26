@@ -1430,6 +1430,45 @@ Solved solve_with_the_kernel(const NlpModel &m, bool walk_behind) {
     return solve_with(s, hven::detail::problem_ref(m), m.start_point());
 }
 
+// The kernel also says kInexact of a point whose tests have all held, when its last look at the
+// rows finds one missed beyond its tolerance. The row of the iteration record then names the rows,
+// and not the second order, which here the entries of H give.
+TEST_F(ActiveSetKernelDriverSeams, AMissedRowIsNotReportedAsTheSecondOrder) {
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.H.insert(0, 0) = 2.0;
+    q.H.insert(1, 1) = 1.0;
+    q.g = Vec(2);
+    q.g << -2.0, -1.0;
+    q.Ae = SpMatRM(1, 2);
+    q.Ae.insert(0, 1) = 1.0;
+    q.be = Vec::Constant(1, 0.5);
+    q.Ai = SpMatRM(0, 2);
+    q.bi = Vec(0);
+    q.lower = Vec::Constant(2, -5.0);
+    q.upper = Vec::Constant(2, 5.0);
+    const QpAsNlpModel model(std::move(q), Vec::Zero(2));
+    KernelSeam::on_result = [](int, KernelResult &r) {
+        if (r.status == KernelStatus::kOptimal) {
+            r.status = KernelStatus::kInexact;
+            r.reason = KernelReason::kRowFeasibility;
+        }
+    };
+    const Solved r = solve(model, options());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    Index inexact = 0;
+    for (const auto &record : r.history) {
+        if (record.sqp && record.sqp->qp_inexact_reason) {
+            ++inexact;
+            EXPECT_EQ(record.sqp->qp_inexact_reason, QpInexactReason::kRowFeasibility);
+            EXPECT_EQ(record.sqp->qp_second_order, QpSecondOrder::kConvex);
+        }
+    }
+    EXPECT_GE(inexact, 1);
+    EXPECT_GE(r.counters.diagnostics.qp_inexact_accepted_row_feasibility, 1);
+    EXPECT_EQ(r.counters.diagnostics.qp_inexact_accepted_second_order_unverified, 0);
+}
+
 // With no walk behind the kernel such an answer to a main subproblem is the step, and its
 // multipliers are those of the next point. The row's price, 1/2, is new with that step.
 TEST_F(ActiveSetKernelDriverSeams, AnAnswerWithoutItsSecondOrderIsTheStepAndItsMultipliers) {

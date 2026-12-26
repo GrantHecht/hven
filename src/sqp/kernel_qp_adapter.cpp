@@ -661,8 +661,11 @@ void lower_to(const KernelResult &r, TerminalCertificate &c) {
             mark(why);
         }
     }
-    if (caps.empty()) { // then the second order is what the kernel did not prove
-        mark(Failed::kSecondOrderUnverified);
+    // With no limit of the finished point failed, either the last look at the rows has found one
+    // missed beyond its tolerance, or the second order is what the kernel did not prove.
+    if (caps.empty()) {
+        mark(r.reason == KernelReason::kRowFeasibility ? Failed::kRowGray
+                                                       : Failed::kSecondOrderUnverified);
     }
     for (const Failed why : {Failed::kRowStructural, Failed::kBound, Failed::kRowGray,
                              Failed::kRowAccuracyCap, Failed::kSign, Failed::kStationarity,
