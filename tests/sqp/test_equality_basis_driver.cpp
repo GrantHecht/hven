@@ -1436,19 +1436,22 @@ TwoRowsApart dropped_row_reads(double v) {
     return m;
 }
 
-TEST(SqpEqualityBasis, ADroppedRowNearItsToleranceLimitsWhatIsSaid) {
+TEST(SqpEqualityBasis, ADroppedRowBeyondItsToleranceIsPriced) {
     // Up to 1e-6 the row is satisfied, and a check over the retained rows is one over all of them.
-    // Up to 2e-6 it may keep the multiplier 0, and the check over every row establishes nothing.
-    // Beyond that the phase goes on over every row, and the row gets a price.
+    // Beyond that, however little, the phase goes on over every row and the row gets a price: the
+    // word and the check that supports it then rest on every row.
     for (const double v : {5e-7, 1.5e-6, 2.6e-6, 1.0}) {
         SCOPED_TRACE(v);
         const SqpResult r = restore_first(dropped_row_reads(v));
         ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
         ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
         EXPECT_EQ(r.stop_reason, StopReason::kNone);
-        EXPECT_EQ(r.infeasibility_second_order,
-                  v == 1.5e-6 ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed);
-        EXPECT_EQ(r.lambda(1) == 0.0, v < 2e-6) << r.lambda(1);
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed);
+        if (v <= 1e-6) {
+            EXPECT_EQ(r.lambda(1), 0.0);
+        } else {
+            EXPECT_GT(std::abs(r.lambda(1)), 1e-2);
+        }
         EXPECT_EQ(r.counters.restoration_entries, 1);
     }
 }

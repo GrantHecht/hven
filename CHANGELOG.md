@@ -43,8 +43,7 @@ reads the first level-2 heading as the release's version. At the release it beco
   was entered, within the same restoration entry and the same budget.
   - *Which solves:* those with linearly dependent equality rows at the point of the split
     (`advanced.equality_basis`, on by default) that enter restoration and leave a set-aside row off
-    by more than `feasibility_tol` in your units (by more than twice that, where the restoration
-    was about to report `infeasible`). No other solve changes.
+    by more than `feasibility_tol` in your units. No other solve changes.
   - *For you:* such a solve can end differently (`optimal` where it ended `numerical_error`, for
     one), and its counters can differ.
 - **Fixed: a second restart of one restoration read an object that had already ended** (undefined
