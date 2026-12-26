@@ -1851,21 +1851,19 @@ void Checker::run_large() {
 
 void Checker::run() {
     res_.outcome = SecondOrderOutcome::kLimited;
-    // A LIMIT ALREADY IN FORCE AT ENTRY: a stop request, a deadline or an exhausted
-    // factorization budget -- the check does no work at all (no callback, no decomposition) and is
-    // LIMITED, so the first-order certificate stands as for any other LIMITED. Limits arriving
-    // later are honoured before every operation (kStopped); one arriving DURING the operation that
-    // completes a verdict leaves that verdict standing ("converged beats stop").
+    // A LIMIT ALREADY IN FORCE AT ENTRY ends the check like one that arrives later (kStopped): it
+    // has decided nothing. One arriving DURING the operation that completes a verdict leaves that
+    // verdict standing.
     if (in_.poll) {
         const SecondOrderLimit l = in_.poll();
         if (l != SecondOrderLimit::kNone) {
-            limited(SecondOrderLimitedReason::kLimitInForce);
+            res_.outcome = SecondOrderOutcome::kStopped;
             res_.stopped_by = l;
             return;
         }
     }
     if (in_.factorizations_left && *in_.factorizations_left <= 0) {
-        limited(SecondOrderLimitedReason::kLimitInForce);
+        res_.outcome = SecondOrderOutcome::kStopped;
         res_.stopped_by = SecondOrderLimit::kWork;
         return;
     }

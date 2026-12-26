@@ -152,8 +152,8 @@ std::string linearized_infeasibility_message(const SqpResult &result, const std:
     if (result.infeasibility_second_order == SecondOrderCheckState::kPassed) {
         second_order = "; the point passed the second-order check";
     } else if (result.infeasibility_second_order == SecondOrderCheckState::kLimited) {
-        // `detail` (the engine's) says why, where the reason is one a reader must see: a limit in
-        // force at the check's entry, or a differenced search that found no negative curvature.
+        // `detail` (the engine's) says why, where the reason is one a reader must see: a
+        // differenced search that found no negative curvature.
         second_order =
             detail.empty()
                 ? "; the second-order check was limited and established nothing more"
@@ -244,6 +244,7 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         switch (reason) {
         case StopReason::kNonFiniteStart:
         case StopReason::kNonFiniteIterate:
+        case StopReason::kEvaluationFailure:
             return with_detail("numerical error", detail);
         case StopReason::kSubproblemFailure:
             // The detail: a subproblem that could not be built, which has no retry.

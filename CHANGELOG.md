@@ -37,6 +37,20 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 - **Fixed: a second restart of one restoration read an object that had already ended** (undefined
   behaviour, in 0.2.0 to 0.2.2). No wrong result is known.
+- **Fixed: `infeasible`, also certified, although the second-order check had not run.** A fault of
+  released versions, 0.2.0 to 0.2.2, with two causes: a factorization limit, a deadline, a stop
+  token or a callback's stop that was already in force when the check was due; and second
+  derivatives that the model could not give there (`EvaluationError`) or returned not finite. In
+  both the solve could end `infeasible` on a feasible problem, for example at a start point that
+  maximizes the violation.
+  - *Now:* a limit or stop ends the solve with that limit or stop. A check that cannot evaluate the
+    model ends it `numerical_error` with stop reason `evaluation_failure`; the SQP engine had not
+    used that reason before.
+  - *For you:* a solve that ended `infeasible` in one of these two cases no longer does, also where
+    the problem is in fact infeasible. A stop requested on the restoration's last iteration now ends
+    the solve `interrupted` at the point restoration was entered from. Solves with no limit or stop
+    in force and a model that can be evaluated do not change. `restoration_second_order_limit_stops`
+    now counts the limits that were in force, which `restoration_second_order_limited` counted.
 
 #### SQP: rows in your units on row-scaled solves
 
@@ -2718,12 +2732,13 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   spent, or the point could not be evaluated -- the message says which) ends `kInfeasible`
   UNCERTIFIED with this reason (kNone stays the certified verdict's); certified messages now say
   "passed the second-order check" or "certified to first order". Limits are honoured before every
-  operation of the check: one arriving inside it ends the solve with that limit, never a verdict
+  operation of the check: one arriving inside it ends the solve with that limit
   (one arriving during the operation that completes a verdict leaves the verdict standing); a stop,
   deadline or exhausted factorization budget already in force when the check starts makes it do no
   work and return LIMITED -- one rule for every stop source: a callback's `kStop` returned on the
-  restoration's converged terminal row is a stop in force exactly as a token requested there (the
-  status is unchanged either way, converged beats stop). Every LAPACK decomposition and
+  restoration's converged terminal row is a stop in force exactly as a token requested there. As
+  released, that LIMITED result was still reported `infeasible`: see the fix under 0.2.3. Every
+  LAPACK decomposition and
   factorization the check performs is in `factorizations` and counts against
   `max_factorizations`; `common.threads` applies to them. New internal helper
   `hven/detail/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries added). New

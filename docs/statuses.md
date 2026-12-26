@@ -174,6 +174,14 @@ take seconds with millions of nonzeros.
     tolerance. It does not say that no curve from the point lowers the violation.
   - `kLimited`: the check could not decide.
 
+No solve ends `kInfeasible` here without this check. A factorization limit, a deadline, a stop
+request or a callback's stop that is in force when the check is due, or that arrives inside it,
+ends the solve with that limit or stop (`kWorkLimit`, `kTimeLimit` or `kInterrupted`). Where the
+check needs second derivatives that your model cannot give (an `EvaluationError`) or that are not
+finite, the solve ends `kNumericalError` with stop reason `kEvaluationFailure`, at a point that
+violates the constraints, with no statement about them. Under quasi-Newton second derivatives the
+same holds for the constraint Jacobian at the points the check differences.
+
 Where the second-order check refutes the point, that is, finds a point of lower violation, and no
 escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
 `kRestorationSecondOrderRefuted`, as a failed restoration, and `infeasibility_second_order` is
@@ -263,7 +271,7 @@ certified or not.
 | `kException` | both | `kInterrupted` | An exception escaped the solve. The partial result is `last_result()`. |
 | `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. |
 | `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back; on the interior-point engine also at the start point evaluated again after an iteration that took no step, or in a later phase. That iterate is returned with its multipliers cleared. SQP, scaled solve: also when only the final measurement of the returned point fails; then the last accepted iterate is returned with its multipliers, and the values that could not be measured are NaN. A `kInfeasible` stays when only the objective or its gradient fails there. |
-| `kEvaluationFailure` | interior-point | `kNumericalError` | Every trial evaluation of an iteration failed, and restoration could not take over. |
+| `kEvaluationFailure` | both | `kNumericalError` | Interior-point: every trial evaluation of an iteration failed, and restoration could not take over. SQP: the second-order check of a restoration could not evaluate the model where it needed it. |
 | `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; also restoration converging at a point within `feasibility_tol` from which the solve cannot resume; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
 | `kRestorationLocallyInfeasible` | interior-point | `kInfeasible` (uncertified) | Restoration converged to a point that is still infeasible. |
 | `kSubproblemFailure` | SQP | `kNumericalError` or `kAcceptable` | The QP subproblem failed and its retries were spent, or its quasi-Newton form could not be built. |

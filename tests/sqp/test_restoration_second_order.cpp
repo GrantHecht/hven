@@ -878,12 +878,11 @@ TEST_P(SecondOrderCheck, LargeTierFollowsTheArcWhenTheCompositeRefusesTheGenerat
 
 TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
     const FnModel m = fletcher();
-    // A work budget of zero decompositions is in force at entry: no work, kLimited (V3-3b).
+    // A work budget of zero decompositions is in force at entry: no work, kStopped (V3-3b).
     SecondOrderCheckInput in = input_at(m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
     in.factorizations_left = 0;
     SecondOrderCheckResult r = check_restoration_second_order(in);
-    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
-    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kLimitInForce);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kStopped);
     EXPECT_EQ(r.stopped_by, SecondOrderLimit::kWork);
     EXPECT_EQ(r.factorizations, 0);
     EXPECT_EQ(r.x_escape.size(), 0);
@@ -899,8 +898,8 @@ TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
     EXPECT_EQ(r.factorizations, 1);
     EXPECT_EQ(r.x_escape.size(), 0);
     // A time limit and a stop request landing at the k-th poll, for every k the check reaches:
-    // the first poll is the entry's (a limit in force there is kLimited with no work, V3-3b),
-    // every later one precedes an operation (kStopped).
+    // the first poll is the entry's (a limit in force there is kStopped with no work, V3-3b),
+    // every later one precedes an operation (kStopped too).
     for (const SecondOrderLimit which : {SecondOrderLimit::kTime, SecondOrderLimit::kStop}) {
         SecondOrderCheckInput full = input_at(m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
         int polls = 0;
@@ -916,9 +915,7 @@ TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
             int seen = 0;
             lim.poll = [&seen, k, which] { return ++seen >= k ? which : SecondOrderLimit::kNone; };
             r = check_restoration_second_order(lim);
-            EXPECT_EQ(r.outcome,
-                      k == 1 ? SecondOrderOutcome::kLimited : SecondOrderOutcome::kStopped)
-                << k;
+            EXPECT_EQ(r.outcome, SecondOrderOutcome::kStopped) << k;
             EXPECT_EQ(r.stopped_by, which) << k;
         }
     }
@@ -1068,7 +1065,7 @@ TEST_P(SecondOrderCheck, V3_3a_ALimitArrivingDuringTheTerminalOperationKeepsTheV
     }
 }
 
-TEST_P(SecondOrderCheck, V3_3b_ALimitInForceAtEntryDoesNoWorkAndIsLimited) {
+TEST_P(SecondOrderCheck, V3_3b_ALimitInForceAtEntryDoesNoWorkAndStops) {
     const FnModel base = fletcher();
     struct Case {
         const char *name;
@@ -1087,8 +1084,7 @@ TEST_P(SecondOrderCheck, V3_3b_ALimitInForceAtEntryDoesNoWorkAndIsLimited) {
         }
         in.factorizations_left = c.work;
         const SecondOrderCheckResult r = check_restoration_second_order(in);
-        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited) << c.name;
-        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kLimitInForce) << c.name;
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kStopped) << c.name;
         EXPECT_EQ(r.stopped_by, c.poll ? *c.poll : SecondOrderLimit::kWork) << c.name;
         EXPECT_EQ(m.calls, 0) << c.name << ": no model callback";
         EXPECT_EQ(r.factorizations, 0) << c.name;
@@ -1677,7 +1673,7 @@ TEST_P(SqpSecondOrderCertificate, V3_2_DifferencedModeNeverPasses) {
     expect_partition(r.counters);
 }
 
-TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkBudgetExhaustedAtTheCheckIsLimitedAndDoesNoWork) {
+TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkBudgetExhaustedAtTheCheckEndsAtTheLimitAndDoesNoWork) {
     const FnModel m = fletcher();
     SqpOptions o = options(GetParam());
     o.advanced.max_restoration_escapes = 0;
@@ -1687,18 +1683,14 @@ TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkBudgetExhaustedAtTheCheckIsLimitedA
     ASSERT_GE(check_f, 1);
     o.common.max_factorizations = full.counters.factorizations - check_f;
     const SqpResult r = solve(m, o);
-    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
-    // The first-order verdict stands (kNone, and the state below). x1 has no bound and its slope is
-    // -2 x1, so a proof needs an exact 0.
-    EXPECT_EQ(r.stop_reason, StopReason::kNone);
-    EXPECT_EQ(r.infeasibility_certified, r.x(0) == 0.0) << r.message;
-    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
-    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1);
-    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 0);
+    EXPECT_EQ(r.status, SolveStatus::kWorkLimit) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified) << r.message;
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 1);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_factorizations, 0);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_jacobian_evals, 0);
     EXPECT_EQ(r.counters.factorizations, *o.common.max_factorizations);
-    EXPECT_NE(r.message.find("already in force"), std::string::npos) << r.message;
     expect_partition(r.counters);
 }
 

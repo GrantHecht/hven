@@ -310,9 +310,9 @@ struct SolveResult {
     /// moves some variable by more than it from the returned point, in a direction in which that
     /// variable has no bound.
     ///
-    /// Never set on an interrupted exit: a stop landing on the restoration phase's
-    /// converged row leaves that phase's verdict alone (converged beats stop), so the
-    /// exit stays kInfeasible, and the proof is still tried.
+    /// Never set on an interrupted exit. A stop in force when the second-order check of a
+    /// restoration phase is due -- also one returned on that phase's converged row -- ends
+    /// the solve kInterrupted before any verdict of infeasibility.
     ///
     /// False on every other exit, including other kInfeasible ones, and it is not
     /// derivable from the status or the counters: it is the only field that tells

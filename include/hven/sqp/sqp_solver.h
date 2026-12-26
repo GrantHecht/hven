@@ -232,9 +232,11 @@ class SqpSolver {
     /// reports `kOptimal`. A stop returned inside a restoration sub-solve
     /// (under `kIncludeRestoration`) latches on this solver too; when it cuts the
     /// sub-solve short the solve ends `kInterrupted` at the point restoration was
-    /// entered from (SolveResult::returned_pre_restoration_point), and a stop on
-    /// the sub-solve's converged row, or on a row the token already stopped it
-    /// at, changes nothing (the token's label stands). `kStopReturnBest` stops the
+    /// entered from (SolveResult::returned_pre_restoration_point). A stop on the
+    /// sub-solve's converged row does not cut it short; if the restoration would
+    /// then report infeasibility, the second-order check is due and the solve ends
+    /// `kInterrupted` without that verdict. A stop on a row the token already
+    /// stopped it at changes nothing (the token's label stands). `kStopReturnBest` stops the
     /// same way and returns SolveResult::best_iterate instead (also from a
     /// restoration row); see docs/migration-0.2.md. A stop on the public call's
     /// own terminal row is a no-op. `SolveBudget::stop` is honoured at the same

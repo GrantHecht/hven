@@ -278,7 +278,8 @@ residual at `restoration_proximity > 0`) -- and the check runs only at a point t
 | REFUTED, budget left | escape: the phase restarts from the lower point (`max_restoration_escapes = 3` per entry, within `max_restoration_entries`) |
 | REFUTED, budget spent or lower point unevaluable | `kNumericalError` since 0.2.3, before that `kInfeasible`, **uncertified**, `StopReason::kRestorationSecondOrderRefuted` (new), `infeasibility_second_order = kRefuted`; v3: the message states the mode's claim and the actual cause (escape budget spent / no iterations left / the lower point could not be evaluated), section 13.4 |
 | a work / time / stop limit arriving inside the check (honoured before an operation) | `kWorkLimit` / `kTimeLimit` at the restored point, or `kInterrupted` / `kStopRequested` at the restoration-entry point -- the paths a sub-solve stopped by the same limit takes; never a verdict |
-| (v3) a work / time / stop limit already in force when the check starts | LIMITED, no work done: `kInfeasible`, certified to first order, `infeasibility_second_order = kLimited`, counted in `restoration_second_order_limited`; the message names the limit |
+| (0.2.3) a work / time / stop limit already in force when the check is due | as a limit arriving inside it (the row above), with no work done; counted in `restoration_second_order_limit_stops` |
+| (0.2.3) the check cannot evaluate the model (`kEvaluationFailed`) | `kNumericalError` with `StopReason::kEvaluationFailure`; no word |
 
 `SecondOrderCheckState` (core/solver_status.h) is `{kNotRun, kPassed, kLimited, kRefuted}`: the
 ruling named three states; `kRefuted` is added (flagged) because the refuted exit would otherwise
@@ -303,19 +304,18 @@ have to report "not run" or "limited", both false.
   (ruling V3-3a, no code change; pinned by
   `SecondOrderCheck.V3_3a_ALimitArrivingDuringTheTerminalOperationKeepsTheVerdict`). v2's sentence
   "one arriving during the check cuts it" overstated this and is withdrawn.
-* v3 REVERSES v2's entry exemption (ruling V3-3b): a stop, a deadline or an exhausted factorization
-  budget already in force when the check starts makes it do NO work (no callback, no factorization)
-  and return LIMITED (`kLimitInForce`); the first-order certificate stands as for any other LIMITED,
-  and the message names the limit. `Callback.SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOp...`
-  still holds in status terms and now also asserts the LIMITED state. `common.threads` is applied to
-  every factorization and LAPACK call.
+* v3 reversed v2's entry exemption (ruling V3-3b): a stop, a deadline or an exhausted factorization
+  budget already in force when the check starts made it do NO work and return LIMITED, the
+  first-order certificate standing. 0.2.3 REVERSES the second half: the check still does no work,
+  and the solve ends with that limit or stop. The certificate it left standing was "infeasible"
+  without the second-order check, at points that can be maxima of the violation. `common.threads`
+  is applied to every factorization and LAPACK call.
 * Zero cost when idle: nothing in the check runs, and no counter moves, unless a certification event
   is reached (evidence: the bit-identical count in section 10).
 
 Counters (appended last, v1's seven replaced): `restoration_second_order_checks = _passed + _limited
-+ _escapes + _refuted_stops + _limit_stops` (v3: a check that met a limit already in force at entry
-is in `_limited` -- its state is LIMITED and the certificate stands; `_limit_stops` stays the count of
-limits that arrived inside a check and ended the solve; no counter added), `_factorizations`, `_jacobian_evals`
++ _escapes + _refuted_stops + _limit_stops` (0.2.3: a check that met a limit already in force is
+in `_limit_stops`; no counter added), `_factorizations`, `_jacobian_evals`
 (`kSqpCountersFieldCount` 131 -> 139, `sizeof(SqpCounters)` 1568 -> 1632).
 
 ## 8. Scaling (R6)
@@ -474,7 +474,8 @@ refutes with an evaluated lower point.
 
 * **V3-3a** (finding 3, limits arriving during the terminal operation): no code change; the true
   statement is "limits are honoured before every operation" (section 7, corrected).
-* **V3-3b** (finding 3, limits already in force): reversed, section 7. Bucket: `_limited`.
+* **V3-3b** (finding 3, limits already in force): reversed, section 7. Bucket: `_limited`; since 0.2.3 `_limit_stops`, and the
+  solve ends with the limit.
 * **V3-4** (finding 4): the large tier's pass is a shifted-tolerance statement by design: no reduced
   eigenvalue below `-1e-6 max|H_ij|` (`kSecondOrderLargeShiftRel`); the dense tier's is "no reduced
   eigenvalue below `-max(64 n eps ||H||_F, ||H - H'||_F)`". Both are now written "passed to the
@@ -568,6 +569,9 @@ failing_first_v2.log, ctest logs, movers.txt, v2_to_v3.txt, states.txt, cost.txt
   so it did no work") move. Pinned: `Callback.SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheCheckAlike`
   (the two solves agree on status, state, message and every counter) and the second-order
   assertions added to `Callback.SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedExit`.
+  (Since 0.2.3 a stop in force ends the solve `kInterrupted`, from either source; section 7. The
+  two tests are now `...LimitTheCheckAlike`'s successor `...StopBeforeTheCheckAlike` and
+  `...StopsBeforeTheSecondOrderCheck`.)
 
 ### 13.8 Evidence (V3-7, V3-8)
 
