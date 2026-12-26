@@ -305,11 +305,17 @@ TEST_F(KernelCorrections, ThatIsTakenForgetsTheWayDownOfTheRejectedStep) {
 }
 
 // The circle problem, with the objective raised at the next point where it is read after `raise`
-// is set.
+// is set, and with its row multiplied by `factor`.
 struct RaisedCircle final : CircleProblem {
     mutable bool raise = false;
+    double factor = 1.0;
     double f(double a, double b) const override {
         return CircleProblem::f(a, b) + (std::exchange(raise, false) ? 1e3 : 0.0);
+    }
+    double c(double a, double b) const override { return factor * CircleProblem::c(a, b); }
+    Vec row(double a, double b) const override { return factor * CircleProblem::row(a, b); }
+    Vec curvature(double a, double b, double s, double l) const override {
+        return CircleProblem::curvature(a, b, s, factor * l);
     }
 };
 
@@ -385,6 +391,63 @@ TEST_F(KernelCorrections, HasTheRadiusOfTheRejectedStep) {
         ASSERT_EQ(largest.size(), 3u); // two steps and the correction of the second
         EXPECT_DOUBLE_EQ(largest[1], kRadius);
         EXPECT_DOUBLE_EQ(largest[2], kRadius);
+    }
+}
+
+// The rows of a correction are held to the row limit of its QP, in the caller's units: on a solve
+// that scales the row down it is the limit of the subproblem whose step is corrected, at the same
+// radius, and without row scaling it is the kernel's own tolerance.
+//
+// The limit is read as the tolerance of the kernel's test of its end point. That is the limit
+// times the largest of 1, the row's side and the row's 1-norm times the largest |x_j|; with this
+// radius the last two are below 1 (the row's 1-norm is at most about 110). The product is rounded
+// down, so it can be read a unit in the last place low.
+TEST_F(KernelCorrections, HoldsItsRowsToTheRowLimitOfTheRejectedStep) {
+    constexpr double kRadius = 0.004;
+    for (const bool scaled : {false, true}) {
+        for (const bool of_the_qp_options : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << scaled << of_the_qp_options);
+            SqpOptions o = quiet();
+            o.common.max_iterations = 1;
+            o.row_scaling = scaled;
+            if (of_the_qp_options) {
+                o.qp.trust_region_radius = kRadius;
+            } else {
+                o.trust_region_initial = kRadius;
+            }
+            // So large a factor that the limit of the scaled row is its rounding, which grows
+            // with the radius: a limit of another radius is another number.
+            RaisedCircle model;
+            model.factor = scaled ? 1e10 : 1.0;
+            std::vector<double> limits;
+            std::vector<double> largest;
+            Seam::on_result = [&](int solve, KernelResult &r) {
+                if (solve != 1) {
+                    return;
+                }
+                model.raise = limits.empty(); // the first step is rejected
+                limits.push_back(r.end_tolerance);
+                double m = 0.0;
+                for (const double v : r.x) {
+                    m = std::max(m, std::abs(v));
+                }
+                largest.push_back(m);
+            };
+            const Solved r = solve(model, /*walk_behind=*/false, o);
+            ASSERT_EQ(r.scaling.active, scaled);
+            ASSERT_EQ(r.corrections.asked, 1);
+            ASSERT_EQ(refused(r.corrections), 0);
+            ASSERT_EQ(limits.size(), 2u); // the step and its correction
+            EXPECT_DOUBLE_EQ(largest[0], kRadius);
+            EXPECT_DOUBLE_EQ(largest[1], kRadius);
+            if (scaled) {
+                EXPECT_LT(limits[0], o.qp.feasibility_tol);
+                EXPECT_EQ(limits[1], limits[0]);
+            } else {
+                EXPECT_DOUBLE_EQ(limits[0], o.qp.feasibility_tol);
+                EXPECT_DOUBLE_EQ(limits[1], o.qp.feasibility_tol);
+            }
+        }
     }
 }
 
