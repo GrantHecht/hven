@@ -120,6 +120,11 @@ refused face refinement leaves the answer it was refining in place.
 In the elastic ladder an answer of the active-set kernel that these limits refuse is also used, and
 counted as accepted, if its step really lowers the subproblem's objective.
 
+The active-set kernel applies the same limits to its own inexact answer before the driver sees it.
+An answer refused there is a failed one of the kernel and moves none of the
+`qp_inexact_refused_*` counters, in the main subproblem, an elastic rung and a second-order
+correction alike.
+
 The rule is applied at every place the SQP engine solves a subproblem: the main subproblem and its
 retry, the interior-point QP's fallback, the second-order correction, each elastic rung, the face
 refinement, and all of these inside restoration.

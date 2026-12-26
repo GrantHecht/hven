@@ -4933,6 +4933,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -4952,6 +4954,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -4971,6 +4975,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -4990,6 +4996,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5009,6 +5017,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5028,6 +5038,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5050,6 +5062,8 @@ struct SqpDiagnosticCounters {
     ///        In the elastic ladder an answer of the active-set kernel that these limits refuse
     ///        is also used, and counted as accepted, if its step really lowers the subproblem's
     ///        objective.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5069,6 +5083,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5088,6 +5104,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5107,6 +5125,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5126,6 +5146,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -8724,6 +8746,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8753,6 +8778,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8782,6 +8810,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8811,6 +8842,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8840,6 +8874,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8869,6 +8906,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8903,6 +8943,9 @@ struct SqpCounters {
       "       is also used, and counted as accepted, if its step really lowers the "               \
       "subproblem's\n"                                                                             \
       "       objective.\n"                                                                        \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8932,6 +8975,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8961,6 +9007,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8990,6 +9039,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -9019,6 +9071,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \

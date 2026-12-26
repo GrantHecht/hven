@@ -1976,8 +1976,8 @@ that of a production build. Nothing is compared while a test gives the solves ot
 ### The origin of a step (0.2.3)
 
 `SqpLadderSeam::kernel_steps` has one entry for each row of the top-level driver's history: whether the step is
-the active-set kernel's (the internal switch `SqpSolverImpl::use_active_set_kernel`), and not the walk's, the elastic ladder's or that of a
-promoted second-order correction. The rows of both engines say `kWalk`, the configured mode, and no public record tells them apart;
+the active-set kernel's (the internal switch `SqpSolverImpl::use_active_set_kernel`), and not the walk's or the elastic
+ladder's. For a promoted second-order correction it says whether the correction was the kernel's. The rows of both engines say `kWalk`, the configured mode, and no public record tells them apart;
 `ActiveSetKernelDriverSeams.*` reads it. A production build sets the flag on the internal row and has no reader.
 
 ## A seventeenth seam, on the QP kernel behind the QpProblem interface (0.2.3)
