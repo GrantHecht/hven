@@ -376,7 +376,8 @@ class KernelQpAdapter {
     /// read.
     /// @throws std::invalid_argument for a problem that QpProblem::validate or validate_values
     /// refuses, a bound state that is none, a radius that is NaN or negative, or an
-    /// nlp_feasibility_tol that is not finite and >= 0. For nothing that the kernel finds.
+    /// nlp_feasibility_tol or a row_limit that is not finite and >= 0. For nothing that the kernel
+    /// finds.
     [[nodiscard]] KernelQpAnswer solve(const KernelQpRequest &request);
 
     /// Keeps the labels of the last answer aside, or that there are none, and put_back_labels()

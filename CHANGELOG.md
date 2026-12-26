@@ -52,8 +52,9 @@ reads the first level-2 heading as the release's version. At the release it beco
     `optimal`. Others go to restoration now and can end `infeasible` where they ended with one of
     those words before, and a few that ended `optimal` no longer do and can rarely end
     `infeasible`. The path, and with it the counters, can differ.
-- **Changed: a solve whose QP was refused for a row or bound in your units and is asked again,
-  unchanged, ends `stalled`** instead of running to the iteration limit.
+- **Changed: a solve whose point was refused for a row or bound in your units, and which then asks
+  the same QP again, unchanged and with no step judged between, ends `stalled`** instead of running
+  to the iteration limit (`qp_mode` `kWalk`).
 - **Changed: the message of a solve that ends at a row it cannot meet says so.** Where the message
   names a violated row, it adds how much the rounding of the variables alone can change that row,
   and says when the violation is not above it. A solve that reaches its iteration limit just after
