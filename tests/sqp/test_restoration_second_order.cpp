@@ -44,6 +44,7 @@
 #include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver.h>
@@ -1772,6 +1773,231 @@ TEST_P(SqpSecondOrderCertificate, V3_7_AZeroDimensionalConePassesInBothModes) {
 INSTANTIATE_TEST_SUITE_P(ExactAndQuasiNewton, SqpSecondOrderCertificate, ::testing::Bool(),
                          [](const ::testing::TestParamInfo<bool> &p) {
                              return p.param ? std::string("QuasiNewton") : std::string("Exact");
+                         });
+
+// =================================================================================================
+// NO WORD WITHOUT THE CHECK. A limit or stop already in force when the check is due ends the solve
+// with that limit or stop, and a check that cannot evaluate the model ends it as an evaluation
+// failure. Both on the default QP engine and on the active-set kernel (the parameter).
+
+/// min x^2/2 s.t. c - x^2 = 0, |x| <= 10, from 0. At x = 0 the violation is stationary. With c = 2
+/// it is largest there and the solutions are +-sqrt(2); with c = -1 it is least there and the
+/// problem is infeasible.
+FnModel parabola(double c) {
+    FnModel m(1, 1, 0);
+    m.lo_(0) = -10.0;
+    m.up_(0) = 10.0;
+    m.f = [](const Vec &x) { return 0.5 * x(0) * x(0); };
+    m.grad = [](const Vec &x) { return Vec(x); };
+    m.ce = [c](const Vec &x) { return Vec{{c - x(0) * x(0)}}; };
+    m.je = [](const Vec &x) { return Mat{{-2 * x(0)}}; };
+    m.hess = [](const Vec &, double s, const Vec &le, const Vec &) { return Mat{{s - 2 * le(0)}}; };
+    return m;
+}
+
+void use_engine(SqpSolver &s, bool kernel) {
+    if (kernel) {
+        detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    }
+}
+
+class SqpNoWordWithoutTheCheck : public ::testing::TestWithParam<bool> {};
+
+// Every factorization limit from 1 to 30 (the value at which the limit is spent exactly when the
+// check is due depends on the engine and may move with the platform): none gives a word that the
+// unlimited solve does not give.
+TEST_P(SqpNoWordWithoutTheCheck, NoFactorizationLimitGivesAWordTheUnlimitedSolveDoesNot) {
+    for (const double c : {2.0, -1.0}) {
+        const FnModel m = parabola(c);
+        const auto run = [&](std::optional<Index> limit) {
+            SqpOptions o = options(false);
+            o.common.max_factorizations = limit;
+            SqpSolver s(o);
+            use_engine(s, GetParam());
+            return s.solve(detail::problem_ref(m), m.start_point());
+        };
+        const SqpResult unlimited = run(std::nullopt);
+        ASSERT_EQ(unlimited.status, c > 0.0 ? SolveStatus::kOptimal : SolveStatus::kInfeasible)
+            << unlimited.message;
+        Index stops_at_the_check = 0;
+        for (Index limit = 1; limit <= 30; ++limit) {
+            const SqpResult r = run(limit);
+            EXPECT_TRUE(r.status == unlimited.status || r.status == SolveStatus::kWorkLimit)
+                << "c " << c << ", max_factorizations " << limit << ": " << r.message;
+            stops_at_the_check += r.counters.diagnostics.restoration_second_order_limit_stops;
+            expect_partition(r.counters);
+        }
+        EXPECT_GE(stops_at_the_check, 1) << "premise: some limit is spent when the check is due";
+    }
+}
+
+// A stop or a deadline that arrives on the restoration phase's last row is in force when the check
+// is due.
+TEST_P(SqpNoWordWithoutTheCheck, AStopOrDeadlineInForceAtTheCheckEndsTheSolve) {
+    enum class How { kNothing, kCountRows, kStop, kStopReturnBest, kToken, kBoth, kDeadline };
+    const FnModel m = parabola(2.0);
+    Index rows = 0, last = -1; // rows of the phase seen; the one acted on
+    const auto run = [&](How how) {
+        SqpOptions o = options(false);
+        // The counting run makes no escape, so it has one phase, and its rows are that phase's.
+        if (how == How::kCountRows) {
+            o.advanced.max_restoration_escapes = 0;
+        }
+        // Far beyond what the solve needs. The deadline row waits until it is over, counted from
+        // the first event, which is after the solve's start: it is in force at the check.
+        const auto limit = std::chrono::seconds(5);
+        if (how == How::kDeadline) {
+            o.common.time_limit_seconds = static_cast<double>(limit.count());
+        }
+        std::optional<std::chrono::steady_clock::time_point> first_event;
+        SqpSolver s(o);
+        use_engine(s, GetParam());
+        StopSource source;
+        SolveBudget budget;
+        budget.stop = source.token();
+        rows = 0;
+        s.set_iteration_callback(
+            [&](const IterationEvent &e) {
+                if (!first_event) {
+                    first_event = std::chrono::steady_clock::now();
+                }
+                if (e.sqp->depth == 0 || rows++ != last) {
+                    return CallbackAction::kContinue;
+                }
+                if (how == How::kToken || how == How::kBoth) {
+                    source.request_stop();
+                }
+                if (how == How::kDeadline) {
+                    std::this_thread::sleep_until(*first_event + limit);
+                }
+                if (how == How::kStop || how == How::kBoth) {
+                    return CallbackAction::kStop;
+                }
+                return how == How::kStopReturnBest ? CallbackAction::kStopReturnBest
+                                                   : CallbackAction::kContinue;
+            },
+            kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+        return s.solve(detail::problem_ref(m), m.start_point(), WarmStart{}, budget);
+    };
+    ASSERT_EQ(run(How::kNothing).status, SolveStatus::kOptimal);
+    ASSERT_EQ(run(How::kCountRows).stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    ASSERT_GE(rows, 1);
+    last = rows - 1; // the phase's last row: it has converged, and the check is due
+    struct Case {
+        How how;
+        SolveStatus status;
+        StopReason reason;
+    };
+    for (const Case &c :
+         {Case{How::kStop, SolveStatus::kInterrupted, StopReason::kCallbackStop},
+          Case{How::kStopReturnBest, SolveStatus::kInterrupted, StopReason::kCallbackStop},
+          Case{How::kToken, SolveStatus::kInterrupted, StopReason::kStopRequested},
+          Case{How::kBoth, SolveStatus::kInterrupted, StopReason::kCallbackStop},
+          Case{How::kDeadline, SolveStatus::kTimeLimit, StopReason::kNone}}) {
+        const int how = static_cast<int>(c.how);
+        const SqpResult r = run(c.how);
+        EXPECT_EQ(r.status, c.status) << how << ": " << r.message;
+        EXPECT_EQ(r.stop_reason, c.reason) << how << ": " << r.message;
+        EXPECT_FALSE(r.infeasibility_certified) << how;
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun) << how;
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1) << how;
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 1) << how;
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_factorizations, 0) << how;
+        expect_partition(r.counters);
+    }
+}
+
+// Second derivatives that the model cannot give, or that are not finite, where the check needs
+// them: no word, on a feasible problem and on an infeasible one. Under differences the second
+// derivatives are made from the Jacobian, so a Jacobian that cannot be evaluated beside the point
+// is the same case.
+// The start is feasible, so no infeasibility is claimed anywhere in the solve; a check that cannot
+// evaluate the model afterwards does not replace that answer.
+TEST_P(SqpNoWordWithoutTheCheck, AFeasiblePointSeenStillEndsStalled) {
+    FnModel m(1, 0, 1);
+    m.lo_(0) = -10.0;
+    m.up_(0) = 10.0;
+    m.f = [](const Vec &x) { return 0.5 * x(0) * x(0); };
+    m.grad = [](const Vec &x) { return Vec(x); };
+    m.ci = [](const Vec &x) {
+        const double t = x(0);
+        return Vec{{0.5 * (t * t * t * t / 4 - 5.5 * t * t * t / 3 + 3 * t * t) + 1}};
+    };
+    m.ji = [](const Vec &x) { return Mat{{0.5 * x(0) * (x(0) - 1.5) * (x(0) - 4)}}; };
+    // The rows' curvature cannot be had beside 0, where the restoration ends.
+    m.hess = [](const Vec &x, double s, const Vec &, const Vec &li) {
+        if (li(0) != 0.0 && std::abs(x(0)) < 1e-3) {
+            throw EvaluationError("no second derivative");
+        }
+        return Mat{{s + li(0) * 0.5 * (3 * x(0) * x(0) - 11 * x(0) + 6)}};
+    };
+    SqpOptions o = options(false);
+    o.trust_region_initial = 10.0;
+    SqpSolver s(o);
+    use_engine(s, GetParam());
+    const SqpResult r = s.solve(detail::problem_ref(m), Vec::Constant(1, 4.0));
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone) << r.message;
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1);
+    expect_partition(r.counters);
+}
+
+TEST_P(SqpNoWordWithoutTheCheck, ACheckThatCannotEvaluateTheModelGivesNoWord) {
+    enum class Fails { kThrows, kNotFinite, kJacobianBesideThePoint };
+    for (const Fails fails : {Fails::kThrows, Fails::kNotFinite, Fails::kJacobianBesideThePoint}) {
+        for (const double c : {2.0, -1.0}) {
+            const int which = static_cast<int>(fails);
+            FnModel m = parabola(c);
+            const auto hess = m.hess;
+            const auto je = m.je;
+            // Only the rows' curvature (objective weight 0, a price that is not 0): the phase and
+            // the check ask for it, the main iteration does not.
+            if (fails == Fails::kThrows || fails == Fails::kNotFinite) {
+                m.hess = [hess, fails](const Vec &x, double s, const Vec &le, const Vec &li) {
+                    if (s != 0.0 || le(0) == 0.0) {
+                        return hess(x, s, le, li);
+                    }
+                    if (fails == Fails::kThrows) {
+                        throw EvaluationError("no second derivative");
+                    }
+                    return Mat{{std::numeric_limits<double>::quiet_NaN()}};
+                };
+            } else {
+                m.je = [je](const Vec &x) {
+                    if (x(0) != 0.0) {
+                        throw EvaluationError("no derivative beside 0");
+                    }
+                    return je(x);
+                };
+            }
+            SqpSolver s(options(fails == Fails::kJacobianBesideThePoint));
+            use_engine(s, GetParam());
+            const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError)
+                << which << " c " << c << ": " << r.message;
+            EXPECT_EQ(r.stop_reason, StopReason::kEvaluationFailure)
+                << which << " c " << c << ": " << r.message;
+            EXPECT_FALSE(r.infeasibility_certified) << which << " c " << c;
+            EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun)
+                << which << " c " << c;
+            EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1) << which;
+            EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1) << which;
+            EXPECT_NE(r.message.find("second derivatives could not be evaluated"),
+                      std::string::npos)
+                << which << " c " << c << ": " << r.message;
+            ASSERT_EQ(r.x.size(), 1);
+            EXPECT_LE(std::abs(r.x(0)), 1e-6) << which << " c " << c;
+            expect_partition(r.counters);
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(DefaultAndKernel, SqpNoWordWithoutTheCheck, ::testing::Bool(),
+                         [](const ::testing::TestParamInfo<bool> &i) {
+                             return i.param ? "Kernel" : "Default";
                          });
 
 } // namespace
