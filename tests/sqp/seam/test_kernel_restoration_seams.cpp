@@ -7,12 +7,14 @@
 // (docs/testing.md); the solves behind them are real. Compiled only into hven_sqp_seam_tests.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <limits>
 #include <memory>
 #include <numbers>
 #include <numeric>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -442,18 +444,41 @@ TEST_F(KernelRestoration, TheCallersWordOnConvexityIsNotPassedOn) {
 
 // ---------------------------------------------------------------- how an answer is judged
 
-// The same answer of a main subproblem of the solve is a step (main_kernel_bounds). In a phase it
-// is refused: the phase's end can become "infeasible", and no check follows it. So the phase takes
-// the route of any failed subproblem, the switch of its curvature, without trying the point.
-TEST_F(KernelRestoration, AnAnswerRefusedForTheSecondOrderAloneStaysRefused) {
+// As a main subproblem of the solve, such an answer of a phase is a step (main_kernel_bounds): the
+// phase goes on with it, on the exact curvature.
+TEST_F(KernelRestoration, AnAnswerRefusedForTheSecondOrderAloneIsAStep) {
     second_order_unverified_in_phase(1, 1);
     const Solved r = solve(ValleyProblem());
-    ASSERT_GE(r.runs.size(), 2u);
-    EXPECT_EQ(r.runs[0].main.refused_inexact, 1);
-    EXPECT_EQ(r.runs[0].main.asked, 1);
-    EXPECT_EQ(r.runs[0].main.inexact, 0);
-    EXPECT_EQ(r.switches(), 1);
+    ASSERT_EQ(r.runs.size(), 1u);
+    EXPECT_EQ(r.runs[0].main.refused_inexact, 0);
+    EXPECT_EQ(r.runs[0].main.inexact, 1);
+    EXPECT_EQ(r.switches(), 0);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
+}
+
+// But it carries no "infeasible": the problem is infeasible and the phase ends where its violation
+// is least, on multipliers of such answers. With nonnegative curvature along the step, which was
+// accepted before this rule too, the same end is called infeasible.
+TEST_F(KernelRestoration, NoInfeasibleRestsOnAnAnswerWithoutItsSecondOrder) {
+    for (const double curvature : {-1.0, 1.0}) {
+        SCOPED_TRACE(curvature);
+        reset();
+        second_order_unverified_in_phase(
+            1, -1, nullptr, [curvature](TerminalCertificate &c) { c.curvature = curvature; });
+        const Solved r = solve(sum_is_four());
+        ASSERT_FALSE(r.runs.empty()) << "no restoration";
+        EXPECT_GE(r.in_runs(&MainKernelCounts::inexact), 1);
+        EXPECT_NEAR(r.feasibility, 2.0, 1e-6);
+        if (curvature < 0.0) {
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+            EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+            EXPECT_NE(r.message.find("second order"), std::string::npos) << r.message;
+            EXPECT_FALSE(r.infeasibility_certified);
+        } else {
+            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        }
+    }
 }
 
 // The phase has no check at its optimal end: that is a rule of the solve around it.
@@ -517,25 +542,16 @@ TEST_F(KernelRestoration, AnExhaustedLadderSwitches) {
     EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
 }
 
-// No hook makes this subproblem infeasible: after the first step the row is off by 50, its slope is
-// 1/8 again, and within twice the first radius x and the slack take off no more than 9 1/8. The
-// rungs are the kernel's, on a Hessian that is negative along x0, and the caller's word on
-// convexity does not reach them. The problem has solutions, and nothing else is claimed.
-TEST_F(KernelRestoration, ASubproblemWithoutAPointInItsWindowGoesToTheKernelsRungs) {
-    int unshown = 0;
-    Seam::on_result = [&](int, KernelResult &r) {
-        if (in_phase() && r.x.size() > kPhaseColumns && r.finished) {
-            EXPECT_NE(r.finished->report, SecondOrder::kDeclared);
-            unshown += r.finished->report != SecondOrder::kConvex ? 1 : 0;
-        }
-    };
-    SqpOptions o = quiet(4.0);
-    o.qp.hessian_known_convex = true;
-    const Solved r = bend(BentRow(50.0, /*is_wave=*/true), 6, o);
+// The walk's phase can leave a row violated after a step, and the next subproblem then has no point
+// in its window. Judged by the violation every iterate has its slacks in closed form, so p = 0
+// satisfies the rows of every subproblem and the phase climbs no ladder of its own accord.
+TEST_F(KernelRestoration, EverySubproblemOfAPhaseHasAPoint) {
+    const Solved r = bend(BentRow(50.0, /*is_wave=*/true), 6, quiet(4.0));
     ASSERT_FALSE(r.runs.empty()) << "no restoration";
-    EXPECT_GE(r.runs.front().main.infeasible_in_window, 1);
-    EXPECT_GE(r.runs.front().elastic.asked, 1);
-    EXPECT_GE(unshown, 1) << "no rung of the phase was nonconvex";
+    for (const RestorationRunKernelCounts &run : r.runs) {
+        EXPECT_EQ(run.main.infeasible_in_window, 0);
+        EXPECT_EQ(run.elastic.asked, 0);
+    }
     EXPECT_EQ(r.walks() + r.walks_in_restoration(), 0);
     EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
     EXPECT_FALSE(r.infeasibility_certified) << r.message;
@@ -682,6 +698,255 @@ TEST_F(KernelRestoration, AnErrorThatLeavesTheSolveKeepsTheCounts) {
     const SqpSolverImpl &impl = SqpSolverAccess::impl(s);
     ASSERT_EQ(impl.restoration_kernel_counts().size(), 1u);
     EXPECT_EQ(impl.restoration_kernel_counts().front().main.asked, 1);
+}
+
+// ---------------------------------------------------------------- the judge of a phase's steps
+
+double violation(const NlpModel &m, const Vec &x) {
+    Vec ce, ci;
+    m.eval_ce_in_place(x, ce);
+    m.eval_ci_in_place(x, ci);
+    return (ce.size() > 0 ? ce.lpNorm<1>() : 0.0) + (ci.size() > 0 ? ci.cwiseMax(0.0).sum() : 0.0);
+}
+
+// The violation at every iterate of every sub-solve of the phases of a solve, one list each.
+struct Followed {
+    Solved result;
+    std::vector<std::vector<double>> paths;
+};
+Followed follow(const NlpModel &m, const SqpOptions &o, bool walk_behind = false) {
+    SqpSolver s = solver(o, walk_behind);
+    Followed out;
+    Index last = std::numeric_limits<Index>::max();
+    s.set_iteration_callback(
+        [&](const IterationEvent &e) {
+            if (e.sqp->depth > 0) {
+                if (e.iteration <= last) {
+                    out.paths.emplace_back();
+                }
+                last = e.iteration;
+                out.paths.back().push_back(violation(m, e.x.head(m.n())));
+            }
+            return CallbackAction::kContinue;
+        },
+        kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+    out.result = solve_with(s, m);
+    return out;
+}
+
+// The first iterate of a phase that is above the one before it, beyond rounding; -1 for none.
+int first_rise(const std::vector<double> &path) {
+    for (std::size_t k = 1; k < path.size(); ++k) {
+        if (!(path[k] <= path[k - 1] + 1e-12 * std::max(1.0, path[k - 1]))) {
+            return static_cast<int>(k);
+        }
+    }
+    return -1;
+}
+
+SqpOptions bent_options(double radius, int majors, bool corrections) {
+    SqpOptions o = quiet(radius);
+    o.advanced.second_order_correction = corrections;
+    o.common.max_iterations = majors;
+    return o;
+}
+
+// The first step of the phase runs to the corner of its region, along which the model is flat: the
+// slack falls by what the linearization promises and the row is left off by the height. A funnel
+// 100 wide takes that step for any height under 99 -- the walk's phase does. Judged by the
+// violation, no step of the phase raises it.
+TEST_F(KernelRestoration, NoAcceptedStepRaisesTheViolation) {
+    int grew_under_the_funnel = 0;
+    for (const bool wave : {false, true}) {
+        for (const double height : {2.0, 50.0, 90.0, 200.0}) {
+            SCOPED_TRACE(::testing::Message() << "height " << height << ", wave " << wave);
+            const BentRow m(height, wave);
+            for (const bool walk_behind : {false, true}) {
+                reset();
+                Ladder::exhaust_main_elastic = 1;
+                const Followed f = follow(m, bent_options(4.0, 60, false), walk_behind);
+                ASSERT_FALSE(f.paths.empty()) << "no restoration";
+                for (const std::vector<double> &path : f.paths) {
+                    if (walk_behind) {
+                        grew_under_the_funnel += first_rise(path) >= 0 ? 1 : 0;
+                    } else {
+                        EXPECT_EQ(first_rise(path), -1);
+                    }
+                }
+                if (!walk_behind) {
+                    EXPECT_LT(f.paths.front().back(), f.paths.front().front());
+                }
+            }
+        }
+    }
+    EXPECT_GE(grew_under_the_funnel, 1) << "the models do not tell the two judges apart";
+}
+
+// The last point of a subproblem that failed is judged the same way. With the first subproblem of
+// both runs of the phase unanswered, the regularized run tries that point: the model promises a
+// fall of the slack, and the violation at the point is higher.
+TEST_F(KernelRestoration, TheLastPointOfAFailedSubproblemIsJudgedByTheViolation) {
+    for (const double height : {50.0, 200.0}) {
+        SCOPED_TRACE(height);
+        reset();
+        change_in_phase(1, 2, no_descent);
+        Ladder::exhaust_main_elastic = 1;
+        const Followed f = follow(BentRow(height), bent_options(4.0, 60, false));
+        ASSERT_GE(f.result.runs.size(), 2u);
+        EXPECT_EQ(f.result.runs[1].main.last_points_judged, 1);
+        EXPECT_EQ(f.result.runs[1].main.last_points_accepted, 0);
+        for (const std::vector<double> &path : f.paths) {
+            EXPECT_EQ(first_rise(path), -1);
+        }
+    }
+}
+
+// And so is a second-order correction.
+TEST_F(KernelRestoration, ACorrectionIsJudgedByTheViolation) {
+    Index corrections = 0;
+    for (const bool wave : {false, true}) {
+        for (const double height : {2.0, 8.0, 20.0, 50.0, 90.0, 200.0}) {
+            for (const double radius : {1.0, 4.0}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "height " << height << ", wave " << wave << ", radius " << radius);
+                reset();
+                Ladder::exhaust_main_elastic = 1;
+                const Followed f = follow(BentRow(height, wave), bent_options(radius, 60, true));
+                for (const RestorationRunKernelCounts &run : f.result.runs) {
+                    corrections += run.correction.asked;
+                }
+                for (const std::vector<double> &path : f.paths) {
+                    EXPECT_EQ(first_rise(path), -1);
+                }
+            }
+        }
+    }
+    EXPECT_GE(corrections, 1);
+}
+
+// A number moved by a part in 1e15 to 1e9.
+double moved(std::mt19937 &gen, double v) {
+    const double u = static_cast<double>(gen()) / 4294967296.0;
+    const double sign = gen() % 2 == 0 ? 1.0 : -1.0;
+    return v * (1.0 + sign * std::pow(10.0, -15.0 + 6.0 * u));
+}
+
+// Over a family of models and 1,000 moves of their numbers: no phase ends above its entry, no step
+// of a phase raises the violation, and a problem with solutions is not called infeasible.
+TEST_F(KernelRestoration, NoPhaseEndsAboveItsEntry) {
+    std::mt19937 gen(20261226);
+    int phases = 0;
+    for (int i = 0; i < 1000; ++i) {
+        SCOPED_TRACE(i);
+        reset();
+        std::unique_ptr<NlpModel> m;
+        SqpOptions o = bent_options(moved(gen, 4.0), 60, i % 3 == 0);
+        bool feasible = true;
+        switch (i % 4) {
+        case 0:
+        case 1: {
+            const std::array<double, 6> heights{0.5, 2.0, 20.0, 50.0, 200.0, 1000.0};
+            m = std::make_unique<BentRow>(moved(gen, heights[(i / 4) % heights.size()]),
+                                          i % 4 == 1);
+            Ladder::exhaust_main_elastic = 1;
+            break;
+        }
+        case 2:
+            m = std::make_unique<ValleyProblem>(moved(gen, i % 8 == 2 ? 5.0 : 0.0005));
+            o.trust_region_initial = moved(gen, 8.0);
+            break;
+        default: {
+            Vec from(2);
+            from << moved(gen, 0.1), moved(gen, -0.2);
+            m = std::make_unique<QpAsNlpModel>(sum_is_four(from));
+            o.trust_region_initial = moved(gen, 1.0);
+            feasible = false;
+            break;
+        }
+        }
+        const Followed f = follow(*m, o);
+        const SqpCounters &c = f.result.counters;
+        if (c.restoration_entries > 0) {
+            ++phases;
+            EXPECT_LE(c.diagnostics.restoration_h_out,
+                      c.diagnostics.restoration_h_in * (1.0 + 1e-12) + 1e-12);
+        }
+        for (const std::vector<double> &path : f.paths) {
+            EXPECT_EQ(first_rise(path), -1);
+        }
+        if (feasible) {
+            EXPECT_NE(f.result.status, SolveStatus::kInfeasible) << f.result.message;
+        }
+        if (::testing::Test::HasFailure()) {
+            break;
+        }
+    }
+    EXPECT_GE(phases, 500);
+}
+
+// ---------------------------------------------------------------- the end of a phase
+
+// scale (x0^2 + x0 + x1 - 4) = 0: within a radius of 1/4 the linearized row has no point.
+struct ScaledRow final : TwoVariableModel {
+    explicit ScaledRow(double times) : TwoVariableModel(0.0, 0.0, 10.0), scale(times) {}
+    double f(double a, double b) const override { return 0.5 * (a * a + b * b); }
+    Vec g(double a, double b) const override { return pair(a, b); }
+    double c(double a, double b) const override { return scale * (a * a + a + b - 4.0); }
+    Vec row(double a, double) const override { return pair(scale * (2.0 * a + 1.0), scale); }
+    Vec curvature(double, double, double s, double l) const override {
+        return pair(s + 2.0 * scale * l, s);
+    }
+    double scale;
+};
+
+// The phase stops at the first iterate that is feasible to feasibility_tol in the caller's units.
+// On a row-scaled solve the row's factor is 1e-6: the solver's units would read an iterate as
+// feasible that misses the row by up to 1.
+TEST_F(KernelRestoration, APhaseStopsAtItsFirstFeasiblePoint) {
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled);
+        reset();
+        Ladder::exhaust_main_elastic = 1;
+        SqpOptions o = bent_options(0.25, 60, false);
+        o.row_scaling = scaled;
+        const double tol = o.common.feasibility_tol;
+        const Followed f = follow(ScaledRow(scaled ? 1e8 : 1.0), o);
+        ASSERT_EQ(f.paths.size(), 1u);
+        const std::vector<double> &path = f.paths.front();
+        ASSERT_GE(path.size(), 2u);
+        for (std::size_t k = 0; k + 1 < path.size(); ++k) {
+            EXPECT_GT(path[k], tol) << "a feasible iterate before the last, " << k;
+        }
+        EXPECT_LE(path.back(), tol);
+        if (scaled) {
+            EXPECT_TRUE(std::any_of(path.begin(), path.end() - 1, [](double h) {
+                return h <= 1.0;
+            })) << "no iterate tells the two units apart";
+        }
+        EXPECT_EQ(f.result.status, SolveStatus::kOptimal) << f.result.message;
+    }
+}
+
+// The judge alone: at least kFunnelSigma of the promised fall, and a fall.
+TEST_F(KernelRestoration, TheJudgeAsksForAShareOfThePromisedFall) {
+    hven::detail::RestorationViolationStrategy judge;
+    const auto verdict = [&](double h_old, double h_new, double promised) {
+        hven::detail::StepContext ctx;
+        ctx.f_old = h_old;
+        ctx.f_new = h_new;
+        ctx.pred_df = promised;
+        return judge.judge(ctx);
+    };
+    const double share = hven::detail::kFunnelSigma;
+    EXPECT_EQ(verdict(2.0, 1.0, 1.0), StepVerdict::kAcceptObjectiveStep);
+    EXPECT_EQ(verdict(1.0, 1.0 - 2.0 * share, 1.0), StepVerdict::kAcceptObjectiveStep);
+    EXPECT_EQ(verdict(1.0, 1.0 - 0.5 * share, 1.0), StepVerdict::kReject);
+    EXPECT_EQ(judge.last_reject_cause(), hven::detail::RejectCause::kArmijo);
+    EXPECT_EQ(verdict(1.0, 1.0, 1e-320), StepVerdict::kReject); // the share rounds to 0
+    EXPECT_EQ(verdict(1.0, 0.5, 0.0), StepVerdict::kReject);
+    EXPECT_EQ(verdict(1.0, 0.5, -1.0), StepVerdict::kReject);
+    EXPECT_EQ(verdict(1.0, std::numeric_limits<double>::quiet_NaN(), 1.0), StepVerdict::kReject);
+    EXPECT_EQ(judge.last_reject_cause(), hven::detail::RejectCause::kNonFinite);
 }
 
 } // namespace

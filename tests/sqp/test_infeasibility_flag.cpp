@@ -1555,12 +1555,22 @@ TEST_P(EvaluatedPoint, AnElasticStepsPointCounts) {
     EXPECT_NEAR(k.model.asked[1], k.point, 1e-9);
 }
 TEST_P(EvaluatedPoint, ARestorationTrialPointCounts) {
+    // A phase of the kernel is judged by the violation (restoration.h): a feasible trial point
+    // lowers it to 0 and is taken, so there is no such point that no iterate stood at.
+    if (std::get<0>(GetParam())) {
+        GTEST_SKIP() << "a feasible trial point of a phase of the kernel is taken";
+    }
     for (const bool soc : {false, true}) {
         SCOPED_TRACE(soc);
         expect_no_claim(solve_kind(phase_kind(phase_row, phase_inequality, 3.0, soc)));
     }
 }
 TEST_P(EvaluatedPoint, ARestorationCorrectionPointCounts) {
+    // Judged by the violation the phase takes another path, on which no correction reaches the
+    // point; a correction is measured as a trial is (test_kernel_restoration_seams.cpp).
+    if (std::get<0>(GetParam())) {
+        GTEST_SKIP() << "no correction of the phase of the kernel reaches the point";
+    }
     expect_no_claim(
         solve_kind(phase_kind(phase_corrected_row, phase_corrected_inequality, 2.5, true)));
 }
@@ -2093,6 +2103,11 @@ TEST(FeasiblePointHeld, AnIterateBeforeRestorationStartsAgainCounts) {
                 continue;
             }
 #endif
+            // A phase of the kernel is judged by the violation and ends at the first feasible
+            // point, here 3: on these models it has no second run to start again.
+            if (kernel) {
+                continue;
+            }
             SCOPED_TRACE(testing::Message() << "aside " << aside << ", kernel " << kernel);
             Runs runs;
             Model m = aside ? with_a_row_set_aside() : with_a_way_along_y();

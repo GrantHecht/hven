@@ -177,6 +177,12 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 /// step, taken unjudged, moves them by no more than it moves x). A rejected trial keeps the slacks
 /// of the subproblem's step, whose rows are what a second-order correction corrects.
 ///
+/// WHAT DOES NOT OCCUR IN IT. p = 0 satisfies the rows of every subproblem, so none is infeasible
+/// but by rounding, and the phase's elastic ladder is then reached only after a subproblem failed.
+/// No step is a feasibility step, so no radius grows by that rule (feasibility_step_widens), and
+/// nothing is refused at a funnel's ceiling, so the slack reset (sqp.restoration_slack_reset) has
+/// no occasion.
+///
 /// THE JUDGE. From y_k with its slacks in closed form the subproblem's step d promises the fall
 ///     pred = h(x_k) - l(d) - d_x' H d_x / 2,
 /// where l(d) is the value of the phase's objective after the step, which is at least the violation

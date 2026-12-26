@@ -328,24 +328,23 @@ TEST_F(KernelElasticRungs, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
     EXPECT_GE(compared, 8);
 }
 
-// The rungs of a ladder in a restoration phase are the kernel's too, and the stop is in force
-// there.
-TEST_F(KernelElasticRungs, TheStopIsInForceInTheRestoration) {
+// A restoration phase of the kernel climbs no ladder here: judged by the violation every iterate of
+// it has its slacks in closed form, so every subproblem has a point (restoration.h). No hook makes
+// a rung of such a phase ask the kernel, and the stop in it has no test of its own any more.
+TEST_F(KernelElasticRungs, APhaseJudgedByTheViolationClimbsNoLadder) {
     const auto p = test_support::make_hs(77);
     SqpSolver s(quiet(10.0));
     SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
     (void)s.solve(problem_ref(*p.model), Vec{{0.4, -4.4, 3.6, -0.8, -3.2}});
     const SqpSolverImpl &impl = SqpSolverAccess::impl(s);
-    Index in_phases = 0;
+    ASSERT_FALSE(impl.restoration_kernel_counts().empty()) << "no restoration";
     for (const auto &run : impl.restoration_kernel_counts()) {
-        in_phases += run.elastic.asked;
+        EXPECT_GE(run.main.asked, 1);
+        EXPECT_EQ(run.elastic.asked, 0);
     }
-    ASSERT_GE(in_phases, 1) << "no rung in a phase";
     EXPECT_EQ(impl.inner_failures()
                   .walks_in_restoration[static_cast<std::size_t>(InnerPlace::kElasticWalk)],
               0);
-    // Outside the restoration the stop is asked at most once for each rung of the kernel.
-    EXPECT_GT(impl.elastic_stop_counts().asked, impl.elastic_kernel_counts().asked);
 }
 
 TEST_F(KernelElasticRungs, StayTheWalksWithTheWalkBehindTheKernel) {

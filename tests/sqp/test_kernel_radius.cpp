@@ -6,6 +6,7 @@
 /// restoration with the phase's radius (resumed_radius). The walk, and the kernel with the walk
 /// behind it, have neither.
 
+#include <algorithm>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -105,6 +106,34 @@ SqpResult solve(const NlpModel &model, Engine engine, double radius = 1.0,
     return solver.solve(problem_ref(model), model.start_point());
 }
 
+/// A solve of the kernel alone, with the feasibility steps and the widest radius of its phases.
+struct Followed {
+    SqpResult result;
+    int feasibility_steps = 0;
+    double widest = 0.0;
+};
+Followed follow(const NlpModel &model, double radius = 1.0) {
+    SqpOptions opts;
+    opts.common.verbosity = Verbosity::kSilent;
+    opts.common.max_iterations = 200;
+    opts.trust_region_initial = radius;
+    SqpSolver solver(opts);
+    SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+    Followed out;
+    solver.set_iteration_callback(
+        [&out](const IterationEvent &e) {
+            if (e.sqp->depth > 0) {
+                out.feasibility_steps +=
+                    e.sqp->verdict == StepVerdict::kAcceptFeasibilityStep ? 1 : 0;
+                out.widest = std::max(out.widest, e.sqp->trust_radius);
+            }
+            return CallbackAction::kContinue;
+        },
+        kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+    out.result = solver.solve(problem_ref(model), model.start_point());
+    return out;
+}
+
 /// The radius at the point of history row @p row.
 double radius_at(const SqpResult &result, std::size_t row) {
     return result.history.at(row).sqp->trust_radius;
@@ -170,9 +199,10 @@ TEST(KernelRadius, AStepForTheObjectiveAsksForItsShareOfTheObjective) {
     EXPECT_EQ(radius_at(kernel, 1), 1.0);
 }
 
-TEST(KernelRadius, TheRestorationPhaseOfAKernelSolveWidensToo) {
-    // From (-3, -3), outside its box, the main loop has no step. The phase widens its radius, and
-    // the main loop resumes with 4.
+TEST(KernelRadius, APhaseOfAKernelSolveHasNoFeasibilityStepAndHandsItsRadiusBack) {
+    // From (-3, -3), outside its box, the main loop has no step. A phase of the kernel is judged by
+    // the violation and has no feasibility step (restoration.h): its radius grows by the ratio of
+    // the fall to the promise alone, here to 4 and back to 1, and the main loop resumes with that.
     QuadraticRows model(matrix(6.0, 0.0, 3.0), Vec{{-2.0, 6.0}}, Vec{{-3.0, -3.0}},
                         {{matrix(0.0, 0.0, 2.0), Vec{{-4.0, 2.0}}, 0.0},
                          {Mat::Zero(2, 2), Vec{{-1.0, 1.0}}, 0.0},
@@ -181,24 +211,27 @@ TEST(KernelRadius, TheRestorationPhaseOfAKernelSolveWidensToo) {
                         2);
     model.lo(0) = 1.0;
     model.up(1) = 4.0;
-    const SqpResult kernel = solve(model, Engine::kKernel);
-    EXPECT_EQ(kernel.status, SolveStatus::kOptimal);
-    ASSERT_EQ(kernel.history.at(1).sqp->verdict, StepVerdict::kRestore);
-    EXPECT_EQ(radius_at(kernel, 1), 4.0);
+    const Followed kernel = follow(model);
+    EXPECT_EQ(kernel.result.status, SolveStatus::kOptimal);
+    ASSERT_EQ(kernel.result.history.at(1).sqp->verdict, StepVerdict::kRestore);
+    EXPECT_EQ(kernel.feasibility_steps, 0);
+    EXPECT_EQ(kernel.widest, 4.0);
+    EXPECT_EQ(radius_at(kernel.result, 1), 1.0);
 }
 
-TEST(KernelRadius, ACorrectedStepKeepsTheRadius) {
-    // The restoration phase takes a corrected step on its radius, which would widen it once more:
-    // the main loop resumes with 819.2 and not with twice that.
+TEST(KernelRadius, APhaseAfterCorrectionsHasNoFeasibilityStepEither) {
+    // The main loop corrects steps before it enters the phase. Under the funnel the phase widened
+    // to 819.2 by its feasibility steps; judged by the violation it has none, and ends at 3.2.
     const QuadraticRows model(
         matrix(1.0, 0.0, 1.0), Vec{{0.0, 0.5}}, Vec{{-0.5, 1.0}},
         {{matrix(-1.5, 0.0, 2.0), Vec{{0.0, -1.5}}, 0.0}, {Mat::Zero(2, 2), Vec{{0.0, 1.0}}, 3.0}},
         1);
-    const SqpResult kernel = solve(model, Engine::kKernel, 0.5);
-    EXPECT_EQ(kernel.status, SolveStatus::kOptimal);
-    EXPECT_GE(kernel.counters.diagnostics.soc_applied, 1);
-    ASSERT_EQ(kernel.history.at(7).sqp->verdict, StepVerdict::kRestore);
-    EXPECT_EQ(radius_at(kernel, 7), 819.2);
+    const Followed kernel = follow(model, 0.5);
+    EXPECT_EQ(kernel.result.status, SolveStatus::kOptimal);
+    EXPECT_GE(kernel.result.counters.diagnostics.soc_applied, 1);
+    ASSERT_EQ(kernel.result.history.at(7).sqp->verdict, StepVerdict::kRestore);
+    EXPECT_EQ(kernel.feasibility_steps, 0);
+    EXPECT_EQ(radius_at(kernel.result, 7), 3.2);
 }
 
 TEST(KernelRadius, TheRadiusHandedBackIsThatOfThePhasesLastSolve) {
