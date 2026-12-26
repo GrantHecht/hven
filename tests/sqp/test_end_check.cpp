@@ -1098,15 +1098,57 @@ TEST(EndCheck, TheFunnelIsThatOfTheEnd) {
     EXPECT_GT(detail::SqpWarmAccess::state(r.sqp_warm_start).funnel_width, 0.0);
 }
 
-// And the end has no factors of a later subproblem: here the correction of a step has left some.
+// The ridge from its end 0, with a y^2 in the objective and b y^2 in the row. The step from there
+// to (-1, 0) misses the row by 1/2 and is no lower, and its correction ends at (-1, -1/2), where
+// the objective is a / 4 - 1/2 and the row is missed by b / 4.
+Model corrected_ridge(double a, double b) {
+    Model m = ridge();
+    m.f = [=](double, double y) { return y + a * y * y; };
+    m.g = [=](double, double y) { return Model::Pair{0.0, 1.0 + 2.0 * a * y}; };
+    m.h = [=](double, double) { return std::array{0.0, 0.0, 2.0 * a}; };
+    m.c = {[=](double x, double y) { return y + ridge_row(x).value + b * y * y; }};
+    m.a = {[=](double x, double y) { return Model::Pair{ridge_row(x).slope, 1.0 + 2.0 * b * y}; }};
+    m.cyy = 2.0 * b;
+    m.start.setZero();
+    return m;
+}
+
+// And the end has no factors of a later subproblem, and not its active set. After it was left a
+// correction is asked for. One is rejected, because its point is higher; the other is taken, but
+// its point misses the row, so no lower point is reached. Only the walk leaves factors, and with
+// the kernel alone it is not asked, for a correction either.
 TEST(EndCheck, TheEndHasNoFactorsOfALaterStep) {
     SqpOptions o = near_the_ridge();
     o.advanced.make_strategy = nullptr;
-    const Solved first = with_majors(ridge(), 1, o);
-    ASSERT_EQ(first.end.asked, 0);
+    for (const bool taken : {false, true}) {
+        SCOPED_TRACE(taken);
+        const Model m = taken ? corrected_ridge(0.0, 0.25) : corrected_ridge(4.0, 0.0);
+        const Solved first = with_majors(m, 1, o);
+        ASSERT_EQ(first.status, SolveStatus::kOptimal);
+        ASSERT_EQ(first.end.asked, 0);
+        const Solved r = with_majors(m, 2, o);
+        ASSERT_EQ(r.counters.soc_steps, 1) << "no correction";
+        ASSERT_EQ(r.counters.diagnostics.soc_applied, taken ? 1 : 0);
+        ASSERT_EQ(r.counters.diagnostics.soc_rejected, taken ? 0 : 1);
+        EXPECT_EQ(r.end.left, taken ? 1 : 0);
+        expect_the_same_end(r, first);
+        EXPECT_EQ(detail::SqpWarmAccess::state(r.sqp_warm_start).hot, nullptr);
+    }
+}
+
+// Where the correction reaches a lower point on the row, the end is left behind, as after any other
+// step.
+TEST(EndCheck, ACorrectionCanReachTheLowerPoint) {
+    SqpOptions o = near_the_ridge();
+    o.advanced.make_strategy = nullptr;
     const Solved r = with_majors(ridge(), 2, o);
+    ASSERT_EQ(r.counters.diagnostics.soc_applied, 1) << "no correction was taken";
     EXPECT_EQ(r.end.left, 1);
-    expect_the_same_end(r, first);
+    EXPECT_FALSE(r.end.kept_end_returned);
+    EXPECT_EQ(r.status, SolveStatus::kIterationLimit);
+    EXPECT_NEAR(r.x(0), -1.0, 1e-12);
+    EXPECT_NEAR(r.x(1), -0.5, 1e-12);
+    EXPECT_TRUE(says(r, "had an optimal end with the objective ")) << r.message;
 }
 
 // The objective of the end is named in the units of the problem.
