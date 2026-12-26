@@ -100,7 +100,12 @@ C is defined by h alone; every stationary multiplier describes the same set. Num
   roundoff did). Again the floor can only enlarge the cone.
 * **The multiplier must be stationary**: on every free coordinate `|g_i| <=
   kSecondOrderMultiplierGross (1e-3) * sum_r |J_ri| |m_r| + stationarity_tol`; otherwise the
-  derivation's premise fails and the outcome is LIMITED (`kMultiplierInconsistent`).
+  derivation's premise fails and the outcome is LIMITED (`kMultiplierInconsistent`). Since 0.2.3 the
+  same limit holds at a coordinate at one of its bounds for a `g_i` of the wrong sign, a slope that
+  falls away from the bound. It was read as a bound without a price before, and the check could
+  pass. The check still searches there, since a refutation is a lower violation that was evaluated
+  and holds whatever the multiplier is; where the search finds nothing the outcome is LIMITED for
+  this reason.
 * **Rank** is revealed, never counted (v1's defect 1): an SVD of the unit-normalized strong rows
   (small tier) with singular values `<= 1e-10 s_max` dependent -- a loose rank, which again can
   only enlarge the cone -- or a clean factorization of `[I A'; A 0]` with exactly m negative

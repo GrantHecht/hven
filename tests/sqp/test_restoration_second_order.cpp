@@ -38,6 +38,7 @@
 #include <vector>
 
 #include <Eigen/SparseCore>
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
@@ -654,6 +655,87 @@ TEST_P(SecondOrderCheck, AnOriginSaddleIsRefuted) {
     ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
     EXPECT_NEAR(r.composite_curvature, -2.0, 1e-5);
     EXPECT_NEAR(r.x_escape(0), 0.0, 1e-12) << "along e2";
+}
+
+// 1 + s x = 0 beside s x = 0 with the multiplier -(1 - delta): the slope s delta of the violation
+// against terms of size 2 - delta. One limit for every coordinate that can follow the slope: a free
+// one, and one at its bound where the slope falls away from it. A slope that falls into the bound
+// is the bound's price, and a fixed coordinate can follow none.
+TEST_P(SecondOrderCheck, OneLimitForASlopeThatIsFreeAndOneAtABound) {
+    struct Place {
+        const char *name;
+        double lo, up;
+        bool rises, falls; ///< Whether x can go up, and down.
+    };
+    const Place places[] = {{"free", -1.0, 1.0, true, true},
+                            {"at the lower bound", 0.0, 1.0, true, false},
+                            {"at the upper bound", -1.0, 0.0, false, true},
+                            {"fixed", 0.0, 0.0, false, false}};
+    for (const Index n : {1, 110}) { // both tiers
+        for (const Place &p : places) {
+            for (const double s : {1.0, -1.0}) {
+                for (const double of_the_limit : {0.99, 1.01}) {
+                    SCOPED_TRACE(
+                        fmt::format("{}, n {}, s {}, {} of the limit", p.name, n, s, of_the_limit));
+                    FnModel m(n, 2, 0);
+                    m.lo_(0) = p.lo;
+                    m.up_(0) = p.up;
+                    m.ce = [s](const Vec &x) { return Vec{{1 + s * x(0), s * x(0)}}; };
+                    m.je = [s, n](const Vec &) {
+                        Mat J = Mat::Zero(2, n);
+                        J.col(0).setConstant(s);
+                        return J;
+                    };
+                    m.hess = [n](const Vec &, double, const Vec &, const Vec &) {
+                        return Mat(Mat::Zero(n, n));
+                    };
+                    SecondOrderCheckInput in =
+                        input_at(m, Vec::Zero(n), Vec{{1.0, -1.0}}, Vec(0), GetParam());
+                    const double gross = detail::kSecondOrderMultiplierGross;
+                    // delta = gross * (2 - delta) + the tolerance
+                    const double limit = (2.0 * gross + in.stationarity_tol) / (1.0 + gross);
+                    in.lambda_e(1) = -(1.0 - of_the_limit * limit);
+                    const bool can_follow = s > 0.0 ? p.falls : p.rises;
+                    const SecondOrderCheckResult r = check_restoration_second_order(in);
+                    EXPECT_EQ(r.limited_reason == SecondOrderLimitedReason::kMultiplierInconsistent,
+                              can_follow && of_the_limit > 1.0);
+                }
+            }
+        }
+    }
+}
+
+// 1 + x - y^2 = 0 at the upper bound 0 of x: the violation falls away from the bound, and in y the
+// point is its maximum. The slope takes the word only where the check finds no lower point.
+TEST_P(SecondOrderCheck, ASlopeAwayFromABoundDoesNotStopTheSearch) {
+    for (const Index n : {2, 110}) { // both tiers
+        for (const double q : {1.0, -1.0}) {
+            SCOPED_TRACE(fmt::format("n {}, q {}", n, q));
+            FnModel m(n, 1, 0);
+            m.up_(0) = 0.0;
+            m.ce = [q](const Vec &x) { return Vec{{1 + x(0) - q * x(1) * x(1)}}; };
+            m.je = [q, n](const Vec &x) {
+                Mat J = Mat::Zero(1, n);
+                J(0, 0) = 1.0;
+                J(0, 1) = -2 * q * x(1);
+                return J;
+            };
+            m.hess = [q, n](const Vec &, double, const Vec &le, const Vec &) {
+                Mat H = Mat::Zero(n, n);
+                H(1, 1) = -2 * q * le(0);
+                return H;
+            };
+            const SecondOrderCheckResult r = check_restoration_second_order(
+                input_at(m, Vec::Zero(n), Vec{{1.0}}, Vec(0), GetParam()));
+            if (q > 0.0) {
+                EXPECT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+                EXPECT_LT(r.h_escape, r.h0);
+            } else {
+                EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+                EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kMultiplierInconsistent);
+            }
+        }
+    }
 }
 
 TEST_P(SecondOrderCheck, ARidgeOnAnUnpricedBoundIsRefutedIntoTheBox) {
@@ -2120,8 +2202,9 @@ FnModel held_by_an_inactive_row(double a, double k, double x0, double box, bool 
     return m;
 }
 
-void expect_no_word_at_the_inactive_row(const SqpResult &r, double k) {
-    const double slack = r.x(0) * (1 + k * r.x(0));
+/// The second row of held_by_an_inactive_row, or its mirror image (s = -1).
+void expect_no_word_at_the_inactive_row(const SqpResult &r, double s, double k) {
+    const double slack = r.x(0) * (s + k * r.x(0));
     ASSERT_GT(slack, 1.1e-6) << "premise: the second row is not active";
     ASSERT_LT(slack, 1e-5);
     ASSERT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1);
@@ -2144,7 +2227,7 @@ TEST_P(SqpNoWordWithoutTheCheck, APointThatIsNotStationaryGivesNoWord) {
     o.advanced.make_strategy = [] { return std::make_unique<RestoresFirst>(); };
     SqpSolver s(o);
     use_engine(s, GetParam());
-    expect_no_word_at_the_inactive_row(s.solve(detail::problem_ref(m), m.start_point()), k);
+    expect_no_word_at_the_inactive_row(s.solve(detail::problem_ref(m), m.start_point()), 1.0, k);
 }
 
 // The same on the solver's own way there, with quasi-Newton second derivatives.
@@ -2155,7 +2238,7 @@ TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneReachedUnderQuasiNewton) {
     o.trust_region_initial = 0.27;
     SqpSolver s(o);
     use_engine(s, GetParam());
-    expect_no_word_at_the_inactive_row(s.solve(detail::problem_ref(m), m.start_point()), k);
+    expect_no_word_at_the_inactive_row(s.solve(detail::problem_ref(m), m.start_point()), 1.0, k);
 }
 
 /// c + b'x + x'Qx.
@@ -2204,6 +2287,70 @@ FnModel quadratic_rows(const std::vector<QuadraticRow> &e, const std::vector<Qua
         return H;
     };
     return m;
+}
+
+/// 1 + s x / 5 + y^2 beside -s x - k x^2 - 10 y^2 <= 0, with x beside a bound at @p bound, s =
+/// sign(bound), and 20 the other way; from (@p x0, 0). (-10 s, 1) is all but feasible: along
+/// s x = -10 y^2 the violation falls. The phase ends where the second row is satisfied by more than
+/// feasibility_tol and still holds x with the price 1/5. Without that price the slope of the
+/// violation falls away from the bound that x is at.
+FnModel beside_a_bound(double k, double bound, double x0, bool equality) {
+    const double s = bound > 0.0 ? 1.0 : -1.0;
+    const QuadraticRow violated{1.0, Vec{{0.2 * s, 0.0}}, Mat{{0.0, 0.0}, {0.0, 1.0}}};
+    const QuadraticRow wall{0.0, Vec{{-s, 0.0}}, Mat{{-k, 0.0}, {0.0, -10.0}}};
+    std::vector<QuadraticRow> e, i;
+    (equality ? e : i).push_back(violated);
+    i.push_back(wall);
+    FnModel m = quadratic_rows(e, i, Vec{{s > 0.0 ? -20.0 : bound, -10.0}}, Vec{{x0, 0.0}});
+    m.up_(0) = s > 0.0 ? bound : 20.0;
+    return m;
+}
+
+// The same as APointThatIsNotStationaryGivesNoWord with the variable at its bound, upper and lower.
+// The check could even pass there: it read the slope away from the bound as a bound without a
+// price.
+TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneWhereTheVariableIsAtItsBound) {
+    struct Case {
+        double k, bound, x0, radius;
+        bool equality, qn;
+    };
+    const Case cases[] = {{6e-8, 2e-6, -7.5, 6.0, false, false},
+                          {2.5e-6, 4.2e-6, -4.45, 0.2, true, true}};
+    for (const Case &c : cases) {
+        for (const double s : {1.0, -1.0}) {
+            SCOPED_TRACE(fmt::format("k {}, s {}", c.k, s));
+            const FnModel m = beside_a_bound(c.k, s * c.bound, s * c.x0, c.equality);
+            SqpOptions o = options(c.qn);
+            o.trust_region_initial = c.radius;
+            o.advanced.make_strategy = [] { return std::make_unique<RestoresFirst>(); };
+            SqpSolver solver(o);
+            use_engine(solver, GetParam());
+            const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+            ASSERT_LE(c.bound - s * r.x(0), 1e-6) << "premise: x is at its bound";
+            expect_no_word_at_the_inactive_row(r, s, c.k);
+        }
+    }
+}
+
+// 1 + s x / 5 + y^2 = 0 with x >= 0, x <= 0 or x = 0. Where the violation falls into the bound, or
+// x is fixed, the point is stationary, and it is the least violation there is.
+TEST_P(SqpNoWordWithoutTheCheck, ASlopeIntoABoundOrOfAFixedVariableKeepsItsWord) {
+    struct Case {
+        double lo, up, s;
+    };
+    for (const Case &c :
+         {Case{0.0, 1.0, 1.0}, Case{-1.0, 0.0, -1.0}, Case{0.0, 0.0, 1.0}, Case{0.0, 0.0, -1.0}}) {
+        SCOPED_TRACE(fmt::format("[{}, {}], s {}", c.lo, c.up, c.s));
+        FnModel m = quadratic_rows({{1.0, Vec{{0.2 * c.s, 0.0}}, Mat{{0.0, 0.0}, {0.0, 1.0}}}}, {},
+                                   Vec{{c.lo, -10.0}}, Vec{{0.5 * (c.lo + c.up), 0.0}});
+        m.up_(0) = c.up;
+        SqpSolver solver(options(false));
+        use_engine(solver, GetParam());
+        const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_TRUE(r.infeasibility_certified) << r.message;
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
+    }
 }
 
 /// A feasible problem whose restoration ends at 0, where the violation is 1 and stationary but no

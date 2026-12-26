@@ -58,6 +58,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   `feasibility_tol`; without that constraint the slope of the total violation is not zero. The
   second-order check found this, and the solve reported `infeasible` all the same, on feasible
   problems too. It is rare, and less so with quasi-Newton second derivatives than with exact ones.
+  - The same where a variable is at one of its bounds and the slope falls away from it, in the same
+    releases: the returned point was not shown to be stationary for the violation, because the check
+    worked with multipliers that do not fit the constraints it counts. There it could even report
+    that the point had passed (`infeasibility_second_order` at `kPassed`).
   - *Now:* such a solve ends `numerical_error` with stop reason `restoration_no_claim`, and the
     message says why; one that had evaluated a feasible point ends `stalled`, as before.
   - *For you:* a solve that ended `infeasible` this way no longer does, also where the problem is in

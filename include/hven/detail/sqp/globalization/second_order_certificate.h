@@ -125,8 +125,10 @@ inline constexpr int kSecondOrderLargeMaxFaces = 3;
 /// factor by which the predicted decrease must dominate the stated remainder.
 inline constexpr double kSecondOrderProbeRadiusRel = 1e-1;
 inline constexpr double kSecondOrderRemainderFactor = 16.0;
-/// A free coordinate whose stationarity residual exceeds this fraction of its attainable
-/// gradient (plus the stationarity tolerance) makes the multiplier unusable: kLimited.
+/// A coordinate whose stationarity residual exceeds this fraction of its attainable gradient (plus
+/// the stationarity tolerance) makes the multiplier unusable: kLimited. At one of its bounds the
+/// residual is a slope that falls away from the bound; one that falls into it is the bound's price.
+/// There the check searches all the same: a lower violation that it evaluates refutes.
 inline constexpr double kSecondOrderMultiplierGross = 1e-3;
 /// The arc: the changes of the held rows and prices per direction (at most twice the number of kink
 /// rows and active bounds, and at most this), and the rounding of a computed row in units of the

@@ -314,6 +314,7 @@ class Checker {
     std::vector<signed char> weak_bound_;  ///< +1: d_i >= 0 allowed only; -1: d_i <= 0
     std::vector<Index> weak_bound_row_;    ///< weak_ index of a weak bound row, or -1
     Vec bound_slope_, bound_floor_; ///< J'm and the least slope that prices a bound, per variable
+    bool inconsistent_ = false;     ///< The multiplier is not stationary, to the gross limit.
     double xinf_ = 0.0;
     int candidates_left_ = kSecondOrderMaxCandidates;
     std::vector<Vec> unconfirmed_; ///< exact mode: the clean candidates that refuted nothing
@@ -557,9 +558,12 @@ bool Checker::classify() {
         const double floor = bound_floor_(i);
         const bool at_lo = x_(i) - lo_(i) <= tol;
         const bool at_up = up_(i) - x_(i) <= tol;
+        // The multiplier must be stationary: no slope that the coordinate can follow downhill.
+        const double slope = std::max(at_up ? 0.0 : -g(i), at_lo ? 0.0 : g(i));
+        const bool gross = slope > kSecondOrderMultiplierGross * zscale(i) + in_.stationarity_tol;
+        inconsistent_ = inconsistent_ || gross;
         if (!at_lo && !at_up) {
-            // A free coordinate: the multiplier must be stationary there.
-            if (std::abs(g(i)) > kSecondOrderMultiplierGross * zscale(i) + in_.stationarity_tol) {
+            if (gross) {
                 return false;
             }
             continue;
@@ -1924,6 +1928,13 @@ void Checker::run() {
     // failed evaluation, not a limit of the check. A refutation found elsewhere stands.
     if (res_.outcome == SecondOrderOutcome::kLimited && value_missing_) {
         limited(SecondOrderLimitedReason::kEvaluationFailed);
+    }
+    // THE SLOPE SPEAKS LAST, and only where the search found nothing: a refutation is a lower
+    // violation that was evaluated, and holds whatever the multiplier is.
+    const bool found_nothing =
+        res_.outcome == SecondOrderOutcome::kPassed || res_.outcome == SecondOrderOutcome::kLimited;
+    if (found_nothing && inconsistent_) {
+        limited(SecondOrderLimitedReason::kMultiplierInconsistent);
     }
 }
 

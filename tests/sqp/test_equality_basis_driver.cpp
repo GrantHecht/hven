@@ -1386,6 +1386,40 @@ TEST(SqpEqualityBasis, ADroppedRowNearItsToleranceLimitsWhatIsSaid) {
     }
 }
 
+TEST(SqpEqualityBasis, ADroppedRowThatPullsAVariableOffItsBoundGivesNoWord) {
+    // x - 150 = 0 and x - 150 + t x^2 = 0 from 0, x <= 50: the phase over the first row ends at the
+    // bound, where the second one reads v. Its slope there is 5, against 1 of the first: with
+    // v = 1.5e-6 it counts in full, and the violation of both falls as x leaves the bound. With
+    // v = 5e-7 it is satisfied, and x = 50 is the least violation of the first.
+    for (const bool kernel : {false, true}) {
+        for (const double v : {5e-7, 1.5e-6}) {
+            SCOPED_TRACE(fmt::format("kernel {}, v {}", kernel, v));
+            const double t = (100.0 + v) / 2500.0;
+            TwoRowsApart m(Vec::Zero(1), 0);
+            m.ce = [t](const Vec &x) {
+                return Vec{{x(0) - 150.0, x(0) - 150.0 + t * x(0) * x(0)}};
+            };
+            m.je = [t](const Vec &x) { return Eigen::MatrixXd{{1.0}, {1.0 + 2.0 * t * x(0)}}; };
+            m.curvature = [t](const Vec &le, const Vec &) {
+                return Eigen::MatrixXd{{2.0 * t * le(1)}};
+            };
+            SqpSolver solver(restore_first_options());
+            if (kernel) {
+                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            }
+            const SqpResult r = solver.solve(hven::detail::problem_ref(m), m.start_point());
+            ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+            ASSERT_NEAR(r.x(0), 50.0, 1e-9) << "the premise";
+            const bool word = v < 1e-6;
+            EXPECT_EQ(r.status, word ? SolveStatus::kInfeasible : SolveStatus::kNumericalError)
+                << r.message;
+            EXPECT_EQ(r.stop_reason, word ? StopReason::kNone : StopReason::kRestorationNoClaim);
+            EXPECT_EQ(r.infeasibility_second_order,
+                      word ? SecondOrderCheckState::kPassed : SecondOrderCheckState::kNotRun);
+        }
+    }
+}
+
 TEST(SqpEqualityBasis, OverEveryRowThePhaseStartsWhereTheRetainedRowsLedIt) {
     // The start of dropped_row_reads, with a second row of third degree in u = x + 3 that is -10 at
     // the entry (x = -3) and 20 at 0. Over every row the violation has two valleys, at the row's
