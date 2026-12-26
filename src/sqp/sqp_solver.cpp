@@ -15353,7 +15353,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             if (mj.fall_since_left && !mj.row.elastic_applied) { // the ladder's step is its own
                 st.left_downhill = detail::LeftIterate{st.ev.f, *mj.fall_since_left};
             }
-            if (!mj.row.kernel_step) {
+            // Said of the subproblem at x. A corrected step is not its step, also where the
+            // correction was the kernel's.
+            if (!mj.row.kernel_step || mj.soc_applied) {
                 kernel_counts_.forget_way_down();
             }
             // ON THE KERNEL ALONE (kernel_run) a feasibility step can earn the larger radius

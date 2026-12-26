@@ -245,6 +245,47 @@ TEST_F(KernelCorrections, ThatIsTakenGivesTheNextSubproblemItsLabels) {
     EXPECT_EQ(next, expected);
 }
 
+// What the kernel says of a way down is of the subproblem at x, here that of the rejected step.
+// Where the correction is taken, x moves by another step. No message of a solve shows the two words
+// that are left: an end after a step of the kernel is checked and has its own. So they are read as
+// the next subproblem starts.
+TEST_F(KernelCorrections, ThatIsTakenForgetsTheWayDownOfTheRejectedStep) {
+    using Search = hven::detail::kernel::DescentSearch;
+    const int first = first_taken_correction();
+    ASSERT_GT(first, 1) << "no correction was taken";
+    for (const Search word : {Search::kSeenNotMade, Search::kBlockedAtZero}) {
+        SCOPED_TRACE(static_cast<int>(word));
+        SqpSolver s(quiet());
+        SqpSolverImpl &impl = SqpSolverAccess::impl(s);
+        impl.use_active_set_kernel(true, false);
+        const auto said = [&impl] {
+            return impl.kernel_counts().descent_left || impl.kernel_counts().descent_blocked;
+        };
+        int result = 0;
+        int start = 0;
+        bool of_the_rejected_step = false;
+        bool after_the_correction = true;
+        Seam::on_result = [&](int solve, KernelResult &r) {
+            result += solve == 1 ? 1 : 0;
+            if (result == first - 1 && r.finished) {
+                r.finished->search = word;
+            }
+        };
+        Seam::on_start = [&](const KernelStart &) {
+            ++start;
+            if (start == first) {
+                of_the_rejected_step = said();
+            } else if (start == first + 1) {
+                after_the_correction = said();
+            }
+        };
+        const CircleProblem model;
+        ASSERT_EQ(s.solve(problem_ref(model), model.start_point()).status, SolveStatus::kOptimal);
+        ASSERT_TRUE(of_the_rejected_step);
+        EXPECT_FALSE(after_the_correction);
+    }
+}
+
 // A correction without an answer is a failed one: it is not taken, no walk is asked in its place,
 // and the next subproblem starts from the labels that the rejected step had. The refusal is one
 // after which the adapter forgets its own.
