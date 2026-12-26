@@ -397,13 +397,15 @@
       "refuses a value outside [0, 1) and a NaN.")                                                 \
     X(restoration_stall_factorizations, r_ge(0.0),                                                 \
       "The restoration phase's stall window: the phase ends when its best violation has not "      \
-      "fallen by 10% over this many factorizations and at least five passes; a window of 0 "       \
+      "fallen by 10% over this many units of work and at least five passes; a window of 0 "        \
       "means after five passes.\n"                                                                 \
       "\n"                                                                                         \
-      "The restoration phase's stall window, in factorizations; >= 0, default 5000.\n"             \
+      "The restoration phase's stall window, in units of work; >= 0, default 5000. A unit is a\n"  \
+      "factorization of the walk; on the internal active-set QP kernel, which no option selects, it\n"\
+      "is a minor iteration, for a subproblem there can need no factorization at all.\n"           \
       "The phase ends when its best parent violation (over every phase iterate) has not "          \
       "fallen\n"                                                                                   \
-      "by at least 10% over the last this-many factorizations, measured against a reference "      \
+      "by at least 10% over the last this-many units, measured against a reference "      \
       "at\n"                                                                                       \
       "least five passes back: a stall verdict rests on at least six passes of the\n"              \
       "current run, so a window of 0 means \"after five passes\". A regularized restart starts "   \

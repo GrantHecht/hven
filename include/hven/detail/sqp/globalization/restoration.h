@@ -182,6 +182,8 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 /// No step is a feasibility step, so no radius grows by that rule (feasibility_step_widens), and
 /// nothing is refused at a funnel's ceiling, so the slack reset (sqp.restoration_slack_reset) has
 /// no occasion.
+/// Nor has the absolute floor of the funnel's width, a rule of the other phases, anything to hold
+/// here.
 ///
 /// THE JUDGE. From y_k with its slacks in closed form the subproblem's step d promises the fall
 ///     pred = h(x_k) - l(d) - d_x' H d_x / 2,
@@ -198,7 +200,7 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 ///
 /// THE END. Such a phase ends as converged at the first iterate with h(x) <= feasibility_tol
 /// (restoration_phase_restored). The phase's rows are the caller's, unscaled, so the tolerance is
-/// read in his units.
+/// read in the caller's units.
 class RestorationViolationStrategy final : public GlobalizationStrategy {
   public:
     /// kAcceptObjectiveStep (the phase's objective is the violation) or kReject. @p ctx.f_old and

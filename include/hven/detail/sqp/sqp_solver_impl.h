@@ -1665,12 +1665,12 @@ class SqpSolverImpl {
     /// columns, the slacks, and another scaling of the rows. A subproblem of a phase without a seed
     /// starts from the activity of the iterate, where p = 0 is feasible at the start of a
     /// sub-solve; the cold rung after it would be the same solve again and is not taken. The
-    /// caller's word on convexity (QpOptions::hessian_known_convex) is about the Hessian of his own
-    /// problem and is not passed on. An answer refused for its second order alone is a step there
-    /// as in the solve around it, and carries no "infeasible" (main_kernel_bounds). A subproblem
-    /// without an answer is a failed one and switches the phase to the regularized curvature as a
-    /// failed walk does. What judges the phase's steps is not the walk's phase's judge:
-    /// restoration.h, WHICH JUDGE A RESTORATION PHASE HAS. The phase's stall window
+    /// caller's word on convexity (QpOptions::hessian_known_convex) is about the Hessian of the
+    /// caller's own problem and is not passed on. An answer refused for its second order alone is a
+    /// step there as in the solve around it, and carries no "infeasible" (main_kernel_bounds). A
+    /// subproblem without an answer is a failed one and switches the phase to the regularized
+    /// curvature as a failed walk does. What judges the phase's steps is not the walk's phase's
+    /// judge: restoration.h, WHICH JUDGE A RESTORATION PHASE HAS. The phase's stall window
     /// (SqpAdvancedOptions::restoration_stall_factorizations) counts the kernel's minor iterations
     /// (restoration_work).
     void use_active_set_kernel(bool on, bool walk_behind = true);

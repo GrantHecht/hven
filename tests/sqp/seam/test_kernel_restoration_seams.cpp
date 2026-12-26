@@ -447,10 +447,10 @@ TEST_F(KernelRestoration, TheFirstSubproblemIsNotRepeatedByTheColdRung) {
     }
 }
 
-// The caller's word is about the Hessian of his own problem, and here it would be wrong of the
-// phase's, whose curvature is that of the violation. The kernel asks for the word only where the
-// entries do not show a Hessian to be convex. The phase starts at the first iterate, far from the
-// corner where the violation is least, so that it has subproblems with multipliers in hand.
+// The caller's word is about the Hessian of the caller's own problem, and here it would be wrong
+// of the phase's, whose curvature is that of the violation. The kernel asks for the word only where
+// the entries do not show a Hessian to be convex. The phase starts at the first iterate, far from
+// the corner where the violation is least, so that it has subproblems with multipliers in hand.
 TEST_F(KernelRestoration, TheCallersWordOnConvexityIsNotPassedOn) {
     int unshown = 0;
     Seam::on_result = [&](int, KernelResult &r) {
@@ -929,7 +929,6 @@ TEST_F(KernelRestoration, NoInfeasibleRestsOnAnAnswerWithoutItsSecondOrder) {
         reset();
         second_order_unverified_in_phase(
             1, -1, nullptr, [curvature](TerminalCertificate &c) { c.curvature = curvature; });
-        Ladder::exhaust_main_elastic = 1;
         Ladder::exhaust_main_elastic = 1;
         const Followed f = follow(FarCircle(0.25), unseeded(0.25));
         const Solved &r = f.result;
