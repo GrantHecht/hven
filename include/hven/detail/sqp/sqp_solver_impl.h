@@ -701,7 +701,7 @@ inline constexpr double kRetryRegularizationCap = 1e-4;
 
 /// @brief What the rung choice reads off one failed walk solve.
 struct RetryRungInputs {
-    std::uint8_t used = 0;      ///< Rungs already taken at this iterate (RetryRung bits).
+    std::uint8_t used = 0;      ///< Rungs taken since the last answer (RetryRung bits).
     bool window_active = false; ///< The failed solve's trust-region window was active.
     /// ||qs.x||_inf of the failed solve: 0 when unusable, infinite when not known (x_stands_in).
     double step_inf = 0.0;
@@ -1643,7 +1643,7 @@ class SqpSolverImpl {
     ///        subproblem starts from the labels it would have had without it. Restoration,
     ///        qp.converged_refinement and quasi-Newton Hessians stay the walk's.
     ///        AFTER A REFUSAL, in this order: the kernel's last point as a trial; a smaller radius
-    ///        or a cold start, each at most once at an iterate, where the kernel is asked again;
+    ///        or a cold start, each at most once until it answers, where the kernel is asked again;
     ///        at an iterate off its rows the elastic ladder; the end as a failed subproblem. A
     ///        subproblem that is proved infeasible goes to the ladder at once.
     void use_active_set_kernel(bool on, bool walk_behind = true);

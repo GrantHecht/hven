@@ -6807,10 +6807,10 @@ struct SqpSolverImpl::SolveState {
     // attempt per failure, so a subproblem that fails the same way at the
     // shrunken radius propagates instead of halving forever.
     Index qp_failures_in_a_row = 0;
-    // THE RETRY LADDER: the rungs used at this iterate (a RetryRung bit set),
+    // THE RETRY LADDER: the rungs used since a subproblem was last answered (a RetryRung bit set),
     // the rung the NEXT walk solve applies (R3/R4 change the engine or the override, once), and
     // the last routed attempt's fingerprint for the replay guard. Reset with
-    // `qp_failures_in_a_row` (reset_retry_ladder).
+    // `qp_failures_in_a_row`, also where x stays.
     std::uint8_t retry_rungs_used = 0;
     RetryRung pending_rung = RetryRung::kNone;
     bool retry_fp_valid = false;
@@ -8637,11 +8637,12 @@ void SqpSolverImpl::remember_unjudged_subproblem(SolveState &st, const MajorStat
 // fixed x. Hence only together with a region that shrinks: at a rejected step and at a rung after a
 // failed subproblem. Each taking halves it at least, and none goes below trust_region_min: at one x
 // and between two restorations that is at most log2(D / trust_region_min) times, D the radius of
-// the first. An infinite one becomes trust_region_max first, which is one more. Where the
-// multipliers stay, a rejection halves the region too; only the cold start after a failed
-// subproblem keeps it, and at most one lies between two halvings (retry_rungs_used). (Not with the
-// experimental trust_region_reset, which lets a zero step widen the region: there the iteration
-// limit is the end.)
+// the first, and as often again from trust_region_initial once an optimal end is checked there; one
+// more from an infinite radius. A rejection halves the region too. A zero step, or a cold start
+// after a failed subproblem, keeps it, and nothing here bounds their number: an answer allows the
+// next cold start, and a judged step, also a failed subproblem's own that is refused, empties the
+// list of those asked. Then only a limit of the solve is sure to end the run, as it is with the
+// experimental trust_region_reset, which lets a zero step widen the region.
 bool SqpSolverImpl::take_left_end(SolveState &st, MajorState &mj) {
     if (!mj.left_end || mj.row.elastic_applied) { // the ladder's step is its own
         return false;
@@ -13661,8 +13662,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
            mj.qs.counters.diagnostics.certificate_row_refusals > 0) &&
           (linearization_violated ||
            !qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol))));
-    // THE RETRY LADDER'S NEXT RUNG, read and not taken: each rung is used at
-    // most once per iterate and is skipped when it would not change the QP or its start.
+    // THE RETRY LADDER'S NEXT RUNG, read and not taken: each rung is used at most once until a
+    // subproblem is answered, and is skipped when it would not change the QP or its start.
     const auto next_rung = [&]() -> RetryRung {
         const QpSolution &q = mj.qs;
         detail::RetryRungInputs in;
@@ -13946,8 +13947,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         return false;
     };
     // THE ORDER AFTER A REFUSAL OF THE KERNEL with no walk behind it (use_active_set_kernel): its
-    // last point as a trial, at every refusal; then a smaller radius or a cold start, each once at
-    // an iterate (next_rung), where the kernel is asked again; then, off the rows, the elastic
+    // last point as a trial, at every refusal; then a smaller radius or a cold start, each once
+    // until an answer (next_rung), where the kernel is asked again; then, off the rows, the elastic
     // ladder; then the end. So where no rung is left the point is offered here, ahead of the
     // ladder: it stands on rows that the ladder would relax. Not taken, it leaves this major to the
     // ladder. A subproblem that is proved infeasible has no such point and goes there at once.
