@@ -199,6 +199,28 @@ TEST(KernelRadius, AStepForTheObjectiveAsksForItsShareOfTheObjective) {
     EXPECT_EQ(radius_at(kernel, 1), 1.0);
 }
 
+// A step accepted for feasibility on the radius widens it without the ratio
+// (feasibility_step_widens), but not a corrected one, whose first promise is not the step taken.
+TEST(KernelRadius, ACorrectedStepOfTheMainLoopDoesNotWidenByThatRule) {
+    const QuadraticRows model(matrix(1.0, -0.5, 1.0), Vec{{0.0, -0.5}}, Vec{{1.5, -0.5}},
+                              {{matrix(-1.0, 0.0, 0.5), Vec{{-1.0, 1.5}}, -2.0},
+                               {Mat::Zero(2, 2), Vec{{-1.0, 1.0}}, 2.5}},
+                              1);
+    const SqpResult kernel = solve(model, Engine::kKernel);
+    int seen = 0;
+    for (std::size_t row = 1; row < kernel.history.size(); ++row) {
+        const IterationRecord &r = kernel.history[row];
+        if (r.soc == std::optional<bool>(true) &&
+            r.sqp->verdict == StepVerdict::kAcceptFeasibilityStep &&
+            r.sqp->trust_region_binding == std::optional<bool>(true)) {
+            SCOPED_TRACE(row);
+            ++seen;
+            EXPECT_EQ(radius_at(kernel, row), radius_at(kernel, row - 1));
+        }
+    }
+    EXPECT_GE(seen, 1) << "no corrected feasibility step on the radius";
+}
+
 TEST(KernelRadius, APhaseOfAKernelSolveHasNoFeasibilityStepAndHandsItsRadiusBack) {
     // From (-3, -3), outside its box, the main loop has no step. A phase of the kernel is judged by
     // the violation and has no feasibility step (restoration.h): its radius grows by the ratio of
