@@ -2036,6 +2036,43 @@ TEST_P(SqpNoWordWithoutTheCheck, RowsWithoutAValueAtTheTrialPointsGiveNoWord) {
     }
 }
 
+// The one variable is fixed by its bounds, so the second-order check needs no second derivative and
+// passes; the test for rounding that follows it does. Where that one cannot be had, the infeasible
+// problem gets no word either.
+TEST_P(SqpNoWordWithoutTheCheck, ARoundingTestThatCannotRunGivesNoWord) {
+    enum class Fails { kNever, kThrows, kNotFinite };
+    for (const Fails fails : {Fails::kNever, Fails::kThrows, Fails::kNotFinite}) {
+        const int which = static_cast<int>(fails);
+        FnModel m = parabola(-1.0);
+        m.lo_(0) = 0.0;
+        m.up_(0) = 0.0;
+        const auto hess = m.hess;
+        m.hess = [hess, fails](const Vec &x, double s, const Vec &le, const Vec &li) {
+            if (fails == Fails::kNever || s != 0.0 || le(0) == 0.0) {
+                return hess(x, s, le, li);
+            }
+            if (fails == Fails::kThrows) {
+                throw EvaluationError("no second derivative");
+            }
+            return Mat{{std::numeric_limits<double>::quiet_NaN()}};
+        };
+        SqpSolver s(options(false));
+        use_engine(s, GetParam());
+        const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed, 1) << which;
+        if (fails == Fails::kNever) {
+            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+            continue;
+        }
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << which << ": " << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kEvaluationFailure) << which << ": " << r.message;
+        EXPECT_FALSE(r.infeasibility_certified) << which;
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun) << which;
+        EXPECT_NE(r.message.find("the model could not be evaluated"), std::string::npos)
+            << which << ": " << r.message;
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(DefaultAndKernel, SqpNoWordWithoutTheCheck, ::testing::Bool(),
                          [](const ::testing::TestParamInfo<bool> &i) {
                              return i.param ? "Kernel" : "Default";

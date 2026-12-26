@@ -10369,12 +10369,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // kNumericalError, with StopReason::kRestorationSecondOrderRefuted; LIMITED keeps it as a
     // first-order one and says so (SolveResult::infeasibility_second_order, and the message's
     // detail). NO WORD WITHOUT THE CHECK: a work, time or stop limit, in force when the check is
-    // due or arriving inside it, is that limit's exit; a check that cannot evaluate the model ends
-    // the solve kNumericalError with StopReason::kEvaluationFailure. Every
-    // factorization it performs is in `factorizations` and counts against max_factorizations. A
-    // solve that never reaches the event moves not one counter or evaluation.
-    // Asked before the verdict's other tests, the slope against the violation left among them: at a
-    // point which those refuse, a lower one found here still leads on.
+    // due or arriving inside it, is that limit's exit; a check, or the rounding test after it, that
+    // cannot evaluate the model ends the solve kNumericalError with StopReason::kEvaluationFailure.
+    // Every factorization it performs is in `factorizations` and counts against max_factorizations.
+    // A solve that never reaches the event moves not one counter or evaluation. Asked before the
+    // verdict's other tests, the slope against the violation left among them: at a point which
+    // those refuse, a lower one found here still leads on.
     const auto passes_first_order_gate = [&](const PhaseReading &r) {
         return feasibility_subsolve_certifies(
             experimental_.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
@@ -10384,6 +10384,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 return certificate_ev;
             });
     };
+    bool model_unevaluated = false; // a test of the word could not evaluate the model
     // relative_end_test.h at a restored point, in the caller's row units.
     const auto slope_against_the_rest = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
                                             const Vec &lambda_i, const SpMatRM *W = nullptr) {
@@ -10396,8 +10397,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // The same with the priced rows' curvature, which only makes the test stricter: asked last, at
     // a point that passed everything else, since it costs one Hessian of the rows. Only the
     // caller's exact one is read; a quasi-Newton matrix says nothing about the rounding of a row's
-    // value. One that throws or is not finite is counted as an evaluation error, and nothing is
-    // read.
+    // value. One that throws or is not finite is counted as an evaluation error; the test has then
+    // not run, and no verdict of infeasibility is given (model_unevaluated).
     const auto may_be_rounding = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
                                      const Vec &lambda_i) {
         if (opts_.hessian_mode != SqpHessianMode::kExact || !bridge.model().has_hessian()) {
@@ -10409,11 +10410,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             bridge.model().eval_hess_in_place(x, 0.0, lambda_e, Vec(lambda_i.cwiseMax(0.0)), W);
         } catch (const EvaluationError &e) {
             note_evaluation_error(st.out.evaluation_errors, e.what());
+            model_unevaluated = true;
             return false;
         }
         if (!stored_values_finite(W)) {
             note_evaluation_error(st.out.evaluation_errors,
                                   "non-finite Hessian at the restored point");
+            model_unevaluated = true;
             return false;
         }
         return !slope_against_the_rest(x, ev, lambda_e, lambda_i, &W).passes();
@@ -10438,7 +10441,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     std::optional<RestorationModel> escape_restart;
     Index escapes_this_entry = continuation ? st.resto.escapes_carry : 0;
     bool second_order_refuted = false;
-    bool second_order_unevaluated = false; // the check could not evaluate the model
     SecondOrderCheckState second_order_state = SecondOrderCheckState::kNotRun;
     std::string second_order_detail; // the last check's message detail (limited / refuted exits)
     // THE CLAIM IS ABOUT EVERY ROW. On a split solve the phase carried the retained rows only.
@@ -10676,7 +10678,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             }
             break;
         }
-        second_order_unevaluated =
+        model_unevaluated =
             so.limited_reason == detail::SecondOrderLimitedReason::kEvaluationFailed;
         if (!refuted) {
             break;
@@ -11210,15 +11212,15 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // given: map_status answers a subproblem's kInfeasible with kNumericalError. With the word
         // withheld there is no verdict for the second-order field to be about, and nothing for the
         // proof to certify.
-        st.resto.status = second_order_refuted       ? SolveStatus::kNumericalError
-                          : feasible_point_held()    ? SolveStatus::kStalled
-                          : second_order_unevaluated ? SolveStatus::kNumericalError
-                                                     : SolveStatus::kInfeasible;
+        st.resto.status = second_order_refuted    ? SolveStatus::kNumericalError
+                          : feasible_point_held() ? SolveStatus::kStalled
+                          : model_unevaluated     ? SolveStatus::kNumericalError
+                                                  : SolveStatus::kInfeasible;
         st.resto.detail.clear();
         st.resto.reason = st.resto.status == SolveStatus::kStalled ? StopReason::kNone
-                          : second_order_refuted     ? StopReason::kRestorationSecondOrderRefuted
-                          : second_order_unevaluated ? StopReason::kEvaluationFailure
-                                                     : StopReason::kNone;
+                          : second_order_refuted ? StopReason::kRestorationSecondOrderRefuted
+                          : model_unevaluated    ? StopReason::kEvaluationFailure
+                                                 : StopReason::kNone;
         st.out.infeasibility_second_order =
             st.resto.status == SolveStatus::kStalled ||
                     st.resto.reason == StopReason::kEvaluationFailure
@@ -11230,10 +11232,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             st.resto.detail = second_order_detail;
         }
         if (st.resto.reason == StopReason::kEvaluationFailure) {
-            st.resto.detail = "the model could not be evaluated where the second-order check of "
-                              "feasibility restoration needed it (second derivatives, or the "
-                              "constraints at a trial point); the point violates the constraints, "
-                              "and no statement is made about them";
+            st.resto.detail = "the model could not be evaluated where a test of infeasibility at "
+                              "the end of feasibility restoration needed it (second derivatives, "
+                              "or the constraints at a trial point); the point violates the "
+                              "constraints, and no statement is made about them";
         }
         if (st.resto.status == SolveStatus::kStalled) {
             st.resto.detail = "feasibility restoration ended where the constraints are still "
