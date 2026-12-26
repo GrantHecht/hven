@@ -194,8 +194,10 @@ class EqualityBasis {
 
     /// @brief The combination gaps g = N^T w, w = ce + Je d with d = (l - x) on S (l as
     ///        passed to compute()), and their bands at `feas_tol`. Both sized |D|.
+    ///        On a scaled solve @p row_units holds min(1, r_i) of every row of Je, and row i may
+    ///        then be off by feas_tol times its unit; null or empty: by feas_tol.
     void read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, double feas_tol, Vec &gap,
-                   std::vector<EqualityGapBand> &band) const;
+                   std::vector<EqualityGapBand> &band, const Vec *row_units = nullptr) const;
 
     /// @brief The row indices, column indices and value bytes of Je on dropped row j
     ///        and its support rows in B; equal bytes mean identical values.

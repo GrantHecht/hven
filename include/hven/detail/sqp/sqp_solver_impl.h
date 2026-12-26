@@ -733,6 +733,9 @@ struct FeasibilityGates {
     bool engine_within(double tol) const { return engine <= tol; }
     /// True when no caller-unit gate applies (an unscaled solve), else the gate itself.
     bool caller_within(double tol) const { return !caller_guard || caller <= tol; }
+    /// Off its rows: the violation @p h above @p tol, or, on a scaled solve, some row or bound
+    /// above it in the caller's units. A point is feasible only if it is in those too.
+    bool off_rows(double h, double tol) const { return h > tol || !caller_within(tol); }
     /// Every active gate within @p tol: the point the convergence test calls feasible.
     bool within(double tol) const { return engine_within(tol) && caller_within(tol); }
     /// The one that the solve reports (SolveResult::feasibility): in the caller's units.
@@ -1233,6 +1236,7 @@ struct ElasticRungKernel {
     KernelQpAdapter &adapter; ///< a rung has a shape of its own: not the main subproblem's adapter
     const std::atomic<bool> *stop = nullptr;
     ElasticKernelCounts &counts;
+    double row_limit = 0.0; ///< of the rungs of this entry; 0: the option (qp_row_limit.h)
 };
 
 // Preconditions are documented, not validated: every arm of `seed` degrades to
@@ -1295,7 +1299,7 @@ ElasticLadderReport run_elastic_ladder(
     double row_accuracy_cap = std::numeric_limits<double>::infinity(),
     Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr,
     InnerFailures *failures = nullptr, ElasticStopCounts *stop = nullptr,
-    ElasticRungKernel *kernel = nullptr);
+    ElasticRungKernel *kernel = nullptr, const CallerRowUnits *row_units = nullptr);
 
 /// @brief The escape branch's single entry: a bounded two-rung ladder. Rung A is
 ///        the elastic QP at the evidence's own rho_0; rung B is a cold walk,
@@ -1339,7 +1343,7 @@ QpSolution certified_feasibility_fallback(
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
     TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
     const detail::DualSignUnits *dual_sign_units = nullptr, InnerFailures *failures = nullptr,
-    ElasticStopCounts *stop = nullptr);
+    ElasticStopCounts *stop = nullptr, const CallerRowUnits *row_units = nullptr);
 
 // --- Adaptive dual regularization -------------------------------------------
 //

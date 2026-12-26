@@ -67,8 +67,52 @@ Vec ElasticQp::slack_violations(const Vec &x_aug) const {
     return slacks(x_aug).cwiseProduct(slack_scale);
 }
 
+std::optional<ElasticQp::CallerViolation> ElasticQp::caller_violation(const Vec &x_aug) const {
+    if (units.eq.size() == 0 && units.ineq.size() == 0) {
+        return std::nullopt;
+    }
+    Vec slack = slack_violations(x_aug);
+    for (std::size_t k = 0; k < eq_slack.size(); ++k) {
+        if (eq_slack[k] != kNoSlack) {
+            slack(eq_slack[k] - n_orig) /= units.eq(static_cast<Index>(k));
+        }
+    }
+    for (std::size_t j = 0; j < ineq_slack.size(); ++j) {
+        if (ineq_slack[j] != kNoSlack) {
+            slack(ineq_slack[j] - n_orig) /= units.ineq(static_cast<Index>(j));
+        }
+    }
+    CallerViolation v;
+    if (slack.size() > 0) {
+        v.slack_max = slack.maxCoeff();
+        v.slack_sum = slack.lpNorm<1>();
+    }
+    if (qp.me() > 0) {
+        v.residual_sum += (qp.Ae * x_aug - qp.be).cwiseAbs().cwiseQuotient(units.eq).sum();
+    }
+    if (qp.mi() > 0) {
+        v.residual_sum += (qp.Ai * x_aug - qp.bi).cwiseMax(0.0).cwiseQuotient(units.ineq).sum();
+    }
+    return v;
+}
+
+double ElasticQp::largest_slack_unit() const {
+    double largest = 0.0;
+    for (std::size_t k = 0; k < eq_slack.size() && units.eq.size() > 0; ++k) {
+        if (eq_slack[k] != kNoSlack) {
+            largest = std::max(largest, units.eq(static_cast<Index>(k)));
+        }
+    }
+    for (std::size_t j = 0; j < ineq_slack.size() && units.ineq.size() > 0; ++j) {
+        if (ineq_slack[j] != kNoSlack) {
+            largest = std::max(largest, units.ineq(static_cast<Index>(j)));
+        }
+    }
+    return largest > 0.0 ? largest : 1.0;
+}
+
 ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius, double rho,
-                                           double tol) {
+                                           double tol, const CallerRowUnits *units, double cap) {
     const Index n = qp.n();
     const Index me = qp.me();
     const Index mi = qp.mi();
@@ -76,6 +120,18 @@ ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius
     ElasticQp e;
     e.n_orig = n;
     e.p_ref = Vec::Zero(n);
+    if (units != nullptr && (units->eq.size() > 0 || units->ineq.size() > 0)) {
+        if (units->eq.size() != me || units->ineq.size() != mi) {
+            throw std::invalid_argument(fmt::format(
+                "build_elastic_subproblem: row units of sizes {} and {}, expected {} and {}",
+                units->eq.size(), units->ineq.size(), me, mi));
+        }
+        e.units = *units;
+    }
+    // From what on row k is relaxed.
+    const auto relaxed_from = [&](const Vec &u, Index k) {
+        return std::min(cap, u.size() > 0 ? tol * u(k) : tol);
+    };
 
     Vec lo(n), up(n);
     const bool tr = std::isfinite(tr_radius);
@@ -93,14 +149,14 @@ ElasticQp detail::build_elastic_subproblem(const QpProblem &qp, double tr_radius
     std::vector<double> scales;
     Index ns = 0;
     for (Index k = 0; k < me; ++k) {
-        if (std::abs(eq_res(k)) > tol) {
+        if (std::abs(eq_res(k)) > relaxed_from(e.units.eq, k)) {
             e.eq_slack[static_cast<std::size_t>(k)] = n + ns++;
             e.violation_l1 += std::abs(eq_res(k));
             scales.push_back(std::max(1.0, std::abs(eq_res(k))));
         }
     }
     for (Index j = 0; j < mi; ++j) {
-        if (in_res(j) > tol) {
+        if (in_res(j) > relaxed_from(e.units.ineq, j)) {
             e.ineq_slack[static_cast<std::size_t>(j)] = n + ns++;
             e.violation_l1 += in_res(j);
             scales.push_back(std::max(1.0, in_res(j)));

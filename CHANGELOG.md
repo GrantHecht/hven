@@ -38,6 +38,27 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed: a second restart of one restoration read an object that had already ended** (undefined
   behaviour, in 0.2.0 to 0.2.2). No wrong result is known.
 
+#### SQP: rows in your units on row-scaled solves
+
+- **Changed: a row-scaled solve reads its rows in your units on the way, not only at the end.**
+  A row scaled down by a factor could hold to `feasibility_tol` in the solver's units and not in
+  yours. The convergence test refused such a point, while the handling of steps, of dependent
+  equality rows, of the elastic QP and of restoration took it for feasible, so the solve could go
+  on to a limit or an error. Those places now ask for both. (Internal, the active-set QP kernel,
+  which no option selects: it solves each QP with a row tolerance small enough for the most scaled
+  row, though not below the rounding of its rows.)
+  - *Which solves:* only those with row or column factors. An unscaled solve does not change.
+  - *For you:* some solves that ended at a limit, `stalled`, `acceptable` or `numerical_error` end
+    `optimal`. Others go to restoration now and can end `infeasible` where they ended with one of
+    those words before, and a few that ended `optimal` no longer do and can rarely end
+    `infeasible`. The path, and with it the counters, can differ.
+- **Changed: a solve whose QP was refused for a row or bound in your units and is asked again,
+  unchanged, ends `stalled`** instead of running to the iteration limit.
+- **Changed: the message of a solve that ends at a row it cannot meet says so.** Where the message
+  names a violated row, it adds how much the rounding of the variables alone can change that row,
+  and says when the violation is not above it. A solve that reaches its iteration limit just after
+  such a refusal now names the row or bound. No status, iterate or counter changes.
+
 #### SQP stalls
 
 - **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**
@@ -923,6 +944,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No
   result and no counter changes.
+- **Fixed (internal, the active-set QP kernel, which no option selects): with a QP feasibility
+  tolerance below 1e-9, a small shift of a row is taken back before the end.** A working row stands a
+  little off its side during a solve and was put back at the end only if off by more than 3.7e-11,
+  whatever the tolerance; the last test could then find the row missed and refuse the answer. Below
+  1e-9, the default, the shift is now compared with the tolerance too. At 1e-9 and above nothing
+  changes.
 - **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,
   `detail::cert::verify_farkas_exact`). Given the constraint data, the box in force and a candidate
   multiplier vector, it decides in integer arithmetic whether the candidate proves the constraints

@@ -461,6 +461,49 @@ TEST(KernelQpAdapter, BoundsCrossedByTheToleranceAreNotYetAnEmptyBox) {
     }
 }
 
+// The row limit of a call is the kernel's tolerance for the rows. The box is read by the option.
+TEST(KernelQpAdapter, ARowLimitBelowTheOptionDoesNotEmptyABox) {
+    const Problem p({1.0, 1.0}, {0.0, 1.0}, {1.0, 1.0 - 1e-10});
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer a = adapter.solve({.qp = p.qp, .row_limit = 1e-14});
+    EXPECT_EQ(a.refusal, Refusal::kCrossedBounds);
+    EXPECT_EQ(adapter.counters().infeasible, 0);
+}
+
+// The limit is the request's alone: a call on an adapter that has answered under another limit
+// answers as a new adapter does. The two rows are 1e-11 apart, within the option's tolerance and
+// beyond the smaller limit.
+TEST(KernelQpAdapter, TheRowLimitOfOneCallDoesNotReachTheNext) {
+    Problem p({1.0}, {-2.0}, {2.0});
+    p.equalities({{1.0}, {1.0}}, {1.0, 1.0 + 1e-11});
+    const auto ask = [&p](KernelQpAdapter &a, double limit) {
+        return a.solve({.qp = p.qp, .row_limit = limit});
+    };
+    KernelQpAdapter fresh_wide{QpOptions{}}, fresh_tight{QpOptions{}};
+    const KernelQpAnswer wide = ask(fresh_wide, 0.0);
+    const KernelQpAnswer tight = ask(fresh_tight, 1e-14);
+    // The premise: the two limits give two answers.
+    ASSERT_TRUE(wide.usable() != tight.usable() || wide.solution.status != tight.solution.status);
+    KernelQpAdapter one{QpOptions{}};
+    for (const double limit : {1e-14, 0.0, 1e-14, 0.0}) {
+        SCOPED_TRACE(limit);
+        const KernelQpAnswer a = ask(one, limit);
+        const KernelQpAnswer &want = limit > 0.0 ? tight : wide;
+        EXPECT_EQ(a.refusal, want.refusal);
+        EXPECT_EQ(a.solution.status, want.solution.status);
+        EXPECT_EQ(list(a.solution.x), list(want.solution.x));
+        EXPECT_EQ(list(a.solution.lambda_e), list(want.solution.lambda_e));
+        EXPECT_EQ(list(a.proof_e), list(want.proof_e));
+    }
+}
+
+TEST(KernelQpAdapter, ARowLimitThatIsNoToleranceIsRefused) {
+    const Problem p({1.0}, {0.0}, {1.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .row_limit = -1e-12}), std::invalid_argument);
+    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .row_limit = kInf}), std::invalid_argument);
+}
+
 // ---- the test against x = 0 ------------------------------------------------------------------
 
 QpSolution point(const Doubles &x, const Doubles &lambda_e, const Doubles &lambda_i) {

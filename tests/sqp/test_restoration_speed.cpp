@@ -649,7 +649,7 @@ bool fires(double h_lin, double width = 100.0, double h_old = 1e4, bool weight_e
            std::optional<double> h_lin_override = std::nullopt, bool use_override = false,
            bool entry_admissible = true) {
     return hven::detail::elastic_step_requests_restoration(
-        lever, may_restore, entry_admissible, elastic, weight_exhausted, decrease, h_old, 1e-6,
+        lever, may_restore, entry_admissible, elastic, weight_exhausted, decrease, h_old > 1e-6,
         use_override ? h_lin_override : std::optional<double>(h_lin), width);
 }
 

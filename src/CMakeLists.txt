@@ -188,6 +188,7 @@ target_sources(hven PRIVATE
     sqp/inner_boundary.cpp  # the driver's calls into the QP engines: which exceptions pass
     sqp/problem_scaling.cpp
     sqp/qp_inexact_acceptance.cpp  # the driver's one acceptance rule for a kInexact QP answer
+    sqp/qp_row_limit.cpp  # how close the kernel holds the rows of a QP
     sqp/quasi_newton/lbfgs_damped.cpp
     sqp/quasi_newton/mixed_lift.cpp
     sqp/quasi_newton/qn_lift_bridge.cpp
@@ -360,10 +361,12 @@ endif()
 # reading of the rows per check); the relative end test added
 # sqp/globalization/relative_end_test.cpp, OUT of the PCH: one O(nnz) reading per would-be end of
 # a restoration phase. Moving the witness of feasible points out of soc_elastic_restoration.cpp added
-# the file that is now model/feasible_point.cpp, OUT of the PCH on the unmeasured-default footing. Every source since the 29th has stayed OUT of the PCH on the
+# the file that is now model/feasible_point.cpp, OUT of the PCH on the unmeasured-default footing; the
+# row limit of a kernel QP added sqp/qp_row_limit.cpp, OUT of the PCH on the same footing: one pass
+# over the rows per QP of a scaled solve. Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 100)
+set(_hven_expected_source_count 101)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

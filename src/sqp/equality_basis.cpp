@@ -1038,7 +1038,8 @@ bool EqualityBasis::verify(const SpMatRM &Je) const {
 }
 
 void EqualityBasis::read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, double feas_tol,
-                              Vec &gap, std::vector<EqualityGapBand> &band) const {
+                              Vec &gap, std::vector<EqualityGapBand> &band,
+                              const Vec *row_units) const {
     const Impl &b = *impl_;
     const Index nd = static_cast<Index>(b.dropped.size());
     gap.resize(nd);
@@ -1050,6 +1051,12 @@ void EqualityBasis::read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, do
         throw std::invalid_argument(fmt::format(
             "EqualityBasis::read_gaps: ce {} / Je {}x{} / x {} disagree with the basis ({} x {})",
             ce.size(), Je.rows(), Je.cols(), x.size(), b.me, b.n));
+    }
+    const bool units = row_units != nullptr && row_units->size() > 0;
+    if (units && row_units->size() != b.me) {
+        throw std::invalid_argument(
+            fmt::format("EqualityBasis::read_gaps: row units of size {}, expected {}",
+                        row_units->size(), b.me));
     }
     Vec w = ce;
     if (!b.fixed.empty()) {
@@ -1064,8 +1071,12 @@ void EqualityBasis::read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, do
         double g = w(r);
         double scale = std::abs(w(r));
         double c1 = 0.0;
+        // What the row and those it is made of may be off by, in units of feas_tol.
+        double allowed = units ? (*row_units)(r) : 1.0;
         for (SpMatCM::InnerIterator ct(b.C, j); ct; ++ct) {
-            const double wk = w(b.retained[static_cast<std::size_t>(ct.row())]);
+            const Index k = b.retained[static_cast<std::size_t>(ct.row())];
+            const double wk = w(k);
+            allowed += std::abs(ct.value()) * (units ? (*row_units)(k) : 1.0);
             g -= ct.value() * wk;
             scale += std::abs(ct.value()) * std::abs(wk);
             c1 += std::abs(ct.value());
@@ -1076,7 +1087,7 @@ void EqualityBasis::read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, do
             band[static_cast<std::size_t>(j)] = EqualityGapBand::kNonFinite;
         } else if (ag <= 10.0 * kEps * scale) {
             band[static_cast<std::size_t>(j)] = EqualityGapBand::kNoise;
-        } else if (ag <= feas_tol * (1.0 + c1)) {
+        } else if (ag <= feas_tol * (units ? allowed : 1.0 + c1)) {
             band[static_cast<std::size_t>(j)] = EqualityGapBand::kFeasible;
         } else {
             band[static_cast<std::size_t>(j)] = EqualityGapBand::kInconsistent;
