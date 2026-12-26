@@ -70,7 +70,10 @@ reads the first level-2 heading as the release's version. At the release it beco
     with stop reason `restoration_no_claim`, and the message says why; one that had evaluated a
     feasible point ends `stalled`, as before.
   - *For you:* a solve that ended `infeasible` this way no longer does, also where the problem is in
-    fact infeasible.
+    fact infeasible. With `advanced.max_restoration_escapes` at 0 or used up, a solve that ended
+    `acceptable` can now end `numerical_error`, and its message says that a point of lower violation
+    was found. Under a small `max_factorizations` the longer search can use the limit up, and the
+    solve then ends `work_limit`.
 - **Changed: the message of an `infeasible` whose second-order check could not decide opens with
   that.** It began with "locally infeasible (certified to first order: ...". A
   point of lower violation, also a feasible one, can be close to such an end, and

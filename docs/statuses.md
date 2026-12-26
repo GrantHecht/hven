@@ -184,10 +184,11 @@ take seconds with millions of nonzeros.
   judged by the same rule as for `kOptimal`. The flag then says whether the proof above succeeded.
   `result.infeasibility_second_order` says what the second-order check established; it has no part
   in the proof:
-  - `kPassed`: over the constraints of the second sentence the slope is zero to `optimality_tol`, and
-    along no straight line that keeps it zero to first order does their curvature, weighted with the
-    multipliers, lower the violation, to the stated tolerance. It says nothing about constraints
-    satisfied by more than `feasibility_tol`, or about curved paths.
+  - `kPassed`: over the constraints of the second sentence the slope is zero to `optimality_tol`,
+    apart from what a variable bound within `feasibility_tol` holds back, and along no straight line
+    that keeps it zero to first order does their curvature, weighted with the multipliers, lower the
+    violation, to the stated tolerance. It says nothing about constraints satisfied by more than
+    `feasibility_tol`, or about curved paths.
   - `kLimited`: the check could not decide. The point is stationary in the sense above; whether it is
     a local minimizer of the violation is not known, and a point of lower violation, or one that
     satisfies the constraints, can be close by. The flag does not exclude this.

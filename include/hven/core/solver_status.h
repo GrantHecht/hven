@@ -388,10 +388,11 @@ enum class SecondOrderCheckState {
     /// check refuted one, another stop reason, or the interior-point engine. The default.
     kNotRun = 0,
     /// Over the constraints violated, or satisfied by at most feasibility_tol, the slope of the
-    /// violation at the multipliers found is zero to optimality_tol, and the single-multiplier
-    /// second-order necessary condition holds on the critical cone TO THE STATED TOLERANCE. It says
-    /// nothing about constraints satisfied by more, also where one carries a multiplier, or about
-    /// curved paths. Found by an exhaustive search under EXACT second derivatives --
+    /// violation at the multipliers found is zero to optimality_tol, apart from what a variable
+    /// bound within feasibility_tol holds back, and the single-multiplier second-order necessary
+    /// condition holds on the critical cone TO THE STATED TOLERANCE. It says nothing about
+    /// constraints satisfied by more, also where one carries a multiplier, or about curved paths.
+    /// Found by an exhaustive search under EXACT second derivatives --
     /// n <= 105: every face fully eigen-decomposed, no reduced eigenvalue below
     /// -max(64 n eps ||H||_F, ||H - H'||_F) (the eigen-solver's backward error); n > 105: a
     /// clean inertia read on the cone's span, no reduced eigenvalue below -1e-6 max|H_ij| (a
@@ -408,8 +409,7 @@ enum class SecondOrderCheckState {
     /// a slope over the constraints it counts that is above optimality_tol, or unclean numerics.
     /// Only the first-order tests stand behind the exit (SolveStatus::kInfeasible): x is stationary
     /// for the violation with the multipliers returned, and whether it is a local minimizer of it
-    /// was
-    /// not decided. A lower violation, or a feasible point, can be close by, also where
+    /// was not decided. A lower violation, or a feasible point, can be close by, also where
     /// SolveResult::infeasibility_certified is true (docs/known-limitations.md has the kinds). A
     /// limit or stop, a model the check cannot evaluate, and multipliers that it finds not
     /// stationary give no word: they end the solve with their own status.
