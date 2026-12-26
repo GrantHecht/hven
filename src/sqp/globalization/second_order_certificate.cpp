@@ -252,6 +252,7 @@ class Checker {
         ++res_.value_evals;
         double h = kInf;
         call_model([&] { h = restoration_violation_l1(model_, xp); });
+        value_missing_ = value_missing_ || h == kInf;
         return h;
     }
     Vec jt_m(const SpMatRM &Je, const SpMatRM &Ji) const {
@@ -302,6 +303,7 @@ class Checker {
     const Vec &lo_, &up_;
     SecondOrderCheckResult &res_;
     bool foreign_exception_ = false; ///< The model threw something else than EvaluationError.
+    bool value_missing_ = false;     ///< The rows had no finite value at a point the check asked.
 
     Vec ce_, ci_;
     SpMatRM Je_, Ji_;
@@ -1518,11 +1520,13 @@ bool Checker::confirm_arc(const Vec &d, const Vec &w) {
                 }
             });
         } catch (const EvalFailed &) {
+            value_missing_ = true;
             continue; // no value there: a shorter step may have one
         }
         const double hy =
             (me_ > 0 ? ce.lpNorm<1>() : 0.0) + (mi_ > 0 ? ci.cwiseMax(0.0).sum() : 0.0);
-        if (!std::isfinite(hy)) {
+        if (!ce.allFinite() || !ci.allFinite() || !std::isfinite(hy)) {
+            value_missing_ = true;
             continue;
         }
         // The rounding at y, with each row's gradient carried there by its second derivatives.
@@ -1851,21 +1855,19 @@ void Checker::run_large() {
 
 void Checker::run() {
     res_.outcome = SecondOrderOutcome::kLimited;
-    // A LIMIT ALREADY IN FORCE AT ENTRY: a stop request, a deadline or an exhausted
-    // factorization budget -- the check does no work at all (no callback, no decomposition) and is
-    // LIMITED, so the first-order certificate stands as for any other LIMITED. Limits arriving
-    // later are honoured before every operation (kStopped); one arriving DURING the operation that
-    // completes a verdict leaves that verdict standing ("converged beats stop").
+    // A LIMIT ALREADY IN FORCE AT ENTRY ends the check like one that arrives later (kStopped): it
+    // has decided nothing. One arriving DURING the operation that completes a verdict leaves that
+    // verdict standing.
     if (in_.poll) {
         const SecondOrderLimit l = in_.poll();
         if (l != SecondOrderLimit::kNone) {
-            limited(SecondOrderLimitedReason::kLimitInForce);
+            res_.outcome = SecondOrderOutcome::kStopped;
             res_.stopped_by = l;
             return;
         }
     }
     if (in_.factorizations_left && *in_.factorizations_left <= 0) {
-        limited(SecondOrderLimitedReason::kLimitInForce);
+        res_.outcome = SecondOrderOutcome::kStopped;
         res_.stopped_by = SecondOrderLimit::kWork;
         return;
     }
@@ -1917,6 +1919,11 @@ void Checker::run() {
         }
         limited(SecondOrderLimitedReason::kNumerical);
         res_.x_escape = Vec();
+    }
+    // A point the check needed and could not read: what it left undecided for want of it is a
+    // failed evaluation, not a limit of the check. A refutation found elsewhere stands.
+    if (res_.outcome == SecondOrderOutcome::kLimited && value_missing_) {
+        limited(SecondOrderLimitedReason::kEvaluationFailed);
     }
 }
 
@@ -2011,6 +2018,10 @@ double restoration_violation_l1(const NlpModel &model, const Vec &x) {
         }
         if (model.mi() > 0) {
             model.eval_ci_in_place(x, c);
+            // cwiseMax may drop a NaN.
+            if (!c.allFinite()) {
+                return kInf;
+            }
             h += c.cwiseMax(0.0).sum();
         }
         return std::isfinite(h) ? h : kInf;

@@ -767,7 +767,8 @@ to the parent's status: it stays **TRUE** when the restoration phase ran to its
 own `kOptimal` at an infeasible point even if the callback stopped on that
 phase's converged terminal row — a real proof is not withheld — and **FALSE**
 when the sub-solve was itself stopped before it got there, because a phase the
-caller interrupted has proved nothing about the model.
+caller interrupted has proved nothing about the model. (Since 0.2.3 a stop in force when the
+second-order check of the restoration is due ends the solve `kInterrupted`, not certified.)
 
 **Setting or clearing from inside a callback is safe** — the change DEFERS to
 the statement after the invocation returns, so a callback may disarm itself and

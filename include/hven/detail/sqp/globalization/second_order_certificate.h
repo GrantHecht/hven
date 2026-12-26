@@ -68,11 +68,12 @@
 // second-order necessary condition holds at x; it does not say that no curve from x lowers h.
 // kRefuted: a point of lower h was found by evaluation, x_escape (exact: along a critical direction
 // or arc; differenced: verified as above). It is taken because it is lower; that can happen at a
-// strict local minimizer of h whose slope is below the tolerance. kLimited (neither: only the
-// first-order test stands, and the result says so -- including a limit already in force when the
-// check starts, which does no work at all), and kStopped (a work, time or stop limit arriving
-// inside the check, honoured before an operation: no verdict). A limit arriving DURING the
-// operation that completes a verdict leaves that verdict standing.
+// strict local minimizer of h whose slope is below the tolerance. kLimited (neither, by the
+// check's own bounds: only the first-order test stands, and the result says so), and kStopped (a
+// work, time or stop limit, already in force at entry or arriving later, honoured before an
+// operation: no verdict). A limit arriving DURING the operation that completes a verdict leaves
+// that verdict standing. A check that cannot evaluate the model (kLimited with kEvaluationFailed)
+// gives no word either: the solve ends as an evaluation failure.
 
 #include <cstddef>
 #include <functional>
@@ -133,7 +134,8 @@ inline constexpr double kSecondOrderRowRounding = 0x1p-43;
 
 enum class SecondOrderOutcome { kPassed, kRefuted, kLimited, kStopped };
 
-/// Why a check is kLimited (diagnostics; every one leaves the first-order certificate).
+/// Why a check is kLimited. Every one leaves the first-order certificate, except
+/// kEvaluationFailed.
 enum class SecondOrderLimitedReason {
     kNone,
     kNotExhaustive,          ///< large tier: no clean inertia proof of a pass (differences, or
@@ -143,9 +145,9 @@ enum class SecondOrderLimitedReason {
     kNumerical,              ///< a decomposition, factorization or solve failed or was unclean
     kRankUnestablished,      ///< large tier: full row rank of the held rows not established
     kMultiplierInconsistent, ///< the multiplier is not stationary to kSecondOrderMultiplierGross
-    kEvaluationFailed,       ///< a model evaluation threw EvaluationError or was not finite
-    kLimitInForce,           ///< a stop, deadline or exhausted factorization budget was already
-                             ///< in force at entry: no work done (stopped_by names it)
+    kEvaluationFailed,       ///< a model evaluation threw EvaluationError or was not finite, a
+                             ///< derivative or the rows at a trial point: the solve ends as an
+                             ///< evaluation failure, with no word
     kDifferencedNoProof,     ///< differenced mode, a cone of dimension > 0: the search found no
                              ///< negative curvature at the differencing resolution, which proves
                              ///< nothing (a cone {0} passes in both modes)
@@ -155,7 +157,7 @@ enum class SecondOrderLimitedReason {
 
 enum class SecondOrderTier { kDense, kLarge };
 
-/// Which limit a kStopped check hit, or (kLimited, kLimitInForce) was in force at entry.
+/// Which limit a kStopped check hit.
 enum class SecondOrderLimit { kNone, kWork, kTime, kStop };
 
 struct SecondOrderCheckInput {
@@ -168,8 +170,8 @@ struct SecondOrderCheckInput {
     int threads = 0;                 ///< Applied to every decomposition and factorization.
     /// Decompositions + factorizations the check may still perform; empty: unlimited.
     std::optional<Index> factorizations_left;
-    /// Polled once at entry (a limit then in force: kLimited, no work) and before every
-    /// decomposition, product, evaluation and probe (kStopped); empty: never stops.
+    /// Polled once at entry (a limit then in force: kStopped, no work) and before every
+    /// decomposition, product, evaluation and probe; empty: never stops.
     std::function<SecondOrderLimit()> poll;
     /// The model's rows and Jacobians at x when the caller already holds them (ce, ci, Je, Ji
     /// are read); null: the check evaluates them (one full evaluation, counted).
@@ -205,7 +207,7 @@ struct SecondOrderCheckResult {
 /// model failure: an evaluation that throws EvaluationError or is not finite makes the outcome
 /// kLimited (kEvaluationFailed), never kRefuted. An exception of any other type out of the model
 /// propagates unchanged. A limit in force at entry (poll() not kNone, or
-/// factorizations_left == 0) makes it kLimited (kLimitInForce) with no callback or decomposition.
+/// factorizations_left == 0) makes it kStopped with no callback or decomposition.
 /// @throws std::invalid_argument on a null model or mis-sized input.
 SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInput &in);
 /// @brief The same, into @p res, whose work counts are what the check had spent when an exception

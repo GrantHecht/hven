@@ -2188,11 +2188,14 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
+       says so; or it could not evaluate the model and the solve ends kNumericalError,
+       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-       limit inside the check: that limit's exit; the restoration sub-status then reads
+       limit in force when the check was due or arriving inside it: that limit's exit; the
+       restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -2215,11 +2218,14 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
+       says so; or it could not evaluate the model and the solve ends kNumericalError,
+       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-       limit inside the check: that limit's exit; the restoration sub-status then reads
+       limit in force when the check was due or arriving inside it: that limit's exit; the
+       restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -2242,11 +2248,14 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
+       says so; or it could not evaluate the model and the solve ends kNumericalError,
+       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-       limit inside the check: that limit's exit; the restoration sub-status then reads
+       limit in force when the check was due or arriving inside it: that limit's exit; the
+       restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -2269,11 +2278,14 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
+       says so; or it could not evaluate the model and the solve ends kNumericalError,
+       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-       limit inside the check: that limit's exit; the restoration sub-status then reads
+       limit in force when the check was due or arriving inside it: that limit's exit; the
+       restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -2296,11 +2308,14 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
+       says so; or it could not evaluate the model and the solve ends kNumericalError,
+       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-       limit inside the check: that limit's exit; the restoration sub-status then reads
+       limit in force when the check was due or arriving inside it: that limit's exit; the
+       restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -2323,11 +2338,14 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
+       says so; or it could not evaluate the model and the solve ends kNumericalError,
+       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-       limit inside the check: that limit's exit; the restoration sub-status then reads
+       limit in force when the check was due or arriving inside it: that limit's exit; the
+       restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -2350,11 +2368,14 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
+       says so; or it could not evaluate the model and the solve ends kNumericalError,
+       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-       limit inside the check: that limit's exit; the restoration sub-status then reads
+       limit in force when the check was due or arriving inside it: that limit's exit; the
+       restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -2377,11 +2398,14 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
        run = `_passed` (the necessary condition holds on the cone, exhaustively)
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
-       says so) + `_escapes` (refuted: a lower h was found by evaluation; the phase
+       says so; or it could not evaluate the model and the solve ends kNumericalError,
+       StopReason::kEvaluationFailure) + `_escapes` (refuted: a lower h was found by
+       evaluation; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
        an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-       limit inside the check: that limit's exit; the restoration sub-status then reads
+       limit in force when the check was due or arriving inside it: that limit's exit; the
+       restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
        of which is ALSO in `factorizations` and counts against max_factorizations.

@@ -10405,12 +10405,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // which (or when the lower point cannot be evaluated) the exit is that of a failed restoration,
     // kNumericalError, with StopReason::kRestorationSecondOrderRefuted; LIMITED keeps it as a
     // first-order one and says so (SolveResult::infeasibility_second_order, and the message's
-    // detail); a work, time or stop limit arriving inside the check is that limit's exit, never a
-    // verdict, while one already in force when it starts makes it LIMITED with no work done. Every
-    // factorization it performs is in `factorizations` and counts against max_factorizations. A
-    // solve that never reaches the event moves not one counter or evaluation.
-    // Asked before the verdict's other tests, the slope against the violation left among them: at a
-    // point which those refuse, a lower one found here still leads on.
+    // detail). NO WORD WITHOUT THE CHECK: a work, time or stop limit, in force when the check is
+    // due or arriving inside it, is that limit's exit; a check, or the rounding test after it, that
+    // cannot evaluate the model ends the solve kNumericalError with StopReason::kEvaluationFailure.
+    // Every factorization it performs is in `factorizations` and counts against max_factorizations.
+    // A solve that never reaches the event moves not one counter or evaluation. Asked before the
+    // verdict's other tests, the slope against the violation left among them: at a point which
+    // those refuse, a lower one found here still leads on.
     const auto passes_first_order_gate = [&](const PhaseReading &r) {
         return feasibility_subsolve_certifies(
             experimental_.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
@@ -10420,6 +10421,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 return certificate_ev;
             });
     };
+    bool model_unevaluated = false; // a test of the word could not evaluate the model
     // relative_end_test.h at a restored point, in the caller's row units.
     const auto slope_against_the_rest = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
                                             const Vec &lambda_i, const SpMatRM *W = nullptr) {
@@ -10432,8 +10434,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // The same with the priced rows' curvature, which only makes the test stricter: asked last, at
     // a point that passed everything else, since it costs one Hessian of the rows. Only the
     // caller's exact one is read; a quasi-Newton matrix says nothing about the rounding of a row's
-    // value. One that throws or is not finite is counted as an evaluation error, and nothing is
-    // read.
+    // value. One that throws or is not finite is counted as an evaluation error; the test has then
+    // not run, and no verdict of infeasibility is given (model_unevaluated).
     const auto may_be_rounding = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
                                      const Vec &lambda_i) {
         if (opts_.hessian_mode != SqpHessianMode::kExact || !bridge.model().has_hessian()) {
@@ -10445,11 +10447,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             bridge.model().eval_hess_in_place(x, 0.0, lambda_e, Vec(lambda_i.cwiseMax(0.0)), W);
         } catch (const EvaluationError &e) {
             note_evaluation_error(st.out.evaluation_errors, e.what());
+            model_unevaluated = true;
             return false;
         }
         if (!stored_values_finite(W)) {
             note_evaluation_error(st.out.evaluation_errors,
                                   "non-finite Hessian at the restored point");
+            model_unevaluated = true;
             return false;
         }
         return !slope_against_the_rest(x, ev, lambda_e, lambda_i, &W).passes();
@@ -10531,14 +10535,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 check.factorizations_left =
                     std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
             }
-            // LIMITS (no entry exemption): a stop or a deadline already in
-            // force when the check starts, or an exhausted factorization budget, makes the check do
-            // no work at all: LIMITED, the first-order certificate standing as for any other
-            // LIMITED (the phase's converged verdict is untouched: converged beats stop). ONE RULE
-            // FOR EVERY STOP SOURCE: a token requested on the phase's converged terminal row and a
-            // callback's kStop / kStopReturnBest returned on it (the latch `st.interrupted`, which
-            // the exits below clear as the phase's own) are the same stop in force. One arriving
-            // later is honoured before the check's next operation and is that limit's exit.
+            // LIMITS (no entry exemption): a stop, a deadline or an exhausted factorization budget
+            // in force when the check is due ends the solve with it, as one arriving later does.
+            // ONE RULE FOR EVERY STOP SOURCE: a token requested on the phase's converged terminal
+            // row and a callback's kStop / kStopReturnBest returned on it (the latch
+            // `st.interrupted`) are the same stop in force.
             check.poll = [&st, this] {
                 if (st.interrupted || st.stop_token.stop_requested()) {
                     return detail::SecondOrderLimit::kStop;
@@ -10640,13 +10641,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // THE MESSAGE'S DETAIL says exactly what was verified.
         second_order_detail.clear();
         if (so.outcome == detail::SecondOrderOutcome::kLimited) {
-            if (so.limited_reason == detail::SecondOrderLimitedReason::kLimitInForce) {
-                second_order_detail = fmt::format(
-                    "a {} was already in force when it started, so it did no work",
-                    so.stopped_by == detail::SecondOrderLimit::kStop   ? "stop request"
-                    : so.stopped_by == detail::SecondOrderLimit::kTime ? "time limit"
-                                                                       : "factorization limit");
-            } else if (so.limited_reason == detail::SecondOrderLimitedReason::kDifferencedNoProof) {
+            if (so.limited_reason == detail::SecondOrderLimitedReason::kDifferencedNoProof) {
                 second_order_detail =
                     "no negative curvature was found at the differencing resolution, which under "
                     "differenced second derivatives proves nothing";
@@ -10711,7 +10706,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             phase_stalled = false;
             if (so.stopped_by == detail::SecondOrderLimit::kStop) {
                 rs.status = SolveStatus::kInterrupted;
-                sub_reason = StopReason::kStopRequested;
+                sub_reason =
+                    st.interrupted ? StopReason::kCallbackStop : StopReason::kStopRequested;
             } else {
                 rs.status = so.stopped_by == detail::SecondOrderLimit::kWork
                                 ? SolveStatus::kWorkLimit
@@ -10719,6 +10715,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             }
             break;
         }
+        model_unevaluated =
+            so.limited_reason == detail::SecondOrderLimitedReason::kEvaluationFailed;
         if (!refuted) {
             break;
         }
@@ -10752,9 +10750,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // token (an interrupt with no callback latch is the token's). This solve then
     // ends at the point restoration was entered from, never resumes, and the phase
     // earned no verdict. A stop that did NOT end the sub-solve -- one returned on its
-    // converged terminal row -- leaves its verdict alone (converged beats stop):
-    // on the exits below it is a no-op, and on a resume the latch ends the solve at
-    // the restored point at the next boundary.
+    // converged terminal row -- leaves the phase's own convergence standing
+    // (converged beats stop), but no verdict of infeasibility is given under it: the
+    // second-order check is due, and ends the solve with the stop. On the other
+    // exits below it is a no-op, and on a resume the latch ends the solve at the
+    // restored point at the next boundary.
     //
     // THE SUB-SOLVE'S OWN LABEL DECIDES (G7, the depth-0 rule): when the token
     // ended it, an answer the callback gave on its token-stopped terminal row
@@ -11268,17 +11268,28 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // proof to certify.
         st.resto.status = second_order_refuted    ? SolveStatus::kNumericalError
                           : feasible_point_held() ? SolveStatus::kStalled
+                          : model_unevaluated     ? SolveStatus::kNumericalError
                                                   : SolveStatus::kInfeasible;
         st.resto.detail.clear();
-        st.resto.reason =
-            second_order_refuted ? StopReason::kRestorationSecondOrderRefuted : StopReason::kNone;
-        st.out.infeasibility_second_order = st.resto.status == SolveStatus::kStalled
-                                                ? SecondOrderCheckState::kNotRun
-                                                : second_order_state;
+        st.resto.reason = st.resto.status == SolveStatus::kStalled ? StopReason::kNone
+                          : second_order_refuted ? StopReason::kRestorationSecondOrderRefuted
+                          : model_unevaluated    ? StopReason::kEvaluationFailure
+                                                 : StopReason::kNone;
+        st.out.infeasibility_second_order =
+            st.resto.status == SolveStatus::kStalled ||
+                    st.resto.reason == StopReason::kEvaluationFailure
+                ? SecondOrderCheckState::kNotRun
+                : second_order_state;
         // The second-order check's own words, read by the result message (limited / refuted).
         if (st.out.infeasibility_second_order == SecondOrderCheckState::kLimited ||
             st.out.infeasibility_second_order == SecondOrderCheckState::kRefuted) {
             st.resto.detail = second_order_detail;
+        }
+        if (st.resto.reason == StopReason::kEvaluationFailure) {
+            st.resto.detail = "the model could not be evaluated where a test of infeasibility at "
+                              "the end of feasibility restoration needed it (second derivatives, "
+                              "or the constraints at a trial point); the point violates the "
+                              "constraints, and no statement is made about them";
         }
         if (st.resto.status == SolveStatus::kStalled) {
             st.resto.detail = "feasibility restoration ended where the constraints are still "
@@ -11405,8 +11416,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     if (stopped_in_recovery) {
         return_entry_point();
     } else if (latch_is_phase_terminal_stop) {
-        // The stop landed on the converged phase's own terminal row: no-op, so the
-        // certified (or no-claim) verdict above is the exit.
+        // The stop landed on the converged phase's own terminal row and no second-order check
+        // was due (a due one ends with the stop, which leaves rs.status kInterrupted and the
+        // branch above): no-op, so the verdict above, which claims no infeasibility, is the exit.
         st.interrupted = false;
         st.stop_return_best = false;
     }
@@ -14275,9 +14287,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // and the parent must then exit kInterrupted on EVERY
             // restoration-return arm (except that a stop on a
             // CONVERGED phase's terminal row is cleared by enter_restoration on the
-            // exits, and the verdict stands). Read ABOVE the push for the same reason the exit
-            // conjunction reads it above its own: a kStop returned on THIS row, which is the public
-            // call's terminal row on the kExited routes, is a no-op.
+            // exits, and the verdict it reached there is the exit). Read ABOVE the push for the
+            // same reason the exit conjunction reads it above its own: a kStop returned on THIS
+            // row, which is the public call's terminal row on the kExited routes, is a no-op.
             mj.interrupted_exit = st.interrupted;
             mj.token_exit = st.token_interrupt;
             mj.row.restoration_entered = elastic_outcome != RestorationOutcome::kRefused;

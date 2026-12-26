@@ -62,8 +62,9 @@ little violation is left beyond it, the solve ends `kNumericalError` with `kRest
 `kAcceptable` if the point is within the acceptable tolerances, and the message says that rounding is
 the reason. The allowance is derived for this case: every constraint with a nonzero multiplier, times
 the sign of the multiplier, is convex and at most quadratic. For others it is an estimate. With a
-quasi-Newton Hessian, or where the second derivatives cannot be evaluated or are not finite, there is
-none.
+quasi-Newton Hessian there is none. Where the exact second derivatives that the allowance needs cannot
+be evaluated or are not finite, no verdict of infeasibility is given: the solve ends
+`kNumericalError` with `kEvaluationFailure`.
 
 ### `kInfeasible`: certified or not
 
@@ -174,6 +175,16 @@ take seconds with millions of nonzeros.
     tolerance. It does not say that no curve from the point lowers the violation.
   - `kLimited`: the check could not decide.
 
+No solve ends `kInfeasible` here without this check. A factorization limit, a deadline, a stop
+request or a callback's stop that is in force when the check is due, or that arrives inside it,
+ends the solve with that limit or stop (`kWorkLimit`, `kTimeLimit` or `kInterrupted`). Where the
+check needs second derivatives that your model cannot give (an `EvaluationError`) or that are not
+finite, the solve ends `kNumericalError` with stop reason `kEvaluationFailure`, at a point that
+violates the constraints, with no statement about them. Under quasi-Newton second derivatives the
+same holds for the constraint Jacobian at the points the check differences. So it does where the
+check cannot decide because your constraints have no finite value at a point near the returned one
+that it tried.
+
 Where the second-order check refutes the point, that is, finds a point of lower violation, and no
 escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
 `kRestorationSecondOrderRefuted`, as a failed restoration, and `infeasibility_second_order` is
@@ -263,7 +274,7 @@ certified or not.
 | `kException` | both | `kInterrupted` | An exception escaped the solve. The partial result is `last_result()`. |
 | `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. |
 | `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back; on the interior-point engine also at the start point evaluated again after an iteration that took no step, or in a later phase. That iterate is returned with its multipliers cleared. SQP, scaled solve: also when only the final measurement of the returned point fails; then the last accepted iterate is returned with its multipliers, and the values that could not be measured are NaN. A `kInfeasible` stays when only the objective or its gradient fails there. |
-| `kEvaluationFailure` | interior-point | `kNumericalError` | Every trial evaluation of an iteration failed, and restoration could not take over. |
+| `kEvaluationFailure` | both | `kNumericalError` | Interior-point: every trial evaluation of an iteration failed, and restoration could not take over. SQP: the second-order check of a restoration, or the rounding test after it, could not evaluate the model where it needed it. |
 | `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; also restoration converging at a point within `feasibility_tol` from which the solve cannot resume; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
 | `kRestorationLocallyInfeasible` | interior-point | `kInfeasible` (uncertified) | Restoration converged to a point that is still infeasible. |
 | `kSubproblemFailure` | SQP | `kNumericalError` or `kAcceptable` | The QP subproblem failed and its retries were spent, or its quasi-Newton form could not be built. |

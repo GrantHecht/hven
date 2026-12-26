@@ -300,6 +300,9 @@ enum class StopReason {
     /// Every trial evaluation of an iteration failed (EvaluationError or a
     /// non-finite value), the iterate was not acceptable and feasibility
     /// restoration could not take over. Verdict kNumericalError. Interior-point.
+    /// On the SQP engine: the second-order check of a restoration, or the rounding test after it,
+    /// could not evaluate the model where it needed it (derivatives, or rows at a trial point), so
+    /// no statement is made about the violated constraints.
     kEvaluationFailure = 6,
     /// A stage of the interior-point iteration stopped making progress. Verdict
     /// kStalled. Interior-point.
@@ -391,9 +394,9 @@ enum class SecondOrderCheckState {
     /// evaluation bound, negative curvature without a confirmed decrease (with exact second
     /// derivatives: along no straight line and no curved path that was tried), differenced second
     /// derivatives on a cone of dimension > 0 (whose search finding nothing proves nothing),
-    /// unclean numerics, or a stop (a stop token or a callback's stop, alike), deadline or
-    /// exhausted factorization budget already in force when it started (it then does no
-    /// work). Only the first-order test of the restoration phase stands behind the exit.
+    /// or unclean numerics. Only the first-order test of the restoration phase stands behind the
+    /// exit. A limit or stop, and a model the check cannot evaluate, give no word: they end the
+    /// solve with their own status.
     kLimited = 2,
     /// The check found a lower-violation point no escape went to
     /// (kNumericalError, StopReason::kRestorationSecondOrderRefuted). Exact second derivatives: a

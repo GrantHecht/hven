@@ -1212,12 +1212,10 @@ TEST(Callback, SqpStopOnANonConvergedCapTerminalRowIsANoOp) {
 
 // THE CONVERGED-TERMINAL-ROW ARM, RE-DERIVED (declared, stop
 // path only): a stop returned on the restoration
-// sub-solve's own CONVERGED terminal row. Converged beats stop inside the
-// sub-solve, so its stop is a no-op for that solve: the certified exit stays
-// kInfeasible at the restored point, with the certificate (x, lambda, z) the
-// phase earned, exactly as the unstopped run. (It used to be that the PARENT latched the
-// stop and reported kInterrupted around the same certificate.)
-TEST(Callback, SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedExit) {
+// sub-solve's own CONVERGED terminal row, where the phase would claim infeasibility. The claim
+// waits for the second-order check, and the stop is in force when that check is due: the solve ends
+// kInterrupted at the point restoration was entered from, and nothing is claimed.
+TEST(Callback, SqpStopOnTheRestorationsConvergedRowStopsBeforeTheSecondOrderCheck) {
     InfeasibleCircleLineModel model;
     const SqpOptions opts = quiet_sqp();
 
@@ -1260,30 +1258,19 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedEx
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_TRUE(stopped);
 
-    EXPECT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
-    EXPECT_NE(sol.status, SolveStatus::kInterrupted);
-    EXPECT_EQ(sol.stop_reason, reference.stop_reason);
-    EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
-    EXPECT_FALSE(sol.returned_pre_restoration_point);
+    EXPECT_EQ(sol.status, SolveStatus::kInterrupted) << sol.message;
+    EXPECT_EQ(sol.stop_reason, hven::StopReason::kCallbackStop);
+    EXPECT_FALSE(sol.infeasibility_certified);
+    EXPECT_TRUE(sol.returned_pre_restoration_point);
     EXPECT_EQ(sol.counters.restoration_iters, reference.counters.restoration_iters);
-    // THE POINT AND THE CERTIFICATE ARE THE UNSTOPPED RUN'S, bit for bit.
-    EXPECT_TRUE(bit_equal(sol.x, reference.x));
-    EXPECT_TRUE(bit_equal(sol.z, reference.z));
-    EXPECT_TRUE(bit_equal(hven::detail::engine_rows(sol).lambda_e,
-                          hven::detail::engine_rows(reference).lambda_e));
-    EXPECT_TRUE(bit_equal(hven::detail::engine_rows(sol).lambda_i,
-                          hven::detail::engine_rows(reference).lambda_i));
-    // The callback's stop is in force when the restoration
-    // certificate's second-order check starts, exactly as the token twin below: the check does
-    // no work and is LIMITED; the first-order certificate stands (the status above is unchanged).
+    // The stop is in force when the restoration certificate's second-order check is due: the check
+    // does no work and the solve ends with the stop.
     ASSERT_EQ(reference.counters.diagnostics.restoration_second_order_checks, 1);
     EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_checks, 1);
-    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_limited, 1);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_limit_stops, 1);
     EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_factorizations, 0);
     EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_jacobian_evals, 0);
-    EXPECT_EQ(sol.infeasibility_second_order, hven::SecondOrderCheckState::kLimited);
-    EXPECT_NE(sol.message.find("a stop request was already in force"), std::string::npos)
-        << sol.message;
+    EXPECT_EQ(sol.infeasibility_second_order, hven::SecondOrderCheckState::kNotRun);
 }
 
 // The TOKEN half. A requested stop token is forwarded into the
@@ -1390,12 +1377,10 @@ TEST(Callback, SqpTokenStopInsideRestorationReturnsTheEntryPointAndWithholdsTheC
         << r.sol.message;
 }
 
-// The converged-beats-stop corner, RE-DERIVED (declared):
-// a token requested on the sub-solve's own converged terminal row. The phase had
-// already converged, so the request cuts nothing short: the solve ends exactly as
-// the unstopped run, kInfeasible at the restored point with the certificate, and
-// the callback twin above agrees on that row.
-TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedExit) {
+// A token requested on the sub-solve's own converged terminal row, where the phase would claim
+// infeasibility: in force when the second-order check is due, so the solve ends with it, as the
+// callback twin above does on that row.
+TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowStopsBeforeTheSecondOrderCheck) {
     InfeasibleCircleLineModel model;
     const SqpOptions opts = quiet_sqp();
     SqpSolver reference_driver(opts);
@@ -1435,24 +1420,19 @@ TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOpAndKeepsTheC
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point(),
                                        hven::WarmStart{}, budget);
     ASSERT_TRUE(requested);
-    EXPECT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
-    EXPECT_EQ(sol.stop_reason, reference.stop_reason);
-    EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
-    EXPECT_FALSE(sol.returned_pre_restoration_point);
+    EXPECT_EQ(sol.status, SolveStatus::kInterrupted) << sol.message;
+    EXPECT_EQ(sol.stop_reason, hven::StopReason::kStopRequested);
+    EXPECT_FALSE(sol.infeasibility_certified);
+    EXPECT_TRUE(sol.returned_pre_restoration_point);
     EXPECT_EQ(sol.counters.restoration_iters, reference.counters.restoration_iters);
-    EXPECT_TRUE(bit_equal(sol.x, reference.x));
-    EXPECT_TRUE(bit_equal(sol.z, reference.z));
-    EXPECT_TRUE(bit_equal(hven::detail::engine_rows(sol).lambda_e,
-                          hven::detail::engine_rows(reference).lambda_e));
-    // The stop is already in force when the restoration certificate's
-    // second-order check starts, so the check does no work at all and is LIMITED; the first-order
-    // certificate stands (a no-op on the status, as above).
+    // The stop is in force when the restoration certificate's second-order check is due: the check
+    // does no work and the solve ends with the stop.
     ASSERT_EQ(reference.counters.diagnostics.restoration_second_order_checks, 1);
     EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_checks, 1);
-    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_limited, 1);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_limit_stops, 1);
     EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_factorizations, 0);
     EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_jacobian_evals, 0);
-    EXPECT_EQ(sol.infeasibility_second_order, hven::SecondOrderCheckState::kLimited);
+    EXPECT_EQ(sol.infeasibility_second_order, hven::SecondOrderCheckState::kNotRun);
 }
 
 // The resuming half: a stop returned on the restoration sub-solve's
@@ -4605,13 +4585,11 @@ TEST(Callback, EventIndexSurvivesSnapshotAndTheDefaultScopeStaysGapless) {
     }
 }
 
-// ONE RULE FOR EVERY STOP SOURCE at the restoration certificate's
-// second-order check. A callback kStop and a token stop, each raised on the restoration
-// sub-solve's own converged terminal row, are both in force when the check starts: the check does
-// no work and is LIMITED (a stop in force at entry), the first-order certificate stands, and the
-// two solves agree on the status, the second-order state, the message (which names the cause) and
-// every counter. Converged beats stop: neither status moves.
-TEST(Callback, SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheCheckAlike) {
+// ONE RULE FOR EVERY STOP SOURCE at the restoration certificate's second-order check. A callback
+// kStop and a token stop, each raised on the restoration sub-solve's own converged terminal row,
+// are both in force when the check is due: the check does no work, and both solves end kInterrupted
+// at the point restoration was entered from, each naming its own source, with the same counters.
+TEST(Callback, SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowStopBeforeTheCheckAlike) {
     InfeasibleCircleLineModel model;
     const SqpOptions opts = quiet_sqp();
     SqpSolver reference_driver(opts);
@@ -4673,19 +4651,17 @@ TEST(Callback, SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheC
 
     for (const SqpResult *r : {&by_callback, &by_token}) {
         const char *which = r == &by_callback ? "callback" : "token";
-        EXPECT_EQ(r->status, SolveStatus::kInfeasible) << which << ": " << r->message;
-        EXPECT_EQ(r->stop_reason, reference.stop_reason) << which;
-        EXPECT_TRUE(hven::test_support::stationary_and_unproved(*r)) << which;
-        EXPECT_EQ(r->infeasibility_second_order, hven::SecondOrderCheckState::kLimited) << which;
+        EXPECT_EQ(r->status, SolveStatus::kInterrupted) << which << ": " << r->message;
+        EXPECT_EQ(r->stop_reason, r == &by_callback ? hven::StopReason::kCallbackStop
+                                                    : hven::StopReason::kStopRequested)
+            << which;
+        EXPECT_TRUE(r->returned_pre_restoration_point) << which;
+        EXPECT_EQ(r->infeasibility_second_order, hven::SecondOrderCheckState::kNotRun) << which;
         EXPECT_EQ(r->counters.diagnostics.restoration_second_order_checks, 1) << which;
-        EXPECT_EQ(r->counters.diagnostics.restoration_second_order_limited, 1) << which;
-        EXPECT_EQ(r->counters.diagnostics.restoration_second_order_limit_stops, 0) << which;
+        EXPECT_EQ(r->counters.diagnostics.restoration_second_order_limit_stops, 1) << which;
         EXPECT_EQ(r->counters.diagnostics.restoration_second_order_factorizations, 0) << which;
         EXPECT_EQ(r->counters.diagnostics.restoration_second_order_jacobian_evals, 0) << which;
-        EXPECT_NE(r->message.find("a stop request was already in force"), std::string::npos)
-            << which << ": " << r->message;
     }
-    EXPECT_EQ(by_callback.message, by_token.message);
     EXPECT_EQ(by_callback.infeasibility_second_order, by_token.infeasibility_second_order);
     expect_same_counters(by_callback.counters, by_token.counters);
 }

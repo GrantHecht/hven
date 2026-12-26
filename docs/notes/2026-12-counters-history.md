@@ -186,10 +186,10 @@ contract is `docs/counters-reference.md`, generated from the counter tables.
   check. `checks` = `passed` + `limited` + `escapes` + `refuted_stops` + `limit_stops`.
   `passed` occurs under exact second derivatives, and in either mode when the critical cone
   has dimension 0 (a first-order fact; differenced mode never passes otherwise).
-  `limited` includes a check that met a stop (a stop token or a callback's stop, alike),
-  deadline or exhausted factorization budget already in force at its entry and therefore did
-  no work; `limit_stops` counts limits that
-  arrived inside a check and ended the solve. Under exact second derivatives the check's
+  `limited` includes a check that could not evaluate the model, after which the solve ends
+  `kNumericalError` with `StopReason::kEvaluationFailure`; `limit_stops` counts limits and
+  stops, in force when the check was due (it then does no work) or arriving inside it, which
+  ended the solve. Under exact second derivatives the check's
   decision curvatures are model Hessian evaluations (in `eval_hess_calls`) and
   `jacobian_evals` is 0.
   `factorizations` is a BREAKDOWN: every LAPACK decomposition and hven::linear

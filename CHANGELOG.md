@@ -48,6 +48,21 @@ reads the first level-2 heading as the release's version. At the release it beco
     one), and its counters can differ.
 - **Fixed: a second restart of one restoration read an object that had already ended** (undefined
   behaviour, in 0.2.0 to 0.2.2). No wrong result is known.
+- **Fixed: `infeasible`, also certified, although the second-order check had not run.** A fault of
+  released versions, 0.2.0 to 0.2.2, with two causes: a factorization limit, a deadline, a stop
+  token or a callback's stop that was already in force when the check was due; and a model that
+  could not give what the check asked for (`EvaluationError`, or a value that is not finite): second
+  derivatives, or the constraints at a trial point near the returned one. In
+  both the solve could end `infeasible` on a feasible problem, for example at a start point that
+  maximizes the violation.
+  - *Now:* a limit or stop ends the solve with that limit or stop. A check that cannot evaluate the
+    model ends it `numerical_error` with stop reason `evaluation_failure`; the SQP engine had not
+    used that reason before.
+  - *For you:* a solve that ended `infeasible` in one of these two cases no longer does, also where
+    the problem is in fact infeasible. A stop requested on the restoration's last iteration now ends
+    the solve `interrupted` at the point restoration was entered from. Solves with no limit or stop
+    in force and a model that can be evaluated do not change. `restoration_second_order_limit_stops`
+    now counts the limits that were in force, which `restoration_second_order_limited` counted.
 
 #### SQP: rows in your units on row-scaled solves
 
@@ -759,8 +774,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   the point is within the acceptable tolerances, and the message names rounding as the reason. The
   allowance is derived for the case that every constraint with a nonzero multiplier, times the sign of
   the multiplier, is convex and at most quadratic; for others it is an estimate. With a quasi-Newton
-  Hessian, or where the second derivatives are not finite, nothing changes. Correct verdicts can be
-  lost where the violation is within that rounding, for instance where such a row is written out
+  Hessian nothing changes. Where the exact second derivatives cannot be evaluated or are not finite,
+  no verdict is given: the solve ends `numerical_error` with stop reason `evaluation_failure`. Correct
+  verdicts can be lost where the violation is within that rounding, for instance where such a row is written out
   with a large coefficient far from zero.
 - **Fixed: restoration could pass over a better point among its iterates.** It went on or ended with
   its last one. A feasible iterate is now where the solve goes on, so a solve that ended `kStalled`
@@ -2729,12 +2745,13 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   spent, or the point could not be evaluated -- the message says which) ends `kInfeasible`
   UNCERTIFIED with this reason (kNone stays the certified verdict's); certified messages now say
   "passed the second-order check" or "certified to first order". Limits are honoured before every
-  operation of the check: one arriving inside it ends the solve with that limit, never a verdict
+  operation of the check: one arriving inside it ends the solve with that limit
   (one arriving during the operation that completes a verdict leaves the verdict standing); a stop,
   deadline or exhausted factorization budget already in force when the check starts makes it do no
   work and return LIMITED -- one rule for every stop source: a callback's `kStop` returned on the
-  restoration's converged terminal row is a stop in force exactly as a token requested there (the
-  status is unchanged either way, converged beats stop). Every LAPACK decomposition and
+  restoration's converged terminal row is a stop in force exactly as a token requested there. As
+  released, that LIMITED result was still reported `infeasible`: see the fix under 0.2.3. Every
+  LAPACK decomposition and
   factorization the check performs is in `factorizations` and counts against
   `max_factorizations`; `common.threads` applies to them. New internal helper
   `hven/detail/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries added). New

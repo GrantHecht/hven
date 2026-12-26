@@ -39,6 +39,7 @@
 
 #include <hven/core/compiler.h>
 #include <hven/core/errors.h>
+#include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/equality_basis.h>
@@ -1676,6 +1677,104 @@ TEST(SqpEqualityBasis, RowSubsetModelRestrictsTheEqualityBlock) {
     EXPECT_EQ(Eigen::MatrixXd(J).row(2), net.A.row(5));
     EXPECT_THROW(detail::EqualityRowSubsetModel(model, {2, 1}), std::invalid_argument);
     EXPECT_THROW(detail::EqualityRowSubsetModel(model, {9}), std::invalid_argument);
+}
+
+// The run over every row gives the word "infeasible" only with its own second-order check: a stop
+// in force when that check is due ends the solve with it, and second derivatives that cannot be
+// had there give an evaluation failure. Both on either engine. The model is that of
+// ADroppedRowBeyondItsToleranceIsPriced; at 1.0 the first run claims nothing and makes no check, at
+// 1.5e-6 it makes one of its own and passes it.
+TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
+    std::mt19937 gen(20261227);
+    // A number moved by 1e-15 to 1e-9.
+    const auto nudge = [&gen]() {
+        const double u = static_cast<double>(gen()) / 4294967296.0;
+        const double sign = gen() % 2 == 0 ? 1.0 : -1.0;
+        return sign * std::pow(10.0, -15.0 + 6.0 * u);
+    };
+    for (int i = 0; i <= 120; ++i) {
+        // Move 0 is none.
+        const auto moved = [&](double v) { return i == 0 ? v : v * (1.0 + nudge()); };
+        const double reads = i % 2 == 0 ? 1.0 : 1.5e-6;
+        SCOPED_TRACE(fmt::format("move {}, the dropped row reads {}", i, reads));
+        const double v = moved(reads), a = moved((4.0 + reads) / 9.0), b = moved(2.0 + 6.0 * a);
+        const double p = moved(2.0), two = moved(2.0), one = moved(1.0);
+        const double start = moved(-3.0), radius = moved(1.0);
+        bool no_hessian = false;
+        TwoRowsApart m(Vec::Constant(1, start), 1);
+        m.ce = [=](const Vec &x) { return Vec{{x(0) - p, a * x(0) * x(0) + b * x(0) + v}}; };
+        m.je = [=](const Vec &x) { return Eigen::MatrixXd{{1.0}, {2.0 * a * x(0) + b}}; };
+        m.ci = [=](const Vec &x) { return Vec{{two * x(0) - one * x(0) * x(0)}}; };
+        m.ji = [=](const Vec &x) { return Eigen::MatrixXd{{two - 2.0 * one * x(0)}}; };
+        m.curvature = [=, &no_hessian](const Vec &le, const Vec &li) {
+            if (no_hessian && (le.array() != 0.0).any()) {
+                throw EvaluationError("no second derivative");
+            }
+            return Eigen::MatrixXd{{2.0 * a * le(1) - 2.0 * one * li(0)}};
+        };
+        for (const bool kernel : {false, true}) {
+            SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the default engine");
+            enum class How { kNothing, kStop, kToken, kNoHessian };
+            Index rows = 0, last = -1, runs = 0;
+            const auto run = [&](How how) {
+                SqpOptions o = restore_first_options();
+                o.trust_region_initial = radius;
+                SqpSolver solver(o);
+                if (kernel) {
+                    hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+                }
+                StopSource source;
+                SolveBudget budget;
+                budget.stop = source.token();
+                rows = 0;
+                runs = 0;
+                no_hessian = false;
+                solver.set_iteration_callback(
+                    [&](const IterationEvent &e) {
+                        if (e.sqp->depth == 0) {
+                            return CallbackAction::kContinue;
+                        }
+                        runs += e.iteration == 0;
+                        if (rows++ != last) {
+                            return CallbackAction::kContinue;
+                        }
+                        if (how == How::kToken) {
+                            source.request_stop();
+                        }
+                        no_hessian = how == How::kNoHessian;
+                        return how == How::kStop ? CallbackAction::kStop
+                                                 : CallbackAction::kContinue;
+                    },
+                    kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+                return solver.solve(hven::detail::problem_ref(m), m.start_point(), WarmStart{},
+                                    budget);
+            };
+            last = -1;
+            const SqpResult plain = run(How::kNothing);
+            ASSERT_EQ(plain.status, SolveStatus::kInfeasible) << plain.message;
+            ASSERT_EQ(runs, 2) << "the premise: a second run, over every row";
+            const Index checks = plain.counters.diagnostics.restoration_second_order_checks;
+            ASSERT_EQ(checks, reads > 1.0e-3 ? 1 : 2) << "the premise";
+            last = rows - 1; // the second run's last row: it has converged, and its check is due
+            for (const How how : {How::kStop, How::kToken, How::kNoHessian}) {
+                SCOPED_TRACE(static_cast<int>(how));
+                const SqpResult r = run(how);
+                const bool stop = how != How::kNoHessian;
+                EXPECT_EQ(r.status, stop ? SolveStatus::kInterrupted : SolveStatus::kNumericalError)
+                    << r.message;
+                EXPECT_EQ(r.stop_reason, how == How::kStop    ? StopReason::kCallbackStop
+                                         : how == How::kToken ? StopReason::kStopRequested
+                                                              : StopReason::kEvaluationFailure)
+                    << r.message;
+                EXPECT_FALSE(r.infeasibility_certified);
+                EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+                EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, checks);
+            }
+        }
+        if (::testing::Test::HasFailure()) {
+            break;
+        }
+    }
 }
 
 } // namespace
