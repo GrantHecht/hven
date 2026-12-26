@@ -822,7 +822,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   or `kInfeasible` beside such a point can now be solved.
 - **Changed: a restoration that ends without a verdict returns the best of its iterates**, with the
   multipliers it had there: the least `result.feasibility`, the largest violation in your units. It
-  returned its last one. If none is better than the point restoration began at, that one is returned
+  returned its last one. All its iterates count, also those before it went on over every constraint,
+  and every constraint does, also an equality set aside as dependent. If none is better than the point restoration began at, that one is returned
   with its own multipliers, as before. The same holds where restoration ends at a point at which the
   model is not finite; the point it began at was returned there. If you stop the solve inside
   restoration, that point is still returned. On a scaled solve the comparison with it no longer reads
