@@ -189,6 +189,10 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 /// 217 (2026), Algorithm 2, whose restoration phase "simply enforces the Armijo condition on the
 /// constraint violation"; their solver Uno uses an l1 merit function there. (With the experimental
 /// proximity term, RestorationModel's objective is h plus that term, and so are both sides.)
+///
+/// THE END. Such a phase ends as converged at the first iterate with h(x) <= feasibility_tol
+/// (restoration_phase_restored). The phase's rows are the caller's, unscaled, so the tolerance is
+/// read in his units.
 class RestorationViolationStrategy final : public GlobalizationStrategy {
   public:
     /// kAcceptObjectiveStep (the phase's objective is the violation) or kReject. @p ctx.f_old and
@@ -202,6 +206,13 @@ class RestorationViolationStrategy final : public GlobalizationStrategy {
   private:
     RejectCause last_cause_ = RejectCause::kNone;
 };
+
+/// @brief Whether a phase judged by the violation has restored: @p violation_l1, h(x) in the
+/// caller's units (RestorationModel::original_violation_l1), is within @p feasibility_tol. No
+/// row then misses by more than that. False for a NaN.
+inline bool restoration_phase_restored(double violation_l1, double feasibility_tol) {
+    return violation_l1 <= feasibility_tol;
+}
 
 /// @brief The l1 FEASIBILITY PROBLEM of the restoration phase, as an NlpModel
 /// wrapping the caller's own model:

@@ -12576,6 +12576,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         !phase_may_end_here(st, seam)) {
         mj.converged = false;
     }
+    // A PHASE JUDGED BY THE VIOLATION ENDS AT A FEASIBLE POINT (restoration.h): there is nothing
+    // left to restore, whatever the multipliers in hand say.
+    if (phase_judged_by_violation_ &&
+        detail::restoration_phase_restored(
+            restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci),
+            opts_.common.feasibility_tol)) {
+        mj.converged = true;
+    }
     const auto see_lower_point = [&] {
         if (st.end.kept && !st.end.open) {
             st.end.since.lower_point =
