@@ -429,7 +429,8 @@ struct SqpAdvancedOptions {
     /// The elastic step's funnel restoration (2026-12 restoration speed). True: an elastic-tier
     /// step rejected by the funnel's h-type sufficient decrease (Eq. (12)) requests restoration at
     /// once, instead of shrinking the radius, when all of: the iterate is infeasible
-    /// (h > feasibility_tol); the elastic ladder is exhausted (`ElasticLadderReport::
+    /// (h > feasibility_tol, or a row is off in the caller's units); the elastic ladder is
+    /// exhausted (`ElasticLadderReport::
     /// weight_exhausted`: it ended at its maximum penalty with the last increase moving the
     /// violation bound by under 0.1%, in either direction), which reads the step as the
     /// linearized-violation minimizer inside the

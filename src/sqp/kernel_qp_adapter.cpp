@@ -93,7 +93,8 @@ struct KernelData {
         }
     }
 
-    kernel::KernelInput input(const QpProblem &qp, const QpOptions &options, double radius) const {
+    kernel::KernelInput input(const QpProblem &qp, const QpOptions &options, double radius,
+                              double row_limit) const {
         kernel::KernelInput in;
         in.a = {rows, n, col_start, row_index, values};
         in.row_lower = row_lower;
@@ -103,7 +104,7 @@ struct KernelData {
         in.cost = view(qp.g);
         in.hessian = {n, h_outer.data(), h_inner.data(), h_values.data()};
         in.trust_radius = radius;
-        in.feasibility_tolerance = options.feasibility_tol;
+        in.feasibility_tolerance = row_limit > 0.0 ? row_limit : options.feasibility_tol;
         in.optimality_tolerance = options.optimality_tol;
         // The absent bounds are infinite by now. The sides of the rows are finite, and
         // QpProblem::infinite_bound does not speak of them.
@@ -1146,7 +1147,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
     }
 
     const KernelData data(qp);
-    Call c{request,     data,        data.input(qp, options, request.radius),
+    Call c{request,     data,        data.input(qp, options, request.radius, request.row_limit),
            Vec(data.n), Vec(data.n), answer};
     c.input.convex_declared = options.hessian_known_convex && request.use_declaration;
     const bool window = is_finite(request.radius);
@@ -1264,6 +1265,11 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
         throw std::invalid_argument(fmt::format(
             "KernelQpAdapter::solve: nlp_feasibility_tol must be finite and >= 0, got {}",
             request.nlp_feasibility_tol));
+    }
+    if (!(request.row_limit >= 0.0) || !is_finite(request.row_limit)) {
+        throw std::invalid_argument(
+            fmt::format("KernelQpAdapter::solve: row_limit must be finite and >= 0, got {}",
+                        request.row_limit));
     }
     request.qp.validate();
     request.qp.validate_values("KernelQpAdapter::solve");

@@ -38,6 +38,23 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed: a second restart of one restoration read an object that had already ended** (undefined
   behaviour, in 0.2.0 to 0.2.2). No wrong result is known.
 
+#### SQP: rows in your units on row-scaled solves
+
+- **Changed: a row-scaled solve reads its rows in your units on the way, not only at the end.**
+  A row scaled down by a factor could hold to `feasibility_tol` in the solver's units and not in
+  yours. The convergence test refused such a point, while the handling of steps, of dependent
+  equality rows, of the elastic QP and of restoration took it for feasible, so the solve could go
+  on to a limit or an error. Those places now ask for both. (Internal, the active-set QP kernel,
+  which no option selects: it solves each QP with a row tolerance small enough for the most scaled
+  row, though not below the rounding of its rows.)
+  - *Which solves:* only those with row or column factors. An unscaled solve does not change.
+  - *For you:* some solves that ended at a limit, `stalled`, `acceptable` or `numerical_error` end
+    `optimal`. Others go to restoration now and can end `infeasible` where they ended with one of
+    those words before, and a few that ended `optimal` no longer do and can rarely end
+    `infeasible`. The path, and with it the counters, can differ.
+- **Changed: a solve whose QP was refused for a row or bound in your units and is asked again,
+  unchanged, ends `stalled`** instead of running to the iteration limit.
+
 #### SQP stalls
 
 - **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**

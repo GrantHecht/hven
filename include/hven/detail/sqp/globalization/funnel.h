@@ -499,18 +499,18 @@ class FunnelStrategy final : public GlobalizationStrategy {
 /// ladder is exhausted (ElasticLadderReport::weight_exhausted -- the step is read as the
 /// linearized-violation minimizer in the radius; where the weight could still be raised it is
 /// not, and the shrink loop runs); the funnel refused it for its h-type decrease; the iterate is
-/// infeasible (@p h_old > @p feasibility_tol); and @p h_lin, the step's own linearized l1
-/// violation over all rows of the model (nullopt for a non-finite step), exceeds kFunnelBeta times
-/// @p funnel_width. On a reduced equality basis the ladder has seen the kept rows only: evidence,
-/// not proof, because the step has the least violation of those rows and not of all. Strict: at
-/// h_lin == kFunnelBeta * width it does not fire.
+/// infeasible (@p off_rows: off its rows, in the caller's units too); and @p h_lin, the step's own
+/// linearized l1 violation over all rows of the model (nullopt for a non-finite step), exceeds
+/// kFunnelBeta times @p funnel_width. On a reduced equality basis the ladder has seen the kept rows
+/// only: evidence, not proof, because the step has the least violation of those rows and not of
+/// all. Strict: at h_lin == kFunnelBeta * width it does not fire.
 inline bool elastic_step_requests_restoration(bool lever_on, bool may_restore,
                                               bool entry_admissible, bool elastic_applied,
                                               bool weight_exhausted, bool refused_for_decrease,
-                                              double h_old, double feasibility_tol,
-                                              std::optional<double> h_lin, double funnel_width) {
+                                              bool off_rows, std::optional<double> h_lin,
+                                              double funnel_width) {
     return lever_on && may_restore && entry_admissible && elastic_applied && weight_exhausted &&
-           refused_for_decrease && h_old > feasibility_tol && h_lin.has_value() &&
+           refused_for_decrease && off_rows && h_lin.has_value() &&
            *h_lin > kFunnelBeta * funnel_width;
 }
 

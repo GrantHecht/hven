@@ -242,6 +242,9 @@ struct KernelQpRequest {
     /// Whether QpOptions::hessian_known_convex counts. False where the answer is to say something
     /// about the curvature: with the declaration it would only repeat it.
     bool use_declaration = true;
+    /// The row limit of this call, the kernel's feasibility tolerance in place of
+    /// QpOptions::feasibility_tol; 0: the option (qp_row_limit.h).
+    double row_limit = 0.0;
 };
 
 /// What an answer promises against x = 0.

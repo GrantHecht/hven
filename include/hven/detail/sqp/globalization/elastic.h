@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -26,6 +27,7 @@
 #include <hven/core/solver_status.h>
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/sqp/qp_row_limit.h>
 
 namespace hven::detail {
 
@@ -152,6 +154,22 @@ struct ElasticQp {
     /// SqpOptions::feas_tol, and therefore the one every test in the driver is
     /// written against.
     Vec slack_violations(const Vec &x_aug) const;
+
+    /// min(1, r_i) of every row (caller_row_units); empty without scaling.
+    detail::CallerRowUnits units;
+
+    /// @brief A point's violation with every row read in the caller's units.
+    struct CallerViolation {
+        double slack_max = 0.0;    ///< the largest slack violation
+        double slack_sum = 0.0;    ///< their sum
+        double residual_sum = 0.0; ///< what the point misses the relaxed rows by, summed
+    };
+    /// @brief The point's slack violations and row residuals, each divided by the unit of its
+    ///        row; nothing without units.
+    std::optional<CallerViolation> caller_violation(const Vec &x_aug) const;
+
+    /// @brief The largest unit of a row that has a slack; 1 without units or slacks.
+    double largest_slack_unit() const;
 };
 
 /// @brief Builds the elastic reformulation of `qp` at penalty rho.
@@ -199,7 +217,13 @@ struct ElasticQp {
 /// seed's primal is zeroed), applied to the ORIGINAL block only, and the solve
 /// runs with the +inf sentinel. `tr_radius` may be +inf, in which case the box
 /// is the caller's unchanged.
-ElasticQp build_elastic_subproblem(const QpProblem &qp, double tr_radius, double rho, double tol);
+///
+/// ON A SCALED SOLVE @p units gives min(1, r_i) of every row and a row is relaxed from
+/// min(@p cap, @p tol times its unit) on; without them, from min(@p cap, @p tol). The units are
+/// kept in ElasticQp::units. @throws std::invalid_argument if their sizes are not the rows'.
+ElasticQp build_elastic_subproblem(const QpProblem &qp, double tr_radius, double rho, double tol,
+                                   const CallerRowUnits *units = nullptr,
+                                   double cap = std::numeric_limits<double>::infinity());
 
 /// @brief Rewrites the penalty in place -- the SLACK BLOCK OF g AND NOTHING
 /// ELSE. The entry is rho * sigma_j, not rho: the slack VARIABLE is the row's

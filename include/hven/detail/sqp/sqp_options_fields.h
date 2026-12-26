@@ -365,7 +365,8 @@
       "step rejected by the funnel's h-type sufficient decrease (Eq. (12)) requests "              \
       "restoration at\n"                                                                           \
       "once, instead of shrinking the radius, when all of: the iterate is infeasible\n"            \
-      "(h > feasibility_tol); the elastic ladder is exhausted (`ElasticLadderReport::\n"           \
+      "(h > feasibility_tol, or a row is off in the caller's units); the elastic ladder is "       \
+      "exhausted (`ElasticLadderReport::\n"                                                        \
       "weight_exhausted`: it ended at its maximum penalty with the last increase moving the\n"     \
       "violation bound by under 0.1%, in either direction), which reads the step as the "          \
       "linearized-violation minimizer inside the\n"                                                \

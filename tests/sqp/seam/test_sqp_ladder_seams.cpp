@@ -2530,6 +2530,9 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
 // solver failure there is not a failure at a feasible point and restoration is requested.
 TEST(SqpLadderSeam, B2G2ReadsTheCallerUnitFeasibilityToo) {
     const SeamReset guard;
+    // The failed QP at a row off in the caller's units goes to the elastic rung; that tier is
+    // exhausted here so that the failure reaches the exit under test.
+    Seam::exhaust_main_elastic = 1000;
     Seam::fail_walk_qps = 1000;
     Seam::as_e2_termination = false;
     DenseRowsModel model(
@@ -2562,6 +2565,9 @@ TEST(SqpLadderSeam, B2G2ReadsTheCallerUnitFeasibilityToo) {
 // instead of ending the solve kStalled / kTrustRegionFloor at once.
 TEST(SqpLadderSeam, B2TrustRegionFloorExitReadsTheCallerUnitFeasibilityToo) {
     const SeamReset guard;
+    // The failed QP at a row off in the caller's units goes to the elastic rung; that tier is
+    // exhausted here so that the failure reaches the exit under test.
+    Seam::exhaust_main_elastic = 1000;
     Seam::fail_walk_qps = 1000;
     Seam::as_e2_termination = false;
     Seam::forced_point = {0.0,
@@ -2589,6 +2595,8 @@ TEST(SqpLadderSeam, B2TrustRegionFloorExitReadsTheCallerUnitFeasibilityToo) {
     // Restoration is requested (the old head ended the solve at the floor, entries 0). The solve
     // may well end at a floor exit LATER -- the restored point passes both gates -- so the floor
     // exit's count and the final stop reason are not asserted.
+    // This holds the route to restoration; the floor exit's own reading of the caller's units is
+    // held by QpRowLimitSolves.TheRejectedStepsFloorExitReadsTheCallersUnits.
     EXPECT_GE(sol.counters.restoration_entries, 1)
         << "the floor exit must not pre-empt restoration at a point the caller-unit gate refuses; "
         << "status " << static_cast<int>(sol.status) << ": " << sol.message;
