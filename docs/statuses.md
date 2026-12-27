@@ -529,20 +529,24 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   the costs of the QP and `H` its Hessian:
 
   > For every variable that no side holds, take from its cost its slope: its entry of `c + Hx` less
-  > its column times the returned multipliers. Move onto `x` every held side that `x` misses and
-  > every other side that `x` oversteps. Each cost then changes by at most 10 times the optimality
-  > tolerance times max(1, |its entry of `c + Hx`|), each side by at most the feasibility tolerance
-  > times max(1, |side|), and nothing else is changed. Then `x` is a strict local minimizer of this
-  > QP, and every side that holds it, equal sides aside, has a slope above the tolerance.
+  > its column times the returned multipliers. Move onto `x` every held side that `x` misses, every
+  > other side that `x` oversteps, and both sides of a pair that crosses (lower above upper, within
+  > the tolerance). Each cost then changes by at most 10 times the optimality tolerance times max(1,
+  > |its entry of `c + Hx`|), each side by at most the feasibility tolerance times max(1, |side|),
+  > and nothing else is changed. Then `x` is a strict local minimizer of this QP, among the
+  > variables that occur in it, and every side that holds it, equal sides aside, has a slope above
+  > the tolerance.
 
   In plain words: with the costs and the sides changed as said, by no more than those limits, every
   small step that the constraints allow makes the QP's objective larger. In the unchanged QP the
   same point may have a way down where slopes are below the tolerance: along a variable whose slope
   counts as 0, the objective can fall by that slope for every unit of the way, and a coupling with a
-  small coefficient can make the way long. Nor is a small change always one of small effect: where
-  the variables are strongly coupled, `x` can miss a side by less than the tolerance and have slopes
-  that differ clearly from those on the side, by the miss times the entries of `H`. A variable that
-  is in no term of the QP is left aside by the certificate, and the end then has the remark.
+  small coefficient can make the way long. A small change need not have a small effect where the
+  variables are strongly coupled. `x` can lie exactly on its sides but a little off the minimizer of
+  the face that they form, and a side can then have a slope clearly above the tolerance at `x` that
+  is 0 at that minimizer. `x` can also miss a side by less than the tolerance and have slopes that
+  differ clearly from those on the side. A variable that is in no term of the QP is left aside by
+  the certificate, and the end then has the remark.
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine

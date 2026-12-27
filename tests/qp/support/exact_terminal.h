@@ -341,11 +341,12 @@ inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
 ///
 ///   For every variable that no side holds, take from its cost its slope: its entry of c + Hx less
 ///   its column times the returned multipliers. Move onto x every held side that x misses, every
-///   other side that x oversteps, and both sides of a pair that crosses. Each cost then changes by
-///   at most 10 x the optimality tolerance x max(1, |its entry of c + Hx|), each side by at most
-///   the feasibility tolerance x max(1, |side|), and nothing else is changed. Then x is a strict
-///   local minimizer of this QP, and every side that holds it, equal sides aside, has a slope above
-///   the tolerance.
+///   other side that x oversteps, and both sides of a pair that crosses (lower above upper, within
+///   the tolerance). Each cost then changes by at most 10 x the optimality tolerance x max(1, |its
+///   entry of c + Hx|), each side by at most the feasibility tolerance x max(1, |side|), and
+///   nothing else is changed. Then x is a strict local minimizer of this QP, among the variables
+///   that occur in it, and every side that holds it, equal sides aside, has a slope above the
+///   tolerance.
 ///
 /// This speaks of the variables that occur in the problem: one in no term (in_no_term()) is left
 /// aside, wherever it is within its bounds. Their number has to be the one that the result states.

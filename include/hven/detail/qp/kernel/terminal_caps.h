@@ -398,21 +398,22 @@ struct SecondOrderEvidence {
     Index columns_aside = 0;     ///< empty_column() at a side or temporary: they are not asked
     bool temporary_left = false; ///< of a column that is not empty (empty_column()), or a slack
 };
-/// In the order in which they are asked for, which is not one of strength: kConvex and
-/// kCertified are proofs, kDeclared is the caller's word. It comes before kCertified so
-/// that with declared convexity nothing of the basis or of the reduced Hessian is needed, and the
-/// report does not depend on whether the basis happens to be certified. With kCertified
-/// a better point can exist far from x.
+/// In the order in which they are asked for, which is not one of strength: kConvex and kCertified
+/// are proofs, kDeclared is the caller's word. It comes before kCertified so that with declared
+/// convexity nothing of the basis or of the reduced Hessian is needed, and the report does not
+/// depend on whether the basis happens to be certified. With kCertified a better point can exist
+/// far from x.
 ///
-/// kCertified, at a point that has passed the tests by column: for every variable that no
-/// side holds, take from its cost its slope: its entry of c + Hx less its column times the returned
-/// multipliers. Move onto x every held side that x misses and every other side that x oversteps.
-/// Each cost then changes by at most 10 times the optimality tolerance times
-/// max(1, |its entry of c + Hx|), each side by at most the feasibility tolerance times
-/// max(1, |side|), and nothing else is changed. Then x is a strict local minimizer of this QP, and
-/// every side that holds it, equal sides aside, has a slope above the tolerance. In the problem as
-/// it was given the objective can still fall from x, along slopes below the tolerance. Variables in
-/// no term are left aside (columns_aside): along them the objective is constant.
+/// kCertified, at a point that has passed the tests by column: for every variable that no side
+/// holds, take from its cost its slope: its entry of c + Hx less its column times the returned
+/// multipliers. Move onto x every held side that x misses, every other side that x oversteps, and
+/// both sides of a pair that crosses (lower above upper, within the tolerance). Each cost then
+/// changes by at most 10 times the optimality tolerance times max(1, |its entry of c + Hx|), each
+/// side by at most the feasibility tolerance times max(1, |side|), and nothing else is changed.
+/// Then x is a strict local minimizer of this QP, among the variables that occur in it, and every
+/// side that holds it, equal sides aside, has a slope above the tolerance. In the problem as it was
+/// given the objective can still fall from x, along slopes below the tolerance. Variables in no
+/// term are left aside (columns_aside): along them the objective is constant.
 ///
 /// kDeclared: the caller's word, not tested. It says something only at a point that has passed the
 /// four tests. If H is positive semidefinite, no feasible point is then better by more than the
