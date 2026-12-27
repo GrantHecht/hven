@@ -226,7 +226,8 @@ enum class KernelStatus : std::uint8_t {
     /// distance from x, and the sum over the rows of |y_i| times the distance from the side that
     /// holds them, finished->caps.complementarity.size, for which no limit is read
     /// (terminal_caps.h). x need not be the only minimizer. Or it is proved to curve upwards in
-    /// every direction that keeps the working sides: then x is a strict local minimizer of a
+    /// every direction that keeps the working sides, variables in no term of the problem left aside
+    /// (cert::empty_column()): then x is, in the other variables, a strict local minimizer of a
     /// problem that differs from this one within the tolerances of the tests, but for a side with a
     /// very small multiplier, which can lie further away; a better point can exist elsewhere. None
     /// of the three says that the objective is within a tolerance of the best value. No limit on

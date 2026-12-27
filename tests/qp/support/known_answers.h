@@ -140,6 +140,13 @@ struct Problem {
     [[nodiscard]] std::size_t n() const { return cost.size(); }
     [[nodiscard]] std::size_t m() const { return a.size(); }
     [[nodiscard]] bool in_f(std::size_t j) const { return !falls.empty() && falls[j] != 0; }
+    /// Whether variable j has no cost and no nonzero entry of H or of a row: along it the objective
+    /// and every row are constant.
+    [[nodiscard]] bool in_no_term(std::size_t j) const {
+        const auto zero = [j](const Values &row) { return row[j] == 0.0; };
+        return cost[j] == 0.0 && std::all_of(h.begin(), h.end(), zero) &&
+               std::all_of(a.begin(), a.end(), zero);
+    }
 };
 
 // The problem in the form that the kernel reads. input() refers to this object.
@@ -603,10 +610,13 @@ inline bool has_null_vector(std::vector<std::vector<Dyadic>> rows, std::size_t c
 // q(x - t d) is then at most q(x). No slope is read, so no tolerance of the first order matters.
 // "Near" is far more than a tolerance of a row, so no row that an end holds is left out; a d that
 // is lost by that is only not found.
+// A variable in no term is left out, because "strict" speaks of the other variables only
+// (cert::second_order()). That hides no other d: its part along such a variable is in no row and
+// in no d'Hd, and without it d shows the same.
 inline bool shown_not_strict(const Problem &p, const Values &x) {
     std::vector<std::size_t> free;
     for (std::size_t j = 0; j < p.n(); ++j) {
-        if (!(p.box[j].lower < x[j] && x[j] < p.box[j].upper)) {
+        if (p.in_no_term(j) || !(p.box[j].lower < x[j] && x[j] < p.box[j].upper)) {
             continue;
         }
         if (p.in_f(j)) { // in no row

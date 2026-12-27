@@ -444,6 +444,56 @@ TEST(KnownAnswers, AWrongReportOfTheSecondOrder) {
     EXPECT_LT(not_strict, 550);
 }
 
+// "Strict" speaks of the variables that are in a term of the problem. Along another one the
+// objective is constant and x can move both ways, and the report is right all the same.
+TEST(KnownAnswers, AVariableInNoTermRefutesNoStrictMinimizer) {
+    const auto strict = [](const Problem &p, const Values &x) {
+        const Known known = check_certificate(p);
+        EXPECT_EQ(known.defect, "");
+        return judge(p, known, Claim::kOptimal, x, {}, SecondOrderReport::kStrict).what;
+    };
+    // min 2 x_0 - x_0^2 / 2 with x_0 in [0, 1]: 0 is the strict minimizer. x_1 is in no term.
+    Problem p;
+    p.family = Family::kIndefinite;
+    p.truth = Truth::kBounded;
+    p.box = {{0.0, 1.0}, {-kInf, kInf}};
+    p.cost = {2.0, 0.0};
+    p.h = {{-1.0, 0.0}, {0.0, 0.0}};
+    p.falls = {1, 0};
+    p.point = {0.0, 0.0};
+    EXPECT_EQ(strict(p, {0.0, 0.0}), Judgement::kRight);
+    EXPECT_EQ(strict(p, {0.0, 3.0}), Judgement::kRight);
+    EXPECT_EQ(strict(p, {0x1p-40, 3.0}), Judgement::kReportIsWrong); // x_0 is still read
+
+    // One entry in any term counts, of whatever size: a row whose sides are far away,
+    Problem in_row = p;
+    in_row.a = {{0.0, 1e-300}};
+    in_row.sides = {{-1.0, 1.0}};
+    in_row.y = {0.0};
+    EXPECT_EQ(strict(in_row, {0.0, 3.0}), Judgement::kReportIsWrong);
+    // a cost,
+    Problem with_cost = p;
+    with_cost.box[1] = {0.0, 1.0};
+    with_cost.cost[1] = 1e-300;
+    EXPECT_EQ(strict(with_cost, {0.0, 0.5}), Judgement::kReportIsWrong);
+    // and H, here with a cost that puts the known point at a bound.
+    Problem in_h = with_cost;
+    in_h.h[1][1] = -1e-300;
+    in_h.cost[1] = 2e-300;
+    in_h.falls = {1, 1};
+    EXPECT_EQ(strict(in_h, {0.0, 0.5}), Judgement::kReportIsWrong);
+
+    // Beside such a variable another direction is found as before: every point of the row is a
+    // minimizer, (3, 1) is a vertex and (2, 2) is none.
+    Problem flat = by_hand();
+    flat.a[0].push_back(0.0);
+    flat.box.push_back({-kInf, kInf});
+    flat.cost.push_back(0.0);
+    flat.point.push_back(0.0);
+    EXPECT_EQ(strict(flat, {3.0, 1.0, 5.0}), Judgement::kRight);
+    EXPECT_EQ(strict(flat, {2.0, 2.0, 5.0}), Judgement::kReportIsWrong);
+}
+
 // The allowance is a sum of its two parts, each as large as it is said to be.
 TEST(KnownAnswers, TheAllowanceGrowsWithTheWayAndTheScale) {
     Problem p; // min x^2 / 2 - s x with x free: the value -s^2 / 2 at s
