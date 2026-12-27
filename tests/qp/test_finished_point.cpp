@@ -304,6 +304,35 @@ TEST(FinishedPoint, APriceWithinItsErrorIsNoProof) {
     }
 }
 
+// min x0^2 - x0 x1 + x1^2 / 2 - (1 + c) x1 with x0 + x1 <= 10 and x1 <= 2, from (1 + 2^-32, 2). x0
+// is basic and has the slope 2^-31, which the solve with the basis gives to the row. The row does
+// not hold x and is returned without a multiplier, and x1 with its own slope, 2^-32 + c. That is
+// what counts: with c = 9.5e-9 it is within the limit 1e-8, and with the row's price it would not.
+TEST(FinishedPoint, ThePriceOfABoundIsTheOneThatIsReturned) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 10.0}}, {{-kInf, kInf}, {-kInf, 2.0}}};
+    const Hessian h(2, {{0, 0, 2.0}, {1, 0, -1.0}, {1, 1, 1.0}});
+    const double x0 = 1.0 + 0x1p-32;
+    KernelStart start = warm({S::kBasic, S::kNonbasic, S::kSuperbasic}, {x0, 2.0});
+    start.labels.side[1] = NonbasicSide::kUpper;
+    for (const double c : {9.5e-9, 1.1e-8}) {
+        SCOPED_TRACE(c);
+        q.cost = {0.0, -1.0 - c};
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        const KernelResult r = solve(in, start);
+        if (c > 1e-8) {
+            expect_optimal(r, Report::kCertified);
+        } else {
+            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                       Report::kIndicated);
+        }
+        EXPECT_EQ(r.finished->evidence.weakly_active, c < 1e-8);
+        EXPECT_EQ(r.x, (Point{x0, 2.0}));
+        EXPECT_EQ(r.row_multipliers, Point{0.0});
+        EXPECT_NEAR(r.bound_multipliers[1], -0x1p-32 - c, 1e-15);
+    }
+}
+
 // min x0 + x1 - x0^2 / 2 - x1^2 / 2 at 0 with x0 >= 2^-31: the row does not hold x, which oversteps
 // its side within the tolerance. With the side at x, 0 is a strict minimizer.
 TEST(FinishedPoint, AnotherSideMayBeOversteppedWithinTheTolerance) {
@@ -411,6 +440,19 @@ TEST(FinishedPoint, AnEmptyColumnDoesNotHideTheSecondOrder) {
             }
         }
     }
+}
+
+// The same with x0 fixed at 1: it cannot move, and the word leaves nothing aside.
+TEST(FinishedPoint, AFixedVariableInNoTermIsNotLeftAside) {
+    const Hessian h(2, {{1, 1, -1.0}});
+    Qp q{{}, {}, {{1.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {0.0, 2.0};
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    const KernelResult r = solve(in);
+    expect_optimal(r, Report::kCertified);
+    EXPECT_EQ(r.x, (Point{1.0, 0.0}));
+    EXPECT_EQ(r.finished->evidence.columns_aside, 0);
 }
 
 // x0 in a term, however small, or at a maximum: it goes on blocking. The kernel is kept from
