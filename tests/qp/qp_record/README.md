@@ -7,42 +7,52 @@ this tool.
 
 ```
 cmake --build <build> --target hven_qp_record
-<build>/tests/qp/hven_qp_record FOLDER [--hessian exact|qn|both] [--problem NAME]...
+<build>/tests/qp/hven_qp_record FOLDER [--problem NAME]...
 <build>/tests/qp/hven_qp_record --check FOLDER
 ```
 
 FOLDER is new or empty. It gets the QP files, `manifest.tsv` (one line per QP: file, engine,
 problem, start, Hessian, index in the solve, depth, major, kind, `n`, `me`, `mi`, bytes, 64-bit
-FNV-1a of the file) and `header.txt` (commit, compiler, platform, floating-point mode, asserts,
-command line). Two runs of one build give the same QP files and the same manifest. On macOS the tool sets
+FNV-1a of the file) and, last, `header.txt` (commit, date, compiler, platform, processor, linear
+algebra library, floating-point mode, asserts, command line, number of QPs and the manifest's
+FNV-1a). A solve that throws, a QP file that cannot be written included, ends the program with the
+exception's message and a non-zero exit code, and no `header.txt`.
+
+`--check` prints the number of QPs and reports a missing `header.txt`, a manifest that is empty,
+lists a file twice or is not the one `header.txt` names, and files that are missing, changed, not
+listed or of other sizes than the manifest says.
+
+Two runs of one build give the same QP files and the same manifest. On macOS the tool sets
 `VECLIB_MAXIMUM_THREADS=1` for this, as `ctest` does for the tests (`docs/known-limitations.md`:
 with more threads Accelerate does not repeat the last digits, and `common.threads` does not change
-that). A program started by hand, this tool's test included, needs the variable set by the caller. `--check`
-reports files that are missing, changed or not listed. Another build or platform may give other
-QPs: the trajectories and some model values are floating-point results.
+that). A program started by hand, this tool's test included, needs the variable set by the caller.
+Another build or platform may give other QPs: the trajectories and some model values are
+floating-point results.
 
 The set is solved by `oracle_harness/`, for example
 
 ```
-grep -v '^#' FOLDER/manifest.tsv | cut -f1 > list.txt
-python3 ../oracle_harness/kernel_judge.py run <hven_qp_oracle_replay> list.txt FOLDER runs --arms base,kernel
+mkdir runs &&
+grep -v '^#' FOLDER/manifest.tsv | cut -f1 > list.txt &&
+python3 ../oracle_harness/kernel_judge.py run <hven_qp_oracle_replay> list.txt FOLDER runs --arms base,kernel &&
 python3 ../oracle_harness/kernel_judge.py judge list.txt FOLDER runs
 ```
 
-On one thread the walk needs about half a minute for the whole set and the kernel about two (one
-Apple silicon laptop; for orientation only). The `run` step can be split by problem into parts that
-run side by side, since each QP writes into its own folder under `runs`; `judge` then reads them all:
+`runs` is new, so that no earlier result is read, and the number `asked` that `judge` prints must
+equal the number of lines of `list.txt`. The `run` step can be split into parts that run side by
+side, since each QP writes into its own folder under `runs`; `judge` then reads them all:
 
 ```
-awk -F'\t' '!/^#/ { if (!($3 in part)) part[$3] = n++ % 4; print $1 > ("part" part[$3] ".txt") }' \
-    FOLDER/manifest.tsv
+awk '{ print > ("part" NR % 4 ".txt") }' list.txt
 for i in 0 1 2 3; do
   python3 ../oracle_harness/kernel_judge.py run <hven_qp_oracle_replay> part$i.txt FOLDER runs \
       --arms base,kernel &
 done; wait
 ```
 
-Times of parts that run side by side are not to be quoted as measurements.
+A replay does not repeat the recorded solve exactly: the factorization carried over from the QP
+before and the solver's choice of the dense or sparse path are not recorded, and the replay always
+takes the sparse one, so work counts can differ while the answers agree.
 
 ## What the set holds, and what it does not
 
@@ -55,9 +65,8 @@ quasi-Newton solve at all.
 few of them and few QPs: 3 to 8 a solve.
 
 The chain at 320 nodes is not in the standing set. `--problem chain-320` records it on request: 44
-QPs, all of which the walk and the kernel call optimal, at about 50 s for the walk and 9 minutes for
-the kernel on the machine above. The chain at 640 nodes is left out: single QPs of it take 20 s and
-more.
+QPs, all of which the walk and the kernel call optimal, at many times the cost of the whole set. The
+chain at 640 nodes is left out: single QPs of it cost more still.
 
 Also not in the set: large unbounded or strongly nonconvex problems, badly scaled or large
 degenerate families, and problems from a real trajectory optimizer.
@@ -80,6 +89,5 @@ Nothing is chosen by outcome.
   subproblems, corrections, retries, elastic rungs and those of the restoration phase (depth 1)
   alike; the kind is in the file name and the manifest. Kept are the first 30, then every 10th,
   and the last. The last is known only at the end, so while a solve runs the tool removes, after
-  each iteration, every file that the rule does not keep except the newest. A solve that ends at a
-  limit or by an exception is thinned the same way, so its last written QP is there. A QP whose
-  own solve threw has no file.
+  each iteration, every file that the rule does not keep except the newest. Not every solve has
+  QPs: `hs25` ends before any QP at three of its starts.

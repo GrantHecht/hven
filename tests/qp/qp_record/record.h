@@ -30,7 +30,6 @@
 #include <fmt/format.h>
 
 #include <hven/detail/model/problem_access.h>
-#include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver.h>
 
 #include "model/support/elastic_rung_vehicle.h"
@@ -223,33 +222,12 @@ inline std::pair<std::uint64_t, std::size_t> checksum(const fs::path &path) {
 inline constexpr const char *kManifest = "manifest.tsv";
 inline constexpr const char *kHeader = "header.txt";
 
-/// One SQP solve with the dump going to @p stage, thinned by @p pruner while it runs and once
-/// more after it has ended, however it ended. Returns how it ended, for the log.
-inline std::string solve_and_thin(const hven::detail::NlpModel &model, const Vec &x0,
-                                  SqpHessianMode mode, const fs::path &stage, Pruner &pruner) {
-    SqpSolver solver(options_of(mode, stage.string()));
-    solver.set_iteration_callback(
-        [&pruner](const IterationEvent &) {
-            pruner.prune();
-            return CallbackAction::kContinue;
-        },
-        kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
-    std::string end;
-    try {
-        const SqpResult r = solver.solve(hven::detail::problem_ref(model), x0);
-        end =
-            fmt::format("status {} majors {}", static_cast<int>(r.status), r.counters.major_iters);
-    } catch (const std::exception &e) {
-        end = fmt::format("threw {}", e.what()); // its QPs are kept like any others
-    }
-    pruner.prune();
-    return end;
-}
-
 /// Records the problems named in @p only (the standing set if it is empty) into @p out, which must
-/// be new or empty: the dump files and manifest.tsv. One line for each SQP solve goes to @p log.
+/// be new or empty: the dump files, manifest.tsv and, last, header.txt, which is @p header followed
+/// by the number of QPs and the manifest's checksum. One line for each SQP solve goes to @p log.
+/// A solve that throws ends the recording with its exception.
 inline void record(const fs::path &out, const std::vector<std::string> &only,
-                   const std::vector<SqpHessianMode> &hessians, std::ostream &log) {
+                   const std::string &header, std::ostream &log) {
     const std::vector<Problem> all = problems();
     for (const std::string &n : only) {
         if (std::none_of(all.begin(), all.end(), [&](const Problem &p) { return p.name == n; })) {
@@ -263,6 +241,7 @@ inline void record(const fs::path &out, const std::vector<std::string> &only,
     std::ofstream manifest(out / kManifest, std::ios::binary);
     manifest << "#file\tengine\tproblem\tstart\thessian\tindex\tdepth\tmajor\tsite\tn\tme\tmi"
                 "\tbytes\tfnv1a64\n";
+    std::size_t qps = 0;
     for (std::size_t place = 0; place < all.size(); ++place) {
         const Problem &p = all[place];
         if (only.empty() ? p.by_name_only
@@ -272,12 +251,21 @@ inline void record(const fs::path &out, const std::vector<std::string> &only,
         const auto model = p.make();
         for (int s = 0; s < kStarts; ++s) {
             const Vec x0 = start_of(model->start_point(), static_cast<Index>(place), s);
-            for (const SqpHessianMode mode : hessians) {
+            for (const SqpHessianMode mode :
+                 {SqpHessianMode::kExact, SqpHessianMode::kLbfgsDamped}) {
                 const char *hessian = mode == SqpHessianMode::kExact ? "exact" : "qn";
                 const fs::path stage = out / "stage";
                 fs::create_directory(stage);
                 Pruner pruner(stage);
-                const std::string end = solve_and_thin(*model, x0, mode, stage, pruner);
+                SqpSolver solver(options_of(mode, stage.string()));
+                solver.set_iteration_callback(
+                    [&pruner](const IterationEvent &) {
+                        pruner.prune();
+                        return CallbackAction::kContinue;
+                    },
+                    kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+                const SqpResult r = solver.solve(hven::detail::problem_ref(*model), x0);
+                pruner.prune();
                 for (const auto &[index, f] : pruner.files()) {
                     const std::string file =
                         fmt::format("{}_s{}_{}_{}_{:05d}_d{}_m{}_{}.txt", p.name, s, hessian,
@@ -289,10 +277,12 @@ inline void record(const fs::path &out, const std::vector<std::string> &only,
                         "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:016x}\n", file,
                         kEngine, p.name, s, hessian, index, f.depth, f.major, f.site, qp.n(),
                         qp.me(), qp.mi(), bytes, sum);
+                    ++qps;
                 }
                 fs::remove_all(stage);
-                log << fmt::format("{}\ts{}\t{}\tqps {}\tkept {}\t{}\n", p.name, s, hessian,
-                                   pruner.solves(), pruner.files().size(), end);
+                log << fmt::format("{}\ts{}\t{}\tqps {}\tkept {}\tstatus {} majors {}\n", p.name, s,
+                                   hessian, pruner.solves(), pruner.files().size(),
+                                   static_cast<int>(r.status), r.counters.major_iters);
             }
         }
     }
@@ -300,14 +290,27 @@ inline void record(const fs::path &out, const std::vector<std::string> &only,
     if (!manifest) {
         throw std::runtime_error("cannot write the manifest");
     }
+    std::ofstream last(out / kHeader, std::ios::binary);
+    last << header
+         << fmt::format("qps {}\nmanifest {:016x}\n", qps, checksum(out / kManifest).first);
+    last.close();
+    if (!last) {
+        throw std::runtime_error("cannot write the header");
+    }
 }
 
-/// What is wrong with a recorded folder, one line each; empty if every file of the manifest is
-/// there with its bytes and there is no other.
-inline std::vector<std::string> check(const fs::path &dir) {
+/// What is wrong with a recorded folder, one line each; empty if header.txt names the manifest and
+/// its number of QPs, every file of the manifest is there with its bytes and sizes, and there is no
+/// other. @p qps gets the number of files the manifest lists.
+inline std::vector<std::string> check(const fs::path &dir, std::size_t &qps) {
+    qps = 0;
     std::ifstream manifest(dir / kManifest, std::ios::binary);
     if (!manifest) {
         return {"no manifest.tsv"};
+    }
+    std::ifstream header(dir / kHeader, std::ios::binary);
+    if (!header) {
+        return {"no header.txt: the recording did not finish"};
     }
     std::vector<std::string> wrong;
     std::set<std::string> listed{kManifest, kHeader};
@@ -324,7 +327,11 @@ inline std::vector<std::string> check(const fs::path &dir) {
             wrong.push_back("not a manifest line: " + line);
             continue;
         }
-        listed.insert(cell[0]);
+        if (!listed.insert(cell[0]).second) {
+            wrong.push_back("listed twice: " + cell[0]);
+            continue;
+        }
+        ++qps;
         if (!fs::exists(dir / cell[0])) {
             wrong.push_back("missing: " + cell[0]);
             continue;
@@ -332,6 +339,26 @@ inline std::vector<std::string> check(const fs::path &dir) {
         const auto [sum, bytes] = checksum(dir / cell[0]);
         if (cell[12] != fmt::format("{}", bytes) || cell[13] != fmt::format("{:016x}", sum)) {
             wrong.push_back("changed: " + cell[0]);
+            continue;
+        }
+        const auto qp = test_support::load_qp_dump((dir / cell[0]).string()).qp;
+        if (cell[9] != fmt::format("{}", qp.n()) || cell[10] != fmt::format("{}", qp.me()) ||
+            cell[11] != fmt::format("{}", qp.mi())) {
+            wrong.push_back("n, me, mi differ from the manifest: " + cell[0]);
+        }
+    }
+    if (qps == 0) {
+        wrong.push_back("the manifest lists no QP");
+    }
+    std::set<std::string> said;
+    for (std::string line; std::getline(header, line);) {
+        said.insert(line);
+    }
+    for (const std::string &want :
+         {fmt::format("qps {}", qps),
+          fmt::format("manifest {:016x}", checksum(dir / kManifest).first)}) {
+        if (!said.contains(want)) {
+            wrong.push_back("header.txt has no line '" + want + "': record the set again");
         }
     }
     for (const auto &entry : fs::directory_iterator(dir)) {

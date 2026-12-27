@@ -3,14 +3,15 @@
 
 // record.cpp -- records the standing set of QP subproblems (README.md). A tool, not a test:
 //
-//   hven_qp_record FOLDER [--hessian exact|qn|both] [--problem NAME]...
+//   hven_qp_record FOLDER [--problem NAME]...
 //   hven_qp_record --check FOLDER
 //
-// FOLDER is new or empty. The default is --hessian both and every problem of record.h. Exit code:
+// FOLDER is new or empty. The default is every problem of record.h. Exit code:
 // 0 done, 1 a failed check or an error, 2 a wrong command line, 3 a reserved problem was named.
 
 #include "qp/qp_record/record.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -19,11 +20,50 @@
 #include <string>
 #include <vector>
 
+#if !defined(HVEN_USE_ACCELERATE_LAPACK)
+#include <mkl_service.h>
+#endif
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
+
 #include "qp_record_commit.h"
 
 namespace {
 
-std::string header_text(int argc, char **argv) {
+constexpr const char *kNotRecorded = "not recorded";
+
+std::string processor_name() {
+#if defined(__APPLE__)
+    char name[256] = {};
+    std::size_t size = sizeof(name) - 1;
+    if (sysctlbyname("machdep.cpu.brand_string", name, &size, nullptr, 0) == 0) {
+        return name;
+    }
+#elif defined(__linux__)
+    std::ifstream in("/proc/cpuinfo");
+    for (std::string line; std::getline(in, line);) {
+        const auto colon = line.find(": ");
+        if (line.starts_with("model name") && colon != std::string::npos) {
+            return line.substr(colon + 2);
+        }
+    }
+#endif
+    return kNotRecorded;
+}
+
+std::string linear_algebra() {
+#if defined(HVEN_USE_ACCELERATE_LAPACK)
+    return fmt::format("Accelerate, version {}", kNotRecorded);
+#else
+    char version[256] = {};
+    mkl_get_version_string(version, static_cast<int>(sizeof(version) - 1));
+    const std::string text = version;
+    return text.substr(0, text.find_last_not_of(' ') + 1);
+#endif
+}
+
+std::string header_text(const std::vector<std::string> &args) {
 #if defined(__APPLE__)
     const char *system = "macOS";
 #elif defined(_WIN32)
@@ -46,18 +86,24 @@ std::string header_text(int argc, char **argv) {
 #else
     const char *asserts = "on";
 #endif
-    std::string command;
-    for (int i = 0; i < argc; ++i) {
-        command += fmt::format("{}{}", i == 0 ? "" : " ", argv[i]);
+    // The folder is not named: its path may hold a user's name.
+    std::string command = "hven_qp_record FOLDER";
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        command += " " + args[i];
     }
-    return fmt::format("commit {}\ncompiler {}\nplatform {} {}\nfp_mode {}\nasserts {}\n"
-                       "engine {}\ncommand {}\n",
-                       HVEN_QP_RECORD_COMMIT, compiler, system, machine, HVEN_QP_RECORD_FP_MODE,
-                       asserts, hven::qp_record::kEngine, command);
+    const std::chrono::year_month_day today{
+        std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now())};
+    return fmt::format("commit {}\ndate {}-{:02}-{:02} UTC\ncompiler {}\nplatform {} {}\n"
+                       "processor {}\nlinear_algebra {}\nfp_mode {}\nasserts {}\nengine {}\n"
+                       "command {}\n",
+                       HVEN_QP_RECORD_COMMIT, static_cast<int>(today.year()),
+                       static_cast<unsigned>(today.month()), static_cast<unsigned>(today.day()),
+                       compiler, system, machine, processor_name(), linear_algebra(),
+                       HVEN_QP_RECORD_FP_MODE, asserts, hven::qp_record::kEngine, command);
 }
 
 int usage() {
-    std::fputs("usage: hven_qp_record FOLDER [--hessian exact|qn|both] [--problem NAME]...\n"
+    std::fputs("usage: hven_qp_record FOLDER [--problem NAME]...\n"
                "       hven_qp_record --check FOLDER\n",
                stderr);
     return 2;
@@ -66,7 +112,6 @@ int usage() {
 } // namespace
 
 int main(int argc, char **argv) {
-    using hven::SqpHessianMode;
     namespace qr = hven::qp_record;
     const std::vector<std::string> args(argv + 1, argv + argc);
 #if defined(__APPLE__)
@@ -76,45 +121,30 @@ int main(int argc, char **argv) {
 #endif
     try {
         if (args.size() == 2 && args[0] == "--check") {
-            const auto wrong = qr::check(args[1]);
+            std::size_t qps = 0;
+            const auto wrong = qr::check(args[1], qps);
             for (const std::string &w : wrong) {
                 std::cout << w << '\n';
             }
+            std::cout << "QPs: " << qps << ", faults: " << wrong.size() << '\n';
             return wrong.empty() ? 0 : 1;
         }
         if (args.empty() || args[0].starts_with("--")) {
             return usage();
         }
-        std::vector<SqpHessianMode> hessians{SqpHessianMode::kExact, SqpHessianMode::kLbfgsDamped};
         std::vector<std::string> only;
         for (std::size_t i = 1; i < args.size(); i += 2) {
-            if (i + 1 == args.size()) {
+            if (i + 1 == args.size() || args[i] != "--problem") {
                 return usage();
             }
-            const std::string &value = args[i + 1];
-            if (args[i] == "--problem") {
-                if (qr::is_reserved(value)) {
-                    std::cerr << "hven_qp_record: " << value
-                              << " is reserved for final evaluation\n";
-                    return 3;
-                }
-                only.push_back(value);
-            } else if (args[i] == "--hessian" && value == "exact") {
-                hessians = {SqpHessianMode::kExact};
-            } else if (args[i] == "--hessian" && value == "qn") {
-                hessians = {SqpHessianMode::kLbfgsDamped};
-            } else if (args[i] != "--hessian" || value != "both") {
-                return usage();
+            if (qr::is_reserved(args[i + 1])) {
+                std::cerr << "hven_qp_record: " << args[i + 1]
+                          << " is reserved for final evaluation\n";
+                return 3;
             }
+            only.push_back(args[i + 1]);
         }
-        qr::record(args[0], only, hessians, std::cout);
-        std::ofstream header(qr::fs::path(args[0]) / qr::kHeader, std::ios::binary);
-        header << header_text(argc, argv);
-        header.close();
-        if (!header) {
-            std::cerr << "hven_qp_record: cannot write the header\n";
-            return 1;
-        }
+        qr::record(args[0], only, header_text(args), std::cout);
     } catch (const std::exception &e) {
         std::cerr << "hven_qp_record: " << e.what() << '\n';
         return 1;
