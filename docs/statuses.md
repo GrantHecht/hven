@@ -174,8 +174,9 @@ take seconds with millions of nonzeros.
     from what a bound holds back.
 
   The slope is also small against the violation itself: what it could take off within one length of
-  each variable, `max(1, |x_j|)` or the way to its bound if that is shorter, is at most one millionth
-  of the violation left beyond `feasibility_tol`
+  each variable, `max(1, |x_j|)` or the way to its bound if that is shorter, is, summed over all
+  constraints with a multiplier, at most one millionth of the violation left beyond
+  `feasibility_tol`
   ([what this means](#how-far-away-a-feasible-point-can-be)). All of this speaks of every constraint
   in your units, also of equality constraints that the solver set aside as dependent
   (`result.equality_basis.dropped_rows`). Restoration first works without those, and goes on over
@@ -191,7 +192,9 @@ take seconds with millions of nonzeros.
     apart from what a variable bound within `feasibility_tol` holds back, and along no straight line
     that keeps it zero to first order does their curvature, weighted with the multipliers, lower the
     violation, to a tolerance relative to the size of all their second derivatives. Smaller negative
-    curvature can be missed, and with column scaling also a slope or a curvature along a variable
+    curvature can be missed: with more than 105 variables, one smaller than one millionth (1e-6) of
+    the largest entry of that weighted matrix of second derivatives can be passed over. With column
+    scaling also a slope or a curvature along a variable
     near its bound: [known limitation 6](known-limitations.md) says when, and what helps. `kPassed`
     says nothing about constraints satisfied by more than `feasibility_tol`, or about curved paths.
   - `kLimited`: the check could not decide. The point is stationary in the sense above; whether it is

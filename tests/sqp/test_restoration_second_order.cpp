@@ -1594,6 +1594,31 @@ TEST_P(SecondOrderCheck, LargeTierWithCoupledRowsPassesAMinimizerAndRefutesASadd
     }
 }
 
+// DOCUMENTED LIMIT, not a defect: cI = 1 - y z <= 0 and cE = z - y^2 = 0 at 0, price 0. Both
+// curvatures vanish along y, the one direction that the row leaves, so the second-order condition
+// holds and exact derivatives pass. Yet along the curve z = y^2 the violation is 1 - y^3: it falls
+// to third order, which no second-order test can see.
+TEST_P(SecondOrderCheck, AFallOfThirdOrderAlongACurveIsPassed) {
+    FnModel m(2, 1, 1);
+    m.ce = [](const Vec &x) { return Vec{{x(1) - x(0) * x(0)}}; };
+    m.je = [](const Vec &x) { return Mat{{-2.0 * x(0), 1.0}}; };
+    m.ci = [](const Vec &x) { return Vec{{1.0 - x(0) * x(1)}}; };
+    m.ji = [](const Vec &x) { return Mat{{-x(1), -x(0)}}; };
+    m.hess = [](const Vec &, double, const Vec &le, const Vec &li) {
+        return Mat{{-2.0 * le(0), -li(0)}, {-li(0), 0.0}};
+    };
+    const Vec on_curve{{0.1, 0.01}};
+    ASSERT_LT(m.ce(on_curve).lpNorm<1>() + m.ci(on_curve)(0), 1.0) << "premise: a lower point";
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(2), Vec{{0.0}}, Vec{{1.0}}, GetParam()));
+    if (GetParam()) {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed)
+            << "reason " << static_cast<int>(r.limited_reason);
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited) << "differences never pass";
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(ExactAndDifferenced, SecondOrderCheck, ::testing::Bool(),
                          [](const ::testing::TestParamInfo<bool> &p) {
                              return p.param ? std::string("Exact") : std::string("Differenced");
