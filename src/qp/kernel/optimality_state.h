@@ -92,7 +92,9 @@ struct OptimalityState {
     // temporaries. `curvature` is a lower bound of the smallest eigenvalue of the matrix M that
     // belongs to the present basis and the labels of the factor, with a unit for each of them, not
     // of the factor itself, which can be lost while the bound stands. Not defined: nothing is
-    // known, and then no label may be released and none may join.
+    // known, and then no label may be released and none may join. Where a label from elsewhere
+    // enters the basis, the bound is kept if the computed rates are all 0, which rounding can give
+    // for a matrix that has changed: then it can be wrong. No certificate reads it.
     cert::ReducedFactor reduced{0};
     cert::KeptBound curvature;
     // Of the runs over M. It must not outlive this solve: the numbers by which it knows the factors

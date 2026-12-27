@@ -196,8 +196,8 @@ struct KernelOptions {
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
     /// were updated, the basis is factorized anew first and the end is asked for once more. So does
     /// phase 1 before a move of the row sides. For tests and measurements it can be off; a factor
-    /// of the reduced Hessian that exchanges have updated is formed anew before an end all the
-    /// same.
+    /// of the reduced Hessian that exchanges have updated is formed anew all the same
+    /// (optimality_phase.h says where).
     bool refactor_before_end = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode

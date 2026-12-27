@@ -19,9 +19,16 @@
 ///
 /// Neither "terminal" nor "unbounded" nor an error that this phase finds itself rests on
 /// multipliers or on a direction formed with updated factors: the basis is factorized anew first
-/// (KernelOptions::refactor_before_end), and the factor of the reduced Hessian, which follows the
-/// exchanges, is formed anew. That is not so for the iteration limit with its
-/// multipliers, for kSuperbasicLimit, and for what the basis layer reports. If that
+/// (KernelOptions::refactor_before_end). That is not so for the iteration limit with its
+/// multipliers, for kSuperbasicLimit, for what the basis layer reports, and where an overflow of
+/// the product H d or of the rates of a direction ends the solve. The factor of the reduced
+/// Hessian, which follows the exchanges, is formed anew and the question asked again before such
+/// an end, before "stationary", before Newton steps are given up, before a label is refused a place
+/// in it, and where a direction cannot be formed with it. An updated one can still decide: that
+/// overflow, which ends the solve with a numerical error; that a released label whose slope comes
+/// out positive is put back; that a step with a released direction is dropped (a slope beyond the
+/// tolerance is asked again first); and that such a direction is lost after a side. The last three
+/// can cost a step or an iteration; none of the four gives "terminal" or "unbounded". If that
 /// factorization fails, its status ends the solve, not the end it was made for;
 /// OptimalityCounters::exit_refactorized_status tells.
 ///

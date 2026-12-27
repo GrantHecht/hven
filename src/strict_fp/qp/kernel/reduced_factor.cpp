@@ -243,7 +243,9 @@ HVEN_CERT_NOINLINE bool enter_body(std::span<double> r, std::size_t n, std::size
             turn(i, down);
         }
         const double size = length(v[m], v[m + 1]);
-        if (!good_pivot(size)) {
+        // The rows above the pivot are rotated without a test, and one can have overflowed.
+        if (!good_pivot(size) || !std::all_of(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m),
+                                              [](double x) { return std::isfinite(x); })) {
             return false;
         }
         down[2 * m] = v[m] / size;

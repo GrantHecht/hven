@@ -497,6 +497,20 @@ TEST_F(ReducedFactorTest, AnUpdateThatFailsLosesTheFactor) {
     EXPECT_FALSE(f.updated());
 }
 
+// An entry above the pivot can overflow while the pivot stays finite. The factor is lost then too.
+TEST_F(ReducedFactorTest, AnEntryThatOverflowsLosesTheFactor) {
+    const double most = std::numeric_limits<double>::max();
+    Matrix identity(4);
+    for (std::size_t i = 0; i < 4; ++i) {
+        identity(i, i) = 1.0;
+    }
+    ReducedFactor f = made(identity, {0, 1, 2, 3});
+    ASSERT_TRUE(f.enter_basis(0, Values{1.0, 0.0, -0.6 * most, -0.6 * most}));
+    EXPECT_FALSE(f.enter_basis(0, Values{1.0, -0.6 * most, -0.95 * most}));
+    EXPECT_EQ(labels(f), (Labels{2, 3}));
+    EXPECT_FALSE(f.stands());
+}
+
 // The bound beside it. A label of the factor takes its own unit with it, whatever the others have.
 // One from elsewhere leaves both as they are where no column changes, and takes both away where one
 // does, however little.

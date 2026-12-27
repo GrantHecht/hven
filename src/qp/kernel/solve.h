@@ -657,9 +657,9 @@ class Solve : private SolveVectors {
     // bound. kGoOn does not say that there is one now. Otherwise as settle().
     Work form_reduced(bool bound);
     // A factor that an exchange has updated is off by the errors of the updates, for which there is
-    // no bound. So an answer that says no, or that ends a search, rests on one that was formed for
-    // its basis: ask this before such an answer. True: the factor was updated and is given up, and
-    // the question is to be asked again.
+    // no bound. Ask this before an answer that says no or ends a search. True: the factor was
+    // updated and is given up, and the question is to be asked again. Not every such answer asks:
+    // optimality_phase.h names those that can rest on an updated factor.
     bool renew_reduced();
     // The same, and the solve ends if there is no factor or no bound: no label may be released.
     Work need_bound();

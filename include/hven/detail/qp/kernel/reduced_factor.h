@@ -170,8 +170,9 @@ class ReducedFactor {
     /// The label at `k` enters the basis and leaves here. `entry`: by label here, that of its
     /// column (B^-1 a_j) at the position of the label that leaves the basis. Then column j of Z
     /// becomes z_j - (entry_j / entry_k) z_k, and the factor becomes that of the new M, to
-    /// rounding. Returns stands(): false also if a pivot is not finite or not > 0; without a label
-    /// left it stands. @throws std::invalid_argument if there is no position k or the size differs.
+    /// rounding. Returns stands(): false also if a pivot is not finite or not > 0, or an entry
+    /// is not finite; without a label left it stands. @throws std::invalid_argument if there is no
+    /// position k or the size differs.
     bool enter_basis(Index k, std::span<const double> entry);
     /// A label that is not here has entered the basis, and no column of Z has changed: the factor
     /// stays, as an updated one.
@@ -211,10 +212,11 @@ bool remove_label(ReducedFactor &factor, KeptBound &kept, Index k);
 /// as in ReducedFactor::enter_basis(). The directions that are left when a label of the factor has
 /// entered are among the old ones, each with the entry of its own label as before, so a bound
 /// stands and loses the unit of the label. If the label comes from elsewhere, M stays only where
-/// every entry is exactly 0. Else it has the curvature along the new label in it, which is not
-/// known here: factor and bound are lost. Returns stands(). @throws std::invalid_argument, with
-/// nothing changed, if there is no position k, `entry` has another size, or the bound has not one
-/// unit for each label.
+/// every entry is exactly 0. These entries are computed: one that is 0 only by rounding keeps a
+/// bound that the new matrix may not have. Else it has the curvature along the new label in it,
+/// which is not known here: factor and bound are lost. Returns stands(). @throws
+/// std::invalid_argument, with nothing changed, if there is no position k, `entry` has another
+/// size, or the bound has not one unit for each label.
 bool exchange_label(ReducedFactor &factor, KeptBound &kept, Index k, std::span<const double> entry);
 
 } // namespace hven::detail::cert
