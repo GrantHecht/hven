@@ -51,6 +51,8 @@ reads the first level-2 heading as the release's version. At the release it beco
     factorizations a check takes can differ. Problems of up to 105 variables do not change.
   - *Known:* with exact second derivatives and more than about 105 active constraints the check
     still does not find a way down, and can end `kLimited` (every platform, 0.2.0 to 0.2.2 too).
+    With quasi-Newton second derivatives, a solve that ended `infeasible` before can now end
+    without a verdict in rare cases.
 - **Changed: a restoration over a reduced equality basis goes on over every row while a row it set
   aside is violated.** Before, the phase carried only the rows the basis kept, and once it had
   lowered the violation the solve could end, or go on, with a row that was set aside still violated:

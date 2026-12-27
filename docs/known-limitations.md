@@ -182,7 +182,8 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
      check counts only the constraints that are violated, or satisfied by at most that, so its
      directions and its curvature leave this one out, also where bending along it is the way down;
    - with more than 105 variables and quasi-Newton second derivatives: it searches only a few of
-     the directions there are;
+     the directions there are, and it computes them less accurately, so a way down of small
+     curvature can stay unfound, and the solve can fail after one was found;
    - with up to 105 variables and quasi-Newton second derivatives, where a constraint bends very
      little: the check takes the curvature from differences of the Jacobian over a small step, and
      curvature below about 1e-7 times the size of the Jacobian's entries is lost in their rounding;
