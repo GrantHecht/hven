@@ -35,10 +35,10 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP restoration
 
-- **Fixed: above 105 variables, the second-order check of a restored point ended `kLimited` on
-  nearly every problem whose active constraints couple variables, with Intel MKL (Linux and
-  Windows).** A fault of released versions, 0.2.0 to 0.2.2: the matrix the check projected with had
-  a zero block, the backend perturbs pivots there, and a perturbed factorization is not accepted.
+- **Fixed: above 105 variables, the second-order check of a restored point could end `kLimited`
+  where active constraints couple variables, with Intel MKL (Linux and Windows).** A fault of
+  released versions, 0.2.0 to 0.2.2: the matrix the check projected with had a zero block, the
+  backend perturbs pivots there, and a perturbed factorization is not accepted.
 - **Fixed: above 105 variables, the check could report `kPassed` at a point with a way down where
   active constraints depend on each other.** A fault of released versions, 0.2.0 to 0.2.2: it
   could take dependent constraints for independent ones and conclude that no direction was left.
