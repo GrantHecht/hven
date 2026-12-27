@@ -509,13 +509,40 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   kernel, which no option selects yet, and exact second derivatives the end is checked once more
   for this: the Hessian is evaluated once more at the final point, and where the subproblem there
   still falls by negative curvature the solve goes on. A Hessian that is diagonal without a negative
-  entry has no negative curvature, and no subproblem is solved. The check reads second derivatives
-  only: `x^2 - y^4` passes it at its saddle point 0. A point whose second order could not be
-  verified stays `kOptimal`, and the message says so; that includes a point where a bound or a row
-  is held at a price that is not clearly above 0. It also stays the answer if the solve goes on and
-  reaches no feasible point with a lower objective (lower by at least 1e-4 of the decrease that
+  entry has no negative curvature, and no subproblem is solved. A point whose second order could not
+  be verified stays `kOptimal`, and the message says so; that includes a point where a bound or a
+  row is held at a price that is not clearly above 0. It also stays the answer if the solve goes on
+  and reaches no feasible point with a lower objective (lower by at least 1e-4 of the decrease that
   the step away from it promised). After one, a limit, a stop or a failure is the status, as on any
   other solve, and the message names the objective of the end that was left.
+
+  A message without such a remark is no claim about the nonlinear problem. It can deceive in two
+  ways. The curvature of the Lagrangian comes from multipliers that are themselves computed: one of
+  1e-10 that would be 0 can supply the only curvature along a direction in which the objective is
+  constant. And terms of higher order are not looked at: `x^2 - y^4` passes at its saddle point 0,
+  and so does `-x^4` at its maximum.
+
+  What is checked is the QP built at the final point `x`, from the numbers that the model returns,
+  scaled as the solve scales them, the objective too; the scaling factors are rounded numbers. The
+  QP built at `x` was solved; its solution can lie a step away, which is not taken. Of that
+  solution, which is the `x` of the next sentences, the kernel's certificate says this, `c` being
+  the costs of the QP and `H` its Hessian:
+
+  > For every variable that no side holds, take from its cost its slope: its entry of `c + Hx` less
+  > its column times the returned multipliers. Move onto `x` every held side that `x` misses and
+  > every other side that `x` oversteps. Each cost then changes by at most 10 times the optimality
+  > tolerance times max(1, |its entry of `c + Hx`|), each side by at most the feasibility tolerance
+  > times max(1, |side|), and nothing else is changed. Then `x` is a strict local minimizer of this
+  > QP, and every side that holds it, equal sides aside, has a slope above the tolerance.
+
+  In plain words: with the costs and the sides changed as said, by no more than those limits, every
+  small step that the constraints allow makes the QP's objective larger. In the unchanged QP the
+  same point may have a way down where slopes are below the tolerance: along a variable whose slope
+  counts as 0, the objective can fall by that slope for every unit of the way, and a coupling with a
+  small coefficient can make the way long. Nor is a small change always one of small effect: where
+  the variables are strongly coupled, `x` can miss a side by less than the tolerance and have slopes
+  that differ clearly from those on the side, by the miss times the entries of `H`. A variable that
+  is in no term of the QP is left aside by the certificate, and the end then has the remark.
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine
