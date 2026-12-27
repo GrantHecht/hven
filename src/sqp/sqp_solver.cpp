@@ -15601,11 +15601,11 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // VARIABLES -- a failed solve's activity at the floor, or the
             // rejected trial's own kOptimal solution -- and it still describes
             // the region around x unless restoration itself moved x.
-            const QpSolution *const activity =
-                st.resto.moved_x                                 ? nullptr
-                : outcome == MajorOutcome::kFinishRestorationQp ? &mj.qs
-                : st.have_seed                                  ? &st.seed
-                                                                : nullptr;
+            const QpSolution *const activity = st.resto.moved_x ? nullptr
+                                               : outcome == MajorOutcome::kFinishRestorationQp
+                                                   ? &mj.qs
+                                               : st.have_seed ? &st.seed
+                                                              : nullptr;
             if (mj.interrupted_exit && stop_returns_best) {
                 publish_stop_at(iter, StopReason::kCallbackStop, std::string());
                 check_major_pushed_once(iter);
@@ -15630,8 +15630,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 mj.interrupted_exit ? SolveStatus::kInterrupted : st.resto.status, st.x,
                 st.lambda_e, st.lambda_i, st.resto.kkt, st.resto.f,
                 make_warm_start(seam, activity, st.qp, st.qp_built, &st.ev, &st.x, st.delta,
-                                st.last_dual_mu, opts_.qp.primal_regularization,
-                                st.strategy.get(), engine_->hot_state()),
+                                st.last_dual_mu, opts_.qp.primal_regularization, st.strategy.get(),
+                                engine_->hot_state()),
                 // THE STASH FOLLOWS THE POINT, exactly as `moved_x` decides
                 // everything else on this arm: restoration's own, taken at the
                 // restored point inside enter_restoration, when it moved x;
