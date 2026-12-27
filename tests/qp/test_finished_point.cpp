@@ -67,7 +67,7 @@ KernelResult solve(const KernelInput &in, const KernelStart &start = {},
     EXPECT_EQ(r.optimality.releases_unpaid, 0);
     if (r.status == KernelStatus::kOptimal) {
         EXPECT_EQ(terminal_defect(in, r), "");
-        if (r.finished && r.finished->report == Report::kCertifiedStrict) {
+        if (r.finished && r.finished->report == Report::kCertified) {
             EXPECT_EQ(strict_defect(in, r), "");
         }
         EXPECT_EQ(r.reason, KernelReason::kNone);
@@ -148,7 +148,7 @@ TEST_F(FinishedPointAtACorner, AMaximumAtAWeaklyActiveSideIsLeft) {
         KernelInput in = q.input();
         in.hessian = h.view();
         const KernelResult r = solve(in);
-        expect_optimal(r, Report::kCertifiedStrict);
+        expect_optimal(r, Report::kCertified);
         EXPECT_EQ(r.x, Point{1.0});
         EXPECT_EQ(r.held_by, std::vector<HeldBy>{HeldBy::kUpperBound});
         EXPECT_EQ(r.bound_multipliers, Point{cost - 1.0});
@@ -185,14 +185,14 @@ TEST_F(FinishedPointAtACorner, AStrictlyActiveSideIsOne) {
     for (const double cost : {1.0, 0x1p-26}) {
         SCOPED_TRACE(cost);
         const KernelResult r = solve_with(cost);
-        expect_optimal(r, Report::kCertifiedStrict);
+        expect_optimal(r, Report::kCertified);
         EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
         EXPECT_GT(r.finished->evidence.sigma_certified, 0.0);
         EXPECT_GT(r.finished->evidence.sigma_indicated, 0.0);
         EXPECT_EQ(r.finished->caps.weak_sides, 0);
         EXPECT_EQ(r.bound_multipliers, Point{cost});
     }
-    expect_optimal(solve_with(0.0, 0.0), Report::kCertifiedStrict); // no way to go at all
+    expect_optimal(solve_with(0.0, 0.0), Report::kCertified); // no way to go at all
 }
 
 // On [0, 2^-30] the objective rises from 0 for either cost, but the smaller one is within its
@@ -202,7 +202,7 @@ TEST_F(FinishedPointAtACorner, ASideWithinItsLimitIsNoProof) {
         SCOPED_TRACE(cost);
         const KernelResult r = solve_with(cost, 0x1p-30);
         if (cost == 0x1p-26) {
-            expect_optimal(r, Report::kCertifiedStrict);
+            expect_optimal(r, Report::kCertified);
         } else {
             expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                        Report::kIndicated);
@@ -227,7 +227,7 @@ TEST(FinishedPoint, ARowWithinItsLimitIsLeftForALowerPoint) {
         const KernelResult r =
             solve(in, warm({S::kSuperbasic, S::kSuperbasic, S::kBasic, S::kNonbasic},
                            {-2 + shift, -3, 0}));
-        expect_optimal(r, Report::kCertifiedStrict);
+        expect_optimal(r, Report::kCertified);
         EXPECT_EQ(r.x[2], 1.0);
         EXPECT_NEAR(r.finished->caps.objective.hi, -17.5, 1e-9);
     }
@@ -270,7 +270,7 @@ TEST(FinishedPoint, ARowOffItsSideHoldsNothing) {
                 expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                            Report::kIndicated);
             } else {
-                expect_optimal(r, Report::kCertifiedStrict);
+                expect_optimal(r, Report::kCertified);
             }
         }
     }
@@ -295,7 +295,7 @@ TEST(FinishedPoint, APriceWithinItsErrorIsNoProof) {
         EXPECT_EQ(r.finished->caps.weak_sides, 0);
         EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
         if (d == 1.0) {
-            expect_optimal(r, Report::kCertifiedStrict);
+            expect_optimal(r, Report::kCertified);
         } else {
             expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                        Report::kIndicated);
@@ -313,7 +313,7 @@ TEST(FinishedPoint, AnotherSideMayBeOversteppedWithinTheTolerance) {
     KernelInput in = q.input();
     in.hessian = h.view();
     const KernelResult r = solve(in);
-    expect_optimal(r, Report::kCertifiedStrict);
+    expect_optimal(r, Report::kCertified);
     EXPECT_EQ(r.x, (Point{0.0, 0.0}));
     EXPECT_EQ(r.labels.state[2], S::kBasic);
 }
@@ -333,7 +333,7 @@ TEST(FinishedPoint, ASmallSlopeOfAFreeVariableAndOfABound) {
         const KernelResult r = solve(in);
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
         if (free) {
-            expect_optimal(r, Report::kCertifiedStrict);
+            expect_optimal(r, Report::kCertified);
         } else {
             expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                        Report::kIndicated);
@@ -363,7 +363,7 @@ TEST(FinishedPoint, AVariableLeftBetweenItsBounds) {
     const Hessian h(2, {{1, 1, -1.0}});
     in.hessian = h.view();
     r = solve(in, start);
-    expect_optimal(r, Report::kCertifiedStrict);
+    expect_optimal(r, Report::kCertified);
     EXPECT_EQ(r.x, start.x);
     EXPECT_FALSE(r.finished->evidence.temporary_left);
     EXPECT_EQ(r.labels.state[0], S::kTemporary);
@@ -402,7 +402,7 @@ TEST(FinishedPoint, AnEmptyColumnDoesNotHideTheSecondOrder) {
                 KernelStart start;
                 start.x = {x0, 0.0};
                 const KernelResult r = solve(in, start);
-                expect_optimal(r, Report::kCertifiedStrict);
+                expect_optimal(r, Report::kCertified);
                 EXPECT_EQ(r.x, start.x);
                 EXPECT_EQ(r.bound_multipliers[0], 0.0);
                 EXPECT_FALSE(r.finished->evidence.weakly_active);
@@ -463,7 +463,7 @@ TEST(FinishedPoint, WithoutARowACornerIsProved) {
     KernelInput in = q.input();
     in.hessian = h.view();
     const KernelResult r = solve(in);
-    expect_optimal(r, Report::kCertifiedStrict);
+    expect_optimal(r, Report::kCertified);
     EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
     EXPECT_EQ(r.finished->evidence.sigma_certified, kInf);
 }
@@ -494,7 +494,7 @@ TEST(FinishedPoint, ABoundBelowTheLimitIsNoProof) {
         ASSERT_EQ(r.finished->evidence.basis, Evidence::kCertified);
         EXPECT_EQ(r.finished->evidence.sigma_certified >= hc::kCertifiedBasisSigma, m == 4);
         if (m == 4) {
-            expect_optimal(r, Report::kCertifiedStrict);
+            expect_optimal(r, Report::kCertified);
         } else {
             expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                        Report::kIndicated);
@@ -572,7 +572,7 @@ TEST(FinishedPoint, TheSolveBeforeWithTheSameLayerIsForgotten) {
     const Hessian h(1, {{0, 0, -1.0}});
     KernelInput in = q.input();
     in.hessian = h.view();
-    expect_optimal(minimize(in, {}, {}, layer), Report::kCertifiedStrict);
+    expect_optimal(minimize(in, {}, {}, layer), Report::kCertified);
 }
 
 // x_i + x_(i-1) / 4 - w_i = 0 with x free and basic and w in [0, 1] at 0, where the objective
@@ -602,7 +602,7 @@ TEST(FinishedPoint, EachSolveWithAKeptLayerCertifiesItsBasis) {
         std::fill(q.cost.begin() + m, q.cost.end(), 2.0 + 0.125 * k);
         KernelInput in = q.input();
         in.hessian = h.view();
-        expect_optimal(minimize(in, warm(states), {}, layer), Report::kCertifiedStrict);
+        expect_optimal(minimize(in, warm(states), {}, layer), Report::kCertified);
         EXPECT_EQ(layer.factor().counters().reading_solves, static_cast<Index>(m) * (k + 1));
     }
 }
@@ -670,7 +670,7 @@ class FinishedPointOfTwo : public ::testing::Test {
         in.trust_radius = 4.0;
     }
     static void expect(const KernelResult &r, bool worse) {
-        expect_optimal(r, Report::kCertifiedStrict);
+        expect_optimal(r, Report::kCertified);
         EXPECT_EQ(r.x, worse ? (Point{-1.0, 1.0}) : (Point{1.0, -1.0}));
         ASSERT_TRUE(r.finished.has_value());
         const hc::TerminalCaps &caps = r.finished->caps;

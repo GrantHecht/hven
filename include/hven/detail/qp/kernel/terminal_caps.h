@@ -399,12 +399,12 @@ struct SecondOrderEvidence {
     bool temporary_left = false; ///< of a column that is not empty (empty_column()), or a slack
 };
 /// In the order in which they are asked for, which is not one of strength: kConvex and
-/// kCertifiedStrict are proofs, kDeclared is the caller's word. It comes before kCertifiedStrict so
+/// kCertified are proofs, kDeclared is the caller's word. It comes before kCertified so
 /// that with declared convexity nothing of the basis or of the reduced Hessian is needed, and the
-/// report does not depend on whether the basis happens to be certified. With kCertifiedStrict
+/// report does not depend on whether the basis happens to be certified. With kCertified
 /// a better point can exist far from x.
 ///
-/// kCertifiedStrict, at a point that has passed the tests by column: for every variable that no
+/// kCertified, at a point that has passed the tests by column: for every variable that no
 /// side holds, take from its cost its slope: its entry of c + Hx less its column times the returned
 /// multipliers. Move onto x every held side that x misses and every other side that x oversteps.
 /// Each cost then changes by at most 10 times the optimality tolerance times
@@ -423,11 +423,11 @@ struct SecondOrderEvidence {
 enum class SecondOrder : std::uint8_t {
     kConvex,
     kDeclared,
-    kCertifiedStrict,
+    kCertified,
     kIndicated,
     kUnverified,
 };
-/// The first that applies. kCertifiedStrict needs a certified basis with sigma_certified >=
+/// The first that applies. kCertified needs a certified basis with sigma_certified >=
 /// kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no weakly active
 /// side; kIndicated needs sigma_indicated > 0; both need reduced_positive_definite and no
 /// temporary.

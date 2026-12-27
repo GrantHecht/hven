@@ -830,7 +830,7 @@ TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
     const KernelQpAnswer a = solve(p.qp);
     ASSERT_TRUE(a.usable());
     EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
-    EXPECT_EQ(a.report, cert::SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(a.report, cert::SecondOrder::kCertified);
     EXPECT_EQ(a.solution.second_order.value, QpSecondOrder::kUnverified);
 
     Problem q({1.0, 1.0}, {0.0, 0.0}, {1.0, 1.0}); // convex, which its entries do not show
@@ -850,7 +850,7 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     KernelQpAnswer a = solve(strict.qp);
     ASSERT_TRUE(a.usable());
     EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
-    EXPECT_EQ(a.report, cert::SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(a.report, cert::SecondOrder::kCertified);
 
     Problem flat({0.0, 0.0}, {-1.0, -1.0}, {1.0, 1.0}); // [1 1; 1 1], a line of minimizers
     flat.hessian({{1.0, 1.0}, {0.0, 1.0}});
@@ -877,7 +877,7 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     EXPECT_EQ(a.solution.certificate.reason, without.solution.certificate.reason);
     EXPECT_EQ(fresh.counters().inexact_read_optimal, plain.counters().inexact_read_optimal);
     a = told.solve({.qp = strict.qp, .use_declaration = false});
-    EXPECT_EQ(a.report, cert::SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(a.report, cert::SecondOrder::kCertified);
     EXPECT_FALSE(a.solution.second_order.diagnostics.hessian_declared_convex);
 }
 

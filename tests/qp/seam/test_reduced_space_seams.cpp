@@ -163,7 +163,7 @@ TEST_F(JudgedSolves, WithoutASurprise) {
         Lu::on_solve = [&](Lu::Solve kind, std::span<double>) { solves.push_back(kind); };
     };
     const KernelResult r = solve(q, h);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
     EXPECT_NEAR(r.x[0], 1.0, 1e-13);
     EXPECT_NEAR(r.x[1], 1.0, 1e-13);
     EXPECT_EQ(r.counters.exit_answer_discarded, 0);
@@ -176,7 +176,7 @@ TEST_F(JudgedSolves, WithoutASurprise) {
     solves.clear();
     Reuse::off = false;
     const KernelResult kept = solve(q, h);
-    expect_end(kept, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    expect_end(kept, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
     EXPECT_EQ(kept.x, r.x);
     EXPECT_EQ(kept.reduced.judged_columns, 1);
     EXPECT_EQ(solves, std::vector<Lu::Solve>{Lu::Solve::kTranspose});
@@ -189,7 +189,7 @@ TEST_F(JudgedSolves, ARepairDiscardsTheAnswer) {
         reset();
         spoil(which, Fault::kDependent);
         KernelResult r = solve(q, h);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
         EXPECT_NEAR(r.x[0], 1.0, 1e-9);
         EXPECT_NEAR(r.x[1], 1.0, 1e-9);
         EXPECT_EQ(r.counters.exit_answer_discarded, 1);
@@ -225,7 +225,7 @@ TEST_F(JudgedSolves, ARepairDiscardsAStop) {
     spoil(kReading, Fault::kDependent);
     Phase::stops = [done = false](Index, Index) mutable { return !std::exchange(done, true); };
     const KernelResult r = solve(q, h);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
     EXPECT_EQ(r.counters.exit_answer_discarded, 1);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
     EXPECT_EQ(r.reduced.stops_after_test, 0);
@@ -235,7 +235,7 @@ TEST_F(JudgedSolves, ARepairDiscardsAStop) {
 TEST_F(JudgedSolves, ARepairCanLeaveTooManyLabels) {
     options.superbasic_limit = 1;
     const KernelResult plain = solve(q, h);
-    expect_end(plain, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    expect_end(plain, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
     for (const Which which : {kReading, kFirst, kSecond}) {
         SCOPED_TRACE(which);
         reset();
@@ -323,7 +323,7 @@ TEST_F(JudgedSolves, FreshFactorsOfTheSameBasisChangeNothing) {
         made = 0;
         const KernelResult r = solve(q, h);
         EXPECT_EQ(made, before + 1);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
         expect_the_same(r, plain);
         EXPECT_EQ(r.counters.exit_answer_discarded, 0);
         EXPECT_EQ(r.reduced.judged_columns, 1);
@@ -415,7 +415,7 @@ TEST_F(StoppedLoop, AtTheEndTheAnswerIsTheSame) {
     declared = false;
     const Qp row{{{1.0, 1.0}}, {{2.0, 2.0}}, {kFree, kFree}};
     r = stopped_at_the_end(row, {{1.0, 0.5}, {0.5, 1.0}}, plain);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
 }
 
 TEST_F(StoppedLoop, BeforeTheEndTheTestsRefuse) {
@@ -512,7 +512,7 @@ class RenewedDirection : public StoppedLoop {
                                          {0.0, 0.5, 0.0, 1.0}});
         EXPECT_GE(solves.size(), 2U);
         EXPECT_EQ(solves.at(0), Lu::Solve::kForward);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
         EXPECT_NEAR(r.x.at(0), -0.25, within);
         EXPECT_NEAR(r.x.at(1), 13.5, within);
         EXPECT_NEAR(r.x.at(2), -1.0, within);
@@ -591,7 +591,7 @@ TEST_F(ReducedSpaceSeams, ASideWithoutAFactorHoldsTheReleasedLabel) {
         // The run before the second row is the only one after the third step.
         Phase::without_matrix = [&] { return fails && steps.size() == 3; };
         const KernelResult r = solve(q, h);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
         EXPECT_EQ(released,
                   fails ? (std::vector<hc::Index>{0, 1, 2, 2}) : (std::vector<hc::Index>{0, 1, 2}));
         const std::vector<double> expected{1.5, 1.0, 0.25, 0.0625, 1.0 / 22.0};
@@ -642,7 +642,7 @@ TEST_F(ReducedSpaceSeams, ALabelHeldAtAnotherSideIsNotSetAside) {
         // The run before x1 meets its bound is the only one after the first step.
         Phase::without_matrix = [&] { return fails && steps.size() == 1; };
         const KernelResult r = solve(q, h);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
         EXPECT_EQ(released, fails ? (std::vector<hc::Index>{2, 2}) : (std::vector<hc::Index>{2}));
         const Point x{0.0625, 1.5, 0.9375};
         EXPECT_EQ(r.counters.resets_a, 0); // one would clear a mark
@@ -1068,7 +1068,7 @@ class ResetBesideAFactor : public ReducedSpaceSeams {
 
 TEST_F(ResetBesideAFactor, GivesTheNewtonStepAnotherTry) {
     const KernelResult r = solve_with(false);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
     EXPECT_EQ(r.x[0], 0.0);
     EXPECT_NEAR(r.x[1], 0x1p-20, 1e-20);
     EXPECT_GE(r.reduced.stationary_kept, 1);
@@ -1081,7 +1081,7 @@ TEST_F(ResetBesideAFactor, GivesTheNewtonStepAnotherTry) {
 TEST_F(ResetBesideAFactor, CanLeadBackToPhase1) {
     const KernelResult r = solve_with(true);
     ASSERT_TRUE(refused);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
     EXPECT_EQ(r.x[0], 0.0);
     EXPECT_NEAR(r.x[1], 0x1p-20, 1e-20);
     EXPECT_EQ(r.optimality.reentries, 1);
@@ -1103,7 +1103,7 @@ TEST_F(ResetBesideAFactor, BeginsWithoutARefusalAfterPhase1) {
         }
     };
     const KernelResult r = solve_with(true, 1);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
     EXPECT_EQ(refused_before, (std::vector<int>{0, 1})); // before the return, and after it
     EXPECT_EQ(r.optimality.reentries, 1);
     EXPECT_EQ(r.reduced.thaw_from_memory, 0);

@@ -310,8 +310,7 @@ TEST_F(LabelTrial, AnExchangeEndsTheRefusal) {
         }
     };
     const KernelResult r = solve(q, {{4.0, 0.0, 0.0}, {0.0, -2.0, 0.0}, {0.0, 0.0, 4.0}});
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
-               {1.0, 1.0, 0.0});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified, {1.0, 1.0, 0.0});
     EXPECT_EQ(tried, (Labels{2, 2}));
     EXPECT_EQ(r.reduced.thaw_refused_bound, 1);
     EXPECT_EQ(r.reduced.thawed, 1);
@@ -376,7 +375,7 @@ TEST_F(Remembered, WhileOthersJoinAndNotAtTheEnd) {
             EXPECT_EQ(r.reduced.thaw_refused_bound, joins ? 1 : 2);
             EXPECT_EQ(r.reduced.thaw_refused_own, own ? (joins ? 1 : 2) : 0);
             if (joins) {
-                expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+                expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
                            {0.0, 0.0, 0.0});
             } else {
                 expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
@@ -438,7 +437,7 @@ TEST_F(Remembered, NotOfALabelThatHasJoinedByItself) {
     q.cost = {0.0, 0.0, -2.0};
     refuse_first(1, 1, false);
     const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.5}, {0.0, 0.5, 1.0}});
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
                {0.0, -0.5, 1.0});
     EXPECT_EQ(tried, (Labels{0, 1, 1}));
     EXPECT_EQ(r.reduced.joined, 1);
@@ -526,7 +525,7 @@ TEST_F(Remembered, UntilALabelLeavesUnlessItsOwnColumnIsTheCause) {
         SCOPED_TRACE(own);
         refuse_first(2, 1, own);
         const KernelResult r = solve(q, h);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
                    {-0.25, 0.0, 0.0, 1.0});
         EXPECT_EQ(tried, (Labels{0, 1, 2, 3, 2}));
         EXPECT_EQ(r.reduced.thawed, 3);
@@ -561,7 +560,7 @@ TEST_F(Remembered, UntilTheBasisChanges) {
         options.refactor_before_end = c.refactor;
         refuse_first(2, 1, c.own);
         const KernelResult r = solve(q, {{4.0, 0.0, 0.0}, {0.0, -2.0, 0.0}, {0.0, 0.0, 4.0}});
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
                    {1.0, 1.0, 0.0});
         EXPECT_EQ(tried, (Labels{2, 2}));
         EXPECT_EQ(r.reduced.thawed, 1);

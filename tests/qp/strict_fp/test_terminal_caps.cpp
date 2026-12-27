@@ -2375,7 +2375,7 @@ TEST_F(TerminalCapsTest, AProvenBoundThatIsTooSmallIsNoCertificate) {
     e.basis = EvidenceClass::kCertified;
     e.sigma_indicated = 1e-3;
     e.sigma_certified = 1.85e-11;
-    EXPECT_EQ(second_order(e), SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(second_order(e), SecondOrder::kCertified);
     for (const double sigma : {pred(1.85e-11), 7.07e-13, 0.0, kNaN}) {
         e.sigma_certified = sigma;
         EXPECT_EQ(second_order(e), SecondOrder::kIndicated) << sigma;
@@ -2405,7 +2405,7 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     word.temporary_left = word.weakly_active = true;
     EXPECT_EQ(second_order(word), Order::kDeclared);
     all.declared = false;
-    EXPECT_EQ(second_order(all), Order::kCertifiedStrict);
+    EXPECT_EQ(second_order(all), Order::kCertified);
     EXPECT_EQ(with([](auto &e) { e.weakly_active = true; }), Order::kIndicated);
     EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kUnverified);
     EXPECT_EQ(with([](auto &e) { e.basis = EvidenceClass::kIndicated; }), Order::kIndicated);
@@ -2415,7 +2415,7 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     for (const double sigma : {0.0, -1.0, kNaN}) {
         EXPECT_EQ(with([&](auto &e) { e.reduced_sigma = sigma; }), Order::kIndicated) << sigma;
     }
-    EXPECT_EQ(with([](auto &e) { e.reduced_sigma = 1e-300; }), Order::kCertifiedStrict);
+    EXPECT_EQ(with([](auto &e) { e.reduced_sigma = 1e-300; }), Order::kCertified);
     all.weakly_active = true;
     EXPECT_EQ(second_order(all), Order::kIndicated);
     EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kUnverified);
@@ -2508,7 +2508,7 @@ TEST_F(TerminalCapsTest, AStrictMinimizerWithoutRows) {
     e.reduced_positive_definite = reduced_is_positive_definite({0, start, {}, {}}, h, {}, {0, 1},
                                                                {{1.0, 0.0}, {0.0, 1.0}}, {}, kInf);
     ASSERT_TRUE(e.reduced_positive_definite);
-    EXPECT_EQ(second_order(e), SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(second_order(e), SecondOrder::kCertified);
 }
 
 // ---- the caller's floating-point mode ---------------------------------------------------------

@@ -81,8 +81,8 @@ TEST_F(FinishedPointSeams, TheFirstTestThatFailsIsTheReason) {
         EXPECT_EQ(r.multiplier_state, MultiplierState::kTested);
         EXPECT_EQ(r.bound_multipliers, Point{1.0});
         ASSERT_TRUE(r.finished.has_value());
-        EXPECT_EQ(r.finished->report, SecondOrder::kCertifiedStrict); // of H and the sides
-        EXPECT_EQ(r.within_rounding_only, 0);                         // the rows themselves are met
+        EXPECT_EQ(r.finished->report, SecondOrder::kCertified); // of H and the sides
+        EXPECT_EQ(r.within_rounding_only, 0);                   // the rows themselves are met
     }
 }
 
@@ -127,7 +127,7 @@ TEST_F(FinishedPointSeams, ARowOffItsSideCertifiesNoStrictMinimizer) {
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, Point{0.0});
     ASSERT_TRUE(r.finished.has_value());
-    EXPECT_EQ(r.finished->report, SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(r.finished->report, SecondOrder::kCertified);
 
     move = 4e-9;
     Phase::refuses_descent = [](bool) { return true; };
@@ -137,7 +137,7 @@ TEST_F(FinishedPointSeams, ARowOffItsSideCertifiesNoStrictMinimizer) {
     EXPECT_TRUE(r.finished->caps.passed());
     EXPECT_EQ(r.finished->caps.by_column.rows_off_side, 1);
     EXPECT_EQ(r.row_multipliers, Point{0.0});
-    EXPECT_NE(r.finished->report, SecondOrder::kCertifiedStrict);
+    EXPECT_NE(r.finished->report, SecondOrder::kCertified);
     EXPECT_EQ(r.status, KernelStatus::kInexact);
     EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
 }
@@ -260,7 +260,7 @@ TEST_F(FinishedPointSeams, NothingIsReadThatCannotChangeTheStatement) {
     alone.cost = {1.0};
     in = alone.input();
     in.hessian = {1, outer.data(), inner.data(), value.data()};
-    EXPECT_EQ(minimize(in, {}).finished->report, SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(minimize(in, {}).finished->report, SecondOrder::kCertified);
     EXPECT_EQ(readings, 1);
 }
 

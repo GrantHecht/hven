@@ -814,7 +814,7 @@ TEST_F(KernelQpAdapterSigns, ACertificateDoesNotGoOnWithoutTheSide) {
         r.finished->report = report;
     };
     for (const cert::SecondOrder said :
-         {cert::SecondOrder::kUnverified, cert::SecondOrder::kCertifiedStrict}) {
+         {cert::SecondOrder::kUnverified, cert::SecondOrder::kCertified}) {
         report = said;
         const KernelQpAnswer a = ask();
         EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
@@ -829,7 +829,7 @@ TEST_F(KernelQpAdapterSigns, ACertificateDoesNotGoOnWithoutTheSide) {
     KernelQpAnswer a = ask();
     EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
     EXPECT_EQ(a.solution.certificate.dual_sign, 0x1p-21);
-    report = cert::SecondOrder::kCertifiedStrict;
+    report = cert::SecondOrder::kCertified;
     a = ask();
     ASSERT_TRUE(a.usable()) << to_string(a.refusal);
     EXPECT_TRUE(a.solution.certificate.inertia_trusted);
@@ -1189,7 +1189,7 @@ TEST_F(KernelQpAdapterSigns, AKeptAdapterAnswersAsANewOne) {
     // proved.
     const auto proved = [usable](const KernelQpAnswer &a) {
         usable(QpStatus::kOptimal)(a);
-        EXPECT_EQ(a.report, cert::SecondOrder::kCertifiedStrict);
+        EXPECT_EQ(a.report, cert::SecondOrder::kCertified);
         EXPECT_EQ(a.solution.certificate.weakly_active, 0);
     };
     for (const double tilt : {0.25, 0.3125}) {

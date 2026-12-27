@@ -48,7 +48,7 @@ KernelReason reason_of(cert::Cap cap) {
 }
 
 bool is_proof(cert::SecondOrder report) {
-    return report == cert::SecondOrder::kConvex || report == cert::SecondOrder::kCertifiedStrict;
+    return report == cert::SecondOrder::kConvex || report == cert::SecondOrder::kCertified;
 }
 
 // The statuses that no answer survives.

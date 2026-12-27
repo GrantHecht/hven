@@ -1022,7 +1022,7 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
     // there are more directions than it has looked at.
     const bool second_order = report == cert::SecondOrder::kConvex ||
                               report == cert::SecondOrder::kDeclared ||
-                              (report == cert::SecondOrder::kCertifiedStrict && freed.empty());
+                              (report == cert::SecondOrder::kCertified && freed.empty());
     Vec z;
     QpOptions reading = options;
     reading.hessian_known_convex = c.input.convex_declared;

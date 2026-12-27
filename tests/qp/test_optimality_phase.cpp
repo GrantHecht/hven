@@ -1178,7 +1178,7 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
             if (r.status == KernelStatus::kOptimal) {
                 EXPECT_EQ(hven::kernel_test::terminal_defect(in, r), "");
                 ASSERT_TRUE(r.finished.has_value());
-                if (r.finished->report == hven::detail::cert::SecondOrder::kCertifiedStrict) {
+                if (r.finished->report == hven::detail::cert::SecondOrder::kCertified) {
                     ++strict;
                     strict_superbasic +=
                         std::count(r.labels.state.begin(), r.labels.state.end(), S::kSuperbasic) > 0

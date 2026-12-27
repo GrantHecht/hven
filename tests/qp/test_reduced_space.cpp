@@ -210,8 +210,7 @@ class ReducedSpaceOfTwo : public ReducedSpace {
   protected:
     ReducedSpaceOfTwo() { q.cost = {-1.5, -1.0}; }
     void expect_the_end(const KernelResult &r) {
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
-                   {0.0, 1.0});
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified, {0.0, 1.0});
         EXPECT_EQ(r.x[0], 0.0);
         EXPECT_NEAR(r.bound_multipliers[0], 0.5, 1e-13);
         EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kSuperbasic}));
@@ -262,8 +261,7 @@ TEST_F(ReducedSpace, ASlackIsJudgedWithTheOthers) {
     start.labels.state = {S::kBasic, S::kSuperbasic, S::kSuperbasic};
     start.labels.side.assign(3, NonbasicSide::kLower);
     const KernelResult r = minimize(in, start, options);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
-               {1.0, -1.0});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified, {1.0, -1.0});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kSuperbasic, S::kSuperbasic}));
     EXPECT_EQ(r.reduced.judged_runs, 1);
     EXPECT_EQ(r.reduced.judged_columns, 2);

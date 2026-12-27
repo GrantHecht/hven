@@ -154,8 +154,7 @@ class QuadraticSolvesOfTwo : public QuadraticSolves {
 TEST_F(QuadraticSolvesOfTwo, BothInTheFactor) {
     options.superbasic_limit = 2;
     const KernelResult r = solve(problem(2.0), kCoupled);
-    ASSERT_NO_FATAL_FAILURE(
-        expect_optimal(r, Report::kCertifiedStrict, {1.0, 1.0}, {0.0}, {0.0, 0.0}));
+    ASSERT_NO_FATAL_FAILURE(expect_optimal(r, Report::kCertified, {1.0, 1.0}, {0.0}, {0.0, 0.0}));
     expect_released({0, 1});
     expect_steps({{-1, 1.5}, {-1, 1.0}});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kBasic}));
@@ -181,7 +180,7 @@ TEST_F(QuadraticSolvesOfTwo, RoomForOne) {
 TEST_F(QuadraticSolvesOfTwo, RoomForOneIsEnoughForABound) {
     options.superbasic_limit = 1;
     const KernelResult r = solve(problem(0.5), kCoupled);
-    expect_optimal(r, Report::kCertifiedStrict, {1.25, 0.5}, {0.0}, {0.0, -0.75});
+    expect_optimal(r, Report::kCertified, {1.25, 0.5}, {0.0}, {0.0, -0.75});
     expect_released({0, 1});
     expect_steps({{-1, 1.5}, {1, 0.5}});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kNonbasic, S::kBasic}));
@@ -200,7 +199,7 @@ class QuadraticSolvesOfThree : public QuadraticSolves {
 TEST_F(QuadraticSolvesOfThree, AllInTheFactor) {
     options.superbasic_limit = 3;
     const KernelResult r = solve(q, h);
-    expect_optimal(r, Report::kCertifiedStrict, {1.0, 1.0, 1.0}, {}, {0.0, 0.0, 0.0});
+    expect_optimal(r, Report::kCertified, {1.0, 1.0, 1.0}, {}, {0.0, 0.0, 0.0});
     expect_released({0, 1, 2});
     expect_steps({{-1, 2.0}, {-1, 4.0 / 3.0}, {-1, 1.0}});
     EXPECT_EQ(r.labels.state, std::vector<S>(3, S::kSuperbasic));
@@ -226,7 +225,7 @@ TEST_F(QuadraticSolvesOfThree, TheLimitEndsTheSolveTheSecondTime) {
     start.x = r.x;
     start.labels = r.labels;
     const KernelResult more = solve(q, h, start);
-    expect_optimal(more, Report::kCertifiedStrict, {1.0, 1.0, 1.0}, {}, {0.0, 0.0, 0.0});
+    expect_optimal(more, Report::kCertified, {1.0, 1.0, 1.0}, {}, {0.0, 0.0, 0.0});
 }
 
 // ---- rows that stop a step with labels in the factor -------------------------------------------
@@ -238,7 +237,7 @@ TEST_F(QuadraticSolves, ARowStopsTheStepAndTakesALabelOfTheFactor) {
     Qp q{{{1.0, 0.5}}, {{-kInf, 0.75}}, {kFree, kFree}};
     q.cost = {-3.0, -3.0};
     const KernelResult r = solve(q, kCoupled);
-    expect_optimal(r, Report::kCertifiedStrict, {0.25, 1.0}, {-1.5}, {0.0, 0.0});
+    expect_optimal(r, Report::kCertified, {0.25, 1.0}, {-1.5}, {0.0, 0.0});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kSuperbasic, S::kNonbasic}));
     EXPECT_EQ(r.labels.side[2], NonbasicSide::kUpper);
 }
@@ -256,7 +255,7 @@ TEST_F(QuadraticSolves, TwoRowsStopTheSameDirection) {
     q.cost = {-3.0, -3.0, -1.0};
     const Hessian h({{2.0, 1.0, 0.0}, {1.0, 2.0, 0.0}, {0.0, 0.0, 2.0}});
     const KernelResult r = solve(q, h);
-    expect_optimal(r, Report::kCertifiedStrict, {161.0 / 176.0, 21.0 / 22.0, 63.0 / 176.0},
+    expect_optimal(r, Report::kCertified, {161.0 / 176.0, 21.0 / 22.0, 63.0 / 176.0},
                    {-19.0 / 88.0, -3.0 / 44.0}, {0.0, 0.0, 0.0});
     expect_released({0, 1, 2});
     expect_steps({{-1, 1.5}, {-1, 1.0}, {3, 0.25}, {4, 0.0625}, {-1, 1.0 / 22.0}});
@@ -277,8 +276,7 @@ TEST_F(QuadraticSolves, AReleaseAfterTheFactorWasLost) {
     const Hessian h(
         {{2.0, 1.0, 0.0, 0.0}, {1.0, 2.0, 0.0, 1.0}, {0.0, 0.0, 2.0, 0.0}, {0.0, 1.0, 0.0, 2.0}});
     const KernelResult r = solve(q, h);
-    expect_optimal(r, Report::kCertifiedStrict, {1.0, 0.75, 0.375, 0.375}, {-0.25},
-                   {0.0, 0.0, 0.0, 0.0});
+    expect_optimal(r, Report::kCertified, {1.0, 0.75, 0.375, 0.375}, {-0.25}, {0.0, 0.0, 0.0, 0.0});
     expect_released({0, 1, 2, 3});
     expect_steps({{-1, 1.5}, {-1, 1.0}, {4, 0.25}, {-1, 0.125}, {-1, 0.375}});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kSuperbasic, S::kSuperbasic,
@@ -293,7 +291,7 @@ TEST_F(QuadraticSolves, AnEqualityRow) {
     Qp q{{{1.0, 1.0}}, {{2.0, 2.0}}, {kFree, kFree}};
     const Hessian mixed({{1.0, 0.5}, {0.5, 1.0}});
     KernelResult r = solve(q, mixed);
-    expect_optimal(r, Report::kCertifiedStrict, {1.0, 1.0}, {1.5}, {0.0, 0.0});
+    expect_optimal(r, Report::kCertified, {1.0, 1.0}, {1.5}, {0.0, 0.0});
     expect_steps({{-1, 1.0}});
     EXPECT_EQ(r.counters.exit_answer_discarded, 0);
     EXPECT_EQ(std::count(r.labels.state.begin(), r.labels.state.end(), S::kSuperbasic), 1);
@@ -316,7 +314,7 @@ class QuadraticSolvesWithTwoEnds : public QuadraticSolves {
     QuadraticSolvesWithTwoEnds() { q.cost = {0.25, 1.0, 0.0}; }
     static void expect(const KernelResult &r, bool worse) {
         const double p = worse ? -1.0 : 1.0;
-        expect_optimal(r, Report::kCertifiedStrict, {p, -p, -0.5 * p}, {1.0},
+        expect_optimal(r, Report::kCertified, {p, -p, -0.5 * p}, {1.0},
                        {worse ? 0.5 : -2.0, 0.0, 0.0});
         ASSERT_TRUE(r.finished.has_value());
         const hc::TerminalCaps &caps = r.finished->caps;
@@ -356,7 +354,7 @@ TEST_F(QuadraticSolvesWithTwoEnds, ASeedOfWorkingSidesKeepsTheWorseOne) {
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     expect_near(r.x, {-1.0, 1.0, 0.5}, "x");
     ASSERT_TRUE(r.finished.has_value());
-    EXPECT_EQ(r.finished->report, Report::kCertifiedStrict);
+    EXPECT_EQ(r.finished->report, Report::kCertified);
 }
 
 // ---- a reduced Hessian that cannot be certified ------------------------------------------------
@@ -483,7 +481,7 @@ TEST_F(QuadraticSolvesWithALongStep, AnotherLabelMovesAfterIt) {
 // H is not convex, and x2 is at a strictly active side. The certificate is for both others.
 TEST_F(QuadraticSolvesWithALongStep, TheReportIsAboutEverySuperbasicLabel) {
     const KernelResult r = solve_with(-1.0, 1.0);
-    expect_optimal(r, Report::kCertifiedStrict, {0.0, 0x1p40, 0.0}, {}, {0.0, 0.0, 1.0});
+    expect_optimal(r, Report::kCertified, {0.0, 0x1p40, 0.0}, {}, {0.0, 0.0, 1.0});
     expect_steps({{-1, 0x1p40}});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
 }
