@@ -3302,19 +3302,15 @@ QpSolution detail::certified_feasibility_fallback(
     verdict = SqpFallbackVerdictTraceEvent{};
     (void)ev;
     (void)seed;
-    // RUNG B DIRECTLY, WITHOUT ENTERING RUNG A AT ALL: a block that never FIRED is not
-    // evidence, so a caller carrying none gets the unseeded ladder's body exactly -- one
-    // cold walk, no activation charged and NO counter in the partition.
-    if (!evidence.fired) {
+    // RUNG B, the one cold walk of an entry.
+    const auto cold_walk = [&](detail::InnerPlace place) {
         if (engine.dump_enabled()) [[unlikely]] {
             engine.set_dump_site("fallback");
         }
         HVEN_SQP_SEAM_ROUTE(kFallback);
-        QpSolution cold = detail::inner_walk(
-            detail::InnerPlace::kFallbackWithoutLadder, failures, engine, qn, qp, [&] {
-                return qn != nullptr ? qn->solve(engine, qp, overrides)
-                                     : engine.solve(qp, overrides);
-            });
+        QpSolution cold = detail::inner_walk(place, failures, engine, qn, qp, [&] {
+            return qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        });
         HVEN_SQP_SEAM_SOURCE(cold);
         (void)admit_qp_answer(engine, qp, cold); // THE ANSWER GUARD AT THE SOURCE
         detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
@@ -3322,6 +3318,12 @@ QpSolution detail::certified_feasibility_fallback(
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
                           QpTraceModeSite::kFallbackRungB, cold.counters.minor_iters);
         return cold;
+    };
+    // RUNG B DIRECTLY, WITHOUT ENTERING RUNG A AT ALL: a block that never FIRED is not
+    // evidence, so a caller carrying none gets the unseeded ladder's body exactly -- one
+    // cold walk, no activation charged and NO counter in the partition.
+    if (!evidence.fired) {
+        return cold_walk(detail::InnerPlace::kFallbackWithoutLadder);
     }
 
     // RUNG A -- THE ELASTIC QP, ALWAYS. Feasible by construction, so the suspicion is answered
@@ -3375,22 +3377,7 @@ QpSolution detail::certified_feasibility_fallback(
     if (report.qp_status != QpStatus::kOptimal) {
         ++out.diagnostics.ipqp_fallback_rung_b;
         verdict.verdict = SqpTraceFallbackVerdict::kRungB;
-        if (engine.dump_enabled()) [[unlikely]] {
-            engine.set_dump_site("fallback");
-        }
-        HVEN_SQP_SEAM_ROUTE(kFallback);
-        QpSolution cold = detail::inner_walk(
-            detail::InnerPlace::kFallbackAfterLadder, failures, engine, qn, qp, [&] {
-                return qn != nullptr ? qn->solve(engine, qp, overrides)
-                                     : engine.solve(qp, overrides);
-            });
-        HVEN_SQP_SEAM_SOURCE(cold);
-        (void)admit_qp_answer(engine, qp, cold); // THE ANSWER GUARD AT THE SOURCE
-        detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
-                                   detail::QpInexactSite::kMain, out);
-        emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
-                          QpTraceModeSite::kFallbackRungB, cold.counters.minor_iters);
-        return cold;
+        return cold_walk(detail::InnerPlace::kFallbackAfterLadder);
     }
     // RUNG A OWNS THE ANSWER, whichever verdict it carries: the three arms below are the
     // rung-A-owned side of the ENTRY partition, whose fourth arm is the rung-B return above.
