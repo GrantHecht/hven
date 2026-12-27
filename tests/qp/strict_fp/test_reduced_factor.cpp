@@ -356,6 +356,196 @@ TEST_F(ReducedFactorTest, ALabelLeavesWithItsUnit) {
     EXPECT_EQ(bound.unit.size(), 2U);
 }
 
+// M after the label at k of `m` has entered the basis: column j of Z becomes z_j + t_j z_k. The
+// rows and the columns keep their numbers; those of k are not read. Exact for the numbers used
+// here.
+Matrix after_entering(const Matrix &m, std::size_t k, const Values &entry) {
+    Matrix out(m.n);
+    for (std::size_t j = 0; j < m.n; ++j) {
+        for (std::size_t i = 0; i < m.n; ++i) {
+            const double ti = -entry[i] / entry[k];
+            const double tj = -entry[j] / entry[k];
+            out(i, j) = m(i, j) + ti * m(k, j) + tj * m(i, k) + ti * tj * m(k, k);
+        }
+    }
+    return out;
+}
+
+// By hand: R = (3 3; 0 4), and the first label enters with the entry 1 beside the 2 of the second:
+// t = -2 and M = 25 - 36 + 36 = 25. With the other sign of t it would be 97.
+TEST_F(ReducedFactorTest, ALabelEntersTheBasisByHand) {
+    ReducedFactor f = made(Matrix{{9.0, 9.0}, {9.0, 25.0}}, {0, 1});
+    EXPECT_FALSE(f.updated());
+    ASSERT_TRUE(f.enter_basis(0, Values{1.0, 2.0}));
+    EXPECT_NEAR(f.entry(0, 0), 5.0, 1e-15);
+    EXPECT_EQ(labels(f), Labels{1});
+    EXPECT_TRUE(f.updated());
+    ASSERT_TRUE(f.enter_basis(0, Values{1.0})); // the last one: nothing is left to be updated
+    EXPECT_EQ(f.size(), 0);
+    EXPECT_FALSE(f.updated());
+}
+
+// Any label of any number, one after the other until none is left. The matrix is that of whole
+// numbers times powers of two, and so are the entries, with a power of two for the label that
+// enters.
+TEST_F(ReducedFactorTest, LabelsEnterTheBasisOneAfterTheOther) {
+    Draw draw(3);
+    double worst = 0.0;
+    int inside = 0;
+    for (int c = 0; c < 400; ++c) {
+        SCOPED_TRACE(c);
+        const std::size_t n = at(1 + draw.below(8));
+        Matrix m = random_matrix(draw, n, n);
+        ReducedFactor f = made(m, label_order(n));
+        // What the entries of M have been on the way, for the rounding: the diagonal only grows.
+        Values size = m.diagonal();
+        for (int step = 0; step < 3 && f.size() > 1; ++step) {
+            const Index k = draw.below(f.size());
+            const std::size_t gone = at(f.labels()[at(k)]);
+            inside += k > 0 && k + 1 < f.size() ? 1 : 0;
+            Values of_all(n);
+            for (double &v : of_all) {
+                v = static_cast<double>(draw.below(5) - 2);
+            }
+            of_all[gone] = draw.below(2) == 0 ? 2.0 : -1.0;
+            Values entry;
+            for (const Index l : f.labels()) {
+                entry.push_back(of_all[at(l)]);
+            }
+            for (std::size_t j = 0; j < n; ++j) {
+                const double t = of_all[j] / of_all[gone];
+                size[j] += t * t * size[gone];
+            }
+            m = after_entering(m, gone, of_all);
+            ASSERT_TRUE(f.enter_basis(k, entry));
+            EXPECT_TRUE(f.updated());
+            const Labels here = labels(f);
+            for (std::size_t j = 0; j < here.size(); ++j) {
+                for (std::size_t i = 0; i <= j; ++i) {
+                    double sum = -m(at(here[i]), at(here[j]));
+                    for (std::size_t t = 0; t <= i; ++t) {
+                        sum += f.entry(static_cast<Index>(t), static_cast<Index>(i)) *
+                               f.entry(static_cast<Index>(t), static_cast<Index>(j));
+                    }
+                    worst = std::max(worst, std::abs(sum) /
+                                                std::sqrt(size[at(here[i])] * size[at(here[j])]));
+                }
+                ASSERT_GT(f.entry(static_cast<Index>(j), static_cast<Index>(j)), 0.0);
+            }
+        }
+    }
+    EXPECT_LT(worst, 100.0 * kU);
+    EXPECT_GT(inside, 200);
+}
+
+// What ends the mark of an update, and what does not.
+TEST_F(ReducedFactorTest, AnUpdatedFactorIsMarkedUntilItIsMadeAnew) {
+    const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
+    const auto updated = [&] {
+        ReducedFactor f = made(Matrix{{4.0, 2.0, -6.0, 0.0},
+                                      {2.0, 17.0, 17.0, 0.0},
+                                      {-6.0, 17.0, 83.0, 0.0},
+                                      {0.0, 0.0, 0.0, 1.0}},
+                               {0, 1, 2, 3});
+        EXPECT_TRUE(f.enter_basis(3, Values{0.0, 0.0, 0.0, 1.0}));
+        EXPECT_TRUE(f.updated());
+        return f;
+    };
+    ReducedFactor f = updated();
+    ASSERT_TRUE(f.remove(2));
+    EXPECT_TRUE(f.updated()); // a label that leaves without an exchange takes no error with it
+    ASSERT_TRUE(f.append(2, Values{-6.0, 17.0, 83.0}));
+    EXPECT_TRUE(f.updated());
+    f.lose();
+    EXPECT_FALSE(f.updated());
+    ASSERT_TRUE(f.make(m.v));
+    EXPECT_FALSE(f.updated());
+    f = updated();
+    f.clear();
+    ASSERT_TRUE(f.append(0, Values{4.0}));
+    EXPECT_FALSE(f.updated());
+    f = updated();
+    f.restart(1);
+    ASSERT_TRUE(f.append(0, Values{4.0}));
+    EXPECT_FALSE(f.updated());
+    f = updated();
+    PartialCholesky p(m.diagonal(), 3);
+    EXPECT_EQ(run(p, m), 3);
+    f.start(p, label_order(3));
+    EXPECT_EQ(f.size(), 3);
+    EXPECT_FALSE(f.updated());
+}
+
+// A size that is no double, or an entry 0 of the label that enters, loses the factor. The labels
+// stay right, and make() is the way back.
+TEST_F(ReducedFactorTest, AnUpdateThatFailsLosesTheFactor) {
+    const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
+    const double most = std::numeric_limits<double>::max();
+    for (const Values &entry : {Values{1.0, most, 0.0}, Values{0.0, 1.0, 1.0},
+                                Values{0.0, 0.0, 0.0}, Values{1.0, kNaN, 0.0}}) {
+        ReducedFactor f = made(m, {0, 1, 2});
+        EXPECT_FALSE(f.enter_basis(0, entry));
+        EXPECT_EQ(labels(f), (Labels{1, 2}));
+        EXPECT_FALSE(f.updated());
+        EXPECT_TRUE(f.make(m.of({1, 2}).v));
+    }
+    ReducedFactor f = made(m, {0, 1, 2});
+    EXPECT_THROW(f.enter_basis(3, Values(3, 1.0)), std::invalid_argument);
+    EXPECT_THROW(f.enter_basis(-1, Values(3, 1.0)), std::invalid_argument);
+    EXPECT_THROW(f.enter_basis(0, Values(2, 1.0)), std::invalid_argument);
+    EXPECT_EQ(labels(f), (Labels{0, 1, 2}));
+    EXPECT_FALSE(f.updated());
+}
+
+// The bound beside it. A label of the factor takes its own unit with it, whatever the others have.
+// One from elsewhere leaves both as they are where no column changes, and takes both away where one
+// does, however little.
+TEST_F(ReducedFactorTest, AnExchangeAndTheBoundThatIsKept) {
+    const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
+    const KeptBound bound{{true, 0.5}, {2.0, 4.0, 8.0}};
+    const std::vector<Values> left{{4.0, 8.0}, {2.0, 8.0}, {2.0, 4.0}};
+    for (Index k = 0; k < 3; ++k) {
+        SCOPED_TRACE(k);
+        ReducedFactor f = made(m, {0, 1, 2});
+        KeptBound b = bound;
+        EXPECT_TRUE(exchange_label(f, b, k, Values{1.0, 1.0, 1.0}));
+        EXPECT_EQ(f.size(), 2);
+        EXPECT_TRUE(b.lambda.defined);
+        EXPECT_EQ(b.lambda.value, 0.5);
+        EXPECT_EQ(b.unit, left[at(k)]);
+        KeptBound none;
+        f = made(m, {0, 1, 2});
+        EXPECT_TRUE(exchange_label(f, none, k, Values{1.0, 1.0, 1.0}));
+        EXPECT_FALSE(none.lambda.defined);
+    }
+    ReducedFactor f = made(m, {0, 1, 2});
+    KeptBound b = bound;
+    EXPECT_TRUE(exchange_label(f, b, -1, Values{0.0, -0.0, 0.0}));
+    EXPECT_TRUE(f.updated());
+    EXPECT_EQ(b.unit, bound.unit);
+    ReducedFactor as_before = made(m, {0, 1, 2});
+    expect_same(f, as_before);
+    for (std::size_t j = 0; j < 3; ++j) {
+        f = made(m, {0, 1, 2});
+        b = bound;
+        Values entry(3, 0.0);
+        entry[j] = 0x1p-1074;
+        EXPECT_FALSE(exchange_label(f, b, -1, entry));
+        EXPECT_EQ(f.size(), 3);
+        EXPECT_FALSE(b.lambda.defined);
+        EXPECT_TRUE(b.unit.empty());
+    }
+    f = made(m, {0, 1, 2});
+    b = bound;
+    EXPECT_THROW(exchange_label(f, b, 3, Values(3, 1.0)), std::invalid_argument);
+    EXPECT_THROW(exchange_label(f, b, 0, Values(2, 1.0)), std::invalid_argument);
+    EXPECT_THROW(exchange_label(f, b, -1, Values(2, 0.0)), std::invalid_argument);
+    EXPECT_EQ(b.unit, bound.unit);
+    b.unit.pop_back();
+    EXPECT_THROW(exchange_label(f, b, 0, Values(3, 1.0)), std::invalid_argument);
+    expect_same(f, as_before);
+}
+
 // Beside 99 labels or more their number counts.
 TEST_F(ReducedFactorTest, WhatMayJoinManyLabels) {
     for (const Index here : {98, 99, 199}) {

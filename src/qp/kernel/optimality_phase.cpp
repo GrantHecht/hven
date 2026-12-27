@@ -397,15 +397,18 @@ namespace {
 //   F + 1      times an end with fresh factors asks for a direction that was read on others: that
 //              which the iteration began with, and one for each time of F. Read anew it is not old.
 //   R          resets.
-// Each of these C = 2 L + 1 + R + S + Q makes a round, and at most one more follows for the choice
-// of a direction, as at the start: 2 (C + 1) rounds and C + 1 directions. On each of these the
-// answer "unbounded" is refuted by a real side at most once, because the ratio test has that side
-// from then on: C + 1 more.
+//   U          times an updated factor of the reduced Hessian is formed anew: once, because only an
+//              exchange updates it.
+// Each of these C = 2 L + 1 + R + S + Q + U makes a round, and at most one more follows for the
+// choice of a direction, as at the start: 2 (C + 1) rounds and C + 1 directions. On each of these
+// the answer "unbounded" is refuted by a real side at most once, because the ratio test has that
+// side from then on: C + 1 more.
 constexpr int rounds_of_an_iteration() {
     constexpr int kSecondChances = 1;
     constexpr int kLastQuestions = 1;
+    constexpr int kRenewals = 1;
     constexpr int kRepeats = 2 * basis::kLadderEntries + 1 + static_cast<int>(kResetsAtOptimum) +
-                             kSecondChances + kLastQuestions;
+                             kSecondChances + kLastQuestions + kRenewals;
     return 3 * (kRepeats + 1);
 }
 
@@ -429,7 +432,7 @@ Solve::Next Solve::optimality_iteration() {
                                    "its curvature are not the same");
         }
         if (testing::OptimalityPhaseSeam::on_bound) {
-            testing::OptimalityPhaseSeam::on_bound(two_.reduced.labels(), two_.curvature);
+            testing::OptimalityPhaseSeam::on_bound(two_.reduced, two_.curvature, layer_.labels());
         }
 #endif
         if (round > rounds_of_an_iteration()) {
@@ -612,14 +615,16 @@ bool Solve::direction_is_old() const {
 }
 
 Solve::Work Solve::before_end(KernelReason reason, EndOf what) {
-    if (!options_.refactor_before_end || !started_) {
+    if (!started_) {
         return Work::kGoOn;
     }
     // THE REFACTORIZATION ON REQUEST, in this one place: fresh factors are left alone and counted
     // nowhere, updated ones are made anew from the first ladder entry.
     // If `renew` still stands, the old direction was to be read anew and could not be.
-    const bool fresh = !factors_are_updated();
-    if (fresh && (two_.renew || !direction_is_old())) {
+    const bool on_request = options_.refactor_before_end;
+    const bool fresh = !on_request || !factors_are_updated();
+    const bool renewed = renew_reduced(); // the factor of the reduced Hessian likewise
+    if (fresh && !renewed && (!on_request || two_.renew || !direction_is_old())) {
         return Work::kGoOn;
     }
     if (what == EndOf::kTrial) {
@@ -1515,6 +1520,10 @@ bool Solve::slope_is_within(double slope) {
 }
 
 Solve::Work Solve::give_up_step() {
+    if (renew_reduced()) {
+        two_.newton = false; // it is chosen again
+        return Work::kAgain;
+    }
     keep_stationary();
     ++out_.reduced.stationary_kept;
     return Work::kDone;
@@ -1987,19 +1996,17 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
     if (o.event == LayerEvent::kRepaired) {
         return Work::kDone;
     }
-    // The directions of the factor are others now. Those that are left when one of its own labels
-    // has entered are among the old ones, so the bound of the curvature stands; the matrix with the
-    // curvature along the carried direction is a new one.
-    if (!consumed) {
-        cert::remove_label(two_.reduced, two_.curvature, two_.reduced.position(q));
-        ++out_.reduced.exchanges_reduced;
-    } else if (two_.reduced.size() > 0) {
-        two_.curvature = {};
-        two_.joined = Joined::kNone;
-        ++out_.reduced.exchanges_carried;
-    }
+    // The directions of the factor are others now, and it follows them where it can.
     if (two_.reduced.size() > 0) {
-        two_.reduced.lose();
+        ++(consumed ? out_.reduced.exchanges_carried : out_.reduced.exchanges_reduced);
+        two_.factor_entries.clear();
+        for (const EnteringColumn &c : two_.columns) {
+            if (!c.carried) {
+                two_.factor_entries.push_back(c.entry);
+            }
+        }
+        cert::exchange_label(two_.reduced, two_.curvature, two_.reduced.position(q),
+                             two_.factor_entries);
     }
     ++two_.exchanges;
     reduced_has_changed();

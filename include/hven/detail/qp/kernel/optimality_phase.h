@@ -19,7 +19,8 @@
 ///
 /// Neither "terminal" nor "unbounded" nor an error that this phase finds itself rests on
 /// multipliers or on a direction formed with updated factors: the basis is factorized anew first
-/// (KernelOptions::refactor_before_end). That is not so for the iteration limit with its
+/// (KernelOptions::refactor_before_end), and the factor of the reduced Hessian, which follows the
+/// exchanges, is formed anew. That is not so for the iteration limit with its
 /// multipliers, for kSuperbasicLimit, and for what the basis layer reports. If that
 /// factorization fails, its status ends the solve, not the end it was made for;
 /// OptimalityCounters::exit_refactorized_status tells.

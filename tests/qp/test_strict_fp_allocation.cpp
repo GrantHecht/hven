@@ -469,6 +469,7 @@ TEST_F(StrictAllocation, TheReducedFactor) {
             remove_label(f, leaves, 0) && f.remove(0) && f.append(7, only) && f.append(8, first);
         stands = stands && f.make(matrix) && f.accepts(1.0, kept, 1.0);
         f.solve(b);
+        stands = stands && exchange_label(f, kept, 0, first) && f.updated();
     });
     EXPECT_TRUE(stands); // the work was done
     EXPECT_NEAR(b[0], 1.0, 1e-14);

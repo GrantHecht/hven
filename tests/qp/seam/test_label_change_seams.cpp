@@ -208,7 +208,9 @@ TEST_F(LabelChange, TheUnitsOfTheOthersStayWithTheBound) {
             int runs = 0;
             Phase::without_bound = [&] { return ++runs > 1; };
             std::vector<Kept> kept;
-            Phase::on_bound = [&](std::span<const Index> labels, const hc::KeptBound &b) {
+            Phase::on_bound = [&](const hc::ReducedFactor &factor, const hc::KeptBound &b,
+                                  std::span<const Index>) {
+                const std::span<const Index> labels = factor.labels();
                 if (b.lambda.defined &&
                     (kept.empty() || kept.back().labels.size() != labels.size())) {
                     kept.push_back({{labels.begin(), labels.end()}, b.unit, b.lambda.value});

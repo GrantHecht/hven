@@ -98,6 +98,12 @@ class LabelTrial : public ::testing::Test {
         EXPECT_EQ(r.reduced.stops_no_bound, 0);
         EXPECT_EQ(r.reduced.stops_no_factor, 0);
     }
+    // In the row of a label that leaves the basis: too small to enter there, and not 0.
+    static void small_entry_of(hc::Index label) {
+        Phase::on_entering = [label](EnteringColumn &c) {
+            c.entry = c.label == label ? 0x1p-40 : c.entry;
+        };
+    }
     static void no_bound(ReducedRun &run) { run.in_units.lambda = {}; }
     static void no_factor(ReducedRun &run) { run.in_units.matrix.clear(); }
 
@@ -657,8 +663,9 @@ TEST_F(LabelTrial, AFullFactorMakesNoTrial) {
 
 // min -2 x0 + x1^2 / 2 + x2^2 / 2 + (x3^2 / 2 - x3) with x0 <= 0 as a row. x1 is in the factor from
 // the start, and the trial of x2 is refused. x0 goes a little past the row and takes the place of
-// its slack in the basis. From then on a seam takes away every bound, or every factor, of the
-// matrix of x1, so x2 is asked again and cannot join.
+// its slack in the basis. x1 has no entry in the row; a seam says that it has a small one, so that
+// factor and bound are lost there. From then on a seam takes away every bound, or every factor, of
+// the matrix of x1, so x2 is asked again and cannot join.
 class WithoutTheBoundOfTheOthers : public LabelTrial {
   protected:
     KernelResult solve_with(double upper, bool factor_too) {
@@ -668,6 +675,7 @@ class WithoutTheBoundOfTheOthers : public LabelTrial {
             return events(trace, TraceKind::kExchange).size() > 0;
         };
         (factor_too ? Phase::without_matrix : Phase::without_bound) = basis_is_another;
+        small_entry_of(1);
         Qp q{{{1.0, 0.0, 0.0, 0.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, kFree, kFree, {0.0, upper}}};
         q.cost = {-2.0, 0.0, 0.0, -1.0};
         start.kind = StartKind::kWarm;
@@ -712,9 +720,9 @@ TEST_F(WithoutTheBoundOfTheOthers, WhereALabelIsToBeReleasedTheSolveStops) {
 
 // x1 and x2 are in the factor, the trial of x3 is refused, and x0 in x0 + x1 <= 1 goes from 0 to
 // the side of the row. x0 is barred from the basis, so x1 enters it: the directions that are left
-// are among the old ones, and the bound stands without the factor. x0 goes on along (1, -1) to 5/2
-// and is held. Every matrix after the exchange is taken away, and with it the factor that the
-// direction of x3 would need.
+// are among the old ones, and the bound stands with the factor. x0 goes on along (1, -1) to 5/2
+// and is held. The factor is given up before the end, to be formed anew. Every matrix after the
+// exchange is taken away, and with it the factor that the direction of x3 would need.
 TEST_F(LabelTrial, ABoundWithoutAFactorIsNoPlaceToJoin) {
     Phase::holds_back = [](hc::Index l) { return l == 3; };
     Phase::on_entering = [](EnteringColumn &c) { c.allowed = c.allowed && c.label != 0; };
@@ -767,12 +775,14 @@ TEST_F(LabelTrial, ARunWithFactorsOfTwoKindsIsMadeAgain) {
     EXPECT_EQ(r.reduced.thawed, 1);
 }
 
-// x2 is in the factor, x3 is refused, and x0 goes to the row x0 + x1 <= 0 and enters the basis.
+// x2 is in the factor, x3 is refused, and x0 goes to the row x0 + x1 <= 0 and enters the basis. A
+// seam gives x2 a small entry in that row, so that factor and bound are lost.
 // There the run over x2 has no bound. The reset at the optimum loses the end point, phase 1 goes
 // on, and the factor is chosen anew. Its factors can be the same ones; the run is made all the
 // same, has a bound, and x3 joins.
 TEST_F(LabelTrial, AFactorChosenAnewIsAskedAnew) {
     Phase::holds_back = [](hc::Index l) { return l == 3; };
+    small_entry_of(2);
     int points = 0; // that were tested; the first is that of the step
     Phase::refuses_end_point = [&] { return ++points == 2; };
     Phase::without_bound = [&] {

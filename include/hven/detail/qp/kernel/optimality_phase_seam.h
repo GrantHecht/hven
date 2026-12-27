@@ -17,11 +17,11 @@
 // stops the step. on_finished_point may move a finished point before its tests, on_caps may alter
 // the tests, and on_reading the answer of the basis layer to the last reading of the basis. stops
 // ends the loop at a chosen place as if the curvature had no bound, and without_matrix lets the
-// loop's run over the labels of the factor fail; on_bound sees what is kept of it; on_trial alters
-// the run before one joins. loses and is_late take away what the Newton step of these labels rests
-// on. repeats makes a part of an iteration do nothing but ask for another one. ledger, refuses,
-// ledger_lines and free_releases change the ledger of releases. Everything that follows is the
-// production code.
+// loop's run over the labels of the factor fail; on_bound sees what is kept of it and the factor;
+// on_trial alters the run before one joins. loses and is_late take away what the Newton step of
+// these labels rests on. repeats makes a part of an iteration do nothing but ask for another one.
+// ledger, refuses, ledger_lines and free_releases change the ledger of releases. Everything that
+// follows is the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -96,9 +96,10 @@ struct OptimalityPhaseSeam {
     static inline thread_local std::function<bool()> without_matrix{};
     /// The same for the bound alone: the matrix stays.
     static inline thread_local std::function<bool()> without_bound{};
-    /// Told before each part of an iteration: the labels of the factor and the bound that is kept.
-    static inline thread_local std::function<void(std::span<const cert::Index>,
-                                                  const cert::KeptBound &)>
+    /// Told before each part of an iteration: the factor, the bound that is kept beside it, and the
+    /// labels of the basis.
+    static inline thread_local std::function<void(
+        const cert::ReducedFactor &, const cert::KeptBound &, std::span<const cert::Index>)>
         on_bound{};
     /// Asked for each label that the first choice could take: true holds it, so that it has to join
     /// by itself.

@@ -234,6 +234,7 @@ struct OptimalityState {
     std::vector<double> omega_reduced;   // by label of the factor
     std::vector<double> omega;           // both by label
     std::vector<EnteringColumn> columns; // that can take the place of a basic label
+    std::vector<double> factor_entries;  // of these, the entries of the labels of the factor
     std::vector<double> product;         // H d
     std::vector<double> product_error;
     std::vector<double> multiplier; // by label

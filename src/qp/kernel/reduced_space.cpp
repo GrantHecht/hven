@@ -123,10 +123,10 @@ namespace {
 
 // Takes over what a run has found for the labels of `factor`, in their order. The matrix belongs to
 // the labels and not to the factors of the basis, so it is of use also if a solve has made these
-// anew; a factor that stands stays. Without a bound an older one stays: it speaks of the same
-// matrix. Returns whether the run has brought one.
+// anew; a factor that stands stays, unless it was updated. Without a bound an older one stays: it
+// speaks of the same matrix. Returns whether the run has brought one.
 bool install(ReducedInUnits &&found, cert::ReducedFactor &factor, cert::KeptBound &kept) {
-    if (!found.matrix.empty() && !factor.stands()) {
+    if (!found.matrix.empty() && (!factor.stands() || factor.updated())) {
         factor.make(stored_matrix(found));
     }
     if (!found.lambda.defined) {
@@ -148,6 +148,15 @@ void Solve::count_columns(const ReducedRun &run) {
     c.unit_exponent_max = std::max(c.unit_exponent_max, run.units.exponent_max);
 }
 
+bool Solve::renew_reduced() {
+    if (!two_.reduced.updated()) {
+        return false;
+    }
+    two_.reduced.lose();
+    reduced_has_changed();
+    return true;
+}
+
 Solve::Work Solve::form_reduced(bool bound) {
     if (two_.reduced.size() == 0 ||
         (two_.reduced.stands() &&
@@ -157,6 +166,7 @@ Solve::Work Solve::form_reduced(bool bound) {
     const std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
     LayerSolver solver(layer_, point(), superbasic_limit());
     ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), labels, solver, &two_.reuse);
+    const bool was_updated = two_.reduced.updated();
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::without_matrix &&
         testing::OptimalityPhaseSeam::without_matrix()) {
@@ -180,6 +190,9 @@ Solve::Work Solve::form_reduced(bool bound) {
         two_.joined = Joined::kNone;
     } else if (!two_.curvature.lambda.defined && work == Work::kGoOn) {
         two_.no_bound_at = join_place(); // the whole run was made with the present factors
+    }
+    if (was_updated && !two_.reduced.updated()) {
+        reduced_has_changed(); // what the steps with the updated factor have shown is asked anew
     }
     return work;
 }
@@ -351,11 +364,11 @@ Solve::Work Solve::move_reduced() {
         two_.curvature = {};
     }
 #endif
-    const bool many = two_.newton_steps >= kFullNewtonSteps;
-    const Work formed = form_reduced(many);
+    const Work formed = form_reduced(two_.newton_steps >= kFullNewtonSteps);
     if (formed != Work::kGoOn) {
         return formed;
     }
+    const bool many = two_.newton_steps >= kFullNewtonSteps; // with the factor that stands now
     const bool unknown = many && !two_.curvature.lambda.defined;
     if (two_.asked && (!two_.reduced.stands() || unknown)) {
         return Work::kGoOn; // the choice goes on without the step
@@ -372,6 +385,9 @@ Solve::Work Solve::move_reduced() {
     const bool counts = options_.dual_rule == cert::DualRule::kOneScale ||
                         (is_finite(size) && is_finite(two_.newton_size));
     if (many && !(counts && size <= kNewtonGain * two_.newton_size)) {
+        if (renew_reduced()) {
+            return Work::kAgain;
+        }
         ++out_.reduced.newton_not_halved; // the other labels have their turn, then the tests
         return Work::kGoOn;
     }
@@ -384,6 +400,9 @@ Solve::Work Solve::move_reduced() {
         return work;
     }
     if (why != DirectionReason::kNone) {
+        if (renew_reduced()) {
+            return Work::kAgain;
+        }
         raise(BasisReason::kNonfiniteSolve);
         return Work::kEnd;
     }
@@ -402,6 +421,10 @@ Solve::Work Solve::conjugate(Index q) {
         {columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work}, q, two_.direction);
     const Work work = settle(solver);
     if ((work == Work::kGoOn || work == Work::kAgain) && why != DirectionReason::kNone) {
+        if (renew_reduced()) {
+            two_.renew = two_.carried >= 0;
+            return Work::kAgain;
+        }
         raise(BasisReason::kNonfiniteSolve); // an overflow: each solve had an answer
         return Work::kEnd;
     }
@@ -511,12 +534,18 @@ Solve::Work Solve::thaw() {
             }
             valid = read();
         }
-        if (!valid || !(line.model.kappa_lo > 0.0)) {
+        const bool curved = valid && line.model.kappa_lo > 0.0;
+        const bool accepted =
+            curved && two_.reduced.accepts(line.model.kappa_lo, two_.curvature, diagonal);
+        if (!accepted && renew_reduced()) {
+            return Work::kAgain; // a refusal rests on a factor that was formed for its basis
+        }
+        if (!curved) {
             refuse_to_join(l,
                            valid ? Refusal::Cause::kNoCurvature : Refusal::Cause::kWithTheOthers);
             continue;
         }
-        if (!two_.reduced.accepts(line.model.kappa_lo, two_.curvature, diagonal)) {
+        if (!accepted) {
             ++out_.reduced.thaw_refused_pivot;
             refuse_to_join(l, Refusal::Cause::kWithTheOthers);
             continue;

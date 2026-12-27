@@ -1865,7 +1865,7 @@ under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeam
 `LabelTrial.*`, `NoBoundWithTheThird.*`, `RefusedByTheTrial.*`, `Remembered.*`, `WithoutTheBoundOfTheOthers.*`,
 `MayNotJoin.*`, `WithTheRowOfItsColumn.*`, `HeldTogether.*`, `DualRuleSeams.*`, `HeldAgainWithoutAStep.*`,
 `AskedNewtonStep.*`, `AskedStepAtABound.*`, `StepWithinNoise.*`, `Ledger.*`, `LedgerOfPhaseOne.*`, `LeastIndex.*`,
-`PlaceOfPhaseOne.*`, `SecondChance*.*`).
+`PlaceOfPhaseOne.*`, `SecondChance*.*`, `ReducedExchange.*`, `SpoiledFactor*.*`).
 They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
@@ -1876,7 +1876,8 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
   usable factors.
 * `on_rates(rates)` may change the rates of a direction, by label, before the ratio test reads them.
 * `on_entering(column)` may change the entry of the column that is to replace a basic label, and say that repairs
-  have barred it.
+  have barred it. The choice of the entering label and the update of the factor of the reduced Hessian read the
+  altered entry, the exchange of the basis its own: so a test can put that factor alone off.
 * `refuses_descent(exact)` and `refuses_end_point()` answer "not certified" for a step that passed.
 * `on_change(change, label)` may alter the exact change of the objective between the two stored points, which is
   asked for where a step has no certificate. `label` is the one that stops the step, or -1.
@@ -1891,7 +1892,8 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
   large the largest multiplier was before the step in front of it.
 * `without_matrix()` is asked after each run of the loop over the labels that move together, and may take its matrix
   away, as if the reduced Hessian were not positive definite. `without_bound()` does the same with the bound alone.
-  `on_bound(labels, kept)` is told before each part of an iteration what is kept of the last bound.
+  `on_bound(factor, kept, basis)` is told before each part of an iteration what is kept of the last bound, and the
+  factor and the labels of the basis that it stands beside.
 * `holds_back(label)` may keep a label out of the first choice of the labels that move together, so that it has to
   join by itself, and `on_trial(run, label)` may alter what is found for it then. Where several labels join together
   the run is over all of them, and `label` is the first.

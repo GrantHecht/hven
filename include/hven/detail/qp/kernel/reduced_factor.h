@@ -22,7 +22,8 @@
 /// THE FACTOR SOLVES; IT PROVES NOTHING. That M is positive definite is shown by
 /// bound_smallest_eigenvalue() alone, on a matrix with an error bound. What the solves here return
 /// carries the rounding of every change since the factor was last made anew, and that of the
-/// entries. No bound is given for it, so a caller tests what it uses.
+/// entries. No bound is given for it, so a caller tests what it uses. Each exchange of the basis
+/// adds the error of the rates it was made with; updated() tells whether there was one.
 ///
 /// A PIVOT is a diagonal entry of the matrix that is left when the labels before it have been
 /// eliminated: R_jj^2, not R_jj. Every pivot test is written so that a NaN fails it.
@@ -166,9 +167,20 @@ class ReducedFactor {
     /// std::invalid_argument if there is no position k.
     bool remove(Index k);
 
+    /// The label at `k` enters the basis and leaves here. `entry`: by label here, that of its
+    /// column (B^-1 a_j) at the position of the label that leaves the basis. Then column j of Z
+    /// becomes z_j - (entry_j / entry_k) z_k, and the factor becomes that of the new M, to
+    /// rounding. Returns stands(): false also if a pivot is not finite or not > 0; without a label
+    /// left it stands. @throws std::invalid_argument if there is no position k or the size differs.
+    bool enter_basis(Index k, std::span<const double> entry);
+    /// A label that is not here has entered the basis, and no column of Z has changed: the factor
+    /// stays, as an updated one.
+    void keep_over_exchange() { updated_ = true; }
+    /// The factor stands, and the basis was changed since it was made from a matrix.
+    [[nodiscard]] bool updated() const { return updated_ && stands_ && !labels_.empty(); }
+
     /// The labels stay, the factor does not stand any more. To be called when M changes in another
-    /// way than above: when a label enters the basis, one from here (after remove()) or another
-    /// one, every column of Z changes that has an entry at the position of the label that leaves.
+    /// way than above.
     void lose();
 
     /// b := M^-1 b, by two triangular solves; not tested for overflow. For the Newton direction,
@@ -186,6 +198,7 @@ class ReducedFactor {
     std::vector<Index> labels_;
     Index capacity_ = 0;
     bool stands_ = true;
+    bool updated_ = false; // an exchange since the labels were last given a matrix, or none left
 };
 
 /// The label at `k` leaves the factor. A bound of the smallest eigenvalue stands, because fewer
@@ -193,5 +206,15 @@ class ReducedFactor {
 /// Returns as ReducedFactor::remove(). @throws std::invalid_argument, with nothing changed, if
 /// there is no position k or the bound has not one unit for each label.
 bool remove_label(ReducedFactor &factor, KeptBound &kept, Index k);
+
+/// A label enters the basis: the one at `k`, or for k = -1 one that is not in the factor; `entry`
+/// as in ReducedFactor::enter_basis(). The directions that are left when a label of the factor has
+/// entered are among the old ones, each with the entry of its own label as before, so a bound
+/// stands and loses the unit of the label. If the label comes from elsewhere, M stays only where
+/// every entry is exactly 0. Else it has the curvature along the new label in it, which is not
+/// known here: factor and bound are lost. Returns stands(). @throws std::invalid_argument, with
+/// nothing changed, if there is no position k, `entry` has another size, or the bound has not one
+/// unit for each label.
+bool exchange_label(ReducedFactor &factor, KeptBound &kept, Index k, std::span<const double> entry);
 
 } // namespace hven::detail::cert
