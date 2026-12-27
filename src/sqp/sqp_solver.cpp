@@ -2222,32 +2222,39 @@ void detail::charge_ssn_subproblem_cost(SqpCounters &total, const SsnResult &res
     total.dense_solve_residual_refusals += res.dense_solve_residual_refusals;
 }
 
+namespace {
+
+// THE COST OF ONE refine_on_face CALL, added to the bill of the answer that it refined (QpCounters)
+// or to the solve's (SqpCounters). THE EQP-REFINEMENT COUNTER GROUP (solver_counters.h) is what
+// such a call can spend: the EQP-site residual check's cost and verdict, the unregularized polish's
+// steps. The terminal-polish fields are structurally 0 there -- no walk runs. The face's
+// certificate reading travels with it.
+template <class Counters> void fold_face_refinement(Counters &total, const QpCounters &paid) {
+    total.factorizations += paid.factorizations;
+    total.dense_factorizations += paid.dense_factorizations;
+    auto &sum = total.diagnostics;
+    const QpDiagnosticCounters &d = paid.diagnostics;
+    sum.eqp_refine_steps += d.eqp_refine_steps;
+    sum.eqp_refine_iters += d.eqp_refine_iters;
+    sum.eqp_residual_refusals += d.eqp_residual_refusals;
+    sum.eqp_row_drift_refusals += d.eqp_row_drift_refusals;
+    sum.optimal_row_gray_exits += d.optimal_row_gray_exits;
+    sum.sparse_scaled_retakes += d.sparse_scaled_retakes;
+    sum.sparse_matched_retakes += d.sparse_matched_retakes;
+    sum.sparse_retake_refusals += d.sparse_retake_refusals;
+    sum.eqp_polish_steps += d.eqp_polish_steps;
+    sum.dense_platform_retakes += d.dense_platform_retakes;
+    sum.dense_flagged_factorizations += d.dense_flagged_factorizations;
+    sum.dense_singular_refactors += d.dense_singular_refactors;
+    sum.dense_shifted_solve_refusals += d.dense_shifted_solve_refusals;
+    detail::accumulate_terminal_certificate_counters(sum.terminal_certificate, paid);
+}
+
+} // namespace
+
 void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution &refined,
                                             Index &ssn_budget_charge) {
-    total.factorizations += refined.counters.factorizations;
-    total.diagnostics.eqp_refine_steps += refined.counters.diagnostics.eqp_refine_steps;
-    // THE EQP-REFINEMENT COUNTER GROUP a refine_on_face call can spend (solver_counters.h): the
-    // EQP-site residual check's cost and verdict, and the unregularized polish's
-    // steps. The terminal-polish fields are structurally 0 here -- no walk runs.
-    total.diagnostics.eqp_refine_iters += refined.counters.diagnostics.eqp_refine_iters;
-    total.diagnostics.eqp_residual_refusals += refined.counters.diagnostics.eqp_residual_refusals;
-    total.diagnostics.eqp_row_drift_refusals += refined.counters.diagnostics.eqp_row_drift_refusals;
-    total.diagnostics.optimal_row_gray_exits += refined.counters.diagnostics.optimal_row_gray_exits;
-    total.diagnostics.sparse_scaled_retakes += refined.counters.diagnostics.sparse_scaled_retakes;
-    total.diagnostics.sparse_matched_retakes += refined.counters.diagnostics.sparse_matched_retakes;
-    total.diagnostics.sparse_retake_refusals += refined.counters.diagnostics.sparse_retake_refusals;
-    total.diagnostics.eqp_polish_steps += refined.counters.diagnostics.eqp_polish_steps;
-    total.diagnostics.dense_platform_retakes += refined.counters.diagnostics.dense_platform_retakes;
-    total.diagnostics.dense_flagged_factorizations +=
-        refined.counters.diagnostics.dense_flagged_factorizations;
-    total.dense_factorizations += refined.counters.dense_factorizations;
-    total.diagnostics.dense_singular_refactors +=
-        refined.counters.diagnostics.dense_singular_refactors;
-    total.diagnostics.dense_shifted_solve_refusals +=
-        refined.counters.diagnostics.dense_shifted_solve_refusals;
-    // The face's certificate reading, which no answer carries on this path.
-    detail::accumulate_terminal_certificate_counters(total.diagnostics.terminal_certificate,
-                                                     refined.counters);
+    fold_face_refinement(total, refined.counters);
     total.diagnostics.ssn.ssn_refine_factorizations += refined.counters.factorizations;
     ++total.diagnostics.ssn.ssn_refine_refused;
     ssn_budget_charge += refined.counters.factorizations;
@@ -8055,28 +8062,8 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
                                                  refined, inexact_bounds(), out.counters);
         }
         const Index refine_facts = refined.counters.factorizations;
-        const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
-        // The same read, for the EQP-refinement counter group this call can also have spent
-        // (solver_counters.h): read BEFORE the swap below overwrites
-        // `refined.counters`, charged after it, exactly as the two above.
-        const Index refine_res_iters = refined.counters.diagnostics.eqp_refine_iters;
-        const Index refine_refusals = refined.counters.diagnostics.eqp_residual_refusals;
-        const Index refine_drift_refusals = refined.counters.diagnostics.eqp_row_drift_refusals;
-        const Index refine_gray = refined.counters.diagnostics.optimal_row_gray_exits;
-        const Index refine_scaled = refined.counters.diagnostics.sparse_scaled_retakes;
-        const Index refine_matched = refined.counters.diagnostics.sparse_matched_retakes;
-        const Index refine_retake_refused = refined.counters.diagnostics.sparse_retake_refusals;
-        const Index refine_polish = refined.counters.diagnostics.eqp_polish_steps;
-        const Index refine_cond = refined.counters.diagnostics.dense_platform_retakes;
-        const Index refine_flagged = refined.counters.diagnostics.dense_flagged_factorizations;
-        const Index refine_dense = refined.counters.dense_factorizations;
-        const Index refine_refactors = refined.counters.diagnostics.dense_singular_refactors;
-        const Index refine_shifted_refusals =
-            refined.counters.diagnostics.dense_shifted_solve_refusals;
-        // The face's certificate reading, carried across the swap below like
-        // the EQP-refinement group: it travels with whichever answer this subproblem keeps.
-        QpCounters refine_cert;
-        detail::fold_terminal_certificate_counters(refine_cert, refined.counters);
+        // Into the SSN's own bill, which stays with the answer whichever of the two is kept.
+        fold_face_refinement(qs.counters, refined.counters);
         if (took) {
             // TASK-6 INSTRUMENT (re-review NF-1), and it is counted
             // HERE, before the move, because `refined` is the only
@@ -8096,28 +8083,12 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             ++out.counters.diagnostics.ssn.ssn_refine_refused;
         }
         // TASK-6 INSTRUMENT. The refinement's OWN cost, charged
-        // alongside the fold into qs.counters.factorizations below
+        // from the count that the fold into qs.counters above added,
         // so the two can never disagree: this field is the numerator
         // of the "what does tier 3 cost at corpus scale" ratio, and
-        // it is read against SqpCounters::factorizations, which the
-        // very next line feeds.
+        // it is read against SqpCounters::factorizations, which that
+        // fold feeds through the answer.
         out.counters.diagnostics.ssn.ssn_refine_factorizations += refine_facts;
-        qs.counters.factorizations += refine_facts;
-        qs.counters.diagnostics.eqp_refine_steps += refine_steps;
-        qs.counters.diagnostics.eqp_refine_iters += refine_res_iters;
-        qs.counters.diagnostics.eqp_residual_refusals += refine_refusals;
-        qs.counters.diagnostics.eqp_row_drift_refusals += refine_drift_refusals;
-        qs.counters.diagnostics.optimal_row_gray_exits += refine_gray;
-        qs.counters.diagnostics.sparse_scaled_retakes += refine_scaled;
-        qs.counters.diagnostics.sparse_matched_retakes += refine_matched;
-        qs.counters.diagnostics.sparse_retake_refusals += refine_retake_refused;
-        qs.counters.diagnostics.eqp_polish_steps += refine_polish;
-        qs.counters.diagnostics.dense_platform_retakes += refine_cond;
-        qs.counters.diagnostics.dense_flagged_factorizations += refine_flagged;
-        qs.counters.dense_factorizations += refine_dense;
-        qs.counters.diagnostics.dense_singular_refactors += refine_refactors;
-        qs.counters.diagnostics.dense_shifted_solve_refusals += refine_shifted_refusals;
-        detail::fold_terminal_certificate_counters(qs.counters, refine_cert);
         ssn_budget_charge += refine_facts;
     } else {
         // THE HAND-OFF. Every escape, and the driver's own
@@ -8424,52 +8395,15 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         const bool took = detail::face_refinement_taken(admitted_face(qp, refined_outcome, refined),
                                                         refined, inexact_bounds(), out.counters);
         const Index refine_facts = refined.counters.factorizations;
-        const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
-        // The same read, for the EQP-refinement counter group this call can also have spent
-        // (solver_counters.h): read BEFORE the swap below overwrites
-        // `refined.counters`, charged after it, exactly as the two above.
-        const Index refine_res_iters = refined.counters.diagnostics.eqp_refine_iters;
-        const Index refine_refusals = refined.counters.diagnostics.eqp_residual_refusals;
-        const Index refine_drift_refusals = refined.counters.diagnostics.eqp_row_drift_refusals;
-        const Index refine_gray = refined.counters.diagnostics.optimal_row_gray_exits;
-        const Index refine_scaled = refined.counters.diagnostics.sparse_scaled_retakes;
-        const Index refine_matched = refined.counters.diagnostics.sparse_matched_retakes;
-        const Index refine_retake_refused = refined.counters.diagnostics.sparse_retake_refusals;
-        const Index refine_polish = refined.counters.diagnostics.eqp_polish_steps;
-        const Index refine_cond = refined.counters.diagnostics.dense_platform_retakes;
-        const Index refine_flagged = refined.counters.diagnostics.dense_flagged_factorizations;
-        const Index refine_dense = refined.counters.dense_factorizations;
-        const Index refine_refactors = refined.counters.diagnostics.dense_singular_refactors;
-        const Index refine_shifted_refusals =
-            refined.counters.diagnostics.dense_shifted_solve_refusals;
-        // The face's certificate reading, carried across the swap below like
-        // the EQP-refinement group: it travels with whichever answer this subproblem keeps.
-        QpCounters refine_cert;
-        detail::fold_terminal_certificate_counters(refine_cert, refined.counters);
         if (took) {
             ++out.counters.diagnostics.ipqp.ipqp_refine_accepted;
             ipqp_chain_owns_the_step = true;
             // `face.counters` (the TIER's own cost) is preserved across
             // the swap for the reason the SSN arm preserves it:
             // refine_on_face reports only what ITS call paid.
+            fold_face_refinement(face.counters, refined.counters);
             refined.counters = face.counters;
             qs = std::move(refined);
-            qs.counters.factorizations += refine_facts;
-            qs.counters.diagnostics.eqp_refine_steps += refine_steps;
-            qs.counters.diagnostics.eqp_refine_iters += refine_res_iters;
-            qs.counters.diagnostics.eqp_residual_refusals += refine_refusals;
-            qs.counters.diagnostics.eqp_row_drift_refusals += refine_drift_refusals;
-            qs.counters.diagnostics.optimal_row_gray_exits += refine_gray;
-            qs.counters.diagnostics.sparse_scaled_retakes += refine_scaled;
-            qs.counters.diagnostics.sparse_matched_retakes += refine_matched;
-            qs.counters.diagnostics.sparse_retake_refusals += refine_retake_refused;
-            qs.counters.diagnostics.eqp_polish_steps += refine_polish;
-            qs.counters.diagnostics.dense_platform_retakes += refine_cond;
-            qs.counters.diagnostics.dense_flagged_factorizations += refine_flagged;
-            qs.counters.dense_factorizations += refine_dense;
-            qs.counters.diagnostics.dense_singular_refactors += refine_refactors;
-            qs.counters.diagnostics.dense_shifted_solve_refusals += refine_shifted_refusals;
-            detail::fold_terminal_certificate_counters(qs.counters, refine_cert);
             ipqp_budget_charge += refine_facts;
             emit_ipqp_route_and_mode(IpqpTraceRouteTarget::kRefine, QpTraceOutcome::kOptimal);
         } else {
@@ -8478,23 +8412,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             // The refusal's own cost, which no other site can see: on
             // the accepted path the same two fields travel across
             // inside `qs`, so this is charged exactly once.
-            out.counters.factorizations += refine_facts;
-            out.counters.diagnostics.eqp_refine_steps += refine_steps;
-            out.counters.diagnostics.eqp_refine_iters += refine_res_iters;
-            out.counters.diagnostics.eqp_residual_refusals += refine_refusals;
-            out.counters.diagnostics.eqp_row_drift_refusals += refine_drift_refusals;
-            out.counters.diagnostics.optimal_row_gray_exits += refine_gray;
-            out.counters.diagnostics.sparse_scaled_retakes += refine_scaled;
-            out.counters.diagnostics.sparse_matched_retakes += refine_matched;
-            out.counters.diagnostics.sparse_retake_refusals += refine_retake_refused;
-            out.counters.diagnostics.eqp_polish_steps += refine_polish;
-            out.counters.diagnostics.dense_platform_retakes += refine_cond;
-            out.counters.diagnostics.dense_flagged_factorizations += refine_flagged;
-            out.counters.dense_factorizations += refine_dense;
-            out.counters.diagnostics.dense_singular_refactors += refine_refactors;
-            out.counters.diagnostics.dense_shifted_solve_refusals += refine_shifted_refusals;
-            detail::accumulate_terminal_certificate_counters(
-                out.counters.diagnostics.terminal_certificate, refine_cert);
+            fold_face_refinement(out.counters, refined.counters);
             ipqp_budget_charge += refine_facts;
             charge_ipqp_subproblem_cost(out.counters, ires);
             route_to_warm_grade();
@@ -16330,27 +16248,7 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     const bool took = detail::face_refinement_taken(admitted_face(qp, refined_outcome, refined),
                                                     refined, inexact_bounds(), counters);
     const Index refine_facts = refined.counters.factorizations;
-    const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
-    // The same read, for the EQP-refinement counter group this call can also have spent
-    // (solver_counters.h): read BEFORE the swap below overwrites
-    // `refined.counters`, charged after it, exactly as the two above.
-    const Index refine_res_iters = refined.counters.diagnostics.eqp_refine_iters;
-    const Index refine_refusals = refined.counters.diagnostics.eqp_residual_refusals;
-    const Index refine_drift_refusals = refined.counters.diagnostics.eqp_row_drift_refusals;
-    const Index refine_gray = refined.counters.diagnostics.optimal_row_gray_exits;
-    const Index refine_scaled = refined.counters.diagnostics.sparse_scaled_retakes;
-    const Index refine_matched = refined.counters.diagnostics.sparse_matched_retakes;
-    const Index refine_retake_refused = refined.counters.diagnostics.sparse_retake_refusals;
-    const Index refine_polish = refined.counters.diagnostics.eqp_polish_steps;
-    const Index refine_cond = refined.counters.diagnostics.dense_platform_retakes;
-    const Index refine_flagged = refined.counters.diagnostics.dense_flagged_factorizations;
-    const Index refine_dense = refined.counters.dense_factorizations;
-    const Index refine_refactors = refined.counters.diagnostics.dense_singular_refactors;
-    const Index refine_shifted_refusals = refined.counters.diagnostics.dense_shifted_solve_refusals;
-    // The face's certificate reading, carried across the swap below like
-    // the EQP-refinement group: it travels with whichever answer this subproblem keeps.
-    QpCounters refine_cert;
-    detail::fold_terminal_certificate_counters(refine_cert, refined.counters);
+    fold_face_refinement(qs.counters, refined.counters);
     if (took) {
         for (Index j = 0; j < refined.lambda_i.size(); ++j) {
             if (refined.lambda_i(j) < 0.0) {
@@ -16364,22 +16262,6 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
         ++counters.diagnostics.ssn.ssn_refine_refused;
     }
     counters.diagnostics.ssn.ssn_refine_factorizations += refine_facts;
-    qs.counters.factorizations += refine_facts;
-    qs.counters.diagnostics.eqp_refine_steps += refine_steps;
-    qs.counters.diagnostics.eqp_refine_iters += refine_res_iters;
-    qs.counters.diagnostics.eqp_residual_refusals += refine_refusals;
-    qs.counters.diagnostics.eqp_row_drift_refusals += refine_drift_refusals;
-    qs.counters.diagnostics.optimal_row_gray_exits += refine_gray;
-    qs.counters.diagnostics.sparse_scaled_retakes += refine_scaled;
-    qs.counters.diagnostics.sparse_matched_retakes += refine_matched;
-    qs.counters.diagnostics.sparse_retake_refusals += refine_retake_refused;
-    qs.counters.diagnostics.eqp_polish_steps += refine_polish;
-    qs.counters.diagnostics.dense_platform_retakes += refine_cond;
-    qs.counters.diagnostics.dense_flagged_factorizations += refine_flagged;
-    qs.counters.dense_factorizations += refine_dense;
-    qs.counters.diagnostics.dense_singular_refactors += refine_refactors;
-    qs.counters.diagnostics.dense_shifted_solve_refusals += refine_shifted_refusals;
-    detail::fold_terminal_certificate_counters(qs.counters, refine_cert);
     ssn_budget_charge += refine_facts;
     return false;
 }
