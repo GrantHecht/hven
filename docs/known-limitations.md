@@ -336,7 +336,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     *Today:* `SqpResult::convergence` holds the values the test actually compared.
 17. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
     absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
-    can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
+    can sit at a rounding floor above them. The opposite happens too: in a variable whose units make
+    its values very large the slopes are very small, and a point far from the minimum can pass the
+    test and end `optimal`. The SQP's automatic column scaling acts only where the spread of the
+    column factors reaches `column_scaling_threshold` (default 2^26), and the interior-point engine
+    does not scale variables: choose units in which variables and slopes are of moderate size.
+    *Today:* the SQP's `column_scaling` (default `kAuto`)
     and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
     problem the tolerances are compared against. An interior-point `optimal` with `objective_scale`
     other than 1 is held in your units only to fixed bounds (stationarity 1, constraint violation
