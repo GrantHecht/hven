@@ -2229,11 +2229,11 @@ namespace {
 // such a call can spend: the EQP-site residual check's cost and verdict, the unregularized polish's
 // steps. The terminal-polish fields are structurally 0 there -- no walk runs. The face's
 // certificate reading travels with it.
-template <class Counters> void fold_face_refinement(Counters &total, const QpCounters &paid) {
+template <class Total, class Paid> void fold_face_refinement(Total &total, const Paid &paid) {
     total.factorizations += paid.factorizations;
     total.dense_factorizations += paid.dense_factorizations;
     auto &sum = total.diagnostics;
-    const QpDiagnosticCounters &d = paid.diagnostics;
+    const auto &d = paid.diagnostics;
     sum.eqp_refine_steps += d.eqp_refine_steps;
     sum.eqp_refine_iters += d.eqp_refine_iters;
     sum.eqp_residual_refusals += d.eqp_residual_refusals;
@@ -2247,7 +2247,28 @@ template <class Counters> void fold_face_refinement(Counters &total, const QpCou
     sum.dense_flagged_factorizations += d.dense_flagged_factorizations;
     sum.dense_singular_refactors += d.dense_singular_refactors;
     sum.dense_shifted_solve_refusals += d.dense_shifted_solve_refusals;
-    detail::accumulate_terminal_certificate_counters(sum.terminal_certificate, paid);
+    detail::accumulate_terminal_certificate_counters(sum.terminal_certificate,
+                                                     d.terminal_certificate);
+}
+
+// The work that every walk solve can spend, under the names that a QP answer (QpCounters) and a
+// restoration sub-solve (SqpCounters) share: a refinement's, and what only a whole solve has.
+template <class Paid> void fold_walk_work(SqpCounters &total, const Paid &paid) {
+    fold_face_refinement(total, paid);
+    total.symbolic_analyses += paid.symbolic_analyses;
+    SqpDiagnosticCounters &sum = total.diagnostics;
+    const auto &d = paid.diagnostics;
+    sum.border_refine_steps += d.border_refine_steps;
+    sum.converged_refinement_arms += d.converged_refinement_arms;
+    sum.dense_shifted_k0_fallbacks += d.dense_shifted_k0_fallbacks;
+    sum.dense_shifted_terminations += d.dense_shifted_terminations;
+    sum.terminal_polish_solves += d.terminal_polish_solves;
+    sum.terminal_polish_rejected += d.terminal_polish_rejected;
+    sum.terminal_polish_adopted += d.terminal_polish_adopted;
+    sum.verdict_refine_steps += d.verdict_refine_steps;
+    sum.suspect_escalations += d.suspect_escalations;
+    sum.inertia_suspect_verdicts += d.inertia_suspect_verdicts;
+    sum.inertia_wrong_verdicts += d.inertia_wrong_verdicts;
 }
 
 } // namespace
@@ -2272,39 +2293,10 @@ void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution
 
 void detail::accumulate_qp_counters(SqpCounters &total, const QpCounters &one) {
     total.qp_minor_iters += one.minor_iters;
-    total.factorizations += one.factorizations;
-    total.dense_factorizations += one.dense_factorizations;
-    total.symbolic_analyses += one.symbolic_analyses;
-    SqpDiagnosticCounters &sum = total.diagnostics;
-    const QpDiagnosticCounters &d = one.diagnostics;
-    total.dense_solve_residual_refusals += d.dense_solve_residual_refusals;
-    sum.eqp_refine_steps += d.eqp_refine_steps;
-    sum.border_refine_steps += d.border_refine_steps;
-    sum.eqp_refine_iters += d.eqp_refine_iters;
-    sum.eqp_residual_refusals += d.eqp_residual_refusals;
-    sum.eqp_row_drift_refusals += d.eqp_row_drift_refusals;
-    sum.converged_refinement_arms += d.converged_refinement_arms;
-    sum.optimal_row_gray_exits += d.optimal_row_gray_exits;
-    sum.sparse_scaled_retakes += d.sparse_scaled_retakes;
-    sum.sparse_matched_retakes += d.sparse_matched_retakes;
-    sum.sparse_retake_refusals += d.sparse_retake_refusals;
-    sum.eqp_polish_steps += d.eqp_polish_steps;
-    sum.dense_platform_retakes += d.dense_platform_retakes;
-    sum.dense_flagged_factorizations += d.dense_flagged_factorizations;
-    sum.dense_singular_refactors += d.dense_singular_refactors;
-    sum.dense_shifted_solve_refusals += d.dense_shifted_solve_refusals;
-    sum.dense_shifted_k0_fallbacks += d.dense_shifted_k0_fallbacks;
-    sum.dense_shifted_terminations += d.dense_shifted_terminations;
-    sum.terminal_polish_solves += d.terminal_polish_solves;
-    sum.terminal_polish_rejected += d.terminal_polish_rejected;
-    sum.terminal_polish_adopted += d.terminal_polish_adopted;
-    sum.verdict_refine_steps += d.verdict_refine_steps;
-    sum.suspect_escalations += d.suspect_escalations;
-    sum.inertia_suspect_verdicts += d.inertia_suspect_verdicts;
-    sum.inertia_wrong_verdicts += d.inertia_wrong_verdicts;
-    sum.experimental += d.experimental;
-    accumulate_cycle_proof_counters(sum, one);
-    accumulate_terminal_certificate_counters(sum.terminal_certificate, one);
+    total.dense_solve_residual_refusals += one.diagnostics.dense_solve_residual_refusals;
+    fold_walk_work(total, one);
+    total.diagnostics.experimental += one.diagnostics.experimental;
+    accumulate_cycle_proof_counters(total.diagnostics, one);
 }
 
 void detail::accumulate_cycle_proof_counters(SqpDiagnosticCounters &total, const QpCounters &one) {
@@ -9670,19 +9662,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // what the major_iters identity there is written against.
         st.out.counters.restoration_iters += phase.counters.major_iters;
         st.out.counters.qp_minor_iters += phase.counters.qp_minor_iters;
-        st.out.counters.factorizations += phase.counters.factorizations;
+        fold_walk_work(st.out.counters, phase.counters);
         st.row_work_base_minor += phase.counters.qp_minor_iters; // I19-1: not this row's work
         st.row_work_base_fact += phase.counters.factorizations;
-        st.out.counters.diagnostics.eqp_refine_steps += phase.counters.diagnostics.eqp_refine_steps;
-        st.out.counters.diagnostics.border_refine_steps +=
-            phase.counters.diagnostics.border_refine_steps;
-        st.out.counters.diagnostics.eqp_refine_iters += phase.counters.diagnostics.eqp_refine_iters;
-        st.out.counters.diagnostics.eqp_residual_refusals +=
-            phase.counters.diagnostics.eqp_residual_refusals;
-        st.out.counters.diagnostics.eqp_row_drift_refusals +=
-            phase.counters.diagnostics.eqp_row_drift_refusals;
-        st.out.counters.diagnostics.converged_refinement_arms +=
-            phase.counters.diagnostics.converged_refinement_arms;
         detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
         detail::fold_qp_second_order_counters(st.out.counters, phase.counters);
         detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics,
@@ -9706,48 +9688,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             detail::exp_slot(st.out.counters.diagnostics.experimental,
                              detail::kExpSlotSqpUnjudgedQpListPeak) = list_peak;
         }
-        detail::accumulate_terminal_certificate_counters(
-            st.out.counters.diagnostics.terminal_certificate,
-            phase.counters.diagnostics.terminal_certificate);
-        st.out.counters.diagnostics.optimal_row_gray_exits +=
-            phase.counters.diagnostics.optimal_row_gray_exits;
-        st.out.counters.diagnostics.sparse_scaled_retakes +=
-            phase.counters.diagnostics.sparse_scaled_retakes;
-        st.out.counters.diagnostics.sparse_matched_retakes +=
-            phase.counters.diagnostics.sparse_matched_retakes;
-        st.out.counters.diagnostics.sparse_retake_refusals +=
-            phase.counters.diagnostics.sparse_retake_refusals;
-        st.out.counters.diagnostics.eqp_polish_steps += phase.counters.diagnostics.eqp_polish_steps;
-        st.out.counters.diagnostics.dense_platform_retakes +=
-            phase.counters.diagnostics.dense_platform_retakes;
-        st.out.counters.diagnostics.dense_flagged_factorizations +=
-            phase.counters.diagnostics.dense_flagged_factorizations;
-        st.out.counters.dense_factorizations += phase.counters.dense_factorizations;
-        st.out.counters.diagnostics.dense_singular_refactors +=
-            phase.counters.diagnostics.dense_singular_refactors;
-        st.out.counters.diagnostics.dense_shifted_solve_refusals +=
-            phase.counters.diagnostics.dense_shifted_solve_refusals;
-        st.out.counters.diagnostics.dense_shifted_k0_fallbacks +=
-            phase.counters.diagnostics.dense_shifted_k0_fallbacks;
-        st.out.counters.diagnostics.dense_shifted_terminations +=
-            phase.counters.diagnostics.dense_shifted_terminations;
         st.out.counters.dense_solve_residual_refusals +=
             phase.counters.dense_solve_residual_refusals;
-        st.out.counters.diagnostics.terminal_polish_solves +=
-            phase.counters.diagnostics.terminal_polish_solves;
-        st.out.counters.diagnostics.terminal_polish_rejected +=
-            phase.counters.diagnostics.terminal_polish_rejected;
-        st.out.counters.diagnostics.terminal_polish_adopted +=
-            phase.counters.diagnostics.terminal_polish_adopted;
-        st.out.counters.diagnostics.verdict_refine_steps +=
-            phase.counters.diagnostics.verdict_refine_steps;
-        st.out.counters.diagnostics.suspect_escalations +=
-            phase.counters.diagnostics.suspect_escalations;
-        st.out.counters.diagnostics.inertia_suspect_verdicts +=
-            phase.counters.diagnostics.inertia_suspect_verdicts;
-        st.out.counters.diagnostics.inertia_wrong_verdicts +=
-            phase.counters.diagnostics.inertia_wrong_verdicts;
-        st.out.counters.symbolic_analyses += phase.counters.symbolic_analyses;
         // THE SUBPROBLEM-EXIT GROUP'S WORK HALF FOLDS, on the
         // qp_minor_iters argument: all three count QP SOLVES, and the sub-solve's
         // subproblems are QP solves this solve caused. Its ROUTING half --
