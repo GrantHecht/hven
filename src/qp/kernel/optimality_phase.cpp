@@ -968,22 +968,34 @@ void Solve::report_ledger() {
     out_.optimality.releases_unread = c.unread;
 }
 
-Solve::Work Solve::release() {
-    cert::MultiplierErrorPass pass = cert::multiplier_error_pass_without_rows();
-    if (m_ > 0) {
-        const basis::BasisFactor &f = layer_.factor();
-        const bool certified = f.evidence() == basis::RankEvidence::kCertified;
-        // The estimate is one of the inverse's 1-norm.
-        const double sigma =
-            certified ? f.certified_bound().sigma_lo
-                      : cert::mul_dn(f.sigma_ind(),
-                                     cert::div_dn(1.0, cert::sqrt_up(static_cast<double>(m_))));
-        pass = cert::multiplier_error_pass(
-            cert::basis_residual_bound(columns(), layer_.labels(), cost_, two_.gradient_error, pi_),
-            cert::norm_bound(pi_), sigma,
-            certified ? cert::EvidenceClass::kCertified : cert::EvidenceClass::kIndicated,
-            two_.longest_column);
+cert::MultiplierErrorPass Solve::error_pass() const {
+    if (m_ == 0) {
+        return cert::multiplier_error_pass_without_rows();
     }
+    const basis::BasisFactor &f = layer_.factor();
+    const bool certified = f.evidence() == basis::RankEvidence::kCertified;
+    // The estimate is one of the inverse's 1-norm.
+    const double sigma =
+        certified ? f.certified_bound().sigma_lo
+                  : cert::mul_dn(f.sigma_ind(),
+                                 cert::div_dn(1.0, cert::sqrt_up(static_cast<double>(m_))));
+    return cert::multiplier_error_pass(
+        cert::basis_residual_bound(columns(), layer_.labels(), cost_, two_.gradient_error, pi_),
+        cert::norm_bound(pi_), sigma,
+        certified ? cert::EvidenceClass::kCertified : cert::EvidenceClass::kIndicated,
+        two_.longest_column);
+}
+
+double Solve::multiplier_error(const cert::MultiplierErrorPass &pass, Index l) const {
+    return is_slack(l)
+               ? cert::multiplier_error_bound_slack(pass)
+               : cert::multiplier_error_bound(pass, p_.col_start[at(l) + 1] - p_.col_start[at(l)],
+                                              two_.column_norm[at(l)], cost_[at(l)],
+                                              two_.gradient_error[at(l)]);
+}
+
+Solve::Work Solve::release() {
+    const cert::MultiplierErrorPass pass = error_pass();
     // By column a label can be worth a step although the end would pass with it. If such a one is
     // refused or its sign stays open, that is no reason against an end, unless its column is beyond
     // the limit together with the rows that lose their multiplier.
@@ -1024,12 +1036,7 @@ Solve::Work Solve::release() {
             refused = refused || counts_against_the_end(l, d);
             continue;
         }
-        const double e =
-            is_slack(l)
-                ? cert::multiplier_error_bound_slack(pass)
-                : cert::multiplier_error_bound(pass, p_.col_start[at(l) + 1] - p_.col_start[at(l)],
-                                               two_.column_norm[at(l)], cost_[at(l)],
-                                               two_.gradient_error[at(l)]);
+        const double e = multiplier_error(pass, l);
         const bool certified = cert::wrong_signed_beyond(std::abs(d), e);
         undecided = undecided || (!certified && counts_against_the_end(l, d));
         if (!certified && !cert::multiplier_bound_defined(e)) {

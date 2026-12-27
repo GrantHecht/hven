@@ -103,8 +103,9 @@ class AskedNewtonStep : public ::testing::Test {
         EXPECT_EQ(r.reduced.stationary_kept, 0);
     }
     // The multiplier of x1 is beyond the limit of an end with both rules, so that the second chance
-    // is taken for it. After the Newton step of x0 it has the right sign.
-    static Pair coupled(double limit) { return {1.0, 20.0, 500.0, {-0.9 * limit, kCounts}}; }
+    // is taken for it. After the Newton step of x0 it has the right sign and holds x1: 21 kEps,
+    // above the limit 10 kEps.
+    static Pair coupled(double limit) { return {1.0, 40.0, 2000.0, {-0.9 * limit, kCounts}}; }
     static constexpr double kCounts = -15.0 * kEps;
     const Pair coupled_ = coupled(kEps);
 };
@@ -182,7 +183,7 @@ class AskedStepAtABound : public AskedNewtonStep {
         KernelInput in = q.input();
         const std::vector<hc::Index> outer{0, 2, 4, 4};
         const std::vector<hc::Index> inner{0, 1, 0, 1};
-        const Point values{1.0, 20.0, 20.0, 500.0};
+        const Point values{1.0, 40.0, 40.0, 2000.0};
         in.hessian = {3, outer.data(), inner.data(), values.data()};
         in.optimality_tolerance = kEps;
         in.feasibility_tolerance = kEps;

@@ -235,10 +235,6 @@ struct TerminalCaps {
     Index exact_columns = 0; ///< columns whose w_j was summed exactly
     /// Working sides of labels with two different sides whose multiplier is at most t.
     Index weak_sides = 0;
-    /// Whether a working side of such a label has a multiplier not strictly of its right sign. Read
-    /// from the returned y and z, which are rounded: it speaks of the problem whose cost is changed
-    /// by the roundings so that these are its multipliers.
-    bool weakly_active = false;
 
     [[nodiscard]] bool passed() const { return outcome == CapsOutcome::kPassed; }
 };
@@ -248,9 +244,6 @@ struct TerminalCaps {
 struct CapsWork {
     /// Why a row has lost its multiplier.
     enum class Dropped : std::uint8_t { kNo, kSign, kDistance };
-    /// What a working row holds among the columns that have a test: it has no entry there, or its
-    /// multiplier is within the rounding of each, or beyond that of one.
-    enum class Held : std::uint8_t { kNothing, kWithinRounding, kBeyondRounding };
 
     std::vector<double> value; ///< the caller's matrix, by columns
     std::vector<double> row_max;
@@ -265,7 +258,6 @@ struct CapsWork {
     std::vector<std::uint8_t> off;
     std::vector<std::uint8_t> beyond_rounding;
     std::vector<std::uint8_t> weak;
-    std::vector<Held> held;
 };
 
 /// Forms the multipliers of the point and reads the tests, all of them. With kOneScale:
@@ -328,10 +320,10 @@ struct CapsWork {
 /// (rows_within_tolerance()).
 /// The multipliers of (b) are put back and every column is read anew. If every column passes, y, z
 /// and all that is read with them are of this reading: stationarity, the column counts, the weak
-/// sides, `weakly_active` and the size of the complementarity; rows_off_side stays that of the
-/// first one. Tests 2 and 3 hold, and test 4 fails if test 1 holds: such a point is never passed,
-/// because the claim holds row by row and not for all rows at one point. If a column fails,
-/// everything is of the first reading.
+/// sides and the size of the complementarity; rows_off_side stays that of the first one. Tests 2
+/// and 3 hold, and test 4 fails if test 1 holds: such a point is never passed, because the claim
+/// holds row by row and not for all rows at one point. If a column fails, everything is of the
+/// first reading.
 ///
 /// Of the readings
 ///   - `sign` has the row of (a) with the most in the worst column, if test 2 is named: |y_i| and
@@ -343,12 +335,7 @@ struct CapsWork {
 ///     or, after the second reading, within that and its rounding;
 ///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.
 /// `tolerance` and `scale` are as above and nothing reads them. The working side of a row is weak
-/// if |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j. `weakly_active` is
-/// read AFTER (a) and (b): a row that has lost its multiplier holds nothing. An empty column
-/// (empty_column()) holds no weakly active side: along it the objective is constant. A bound counts
-/// as strictly active only if |z_j| > F_j, a row only if |a_ij y_i| > F_j in some column with a
-/// test, and one without an entry in such a column is not asked, because it restricts no direction:
-/// with an exact sum the sign of z_j is certain for this y, but y is that of a solve.
+/// if |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j.
 /// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
 /// changed by at most 10 m_j, the sides by at most feasibility_tolerance. That is a backward error;
 /// it says nothing about the distance to a minimizer of the given problem.
@@ -388,7 +375,7 @@ inline constexpr double kCertifiedBasisSigma = 1.85e-11;
 
 /// What was read about the second order at a finished point. It can be formed also where a test
 /// fails; then it speaks about H and the working sides only, and what the header says of a point
-/// that has passed does not hold. `weakly_active` is read with kPassed and kFailed alone.
+/// that has passed does not hold.
 struct SecondOrderEvidence {
     bool convex = false;                    ///< a proof that H is positive semidefinite
     bool declared = false;                  ///< the caller says that it is
@@ -404,14 +391,28 @@ struct SecondOrderEvidence {
     EvidenceClass basis = EvidenceClass::kIndicated;
     double sigma_certified = 0.0; ///< with kCertified: the proven bound for the basis
     double sigma_indicated = 0.0; ///< the estimate
-    bool weakly_active = false;   ///< TerminalCaps::weakly_active
-    bool temporary_left = false;  ///< of a column that is not empty (empty_column()), or a slack
+    /// A side at which a label stands does not hold the point: its multiplier, less the bound of
+    /// its error, is not above the limit within which it counts as 0, 10 m_j + F_j, for a row the
+    /// smallest of these over |a_ij|. Fixed labels and empty columns are not asked.
+    bool weakly_active = false;
+    Index columns_aside = 0;     ///< empty_column() at a side or temporary: they are not asked
+    bool temporary_left = false; ///< of a column that is not empty (empty_column()), or a slack
 };
 /// In the order in which they are asked for, which is not one of strength: kConvex and
 /// kCertifiedStrict are proofs, kDeclared is the caller's word. It comes before kCertifiedStrict so
 /// that with declared convexity nothing of the basis or of the reduced Hessian is needed, and the
-/// report does not depend on whether the basis happens to be certified. kCertifiedStrict concerns
-/// the points that keep the working sides; far from them a better point can exist.
+/// report does not depend on whether the basis happens to be certified. With kCertifiedStrict
+/// a better point can exist far from x.
+///
+/// kCertifiedStrict, at a point that has passed the tests by column: for every variable that no
+/// side holds, take from its cost its slope: its entry of c + Hx less its column times the returned
+/// multipliers. Move onto x every held side that x misses and every other side that x oversteps.
+/// Each cost then changes by at most 10 times the optimality tolerance times
+/// max(1, |its entry of c + Hx|), each side by at most the feasibility tolerance times
+/// max(1, |side|), and nothing else is changed. Then x is a strict local minimizer of this QP, and
+/// every side that holds it, equal sides aside, has a slope above the tolerance. In the problem as
+/// it was given the objective can still fall from x, along slopes below the tolerance. Variables in
+/// no term are left aside (columns_aside): along them the objective is constant.
 ///
 /// kDeclared: the caller's word, not tested. It says something only at a point that has passed the
 /// four tests. If H is positive semidefinite, no feasible point is then better by more than the
@@ -426,12 +427,10 @@ enum class SecondOrder : std::uint8_t {
     kIndicated,
     kUnverified,
 };
-/// The first that applies. In TerminalCaps::weakly_active and in `temporary_left` empty columns are
-/// left aside: along them the objective is constant, so a kCertifiedStrict point is a strict
-/// minimizer in the other variables only. kCertifiedStrict needs a certified basis with
-/// sigma_certified >= kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no
-/// weakly active side; kIndicated needs sigma_indicated > 0; both need reduced_positive_definite
-/// and no temporary.
+/// The first that applies. kCertifiedStrict needs a certified basis with sigma_certified >=
+/// kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no weakly active
+/// side; kIndicated needs sigma_indicated > 0; both need reduced_positive_definite and no
+/// temporary.
 ///
 /// A basis is certified by a reading, which has a work limit (basis::BasisOptions). With the
 /// default one and more than about 200 basic structurals, unless the solve was long, there is no

@@ -204,6 +204,7 @@ inline void write(Line &l, const cert::SecondOrderEvidence &c) {
     l.put(c.sigma_certified);
     l.put(c.sigma_indicated);
     l.put(c.weakly_active);
+    l.put(c.columns_aside);
     l.put(c.temporary_left);
 }
 inline void write(Line &l, const OptimalityCounters &c) {
@@ -267,7 +268,6 @@ inline void write(Line &l, const FinishedPoint &f) {
     l.put(c.zeroed);
     l.put(c.exact_columns);
     l.put(c.weak_sides);
-    l.put(c.weakly_active);
     l.put(f.report);
     write(l, f.evidence);
 }

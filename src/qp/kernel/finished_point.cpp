@@ -164,17 +164,44 @@ bool Solve::is_empty_column(Index l) const {
                                               {p_.rows, p_.col_start, p_.row_index, p_.values}, l);
 }
 
+bool Solve::sides_hold(const cert::MultiplierErrorPass &pass) const {
+    for (Index l = 0; l < total(); ++l) {
+        if (state(l) != LabelState::kNonbasic || p_.fixed(l) || is_empty_column(l)) {
+            continue;
+        }
+        double value = two_.multiplier[at(l)];
+        if (!is_slack(l)) {
+            value = tested_z_[at(l)];
+        } else if (tested_y_[at(l - n_)] == 0.0) {
+            return false;
+        }
+        const double size = side_[at(l)] == NonbasicSide::kLower ? value : -value;
+        const double limit = std::max(0.0, stored_limit(l, Share::kWhole));
+        if (!(cert::sub_dn(size, multiplier_error(pass, l)) > limit)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // kGoOn: the point can be judged. Otherwise the labels have changed, or the solve has ended.
 Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, BasisReason &unread) {
     FinishedPoint &f = *out_.finished;
     cert::SecondOrderEvidence e;
     e.convex = cert::convex_by_entries(p_.hessian());
     e.declared = p_.convex_declared;
-    e.weakly_active = f.caps.weakly_active;
-    // A temporary label of an empty column says nothing about the others (cert::empty_column).
+    // First as if the solve with the basis had been exact: where the sides do not hold even then,
+    // the basis is not read, which could repair it and send the solve on.
+    e.weakly_active = !sides_hold(cert::multiplier_error_pass(
+        0.0, 0.0, 1.0, cert::EvidenceClass::kIndicated, two_.longest_column));
     for (Index l = 0; l < total(); ++l) {
-        e.temporary_left = e.temporary_left ||
-                           (before[at(l)] == cert::Standing::kTemporary && !is_empty_column(l));
+        const cert::Standing s = before[at(l)];
+        if (s == cert::Standing::kBasic || s == cert::Standing::kSuperbasic || p_.fixed(l)) {
+            continue;
+        }
+        const bool empty = is_empty_column(l);
+        e.columns_aside += empty ? 1 : 0;
+        e.temporary_left = e.temporary_left || (s == cert::Standing::kTemporary && !empty);
     }
     // What a call of the layer, or a series of solves, has left. kGoOn: the basis has the labels of
     // the point; without a solution `unread` says why.
@@ -216,6 +243,7 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
         if (work != Work::kGoOn) {
             return work;
         }
+        e.weakly_active = !sides_hold(error_pass());
     }
     BasisSigma sigma{cert::EvidenceClass::kCertified, kInf};
     if (m_ > 0) {

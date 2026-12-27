@@ -50,8 +50,9 @@ struct CoupledPair {
     Point values{1.0, 3.0, 3.0, 10.0};
 };
 
-// From 0. With `basic`: these labels are basic, `superbasic` are so, every other one is at its
-// lower side.
+// From 0. H is positive definite where there is one, and is declared so: the multipliers that are
+// left at an end here are within their limits and prove nothing. With `basic`: these labels are
+// basic, `superbasic` are so, every other one is at its lower side.
 KernelResult solve(const Qp &q, const hc::SymCsrView &h, const KernelOptions &options = {},
                    const std::vector<Index> &basic = {},
                    const std::vector<Index> &superbasic = {}) {
@@ -59,6 +60,7 @@ KernelResult solve(const Qp &q, const hc::SymCsrView &h, const KernelOptions &op
     in.hessian = h;
     in.optimality_tolerance = kEps;
     in.feasibility_tolerance = kEps;
+    in.convex_declared = true;
     KernelStart start;
     if (!basic.empty()) {
         start.kind = StartKind::kWarm;

@@ -1744,16 +1744,18 @@ struct WeakBoundAtASaddle final : Nlp {
 
 // (-1.5, -1) with the price 1 of the row passes the first-order test. The bound y <= -1 has a price
 // there that is no more than rounding could make, and below y = -1 the objective soon falls, by 1/2
-// in all. The kernel holds y at its bound and sees no way down; that verifies nothing.
-TEST(EndCheck, ABoundWithAPriceOfRoundingSizeVerifiesNothing) {
+// in all. Such a price is within the limit of the kernel, which leaves the bound; the solve ends at
+// y = -2.
+TEST(EndCheck, ABoundWithAPriceOfRoundingSizeIsLeft) {
     Problem problem(std::make_shared<WeakBoundAtASaddle>());
     SqpSolver s = solver(options());
     const Vec x = Vec{{-1.5, -1.0}};
     const SqpResult r =
         s.solve(problem, x, WarmStart::seed(problem, x, Vec::Constant(1, 1.0), Vec::Zero(2)));
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.x, x);
-    EXPECT_NE(r.message.find("second order not verified"), std::string::npos) << r.message;
+    EXPECT_NEAR(r.x[0], -1.5, 1e-9);
+    EXPECT_EQ(r.x[1], -2.0);
+    EXPECT_EQ(r.message.find("second order not verified"), std::string::npos) << r.message;
 }
 
 // min y - y^2 / 2 - x^4 over 0 <= y <= 1 and x <= 1 from (0, 0), which is a maximum along x. Slope

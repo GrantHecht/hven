@@ -588,6 +588,13 @@ class Solve : private SolveVectors {
     // Before the result is written: the kept end, where the last one is no better.
     void give_kept_end();
     Work read_second_order(std::span<const cert::Standing> before, BasisReason &unread);
+    // Whether every side at which a label stands holds the finished point: its multiplier as it is
+    // returned, less the error of this pass, is above the limit within which it would count as 0. A
+    // row that the tests have left none holds nothing; equal sides and empty columns are not asked.
+    [[nodiscard]] bool sides_hold(const cert::MultiplierErrorPass &pass) const;
+    // The bound of the error of the multiplier of l, and what all labels share of it.
+    [[nodiscard]] cert::MultiplierErrorPass error_pass() const;
+    [[nodiscard]] double multiplier_error(const cert::MultiplierErrorPass &pass, Index l) const;
     void read_standing(std::vector<cert::Standing> &out) const;
     // The same if the reduced factor has labels.
     Work correct_reduced_direction(const cert::RaySystem &s, const cert::TwoPartVector &made,

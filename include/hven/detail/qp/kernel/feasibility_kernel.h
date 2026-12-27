@@ -226,12 +226,12 @@ enum class KernelStatus : std::uint8_t {
     /// distance from x, and the sum over the rows of |y_i| times the distance from the side that
     /// holds them, finished->caps.complementarity.size, for which no limit is read
     /// (terminal_caps.h). x need not be the only minimizer. Or it is proved to curve upwards in
-    /// every direction that keeps the working sides, variables in no term of the problem left aside
-    /// (cert::empty_column()): then x is, in the other variables, a strict local minimizer of a
-    /// problem that differs from this one within the tolerances of the tests, but for a side with a
-    /// very small multiplier, which can lie further away; a better point can exist elsewhere. None
-    /// of the three says that the objective is within a tolerance of the best value. No limit on
-    /// the sum of the row violations is read. kOptimal alone never stands for descent: the
+    /// every direction that keeps the working sides, and each of these has a multiplier above the
+    /// limit within which it would count as 0: then x is a strict local minimizer of a problem that
+    /// differs from this one within the tolerances (cert::SecondOrder says which), variables in no
+    /// term of the problem left aside (cert::empty_column()); a better point can exist elsewhere.
+    /// None of the three says that the objective is within a tolerance of the best value. No limit
+    /// on the sum of the row violations is read. kOptimal alone never stands for descent: the
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     ///
     /// Under kOwnGradient, the default of KernelOptions::dual_rule, the statement is one of

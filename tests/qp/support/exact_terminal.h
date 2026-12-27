@@ -353,7 +353,8 @@ inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
 ///   and every side that holds it, equal sides aside, has a slope above the tolerance.
 ///
 /// This speaks of the variables that occur in the problem: one in no term (in_no_term()) is left
-/// aside, wherever it is within its bounds.
+/// aside, wherever it is within its bounds. Their number has to be the one that the result states.
+/// The kernel does not count a superbasic one, and gives no word there.
 ///
 /// Of the result only x, the labels and the row multipliers y are read. All of it is exact, and the
 /// limits are formed here. A label is fixed if its two sides are both at x after the moves; equal
@@ -507,14 +508,20 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
 
     // 3. The free labels beside the basis, and their columns moved together.
     std::vector<std::size_t> free;
+    detail::cert::Index aside = 0;
     for (std::size_t c = 0; c < others.size(); ++c) {
         const std::size_t l = others[c];
-        if (fixed[l] == 0 && above[l] == 0 && !(l < n && in_no_term(in, l))) {
+        if (fixed[l] == 0 && l < n && in_no_term(in, l)) {
+            ++aside;
+        } else if (fixed[l] == 0 && above[l] == 0) {
             for (std::size_t k = 0; k < m; ++k) {
                 solved[k][m + free.size()] = solved[k][m + c]; // free.size() <= c
             }
             free.push_back(l);
         }
+    }
+    if (r.finished && r.finished->evidence.columns_aside != aside) {
+        return "another number of variables in no term";
     }
     return positive_definite(reduced_hessian(in.hessian, n, solved, basic, free))
                ? ""

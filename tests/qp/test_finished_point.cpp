@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cfenv>
+#include <cmath>
 #include <cstddef>
 #include <vector>
 
@@ -137,10 +138,11 @@ class FinishedPointAtACorner : public ::testing::Test {
     Hessian h{1, {{0, 0, -1.0}}};
 };
 
-// Without a multiplier of its right sign 0 is a maximum, or can be one. One label leads down, and
-// the solve goes to 1, where the gradient is -1 at the upper bound.
+// Without a multiplier of its right sign, or with one within its limit 1e-8, 0 is a maximum, or can
+// be one. One label leads down, and the solve goes to 1, where the gradient is -1 at the upper
+// bound.
 TEST_F(FinishedPointAtACorner, AMaximumAtAWeaklyActiveSideIsLeft) {
-    for (const double cost : {0.0, -0x1p-40}) {
+    for (const double cost : {0.0, -0x1p-40, 0x1p-40, 0x1p-27}) {
         SCOPED_TRACE(cost);
         q.cost = {cost};
         KernelInput in = q.input();
@@ -180,17 +182,163 @@ TEST(FinishedPoint, AWeaklyActiveSideIsNoProof) {
 }
 
 TEST_F(FinishedPointAtACorner, AStrictlyActiveSideIsOne) {
-    for (const double cost : {1.0, 0x1p-40}) {
+    for (const double cost : {1.0, 0x1p-26}) {
         SCOPED_TRACE(cost);
         const KernelResult r = solve_with(cost);
         expect_optimal(r, Report::kCertifiedStrict);
         EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
         EXPECT_GT(r.finished->evidence.sigma_certified, 0.0);
         EXPECT_GT(r.finished->evidence.sigma_indicated, 0.0);
-        EXPECT_EQ(r.finished->caps.weak_sides, cost == 1.0 ? 0 : 1);
+        EXPECT_EQ(r.finished->caps.weak_sides, 0);
         EXPECT_EQ(r.bound_multipliers, Point{cost});
     }
     expect_optimal(solve_with(0.0, 0.0), Report::kCertifiedStrict); // no way to go at all
+}
+
+// On [0, 2^-30] the objective rises from 0 for either cost, but the smaller one is within its
+// limit: with a cost that is changed by the tolerance 0 is the maximum.
+TEST_F(FinishedPointAtACorner, ASideWithinItsLimitIsNoProof) {
+    for (const double cost : {0x1p-26, 0x1p-27}) {
+        SCOPED_TRACE(cost);
+        const KernelResult r = solve_with(cost, 0x1p-30);
+        if (cost == 0x1p-26) {
+            expect_optimal(r, Report::kCertifiedStrict);
+        } else {
+            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                       Report::kIndicated);
+            EXPECT_TRUE(r.finished->only_indicated());
+        }
+        EXPECT_EQ(r.finished->evidence.weakly_active, cost == 0x1p-27);
+    }
+}
+
+// (x0 + x1 + x2)^2 / 2 + (x1 - x2)^2 / 2 - x2^2 / 2 + 5 x0 + 8 x1 + 2 x2 with x2 / 10 >= 0 and
+// x2 <= 1. At x2 = 0 the least value is that at (-2, -3, 0), where x2 has the slope 0; from there
+// it falls along (-2, 1, 1), by 1/2 up to x2 = 1. Started beside that point, where the slope is
+// 2^-33 or 2^-31 and the row holds x with a price above 0.
+TEST(FinishedPoint, ARowWithinItsLimitIsLeftForALowerPoint) {
+    Qp q{{{0.0, 0.0, 0.1}}, {{0.0, kInf}}, {{-kInf, kInf}, {-kInf, kInf}, {-kInf, 1.0}}};
+    q.cost = {5.0, 8.0, 2.0};
+    const Hessian h(3, {{0, 0, 1.0}, {1, 0, 1.0}, {1, 1, 2.0}, {2, 0, 1.0}, {2, 2, 1.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    for (const double shift : {0.0, 0x1p-33, 0x1p-31}) {
+        SCOPED_TRACE(shift);
+        const KernelResult r =
+            solve(in, warm({S::kSuperbasic, S::kSuperbasic, S::kBasic, S::kNonbasic},
+                           {-2 + shift, -3, 0}));
+        expect_optimal(r, Report::kCertifiedStrict);
+        EXPECT_EQ(r.x[2], 1.0);
+        EXPECT_NEAR(r.finished->caps.objective.hi, -17.5, 1e-9);
+    }
+}
+
+// (x0 + x2)^2 / 4: along (2, 3, -2) the objective and the first row are constant. The solve ends
+// beside x0 + x2 = 0, and what it leaves there is the price of the sides that hold it.
+TEST(FinishedPoint, ASlopeThatTheSolveHasLeftIsNoProof) {
+    Qp q{{{2.0, 2.0, 5.0}, {5.0, 0.0, -5.0}},
+         {{6.0, kInf}, {-6.0, kInf}},
+         {{0.0, kInf}, {0.0, kInf}, {-kInf, kInf}}};
+    const Hessian h(3, {{0, 0, 0.5}, {2, 0, 0.5}, {2, 2, 0.5}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    const KernelResult r = solve(in);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kIndicated);
+    EXPECT_TRUE(r.finished->evidence.weakly_active);
+}
+
+// min c x0 + x1 - x1^2 / 2 at x1 = 0 with 3 x0 + k x1 >= side. The double nearest to side / 3 is on
+// the row, or above it by 2^-29, more than the tolerance: then the row has lost its multiplier c/3.
+// That is no more than x0 allows, 1e-8 / 3, but with k = 100 it is above the limit of the row,
+// 1e-8 / 100. A row without a multiplier holds nothing.
+TEST(FinishedPoint, ARowOffItsSideHoldsNothing) {
+    const Hessian h(2, {{1, 1, -1.0}});
+    for (const double k : {1.0, 100.0}) {
+        for (const bool off : {false, true}) {
+            SCOPED_TRACE(k);
+            SCOPED_TRACE(off);
+            Qp q{{{3.0, k}}, {{0x1p25 + (off ? 2.0 : 1.0), kInf}}, {{-kInf, kInf}, {0.0, 1.0}}};
+            q.cost = {9e-9, 1.0};
+            KernelInput in = q.input();
+            in.hessian = h.view();
+            const KernelResult r = solve(
+                in, warm({S::kBasic, S::kNonbasic, S::kNonbasic}, {std::round(0x1p25 / 3.0), 0.0}));
+            EXPECT_EQ(r.x[1], 0.0);
+            EXPECT_EQ(r.finished->caps.by_column.rows_off_side, off ? 1 : 0);
+            EXPECT_EQ(r.row_multipliers[0] == 0.0, off);
+            if (off || k == 1.0) {
+                expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                           Report::kIndicated);
+            } else {
+                expect_optimal(r, Report::kCertifiedStrict);
+            }
+        }
+    }
+}
+
+// 0.3 x0 + (0.3 + d y) x1 over x0 + x1 >= 0 and x0 + (1 + d) x1 >= 0, both working, and a third
+// variable for the negative curvature. The second price is y = 3e-8, three times its limit. With
+// d = 2^-28 the last digit of a cost is 1.5e-8 in it, and it is not known to be above.
+TEST(FinishedPoint, APriceWithinItsErrorIsNoProof) {
+    const Hessian h(3, {{2, 2, -1.0}});
+    for (const double d : {1.0, 0x1p-28}) {
+        SCOPED_TRACE(d);
+        Qp q{{{1.0, 1.0, 0.0}, {1.0, 1.0 + d, 0.0}},
+             {{0.0, kInf}, {0.0, kInf}},
+             {{-kInf, kInf}, {-kInf, kInf}, {0.0, 1.0}}};
+        q.cost = {0.3, 0.3 + d * 3e-8, 1.0};
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        const KernelResult r = solve(
+            in, warm({S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic, S::kNonbasic}, {0, 0, 0}));
+        EXPECT_NEAR(r.row_multipliers[1], 3e-8, 1e-8);
+        EXPECT_EQ(r.finished->caps.weak_sides, 0);
+        EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
+        if (d == 1.0) {
+            expect_optimal(r, Report::kCertifiedStrict);
+        } else {
+            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                       Report::kIndicated);
+            EXPECT_TRUE(r.finished->evidence.weakly_active);
+        }
+    }
+}
+
+// min x0 + x1 - x0^2 / 2 - x1^2 / 2 at 0 with x0 >= 2^-31: the row does not hold x, which oversteps
+// its side within the tolerance. With the side at x, 0 is a strict minimizer.
+TEST(FinishedPoint, AnotherSideMayBeOversteppedWithinTheTolerance) {
+    Qp q{{{1.0, 0.0}}, {{0x1p-31, kInf}}, {{0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {1.0, 1.0};
+    const Hessian h(2, {{0, 0, -1.0}, {1, 1, -1.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    const KernelResult r = solve(in);
+    expect_optimal(r, Report::kCertifiedStrict);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    EXPECT_EQ(r.labels.state[2], S::kBasic);
+}
+
+// min 9e-10 f + 1.5e-5 l + 1e-6 f^2 / 2 - 1000 l^2 / 2 at 0 with f / 20000 + l >= 0 and l in [0,
+// 1]. Along (-20000, 1) it falls without the slope of f being more than its tolerance. Where f is
+// free that slope is taken out of its cost, and 0 is a strict minimizer. A bound f <= 0 has that
+// slope for its multiplier, which is within the limit.
+TEST(FinishedPoint, ASmallSlopeOfAFreeVariableAndOfABound) {
+    for (const bool free : {true, false}) {
+        SCOPED_TRACE(free);
+        Qp q{{{5e-5, 1.0}}, {{0.0, kInf}}, {{-kInf, free ? kInf : 0.0}, {0.0, 1.0}}};
+        q.cost = {9e-10, 1.5e-5};
+        const Hessian h(2, {{0, 0, 1e-6}, {1, 1, -1000.0}});
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        const KernelResult r = solve(in);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+        if (free) {
+            expect_optimal(r, Report::kCertifiedStrict);
+        } else {
+            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                       Report::kIndicated);
+        }
+    }
 }
 
 // The word is not checked. Here it is false, and 0 is the maximum.
@@ -259,6 +407,7 @@ TEST(FinishedPoint, AnEmptyColumnDoesNotHideTheSecondOrder) {
                 EXPECT_EQ(r.bound_multipliers[0], 0.0);
                 EXPECT_FALSE(r.finished->evidence.weakly_active);
                 EXPECT_FALSE(r.finished->evidence.temporary_left);
+                EXPECT_EQ(r.finished->evidence.columns_aside, 1);
             }
         }
     }
