@@ -76,29 +76,143 @@ TEST_F(ExactTerminal, TheBoxHoldsExactly) {
     EXPECT_EQ(defect(), "nonbasic and not on its side: variable 1");
 }
 
-// The corner (2, 0) with the multipliers 1 and 0: with the cost x1 / 2 more it is strict.
-TEST_F(ExactTerminal, ACornerIsStrictWithMultipliersThatAreNotZero) {
-    const auto strict = [&] { return strict_defect(q.input(), a.result()); };
-    EXPECT_EQ(strict(), "no multiplier of the right sign: label 1");
-    q.cost[1] = 1.5;
-    a.z[1] = 0.5;
+// At the corner (2, 0) the slope of x1 is 0, and x can move along the row; with the cost x1 / 2
+// more it cannot. The multipliers of the answer are not read.
+class ExactTerminalClaim : public ExactTerminal {
+  protected:
+    ExactTerminalClaim() { q.cost[1] = 1.5; }
+    [[nodiscard]] std::string strict() const { return strict_defect(q.input(), a.result()); }
+    const std::string flat = "a reduced Hessian that is not positive definite";
+};
+
+TEST_F(ExactTerminalClaim, ACornerIsStrictWithSlopesOfTheRightSign) {
     EXPECT_EQ(strict(), "");
-    a.z[1] = -0.5;
-    EXPECT_EQ(strict(), "no multiplier of the right sign: label 1");
+    q.cost[1] = 1.0;
+    EXPECT_EQ(strict(), flat);
+    q.cost[1] = 0.5;
+    EXPECT_EQ(strict(), "a slope of the wrong sign: label 1");
     q.upper[1] = 0.0; // equal sides: the sign is free
     EXPECT_EQ(strict(), "");
+    q.upper[1] = 0x1p-30; // sides that differ, but x is at one of them only
+    EXPECT_EQ(strict(), "a slope of the wrong sign: label 1");
     q.upper[1] = 10.0;
-    a.z[1] = 0.5;
-    a.y = {0.0};
-    EXPECT_EQ(strict(), "no multiplier of the right sign: label 2");
-    a.y = {1.0};
-    a.state[1] = LabelState::kTemporary;
-    EXPECT_EQ(strict(), "a temporary label is left: label 1");
-    a.state[1] = LabelState::kSuperbasic; // without a Hessian
-    EXPECT_EQ(strict(), "a reduced Hessian that is not positive definite");
+    q.cost = {-1.0, 1.5};
+    EXPECT_EQ(strict(), "a slope of the wrong sign: label 2");
+    q.cost = {0.0, 1.5};
+    EXPECT_EQ(strict(), flat);
+    q.cost = {1.0, 1.5};
+    for (const LabelState free : {LabelState::kSuperbasic, LabelState::kTemporary}) {
+        a.state[1] = free;
+        EXPECT_EQ(strict(), "a free slope above the tolerance: label 1");
+    }
     a.state = {kN, kN, kN};
-    a.z = {1.0, 0.5};
     EXPECT_EQ(strict(), "not one basic label for each row");
+}
+
+// The same row as -x0 - x1 <= -2: the determinant of the basis is negative.
+TEST_F(ExactTerminalClaim, TheSignOfASlopeIsNotThatOfTheBasis) {
+    q = Qp{{{-1.0, -1.0}}, {{-kInf, -2.0}}, {{0.0, 10.0}, {0.0, 10.0}}};
+    a.side[2] = kUp;
+    q.cost = {1.0, 1.5};
+    EXPECT_EQ(strict(), "");
+    q.cost = {1.0, 0.5};
+    EXPECT_EQ(strict(), "a slope of the wrong sign: label 1");
+    q.cost = {-1.0, 1.5};
+    EXPECT_EQ(strict(), "a slope of the wrong sign: label 2");
+}
+
+// 2^-30 is within the tolerance 1e-9 of a side, 2^-29 is not.
+TEST_F(ExactTerminalClaim, SidesAreMovedWithinTheTolerance) {
+    const std::string beyond = "beyond the tolerance of a side: label ";
+    // The row that holds x, missed from outside and from inside.
+    a.x[0] = 2.0 - 0x1p-30;
+    EXPECT_EQ(strict(), "");
+    a.x[0] = 2.0 - 0x1p-29;
+    EXPECT_EQ(strict(), beyond + "2");
+    a.x[0] = 2.0 + 0x1p-30;
+    EXPECT_EQ(strict(), "");
+    a.x[0] = 2.0 + 0x1p-29;
+    EXPECT_EQ(strict(), "not at its side: label 2");
+    // A side that does not hold x and is overstepped: the upper bound of the basic x0.
+    a.x[0] = 2.0;
+    q.upper[0] = 2.0 - 0x1p-30;
+    EXPECT_EQ(strict(), "");
+    q.upper[0] = 2.0 - 0x1p-29;
+    EXPECT_EQ(strict(), beyond + "0");
+    // The same with equal sides, whichever is named.
+    for (const NonbasicSide side : {kLo, kUp}) {
+        a.side[0] = side;
+        q.lower[0] = q.upper[0] = 2.0 - 0x1p-29;
+        EXPECT_EQ(strict(), beyond + "0");
+        q.lower[0] = q.upper[0] = 2.0 + 0x1p-29;
+        EXPECT_EQ(strict(), beyond + "0");
+        q.lower[0] = q.upper[0] = 2.0 + 0x1p-30;
+        EXPECT_EQ(strict(), "");
+    }
+    q.lower[0] = 0.0;
+    q.upper[0] = 10.0;
+    // Both sides of the row are moved onto x: then it is an equation, and the sign is free.
+    q.cost = {-1.0, 0.0};
+    q.row_lower = {2.0 + 0x1p-31};
+    q.row_upper = {2.0};
+    EXPECT_EQ(strict(), "");
+    q.row_upper = {2.0 + 0x1p-32}; // x does not reach the upper one if this is no crossed pair
+    q.row_lower = {2.0};
+    EXPECT_EQ(strict(), "a slope of the wrong sign: label 2");
+    // Equal sides that x misses are one side all the same.
+    q.row_lower = q.row_upper = {2.0 + 0x1p-30};
+    EXPECT_EQ(strict(), "");
+    q.row_upper = {kInf};
+    // At a side that does not exist nothing is held.
+    q.row_lower = {-kInf};
+    EXPECT_EQ(strict(), "not at its side: label 2");
+}
+
+// The limit of a slope is 1e-8 max(1, |g_j|): between 2^-27 and 2^-26 for a gradient of at most 1.
+TEST_F(ExactTerminalClaim, AHeldSlopeIsAboveItsLimitAndAFreeOneWithin) {
+    q.cost[1] = 1.0 + 0x1p-27;
+    EXPECT_EQ(strict(), flat);
+    q.cost[1] = 1.0 + 0x1p-26;
+    EXPECT_EQ(strict(), "");
+    q.cost = {1024.0, 1024.0 + 0x1p-17};
+    EXPECT_EQ(strict(), flat);
+    q.cost[1] = 1024.0 + 0x1p-16;
+    EXPECT_EQ(strict(), "");
+    // The slope of a row counts in the units of its columns: here it is 2^-46 and 2^-47.
+    q = Qp{{{0x1p20}}, {{0.0, kInf}}, {{-kInf, kInf}}};
+    a = {{0.0}, {0.0}, {0.0}, {kB, kN}, {kLo, kLo}, {}};
+    q.cost = {0x1p-26};
+    EXPECT_EQ(strict(), "");
+    q.cost = {0x1p-27};
+    EXPECT_EQ(strict(), flat);
+    // x^2 / 2 beside its minimizer.
+    const std::vector<hven::detail::cert::Index> outer{0, 1};
+    const std::vector<hven::detail::cert::Index> inner{0};
+    const std::vector<double> one{1.0};
+    q = Qp{{}, {}, {{-kInf, kInf}}};
+    a = {{0x1p-27}, {}, {0.0}, {LabelState::kSuperbasic}, {kLo}, {}};
+    const auto near = [&] {
+        KernelInput in = q.input();
+        in.hessian = {1, outer.data(), inner.data(), one.data()};
+        return strict_defect(in, a.result());
+    };
+    EXPECT_EQ(near(), "");
+    a.x = {0x1p-26};
+    EXPECT_EQ(near(), "a free slope above the tolerance: label 0");
+}
+
+// Along a variable in no cost, no row and no entry of H the objective is constant.
+TEST_F(ExactTerminalClaim, AVariableInNoTermIsNotHeld) {
+    q = Qp{{{1.0, 1.0, 0.0}}, {{2.0, kInf}}, {{0.0, 10.0}, {0.0, 10.0}, {0.0, 1.0}}};
+    q.cost = {1.0, 1.5, 0.0};
+    a = {{2.0, 0.0, 0.0}, {1.0}, {0.0, 0.5, 0.0}, {kB, kN, kN, kN}, {kLo, kLo, kLo, kLo}, {}};
+    for (const LabelState state : {kN, LabelState::kSuperbasic, LabelState::kTemporary}) {
+        a.state[2] = state;
+        EXPECT_EQ(strict(), flat);
+    }
+    a.state[2] = kN;
+    q.upper[2] = 0.0;
+    EXPECT_EQ(strict(), "");
 }
 
 // Two rows on x0 and x1. The columns (1, 2) and (2^-40, 2^-39) are dependent; one place more in the
@@ -114,8 +228,8 @@ TEST(ExactTerminalBasis, ASingularBasisHoldsNoCorner) {
     EXPECT_EQ(strict_defect(regular.input(), a.result()), "");
 }
 
-// strict_defect() with the Hessian h and the labels `state`, every working one of a row with equal
-// sides or of a fixed variable.
+// strict_defect() at 0 without a cost, with the Hessian h and the labels `state`, every working one
+// of a row with equal sides or of a fixed variable.
 class ExactTerminalCurvature : public ::testing::Test {
   protected:
     using Dense = std::vector<std::vector<double>>;
@@ -173,13 +287,11 @@ TEST_F(ExactTerminalCurvature, WithoutARow) {
     EXPECT_EQ(three(2.0), wrong);
 }
 
-// (1, 2; 2, 1) at 0 has every multiplier 0 and is a saddle. A label that is not superbasic must not
-// be passed over in silence.
-TEST_F(ExactTerminalCurvature, ATemporaryLabelIsRefused) {
+// (1, 2; 2, 1) at 0 is a saddle. A temporary label is as free as a superbasic one.
+TEST_F(ExactTerminalCurvature, ATemporaryLabelIsFree) {
     const Dense saddle{{1.0, 2.0}, {2.0, 1.0}};
-    EXPECT_EQ(defect({}, saddle, {kT, kT}), "a temporary label is left: label 0");
-    EXPECT_EQ(defect({}, saddle, {kS, kT}), "a temporary label is left: label 1");
-    EXPECT_EQ(defect({}, saddle, {kS, kS}), wrong);
+    EXPECT_EQ(defect({}, saddle, {kT, kT}), wrong);
+    EXPECT_EQ(defect({}, saddle, {kS, kT}), wrong);
     EXPECT_EQ(defect({}, saddle, {kS, kN}), ""); // x1 is fixed
 }
 
@@ -192,7 +304,7 @@ TEST_F(ExactTerminalCurvature, EverySuperbasicLabelCounts) {
     // One label with a certificate, and a saddle in the other two, each with the curvature 1.
     const Dense three{{1.0, 0.0, 0.0}, {0.0, 1.0, 2.0}, {0.0, 2.0, 1.0}};
     EXPECT_EQ(defect({}, three, {kS, kS, kS}), wrong);
-    EXPECT_EQ(defect({}, three, {kS, kT, kT}), "a temporary label is left: label 1");
+    EXPECT_EQ(defect({}, three, {kS, kT, kT}), wrong);
     EXPECT_EQ(defect({}, three, {kS, kS, kN}), "");
 }
 

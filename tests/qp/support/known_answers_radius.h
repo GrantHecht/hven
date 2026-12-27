@@ -87,7 +87,7 @@ inline Verdict judge(const WithinRadius &w, Claim claim, const Values &x, const 
         return out;
     }
     const bool convex =
-        w.problem.family != Family::kIndefinite && !detail_check::shown_indefinite(w.problem);
+        w.problem.family != Family::kIndefinite && !detail_check::is_indefinite(w.problem);
     switch (claim) {
     case Claim::kNone:
         break;
@@ -107,7 +107,7 @@ inline Verdict judge(const WithinRadius &w, Claim claim, const Values &x, const 
     }
     }
     if (out.what != Judgement::kInfeasibleWithout &&
-        detail_check::report_is_wrong(w.problem, claim, x, report)) {
+        detail_check::report_is_wrong(w.problem, claim, report)) {
         out.what = Judgement::kReportIsWrong;
     }
     return out;

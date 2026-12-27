@@ -140,13 +140,6 @@ struct Problem {
     [[nodiscard]] std::size_t n() const { return cost.size(); }
     [[nodiscard]] std::size_t m() const { return a.size(); }
     [[nodiscard]] bool in_f(std::size_t j) const { return !falls.empty() && falls[j] != 0; }
-    /// Whether variable j has no cost and no nonzero entry of H or of a row: along it the objective
-    /// and every row are constant.
-    [[nodiscard]] bool in_no_term(std::size_t j) const {
-        const auto zero = [j](const Values &row) { return row[j] == 0.0; };
-        return cost[j] == 0.0 && std::all_of(h.begin(), h.end(), zero) &&
-               std::all_of(a.begin(), a.end(), zero);
-    }
 };
 
 // The problem in the form that the kernel reads. input() refers to this object.
@@ -563,106 +556,28 @@ inline Judgement optimal_on_ray(const Problem &p, const Values &x, const Toleran
     return curved ? Judgement::kOptimalLocally : Judgement::kOptimalExplained;
 }
 
-// Whether H is shown to be not positive semidefinite, by a principal minor of one or two columns
-// that is negative or by the known ray. False: not shown.
-inline bool shown_indefinite(const Problem &p) {
-    for (std::size_t j = 0; j < p.h.size(); ++j) {
-        for (std::size_t k = 0; k <= j; ++k) {
-            const Dyadic off = decode(p.h[j][k]);
-            if (p.h[j][j] < 0.0 || (k < j && dy_cmp(dy_mul(decode(p.h[j][j]), decode(p.h[k][k])),
-                                                    dy_mul(off, off)) < 0)) {
-                return true;
-            }
-        }
+// Whether H is not positive semidefinite, exactly.
+inline bool is_indefinite(const Problem &p) {
+    Values entries;
+    for (const Values &row : p.h) {
+        entries.insert(entries.end(), row.begin(), row.end());
     }
-    return p.truth == Truth::kUnbounded && p.ray.size() == p.n() &&
-           dy_sign(along_ray(p, exact_ray(p), p.point).curvature) < 0;
+    const std::vector<cert_oracle::BigInt> ints = cert_oracle::to_common_scale(entries).ints;
+    cert_oracle::IntMatrix h(p.h.size());
+    for (std::size_t j = 0; j < h.size(); ++j) {
+        const auto row = ints.begin() + static_cast<std::ptrdiff_t>(j * h.size());
+        h[j].assign(row, row + static_cast<std::ptrdiff_t>(h.size()));
+    }
+    return !cert_oracle::is_psd(std::move(h));
 }
 
-// Whether a vector other than 0 is orthogonal to every row. By elimination without a division; the
-// numbers double their length with each column, for the few columns here that is no matter.
-inline bool has_null_vector(std::vector<std::vector<Dyadic>> rows, std::size_t columns) {
-    std::size_t rank = 0;
-    for (std::size_t j = 0; j < columns; ++j) {
-        std::size_t pivot = rank;
-        while (pivot < rows.size() && dy_sign(rows[pivot][j]) == 0) {
-            ++pivot;
-        }
-        if (pivot == rows.size()) {
-            return true; // column j depends on those before it
-        }
-        std::swap(rows[pivot], rows[rank]);
-        for (std::size_t i = rank + 1; i < rows.size(); ++i) {
-            const Dyadic factor = rows[i][j];
-            for (std::size_t k = j; k < columns; ++k) {
-                rows[i][k] =
-                    dy_sub(dy_mul(rows[rank][j], rows[i][k]), dy_mul(factor, rows[rank][k]));
-            }
-        }
-        ++rank;
-    }
-    return false;
-}
-
-// Whether x is shown to be no strict local minimizer of a bounded problem with a certificate: there
-// is a d != 0 with d'Hd <= 0 along which x can move both ways, because d is 0 at every bound that x
-// is at and orthogonal to every row with a side near x. For small t the mean of q(x + t d) and
-// q(x - t d) is then at most q(x). No slope is read, so no tolerance of the first order matters.
-// "Near" is far more than a tolerance of a row, so no row that an end holds is left out; a d that
-// is lost by that is only not found.
-// A variable in no term is left out, because "strict" speaks of the other variables only
-// (cert::second_order()). That hides no other d: its part along such a variable is in no row and
-// in no d'Hd, and without it d shows the same.
-inline bool shown_not_strict(const Problem &p, const Values &x) {
-    std::vector<std::size_t> free;
-    for (std::size_t j = 0; j < p.n(); ++j) {
-        if (p.in_no_term(j) || !(p.box[j].lower < x[j] && x[j] < p.box[j].upper)) {
-            continue;
-        }
-        if (p.in_f(j)) { // in no row
-            return p.h[j][j] <= 0.0;
-        }
-        free.push_back(j);
-    }
-    // Without the columns of F, d'Hd is |Bd|^2 but for a power of two; for these d >= 0.
-    std::vector<std::vector<Dyadic>> rows;
-    const auto add = [&](const Values &row) {
-        std::vector<Dyadic> part;
-        for (const std::size_t j : free) {
-            part.push_back(decode(row[j]));
-        }
-        rows.push_back(std::move(part));
-    };
-    for (const Values &row : p.root) {
-        add(row);
-    }
-    for (std::size_t i = 0; i < p.m(); ++i) {
-        Dyadic size = decode(1.0);
-        for (std::size_t j = 0; j < p.n(); ++j) {
-            size = larger(size, dy_abs(dy_mul(decode(p.a[i][j]), decode(x[j]))));
-        }
-        const Dyadic activity = dot(p.a[i], x);
-        const auto near = [&](double side) {
-            return is_finite(side) &&
-                   dy_cmp(dy_abs(dy_sub(activity, decode(side))),
-                          times(0x1p-10, larger(size, dy_abs(decode(side))))) <= 0;
-        };
-        if (near(p.sides[i].lower) || near(p.sides[i].upper)) {
-            add(p.a[i]);
-        }
-    }
-    return has_null_vector(std::move(rows), free.size());
-}
-
-inline bool report_is_wrong(const Problem &p, Claim claim, const Values &x,
-                            SecondOrderReport report) {
+inline bool report_is_wrong(const Problem &p, Claim claim, SecondOrderReport report) {
     switch (report) {
     case SecondOrderReport::kNone:
+    case SecondOrderReport::kStrict:
         return false;
     case SecondOrderReport::kConvex:
-        return shown_indefinite(p);
-    case SecondOrderReport::kStrict:
-        return claim == Claim::kOptimal && p.truth == Truth::kBounded && shown_not_strict(p, x);
+        return is_indefinite(p);
     case SecondOrderReport::kUncertified:
         return claim == Claim::kOptimal;
     }
@@ -689,9 +604,8 @@ inline bool report_is_wrong(const Problem &p, Claim claim, const Values &x,
 /// not convex.
 ///
 /// The REPORT OF THE SECOND ORDER is judged on every problem, also where the end is right or claims
-/// nothing, kReportIsWrong: "convex" where H is shown to be indefinite; a strict minimizer where a
-/// direction shows on a bounded problem that x is none; "optimal" without a certificate. A report
-/// that is not refuted need not be true: what is not shown is not counted.
+/// nothing, kReportIsWrong: "convex" where H is not positive semidefinite; "optimal" without a
+/// certificate. A strict minimizer is not judged here: strict_defect() of exact_terminal.h does it.
 ///
 /// A point in the box that breaks row i by v_i has at least the proven bound less sum_i |y_i| v_i.
 /// One below that shows that the known answer is wrong.
@@ -778,7 +692,7 @@ inline Verdict judge(const Problem &p, const Known &known, Claim claim, const Va
     const bool nothing_wrong = out.what == Judgement::kRight || out.what == Judgement::kNoAnswer ||
                                out.what == Judgement::kOptimalExplained ||
                                out.what == Judgement::kOptimalLocally;
-    if (nothing_wrong && detail_check::report_is_wrong(p, claim, x, report)) {
+    if (nothing_wrong && detail_check::report_is_wrong(p, claim, report)) {
         out.what = Judgement::kReportIsWrong;
     }
     return out;
