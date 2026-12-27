@@ -193,10 +193,12 @@ take seconds with millions of nonzeros.
     that keeps it zero to first order does their curvature, weighted with the multipliers, lower the
     violation, to a tolerance relative to the size of all their second derivatives. Smaller negative
     curvature can be missed: with more than 105 variables, one smaller than one millionth (1e-6) of
-    the largest entry of that weighted matrix of second derivatives can be passed over. With column
-    scaling also a slope or a curvature along a variable
-    near its bound: [known limitation 6](known-limitations.md) says when, and what helps. `kPassed`
-    says nothing about constraints satisfied by more than `feasibility_tol`, or about curved paths.
+    the largest entry of that weighted matrix of second derivatives can be passed over. A constraint
+    within `feasibility_tol` of its limit can block a line however small its gradient, if that is
+    not exactly zero, and the check can then miss that the violation falls along the line. With
+    column scaling it can also miss a slope or a curvature along a variable near its bound.
+    [Known limitation 6](known-limitations.md) says more about these cases. `kPassed` says nothing
+    about constraints satisfied by more than `feasibility_tol`, or about curved paths.
   - `kLimited`: the check could not decide. The point is stationary in the sense above; whether it is
     a local minimizer of the violation is not known, and a point of lower violation, or one that
     satisfies the constraints, can be close by. The flag does not exclude this.

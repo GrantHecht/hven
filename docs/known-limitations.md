@@ -162,11 +162,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    curvature of another. With column scaling the check reads this limit in the solver's scaled
    variables. It also reads there which variables are at a bound, and whether the multiplier of a
    bound is large enough to hold its variable. So it can also miss a slope or a curvature along a
-   variable near its bound. And it treats a constraint that is close to its limit as blocking. Where
-   such a constraint changes only slightly along a direction, a step in that direction can lower
-   the violation although the check has passed. No `qp_mode` avoids this. *Today:* bring the
-   variables to comparable size, and start again from another point where an `infeasible` is in
-   doubt.
+   variable near its bound. With or without scaling, a constraint within `feasibility_tol` of its
+   limit can block a line however small its gradient, if that is not exactly zero, and the check can
+   then miss that the violation falls along the line. This includes a gradient of the size of
+   rounding errors; we have seen it close to points where the gradient of such a constraint
+   vanishes. No `qp_mode` avoids this. *Today:* bring the variables to comparable size, and start
+   again from another point where an `infeasible` is in doubt.
 
    **Where the check cannot decide.** The solve then ends `kInfeasible` with
    `infeasibility_second_order` at `kLimited`: with the multipliers returned the point is stationary
