@@ -189,12 +189,15 @@
 //    stays hidden. probe_zero_multiplier_drops runs at the would-be-kOptimal
 //    exit and tentatively drops each such member, most-recently-added first,
 //    re-running the gate; a kWrong makes the drop real and RESUMES the loop.
-//    TWO KNOWN GAPS remain. (a) One at a time: negative curvature that needs two
+//    THREE KNOWN GAPS remain. (a) One at a time: negative curvature that needs two
 //    members released together is not seen. (b) A member whose drop was made real
 //    is exempt from the probe for the rest of the solve, and the post-probe
 //    restart below can pin a dropped bound back at an unmoved x; the loop can then
 //    certify that point without probing the bound again, so a SINGLE weakly active
-//    constraint can be missed as well.
+//    constraint can be missed as well. (c) A member is probed only where its computed
+//    multiplier is at most optimality_tol, absolute and in the row's own units. Rounding
+//    can put a multiplier that is exactly zero above that, and above the terminal
+//    certificate's weak tolerance too; the member is then neither probed nor counted.
 //
 //    Suspect-stall gate. When the verdict for the system the FINAL iterate was
 //    solved from is kSuspect, kOptimal may be certified only after an explicit

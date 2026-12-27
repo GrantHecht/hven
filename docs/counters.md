@@ -208,8 +208,9 @@ repairs); `row_structural`, `_row_feasibility`, `_bound`, `_cap`,
 `_sign`, `_stationarity`, `_complementarity` and `_second_order_unverified` count readings that FAILED, by the
 first condition that failed (in that order: a row past the walk's structural margin, a failing bound,
 a gray row, then the rest); `weakly_active` readings with a working member whose
-multiplier is at most 10 `optimality_tol` of the data scale; `reprices` readings whose
-re-price moved a pinned bound multiplier past rounding. The residuals themselves are on
+multiplier, as computed, is at most 10 `optimality_tol` of the data scale (0 is no assurance that no
+multiplier is exactly zero); `reprices` readings whose re-price moved a pinned bound multiplier past
+rounding. The residuals themselves are on
 `QpSolution::certificate` (`detail::TerminalCertificate`). Folded into `SqpCounters::diagnostics.terminal_certificate`
 (below).
 

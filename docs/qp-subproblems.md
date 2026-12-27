@@ -203,8 +203,8 @@ proofs: proofs/lean (QpKernelProofs), merged separately.)
   a clean agreement (`matrix` `working_face_kkt`, `diagonal` `scalar_shifts`, the two shifts that
   matrix carried — the dual shift reads `0` when a re-read without the dual shift decided);
   `unverified` otherwise. The walk's main exit keeps no inertia counts, so `inertia` is absent;
-  `weak_working_members` is present. A `kInexact` answer with reason `second_order_unverified`
-  is always `unverified`.
+  `weak_working_members` is present; a count of 0 is no assurance (below). A `kInexact` answer
+  with reason `second_order_unverified` is always `unverified`.
 - **Face refinement** (the walk's refinement of an SSN or IPQP answer). `indicated` on
   `refined_face_kkt`, with the counts and the effective shifts; a refinement that fails carries
   the default report and is not the answer.
@@ -228,8 +228,11 @@ modified on the critical cone.
 
 1. It is a statement about a regularized matrix in floating point, not about the QP.
 2. When `weak_working_members > 0`, a positive definite reduced Hessian on the working face does
-   not imply a local minimizer. Two examples on the box `[0, 1]²`, both at the origin with
-   `g = 0`, so `Hx + g = 0` there and both bound multipliers are zero:
+   not imply a local minimizer. A count of 0 is no assurance that it does: the count goes by the
+   computed multipliers, and rounding can put one that is exactly zero above its limit
+   ([known-limitations.md](known-limitations.md), "The walk releases weak members one at a time").
+   Two examples of weak members on the box `[0, 1]²`, both at the origin with `g = 0`, so
+   `Hx + g = 0` there and both bound multipliers are zero:
    - **L1**, `q(x) = −x₁x₂`. Releasing either bound alone moves along an axis, where `q ≡ 0`; but
      `q(t, t) = −t² < 0`.
    - **L2**, `H = [[1, −2], [−2, 1]]`, `q(x) = ½(x₁² − 4x₁x₂ + x₂²)`. Releasing either bound alone
@@ -246,7 +249,11 @@ modified on the critical cone.
    [known-limitations.md](known-limitations.md) ("The walk releases weak members one at a time") and pinned by
    `tests/qp/test_qp_second_order_limits.cpp`.
 3. For the semismooth-Newton and interior-point engines the matrix read is not the KKT matrix of
-   any working face (`ssn_generalized_jacobian`, `ipqp_proximal_kkt`).
+   any working face (`ssn_generalized_jacobian`, `ipqp_proximal_kkt`). These engines give no
+   count of weakly active constraints: `weak_working_members` is absent on their answers, which
+   says nothing about whether there are any. Where the walk's face refinement has replaced such an
+   answer, the count is the refinement's; it releases no weak member, and 0 is no assurance there
+   either.
 4. With `formulation` `quasi_newton_mixed_lift` the matrix is the lifted problem's (quasi-Newton
    mode), not the QP the SQP engine posed.
 

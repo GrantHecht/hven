@@ -131,10 +131,12 @@ struct QpSecondOrderDiagnostics {
     std::optional<QpConvexityBasis> convexity_basis;
     /// Present iff the label is kIndicated.
     std::optional<QpIndication> indication;
-    /// Working-set members whose multiplier is within the weak tolerance, counted by a producer
-    /// that has a discrete working set and read it (the walk, face refinement). Absent = not
-    /// counted (SSN, IPQP); never 0 for "not counted". When > 0, a positive definite reduced
-    /// Hessian on the working face does not imply a local minimizer.
+    /// Working-set members whose computed multiplier is within the weak tolerance, counted by a
+    /// producer that has a discrete working set and read it (the walk, face refinement). Absent =
+    /// not counted (SSN, IPQP), which says nothing about whether there are any; never 0 for "not
+    /// counted". When > 0, a positive definite reduced Hessian on the working face does not imply
+    /// a local minimizer. 0 is no assurance: rounding can put a multiplier that is exactly zero
+    /// above the tolerance (docs/known-limitations.md, 28).
     std::optional<Index> weak_working_members;
     bool operator==(const QpSecondOrderDiagnostics &) const = default;
 };

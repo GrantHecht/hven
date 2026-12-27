@@ -500,12 +500,22 @@ experimental options).*
 28. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
     probes the working members whose multiplier is (near) zero by releasing each alone. A release
     that exposes negative curvature is kept and the walk goes on; that member is not probed again
-    in the same solve. This leaves two gaps.
+    in the same solve. This leaves three gaps.
 
     A single weak member can be missed. After a kept release the walk may have to restart, and the
     restart can put the released bound back at the same point. The bound is then not probed again,
     and the walk can return `kOptimal` at the point where the probe had just found negative
     curvature. Observed on macOS arm64 with Apple Accelerate; not checked on Linux or Windows.
+
+    A weak member can go unnoticed. The walk probes a member only where its computed multiplier is
+    at most `qp.optimality_tol` in size. `weak_working_members` counts it up to a larger limit: 10
+    times `qp.optimality_tol`, multiplied by the largest entry of `g` and `Hx` where that is above
+    1 in size. Rounding can put a multiplier that is exactly zero above these limits, most easily
+    that of a row with small coefficients, because the multiplier of a row grows as its
+    coefficients shrink. A member above the first limit is not probed, and one above both is not
+    counted either. The walk can then return `kOptimal`, labelled `indicated` and with a count of
+    0, at a point where the objective still falls once that member is released. Observed on macOS
+    arm64 with Apple Accelerate; not checked on Linux or Windows.
 
     Two weak members can hide a direction together. Releasing one member at a time cannot
     see a direction of negative curvature that needs two members released together. Lean proves
@@ -528,8 +538,10 @@ experimental options).*
       at the origin, labelled `indicated` (the declaration carried as a diagnostic, not credited).
     - *Windows:* not yet observed.
 
-    *Today:* a `kOptimal` walk answer with `weak_working_members > 0` (one is enough) and label
-    `indicated` is not known to be a local minimizer of the QP. The walk never labels an answer
+    *Today:* a `kOptimal` walk answer labelled `indicated` is not known to be a local minimizer of
+    the QP. With `weak_working_members > 0` (one is enough) there is a known reason for doubt; a
+    count of 0 is no assurance. The semismooth-Newton and interior-point QP engines give no such
+    count, and their `indicated` answers can be at such a point too. No engine labels an answer
     `certified`.
 29. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
     memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
