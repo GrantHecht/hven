@@ -350,16 +350,26 @@ mut("ME5", "an exit refusal counted on contract errors",
 
 # ---- the five fold-drop mutants: the experimental store's fold
 # (`+=`, which carries the qp.witness_* counters since step 9a of the final API round) dropped at SQP
-# fold site k, killed by the SqpWitnessFold test of site k.
-FOLD = "%s.diagnostics.experimental += %s.counters.diagnostics.experimental;"
-for _mid, _args, _killer, _site in (
-        ("MF1", ("st.out.counters", "mj.qs"), "MainSubproblemReadsAreFolded", "main subproblem"),
-        ("MF2", ("st.out.counters", "mj.qs_soc"), "SocResolveReadsAreFolded", "SOC resolve"),
-        ("MF3", ("st.out.counters", "retried"), "CapRetryReadsAreFolded", "cap retry"),
-        ("MF4", ("out", "qs_e"), "ElasticRungReadsAreFolded", "elastic rung"),
-        ("MF5", ("st.out.counters", "phase"), "RestorationPhaseReadsAreFolded", "restoration phase")):
-    mut(_mid, "the witness fold dropped at the %s site" % _site, [(FOLD % _args, "(void)0;")],
-        ["SqpWitnessFold." + _killer], file=SQP)
+# fold site k, killed by the SqpWitnessFold test of site k. Sites 1-4 fold through
+# accumulate_qp_counters, so their mutant hands it a copy of that site's counters with the
+# experimental store cleared; site 5 folds the store itself.
+WALK_FOLD = "detail::accumulate_qp_counters(%s, %s.counters);"
+UNFOLDED = ("{ QpCounters unfolded = %s.counters; unfolded.diagnostics.experimental = {};"
+            " detail::accumulate_qp_counters(%s, unfolded); }")
+for _mid, _total, _answer, _killer, _site in (
+        ("MF1", "st.out.counters", "mj.qs", "MainSubproblemReadsAreFolded", "main subproblem"),
+        ("MF2", "st.out.counters", "mj.qs_soc", "SocResolveReadsAreFolded", "SOC resolve"),
+        ("MF3", "st.out.counters", "retried", "CapRetryReadsAreFolded", "cap retry"),
+        ("MF4", "out", "qs_e", "ElasticRungReadsAreFolded", "elastic rung")):
+    old = WALK_FOLD % (_total, _answer)
+    if _mid == "MF4":
+        old = old[len("detail::"):]  # this site is inside namespace detail
+    mut(_mid, "the witness fold dropped at the %s site" % _site,
+        [(old, UNFOLDED % (_answer, _total))], ["SqpWitnessFold." + _killer], file=SQP)
+mut("MF5", "the witness fold dropped at the restoration phase site",
+    [("st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;",
+      "(void)0;")],
+    ["SqpWitnessFold.RestorationPhaseReadsAreFolded"], file=SQP)
 
 
 def run(cmd, cwd, check=True, capture=True):
