@@ -36,6 +36,7 @@ list(APPEND _hven_qp_sources
     test_ipqp_warm_restart.cpp
     test_qp_boundary_refusals.cpp
     test_qp_dump.cpp
+    test_qp_record.cpp
     test_qp_row_contract.cpp
     test_qp_second_order.cpp
     test_qp_second_order_limits.cpp
@@ -268,6 +269,27 @@ target_link_libraries(hven_qp_kernel_sets PRIVATE hven::hven)
 target_compile_options(hven_qp_kernel_sets PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_qp_kernel_sets PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
 set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_sets)
+
+################################################################################
+# QP recorder (qp_record/record.cpp, qp_record/README.md): a TEST-ONLY plain executable like the
+# ones above. It solves a fixed list of nonlinear problems and keeps the QP subproblems that the
+# library's dump writes. Its rule is in qp_record/record.h and has a test in hven_qp_tests,
+# test_qp_record.cpp.
+################################################################################
+
+add_custom_target(hven_qp_record_commit
+    COMMAND ${CMAKE_COMMAND} "-DREPO=${HVEN_REPO_ROOT}"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/qp_record_commit.h"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/qp_record/commit.cmake"
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/qp_record_commit.h")
+add_executable(hven_qp_record qp_record/record.cpp)
+add_dependencies(hven_qp_record hven_qp_record_commit)
+target_link_libraries(hven_qp_record PRIVATE hven::hven)
+target_compile_options(hven_qp_record PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_qp_record PRIVATE ${HVEN_TESTS_INCLUDE_ROOT}
+    "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_definitions(hven_qp_record PRIVATE HVEN_QP_RECORD_FP_MODE="${HVEN_FP_MODE}")
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_record)
 
 ################################################################################
 # The Python dump reader's self-test (tests/qp/oracle_harness/qpio_selftest.py): qpio.py's grammar
