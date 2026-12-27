@@ -8,7 +8,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -49,9 +51,7 @@ TEST(QpRecord, TwoRecordingsAreTheSameBytesAndTheCheckSeesAChange) {
         files.push_back(e.path().filename().string());
         EXPECT_EQ(bytes_of(e.path()), bytes_of(b.path / e.path().filename())) << files.back();
     }
-    // At least one QP of each solve: 2 small problems, 4 starts, 2 Hessians.
-    EXPECT_EQ(starts_of(kLargeModel), 4);
-    EXPECT_EQ(starts_of(kLargeModel + 1), 2);
+    // At least one QP of each solve: 2 problems, 4 starts, 2 Hessians.
     ASSERT_GE(files.size(), 16U + 1U);
     EXPECT_TRUE(check(a.path).empty());
 
@@ -101,6 +101,52 @@ TEST(QpRecord, TheThinningKeepsTheFirstOnesEveryStepAndTheLast) {
               static_cast<std::ptrdiff_t>(expected.size()));
 }
 
+// HS10 whose objective throws from its k-th evaluation after the first on.
+class ThrowingHs10 : public hven::test_support::Hs10Model {
+  public:
+    explicit ThrowingHs10(int k) : left_(k) {}
+    double eval_f(const hven::Vec &x) const override {
+        if (--left_ < 0) {
+            throw std::runtime_error("the model stops here");
+        }
+        return Hs10Model::eval_f(x);
+    }
+
+  private:
+    mutable int left_;
+};
+
+// An exception leaves solve() between a QP solve and the next callback: the files written since
+// the last callback are thinned after it, and the last one is kept though only that rule keeps it.
+TEST(QpRecord, ASolveThatEndsByAnExceptionKeepsItsLastQp) {
+    const Folder dir("qp_record_throw");
+    bool met = false;
+    for (int k = 1; k < 100 && !met; ++k) {
+        fs::remove_all(dir.path);
+        fs::create_directories(dir.path);
+        const ThrowingHs10 model(k);
+        Pruner pruner(dir.path);
+        const std::string end = solve_and_thin(model, model.start_point(),
+                                               hven::SqpHessianMode::kExact, dir.path, pruner);
+        if (!end.starts_with("threw") || pruner.files().empty()) {
+            continue;
+        }
+        // What is on disk is what the pruner lists, up to the newest file of the writer.
+        std::set<std::string> on_disk, listed;
+        for (const auto &e : fs::directory_iterator(dir.path)) {
+            on_disk.insert(e.path().filename().string());
+        }
+        for (const auto &[index, file] : pruner.files()) {
+            listed.insert(file.path.filename().string());
+        }
+        ASSERT_EQ(on_disk, listed) << "k = " << k;
+        const hven::Index last = pruner.files().back().first;
+        EXPECT_EQ(last, pruner.solves() - 1);
+        met = last >= kHead && !keeps(last);
+    }
+    EXPECT_TRUE(met) << "no solve ended by the exception with a last QP that only that rule keeps";
+}
+
 TEST(QpRecord, ReservedProblemsAreRefusedAndNotListed) {
     for (const char *name : {"hs1", "HS01", "Hs-24", "hs_38", "HS 76", "hs76i"}) {
         EXPECT_TRUE(is_reserved(name)) << name;
@@ -110,6 +156,7 @@ TEST(QpRecord, ReservedProblemsAreRefusedAndNotListed) {
     }
     for (const Problem &p : problems()) {
         EXPECT_FALSE(is_reserved(p.name)) << p.name;
+        EXPECT_EQ(p.by_name_only, p.name == "chain-320") << p.name;
     }
 }
 

@@ -56,6 +56,7 @@ inline bool is_reserved(const std::string &name) {
 struct Problem {
     std::string name;
     std::function<std::shared_ptr<const hven::detail::NlpModel>()> make;
+    bool by_name_only = false; ///< not in the standing set; recorded only where it is named
 };
 
 /// The list, in its order: a problem's place in it seeds its starts, so append, never insert.
@@ -93,15 +94,14 @@ inline std::vector<Problem> problems() {
     for (const Index k : {50, 200}) {
         add("pathbound", k, path);
     }
+    add("chain", 320, chain);
+    out.back().by_name_only = true; // its QPs take several times as long as the whole set
     return out;
 }
 
 // ---- the starts ---------------------------------------------------------------------------------
 
-/// Four starts, and two for a model with more than kLargeModel variables: the large ones take
-/// nearly all of the time that the set takes to solve.
-inline constexpr Index kLargeModel = 100;
-inline int starts_of(Index n) { return n <= kLargeModel ? 4 : 2; }
+inline constexpr int kStarts = 4;
 
 /// splitmix64: integer arithmetic only.
 inline std::uint64_t next_random(std::uint64_t &state) {
@@ -223,8 +223,31 @@ inline std::pair<std::uint64_t, std::size_t> checksum(const fs::path &path) {
 inline constexpr const char *kManifest = "manifest.tsv";
 inline constexpr const char *kHeader = "header.txt";
 
-/// Records the problems named in @p only (all of them if it is empty) into @p out, which must be
-/// new or empty: the dump files and manifest.tsv. One line for each SQP solve goes to @p log.
+/// One SQP solve with the dump going to @p stage, thinned by @p pruner while it runs and once
+/// more after it has ended, however it ended. Returns how it ended, for the log.
+inline std::string solve_and_thin(const hven::detail::NlpModel &model, const Vec &x0,
+                                  SqpHessianMode mode, const fs::path &stage, Pruner &pruner) {
+    SqpSolver solver(options_of(mode, stage.string()));
+    solver.set_iteration_callback(
+        [&pruner](const IterationEvent &) {
+            pruner.prune();
+            return CallbackAction::kContinue;
+        },
+        kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+    std::string end;
+    try {
+        const SqpResult r = solver.solve(hven::detail::problem_ref(model), x0);
+        end =
+            fmt::format("status {} majors {}", static_cast<int>(r.status), r.counters.major_iters);
+    } catch (const std::exception &e) {
+        end = fmt::format("threw {}", e.what()); // its QPs are kept like any others
+    }
+    pruner.prune();
+    return end;
+}
+
+/// Records the problems named in @p only (the standing set if it is empty) into @p out, which must
+/// be new or empty: the dump files and manifest.tsv. One line for each SQP solve goes to @p log.
 inline void record(const fs::path &out, const std::vector<std::string> &only,
                    const std::vector<SqpHessianMode> &hessians, std::ostream &log) {
     const std::vector<Problem> all = problems();
@@ -242,33 +265,19 @@ inline void record(const fs::path &out, const std::vector<std::string> &only,
                 "\tbytes\tfnv1a64\n";
     for (std::size_t place = 0; place < all.size(); ++place) {
         const Problem &p = all[place];
-        if (!only.empty() && std::find(only.begin(), only.end(), p.name) == only.end()) {
+        if (only.empty() ? p.by_name_only
+                         : std::find(only.begin(), only.end(), p.name) == only.end()) {
             continue;
         }
         const auto model = p.make();
-        for (int s = 0; s < starts_of(model->n()); ++s) {
+        for (int s = 0; s < kStarts; ++s) {
             const Vec x0 = start_of(model->start_point(), static_cast<Index>(place), s);
             for (const SqpHessianMode mode : hessians) {
                 const char *hessian = mode == SqpHessianMode::kExact ? "exact" : "qn";
                 const fs::path stage = out / "stage";
                 fs::create_directory(stage);
                 Pruner pruner(stage);
-                SqpSolver solver(options_of(mode, stage.string()));
-                solver.set_iteration_callback(
-                    [&pruner](const IterationEvent &) {
-                        pruner.prune();
-                        return CallbackAction::kContinue;
-                    },
-                    kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
-                std::string end;
-                try {
-                    const SqpResult r = solver.solve(hven::detail::problem_ref(*model), x0);
-                    end = fmt::format("status {} majors {}", static_cast<int>(r.status),
-                                      r.counters.major_iters);
-                } catch (const std::exception &e) {
-                    end = fmt::format("threw {}", e.what()); // its QPs are kept like any others
-                }
-                pruner.prune();
+                const std::string end = solve_and_thin(*model, x0, mode, stage, pruner);
                 for (const auto &[index, f] : pruner.files()) {
                     const std::string file =
                         fmt::format("{}_s{}_{}_{}_{:05d}_d{}_m{}_{}.txt", p.name, s, hessian,
