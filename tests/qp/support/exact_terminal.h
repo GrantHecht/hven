@@ -333,29 +333,38 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
 
 /// The first thing that keeps x from being what "certified strict" says; empty if it is that:
 ///
-///   Set the slopes along the free directions to 0, and move onto x every held side that x misses
-///   and every other side that x oversteps; all of this is within the tolerances, and nothing else
-///   is changed. Then x is a strict local minimizer, and every side that holds it has a slope above
-///   the tolerance.
+///   For every variable that no side holds, take from its cost its slope: its entry of c + Hx less
+///   its column times the returned multipliers. Move onto x every held side that x misses and every
+///   other side that x oversteps. Each cost then changes by at most 10 x the optimality tolerance x
+///   max(1, |its entry of c + Hx|), each side by at most the feasibility tolerance x
+///   max(1, |side|), and nothing else is changed. Then x is a strict local minimizer of this QP,
+///   and every side that holds it, equal sides aside, has a slope above the tolerance.
 ///
-/// Of the result only x and the labels are read. The basic labels B are one for each row, with
-/// nonsingular columns of [A -I]; d_l is the slope of every other label l, d_l = g_l - (column l)'y
-/// with g = c + H x (0 for a slack) and B'y = g_B. A label that is not basic is held if it is
-/// nonbasic and d_l is above its limit, and free otherwise. All of it is exact, and the limits are
-/// formed here: 10 optimality_tolerance max(1, |g_j|) for a column j whose bounds differ, and
-/// a slack is within its limit if a_ij d_i is within that of each of them. Asked is:
-///   1. x misses no side by more than feasibility_tolerance, nor is it farther from a held one;
-///   2. a held slope has the sign of its side, unless both sides are at x after the moves;
-///      a free slope is within its limit;
-///   3. H is positive definite on the free directions, those that keep every held label.
+/// Of the result only x, the labels and the row multipliers y are read. All of it is exact, and the
+/// limits are formed here. A label is fixed if its two sides are both at x after the moves; equal
+/// sides that x misses are one side and move together. A variable can move if it is not fixed.
+/// For a row that is not fixed y_i counts as 0 unless the row is nonbasic and y_i above the limit,
+/// that is |a_ij y_i| above that of some variable j that can move. With these y, a variable j has
+/// the slope w_j = g_j - sum_i a_ij y_i, g = c + H x. Asked is:
+///   1. x misses no side by more than the feasibility tolerance itself, whatever the size of the
+///      side, nor is it farther from the side of a nonbasic label;
+///   2. a slope above the limit, w_j or y_i, is that of a nonbasic label and has the sign of its
+///      side. That label is held, a fixed one is too, and every other one is free;
+///   3. H is positive definite on the steps that keep every held label. The basis serves for these
+///      steps only.
 ///
-/// That is enough, for ANY labels: wrong ones can lose a true word and cannot save a false one.
-/// Take the free slopes out of the costs, each as a multiple of x_l or of the activity of its row.
-/// For a step v that the moved sides allow, the objective then changes by
-///   sum over the held l of |d_l| |v_l| + v'Hv / 2,
-/// because d_l v_l >= 0. v is linear in its held and its free part, and by 3 v'Hv is at least
-/// a |free part|^2 less b |v| |held part|, a > 0. For a small v != 0 the sum is larger than what is
-/// lost by b. Sides that were not named only take points away.
+/// That is enough for ANY labels and ANY y: wrong ones can lose a true word and cannot save a false
+/// one. A step v with the row activities A v that the moved sides allow changes the objective, once
+/// the slopes within the limit are out of the costs, by
+///   sum over the held labels of |slope| |step of the label| + v'Hv / 2,
+/// because g'v = sum_j w_j v_j + sum_i y_i (A v)_i for every y, and a fixed label has no step. By 3
+/// v'Hv is at least a |v|^2 less b |v| |held part of v|, a > 0. For a small v != 0 the sum is
+/// larger than what is lost by b. Sides that were not named only take points away.
+///
+/// WHAT IT DOES NOT PROMISE: the word is about the changed problem. With a small coefficient the
+/// objective of the given one can still fall from x: for 2^-30 x0 + x1 = 0 with x1 >= 0 and the
+/// costs 2^-28 and 1, x = 0 is strict once the first cost is 0, and as given the objective falls by
+/// 3 for every unit of x1.
 ///
 /// A variable in no term of the problem cannot pass if it can move: its slope is 0, so it is free,
 /// and H is 0 along it; as a basic label it makes the basis singular.
@@ -369,12 +378,14 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     const auto named = [](const char *what, std::size_t l) {
         return std::string(what) + ": label " + std::to_string(l);
     };
+    const auto at_lower = [&](std::size_t l) {
+        return r.labels.side[l] == detail::basis::NonbasicSide::kLower;
+    };
 
-    // 1. By label: the sides, and whether both are at x after the moves.
+    // 1.
     const std::vector<ExactRow> rows = exact_rows(in, r.x);
     const Dyadic tolerance = decode(in.feasibility_tolerance);
     std::vector<std::uint8_t> fixed(n + m);
-    std::vector<std::uint8_t> off(n + m);
     std::vector<std::size_t> basic;
     std::vector<std::size_t> others;
     for (std::size_t l = 0; l < n + m; ++l) {
@@ -392,11 +403,15 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
         if (dy_cmp(below, tolerance) > 0 || dy_cmp(above, tolerance) > 0) {
             return named("beyond the tolerance of a side", l);
         }
-        const bool at_lower = r.labels.side[l] == detail::basis::NonbasicSide::kLower;
-        const Dyadic &held = at_lower ? below : above;
-        fixed[l] = side.lower == side.upper || dy_sign(at_lower ? above : below) >= 0;
-        off[l] =
-            !is_finite(at_lower ? side.lower : side.upper) || dy_cmp(dy_abs(held), tolerance) > 0;
+        const bool nonbasic = r.labels.state[l] == LabelState::kNonbasic;
+        if (nonbasic && (!is_finite(at_lower(l) ? side.lower : side.upper) ||
+                         dy_cmp(dy_abs(at_lower(l) ? below : above), tolerance) > 0)) {
+            return named("not at its side", l);
+        }
+        // The side of a nonbasic label is moved onto x also if x is inside.
+        fixed[l] =
+            side.lower == side.upper || ((dy_sign(below) >= 0 || (nonbasic && at_lower(l))) &&
+                                         (dy_sign(above) >= 0 || (nonbasic && !at_lower(l))));
     }
 
     // The columns of [A -I], first those of the basis: D [I, B^-1 (the others)].
@@ -426,66 +441,67 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     if (!eliminate_basis(solved)) {
         return "a singular basis";
     }
-    const Dyadic d{m == 0 ? BigInt(1) : solved[0][0], 0};
 
-    // 2. The slopes times D, and the limits times |D|.
-    std::vector<Dyadic> gradient(n + m, dy_zero());
+    // 2. The slopes, with y counted as said above.
+    std::vector<Dyadic> slope(n + m, dy_zero());
     std::vector<Dyadic> limit(n);
     for (std::size_t j = 0; j < n; ++j) {
-        gradient[j] = decode(in.cost[j]);
+        slope[j] = decode(in.cost[j]);
         if (in.hessian.outer != nullptr) {
             for (auto t = in.hessian.outer[j]; t < in.hessian.outer[j + 1]; ++t) {
-                gradient[j] =
-                    dy_add(gradient[j],
-                           dy_mul(decode(in.hessian.values[t]),
-                                  decode(r.x[static_cast<std::size_t>(in.hessian.inner[t])])));
+                slope[j] = dy_add(
+                    slope[j], dy_mul(decode(in.hessian.values[t]),
+                                     decode(r.x[static_cast<std::size_t>(in.hessian.inner[t])])));
             }
         }
-        const Dyadic size = dy_abs(gradient[j]);
+        const Dyadic size = dy_abs(slope[j]);
         const Dyadic one = decode(1.0);
         limit[j] = dy_mul(dy_mul(decode(10.0), decode(in.optimality_tolerance)),
-                          dy_mul(dy_abs(d), dy_cmp(size, one) > 0 ? size : one));
+                          dy_cmp(size, one) > 0 ? size : one);
     }
-    std::vector<std::size_t> free;
-    for (std::size_t c = 0; c < others.size(); ++c) {
-        const std::size_t l = others[c];
-        Dyadic slope = dy_mul(d, gradient[l]);
-        for (std::size_t k = 0; k < m; ++k) {
-            slope = dy_sub(slope, dy_mul({solved[k][m + c], 0}, gradient[basic[k]]));
-        }
-        bool above = false;
-        bool moves = false; // whether a column that can move is in it
+    std::vector<std::uint8_t> above(n + m);
+    for (std::size_t i = 0; i < m; ++i) {
+        const std::size_t l = n + i;
+        const Dyadic y = decode(r.row_multipliers[i]);
         for (std::size_t j = 0; j < n; ++j) {
-            const double entry = l < n ? (j == l ? 1.0 : 0.0) : a[(l - n) * n + j];
-            if (entry != 0.0 && in.lower[j] != in.upper[j]) {
-                moves = true;
-                above = above || dy_cmp(dy_abs(dy_mul(decode(entry), slope)), limit[j]) > 0;
+            if (a[i * n + j] != 0.0 && fixed[j] == 0) {
+                above[l] |= dy_cmp(dy_abs(dy_mul(decode(a[i * n + j]), y)), limit[j]) > 0 ? 1 : 0;
             }
         }
-        const bool nonbasic = r.labels.state[l] == LabelState::kNonbasic;
-        if (nonbasic && off[l]) {
-            return named("not at its side", l);
-        }
-        if (nonbasic && (fixed[l] != 0 || (l >= n && !moves))) {
+        above[l] &= r.labels.state[l] == LabelState::kNonbasic ? 1 : 0;
+        if (fixed[l] == 0 && above[l] == 0) {
             continue;
         }
-        if (!above) {
-            for (std::size_t k = 0; k < m; ++k) {
-                solved[k][m + free.size()] = solved[k][m + c]; // free.size() <= c
-            }
-            free.push_back(l);
+        slope[l] = y;
+        for (std::size_t j = 0; j < n; ++j) {
+            slope[j] = dy_sub(slope[j], dy_mul(decode(a[i * n + j]), y));
+        }
+    }
+    for (std::size_t l = 0; l < n + m; ++l) {
+        if (l < n) {
+            above[l] = dy_cmp(dy_abs(slope[l]), limit[l]) > 0 ? 1 : 0;
+        }
+        if (fixed[l] != 0 || above[l] == 0) {
             continue;
         }
-        const bool rises = dy_sign(slope) * dy_sign(d) > 0;
-        if (!nonbasic) {
+        if (r.labels.state[l] != LabelState::kNonbasic) {
             return named("a free slope above the tolerance", l);
         }
-        if (rises != (r.labels.side[l] == detail::basis::NonbasicSide::kLower)) {
+        if ((dy_sign(slope[l]) > 0) != at_lower(l)) {
             return named("a slope of the wrong sign", l);
         }
     }
 
-    // 3.
+    // 3. The free labels beside the basis, and their columns moved together.
+    std::vector<std::size_t> free;
+    for (std::size_t c = 0; c < others.size(); ++c) {
+        if (fixed[others[c]] == 0 && above[others[c]] == 0) {
+            for (std::size_t k = 0; k < m; ++k) {
+                solved[k][m + free.size()] = solved[k][m + c]; // free.size() <= c
+            }
+            free.push_back(others[c]);
+        }
+    }
     return positive_definite(reduced_hessian(in.hessian, n, solved, basic, free))
                ? ""
                : "a reduced Hessian that is not positive definite";

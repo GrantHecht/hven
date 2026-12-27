@@ -247,7 +247,8 @@ TEST(DualRules, AHeldLabelWithinTheLargerLimitCanBeRefusedAPlace) {
 }
 
 // Problems with a known answer: nothing false is said under the rules by column, and few answers
-// are lost against the one scale.
+// are lost against the one scale. The ends under the one scale are counted and not judged: the
+// checks of support/exact_terminal.h read a limit for each column.
 TEST(DualRules, OnKnownProblemsNoEndIsWrong) {
     namespace known = hven::known_answers;
     int answered = 0;
@@ -279,6 +280,7 @@ TEST(DualRules, OnKnownProblemsNoEndIsWrong) {
                             what == known::Judgement::kOptimalExplained ||
                             what == known::Judgement::kOptimalLocally)
                     << known::name_of(what);
+                EXPECT_EQ(hven::kernel_sets::check_end(p, stored.input(), r).value_or(""), "");
             }
         }
     }

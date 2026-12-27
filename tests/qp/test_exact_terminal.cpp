@@ -77,7 +77,7 @@ TEST_F(ExactTerminal, TheBoxHoldsExactly) {
 }
 
 // At the corner (2, 0) the slope of x1 is 0, and x can move along the row; with the cost x1 / 2
-// more it cannot. The multipliers of the answer are not read.
+// more it cannot. The row multiplier of the answer is read, the bound multipliers are not.
 class ExactTerminalClaim : public ExactTerminal {
   protected:
     ExactTerminalClaim() { q.cost[1] = 1.5; }
@@ -97,15 +97,20 @@ TEST_F(ExactTerminalClaim, ACornerIsStrictWithSlopesOfTheRightSign) {
     EXPECT_EQ(strict(), "a slope of the wrong sign: label 1");
     q.upper[1] = 10.0;
     q.cost = {-1.0, 1.5};
+    a.y = {-1.0};
     EXPECT_EQ(strict(), "a slope of the wrong sign: label 2");
     q.cost = {0.0, 1.5};
+    a.y = {0.0};
     EXPECT_EQ(strict(), flat);
     q.cost = {1.0, 1.5};
+    EXPECT_EQ(strict(), "a free slope above the tolerance: label 0"); // y is no multiplier
+    a.y = {1.0};
     for (const LabelState free : {LabelState::kSuperbasic, LabelState::kTemporary}) {
         a.state[1] = free;
         EXPECT_EQ(strict(), "a free slope above the tolerance: label 1");
     }
     a.state = {kN, kN, kN};
+    q.lower[0] = 2.0;
     EXPECT_EQ(strict(), "not one basic label for each row");
 }
 
@@ -113,12 +118,76 @@ TEST_F(ExactTerminalClaim, ACornerIsStrictWithSlopesOfTheRightSign) {
 TEST_F(ExactTerminalClaim, TheSignOfASlopeIsNotThatOfTheBasis) {
     q = Qp{{{-1.0, -1.0}}, {{-kInf, -2.0}}, {{0.0, 10.0}, {0.0, 10.0}}};
     a.side[2] = kUp;
+    a.y = {-1.0};
     q.cost = {1.0, 1.5};
     EXPECT_EQ(strict(), "");
     q.cost = {1.0, 0.5};
     EXPECT_EQ(strict(), "a slope of the wrong sign: label 1");
     q.cost = {-1.0, 1.5};
+    a.y = {1.0};
     EXPECT_EQ(strict(), "a slope of the wrong sign: label 2");
+}
+
+// 2^-27 is within the limit of a slope and 2^-26 is not. Each cost changes by the slope of its own
+// variable for the multipliers of the answer.
+TEST_F(ExactTerminalClaim, TheReturnedMultiplierIsTheOneThatCounts) {
+    a.y = {1.0 - 0x1p-27};
+    EXPECT_EQ(strict(), "");
+    a.y = {1.0 - 0x1p-26};
+    EXPECT_EQ(strict(), "a free slope above the tolerance: label 0"); // a basic variable
+    // 2^-30 x0 + x1 = 0 with x1 >= 0. With the cost of x0 at 0 the origin is strict. For the
+    // multiplier that the basis would give, 2^2, the slope of x1 is -3.
+    q = Qp{{{0x1p-30, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {0.0, kInf}}};
+    q.cost = {0x1p-28, 1.0};
+    a = {{0.0, 0.0}, {0.0}, {0.0, 1.0}, {kB, kN, kN}, {kLo, kLo, kLo}, {}};
+    EXPECT_EQ(strict(), "");
+    a.y = {4.0};
+    EXPECT_EQ(strict(), "a slope of the wrong sign: label 1");
+}
+
+// Two rows on x0 with multipliers within the limit hold nothing and count as 0. What they would
+// take from the cost together, 2^-26, is beyond it.
+TEST_F(ExactTerminalClaim, SmallMultipliersDoNotAddUp) {
+    q = Qp{{{1.0, 1.0}, {1.0, -1.0}}, {{0.0, kInf}, {0.0, kInf}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    const std::vector<hven::detail::cert::Index> outer{0, 1, 2};
+    const std::vector<hven::detail::cert::Index> inner{0, 1};
+    const std::vector<double> one{1.0, 1.0};
+    a = {{0.0, 0.0}, {0x1p-27, 0x1p-27}, {0.0, 0.0}, {kB, kB, kN, kN}, {kLo, kLo, kLo, kLo}, {}};
+    const auto with = [&](double cost) {
+        q.cost = {cost, 0.0};
+        KernelInput in = q.input();
+        in.hessian = {2, outer.data(), inner.data(), one.data()};
+        return strict_defect(in, a.result());
+    };
+    EXPECT_EQ(with(0x1p-27), "");
+    EXPECT_EQ(with(0x1p-26), "a free slope above the tolerance: label 0");
+}
+
+// A row whose sides cross within the tolerance is an equation, also with a superbasic slack: its
+// multiplier counts, and its activity does not move.
+TEST_F(ExactTerminalClaim, ACrossedRowKeepsItsMultiplier) {
+    q = Qp{{{1.0}}, {{0x1p-31, 0.0}}, {{-kInf, kInf}}};
+    q.cost = {1.0};
+    a = {{0x1p-32}, {1.0}, {0.0}, {kB, LabelState::kSuperbasic}, {kLo, kLo}, {}};
+    EXPECT_EQ(strict(), "");
+    q.row_upper = {kInf};
+    EXPECT_EQ(strict(), "a free slope above the tolerance: label 0");
+}
+
+// The multiplier 2^-13 of x0 + 2^-15 x1 >= 1 at (1, 0) is above the limit in x0 and within it in
+// x1. Where x0 cannot move, the row holds nothing.
+TEST_F(ExactTerminalClaim, AVariableThatIsFixedByTheRadiusOrACrossedPairDoesNotMove) {
+    q = Qp{{{1.0, 0x1p-15}}, {{1.0, kInf}}, {{1.0, 2.0}, {-kInf, kInf}}};
+    q.cost = {1.0, 0.0};
+    a = {{1.0, 0.0}, {0x1p-13}, {1.0, 0.0}, {kN, kB, kN}, {kLo, kLo, kLo}, {}};
+    EXPECT_EQ(strict(), "");
+    KernelInput in = q.input();
+    in.trust_radius = 0x1p-60; // no other double is so close to 1
+    EXPECT_EQ(strict_defect(in, a.result()), flat);
+    q.lower[0] = 1.0 + 0x1p-31;
+    q.upper[0] = 1.0;
+    a.x[0] = 1.0 + 0x1p-32;
+    EXPECT_EQ(strict(), flat);
 }
 
 // 2^-30 is within the tolerance 1e-9 of a side, 2^-29 is not.
@@ -153,12 +222,17 @@ TEST_F(ExactTerminalClaim, SidesAreMovedWithinTheTolerance) {
     q.upper[0] = 10.0;
     // Both sides of the row are moved onto x: then it is an equation, and the sign is free.
     q.cost = {-1.0, 0.0};
+    a.y = {-1.0};
     q.row_lower = {2.0 + 0x1p-31};
     q.row_upper = {2.0};
     EXPECT_EQ(strict(), "");
     q.row_upper = {2.0 + 0x1p-32}; // x does not reach the upper one if this is no crossed pair
     q.row_lower = {2.0};
     EXPECT_EQ(strict(), "a slope of the wrong sign: label 2");
+    // Nor does it at the side that is named, but it oversteps the other one.
+    a.x[0] = 2.0 + 0x1p-31;
+    EXPECT_EQ(strict(), "");
+    a.x[0] = 2.0;
     // Equal sides that x misses are one side all the same.
     q.row_lower = q.row_upper = {2.0 + 0x1p-30};
     EXPECT_EQ(strict(), "");
@@ -175,6 +249,7 @@ TEST_F(ExactTerminalClaim, AHeldSlopeIsAboveItsLimitAndAFreeOneWithin) {
     q.cost[1] = 1.0 + 0x1p-26;
     EXPECT_EQ(strict(), "");
     q.cost = {1024.0, 1024.0 + 0x1p-17};
+    a.y = {1024.0};
     EXPECT_EQ(strict(), flat);
     q.cost[1] = 1024.0 + 0x1p-16;
     EXPECT_EQ(strict(), "");
@@ -182,8 +257,10 @@ TEST_F(ExactTerminalClaim, AHeldSlopeIsAboveItsLimitAndAFreeOneWithin) {
     q = Qp{{{0x1p20}}, {{0.0, kInf}}, {{-kInf, kInf}}};
     a = {{0.0}, {0.0}, {0.0}, {kB, kN}, {kLo, kLo}, {}};
     q.cost = {0x1p-26};
+    a.y = {0x1p-46};
     EXPECT_EQ(strict(), "");
     q.cost = {0x1p-27};
+    a.y = {0x1p-47};
     EXPECT_EQ(strict(), flat);
     // x^2 / 2 beside its minimizer.
     const std::vector<hven::detail::cert::Index> outer{0, 1};
@@ -235,12 +312,15 @@ class ExactTerminalCurvature : public ::testing::Test {
     using Dense = std::vector<std::vector<double>>;
     static std::string defect(const Dense &rows, const Dense &h,
                               const std::vector<LabelState> &state) {
-        const std::vector<Qp::Sides> equal(rows.size(), {0.0, 0.0});
+        std::vector<Qp::Sides> sides(rows.size(), {-kInf, kInf});
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            sides[i] = state[h.size() + i] == kN ? Qp::Sides{0.0, 0.0} : sides[i];
+        }
         std::vector<Qp::Sides> box(h.size(), {-kInf, kInf});
         for (std::size_t j = 0; j < h.size(); ++j) {
             box[j] = state[j] == kN ? Qp::Sides{0.0, 0.0} : box[j];
         }
-        const Qp q(rows, equal, box);
+        const Qp q(rows, sides, box);
         std::vector<hven::detail::cert::Index> outer{0};
         std::vector<hven::detail::cert::Index> inner;
         std::vector<double> values;
