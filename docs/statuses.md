@@ -201,7 +201,8 @@ take seconds with millions of nonzeros.
     a local minimizer of the violation is not known, and a point of lower violation, or one that
     satisfies the constraints, can be close by. The flag does not exclude this.
     [Known limitation 6](known-limitations.md) names the kinds of problems where we have seen it.
-    Under quasi-Newton second derivatives nearly every `kInfeasible` is of this sort.
+    On our test problems with quasi-Newton second derivatives, nearly every `kInfeasible` was of
+    this sort.
 
 No solve ends `kInfeasible` here without this check. A factorization limit, a deadline, a stop
 request or a callback's stop that is in force when the check is due, or that arrives inside it,
