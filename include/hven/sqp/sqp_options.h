@@ -622,13 +622,14 @@ struct SqpAdvancedOptions {
 /// restoration request that was refused or failed -- reports `kAcceptable` instead of
 /// `kNumericalError` or `kStalled` when the point it returns passes all four: stationarity and
 /// complementarity as the convergence test measures them, the equality and inequality (box
-/// included) residuals in caller units. On a scaled solve (row or column scaling) the point must
-/// also pass the stationarity and complementarity tolerances in the caller's units: stationarity
-/// componentwise, as the convergence test's caller-unit guard reads `optimality_tol`. Each tier
-/// tolerance in effect is the larger of the acceptable tolerance and its convergence tolerance
-/// (stationarity and complementarity: `optimality_tol`; equality and inequality:
-/// `feasibility_tol`), so the tier is never tighter than convergence, in the solver's units or in
-/// the caller's.
+/// included) residuals in caller units. On an unscaled solve stationarity and the bounds'
+/// products are read again at the returned x, multipliers and z. On a scaled solve (row or column
+/// scaling) the point must also pass the stationarity and complementarity tolerances in the
+/// caller's units: stationarity componentwise, as the convergence test's caller-unit guard reads
+/// `optimality_tol`. Each tier tolerance in effect is the larger of the acceptable tolerance and
+/// its convergence tolerance (stationarity and complementarity: `optimality_tol`; equality and
+/// inequality: `feasibility_tol`), so the tier is never tighter than convergence, in the solver's
+/// units or in the caller's.
 ///
 /// Member comments are generated from `HVEN_SQP_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct SqpTerminationOptions {

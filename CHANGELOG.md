@@ -149,11 +149,6 @@ reads the first level-2 heading as the release's version. At the release it beco
   and says when the violation is not above it. A solve that reaches its iteration limit just after
   such a refusal now names the row or bound. No status, iterate or counter changes.
 
-- **Fixed: with tolerances looser than the defaults, `acceptable` could be reported at a point whose
-  bound products were above the acceptable tolerance.** `optimal` and `infeasible` were not
-  affected. Such a solve now keeps the status it failed with. The same reading covers negative
-  inequality multipliers that were set to zero.
-
 #### SQP stalls
 
 - **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**
@@ -555,7 +550,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   each variable, in your units too; `acceptable` and `infeasible` use the same term, and
   `SqpResult::convergence.complementarity` and the trace's `complementarity` include it (the former
   is NaN where the gradient at the returned point could not be measured and a variable is near a
-  bound but not on it).
+  bound but not on it). In 0.2.0 to 0.2.2 a failed solve could also end `acceptable` with such a
+  product far above `termination.acceptable_complementarity_tol`, also with the tolerances at
+  their defaults; on an unscaled solve `acceptable` now reads the products at the returned `x`
+  and `z`.
     Where that term is all that keeps a point from passing, a step onto a bound that is within the
     no-motion tolerance is now taken instead of being replaced by a zero step.
     Where only that term keeps a point from passing, the solver first tries the point with those
@@ -568,7 +566,8 @@ reads the first level-2 heading as the release's version. At the release it beco
     solve can end `stalled` or at a limit where it ended `optimal`. A problem without variable
     bounds is unaffected unless the solve enters the elastic tier or restoration, whose slacks are
     bounded variables. In the elastic tier, a zero step at a point that already passes the
-    convergence test is now taken instead of requesting restoration.
+    convergence test is now taken instead of requesting restoration. A failed solve that ended
+    `acceptable` can now keep the status it failed with.
 - **Fixed: the bound multipliers are formed at the returned row multipliers.** Small negative
   inequality multipliers are set to zero before they are returned, and `z` was formed before that,
   so the returned `x`, `lambda` and `z` (and `best_iterate`'s) could miss the tolerance their status claims, or an exact
