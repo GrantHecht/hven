@@ -2071,13 +2071,11 @@ bool detail::ssn_exit_is_a_usable_step(const SsnResult &res, double fb_tol) {
     return res.tr_violation <= kSsnTrViolationFactor * fb_tol;
 }
 
-QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res,
-                                             const QpExperimental &experimental) {
-    QpSolution qs;
-    // The answer's experimental counters, activated as every QP solve's store is (the SSN tier
-    // writes none of them: a written counter reads 0).
-    activate_experimental_counters(qs.counters.diagnostics.experimental, experimental);
-    qs.status = QpStatus::kOptimal;
+namespace {
+
+// What the SSN and the interior engine report under the same names: the point, its activity, the
+// dense factor's counts. The status and the second-order report are the caller's to set.
+template <class Result> void copy_kernel_answer(const Result &res, QpSolution &qs) {
     qs.x = res.x;
     qs.lambda_e = res.lambda_e;
     qs.lambda_i = res.lambda_i;
@@ -2085,15 +2083,27 @@ QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res,
     qs.bound_state = res.bound_state;
     qs.ineq_active = res.ineq_active;
     qs.tr_active = res.tr_active;
-    qs.counters.factorizations = res.factorizations;
-    qs.counters.symbolic_analyses = res.symbolic_analyses;
-    qs.counters.diagnostics.symbolic_analysis_reuses = res.symbolic_analysis_reuses;
     qs.counters.diagnostics.dense_platform_retakes = res.dense_platform_retakes;
     qs.counters.diagnostics.dense_flagged_factorizations = res.dense_flagged_factorizations;
     qs.counters.dense_factorizations = res.dense_factorizations;
     qs.counters.diagnostics.dense_singular_refactors = res.dense_singular_refactors;
-    qs.counters.diagnostics.dense_shifted_solve_refusals = res.dense_shifted_solve_refusals;
     qs.counters.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
+}
+
+} // namespace
+
+QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res,
+                                             const QpExperimental &experimental) {
+    QpSolution qs;
+    // The answer's experimental counters, activated as every QP solve's store is (the SSN tier
+    // writes none of them: a written counter reads 0).
+    activate_experimental_counters(qs.counters.diagnostics.experimental, experimental);
+    qs.status = QpStatus::kOptimal;
+    copy_kernel_answer(res, qs);
+    qs.counters.factorizations = res.factorizations;
+    qs.counters.symbolic_analyses = res.symbolic_analyses;
+    qs.counters.diagnostics.symbolic_analysis_reuses = res.symbolic_analysis_reuses;
+    qs.counters.diagnostics.dense_shifted_solve_refusals = res.dense_shifted_solve_refusals;
     qs.second_order = res.second_order; // the engine's report, verbatim
     return qs;
 }
@@ -2474,20 +2484,9 @@ QpSolution detail::ipqp_result_to_qp_solution(const IpqpResult &res,
     // As ssn_result_to_qp_solution: activated, never written by the IPQP tier.
     activate_experimental_counters(qs.counters.diagnostics.experimental, experimental);
     qs.status = QpStatus::kOptimal;
-    qs.x = res.x;
-    qs.lambda_e = res.lambda_e;
-    qs.lambda_i = res.lambda_i;
-    qs.z = res.z;
-    qs.bound_state = res.bound_state;
-    qs.ineq_active = res.ineq_active;
-    qs.tr_active = res.tr_active;
+    copy_kernel_answer(res, qs);
     qs.counters.factorizations = res.counters.ipqp_factorizations;
     qs.counters.symbolic_analyses = res.counters.ipqp_symbolic_analyses;
-    qs.counters.diagnostics.dense_platform_retakes = res.dense_platform_retakes;
-    qs.counters.diagnostics.dense_flagged_factorizations = res.dense_flagged_factorizations;
-    qs.counters.dense_factorizations = res.dense_factorizations;
-    qs.counters.diagnostics.dense_singular_refactors = res.dense_singular_refactors;
-    qs.counters.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
     qs.second_order = res.second_order; // the engine's report, verbatim
     return qs;
 }
@@ -2711,21 +2710,10 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
     qs.status = ipqp_exit_is_a_usable_step(ires, opts.qp, opts.advanced.ipqp)
                     ? QpStatus::kOptimal
                     : QpStatus::kIterationLimit;
-    qs.x = ires.x;
-    qs.lambda_e = ires.lambda_e;
-    qs.lambda_i = ires.lambda_i;
-    qs.z = ires.z;
-    qs.bound_state = ires.bound_state;
-    qs.ineq_active = ires.ineq_active;
-    qs.tr_active = ires.tr_active;
+    copy_kernel_answer(ires, qs);
     qs.counters.minor_iters = ires.counters.ipqp_iters;
     qs.counters.factorizations = ires.counters.ipqp_factorizations;
     qs.counters.symbolic_analyses = ires.counters.ipqp_symbolic_analyses;
-    qs.counters.diagnostics.dense_platform_retakes = ires.dense_platform_retakes;
-    qs.counters.diagnostics.dense_flagged_factorizations = ires.dense_flagged_factorizations;
-    qs.counters.dense_factorizations = ires.dense_factorizations;
-    qs.counters.diagnostics.dense_singular_refactors = ires.dense_singular_refactors;
-    qs.counters.diagnostics.dense_solve_residual_refusals = ires.dense_solve_residual_refusals;
     qs.second_order = ires.second_order; // the engine's report, verbatim
     return qs;
 }
