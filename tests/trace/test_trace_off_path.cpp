@@ -236,7 +236,10 @@ TEST(TraceOffPath, EveryEventConstructionAndEmitCallIsInsideASinkGuardOrABuilder
     // 134 -> 136 at the v0.2.1 answer-guard repair: IpqpEngine::trace_refused_exit, the
     // `ipqp.escape` line of an exit the SQP driver's guard re-filed as a numerical escape (the
     // event and its emit call, inside the sink guard).
-    EXPECT_EQ(sites, 136U) << "the scan found the engines' emit sites";
+    // 136 -> 122: the six `qp.mode` lines of the SQP driver's members go through the one emit
+    // that its free functions already used (six events and six calls fewer), and the member
+    // that forwarded them is gone (its name and its sink call).
+    EXPECT_EQ(sites, 122U) << "the scan found the engines' emit sites";
     for (const std::string &v : all) {
         ADD_FAILURE() << "unguarded trace site: " << v;
     }

@@ -2635,11 +2635,10 @@ QpTraceOutcome trace_outcome_of(QpStatus status) {
     return status == QpStatus::kOptimal ? QpTraceOutcome::kOptimal : QpTraceOutcome::kEscaped;
 }
 
-/// @brief THE FREE EMIT, for the two kernel call sites that live in
-/// free functions and so have no `SqpSolver::emit_trace_qp_mode` to reach.
+/// @brief THE ONE EMIT of a kernel call's line, for the driver's members and the free functions.
 ///
 /// The null check is HERE, once, so a caller with no sink pays one predictable
-/// branch and no event construction -- the same shape the driver's member has.
+/// branch and no event construction.
 void emit_qp_mode_line(TraceSink *sink, QpTraceMode mode, QpTraceOutcome outcome,
                        QpTraceModeSite site, Index iters) {
     if (sink == nullptr) {
@@ -4587,12 +4586,6 @@ void SqpSolverImpl::attach_trace(TraceSink *sink) {
 void SqpSolverImpl::emit_trace_route(const IpqpRouteTraceEvent &event) const {
     if (ipqp_trace_ != nullptr) {
         ipqp_trace_->on_ipqp_route(event);
-    }
-}
-
-void SqpSolverImpl::emit_trace_qp_mode(const QpModeTraceEvent &event) const {
-    if (ipqp_trace_ != nullptr) {
-        ipqp_trace_->on_qp_mode(event);
     }
 }
 
@@ -8137,14 +8130,9 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     // ONE LINE FOR THIS ARM'S INVOCATION, whichever branch above ran:
     // a hand-off is `kRouted` (the walk re-solves it and writes its own
     // line below), a usable certified exit is `kOptimal`.
-    if (ipqp_trace_ != nullptr) {
-        QpModeTraceEvent mev;
-        mev.mode = QpTraceMode::kSsn;
-        mev.outcome = walk_owns_this_qp ? QpTraceOutcome::kRouted : QpTraceOutcome::kOptimal;
-        mev.iters = sres.counters.ssn_iters;
-        mev.site = QpTraceModeSite::kDispatch;
-        emit_trace_qp_mode(mev);
-    }
+    emit_qp_mode_line(ipqp_trace_, QpTraceMode::kSsn,
+                      walk_owns_this_qp ? QpTraceOutcome::kRouted : QpTraceOutcome::kOptimal,
+                      QpTraceModeSite::kDispatch, sres.counters.ssn_iters);
 }
 
 // ---------------------------------------------------------------------------
@@ -8338,12 +8326,9 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         rev.face_rows = ipqp_trace_face_rows;
         rev.face_bounds = ipqp_trace_face_bounds;
         emit_trace_route(rev);
-        QpModeTraceEvent mev;
-        mev.mode = QpTraceMode::kIpqp; // explicit -- this arm's only mode.
-        mev.outcome = outcome;
-        mev.iters = ires.counters.ipqp_iters;
-        mev.site = QpTraceModeSite::kDispatch;
-        emit_trace_qp_mode(mev);
+        // The mode is explicit: this arm's only one.
+        emit_qp_mode_line(ipqp_trace_, QpTraceMode::kIpqp, outcome, QpTraceModeSite::kDispatch,
+                          ires.counters.ipqp_iters);
     };
 
     // THE SSN WARM GRADE (items 3 and 4), unless a stop abandons the subproblem first or
@@ -8689,14 +8674,8 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
     // THE WALK'S OWN LINE, at the invocation and not at the `kWalk`
     // dispatch arm: this is where the kernel has actually run, so the
     // status and the minor count are the ones it produced.
-    if (ipqp_trace_ != nullptr) {
-        QpModeTraceEvent mev;
-        mev.mode = QpTraceMode::kWalk;
-        mev.outcome = trace_outcome_of(qs.status);
-        mev.iters = qs.counters.minor_iters;
-        mev.site = QpTraceModeSite::kDispatch;
-        emit_trace_qp_mode(mev);
-    }
+    emit_qp_mode_line(ipqp_trace_, QpTraceMode::kWalk, trace_outcome_of(qs.status),
+                      QpTraceModeSite::kDispatch, qs.counters.minor_iters);
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)
@@ -13373,14 +13352,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // tests/sqp/test_qp_mode_sites.cpp). Its own site, on `kSocResolve`'s
         // precedent -- that is also a walk RE-SOLVE with a site of its own --
         // so a reader can tell a retry's minors from the attempt's.
-        if (ipqp_trace_ != nullptr) {
-            QpModeTraceEvent mev;
-            mev.mode = QpTraceMode::kWalk;
-            mev.outcome = trace_outcome_of(retried.status);
-            mev.iters = retried.counters.minor_iters;
-            mev.site = QpTraceModeSite::kCapRetry;
-            emit_trace_qp_mode(mev);
-        }
+        emit_qp_mode_line(ipqp_trace_, QpTraceMode::kWalk, trace_outcome_of(retried.status),
+                          QpTraceModeSite::kCapRetry, retried.counters.minor_iters);
         ++st.out.counters.diagnostics.qp_cap_retries;
         // The retry's work folds in exactly like the attempt's above. `k0_reused` is deliberately
         // NOT re-read: start_level_used describes what the FIRST subproblem of this solve observed
@@ -14755,13 +14728,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // ONE LINE FOR THE CORRECTION'S OWN WALK, at `site`
         // `soc_resolve`: it runs INSIDE a major whose dispatch line is
         // already written, so it is priced by `soc_steps`, not by majors.
-        if (ipqp_trace_ != nullptr && !soc_on_kernel) {
-            QpModeTraceEvent mev;
-            mev.mode = QpTraceMode::kWalk;
-            mev.outcome = trace_outcome_of(mj.qs_soc.status);
-            mev.iters = mj.qs_soc.counters.minor_iters;
-            mev.site = QpTraceModeSite::kSocResolve;
-            emit_trace_qp_mode(mev);
+        if (!soc_on_kernel) {
+            emit_qp_mode_line(ipqp_trace_, QpTraceMode::kWalk, trace_outcome_of(mj.qs_soc.status),
+                              QpTraceModeSite::kSocResolve, mj.qs_soc.counters.minor_iters);
         }
 
         // Whether SOC re-solves end at their minor cap, observed.
@@ -16143,14 +16112,9 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     // so this is the second half of that hand-off, not a second dispatch.
     //
     // A grade the walk then re-solves is itself `routed`.
-    if (ipqp_trace_ != nullptr) {
-        QpModeTraceEvent mev;
-        mev.mode = QpTraceMode::kSsn;
-        mev.outcome = grade_is_usable ? QpTraceOutcome::kOptimal : QpTraceOutcome::kRouted;
-        mev.iters = sres.counters.ssn_iters;
-        mev.site = QpTraceModeSite::kSsnWarmGrade;
-        emit_trace_qp_mode(mev);
-    }
+    emit_qp_mode_line(ipqp_trace_, QpTraceMode::kSsn,
+                      grade_is_usable ? QpTraceOutcome::kOptimal : QpTraceOutcome::kRouted,
+                      QpTraceModeSite::kSsnWarmGrade, sres.counters.ssn_iters);
     if (!grade_is_usable) {
         // THE SSN TIER'S OWN HAND-OFF, counted in the SSN tier's own census and not in the
         // IPQP routing pair: `ipqp_to_ssn` records where the routing chain SENT this

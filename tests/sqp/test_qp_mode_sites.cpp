@@ -408,15 +408,14 @@ bool is_call_line(const std::string &l) {
 }
 
 /// AN EMIT **CALL**, not the emit helper's own definition. Without this the
-/// count would treat `void SqpSolver::emit_trace_qp_mode(...) {` as an emit --
-/// proven by mutation before the fix, when a bare call planted beside that
+/// count would treat `void emit_qp_mode_line(...) {` as an emit -- proven by
+/// mutation before the fix, when a bare call planted beside an emit helper's
 /// definition passed.
 bool is_emit_call(const std::string &l) {
     if (is_comment_line(l)) {
         return false;
     }
-    if (l.find("emit_trace_qp_mode(") == std::string::npos &&
-        l.find("emit_qp_mode_line(") == std::string::npos) {
+    if (l.find("emit_qp_mode_line(") == std::string::npos) {
         return false;
     }
     return l.find("void ") == std::string::npos; // a definition, not a call
@@ -681,7 +680,7 @@ TEST(QpModeSiteScan, EveryKernelCallSitePairsWithItsOwnQpModeEmit) {
            "tagged by `site`, so the stream reconciles against invocation counts "
            "(docs/trace-schema-v0.md). The pairing is COUNT-MATCHED in file order: between one "
            "EMITTING kernel call site and the next there is exactly one emit "
-           "(`emit_trace_qp_mode` for a driver member, `emit_qp_mode_line` for a free function), "
+           "(`emit_qp_mode_line`), "
            "so every emit is consumed by exactly one call and a call that borrows its "
            "neighbour's emit fails here. A site carrying `// trace: qp.mode silent -- <reason>` "
            "within "

@@ -3279,10 +3279,8 @@ class SqpSolverImpl {
     /// A top-level `solve.begin` was delivered and its `solve.end` has not completed.
     bool trace_solve_open_ = false;
 
-    // The two driver-owned emit sites: `ipqp.route` and `qp.mode`, the kIpqp
-    // dispatch arm's own facts.
+    // The driver-owned emit site of `ipqp.route`, the kIpqp dispatch arm's own facts.
     void emit_trace_route(const IpqpRouteTraceEvent &event) const;
-    void emit_trace_qp_mode(const QpModeTraceEvent &event) const;
     void emit_trace_fallback_verdict(const SqpFallbackVerdictTraceEvent &event) const;
     /// Emits the `iter` record of one history row (the record `history` keeps).
     void emit_trace_iter(const IterationRecord &record) const;
