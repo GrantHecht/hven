@@ -5072,14 +5072,20 @@ detail::SqpWarmState SqpSolverImpl::consume_payload(const AssemblyEvalSeam &seam
     // cross-engine hand-off.
     const DeclarationKey live = declaration_key(declaration);
     if (!(detail::WarmStartAccess::key(data) == live)) {
+        // The dimensions are tested first: with other dimensions the bound digests
+        // differ too, and say nothing about the bounds.
+        const char *moved =
+            detail::WarmStartAccess::key(data).declaration_digest != live.declaration_digest
+                ? "the declared dimensions differ (variables, equality rows with any "
+                  "fixed-variable treatment's own rows subtracted, or inequality rows)"
+                : "the declared bound structure differs (which variable bounds are finite, or "
+                  "which variables are fixed); the declared dimensions are the same";
         throw std::invalid_argument(fmt::format(
             "SqpSolver::solve: the warm-start payload was taken under declaration key {0:#x} but "
             "the problem this solve binds keys {1:#x} -- the value describes a different declared "
-            "problem. The key covers the declared dimensions (with any fixed-variable treatment's "
-            "own rows subtracted) and the declared bound STRUCTURE, so one of those moved. The "
-            "payload is refused rather than silently dropped -- in EVERY qp_mode -- so re-export "
-            "against the current declaration.",
-            detail::WarmStartAccess::key(data).digest(), live.digest()));
+            "problem: {2}. The payload is refused rather than silently dropped -- in EVERY qp_mode "
+            "-- so re-export against the current declaration.",
+            detail::WarmStartAccess::key(data).digest(), live.digest(), moved));
     }
 
     // --- THE PRESERVED-SEED INGEST -----------------------------------------
