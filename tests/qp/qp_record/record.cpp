@@ -12,6 +12,7 @@
 #include "qp/qp_record/record.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <fstream>
 #include <iostream>
@@ -68,6 +69,11 @@ int main(int argc, char **argv) {
     using hven::SqpHessianMode;
     namespace qr = hven::qp_record;
     const std::vector<std::string> args(argv + 1, argv + argc);
+#if defined(__APPLE__)
+    // Accelerate runs its own threads whatever SqpOptions says, and its results then differ from
+    // process to process in the last bits. Set before the first call into it.
+    setenv("VECLIB_MAXIMUM_THREADS", "1", 1);
+#endif
     try {
         if (args.size() == 2 && args[0] == "--check") {
             const auto wrong = qr::check(args[1]);

@@ -14,7 +14,9 @@ cmake --build <build> --target hven_qp_record
 FOLDER is new or empty. It gets the QP files, `manifest.tsv` (one line per QP: file, engine,
 problem, start, Hessian, index in the solve, depth, major, kind, `n`, `me`, `mi`, bytes, 64-bit
 FNV-1a of the file) and `header.txt` (commit, compiler, platform, floating-point mode, asserts,
-command line). Two runs of one build give the same QP files and the same manifest. `--check`
+command line). Two runs of one build give the same QP files and the same manifest. On macOS the tool sets
+`VECLIB_MAXIMUM_THREADS=1` for this: without it, two runs of one build differed in the last bits of
+the larger quasi-Newton solves. `--check`
 reports files that are missing, changed or not listed. Another build or platform may give other
 QPs: the trajectories and some model values are floating-point results.
 
