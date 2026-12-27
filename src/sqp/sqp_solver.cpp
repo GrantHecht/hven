@@ -8747,8 +8747,8 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     // Without a negative d'Hd the excess below is never positive, and there is nothing to ask. This
     // is read from the entries of H, by the test that the walk decides with; the caller's
     // declaration does not count. H is finite: the major has refused any other subproblem. With a
-    // negative row multiplier this is not taken for an answer: finish() sets it to zero, and the
-    // Hessian for the multipliers that are returned would be another one.
+    // negative inequality multiplier this is not taken for an answer: finish() sets it to zero, and
+    // the Hessian for the multipliers that are returned would be another one.
     if ((st.lambda_i.array() >= 0.0).all() && detail::hessian_is_nonneg_diagonal(st.qp.H)) {
         ++count.convex;
         return EndWord::kDiagonalNotAsked;

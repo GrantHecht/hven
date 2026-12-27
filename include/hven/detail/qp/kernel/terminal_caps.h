@@ -410,8 +410,9 @@ struct SecondOrderEvidence {
 /// both sides of a pair that crosses (lower above upper, within the tolerance). Each cost then
 /// changes by at most 10 times the optimality tolerance times max(1, |its entry of c + Hx|), each
 /// side by at most the feasibility tolerance times max(1, |side|), and nothing else is changed.
-/// Then x is a strict local minimizer of this QP, among the variables that occur in it, and every
-/// side that holds it, equal sides aside, has a slope above the tolerance. In the problem as it was
+/// Then x is a strict local minimizer of this QP, among the variables that occur in it.
+/// The solver screens the prices of selected inequalities. Converting a very small row price back
+/// to the subproblem's units can put it below the screening threshold. In the problem as it was
 /// given the objective can still fall from x, along slopes below the tolerance. Variables in no
 /// term are left aside (columns_aside): along them the objective is constant.
 ///

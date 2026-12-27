@@ -1431,28 +1431,31 @@ struct LeftIterate {
 /// of higher order are not looked at.
 enum class EndWord : std::uint8_t {
     kNotAsked, ///< there is no such check for this solve, or it did not end so
-    /// The subproblem built at the returned x was solved: the kernel certifies its solution
-    /// (cert::SecondOrder), and the way there does not fall by curvature. That solution can lie a
-    /// step away from x, which is not taken.
+    /// The subproblem built at the returned x was solved: the kernel's report of its solution is
+    /// kConvex or kCertified (cert::SecondOrder), and the step there, cut to the bounds, was not
+    /// seen to fall by curvature (curvature_excess), or is as short as no step. The step is not
+    /// taken.
     kQpPassed,
-    kDiagonalNotAsked, ///< no subproblem: the Hessian is diagonal, without a negative entry
-    kNotVerified,      ///< no answer that says anything, or no budget for the question
-    kNotEvaluated,     ///< the Hessian could not be evaluated there, or is not finite
-    kWayDownLeft,      ///< a way down by negative curvature was seen, and the solve ends here
-    kGoesOn,           ///< no end: the way down is a trial step
+    /// The subproblem was not solved: its Hessian is diagonal without a negative entry, and no
+    /// inequality multiplier is negative.
+    kDiagonalNotAsked,
+    kNotVerified,  ///< no answer that says anything, or no budget for the question
+    kNotEvaluated, ///< the Hessian could not be evaluated there, or is not finite
+    kWayDownLeft,  ///< a way down by negative curvature was seen, and the solve ends here
+    kGoesOn,       ///< no end: the way down is a trial step
 };
-/// Whether the check has ended without a way down and without an open question.
+/// Whether the check has passed, or was not needed for a diagonal Hessian.
 [[nodiscard]] constexpr bool nothing_found(EndWord w) {
     return w == EndWord::kQpPassed || w == EndWord::kDiagonalNotAsked;
 }
 /// The checks of one solve at its optimal ends.
 struct EndCheckCounts {
-    Index convex = 0; ///< ends not asked: the Hessian there is diagonal, without a negative entry
-    Index asked = 0;  ///< subproblems solved for it, in a smaller region once more included
+    Index convex = 0; ///< ends not asked: kDiagonalNotAsked
+    Index asked = 0;  ///< calls of the kernel, refused ones and those in a smaller region included
     Index iterations = 0;
     Index factorizations = 0;
     Index passed = 0;           ///< of them, kQpPassed
-    Index passed_with_step = 0; ///< of these, with a step whose fall the residuals can explain
+    Index passed_with_step = 0; ///< of these, with a step longer than 0
     Index trials = 0;           ///< answers that became a trial step
     Index left = 0;             ///< ends that the solve has left by such a step
     Index withheld = 0; ///< ways down not taken, by may_leave_again() with the end left last
@@ -2487,8 +2490,8 @@ class SqpSolverImpl {
     ///        once reached, is more than the end, and then the status is that of the rest of the
     ///        solve.
     ///
-    ///        kDiagonalNotAsked, without a subproblem, where the entries of the Hessian show that
-    ///        it is convex (hessian_is_nonneg_diagonal: diagonal, none negative) and no row
+    ///        kDiagonalNotAsked, without a solve, where the entries of the Hessian show that it is
+    ///        convex (hessian_is_nonneg_diagonal: diagonal, none negative) and no inequality
     ///        multiplier is negative, so that the multipliers it belongs to are the ones returned.
     ///
     ///        kGoesOn if the step falls by more than the first-order residuals of the point can

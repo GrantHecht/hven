@@ -505,48 +505,51 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   "What `optimality_tol` and `feasibility_tol` test". An `optimal` answer with a constraint
   violated within `feasibility_tol` can report an `f` below the true optimum by about the
   constraint's price times the violation; whoever needs less tightens `feasibility_tol`.
-  `kOptimal` is a first-order statement; the point can be a saddle point. With the active-set
-  kernel, which no option selects yet, and exact second derivatives the end is checked once more
-  for this: the Hessian is evaluated once more at the final point, and where the subproblem there
-  still falls by negative curvature the solve goes on. A Hessian that is diagonal without a negative
-  entry has no negative curvature, and no subproblem is solved. A point whose second order could not
-  be verified stays `kOptimal`, and the message says so; that includes a point where a bound or a
-  row is held at a price that is not clearly above 0. It also stays the answer if the solve goes on
-  and reaches no feasible point with a lower objective (lower by at least 1e-4 of the decrease that
-  the step away from it promised). After one, a limit, a stop or a failure is the status, as on any
-  other solve, and the message names the objective of the end that was left.
+  `kOptimal` is a first-order statement; the point can be a saddle point or a maximum. One further
+  check looks for negative curvature. It runs only in the main solve with exact second derivatives
+  and the active-set kernel alone, which no public option selects yet. It builds the quadratic
+  subproblem at the final point. If the Hessian is diagonal without a negative entry and no
+  inequality multiplier is negative, that subproblem is not solved. Otherwise the solver looks for a
+  step whose predicted decrease is more than the first-order residuals and rounding can explain;
+  such a step still has to pass the usual acceptance tests. If this check runs and settles nothing,
+  or the budget or the Hessian for it is missing, the point stays `kOptimal` and the message says
+  that the second order is not verified.
 
-  A message without such a remark is no claim about the nonlinear problem. It can deceive in two
-  ways. The curvature of the Lagrangian comes from multipliers that are themselves computed: one of
-  1e-10 that would be 0 can supply the only curvature along a direction in which the objective is
-  constant. And terms of higher order are not looked at: `x^2 - y^4` passes at its saddle point 0,
-  and so does `-x^4` at its maximum.
+  If the solve goes on, the earlier point is kept. A later optimal point is returned instead of it
+  if its objective is lower, or, where the check has passed or was not needed there, if it is higher
+  by no more than the feasibility tolerance can move the objective. After a feasible decrease of at
+  least 1e-4 of the predicted one, a limit, a stop or a failure is the status, as on any other
+  solve, and the message names the objective of the earlier point.
 
-  What is checked is the QP built at the final point `x`, from the numbers that the model returns,
-  scaled as the solve scales them, the objective too; the scaling factors are rounded numbers. The
-  QP built at `x` was solved; its solution can lie a step away, which is not taken. Of that
-  solution, which is the `x` of the next sentences, the kernel's certificate says this, `c` being
-  the costs of the QP and `H` its Hessian:
+  **A message without a remark is no guarantee of a local minimum**, also where the check runs.
+  Terms of higher order are not looked at: `x^2 - y^4` and `-x^4` pass at 0. The curvature comes
+  from multipliers that are themselves computed: one of 1e-10 can supply all of it in a direction
+  where the true multiplier is 0 and the objective is constant. And a subproblem that is convex by
+  its entries passes, but can have many minimizers.
 
-  > For every variable that no side holds, take from its cost its slope: its entry of `c + Hx` less
-  > its column times the returned multipliers. Move onto `x` every held side that `x` misses, every
-  > other side that `x` oversteps, and both sides of a pair that crosses (lower above upper, within
+  Where the subproblem is not convex by its entries, the check passes only with a certificate. It is
+  about the solution `p` of the subproblem, a step that is not taken, and about the numbers of the
+  subproblem as assembled: with the step limits, and with rounded scale factors for the objective,
+  the variables and the rows. `c` are its costs, `H` is its Hessian, and the solver selects the
+  sides that hold `p`; both sides of an equality always do.
+
+  > For every variable that no side holds, take from its cost its slope: its entry of `c + Hp` less
+  > its column times the returned multipliers. Move onto `p` every held side that `p` misses, every
+  > other side that `p` oversteps, and both sides of a pair that crosses (lower above upper, within
   > the tolerance). Each cost then changes by at most 10 times the optimality tolerance times max(1,
-  > |its entry of `c + Hx`|), each side by at most the feasibility tolerance times max(1, |side|),
-  > and nothing else is changed. Then `x` is a strict local minimizer of this QP, among the
-  > variables that occur in it, and every side that holds it, equal sides aside, has a slope above
-  > the tolerance.
+  > |its entry of `c + Hp`|), each side by at most the feasibility tolerance times max(1, |side|),
+  > and nothing else is changed. Then `p` is a strict local minimizer of this QP, among the
+  > variables that occur in it.
 
-  In plain words: with the costs and the sides changed as said, by no more than those limits, every
-  small step that the constraints allow makes the QP's objective larger. In the unchanged QP the
-  same point may have a way down where slopes are below the tolerance: along a variable whose slope
-  counts as 0, the objective can fall by that slope for every unit of the way, and a coupling with a
-  small coefficient can make the way long. A small change need not have a small effect where the
-  variables are strongly coupled. `x` can lie exactly on its sides but a little off the minimizer of
-  the face that they form, and a side can then have a slope clearly above the tolerance at `x` that
-  is 0 at that minimizer. `x` can also miss a side by less than the tolerance and have slopes that
-  differ clearly from those on the side. A variable that is in no term of the QP is left aside by
-  the certificate, and the end then has the remark.
+  The solver screens the prices of selected inequalities. Converting a very small row price back to
+  the subproblem's units can put it below the screening threshold. The minimizer can be a very local
+  one, and the original subproblem may still allow descent. If the solved subproblem leaves aside a
+  variable that can move and is in no term of it, the message has the remark.
+
+  Strong coupling can make a small displacement matter. A point can lie exactly on its sides and
+  only slightly off the minimizer of the face that they form; a price can then be well above the
+  tolerance at the point and 0 at that minimizer. Missing a side by less than the tolerance can
+  change the prices as much.
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine
