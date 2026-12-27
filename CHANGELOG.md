@@ -557,18 +557,20 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP
 
-- **Changed: the SQP's `optimal` holds each bound multiplier to price times distance.** The test
-  read a bound multiplier for its sign only, so a variable within `common.feasibility_tol` of a
-  side passed at any price: `min -1e7 x, 0 <= x <= 1e-6` ended `optimal` at its start, a loss of
-  10, and a feasible problem with a steep constraint beside a bound could end `infeasible`. Now the
-  price times the distance to the side it pays for must be at most `common.optimality_tol`, for
-  each variable, in your units too; `acceptable` and `infeasible` use the same term, and
-  `SqpResult::convergence.complementarity` and the trace's `complementarity` include it (the former
-  is NaN where the gradient at the returned point could not be measured and a variable is near a
-  bound but not on it). In 0.2.0 to 0.2.2 a failed solve could also end `acceptable` with such a
-  product far above `termination.acceptable_complementarity_tol`, also with the tolerances at
-  their defaults; on an unscaled solve `acceptable` now reads the products at the returned `x`
-  and `z`.
+- **Changed: the SQP's `optimal` tests price times distance at a bound too.** The test read a
+  bound multiplier for its sign only, so a variable within `common.feasibility_tol` of a side
+  passed at any price: `min -1e7 x, 0 <= x <= 1e-6` ended `optimal` at its start, a loss of 10,
+  and a feasible problem with a steep constraint beside a bound could end `infeasible`. Now, for
+  each variable within `common.feasibility_tol` of the side its multiplier pays for, the
+  multiplier times the distance to that side must be at most `common.optimality_tol`, in your
+  units too. A multiplier that pays for a side the variable is not near counts in full as
+  stationarity, as before, and is not multiplied by the distance. `acceptable` and `infeasible`
+  use the same term, and `SqpResult::convergence.complementarity` and the trace's
+  `complementarity` include it (the former is NaN where the gradient at the returned point could
+  not be measured and a variable is near a bound but not on it). In 0.2.0 to 0.2.2 a failed solve
+  could also end `acceptable` with such a product far above
+  `termination.acceptable_complementarity_tol`, also with the tolerances at their defaults; on an
+  unscaled solve `acceptable` now reads the products at the returned `x` and `z`.
     Where that term is all that keeps a point from passing, a step onto a bound that is within the
     no-motion tolerance is now taken instead of being replaced by a zero step.
     Where only that term keeps a point from passing, the solver first tries the point with those

@@ -386,12 +386,13 @@ struct SolveResult {
     // sides it counts as active: |lambda_j| max(0, -c_j) on a row, and a bound price times
     // max(0, distance) to the side that price pays for, where that side is within the activity
     // tolerance (on a scaled solve, the solve's and yours). A row or a variable beyond its limit
-    // within the feasibility tolerance is charged nothing there, and a price away from every side
-    // is held by the stationarity test instead. The measure here is two-sided and splits an
-    // inactive variable's price by sign. So `complementarity` here and SqpResult::convergence's
-    // are not one function: this one can be the larger where a row or a bound is passed within
-    // the feasibility tolerance while its multiplier is large, or where a small price meets a
-    // long distance. A kOptimal solve does not by itself bound it by optimality_tol.
+    // within the feasibility tolerance is charged nothing there, and a price that pays for a side
+    // the variable is not near is held in full by the stationarity test instead. The measure here
+    // is two-sided and splits an inactive variable's price by sign. So `complementarity` here and
+    // SqpResult::convergence's are not one function: this one can be the larger where a row or a
+    // bound is passed within the feasibility tolerance while its multiplier is large, or where a
+    // small price meets a long distance. A kOptimal solve does not by itself bound it by
+    // optimality_tol.
     /// @brief inf-norm dual residual over the measured declared coordinates; on the SQP
     ///        engine it includes the dual-sign violations described under BOUNDS above.
     double stationarity = std::numeric_limits<double>::quiet_NaN();

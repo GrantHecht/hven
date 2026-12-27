@@ -269,10 +269,11 @@ struct SqpConvergence {
     /// max(||cE||inf, max(cI)+, bound violation) at the returned point.
     double feasibility = std::numeric_limits<double>::quiet_NaN();
     /// The largest price times distance at the returned point, over the inequality rows,
-    /// |lambda_i(j)| * max(0, -cI_j(x)), and over the variable bounds that count as active
-    /// (within common.feasibility_tol), the bound price times the distance to the side that
-    /// price pays for. One-sided: a row or bound at or beyond its limit charges nothing (a
-    /// violation is in `feasibility`, not here). A range row is two inequality rows, each
+    /// |lambda_i(j)| * max(0, -cI_j(x)), and over the variables within common.feasibility_tol of
+    /// the side their bound price pays for, that price times the distance to that side. A price
+    /// that pays for a side the variable is not near counts in full in `stationarity`, not here.
+    /// One-sided: a row or bound at or beyond its limit charges nothing (a violation is in
+    /// `feasibility`, not here). A range row is two inequality rows, each
     /// against its own bound; equality rows carry no term. Gated at common.optimality_tol on a
     /// kOptimal exit -- see IterationRecord::complementarity. A bound price needs the objective's
     /// gradient and the rows' Jacobians: where one could not be measured at the returned point,
