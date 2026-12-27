@@ -510,8 +510,8 @@ experimental options).*
     A weak member can go unnoticed. The walk probes a member only where its computed multiplier is
     at most `qp.optimality_tol` in size. `weak_working_members` counts it up to a larger limit: 10
     times `qp.optimality_tol`, multiplied by the largest entry of `g` and `Hx` where that is above
-    1 in size. Rounding can put a multiplier that is exactly zero above these limits, most easily
-    that of a row with small coefficients, because the multiplier of a row grows as its
+    1 in size. Rounding can put a multiplier that is exactly zero above these limits, for example
+    that of a row with small coefficients: the rounding error in a row's multiplier grows as its
     coefficients shrink. A member above the first limit is not probed, and one above both is not
     counted either. The walk can then return `kOptimal`, labelled `indicated` and with a count of
     0, at a point where the objective still falls once that member is released. Observed on macOS
@@ -538,11 +538,14 @@ experimental options).*
       at the origin, labelled `indicated` (the declaration carried as a diagnostic, not credited).
     - *Windows:* not yet observed.
 
-    *Today:* a `kOptimal` walk answer labelled `indicated` is not known to be a local minimizer of
-    the QP. With `weak_working_members > 0` (one is enough) there is a known reason for doubt; a
-    count of 0 is no assurance. The semismooth-Newton and interior-point QP engines give no such
-    count, and their `indicated` answers can be at such a point too. No engine labels an answer
-    `certified`.
+    *Today:* a `kOptimal` answer labelled `indicated` or `unverified` is not known to be a local
+    minimizer of the QP, whichever QP engine gave it. On a walk answer `weak_working_members > 0`
+    (one is enough) is a known reason for doubt; a count of 0 is no assurance. The
+    semismooth-Newton and interior-point QP engines give no count of their own; an answer of theirs
+    that the walk's face refinement has replaced carries the refinement's. No engine labels an
+    answer `certified`. Where it matters, solve again from another starting point and compare the
+    objectives: a lower one shows that the first answer was not a global minimizer; finding none
+    proves nothing.
 29. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
     memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
     every candidate whose remaining slack after the step, `rho = max(0, slack - alpha_min * rate)`,
