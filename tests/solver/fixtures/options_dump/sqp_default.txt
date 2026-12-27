@@ -1,6 +1,6 @@
 common.optimality_tol = 1e-06
 common.feasibility_tol = 1e-06
-common.max_iterations = 100
+common.max_iterations = 1000
 common.max_factorizations = unset
 common.time_limit_seconds = unset
 common.verbosity = kSilent

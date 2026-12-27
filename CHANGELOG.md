@@ -167,6 +167,16 @@ reads the first level-2 heading as the release's version. At the release it beco
     `sqp.standing_price_fit_adoptions`.
   - A solve in which every step is judged is unchanged in status, iterations and counters.
 
+#### SQP iteration limit
+
+- **Changed: the SQP's default `common.max_iterations` is 1000.** It was 100. The default now sits in
+  `CommonOptions` itself; `IpmOptions` already had 1000 per phase and does not change.
+  - *For you:* a solve that ended at the iteration limit after 100 can now go on and solve, or run
+    up to ten times longer before it stops. Set `common.max_iterations = 100` for the old behaviour.
+  - *Why:* on our 2,356 test solves from 124 real problems the default QP engine solved 55 more and
+    lost none; factorizations were typically 3 % more, and 26 % more in total, spent on solves that
+    ended at 100 before.
+
 #### Build and dependencies
 
 - **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag

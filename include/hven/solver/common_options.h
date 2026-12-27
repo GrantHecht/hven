@@ -106,12 +106,12 @@ struct CommonOptions {
     /// Iteration cap: per phase of `phases` on the IPM, subproblems solved (restoration included)
     /// on the SQP. A SolveBudget can only tighten it.
     ///
-    /// Iteration cap. The interior-point engine applies it PER PHASE of
-    /// `IpmOptions::phases` (its default is 1000); the SQP engine counts
-    /// subproblems solved, restoration majors included (its default is 100). A
+    /// Iteration cap. Default 1000 on both engines. The interior-point engine
+    /// applies it PER PHASE of `IpmOptions::phases`; the SQP engine counts
+    /// subproblems solved, restoration majors included. A
     /// `SolveBudget::max_iterations` can only tighten it. Must be >= 1 on the
     /// interior-point engine and >= 0 on the SQP engine.
-    Index max_iterations = 100;
+    Index max_iterations = 1000;
 
     /// Deterministic work ceiling: KKT factorizations over the whole solve. Reaching it ends the
     /// solve with kWorkLimit. Unset is no ceiling.

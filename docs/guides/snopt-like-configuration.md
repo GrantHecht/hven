@@ -240,7 +240,7 @@ in parentheses are from memory and should be verified.
 
 | SNOPT parameter | hven option | Notes |
 | --- | --- | --- |
-| Major iterations limit (1000) | `common.max_iterations` (default 100) | hven counts subproblems solved, restoration majors included, not accepted steps. `SolveBudget::max_iterations` can only tighten it. |
+| Major iterations limit (1000) | `common.max_iterations` (default 1000) | hven counts subproblems solved, restoration majors included, not accepted steps. `SolveBudget::max_iterations` can only tighten it. |
 | Minor iterations limit (500) | `qp.max_iterations` (`std::optional`, per QP solve; empty derives a cap from the subproblem size) | SNOPT's limit is per QP; this one is too. `SolveBudget::max_minor_iterations` is a different thing: a total probe budget across the solve (status `kWorkLimit`). |
 | Iterations limit (total major+minor) | `SolveBudget::max_minor_iterations` is the nearest, for minors only; `common.max_factorizations` caps total work | No single cap on majors plus minors. The shim can enforce it in an iteration callback by summing counters. Approximate. |
 | Major optimality tolerance (1e-6) | `common.optimality_tol` (1e-6) | Not the same measure; see section 4. |

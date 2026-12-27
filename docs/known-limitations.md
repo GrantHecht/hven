@@ -433,8 +433,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     constraints contradict each other and the objective has no lowest value, the solve can run to
     its iteration limit instead of ending `infeasible`, whatever the size of the contradiction. With
     `row_scaling` on, this can also happen with a bounded objective, where the contradiction is below
-    `common.feasibility_tol` in the solver's units. *Today:* where a solve ends at the limit and the
-    violation does not fall, look for constraints that contradict each other.
+    `common.feasibility_tol` in the solver's units. The default limit is 1000 (100 up to 0.2.2), so
+    such a solve can now run up to ten times longer before it stops; `common.max_iterations` bounds
+    it. *Today:* where a solve ends at the limit and the violation does not fall, look for
+    constraints that contradict each other.
 40. **Where constraint gradients vanish or become dependent, `optimal` can be reported beside a
     point that is no minimizer (SQP).** There the multipliers can grow without bound, and a large
     multiplier makes up for a small gradient: the first-order tests pass, and so does the curvature

@@ -707,7 +707,7 @@ struct SqpLinearOptions {
 ///
 /// Member comments are generated from `HVEN_SQP_OPTIONS_FIELDS`; edit the table.
 struct SqpOptions {
-    /// The shared options, at this engine's defaults: `max_iterations` 100,
+    /// The shared options, at this engine's defaults: `max_iterations` 1000,
     /// `threads` 0 (leave the backend alone).
     CommonOptions common;
 

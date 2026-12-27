@@ -49,9 +49,9 @@
       "Iteration cap: per phase of `phases` on the IPM, subproblems solved (restoration "          \
       "included) on the SQP. A SolveBudget can only tighten it.\n"                                 \
       "\n"                                                                                         \
-      "Iteration cap. The interior-point engine applies it PER PHASE of\n"                         \
-      "`IpmOptions::phases` (its default is 1000); the SQP engine counts\n"                        \
-      "subproblems solved, restoration majors included (its default is 100). A\n"                  \
+      "Iteration cap. Default 1000 on both engines. The interior-point engine\n"                   \
+      "applies it PER PHASE of `IpmOptions::phases`; the SQP engine counts\n"                      \
+      "subproblems solved, restoration majors included. A\n"                                       \
       "`SolveBudget::max_iterations` can only tighten it. Must be >= 1 on the\n"                   \
       "interior-point engine and >= 0 on the SQP engine.")                                         \
     X(max_factorizations, r_ge(0.0),                                                               \
