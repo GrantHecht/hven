@@ -15602,6 +15602,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             return finished;
         }
         case MajorOutcome::kFinishRestorationSeed:
+        case MajorOutcome::kFinishRestorationQp: {
             // THE ELASTIC REQUESTER'S ACTIVITY SOURCE IS `seed`, NOT `qs`: qs_e
             // (the elastic re-solve) is in the AUGMENTED (original + slack)
             // variable space, so it is never a valid activity source there.
@@ -15609,6 +15610,15 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // seed, which is why it has a tag of its own (unless restoration
             // moved x away from what the seed describes; see
             // st.resto.moved_x's own note).
+            // THE OTHER THREE REQUESTERS HAND BACK A QP IN THE ORIGINAL
+            // VARIABLES -- a failed solve's activity at the floor, or the
+            // rejected trial's own kOptimal solution -- and it still describes
+            // the region around x unless restoration itself moved x.
+            const QpSolution *const activity =
+                st.resto.moved_x                                 ? nullptr
+                : outcome == MajorOutcome::kFinishRestorationQp ? &mj.qs
+                : st.have_seed                                  ? &st.seed
+                                                                : nullptr;
             if (mj.interrupted_exit && stop_returns_best) {
                 publish_stop_at(iter, StopReason::kCallbackStop, std::string());
                 check_major_pushed_once(iter);
@@ -15632,10 +15642,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 // phase's own terminal row never reaches here.)
                 mj.interrupted_exit ? SolveStatus::kInterrupted : st.resto.status, st.x,
                 st.lambda_e, st.lambda_i, st.resto.kkt, st.resto.f,
-                make_warm_start(seam, (!st.resto.moved_x && st.have_seed) ? &st.seed : nullptr,
-                                st.qp, st.qp_built, &st.ev, &st.x, st.delta, st.last_dual_mu,
-                                opts_.qp.primal_regularization, st.strategy.get(),
-                                engine_->hot_state()),
+                make_warm_start(seam, activity, st.qp, st.qp_built, &st.ev, &st.x, st.delta,
+                                st.last_dual_mu, opts_.qp.primal_regularization,
+                                st.strategy.get(), engine_->hot_state()),
                 // THE STASH FOLLOWS THE POINT, exactly as `moved_x` decides
                 // everything else on this arm: restoration's own, taken at the
                 // restored point inside enter_restoration, when it moved x;
@@ -15645,40 +15654,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                        st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(), seam.upper(),
                                        !st.resto.duals_cleared, opts_.common.feasibility_tol),
                 st.resto.multipliers_are_caller_scale));
-        case MajorOutcome::kFinishRestorationQp:
-            // THE OTHER THREE REQUESTERS HAND BACK A QP IN THE ORIGINAL
-            // VARIABLES -- a failed solve's activity at the floor, or the
-            // rejected trial's own kOptimal solution -- and it still describes
-            // the region around x unless restoration itself moved x; see
-            // st.resto.moved_x's own note.
-            if (mj.interrupted_exit && stop_returns_best) {
-                publish_stop_at(iter, StopReason::kCallbackStop, std::string());
-                check_major_pushed_once(iter);
-                return finish_best(SolveStatus::kInterrupted);
-            }
-            publish_stop_at(iter, mj.interrupted_exit ? interrupt_reason(mj) : st.resto.reason,
-                            mj.interrupted_exit ? interrupt_detail(st) : st.resto.detail);
-            check_major_pushed_once(iter);
-            if (!mj.interrupted_exit && best_applies(st.resto.status)) {
-                return finish_best(st.resto.status, false);
-            }
-            return finish_restoration(finish(
-                seam, std::move(st.out),
-                // The parent's latch outranks the phase's verdict; see the seed
-                // arm above.
-                mj.interrupted_exit ? SolveStatus::kInterrupted : st.resto.status, st.x,
-                st.lambda_e, st.lambda_i, st.resto.kkt, st.resto.f,
-                make_warm_start(seam, st.resto.moved_x ? nullptr : &mj.qs, st.qp, st.qp_built,
-                                &st.ev, &st.x, st.delta, st.last_dual_mu,
-                                opts_.qp.primal_regularization, st.strategy.get(),
-                                engine_->hot_state()),
-                // Same rule as the seed arm: the stash follows the
-                // point `moved_x` says is being returned.
-                st.resto.moved_x ? st.resto.diag
-                                 : stash_declared_diagnostics(
-                                       st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(), seam.upper(),
-                                       !st.resto.duals_cleared, opts_.common.feasibility_tol),
-                st.resto.multipliers_are_caller_scale));
+        }
         }
     }
 }
