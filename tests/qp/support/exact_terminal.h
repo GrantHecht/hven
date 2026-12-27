@@ -331,6 +331,18 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
     return {};
 }
 
+/// Whether variable j is in no term of the problem: no cost and no nonzero entry of H or of the
+/// rows. A stored 0 is no entry. Along it the objective and the rows are constant.
+inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
+    const auto zero = [](double v) { return v == 0.0; };
+    const double *h = in.hessian.values;
+    return in.cost[j] == 0.0 &&
+           (in.hessian.outer == nullptr ||
+            std::all_of(h + in.hessian.outer[j], h + in.hessian.outer[j + 1], zero)) &&
+           std::all_of(in.a.values.begin() + in.a.col_start[j],
+                       in.a.values.begin() + in.a.col_start[j + 1], zero);
+}
+
 /// The first thing that keeps x from being what "certified strict" says; empty if it is that:
 ///
 ///   For every variable that no side holds, take from its cost its slope: its entry of c + Hx less
@@ -339,6 +351,9 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
 ///   max(1, |its entry of c + Hx|), each side by at most the feasibility tolerance x
 ///   max(1, |side|), and nothing else is changed. Then x is a strict local minimizer of this QP,
 ///   and every side that holds it, equal sides aside, has a slope above the tolerance.
+///
+/// This speaks of the variables that occur in the problem: one in no term (in_no_term()) is left
+/// aside, wherever it is within its bounds.
 ///
 /// Of the result only x, the labels and the row multipliers y are read. All of it is exact, and the
 /// limits are formed here. A label is fixed if its two sides are both at x after the moves; equal
@@ -366,8 +381,6 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
 /// costs 2^-28 and 1, x = 0 is strict once the first cost is 0, and as given the objective falls by
 /// 3 for every unit of x1.
 ///
-/// A variable in no term of the problem cannot pass if it can move: its slope is 0, so it is free,
-/// and H is 0 along it; as a basic label it makes the basis singular.
 inline std::string strict_defect(const detail::kernel::KernelInput &in,
                                  const detail::kernel::KernelResult &r) {
     using namespace exact_terminal;
@@ -495,11 +508,12 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     // 3. The free labels beside the basis, and their columns moved together.
     std::vector<std::size_t> free;
     for (std::size_t c = 0; c < others.size(); ++c) {
-        if (fixed[others[c]] == 0 && above[others[c]] == 0) {
+        const std::size_t l = others[c];
+        if (fixed[l] == 0 && above[l] == 0 && !(l < n && in_no_term(in, l))) {
             for (std::size_t k = 0; k < m; ++k) {
                 solved[k][m + free.size()] = solved[k][m + c]; // free.size() <= c
             }
-            free.push_back(others[c]);
+            free.push_back(l);
         }
     }
     return positive_definite(reduced_hessian(in.hessian, n, solved, basic, free))

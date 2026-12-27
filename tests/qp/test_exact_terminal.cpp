@@ -278,18 +278,40 @@ TEST_F(ExactTerminalClaim, AHeldSlopeIsAboveItsLimitAndAFreeOneWithin) {
     EXPECT_EQ(near(), "a free slope above the tolerance: label 0");
 }
 
-// Along a variable in no cost, no row and no entry of H the objective is constant.
-TEST_F(ExactTerminalClaim, AVariableInNoTermIsNotHeld) {
+// min x0 + 3 x1 / 2 with x0 + x1 >= 2, and x2 with the cost `cost`, the entry `row` of the row and
+// the entry `h` of H on the diagonal, both stored. In no term x2 is left aside; in one, however
+// small, the point has to be strict in it too.
+TEST_F(ExactTerminalClaim, OnlyAVariableInNoTermIsLeftAside) {
+    using hven::detail::cert::Index;
     q = Qp{{{1.0, 1.0, 0.0}}, {{2.0, kInf}}, {{0.0, 10.0}, {0.0, 10.0}, {0.0, 1.0}}};
-    q.cost = {1.0, 1.5, 0.0};
     a = {{2.0, 0.0, 0.0}, {1.0}, {0.0, 0.5, 0.0}, {kB, kN, kN, kN}, {kLo, kLo, kLo, kLo}, {}};
+    const std::vector<Index> col_start{0, 1, 2, 3};
+    const std::vector<Index> row_index{0, 0, 0};
+    const std::vector<Index> outer{0, 0, 0, 1};
+    const std::vector<Index> inner{2};
+    const auto with = [&](double cost, double row, double h) {
+        q.cost = {1.0, 1.5, cost};
+        const std::vector<double> entries{1.0, 1.0, row};
+        const std::vector<double> diagonal{h};
+        KernelInput in = q.input();
+        in.a.col_start = col_start;
+        in.a.row_index = row_index;
+        in.a.values = entries;
+        in.hessian = {3, outer.data(), inner.data(), diagonal.data()};
+        return strict_defect(in, a.result());
+    };
     for (const LabelState state : {kN, LabelState::kSuperbasic, LabelState::kTemporary}) {
         a.state[2] = state;
-        EXPECT_EQ(strict(), flat);
+        EXPECT_EQ(with(0.0, 0.0, 0.0), "");
+        EXPECT_EQ(with(0x1p-60, 0.0, 0.0), flat);
+        EXPECT_EQ(with(0.0, 0x1p-60, 0.0), flat);
+        EXPECT_EQ(with(0.0, 0.0, -0x1p-60), flat);
+        EXPECT_EQ(with(0.0, 0.0, 0x1p-60), ""); // strict in x2 as well
     }
-    a.state[2] = kN;
-    q.upper[2] = 0.0;
-    EXPECT_EQ(strict(), "");
+    a.x[2] = 0.5;
+    EXPECT_EQ(with(0.0, 0.0, 0.0), "");
+    a.x[2] = -0.5;
+    EXPECT_EQ(with(0.0, 0.0, 0.0), "beyond the tolerance of a side: label 2");
 }
 
 // Two rows on x0 and x1. The columns (1, 2) and (2^-40, 2^-39) are dependent; one place more in the
