@@ -1641,9 +1641,10 @@ repository wrote; no deviation, no `notices/` entry, nothing in the MPL-derived 
   convergence), 2 its first eigenvalue comes back NaN, 3 the SVD reports info 1. The real call is
   skipped (1, 3) or its output overwritten (2).
 
-Faults 1, 2, 4 and 6 must leave the check `kLimited` -- never `kPassed`, never `kRefuted`. Fault 3 may
-be accepted on a residual-verified solve, and fault 5 takes its step away from the curved path
-above 105 variables only, the one matrix with a zero block that the check still factors
+Faults 1, 2 and 4, and fault 6 where the true count of negative pivots is exactly m, must leave the
+check `kLimited` -- never `kPassed`, never `kRefuted`. Fault 3 may be accepted on a
+residual-verified solve, and fault 5 takes its step away from the curved path above 105 variables
+only, the one matrix with a zero block that the check still factors
 (`tests/sqp/seam/test_sqp_second_order_seams.cpp`, `SqpSecondOrderSeam.*`, in
 `hven_sqp_seam_tests`). Cost to production: none; the knobs and their reads are compiled only under
 `HVEN_TESTING`, which no production or ordinary test object sees.

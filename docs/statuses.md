@@ -175,8 +175,8 @@ take seconds with millions of nonzeros.
 
   The slope is also small against the violation itself: what it could take off within one length of
   each variable, `max(1, |x_j|)` or the way to its bound if that is shorter, is, summed over all
-  constraints with a multiplier, at most one millionth of the violation left beyond
-  `feasibility_tol`
+  variables, at most one millionth of the violation that the constraints with a multiplier have
+  beyond `feasibility_tol`
   ([what this means](#how-far-away-a-feasible-point-can-be)). All of this speaks of every constraint
   in your units, also of equality constraints that the solver set aside as dependent
   (`result.equality_basis.dropped_rows`). Restoration first works without those, and goes on over
