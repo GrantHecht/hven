@@ -97,9 +97,9 @@ struct QpInexactBounds {
     double stationarity = 0.0;    ///< S: stationarity
     double complementarity = 0.0; ///< C
     /// D: the certificate's own tau_D, never widened toward the SQP tolerance -- a sign failing
-    /// the certificate is refused (R1).
+    /// the certificate is refused.
     double sign = 0.0;
-    /// R2': the SQP's optimality_tol, against TerminalCertificate::dual_sign (absolute).
+    /// The SQP's optimality_tol, against TerminalCertificate::dual_sign (absolute).
     double dual_sign = 0.0;
     /// Set on a SCALED solve: the dual-sign reading is re-taken in the caller's units
     /// (caller_dual_sign) before the verdict, so over the rows it is the quantity the NLP's own

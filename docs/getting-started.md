@@ -112,9 +112,20 @@ belong in a hand-written compile line for the same reason.
 
 ### Fast-math flags in your program
 
-hven itself is compiled without fast-math (`HVEN_FP_MODE=STRICT`, the default), whatever the flags of
-your program are. `-DHVEN_FP_MODE=SAFER_FAST` at hven's configure step compiles it with
+By default (`HVEN_FP_MODE=STRICT`) hven adds no fast-math flag of its own.
+`-DHVEN_FP_MODE=SAFER_FAST` at hven's configure step compiles it with
 `-ffast-math -fno-finite-math-only`; hven's expected test results are those of `STRICT`.
+
+An installed hven is already compiled, so your program's flags do not change the library. With
+`add_subdirectory` they can: hven inherits your `CMAKE_CXX_FLAGS` and directory options, and on Linux
+and macOS `STRICT` does not switch a fast-math flag among them off. Only the few files that need strict
+floating point stay strict. A fast-math flag in a directory option (`add_compile_options`) stops the
+configure step, because the check of those files refuses it.
+
+- Eigen's inline functions are compiled into both hven and your program, and the linker keeps one copy
+  of each, so do not expect bit-for-bit reproducible results when your floating-point flags differ
+  from hven's.
+- With `add_subdirectory`, hven also inherits your `CMAKE_INTERPROCEDURAL_OPTIMIZATION`.
 
 `-ffinite-math-only` (contained in `-ffast-math` and `/fp:fast`) is not supported in any translation
 unit linked into the same program as hven, also not in one that does not include hven. Infinity is a

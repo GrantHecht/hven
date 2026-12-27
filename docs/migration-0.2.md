@@ -465,11 +465,11 @@ bitwise unchanged.
 | `IpmOptions::termination.acceptable_barrier_tol` | `termination.acceptable_complementarity_tol` | rename (Q7) |
 | `IpmOptions::termination.divergence_kkt_tol` | `termination.divergence_stationarity_tol` | rename (Q7) |
 | `IpmOptions::termination.divergence_barrier_tol` | `termination.divergence_complementarity_tol` | rename (Q7) |
-| `SqpResult::engine_seconds` | `SqpResult::timing.engine_seconds` (`SqpTiming`) | prefix (R4); both results read `result.timing.*` |
+| `SqpResult::engine_seconds` | `SqpResult::timing.engine_seconds` (`SqpTiming`) | prefix; both results read `result.timing.*` |
 | `ipm_worker_options(o)` | `worker_options(o)` | rename; a `worker_options(SqpOptions)` overload is new (threads 1, silent) |
 | `SqpSolver::ssn_tier_threads()`, `ipqp_tier_threads()` | `detail::SqpSolverAccess::ssn_tier_threads(solver)`, `ipqp_tier_threads(solver)` | moved off the public handle; test introspection |
-| (none) | `SqpCounters::payload_ignored` | new (R7): 1 when a non-empty warm start (payload or native) was ignored because `common.start_level` is kCold; appended last, so `sqp.solve.end`'s counters object gains one trailing key |
-| (none) | `IpmCounters::start_level_used` | new (R7): the level the payload was applied at -- kWarm (its point), kSeeded (multipliers only, set when the phase they seed is reached), else kCold |
+| (none) | `SqpCounters::payload_ignored` | new: 1 when a non-empty warm start (payload or native) was ignored because `common.start_level` is kCold; appended last, so `sqp.solve.end`'s counters object gains one trailing key |
+| (none) | `IpmCounters::start_level_used` | new: the level the payload was applied at -- kWarm (its point), kSeeded (multipliers only, set when the phase they seed is reached), else kCold |
 | (none) | `IpmCounters::inertia_corrections` | new (design 2.1): inertia-correction factorizations the iteration ladders took, whole solve |
 | SQP `last_result().z` empty | the bound multipliers at the returned point | read off the iterate's last evaluation (no model call); empty when the solve holds none for that point |
 

@@ -14,7 +14,7 @@
 //                               copies, difference noise, the large tier, and the limits; v3: the
 //                               re-review's two counterexamples, limits at entry and during the
 //                               terminal operation, the large tier's in-shift pass. Under
-//                               differences nothing ever passes (V3-2): a pass fixture is LIMITED.
+//                               differences nothing ever passes: a pass fixture is LIMITED.
 //   SqpSecondOrderCertificate.* the driver: the false-infeasibility shapes now solve, controls stay
 //                               certified (passed or limited, said so), the refuted exit and its
 //                               stop reason, three completed escapes, the counterexamples end to
@@ -444,7 +444,7 @@ FnModel large_lewispol() {
     return m;
 }
 
-// V3 REVIEW FINDING 1 (2026-12-04): a STRICT local minimizer that a forward
+// REVIEW FINDING 1: a STRICT local minimizer that a forward
 // difference reads as a maximum. eta = 2^-26 (the difference step at x = 0), K = 4096,
 // P(y) = y^2 - 33/8 y^3 + 63/16 y^4 - 3/2 y^5 + 3/16 y^6; kink row c1 = -K x^2 (price 1/2),
 // violated c2 = 1 + K eta^2 (P(x/eta) - (x/eta)^2). Near 0, h = 1 + K eta^2 P(x/eta) with
@@ -477,7 +477,7 @@ FnModel finding1() {
     return m;
 }
 
-// V3 REVIEW FINDING 2: c = 1 - x^2 + 2/(3 eta) x^3, violated, at x = 0. c''(0) = -2: a strict
+// REVIEW FINDING 2: c = 1 - x^2 + 2/(3 eta) x^3, violated, at x = 0. c''(0) = -2: a strict
 // local maximum of h (h = 1 - t^2 + O(t^3)), but the forward difference of the Jacobian at the
 // step eta reads J(eta) = -2 eta + 2 eta = 0, a ZERO generator: v2's differenced dense tier passed.
 // Along -e1 h falls at every scale; along +e1 the cubic overtakes beyond t = 1.5 eta.
@@ -497,7 +497,7 @@ FnModel finding2() {
     return m;
 }
 
-// V3-4: n = 106 (the large tier), violated c = 1 + x'Dx / 2, D = diag(-5e-7, 1, ..., 1), no held
+// n = 106 (the large tier), violated c = 1 + x'Dx / 2, D = diag(-5e-7, 1, ..., 1), no held
 // rows. The true curvature along e1 is -5e-7, INSIDE the large tier's stated shift 1e-6 max|H_ij|.
 constexpr Index kShiftN = 106;
 FnModel in_shift() {
@@ -523,7 +523,7 @@ FnModel large_constant() {
     return m;
 }
 
-// V3-7: A CRITICAL CONE OF DIMENSION 0. Kink equalities c1 = x1, c2 = x2 (prices -1/2 and -1/4,
+// A CRITICAL CONE OF DIMENSION 0. Kink equalities c1 = x1, c2 = x2 (prices -1/2 and -1/4,
 // strictly inside (-1, 1): two STRONG rows of full rank 2), violated c3 = 1 + x1/2 + x2/4 - |x|^2.
 // The cone is {0}: h = |t d1| + |t d2| + t (d1/2 + d2/4) + O(t^2) rises to first order along
 // every direction, whatever the (negative) curvature of c3. The rank of the strong rows comes from
@@ -992,7 +992,7 @@ TEST_P(SecondOrderCheck, ARidgeOnAnUnpricedBoundIsRefutedIntoTheBox) {
 }
 
 /// The outcome a genuine minimum gets: kPassed under exact second derivatives; under
-/// differences never a pass (V3-2) -- kLimited, no negative curvature at the differencing
+/// differences never a pass -- kLimited, no negative curvature at the differencing
 /// resolution.
 void expect_pass_or_differenced_limited(const SecondOrderCheckResult &r, bool exact,
                                         const std::string &what = std::string()) {
@@ -1208,7 +1208,7 @@ TEST_P(SecondOrderCheck, LargeTierFollowsTheArcWhenTheCompositeRefusesTheGenerat
 
 TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
     const FnModel m = fletcher();
-    // A work budget of zero decompositions is in force at entry: no work, kStopped (V3-3b).
+    // A work budget of zero decompositions is in force at entry: no work, kStopped.
     SecondOrderCheckInput in = input_at(m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
     in.factorizations_left = 0;
     SecondOrderCheckResult r = check_restoration_second_order(in);
@@ -1228,7 +1228,7 @@ TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
     EXPECT_EQ(r.factorizations, 1);
     EXPECT_EQ(r.x_escape.size(), 0);
     // A time limit and a stop request landing at the k-th poll, for every k the check reaches:
-    // the first poll is the entry's (a limit in force there is kStopped with no work, V3-3b),
+    // the first poll is the entry's (a limit in force there is kStopped with no work),
     // every later one precedes an operation (kStopped too).
     for (const SecondOrderLimit which : {SecondOrderLimit::kTime, SecondOrderLimit::kStop}) {
         SecondOrderCheckInput full = input_at(m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
@@ -1313,7 +1313,7 @@ TEST_P(SecondOrderCheck, OnlyAnEvaluationErrorIsAFailedEvaluation) {
     }
 }
 
-// ---- design v3 (the review's findings and their resolutions V3-1 .. V3-6) ---------
+// ---- design v3 (the review's findings and their resolutions) ----------------------
 
 TEST_P(SecondOrderCheck, V3Finding1_AStrictMinimizerUnderDifferenceBias) {
     const FnModel m = finding1();
@@ -1454,7 +1454,7 @@ TEST_P(SecondOrderCheck, V3_ExactCurvaturesAreBoundedAndShared) {
     }
 }
 
-// ---- V3-7 (corrects V3-2): a critical cone of dimension 0 is a FIRST-order fact ----------------
+// ---- a critical cone of dimension 0 is a FIRST-order fact ----------------
 
 TEST_P(SecondOrderCheck, V3_7_ACriticalConeOfDimensionZeroPassesInBothModes) {
     // The dimension comes from the exact Jacobian and the multipliers: no second derivative, exact
@@ -1493,7 +1493,7 @@ TEST_P(SecondOrderCheck, V3_7_ACriticalConeOfDimensionZeroPassesInBothModes) {
 TEST_P(SecondOrderCheck,
        V3_7_ADifferencedConeOfPositiveDimensionWithoutNegativeCurvatureIsLimited) {
     // The control: priced_bound's cone is span{e2} (dimension 1), where h curves up. Exact
-    // derivatives pass; differenced ones still never pass on a curvature search (V3-2 stands
+    // derivatives pass; differenced ones still never pass on a curvature search (that rule stands
     // there): LIMITED, kDifferencedNoProof.
     const FnModel m = priced_bound(false);
     const SecondOrderCheckResult r =
@@ -1698,7 +1698,7 @@ TEST_P(SqpSecondOrderCertificate, LootsmaLikeRidgeOnABoundSolves) {
 }
 
 TEST_P(SqpSecondOrderCertificate, AConvexInconsistentPairStaysCertifiedAndPasses) {
-    // Passes under exact second derivatives; under quasi-Newton never a pass (V3-2): certified to
+    // Passes under exact second derivatives; under quasi-Newton never a pass: certified to
     // first order, LIMITED.
     const FnModel m = convex_pair();
     for (bool basis : {false, true}) {
@@ -1802,7 +1802,7 @@ TEST_P(SqpSecondOrderCertificate, ARefutedPointPastTheBudgetIsNeverCertifiedAndS
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 1);
-    // What each mode verified (V3-1b): exact, a proved local decrease; quasi-Newton, a lower point.
+    // What each mode verified: exact, a proved local decrease; quasi-Newton, a lower point.
     EXPECT_NE(r.message.find(GetParam() ? "a strictly lower-violation point exists"
                                         : "second-order evidence refuted the point"),
               std::string::npos)
@@ -2172,7 +2172,7 @@ TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkLimitArrivingInsideTheCheckIsTheWor
     expect_partition(r.counters);
 }
 
-// V3-5: the probes find the lower point (constraint values only), but the full evaluation there
+// The probes find the lower point (constraint values only), but the full evaluation there
 // fails: the objective is not finite away from the line x1 = 0. The message names that cause.
 TEST_P(SqpSecondOrderCertificate, V3_5_AnUnevaluableLowerPointSaysSo) {
     FnModel m = fletcher();
@@ -2192,7 +2192,7 @@ TEST_P(SqpSecondOrderCertificate, V3_5_AnUnevaluableLowerPointSaysSo) {
     expect_partition(r.counters);
 }
 
-// V3-7 end to end: a certificate at a point whose critical cone is {0} passes under exact AND
+// End to end: a certificate at a point whose critical cone is {0} passes under exact AND
 // quasi-Newton second derivatives (LEWISPOL under sqp-qn is the sweep's instance).
 TEST_P(SqpSecondOrderCertificate, V3_7_AZeroDimensionalConePassesInBothModes) {
     const FnModel m = zero_cone();

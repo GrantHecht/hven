@@ -217,7 +217,7 @@ capped down further on small problems
 (`src/model/non_linear_program.cpp:423-425`, threshold
 `kMinKktElementsPerPartition` = 1000 KKT elements per partition), and
 `parallel_sequence` runs **inline** whenever `nparts <= 1`
-(`include/hven/detail/util/thread_pool.h:698-707`) — so at one
+(`include/hven/detail/util/thread_pool.h:697-731`) — so at one
 partition the pool is never dispatched to (and, before the fan-out pin runs in the
 same process, not yet constructed — a test-order fact, not a promise). The pin's
 interior-point cells stay clear of this exception exactly that way, and they
@@ -226,9 +226,13 @@ program (`num_partitions_`) and asserted to be 1, and the process-global width i
 read before and after the whole test and asserted unmoved.
 
 One further note on the pool: `parallel_sequence` **throws** if it is entered
-from a pool worker (`:704`, "nested dispatch from pool worker") or while
-`set_num_threads` is resizing (`:707`). Do not call a solve from inside a pool
+from a pool worker (`:703`, "nested dispatch from pool worker") or while
+`set_num_threads` is resizing (`:706`). Do not call a solve from inside a pool
 worker, and do not resize the pool while any solve is running.
+
+`hven::detail::ThreadPool::submit_task` makes no such check. Waiting from a pool worker on a future
+from the same pool can deadlock, even when other workers are idle; check
+`hven::detail::is_pool_worker()` and run inline instead.
 
 ### 2. CNR — narrower in this tree than the decision's phrasing
 

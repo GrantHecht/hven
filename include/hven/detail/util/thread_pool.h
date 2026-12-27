@@ -545,6 +545,11 @@ class ThreadPool {
     /// @param f   Callable to execute on a pool worker thread.
     /// @return    `std::future<R>` that holds the callable's return value (or
     ///            any exception it throws).
+    ///
+    /// @warning Unlike the dispatch helpers, this does not check for a pool worker.
+    ///          Waiting from a pool worker on a future from the same pool can
+    ///          deadlock, even when other workers are idle; check is_pool_worker()
+    ///          and run inline instead.
     template <std::invocable F>
     auto submit_task(F &&f) -> std::future<std::invoke_result_t<std::decay_t<F>>> {
         using R = std::invoke_result_t<std::decay_t<F>>;
