@@ -137,7 +137,8 @@ mut("M27", "z* on a touched pinned column taken incrementally (z^ + a dlambda) i
     ["F11_BoundSignFlipAndSignRefusal"])
 
 mut("M10", "a numerical skip folded as an exact pass",
-    [("++w.witness_numerical_skips;", "++w.witness_exact_passes;")],
+    [("++exp_slot(s, kExpSlotQpWitnessNumericalSkips);",
+      "++exp_slot(s, kExpSlotQpWitnessExactPasses);")],
     ["SkipsFoldAsSkipsNeverPasses"])
 
 mut("M11", "one-hop component (columns joined by a row are not expanded)",
@@ -344,8 +345,8 @@ mut("ME4", "feasibility_tol and optimality_tol swapped in the exit call",
     ["FX1_ColumnLocalExitRowPastTenFeasTolRefuses"])
 
 mut("ME5", "an exit refusal counted on contract errors",
-    [("        ++w.witness_contract_errors;\n        return; // no other reading survives a contract error",
-      "        ++w.witness_contract_errors;\n        ++w.witness_exit_data_half_refusals;\n        return;")],
+    [("        ++exp_slot(s, kExpSlotQpWitnessContractErrors);\n        return; // no other reading survives a contract error",
+      "        ++exp_slot(s, kExpSlotQpWitnessContractErrors);\n        ++exp_slot(s, kExpSlotQpWitnessExitDataHalfRefusals);\n        return;")],
     ["FX4_ContractErrorCountsNoExitRefusal"])
 
 # ---- the five fold-drop mutants: the experimental store's fold
