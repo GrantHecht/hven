@@ -313,10 +313,14 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 *Planned theme: termination and reporting.*
 
 16. **SQP complementarity is a per-variable and per-row limit.** The SQP's convergence test holds
-    the largest price times distance, over rows and variable bounds, to `common.optimality_tol`
-    ([statuses.md](statuses.md)). What it does not do:
+    the largest price times distance to `common.optimality_tol`, over the rows and over the
+    variables near the side their bound multiplier pays for ([statuses.md](statuses.md)). What it
+    does not do:
     - It does not limit the sum. With many variables near a side but not on it, the first-order
       gain still open can reach their number times the tolerance.
+    - It does not multiply by a long distance to a bound. A bound multiplier that pays for a side
+      the variable is not near is held to `common.optimality_tol` as stationarity, so the
+      first-order gain still open there can reach that tolerance times the distance.
     - It does not charge the feasibility tolerance. A row or bound passed within
       `common.feasibility_tol` costs nothing here, and an equality row met only to that tolerance
       at a large multiplier can leave the objective that multiplier times the tolerance from its

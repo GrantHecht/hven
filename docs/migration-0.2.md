@@ -1448,7 +1448,9 @@ A limitation of releases before 0.2.3: the SQP's termination test contained no
 bound-complementarity term -- bounds entered it only through its sign-tolerant stationarity, at the
 engine's own activity tolerance and units. In those releases a `kOptimal` SQP solve bounded
 `SqpResult::convergence`, not by itself the reported `complementarity`, which on a problem with
-bounds could be the larger. From 0.2.3 the test charges a bound's price times its distance.
+bounds could be the larger. From 0.2.3 the test also charges a bound's price times the distance to
+that bound, where the variable is within `common.feasibility_tol` of it; a price that pays for a
+side the variable is not near stays in the stationarity.
 
 Comparable solvers: Ipopt keeps two nonnegative bound multipliers and never produces a
 wrong-signed price, so its products are the sign split above. SNOPT's user guide (Major optimality
