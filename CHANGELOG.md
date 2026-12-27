@@ -177,6 +177,11 @@ reads the first level-2 heading as the release's version. At the release it beco
     lost none; factorizations were typically 3 % more, and 26 % more in total, spent on solves that
     ended at 100 before.
 
+#### SQP warm start
+
+- **Changed: a refused warm start says whether the declared dimensions or the bound structure
+  moved.**
+
 #### Build and dependencies
 
 - **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag
