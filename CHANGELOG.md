@@ -149,6 +149,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   and says when the violation is not above it. A solve that reaches its iteration limit just after
   such a refusal now names the row or bound. No status, iterate or counter changes.
 
+- **Fixed: with tolerances looser than the defaults, `acceptable` could be reported at a point whose
+  bound products were above the acceptable tolerance.** `optimal` and `infeasible` were not
+  affected. Such a solve now keeps the status it failed with. The same reading covers negative
+  inequality multipliers that were set to zero.
+
 #### SQP stalls
 
 - **Changed: a solve whose QP subproblems repeat without a judged step between ends `stalled`**

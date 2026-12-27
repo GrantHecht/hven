@@ -16831,9 +16831,10 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // acceptable iterate is kAcceptable). A label only: read here, after every field above is
     // final, it moves no iterate; on a scaled solve its caller-unit half (below) takes one
     // evaluation, counted in evals_full. Stationarity and complementarity are the
-    // convergence test's own (engine) measure, and on an unscaled solve stationarity again at the
-    // returned x, multipliers and z (a failed restoration can hand back the feasibility problem's
-    // z with no price cut); the two feasibility halves are the declared,
+    // convergence test's own (engine) measure, and on an unscaled solve stationarity and the
+    // bounds' products again at the returned x, multipliers and z (a failed restoration can hand
+    // back the feasibility problem's z with no price cut; the cut only lowers the rows' products);
+    // the two feasibility halves are the declared,
     // caller-unit ones just written (NaN when unmeasured, which fails the test). Top level only:
     // a restoration sub-solve's status is read by the parent's switch. The best iterate is
     // dropped as attach_best_iterate drops it for any kAcceptable, unless it is the returned point
@@ -16846,12 +16847,19 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // caller's units -- stationarity by the guard the convergence test applies at
     // optimality_tol on a scaled solve, here at acceptable_stationarity_tol.
     const SqpTerminationOptions tier = detail::effective_acceptable_tolerances(opts_);
+    // The bounds' price times distance at the returned x and z: evaluate_kkt's rule, z for grad L.
+    NlpEval at_z;
+    at_z.grad = out.z;
+    at_z.all_finite = true;
     if (!is_restoration_sub_driver_ && !missing_at_return_.any() &&
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
         (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
                                      detail::engine_rows(out).feasibility_i, tier) &&
-        (caller_units || out.stationarity <= tier.acceptable_stationarity_tol) &&
+        (caller_units || (out.stationarity <= tier.acceptable_stationarity_tol &&
+                          detail::evaluate_kkt_over(seam.n(), 0, 0, seam.lower(), seam.upper(),
+                                                    at_z, x, {}, {}, opts_.common.feasibility_tol)
+                                  .bound_complementarity <= tier.acceptable_complementarity_tol)) &&
         acceptable_in_caller_units(seam, out, x, lambda_e, cut_lambda_i,
                                    multipliers_are_caller_scale)) {
         std::string origin = fmt::format("exit {}", to_string(last_stop_reason_));

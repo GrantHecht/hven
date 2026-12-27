@@ -5,6 +5,7 @@
 // inequality multipliers are set to zero after the convergence test, which bounds each one's own
 // share of the Lagrangian gradient and not their sum.
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -288,6 +289,88 @@ void expect_the_label_holds_at_the_returned_multipliers(const SharedColumn &mode
     }
 }
 
+// Three variables in [0, 1]: two rows x_0 <= 0.54, and a linear objective balanced at x_0 = 0.54
+// by the price -price_ on each row. With those prices cut to zero, x_0 is left with the gradient
+// 2 price_, which its lower bound, active within a feasibility tolerance of 0.6, has to carry.
+struct BoundWithinReach final : hven::Nlp {
+    static constexpr double kLimit = 0.54;
+    static constexpr double kSlope = 5.0e-5;
+    explicit BoundWithinReach(double price) : price_(price) {}
+    double price_;
+
+    hven::NlpDimensions dimensions() const override { return {3, 2, 2, 3}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setZero();
+        xu.setOnes();
+        gl.setConstant(-kInf);
+        gu.setZero();
+    }
+    Vec gradient() const {
+        Vec g(3);
+        g << 2.0 * price_, kSlope, -kSlope;
+        return g;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return gradient().dot(x); }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g = gradient(); }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g.setConstant(x[0] - kLimit);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r[0] = 0;
+        r[1] = 1;
+        c.setZero();
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v.setOnes(); }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        for (int i = 0; i < 3; ++i) {
+            r[i] = c[i] = i;
+        }
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef v) const override {
+        v.setZero();
+    }
+};
+
+// min -0.0045 x - 0.012 y  s.t.  0.28 x + 0.25 x^2 - 0.88 y + 0.11 <= 0,
+// 0.22 x + 0.69 y + 0.22 y^2 - 0.32 <= 0,  x, y >= 0.
+struct TwoCurvedRows final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 2, 4, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setZero();
+        xu.setConstant(kInf);
+        gl.setConstant(-kInf);
+        gu.setZero();
+    }
+    double eval_f(hven::ConstVecRef x) const override { return -0.0045 * x[0] - 0.012 * x[1]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override {
+        g[0] = -0.0045;
+        g[1] = -0.012;
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g[0] = 0.28 * x[0] + 0.25 * x[0] * x[0] - 0.88 * x[1] + 0.11;
+        g[1] = 0.22 * x[0] + 0.69 * x[1] + 0.22 * x[1] * x[1] - 0.32;
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0, 1, 1;
+        c << 0, 1, 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v[0] = 0.28 + 0.5 * x[0];
+        v[1] = -0.88;
+        v[2] = 0.22;
+        v[3] = 0.69 + 0.44 * x[1];
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r[0] = c[0] = 0;
+        r[1] = c[1] = 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v[0] = 0.5 * lambda[0];
+        v[1] = 0.44 * lambda[1];
+    }
+};
+
 } // namespace
 
 // The multipliers can miss the tolerances with none of them set to zero: a restoration that ends
@@ -491,6 +574,105 @@ TEST(SqpSignSweepLabel, AnAcceptableLabelHoldsAtTheReturnedPrices) {
                 EXPECT_NE(r.stop_reason, StopReason::kNone) << r.message;
             }
         }
+    }
+}
+
+// The label a failed solve gets on an unscaled problem reads the bound products at the returned
+// multipliers. The multipliers are written into the warm-start state, negative where they are to be
+// cut; the point is inside the rows, and the one subproblem the solve may ask meets its cap.
+TEST(SqpSignSweepLabel, AnAcceptableLabelReadsTheBoundProductsAtTheReturnedPrices) {
+    for (const bool kernel : {false, true}) {
+        SCOPED_TRACE(kernel ? "kernel" : "walk");
+        const auto model = std::make_shared<BoundWithinReach>(0.0);
+        SqpOptions o = quiet();
+        o.common.feasibility_tol = 0.6;
+        o.qp.max_iterations = 1;
+        o.advanced.qp_failure_step = false;
+        o.column_scaling = hven::SqpColumnScaling::kOff;
+        const auto solve_with = [&](double price, double row_price) {
+            SqpSolver solver(o);
+            if (kernel) {
+                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            }
+            model->price_ = price;
+            hven::Problem problem(model);
+            Vec x0 = Vec::Constant(3, 0.5);
+            x0[0] = 0.9 * o.common.feasibility_tol;
+            hven::SqpWarmStart warm = solver.solve(problem, x0).sqp_warm_start;
+            hven::detail::SqpWarmState &state = hven::detail::SqpWarmAccess::mutable_state(warm);
+            state.x = x0;
+            state.lambda_i = Vec::Constant(2, row_price);
+            state.z = Vec::Zero(3);
+            state.valid = true;
+            SqpResult r = solver.solve(problem, x0, warm);
+            EXPECT_TRUE((r.x.array() == x0.array()).all()) << "premise: the point stands";
+            return r;
+        };
+        const double limit = o.termination.acceptable_complementarity_tol;
+
+        // Outside: the bound product is within the limit before the cut and beyond it after.
+        const SqpResult outside = solve_with(9.9e-5, -9.9e-5);
+        ASSERT_EQ(outside.counters.diagnostics.ssn.ssn_sign_swept, 2) << "premise";
+        ASSERT_GT(outside.complementarity, limit) << "premise";
+        EXPECT_NE(outside.status, SolveStatus::kAcceptable) << outside.message;
+
+        // Inside: the same cut, and the label stands.
+        const SqpResult inside = solve_with(9.0e-5, -9.0e-5);
+        ASSERT_EQ(inside.counters.diagnostics.ssn.ssn_sign_swept, 2) << "premise";
+        ASSERT_LE(inside.complementarity, limit) << "premise";
+        EXPECT_EQ(inside.status, SolveStatus::kAcceptable) << inside.message;
+
+        EXPECT_EQ(inside.counters.evals_full, outside.counters.evals_full);
+
+        // Nothing cut: the label takes no evaluation, so a solve that gets it has evaluated as
+        // often as one that is refused it.
+        const SqpResult uncut = solve_with(2.0e-5, 1.0e-5);
+        ASSERT_EQ(uncut.counters.diagnostics.ssn.ssn_sign_swept, 0) << "premise";
+        EXPECT_EQ(uncut.status, SolveStatus::kAcceptable) << uncut.message;
+        o.termination.acceptable_complementarity_tol = o.common.optimality_tol;
+        const SqpResult refused = solve_with(2.0e-5, 1.0e-5);
+        EXPECT_NE(refused.status, SolveStatus::kAcceptable) << refused.message;
+        EXPECT_EQ(uncut.counters.evals_full, refused.counters.evals_full);
+        o.termination = SqpOptions{}.termination;
+    }
+}
+
+// The same reading with no multiplier cut and no warm start: the restoration of this solve fails
+// and hands back the bound multipliers of the feasibility problem. With loose tolerances the point
+// passes every other part of the acceptable tier, and x times its multiplier does not.
+TEST(SqpSignSweepLabel, AnAcceptableLabelReadsTheReturnedBoundMultipliers) {
+    for (const bool kernel : {false, true}) {
+        SCOPED_TRACE(kernel ? "kernel" : "walk");
+        SqpOptions o = quiet();
+        o.common.feasibility_tol = 0.14;
+        o.termination.acceptable_stationarity_tol = 0.015;
+        o.termination.acceptable_inequality_tol = 1.0;
+        o.column_scaling = hven::SqpColumnScaling::kOff;
+        o.qp.max_iterations = 2;
+        o.advanced.qp_failure_step = false;
+        o.trust_region_initial = 0.11;
+        SqpSolver solver(o);
+        if (kernel) {
+            hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+        }
+        hven::Problem problem(std::make_shared<TwoCurvedRows>());
+        Vec start(2);
+        start << 0.13, 0.73;
+        const SqpResult r = solver.solve(problem, start);
+        ASSERT_EQ(r.x.size(), 2);
+        ASSERT_EQ(r.z.size(), 2);
+        double product = 0.0; // z times the distance from the lower bound, the only one there is
+        for (int i = 0; i < 2; ++i) {
+            if (r.z[i] > 0.0 && r.x[i] <= o.common.feasibility_tol) {
+                product = std::max(product, r.z[i] * r.x[i]);
+            }
+        }
+        const double limit = o.termination.acceptable_complementarity_tol;
+        if (!kernel) {
+            ASSERT_GT(product, limit) << "premise: " << r.message;
+        }
+        EXPECT_TRUE(r.status != SolveStatus::kAcceptable || product <= limit)
+            << "product " << product << ": " << r.message;
     }
 }
 
