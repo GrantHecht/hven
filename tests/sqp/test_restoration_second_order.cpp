@@ -692,6 +692,44 @@ FnModel large_chain_with_two_curvatures() {
     return m;
 }
 
+// SECOND DIFFERENCES x_r - 2 x_(r+1) + x_(r+2) = 0 (n = 110), every tenth row once more as a sum
+// with the next one: the rows leave a plane, on which h has a way down. The search spans the plane
+// in two steps, and what is left of its third vector is the projection's error, of a length just
+// above the bound at which the search ends.
+FnModel large_second_differences() {
+    constexpr Index kN = 110, kBase = kN - 2, kM = kBase + (kBase - 1 + 9) / 10;
+    Mat A = Mat::Zero(kM, kN), C = Mat::Zero(kM, kN);
+    for (Index r = 0; r < kBase; ++r) {
+        A(r, r) = 1.0, A(r, r + 1) = -2.0, A(r, r + 2) = 1.0;
+    }
+    for (Index r = 0, at = kBase; r + 1 < kBase; r += 10, ++at) {
+        A.row(at) = A.row(r) + A.row(r + 1);
+    }
+    for (Index i = 0; i < kM; ++i) {
+        for (std::uint64_t q = 0; q < 2; ++q) {
+            const auto at = static_cast<std::uint64_t>(i);
+            const double place = 0.5 * (hash_uniform(at, 200 + 2 * q) + 1.0);
+            C(i, static_cast<Index>(place * static_cast<double>(kN - 1))) =
+                0.1 * hash_uniform(at, 201 + 2 * q);
+        }
+    }
+    Vec b(kN);
+    for (Index i = 0; i < kN; ++i) {
+        b(i) = hash_uniform(static_cast<std::uint64_t>(i), 207);
+    }
+    b.normalize();
+    Mat H = A.transpose() * C + C.transpose() * A - 0.1 * Mat::Identity(kN, kN) +
+            0.1 * b * b.transpose();
+    H = (0.5 * (H + H.transpose())).eval();
+    FnModel m(kN, kM, 1);
+    m.ce = [A](const Vec &x) { return Vec(A * x); };
+    m.je = [A](const Vec &) { return A; };
+    m.ci = [H](const Vec &x) { return Vec{{1.0 + 0.5 * x.dot(H * x)}}; };
+    m.ji = [H](const Vec &x) { return Mat((H * x).transpose()); };
+    m.hess = [H](const Vec &, double, const Vec &, const Vec &li) { return Mat(li(0) * H); };
+    return m;
+}
+
 /// A model that counts every callback the check makes and can act on the k-th one.
 struct CallCounting final : NlpModel {
     const NlpModel &inner;
@@ -1518,6 +1556,22 @@ TEST_P(SecondOrderCheck, LargeTierPassesWhereMoreHeldRowsThanVariablesLeaveNoDir
         << "reason " << static_cast<int>(r.limited_reason);
     EXPECT_EQ(r.cone_dim, 0);
     EXPECT_EQ(r.hessian_evals, 0) << "a first-order fact";
+}
+
+TEST_P(SecondOrderCheck, LargeTierSearchDoesNotGoOnFromTheProjectionsError) {
+    const FnModel m = large_second_differences();
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(m.n()), Vec::Zero(m.me()), Vec{{1.0}}, GetParam()));
+    EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+    if (GetParam()) {
+        // Known limit: more than 105 held rows.
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kCurvatureEvalBound);
+    } else {
+        ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted)
+            << "reason " << static_cast<int>(r.limited_reason);
+        EXPECT_LT(r.h_escape, r.h0);
+    }
 }
 
 TEST_P(SecondOrderCheck, LargeTierWithCoupledRowsPassesAMinimizerAndRefutesASaddle) {

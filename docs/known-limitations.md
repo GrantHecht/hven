@@ -189,8 +189,16 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    - with quasi-Newton second derivatives, where the way down is curved: a constraint is nearly flat
      at the point and bends towards feasibility farther away, and the check looks along straight
      lines only;
-   - with exact second derivatives, where more than about 100 active constraints are curved: it
+   - with exact second derivatives, where more than about 100 constraints are active: it
      evaluates the second derivatives of each, up to a bound.
+
+   Two of these are open above 105 variables. In both a way down can stay unfound: the check ends
+   `kLimited`, it does not report that the point passed for this reason. *Today:* start again from
+   another point.
+   - With exact second derivatives and more than about 105 active constraints, on every platform.
+   - Where the way down is curved and either the library uses Intel MKL (Linux and Windows) or
+     active constraints depend on each other: the search along curved paths factors a matrix with a
+     zero block, which is then not accepted.
 
    How often, on our test problems: with quasi-Newton second derivatives nearly every `kInfeasible`
    has a limited check. With exact ones, most ends of problems without a feasible point have passed

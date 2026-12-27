@@ -277,7 +277,9 @@ None has a zero block.
 4. Lanczos on `P H P` with full reorthogonalization (at most 80 steps, deterministic start). It ends
    where what is left of the new vector is below `1e-8 s`. The new vector is projected a second time
    after it is scaled to length 1, which is what the projection's tolerance refers to: near the end
-   of the space it is short, and scaling it would raise what is left of the rows in it. The least
+   of the space it is short, and scaling it would raise what is left of the rows in it. Where that
+   second projection leaves at most half of it, what was left was the projection's error, and the
+   search ends there with the directions it has. The least
    Ritz pair is verified: finite, held coordinates zero, curvature RECOMPUTED by a fresh product. A
    found d inside the cone is a candidate; one leaving it opens BOTH branches (the weak rows +d
    violates, those -d violates), at most 3 faces in all. The search refutes or ends LIMITED; it
@@ -289,6 +291,9 @@ None has a zero block.
 Known limit: with exact derivatives the decision curvature of a candidate (section 3) takes one
 Hessian per held kink row, at most `kSecondOrderMaxCurvatureEvals = 106` per check. With more
 than about 105 such rows the large tier can pass or end LIMITED, but does not refute.
+The curved path (section 13) still solves with `[I A'; A 0]` above 105 variables: it has no step
+there with Intel MKL, nor where the held rows depend on each other, so a curved way down can end
+LIMITED.
 
 ## 6. Outcomes and the driver (R3, R4)
 

@@ -1633,14 +1633,15 @@ repository wrote; no deviation, no `notices/` entry, nothing in the MPL-derived 
   return, AFTER the real call: 1 a backend error status, 2 one perturbed pivot, 3 no perturbation
   evidence at all (Accelerate's shape: the check must then verify by a residual), 4 every projector
   solve returns NaN, 5 one perturbed pivot for a matrix with a zero on its diagonal and no other (a
-  backend that replaces such a pivot; a matrix without a zero on its diagonal is read as it is).
+  backend that replaces such a pivot; a matrix without a zero on its diagonal is read as it is),
+  6 one negative pivot too few and one positive one too many.
   Faithful in the sense that matters: the check reads only the outcome struct and
   the solve vector, and each injected value is one a real backend can report.
 - `dense_fault` -- the small tier's LAPACK calls: 1 the eigen-decomposition reports info 1 (no
   convergence), 2 its first eigenvalue comes back NaN, 3 the SVD reports info 1. The real call is
   skipped (1, 3) or its output overwritten (2).
 
-Faults 1, 2 and 4 must leave the check `kLimited` -- never `kPassed`, never `kRefuted`. Fault 3 may
+Faults 1, 2, 4 and 6 must leave the check `kLimited` -- never `kPassed`, never `kRefuted`. Fault 3 may
 be accepted on a residual-verified solve, and fault 5 takes its step away from the curved path
 above 105 variables only, the one matrix with a zero block that the check still factors
 (`tests/sqp/seam/test_sqp_second_order_seams.cpp`, `SqpSecondOrderSeam.*`, in

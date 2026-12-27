@@ -46,6 +46,9 @@ constexpr double kResidualVerifyTol = 1e-8;
 /// the solves least_norm may take.
 constexpr double kRowsDelta = 1e-8;
 constexpr int kRowsMaxSolves = 50;
+/// The search ends where the second projection of a new Lanczos vector of length 1 leaves at most
+/// this: more than half of it lay outside the space.
+constexpr double kLanczosKeptMin = 0.5;
 /// The probes' realised-to-predicted decrease window, and the escape search's Armijo fraction.
 constexpr double kProbeRatioLow = 0.5;
 constexpr double kProbeRatioHigh = 2.0;
@@ -1177,6 +1180,10 @@ std::optional<Index> Checker::factor_clean(linear::SymmetricFactor &f, const SpM
             }
         }
         break;
+    case 6: // a factorization that reads one negative pivot too few
+        --out.inertia.negative;
+        ++out.inertia.positive;
+        break;
     default:
         break;
     }
@@ -1842,9 +1849,9 @@ void Checker::run_large() {
             // of the rows in it (a q that lies on them costs no solve). V stays orthogonal.
             q = project(w / bnext);
             qn = q.norm();
-            if (!(qn > kStrongResidualTol)) {
+            if (!(qn > kLanczosKeptMin)) {
                 ++k;
-                break; // nothing of w was in the space
+                break; // w was mostly the projection's error: the space is spanned
             }
             q /= qn;
             beta.push_back(bnext);

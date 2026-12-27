@@ -220,6 +220,17 @@ TEST(SqpSecondOrderSeam, CoupledRowsAreDecidedWhereAZeroBlockWouldBePerturbed) {
     }
 }
 
+// The inertia matrix of m held rows has at least m negative pivots. Fewer show a factorization that
+// is wrong, and nothing passes on it: only exactly m pass.
+TEST(SqpSecondOrderSeam, FewerNegativePivotsThanHeldRowsNeverPass) {
+    const SeamReset reset;
+    Seam::force_large_tier = true;
+    Seam::sparse_fault = 6;
+    const SecondOrderCheckResult r = run(Fixture(-1.0), true);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kNumerical);
+}
+
 TEST(SqpSecondOrderSeam, ANonFiniteSolveIsLimitedNeverPassed) {
     const SeamReset reset;
     Seam::force_large_tier = true;
