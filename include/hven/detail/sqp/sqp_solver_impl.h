@@ -1425,26 +1425,36 @@ struct LeftIterate {
 /// strictly. The second alone does not, because the share can round to nothing.
 [[nodiscard]] bool may_leave_again(double f, const LeftIterate &left);
 
-/// What is known of the second order at an optimal end (SqpSolverImpl::ask_at_end).
+/// What the check of the second order at an optimal end has done (SqpSolverImpl::ask_at_end). None
+/// of these words is a claim about the nonlinear problem, kQpPassed and kDiagonalNotAsked neither:
+/// the curvature of the Lagrangian comes from multipliers that are themselves computed, and terms
+/// of higher order are not looked at.
 enum class EndWord : std::uint8_t {
-    kNotAsked,     ///< there is no such check for this solve, or it did not end so
-    kCertified,    ///< the subproblem at the end is certified and does not fall by curvature, or
-                   ///< the entries of its Hessian show that it cannot
-    kNotVerified,  ///< no answer that says anything, or no budget for the question
-    kNotEvaluated, ///< the Hessian could not be evaluated there, or is not finite
-    kWayDownLeft,  ///< a way down by negative curvature was seen, and the solve ends here
-    kGoesOn,       ///< no end: the way down is a trial step
+    kNotAsked, ///< there is no such check for this solve, or it did not end so
+    /// The subproblem built at the returned x was solved: the kernel certifies its solution
+    /// (cert::SecondOrder), and the way there does not fall by curvature. That solution can lie a
+    /// step away from x, which is not taken.
+    kQpPassed,
+    kDiagonalNotAsked, ///< no subproblem: the Hessian is diagonal, without a negative entry
+    kNotVerified,      ///< no answer that says anything, or no budget for the question
+    kNotEvaluated,     ///< the Hessian could not be evaluated there, or is not finite
+    kWayDownLeft,      ///< a way down by negative curvature was seen, and the solve ends here
+    kGoesOn,           ///< no end: the way down is a trial step
 };
+/// Whether the check has ended without a way down and without an open question.
+[[nodiscard]] constexpr bool nothing_found(EndWord w) {
+    return w == EndWord::kQpPassed || w == EndWord::kDiagonalNotAsked;
+}
 /// The checks of one solve at its optimal ends.
 struct EndCheckCounts {
     Index convex = 0; ///< ends not asked: the Hessian there is diagonal, without a negative entry
     Index asked = 0;  ///< subproblems solved for it, in a smaller region once more included
     Index iterations = 0;
     Index factorizations = 0;
-    Index certified = 0;
-    Index certified_with_step = 0; ///< of them, with a step whose fall the residuals can explain
-    Index trials = 0;              ///< answers that became a trial step
-    Index left = 0;                ///< ends that the solve has left by such a step
+    Index passed = 0;           ///< of them, kQpPassed
+    Index passed_with_step = 0; ///< of these, with a step whose fall the residuals can explain
+    Index trials = 0;           ///< answers that became a trial step
+    Index left = 0;             ///< ends that the solve has left by such a step
     Index withheld = 0; ///< ways down not taken, by may_leave_again() with the end left last
     bool kept_end_returned = false;    ///< the solve went on, and an earlier end is returned
     EndWord word = EndWord::kNotAsked; ///< on the point that is returned, where that is optimal
@@ -1458,10 +1468,11 @@ struct EndCheckCounts {
 [[nodiscard]] std::string end_clause(const EndCheckCounts &end, SolveStatus status);
 
 /// Whether the end with the objective `f`, at which the first-order test has just passed again, is
-/// returned and not the one that was kept when the solve left it. The lower one is; a certified one
-/// also where it is higher by no more than the feasibility tolerance can move the objective, by the
-/// smaller amount of the two ends (feasibility_moves_f). The kept one is never certified.
-[[nodiscard]] bool new_end_is_returned(double f, bool certified, double moves, double kept_f,
+/// returned and not the one that was kept when the solve left it. The lower one is; one at which
+/// the check has found nothing (`nothing_found`) also where it is higher by no more than the
+/// feasibility tolerance can move the objective, by the smaller amount of the two ends
+/// (feasibility_moves_f). At the kept one it has found a way down.
+[[nodiscard]] bool new_end_is_returned(double f, bool found_nothing, double moves, double kept_f,
                                        double kept_moves);
 
 /// What the active-set kernel did with the main subproblems of one solve
@@ -2476,9 +2487,9 @@ class SqpSolverImpl {
     ///        once reached, is more than the end, and then the status is that of the rest of the
     ///        solve.
     ///
-    ///        kCertified without a subproblem where the entries of the Hessian show that it is
-    ///        convex (hessian_is_nonneg_diagonal: diagonal, none negative) and no row multiplier is
-    ///        negative, so that the multipliers it belongs to are the ones returned.
+    ///        kDiagonalNotAsked, without a subproblem, where the entries of the Hessian show that
+    ///        it is convex (hessian_is_nonneg_diagonal: diagonal, none negative) and no row
+    ///        multiplier is negative, so that the multipliers it belongs to are the ones returned.
     ///
     ///        kGoesOn if the step falls by more than the first-order residuals of the point can
     ///        explain (curvature_excess), which only negative curvature can give, and by more than

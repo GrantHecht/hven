@@ -1504,7 +1504,7 @@ TEST_F(ActiveSetKernelDriverSeams, AnAnswerWithoutItsSecondOrderCertifiesNoEnd) 
     const Solved r = solve_with_the_kernel(model, false);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_GE(r.kernel.end.asked, 1);
-    EXPECT_EQ(r.kernel.end.certified, 0);
+    EXPECT_EQ(r.kernel.end.passed, 0);
     EXPECT_NE(r.message.find(kSaid), std::string::npos) << r.message;
 }
 

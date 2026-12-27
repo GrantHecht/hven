@@ -958,8 +958,9 @@ bool may_leave_again(double f, const LeftIterate &left) {
     return f < left.f && f <= left.f - kFunnelSigma * left.fall;
 }
 
-bool new_end_is_returned(double f, bool certified, double moves, double kept_f, double kept_moves) {
-    return f < kept_f || (certified && f - kept_f <= std::min(moves, kept_moves));
+bool new_end_is_returned(double f, bool found_nothing, double moves, double kept_f,
+                         double kept_moves) {
+    return f < kept_f || (found_nothing && f - kept_f <= std::min(moves, kept_moves));
 }
 
 std::string end_clause(const EndCheckCounts &end, SolveStatus status) {
@@ -979,7 +980,8 @@ std::string end_clause(const EndCheckCounts &end, SolveStatus status) {
     }
     switch (end.word) {
     case EndWord::kNotAsked:
-    case EndWord::kCertified:
+    case EndWord::kQpPassed:
+    case EndWord::kDiagonalNotAsked:
     case EndWord::kGoesOn:
         return clause;
     case EndWord::kNotVerified:
@@ -8737,32 +8739,6 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
 
 static bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
 
-// Whether a variable that can move has no cost here, no entry of H and none of a row, a stored 0
-// being no entry. The subproblem is constant along it, and the kernel leaves it aside when it
-// certifies a point. The problem itself need not be constant: -x^4 is empty at its maximum. One
-// triangle of H is stored, so an entry of H counts for its row and for its column.
-static bool has_empty_column(const QpProblem &qp) {
-    std::vector<bool> used(static_cast<std::size_t>(qp.n()), false);
-    for (const SpMatRM *m : {&qp.H, &qp.Ae, &qp.Ai}) {
-        for (Index i = 0; i < m->outerSize(); ++i) {
-            for (SpMatRM::InnerIterator it(*m, i); it; ++it) {
-                if (it.value() != 0.0) {
-                    used[static_cast<std::size_t>(it.col())] = true;
-                    if (m == &qp.H) {
-                        used[static_cast<std::size_t>(i)] = true;
-                    }
-                }
-            }
-        }
-    }
-    for (Index j = 0; j < qp.n(); ++j) {
-        if (!used[static_cast<std::size_t>(j)] && qp.g(j) == 0.0 && qp.lower(j) != qp.upper(j)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
                                           const AssemblyEvalSeam &seam) {
     using detail::EndWord;
@@ -8775,7 +8751,7 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     // Hessian for the multipliers that are returned would be another one.
     if ((st.lambda_i.array() >= 0.0).all() && detail::hessian_is_nonneg_diagonal(st.qp.H)) {
         ++count.convex;
-        return EndWord::kCertified;
+        return EndWord::kDiagonalNotAsked;
     }
     detail::KernelQpAdapter &kernel = main_kernel();
     const detail::QpInexactBounds bounds = main_kernel_bounds(); // the kernel alone, here
@@ -8828,15 +8804,14 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
              : detail::curvature_excess({st.ev, st.qp.H, st.x, st.lambda_e, st.lambda_i, mj.kkt.z,
                                          seam.lower(), seam.upper(), d});
     if (!detail::falls_by_curvature(excess, st.ev.f)) {
-        // A side whose price is not clearly above 0 was held all the same: it can close a way down.
-        // And along a variable that the subproblem does not see, nothing is known.
-        if (qs.status != QpStatus::kOptimal || std::isnan(excess) || qs.certificate.weakly_active ||
-            has_empty_column(st.qp)) {
+        // Along a variable that the subproblem does not see, nothing is known: -x^4 is in no term
+        // of it at its maximum.
+        if (qs.status != QpStatus::kOptimal || std::isnan(excess) || a.columns_aside > 0) {
             return ends(unverified);
         }
-        ++count.certified;
-        count.certified_with_step += length > 0.0 ? 1 : 0;
-        return ends(EndWord::kCertified);
+        ++count.passed;
+        count.passed_with_step += length > 0.0 ? 1 : 0;
+        return ends(EndWord::kQpPassed);
     }
     if (!st.end.open && st.end.left && !detail::may_leave_again(st.ev.f, *st.end.left)) {
         ++count.withheld;
@@ -15208,7 +15183,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             const KeptEnd &kept = *st.end.kept;
             const bool stands =
                 ended ? !detail::new_end_is_returned(
-                            mj.row.f, kernel_counts_.end.word == detail::EndWord::kCertified,
+                            mj.row.f, detail::nothing_found(kernel_counts_.end.word),
                             feasibility_moves_f(st, st.lambda_e, st.lambda_i, mj.kkt.z), kept.row.f,
                             feasibility_moves_f(st, kept.lambda_e, kept.lambda_i, kept.kkt.z))
                       : !st.end.since.lower_point;
@@ -15447,7 +15422,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // A check that has found an answer has the later word on it.
             kernel_counts_.way_down_refused =
                 mj.converged && st.way_down_here &&
-                kernel_counts_.end.word != detail::EndWord::kCertified &&
+                !detail::nothing_found(kernel_counts_.end.word) &&
                 kernel_counts_.end.word != detail::EndWord::kWayDownLeft;
             if (mj.converged) {
                 put_back_row_values(st);

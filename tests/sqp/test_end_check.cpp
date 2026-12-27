@@ -30,6 +30,7 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "sqp/support/curve_through_points.h"
+#include "sqp/support/quadratic_models.h"
 
 namespace {
 
@@ -53,9 +54,9 @@ TEST(EndCheck, TheLowerEndIsReturned) {
     EXPECT_FALSE(new_end_is_returned(kNan, true, 9.0, 1.0, 9.0));
 }
 
-// A certified end may be higher by what the feasibility tolerance can move the objective, at the
-// end where that is less.
-TEST(EndCheck, ACertifiedEndMayBeALittleHigher) {
+// An end at which the check has found nothing may be higher by what the feasibility tolerance can
+// move the objective, at the end where that is less.
+TEST(EndCheck, AnEndWithNothingFoundMayBeALittleHigher) {
     EXPECT_TRUE(new_end_is_returned(1.0, true, 0.0, 1.0, 0.0));
     EXPECT_TRUE(new_end_is_returned(1.5, true, 0.5, 1.0, 9.0));
     EXPECT_TRUE(new_end_is_returned(1.5, true, 9.0, 1.0, 0.5));
@@ -70,7 +71,8 @@ TEST(EndCheck, WhatIsNotKnownIsSaid) {
         end.kept_end_returned = kept;
         return end_clause(end, SolveStatus::kOptimal);
     };
-    for (const EndWord w : {EndWord::kNotAsked, EndWord::kCertified, EndWord::kGoesOn}) {
+    for (const EndWord w :
+         {EndWord::kNotAsked, EndWord::kQpPassed, EndWord::kDiagonalNotAsked, EndWord::kGoesOn}) {
         EXPECT_EQ(said(w, false), "");
     }
     const std::string plain = said(EndWord::kNotVerified, false);
@@ -291,7 +293,7 @@ TEST(EndCheck, ASaddlePointIsLeft) {
     EXPECT_NEAR(std::abs(r.x(1)), 1.0, 1e-6);
     EXPECT_EQ(r.end.left, 1);
     EXPECT_EQ(r.end.convex, 1);
-    EXPECT_EQ(r.end.word, EndWord::kCertified);
+    EXPECT_EQ(r.end.word, EndWord::kDiagonalNotAsked);
     EXPECT_FALSE(r.end.kept_end_returned);
     EXPECT_FALSE(says(r, "second order")) << r.message;
 }
@@ -321,7 +323,7 @@ TEST(EndCheck, AConvexDiagonalIsNotAsked) {
         EXPECT_EQ(r.x, m.start);
         EXPECT_EQ(r.end.convex, 1);
         EXPECT_EQ(r.end.asked, 0);
-        EXPECT_EQ(r.end.word, EndWord::kCertified);
+        EXPECT_EQ(r.end.word, EndWord::kDiagonalNotAsked);
         EXPECT_EQ(r.counters.qp_minor_iters, 0);
         EXPECT_FALSE(says(r, "second order")) << r.message;
     }
@@ -331,7 +333,7 @@ TEST(EndCheck, AConvexDiagonalIsNotAsked) {
         EXPECT_EQ(r.x, m.start);
         EXPECT_EQ(r.end.convex, 0);
         EXPECT_EQ(r.end.asked, 1);
-        EXPECT_EQ(r.end.word, EndWord::kCertified);
+        EXPECT_EQ(r.end.word, EndWord::kQpPassed);
     }
 }
 
@@ -356,8 +358,53 @@ TEST(EndCheck, ANegativeMultiplierIsNoProof) {
         EXPECT_EQ(r.lambda(0), 0.0);
         EXPECT_EQ(r.end.convex, price < 0.0 ? 0 : 1);
         EXPECT_EQ(r.end.asked, price < 0.0 ? 1 : 0);
-        EXPECT_EQ(r.end.word, EndWord::kCertified);
+        EXPECT_EQ(r.end.word, price < 0.0 ? EndWord::kQpPassed : EndWord::kDiagonalNotAsked);
     }
+}
+
+// NO REMARK IS NO CLAIM about the nonlinear problem: two ends without one that are no strict local
+// minimizers. Who changes the message must not make it say more than the check has done.
+
+// -x^4 alone from 0, its maximum: the Hessian there is diagonal without a negative entry, and the
+// term of fourth order is not looked at.
+TEST(EndCheck, NoRemarkIsNoClaimAtAMaximumOfFourthOrder) {
+    Model m;
+    m.f = [](double x, double) { return -x * x * x * x; };
+    m.g = [](double x, double) { return Model::Pair{-4.0 * x * x * x, 0.0}; };
+    m.h = [](double x, double) { return std::array{-12.0 * x * x, 0.0, 0.0}; };
+    const Solved r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(r.x, m.start);
+    EXPECT_EQ(r.end.word, EndWord::kDiagonalNotAsked);
+    EXPECT_FALSE(says(r, "second order")) << r.message;
+    EXPECT_LT(m.eval_f(Vec{{0x1p-10, 0.0}}), r.f);
+}
+
+// min (u - v)^2 / 2 - (u - v) with two curved rows from (0, 1). The solve ends at (1.5, 0.5), where
+// the row through it has a computed multiplier of about 1e-10 that would be 0. Its curvature is in
+// the Hessian all the same and is the only one along (1, 1): the subproblem is certified, and the
+// objective is constant from there to (1.25, 0.25), which is feasible.
+TEST(EndCheck, NoRemarkIsNoClaimWhereAMultiplierMakesTheCurvature) {
+    using hven::test_support::QuadraticRows;
+    const auto diagonal = [](double u, double v) { return Mat(Vec{{u, v}}.asDiagonal()); };
+    QuadraticRows m(Mat{{1.0, -1.0}, {-1.0, 1.0}}, Vec{{-1.0, 1.0}}, Vec{{0.0, 1.0}},
+                    {{diagonal(0.0, 20.0), Vec{{-1.0, -2.0}}, 0.0},
+                     {diagonal(-20.0, -10.0), Vec{{1.0, 0.0}}, 0.0}},
+                    0);
+    m.lo = Vec::Constant(2, -3.0);
+    m.up = Vec::Constant(2, 3.0);
+    const Solved r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(r.x(0), 1.5, 1e-6);
+    EXPECT_NEAR(r.x(1), 0.5, 1e-6);
+    EXPECT_GT(r.lambda(0), 0.0);
+    EXPECT_LT(r.lambda(0), 1e-8);
+    EXPECT_EQ(r.end.word, EndWord::kQpPassed);
+    EXPECT_FALSE(says(r, "second order")) << r.message;
+    const Vec beside{{1.25, 0.25}};
+    EXPECT_EQ(m.eval_f(beside), -0.5);
+    EXPECT_GE(r.f, -0.5 - 1e-12);
+    EXPECT_LE(m.eval_ci(beside).maxCoeff(), 0.0);
 }
 
 // The caller's declaration that the Hessian is convex does not answer the check, nor does it reach
@@ -370,13 +417,13 @@ TEST(EndCheck, ADeclaredHessianIsCheckedAllTheSame) {
     EXPECT_EQ(left.status, SolveStatus::kOptimal);
     EXPECT_NEAR(left.f, -0.25, 1e-9);
     EXPECT_EQ(left.end.trials, 1);
-    EXPECT_EQ(left.end.word, EndWord::kCertified);
+    EXPECT_EQ(left.end.word, EndWord::kDiagonalNotAsked);
     const Solved with = solve(bowl(), declared);
     const Solved without = solve(bowl());
     EXPECT_EQ(with.status, SolveStatus::kOptimal);
     EXPECT_EQ(with.x, without.x);
     EXPECT_EQ(with.message, without.message);
-    EXPECT_EQ(with.end.word, EndWord::kCertified);
+    EXPECT_EQ(with.end.word, EndWord::kQpPassed);
     EXPECT_EQ(with.end.asked, 1);
     EXPECT_EQ(without.end.asked, 1);
 }
@@ -404,8 +451,8 @@ TEST(EndCheck, OnlyWithTheKernelAloneAndExactSecondDerivatives) {
 TEST(EndCheck, AnEndThatStandsIsTheSameEnd) {
     const Model m = bowl();
     const Solved with = solve(m);
-    ASSERT_EQ(with.end.word, EndWord::kCertified);
-    EXPECT_EQ(with.end.certified, 1);
+    ASSERT_EQ(with.end.word, EndWord::kQpPassed);
+    EXPECT_EQ(with.end.passed, 1);
     ASSERT_GE(with.iterations, 2);
     const Index minors = with.counters.qp_minor_iters - with.end.iterations;
     SolveBudget by_majors, by_minors;
@@ -500,7 +547,8 @@ TEST(EndCheck, AnEndIsNotLeftForTheRestoration) {
             EXPECT_EQ(r.counters.restoration_iters, 0);
             EXPECT_EQ(r.end.left, refusals == 3 ? 1 : 0);
             EXPECT_NEAR(r.f, refusals == 3 ? -0.25 : 0.0, 1e-10);
-            EXPECT_EQ(r.end.word, refusals == 3 ? EndWord::kCertified : EndWord::kWayDownLeft);
+            EXPECT_EQ(r.end.word,
+                      refusals == 3 ? EndWord::kDiagonalNotAsked : EndWord::kWayDownLeft);
         }
     }
 }
@@ -535,9 +583,9 @@ Model hill(double higher, HeldBy by, double k) {
     return m;
 }
 
-// The certified end is returned though it is higher, up to the feasibility tolerance times the
-// prices, in the units of the problem.
-TEST(EndCheck, ACertifiedEndIsPreferredWithinTheTolerance) {
+// The end at which the check finds nothing is returned though it is higher, up to the feasibility
+// tolerance times the prices, in the units of the problem.
+TEST(EndCheck, AnEndWithNothingFoundIsPreferredWithinTheTolerance) {
     SqpOptions o = options();
     o.advanced.make_strategy = [] { return std::make_unique<Refuses>(StepVerdict::kReject, 0); };
     for (const bool scaled : {false, true}) {
@@ -557,7 +605,8 @@ TEST(EndCheck, ACertifiedEndIsPreferredWithinTheTolerance) {
                 EXPECT_EQ(r.end.left, 1);
                 EXPECT_EQ(r.end.kept_end_returned, part > 1.0);
                 EXPECT_NEAR(std::abs(r.x(1)), part > 1.0 ? 0.0 : 1.0, 1e-6);
-                EXPECT_EQ(r.end.word, part > 1.0 ? EndWord::kWayDownLeft : EndWord::kCertified);
+                EXPECT_EQ(r.end.word,
+                          part > 1.0 ? EndWord::kWayDownLeft : EndWord::kDiagonalNotAsked);
             }
         }
     }
@@ -621,7 +670,7 @@ TEST(EndCheck, ALaterEndThatLosesItsWordLeavesTheFirst) {
         int after = 0; // gradients after the last Hessian
         const Solved sound = gradient_gone(Gone::kNever, 0.5, columns, &after);
         ASSERT_EQ(sound.status, SolveStatus::kOptimal);
-        ASSERT_EQ(sound.end.word, EndWord::kCertified);
+        ASSERT_EQ(sound.end.word, EndWord::kQpPassed);
         ASSERT_NEAR(std::abs(sound.x(1)), 1.0, 1e-6);
         EXPECT_EQ(after, 1);
 
@@ -780,8 +829,8 @@ TEST(EndCheck, AFallThatThePriceOfABoundExplains) {
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
     EXPECT_EQ(r.x, m.start);
     EXPECT_EQ(r.end.trials, 0);
-    EXPECT_EQ(r.end.certified_with_step, 1);
-    EXPECT_EQ(r.end.word, EndWord::kCertified);
+    EXPECT_EQ(r.end.passed_with_step, 1);
+    EXPECT_EQ(r.end.word, EndWord::kQpPassed);
 }
 
 // A price that is too large to say what it explains, and a short step beside it that no bound
@@ -803,7 +852,7 @@ TEST(EndCheck, AnExcessThatIsNoNumberProvesNothing) {
 
 TEST(EndCheck, WithoutAHessianAtTheEndTheWordStands) {
     const Solved sound = solve(bowl());
-    ASSERT_EQ(sound.end.word, EndWord::kCertified);
+    ASSERT_EQ(sound.end.word, EndWord::kQpPassed);
     for (const bool raises : {false, true}) {
         SCOPED_TRACE(raises);
         Model m = bowl();
@@ -1228,7 +1277,7 @@ TEST(EndCheck, EachEndIsKeptInItsTurn) {
         EXPECT_EQ(r.status, SolveStatus::kOptimal);
         EXPECT_EQ(r.end.left, stops ? 1 : 2);
         EXPECT_GE(r.end.trials, 2);
-        EXPECT_EQ(r.end.word, stops ? EndWord::kWayDownLeft : EndWord::kCertified);
+        EXPECT_EQ(r.end.word, stops ? EndWord::kWayDownLeft : EndWord::kQpPassed);
         if (stops) {
             EXPECT_NEAR(r.f, -0.25, 1e-9);
         } else {
@@ -1334,7 +1383,7 @@ TEST(EndCheck, AStopDuringTheCheckLeavesTheEnd) {
     expect_the_same_end(r, sound);
     EXPECT_EQ(r.iterations, sound.iterations);
     EXPECT_EQ(r.history.size(), sound.history.size());
-    EXPECT_EQ(r.end.certified, 0);
+    EXPECT_EQ(r.end.passed, 0);
     EXPECT_EQ(r.end.word, EndWord::kNotVerified);
     EXPECT_TRUE(says(r, "second order not verified")) << r.message;
 }
@@ -1407,7 +1456,7 @@ TEST(EndCheck, ACertificateIsNotNeededToLeave) {
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
     EXPECT_NEAR(r.f, -0.25, 1e-10);
     EXPECT_EQ(r.end.left, 1);
-    EXPECT_EQ(r.end.word, EndWord::kCertified);
+    EXPECT_EQ(r.end.word, EndWord::kDiagonalNotAsked);
 }
 
 // min y on y = -p(x) from (0, 1/2), where p has the least value 0 at 0: a maximum along the row.
@@ -1808,7 +1857,7 @@ TEST(EndCheck, AVariableWithAnEntryOffTheDiagonalAloneLeavesTheWord) {
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_EQ(r.x, m.start);
         EXPECT_EQ(r.end.asked, 1);
-        EXPECT_EQ(r.end.word, EndWord::kCertified);
+        EXPECT_EQ(r.end.word, EndWord::kQpPassed);
         EXPECT_FALSE(says(r, "second order not verified")) << r.message;
     }
 }
@@ -1837,7 +1886,7 @@ TEST(EndCheck, AVariableInARowAloneOrFixedLeavesTheWord) {
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_EQ(r.x, m.start);
         EXPECT_EQ(r.end.asked, 1);
-        EXPECT_EQ(r.end.word, EndWord::kCertified);
+        EXPECT_EQ(r.end.word, EndWord::kQpPassed);
         EXPECT_FALSE(says(r, "second order not verified")) << r.message;
     }
 }

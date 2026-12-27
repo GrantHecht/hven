@@ -1056,13 +1056,14 @@ void expect_same_answer(const KernelQpAnswer &a, const KernelQpAnswer &b) {
     const auto plain = [](const KernelQpAnswer &o) {
         const auto &[refusal, solution, proof_e, proof_i, window_cuts, without_window, sides_let_go,
                      let_go, against_zero, taken_refused, zero, zero_first_excess, last_point,
-                     solves, status, reason, basis_reason, report, basis_evidence, search, searched,
-                     fall_since_left, left_end, start, basic_structurals, superbasics, iterations,
-                     factorizations] = o;
+                     solves, status, reason, basis_reason, report, basis_evidence, columns_aside,
+                     search, searched, fall_since_left, left_end, start, basic_structurals,
+                     superbasics, iterations, factorizations] = o;
         return std::tie(refusal, proof_e, proof_i, window_cuts, without_window, sides_let_go,
                         against_zero, taken_refused, zero_first_excess, solves, status, reason,
-                        basis_reason, report, basis_evidence, search, fall_since_left, start,
-                        basic_structurals, superbasics, iterations, factorizations);
+                        basis_reason, report, basis_evidence, columns_aside, search,
+                        fall_since_left, start, basic_structurals, superbasics, iterations,
+                        factorizations);
     };
     test_support::expect_same_members(plain(a), plain(b), "KernelQpAnswer, its plain members");
     expect_same_solution(a.solution, b.solution);

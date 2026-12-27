@@ -339,6 +339,8 @@ struct KernelQpAnswer {
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::EvidenceClass basis_evidence = cert::EvidenceClass::kIndicated;
+    /// cert::SecondOrderEvidence::columns_aside: `report` says nothing of these variables.
+    Index columns_aside = 0;
     /// Whether the objective can still fall from the kernel's last point, where only the second
     /// order was not verified.
     kernel::DescentSearch search = kernel::DescentSearch::kNotAsked;
