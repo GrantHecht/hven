@@ -33,13 +33,19 @@ namespace {
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kEpsD = std::numeric_limits<double>::epsilon();
 
-/// The projector's feasibility after one correction: ||A p||_inf <= this * max(1, ||v||_inf).
+/// The projector's feasibility: the least-norm step w = v - p has arrived when ||A p||_inf <=
+/// this * max(1, ||v||_inf).
 constexpr double kProjectionTol = 1e-10;
 /// A candidate direction's strong rows: ||S d||_inf <= this (unit rows, unit d).
 constexpr double kStrongResidualTol = 1e-8;
 /// A factorization without perturbation evidence is accepted when a test solve's residual is
 /// at most this relative to ||K|| ||x|| + ||b||.
 constexpr double kResidualVerifyTol = 1e-8;
+/// The (2,2) block -delta I of [I A'; A -delta I], the preconditioner of least_norm: above the
+/// backends' pivot perturbation, so that the factorization is clean for rows A of any rank; and
+/// the solves least_norm may take.
+constexpr double kRowsDelta = 1e-8;
+constexpr int kRowsMaxSolves = 50;
 /// The probes' realised-to-predicted decrease window, and the escape search's Armijo fraction.
 constexpr double kProbeRatioLow = 0.5;
 constexpr double kProbeRatioHigh = 2.0;
@@ -277,6 +283,9 @@ class Checker {
     bool clean_direction(Vec &d) const;
     Composite composite(const Vec &d, double t_box);
     bool confirm_and_escape(const Vec &d, const Composite &cr, double t_box);
+    bool factor_rows(linear::SymmetricFactor &f, const std::vector<SparseRow> &rows);
+    bool least_norm(linear::SymmetricFactor &f, const std::vector<SparseRow> &rows, const Vec &r,
+                    double tol, Vec &w);
     bool try_candidate(Vec d, double generator);
     bool follow_arcs();
     std::optional<Vec> arc_displacement(const Vec &d);
@@ -792,6 +801,61 @@ bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box
     return true;
 }
 
+// THE STEP ONTO ROWS. The factors of [I A'; A -delta I] (unit rows A of any rank m) must be clean
+// with exactly m negative pivots; then the (2,2) block of the inverse is -(A A' + delta I)^-1, a
+// positive definite preconditioner for conjugate gradients on A A' s = r. False: unclean.
+bool Checker::factor_rows(linear::SymmetricFactor &f, const std::vector<SparseRow> &rows) {
+    return factor_clean(f, kkt_upper(nullptr, 0.0, 1.0, rows, n_, kRowsDelta),
+                        static_cast<Index>(rows.size()))
+        .has_value();
+}
+
+// The least-norm w with A w = r, w = A's, measured on the rows themselves. Rows that depend on
+// others cost nothing: the iteration stays in the range of A. False: ||r - A w|| > tol after
+// kRowsMaxSolves solves (w is the last iterate).
+bool Checker::least_norm(linear::SymmetricFactor &f, const std::vector<SparseRow> &rows,
+                         const Vec &r, double tol, Vec &w) {
+    const auto m = static_cast<Index>(rows.size());
+    w = Vec::Zero(n_);
+    Vec rest = r, s = Vec::Zero(m);
+    double before = 0.0;
+    for (int k = 0; !(rest.lpNorm<Eigen::Infinity>() <= tol); ++k) { // a NaN never arrives
+        if (k == kRowsMaxSolves) {
+            return false;
+        }
+        Vec rhs = Vec::Zero(n_ + m), sol = Vec::Zero(n_ + m);
+        rhs.tail(m) = rest;
+        f.solve(rhs, sol);
+#ifdef HVEN_TESTING
+        if (testing::SecondOrderCheckSeam::sparse_fault == 4) {
+            sol.setConstant(std::numeric_limits<double>::quiet_NaN());
+        }
+#endif
+        const Vec z = -sol.tail(m);
+        const double now = rest.dot(z);
+        if (!(now > 0.0) || !std::isfinite(now)) {
+            return false;
+        }
+        s = k == 0 ? z : Vec(z + (now / before) * s);
+        before = now;
+        Vec q = Vec::Zero(n_);
+        for (Index i = 0; i < m; ++i) {
+            for (const auto &[c, v] : rows[static_cast<std::size_t>(i)]) {
+                q(c) += v * s(i);
+            }
+        }
+        const double qq = q.squaredNorm();
+        if (!(qq > 0.0) || !std::isfinite(qq)) {
+            return false;
+        }
+        w += (now / qq) * q;
+        for (Index i = 0; i < m; ++i) {
+            rest(i) = r(i) - row_dot(rows[static_cast<std::size_t>(i)], w);
+        }
+    }
+    return true;
+}
+
 /// One candidate: clean it, read the composite curvature, confirm. True when refuted.
 bool Checker::try_candidate(Vec d, double generator) {
     if (!clean_direction(d)) {
@@ -1105,6 +1169,13 @@ std::optional<Index> Checker::factor_clean(linear::SymmetricFactor &f, const SpM
         break;
     case 3:
         out.inertia.perturbed_pivots.reset();
+        break;
+    case 5: // a backend that perturbs the pivots of a matrix with a zero on its diagonal
+        for (Index i = 0; i < K.rows(); ++i) {
+            if (K.coeff(i, i) == 0.0) {
+                out.inertia.perturbed_pivots = 1;
+            }
+        }
         break;
     default:
         break;
@@ -1601,14 +1672,18 @@ void Checker::run_large() {
     const auto factor = [this](linear::SymmetricFactor &f, const SpMatRM &K,
                                std::optional<Index> neg) { return factor_clean(f, K, neg); };
 
-    // THE CONE IS {0}: n strong rows of full row rank -- the true
-    // projector [I S'; S 0] factors cleanly with exactly n negative pivots -- leave no critical
-    // direction. A FIRST-order fact (the exact Jacobian at x and the sub-solve's prices, no second
-    // derivative evaluated), so it passes in BOTH modes. A projector that does not factor cleanly
-    // establishes nothing here; the search below then decides as before.
-    if (static_cast<Index>(strong_.size()) == n_ && n_ > 0) {
+    // THE CONE IS {0}: [-e I A'; A -delta I], e the inertia shift, clean with exactly as many
+    // negative pivots as strong rows, proves A'A > e delta I: no singular value of the unit rows
+    // is below 1e-5, whatever their number (dependent rows are not taken for independent ones), so
+    // no critical direction is left. A FIRST-order fact (the exact Jacobian at x and the
+    // sub-solve's prices, no second derivative evaluated), so it passes in BOTH modes. Not shown:
+    // the search below decides.
+    if (static_cast<Index>(strong_.size()) >= n_ && n_ > 0) {
         linear::SymmetricFactor sf(fopts);
-        if (factor(sf, kkt_upper(nullptr, 0.0, 1.0, strong_, n_), n_)) {
+        if (factor(sf,
+                   kkt_upper(nullptr, 0.0, -kSecondOrderLargeShiftRel, strong_, n_,
+                             kSecondOrderLargeKktDelta),
+                   static_cast<Index>(strong_.size()))) {
             res_.cone_dim = 0;
             res_.outcome = SecondOrderOutcome::kPassed;
             return;
@@ -1672,7 +1747,7 @@ void Checker::run_large() {
     // Faces: the held rows plus a set of weak rows (the two branches a direction leaving the
     // cone opens), at most kSecondOrderLargeMaxFaces.
     std::vector<std::vector<int>> faces{{}};
-    bool negative_seen = false;
+    bool negative_seen = false, refused = false;
     for (std::size_t fi = 0; fi < faces.size() && fi < kSecondOrderLargeMaxFaces; ++fi) {
         const std::vector<int> T = faces[fi];
         ++res_.faces;
@@ -1681,78 +1756,51 @@ void Checker::run_large() {
             rows.push_back(weak_[static_cast<std::size_t>(w)]);
         }
         const auto m = static_cast<Index>(rows.size());
-        // THE TRUE PROJECTOR: [I A'; A 0], clean with exactly m negative pivots (full row rank).
-        std::optional<linear::SymmetricFactor> proj;
-        if (m > 0) {
-            const SpMatRM P = kkt_upper(nullptr, 0.0, 1.0, rows, n_);
-            proj.emplace(fopts);
-            if (!factor(*proj, P, m)) {
-                limited(SecondOrderLimitedReason::kRankUnestablished);
-                return;
-            }
-        }
         if (fi == 0) {
-            res_.cone_dim = n_ - m;
+            res_.cone_dim = std::max<Index>(0, n_ - m); // at least: the rows may be dependent
         }
-        const auto project = [&](const Vec &v) -> Vec {
-            if (m == 0) {
-                return v;
-            }
-            Vec p = v;
-            for (int pass = 0; pass < 2; ++pass) {
-                Vec rhs = Vec::Zero(n_ + m);
-                rhs.head(n_) = p;
-                Vec sol = Vec::Zero(n_ + m);
-                proj->solve(rhs, sol);
-#ifdef HVEN_TESTING
-                if (testing::SecondOrderCheckSeam::sparse_fault == 4) {
-                    sol.setConstant(std::numeric_limits<double>::quiet_NaN());
-                }
-#endif
-                p = sol.head(n_);
-                if (!p.allFinite()) {
-                    throw NumericalFailure{};
-                }
-            }
-            double ap = 0.0;
-            for (const SparseRow &a : rows) {
-                ap = std::max(ap, std::abs(row_dot(a, p)));
-            }
-            if (!(ap <= kProjectionTol * std::max(1.0, v.lpNorm<Eigen::Infinity>()))) {
-                throw NumericalFailure{};
-            }
-            return p;
-        };
-        // THE INERTIA (exact only) of K = [H/s + shift I, A'; A, -delta I]: n_neg(K) - m =
-        // n_neg(H/s + shift I + A'A / delta) >= n_neg(Z'(H/s + shift I)Z) (a restriction to
-        // null(A) cannot have more negative directions), so a ZERO count proves the reduced H
-        // has no eigenvalue below -shift * max|H_ij|, whatever delta; a positive count is only a
-        // reason to search. delta keeps the (2,2) pivots clear of the backend's perturbation.
-        Index count = -1;
+        // THE INERTIA FIRST (exact only) of K = [H/s + shift I, A'; A, -delta I]: n_neg(K) - m =
+        // n_neg(H/s + shift I + A'A / delta) >= n_neg(Z'(H/s + shift I)Z), for rows of any rank (a
+        // restriction to null(A) cannot have more negative directions), so EXACTLY m negative
+        // pivots prove the reduced H has no eigenvalue below -shift * max|H_ij|, whatever delta;
+        // fewer are impossible and show a wrong factorization. More are only a reason to search,
+        // and so is a factorization that is not clean: the search can refute, never pass.
         if (exact) {
             const SpMatRM K = kkt_upper(&Hu, 1.0 / hscale, kSecondOrderLargeShiftRel, rows, n_,
                                         kSecondOrderLargeKktDelta);
             linear::SymmetricFactor kf(fopts);
             const std::optional<Index> neg = factor(kf, K, std::nullopt);
-            if (!neg) {
-                limited(SecondOrderLimitedReason::kNumerical);
-                return;
-            }
-            count = *neg - m;
-            if (count <= 0) {
+            if (neg && *neg == m) {
                 if (fi == 0) {
                     res_.outcome = SecondOrderOutcome::kPassed; // Sylvester, on the span of C
                     return;
                 }
                 continue; // this branch holds no negative curvature
             }
-            negative_seen = true;
+            (neg && *neg > m ? negative_seen : refused) = true;
         }
+        // THE PROJECTION onto the null space of the rows, for the search alone.
+        linear::SymmetricFactor proj(fopts);
+        if (m > 0 && !factor_rows(proj, rows)) {
+            limited(SecondOrderLimitedReason::kNumerical);
+            return;
+        }
+        const auto project = [&](const Vec &v) -> Vec {
+            if (m == 0) {
+                return v;
+            }
+            Vec av(m), w;
+            for (Index r = 0; r < m; ++r) {
+                av(r) = row_dot(rows[static_cast<std::size_t>(r)], v);
+            }
+            if (!least_norm(proj, rows, av,
+                            kProjectionTol * std::max(1.0, v.lpNorm<Eigen::Infinity>()), w)) {
+                throw NumericalFailure{};
+            }
+            return v - w;
+        };
         // LANCZOS on P H P (full reorthogonalization), from a deterministic start.
-        const Index kmax = std::min<Index>(n_ - m, kSecondOrderLanczosMax);
-        if (kmax <= 0) {
-            continue;
-        }
+        const Index kmax = std::min<Index>(n_, kSecondOrderLanczosMax);
         Vec b(n_);
         for (Index i = 0; i < n_; ++i) {
             b(i) = held_bound[static_cast<std::size_t>(i)] != 0
@@ -1761,8 +1809,8 @@ void Checker::run_large() {
         }
         Vec q = project(b);
         double qn = q.norm();
-        if (!(qn > 0.0)) {
-            continue;
+        if (!(qn > kStrongResidualTol * b.norm())) {
+            continue; // nothing is left of a full vector: no direction
         }
         q /= qn;
         Mat V(n_, kmax);
@@ -1785,12 +1833,21 @@ void Checker::run_large() {
                 limited(SecondOrderLimitedReason::kNumerical);
                 return;
             }
-            if (bnext <= 1e-12 * std::max(1.0, std::abs(a)) || k + 1 == kmax) {
+            if (bnext <= kStrongResidualTol * (exact ? hscale : qn_scale) || k + 1 == kmax) {
                 ++k;
                 break;
             }
+            // Projected again at length 1, which is what the projection's tolerance refers to: near
+            // the end of the space w is short, and dividing by its length would raise what is left
+            // of the rows in it (a q that lies on them costs no solve). V stays orthogonal.
+            q = project(w / bnext);
+            qn = q.norm();
+            if (!(qn > kStrongResidualTol)) {
+                ++k;
+                break; // nothing of w was in the space
+            }
+            q /= qn;
             beta.push_back(bnext);
-            q = w / bnext;
         }
         Mat Tm = Mat::Zero(k, k);
         for (Index i = 0; i < k; ++i) {
@@ -1854,8 +1911,9 @@ void Checker::run_large() {
             faces.push_back(std::move(child));
         }
     }
-    limited(exact && negative_seen ? SecondOrderLimitedReason::kUnconfirmed
-                                   : SecondOrderLimitedReason::kNotExhaustive);
+    limited(refused                  ? SecondOrderLimitedReason::kNumerical
+            : exact && negative_seen ? SecondOrderLimitedReason::kUnconfirmed
+                                     : SecondOrderLimitedReason::kNotExhaustive);
 }
 
 void Checker::run() {

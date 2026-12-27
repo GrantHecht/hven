@@ -18,7 +18,8 @@ struct SecondOrderCheckSeam {
     static inline bool force_large_tier = false;
     /// The large tier's hven::linear factorizations: 0 real; 1 report a backend failure;
     /// 2 report one perturbed pivot; 3 report no perturbation evidence (Accelerate's shape),
-    /// leaving the residual check to decide; 4 make every solve return NaN.
+    /// leaving the residual check to decide; 4 make every projector solve return NaN; 5 report
+    /// one perturbed pivot for a matrix with a zero on its diagonal, and only for such a one.
     static inline int sparse_fault = 0;
     /// The dense tier's LAPACK calls: 0 real; 1 the eigen-decomposition reports info 1 (no
     /// convergence); 2 its eigenvalues come back NaN; 3 the SVD reports info 1.

@@ -112,8 +112,8 @@ C is defined by h alone; every stationary multiplier describes the same set. Num
   `stationarity_tol * d_i` for the `g_i` read here.
 * **Rank** is revealed, never counted (v1's defect 1): an SVD of the unit-normalized strong rows
   (small tier) with singular values `<= 1e-10 s_max` dependent -- a loose rank, which again can
-  only enlarge the cone -- or a clean factorization of `[I A'; A 0]` with exactly m negative
-  pivots, i.e. full row rank (large tier; anything else is LIMITED).
+  only enlarge the cone. The large tier needs no rank (section 5): its counts of negative pivots
+  hold for rows of any rank.
 
 ## 3. The decision quantity for a refutation: h''(x; d) along the straight line
 
@@ -248,31 +248,47 @@ reused so "small" means one thing in the engine). Exhaustive:
 
 **Large tier: n > 105.** Through `hven::linear` (MKL Pardiso / Apple Accelerate):
 
-1. The TRUE projector onto null(A) (A = the strong rows; under quasi-Newton also the weak-bound
-   coordinates, so every product is taken in the box): `[I A'; A 0]` factored with the solve's
-   `common.threads`, no iparm change, accepted only when clean -- kOk, observed inertia `(n, m, 0)`,
-   no perturbed pivot or, where the backend reports no perturbation evidence (Accelerate), a test
-   solve whose residual verifies it. Otherwise LIMITED (`kRankUnestablished`). Each projection is
-   applied twice and `||A p||_inf <= 1e-10 max(1, ||v||_inf)` is verified, else `kNumerical`.
-2. Exact derivatives only: the inertia of `K = [H / s + 1e-6 I, A'; A, -1e-4 I]` (`s = max |H_ij|`),
-   clean as above. `n_neg(K) - m = n_neg(H/s + 1e-6 I + A'A / 1e-4)`, and a symmetric matrix
+Rewritten for 0.2.3. `A` is the matrix of the held rows: the strong rows (under quasi-Newton also
+the weak-bound coordinates, so every product is taken in the box) and, on a face, its weak rows. `A`
+may have any rank. Every factorization below is taken with the solve's `common.threads`, no iparm
+change, and is clean only with kOk, observed inertia `(., ., 0)` and no perturbed pivot or, where
+the backend reports no perturbation evidence (Accelerate), a test solve whose residual verifies it.
+None has a zero block.
+
+1. **No direction left** (at least n strong rows): `[-1e-6 I, A'; A, -1e-4 I]`, clean with exactly
+   as many negative pivots as rows, proves `A'A > 1e-10 I`: no singular value of the unit rows is
+   below `1e-5`. PASS, in both modes. Not shown: the search below decides.
+2. **The inertia first** (exact derivatives only, once per face):
+   `K = [H / s + 1e-6 I, A'; A, -1e-4 I]` (`s = max |H_ij|`).
+   `n_neg(K) - m = n_neg(H/s + 1e-6 I + A'A / 1e-4)` for rows of any rank, and a symmetric matrix
    restricted to a subspace cannot have more negative directions than the whole, so
-   `n_neg(K) - m >= n_neg(Z'(H/s + 1e-6 I)Z)`: a ZERO count proves the reduced operator has no
-   eigenvalue below `-1e-6 s` -- for any delta, without knowing `sigma_min(A)` -- and is a PASS
-   (on the span of C: `d'Hd >= -1e-6 s ||d||^2` on C). A positive count may include spurious
-   negatives (nearly dependent rows) and is only a reason to search. The `-delta` block keeps the
-   (2,2) pivots clear of Pardiso's pivot perturbation (1e-8 relative): with a zero block the read
-   on the LEWISPOL-like fixture came back with one perturbed pivot and was (rightly) refused.
-3. Lanczos on `P H P` with full reorthogonalization (at most 80 steps, deterministic start), the
-   least Ritz pair verified: finite, `||A d||` small, held coordinates zero, curvature RECOMPUTED by a
-   fresh product. Tri-state {found, absent, numerical failure}. A found d inside the cone is a
-   candidate; one leaving it opens BOTH branches (the weak rows +d violates, those -d violates), at
-   most 3 faces in all.
-4. Negative inertia without a verified, confirmed direction: LIMITED (`kUnconfirmed`). Quasi-Newton:
-   never a pass (no inertia; a Krylov search is not exhaustive): REFUTED or LIMITED
-   (`kNotExhaustive`). macOS/Accelerate behaviour of this tier is **UNOBSERVED**: the code path is
-   compiled there and the residual verification is its stated guard, but no Apple value has been
-   observed.
+   `n_neg(K) - m >= n_neg(Z'(H/s + 1e-6 I)Z)`: EXACTLY m negative pivots prove the reduced operator
+   has no eigenvalue below `-1e-6 s` -- for any delta, without knowing `sigma_min(A)` -- and are a
+   PASS (on the span of C: `d'Hd >= -1e-6 s ||d||^2` on C). Fewer than m cannot happen and show a
+   wrong factorization. More may be spurious (nearly dependent rows) and are only a reason to
+   search; so is a factorization that is not clean.
+3. **The projector onto null(A)**, for the search alone: `[I A'; A -1e-8 I]`, A with unit rows,
+   clean with exactly m negative pivots (otherwise LIMITED, `kNumerical`). The shift is above the
+   backends' pivot perturbation, so the factors are clean for any rank, and the `(2,2)` block of the
+   inverse is `-(A A' + 1e-8 I)^-1`. With it as preconditioner, conjugate gradients on
+   `A A' s = A v` give the least-norm `w = A's`, and `p = v - w`, until
+   `||A p||_inf <= 1e-10 max(1, ||v||_inf)` measured on the rows, in at most 50 solves, else
+   `kNumerical`. The iterates stay in the range of A, so dependent rows cost nothing.
+4. Lanczos on `P H P` with full reorthogonalization (at most 80 steps, deterministic start). It ends
+   where what is left of the new vector is below `1e-8 s`. The new vector is projected a second time
+   after it is scaled to length 1, which is what the projection's tolerance refers to: near the end
+   of the space it is short, and scaling it would raise what is left of the rows in it. The least
+   Ritz pair is verified: finite, held coordinates zero, curvature RECOMPUTED by a fresh product. A
+   found d inside the cone is a candidate; one leaving it opens BOTH branches (the weak rows +d
+   violates, those -d violates), at most 3 faces in all. The search refutes or ends LIMITED; it
+   never passes.
+5. Negative inertia without a verified, confirmed direction: LIMITED (`kUnconfirmed`). Quasi-Newton:
+   never a pass on a search (no inertia; a Krylov search is not exhaustive): REFUTED or LIMITED
+   (`kNotExhaustive`).
+
+Known limit: with exact derivatives the decision curvature of a candidate (section 3) takes one
+Hessian per held kink row, at most `kSecondOrderMaxCurvatureEvals = 106` per check. With more
+than about 105 such rows the large tier can pass or end LIMITED, but does not refute.
 
 ## 6. Outcomes and the driver (R3, R4)
 
@@ -599,14 +615,14 @@ failing_first_v2.log, ctest logs, movers.txt, v2_to_v3.txt, states.txt, cost.txt
 * **V3-7 (corrects V3-2, which was over-broad).** A critical cone of dimension 0 is a FIRST-order
   fact: the strong rows are read from the exact Jacobian at x and the sub-solve's prices
   (`classify()`; bound prices `g = J'm` from the same Jacobian), and their rank from a
-  rank-revealing SVD (dense tier) or a clean factorization of the true projector `[I S'; S 0]` with
-  exactly n negative pivots (large tier, n strong rows). No second derivative, exact or
+  rank-revealing SVD (dense tier) or a count of negative pivots that shows full column rank (large
+  tier, at least n strong rows; section 5). No second derivative, exact or
   differenced, enters; the second-order necessary condition holds vacuously. The cone `{0}` is
   therefore `passed` in BOTH modes. The determination is made BEFORE the generator is built (v3
   built the differenced generator first, n Jacobian differences, and then discarded it), so the pass
   uses no differenced quantity and costs no Jacobian difference and no Hessian evaluation in either
-  mode: dense, one SVD; large, one projector factorization (a projector that does not factor
-  cleanly establishes nothing, and the search decides as before). Differenced mode still never
+  mode: dense, one SVD; large, one factorization (one that is not clean or has another count
+  establishes nothing, and the search decides). Differenced mode still never
   passes on a curvature search: a cone of dimension > 0 whose search finds nothing stays LIMITED
   (`kDifferencedNoProof`). Pinned: `SecondOrderCheck.V3_7_ACriticalConeOfDimensionZeroPassesInBothModes`
   (dense and large, zero Hessian / Jacobian-difference / product evaluations),

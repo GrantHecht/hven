@@ -37,6 +37,7 @@
 #include <utility>
 #include <vector>
 
+#include <Eigen/Cholesky>
 #include <Eigen/SparseCore>
 #include <fmt/format.h>
 #include <gtest/gtest.h>
@@ -568,6 +569,127 @@ Vec large_zero_cone_prices() {
     Vec le = Vec::Constant(kShiftN + 1, -0.5);
     le(kShiftN) = 1.0;
     return le;
+}
+
+// DEPENDENT HELD ROWS above the dense bound (n = 106): @p held equality rows of rank held - 1 (the
+// first and the third are parallel), all at price 0, and the violated cI = 1 - (z'x)^2 / 2 with z
+// along (0, -1, 2, 0, ...), which every row allows. With held = n the rows leave exactly that line.
+FnModel large_dependent_rows(Index held) {
+    FnModel m(kShiftN, held, 1);
+    const Vec z = (Vec::Unit(kShiftN, 2) * 2.0 - Vec::Unit(kShiftN, 1)).normalized();
+    Mat A = Mat::Zero(held, kShiftN);
+    A(0, 0) = -0.7;
+    A.row(1).head(3) << -0.1, 0.8, 0.4;
+    A(2, 0) = 0.6;
+    for (Index i = 3; i < held; ++i) {
+        A(i, i) = 1.0;
+    }
+    m.ce = [A](const Vec &x) { return Vec(A * x); };
+    m.je = [A](const Vec &) { return A; };
+    m.ci = [z](const Vec &x) {
+        const double p = z.dot(x);
+        return Vec{{1.0 - 0.5 * p * p}};
+    };
+    m.ji = [z](const Vec &x) { return Mat(-(z.dot(x)) * z.transpose()); };
+    m.hess = [z](const Vec &, double, const Vec &, const Vec &li) {
+        return Mat(-li(0) * z * z.transpose());
+    };
+    return m;
+}
+
+// MORE HELD ROWS THAN VARIABLES (n = 106): x_i = 0 for every i, and x_i + x_(i+1) = 0 for
+// i = 0 ... 4 again, all at price 0; the violated cI = 1 - |x|^2 / 2. No direction is left.
+FnModel large_more_rows_than_variables() {
+    constexpr Index kExtra = 5;
+    FnModel m(kShiftN, kShiftN + kExtra, 1);
+    Mat A = Mat::Zero(kShiftN + kExtra, kShiftN);
+    A.topRows(kShiftN).setIdentity();
+    for (Index i = 0; i < kExtra; ++i) {
+        A(kShiftN + i, i) = 1.0;
+        A(kShiftN + i, i + 1) = 1.0;
+    }
+    m.ce = [A](const Vec &x) { return Vec(A * x); };
+    m.je = [A](const Vec &) { return A; };
+    m.ci = [](const Vec &x) { return Vec{{1.0 - 0.5 * x.squaredNorm()}}; };
+    m.ji = [](const Vec &x) { return Mat(-x.transpose()); };
+    m.hess = [](const Vec &, double, const Vec &, const Vec &li) {
+        return Mat(-li(0) * Mat::Identity(kShiftN, kShiftN));
+    };
+    return m;
+}
+
+// COUPLED ROWS (n = 106): x_(2i) - x_(2i+1) = 0 for i = 0 ... 52, at price 0, and the violated
+// cI = 1 + |x|^2 / 2 + 2 s x_0 x_1. Along (1, 1, 0, ...), which the rows allow, the curvature is
+// 1 + 2 s; along (1, -1, 0, ...), which they do not, 1 - 2 s. So s = 1 is a strict local minimizer
+// of h on the rows and s = -1 has a way down.
+FnModel large_coupled_rows(double s) {
+    constexpr Index kPairs = kShiftN / 2;
+    FnModel m(kShiftN, kPairs, 1);
+    Mat A = Mat::Zero(kPairs, kShiftN);
+    for (Index i = 0; i < kPairs; ++i) {
+        A(i, 2 * i) = 1.0;
+        A(i, 2 * i + 1) = -1.0;
+    }
+    m.ce = [A](const Vec &x) { return Vec(A * x); };
+    m.je = [A](const Vec &) { return A; };
+    m.ci = [s](const Vec &x) { return Vec{{1.0 + 0.5 * x.squaredNorm() + 2.0 * s * x(0) * x(1)}}; };
+    m.ji = [s](const Vec &x) {
+        Mat J = x.transpose();
+        J(0, 0) += 2.0 * s * x(1);
+        J(0, 1) += 2.0 * s * x(0);
+        return J;
+    };
+    m.hess = [s](const Vec &, double, const Vec &, const Vec &li) {
+        Mat H = li(0) * Mat::Identity(kShiftN, kShiftN);
+        H(0, 1) = H(1, 0) = 2.0 * s * li(0);
+        return H;
+    };
+    return m;
+}
+
+// A CHAIN p+ = p + v / 64, v+ = v + a / 64 over 50 steps with both ends fixed (n = 150, 102 held
+// rows, ill-conditioned), and the violated cI = 1 + x'Hx / 2 with H = A'C + C'A + I - (1 + k) u u':
+// u spans one line that the rows allow, so on them h has the curvatures 1 and -k only, and the
+// terms A'C + C'A are large beside them. The search ends after a few steps, on a vector that it has
+// to divide by a small length.
+FnModel large_chain_with_two_curvatures() {
+    constexpr Index kSteps = 50, kN = 3 * kSteps, kM = 2 * (kSteps - 1) + 4;
+    constexpr double kH = 1.0 / 64, kK = 1e-3;
+    Mat A = Mat::Zero(kM, kN), C = Mat::Zero(kM, kN);
+    Index r = 0;
+    for (Index s = 0; s + 1 < kSteps; ++s, r += 2) {
+        A(r, 3 * s + 3) = 1.0, A(r, 3 * s) = -1.0, A(r, 3 * s + 1) = -kH;
+        A(r + 1, 3 * s + 4) = 1.0, A(r + 1, 3 * s + 1) = -1.0, A(r + 1, 3 * s + 2) = -kH;
+    }
+    for (const Index c : {Index(0), Index(1), 3 * (kSteps - 1), 3 * (kSteps - 1) + 1}) {
+        A(r++, c) = 1.0;
+    }
+    for (Index i = 0; i < kM; ++i) {
+        for (std::uint64_t q = 0; q < 2; ++q) {
+            const auto at = static_cast<std::uint64_t>(i);
+            const double place = 0.5 * (hash_uniform(at, 100 + 2 * q) + 1.0);
+            C(i, static_cast<Index>(place * static_cast<double>(kN - 1))) =
+                100.0 * hash_uniform(at, 101 + 2 * q);
+        }
+    }
+    Vec u(kN);
+    for (Index i = 0; i < kN; ++i) {
+        u(i) = hash_uniform(static_cast<std::uint64_t>(i), 107);
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        u -= A.transpose() * (A * A.transpose()).ldlt().solve(A * u);
+    }
+    u.normalize();
+    Mat H = A.transpose() * C + C.transpose() * A + Mat::Identity(kN, kN) -
+            (1.0 + kK) * u * u.transpose();
+    H = (0.5 * (H + H.transpose())).eval();
+    FnModel m(kN, kM, 1);
+    m.ce = [A](const Vec &x) { return Vec(A * x); };
+    m.je = [A](const Vec &) { return A; };
+    m.ci = [H](const Vec &x) { return Vec{{1.0 + 0.5 * x.dot(H * x)}}; };
+    m.ji = [H](const Vec &x) { return Mat((H * x).transpose()); };
+    m.hess = [H](const Vec &, double, const Vec &, const Vec &li) { return Mat(li(0) * H); };
+    return m;
 }
 
 /// A model that counts every callback the check makes and can act on the k-th one.
@@ -1344,6 +1466,77 @@ TEST_P(SecondOrderCheck,
     } else {
         EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
         EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kDifferencedNoProof);
+    }
+}
+
+// ---- held rows above the dense bound ------------------------------------------------------------
+
+TEST_P(SecondOrderCheck, LargeTierDoesNotTakeDependentRowsForIndependentOnes) {
+    // 106 held rows of rank 105: the count of rows is not their rank.
+    const FnModel m = large_dependent_rows(kShiftN);
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(kShiftN), Vec::Zero(kShiftN), Vec{{1.0}}, GetParam()));
+    EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+    if (GetParam()) {
+        // Known limit: the curvature along z takes one Hessian per held row.
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kCurvatureEvalBound);
+    } else {
+        ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted)
+            << "reason " << static_cast<int>(r.limited_reason);
+        EXPECT_LT(r.h_escape, r.h0);
+    }
+}
+
+TEST_P(SecondOrderCheck, LargeTierProjectsOntoRowsThatDependOnEachOther) {
+    // 53 held rows of rank 52. The projection's matrix must factor cleanly all the same.
+    const FnModel m = large_dependent_rows(53);
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(kShiftN), Vec::Zero(53), Vec{{1.0}}, GetParam()));
+    EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+    ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted)
+        << "reason " << static_cast<int>(r.limited_reason);
+    EXPECT_LT(r.h_escape, r.h0);
+}
+
+TEST_P(SecondOrderCheck, LargeTierSearchThatEndsEarlyStillFindsTheWayDown) {
+    const FnModel m = large_chain_with_two_curvatures();
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(m.n()), Vec::Zero(m.me()), Vec{{1.0}}, GetParam()));
+    EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+    ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted)
+        << "reason " << static_cast<int>(r.limited_reason);
+    EXPECT_NEAR(r.generator_curvature, -1e-3, 1e-6);
+}
+
+TEST_P(SecondOrderCheck, LargeTierPassesWhereMoreHeldRowsThanVariablesLeaveNoDirection) {
+    const FnModel m = large_more_rows_than_variables();
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(kShiftN), Vec::Zero(m.me()), Vec{{1.0}}, GetParam()));
+    EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed)
+        << "reason " << static_cast<int>(r.limited_reason);
+    EXPECT_EQ(r.cone_dim, 0);
+    EXPECT_EQ(r.hessian_evals, 0) << "a first-order fact";
+}
+
+TEST_P(SecondOrderCheck, LargeTierWithCoupledRowsPassesAMinimizerAndRefutesASaddle) {
+    for (const double s : {1.0, -1.0}) {
+        SCOPED_TRACE(s);
+        const FnModel m = large_coupled_rows(s);
+        const SecondOrderCheckResult r = check_restoration_second_order(
+            input_at(m, Vec::Zero(kShiftN), Vec::Zero(m.me()), Vec{{1.0}}, GetParam()));
+        EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+        if (s < 0.0) {
+            EXPECT_EQ(r.outcome, SecondOrderOutcome::kRefuted)
+                << "reason " << static_cast<int>(r.limited_reason);
+        } else if (GetParam()) {
+            EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed)
+                << "reason " << static_cast<int>(r.limited_reason);
+        } else {
+            EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited) << "differences never pass here";
+            EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kNotExhaustive);
+        }
     }
 }
 
@@ -2633,15 +2826,6 @@ std::vector<LimitedCase> limited_cases() {
                      at(8, {{0, 0.01}}), true, true});
     cases.push_back({"more than 105 variables", many_bounds(6, 110),
                      at(110, {{0, std::sqrt(10.0)}}), at(110, {{0, 0.01}}), false, true});
-    {
-        // x >= 0 as a row and as a bound.
-        Vec lo = box(110);
-        lo(0) = 0.0;
-        cases.push_back({"a row equal to a bound",
-                         quadratic_rows({saddle(110)}, {{0.0, at(110, {{0, -1.0}}), sym(110, {})}},
-                                        lo, Vec::Zero(110)),
-                         at(110, {{1, 1.0}}), at(110, {{1, 0.01}}), false, true});
-    }
     // x + y^2 = 0 and 1 + x/2 <= 0: down along x = -y^2.
     cases.push_back({"a curved way down",
                      quadratic_rows({{0.0, at(2, {{0, 1.0}}), sym(2, {{1, 1, 1.0}})}},
@@ -2695,6 +2879,28 @@ TEST_P(SqpNoWordWithoutTheCheck, AnUndecidedCheckIsWhatTheMessageOpensWith) {
                 << r.message;
         }
     }
+}
+
+// Above the dense bound, x >= 0 held twice, as a row and as a bound: the two are dependent. The
+// check decides all the same, and the solve goes on from the lower point to a feasible one.
+TEST_P(SqpNoWordWithoutTheCheck, ARowEqualToABoundAboveTheDenseBoundIsDecided) {
+    constexpr Index kN = 110;
+    Vec linear = Vec::Zero(kN);
+    linear(0) = 0.2;
+    Mat Q = Mat::Zero(kN, kN);
+    Q(1, 1) = -1.0;
+    Vec row = Vec::Zero(kN);
+    row(0) = -1.0;
+    Vec lo = Vec::Constant(kN, -10.0);
+    lo(0) = 0.0;
+    // 1 + x/5 - y^2 = 0, -x <= 0, x >= 0, started at 0.
+    const FnModel m =
+        quadratic_rows({{1.0, linear, Q}}, {{0.0, row, Mat::Zero(kN, kN)}}, lo, Vec::Zero(kN));
+    SqpSolver s(options(true));
+    use_engine(s, GetParam());
+    const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_LT(m.ce(r.x).lpNorm<1>() + m.ci(r.x).cwiseMax(0.0).sum(), 1e-6) << r.message;
 }
 
 INSTANTIATE_TEST_SUITE_P(DefaultAndKernel, SqpNoWordWithoutTheCheck, ::testing::Bool(),

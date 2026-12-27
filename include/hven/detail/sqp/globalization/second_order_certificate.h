@@ -44,7 +44,8 @@
 //      d'Hd <= h''(x; d) for every critical d, it implies the second-order necessary condition
 //      max over the multiplier set to that tolerance. A cone of DIMENSION 0 (the strong rows have
 //      full rank n) passes in BOTH modes: it is a first-order fact -- the exact Jacobian and the
-//      multipliers, no second derivative -- and the condition holds vacuously.
+//      multipliers, no second derivative -- and the condition holds vacuously. Above the dense
+//      bound it is shown by an inertia count: no singular value of the unit rows is below 1e-5.
 //      Otherwise differenced mode NEVER passes on a curvature search: a symmetric difference bias
 //      can erase true curvature, so a search that finds nothing is LIMITED.
 //  H only GENERATES candidate directions; it never decides a refutation.
@@ -63,9 +64,12 @@
 // strong rows, the explicit reduced operator, its full eigen-decomposition, and every face of
 // C (both branches of every weak row) enumerated up to kSecondOrderMaxFaces; a pass to the
 // eigen-solver's tolerance max(64 n eps ||H||_F, ||H - H'||_F). Above it: the sparse path
-// through hven::linear (the reduced KKT inertia; a TRUE projector) and Lanczos with every
-// direction verified; a pass only from a clean inertia read on the whole cone's span, to the
-// shifted tolerance kSecondOrderLargeShiftRel * max|H_ij|.
+// through hven::linear. First the reduced KKT inertia on the cone's span: with exactly as many
+// negative pivots as held rows, whatever their rank, it passes to the shifted tolerance
+// kSecondOrderLargeShiftRel * max|H_ij|; nothing else in this tier passes on curvature.
+// Otherwise a search: Lanczos on the projected operator, the projection by conjugate gradients
+// with the factors of [I A'; A -delta I] as preconditioner (rows A of any rank), every direction
+// verified. The search refutes or ends kLimited.
 //
 // OUTCOMES. kPassed (to the stated tolerance: exact only, or a cone {0} in either mode): the
 // second-order necessary condition holds at x, over the rows violated or active there, whose
@@ -153,7 +157,8 @@ enum class SecondOrderLimitedReason {
     kEnumerationBound,       ///< dense tier: faces beyond kSecondOrderMaxFaces
     kUnconfirmed,            ///< negative curvature in the cone, no confirmed local decrease
     kNumerical,              ///< a decomposition, factorization or solve failed or was unclean
-    kRankUnestablished,      ///< large tier: full row rank of the held rows not established
+    kRankUnestablished,      ///< not given (the large tier takes held rows of any rank); the
+                             ///< value keeps its number
     kMultiplierInconsistent, ///< the multiplier is not stationary to kSecondOrderMultiplierGross
                              ///< over the rows violated or active here: the point is not shown to
                              ///< be stationary for h, which is what the word says
@@ -210,7 +215,8 @@ struct SecondOrderCheckResult {
     double probe_step = 0.0;          ///< kRefuted: the smallest confirming probe step.
     double arc_fall = 0.0;            ///< kRefuted along an arc: the fall that decided, else 0.
     double arc_rounding = 0.0;        ///< The rounding of h at the two points of that fall.
-    Index cone_dim = 0;               ///< dim of the cone's span: n - rank(strong rows).
+    Index cone_dim = 0;               ///< dim of the cone's span: n - rank(strong rows). Large
+                                      ///< tier: 0 where shown, else n - rows, a lower bound.
     Index faces = 0;                  ///< faces examined.
     Index candidates = 0;             ///< candidate directions given a composite reading.
     Index factorizations = 0;         ///< LAPACK decompositions + hven::linear factorizations.
