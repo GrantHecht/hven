@@ -233,6 +233,9 @@ TEST_F(ExactTerminalClaim, SidesAreMovedWithinTheTolerance) {
     a.x[0] = 2.0 + 0x1p-31;
     EXPECT_EQ(strict(), "");
     a.x[0] = 2.0;
+    // Sides that cross are moved both, also where x is not between them.
+    q.row_lower = {2.0 + 0x1p-31};
+    EXPECT_EQ(strict(), "");
     // Equal sides that x misses are one side all the same.
     q.row_lower = q.row_upper = {2.0 + 0x1p-30};
     EXPECT_EQ(strict(), "");
@@ -534,15 +537,32 @@ TEST_F(ExactTerminal, LargeMultipliersThatCancel) {
     }
 }
 
-// c = (1000, 1000), y = 1000, objective about 2000, limit 100 * 1e-9 * 2000 = 2e-4. The row is
-// 2^-23 = 1.2e-7 or 2^-22 above its side, the product 1.2e-4 or 2.4e-4.
+// The row is 2^-30 or 2^-29 above its side. Only the second is more than the tolerance 1e-9, and
+// the size of its multiplier does not count.
 TEST_F(ExactTerminal, ARowAwayFromItsSide) {
-    q.cost = {1000.0, 1000.0};
-    a.y = {1000.0};
-    a.x[0] = 2.0 + 0x1p-23;
-    EXPECT_EQ(defect(), "");
-    a.x[0] = 2.0 + 0x1p-22;
-    EXPECT_EQ(defect(), "a working row too far from its side for its multiplier");
+    for (const double y : {1e-12, 1.0, 1e17}) {
+        SCOPED_TRACE(y);
+        q.cost = {y, y};
+        a.y = {y};
+        a.x[0] = 2.0 + 0x1p-30;
+        EXPECT_EQ(defect(), "");
+        a.x[0] = 2.0 + 0x1p-29;
+        EXPECT_EQ(defect(), "a multiplier and too far from its side: row 0");
+    }
+}
+
+// Two equal sides hold the row wherever its slack stands, but a basic slack has the multiplier 0.
+// Sides that cross within the tolerance are such a pair.
+TEST_F(ExactTerminal, ARowWithEqualSidesHasAMultiplierWithoutWorking) {
+    for (const double upper : {2.0, 2.0 - 0x1p-31}) {
+        q = Qp({{1.0, 1.0}}, {{2.0, upper}}, {{0.0, 10.0}, {0.0, 10.0}});
+        q.cost = {-1.0, -1.0};
+        a = {{2.0, 0.0},      {-1.0}, {0.0, 0.0}, {kB, kN, LabelState::kSuperbasic},
+             {kLo, kLo, kLo}, {}};
+        EXPECT_EQ(defect(), "");
+        a.state = {LabelState::kSuperbasic, kN, kB};
+        EXPECT_EQ(defect(), "a multiplier without a working side: row 0");
+    }
 }
 
 // min x0^2 + x1^2 with the row, at (1, 1): Hx = (2, 2) = y (1, 1).

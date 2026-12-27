@@ -189,14 +189,16 @@ inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t 
 ///
 /// - x is in the kernel's box, a nonbasic variable exactly on its side, and no finite side of a row
 ///   of the caller is exceeded by more than feasibility_tolerance;
-/// - y_i is 0 for a row that is not working and has no wrong sign for one that is, unless its two
-///   sides are equal;
+/// - y_i is 0 for a row with a basic slack. If the two sides of the row differ, it is also 0 where
+///   the slack is not nonbasic, and has no wrong sign where it is;
+/// - a row with y_i != 0 is within feasibility_tolerance of the side that it stands at, on both
+///   sides of it: moved by no more than that, the side passes through x. Neither the size of y_i
+///   nor a sum over the rows is asked: the kernel states that sum and has no limit for it
+///   (KernelStatus::kOptimal);
 /// - z_j is 0 for a variable that is not nonbasic; for one that is, it is w_j rounded to nearest or
 ///   within tau s, and its wrong sign is at most tau s, unless the two sides are equal;
 /// - what is left of w_j beside a multiplier of the right sign is at most 2 tau s. The kernel's own
-///   limit is tau s and a bound of its rounding, which is not known here but counts to tau s only;
-/// - the sum of |y_i| times the distance of row i from its working side is at most
-///   100 feasibility_tolerance max(1, |c'x + x'Hx / 2|).
+///   limit is tau s and a bound of its rounding, which is not known here but counts to tau s only.
 ///
 /// It says nothing about curvature: strict_defect() does.
 inline std::string terminal_defect(const detail::kernel::KernelInput &in,
@@ -235,7 +237,6 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
     }
 
     const std::vector<ExactRow> rows = exact_rows(in, r.x);
-    Dyadic products = dy_zero(); // sum of |y_i| |a_i'x - side|
     for (std::size_t i = 0; i < m; ++i) {
         for (const bool below : {true, false}) {
             const double side = below ? in.row_lower[i] : in.row_upper[i];
@@ -245,14 +246,16 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
                 return named("beyond the tolerance: row", i);
             }
         }
-        if (r.labels.state[n + i] != LabelState::kNonbasic) {
+        const LabelState state = r.labels.state[n + i];
+        const Held sides =
+            held_sides(in, in.row_lower[i], in.row_upper[i], static_cast<Index>(n + i), r.snapped);
+        if (state == LabelState::kBasic ||
+            (state != LabelState::kNonbasic && sides.lower != sides.upper)) {
             if (y[i] != 0.0) {
                 return named("a multiplier without a working side: row", i);
             }
             continue;
         }
-        const Held sides =
-            held_sides(in, in.row_lower[i], in.row_upper[i], static_cast<Index>(n + i), r.snapped);
         const bool at_lower = r.labels.side[n + i] == NonbasicSide::kLower;
         const double side = at_lower ? sides.lower : sides.upper;
         if (!is_finite(side)) {
@@ -261,19 +264,19 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         if (sides.lower != sides.upper && (at_lower ? y[i] < 0.0 : y[i] > 0.0)) {
             return named("a multiplier of the wrong sign: row", i);
         }
-        products =
-            dy_add(products, dy_abs(dy_mul(decode(y[i]), dy_sub(rows[i].activity, decode(side)))));
+        if (y[i] != 0.0 && dy_cmp(dy_abs(dy_sub(rows[i].activity, decode(side))),
+                                  decode(in.feasibility_tolerance)) > 0) {
+            return named("a multiplier and too far from its side: row", i);
+        }
     }
 
     std::vector<Dyadic> w(n, dy_zero());
     Dyadic scale = decode(1.0);
-    Dyadic objective = dy_zero(); // twice
     const auto grow = [&scale](const Dyadic &v) {
         const Dyadic size = dy_abs(v);
         scale = dy_cmp(scale, size) < 0 ? size : scale;
     };
     for (std::size_t j = 0; j < n; ++j) {
-        const Dyadic x = decode(r.x[j]);
         const Dyadic c = decode(in.cost[j]);
         Dyadic hx = dy_zero();
         if (in.hessian.outer != nullptr) {
@@ -285,7 +288,6 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         grow(c);
         grow(hx);
         w[j] = dy_add(c, hx);
-        objective = dy_add(objective, dy_mul(x, dy_add(dy_add(c, c), hx)));
         for (Index t = in.a.col_start[j]; t < in.a.col_start[j + 1]; ++t) {
             const auto k = static_cast<std::size_t>(t);
             const auto i = static_cast<std::size_t>(in.a.row_index[k]);
@@ -320,14 +322,6 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
             return named("a reduced gradient of the wrong sign: variable", j);
         }
     }
-
-    const Dyadic two = decode(2.0); // both sides twice, as the objective is
-    const Dyadic size = dy_abs(objective);
-    const Dyadic most = dy_mul(dy_mul(decode(100.0), decode(in.feasibility_tolerance)),
-                               dy_cmp(size, two) < 0 ? two : size);
-    if (dy_cmp(dy_mul(two, products), most) > 0) {
-        return "a working row too far from its side for its multiplier";
-    }
     return {};
 }
 
@@ -346,11 +340,12 @@ inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
 /// The first thing that keeps x from being what "certified strict" says; empty if it is that:
 ///
 ///   For every variable that no side holds, take from its cost its slope: its entry of c + Hx less
-///   its column times the returned multipliers. Move onto x every held side that x misses and every
-///   other side that x oversteps. Each cost then changes by at most 10 x the optimality tolerance x
-///   max(1, |its entry of c + Hx|), each side by at most the feasibility tolerance x
-///   max(1, |side|), and nothing else is changed. Then x is a strict local minimizer of this QP,
-///   and every side that holds it, equal sides aside, has a slope above the tolerance.
+///   its column times the returned multipliers. Move onto x every held side that x misses, every
+///   other side that x oversteps, and both sides of a pair that crosses. Each cost then changes by
+///   at most 10 x the optimality tolerance x max(1, |its entry of c + Hx|), each side by at most
+///   the feasibility tolerance x max(1, |side|), and nothing else is changed. Then x is a strict
+///   local minimizer of this QP, and every side that holds it, equal sides aside, has a slope above
+///   the tolerance.
 ///
 /// This speaks of the variables that occur in the problem: one in no term (in_no_term()) is left
 /// aside, wherever it is within its bounds. Their number has to be the one that the result states.
@@ -358,10 +353,10 @@ inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
 ///
 /// Of the result only x, the labels and the row multipliers y are read. All of it is exact, and the
 /// limits are formed here. A label is fixed if its two sides are both at x after the moves; equal
-/// sides that x misses are one side and move together. A variable can move if it is not fixed.
-/// For a row that is not fixed y_i counts as 0 unless the row is nonbasic and y_i above the limit,
-/// that is |a_ij y_i| above that of some variable j that can move. With these y, a variable j has
-/// the slope w_j = g_j - sum_i a_ij y_i, g = c + H x. Asked is:
+/// sides that x misses are one side and move together, and so do sides that cross. A variable can
+/// move if it is not fixed. For a row that is not fixed y_i counts as 0 unless the row is nonbasic
+/// and y_i above the limit, that is |a_ij y_i| above that of some variable j that can move. With
+/// these y, a variable j has the slope w_j = g_j - sum_i a_ij y_i, g = c + H x. Asked is:
 ///   1. x misses no side by more than the feasibility tolerance itself, whatever the size of the
 ///      side, nor is it farther from the side of a nonbasic label;
 ///   2. a slope above the limit, w_j or y_i, is that of a nonbasic label and has the sign of its
@@ -424,7 +419,7 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
         }
         // The side of a nonbasic label is moved onto x also if x is inside.
         fixed[l] =
-            side.lower == side.upper || ((dy_sign(below) >= 0 || (nonbasic && at_lower(l))) &&
+            side.lower >= side.upper || ((dy_sign(below) >= 0 || (nonbasic && at_lower(l))) &&
                                          (dy_sign(above) >= 0 || (nonbasic && !at_lower(l))));
     }
 
