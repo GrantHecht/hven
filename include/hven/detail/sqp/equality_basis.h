@@ -76,6 +76,7 @@
 #include <hven/core/types.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/sqp/sqp_solver_types.h>
 
 namespace hven::detail {
 
@@ -111,20 +112,20 @@ enum class EqualityBasisVerdict {
 };
 
 /// @brief Why a split is kUndecidable.
-enum class EqualityBasisRefusal {
-    kNone,
-    kSpectrum,    ///< No gap (the counts at the two shifts differ), the retained set
-                  ///< failed its certificate, or a reconstruction or coefficient-cap failure.
-    kNonFinite,   ///< A norm, scaled entry, coefficient or Gram value was not finite.
-    kLift,        ///< K (header) = [I Cs; Cs^T -I] failed to factor with inertia (|B|, |D|, 0) on
-                  ///< clean evidence, or a probe solve failed its forward-error estimate.
-    kCertificate, ///< A certificate factorization's evidence was not clean: a backend
-                  ///< error, an unobserved inertia, a zero or perturbed pivot, or a
-                  ///< probe solve above its backward-error bound.
-    kSubspace,    ///< The null-basis iteration did not confirm the certified count, or
-                  ///< its dense block would exceed the size cap.
-    kFill,        ///< The Gram matrix would be too dense to form.
-};
+///
+/// The values are the public report's own (SqpEqualityBasisReport::last_refusal). In detail:
+/// - kSpectrum: no gap (the counts at the two shifts differ), the retained set failed its
+///   certificate, or a reconstruction or coefficient-cap failure.
+/// - kNonFinite: a norm, scaled entry, coefficient or Gram value was not finite.
+/// - kLift: K (header) = [I Cs; Cs^T -I] failed to factor with inertia (|B|, |D|, 0) on clean
+///   evidence, or a probe solve failed its forward-error estimate.
+/// - kCertificate: a certificate factorization's evidence was not clean: a backend error, an
+///   unobserved inertia, a zero or perturbed pivot, or a probe solve above its backward-error
+///   bound.
+/// - kSubspace: the null-basis iteration did not confirm the certified count, or its dense block
+///   would exceed the size cap.
+/// - kFill: the Gram matrix would be too dense to form.
+using EqualityBasisRefusal = SqpEqualityBasisRefusal;
 
 /// @brief Where a dropped row's combination gap sits.
 enum class EqualityGapBand {

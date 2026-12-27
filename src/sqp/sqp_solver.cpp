@@ -6017,26 +6017,6 @@ bool differ_on(const Vec &a, const Vec &b, const std::vector<Index> &cols) {
     return false;
 }
 
-SqpEqualityBasisRefusal public_refusal(detail::EqualityBasisRefusal r) {
-    switch (r) {
-    case detail::EqualityBasisRefusal::kNone:
-        return SqpEqualityBasisRefusal::kNone;
-    case detail::EqualityBasisRefusal::kSpectrum:
-        return SqpEqualityBasisRefusal::kSpectrum;
-    case detail::EqualityBasisRefusal::kNonFinite:
-        return SqpEqualityBasisRefusal::kNonFinite;
-    case detail::EqualityBasisRefusal::kLift:
-        return SqpEqualityBasisRefusal::kLift;
-    case detail::EqualityBasisRefusal::kCertificate:
-        return SqpEqualityBasisRefusal::kCertificate;
-    case detail::EqualityBasisRefusal::kSubspace:
-        return SqpEqualityBasisRefusal::kSubspace;
-    case detail::EqualityBasisRefusal::kFill:
-        return SqpEqualityBasisRefusal::kFill;
-    }
-    return SqpEqualityBasisRefusal::kNone;
-}
-
 // The certificate telemetry every computation feeds, the warm probe's included.
 void record_computation(SqpEqualityBasisReport &rep, const detail::EqualityBasis &b) {
     rep.gram_factorizations += b.gram_factorizations();
@@ -6044,7 +6024,7 @@ void record_computation(SqpEqualityBasisReport &rep, const detail::EqualityBasis
     rep.gram_perturbation_unobserved += b.gram_perturbation_unobserved();
     if (b.verdict() == detail::EqualityBasisVerdict::kUndecidable) {
         ++rep.undecidable_count;
-        rep.last_refusal = public_refusal(b.refusal());
+        rep.last_refusal = b.refusal();
     }
 }
 

@@ -115,7 +115,7 @@ struct SqpScalingReport {
 };
 
 /// @brief Why an equality-basis split dropped nothing although it was computed
-/// (`detail/sqp/equality_basis.h`, EqualityBasisRefusal, one for one).
+/// (`detail/sqp/equality_basis.h` calls this type EqualityBasisRefusal and says more on each).
 enum class SqpEqualityBasisRefusal {
     kNone,        ///< No computation was refused.
     kSpectrum,    ///< No gap, a failed retained-set check, reconstruction or coefficient cap.
