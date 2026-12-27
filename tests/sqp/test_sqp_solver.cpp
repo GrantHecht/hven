@@ -9935,6 +9935,214 @@ TEST(SqpSolverSsnMode, TheRefusedFaceRefinementChargeIsFiveFieldsAndNoMore) {
     EXPECT_EQ(total.diagnostics.ssn.ssn_refinements, 0);
 }
 
+// EVERY COUNTER, EVERY LIST. Each counter gets a number of its own and goes through the lists that
+// carry counters from one record to another: a walk solve's work (accumulate_qp_counters), the
+// refused face refinement's cost, and the copy of an SSN and of an interior-point answer. Every
+// field of the result is compared, so a line that is dropped, added or crossed shows. Sets of
+// solved problems cannot do this for a counter that is 0 in all of them.
+namespace {
+
+class DistinctNumbers {
+  public:
+    template <class T> void put(T &field) {
+        if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
+            field = static_cast<T>(next_ += 7919);
+        }
+    }
+
+  private:
+    Index next_ = 1000;
+};
+
+#define HVEN_PLANT(f, absent, doc) numbers.put(part.f);
+void plant(QpCounters &c, DistinctNumbers &numbers) {
+    {
+        QpCounters &part = c;
+        HVEN_QP_COUNTERS_FIELDS(HVEN_PLANT)
+    }
+    {
+        QpDiagnosticCounters &part = c.diagnostics;
+        HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_PLANT)
+    }
+    TerminalCertificateCounters &part = c.diagnostics.terminal_certificate;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_PLANT)
+}
+void plant(SqpCounters &c, DistinctNumbers &numbers) {
+    {
+        SqpCounters &part = c;
+        HVEN_SQP_COUNTERS_FIELDS(HVEN_PLANT)
+    }
+    {
+        SqpDiagnosticCounters &part = c.diagnostics;
+        HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_PLANT)
+    }
+    {
+        SsnCounters &part = c.diagnostics.ssn;
+        HVEN_SSN_COUNTERS_FIELDS(HVEN_PLANT)
+    }
+    {
+        IpqpCounters &part = c.diagnostics.ipqp;
+        HVEN_IPQP_COUNTERS_FIELDS(HVEN_PLANT)
+    }
+    TerminalCertificateCounters &part = c.diagnostics.terminal_certificate;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_PLANT)
+}
+#undef HVEN_PLANT
+
+#define HVEN_SAME(f, absent, doc) EXPECT_EQ(got_part.f, want_part.f) << #f;
+#define HVEN_SAME_PART(TABLE, member)                                                              \
+    {                                                                                              \
+        const auto &got_part = got member;                                                         \
+        const auto &want_part = want member;                                                       \
+        TABLE(HVEN_SAME)                                                                           \
+    }
+void expect_same(const QpCounters &got, const QpCounters &want) {
+    HVEN_SAME_PART(HVEN_QP_COUNTERS_FIELDS, )
+    HVEN_SAME_PART(HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS, .diagnostics)
+    HVEN_SAME_PART(HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS, .diagnostics.terminal_certificate)
+}
+void expect_same(const SqpCounters &got, const SqpCounters &want) {
+    HVEN_SAME_PART(HVEN_SQP_COUNTERS_FIELDS, )
+    HVEN_SAME_PART(HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS, .diagnostics)
+    HVEN_SAME_PART(HVEN_SSN_COUNTERS_FIELDS, .diagnostics.ssn)
+    HVEN_SAME_PART(HVEN_IPQP_COUNTERS_FIELDS, .diagnostics.ipqp)
+    HVEN_SAME_PART(HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS, .diagnostics.terminal_certificate)
+}
+#undef HVEN_SAME_PART
+#undef HVEN_SAME
+
+// What one refine_on_face call can spend, added by name; written out here on purpose, apart from
+// the library's own list.
+void add_face_refinement_cost(SqpCounters &total, const QpCounters &paid) {
+    total.factorizations += paid.factorizations;
+    total.dense_factorizations += paid.dense_factorizations;
+#define HVEN_ADD(to, f) (to).diagnostics.f += paid.diagnostics.f
+    HVEN_ADD(total, eqp_refine_steps);
+    HVEN_ADD(total, eqp_refine_iters);
+    HVEN_ADD(total, eqp_residual_refusals);
+    HVEN_ADD(total, eqp_row_drift_refusals);
+    HVEN_ADD(total, optimal_row_gray_exits);
+    HVEN_ADD(total, sparse_scaled_retakes);
+    HVEN_ADD(total, sparse_matched_retakes);
+    HVEN_ADD(total, sparse_retake_refusals);
+    HVEN_ADD(total, eqp_polish_steps);
+    HVEN_ADD(total, dense_platform_retakes);
+    HVEN_ADD(total, dense_flagged_factorizations);
+    HVEN_ADD(total, dense_singular_refactors);
+    HVEN_ADD(total, dense_shifted_solve_refusals);
+#define HVEN_CERTIFICATE(f, absent, doc) HVEN_ADD(total, terminal_certificate.f);
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_CERTIFICATE)
+#undef HVEN_CERTIFICATE
+}
+
+// The fields that the SSN and the interior-point answer report under the same names.
+template <class Result> void plant_answer(Result &res, DistinctNumbers &numbers) {
+    numbers.put(res.dense_platform_retakes);
+    numbers.put(res.dense_flagged_factorizations);
+    numbers.put(res.dense_factorizations);
+    numbers.put(res.dense_singular_refactors);
+    numbers.put(res.dense_solve_residual_refusals);
+}
+template <class Result> QpCounters shared_answer_counters(const Result &res) {
+    QpCounters want;
+    want.diagnostics.dense_platform_retakes = res.dense_platform_retakes;
+    want.diagnostics.dense_flagged_factorizations = res.dense_flagged_factorizations;
+    want.dense_factorizations = res.dense_factorizations;
+    want.diagnostics.dense_singular_refactors = res.dense_singular_refactors;
+    want.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
+    return want;
+}
+
+} // namespace
+
+TEST(SqpCounterLists, AWalkSolvesWorkIsAddedCounterByCounter) {
+    DistinctNumbers numbers;
+    QpCounters paid;
+    plant(paid, numbers);
+    SqpCounters total;
+    plant(total, numbers);
+
+    SqpCounters want = total;
+    add_face_refinement_cost(want, paid);
+    want.qp_minor_iters += paid.minor_iters;
+    want.symbolic_analyses += paid.symbolic_analyses;
+    want.dense_solve_residual_refusals += paid.diagnostics.dense_solve_residual_refusals;
+    HVEN_ADD(want, border_refine_steps);
+    HVEN_ADD(want, converged_refinement_arms);
+    HVEN_ADD(want, dense_shifted_k0_fallbacks);
+    HVEN_ADD(want, dense_shifted_terminations);
+    HVEN_ADD(want, terminal_polish_solves);
+    HVEN_ADD(want, terminal_polish_rejected);
+    HVEN_ADD(want, terminal_polish_adopted);
+    HVEN_ADD(want, verdict_refine_steps);
+    HVEN_ADD(want, suspect_escalations);
+    HVEN_ADD(want, inertia_suspect_verdicts);
+    HVEN_ADD(want, inertia_wrong_verdicts);
+    HVEN_ADD(want, perturb_activations);
+    HVEN_ADD(want, perturb_resets);
+    HVEN_ADD(want, perturb_resumes);
+    HVEN_ADD(want, cycle_events);
+    HVEN_ADD(want, cycle_stops);
+    HVEN_ADD(want, point_memory_holds);
+
+    hven::detail::accumulate_qp_counters(total, paid);
+    expect_same(total, want);
+}
+
+TEST(SqpCounterLists, ARefusedFaceRefinementIsChargedCounterByCounter) {
+    DistinctNumbers numbers;
+    QpSolution refined;
+    plant(refined.counters, numbers);
+    const QpCounters &paid = refined.counters;
+    SqpCounters total;
+    plant(total, numbers);
+    Index budget_charge = 17;
+
+    SqpCounters want = total;
+    add_face_refinement_cost(want, paid);
+    want.diagnostics.ssn.ssn_refine_factorizations += paid.factorizations;
+    want.diagnostics.ssn.ssn_refine_refused += 1;
+
+    charge_refused_face_refinement(total, refined, budget_charge);
+    expect_same(total, want);
+    EXPECT_EQ(budget_charge, 17 + paid.factorizations);
+}
+#undef HVEN_ADD
+
+TEST(SqpCounterLists, AKernelAnswerCarriesEveryCounterOfItsEngine) {
+    DistinctNumbers numbers;
+    {
+        SsnResult res;
+        plant_answer(res, numbers);
+        numbers.put(res.factorizations);
+        numbers.put(res.symbolic_analyses);
+        numbers.put(res.symbolic_analysis_reuses);
+        numbers.put(res.dense_shifted_solve_refusals);
+        QpCounters want = shared_answer_counters(res);
+        want.factorizations = res.factorizations;
+        want.symbolic_analyses = res.symbolic_analyses;
+        want.diagnostics.symbolic_analysis_reuses = res.symbolic_analysis_reuses;
+        want.diagnostics.dense_shifted_solve_refusals = res.dense_shifted_solve_refusals;
+        SCOPED_TRACE("the SSN answer");
+        expect_same(
+            hven::detail::ssn_result_to_qp_solution(res, hven::detail::QpExperimental{}).counters,
+            want);
+    }
+    {
+        IpqpResult res;
+        plant_answer(res, numbers);
+        numbers.put(res.counters.ipqp_factorizations);
+        numbers.put(res.counters.ipqp_symbolic_analyses);
+        QpCounters want = shared_answer_counters(res);
+        want.factorizations = res.counters.ipqp_factorizations;
+        want.symbolic_analyses = res.counters.ipqp_symbolic_analyses;
+        SCOPED_TRACE("the interior-point answer");
+        expect_same(
+            hven::detail::ipqp_result_to_qp_solution(res, hven::detail::QpExperimental{}).counters,
+            want);
+    }
+}
+
 // =====================================================================
 // THE SIGN SWEEP ON EXPORTED FACE PRICES.
 //
