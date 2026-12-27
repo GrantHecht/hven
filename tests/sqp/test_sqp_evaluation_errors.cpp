@@ -1821,6 +1821,9 @@ std::vector<Config> configs() {
         // The boxed problem's start stays outside its box, so its restoration clamps.
         c.options.project_start_point = false;
         c.options.common.return_best = hven::ReturnBest::kOnLimit;
+        // The sweep solves once more per model call, so its cost grows with the square of the
+        // calls: the limit stays below the library's default.
+        c.options.common.max_iterations = 100;
     }
     return out;
 }
