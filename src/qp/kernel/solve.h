@@ -667,15 +667,17 @@ class Solve : private SolveVectors {
     // Makes two_.direction, that of q, conjugate to the labels of the factor.
     Work conjugate(Index q);
     void pass_over(Index l); // because the factor is full
-    // The carried label has reached the minimizer along its line. There it joins if its pivot
-    // passes the test, and is held if not or if there is no room. `refused`: the test has refused
-    // it with this basis and these labels already.
+    // The carried label has reached the minimizer along its line. There it joins if it is not
+    // refused and there is room. If not, hold_at_minimizer().
     Work join_carried();
+    // `refused`: it was refused with this basis and these labels already, and is not asked again.
+    // Otherwise there has to be room.
     Work try_carried(bool refused);
     // kGoOn: `joins` is the answer, and the factor has the label then; an updated factor does not
     // say no. A solve that fails on factors that still stand says no too, and does not end the
     // solve. Otherwise as settle().
     Work ask_to_join(Index q, bool &joins);
+    // Holds the carried label there, or puts it back if it was released here and has not moved.
     Work hold_at_minimizer();
 #ifdef HVEN_TESTING
     void check_gradient() const; // cost_ is that of the present x, to the bit

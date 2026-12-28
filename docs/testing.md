@@ -1861,12 +1861,13 @@ often it is needed.
 under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
 `StepThatRoundsUphill.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
 `ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
-`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `WithoutUnits.*`,
-`LabelTrial.*`, `NoBoundWithTheThird.*`, `RefusedByTheTrial.*`, `Remembered.*`, `WithoutTheBoundOfTheOthers.*`,
-`MayNotJoin.*`, `WithTheRowOfItsColumn.*`, `HeldTogether.*`, `DualRuleSeams.*`, `HeldAgainWithoutAStep.*`,
+`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `LabelTrial.*`,
+`LabelTrialByColumn.*`, `WithTheRowOfItsColumn.*`, `DualRuleSeams.*`, `HeldAgainWithoutAStep.*`,
+`SecondOrderRelease.*`, `ARayAfterTheRelease.*`, `AnInexactDirection.*`,
 `AskedNewtonStep.*`, `AskedStepAtABound.*`, `StepWithinNoise.*`, `Ledger.*`, `LedgerOfPhaseOne.*`, `LeastIndex.*`,
 `PlaceOfPhaseOne.*`, `SecondChance*.*`, `ReducedExchange.*`, `SpoiledFactor*.*`).
-They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+They sit in `optimality_phase.cpp`, `reduced_space.cpp`, `second_order_release.cpp`, `finished_point.cpp` and, for the
+ledger of releases, `feasibility_kernel.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
   `on_direction(d, updated)` the direction that is about to be followed. `updated` says whether the factors were

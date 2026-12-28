@@ -62,8 +62,9 @@ struct OptimalityState {
     bool stationary = false;
     basis::Index stationary_factorization = 0;
     basis::Index stationary_updates = 0;
-    // By label: the value of `changes` when the test of its pivot last refused it, or -1. With the
-    // same basis and labels the answer is the same: the matrix does not contain x.
+    // By label: the value of `changes` when it was last refused at a minimizer, or -1. With the
+    // same basis and labels the test of its pivot has the same answer: the matrix does not contain
+    // x.
     std::vector<basis::Index> refused_at;
     basis::Index changes = 0; // of the basis and of the labels of the factor
     // In this iteration a factor that no exchange had updated was formed anew, because a solve with

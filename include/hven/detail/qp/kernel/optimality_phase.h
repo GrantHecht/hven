@@ -52,15 +52,17 @@
 ///     then, if none is left, the working row or the variable on a bound that price_rule.h puts
 ///     first. It moves until a side stops it or until the minimizer along its line. There it joins
 ///     the factor if what is left of its curvature beside the other labels passes the test of its
-///     pivot, and is held if not. If its direction leads uphill off its side, it is put back, and
-///     the next iteration makes the Newton step, however small the multipliers of the labels of the
-///     factor are. If that step is not made, the label is passed over at this x.
-/// The test of the pivot is the one place where a label is refused. It is asked before the factor
+///     pivot. If not, it is held there, or put back if it has not moved. If its direction leads
+///     uphill off its side, it is put back, and the next iteration makes the Newton step, however
+///     small the multipliers of the labels of the factor are. If that step is not made, the label
+///     is passed over at this x.
+/// A label is refused by the test of its pivot, and where its column cannot be had: a solve for it
+/// fails on factors that still stand, or an entry is not finite. It is asked before the factor
 /// or the labels change, where they are chosen at the start, where the factor is formed anew, and
-/// at a minimizer. A label that was refused is not asked again while the basis and the labels of
-/// the factor are the same. Two held labels that have a term with each other come nearer to the
-/// minimizer over both only in alternating steps. A held label with nothing to be gained by it
-/// stays held; the factorization of the finished point takes it in.
+/// at a minimizer. A label that was refused at a minimizer, for either reason, is not asked again
+/// while the basis and the labels of the factor are the same. Two held labels that have a term with
+/// each other come nearer to the minimizer over both only in alternating steps. A held label with
+/// nothing to be gained by it stays held; the factorization of the finished point takes it in.
 ///
 /// The factor is formed anew where a solve with it has no finite result, once in an iteration if no
 /// exchange has updated it. What the result says rests on the tests of the point, with a reduced

@@ -216,6 +216,58 @@ TEST_F(LabelChange, ADirectionThatVanishesHoldsTheReleasedLabel) {
     }
 }
 
+// A released label that is held because no direction leads past a side has not been tried from
+// there. So it is released again at once, before the last variable, whose cost is -1/16 and which
+// has no term with another, and the one second chance of the solve is not taken for it. H over x0
+// and x2, which are in the factor, is (1, b; b, 4 b^2) with b = 2^-46. The direction that takes x0
+// off a side is a multiple of (4 b, -1), so that its rate there is below the noise of 2^-43.
+// With a row, x3 = x0 / 4 + x1 <= 1, x1 moves alone until x3 is at 1 after 1, and x0 enters the
+// basis. Then x1 goes on along (-4, 1, 1 / b) with the slope -1 and the curvature 17 - 4. Without a
+// row, x0 <= 1, x1 has the terms -x0 x1 and -b x1 x2 and moves along (1, 1, 0) until x0 is at 1
+// after 1 and leaves the factor. Then x1 goes on along (0, 1, 1 / (4 b)) with the slope -2 and the
+// curvature 3 - 1 / 4. The curvature of x2 is less than the error of an entry that the end reckons
+// with.
+TEST_F(LabelChange, ALabelHeldAtASideIsReleasedAgain) {
+    constexpr double b = 0x1p-46;
+    constexpr double c = 4.0 * b * b;
+    for (const bool row : {true, false}) {
+        SCOPED_TRACE(row);
+        KernelResult r;
+        if (row) {
+            Qp q{{{0.25, 1.0, 0.0, -1.0, 0.0}},
+                 {{0.0, 0.0}},
+                 {kFree, {0.0, kInf}, kFree, {-10.0, 1.0}, {0.0, kInf}}};
+            q.cost = {0.0, -2.0, 0.0, 0.0, -0.0625};
+            begin({S::kSuperbasic, S::kNonbasic, S::kSuperbasic, S::kBasic, S::kNonbasic,
+                   S::kNonbasic},
+                  5);
+            r = solve(q, {{1.0, 0.0, b, 0.0, 0.0},
+                          {0.0, 1.0, 0.0, 0.0, 0.0},
+                          {b, 0.0, c, 0.0, 0.0},
+                          {0.0, 0.0, 0.0, 0.0, 0.0},
+                          {0.0, 0.0, 0.0, 0.0, 1.0}});
+        } else {
+            Qp q{{}, {}, {{-10.0, 1.0}, {0.0, kInf}, kFree, {0.0, kInf}}};
+            q.cost = {0.0, -4.0, 0.0, -0.0625};
+            begin({S::kSuperbasic, S::kNonbasic, S::kSuperbasic, S::kNonbasic}, 4);
+            r = solve(
+                q,
+                {{1.0, -1.0, b, 0.0}, {-1.0, 3.0, -b, 0.0}, {b, -b, c, 0.0}, {0.0, 0.0, 0.0, 1.0}});
+        }
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
+        std::vector<hc::Index> released;
+        for (const TraceEvent &e : events(trace, TraceKind::kEnter)) {
+            released.push_back(e.label);
+        }
+        EXPECT_EQ(released, (std::vector<hc::Index>{1, 1, row ? 4 : 3}));
+        expect_steps({{row ? 3 : 0, 1.0}, {-1, row ? 1.0 / 13.0 : 8.0 / 11.0}, {-1, 0.0625}});
+        EXPECT_EQ(r.reduced.carried_to_temporary, 1);
+        EXPECT_EQ(r.optimality.releases_put_back, 0);
+        EXPECT_EQ(r.optimality.second_ledgers, 0);
+    }
+}
+
 // min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 - 2 x1 with x0 >= -1/2, x1 >= 0 and x2 = 2^k x0, free and
 // basic. x1 moves along (-1/2, 1, -2^(k-1)) until x0 is at -1/2 after 1. Past that side the
 // direction is (0, 1, 0): an entry of 2^(k-1) has gone, more than 2^20 times what is left if k =

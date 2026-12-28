@@ -178,9 +178,9 @@ struct KernelOptions {
     /// The most superbasics that move together in the optimality phase, each with a column of the
     /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
     /// and the solve goes on; the second time the same one needs a place, the solve ends with
-    /// kSizeLimit, but not for a label that the test of its pivot has refused, because room is not
-    /// what it lacks, and by column (dual_rule) not for one that does not count against an end. So
-    /// it does if a repair leaves more superbasics than this.
+    /// kSizeLimit, but not for a label that is refused for its pivot or its column, because room is
+    /// not what it lacks, and by column (dual_rule) not for one that does not count against an end.
+    /// So it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
     /// At an end whose second order is not verified, look for a label along which the objective
     /// falls by its curvature, and go on from there (DescentSearch).
@@ -582,7 +582,8 @@ struct ReducedCounters {
     Index trial_columns = 0;
     Index trials_failed = 0; ///< not finished, because a solve failed on standing factors
     Index joined = 0;
-    Index joins_held = 0; ///< refused, now or earlier beside the same labels, and held there
+    Index joins_held = 0; ///< refused, now or earlier beside the same labels: held there, or put
+                          ///< back if they had not moved
     // The steps of these labels.
     Index newton_directions = 0;
     Index stationary_kept = 0;   ///< of these, those along which nothing is to be gained
