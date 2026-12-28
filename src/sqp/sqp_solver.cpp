@@ -8813,8 +8813,8 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
         }
         ++count.passed;
         count.passed_with_step += length > 0.0 ? 1 : 0;
-        count.unproved = a.report == detail::cert::SecondOrder::kIndicated &&
-                         !opts_.qp.hessian_known_convex;
+        count.unproved =
+            a.report == detail::cert::SecondOrder::kIndicated && !opts_.qp.hessian_known_convex;
         return ends(EndWord::kQpPassed);
     }
     if (!st.end.open && st.end.left && !detail::may_leave_again(st.ev.f, *st.end.left)) {
