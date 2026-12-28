@@ -16,12 +16,12 @@
 /// and, with the condition of the basis, at the finished point: whether it takes in all.
 ///
 /// cert::PartialCholesky chooses, always the label whose pivot is the largest part of its own
-/// diagonal entry; here are the solves that it needs, and those for one label more. For k
-/// candidates of which t are taken: k + t solves with B, t with B' and k + t products with H; each
-/// column taken also costs a sparse product with every candidate's column of A. The direction of a
-/// label that is taken is needed twice: with a ReducedReuse (reduced_reuse.h) it is formed once,
-/// and t solves with B and t products less are made. Whatever is formed here is there for the run
-/// that follows.
+/// diagonal entry, of equal parts the one with the largest pivot, or at the finished point the
+/// first one; here are the solves that it needs, and those for one label more. For k candidates of
+/// which t are taken: k + t solves with B, t with B' and k + t products with H; each column taken
+/// also costs a sparse product with every candidate's column of A. The direction of a label that is
+/// taken is needed twice: with a ReducedReuse (reduced_reuse.h) it is formed once, and t solves
+/// with B and t products less are made. Whatever is formed here is there for the run that follows.
 ///
 /// Nothing is proved: run_reduced_hessian() has to follow before a proof rests on the choice.
 /// Ordinary code, to be called while a cert::SolveFpGuard is in force.

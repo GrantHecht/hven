@@ -1113,12 +1113,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   lower bound of the smallest curvature over all of them, asked for a new one with each variable,
   and stopped, or took several variables in at once, where rounding left none. A variable that is
   refused stays at its value and is moved by itself. What `optimal`, `infeasible` and `unbounded`
-  rest on has not changed. A solve whose free variables come in one after another can need far fewer
-  iterations. The price: two such variables that belong together come nearer to the
-  minimizer over both only in turns. Where the objective has no lower limit and the variables grow
+  rest on has not changed: the finished point is tested as before. A solve whose free variables
+  come in one after another can need far fewer iterations. The price: two such variables that belong
+  together come nearer to the minimizer over both only in turns. Where the objective has no lower limit and the variables grow
   beyond about 1e25, that can go on to the iteration limit. And a free variable with nothing to be
-  gained by it now waits for the test of the end. Some problems with negative curvature and no
-  lower limit end "second order not verified" for it, and some others no longer do.
+  gained by it now waits for the test of the end. A few problems end "second order not verified"
+  that did not before, and about as many no longer do. Convex problems and problems in a box are
+  among both.
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
   calls the answer certified where it finds one; the message of an optimal end then does not

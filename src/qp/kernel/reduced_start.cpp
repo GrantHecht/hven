@@ -160,7 +160,11 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
             }
         }
     }
-    cert::PartialCholesky choice(diagonal, factor.capacity(), error);
+    // `error` does not shrink with the diagonal entry: the largest first would always leave the
+    // small one of two nearly dependent labels to fail it. The first can be either.
+    using Equal = cert::PartialCholesky::EqualParts;
+    cert::PartialCholesky choice(diagonal, factor.capacity(), error,
+                                 condition ? Equal::kFirst : Equal::kLargestPivot);
     std::vector<Index> labels; // the candidates, the one of the column last
     std::vector<double> entries(count);
     while (choice.next() >= 0) {

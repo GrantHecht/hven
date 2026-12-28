@@ -76,16 +76,16 @@ double least_pivot(std::span<const double> error, std::size_t k, std::size_t ord
 }
 
 // Of the open pivots, all finite, the one that is the largest part of its diagonal entry, of equal
-// parts the largest pivot, and the first of those. -1 if none is open.
+// parts the largest pivot if `by_size`, and the first of those. -1 if none is open.
 HVEN_CERT_NOINLINE Index largest_part(std::span<const double> pivot,
                                       std::span<const double> diagonal,
-                                      std::span<const std::uint8_t> state) {
+                                      std::span<const std::uint8_t> state, bool by_size) {
     Index best = -1;
     double largest = 0.0;
     for (std::size_t i = 0; i < pivot.size(); ++i) {
         const double part = good_pivot(pivot[i]) ? pivot[i] / diagonal[i] : 0.0;
-        if (state[i] == kOpen &&
-            (best < 0 || part > largest || (part == largest && pivot[i] > pivot[at(best)]))) {
+        if (state[i] == kOpen && (best < 0 || part > largest ||
+                                  (by_size && part == largest && pivot[i] > pivot[at(best)]))) {
             best = static_cast<Index>(i);
             largest = part;
         }
@@ -269,9 +269,9 @@ HVEN_CERT_NOINLINE void solve_body(std::span<const double> r, std::span<double> 
 } // namespace
 
 PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit,
-                                 std::span<const double> error)
+                                 std::span<const double> error, EqualParts equal)
     : diagonal_(diagonal.begin(), diagonal.end()), error_(error.begin(), error.end()),
-      pivot_(diagonal_), state_(diagonal.size(), kOpen), limit_(limit) {
+      pivot_(diagonal_), state_(diagonal.size(), kOpen), limit_(limit), equal_(equal) {
     if (limit < 0) {
         throw std::invalid_argument(fmt::format("reduced factor: a limit of {}", limit));
     }
@@ -291,7 +291,7 @@ void PartialCholesky::choose() {
     {
         const FpEnvGuard guard;
         refuse_nonfinite(pivot_, state_);
-        next_ = largest_part(pivot_, diagonal_, state_);
+        next_ = largest_part(pivot_, diagonal_, state_, equal_ == EqualParts::kLargestPivot);
         passes = next_ >= 0 && good_pivot(pivot_[at(next_)]) &&
                  pivot_[at(next_)] > least_pivot(error_, at(next_), order, diagonal_[at(next_)]);
     }

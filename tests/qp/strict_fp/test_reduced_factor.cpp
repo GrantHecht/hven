@@ -738,6 +738,9 @@ TEST_F(ReducedFactorTest, APivotAgainstItsOwnDiagonalEntry) {
     PartialCholesky two(units.diagonal(), 2);
     EXPECT_EQ(run(two, units), 2);
     EXPECT_EQ(taken(two), (Labels{1, 0}));
+    PartialCholesky in_order(units.diagonal(), 2, {}, PartialCholesky::EqualParts::kFirst);
+    EXPECT_EQ(run(in_order, units), 2);
+    EXPECT_EQ(taken(in_order), (Labels{0, 1}));
     // Of equal parts the largest pivot comes first, and then the largest part: 3 of 4 is less than
     // all of 1.
     const Matrix parts{{4.0, 2.0, 0.0}, {2.0, 4.0, 0.0}, {0.0, 0.0, 1.0}};

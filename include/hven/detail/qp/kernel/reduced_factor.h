@@ -48,10 +48,10 @@ namespace hven::detail::cert {
 ///   while ((k = p.next()) >= 0) p.take(column k of M);
 ///
 /// Of the candidates left the one is named whose pivot is the largest part of its diagonal entry,
-/// so that rounding grows least; of equal parts, as all are at the start, the largest pivot, and
-/// the first of those: give them in increasing order of their labels. It stops when that pivot
-/// fails its test, at `limit` candidates, and when none is left. Given the rounding error of each
-/// diagonal entry, the pivot has to exceed that too: the larger of the two is its limit.
+/// so that rounding grows least; of equal parts, as all are at the start, the one that EqualParts
+/// says, and the first of those: give them in increasing order of their labels. It stops when that
+/// pivot fails its test, at `limit` candidates, and when none is left. Given the rounding error of
+/// each diagonal entry, the pivot has to exceed that too: the larger of the two is its limit.
 ///
 /// A candidate whose pivot is not finite is refused, and the others go on without it, however it
 /// came about: as a diagonal entry, as the entry that replaces it in take(), or by the elimination
@@ -62,11 +62,17 @@ namespace hven::detail::cert {
 /// Storage: candidates times candidates taken.
 class PartialCholesky {
   public:
+    /// Which one comes first of candidates whose pivots are equal parts of their diagonal entries.
+    enum class EqualParts : std::uint8_t {
+        kLargestPivot,
+        kFirst, ///< in the order given
+    };
     /// `diagonal`: M_kk by candidate.
     /// `error`: of each of them, or empty. With one that is not finite the candidate is not taken.
     /// @throws std::invalid_argument if limit < 0 or the sizes differ.
     PartialCholesky(std::span<const double> diagonal, Index limit,
-                    std::span<const double> error = {});
+                    std::span<const double> error = {},
+                    EqualParts equal = EqualParts::kLargestPivot);
     /// The candidate that comes next, or -1: stop() says why. Without a take() in
     /// between the answer is the same.
     [[nodiscard]] Index next() const { return next_; }
@@ -98,6 +104,7 @@ class PartialCholesky {
     std::vector<std::uint8_t> state_; // by candidate: open, taken, refused
     std::vector<Index> taken_;
     Index limit_ = 0;
+    EqualParts equal_ = EqualParts::kLargestPivot;
     Index next_ = -1;
     Stop stop_ = Stop::kNotYet;
 };

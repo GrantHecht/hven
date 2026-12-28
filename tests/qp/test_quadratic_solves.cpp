@@ -361,6 +361,32 @@ TEST_F(QuadraticSolvesWithTwoEnds, ASeedOfWorkingSidesKeepsTheWorseOne) {
     EXPECT_EQ(r.finished->report, Report::kCertified);
 }
 
+// ---- the order of the labels at the finished point ---------------------------------------------
+
+// x0 and x1 are free to move and nearly dependent: H over them is (5/4, 20; 20, 320) but for a
+// few times 2^-20 and less, and beside x1 the curvature 1.8e-13 of x0 is left. That is 1.5e-13 of
+// its own entry, enough for the test of a pivot, but less than the error that is estimated for it
+// from the size of H. Taken first x0 has its whole entry, and x1 beside it keeps 4.7e-11. So the
+// largest of equal parts must not come first there; the first in order does, and here it is x0.
+TEST_F(QuadraticSolves, TheSmallOneOfTwoNearlyDependentLabelsComesFirstAtTheEnd) {
+    options.certify_second_order = false;
+    Qp q{{}, {}, {kFree, {-kInf, 1.25}, {-0.75, 0.25}}};
+    q.cost = {-19.999996662141257, -320.00016021728879, -328.00000762939453};
+    const Hessian h({{1.2499995231630692, 20.000005722044079, 19.999996185302734},
+                     {20.000005722044079, 320.00030517585401, 320.00015258789062},
+                     {19.999996185302734, 320.00015258789062, 320.0}});
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {-16.0, -0.25, 0.25};
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kNonbasic};
+    start.labels.side = {NonbasicSide::kLower, NonbasicSide::kLower, NonbasicSide::kUpper};
+    const KernelResult r = solve(q, h, start);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    ASSERT_TRUE(r.finished.has_value());
+    EXPECT_EQ(r.finished->report, Report::kIndicated);
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
+}
+
 // ---- a reduced Hessian that cannot be certified ------------------------------------------------
 
 Hessian diagonal(const Point &d) {
