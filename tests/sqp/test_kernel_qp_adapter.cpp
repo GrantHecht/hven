@@ -27,6 +27,7 @@
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 
 #include "qp/support/fp_mode.h"
+#include "qp/support/unstable_chain.h"
 
 namespace {
 
@@ -883,6 +884,40 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     a = told.solve({.qp = strict.qp, .use_declaration = false});
     EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
     EXPECT_FALSE(a.solution.second_order.diagnostics.hessian_declared_convex);
+}
+
+// The saddle at 0 of an unstable chain (unstable_chain.h) as the subproblem of an SQP step. The
+// kernel may leave it; its answer is then a point of lower value.
+TEST(KernelQpAdapter, ASaddleOnAnUnstableChainIsNotCalledOptimal) {
+    constexpr std::size_t kRows = 34;
+    for (unsigned seed = 1; seed <= 12; ++seed) {
+        for (const double sign : {1.0, -1.0}) {
+            const hven::kernel_test::UnstableChain chain(kRows, seed, sign, 0x1p-6);
+            Doubles low(kRows + 1, -10.0);
+            Doubles high(kRows + 1, 10.0);
+            low.back() = -1.0;
+            high.back() = 1.0;
+            Problem p(Doubles(kRows + 1), low, high);
+            p.equalities(chain.a, Doubles(kRows));
+            Rows upper = chain.h;
+            for (std::size_t i = 0; i < upper.size(); ++i) {
+                std::fill_n(upper[i].begin(), i, 0.0);
+            }
+            p.hessian(upper);
+            for (const bool certify : {false, true}) {
+                SCOPED_TRACE(seed);
+                SCOPED_TRACE(sign);
+                SCOPED_TRACE(certify);
+                KernelQpAdapter adapter{QpOptions{}, certify};
+                const KernelQpAnswer a = adapter.solve({.qp = p.qp, .radius = 1.0});
+                if (a.usable() && a.solution.status == QpStatus::kOptimal) {
+                    EXPECT_EQ(std::abs(a.solution.x(kRows)), 1.0); // on a side
+                } else {
+                    EXPECT_EQ(a.report, cert::SecondOrder::kUnverified);
+                }
+            }
+        }
+    }
 }
 
 // ---- a step of another engine against 0 -------------------------------------------------------

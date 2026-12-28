@@ -119,10 +119,10 @@ HVEN_CERT_NOINLINE bool finite_where_open(std::span<const double> column,
 }
 
 // The next row of R in `rows`, which has room for it after the `taken` ones before. False if the
-// pivot of k fails, measured with `size`.
+// pivot of k does not exceed `least`.
 HVEN_CERT_NOINLINE bool eliminate(std::span<const double> column, std::size_t k, std::size_t taken,
                                   std::span<double> rows, std::span<double> pivot,
-                                  std::span<const std::uint8_t> state, double size) {
+                                  std::span<const std::uint8_t> state, double least) {
     const std::size_t n = column.size();
     const std::span<double> row = rows.subspan(taken * n, n);
     std::copy(column.begin(), column.end(), row.begin());
@@ -133,7 +133,7 @@ HVEN_CERT_NOINLINE bool eliminate(std::span<const double> column, std::size_t k,
             row[i] = row[i] - before[i] * f;
         }
     }
-    if (!good_pivot(row[k]) || !(row[k] > pivot_limit(taken + 1, size))) {
+    if (!good_pivot(row[k]) || !(row[k] > least)) {
         return false;
     }
     const double root = std::sqrt(row[k]);
@@ -295,11 +295,15 @@ HVEN_CERT_NOINLINE void solve_body(std::span<const double> r, std::span<double> 
 
 } // namespace
 
-PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit, Rule rule)
-    : diagonal_(diagonal.begin(), diagonal.end()), pivot_(diagonal_),
-      state_(diagonal.size(), kOpen), limit_(limit), rule_(rule) {
+PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit,
+                                 std::span<const double> error)
+    : diagonal_(diagonal.begin(), diagonal.end()), error_(error.begin(), error.end()),
+      pivot_(diagonal_), state_(diagonal.size(), kOpen), limit_(limit) {
     if (limit < 0) {
         throw std::invalid_argument(fmt::format("reduced factor: a limit of {}", limit));
+    }
+    if (!error.empty()) {
+        check_size(error.size(), diagonal.size(), "the error of the diagonal");
     }
     if (!FpEnvGuard::supported()) {
         stop_ = Stop::kUnsupported;
@@ -308,8 +312,12 @@ PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit, 
     choose();
 }
 
-double PartialCholesky::measure(double diagonal) const {
-    return rule_ == Rule::kTrace ? trace_ + diagonal : diagonal;
+double PartialCholesky::least_pivot(std::size_t k, double diagonal) const {
+    const std::size_t order = taken_.size() + 1;
+    if (error_.empty()) {
+        return pivot_limit(order, trace_ + diagonal);
+    }
+    return std::max(error_[k], pivot_limit(order, diagonal)); // a NaN as error stays one
 }
 
 void PartialCholesky::choose() {
@@ -317,10 +325,10 @@ void PartialCholesky::choose() {
     {
         const FpEnvGuard guard;
         refuse_nonfinite(pivot_, state_);
-        next_ = rule_ == Rule::kTrace ? largest_open(pivot_, state_)
-                                      : largest_part(pivot_, diagonal_, state_);
+        next_ =
+            error_.empty() ? largest_open(pivot_, state_) : largest_part(pivot_, diagonal_, state_);
         passes = next_ >= 0 && good_pivot(pivot_[at(next_)]) &&
-                 pivot_[at(next_)] > pivot_limit(taken_.size() + 1, measure(diagonal_[at(next_)]));
+                 pivot_[at(next_)] > least_pivot(at(next_), diagonal_[at(next_)]);
     }
     stop_ = next_ < 0                                     ? Stop::kNoCandidate
             : !passes                                     ? Stop::kPivot
@@ -344,7 +352,7 @@ bool PartialCholesky::take(std::span<const double> column) {
         const FpEnvGuard guard;
         state_[k] = kTaken;
         good = finite_where_open(column, state_) &&
-               eliminate(column, k, taken_.size(), row_, pivot_, state_, measure(column[k]));
+               eliminate(column, k, taken_.size(), row_, pivot_, state_, least_pivot(k, column[k]));
         trace_ = good ? trace_ + column[k] : trace_;
     }
     if (good) {

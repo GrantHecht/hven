@@ -188,7 +188,7 @@ Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, Bas
         LayerSolver solver(layer_, point(), superbasic_limit());
         const ReducedStart made =
             start_reduced_factor(columns(), p_.hessian(), labels, solver, factor, &two_.reuse,
-                                 cert::PartialCholesky::Rule::kOwnDiagonal);
+                                 m_ > 0 ? estimated_condition(layer_.factor()) : 1.0);
         ++out_.reduced.judged_runs;
         out_.reduced.judged_columns += made.columns;
         out_.reduced.columns_formed += made.formed;

@@ -5,6 +5,7 @@
 // rule has a claim that breaks it alone, and right claims at its edges. Then points that must never
 // be called optimal, with the kernel itself.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,7 @@
 
 #include "qp/support/exact_optimal.h"
 #include "qp/support/known_answers.h"
+#include "qp/support/unstable_chain.h"
 
 namespace {
 
@@ -646,11 +648,45 @@ TEST(ExactOptimal, TheMidpointIsThatOfTheKernel) {
     EXPECT_EQ(c.judged(Report::kConvex, std::nullopt).false_word, "outside its box: variable 0");
 }
 
-// PERMANENT. H = diag(2^56, -3, -2^56, 1, 0), and x4 is each of the others: along (1, 1, 1, 1, 1)
-// the curvature is -2, and in double it is +1. Without a proof "optimal" may be said here,
-// "certified" never. In the first problem x4 is weak at its bound, in the second it is free in [-1,
-// 1].
-TEST(ExactOptimal, ACurvatureThatIsLostInRoundingIsNeverCertified) {
+// With the certificate and without it, and allowed to leave the point or not.
+template <class F> void with_each_option(F &&f) {
+    for (const bool leave : {true, false}) {
+        for (const bool certify : {false, true}) {
+            SCOPED_TRACE(leave);
+            SCOPED_TRACE(certify);
+            KernelOptions options;
+            options.leave_points = leave;
+            options.certify_second_order = certify;
+            f(options);
+        }
+    }
+}
+// The point of the claim is a saddle, and none of the four calls it optimal or certified. One that
+// leaves it can be right about another point.
+void expect_not_optimal(const Claim &c) {
+    const OptimalReading there = c.judged(c.weak());
+    EXPECT_EQ(there.false_word, "");
+    EXPECT_EQ(there.reduced, Reduced::kMiss);
+    with_each_option([&](const KernelOptions &options) {
+        const KernelResult r = solve(c, options);
+        ASSERT_TRUE(r.finished.has_value());
+        if (r.x == c.x || r.status != KernelStatus::kOptimal) {
+            EXPECT_NE(r.status, KernelStatus::kOptimal);
+            EXPECT_EQ(r.finished->report, Report::kUnverified);
+            return;
+        }
+        const OptimalReading end = c.with_input([&](const KernelInput &in) {
+            return judge_optimal(in, r, r.finished->report, &r.finished->weakly_held);
+        });
+        EXPECT_EQ(end.false_word, "");
+        EXPECT_NE(end.reduced, Reduced::kMiss);
+    });
+}
+
+// PERMANENT, this one and the next three. H = diag(2^56, -3, -2^56, 1, 0), and x4 is each of the
+// others: along (1, 1, 1, 1, 1) the curvature is -2, and in double it is +1. In the first problem
+// x4 is weak at its bound, in the second it is free in [-1, 1].
+TEST(ExactOptimal, ACurvatureThatIsLostInRoundingIsNotCalledOptimal) {
     for (const bool free : {false, true}) {
         SCOPED_TRACE(free);
         Claim c{problem({{0x1p56, 0.0, 0.0, 0.0, 0.0},
@@ -683,18 +719,70 @@ TEST(ExactOptimal, ACurvatureThatIsLostInRoundingIsNeverCertified) {
                   "a reduced Hessian that is not positive definite");
         EXPECT_EQ(c.judged(Report::kDeclared, weak).false_word, "nothing was declared");
         EXPECT_NE(c.judged(Report::kConvex, weak).false_word, "");
-        for (const bool leave : {true, false}) {
-            for (const bool certify : {false, true}) {
-                KernelOptions options;
-                options.leave_points = leave;
-                options.certify_second_order = certify;
-                const KernelResult r = solve(c, options);
-                ASSERT_TRUE(r.finished.has_value());
-                EXPECT_NE(r.finished->report, Report::kCertified);
-                EXPECT_NE(r.finished->report, Report::kConvex);
-            }
+        expect_not_optimal(c);
+    }
+}
+
+// The basis [281 130; 149 d] has the determinant 1.1e-8, a condition of about 1e10. With w
+// superbasic x moves by (0, 5, 1) exactly, and the curvature is H(w, w) = -1e-7; the solve with the
+// basis has an error in x0 that is ten times as large.
+TEST(ExactOptimal, ACurvatureBelowTheRoundingOfASmallBasisIsNotCalledOptimal) {
+    const double d = 68.932384312152863;
+    Claim c{problem({{0.0, 0.0, -1.0}, {0.0, 0.0, 0.0}, {-1.0, 0.0, -1e-7}}, Values(3),
+                    {{-10.0, 10.0}, {-10.0, 10.0}, {-1.0, 1.0}},
+                    {{281.0, 130.0, -650.0}, {149.0, d, -5.0 * d}}, {{0.0, 0.0}, {0.0, 0.0}}),
+            Values(3),
+            Values(2),
+            Values(3),
+            {kB, kB, kS, kN, kN}};
+    expect_not_optimal(c);
+}
+
+// No pivot of the basis is small and its condition is 2e16. The curvature along the only direction
+// is -1/64, with w at 0 and in [-1, 1]. A solve may leave the point; then its end is right.
+TEST(ExactOptimal, ASaddleOnAnUnstableChainIsNotCalledOptimal) {
+    constexpr std::size_t kRows = 34;
+    for (unsigned seed = 1; seed <= 12; ++seed) {
+        for (const double sign : {1.0, -1.0}) {
+            SCOPED_TRACE(seed);
+            SCOPED_TRACE(sign);
+            const hven::kernel_test::UnstableChain chain(kRows, seed, sign, 0x1p-6);
+            std::vector<hven::known_answers::Sides> box(kRows + 1, {-10.0, 10.0});
+            box.back() = {-1.0, 1.0};
+            Claim c{problem(chain.h, Values(kRows + 1), box, chain.a,
+                            std::vector<hven::known_answers::Sides>(kRows, {0.0, 0.0})),
+                    Values(kRows + 1), Values(kRows), Values(kRows + 1),
+                    std::vector<LabelState>(2 * kRows + 1, kN)};
+            std::fill_n(c.state.begin(), kRows, kB);
+            c.state[kRows] = kS;
+            expect_not_optimal(c);
         }
     }
+}
+
+// (x1 - 2 x2)^2 / 16 on the row 9 x0 - 5 x1 + x2 = 40: at the end there is a direction along which
+// the curvature is exactly 0, and in double a pivot of a rounding. The point is a minimizer, but no
+// strict one, and that is what the word would say.
+TEST(ExactOptimal, AFlatDirectionIsNotCalledOptimal) {
+    const Claim c{problem({{0.0, 0.0, 0.0}, {0.0, 0.125, -0.25}, {0.0, -0.25, 0.5}},
+                          {22.0, -11.0, 0.0}, {{0.0, kInf}, {-kInf, kInf}, {0.0, kInf}},
+                          {{5.0, -3.0, 1.0}, {9.0, -5.0, 1.0}}, {{15.0, 24.0}, {40.0, 40.0}}),
+                  {},
+                  {},
+                  {},
+                  {}};
+    with_each_option([&](const KernelOptions &options) {
+        const KernelResult r = c.with_input(
+            [&](const KernelInput &in) { return minimize(in, KernelStart{}, options); });
+        ASSERT_TRUE(r.finished.has_value());
+        const OptimalReading end = c.with_input([&](const KernelInput &in) {
+            return judge_optimal(in, r, Report::kIndicated, &r.finished->weakly_held);
+        });
+        EXPECT_EQ(end.false_word, "");
+        EXPECT_EQ(end.reduced, Reduced::kMiss);
+        EXPECT_NE(r.status, KernelStatus::kOptimal);
+        EXPECT_EQ(r.finished->report, Report::kUnverified);
+    });
 }
 
 } // namespace

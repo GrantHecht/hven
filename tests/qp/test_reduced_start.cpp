@@ -211,6 +211,36 @@ TEST_F(ReducedStartTest, ASolveWithoutASolution) {
     }
 }
 
+// The row x0 - 2 x1 with x0 basic and H = diag(1, 1): z = (2, 1), the pivot is 5, and the error
+// that is estimated for it is 10 u condition (1 + 1) 2^2.
+TEST_F(ReducedStartTest, AnEntryWithinItsEstimatedErrorIsNotTaken) {
+    const Scene t{Problem::from_rows({{1.0, -2.0}})};
+    BasisLayer layer;
+    ASSERT_EQ(layer
+                  .start(t.p.view(), t.box(), std::vector<S>{S::kBasic, S::kNonbasic, S::kNonbasic},
+                         t.point())
+                  .event,
+              LayerEvent::kDone);
+    LayerSolver solver(layer, t.point());
+    const Hessian h({{1.0, 0.0}, {0.0, 1.0}});
+    const double limit = 5.0 / (80.0 * 0x1p-53);
+    for (const auto &[condition, taken] : {std::pair{std::optional<double>{}, true},
+                                           {1.0, true},
+                                           {0.999 * limit, true},
+                                           {1.001 * limit, false},
+                                           {kInf, false},
+                                           {kNaN, false}}) {
+        SCOPED_TRACE(condition.value_or(-1.0));
+        ReducedFactor factor(1);
+        const ReducedStart s =
+            start_reduced_factor({t.p.m, t.p.start, t.p.row, t.p.value}, h.view(), Labels{1},
+                                 solver, factor, nullptr, condition);
+        EXPECT_EQ(s.reason, ReducedReason::kNone);
+        EXPECT_EQ(s.stop, taken ? Stop::kNoCandidate : Stop::kPivot);
+        EXPECT_EQ(factor.size(), taken ? 1 : 0);
+    }
+}
+
 TEST_F(ReducedStartTest, WrongInputIsRefused) {
     OneRow c;
     ReducedFactor factor(3);

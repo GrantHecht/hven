@@ -26,6 +26,7 @@ namespace hven::detail::kernel {
 namespace {
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+constexpr double kEntryRounding = 10.0 * 0x1p-53; // reduced_start.h
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
@@ -63,7 +64,7 @@ void compare_with_solved(const cert::ReducedBasis &basis, cert::SymCsrView h,
 ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
                                   std::span<const Index> candidates, BasisSolver &solver,
                                   cert::ReducedFactor &factor, ReducedReuse *kept,
-                                  cert::PartialCholesky::Rule rule) {
+                                  std::optional<double> condition) {
 #ifdef HVEN_TESTING
     if (testing::ReducedReuseSeam::off) {
         kept = nullptr;
@@ -107,7 +108,15 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
     };
 
     std::vector<double> diagonal(count, 0.0);
+    std::vector<double> error(condition ? count : 0, 0.0); // of these
     if (h.n > 0 && h.outer[h.n] > 0) {
+        double unit = 0.0; // of `error`, for a z with the largest entry 1
+        if (condition) {
+            for (Index t = 0; t < h.outer[h.n]; ++t) {
+                unit += std::fabs(h.values[t]);
+            }
+            unit *= kEntryRounding * *condition;
+        }
         for (std::size_t k = 0; k < count; ++k) {
             bool finite = false;
             if (!form(k, finite)) {
@@ -117,9 +126,16 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
                 diagonal[k] = std::fma(column.z[j], column.h_z[j], diagonal[k]);
             }
             diagonal[k] = finite ? diagonal[k] : kNaN;
+            if (condition) {
+                double largest = 0.0;
+                for (const double v : column.z) {
+                    largest = std::max(largest, std::fabs(v));
+                }
+                error[k] = unit * largest * largest;
+            }
         }
     }
-    cert::PartialCholesky choice(diagonal, factor.capacity(), rule);
+    cert::PartialCholesky choice(diagonal, factor.capacity(), error);
     std::vector<Index> labels; // the candidates, the one of the column last
     std::vector<double> entries(count);
     while (choice.next() >= 0) {

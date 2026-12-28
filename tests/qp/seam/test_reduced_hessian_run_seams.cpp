@@ -84,6 +84,27 @@ class ReducedHessianRunSeams : public ::testing::Test {
             {0.0, 0.0, 0.0, 0.0, 2.0}};
 };
 
+// The larger of the estimate and the reading, and no number where one of them is none. A basis of
+// slacks has no reading, and a factorization that was never made has no estimate.
+TEST_F(ReducedHessianRunSeams, TheConditionOfTheBasis) {
+    const double estimate = layer.factor().condition_estimate();
+    ASSERT_GT(estimate, 1.0);
+    ASSERT_LT(estimate, 1e3);
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto &[reading, expected] :
+         {std::pair{0.5, estimate}, {1e6, 1e6}, {inf, inf}, {nan, inf}}) {
+        Seam::on_condition = [value = reading](double &kappa) { kappa = value; };
+        EXPECT_EQ(estimated_condition(layer.factor()), expected) << reading;
+    }
+    Seam::on_condition = [](double &) { ADD_FAILURE() << "a reading of slacks"; };
+    std::vector<S> slacks(8, S::kNonbasic);
+    slacks[5] = slacks[6] = slacks[7] = S::kBasic;
+    ASSERT_EQ(layer.start(t.p.view(), t.box(), slacks, t.point()).event, LayerEvent::kDone);
+    EXPECT_EQ(estimated_condition(layer.factor()), 1.0);
+    EXPECT_EQ(estimated_condition(hven::detail::basis::BasisFactor{}), inf);
+}
+
 // The factors carry an update, so the layer makes new ones and solves again. The basis is the same
 // in another order: the bound of sigma read before holds, and so does the result.
 TEST_F(ReducedHessianRunSeams, ASolveThatFactorizesAgain) {

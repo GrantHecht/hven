@@ -556,8 +556,9 @@ TEST_F(StoppedLoop, AtTheEndTheAnswerIsTheSame) {
     KernelResult r = stopped_at_the_end(q, h(0.0), plain);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
     EXPECT_EQ(plain.reduced.stops_no_bound, 0);
-    r = stopped_at_the_end(q, h(0x1p-31), plain);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
+    r = stopped_at_the_end(q, h(0x1p-31), plain); // 2^-60 is below the error estimated for it
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
     declared = true;
     r = stopped_at_the_end(q, h(0x1p-31), plain);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared);
@@ -1388,15 +1389,17 @@ TEST_F(WithoutUnits, TwoOfThemJoinTogether) {
 // The report has to be about EVERY superbasic label. x0 has the curvature 1, and x1 has moved to
 // 2^-20 / 2^-60 and joined it: a seam says that its trial has a bound. H is not convex, and x2 is
 // at a strictly active side. For x0 without x1 there would be a certificate. The factorization
-// takes both, and passes.
+// takes both, and the pivot of x1 is below the error that is estimated for an entry.
 TEST_F(WithoutUnits, TheReportIsAboutEverySuperbasicLabel) {
     Qp p{{}, {}, {kFree, {0.0, kInf}, {0.0, 1.0}}};
     p.cost = {0.0, -0x1p-20, 1.0};
     Phase::on_trial = [](ReducedRun &run, Index) { run.in_units.lambda = {true, 0x1p-61}; };
     options.certify_second_order = true;
     const KernelResult r = solve(p, {{1.0, 0.0, 0.0}, {0.0, 0x1p-60, 0.0}, {0.0, 0.0, -1.0}});
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
-    EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
+    EXPECT_EQ(r.finished->evidence.joint_labels, 2);
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 1);
     EXPECT_EQ(r.x, (Point{0.0, 0x1p40, 0.0}));
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
     EXPECT_FALSE(r.finished->evidence.temporary_left);

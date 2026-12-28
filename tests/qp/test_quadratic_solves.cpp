@@ -483,10 +483,16 @@ TEST_F(QuadraticSolvesWithALongStep, AnotherLabelMovesAfterIt) {
     expect_steps({{-1, 0x1p40}, {-1, 0x1p-21}});
 }
 
-// H is not convex, and x2 is at a strictly active side. The certificate is for both others.
+// H is not convex, and x2 is at a strictly active side. The report is for both others: 1 beside
+// 2^-60 is below the error that is estimated for an entry, 10 u (2 + 2^-60), and so there is none,
+// though these two are exact.
 TEST_F(QuadraticSolvesWithALongStep, TheReportIsAboutEverySuperbasicLabel) {
     const KernelResult r = solve_with(-1.0, 1.0);
-    expect_optimal(r, Report::kCertified, {0.0, 0x1p40, 0.0}, {}, {0.0, 0.0, 1.0});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
+               {0.0, 0x1p40, 0.0}, {}, {0.0, 0.0, 1.0});
+    EXPECT_TRUE(r.finished->caps.passed());
+    EXPECT_EQ(r.finished->evidence.joint_labels, 2);
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 1);
     expect_steps({{-1, 0x1p40}});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
 }

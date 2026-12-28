@@ -137,6 +137,15 @@ BasisSigma basis_sigma(const basis::BasisFactor &factor) {
     return {cert::EvidenceClass::kIndicated, estimated_sigma(factor)};
 }
 
+double estimated_condition(const basis::BasisFactor &factor) {
+    const double estimate = factor.condition_estimate();
+    double reading = 0.0;
+    if (!factor.factor_condition(reading)) {
+        reading = 0.0; // no structural pivot
+    }
+    return is_finite(estimate) && is_finite(reading) ? std::max(estimate, reading) : kInf;
+}
+
 LayerSolver::LayerSolver(basis::BasisLayer &layer, const basis::KernelPoint &point,
                          Index superbasic_limit)
     : layer_(layer), point_(point), limit_(superbasic_limit) {}

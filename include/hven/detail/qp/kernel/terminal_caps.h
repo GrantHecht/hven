@@ -445,10 +445,14 @@ struct SecondOrderEvidence {
 /// can exist.
 ///
 /// kIndicated: a Cholesky factorization of the reduced Hessian over all superbasic labels and all
-/// weakly held ones together, on factors of the basis made anew, gave every pivot above
-/// max(100, k + 1) u times its diagonal entry, u = 2^-53, for the k-th pivot. It is no proof. Where
-/// large terms cancel, or the basis is ill-conditioned, it can pass at a point that is no
-/// minimizer, even at a maximizer: with entries of 2^56 beside a 3 the 3 is lost.
+/// weakly held ones together, on factors of the basis made anew, gave every pivot above the larger
+/// of two numbers: max(100, k + 1) u times its diagonal entry, u = 2^-53, for the k-th pivot, and
+/// 10 u M sum_ij |H_ij| max_i z_i^2, the estimated rounding error of that entry, which is z'Hz. M
+/// is the estimated condition of the basis, 1 without rows; where the estimate is not finite no
+/// pivot is above. It is no proof: M can be far below the condition, and then the word can stand at
+/// a point that is no minimizer, even at a maximizer. The error is one of the whole of H and of z,
+/// so the units of the variables count: a curvature of 1e-16 in one variable, beside one of 1 in
+/// another, is not verified even where both are exact.
 enum class SecondOrder : std::uint8_t {
     kConvex,
     kDeclared,

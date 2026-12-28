@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -888,20 +889,21 @@ TEST_F(ReducedFactorTest, TheLimitOfThePivot) {
 // With its own diagonal entry as the measure a pivot does not depend on the others: neither where
 // they are large nor on how many were taken, up to 99. Of 1 and 2^60 the trace refuses the 1.
 TEST_F(ReducedFactorTest, APivotAgainstItsOwnDiagonalEntry) {
-    using Rule = PartialCholesky::Rule;
+    const Values none(3, 0.0); // the error of each entry
+    const std::span<const double> two = std::span(none).first(2);
     const Matrix units{{1.0, 0.0}, {0.0, 0x1p60}};
-    for (const Rule rule : {Rule::kTrace, Rule::kOwnDiagonal}) {
-        PartialCholesky p(units.diagonal(), 2, rule);
+    for (const bool own : {false, true}) {
+        PartialCholesky p(units.diagonal(), 2, own ? two : std::span<const double>{});
         (void)run(p, units);
-        EXPECT_EQ(taken(p), rule == Rule::kTrace ? Labels{1} : (Labels{0, 1}));
-        EXPECT_EQ(p.stop(), rule == Rule::kTrace ? Stop::kPivot : Stop::kNoCandidate);
+        EXPECT_EQ(taken(p), own ? (Labels{0, 1}) : Labels{1});
+        EXPECT_EQ(p.stop(), own ? Stop::kNoCandidate : Stop::kPivot);
     }
     // 1 + e with the pivot e, where 100 u (1 + e) is the limit. In any units of the second label.
     for (const auto &[e, passes] : {std::pair{100.0 * kU, false}, {102.0 * kU, true}}) {
         for (const double unit : {1.0, 0x1p30, 0x1p-30}) {
             SCOPED_TRACE(unit);
             const Matrix m{{1.0, unit}, {unit, (1.0 + e) * unit * unit}};
-            PartialCholesky p(m.diagonal(), 2, Rule::kOwnDiagonal);
+            PartialCholesky p(m.diagonal(), 2, two);
             EXPECT_EQ(run(p, m), passes ? 2 : 1);
             EXPECT_EQ(taken(p), passes ? (Labels{0, 1}) : Labels{0});
             EXPECT_EQ(p.stop(), passes ? Stop::kNoCandidate : Stop::kPivot);
@@ -910,16 +912,41 @@ TEST_F(ReducedFactorTest, APivotAgainstItsOwnDiagonalEntry) {
     // The largest part is taken first: 3 of 4 is less than all of 1, and what is left of the label
     // that fails is not hidden behind the others.
     const Matrix parts{{4.0, 2.0, 0.0}, {2.0, 4.0, 0.0}, {0.0, 0.0, 1.0}};
-    PartialCholesky p(parts.diagonal(), 3, Rule::kOwnDiagonal);
+    PartialCholesky p(parts.diagonal(), 3, none);
     EXPECT_EQ(run(p, parts), 3);
     EXPECT_EQ(taken(p), (Labels{0, 2, 1}));
     for (const double bad : {0.0, -1.0, -0x1p80}) {
-        PartialCholesky one(Values{bad, 1.0}, 2, Rule::kOwnDiagonal);
+        PartialCholesky one(Values{bad, 1.0}, 2, two);
         EXPECT_EQ(one.next(), 1);
         EXPECT_TRUE(one.take(Values{0.0, 1.0}));
         EXPECT_EQ(one.next(), -1);
         EXPECT_EQ(one.stop(), Stop::kPivot);
     }
+}
+
+// The error of a diagonal entry is a limit for the pivot, not for the entry: here both entries are
+// 1 and the second pivot is 3/4. The larger of the two limits counts, and it is one limit: it stops
+// at the entry of the label as well as in its column.
+TEST_F(ReducedFactorTest, APivotAgainstTheErrorOfItsEntry) {
+    const Matrix m{{1.0, 0.5}, {0.5, 1.0}};
+    for (const auto &[error, passes] : {std::pair{0.0, true},
+                                        {0.74, true},
+                                        {0.75, false},
+                                        {0.9, false},
+                                        {kInf, false},
+                                        {kNaN, false},
+                                        {std::nextafter(0.75, 0.0), true}}) {
+        SCOPED_TRACE(error);
+        PartialCholesky p(m.diagonal(), 2, Values{0.0, error});
+        EXPECT_EQ(run(p, m), passes ? 2 : 1);
+        EXPECT_EQ(taken(p), passes ? (Labels{0, 1}) : Labels{0});
+        EXPECT_EQ(p.stop(), passes ? Stop::kNoCandidate : Stop::kPivot);
+    }
+    // The column says less than the entry did.
+    PartialCholesky p(Values{1.0}, 1, Values{0.5});
+    ASSERT_EQ(p.next(), 0);
+    EXPECT_FALSE(p.take(Values{0.5}));
+    EXPECT_THROW(PartialCholesky(Values{1.0, 1.0}, 2, Values{0.0}), std::invalid_argument);
 }
 
 // What the choice alone refuses, before a column is asked for.

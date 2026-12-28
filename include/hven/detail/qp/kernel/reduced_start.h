@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <span>
 
 #include <hven/detail/qp/kernel/reduced_factor.h>
@@ -10,7 +11,7 @@
 
 /// @file
 /// @brief The first factor of the reduced Hessian: which of the superbasic labels of a feasible
-/// point it takes in. With another rule for the pivots, the last one: whether it takes in all.
+/// point it takes in. With the condition of the basis, the last one: whether it takes in all.
 ///
 /// cert::PartialCholesky chooses, always the label with the largest pivot left; here are the solves
 /// that it needs. For k candidates of which t are taken: k + t solves with B, t with B' and k + t
@@ -34,17 +35,22 @@ struct ReducedStart {
     Index formed = 0;  ///< of these, those that `kept` did not have
 };
 /// `candidates` are labels that are not basic, in increasing order; at most factor.capacity() are
-/// taken, by `rule`.
+/// taken.
+/// With `condition`, an estimate of that of the basis, a pivot has to exceed the estimated rounding
+/// error of its diagonal entry z'Hz too: 10 u condition sum_ij |H_ij| max_i z_i^2, u = 2^-53
+/// (PartialCholesky's `error`). It is an estimate, no bound: the condition is estimated itself, and
+/// the factor 10 is taken from bases that were tried. KernelOptions::certify_second_order asks for
+/// a proof.
 /// `a` and `h` are as in run_reduced_hessian(). A candidate whose direction or column has a number
 /// that is not finite is left out, and the others go on. If H has no entry, nothing is solved and
 /// none is taken.
 /// After it the caller looks at the solver as after a run: a solve can have factorized again.
 /// @throws std::invalid_argument if a view is malformed, sizes do not fit, the candidates are not
 /// in increasing order, or one does not exist or is basic.
-[[nodiscard]] ReducedStart
-start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
-                     std::span<const Index> candidates, BasisSolver &solver,
-                     cert::ReducedFactor &factor, ReducedReuse *kept = nullptr,
-                     cert::PartialCholesky::Rule rule = cert::PartialCholesky::Rule::kTrace);
+[[nodiscard]] ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
+                                                std::span<const Index> candidates,
+                                                BasisSolver &solver, cert::ReducedFactor &factor,
+                                                ReducedReuse *kept = nullptr,
+                                                std::optional<double> condition = {});
 
 } // namespace hven::detail::kernel

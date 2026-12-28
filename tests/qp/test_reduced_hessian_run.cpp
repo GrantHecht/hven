@@ -304,6 +304,10 @@ TEST_F(ReducedHessianRun, SigmaIsThatOfTheFactorization) {
     EXPECT_EQ(estimate.evidence, kEstimate);
     EXPECT_LE(estimate.value, layer.factor().sigma_ind() / std::sqrt(2.0));
     EXPECT_NEAR(estimate.value / layer.factor().sigma_ind(), 1.0 / std::sqrt(2.0), 1e-15);
+    double reading = 0.0;
+    ASSERT_TRUE(layer.factor().factor_condition(reading));
+    EXPECT_EQ(estimated_condition(layer.factor()),
+              std::max(layer.factor().condition_estimate(), reading));
     LayerSolver first(layer, t.point());
     const ReducedRun before = run_on(t.p, h, {2}, first);
     EXPECT_EQ(before.sigma.evidence, kEstimate);

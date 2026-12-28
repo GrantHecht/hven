@@ -157,12 +157,15 @@ TEST_F(ReducedSpace, ASmallCurvatureIsNotHeld) {
     EXPECT_EQ(r.reduced.unit_refused, 0);
     expect_steps({{2, 1.0}});
     // Not convex by its entries, and the multiplier of x2 at its bound is within the limit: it is
-    // factorized with the two others, and there is no certificate.
+    // factorized with the two others. The pivot of x1 is below the error that is estimated for an
+    // entry, 10 u (2 + 2^-30 + 2^-60).
     q.cost[2] = -1.0 - 4e-9;
     r = solve(q, h(0x1p-60, 0x1p-31));
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated, {0.0, 0.0, 1.0});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
+               {0.0, 0.0, 1.0});
     EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{2});
-    EXPECT_EQ(r.finished->evidence.joint_pivots, 3);
+    EXPECT_EQ(r.finished->evidence.joint_labels, 3);
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
     EXPECT_TRUE(r.finished->caps.passed());
     EXPECT_EQ(r.labels.state[1], S::kSuperbasic);
     EXPECT_EQ(r.reduced.unit_columns, 1); // in the trial

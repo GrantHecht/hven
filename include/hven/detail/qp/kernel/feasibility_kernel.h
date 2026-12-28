@@ -236,7 +236,8 @@ enum class KernelStatus : std::uint8_t {
     /// finished->caps.complementarity.size, for which no limit is read (terminal_caps.h). x need
     /// not be the only minimizer. Or a Cholesky factorization of the reduced Hessian, over all
     /// superbasic labels and all of finished->weakly_held together, on factors of the basis made
-    /// anew, gave every pivot above max(100, k + 1) 2^-53 times its diagonal entry, for the k-th.
+    /// anew, gave every pivot above a rounding of its diagonal entry and above the estimated error
+    /// of that entry, which grows with the condition of the basis (cert::SecondOrder has both).
     ///
     /// THE FACTORIZATION IS NO PROOF. It is a computation in double precision: through rounding it
     /// can pass at a point that is no minimizer, even at a maximizer. Where it did pass, and
