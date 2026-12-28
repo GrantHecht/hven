@@ -125,16 +125,13 @@ BasicLabels basic_labels(const cert::SparseColumns &a, std::span<const Index> re
 
 // ---- the basis layer as a solver ---------------------------------------------------------------
 
-double estimated_sigma(const basis::BasisFactor &factor) {
-    const double root = cert::sqrt_up(static_cast<double>(factor.rows()));
-    return cert::mul_dn(factor.sigma_ind(), cert::div_dn(1.0, root));
-}
-
 BasisSigma basis_sigma(const basis::BasisFactor &factor) {
     if (factor.evidence() == basis::RankEvidence::kCertified) {
         return {cert::EvidenceClass::kCertified, factor.certified_bound().sigma_lo};
     }
-    return {cert::EvidenceClass::kIndicated, estimated_sigma(factor)};
+    const double root = cert::sqrt_up(static_cast<double>(factor.rows()));
+    return {cert::EvidenceClass::kIndicated,
+            cert::mul_dn(factor.sigma_ind(), cert::div_dn(1.0, root))};
 }
 
 double estimated_condition(const basis::BasisFactor &factor) {

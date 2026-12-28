@@ -263,7 +263,7 @@ TEST_F(ReducedHessianRun, AnEstimatedSigmaGivesNoCertificate) {
     const auto report = [&](const ReducedRun &run) {
         hven::detail::cert::SecondOrderEvidence e;
         e.basis = kProven;
-        e.sigma_certified = e.sigma_indicated = b;
+        e.sigma_certified = b;
         e.reduced_positive_definite = run.positive_definite;
         e.reduced_sigma_class = run.sigma.evidence;
         e.reduced_sigma = run.sigma.value;

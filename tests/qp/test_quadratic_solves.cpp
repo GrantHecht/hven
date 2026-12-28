@@ -163,7 +163,6 @@ TEST_F(QuadraticSolvesOfTwo, BothInTheFactor) {
     expect_released({0, 1});
     expect_steps({{-1, 1.5}, {-1, 1.0}});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kBasic}));
-    EXPECT_FALSE(r.finished->evidence.temporary_left);
 }
 
 // With room for one the same point is found, and x1 is held there: nothing is proved of it.
@@ -175,7 +174,7 @@ TEST_F(QuadraticSolvesOfTwo, RoomForOne) {
                                        {1.0, 1.0}, {0.0}, {0.0, 0.0}));
     expect_released({0, 1});
     expect_steps({{-1, 1.5}, {-1, 1.0}});
-    EXPECT_TRUE(r.finished->evidence.temporary_left);
+    EXPECT_EQ(r.finished->weakly_held, std::vector<Index>{1});
     declared = true;
     r = solve(problem(2.0), kCoupled);
     expect_optimal(r, Report::kDeclared, {1.0, 1.0}, {0.0}, {0.0, 0.0});
@@ -427,7 +426,7 @@ TEST_F(QuadraticSolves, TwoLabelsOutsideTheFactorAreASaddle) {
                                        {0.0, 0.0, 0.0}, {}, {0.0, 0.0, 0.0}));
     expect_steps({});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary, S::kTemporary}));
-    EXPECT_TRUE(r.finished->evidence.temporary_left);
+    EXPECT_EQ(r.finished->weakly_held, (std::vector<Index>{1, 2}));
 }
 
 // A label that has moved joins at the minimizer of its line, and no limit is asked for. Beside a

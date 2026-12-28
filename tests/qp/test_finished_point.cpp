@@ -406,7 +406,7 @@ TEST(FinishedPoint, AVariableLeftBetweenItsBounds) {
     r = solve(in, start);
     expect_optimal(r, Report::kCertified);
     EXPECT_EQ(r.x, start.x);
-    EXPECT_FALSE(r.finished->evidence.temporary_left);
+    EXPECT_TRUE(r.finished->weakly_held.empty());
     EXPECT_EQ(r.labels.state[0], S::kTemporary);
     // With -x0 x1 it is in H, and 0 along x0 alone.
     const Hessian coupled(2, {{1, 0, -1.0}, {1, 1, -1.0}});
@@ -414,7 +414,6 @@ TEST(FinishedPoint, AVariableLeftBetweenItsBounds) {
     r = solve(in, start);
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                Report::kUnverified);
-    EXPECT_TRUE(r.finished->evidence.temporary_left);
     EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{0});
     EXPECT_EQ(r.labels.state[0], S::kTemporary);
 }
@@ -479,7 +478,6 @@ TEST(FinishedPoint, AnEmptyColumnDoesNotHideTheSecondOrder) {
                 EXPECT_EQ(r.x, start.x);
                 EXPECT_EQ(r.bound_multipliers[0], 0.0);
                 EXPECT_TRUE(r.finished->weakly_held.empty());
-                EXPECT_FALSE(r.finished->evidence.temporary_left);
                 EXPECT_EQ(r.finished->evidence.columns_aside, 1);
             }
         }
@@ -523,7 +521,7 @@ TEST(FinishedPoint, AColumnWithATermIsNotLeftAside) {
         EXPECT_EQ(r.x, start.x);
         expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                    Report::kUnverified);
-        EXPECT_TRUE(r.finished->evidence.temporary_left);
+        EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{0});
     }
 }
 

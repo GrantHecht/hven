@@ -50,8 +50,6 @@ struct BasisSigma {
 /// estimate of the factorization, which is one of the inverse's 1-norm, divided by sqrt(rows); it
 /// can be above the true value. Not for a problem without rows, which has no basis.
 [[nodiscard]] BasisSigma basis_sigma(const basis::BasisFactor &factor);
-/// That estimate, also if there is a proven bound. 0 if there is none.
-[[nodiscard]] double estimated_sigma(const basis::BasisFactor &factor);
 /// The condition of the basis: the larger of the estimate of the last fresh factorization, in the
 /// 1-norm, and of the reading of its diagonal, if there is one. +inf if one of them is not finite.
 [[nodiscard]] double estimated_condition(const basis::BasisFactor &factor);

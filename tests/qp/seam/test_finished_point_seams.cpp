@@ -231,7 +231,8 @@ TEST_F(FinishedPointSeams, NothingIsReadThatCannotChangeTheStatement) {
     in.hessian = {2, two_outer.data(), two_inner.data(), value.data()};
     start = {};
     start.x = {0.5, 0.0};
-    EXPECT_TRUE(minimize(in, start, certify).finished->evidence.temporary_left);
+    EXPECT_EQ(minimize(in, start, certify).finished->weakly_held,
+              std::vector<hven::detail::cert::Index>{0});
     EXPECT_EQ(readings, 1);
     Qp alone{{}, {}, {{0.0, 1.0}}};
     alone.cost = {1.0};

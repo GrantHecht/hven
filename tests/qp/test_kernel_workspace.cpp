@@ -178,7 +178,7 @@ TEST(KernelWorkspace, AnEmptyColumnLeavesNothing) {
         expect_same(a_alone, solve(a, {}, &work));
         left_aside += a_alone.r.finished.has_value() &&
                       a_alone.r.labels.state[0] == LabelState::kTemporary &&
-                      !a_alone.r.finished->evidence.temporary_left;
+                      a_alone.r.finished->evidence.columns_aside > 0;
     }
     EXPECT_GT(left_aside, 0);
 }

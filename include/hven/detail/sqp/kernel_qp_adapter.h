@@ -45,16 +45,15 @@
 /// stationarity of such a variable gets worse by the size of the multiplier, which the relative
 /// test has found within the tolerance of the stationarity. The point and the rows stay as they
 /// are. What the kernel has found of the reduced Hessian is not used then, neither a factorization
-/// nor a certificate: that was for the sides that held. A
-/// variable that is not exactly on its side is not let go. NOR ARE SIDES THAT MATTER BESIDE THE
-/// STEP: the tolerance of the stationarity is relative, so where the scale is large the multipliers
-/// can be large in absolute size (KernelQpAnswer::let_go). The sum of |multiplier| times the way to
-/// the other side of the box, window included, is what they could still gain, to first order. It
-/// has to be at most kLetGoShare of the decrease of the model. If it is not, if there is no
-/// decrease, or if a way has no end, the answer stays refused. If the second reading is refused
-/// too, its certificate is the one handed back: the stationarity there contains the multipliers
-/// that were dropped, and dual_sign does not. Nothing of this applies to an answer of the walk, or
-/// without `inexact`.
+/// nor a certificate: that was for the sides that held. A variable that is not exactly on its side
+/// is not let go. NOR ARE SIDES THAT MATTER BESIDE THE STEP: the tolerance of the stationarity is
+/// relative, so where the scale is large the multipliers can be large in absolute size
+/// (KernelQpAnswer::let_go). The sum of |multiplier| times the way to the other side of the box,
+/// window included, is what they could still gain, to first order. It has to be at most kLetGoShare
+/// of the decrease of the model. If it is not, if there is no decrease, or if a way has no end, the
+/// answer stays refused. If the second reading is refused too, its certificate is the one handed
+/// back: the stationarity there contains the multipliers that were dropped, and dual_sign does not.
+/// Nothing of this applies to an answer of the walk, or without `inexact`.
 ///
 /// THE FLOATING-POINT MODE. KernelQpAdapter::solve and the three functions on a step below switch
 /// flushing of subnormal numbers off for their time, whatever the mode of the caller is, and put
@@ -342,7 +341,6 @@ struct KernelQpAnswer {
     /// inertia_trusted): at a point that fails a test of first order they speak of H and the
     /// working sides alone.
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
-    cert::EvidenceClass basis_evidence = cert::EvidenceClass::kIndicated;
     /// cert::SecondOrderEvidence::columns_aside: `report` says nothing of these variables.
     Index columns_aside = 0;
     /// Whether the objective can still fall from the kernel's last point, where only the second

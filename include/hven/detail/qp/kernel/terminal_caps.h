@@ -354,14 +354,19 @@ struct CapsWork {
 [[nodiscard]] TerminalCaps read_terminal_caps(const TerminalPoint &point, std::span<double> y,
                                               std::span<double> z);
 
-/// The labels that nothing of first order holds: every temporary label, and every label at a side
-/// unless its multiplier in y or z has the sign of that side and is beyond 10 m_j; for a row,
+/// The labels that count as not held by first order: every temporary label, and every label at a
+/// side unless its multiplier in y or z has the sign of that side and is beyond 10 m_j; for a row,
 /// |a_ij y_i| beyond 10 m_j in some column j that is not fixed. A multiplier at the limit is not
 /// beyond it. The objective can fall along such a label by its curvature. Left out are the labels
 /// whose two sides are equal and the variables in no term (empty_column()).
 ///
 /// 10 m_j is weak_limit(), rounded up, and the products are rounded down: no label that belongs to
 /// the list in exact arithmetic is missing. One that is nearly beyond its limit can be too many.
+///
+/// A row that is beyond the limit of one column is not in the list, also if it is within that of
+/// another: a direction can then leave the row along that other column at a slope that counts as 0,
+/// and nothing here says so.
+///
 /// `labels` receives them in increasing order, each once. y and z are those that
 /// read_terminal_caps() has returned for `point`, with kPassed or kFailed.
 void weakly_held(const TerminalPoint &point, std::span<const double> y, std::span<const double> z,
@@ -395,13 +400,15 @@ struct SecondOrderEvidence {
     /// The factorization of the reduced Hessian over all superbasic labels and all weakly held ones
     /// (weakly_held()) together: how many labels that is, 0 at a corner that is held by every side,
     /// and how many pivots have passed their test. -1 if none was made: H is convex or declared so,
-    /// there are more labels than the limit of superbasics, or a solve has failed.
+    /// there are more labels than the limit of superbasics, the factors of the basis are updated
+    /// ones, or a solve has failed.
     Index joint_labels = -1;
     Index joint_pivots = 0;
-    Index columns_aside = 0;     ///< empty_column() at a side or temporary: they are not asked
-    bool temporary_left = false; ///< of a column that is not empty (empty_column()), or a slack
+    Index columns_aside = 0; ///< empty_column() at a side or temporary: they are not asked
 
-    // Of the certificate alone. As they are here where none was asked for.
+    // Of the certificate alone. The reading that looks for one keeps them to itself: in the result
+    // of a solve they have the values below, also with SecondOrder::kCertified.
+    bool temporary_left = false; ///< of a column that is not empty (empty_column()), or a slack
     bool reduced_positive_definite = false; ///< H with the working sides held
     /// The sigma that the bound behind `reduced_positive_definite` was formed with (`sigma` of
     /// reduced_column_bound()), and whether it was proven at that time to be a lower bound of
@@ -410,10 +417,9 @@ struct SecondOrderEvidence {
     EvidenceClass reduced_sigma_class = EvidenceClass::kIndicated;
     double reduced_sigma = 0.0;
     /// What is known of the basis at the end. Without rows there is no basis, and nothing in the
-    /// reduced Hessian rests on one: then both classes are kCertified and the three numbers +inf.
+    /// reduced Hessian rests on one: then both classes are kCertified and the two numbers +inf.
     EvidenceClass basis = EvidenceClass::kIndicated;
     double sigma_certified = 0.0; ///< with kCertified: the proven bound for the basis
-    double sigma_indicated = 0.0; ///< the estimate
     /// A side at which a label stands does not hold the point: its multiplier, less the bound of
     /// its error, is not above the limit within which it counts as 0, 10 m_j + F_j, for a row the
     /// smallest of these over |a_ij|. Fixed labels and empty columns are not asked.

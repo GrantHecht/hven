@@ -202,7 +202,6 @@ inline void write(Line &l, const cert::SecondOrderEvidence &c) {
     l.put(c.reduced_sigma);
     l.put(c.basis);
     l.put(c.sigma_certified);
-    l.put(c.sigma_indicated);
     l.put(c.weakly_active);
     l.put(c.columns_aside);
     l.put(c.temporary_left);

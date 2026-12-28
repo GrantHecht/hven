@@ -69,23 +69,26 @@ struct FinishedPoint {
     /// the limits of its columns, those in the readings of the tests 2 to 4 are NaN, and no test
     /// reads the scale s; with kOneScale each reading has its limit.
     cert::TerminalCaps caps;
-    /// The labels that nothing of first order holds, in increasing order, read from the returned x
-    /// and multipliers (cert::weakly_held()): with the superbasic ones, all that can move without a
-    /// loss of first order.
+    /// The labels at a side whose multiplier is within its limit, and the temporary ones, in
+    /// increasing order, read from the returned x and multipliers (cert::weakly_held()). A row that
+    /// is beyond the limit of one column is not among them, also if it is within that of another.
     std::vector<cert::Index> weakly_held;
-    /// The strongest statement that `evidence` allows. It is formed also where a test fails; then
-    /// it speaks about H and the working sides only. At an error it was not formed: kUnverified,
-    /// and `evidence` says nothing.
+    /// The statement that cert::second_order() makes of `evidence`, or kCertified in place of its
+    /// kIndicated: see below. It is formed also where a test fails; then it speaks about H and the
+    /// working sides only. At an error it was not formed: kUnverified, and `evidence` says nothing.
     ///
     /// Unless H is convex by its entries or declared so, the reduced Hessian is factorized for it
     /// over the superbasic labels and `weakly_held` together, for this statement alone: that the
     /// objective curves upwards along each of them alone does not make it convex over all. If a
     /// solve fails and the labels are as before, the statement is kUnverified and
-    /// KernelResult::basis_reason names the status; the end is that of the tests all the same. If
-    /// there are more labels than KernelOptions::superbasic_limit, it is kUnverified too.
+    /// KernelResult::basis_reason names the status; the end is that of the tests all the same. It
+    /// is kUnverified too if there are more labels than KernelOptions::superbasic_limit, or if the
+    /// factors of the basis are updated ones, which they are only without
+    /// KernelOptions::refactor_before_end.
     ///
     /// kCertified is found by no solve itself: with KernelOptions::certify_second_order the
-    /// returned answer is read once more by itself, and this word is all that it changes.
+    /// returned answer is read once more by itself, and this word is all that it changes:
+    /// `evidence` stays that of the solve.
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::SecondOrderEvidence evidence;
     /// Whether the objective can still fall from here.

@@ -887,7 +887,6 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     a.reason = r.reason;
     a.basis_reason = r.basis_reason;
     a.report = r.finished ? r.finished->report : cert::SecondOrder::kUnverified;
-    a.basis_evidence = r.finished ? r.finished->evidence.basis : cert::EvidenceClass::kIndicated;
     a.columns_aside = r.finished ? static_cast<Index>(r.finished->evidence.columns_aside) : 0;
     a.superbasics = static_cast<Index>(r.superbasics);
     a.iterations = c.iterations;

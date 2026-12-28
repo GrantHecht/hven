@@ -158,16 +158,13 @@ Solve::Work Solve::judge_finished_point() {
     return Work::kEnd;
 }
 
-// Everything that can move without a loss of first order is taken together. In a factor of its own:
-// where a pivot fails, the search goes on with that of the loop.
+// The superbasic labels and the weakly held ones are taken together. In a factor of its own: where a
+// pivot fails, the search goes on with that of the loop.
 Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, BasisReason &unread) {
     FinishedPoint &f = *out_.finished;
     cert::SecondOrderEvidence &e = f.evidence;
     e.convex = cert::convex_by_entries(p_.hessian());
     e.declared = p_.convex_declared;
-    e.temporary_left = std::any_of(f.weakly_held.begin(), f.weakly_held.end(), [&](Index l) {
-        return before[at(l)] == cert::Standing::kTemporary;
-    });
     std::vector<Index> &labels = free_;
     labels = f.weakly_held;
     for (Index l = 0; l < total(); ++l) {
@@ -296,9 +293,6 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
     BasisSigma sigma{cert::EvidenceClass::kCertified, kInf};
     if (m_ > 0) {
         sigma = basis_sigma(layer_.factor());
-        e.sigma_indicated = estimated_sigma(layer_.factor());
-    } else {
-        e.sigma_indicated = kInf;
     }
     e.basis = sigma.evidence;
     e.sigma_certified = sigma.evidence == cert::EvidenceClass::kCertified ? sigma.value : 0.0;

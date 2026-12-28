@@ -590,7 +590,6 @@ TEST_F(StoppedLoop, TheReleasedLabelIsJudgedToo) {
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                Report::kUnverified);
     EXPECT_TRUE(r.finished->caps.passed());
-    EXPECT_FALSE(r.finished->evidence.temporary_left);
     EXPECT_TRUE(r.finished->weakly_held.empty());
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
     EXPECT_EQ(r.finished->evidence.joint_labels, 2);
@@ -1402,7 +1401,6 @@ TEST_F(WithoutUnits, TheReportIsAboutEverySuperbasicLabel) {
     EXPECT_EQ(r.finished->evidence.joint_pivots, 1);
     EXPECT_EQ(r.x, (Point{0.0, 0x1p40, 0.0}));
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
-    EXPECT_FALSE(r.finished->evidence.temporary_left);
 }
 
 // ---- a minimizer along a line -------------------------------------------------------------------

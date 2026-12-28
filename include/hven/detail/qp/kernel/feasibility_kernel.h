@@ -197,7 +197,9 @@ struct KernelOptions {
     /// were updated, the basis is factorized anew first and the end is asked for once more. So does
     /// phase 1 before a move of the row sides. For tests and measurements it can be off; a factor
     /// of the reduced Hessian that exchanges have updated is formed anew all the same
-    /// (optimality_phase.h says where).
+    /// (optimality_phase.h says where). An end on updated factors is not optimal, unless H is
+    /// convex by its entries or declared so: its second order is not verified
+    /// (cert::SecondOrderEvidence::joint_labels).
     bool refactor_before_end = true;
     /// Read an answer whose second order rests on a factorization in double precision once more,
     /// with an error bound for every number: where that proves the reduced Hessian positive
@@ -322,8 +324,9 @@ enum class KernelReason : std::uint8_t {
     kMultiplierSign, ///< a multiplier has the wrong sign
     kStationarity,
     kComplementarity,
-    kSecondOrderUnverified, ///< the tests hold, but of the second order nothing is known, or there
-                            ///< is only an estimate. The point can even be a maximum
+    kSecondOrderUnverified, ///< the tests hold, but of the second order nothing is known: the
+                            ///< factorization of the reduced Hessian lacks a pivot or was not made
+                            ///< (cert::SecondOrderEvidence). The point can even be a maximum
     kTerminalUntested,      ///< nothing is left to release. No solve ends with it: it names
                             ///< the answer in KernelOptions::trace and
                             ///< OptimalityCounters::exit_refactorized_end

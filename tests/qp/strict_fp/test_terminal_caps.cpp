@@ -2460,7 +2460,6 @@ TEST_F(TerminalCapsTest, AProvenBoundThatIsTooSmallIsNoCertificate) {
     e.reduced_sigma_class = EvidenceClass::kCertified;
     e.reduced_sigma = 1e-3;
     e.basis = EvidenceClass::kCertified;
-    e.sigma_indicated = 1e-3;
     e.sigma_certified = 1.85e-11;
     EXPECT_EQ(second_order(e), SecondOrder::kCertified);
     for (const double sigma : {pred(1.85e-11), 7.07e-13, 0.0, kNaN}) {
@@ -2477,7 +2476,7 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     all.convex = all.declared = all.reduced_positive_definite = true;
     all.basis = all.reduced_sigma_class = EvidenceClass::kCertified;
     all.reduced_sigma = 1.0;
-    all.sigma_certified = all.sigma_indicated = 1.0;
+    all.sigma_certified = 1.0;
     all.joint_labels = all.joint_pivots = 2;
     const auto with = [&](auto &&change) {
         SecondOrderEvidence e = all;
@@ -2572,7 +2571,7 @@ TEST_F(TerminalCapsTest, ABoundFromAnEstimatedSigmaIsNoProof) {
     };
     SecondOrderEvidence e;
     e.basis = EvidenceClass::kCertified;
-    e.sigma_certified = e.sigma_indicated = b;
+    e.sigma_certified = b;
     ASSERT_GT(b, kCertifiedBasisSigma);
 
     e.reduced_sigma = 4.0 * b; // the estimate
@@ -2594,7 +2593,7 @@ TEST_F(TerminalCapsTest, AStrictMinimizerWithoutRows) {
     const std::vector<Index> start{0, 0, 0};
     SecondOrderEvidence e;
     e.basis = e.reduced_sigma_class = EvidenceClass::kCertified;
-    e.sigma_certified = e.sigma_indicated = e.reduced_sigma = kInf;
+    e.sigma_certified = e.reduced_sigma = kInf;
     e.reduced_positive_definite = reduced_is_positive_definite({0, start, {}, {}}, h, {}, {0, 1},
                                                                {{1.0, 0.0}, {0.0, 1.0}}, {}, kInf);
     ASSERT_TRUE(e.reduced_positive_definite);

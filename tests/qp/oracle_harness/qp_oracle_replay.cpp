@@ -505,7 +505,6 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
         o.k.emplace_back("facts", static_cast<double>(a.factorizations));
         o.k.emplace_back("start", static_cast<double>(static_cast<int>(a.start)));
         o.k.emplace_back("report", static_cast<double>(static_cast<int>(a.report)));
-        o.k.emplace_back("basis_evidence", static_cast<double>(static_cast<int>(a.basis_evidence)));
         o.k.emplace_back("basic_structurals", static_cast<double>(a.basic_structurals));
         o.k.emplace_back("superbasics", static_cast<double>(a.superbasics));
     }

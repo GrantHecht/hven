@@ -1059,17 +1059,18 @@ reads the first level-2 heading as the release's version. At the release it beco
   constant along a variable that its subproblem does not see, as with `y - y^2/2 - x^4` at 0.
 - **Changed (internal, the active-set QP kernel, which no option selects): "optimal" rests on one
   factorization in double precision.** At a point that passes the first order the kernel now
-  factorizes the Hessian over everything that can move without a loss of first order: the free
-  variables together with every bound and row whose multiplier is not above ten times the
-  optimality tolerance of its column. The answer is `optimal` if each pivot is more than a rounding
-  of its own diagonal entry and more than the estimated rounding error of that entry, which grows
-  with the condition of the basis and the size of the Hessian. Before, the kernel asked for a proof
-  with an error bound for every number and called an answer inexact without it, also where a bound
-  was held at a zero price or the basis was large; many of these are now `optimal`. A few that had a
-  proof are not any more: a curvature 1e-15 times the largest one is below that estimate. A
-  factorization in double precision is no proof: on a basis whose condition is far above its
-  estimate, `optimal` can be said at a point that is no minimizer. The message that the second order
-  could not be verified at an optimal end is given less often.
+  factorizes the Hessian over the free variables together with every bound whose multiplier is not
+  above ten times the optimality tolerance of its column, and every row of which that is true in all
+  of its columns. A row that is above it in one column counts as held in the others too. The answer
+  is `optimal` if each pivot is more than a rounding of its own diagonal entry and more than the
+  estimated rounding error of that entry, which grows with the condition of the basis and the size
+  of the Hessian. Before, the kernel asked for a proof with an error bound for every number and
+  called an answer inexact without it, also where a bound was held at a zero price or the basis was
+  large; many of these are now `optimal`. A few that had a proof are not any more: a curvature 1e-15
+  times the largest one is below that estimate. A factorization in double precision is no proof: on
+  a basis whose condition is far above its estimate, `optimal` can be said at a point that is no
+  minimizer. The message that the second order could not be verified at an optimal end is given less
+  often.
 - **Changed (internal, the active-set QP kernel, which no option selects): what the kernel finds of
   the second order is used at an optimal end only.** At a point that fails a test of first order a
   factorization or a certificate says nothing about a minimizer. An answer whose objective curves
