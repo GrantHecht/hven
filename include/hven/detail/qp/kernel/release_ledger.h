@@ -35,8 +35,7 @@
 // compared. A tie, an overlap and an end that is not known (infinite) are not lower.
 //
 // Each phase keeps a ledger of its own. The value of the feasibility phase is the sum of the
-// violations, that of the optimality phase the objective. Neither counts its steps, because no
-// step is proved to lower the value.
+// violations, that of the optimality phase the objective. A value is compared by its ends alone.
 //
 // The place is known by a key of 128 bits. Two places with the same key are taken for one: a label
 // may then be passed over that was never released here. It can cost an answer and gives no wrong
@@ -87,8 +86,6 @@ struct LedgerCounters {
     std::int64_t lines_max = 0;            ///< the most lines at one time
     std::int64_t comparisons = 0;          ///< of a whole key
     std::int64_t other_places = 0;         ///< of these, those with the key of another place
-    std::int64_t stretches = 0;            ///< begun
-    std::int64_t steps = 0;                ///< counted, in all of them
     std::int64_t repeats = 0;              ///< releases that a line has let pass once more
     std::int64_t refused_after_return = 0; ///< refusals by a line not used since note_return(). A
                                            ///< release that was not read leaves no trace on it
@@ -104,8 +101,8 @@ class ReleaseLedger {
   public:
     using Index = std::int64_t;
 
-    /// 64 bytes a line and a table at most half full: 134 MB, and half as much again while it is
-    /// doubled for the last time. Each phase has a ledger of its own: 268 MB for both at worst.
+    /// 56 bytes a line and a table at most half full: 117 MB, and half as much again while it is
+    /// doubled for the last time. Each phase has a ledger of its own: 234 MB for both at worst.
     static constexpr std::size_t kMostLines = std::size_t{1} << 20;
 
     /// After a milestone so many releases are not read. Not derived; the longest run of steps of
@@ -117,25 +114,13 @@ class ReleaseLedger {
                            std::int64_t free_releases = kFreeReleases)
         : most_(most_lines), free_releases_(free_releases) {}
 
-    // Stretches, steps and resets are counted whether or not the next release is read: a line or a
-    // milestone from before must not seem lower after a reset.
+    // Resets are counted whether or not the next release is read: a line or a milestone from before
+    // must not seem lower after a reset.
 
-    /// The value can be higher from here on, or is not compared: a reset, a repair, the start of
-    /// the phase.
-    void begin_stretch() {
-        ++stretch_;
-        ++counters_.stretches;
-        steps_ = 0;
-    }
-    /// A step that is known to lower the value. Neither phase knows of one.
-    void count_step() {
-        steps_ += steps_ < kMostCounted ? 1 : 0;
-        ++counters_.steps;
-    }
     /// A reset of either phase that has moved x: at least one stored entry differs from what it was
     /// before. One that moves nothing gives no new numbers, and so no repeat.
     void count_reset() { resets_ += resets_ < kMostCounted ? 1 : 0; }
-    /// A step that is not due to an expanding tolerance alone. It may stay uncounted.
+    /// A step that is not due to an expanding tolerance alone.
     void note_real_step() { real_ = true; }
     /// The phase of this ledger begins once more after `iteration`. For the report alone.
     void note_return(Index iteration) { returned_ = iteration; }
@@ -185,8 +170,7 @@ class ReleaseLedger {
     [[nodiscard]] const LedgerCounters &counters() const { return counters_; }
 
   private:
-    // Both counts stop at their largest value. Then nothing is larger any more, and the line
-    // refuses.
+    // The count stops at its largest value. Then nothing is larger any more, and the line refuses.
     static constexpr std::uint32_t kUsed = std::numeric_limits<std::uint32_t>::max();
     static constexpr std::uint32_t kMostCounted = kUsed - 1;
     struct Line {
@@ -194,23 +178,21 @@ class ReleaseLedger {
         Index label = -1; // -1: an empty slot
         double lo = 0.0;
         double hi = 0.0;
-        Index stretch = 0;
         Index iteration = 0;
-        std::uint32_t steps = 0;
         std::uint32_t resets = 0; // before it was written; kUsed: its repeat is used up
     };
-    static_assert(sizeof(Line) == 64);
+    static_assert(sizeof(Line) == 56);
 
     // The lines of one place follow each other, with others between them, up to the first empty
     // slot. With label -1: the first of them.
     [[nodiscard]] Line *find(const PlaceKey &place, Index label);
     [[nodiscard]] bool lower(const cert::ObjectiveRange &value, const Line &line) const {
-        return (line.stretch == stretch_ && line.steps < steps_) || value.hi < line.lo;
+        return value.hi < line.lo;
     }
     [[nodiscard]] std::size_t slot_of(const PlaceKey &place) const {
         return static_cast<std::size_t>(place.low()) & (table_.size() - 1);
     }
-    // By the value and the steps the next release can be a milestone.
+    // By the value the next release can be a milestone.
     [[nodiscard]] bool passes_the_milestone(const cert::ObjectiveRange &value) const {
         return !refused_ && (milestone_.label < 0 || (real_ && lower(value, milestone_)));
     }
@@ -222,8 +204,6 @@ class ReleaseLedger {
     std::vector<Line> table_; // empty, or a power of two
     std::size_t lines_ = 0;
     std::size_t most_;
-    Index stretch_ = 0;        // lines of an earlier one are compared by their ends alone
-    std::uint32_t steps_ = 0;  // counted ones, in this stretch
     std::uint32_t resets_ = 0; // that have moved x
     Index returned_ = -1;
 

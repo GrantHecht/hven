@@ -186,7 +186,6 @@ bool Solve::absorb(const LayerOutcome &o) {
         if (two_.on) {
             clear_reduced(); // and so is the matrix
             two_.start_reduced = true;
-            two_.ledger.begin_stretch(); // x can have moved
         }
     }
     if (repaired > 0) {
@@ -462,9 +461,6 @@ Solve::Next Solve::reset(ResetKind kind) {
             if (x_ != x_new_) { // x_new_: the point before; equal only if every entry is
                 one_.ledger.count_reset();
                 two_.ledger.count_reset();
-                if (two_.on) {
-                    two_.ledger.begin_stretch();
-                }
             }
             read_shifts();
             trace(TraceKind::kResetMove, -1, theta);

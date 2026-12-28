@@ -324,7 +324,6 @@ TEST_F(StrictAllocation, TheLedgerOfReleases) {
         for (std::int64_t l = 0; l < kLines + 1; ++l) {
             PlaceKey place;
             place.add(l, PlaceKey::Role::kAtLower);
-            ledger.begin_stretch();
             (void)ledger.knows(place);
             (void)ledger.refuses(place, l, {0.0, 0.0}, iteration);
             (void)ledger.write(place, l, {0.0, 0.0}, iteration);

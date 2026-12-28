@@ -494,8 +494,6 @@ struct OptimalityCounters {
     Index releases_unrecorded = 0; ///< labels released with a full ledger. 0: the measure that
                                    ///< bounds the releases held for the whole solve
     Index ledger_lines = 0;        ///< the most at one time, of the releases that were read
-    Index ledger_stretches = 0;    ///< pieces of the solve between resets and repairs
-    Index ledger_steps = 0;        ///< 0: no step is shown to lower it, and none is counted
     Index ledger_comparisons = 0;  ///< of whole keys
     Index ledger_other_places = 0; ///< of these, with the key of another place
     // The ledger is read from a release on that is no milestone (release_ledger.h).

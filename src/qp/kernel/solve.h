@@ -711,8 +711,7 @@ class Solve : private SolveVectors {
     bool optimize_ = false;     // the optimality phase follows
     // The releases of phase 1, over all its visits. Place, value and iteration are those at which a
     // label was chosen; the line is written with them when the step is made. The value is the sum
-    // of the violations at x. No descent of it is certified, so no step is counted and only the
-    // values are compared.
+    // of the violations at x. No descent of it is certified; only its ends are compared.
     struct Phase1Releases {
 #ifdef HVEN_TESTING
         ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines,

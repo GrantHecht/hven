@@ -545,7 +545,6 @@ TEST_F(OptimalityPhaseCorrection, ARepairStartsANewIteration) {
     ASSERT_TRUE(spoiled);
     EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
     EXPECT_EQ(r.optimality.repaired_columns, 1);
-    EXPECT_EQ(r.optimality.ledger_stretches, 2); // from the start, and from the repair
     EXPECT_EQ(r.counters.exit_answer_discarded, 1);
     EXPECT_GT(r.optimality.iterations, 1);
     // One superbasic too many is a limit, not an open question.
@@ -746,8 +745,7 @@ TEST_F(OptimalityPhaseSeams, AResetThatLosesTheEndPointLeadsBackToPhase1) {
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
     EXPECT_EQ(r.optimality.reentries, 1);
     EXPECT_EQ(r.optimality.starts, 2);
-    EXPECT_EQ(r.optimality.ledger_stretches, 3); // two starts, and the reset has moved x
-    EXPECT_EQ(r.optimality.held, 3);             // x0 and x1, then x1 once more
+    EXPECT_EQ(r.optimality.held, 3); // x0 and x1, then x1 once more
     EXPECT_EQ(r.counters.resets_b, 1);
     EXPECT_EQ(r.iterations, 5);
     EXPECT_EQ(r.optimality.iterations, 3);
@@ -888,7 +886,6 @@ TEST_F(OptimalityPhaseSeams, WithoutRowsThereIsNoReentry) {
     KernelResult r = solve();
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.counters.resets_a, 1);
-    EXPECT_EQ(r.optimality.ledger_stretches, 1); // the reset moves nothing
     const std::vector<double> there = [&] {
         std::vector<double> x(kVariables, 0.0);
         for (const TraceEvent &e : trace) {

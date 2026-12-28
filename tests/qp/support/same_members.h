@@ -64,10 +64,10 @@ inline auto members(const detail::kernel::OptimalityCounters &o) {
                  directions_renewed, undecided_column_solves, undecided_resolved_by_solve,
                  reentries, releases_turned, turned_run_max, releases_again, releases_refused,
                  releases_repeated, releases_refused_after_return, releases_unpaid, second_ledgers,
-                 releases_unrecorded, ledger_lines, ledger_stretches, ledger_steps,
-                 ledger_comparisons, ledger_other_places, ledger_milestones, ledger_switched_on,
-                 ledger_on_at, releases_unread, ends_beyond_exact_limit, multiplier_refinements,
-                 refinements_kept, refinements_failed, releases_put_back, far_corrections,
+                 releases_unrecorded, ledger_lines, ledger_comparisons, ledger_other_places,
+                 ledger_milestones, ledger_switched_on, ledger_on_at, releases_unread,
+                 ends_beyond_exact_limit, multiplier_refinements, refinements_kept,
+                 refinements_failed, releases_put_back, far_corrections,
                  far_sides, far_undecided, far_small_pivots, far_pivot_min, far_pivot_max,
                  unbounded_withheld, ray_exact, ray_length, ray_fall] = o;
     return std::tie(
@@ -78,8 +78,8 @@ inline auto members(const detail::kernel::OptimalityCounters &o) {
         undecided_column_solves, undecided_resolved_by_solve, reentries, releases_turned,
         turned_run_max, releases_again, releases_refused, releases_repeated,
         releases_refused_after_return, releases_unpaid, second_ledgers, releases_unrecorded,
-        ledger_lines, ledger_stretches, ledger_steps, ledger_comparisons, ledger_other_places,
-        ledger_milestones, ledger_switched_on, ledger_on_at, releases_unread,
+        ledger_lines, ledger_comparisons, ledger_other_places, ledger_milestones,
+        ledger_switched_on, ledger_on_at, releases_unread,
         ends_beyond_exact_limit, multiplier_refinements, refinements_kept, refinements_failed,
         releases_put_back, far_corrections, far_sides, far_undecided, far_small_pivots,
         far_pivot_min, far_pivot_max, unbounded_withheld, ray_exact, ray_length, ray_fall);

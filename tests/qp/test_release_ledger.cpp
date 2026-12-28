@@ -222,7 +222,6 @@ TEST(ReleaseLedger, RefusesTheSameLineUnlessTheValueIsLower) {
     const PlaceKey here = key({{1, Role::kAtLower}});
     const PlaceKey there = key({{1, Role::kAtUpper}});
     ReleaseLedger ledger;
-    ledger.begin_stretch();
     EXPECT_FALSE(ledger.knows(here));
     EXPECT_FALSE(ledger.refuses(here, 1, {2.0, 3.0}, 1));
     EXPECT_TRUE(ledger.write(here, 1, {2.0, 3.0}, 1));
@@ -238,17 +237,6 @@ TEST(ReleaseLedger, RefusesTheSameLineUnlessTheValueIsLower) {
     EXPECT_TRUE(ledger.refuses(here, 1, {-kInf, kInf}, 2));
     const double nan = std::numeric_limits<double>::quiet_NaN();
     EXPECT_TRUE(ledger.refuses(here, 1, {nan, nan}, 2));
-    // By the steps, in the same stretch alone.
-    ledger.count_step();
-    EXPECT_FALSE(ledger.refuses(here, 1, {2.0, 3.0}, 2));
-    ledger.begin_stretch();
-    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 3.0}, 2));
-    ledger.count_step();
-    ledger.count_step();
-    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 3.0}, 2));
-    EXPECT_FALSE(ledger.refuses(here, 1, {0.0, 1.0}, 2));
-    EXPECT_EQ(ledger.counters().stretches, 2);
-    EXPECT_EQ(ledger.counters().steps, 3);
 }
 
 // Of an end that is not known nothing is ever below.
@@ -422,7 +410,6 @@ TEST(ReleaseLedger, NothingButStorageGoesToTheNextOne) {
         next.exchange_storage(keeper);
         EXPECT_EQ(next.lines(), 0U);
         for (ReleaseLedger *l : {&alone, &next}) {
-            l->begin_stretch();
             for (Index k = 0; k < places; ++k) {
                 EXPECT_FALSE(l->knows(place(k)));
                 EXPECT_FALSE(l->refuses(place(k), k, {0.0, 0.0}, 1));
@@ -446,9 +433,7 @@ TEST(ReleaseLedger, NothingButStorageGoesToTheNextOne) {
 // A label that is refused is not released.
 struct Reader {
     explicit Reader(std::int64_t free, std::size_t most = ReleaseLedger::kMostLines)
-        : ledger(most, free) {
-        ledger.begin_stretch();
-    }
+        : ledger(most, free) {}
     // The index of the release is its iteration.
     bool release(Index label, const hc::ObjectiveRange &value) {
         ++iteration;
@@ -464,42 +449,30 @@ struct Reader {
         (void)ledger.write(place, label, value, iteration);
         return true;
     }
-    void real_step() {
-        ledger.count_step();
-        ledger.note_real_step();
-    }
-    void reset() {
-        ledger.begin_stretch();
-        ledger.count_reset();
-    }
+    void real_step() { ledger.note_real_step(); }
+    void reset() { ledger.count_reset(); }
     [[nodiscard]] const LedgerCounters &counters() const { return ledger.counters(); }
     ReleaseLedger ledger;
     Index iteration = 0;
 };
 
 // The first release is a milestone. After it N are not read, and the next one is the next milestone
-// if a real step was made and the value is lower, by its ends or by the step in the same stretch.
+// if a real step was made and the value is lower by its ends.
 TEST(Milestone, ComesWhereTheValueIsLowerAfterARealStep) {
     const double inf = kInf;
     struct Case {
         const char *what;
         hc::ObjectiveRange value;
         bool real;
-        bool counted; // the step
-        bool stretch; // a new one after it
         bool milestone;
     };
     for (const Case &c :
-         {Case{"lower by the ends", {0.0, 1.9}, true, false, false, true},
-          Case{"so after a new stretch", {0.0, 1.9}, true, true, true, true},
-          Case{"lower by the step", {2.0, 3.0}, true, true, false, true},
-          Case{"the same", {2.0, 3.0}, true, false, false, false},
-          Case{"the step before a new stretch", {2.0, 3.0}, true, true, true, false},
-          Case{"a tie", {0.0, 2.0}, true, false, false, false},
-          Case{"they overlap", {0.0, 2.5}, true, false, false, false},
-          Case{"not known", {-inf, inf}, true, false, false, false},
-          Case{"without a real step", {0.0, 1.9}, false, false, false, false},
-          Case{"nor by a counted one", {0.0, 1.9}, false, true, false, false}}) {
+         {Case{"lower by the ends", {0.0, 1.9}, true, true},
+          Case{"the same", {2.0, 3.0}, true, false},
+          Case{"a tie", {0.0, 2.0}, true, false},
+          Case{"they overlap", {0.0, 2.5}, true, false},
+          Case{"not known", {-inf, inf}, true, false},
+          Case{"without a real step", {0.0, 1.9}, false, false}}) {
         SCOPED_TRACE(c.what);
         Reader r(3);
         EXPECT_TRUE(r.ledger.reads());
@@ -512,12 +485,6 @@ TEST(Milestone, ComesWhereTheValueIsLowerAfterARealStep) {
         EXPECT_TRUE(r.ledger.reads());
         if (c.real) {
             r.ledger.note_real_step();
-        }
-        if (c.counted) {
-            r.ledger.count_step();
-        }
-        if (c.stretch) {
-            r.ledger.begin_stretch();
         }
         EXPECT_TRUE(r.release(4, c.value));
         EXPECT_EQ(r.counters().milestones, c.milestone ? 2 : 1);
@@ -590,7 +557,6 @@ TEST(Milestone, ACircleGetsBelowOneOnlyOnce) {
     Reader r(ReleaseLedger::kFreeReleases);
     int refused = 0;
     for (int lap = 1; lap <= 150; ++lap) {
-        r.ledger.begin_stretch();
         refused += r.release(0, {1.0, 1.0}) ? 0 : 1;
         r.real_step();
     }
@@ -637,16 +603,14 @@ TEST(Milestone, IsNotReachedByStepsOfTheExpandingTolerance) {
     }
 }
 
-// Steps, stretches and resets are counted while nothing is read. A line from before is not taken
-// for a higher one, and has the repeat that a reset gives.
-TEST(Milestone, WhatHappensBetweenIsCountedAllTheSame) {
+// A reset is counted while nothing is read. A line from before has the repeat that a reset gives.
+TEST(Milestone, ResetsAreCountedWhileNothingIsRead) {
     for (const bool moved : {false, true}) {
         SCOPED_TRACE(moved);
         Reader r(1);
         EXPECT_TRUE(r.release(0, {1.0, 2.0}));
         EXPECT_FALSE(r.ledger.reads());
         r.real_step();
-        r.ledger.begin_stretch();
         if (moved) {
             r.ledger.count_reset();
         }
@@ -655,11 +619,6 @@ TEST(Milestone, WhatHappensBetweenIsCountedAllTheSame) {
         EXPECT_EQ(r.counters().milestones, 1);
         EXPECT_EQ(r.counters().repeats, moved ? 1 : 0);
     }
-    Reader r(1);
-    EXPECT_TRUE(r.release(0, {1.0, 2.0}));
-    r.ledger.count_step();
-    EXPECT_TRUE(r.release(1, {1.0, 2.0}));
-    EXPECT_TRUE(r.release(0, {1.0, 2.0})); // lower by the step
 }
 
 // After a refusal every release is read to the end, also where the ledger is emptied.
@@ -733,7 +692,6 @@ TEST(Milestone, AFullLedgerIsOn) {
 // A label that is written twice in an iteration gives no milestone the second time.
 TEST(Milestone, IsTakenOnceInAnIteration) {
     ReleaseLedger ledger(ReleaseLedger::kMostLines, 0);
-    ledger.begin_stretch();
     const PlaceKey here = key({{1, Role::kAtLower}});
     EXPECT_TRUE(ledger.write(here, 1, {1.0, 2.0}, 1));
     ledger.note_real_step();

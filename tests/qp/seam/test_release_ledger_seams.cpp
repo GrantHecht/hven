@@ -371,8 +371,6 @@ TEST_F(Ledger, TheRowsGoBackToTheirSidesBeforeEveryLabelIsPassedOver) {
     Phase::refuses = [](Index l) { return l == 2; };
     const KernelResult r = minimize(q.input(), start, {});
     EXPECT_EQ(r.optimality.steps, 1);
-    EXPECT_EQ(r.optimality.ledger_steps, 0);
-    EXPECT_EQ(r.optimality.ledger_stretches, 2); // from the start, and from the reset
     EXPECT_EQ(r.counters.resets_b, 1);
     EXPECT_EQ(r.shift[0], 0.0);
     EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
@@ -483,7 +481,6 @@ TEST_F(Ledger, TheSideBelongsToThePlace) {
     EXPECT_EQ(r.optimality.released, 3);
     EXPECT_EQ(r.optimality.ledger_lines, 3);
     EXPECT_EQ(r.optimality.ledger_comparisons, 0);
-    EXPECT_EQ(r.optimality.ledger_stretches, 1);
 }
 
 // There is room for x0 and x1, so x2 and x3 are held. x2 moves and takes x0 and x1 to their upper

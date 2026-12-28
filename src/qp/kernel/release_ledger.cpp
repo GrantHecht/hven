@@ -95,7 +95,7 @@ bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::Object
         take_milestone(label, value);
         return true;
     }
-    *line = {place, label, value.lo, value.hi, stretch_, iteration, steps_, resets_};
+    *line = {place, label, value.lo, value.hi, iteration, resets_};
     take_milestone(label, value);
     return true;
 }
@@ -104,7 +104,7 @@ void ReleaseLedger::take_milestone(Index label, const cert::ObjectiveRange &valu
     if (!passes_the_milestone(value)) {
         return;
     }
-    milestone_ = {{}, label, value.lo, value.hi, stretch_, 0, steps_, 0};
+    milestone_ = {{}, label, value.lo, value.hi, 0, 0};
     ++counters_.milestones;
     free_ = free_releases_;
     real_ = false;
