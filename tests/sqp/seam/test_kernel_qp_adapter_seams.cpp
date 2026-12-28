@@ -796,11 +796,13 @@ TEST_F(KernelQpAdapterSigns, ARowKeepsTheAbsoluteLimit) {
     expect_refused();
 }
 
-// x'Hx = -1, so an answer is given only if something else says that the point is a minimizer. A
-// certificate for the sides that hold does; with one of them let go it says nothing any more.
-TEST_F(KernelQpAdapterSigns, ACertificateDoesNotGoOnWithoutTheSide) {
+// x'Hx = -1, so an answer is given only if something else says that the point is a minimizer. What
+// the kernel has found for the sides that hold does, with a certificate or without one; with one of
+// them let go it says nothing any more, nor at a point that fails a test of first order.
+TEST_F(KernelQpAdapterSigns, TheSecondOrderCountsForTheSidesThatHoldAtAnOptimalPointOnly) {
     qp.H.coeffRef(2, 2) = -1.0;
-    qp.g(2) = 1.0;
+    // Within the bounds of the caller, and more than the reading takes for optimal.
+    qp.g(2) = 1.0 + 0x1p-4;
     qp.lower(0) = -0x1p-19; // the model goes down by 2 along x0, and up by 1/2 along x2
     const auto end_at_zero = Seam::on_result;
     const auto end = [&](int solve, KernelResult &r) {
@@ -808,31 +810,42 @@ TEST_F(KernelQpAdapterSigns, ACertificateDoesNotGoOnWithoutTheSide) {
         r.x[0] = qp.lower(0);
     };
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
+    KernelStatus status = KernelStatus::kInexact;
     Seam::on_result = [&](int solve, KernelResult &r) {
         end(solve, r);
         ASSERT_TRUE(r.finished.has_value());
         r.finished->report = report;
+        r.status = status;
     };
-    for (const cert::SecondOrder said :
-         {cert::SecondOrder::kUnverified, cert::SecondOrder::kCertified}) {
-        report = said;
-        const KernelQpAnswer a = ask();
+    const auto each = [&](auto &&check) {
+        for (const cert::SecondOrder said :
+             {cert::SecondOrder::kUnverified, cert::SecondOrder::kIndicated,
+              cert::SecondOrder::kCertified}) {
+            for (const KernelStatus ended : {KernelStatus::kInexact, KernelStatus::kOptimal}) {
+                SCOPED_TRACE(static_cast<int>(said));
+                SCOPED_TRACE(static_cast<int>(ended));
+                report = said;
+                status = ended;
+                check(ask());
+            }
+        }
+    };
+    each([](const KernelQpAnswer &a) {
         EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
         EXPECT_TRUE(a.sides_let_go.empty());
         EXPECT_EQ(a.solution.certificate.dual_sign, 0.0); // the sign was no longer in the way
         EXPECT_FALSE(a.solution.certificate.inertia_trusted);
         EXPECT_EQ(a.solution.certificate.curvature, -1.0);
-    }
+    });
     EXPECT_EQ(adapter.counters().signs_freed, 0);
-    qp.g(1) = -0x1p-21; // within the absolute limit: the side stays, and the certificate counts
-    report = cert::SecondOrder::kUnverified;
-    KernelQpAnswer a = ask();
-    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
-    EXPECT_EQ(a.solution.certificate.dual_sign, 0x1p-21);
-    report = cert::SecondOrder::kCertified;
-    a = ask();
-    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
-    EXPECT_TRUE(a.solution.certificate.inertia_trusted);
+    qp.g(1) = -0x1p-21; // within the absolute limit: the side stays
+    each([&](const KernelQpAnswer &a) {
+        const bool counts =
+            report != cert::SecondOrder::kUnverified && status == KernelStatus::kOptimal;
+        EXPECT_EQ(a.refusal, counts ? Refusal::kNone : Refusal::kInexactRefused);
+        EXPECT_EQ(a.solution.certificate.inertia_trusted, counts);
+        EXPECT_EQ(a.solution.certificate.dual_sign, 0x1p-21);
+    });
     EXPECT_EQ(adapter.counters().signs_freed, 0);
     expect_sums();
 }

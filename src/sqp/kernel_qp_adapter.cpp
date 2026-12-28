@@ -1020,11 +1020,14 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
         }
     }
     const cert::SecondOrder report = c.answer.report;
-    // The first two speak of H alone. The others speak of the sides that hold, and with one let go
-    // there are more directions than they have looked at.
+    // The first two speak of H alone. The others speak of the sides that hold: with one let go
+    // there are more directions than they have looked at, and at a point that fails a first-order
+    // test they are not used either, whether a certificate was asked for or not.
+    const bool of_the_sides =
+        report == cert::SecondOrder::kCertified || report == cert::SecondOrder::kIndicated;
     const bool second_order = report == cert::SecondOrder::kConvex ||
                               report == cert::SecondOrder::kDeclared ||
-                              (report != cert::SecondOrder::kUnverified && freed.empty());
+                              (of_the_sides && r.status == KernelStatus::kOptimal && freed.empty());
     Vec z;
     QpOptions reading = options;
     reading.hessian_known_convex = c.input.convex_declared;

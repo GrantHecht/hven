@@ -1067,6 +1067,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   of these are now `optimal`. A factorization in double precision is no proof: where the curvature is
   lost in the rounding of the terms, `optimal` can be said at a point that is no minimizer. The
   message that the second order could not be verified at an optimal end is given less often.
+- **Changed (internal, the active-set QP kernel, which no option selects): what the kernel finds of
+  the second order is used at an optimal end only.** At a point that fails a test of first order a
+  factorization or a certificate says nothing about a minimizer. An answer whose objective curves
+  downwards along its own step is now refused there, unless the Hessian is convex by its entries or
+  declared so. Before, a certified one was accepted.
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
   calls the answer certified where it finds one. It is read by that kernel alone, which no option

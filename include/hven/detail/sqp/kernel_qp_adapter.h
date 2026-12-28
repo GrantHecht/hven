@@ -338,6 +338,9 @@ struct KernelQpAnswer {
     kernel::KernelStatus status = kernel::KernelStatus::kNumericalError;
     kernel::KernelReason reason = kernel::KernelReason::kNone;
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
+    /// kCertified and kIndicated count in `certificate` only with the status kOptimal (its
+    /// inertia_trusted): at a point that fails a test of first order they speak of H and the
+    /// working sides alone.
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::EvidenceClass basis_evidence = cert::EvidenceClass::kIndicated;
     /// cert::SecondOrderEvidence::columns_aside: `report` says nothing of these variables.
