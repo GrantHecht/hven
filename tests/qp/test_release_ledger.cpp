@@ -468,8 +468,7 @@ TEST(Milestone, ComesWhereTheValueIsLowerAfterARealStep) {
     };
     for (const Case &c :
          {Case{"lower by the ends", {0.0, 1.9}, true, true},
-          Case{"the same", {2.0, 3.0}, true, false},
-          Case{"a tie", {0.0, 2.0}, true, false},
+          Case{"the same", {2.0, 3.0}, true, false}, Case{"a tie", {0.0, 2.0}, true, false},
           Case{"they overlap", {0.0, 2.5}, true, false},
           Case{"not known", {-inf, inf}, true, false},
           Case{"without a real step", {0.0, 1.9}, false, false}}) {

@@ -467,8 +467,7 @@ class Solve : private SolveVectors {
     // These return false if the solve has ended.
     bool start_optimality();
     void prepare_multipliers(); // what the readings of the gradient and the multipliers need
-    bool read_gradient();       // at x, as cost_, with its error, and the tolerance of a multiplier
-                                // (nothing reads it)
+    bool read_gradient();       // at x, as cost_, with its error
     bool relabel(Index l, LabelState to);
     Next optimality_iteration();
     Next optimality_reset(ResetKind kind);
@@ -695,7 +694,7 @@ class Solve : private SolveVectors {
     Index n_;
     Index m_;
     double threshold_;      // of a reduced cost and of the slope of phase 1
-    double dual_tolerance_; // of a multiplier of the optimality phase at scale 1
+    double dual_tolerance_; // for read_gradient() alone
     double delta_min_;
     Index nonfinite_removed_; // the layer's count before this solve
     Index solves_before_;     // likewise

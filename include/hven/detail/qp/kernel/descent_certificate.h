@@ -62,6 +62,11 @@ struct Snap {
 /// stored (k, j) with the same value). Returns false otherwise (h_max is then unusable).
 [[nodiscard]] bool hessian_entry_bound(SymCsrView h, double &h_max);
 
+/// Every function here that takes H asks this first, and so does the reading of a finished point.
+/// @throws std::invalid_argument if the starts of H do not begin at 0 or decrease, an index does
+/// not exist, or an array is missing
+void check_csr(const SymCsrView &h);
+
 /// The rounded step x_plus = x + alpha d. Per coordinate j, with two separate round-to-nearest
 /// operations and never a fused multiply-add:
 ///   t_j = fl(alpha d_j),  s_j = fl(x_j + t_j),

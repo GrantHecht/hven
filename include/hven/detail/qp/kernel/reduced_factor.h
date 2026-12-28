@@ -68,8 +68,8 @@ class PartialCholesky {
         kFirst, ///< in the order given
     };
     /// `diagonal`: M_kk by candidate.
-    /// `error`: of each of them, or empty. A candidate whose error is NaN or +infinity is not
-    /// taken, and the choice stops there; an error of -infinity counts as none.
+    /// `error`: of each of them, or empty. Where the turn comes to a candidate whose error is
+    /// NaN or +infinity, it is not taken and the choice stops; -infinity counts as no error.
     /// @throws std::invalid_argument if limit < 0 or the sizes differ.
     PartialCholesky(std::span<const double> diagonal, Index limit,
                     std::span<const double> error = {},

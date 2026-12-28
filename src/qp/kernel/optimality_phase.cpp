@@ -302,10 +302,10 @@ void Solve::prepare_multipliers() {
 bool Solve::read_gradient() {
     std::fill(cost_.begin() + n_, cost_.end(), 0.0);
     const std::size_t n = at(n_);
-    // The number of scaled_tolerance() is not read; the call refuses a sum that is not finite.
+    double not_read = 0.0; // the last call is there because it refuses a sum that is not finite
     if (!cert::gradient_with_bound(p_.hessian(), p_.cost, x_, std::span<double>(cost_).first(n),
                                    std::span<double>(two_.gradient_error).first(n)) ||
-        !cert::scaled_tolerance(p_.hessian(), p_.cost, x_, dual_tolerance_, two_.tolerance)) {
+        !cert::scaled_tolerance(p_.hessian(), p_.cost, x_, dual_tolerance_, not_read)) {
         raise(BasisReason::kNonfiniteSolve);
         return false;
     }

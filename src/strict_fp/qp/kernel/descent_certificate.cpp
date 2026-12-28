@@ -48,39 +48,6 @@ void check_size(std::size_t got, Index want, const char *what) {
     }
 }
 
-void check_csr(const SymCsrView &h) {
-    if (h.n < 0 || (h.outer == nullptr && h.n > 0)) {
-        throw std::invalid_argument(
-            fmt::format("descent certificate: malformed H view (n {})", h.n));
-    }
-    if (h.n == 0 && h.outer == nullptr) {
-        return;
-    }
-    if (h.outer[0] != 0) {
-        throw std::invalid_argument(
-            fmt::format("descent certificate: H outer[0] is {}, expected 0", h.outer[0]));
-    }
-    for (Index j = 0; j < h.n; ++j) {
-        if (h.outer[j + 1] < h.outer[j]) {
-            throw std::invalid_argument(
-                fmt::format("descent certificate: H outer is decreasing at row {} ({} then {})", j,
-                            h.outer[j], h.outer[j + 1]));
-        }
-    }
-    const Index nnz = h.outer[h.n];
-    if (nnz > 0 && (h.inner == nullptr || h.values == nullptr)) {
-        throw std::invalid_argument(
-            fmt::format("descent certificate: H has {} entries but no index or value array", nnz));
-    }
-    for (Index p = 0; p < nnz; ++p) {
-        if (h.inner[p] < 0 || h.inner[p] >= h.n) {
-            throw std::invalid_argument(
-                fmt::format("descent certificate: H entry {} has column {}, outside [0, {})", p,
-                            h.inner[p], h.n));
-        }
-    }
-}
-
 Index nnz_of(const SymCsrView &h) { return (h.n == 0 || h.outer == nullptr) ? 0 : h.outer[h.n]; }
 
 bool finite_span(std::span<const double> v) {
@@ -399,6 +366,39 @@ HVEN_CERT_NOINLINE ObjectiveChange change_body(const SymCsrView &h, std::span<co
 }
 
 } // namespace
+
+void check_csr(const SymCsrView &h) {
+    if (h.n < 0 || (h.outer == nullptr && h.n > 0)) {
+        throw std::invalid_argument(
+            fmt::format("descent certificate: malformed H view (n {})", h.n));
+    }
+    if (h.n == 0 && h.outer == nullptr) {
+        return;
+    }
+    if (h.outer[0] != 0) {
+        throw std::invalid_argument(
+            fmt::format("descent certificate: H outer[0] is {}, expected 0", h.outer[0]));
+    }
+    for (Index j = 0; j < h.n; ++j) {
+        if (h.outer[j + 1] < h.outer[j]) {
+            throw std::invalid_argument(
+                fmt::format("descent certificate: H outer is decreasing at row {} ({} then {})", j,
+                            h.outer[j], h.outer[j + 1]));
+        }
+    }
+    const Index nnz = h.outer[h.n];
+    if (nnz > 0 && (h.inner == nullptr || h.values == nullptr)) {
+        throw std::invalid_argument(
+            fmt::format("descent certificate: H has {} entries but no index or value array", nnz));
+    }
+    for (Index p = 0; p < nnz; ++p) {
+        if (h.inner[p] < 0 || h.inner[p] >= h.n) {
+            throw std::invalid_argument(
+                fmt::format("descent certificate: H entry {} has column {}, outside [0, {})", p,
+                            h.inner[p], h.n));
+        }
+    }
+}
 
 bool hessian_entry_bound(SymCsrView h, double &h_max) {
     check_csr(h);

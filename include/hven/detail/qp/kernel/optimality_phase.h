@@ -62,9 +62,9 @@
 /// at a minimizer. A label that was refused at a minimizer, for either reason, is not asked again
 /// while the basis and the labels of the factor are the same. Two held labels that have a term with
 /// each other come nearer to the minimizer over both only in alternating steps; where there is no
-/// minimizer over both, because the curvature over them together is negative, such steps end only
-/// at a side or at the iteration limit. A held label with nothing to be gained by
-/// it stays held; the factorization of the finished point takes it in.
+/// minimizer over both, because the curvature over them together is negative, such steps do not
+/// come to an end by themselves. A held label with nothing to be gained by it stays held; the
+/// factorization of the finished point takes it in where one is made.
 ///
 /// The factor is formed anew where a solve with it has no finite result, once in an iteration if no
 /// exchange has updated it. What the result says rests on the tests of the point, with a reduced

@@ -14522,7 +14522,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                          !elastic_zero_passes &&
                                          mj.off_rows(mj.ctx.h_old, opts_.common.feasibility_tol);
     StepVerdict verdict = zero_elastic_exhaustion ? StepVerdict::kRestore
-                          : zero_step             ? StepVerdict::kAcceptObjectiveStep
+                          : zero_step ? StepVerdict::kAcceptObjectiveStep
                                       : judge_trial(st, seam, mj.ctx, mj.x_trial, mj.ev_trial);
     mj.unjudged = zero_step;
     if (!zero_step) {

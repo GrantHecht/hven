@@ -729,8 +729,14 @@ TEST_F(TerminalCapsTest, SizesAreChecked) {
     bad.hessian.n = 0;
     EXPECT_THROW((void)read_terminal_caps(bad, {}, z), std::invalid_argument);
     bad = in;
+    bad.hessian = {1, nullptr, nullptr, nullptr};
+    EXPECT_THROW((void)read_terminal_caps(bad, {}, z), std::invalid_argument);
     const std::vector<Index> row{0};
     const std::vector<Index> filled{0, 1};
+    const std::vector<Index> outside{1};
+    bad.hessian = {1, filled.data(), outside.data(), one.data()};
+    EXPECT_THROW((void)read_terminal_caps(bad, {}, z), std::invalid_argument);
+    bad = in;
     bad.columns = {0, filled, row, one}; // there is no row 0
     EXPECT_THROW((void)read_terminal_caps(bad, {}, z), std::invalid_argument);
 }
@@ -813,8 +819,7 @@ End random_end(Draw &draw, bool convex) {
         }
     }
     const double large = std::ldexp(1.0, static_cast<int>(11 * draw.below(5)));
-    // Then the multipliers cancel in every column, and t stays small beside the rounding of the
-    // sums.
+    // Then the multipliers cancel in every column.
     const bool cancel = draw.below(3) == 0;
     Values sum(n, 0.0);
     for (std::size_t i = 0; i < m; ++i) {

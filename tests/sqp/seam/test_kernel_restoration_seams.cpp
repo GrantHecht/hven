@@ -247,7 +247,7 @@ void change_in_phase(int k, int times, Change change) {
     };
 }
 
-void no_descent(KernelResult &r) {
+void fails_its_tests(KernelResult &r) {
     r.status = KernelStatus::kNumericalError;
     r.reason = KernelReason::kFeasibilityUncertified;
 }
@@ -436,7 +436,7 @@ TEST_F(KernelRestoration, TheFirstSubproblemIsNotRepeatedByTheColdRung) {
         reset();
         change_in_phase(1, -1, [](KernelResult &r) {
             put(r, 0.0);
-            no_descent(r);
+            fails_its_tests(r);
         });
         SqpOptions o = quiet();
         o.advanced.crash_basis = crash_basis;
@@ -511,7 +511,7 @@ TEST_F(KernelRestoration, EveryOtherRefusalSwitchesAtOnce) {
 
 // The regularized run has no switch left: there a refused point is tried whatever the refusal is.
 TEST_F(KernelRestoration, TheRegularizedRunTriesThePointOfEveryRefusal) {
-    change_in_phase(1, 2, no_descent);
+    change_in_phase(1, 2, fails_its_tests);
     const Solved r = solve(ValleyProblem());
     ASSERT_GE(r.runs.size(), 2u);
     EXPECT_EQ(r.runs[1].main.last_points, 1);
@@ -601,7 +601,7 @@ TEST_F(KernelRestoration, NoVerdictRestsOnASubproblemWithoutAnAnswer) {
         };
     };
     const std::vector<std::pair<std::string, Change>> unanswered{
-        {"no descent", no_descent},
+        {"fails its tests", fails_its_tests},
         {"infeasible without a proof",
          ends_with(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified)},
         {"the iteration limit",
@@ -610,7 +610,7 @@ TEST_F(KernelRestoration, NoVerdictRestsOnASubproblemWithoutAnAnswer) {
         {"no usable point",
          [](KernelResult &r) {
              std::fill(r.x.begin(), r.x.end(), 100.0);
-             no_descent(r);
+             fails_its_tests(r);
          }},
         {"not finite",
          [](KernelResult &r) { r.x.assign(r.x.size(), std::numeric_limits<double>::quiet_NaN()); }},
@@ -798,7 +798,7 @@ TEST_F(KernelRestoration, TheLastPointOfAFailedSubproblemIsJudgedByTheViolation)
     for (const double height : {50.0, 200.0}) {
         SCOPED_TRACE(height);
         reset();
-        change_in_phase(1, 2, no_descent);
+        change_in_phase(1, 2, fails_its_tests);
         Ladder::exhaust_main_elastic = 1;
         const Followed f = follow(BentRow(height), bent_options(4.0, 60, false));
         ASSERT_GE(f.result.runs.size(), 2u);
@@ -1207,7 +1207,7 @@ struct TwoRowPath final : hven::detail::NlpModel {
 TEST_F(KernelRestoration, AFeasiblePointOfTheFirstRunIsHeldAcrossTheRestart) {
     change_in_phase(3, -1, [](KernelResult &r) {
         put(r, 0.0);
-        no_descent(r);
+        fails_its_tests(r);
     });
     Ladder::exhaust_main_elastic = 1;
     SqpOptions o = unseeded(0.25);
@@ -1303,7 +1303,7 @@ TEST_F(KernelRestoration, AnIterateBeforeRestorationStartsAgainCounts) {
         call += solve == 1 ? 1 : 0;
         if (call == 3) {
             put(r, 0.0);
-            no_descent(r);
+            fails_its_tests(r);
         }
     };
     Ladder::exhaust_main_elastic = 1;
@@ -1379,7 +1379,7 @@ TEST_F(KernelRestoration, ThePointOfAFailedSubproblemCounts) {
     Seam::on_result = [call = 0](int solve, KernelResult &r) mutable {
         call += solve == 1 ? 1 : 0;
         if (call == 1) {
-            no_descent(r);
+            fails_its_tests(r);
         }
     };
     SqpOptions o = quiet(1.001); // the step to 1 is inside the region, not on its edge

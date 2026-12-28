@@ -56,6 +56,7 @@ void check_point(const TerminalPoint &p, std::span<double> y, std::span<double> 
     const std::size_t n = p.x.size();
     const std::size_t m = p.rows.exponent.size();
     check_size(at(p.hessian.n), n, "H");
+    check_csr(p.hessian);
     check_size(p.cost.size(), n, "c");
     check_size(p.lower.size(), n, "the lower bounds");
     check_size(p.upper.size(), n, "the upper bounds");

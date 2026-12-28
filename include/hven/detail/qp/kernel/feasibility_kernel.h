@@ -290,12 +290,12 @@ enum class KernelReason : std::uint8_t {
     kBoxContractViolation,     ///< the kernel's box is not ordered (a defect)
     kBasis,                    ///< `basis_reason`
     // The optimality phase.
-    kUnbounded, ///< the objective falls along a direction towards which no real side was
-                ///< found. NO PROOF without OptimalityCounters::ray_exact == 1: a side that
-                ///< is approached as slowly as the rounding of the direction explains was
-                ///< taken for none, and the problem can have a minimizer. The other way
-                ///< round, a convex quadratic problem without a minimizer often ends without
-                ///< this reason and without any claim; with a trust radius it has a minimizer
+    kUnbounded,       ///< the objective falls along a direction towards which no real side was
+                      ///< found. NO PROOF without OptimalityCounters::ray_exact == 1: a side that
+                      ///< is approached as slowly as the rounding of the direction explains was
+                      ///< taken for none, and the problem can have a minimizer. The other way
+                      ///< round, a convex quadratic problem without a minimizer often ends without
+                      ///< this reason and without any claim; with a trust radius it has a minimizer
     kSuperbasicLimit, ///< of kSizeLimit: a label needed a place among those that move together,
                       ///< a second time, and KernelOptions::superbasic_limit of them have one
     // Of kInexact: the first test that does not hold; finished->caps.failed has all of them.
@@ -354,7 +354,7 @@ struct KernelCounters {
     Index phase1_clamp_shift_over = 0; ///< shifts it left above 0.99 of the row's tolerance
     Index phase1_band_pivots = 0;      ///< exchanges on a pivot small relative to the direction
     Index phase1_band_pivots_repaired = 0;
-    Index repair_in_phase1 = 0;             ///< columns replaced after the start
+    Index repair_in_phase1 = 0; ///< columns replaced after the start
     Index exit_tests_reevaluated = 0;
     Index exit_answer_discarded = 0;
     /// Attempts to correct x where an end point failed its tests, kept or not; at most two each

@@ -101,8 +101,8 @@ class ReleaseLedger {
   public:
     using Index = std::int64_t;
 
-    /// 56 bytes a line and a table at most half full: 117 MB, and half as much again while it is
-    /// doubled for the last time. Each phase has a ledger of its own: 234 MB for both at worst.
+    /// 48 bytes a line and a table at most half full: 101 MB, and half as much again while it is
+    /// doubled for the last time. Each phase has a ledger of its own: 201 MB for both at worst.
     static constexpr std::size_t kMostLines = std::size_t{1} << 20;
 
     /// After a milestone so many releases are not read. Not derived; the longest run of steps of
@@ -161,7 +161,7 @@ class ReleaseLedger {
     void clear();
 
     /// Gives `keeper` the storage of the table and gets the one that it has, unless that of this
-    /// one is larger than 229 kB. Both are without a line afterwards. Before the first and after
+    /// one is larger than 197 kB. Both are without a line afterwards. Before the first and after
     /// the last release of a solve, so that the next solve need not ask for it again.
     void exchange_storage(ReleaseLedger &keeper) noexcept;
 
@@ -177,11 +177,10 @@ class ReleaseLedger {
         PlaceKey place;
         Index label = -1; // -1: an empty slot
         double lo = 0.0;
-        double hi = 0.0;
         Index iteration = 0;
         std::uint32_t resets = 0; // before it was written; kUsed: its repeat is used up
     };
-    static_assert(sizeof(Line) == 56);
+    static_assert(sizeof(Line) == 48);
 
     // The lines of one place follow each other, with others between them, up to the first empty
     // slot. With label -1: the first of them.
