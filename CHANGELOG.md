@@ -188,7 +188,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   v0.3.2, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
   privately, installed as `libhven_lusol.a` beside `libhven.a` and exported with hven's targets, so
   `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; the internal
-  active-set QP kernel, which no option selects, uses it.
+  active-set QP kernel, which no option selects, uses it. **If you link `libhven.a` by hand**, add
+  `libhven_lusol.a` after it (`-lhven -lhven_lusol`); without it the link fails on missing
+  `lusol::` symbols.
 - **Changed: the strict floating-point exception is a checked set of directories.** The QP kernel's
   certificate translation units and `exact_sum.cpp` (`src/strict_fp/`), their bit-reproducible
   tests (`tests/qp/strict_fp/`) and lusol-cpp compile with no fast-math-class flag and no
