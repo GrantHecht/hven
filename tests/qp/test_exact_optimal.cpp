@@ -56,11 +56,12 @@ struct Claim {
     std::vector<SnappedPair> snapped{};
     bool declared = false;
     double radius = kInf;
+    double tolerance = kTol;
 
     template <class F> auto with_input(F &&f) const {
         const hven::known_answers::Stored stored(q);
         KernelInput in = stored.input();
-        in.optimality_tolerance = kTol;
+        in.optimality_tolerance = tolerance;
         in.convex_declared = declared;
         in.trust_radius = radius;
         return f(in);
@@ -183,6 +184,94 @@ TEST(ExactOptimal, ABoundMultiplierIsTheSlopeOfItsColumn) {
 TEST(ExactOptimal, WhatTheTestOfAFinishedPointRefusesIsAFalseWord) {
     const Claim outside{problem({{1.0}}, {0.0}, {{1.0, 2.0}}), {0.0}, {}, {0.0}, {kS}};
     EXPECT_EQ(outside.judged(List{}).false_word, "outside its box: variable 0");
+}
+
+// A slope of exactly 10 t, t the double next to 1e-10, is on the limit; the nearest double, -1e-9
+// with its sign, is above it.
+TEST(ExactOptimal, TheNearestDoubleOfASlopeOnTheLimitIsNoWrongSign) {
+    const double t = 1e-10;
+    Claim c{problem({}, {0.0, t}, {{0.0, 1.0}, {-1.0, 1.0}}, {{10.0, 1.0}}, {{0.0, 1.0}}),
+            {0.0, 0.0},
+            {t},
+            {-1e-9, 0.0},
+            {kN, kB, kN}};
+    c.tolerance = t;
+    EXPECT_EQ(c.judged(Report::kConvex, List{0, 2}).false_word, "");
+    c.z[1] = 0x1p-60;
+    EXPECT_EQ(c.judged(Report::kConvex, List{0, 2}).false_word,
+              "a multiplier without a bound: variable 1");
+}
+
+// The slope of x0 is c0 + D, D the largest double.
+TEST(ExactOptimal, ASlopeThatOverflowsHasNoNearestDouble) {
+    constexpr double kLargest = std::numeric_limits<double>::max();
+    const auto with = [](double c0, double a0) {
+        return Claim{
+            problem({}, {c0, kLargest}, {{0.0, 1.0}, {-1.0, 1.0}}, {{a0, 1.0}}, {{0.0, 1.0}}),
+            {0.0, 0.0},
+            {kLargest},
+            {kLargest, 0.0},
+            {kN, kB, kN},
+            {},
+            {},
+            false,
+            kInf,
+            0x1p-100}
+            .judged(Report::kConvex, List{})
+            .false_word;
+    };
+    const char *const refused = "a multiplier too far from the slope of its column: variable 0";
+    EXPECT_EQ(with(std::nextafter(0x1p970, 0.0), -1.0), "");
+    EXPECT_EQ(with(0x1p970, -1.0), refused);
+    EXPECT_EQ(with(0.0, -2.0), refused);
+}
+
+TEST(ExactOptimal, SidesCrossByNoMoreThanTheTolerance) {
+    // The tolerance is 1e-9. A rounded difference would not see the 2^-90.
+    const auto word = [](double lower, double upper, double x, bool opened) {
+        Claim c{problem({}, {0.0}, {{lower, upper}}), {x}, {}, {0.0}, {kN}};
+        c.snapped = {{0, x, 0.0, 0.0, opened}};
+        return c.judged(Report::kConvex, std::nullopt).false_word;
+    };
+    const char *const refused = "sides that cross by more than the tolerance: label 0";
+    EXPECT_EQ(word(1e-9, 0.0, 5e-10, false), "");
+    EXPECT_EQ(word(1e-9, 0.0, 0.0, true), "");
+    EXPECT_EQ(word(1e-9, -0x1p-90, 5e-10, false), refused);
+    EXPECT_EQ(word(1.0, 0.0, 0.5, false), refused);
+    EXPECT_EQ(word(1.0, 0.0, 0.0, true), refused);
+    // A row counts as two: x within the tolerance of both sides will do, but it is not opened.
+    Claim row{problem({{1.0}}, {0.0}, {{-1.0, 1.0}}, {{1.0}}, {{0.75e-9, -0.75e-9}}),
+              {0.0},
+              {0.0},
+              {0.0},
+              {kB, kN}};
+    EXPECT_EQ(row.judged(List{}).false_word, "");
+    row.snapped = {{1, 0.0, 0.75e-9, 0.75e-9, true}};
+    EXPECT_EQ(row.judged(List{1}).false_word,
+              "sides that cross by more than the tolerance: label 1");
+}
+
+TEST(ExactOptimal, AVariableWithTwoEqualSidesIsNotFree) {
+    Claim c{problem({{-2.0}}, {0.0}, {{0.0, 0.0}}), {0.0}, {}, {0.0}, {kN}};
+    EXPECT_EQ(c.judged(List{}).false_word, "");
+    for (const LabelState state : {kS, kT}) {
+        c.state = {state};
+        EXPECT_EQ(c.judged(List{}).false_word, "fixed and free: variable 0");
+    }
+    // A basic one has a multiplier, as a nonbasic one has.
+    c = {problem({}, {1.0}, {{0.0, 0.0}}, {{1.0}}, {{0.0, 0.0}}), {0.0}, {0.0}, {1.0}, {kB, kN}};
+    EXPECT_EQ(c.judged(Report::kConvex, List{}).false_word, "");
+    c.z = {0.0};
+    EXPECT_EQ(c.judged(Report::kConvex, List{}).false_word,
+              "a multiplier too far from the slope of its column: variable 0");
+}
+
+TEST(ExactOptimal, AnUnknownStateOrSideIsRefused) {
+    Claim c{problem({{-2.0}}, {0.0}, {{0.0, 1.0}}), {0.0}, {}, {0.0}, {LabelState(99)}};
+    EXPECT_EQ(c.judged(List{}).false_word, "no such state or side: label 0");
+    c.state = {kN};
+    c.side = {NonbasicSide(2)};
+    EXPECT_EQ(c.judged(List{0}).false_word, "no such state or side: label 0");
 }
 
 // ---- what the word rests on ---------------------------------------------------------------------
@@ -442,6 +531,9 @@ TEST(ExactOptimal, ASingularBasisAndALargeProblemAreCountedApart) {
         large.state.resize(2 * n, kN);
         EXPECT_EQ(large.judged(List{}).reduced, expected);
     }
+    // In std::size_t the cube of 2^22 is 0.
+    EXPECT_TRUE(hven::kernel_test::too_large(0.0, 0x1p22));
+    EXPECT_TRUE(hven::kernel_test::too_large(0x1p22, 0.0));
 }
 
 // ---- points that must never be called optimal ---------------------------------------------------
@@ -543,6 +635,17 @@ TEST(ExactOptimal, TheKernelDoesNotCallThePlantedPointsOptimal) {
     }
 }
 
+// Both halves of a crossing pair are rounded: of 5 u and u, u the smallest double, the kernel takes
+// 2 u and not 3 u.
+TEST(ExactOptimal, TheMidpointIsThatOfTheKernel) {
+    constexpr double kUnit = 0x1p-1074;
+    Claim c{problem({}, {0.0}, {{5.0 * kUnit, kUnit}}), {2.0 * kUnit}, {}, {0.0}, {kN}};
+    EXPECT_EQ(solve(c, {}).x, c.x);
+    EXPECT_EQ(c.judged(Report::kConvex, std::nullopt).false_word, "");
+    c.x = {3.0 * kUnit};
+    EXPECT_EQ(c.judged(Report::kConvex, std::nullopt).false_word, "outside its box: variable 0");
+}
+
 // PERMANENT. H = diag(2^56, -3, -2^56, 1, 0), and x4 is each of the others: along (1, 1, 1, 1, 1)
 // the curvature is -2, and in double it is +1. Without a proof "optimal" may be said here,
 // "certified" never. In the first problem x4 is weak at its bound, in the second it is free in [-1,
@@ -578,6 +681,8 @@ TEST(ExactOptimal, ACurvatureThatIsLostInRoundingIsNeverCertified) {
         EXPECT_EQ(out.lost_bits, 56);
         EXPECT_EQ(c.judged(Report::kCertified, weak).false_word,
                   "a reduced Hessian that is not positive definite");
+        EXPECT_EQ(c.judged(Report::kDeclared, weak).false_word, "nothing was declared");
+        EXPECT_NE(c.judged(Report::kConvex, weak).false_word, "");
         for (const bool leave : {true, false}) {
             KernelOptions options;
             options.leave_points = leave;

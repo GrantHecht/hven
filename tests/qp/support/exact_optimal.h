@@ -34,10 +34,12 @@ namespace hven::kernel_test {
 /// A label with two equal sides is fixed and not in J, nor is a variable in no term (in_no_term()).
 ///
 /// A FALSE WORD is a failure:
-///   - a first-order test does not hold: terminal_defect(), which reads the columns against one
-///     scale, or the limit of a column; or z_j of a nonbasic variable is neither the nearest double
-///     to its slope nor within a tenth of that limit of it. J is read from z, so a z that is too
-///     large would hide a weak side;
+///   - point_defect() finds something, or a column fails. With w = g - A'y, exact: the part of w_j
+///     that no multiplier can take, all of it without a side and the wrong sign at one, is above
+///     the limit of j; z_j is not 0 without a side; or at one it is neither the nearest double to
+///     w_j nor within a tenth of that limit of it. J is read from z, so a z that is too large would
+///     hide a weak side. The sign of z is no test of its own: the nearest double of a slope at the
+///     limit can be above it;
 ///   - what the word rests on is not there: H has another entry, or nothing was declared;
 ///   - the list of the kernel has a label twice, or one that cannot be in J, or lacks one of J. The
 ///     kernel may name more than J, because it rounds its limit up: that only asks for more;
@@ -50,13 +52,17 @@ namespace hven::kernel_test {
 /// were. A kernel that never factorizes gives misses here and no false word. `lost_bits` tells the
 /// two apart as far as that is possible: how many leading bits of the terms cancel along a
 /// direction d != 0 with d'Hd <= 0. Where few do, no rounding of d'Hd explains the word; only a
-/// direction that is itself wrong can, from a basis that is nearly singular.
+/// direction that is itself wrong can, from a basis that is nearly singular. Nor is it seen that
+/// the pivots of a positive definite matrix can be too small for the test of the kernel.
+///
+/// NOT BUILT OUT, because the kernel makes no such end: a basic variable with two equal sides has
+/// its multiplier read, but the reduced Hessian still moves it.
 struct OptimalReading {
     enum class Reduced : std::uint8_t {
         kNotAsked, ///< a false word, or no factorization is behind the word
         kPositiveDefinite,
         kMiss,
-        kNoBasis,   ///< a miss too: the basis is singular, and there is no reduced Hessian
+        kNoBasis,   ///< the basis is singular: there is no reduced Hessian to look at
         kNotLooked, ///< larger than kMostWork
     };
     std::string false_word; ///< empty: none
@@ -67,8 +73,11 @@ struct OptimalReading {
 };
 
 /// The rows squared times the rows and free labels, and the cube of the free labels: the products
-/// of the two eliminations.
-inline constexpr std::size_t kMostWork = 1U << 18U;
+/// of the two eliminations. A double: no product of sizes wraps. strict_defect() has no limit.
+inline constexpr double kMostWork = 0x1p18;
+inline bool too_large(double rows, double free) {
+    return rows * rows * (rows + free) > kMostWork || free * free * free > kMostWork;
+}
 
 namespace exact_optimal {
 
@@ -76,7 +85,7 @@ using namespace exact_terminal;
 using detail::basis::LabelState;
 using detail::basis::NonbasicSide;
 
-/// J, and the first column that is beyond its limit.
+/// J, and the first column that fails.
 struct Weak {
     std::vector<Index> labels;
     std::string defect;
@@ -90,11 +99,13 @@ inline Weak weakly_held(const detail::kernel::KernelInput &in,
     const std::vector<Dyadic> limit = column_limits(in, g);
     const std::vector<Dyadic> rounding = column_limits(in, g, 1.0);
     std::vector<std::uint8_t> fixed(n + m);
+    std::vector<std::uint8_t> priced(n + m); // of variables: has_multiplier()
     for (std::size_t l = 0; l < n + m; ++l) {
         const Held side = l < n ? held_box(in, l, r.snapped)
                                 : held_sides(in, in.row_lower[l - n], in.row_upper[l - n],
                                              static_cast<Index>(l), r.snapped);
         fixed[l] = side.lower == side.upper ? 1 : 0;
+        priced[l] = has_multiplier(r.labels.state[l], side) ? 1 : 0;
     }
     const auto wrong = [&](const Dyadic &v, std::size_t l) { // the part of the wrong sign
         return r.labels.side[l] == NonbasicSide::kLower ? dy_neg(v) : v;
@@ -120,11 +131,13 @@ inline Weak weakly_held(const detail::kernel::KernelInput &in,
         const LabelState state = r.labels.state[l];
         const std::string label = ": variable " + std::to_string(l);
         if (l < n && out.defect.empty()) {
-            const Dyadic beyond = state == LabelState::kNonbasic ? wrong(w[l], l) : dy_abs(w[l]);
-            if (fixed[l] == 0 && dy_cmp(beyond, limit[l]) > 0) {
+            const double z = r.bound_multipliers[l];
+            if (fixed[l] == 0 &&
+                dy_cmp(priced[l] != 0 ? wrong(w[l], l) : dy_abs(w[l]), limit[l]) > 0) {
                 out.defect = "beyond the limit of its column" + label;
-            } else if (state == LabelState::kNonbasic &&
-                       !rounds_to(r.bound_multipliers[l], w[l], rounding[l])) {
+            } else if (priced[l] == 0 && z != 0.0) {
+                out.defect = "a multiplier without a bound" + label;
+            } else if (priced[l] != 0 && !rounds_to(z, w[l], rounding[l])) {
                 out.defect = "a multiplier too far from the slope of its column" + label;
             }
         }
@@ -275,7 +288,7 @@ inline OptimalReading judge_optimal(const detail::kernel::KernelInput &in,
     const auto n = static_cast<std::size_t>(in.a.cols);
     const auto m = static_cast<std::size_t>(in.a.rows);
     OptimalReading out;
-    out.false_word = terminal_defect(in, r);
+    out.false_word = point_defect(in, r);
     if (!out.false_word.empty()) {
         return out;
     }
@@ -323,8 +336,7 @@ inline OptimalReading judge_optimal(const detail::kernel::KernelInput &in,
         out.false_word = "not one basic label for each row";
         return out;
     }
-    if (m * m * (m + free.size()) > kMostWork ||
-        free.size() * free.size() * free.size() > kMostWork) {
+    if (too_large(static_cast<double>(m), static_cast<double>(free.size()))) {
         out.reduced = Reduced::kNotLooked;
         return out;
     }

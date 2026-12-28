@@ -34,7 +34,8 @@ struct Held {
 };
 
 /// A pair that crosses is held at its midpoint, or has the range between its two values once it was
-/// opened.
+/// opened. The midpoint is the kernel's (cert::snap_value()): each half is rounded, so among the
+/// smallest numbers it can be one unit beside the nearest double.
 inline Held held_sides(const detail::kernel::KernelInput &in, double lower, double upper,
                        Index label, const std::vector<detail::kernel::SnappedPair> &snapped) {
     if (lower <= upper) {
@@ -75,7 +76,8 @@ inline Held held_box(const detail::kernel::KernelInput &in, std::size_t j,
     return {std::max(b.lower, lo), std::min(b.upper, up)};
 }
 
-/// Whether z is w rounded to nearest, or closer to it than `allowed`.
+/// Whether z is w rounded to nearest, or no farther from it than `allowed`. Beside the largest
+/// double stands 2^1024 here: a w that rounds to it has no nearest double.
 inline bool rounds_to(double z, const Dyadic &w, const Dyadic &allowed) {
     using namespace cert_oracle;
     const Dyadic error = dy_abs(dy_sub(decode(z), w));
@@ -84,7 +86,10 @@ inline bool rounds_to(double z, const Dyadic &w, const Dyadic &allowed) {
     }
     for (const double toward : {-kInf, kInf}) {
         const double other = std::nextafter(z, toward);
-        if (is_finite(other) && dy_cmp(error, dy_abs(dy_sub(decode(other), w))) > 0) {
+        const bool none = !is_finite(other);
+        const Dyadic next =
+            none ? dy_mul(decode(z > 0.0 ? 2.0 : -2.0), decode(0x1p1023)) : decode(other);
+        if (dy_cmp(error, dy_abs(dy_sub(next, w))) > (none ? -1 : 0)) { // a tie goes to 2^1024
             return false;
         }
     }
@@ -257,30 +262,30 @@ inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t 
     return out;
 }
 
-} // namespace exact_terminal
+/// Whether a variable has a multiplier z: a nonbasic one, and a basic one with two equal sides
+/// (cert::read_terminal_caps()). The kernel keeps none of the second kind.
+inline bool has_multiplier(detail::basis::LabelState state, const Held &side) {
+    return state == detail::basis::LabelState::kNonbasic ||
+           (state == detail::basis::LabelState::kBasic && side.lower == side.upper);
+}
 
-/// The first thing that is wrong with r as an optimal end, whatever its status says; empty if
-/// nothing is. With tau = 10 optimality_tolerance, s = max(1, |c|_inf, |H x|_inf) and
-/// w = c + H x - A'y, the sums exact:
+/// The first thing that is wrong with x, the labels and y, the slopes apart; empty if nothing is:
 ///
+/// - every value is finite and every label has a state and a side;
+/// - bounds of a variable cross by no more than feasibility_tolerance, and so do the sides of a row
+///   if they are opened. (Those of another row may cross by twice as much: x has to meet both);
 /// - x is in the kernel's box, a nonbasic variable exactly on its side, and no finite side of a row
 ///   of the caller is exceeded by more than feasibility_tolerance;
+/// - a variable with two equal sides is neither superbasic nor temporary;
 /// - y_i is 0 for a row with a basic slack. If the two sides of the row differ, it is also 0 where
 ///   the slack is not nonbasic, and has no wrong sign where it is;
 /// - a row with y_i != 0 is within feasibility_tolerance of the side that it stands at, on both
 ///   sides of it: moved by no more than that, the side passes through x. Neither the size of y_i
 ///   nor a sum over the rows is asked: the kernel states that sum and has no limit for it
-///   (KernelStatus::kOptimal);
-/// - z_j is 0 for a variable that is not nonbasic; for one that is, it is w_j rounded to nearest or
-///   within tau s, and its wrong sign is at most tau s, unless the two sides are equal;
-/// - what is left of w_j beside a multiplier of the right sign is at most 2 tau s. The kernel's own
-///   limit is tau s and a bound of its rounding, which is not known here but counts to tau s only.
-///
-/// It says nothing about curvature: strict_defect() does.
-inline std::string terminal_defect(const detail::kernel::KernelInput &in,
-                                   const detail::kernel::KernelResult &r) {
+///   (KernelStatus::kOptimal).
+inline std::string point_defect(const detail::kernel::KernelInput &in,
+                                const detail::kernel::KernelResult &r) {
     using namespace cert_oracle;
-    using namespace exact_terminal;
     using detail::basis::LabelState;
     using detail::basis::NonbasicSide;
     const auto n = static_cast<std::size_t>(in.a.cols);
@@ -298,17 +303,34 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         return std::string(what) + " " + std::to_string(k);
     };
     const std::vector<double> &y = r.row_multipliers;
-    const std::vector<double> &z = r.bound_multipliers;
+    for (std::size_t l = 0; l < n + m; ++l) {
+        if (r.labels.state[l] > LabelState::kTemporary || r.labels.side[l] > NonbasicSide::kUpper) {
+            return named("no such state or side: label", l);
+        }
+        const double lower = l < n ? in.lower[l] : in.row_lower[l - n];
+        const double upper = l < n ? in.upper[l] : in.row_upper[l - n];
+        const auto opened = [l](const detail::kernel::SnappedPair &s) {
+            return s.opened && s.label == static_cast<Index>(l);
+        };
+        if (lower > upper && (l < n || std::any_of(r.snapped.begin(), r.snapped.end(), opened)) &&
+            dy_cmp(dy_sub(decode(lower), decode(upper)), decode(in.feasibility_tolerance)) > 0) {
+            return named("sides that cross by more than the tolerance: label", l);
+        }
+    }
 
-    std::vector<Held> box(n);
     for (std::size_t j = 0; j < n; ++j) {
-        box[j] = held_box(in, j, r.snapped);
-        if (!(box[j].lower <= r.x[j] && r.x[j] <= box[j].upper)) {
+        const Held box = held_box(in, j, r.snapped);
+        const LabelState state = r.labels.state[j];
+        if (!(box.lower <= r.x[j] && r.x[j] <= box.upper)) {
             return named("outside its box: variable", j);
         }
-        if (r.labels.state[j] == LabelState::kNonbasic &&
-            r.x[j] != (r.labels.side[j] == NonbasicSide::kLower ? box[j].lower : box[j].upper)) {
+        if (state == LabelState::kNonbasic &&
+            r.x[j] != (r.labels.side[j] == NonbasicSide::kLower ? box.lower : box.upper)) {
             return named("nonbasic and not on its side: variable", j);
+        }
+        if (box.lower == box.upper &&
+            (state == LabelState::kSuperbasic || state == LabelState::kTemporary)) {
+            return named("fixed and free: variable", j);
         }
     }
 
@@ -345,7 +367,36 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
             return named("a multiplier and too far from its side: row", i);
         }
     }
+    return {};
+}
 
+} // namespace exact_terminal
+
+/// The first thing that is wrong with r as an optimal end, whatever its status says; empty if
+/// nothing is: point_defect(), and with tau = 10 optimality_tolerance,
+/// s = max(1, |c|_inf, |H x|_inf) and w = c + H x - A'y, the sums exact:
+///
+/// - z_j is 0 for a variable without a multiplier (has_multiplier()); for one with, it is w_j
+///   rounded to nearest or within tau s, and its wrong sign is at most tau s, unless the two sides
+///   are equal;
+/// - what is left of w_j beside a multiplier of the right sign is at most 2 tau s. The kernel's own
+///   limit is tau s and a bound of its rounding, which is not known here but counts to tau s only.
+///
+/// It says nothing about curvature: strict_defect() does.
+inline std::string terminal_defect(const detail::kernel::KernelInput &in,
+                                   const detail::kernel::KernelResult &r) {
+    using namespace cert_oracle;
+    using namespace exact_terminal;
+    using detail::basis::NonbasicSide;
+    if (std::string defect = point_defect(in, r); !defect.empty()) {
+        return defect;
+    }
+    const auto n = static_cast<std::size_t>(in.a.cols);
+    const auto named = [](const char *what, std::size_t k) {
+        return std::string(what) + " " + std::to_string(k);
+    };
+    const std::vector<double> &y = r.row_multipliers;
+    const std::vector<double> &z = r.bound_multipliers;
     std::vector<Dyadic> w(n, dy_zero());
     Dyadic scale = decode(1.0);
     const auto grow = [&scale](const Dyadic &v) {
@@ -374,7 +425,8 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         dy_mul(dy_mul(decode(10.0), decode(in.optimality_tolerance)), scale); // tau s
     const Dyadic twice = dy_add(limit, limit);
     for (std::size_t j = 0; j < n; ++j) {
-        if (r.labels.state[j] != LabelState::kNonbasic) {
+        const Held box = held_box(in, j, r.snapped);
+        if (!has_multiplier(r.labels.state[j], box)) {
             if (z[j] != 0.0) {
                 return named("a multiplier without a bound: variable", j);
             }
@@ -386,7 +438,7 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         if (!rounds_to(z[j], w[j], limit)) {
             return named("a multiplier that is not the reduced gradient: variable", j);
         }
-        if (box[j].lower == box[j].upper) {
+        if (box.lower == box.upper) {
             continue;
         }
         const bool at_lower = r.labels.side[j] == NonbasicSide::kLower;
