@@ -800,22 +800,14 @@ TEST_F(FinishedPointOfTwo, ASeedOfWorkingSidesKeepsTheWorseOne) {
 
 // ---- a test that does not hold -----------------------------------------------------------------
 
-// q(x) = -1e310 is no double, so with one scale the limit of the last test is missing. The tested
-// pair is returned. By column no test reads the objective.
-TEST(FinishedPoint, WithOneScaleAnObjectiveBeyondTheRangeIsNotOptimal) {
+// q(x) = -1e310 is no double. No test reads the objective; the tested pair is returned.
+TEST(FinishedPoint, AnObjectiveBeyondTheRangeIsStillOptimal) {
     Qp q{{}, {}, {{0.0, 1e10}}};
     q.cost = {-1e300};
     KernelStart start;
     start.x = {1e10};
     expect_end(solve(q.input(), start), KernelStatus::kOptimal, KernelReason::kNone,
                Report::kConvex);
-    KernelOptions options;
-    options.dual_rule = hc::DualRule::kOneScale;
-    const KernelResult r = solve(q.input(), start, options);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kComplementarity, Report::kConvex);
-    EXPECT_EQ(r.bound_multipliers, Point{-1e300});
-    EXPECT_FALSE(r.finished->caps.objective.formed());
-    EXPECT_FALSE(r.finished->caps.failed.contains(hc::Cap::kStationarity));
 }
 
 // ---- what holds a variable ---------------------------------------------------------------------
@@ -958,31 +950,27 @@ TEST(FinishedPoint, ARowMissedByTheRoundingOfItsNumbers) {
 TEST(FinishedPoint, RowsThatContradictEachOtherHaveNoAnswer) {
     Qp q{{{1.0, -1.0}, {1.0, -1.0}}, {{0.0, 0.0}, {1.0, 1.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
     int explained = 0;
-    for (const auto rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
-        for (const double cost : {0.0, 1.0}) {
-            for (const double x : {0.0, 1.0, 1e8, 2e15, 1e16, 1e17, 1e20}) {
-                for (const std::vector<S> &states :
-                     {std::vector<S>{S::kSuperbasic, S::kBasic, S::kNonbasic, S::kBasic},
-                      std::vector<S>{S::kSuperbasic, S::kBasic, S::kBasic, S::kNonbasic}}) {
-                    SCOPED_TRACE(x);
-                    SCOPED_TRACE(cost);
-                    q.cost = {cost, -cost};
-                    KernelOptions o;
-                    o.dual_rule = rule;
-                    const KernelStart start = warm(states, {x, x});
-                    for (const KernelResult &r :
-                         {solve(q.input(), start, o), find_feasible_point(q.input(), start, o)}) {
-                        EXPECT_NE(r.status, KernelStatus::kOptimal);
-                        EXPECT_NE(r.status, KernelStatus::kFeasible);
-                        EXPECT_NE(r.within_rounding_only, 0);
-                        if (r.within_rounding_only == 1) {
-                            ++explained;
-                            EXPECT_GE(r.row_violation_abs, 0.5);
-                        }
-                        if (x < 1e15) {
-                            EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate)
-                                << to_string(r.reason);
-                        }
+    for (const double cost : {0.0, 1.0}) {
+        for (const double x : {0.0, 1.0, 1e8, 2e15, 1e16, 1e17, 1e20}) {
+            for (const std::vector<S> &states :
+                 {std::vector<S>{S::kSuperbasic, S::kBasic, S::kNonbasic, S::kBasic},
+                  std::vector<S>{S::kSuperbasic, S::kBasic, S::kBasic, S::kNonbasic}}) {
+                SCOPED_TRACE(x);
+                SCOPED_TRACE(cost);
+                q.cost = {cost, -cost};
+                const KernelStart start = warm(states, {x, x});
+                for (const KernelResult &r :
+                     {solve(q.input(), start), find_feasible_point(q.input(), start)}) {
+                    EXPECT_NE(r.status, KernelStatus::kOptimal);
+                    EXPECT_NE(r.status, KernelStatus::kFeasible);
+                    EXPECT_NE(r.within_rounding_only, 0);
+                    if (r.within_rounding_only == 1) {
+                        ++explained;
+                        EXPECT_GE(r.row_violation_abs, 0.5);
+                    }
+                    if (x < 1e15) {
+                        EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate)
+                            << to_string(r.reason);
                     }
                 }
             }

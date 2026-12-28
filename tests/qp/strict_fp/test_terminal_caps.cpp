@@ -79,7 +79,6 @@ struct End {
     std::vector<int> exponent;
     double feasibility_tolerance = 1e-9;
     double dual_tolerance = kTau;
-    DualRule rule = DualRule::kOneScale;
     bool stores_zeros = false; // of the rows
 
     // Without a row, H = 0, every variable free and at 0.
@@ -142,7 +141,7 @@ std::vector<std::uint64_t> all_of(const Reading &r) {
         b.largest_quotient, b.quotient_column);
     add(c.tolerance, c.scale, c.objective.lo, c.objective.hi, c.curvature.lo, c.curvature.hi,
         c.wrong_signed.rows, c.wrong_signed.row, c.wrong_signed.bounds, c.wrong_signed.column,
-        c.zeroed, c.exact_columns, c.weak_sides);
+        c.exact_columns, c.weak_sides);
     for (const Values &v : {r.y, r.z}) {
         for (const double x : v) {
             add(x);
@@ -155,12 +154,12 @@ std::vector<std::uint64_t> all_of(const Reading &r) {
 // and with every element set to what no reading writes.
 void expect_same_with_kept_work(const TerminalPoint &in, const Reading &first) {
     static CapsWork work;
-    for (auto *v : {&work.value, &work.row_max, &work.gradient, &work.gradient_error, &work.w,
-                    &work.side, &work.distance, &work.lost}) {
+    for (auto *v :
+         {&work.value, &work.gradient, &work.gradient_error, &work.w, &work.distance, &work.lost}) {
         std::fill(v->begin(), v->end(), kNaN);
         v->push_back(kNaN);
     }
-    for (auto *v : {&work.mark, &work.off, &work.beyond_rounding, &work.weak}) {
+    for (auto *v : {&work.off, &work.beyond_rounding, &work.weak}) {
         std::fill(v->begin(), v->end(), std::uint8_t{0xff});
         v->push_back(0xff);
     }
@@ -223,7 +222,6 @@ Reading read(const End &p) {
     in.price = scaled[4];
     in.feasibility_tolerance = p.feasibility_tolerance;
     in.dual_tolerance = p.dual_tolerance;
-    in.dual_rule = p.rule;
     in.optimality_tolerance = 0.1 * p.dual_tolerance;
     Reading out{{}, Values(m, kNaN), Values(n, kNaN)};
     out.caps = read_terminal_caps(in, out.y, out.z);
@@ -324,85 +322,6 @@ int compare(double a, const Dyadic &b) { return dy_cmp(exact(a), b); }
 
 // ---- the third test ---------------------------------------------------------------------------
 
-TEST_F(TerminalCapsTest, AResidualJustAboveTheLimit) {
-    for (const double part : {0.99, 1.01, 1.5}) {
-        SCOPED_TRACE(part);
-        End p({part * kTau});
-        p.standing[0] = S::kSuperbasic;
-        const Reading r = read(p);
-        EXPECT_EQ(failed(r.caps), part < 1.0 ? 0 : 3);
-        const StationarityReading &s = r.caps.stationarity;
-        EXPECT_TRUE(s.formed);
-        EXPECT_FALSE(s.exact);
-        EXPECT_EQ(s.rho, part * kTau);
-        EXPECT_GT(s.floor, 0.0);
-        EXPECT_LT(s.floor, 1e-20);
-        EXPECT_EQ(s.label, 0);
-        EXPECT_EQ(s.limit, 2.0 * pred(kTau));
-        EXPECT_EQ(s.largest, add_up(s.rho, s.floor));
-        EXPECT_NEAR(s.relative, part * kTau, 1e-20);
-        EXPECT_EQ(r.caps.tolerance, pred(kTau));
-        EXPECT_EQ(r.z[0], 0.0);
-    }
-}
-
-// Left sides are rounded up and right sides down: rho = t is within the limit, and the sums with
-// `floor` refuse it. One double below, or two, it can be read either way; well below it passes.
-TEST_F(TerminalCapsTest, AResidualAtTheLimitIsRefused) {
-    const double t = pred(kTau);
-    End p({t});
-    StationarityReading s = read(p).caps.stationarity;
-    EXPECT_FALSE(s.exact);
-    EXPECT_EQ(s.rho, t);
-    EXPECT_EQ(t + s.floor, s.rho + s.floor); // rounded to nearest it would pass
-    EXPECT_FALSE(s.holds);
-    p.c[0] = t * (1.0 - 1e-15);
-    EXPECT_TRUE(read(p).caps.stationarity.holds);
-}
-
-// The same for more limits and for residuals some doubles below them: the right side is rounded
-// down, also where t + floor to the nearest double would be larger and would let rho pass.
-TEST_F(TerminalCapsTest, TheLimitIsRoundedDown) {
-    int told_apart = 0;
-    for (int k = 0; k < 16; ++k) {
-        const double tau = 1e-8 * (1.0 + 0.0625 * k);
-        const double t = pred(tau);
-        double rho = t;
-        for (int below = 0; below < 4; ++below, rho = pred(rho)) {
-            SCOPED_TRACE(k);
-            SCOPED_TRACE(below);
-            End p({rho});
-            p.dual_tolerance = tau;
-            const TerminalCaps caps = read(p).caps;
-            const StationarityReading &s = caps.stationarity;
-            ASSERT_EQ(caps.tolerance, t);
-            ASSERT_EQ(s.rho, rho);
-            ASSERT_FALSE(s.exact);
-            const double left = add_up(rho, s.floor);
-            EXPECT_EQ(s.holds, left <= add_dn(t, s.floor));
-            told_apart += !s.holds && left <= t + s.floor ? 1 : 0;
-        }
-    }
-    EXPECT_GT(told_apart, 3);
-}
-
-// `floor` holds the error of w_j in double, that of H x included: in double w_0 is 0.
-TEST_F(TerminalCapsTest, TheFloorHoldsTheRoundingOfTheProductWithH) {
-    End p({0.0, 0.0, 0.0});
-    p.h = {{0.0, 0.1, 0.7}, {0.1, 0.0, 0.0}, {0.7, 0.0, 0.0}};
-    p.x = {0.0, 7e6, -1e6};
-    const Reading r = read(p);
-    const StationarityReading &s = r.caps.stationarity;
-    EXPECT_EQ(s.label, 0);
-    EXPECT_EQ(s.rho, 0.0);
-    EXPECT_FALSE(s.exact);
-    const Dyadic w = dy_abs(exact_end(p, r.y).w[0]);
-    EXPECT_GT(dy_cmp(w, exact(1e-11)), 0);
-    EXPECT_LT(dy_cmp(w, exact(s.floor)), 0);
-    EXPECT_LT(dy_cmp(w, exact(s.largest)), 0);
-    EXPECT_TRUE(s.holds);
-}
-
 // min -x with x + z = 0 given twice, the multipliers K and -K. Whatever K is, (0, 0) is no optimum
 // and (1, -1) is one. At 1e17 the sum in double is 0 where the exact one is -1.
 TEST_F(TerminalCapsTest, LargeMultipliersThatCancel) {
@@ -415,7 +334,7 @@ TEST_F(TerminalCapsTest, LargeMultipliersThatCancel) {
         EXPECT_EQ(failed(r.caps), 3);
         EXPECT_EQ(r.caps.stationarity.rho, 1.0);
         EXPECT_EQ(r.caps.stationarity.label, 0);
-        EXPECT_EQ(r.caps.stationarity.exact, k > 1.0);
+        EXPECT_TRUE(r.caps.stationarity.exact);
         EXPECT_EQ(r.caps.stationarity.floor > r.caps.tolerance, k > 1.0);
 
         p.column(0, -1.0, 1.0, 1.0, S::kAtUpper).column(1, -1.0, 1.0, -1.0, S::kAtLower);
@@ -447,7 +366,7 @@ TEST_F(TerminalCapsTest, TheRoundingOfALargeMultiplierIsNoResidual) {
     EXPECT_EQ(r.caps.stationarity.label, 1);
 }
 
-// With the exact sum the limit is t, not 2 t: here `floor` is above t and w_0 = 1.5 t.
+// With the exact sum the limit is t: here `floor` is above t and w_0 = 1.5 t.
 TEST_F(TerminalCapsTest, TheExactSumGetsNoAllowanceForRounding) {
     for (const double part : {0.5, 1.5}) {
         SCOPED_TRACE(part);
@@ -460,7 +379,6 @@ TEST_F(TerminalCapsTest, TheExactSumGetsNoAllowanceForRounding) {
         EXPECT_EQ(s.rho, part * 0x1p-26);
         EXPECT_EQ(s.largest, s.rho);
         EXPECT_GT(s.floor, pred(0x1p-26));
-        EXPECT_LT(s.largest, s.limit); // although it fails with 1.5
     }
 }
 
@@ -482,225 +400,7 @@ TEST_F(TerminalCapsTest, TheExactResidualIsRoundedUp) {
     }
 }
 
-TEST_F(TerminalCapsTest, TheResidualDependsOnWhereAColumnStands) {
-    struct Case {
-        S where;
-        double low, high, cost;
-        int failed;
-    };
-    for (const Case &c :
-         {Case{S::kAtLower, 0.0, 1.0, 1.0, 0}, Case{S::kAtLower, 0.0, 1.0, -1.0, 23},
-          Case{S::kAtUpper, -1.0, 0.0, -1.0, 0}, Case{S::kAtUpper, -1.0, 0.0, 1.0, 23},
-          Case{S::kAtLower, 0.0, 0.0, -1.0, 0}, Case{S::kAtUpper, 0.0, 0.0, 1.0, 0},
-          Case{S::kBasic, 0.0, 0.0, 1.0, 3}, Case{S::kBasic, 0.0, 1.0, 1.0, 3},
-          Case{S::kSuperbasic, 0.0, 1.0, -1.0, 3}, Case{S::kTemporary, 0.0, 1.0, 1.0, 23}}) {
-        SCOPED_TRACE(c.cost);
-        SCOPED_TRACE(static_cast<int>(c.where));
-        End p({c.cost});
-        p.column(0, c.low, c.high, 0.0, c.where);
-        const Reading r = read(p);
-        EXPECT_EQ(failed(r.caps), c.failed);
-        EXPECT_EQ(r.caps.stationarity.rho, c.failed == 0 ? 0.0 : 1.0);
-        // One that is basic with equal sides has its multiplier too, whatever test 3 says.
-        EXPECT_EQ(r.z[0], p.nonbasic(0) || c.low == c.high ? c.cost : 0.0);
-        EXPECT_EQ(r.caps.sign.size, c.failed == 23 ? 1.0 : 0.0);
-        EXPECT_EQ(r.caps.sign.label, c.failed == 23 ? 0 : -1);
-        // A temporary's multiplier is not returned.
-        const bool returned = c.failed == 23 && p.nonbasic(0);
-        EXPECT_EQ(r.caps.wrong_signed.bounds, returned ? 1.0 : 0.0);
-        EXPECT_EQ(r.caps.wrong_signed.column, returned ? 0 : -1);
-        if (c.low == c.high && p.nonbasic(0)) {
-            EXPECT_EQ(r.caps.stationarity.largest, 0.0);
-            EXPECT_EQ(r.caps.stationarity.relative, 0.0);
-        }
-    }
-}
-
-// The column that fails is named, and `largest` is that of all: the one is summed exactly and fails
-// at 1.1 t, the other passes in double at 0.9 t + floor, which is more.
-TEST_F(TerminalCapsTest, TheColumnThatFailsIsNamed) {
-    const double t = 0x1p-26;
-    for (const std::size_t bad : {std::size_t{0}, std::size_t{1}}) {
-        SCOPED_TRACE(bad);
-        Values cost(2);
-        cost[bad] = 1.1 * t;
-        cost[1 - bad] = 0.9 * t;
-        End p(cost);
-        p.dual_tolerance = t;
-        Values big(2, 0.0);
-        Values middle(2, 0.0);
-        big[bad] = 1.0;
-        middle[1 - bad] = 1.0;
-        p.row(big, 0.0, 0.0, S::kAtLower, 0x1p40).row(big, 0.0, 0.0, S::kAtLower, -0x1p40);
-        p.row(middle, 0.0, 0.0, S::kAtLower, 0x1p24).row(middle, 0.0, 0.0, S::kAtLower, -0x1p24);
-        const Reading r = read(p);
-        EXPECT_EQ(failed(r.caps), 3);
-        EXPECT_EQ(r.caps.exact_columns, 1);
-        EXPECT_EQ(r.caps.stationarity.label, static_cast<Index>(bad));
-        EXPECT_EQ(r.caps.stationarity.rho, 1.1 * t);
-        EXPECT_GT(r.caps.stationarity.largest, 1.2 * t);
-        EXPECT_LE(r.caps.stationarity.largest, r.caps.stationarity.limit);
-    }
-}
-
-// ---- the multipliers and the second test ------------------------------------------------------
-
-// The row 3 x >= 0 with a multiplier of the wrong sign, x at its lower bound with the cost 1.
-TEST_F(TerminalCapsTest, ASmallWrongSignIsRemovedBeforeTheRest) {
-    for (const int power : {0, 5, -7}) {
-        SCOPED_TRACE(power);
-        End p({1.0});
-        p.column(0, 0.0, 1.0, 0.0, S::kAtLower);
-        p.row({3.0}, 0.0, kInf, S::kAtLower, -0.5 * kTau, power);
-        Reading r = read(p);
-        EXPECT_EQ(failed(r.caps), 0);
-        EXPECT_EQ(r.caps.zeroed, 1);
-        EXPECT_EQ(r.caps.sign.size, 0.5 * kTau); // read before
-        EXPECT_EQ(r.caps.sign.label, 1);
-        EXPECT_EQ(r.caps.wrong_signed.rows, 0.0); // read after
-        EXPECT_EQ(r.caps.wrong_signed.row, -1);
-        EXPECT_EQ(r.y[0], 0.0);
-        EXPECT_FALSE(std::signbit(r.y[0]));
-        EXPECT_EQ(r.z[0], 1.0); // with it: 1 + 1.5e-8
-
-        p.y[0] = -2.0 * kTau; // it stays, and weights a side that is not there
-        r = read(p);
-        EXPECT_EQ(failed(r.caps), 24);
-        EXPECT_EQ(r.caps.zeroed, 0);
-        EXPECT_EQ(r.y[0], -2.0 * kTau);
-        EXPECT_GT(r.z[0], 1.0);
-        EXPECT_EQ(r.caps.complementarity.size, kInf);
-        EXPECT_TRUE(r.caps.complementarity.formed);
-        EXPECT_EQ(r.caps.wrong_signed.rows, mul_up(2.0 * kTau, 3.0)); // the caller's 3
-        EXPECT_EQ(r.caps.wrong_signed.row, 0);
-
-        p.y[0] = 2.0 * kTau; // the right sign
-        r = read(p);
-        EXPECT_EQ(failed(r.caps), 0);
-        EXPECT_EQ(r.y[0], 2.0 * kTau);
-    }
-    End small({1.0}); // a row below 1 counts as 1
-    small.row({0.25}, 0.0, kInf, S::kAtLower, -1.0);
-    EXPECT_EQ(read(small).caps.wrong_signed.rows, succ(1.0));
-}
-
-// "Set to 0" and "passes" are one comparison, with the same double.
-TEST_F(TerminalCapsTest, TheLimitOfTheSign) {
-    const double t = pred(kTau);
-    for (const double size : {t, succ(t)}) {
-        End p({0.0});
-        p.lower[0] = 0.0;
-        p.standing[0] = S::kAtLower;
-        p.row({1.0}, 0.0, kInf, S::kAtLower, -size);
-        const Reading r = read(p);
-        EXPECT_EQ(r.caps.sign.limit, t);
-        EXPECT_EQ(r.caps.sign.holds, size == t);
-        EXPECT_EQ(r.caps.zeroed, size == t ? 1 : 0);
-        EXPECT_EQ(r.y[0], size == t ? 0.0 : -size);
-    }
-}
-
-// What is set to 0 shows in the residual: w = -1.8 t was balanced by y = -0.9 t.
-TEST_F(TerminalCapsTest, WhatIsRemovedCountsInTheResidual) {
-    End p({-1.8 * kTau});
-    p.row({2.0}, 0.0, kInf, S::kAtLower, -0.9 * kTau);
-    // With that y nothing would be left over, but for a rounding.
-    EXPECT_LE(dy_cmp(exact_end(p, p.y).rho[0], exact(1e-23)), 0);
-    const Reading r = read(p);
-    EXPECT_EQ(r.y[0], 0.0);
-    EXPECT_EQ(r.caps.sign.size, 0.9 * kTau);
-    EXPECT_EQ(r.caps.wrong_signed.rows, 0.0);
-    EXPECT_EQ(r.caps.stationarity.rho, 1.8 * kTau); // all of 2 |y|
-    EXPECT_GE(r.caps.stationarity.largest, 1.8 * kTau);
-    EXPECT_EQ(failed(r.caps), 3);
-}
-
-TEST_F(TerminalCapsTest, TheSignOfARowMultiplier) {
-    struct Case {
-        S where;
-        double low, high, y;
-        bool holds;
-    };
-    for (const Case &c :
-         {Case{S::kAtLower, 0.0, 1.0, 1.0, true}, Case{S::kAtLower, 0.0, 1.0, -1.0, false},
-          Case{S::kAtUpper, -1.0, 0.0, -1.0, true}, Case{S::kAtUpper, -1.0, 0.0, 1.0, false},
-          Case{S::kAtLower, 0.0, 0.0, -1.0, true}, Case{S::kAtUpper, 0.0, 0.0, 1.0, true},
-          Case{S::kTemporary, -1.0, 1.0, 1.0, false},
-          Case{S::kTemporary, -1.0, 1.0, -1.0, false}}) {
-        SCOPED_TRACE(c.y);
-        SCOPED_TRACE(static_cast<int>(c.where));
-        End p({c.y});
-        p.row({1.0}, c.low, c.high, c.where, c.y);
-        const Reading r = read(p);
-        EXPECT_EQ(r.caps.sign.holds, c.holds);
-        EXPECT_EQ(r.caps.sign.label, c.holds ? -1 : 1);
-        EXPECT_EQ(r.caps.sign.size, c.holds ? 0.0 : 1.0);
-        EXPECT_EQ(r.caps.wrong_signed.rows, c.holds ? 0.0 : succ(1.0));
-        EXPECT_EQ(r.y[0], c.y);
-        EXPECT_TRUE(r.caps.stationarity.holds);
-    }
-    // A price of a row that does not work is no multiplier.
-    for (const S where : {S::kBasic, S::kSuperbasic}) {
-        End p({0.0});
-        p.row({1.0}, -1.0, 1.0, where, 5.0);
-        const Reading r = read(p);
-        EXPECT_EQ(failed(r.caps), 0);
-        EXPECT_EQ(r.y[0], 0.0);
-        EXPECT_EQ(r.caps.zeroed, 0);
-    }
-}
-
 // ---- the fourth and the first test ------------------------------------------------------------
-
-// min x with the row x >= side; the multiplier is 1 and x is above the side by `off`.
-End off_side(double side, double off) {
-    End p({1.0});
-    p.x[0] = side + off;
-    p.row({1.0}, side, kInf, S::kAtLower, 1.0);
-    return p;
-}
-TEST_F(TerminalCapsTest, ComplementarityGrowsWithTheObjective) {
-    struct Case {
-        double side, off;
-        bool holds;
-    };
-    for (const Case &c : {Case{0.0, 0.99e-7, true}, Case{0.0, 1.01e-7, false},
-                          Case{0x1p10, 0x1p-14, true}, Case{0x1p10, 0x1p-13, false},
-                          Case{-0x1p10, 0x1p-14, true}, Case{-0x1p10, 0x1p-13, false}}) {
-        SCOPED_TRACE(c.side);
-        SCOPED_TRACE(c.off);
-        const TerminalCaps caps = read(off_side(c.side, c.off)).caps;
-        EXPECT_EQ(failed(caps), c.holds ? 0 : 4);
-        EXPECT_GE(caps.complementarity.size, c.off);
-        const double q = std::max(1.0, std::abs(c.side));
-        EXPECT_NEAR(caps.complementarity.limit, 1e-7 * q, 1e-10);
-        EXPECT_NEAR(caps.complementarity.relative, c.off / q, 1e-3 * c.off);
-    }
-}
-
-// The limit takes the end of the enclosure that is nearer to 0, not the nearest double, and every
-// rounding after it goes down.
-TEST_F(TerminalCapsTest, TheLimitTakesALowerBoundOfTheObjective) {
-    const auto limit = [](double size) { return mul_dn(mul_dn(100.0, 1e-9), size); };
-    for (const double sign : {1.0, -1.0}) {
-        SCOPED_TRACE(sign);
-        // |q| = 1024 - 2^-60: its nearest double is 1024.
-        End p({sign * 1024.0, -sign * 0x1p-60});
-        p.x = {1.0, 1.0};
-        TerminalCaps caps = read(p).caps;
-        EXPECT_EQ(caps.complementarity.limit, limit(pred(1024.0)));
-        EXPECT_NE(limit(pred(1024.0)), limit(1024.0));
-        EXPECT_EQ(caps.objective.lo, sign > 0.0 ? pred(1024.0) : -1024.0);
-        EXPECT_EQ(caps.objective.hi, sign > 0.0 ? 1024.0 : -pred(1024.0));
-        // |q| = 1024 + 2^-60.
-        p.c[1] = sign * 0x1p-60;
-        caps = read(p).caps;
-        EXPECT_EQ(caps.complementarity.limit, limit(1024.0));
-        // |q| below 1 counts as 1.
-        p.c = {sign * 0.5, 0.0};
-        EXPECT_EQ(read(p).caps.complementarity.limit, limit(1.0));
-    }
-}
 
 TEST_F(TerminalCapsTest, TheObjectiveAndTheCurvature) {
     End p({-3.0, 0.0});
@@ -780,7 +480,7 @@ TEST_F(TerminalCapsTest, ADistanceThatIsSubnormalOnTheScaledRow) {
     }
 }
 
-// 1 and many terms below half a unit in its last place: none of them may be lost.
+// The 59 rows that keep their multiplier are summed upward; row 0, 1 from its side, loses its.
 TEST_F(TerminalCapsTest, ComplementarityIsSummedUpward) {
     End p({60.0});
     p.row({1.0}, -1.0, kInf, S::kAtLower, 1.0);
@@ -790,33 +490,9 @@ TEST_F(TerminalCapsTest, ComplementarityIsSummedUpward) {
     const Reading r = read(p);
     EXPECT_TRUE(r.caps.stationarity.holds);
     const Dyadic sum = exact_end(p, r.y).complementarity;
-    EXPECT_GT(dy_cmp(sum, exact(1.0 + 0x1p-49)), 0);
+    EXPECT_GT(dy_cmp(sum, exact(0x1p-49)), 0);
     EXPECT_GE(compare(r.caps.complementarity.size, sum), 0);
-    EXPECT_LE(r.caps.complementarity.size, 1.0 + 0x1p-45);
-}
-
-// The multiplier belongs to `side_lower` and `side_upper`, not to the sides of the first test.
-// Sides that cross by a rounding: 1e-9 and 0, read at 0.5e-9.
-TEST_F(TerminalCapsTest, TheTwoPairsOfSides) {
-    End p({1e3});
-    p.x[0] = 0.5e-9;
-    p.row({1.0}, 1e-9, 0.0, S::kAtLower, 1e3);
-    p.side_lower[0] = p.side_upper[0] = 0.5e-9;
-    Reading r = read(p);
-    EXPECT_EQ(failed(r.caps), 0);
-    EXPECT_LT(r.caps.complementarity.size, 1e-300);
-    p.side_lower[0] = 1e-9; // 1e3 times 0.5e-9
-    EXPECT_EQ(failed(read(p).caps), 4);
-
-    // Beyond the caller's side by more than the tolerance, whatever the kernel's side is.
-    End q({0.0});
-    q.x[0] = 1.5e-9;
-    q.row({1.0}, -kInf, 0.0, S::kAtUpper, 0.0);
-    q.side_upper[0] = 1.5e-9;
-    r = read(q);
-    EXPECT_EQ(failed(r.caps), 1);
-    q.row_upper[0] = 1e-9;
-    EXPECT_EQ(failed(read(q).caps), 0);
+    EXPECT_LE(r.caps.complementarity.size, 54.0 * 0x1p-54);
 }
 
 TEST_F(TerminalCapsTest, TheRowReadingInBothUnits) {
@@ -841,77 +517,6 @@ TEST_F(TerminalCapsTest, TheRowReadingInBothUnits) {
     EXPECT_EQ(r.row, -1);
     EXPECT_EQ(r.violation_absolute, 0.0);
     EXPECT_EQ(r.violation_of_scaled_row, 0.0);
-}
-
-TEST_F(TerminalCapsTest, EveryTestIsReadAndEveryFailureNamed) {
-    End p({1.0, 0.0});
-    p.x = {1.0, 0.0};
-    p.lower[1] = 0.0;
-    p.standing[1] = S::kAtLower;
-    p.row({2.0, 0.0}, -kInf, 0.0, S::kBasic, 0.0);   // violated by 2
-    p.row({0.0, 1.0}, -5.0, kInf, S::kAtLower, 1.0); // off its side by 5; z1 = -1
-    Reading r = read(p);
-    EXPECT_EQ(failed(r.caps), 1234);
-    EXPECT_EQ(r.caps.failed.first(), Cap::kRows);
-    EXPECT_EQ(r.caps.rows.violation_absolute, 2.0);
-    EXPECT_EQ(r.caps.sign.size, 1.0);
-    EXPECT_NEAR(r.caps.stationarity.largest, 1.0, 1e-14);
-    EXPECT_NEAR(r.caps.complementarity.size, 5.0, 1e-14);
-    EXPECT_EQ(r.y, (Values{0.0, 1.0}));
-    EXPECT_EQ(r.z, (Values{0.0, -1.0}));
-    p.row_upper[0] = p.side_upper[0] = 3.0;
-    r = read(p);
-    EXPECT_EQ(failed(r.caps), 234);
-    EXPECT_EQ(r.caps.failed.first(), Cap::kSign);
-    p.c[1] = 1.0;
-    r = read(p);
-    EXPECT_EQ(failed(r.caps), 34);
-    EXPECT_EQ(r.caps.failed.first(), Cap::kStationarity);
-    p.c[0] = 0.0;
-    r = read(p);
-    EXPECT_EQ(failed(r.caps), 4);
-    EXPECT_EQ(r.caps.failed.first(), Cap::kComplementarity);
-    p.side_lower[1] = p.row_lower[1] = 0.0;
-    r = read(p);
-    EXPECT_EQ(failed(r.caps), 0);
-    EXPECT_EQ(r.caps.failed.first(), Cap::kNone);
-}
-
-// Four numbers by hand, one for each test, and then the same row with a multiplier so small that it
-// is removed: what the caller gets has no wrong sign left, the second test has read one.
-TEST_F(TerminalCapsTest, WhatEachTestReads) {
-    End p({0.0});
-    p.x[0] = 0x1p-12;
-    p.row({4.0}, -1.0, 0.0, S::kAtUpper, 1.0);
-    Reading r = read(p);
-    EXPECT_EQ(failed(r.caps), 1234);
-    EXPECT_EQ(r.caps.failed.first(), Cap::kRows);
-    EXPECT_EQ(r.caps.rows.violation_absolute, 0x1p-10);
-    EXPECT_EQ(r.caps.sign.size, 1.0);
-    EXPECT_GE(r.caps.stationarity.largest, 4.0);
-    EXPECT_LE(r.caps.stationarity.largest, 4.0 + kTau);
-    EXPECT_GE(r.caps.complementarity.size, 1.0 + 0x1p-10);
-    EXPECT_LE(r.caps.complementarity.size, 1.0 + 0x1p-10 + 1e-14);
-    EXPECT_EQ(r.caps.wrong_signed.rows, succ(4.0));
-    EXPECT_EQ(r.caps.wrong_signed.bounds, 0.0);
-    EXPECT_EQ(r.y, (Values{1.0}));
-    p.x[0] = 0.0;
-    p.y[0] = 0.5 * kTau;
-    r = read(p);
-    EXPECT_EQ(failed(r.caps), 0);
-    EXPECT_EQ(r.caps.sign.size, 0.5 * kTau);
-    EXPECT_EQ(r.caps.wrong_signed.rows, 0.0);
-    EXPECT_EQ(r.y, (Values{0.0}));
-
-    End q({-1.0});
-    q.h[0][0] = 3.0;
-    q.column(0, 0.0, 0.1, 0.1, S::kAtUpper);
-    const TerminalCaps caps = read(q).caps;
-    EXPECT_EQ(failed(caps), 0);
-    EXPECT_EQ(caps.curvature.lo, 0x1.eb851eb851eb9p-6);
-    EXPECT_EQ(caps.curvature.hi, 0x1.eb851eb851ebap-6);
-    EXPECT_EQ(caps.objective.lo, -0x1.5c28f5c28f5c3p-4);
-    EXPECT_EQ(caps.objective.hi, -0x1.5c28f5c28f5c2p-4);
 }
 
 // ---- values that are not finite ---------------------------------------------------------------
@@ -1009,22 +614,8 @@ TEST_F(TerminalCapsTest, APriceTimesALargePower) {
     EXPECT_EQ(y[0], std::ldexp(1e-20, 1030));
 }
 
-// Only the objective overflows, 1e310: the fourth test fails, and what is returned stays.
-TEST_F(TerminalCapsTest, AnObjectiveThatIsNotFinite) {
-    End p({1e300});
-    p.column(0, 0.0, 1e12, 1e10, S::kBasic);
-    p.row({1.0}, 1e10, kInf, S::kAtLower, 1e300);
-    const Reading r = read(p);
-    EXPECT_EQ(failed(r.caps), 4);
-    EXPECT_FALSE(r.caps.complementarity.formed);
-    EXPECT_LT(r.caps.complementarity.size, kInf);
-    EXPECT_TRUE(std::isnan(r.caps.complementarity.limit));
-    EXPECT_EQ(r.caps.complementarity.relative, kInf);
-    EXPECT_EQ(r.y[0], 1e300);
-}
-
-// The first entry of H x is inf - inf in double. Then there is no scale: the second test and the
-// third fail, and nothing is set to 0. The multipliers are summed exactly and returned.
+// The first entry of H x is inf - inf in double. Then there is no scale: the third test fails,
+// the wrong-signed row multiplier is set to 0, and the multipliers are summed exactly and returned.
 TEST_F(TerminalCapsTest, AProductWithHThatIsNotFinite) {
     End p({1.0, 0.0, 0.0});
     p.h = {{0.0, 1e300, -1e300}, {1e300, 0.0, 0.0}, {-1e300, 0.0, 0.0}};
@@ -1035,19 +626,20 @@ TEST_F(TerminalCapsTest, AProductWithHThatIsNotFinite) {
     p.side_lower[0] = 0.0;
     p.side_upper[0] = 1.0;
     const Reading r = read(p);
-    EXPECT_EQ(failed(r.caps), 23);
+    EXPECT_EQ(failed(r.caps), 3);
     EXPECT_TRUE(std::isnan(r.caps.tolerance) && std::isnan(r.caps.scale));
-    EXPECT_FALSE(r.caps.sign.formed || r.caps.stationarity.formed);
+    EXPECT_TRUE(r.caps.sign.formed);
+    EXPECT_TRUE(r.caps.stationarity.formed);
     EXPECT_EQ(r.caps.sign.size, 1e-20);
     EXPECT_EQ(r.caps.stationarity.largest, 0.0);
     EXPECT_EQ(r.caps.exact_columns, 3);
-    EXPECT_EQ(r.caps.zeroed, 0);
-    EXPECT_EQ(r.y[0], -1e-20);
+    EXPECT_EQ(r.y[0], 0.0);
     EXPECT_EQ(r.z[0], 1.0);
 }
 
-// H x and c are finite in column 0, their sum is not, and the multiplier takes it: w_0 = 0. The
-// column after it has a residual, for which nothing was formed in double.
+// H x and c are finite in column 0, their sum is not, and a multiplier takes it: w_0 = 0. The
+// column after it has a residual, for which nothing was formed in double. With no limit formed
+// every column fails; the first is named and largest holds the residual of column 1.
 TEST_F(TerminalCapsTest, AGradientThatOverflowsAndAToleranceThatDoesNot) {
     End p({0x1.8p1023, 0x1p1010, 0.0});
     p.h = {{0.0, 0.0, 0x1p1000}, {0.0, 0.0, 0.0}, {0x1p1000, 0.0, 0.0}};
@@ -1057,31 +649,10 @@ TEST_F(TerminalCapsTest, AGradientThatOverflowsAndAToleranceThatDoesNot) {
     EXPECT_TRUE(std::isfinite(r.caps.tolerance));
     EXPECT_LT(r.caps.tolerance, 0x1p1000);
     EXPECT_EQ(failed(r.caps), 3);
-    EXPECT_EQ(r.caps.stationarity.label, 1);
-    EXPECT_EQ(r.caps.stationarity.rho, 0x1p1010);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+    EXPECT_EQ(r.caps.stationarity.rho, 0.0);
+    EXPECT_EQ(r.caps.stationarity.largest, 0x1p1010);
     EXPECT_EQ(r.caps.exact_columns, 3);
-}
-
-// What could not be formed counts as infinite, and is not said to be formed.
-TEST_F(TerminalCapsTest, AResidualThatIsNoNumber) {
-    End p({kNaN});
-    p.lower[0] = -1.0;
-    p.standing[0] = S::kTemporary;
-    const TerminalCaps caps = read(p).caps;
-    EXPECT_FALSE(caps.stationarity.formed || caps.sign.formed);
-    EXPECT_FALSE(caps.stationarity.holds || caps.sign.holds);
-    for (const double size : {caps.stationarity.largest, caps.stationarity.relative, caps.sign.size,
-                              caps.sign.relative}) {
-        EXPECT_EQ(size, kInf);
-    }
-}
-
-// Without a tolerance the tests that need one fail, also if there is no column to test.
-TEST_F(TerminalCapsTest, WithoutAColumnAndWithoutATolerance) {
-    End p(Values{});
-    EXPECT_EQ(failed(read(p).caps), 0);
-    p.dual_tolerance = kNaN;
-    EXPECT_EQ(failed(read(p).caps), 23);
 }
 
 // ---- the input --------------------------------------------------------------------------------
@@ -1142,19 +713,19 @@ TEST_F(TerminalCapsTest, AnEqualityRowWhoseSlackIsFree) {
             }
         }
     }
-    // The multiplier of a temporary is no multiplier of a side, also here.
+    // A slack of a row with equal sides keeps its multiplier unless it is basic.
     End p({0.0});
     p.row({1.0}, 0.0, 0.0, S::kTemporary, 0.5 * kTau);
     Reading r = read(p);
     EXPECT_EQ(failed(r.caps), 0);
-    EXPECT_EQ(r.caps.zeroed, 1);
-    EXPECT_EQ(r.caps.sign.size, 0.5 * kTau);
-    EXPECT_EQ(r.y, (Values{0.0}));
+    EXPECT_EQ(r.caps.sign.size, 0.0);
+    EXPECT_EQ(r.y, (Values{0.5 * kTau}));
     p.c[0] = p.y[0] = 1.0;
     r = read(p);
-    EXPECT_EQ(failed(r.caps), 2);
-    EXPECT_EQ(r.caps.sign.size, 1.0);
-    EXPECT_EQ(r.caps.sign.label, 1);
+    EXPECT_EQ(failed(r.caps), 0);
+    EXPECT_EQ(r.caps.sign.size, 0.0);
+    EXPECT_EQ(r.caps.sign.label, -1);
+    EXPECT_EQ(r.y, (Values{1.0}));
 }
 
 TEST_F(TerminalCapsTest, SizesAreChecked) {
@@ -1354,179 +925,6 @@ testing::AssertionResult close_above(double v, const Dyadic &e) {
     }
     return testing::AssertionFailure() << v;
 }
-testing::AssertionResult close_below(double v, const Dyadic &e) {
-    return close_above(-v, dy_neg(e));
-}
-
-TEST_F(TerminalCapsTest, RandomEndsAgainstExactArithmetic) {
-    Draw draw(20261223);
-    std::array<int, 5> ends{}; // by the first test that failed
-    int summed_exactly = 0;
-    int zeroed = 0;
-    for (int c = 0; c < 6000; ++c) {
-        SCOPED_TRACE(c);
-        const End p = random_end(draw, false);
-        const Reading r = read(p);
-        const TerminalCaps &caps = r.caps;
-        ASSERT_TRUE(caps.outcome == CapsOutcome::kPassed || caps.outcome == CapsOutcome::kFailed);
-        (void)failed(caps); // the set agrees with the readings
-        ++ends[static_cast<std::size_t>(caps.failed.first())];
-        summed_exactly += caps.exact_columns > 0 ? 1 : 0;
-        zeroed += caps.zeroed > 0 ? 1 : 0;
-        const ExactEnd e = exact_end(p, r.y);
-        const Dyadic t = exact(caps.tolerance);
-
-        ASSERT_TRUE(close_below(caps.tolerance, times(p.dual_tolerance, e.scale)));
-        ASSERT_TRUE(close_below(caps.scale, e.scale));
-        ASSERT_LE(compare(caps.curvature.lo, e.curvature), 0);
-        ASSERT_GE(compare(caps.curvature.hi, e.curvature), 0);
-        ASSERT_LE(caps.curvature.hi, succ(caps.curvature.lo));
-        ASSERT_LE(compare(2.0 * caps.objective.lo, e.twice_objective), 0);
-        ASSERT_GE(compare(2.0 * caps.objective.hi, e.twice_objective), 0);
-        ASSERT_LE(caps.objective.hi, succ(caps.objective.lo));
-
-        // The first test: the row named has this violation, and if it holds no row has more than
-        // the tolerance and a rounding.
-        Dyadic violation = exact(-1e300);
-        for (std::size_t i = 0; i < p.a.size(); ++i) {
-            const Dyadic activity = dot(p.a[i], p.x);
-            Dyadic of_row = exact(-1e300);
-            if (!std::isinf(p.row_lower[i])) {
-                of_row = larger(of_row, dy_sub(exact(p.row_lower[i]), activity));
-            }
-            if (!std::isinf(p.row_upper[i])) {
-                of_row = larger(of_row, dy_sub(activity, exact(p.row_upper[i])));
-            }
-            violation = larger(violation, of_row);
-            if (caps.rows.row == static_cast<std::int64_t>(i) && dy_sign(of_row) > 0) {
-                ASSERT_TRUE(close_above(caps.rows.violation_absolute, of_row));
-                ASSERT_EQ(caps.rows.violation_of_scaled_row,
-                          std::ldexp(caps.rows.violation_absolute, p.exponent[i]));
-            }
-        }
-        ASSERT_EQ(caps.rows.holds, dy_cmp(violation, exact(1e-9 + 1e-13)) <= 0);
-
-        // The second: the parts of the returned multipliers, in absolute units too.
-        double wrong_row = 0.0;
-        double wrong_column = 0.0;
-        for (std::size_t i = 0; i < p.a.size(); ++i) {
-            const S s = p.standing[p.c.size() + i];
-            const bool equal = p.side_lower[i] == p.side_upper[i];
-            const double part = s == S::kTemporary                     ? std::abs(r.y[i])
-                                : equal                                ? 0.0
-                                : (s == S::kAtLower) == (r.y[i] < 0.0) ? std::abs(r.y[i])
-                                                                       : 0.0;
-            double size = 1.0;
-            for (const double v : p.a[i]) {
-                size = std::max(size, std::abs(v));
-            }
-            wrong_row = std::max(wrong_row, part * size);
-            ASSERT_TRUE(r.y[i] == p.y[i] || (r.y[i] == 0.0 && std::abs(p.y[i]) <= caps.tolerance));
-            ASSERT_TRUE(part == 0.0 || (part > caps.tolerance && !caps.sign.holds));
-        }
-        for (std::size_t j = 0; j < p.c.size(); ++j) {
-            if (p.nonbasic(j) && p.lower[j] != p.upper[j]) {
-                const double z = p.standing[j] == S::kAtLower ? -r.z[j] : r.z[j];
-                wrong_column = std::max(wrong_column, z);
-            }
-        }
-        ASSERT_GE(caps.wrong_signed.rows, wrong_row);
-        ASSERT_LE(caps.wrong_signed.rows, succ(succ(wrong_row)));
-        ASSERT_EQ(caps.wrong_signed.bounds, wrong_column);
-        ASSERT_GE(dy_cmp(times(caps.sign.relative, exact(caps.scale)), exact(caps.sign.size)), 0);
-        ASSERT_TRUE(!caps.sign.holds || wrong_column <= caps.tolerance);
-
-        // The third.
-        const StationarityReading &s = caps.stationarity;
-        ASSERT_EQ(s.limit, 2.0 * caps.tolerance);
-        for (std::size_t j = 0; j < p.c.size(); ++j) {
-            ASSERT_GE(compare(s.largest, e.rho[j]), 0) << j;
-            ASSERT_GE(dy_cmp(times(s.relative, exact(caps.scale)), exact(s.largest)), 0);
-            if (s.holds) {
-                ASSERT_LE(dy_cmp(e.rho[j], exact(s.limit)), 0) << j;
-            }
-            // The multiplier is the exact value but for t, or for half a unit in its last place.
-            if (p.nonbasic(j) || p.lower[j] == p.upper[j]) {
-                const Dyadic error = dy_abs(dy_sub(exact(r.z[j]), e.w[j]));
-                const double half = 0.5 * (succ(std::abs(r.z[j])) - std::abs(r.z[j]));
-                ASSERT_LE(dy_cmp(error, larger(t, exact(half))), 0) << j;
-            } else {
-                ASSERT_EQ(r.z[j], 0.0);
-            }
-        }
-        const Dyadic &rho = e.rho[at(s.label)];
-        if (s.exact) {
-            ASSERT_TRUE(close_above(s.rho, rho));
-            ASSERT_EQ(s.holds, s.rho <= caps.tolerance);
-        } else {
-            ASSERT_LE(dy_cmp(dy_abs(dy_sub(exact(s.rho), rho)), exact(s.floor)), 0);
-            if (!s.holds) { // a refusal has a reason
-                ASSERT_GE(dy_cmp(dy_add(rho, exact(s.floor)), times(1.0 - 1e-13, t)), 0);
-            }
-        }
-
-        // The fourth.
-        if (e.sides_exist) {
-            ASSERT_TRUE(close_above(caps.complementarity.size, e.complementarity));
-        } else {
-            ASSERT_FALSE(caps.sign.holds);
-            ASSERT_EQ(caps.complementarity.size, kInf);
-        }
-        ASSERT_TRUE(close_below(
-            2.0 * caps.complementarity.limit,
-            dy_mul(times(100.0, exact(1e-9)), larger(exact(2.0), dy_abs(e.twice_objective)))));
-        ASSERT_EQ(caps.complementarity.holds,
-                  caps.complementarity.size <= caps.complementarity.limit);
-    }
-    for (const int count : ends) {
-        EXPECT_GT(count, 50); // otherwise nothing was shown
-    }
-    EXPECT_GT(summed_exactly, 300);
-    EXPECT_GT(zeroed, 200);
-}
-
-// The statement of the header for another point of the box that meets the rows, with a convex H:
-// q(x) - q(v) is at most e3 sum |v - x| + e4, exactly.
-TEST_F(TerminalCapsTest, NoFeasiblePointIsBetterByMoreThanTheBound) {
-    Draw draw(20261224);
-    int compared = 0;
-    int better = 0;
-    for (int c = 0; c < 20000; ++c) {
-        SCOPED_TRACE(c);
-        const End p = random_end(draw, true);
-        const TerminalCaps caps = read(p).caps;
-        End other = p;
-        bool feasible = caps.passed();
-        for (std::size_t j = 0; j < p.x.size(); ++j) {
-            other.x[j] += 0x1p-20 * small(draw);
-            feasible = feasible && p.lower[j] <= other.x[j] && other.x[j] <= p.upper[j];
-        }
-        for (std::size_t i = 0; feasible && i < p.a.size(); ++i) {
-            const Dyadic activity = dot(p.a[i], other.x);
-            const bool low =
-                std::isinf(p.row_lower[i]) || dy_cmp(activity, exact(p.row_lower[i])) >= 0;
-            const bool high =
-                std::isinf(p.row_upper[i]) || dy_cmp(activity, exact(p.row_upper[i])) <= 0;
-            feasible = low && high;
-        }
-        if (!feasible) {
-            continue;
-        }
-        ++compared;
-        const Dyadic gain =
-            dy_sub(exact_end(p, p.y).twice_objective, exact_end(other, p.y).twice_objective);
-        better += dy_sign(gain) > 0 ? 1 : 0;
-        Dyadic way = dy_zero();
-        for (std::size_t j = 0; j < p.x.size(); ++j) {
-            way = dy_add(way, dy_abs(dy_sub(exact(other.x[j]), exact(p.x[j]))));
-        }
-        const Dyadic bound =
-            dy_add(times(caps.stationarity.limit, way), exact(caps.complementarity.limit));
-        ASSERT_LE(dy_cmp(gain, times(2.0, bound)), 0);
-    }
-    EXPECT_GT(compared, 200);
-    EXPECT_GT(better, 20);
-}
 
 // ---- the tests by column -----------------------------------------------------------------------
 
@@ -1534,10 +932,7 @@ TEST_F(TerminalCapsTest, NoFeasiblePointIsBetterByMoreThanTheBound) {
 // a column passes up to 10 m_j.
 constexpr double kTol = 0.1 * kTau;
 
-Reading by_column(End p) {
-    p.rule = DualRule::kOwnGradient;
-    return read(p);
-}
+Reading by_column(const End &p) { return read(p); }
 
 // Two free columns, the first with the gradient `size` and an equality row that takes all of it but
 // `rest`, the second with the gradient 1 and an equality row that takes all of it but `other`.
@@ -1572,8 +967,6 @@ TEST_F(TerminalCapsTest, ByColumnTheLimitIsThatOfTheColumn) {
             EXPECT_EQ(r.caps.by_column.beyond_exact_limit, 0); // F_j is far smaller than 1.1 m_j
         }
         EXPECT_EQ(r.y, p.y);
-        // With one scale every one of them passes: 1e-8 times 1e6.
-        EXPECT_EQ(failed(read(p).caps), std::abs(rest) > 0.01 ? 3 : 0);
     }
 }
 
@@ -1769,11 +1162,10 @@ TEST_F(TerminalCapsTest, ByColumnALargeVariableIsNoReasonForRounding) {
     EXPECT_FALSE(r.caps.by_column.only_beyond_exact_limit());
 }
 
-// min K b - s / 1000 with both in [0, 1] and at 0: s should be 1. With one scale K hides it.
+// min K b - s / 1000 with both in [0, 1] and at 0: s should be 1.
 TEST_F(TerminalCapsTest, ByColumnALargeCostElsewhereHidesNothing) {
     End p({1e12, -1e-3});
     p.column(0, 0.0, 1.0, 0.0, S::kAtLower).column(1, 0.0, 1.0, 0.0, S::kAtLower);
-    EXPECT_EQ(failed(read(p).caps), 0);
     const Reading r = by_column(p);
     EXPECT_EQ(failed(r.caps), 3);
     EXPECT_EQ(r.caps.stationarity.label, 1);
@@ -1782,8 +1174,7 @@ TEST_F(TerminalCapsTest, ByColumnALargeCostElsewhereHidesNothing) {
 }
 
 // min K a + K b - s with a + s = 1, b - s = -1 and s in [0, 1] at 0, the multipliers K and K: again
-// s should be 1. Measured with |g_s| + 2 K, the sizes of its own terms, the 1 that is missing would
-// pass, as it does with one scale.
+// s should be 1.
 TEST_F(TerminalCapsTest, ByColumnLargeMultipliersThatCancelHideNothing) {
     constexpr double k = 1e9;
     End p({k, k, -1.0});
@@ -1795,7 +1186,6 @@ TEST_F(TerminalCapsTest, ByColumnLargeMultipliersThatCancelHideNothing) {
     EXPECT_EQ(failed(r.caps), 3);
     EXPECT_EQ(r.caps.stationarity.label, 2);
     EXPECT_EQ(r.caps.stationarity.rho, 1.0);
-    EXPECT_EQ(failed(read(p).caps), 0);
 }
 
 // min K a + (K - 1) s with a + s = f and f = 1 fixed: the gradient of s is large itself, and 1 is
@@ -1855,7 +1245,6 @@ TEST_F(TerminalCapsTest, ByColumnALargeWrongSignWithTinyEntriesPasses) {
     EXPECT_EQ(failed(r.caps), 0);
     EXPECT_EQ(r.y, Values{0.0});
     EXPECT_EQ(r.caps.sign.size, 1e3);
-    EXPECT_EQ(failed(read(p).caps), 24); // and it weights the side at 1
 }
 
 // A row holds nothing where x is further from its side than the tolerance, whichever way.
@@ -1997,14 +1386,13 @@ TEST_F(TerminalCapsTest, NoRowIsMissedByMoreThanTheTolerance) {
         End p({0.0, 0.0});
         p.x = {x, x};
         p.row({1.0, -1.0}, 0.0, 0.0, S::kAtLower, 0.0).row({1.0, -1.0}, 1.0, 1.0, S::kAtLower, 0.0);
-        for (const TerminalCaps &caps : {read(p).caps, by_column(p).caps}) {
-            EXPECT_EQ(failed(caps), 1);
-            EXPECT_EQ(caps.rows.failed_rows, 1);
-            EXPECT_EQ(caps.rows.row, 1);
-            EXPECT_EQ(caps.rows.violation_absolute, 1.0);
-            EXPECT_EQ(caps.rows.limit_absolute, 1e-9);
-            EXPECT_NEAR(caps.rows.over_limit, 1e9, 1.0);
-        }
+        const TerminalCaps caps = read(p).caps;
+        EXPECT_EQ(failed(caps), 1);
+        EXPECT_EQ(caps.rows.failed_rows, 1);
+        EXPECT_EQ(caps.rows.row, 1);
+        EXPECT_EQ(caps.rows.violation_absolute, 1.0);
+        EXPECT_EQ(caps.rows.limit_absolute, 1e-9);
+        EXPECT_NEAR(caps.rows.over_limit, 1e9, 1.0);
     }
 }
 
@@ -2142,6 +1530,21 @@ TEST_F(TerminalCapsTest, ByColumnTheDistanceIsThatFromTheSideOfTheMultiplier) {
     }
 }
 
+// The side of a multiplier at the upper side is side_upper, not the row's own upper side.
+TEST_F(TerminalCapsTest, ByColumnTheUpperSideIsTheOneGiven) {
+    for (const auto &[side_upper, kept] : {std::pair{2e-9, true}, {0.0, false}}) {
+        SCOPED_TRACE(side_upper);
+        End p({-1.0});
+        p.x[0] = 2e-9;
+        p.row({1.0}, -1.0, 1.0, S::kAtUpper, -1.0);
+        p.side_upper[0] = side_upper;
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), kept ? 0 : 4);
+        EXPECT_EQ(r.caps.by_column.rows_off_side, kept ? 0 : 1);
+        EXPECT_EQ(r.y, Values{kept ? -1.0 : 0.0});
+    }
+}
+
 // Column 0 passes with 0.9e-7 of the 1e-7 that its gradient 10 allows, column 1 fails with 1.1e-8.
 // It is the one that is named, though the residual of column 0 is larger.
 TEST_F(TerminalCapsTest, ByColumnTheWorstColumnIsOneThatFails) {
@@ -2199,6 +1602,19 @@ TEST_F(TerminalCapsTest, ByColumnWithoutAGradientNothingPasses) {
     EXPECT_EQ(s.y, Values{0.0});
     EXPECT_EQ(s.caps.by_column.rows_wrong_sign, 0);
     EXPECT_TRUE(s.caps.rows.holds);
+}
+
+// A residual that is not a number leaves stationarity unformed and fails test 3 only.
+TEST_F(TerminalCapsTest, ByColumnAResidualThatIsNoNumber) {
+    End p({kNaN});
+    p.column(0, -1.0, 1.0, 0.0, S::kTemporary);
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_FALSE(r.caps.stationarity.formed);
+    EXPECT_EQ(r.caps.stationarity.largest, kInf);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+    EXPECT_EQ(r.caps.by_column.failed, 1);
+    EXPECT_EQ(r.z, Values{0.0});
 }
 
 // Row multipliers, distances and what passes, against exact arithmetic.
@@ -2311,6 +1727,100 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
     EXPECT_GT(summed_exactly, 300);
 }
 
+// For every passing convex end, a small perturbation of x that stays in the box and meets every
+// row between p.row_lower and p.row_upper exactly is compared with the bound of the header. The
+// sides of the rows and of the multipliers agree in random_end; an end where they do not is
+// skipped. A row with equal sides leaves no room for the perturbation and no point is found.
+TEST_F(TerminalCapsTest, ByColumnNoFeasiblePointIsBetterByMoreThanTheBound) {
+    Draw draw(20261227);
+    int compared = 0;
+    int better = 0;
+    for (int c = 0; c < 20000 && (compared < 200 || better < 20); ++c) {
+        SCOPED_TRACE(c);
+        const End p = random_end(draw, true);
+        const Reading r = by_column(p);
+        if (!r.caps.passed()) {
+            continue;
+        }
+        bool same_sides = true;
+        for (std::size_t i = 0; i < p.a.size(); ++i) {
+            same_sides = same_sides && p.side_lower[i] == p.row_lower[i] &&
+                         p.side_upper[i] == p.row_upper[i];
+        }
+        if (!same_sides) {
+            continue;
+        }
+        const std::size_t n = p.c.size();
+        Values xp;
+        bool found = false;
+        for (int attempt = 0; attempt < 16 && !found; ++attempt) {
+            Values direction(n, 0.0);
+            bool any = false;
+            for (std::size_t j = 0; j < n; ++j) {
+                double d = small(draw);
+                if (p.lower[j] == p.upper[j]) {
+                    d = 0.0;
+                } else if (p.x[j] <= p.lower[j] && d < 0.0) {
+                    d = -d;
+                } else if (p.x[j] >= p.upper[j] && d > 0.0) {
+                    d = -d;
+                }
+                direction[j] = d;
+                any = any || d != 0.0;
+            }
+            if (!any) {
+                continue;
+            }
+            const double step = std::ldexp(1.0, -38);
+            Values candidate(n);
+            bool inside = true;
+            for (std::size_t j = 0; j < n; ++j) {
+                candidate[j] = p.x[j] + step * direction[j];
+                inside = inside && p.lower[j] <= candidate[j] && candidate[j] <= p.upper[j];
+            }
+            if (!inside || candidate == p.x) {
+                continue;
+            }
+            bool meets = true;
+            for (std::size_t i = 0; i < p.a.size(); ++i) {
+                const Dyadic activity = dot(p.a[i], candidate);
+                if (std::isfinite(p.row_lower[i]) && dy_cmp(activity, exact(p.row_lower[i])) < 0) {
+                    meets = false;
+                }
+                if (std::isfinite(p.row_upper[i]) && dy_cmp(activity, exact(p.row_upper[i])) > 0) {
+                    meets = false;
+                }
+            }
+            if (meets) {
+                xp = std::move(candidate);
+                found = true;
+            }
+        }
+        if (!found) {
+            continue;
+        }
+        ++compared;
+        const ExactEnd e = exact_end(p, r.y);
+        ASSERT_TRUE(e.sides_exist);
+        Dyadic bound = e.complementarity;
+        for (std::size_t j = 0; j < n; ++j) {
+            const Dyadic g = dy_abs(dy_add(exact(p.c[j]), dot(p.h[j], p.x)));
+            const Dyadic unit = times(0.1 * p.dual_tolerance, larger(exact(1.0), g));
+            const Dyadic limit = times(10.0, unit);
+            bound = dy_add(bound, dy_mul(limit, dy_abs(dy_sub(exact(xp[j]), exact(p.x[j])))));
+        }
+        End q = p;
+        q.x = xp;
+        const Dyadic before = e.twice_objective;
+        const Dyadic after = exact_end(q, r.y).twice_objective;
+        const Dyadic decrease = dy_mul(exact(0.5), dy_sub(before, after)); // q(x) - q(x')
+        ASSERT_LE(dy_cmp(decrease, bound), 0);
+        better += dy_sign(decrease) > 0 ? 1 : 0;
+    }
+    EXPECT_GE(compared, 200);
+    EXPECT_GE(better, 20);
+}
+
 // A column is empty only without a cost, without an entry of H and without one of the rows, each
 // compared with 0 exactly. A stored 0 is no entry.
 TEST_F(TerminalCapsTest, AColumnIsEmptyWithoutAnyTerm) {
@@ -2357,7 +1867,6 @@ TEST_F(TerminalCapsTest, WhichVariablesAreWeaklyHeld) {
         for (const bool in_a_term : {true, false}) {
             End p({0.0, c.multiplier});
             p.dual_tolerance = kHeld;
-            p.rule = DualRule::kOwnGradient;
             p.h[1][1] = in_a_term ? 1.0 : 0.0;
             p.column(1, c.low, c.high, 0.0, c.where);
             const bool empty = !in_a_term && c.multiplier == 0.0;
@@ -2368,7 +1877,6 @@ TEST_F(TerminalCapsTest, WhichVariablesAreWeaklyHeld) {
     for (const auto &[z, weak] : {std::pair{4.0 * kHeld, true}, {4.0 * kHeld + 0x1p-40, false}}) {
         End p({4.0});
         p.dual_tolerance = kHeld;
-        p.rule = DualRule::kOwnGradient;
         p.column(0, 0.0, 1.0, 0.0, S::kAtLower);
         p.row({1.0}, 0.0, 0.0, S::kAtLower, 4.0 - z);
         EXPECT_EQ(read(p).weak, weak ? Labels{0} : Labels{});
@@ -2403,7 +1911,6 @@ TEST_F(TerminalCapsTest, WhichRowsAreWeaklyHeld) {
             End p({c.entries[0] * c.multiplier, c.entries[1] * c.multiplier});
             p.dual_tolerance = kHeld;
             p.stores_zeros = true; // {1, 0} has one entry
-            p.rule = DualRule::kOwnGradient;
             for (int j = 2 - c.fixed; j < 2; ++j) {
                 p.column(j, 0.0, 0.0, 0.0, S::kAtLower);
             }
@@ -2639,7 +2146,8 @@ TEST_F(TerminalCapsTest, TheModeOfTheCallerDoesNotMatter) {
             ASSERT_EQ(r.caps.stationarity.largest, before.caps.stationarity.largest);
             ASSERT_EQ(r.caps.stationarity.floor, before.caps.stationarity.floor);
             ASSERT_EQ(r.caps.complementarity.size, before.caps.complementarity.size);
-            ASSERT_EQ(r.caps.complementarity.limit, before.caps.complementarity.limit);
+            ASSERT_TRUE(std::isnan(r.caps.complementarity.limit));
+            ASSERT_TRUE(std::isnan(before.caps.complementarity.limit));
             ASSERT_FALSE(convex);
         }
     }

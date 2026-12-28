@@ -116,7 +116,6 @@ TEST_F(FinishedPointSeams, ARowOffItsSideCertifiesNoStrictMinimizer) {
     in.optimality_tolerance = 1e-9;
     in.feasibility_tolerance = 1e-9;
     KernelOptions options;
-    options.dual_rule = hven::detail::cert::DualRule::kOwnGradient;
     options.certify_second_order = true;
     KernelStart start; // the row holds x
     start.kind = StartKind::kWarm;

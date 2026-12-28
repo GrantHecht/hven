@@ -413,6 +413,7 @@ TEST_F(StrictAllocation, TheTestsOfAnEnd) {
     in.price = price;
     in.feasibility_tolerance = 1e-9;
     in.dual_tolerance = 1e-8;
+    in.optimality_tolerance = 1e-9;
     std::array<double, 2> y{};
     std::array<double, 2> z{};
     TerminalCaps caps;
@@ -428,15 +429,6 @@ TEST_F(StrictAllocation, TheTestsOfAnEnd) {
     EXPECT_EQ(order, SecondOrder::kConvex);
     EXPECT_GE(n.calls, 8);
     EXPECT_EQ(n.guarded, 0);
-
-    // By column. The bound of column 1 holds with the multiplier 1, and column 0 is summed exactly.
-    in.dual_rule = DualRule::kOwnGradient;
-    in.optimality_tolerance = 1e-9;
-    const Count by_column = run([&] { caps = read_terminal_caps(in, y, z); });
-    EXPECT_TRUE(caps.passed());
-    EXPECT_EQ(caps.exact_columns, 1);
-    EXPECT_GT(by_column.calls, 0);
-    EXPECT_EQ(by_column.guarded, 0);
 }
 
 // M = (4, 2; 2, 5).

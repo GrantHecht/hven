@@ -36,9 +36,8 @@ constexpr int kLimit = 300;
 
 // min 2^99 x^2 - 2^100 x + 2^40 y with x = y and 2^-1000 y >= 0, from (1, 1), where both are basic
 // and the slack of the second row is superbasic. The stored row has the entry 1/2, so that the
-// multiplier of the slack in units of the given row is 2^1040, no double: with one scale the size
-// of the multipliers is infinite before each step and after it. The Newton step is -2^-60 and
-// leaves x as it is.
+// multiplier of the slack in units of the given row is 2^1040, no double. The Newton step is -2^-60
+// and leaves x as it is.
 TEST(KernelStep, NewtonStepsThatHalveNothingComeToAnEnd) {
     Qp q{
         {{1.0, -1.0}, {0.0, 0x1p-1000}}, {{0.0, 0.0}, {0.0, kInf}}, {{-kInf, kInf}, {-kInf, kInf}}};
@@ -49,7 +48,6 @@ TEST(KernelStep, NewtonStepsThatHalveNothingComeToAnEnd) {
     in.convex_declared = true;
     in.optimality_tolerance = in.feasibility_tolerance = 0x1p-30;
     KernelOptions options;
-    options.dual_rule = hc::DualRule::kOneScale;
     options.max_iterations = kLimit;
     const KernelResult r = minimize(
         in, from({S::kBasic, S::kBasic, S::kNonbasic, S::kSuperbasic}, {1.0, 1.0}), options);
@@ -77,7 +75,6 @@ TEST(KernelStep, ANewtonStepThatIsCutOffEndsItsDirection) {
     in.feasibility_tolerance = 0x1p-110;
     in.infinite_bound = kInf;
     KernelOptions options;
-    options.dual_rule = hc::DualRule::kOwnGradient;
     options.max_iterations = kLimit;
     const Point x{1.0, 1.0, 1.0, 0x1p100};
     const KernelResult r = minimize(in,

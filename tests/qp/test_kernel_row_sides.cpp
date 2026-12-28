@@ -387,9 +387,7 @@ TEST(KernelRowSides, RandomProblemsNearTheLimit) {
 // x = 0 and x >= 1.8e-9 with the cost c x, from the point 1.8e-9 on the second row. The moved sides
 // leave [0.8625e-9, 0.9375e-9], and phase 1 comes down to its upper end. There the equality row is
 // at the upper one of its two sides, and has the price of an upper side.
-Outcome minimize_after_a_move(
-    double cost, const std::function<void(const TraceEvent &)> &on = {},
-    hven::detail::cert::DualRule rule = hven::detail::cert::DualRule::kOwnGradient) {
+Outcome minimize_after_a_move(double cost, const std::function<void(const TraceEvent &)> &on = {}) {
     Qp q({{1.0}, {1.0}}, {{0.0, 0.0}, {1.8e-9, kInf}}, {{-1.0, 1.0}});
     q.cost = {cost};
     KernelStart start;
@@ -399,7 +397,6 @@ Outcome minimize_after_a_move(
     start.labels.side.assign(3, Side::kLower);
     Outcome out;
     KernelOptions o;
-    o.dual_rule = rule;
     o.trace = [&](const TraceEvent &e) {
         out.trace.push_back(e);
         if (on) {
@@ -433,23 +430,14 @@ TEST(KernelRowSides, TheOptimalityPhaseGoesOnAtTheMovedSides) {
 }
 
 // The tests of the finished point read the sides before the move. The working row misses its own by
-// 15/16 of the tolerance, and that times its price is what the last test adds up. By column it has
-// no limit; with one scale it is too much at a price of 1000, where 100 tolerances are allowed.
+// 15/16 of the tolerance, and that times its price is what the last test adds up.
 TEST(KernelRowSides, AFinishedPointIsTestedAtTheSidesBeforeTheMove) {
-    using hven::detail::cert::DualRule;
-    for (const auto &[cost, rule] : {std::pair{-1.0, DualRule::kOneScale},
-                                     {1.0, DualRule::kOneScale},
-                                     {-1000.0, DualRule::kOneScale},
-                                     {1000.0, DualRule::kOneScale},
-                                     {-1000.0, DualRule::kOwnGradient},
-                                     {1000.0, DualRule::kOwnGradient}}) {
+    for (const double cost : {-1.0, 1.0, -1000.0, 1000.0}) {
         SCOPED_TRACE(cost);
-        const bool passes = std::abs(cost) == 1.0 || rule == DualRule::kOwnGradient;
-        const Outcome s = minimize_after_a_move(cost, {}, rule);
+        const Outcome s = minimize_after_a_move(cost);
         expect_outcome(s.r.row_sides, 1, 0, 0);
-        EXPECT_EQ(s.r.status, passes ? KernelStatus::kOptimal : KernelStatus::kInexact);
-        EXPECT_EQ(s.r.reason, passes ? KernelReason::kNone : KernelReason::kComplementarity)
-            << to_string(s.r.reason);
+        EXPECT_EQ(s.r.status, KernelStatus::kOptimal);
+        EXPECT_EQ(s.r.reason, KernelReason::kNone) << to_string(s.r.reason);
         ASSERT_TRUE(s.r.finished.has_value());
         const auto &caps = s.r.finished->caps;
         EXPECT_NEAR(caps.rows.violation_absolute, 0.9375e-9, 1e-15);

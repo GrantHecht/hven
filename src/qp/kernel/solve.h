@@ -430,7 +430,7 @@ class Solve : private SolveVectors {
     [[nodiscard]] cert::EndPoint end_point_here() const;
     [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
     // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j,
-    // 10 m_j + F_j or 10 m_j - 3 F_j. With one scale all four are the same number.
+    // 10 m_j + F_j or 10 m_j - 3 F_j.
     enum class Reach { kWork, kNewton, kKept };
     [[nodiscard]] double limit_of_column(Index j, Reach reach) const;
     // Of a label, for its multiplier in stored units. A slack has the smallest one over the columns
@@ -467,7 +467,8 @@ class Solve : private SolveVectors {
     // These return false if the solve has ended.
     bool start_optimality();
     void prepare_multipliers(); // what the readings of the gradient and the multipliers need
-    bool read_gradient();       // at x, as cost_, with its error and the tolerance of a multiplier
+    bool read_gradient();       // at x, as cost_, with its error, and the tolerance of a multiplier
+                                // (nothing reads it)
     bool relabel(Index l, LabelState to);
     Next optimality_iteration();
     Next optimality_reset(ResetKind kind);
@@ -659,7 +660,7 @@ class Solve : private SolveVectors {
     Work stop_undecided(Index ReducedCounters::*cause);
     [[nodiscard]] bool is_stationary() const;
     void keep_stationary();
-    // In the caller's units; by column divided by its limit, +inf without one.
+    // Divided by its limit, +inf without one.
     [[nodiscard]] double largest_reduced_multiplier() const;
     // kGoOn: two_.newton says whether there is a direction, or nothing to do. With two_.asked the
     // step is made for every multiplier but 0.

@@ -100,10 +100,6 @@ double Solve::limit_of(Index l, Reach reach, Share share) const {
 }
 
 bool Solve::beyond_tolerance(Index l, double multiplier, Reach reach) const {
-    if (options_.dual_rule == cert::DualRule::kOneScale) {
-        const double size = size_in_callers_units(l, multiplier);
-        return !is_finite(size) || size > two_.tolerance;
-    }
     // A column without its numbers has a limit below 0 and is beyond it.
     const double size = std::abs(multiplier);
     if (!is_slack(l)) {
@@ -125,9 +121,6 @@ bool Solve::beyond_tolerance(Index l, double multiplier, Reach reach) const {
 }
 
 bool Solve::counts_against_the_end(Index l, double multiplier) const {
-    if (options_.dual_rule == cert::DualRule::kOneScale) {
-        return beyond_tolerance(l, multiplier, Reach::kKept);
-    }
     const auto beyond = [this](Index j) {
         return !(two_.left_over[at(j)] <= limit_of_column(j, Reach::kKept));
     };
@@ -642,21 +635,17 @@ Solve::Work Solve::read_multipliers() {
             testing::OptimalityPhaseSeam::on_multipliers(pi_, factors_are_updated());
         }
 #endif
-        if (options_.dual_rule != cert::DualRule::kOneScale) {
-            drop_basic_slacks();
-        }
+        drop_basic_slacks();
     }
     cert::multipliers(columns(), cost_, pi_, two_.multiplier);
     if (!all_finite(two_.multiplier)) {
         raise(BasisReason::kNonfiniteSolve);
         return Work::kEnd;
     }
-    if (options_.dual_rule != cert::DualRule::kOneScale) {
-        read_limits();
-        const Work work = refine_multipliers();
-        if (work != Work::kGoOn) {
-            return work;
-        }
+    read_limits();
+    const Work work = refine_multipliers();
+    if (work != Work::kGoOn) {
+        return work;
     }
     two_.evaluated = two_.multiplier;
     for (Index l = 0; l < total(); ++l) {
@@ -877,9 +866,7 @@ bool Solve::take_second_chance(ReleaseLedger &ledger) {
     two_.second_chance_used = true;
     two_.smallest_label = true;
     two_.aside = false; // another side can stop them now, and the Newton step
-    if (options_.dual_rule != cert::DualRule::kOneScale) {
-        two_.stationary = false;
-    }
+    two_.stationary = false;
     ledger.clear();
     ++out_.optimality.second_ledgers;
     return true;
@@ -971,9 +958,8 @@ Solve::Work Solve::release() {
         }
         // Released again it would find no place in the factor, and that ends the solve. Beyond the
         // limit it does: a larger factor helps then.
-        if (options_.dual_rule != cert::DualRule::kOneScale && two_.reduced.full() &&
-            (two_.no_room[at(l)] & kRefusedOnce) != 0 && !beyond_tolerance(l, d, Reach::kKept) &&
-            !counts_against_the_end(l, d)) {
+        if (two_.reduced.full() && (two_.no_room[at(l)] & kRefusedOnce) != 0 &&
+            !beyond_tolerance(l, d, Reach::kKept) && !counts_against_the_end(l, d)) {
             continue;
         }
         if (known && ledger_refuses(l)) { // before the sign: that can cost a solve
@@ -1360,8 +1346,7 @@ Solve::Work Solve::zero_step(const Stop &stop) {
 
 bool Solve::newton_step_is_missing() const {
     const std::span<const Index> labels = two_.reduced.labels();
-    return options_.dual_rule != cert::DualRule::kOneScale && is_stationary() &&
-           std::any_of(labels.begin(), labels.end(), [this](Index l) {
+    return is_stationary() && std::any_of(labels.begin(), labels.end(), [this](Index l) {
                const double d = two_.multiplier[at(l)];
                return beyond_tolerance(l, d, Reach::kWork) && counts_against_the_end(l, d);
            });

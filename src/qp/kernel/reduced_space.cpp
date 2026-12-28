@@ -221,12 +221,8 @@ double Solve::largest_reduced_multiplier() const {
     double largest = 0.0;
     for (const Index l : two_.reduced.labels()) {
         const double d = two_.multiplier[at(l)];
-        if (options_.dual_rule == cert::DualRule::kOneScale) {
-            largest = std::max(largest, size_in_callers_units(l, d));
-        } else {
-            const double limit = limit_of(l, Reach::kNewton, Share::kWhole);
-            largest = std::max(largest, limit > 0.0 ? std::abs(d) / limit : kInf);
-        }
+        const double limit = limit_of(l, Reach::kNewton, Share::kWhole);
+        largest = std::max(largest, limit > 0.0 ? std::abs(d) / limit : kInf);
     }
     return largest;
 }

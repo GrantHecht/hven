@@ -42,7 +42,6 @@ namespace {
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-constexpr double kComplementarityFactor = 100.0;
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
@@ -181,10 +180,6 @@ double quotient_up(double size, double divisor) {
     return size == 0.0 && divisor > 0.0 ? 0.0 : or_infinite(div_up(size, divisor));
 }
 
-void see_weak(TerminalCaps &out, Standing s, bool fixed, double v) {
-    out.weak_sides += working(s) && !fixed && std::fabs(v) <= out.tolerance ? 1 : 0;
-}
-
 bool fixed_row(const TerminalPoint &p, std::size_t i) { return p.side_lower[i] == p.side_upper[i]; }
 
 HVEN_CERT_NOINLINE void read_rows_body(const RowTest &test, std::span<const int> exponent,
@@ -211,49 +206,15 @@ HVEN_CERT_NOINLINE double scale_body(double t, double tau) {
     return tau > 0.0 && std::isfinite(t) ? std::max(1.0, div_dn(t, tau)) : kNaN;
 }
 
-// The steps (i) to (iii) and their part of test 2. Returns the first row whose y is not finite, -1
-// if there is none.
-HVEN_CERT_NOINLINE Index rows_body(const TerminalPoint &p, std::span<double> y,
-                                   std::span<const double> row_max, TerminalCaps &out) {
-    const std::size_t n = p.x.size();
-    Index bad = -1;
-    out.sign.size = 0.0;
-    out.wrong_signed.rows = 0.0;
-    for (std::size_t i = 0; i < y.size(); ++i) {
-        const Standing s = p.standing[n + i];
-        const bool fixed = fixed_row(p, i);
-        // One operation: the power of two alone can be infinite where the result is not.
-        y[i] = working(s) || s == Standing::kTemporary ? std::scalbn(p.price[i], p.rows.exponent[i])
-                                                       : 0.0;
-        if (!std::isfinite(y[i]) && bad < 0) {
-            bad = static_cast<Index>(i);
-        }
-        const double part = wrong_part(s, fixed, y[i]);
-        see(out.sign.size, out.sign.label, part, static_cast<Index>(n + i));
-        if (part > 0.0 && part <= out.tolerance) {
-            y[i] = 0.0;
-            ++out.zeroed;
-        } else if (part != 0.0) {
-            see(out.wrong_signed.rows, out.wrong_signed.row,
-                mul_up(part, std::max(1.0, row_max[i])), static_cast<Index>(i));
-        }
-        see_weak(out, s, fixed, y[i]);
-    }
-    return bad;
-}
-
 // Of the caller's matrix: the entry was multiplied by a power of two, so this is exact.
 double callers_entry(const TerminalPoint &p, std::size_t t) {
     return std::scalbn(p.columns.value[t], -p.rows.exponent[at(p.columns.row[t])]);
 }
 
-// The caller's matrix, with the largest magnitude of each row.
-HVEN_CERT_NOINLINE void unscale_body(const TerminalPoint &p, std::span<double> value,
-                                     std::span<double> row_max) {
+// The caller's matrix.
+HVEN_CERT_NOINLINE void unscale_body(const TerminalPoint &p, std::span<double> value) {
     for (std::size_t t = 0; t < value.size(); ++t) {
-        const std::size_t i = at(p.columns.row[t]);
         value[t] = callers_entry(p, t);
-        row_max[i] = std::max(row_max[i], std::fabs(value[t]));
     }
 }
 
@@ -325,71 +286,6 @@ double left_over(Standing s, bool fixed, double lo, double hi) {
         return 0.0;
     }
     return s == Standing::kAtLower ? below(lo) : above(hi);
-}
-
-// The step (iv) with test 3 and the rest of test 2. `w` holds the values in double. Returns the
-// first column whose z is not finite, -1 if there is none.
-HVEN_CERT_NOINLINE Index columns_body(const TerminalPoint &p, const SparseColumns &a,
-                                      std::span<const double> gradient,
-                                      std::span<const double> gradient_error,
-                                      std::span<const double> y, std::span<const double> w,
-                                      std::span<double> z, TerminalCaps &out) {
-    ExactAccumulator sum;
-    Index bad = -1;
-    double worst = 0.0;
-    Index unused = -1;
-    StationarityReading &cap = out.stationarity;
-    cap.holds = std::isfinite(out.tolerance);
-    cap.largest = 0.0;
-    out.wrong_signed.bounds = 0.0;
-    for (std::size_t j = 0; j < z.size(); ++j) {
-        const Standing s = p.standing[j];
-        const bool fixed = p.lower[j] == p.upper[j];
-        const auto label = static_cast<Index>(j);
-        // (2): the error of the gradient, H x included, and that of the sum with the returned y.
-        const double floor = multiplier_rounding_bound(a, label, gradient[j], gradient_error[j], y);
-        const bool exact = !(floor <= out.tolerance);
-        Enclosure e{w[j], w[j], w[j]};
-        if (exact) {
-            e = exact_price(p, a, y, j, sum);
-            ++out.exact_columns;
-        }
-        const double rho = left_over(s, fixed, e.lo, e.hi);
-        // (1): rho + floor up, t + floor down; an exact rho is rounded up already.
-        // Nothing is left over in a fixed column, whatever its w is.
-        const double size = exact || (working(s) && fixed) ? rho : add_up(rho, floor);
-        const double limit = exact ? out.tolerance : add_dn(out.tolerance, floor);
-        const bool holds = size <= limit;
-        see(cap.largest, unused, size, label);
-        if (cap.label < 0 || (cap.holds && !holds) || (cap.holds == holds && size > worst)) {
-            worst = size;
-            cap.rho = rho;
-            cap.floor = floor;
-            cap.exact = exact;
-            cap.label = label;
-        }
-        cap.holds = cap.holds && holds;
-
-        z[j] = working(s) || fixed ? e.value : 0.0;
-        if (!std::isfinite(z[j]) && bad < 0) {
-            bad = label;
-        }
-        const double part = wrong_part(s, fixed, z[j]); // 0 for a temporary, whose z is 0
-        see(out.wrong_signed.bounds, out.wrong_signed.column, part, label);
-        see(out.sign.size, out.sign.label, s == Standing::kTemporary ? rho : part, label);
-        see_weak(out, s, fixed, z[j]);
-    }
-    cap.limit = 2.0 * out.tolerance;
-    cap.formed = !std::isnan(cap.largest) && !std::isnan(cap.limit);
-    cap.largest = or_infinite(cap.largest);
-    cap.relative = quotient_up(cap.largest, out.scale);
-    out.sign.limit = out.tolerance;
-    out.sign.formed = !std::isnan(out.sign.size) && !std::isnan(out.sign.limit);
-    // (1): nothing is rounded in the parts of y and z; that of a temporary is an exact rho or w_j.
-    out.sign.size = or_infinite(out.sign.size);
-    out.sign.holds = std::isfinite(out.tolerance) && out.sign.size <= out.sign.limit;
-    out.sign.relative = quotient_up(out.sign.size, out.scale);
-    return bad;
 }
 
 // ---- the tests by column ----
@@ -614,46 +510,6 @@ HVEN_CERT_NOINLINE void reason_body(const Lost &by_sign, const Lost &by_distance
     }
 }
 
-// The side that each multiplier weights, 0 for one that is 0 or weights a side that is not there.
-HVEN_CERT_NOINLINE void sides_body(const TerminalPoint &p, std::span<const double> y,
-                                   std::span<double> side, std::span<std::uint8_t> wanted) {
-    for (std::size_t i = 0; i < y.size(); ++i) {
-        const double r = y[i] > 0.0 ? p.side_lower[i] : p.side_upper[i];
-        wanted[i] = y[i] != 0.0 && std::isfinite(r) ? 1 : 0;
-        side[i] = wanted[i] != 0 ? r : 0.0;
-    }
-}
-
-// `distance` is rounded to nearest, on the scaled rows.
-HVEN_CERT_NOINLINE void complementarity_body(const TerminalPoint &p, std::span<const double> y,
-                                             std::span<const std::uint8_t> wanted,
-                                             std::span<const double> distance, TerminalCaps &out) {
-    double sum = 0.0;
-    for (std::size_t i = 0; i < y.size(); ++i) {
-        if (wanted[i] != 0) {
-            // (1), the left side. One double up on the scaled row covers the rounding of the
-            // distance, before a power of two can enlarge that of a subnormal one; one more covers
-            // a subnormal result.
-            const double r = succ(std::scalbn(succ(std::fabs(distance[i])), -p.rows.exponent[i]));
-            sum = add_up(sum, mul_up(std::fabs(y[i]), r));
-        } else if (y[i] != 0.0) {
-            sum = kInf;
-        }
-    }
-    CapReading &cap = out.complementarity;
-    cap.size = sum;
-    if (out.objective.formed()) {
-        // (1), the right side. The end nearer to 0 is a lower bound of |q(x)|; it is below 0 if 0
-        // is inside.
-        const double scale = std::max(1.0, std::max(out.objective.lo, -out.objective.hi));
-        cap.limit = mul_dn(mul_dn(kComplementarityFactor, p.feasibility_tolerance), scale);
-        cap.relative = quotient_up(sum, scale);
-    }
-    cap.formed = !std::isnan(cap.size) && !std::isnan(cap.limit);
-    cap.size = or_infinite(cap.size);
-    cap.holds = cap.size <= cap.limit; // no if there is no limit
-}
-
 HVEN_CERT_NOINLINE bool diagonal_body(const SymCsrView &h) {
     for (Index j = 0; j < h.n; ++j) {
         for (Index t = h.outer[j]; t < h.outer[j + 1]; ++t) {
@@ -802,12 +658,9 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::sp
 // Everything but the set of the failed tests.
 TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<double> z,
                       CapsWork &work) {
-    const std::size_t n = p.x.size();
-    const std::size_t m = y.size();
     TerminalCaps out;
     // No work array is made under a guard.
     auto &value = anew(work.value, p.columns.value.size());
-    auto &row_max = anew(work.row_max, m);
 
     Defect defect;
     {
@@ -832,46 +685,11 @@ TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<dou
         out.scale = scale_body(out.tolerance, p.dual_tolerance);
         objective_body(p, out);
     }
-    const TerminalCaps without_multipliers = out;
-
-    Index bad = -1;
     {
         const FpEnvGuard guard;
-        unscale_body(p, value, row_max);
+        unscale_body(p, value);
     }
-    if (p.dual_rule != DualRule::kOneScale) {
-        return read_by_column(p, y, z, out, work);
-    }
-    auto &gradient = anew(work.gradient, n + m); // by label; that of a slack is 0
-    auto &gradient_error = anew(work.gradient_error, n);
-    auto &w = anew(work.w, n + m);
-    auto &side = anew(work.side, m);
-    auto &distance = anew(work.distance, m);
-    auto &mark = anew(work.mark, m);
-    {
-        const FpEnvGuard guard;
-        bad = rows_body(p, y, row_max, out);
-    }
-    bad = bad < 0 ? bad : bad + static_cast<Index>(n);
-    if (bad < 0) {
-        const SparseColumns a{p.columns.rows, p.columns.start, p.columns.row, value};
-        read_gradient(p, std::span<double>(gradient).first(n), gradient_error);
-        multipliers(a, gradient, y, w);
-        const FpEnvGuard guard;
-        bad = columns_body(p, a, gradient, gradient_error, y, w, z, out);
-    }
-    if (bad >= 0) {
-        return without(without_multipliers, bad, y, z);
-    }
-    {
-        const FpEnvGuard guard;
-        sides_body(p, y, side, mark);
-    }
-    exact_distances(p.rows, p.x, side, mark, distance);
-    const FpEnvGuard guard;
-    complementarity_body(p, y, mark, distance, out);
-    out.outcome = CapsOutcome::kFailed; // until none is in the set
-    return out;
+    return read_by_column(p, y, z, out, work);
 }
 
 } // namespace

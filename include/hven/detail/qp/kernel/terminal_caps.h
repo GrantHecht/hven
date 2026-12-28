@@ -19,24 +19,21 @@
 /// @file
 /// @brief The tests that a finished point of the QP kernel and its multipliers have to pass before
 /// the point may be called optimal, and what is known of the second order there. The kernel tests
-/// the rows and then every column by itself; with one scale there are four tests.
+/// the rows and then every column by itself; the tests are named 1 to 4 below.
 ///
 /// The problem: minimize q(x) = c'x + x'Hx / 2 with every row a_i'x between its sides and x in the
 /// kernel's box. The signs: H x + c = A'y + z, so a multiplier of a lower side is >= 0 and one of
 /// an upper side <= 0.
 ///
 /// WHAT FOLLOWS IF ALL FOUR TESTS PASS, in exact arithmetic on the stored doubles, with the
-/// returned y and the limits e3, e4 of the tests 3 and 4: for every v in the box that meets every
-/// row between `side_lower` and `side_upper`, and for any symmetric H,
-///   (c + H x)'(v - x) >= -(e3 sum_j |v_j - x_j| + e4),
-/// and therefore q(x) - q(v) <= e3 sum_j |v_j - x_j| + e4 if H is positive semidefinite. Without
-/// that nothing is said about points far away. The bound grows with the distance: that the
-/// objective is within a tolerance of the best value does not follow.
-///
-/// With the tests BY COLUMN (read_terminal_caps) the same holds with other numbers: in place of
-/// e3 sum_j |v_j - x_j| there is sum_j 10 m_j |v_j - x_j|, the limits of the columns, and in place
-/// of e4 the sum of |y_i| times the distance of row i from its side, which is reported and
-/// has no limit there. `limit` of both readings is a NaN then.
+/// returned y: for every v in the box that meets every row between `side_lower` and `side_upper`,
+/// and for any symmetric H,
+///   (c + H x)'(v - x) >= -(sum_j 10 m_j |v_j - x_j| + sum_i |y_i| d_i),
+/// where d_i is the distance of row i from its side, and therefore
+/// q(x) - q(v) <= sum_j 10 m_j |v_j - x_j| + sum_i |y_i| d_i if H is positive semidefinite.
+/// Without that nothing is said about points far away. The bound grows with the distance: that
+/// the objective is within a tolerance of the best value does not follow. The sum over the rows
+/// is reported and has no limit; `limit` of tests 2, 3 and 4 is a NaN.
 ///
 /// NOT TESTED, and nothing follows without it: that `rows` and `columns` hold the same matrix
 /// (tests 1 and 4 read the one, test 3 the other), and that H is symmetric with both triangles
@@ -72,10 +69,8 @@ struct TerminalPoint {
     std::span<const Standing> standing; ///< by label
     std::span<const double> price;      ///< pi, by row
     double feasibility_tolerance = 0.0;
-    double dual_tolerance = 0.0; ///< of a multiplier at scale 1
-    /// With another rule than kOneScale read_terminal_caps() reads the tests by column (see there).
-    DualRule dual_rule = DualRule::kOneScale;
-    double optimality_tolerance = 0.0; ///< of the tests by column: the tolerance of dual_limits.h
+    double dual_tolerance = 0.0;       ///< of a multiplier at scale 1
+    double optimality_tolerance = 0.0; ///< of the tests: the tolerance of dual_limits.h
 };
 
 enum class CapsOutcome : std::uint8_t {
@@ -122,10 +117,10 @@ class CapSet {
     unsigned bits_ = 0;
 };
 
-// The readings. Every size and every quotient is an UPPER bound of the exact value, every limit and
-// every divisor a LOWER bound. A size or quotient that could not be formed is +inf, a limit is a
-// NaN; `formed` is false if the size or the limit of a test is missing, and then the test does not
-// hold. A size can be +inf and formed: a multiplier that weights a side that is not there.
+// The readings. Every size and every quotient is an UPPER bound of the exact value, every limit
+// and every divisor a LOWER bound. A size or quotient that could not be formed is +inf, a limit
+// is a NaN; `formed` speaks of the sizes, and the limits of tests 2, 3 and 4 are NaN. A size can
+// be +inf and formed: a multiplier that weights a side that is not there.
 // Test 2 reads the multipliers as they are formed, |w_j| of a temporary column in double included:
 // how far that is from the exact value is bounded in test 3.
 
@@ -149,30 +144,33 @@ struct CapReading {
     bool holds = false;
     bool formed = false;
     double size = std::numeric_limits<double>::infinity();
-    double limit = std::numeric_limits<double>::quiet_NaN(); ///< t or e4
-    /// size / s in test 2, size / max(1, |q(x)|) in test 4.
+    double limit = std::numeric_limits<double>::quiet_NaN(); ///< NaN: no limit is read
+    /// +inf: neither test forms a quotient.
     double relative = std::numeric_limits<double>::infinity();
     Index label = -1; ///< test 2: the label it belongs to, -1 if there is none
 };
 
 /// Test 3.
 struct StationarityReading {
-    bool holds = false; ///< not the same as largest <= limit: with an exact sum the limit is t
+    bool holds = false; ///< every tested column within its 10 m_j; exact sums use that limit too
     bool formed = false;
-    double largest = std::numeric_limits<double>::infinity();  ///< of all rho_j
-    double limit = std::numeric_limits<double>::quiet_NaN();   ///< e3 = 2 t
-    double relative = std::numeric_limits<double>::infinity(); ///< largest / s
+    double largest = std::numeric_limits<double>::infinity(); ///< of all rho_j
+    double limit = std::numeric_limits<double>::quiet_NaN();  ///< NaN: no limit is read
+    /// `rho_j` over `m_j` of the column that decides.
+    double relative = std::numeric_limits<double>::infinity();
     // The column that decides: one that fails comes before every one that passes.
     Index label = -1;   ///< -1 without a column
     double rho = 0.0;   ///< in double, no bound without `floor`; or the exact one rounded up
     double floor = 0.0; ///< the bound of the rounding in double; +inf if there is none
-    bool exact = false; ///< `floor` is above t: the terms were summed exactly
+    // Summed exactly: the double rho with `floor` is beyond 10 m_j, or a returned z_j has `floor`
+    // above m_j.
+    bool exact = false;
 };
 
 /// The largest wrong-signed parts of the RETURNED y and z, in absolute units; no test reads them.
 /// +inf with an outcome that returns no multipliers.
 struct WrongSigned {
-    /// The part of y_i as in (ii) below, times max(1, max_j |a_ij|); rounded up.
+    /// 0: a wrong-signed y_i is set to 0 in (a) below.
     double rows = std::numeric_limits<double>::infinity();
     Index row = -1;
     double bounds = std::numeric_limits<double>::infinity(); ///< that of z_j, exact
@@ -186,7 +184,7 @@ struct Enclosed {
     [[nodiscard]] bool formed() const { return is_finite(lo); }
 };
 
-/// Of the tests by column only.
+/// Of the column tests.
 struct ColumnTests {
     Index rows_wrong_sign = 0; ///< y_i set to 0 in step (a)
     Index rows_off_side = 0;   ///< in step (b)
@@ -231,9 +229,8 @@ struct TerminalCaps {
     Enclosed curvature;
     WrongSigned wrong_signed;
 
-    Index zeroed = 0;        ///< row multipliers of the wrong sign set to 0
     Index exact_columns = 0; ///< columns whose w_j was summed exactly
-    /// Working sides of labels with two different sides whose multiplier is at most t.
+    /// Working sides with two different sides, weak at 10 m_j (a row's product in each column).
     Index weak_sides = 0;
 
     [[nodiscard]] bool passed() const { return outcome == CapsOutcome::kPassed; }
@@ -246,66 +243,43 @@ struct CapsWork {
     enum class Dropped : std::uint8_t { kNo, kSign, kDistance };
 
     std::vector<double> value; ///< the caller's matrix, by columns
-    std::vector<double> row_max;
     std::vector<double> gradient;
     std::vector<double> gradient_error;
     std::vector<double> w;
-    std::vector<double> side;
     std::vector<double> distance;
     std::vector<double> lost;
     std::vector<Dropped> why;
-    std::vector<std::uint8_t> mark;
     std::vector<std::uint8_t> off;
     std::vector<std::uint8_t> beyond_rounding;
     std::vector<std::uint8_t> weak;
 };
 
-/// Forms the multipliers of the point and reads the tests, all of them. With kOneScale:
-///   (i)   y_i = 2^exponent_i price_i, in one operation; 0 where the slack is basic or superbasic.
-///   (ii)  The wrong-signed part of each y_i: of a working row whose sides differ, the part against
-///         the sign of its side; none of a working row whose sides are equal; all of |y_i| if the
-///         slack is temporary, whatever the sides are.
-///   (iii) A y_i whose part in (ii) is at most t is set to 0. A larger one stays, and test 2 fails.
-///         Nothing is set to 0 if t is not finite.
-///   (iv)  With this y: w_j = c_j + (H x)_j - sum_i a_ij y_i in double, with a bound `floor` of its
-///         rounding. Where `floor` is not at most t, the terms are summed exactly instead. The
-///         multiplier z_j of a nonbasic column is that value (the exact sum is rounded to nearest),
-///         and so is that of a basic column with lower = upper: x_j is at both, and one of them can
-///         take any value. That of every other column is 0. (The kernel keeps no variable with
-///         equal sides in the basis, fit_start_labels, so it never asks for the second case.)
-/// The tests:
-///   1. Every side of `rows` is met within feasibility_tolerance, summed exactly and rounded up
-///      (rows_within_tolerance()).
-///   2. The largest wrong-signed part of a multiplier is at most t: of the y_i as in (ii); of the
-///      z_j of nonbasic columns likewise, none if lower = upper; |w_j| of a temporary column.
-///   3. For every column rho_j is at most e3, the part of the exact w_j that no multiplier of a
-///      bound can take: |w_j| if the column is basic, superbasic or temporary; the part below 0 at
-///      its lower and above 0 at its upper side; 0 if it is nonbasic with lower = upper. In double:
-///      rho_j + floor <= t + floor. With the exact sum: rho_j <= t. The rounded z_j is subtracted
-///      from nothing.
-///   4. sum_i |y_i| |a_i'x - r_i| <= e4, with r_i the side that y_i weights: the lower one if
-///      y_i > 0, the upper one if y_i < 0. Bounds have no part in it, because a nonbasic x_j lies
-///      on its side exactly. e4 = 100 feasibility_tolerance max(1, |q(x)|), rounded down, with the
-///      lower bound of |q(x)| that TerminalCaps::objective gives; a NaN if 2 q(x) is not finite.
-/// Tests 2 and 3 fail if t is not finite, test 4 if e4 is not finite. Both tolerances must be
-/// finite and > 0; that is not tested here.
+/// Forms the multipliers of the point and reads the tests, all of them. Test 1 is that every side
+/// of `rows` is met within feasibility_tolerance, summed exactly and rounded up
+/// (rows_within_tolerance()).
 ///
-/// BY COLUMN. With another `dual_rule` than kOneScale test 1 stays, and in place of the others
-/// there is one test of every column, with m_j, F_j and the limits of dual_limits.h for
-/// `optimality_tolerance`. First, in this order:
-///   (a) y_i as in (i), but only the slack of a row whose sides differ is asked where it stands:
+/// In place of the other tests there is one test of every column, with m_j, F_j and the limits of
+/// dual_limits.h for `optimality_tolerance`. First, in this order:
+///   (a) y_i = 2^exponent_i price_i, in one operation, for the slack of a row whose sides differ:
 ///       its y_i is 0 where it is not working, and also if it has the wrong sign there, whatever
 ///       its size. That of a row with equal sides is 0 only with a basic slack.
 ///   (b) y_i = 0 if the row is more than feasibility_tolerance from the side that y_i weights, in
 ///       exact arithmetic (rows_off_side()).
-/// Then, with this y, for every column with lower < upper and rho_j as in test 3:
+/// Then, with this y, every column with lower < upper is tested, with rho_j the part of the
+/// exact w_j that no multiplier of a bound can take: |w_j| if the column is basic, superbasic or
+/// temporary, and the part below 0 at its lower or above 0 at its upper side:
 ///   it passes if rho_j in double and F_j together are at most 10 m_j, and otherwise if the exact
-///   rho_j is at most 10 m_j. m_j is `optimality_tolerance` max(1, |g_j| - e_j) here, e_j the error
-///   bound of the computed g_j, rounded down, so that it is no larger than for the exact g_j
+///   rho_j is at most 10 m_j. m_j is `optimality_tolerance` max(1, |g_j| - e_j) here, rounded down,
+///   e_j the error bound of the computed g_j, so that it is no larger than for the exact g_j
 ///   (column_limit_at_end()).
-/// The columns that have a multiplier z_j are those of (iv). It is w_j in double where F_j is at
-/// most m_j, and otherwise the exact w_j rounded to nearest: z_j differs from the exact w_j of the
-/// returned y by at most m_j, or it is the double nearest to it.
+/// A column has a multiplier z_j where it stands at a side or has lower = upper: it is w_j in
+/// double where F_j is at most m_j and the double rho_j with F_j is within 10 m_j; otherwise the
+/// exact w_j rounded to nearest (where F_j is above m_j, or the exact sum was needed for the
+/// test): z_j differs from the exact w_j of the returned y by at most m_j, or it is the double
+/// nearest to it. Every other column has 0. (The kernel keeps no variable with equal sides in the
+/// basis, fit_start_labels, so it never asks for the basic case there.)
+/// `feasibility_tolerance`, `dual_tolerance` and `optimality_tolerance` must be finite and
+/// > 0; that is not tested here.
 /// The worst column is the one with the largest rho_j / m_j, among those that fail if there are
 /// any. If it fails, it counts for one of the tests 2, 3 and 4, and `failed` has at most that one:
 ///   for test 3 if the rows of (a) and (b) together had less in it, sum |a_ij y_i|, than what it is
@@ -327,15 +301,16 @@ struct CapsWork {
 ///
 /// Of the readings
 ///   - `sign` has the row of (a) with the most in the worst column, if test 2 is named: |y_i| and
-///     its label. Otherwise it has the largest |y_i| of (a) in any row;
+///     its label. Otherwise it has the largest |y_i| set to 0 in (a), in any row;
 ///   - `stationarity` is that of the worst column, with `floor` = F_j and `relative` = rho_j / m_j;
 ///     `largest` is that of all rho_j;
 ///   - `complementarity.size` is the sum of |y_i| times the distance of row i over the rows that
 ///     keep a multiplier. It has no limit: each row is within feasibility_tolerance of its side,
 ///     or, after the second reading, within that and its rounding;
 ///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.
-/// `tolerance` and `scale` are as above and nothing reads them. The working side of a row is weak
-/// if |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j.
+/// `tolerance` is t = `dual_tolerance` s, rounded down, and `scale` is s, a lower bound of
+/// max(1, |c|, |H x|); nothing reads them. The working side of a row is weak if
+/// |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j.
 /// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
 /// changed by at most 10 m_j, the sides by at most feasibility_tolerance. That is a backward error;
 /// it says nothing about the distance to a minimizer of the given problem.

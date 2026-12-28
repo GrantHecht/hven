@@ -67,7 +67,7 @@ struct FinishedPoint {
     /// returned x for the caller's c and H, and the wrong-signed parts of the returned multipliers.
     /// `outcome` says whether they were read. By column `by_column` says how near the point is to
     /// the limits of its columns, those in the readings of the tests 2 to 4 are NaN, and no test
-    /// reads the scale s; with kOneScale each reading has its limit.
+    /// reads the scale s.
     cert::TerminalCaps caps;
     /// The labels that first order does not hold, in increasing order, read from the returned x and
     /// multipliers (cert::weakly_held()). A label whose multiplier is a little above its limit is

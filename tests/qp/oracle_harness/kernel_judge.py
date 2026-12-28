@@ -7,7 +7,6 @@ infeasible or a point optimal is judge.py's question.
 
 usage: kernel_judge.py run   REPLAY LISTFILE CORPUSROOT RUNDIR [--arms A,..] [--cap S]
        kernel_judge.py judge LISTFILE CORPUSROOT RUNDIR [--lifted IDS] [--rows OUT.tsv]
-                             [--dual-rule by-column|whole-vector]
 
 run    one process at a time, one per (QP, arm), each with a wall-clock cap; a result that exists is
        kept. run_pool.py with QPH_PER_ARM=1 writes the same files, pinned and co-run.
@@ -23,9 +22,8 @@ Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
   bad_proof       "infeasible" with bounds that do not cross and without a y that proves it, exactly;
                   or a word on whether the proof needs the trust radius that is not true of this y
   not_first_order "optimal" that fails the reading by column or the one by the whole-vector scale, below.
-                  With --dual-rule whole-vector, for an engine that claims no more, only the second
   returned_z      "optimal" with a returned bound multiplier that is not what the other terms leave over in
-                  its column: "returned bound multiplier", below. Not with --dual-rule whole-vector
+                  its column: "returned bound multiplier", below.
   curvature       "optimal" and H is not what `k report` says. Report 0, convex by its entries, and 2,
                   positive definite on the null space of the sides that hold: any vector v there with
                   v'Hv <= 0 (0: < 0), for both claims are exact. The sides that hold are the equality rows,
@@ -494,9 +492,8 @@ def read(p, r):
     return tuple(map(fractions, given))
 
 
-def check(p, arm, r, by_column=True):
-    """The wrong classes of one result, and the numbers for the tables. by_column: whether the reading by
-    column is part of not_first_order."""
+def check(p, arm, r):
+    """The wrong classes of one result, and the numbers for the tables."""
     wrong, facts = [], {}
     status, k = r.get('status', 'other'), r['k']
     if status == 'infeasible':
@@ -516,7 +513,7 @@ def check(p, arm, r, by_column=True):
     held = [v != 0 for v in r['tr_active']]
     errors = p.first_order(x, y, z, held)
     facts['error'] = max(errors, key=errors.get), float(max(errors.values()))
-    fails, _, returned = p.by_column(x, y, z, held) if status == 'optimal' and by_column else ({}, False, {})
+    fails, _, returned = p.by_column(x, y, z, held) if status == 'optimal' else ({}, False, {})
     if status == 'optimal' and (max(errors.values()) > TOL or fails):
         wrong.append('not_first_order')
     if RETURNED[0] in returned:
@@ -677,7 +674,7 @@ def judge(args):
                 misses[arm].append((float(p.row_miss(fractions(r['x']))), status, i))
             t.add(status + (': ' + r['reason'] if r.get('reason') else ''), column)
             t.add('inexact: sides let go', column, int(status == 'inexact' and k.get('signs_freed', 0) == 1.0))
-            bad, facts = check(p, arm, r, args.dual_rule == 'by-column')
+            bad, facts = check(p, arm, r)
             if 'second order' in facts:
                 t.add('optimal, ' + facts['second order'], column)
                 if facts['curvature']:
@@ -844,7 +841,6 @@ def main():
     r.add_argument('--cap', type=float, default=600.0)
     j.add_argument('--lifted')
     j.add_argument('--rows')
-    j.add_argument('--dual-rule', choices=('by-column', 'whole-vector'), default='by-column')
     args = a.parse_args()
     return run(args) if args.mode == 'run' else judge(args)
 

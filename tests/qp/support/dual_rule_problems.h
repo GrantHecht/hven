@@ -56,17 +56,14 @@ inline detail::kernel::KernelStart from(std::vector<detail::kernel::LabelState> 
     return start;
 }
 
-inline detail::kernel::KernelResult
-solve(const kernel_test::Qp &q, const Hessian &h, const detail::kernel::KernelStart &start = {},
-      detail::cert::DualRule rule = detail::cert::DualRule::kOwnGradient) {
+inline detail::kernel::KernelResult solve(const kernel_test::Qp &q, const Hessian &h,
+                                          const detail::kernel::KernelStart &start = {}) {
     detail::kernel::KernelInput in = q.input();
     in.hessian = h.view();
     in.convex_declared = true;
     in.optimality_tolerance = kTol;
     in.feasibility_tolerance = kTol;
-    detail::kernel::KernelOptions options;
-    options.dual_rule = rule;
-    return minimize(in, start, options);
+    return minimize(in, start);
 }
 
 } // namespace hven::dual_rule_test

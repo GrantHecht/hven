@@ -65,10 +65,10 @@ failed = 0
 MAIN, RUNG = 'qp_p1_s1_00001_d0_m1_main.txt', 'qp_p1_s1_00001_d0_m1_rung0.txt'
 
 
-def expect(name, p, r, wrong, arm='kernel', dump=MAIN, by_column=True):
+def expect(name, p, r, wrong, arm='kernel', dump=MAIN):
     global failed
     p.name = dump
-    got = kernel_judge.check(p, arm, r, by_column)[0]
+    got = kernel_judge.check(p, arm, r)[0]
     if got != wrong:
         failed += 1
         print(f'FAILED {name}: {got}, expected {wrong}')
@@ -342,9 +342,8 @@ def expect_own(name, p, r, names):
 big = 2.0**30
 apart = problem([1e-3, big], [[1.0, 0.0], [0.0, 0.0]], [], [], [], [], [-1.0, 0.0], [1.0, 1.0])
 expect_own('a free column', apart, answer([0.0, 0.0], [], [], [0.0, big]), ['stationarity'])
-for by_column, wrong in ((False, []), (True, ['not_first_order'])):
-    expect(f'an error beside a large entry, by column {by_column}', apart,
-           answer([0.0, 0.0], [], [], [0.0, big], read=1.0, report=1.0), wrong, by_column=by_column)
+expect('an error beside a large entry', apart,
+       answer([0.0, 0.0], [], [], [0.0, big], read=1.0, report=1.0), ['not_first_order'])
 expect_own('a free column at its minimum', apart, answer([-1e-3, 0.0], [], [], [0.0, big]), [])
 expect_own('at the lower side', side, answer([0.0, 0.0], [], [], [0.0, 4.0]), [])  # 2^-30 is within 1e-8
 expect_own('wrong sign at a lower side', large, answer([0.0, 0.0], [], [], [0.0, 4.0]), ['sign'])
@@ -370,13 +369,13 @@ def expect_column(name, p, r, names, beside=(), old=False):
     if set(got) != set(names) or also != list(beside):
         failed += 1
         print(f'FAILED by column, {name}: {got}, {also}, expected {names}, {beside}')
-    for by_column, wrong in ((True, old or names), (False, old)):
-        if ('not_first_order' in kernel_judge.check(p, 'kernel', r, by_column)[0]) != bool(wrong):
-            failed += 1
-            print(f'FAILED by column, {name}: the class with {by_column}')
-        if ('returned_z' in kernel_judge.check(p, 'kernel', r, by_column)[0]) != (by_column and 1 in beside):
-            failed += 1
-            print(f'FAILED by column, {name}: the class of z with {by_column}')
+    wrong = kernel_judge.check(p, 'kernel', r)[0]
+    if ('not_first_order' in wrong) != bool(old or names):
+        failed += 1
+        print(f'FAILED by column, {name}: the class')
+    if ('returned_z' in wrong) != (1 in beside):
+        failed += 1
+        print(f'FAILED by column, {name}: the class of z')
     return got
 
 
@@ -563,7 +562,7 @@ if kernel_judge.check(side, 'kernel_judged', freed(side, [0.0, 0.0, 8.0], rest, 
 
 # The printed page. Of the first four answers three have an error, of 15, 500 and 5000 m_j, the last one beside 2^30.
 # The other one misses a row by twice the tolerance.
-def page(answers, dual_rule):
+def page(answers):
     with tempfile.TemporaryDirectory() as folder:
         names = [f'qp_p1_s1_{i:05}_d0_m1_main.txt' for i in range(len(answers))]
         for name, (text, results) in zip(names, answers):
@@ -584,7 +583,7 @@ def page(answers, dual_rule):
         with contextlib.redirect_stdout(out):
             code = kernel_judge.judge(argparse.Namespace(
                 list=os.path.join(folder, 'list'), root=folder, rundir=os.path.join(folder, 'run'), lifted=None,
-                rows=None, dual_rule=dual_rule))
+                rows=None))
     return code, {part.split('\n')[0]: part.split('\n') for part in out.getvalue().split('\n## ')}
 
 
@@ -602,41 +601,39 @@ for e, beside, miss in ((0.0, 1.0, 2e-9), (1.5e-8, 1.0, 0.0), (5e-7, 1.0, 0.0), 
     four.append((dump_text([e, -beside], [], [[0.0, 1.0]], [0.0], [], [], [-1.0] * 2, [1.0] * 2),
                  {'base': r, 'kernel': r}))
 line = lambda name, count: f'| {name} | {count} | 0 | {count} | 0 | 0 | 0 |'
-for rule, code in (('by-column', 1), ('whole-vector', 0)):
-    got, sections = page(four, rule)
-    if got != code:
-        failed += 1
-        print(f'FAILED page, exit code with {rule}: {got}')
-    expect_page(sections, 'kernel: wrong, must be 0', [line('not_first_order', 4 * code)])
-    for arm, name in (('base', 'the walk'), ('kernel', 'kernel')):
-        expect_page(sections, f'{name}: "optimal" read by column, exactly',
-                    [line('answers', 4), line('any', 4), line('stationarity', 3), line('sign', 0), line('rows', 1),
-                     line(kernel_judge.BESIDE, 0),
-                     'The largest exact miss of a row: 2.000e-09 qp_p1_s1_00000_d0_m1_main.txt;'
-                     ' 0.000e+00 qp_p1_s1_00003_d0_m1_main.txt; 0.000e+00 qp_p1_s1_00002_d0_m1_main.txt'])
-        expect_page(sections, f'{name}: "optimal" read by the whole-vector scale',
-                    [line('answers', 4), line('any', 0), line('stationarity above tau s', 2),
-                     line('stationarity above 2 tau s', 1)])
-        expect_page(sections, '"Optimal" beyond 10 m_j, by the folder of the dump and the factor',
-                    [f'| {arm} |  | 4 | 3 | 1 | 1 | 1 |',
-                     f'{arm} stationarity 5000 m_j, column 0, |g_j| 5e-06, |(H x)_j| 0, largest |h_jk x_k| 0, '
-                     'largest |a_ij y_i| 0, whole vector 4.7e-15: qp_p1_s1_00003_d0_m1_main.txt'])
-        expect_page(sections, '"Optimal" that misses a row or a bound by more than feasibility_tol: 2',
-                    [f'{arm} rows 2 feasibility_tol, row 0: qp_p1_s1_00000_d0_m1_main.txt'])
+got, sections = page(four)
+if got != 1:
+    failed += 1
+    print(f'FAILED page, exit code: {got}')
+expect_page(sections, 'kernel: wrong, must be 0', [line('not_first_order', 4)])
+for arm, name in (('base', 'the walk'), ('kernel', 'kernel')):
+    expect_page(sections, f'{name}: "optimal" read by column, exactly',
+                [line('answers', 4), line('any', 4), line('stationarity', 3), line('sign', 0), line('rows', 1),
+                 line(kernel_judge.BESIDE, 0),
+                 'The largest exact miss of a row: 2.000e-09 qp_p1_s1_00000_d0_m1_main.txt;'
+                 ' 0.000e+00 qp_p1_s1_00003_d0_m1_main.txt; 0.000e+00 qp_p1_s1_00002_d0_m1_main.txt'])
+    expect_page(sections, f'{name}: "optimal" read by the whole-vector scale',
+                [line('answers', 4), line('any', 0), line('stationarity above tau s', 2),
+                 line('stationarity above 2 tau s', 1)])
+    expect_page(sections, '"Optimal" beyond 10 m_j, by the folder of the dump and the factor',
+                [f'| {arm} |  | 4 | 3 | 1 | 1 | 1 |',
+                 f'{arm} stationarity 5000 m_j, column 0, |g_j| 5e-06, |(H x)_j| 0, largest |h_jk x_k| 0, '
+                 'largest |a_ij y_i| 0, whole vector 4.7e-15: qp_p1_s1_00003_d0_m1_main.txt'])
+    expect_page(sections, '"Optimal" that misses a row or a bound by more than feasibility_tol: 2',
+                [f'{arm} rows 2 feasibility_tol, row 0: qp_p1_s1_00000_d0_m1_main.txt'])
 # Returned multipliers: one right, one as near as a double comes, one off beside another failure, one off alone.
 alone = answer([0.0, 0.5, 0.0], [long], [], [long + 0.25, 0.0, 0.0], report=0.0)
-for rule, n in (('by-column', 1), ('whole-vector', 0)):
-    sections = page([(text, {'kernel': r}) for text, r in spare + [(spare[0][0], alone)]], rule)[1]
-    expect_page(sections, 'kernel: wrong, must be 0', [line('returned_z', 2 * n), line('not_first_order', n)])
-    expect_page(sections, 'kernel: "optimal" read by column, exactly',
-                [line('answers', 4), line('any', 1)] + [line(e, c) for e, c in zip(kernel_judge.RETURNED, (2, 1, 1))])
-    expect_page(sections, 'Returned bound multipliers of "optimal" more than 10 m_j from what is left over: 3',
-                ['kernel returned bound multiplier 1.5e+08 m_j, column 0, z 1125899906842624.0, left over '
-                 '1125899906842624.2, other failures too: qp_p1_s1_00002_d0_m1_main.txt',
-                 'kernel returned bound multiplier 2.5e+08 m_j, column 0, z 1125899906842624.2, left over '
-                 '1125899906842624.0: qp_p1_s1_00003_d0_m1_main.txt',
-                 'kernel returned bound multiplier, no double could do better 1.25e+08 m_j, column 0, '
-                 'z 1125899906842624.0, left over 1125899906842624.0: qp_p1_s1_00001_d0_m1_main.txt'])
+sections = page([(text, {'kernel': r}) for text, r in spare + [(spare[0][0], alone)]])[1]
+expect_page(sections, 'kernel: wrong, must be 0', [line('returned_z', 2), line('not_first_order', 1)])
+expect_page(sections, 'kernel: "optimal" read by column, exactly',
+            [line('answers', 4), line('any', 1)] + [line(e, c) for e, c in zip(kernel_judge.RETURNED, (2, 1, 1))])
+expect_page(sections, 'Returned bound multipliers of "optimal" more than 10 m_j from what is left over: 3',
+            ['kernel returned bound multiplier 1.5e+08 m_j, column 0, z 1125899906842624.0, left over '
+             '1125899906842624.2, other failures too: qp_p1_s1_00002_d0_m1_main.txt',
+             'kernel returned bound multiplier 2.5e+08 m_j, column 0, z 1125899906842624.2, left over '
+             '1125899906842624.0: qp_p1_s1_00003_d0_m1_main.txt',
+             'kernel returned bound multiplier, no double could do better 1.25e+08 m_j, column 0, '
+             'z 1125899906842624.0, left over 1125899906842624.0: qp_p1_s1_00001_d0_m1_main.txt'])
 bent = [[1.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0] * 3]
 freed_at = []
 for b in (1.0, 1.51e15):
@@ -644,7 +641,7 @@ for b in (1.0, 1.51e15):
     r['k']['driver_verdict'] = 0
     freed_at.append((dump_text([0.5, -0.5, -1.0], bent, [], [], [], [], [0.0] * 3, [b, b, 1.0]),
                      {'kernel_judged': r}))
-expect_page(page(freed_at, 'by-column')[1], 'kernel_judged: sides let go, against the limits of the arm, exactly',
+expect_page(page(freed_at)[1], 'kernel_judged: sides let go, against the limits of the arm, exactly',
             [line('within', 0), line('hidden by the rounding', 1), line('beyond', 1)])
 
 # The eliminations against a definition: by a congruence with a matrix of determinant 1 the signs are known, and v is checked.

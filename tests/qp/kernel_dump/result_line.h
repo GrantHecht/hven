@@ -259,7 +259,6 @@ inline void write(Line &l, const FinishedPoint &f) {
         l.put(v);
     }
     write(l, c.wrong_signed);
-    l.put(c.zeroed);
     l.put(c.exact_columns);
     l.put(c.weak_sides);
     l.put(f.report);

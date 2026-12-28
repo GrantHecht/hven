@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <cstdint>
 #include <span>
 
 #include <hven/detail/qp/dual_factors.h>
@@ -25,12 +24,6 @@
 /// translation unit under FpEnvGuard; no solver state.
 
 namespace hven::detail::cert {
-
-/// What a multiplier is measured with.
-enum class DualRule : std::uint8_t {
-    kOneScale,    ///< for comparisons: one limit, from the largest entry of c and of H x
-    kOwnGradient, ///< m_j as above
-};
 
 /// The two numbers of a column. If g_j, F_j or m_j is not finite, `formed` is false, `unit` a NaN
 /// and `rounding` +inf: then no size is within a limit, and every function below returns -1.

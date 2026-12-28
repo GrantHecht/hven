@@ -53,20 +53,7 @@ struct Pair {
     Qp::Sides x1{0.0, 1.0};
 };
 
-// Both rules, each with the limit of its multipliers. By column every Newton step may be given up;
-// with one scale only one that was asked for.
-struct Rule {
-    hc::DualRule rule;
-    double limit;
-    [[nodiscard]] KernelOptions options() const {
-        KernelOptions o;
-        o.dual_rule = rule;
-        return o;
-    }
-};
-constexpr Rule kRules[] = {{hc::DualRule::kOwnGradient, kEps},
-                           {hc::DualRule::kOneScale, 10.0 * kEps}};
-
+// The limit of a multiplier at the end is kEps.
 class AskedNewtonStep : public ::testing::Test {
   protected:
     // Where the step is not made the label that was turned is passed over, and it is asked again
@@ -91,9 +78,9 @@ class AskedNewtonStep : public ::testing::Test {
         EXPECT_EQ(r.x[1], 0.0);
         EXPECT_EQ(r.reduced.stationary_kept, 0);
     }
-    // The multiplier of x1 is beyond the limit of an end with both rules, so that the second chance
-    // is taken for it. After the Newton step of x0 it has the right sign and holds x1: 21 kEps,
-    // above the limit 10 kEps.
+    // The multiplier of x1 is beyond the limit of an end, so that the second chance is taken for
+    // it. After the Newton step of x0 it has the right sign and holds x1: 21 kEps, above the
+    // limit 10 kEps.
     static Pair coupled(double limit) { return {1.0, 40.0, 2000.0, {-0.9 * limit, kCounts}}; }
     static constexpr double kCounts = -15.0 * kEps;
     const Pair coupled_ = coupled(kEps);
@@ -128,22 +115,19 @@ TEST_F(AskedNewtonStep, ForALabelThatDoesNotCountThereIsNoSecondChance) {
     EXPECT_EQ(r.optimality.releases_turned, 1);
 }
 
-// The multiplier of x0 is within its limit. If the step cannot be made, it is given up
-// as one that gains nothing. With one scale that is because it was asked for: the curvature is so
-// small that the slope along the Newton step, 8.1e-7 in units of the objective, is beyond 1e-8.
+// The multiplier of x0 is within its limit. If the step cannot be made, it is given up as one that
+// gains nothing: the curvature is so small that the slope along the Newton step, 8.1e-7 in units of
+// the objective, is beyond 1e-8.
 TEST_F(AskedNewtonStep, ThatCannotBeMadeDoesNotEndTheSolve) {
-    for (const Rule &rule : kRules) {
-        SCOPED_TRACE(rule.limit);
-        bool refusing = true;
-        Phase::refuses_step = [&] { return std::exchange(refusing, false); };
-        const KernelResult r = solve({1e-10, 1.0, 0.0, {-0.9 * rule.limit, -1.0}}, rule.options());
-        EXPECT_FALSE(refusing);
-        EXPECT_EQ(r.reduced.stops_no_descent, 0);
-        EXPECT_EQ(r.reduced.stationary_kept, 1);
-        EXPECT_EQ(r.optimality.releases_turned, 2);
-        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_NEAR(r.x[0], 0.9 * rule.limit / 1e-10, 1e-10);
-    }
+    bool refusing = true;
+    Phase::refuses_step = [&] { return std::exchange(refusing, false); };
+    const KernelResult r = solve({1e-10, 1.0, 0.0, {-0.9 * kEps, -1.0}});
+    EXPECT_FALSE(refusing);
+    EXPECT_EQ(r.reduced.stops_no_descent, 0);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.optimality.releases_turned, 2);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_NEAR(r.x[0], 0.9 * kEps / 1e-10, 1e-10);
 }
 
 // x0 and x1 as before, and y is basic and on its bound. No input gives y a rate in the asked step:
@@ -175,16 +159,12 @@ class AskedStepAtABound : public AskedNewtonStep {
         return minimize(in, start, options);
     }
     static void expect_that_a_rate_does_not_end_the_solve(double size) {
-        for (const Rule &rule : kRules) {
-            SCOPED_TRACE(rule.limit);
-            const KernelResult r =
-                solve_with_a_rate(size, {-0.9 * rule.limit, kCounts, 0.0}, rule.options());
-            EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-            EXPECT_NEAR(r.x[0], 0.9 * rule.limit, 1e-22);
-            EXPECT_EQ(r.x[1], 0.0);
-            EXPECT_EQ(r.reduced.stationary_kept, 1);
-            EXPECT_EQ(r.optimality.releases_turned, 2);
-        }
+        const KernelResult r = solve_with_a_rate(size, {-0.9 * kEps, kCounts, 0.0});
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_NEAR(r.x[0], 0.9 * kEps, 1e-22);
+        EXPECT_EQ(r.x[1], 0.0);
+        EXPECT_EQ(r.reduced.stationary_kept, 1);
+        EXPECT_EQ(r.optimality.releases_turned, 2);
     }
 };
 
@@ -192,16 +172,6 @@ class AskedStepAtABound : public AskedNewtonStep {
 // 0 and its side cannot be added.
 TEST_F(AskedStepAtABound, ASideThatCannotBeAddedDoesNotEndTheSolve) {
     expect_that_a_rate_does_not_end_the_solve(1e-12);
-}
-
-// The step that x0 needs of itself is not a question with one scale.
-TEST_F(AskedStepAtABound, ASideThatCannotBeAddedEndsAnOrdinaryStepToo) {
-    KernelOptions options;
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
-    const KernelResult r = solve_with_a_rate(1e-12, {-1.0, 0.0, 0.0}, options);
-    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
-    EXPECT_EQ(r.reduced.newton_directions, 1);
-    EXPECT_EQ(r.optimality.releases_turned, 0);
 }
 
 // Large enough, but every column that could replace y is barred.
@@ -213,7 +183,7 @@ TEST_F(AskedStepAtABound, ASideWithoutAColumnThatMayEnterDoesNotEndTheSolve) {
         c.allowed = false;
     };
     expect_that_a_rate_does_not_end_the_solve(1.0);
-    EXPECT_EQ(asked, 2); // once with each rule
+    EXPECT_EQ(asked, 1);
 }
 
 // The direction of x1 is handed on the wrong way round once. The multiplier of x0 is 0, so that

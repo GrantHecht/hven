@@ -166,28 +166,6 @@ TEST_F(OptimalityPhase, AShiftAboveATightToleranceIsTakenBack) {
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
 }
 
-// With one scale a multiplier of up to ten optimality tolerances times max(1, |c|, |Hx|) is 0.
-TEST_F(OptimalityPhase, AMultiplierWithinTheToleranceIsNoReason) {
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
-    Qp q{{}, {}, {{-1.0, 1.0}, {0.0, 0.0}}};
-    q.cost = {0.9e-8, 0.0};
-    EXPECT_EQ(solve(q.input()).x[0], 0.0);
-    q.cost = {1.1e-8, 0.0};
-    EXPECT_EQ(solve(q.input()).x[0], -1.0);
-    q.cost = {1.1e-8, 100.0};
-    EXPECT_EQ(solve(q.input()).x[0], 0.0);
-    // The scale is read at the present x: 1 where the phase starts, 100 after the first step.
-    Qp p{{}, {}, {{-1.0, 100.0}, {-1.0, 1.0}}};
-    p.cost = {-1.0, -5e-7};
-    const KernelResult r = solve(p, Hessian({{-1.0, 0.0}, {0.0, 0.0}}));
-    EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified)
-        << to_string(r.reason); // x1 is left between its bounds
-    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{-101.0, 0.0}));
-    EXPECT_EQ(r.x, (std::vector<double>{100.0, 0.0}));
-    EXPECT_EQ(r.optimality.released, 1);
-}
-
 // The norm of the stored column decides, not the multiplier alone: the row 4 x0 + x1 <= 4 is stored
 // as (1/2, 1/8), and the scores are 2 / (1/2) and 1 / (1/8).
 TEST_F(OptimalityPhase, AMultiplierIsWeighedByItsColumn) {
@@ -268,26 +246,6 @@ TEST_F(OptimalityPhase, TheWeightsAreThoseOfTheStoredColumns) {
     EXPECT_NEAR(r.x[0], 0.8, 1e-9);
     EXPECT_NEAR(r.x[1], 0.8, 1e-9);
     EXPECT_EQ(released(), (std::vector<Index>{1, 0}));
-}
-
-// With one scale: at 0 the multiplier -5e-7 of x1 would be beyond the tolerance 1e-8. x0 goes
-// first, and at 100 the tolerance is 1e-6.
-TEST_F(OptimalityPhase, TheToleranceOfASideIsThatOfThePresentPoint) {
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
-    Qp q{{{1.0, 1.0}}, {{-kInf, 200.0}}, {{0.0, 100.0}, {0.0, 1.0}}};
-    q.cost = {-1.0, -5e-7};
-    const Hessian h({{-1.0, 0.0}, {0.0, 0.0}});
-    for (const PriceRule rule : {PriceRule::kColumnNorm, PriceRule::kLargestPrice}) {
-        options.price_rule = rule;
-        const KernelResult r = solve(q, h);
-        EXPECT_EQ(r.status, KernelStatus::kInexact);
-        EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified)
-            << to_string(r.reason); // x1 is weakly active
-        EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
-        EXPECT_EQ(r.bound_multipliers, (std::vector<double>{-101.0, -5e-7}));
-        EXPECT_EQ(r.x, (std::vector<double>{100.0, 0.0}));
-        EXPECT_EQ(r.optimality.iterations, 2);
-    }
 }
 
 // A held label goes before every side, whatever their multipliers.

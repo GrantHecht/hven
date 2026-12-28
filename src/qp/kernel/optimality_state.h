@@ -58,7 +58,7 @@ struct OptimalityState {
     bool asked = false;
     // Of the Newton step: the answer "stationary" was given at this x, for these labels and
     // factors. A release ends it, new labels of the factor, a reset, a step that is made, new
-    // factors of the basis and, by column, the second chance.
+    // factors of the basis and the second chance.
     bool stationary = false;
     basis::Index stationary_factorization = 0;
     basis::Index stationary_updates = 0;
@@ -133,7 +133,7 @@ struct OptimalityState {
     std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
     double tolerance = 0.0;             // of a multiplier in the caller's units, at the present x
     double largest_entry = 0.0;         // of H
-    // By column, in place of `tolerance`. By structural, of the last evaluation of the multipliers:
+    // By structural, of the last evaluation of the multipliers:
     // the limits, and of the rows that the tests of the end would give the multiplier 0, sum |a_ij
     // y_i| and their number.
     std::vector<cert::ColumnLimit> limit;

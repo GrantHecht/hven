@@ -90,7 +90,6 @@ Solve::Work Solve::judge_finished_point() {
     point.price = pi_;
     point.feasibility_tolerance = p_.feasibility_tolerance;
     point.dual_tolerance = dual_tolerance_;
-    point.dual_rule = options_.dual_rule;
     point.optimality_tolerance = p_.optimality_tolerance;
     std::vector<double> &y = tested_y_;
     std::vector<double> &z = tested_z_;

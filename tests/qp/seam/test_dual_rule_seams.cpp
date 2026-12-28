@@ -191,12 +191,6 @@ TEST_F(DualRuleSeams, TheNumberOfRowsHasNoPartInTheHalvingTest) {
         EXPECT_EQ(r.reduced.newton_not_halved, halved ? 0 : 1);
         EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     }
-    // With one scale the size itself is compared, and an infinite one does not count as halved.
-    Phase::is_late = [n = 0]() mutable { return ++n == 1; };
-    Phase::late_size = kInf;
-    EXPECT_EQ(solve(q, Hessian(3, {{0, 0, 1.0}}), start, hc::DualRule::kOneScale)
-                  .reduced.newton_not_halved,
-              1);
 }
 
 // A released label whose step cannot be made goes back. Up to 10 m the point passes with it; beyond
@@ -321,7 +315,6 @@ TEST_F(DualRuleSeams, AStepGivenUpThatTheEndDoesNotNeedIsNotItsCause) {
     in.hessian = h.view();
     in.optimality_tolerance = in.feasibility_tolerance = 1e-9;
     KernelOptions options;
-    options.dual_rule = hc::DualRule::kOwnGradient;
     Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
     r = minimize(in, from({LabelState::kSuperbasic, LabelState::kNonbasic}, {0.0, 0.0}), options);
     EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified);
@@ -481,8 +474,6 @@ TEST_F(DualRuleSeams, AMultiplierThatMissesIsRefinedOnce) {
     // Within the limit of 1e-3 nothing is solved a second time.
     Phase::on_multipliers = [&](std::span<double> pi, bool) { pi[0] += 0.9e-3 * (pi[0] / 1e6); };
     EXPECT_EQ(solve(q, none, start).optimality.multiplier_refinements, 0);
-    Phase::on_multipliers = [&](std::span<double> pi, bool) { pi[0] += 1e-2 * (pi[0] / 1e6); };
-    EXPECT_EQ(solve(q, none, start, hc::DualRule::kOneScale).optimality.multiplier_refinements, 0);
 }
 
 // The same with a second solve that fails: the first multipliers stay, and with them the whole
@@ -551,8 +542,6 @@ TEST_F(DualRuleSeams, TheMultiplierOfABasicSlackIsZeroInTheLoopToo) {
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
         EXPECT_EQ(r.bound_multipliers, (Point{-0.5e-9, 1.0}));
         EXPECT_EQ(r.row_multipliers, Point{0.0});
-        r = solve(q, Hessian(2, {}), start, hc::DualRule::kOneScale);
-        EXPECT_EQ(r.optimality.released, left > 0.0 ? 1 : 0);
     }
 }
 
@@ -643,9 +632,6 @@ TEST_F(DualRuleSeams, ALabelThatCannotGoOnIsPutBack) {
         EXPECT_EQ(r.optimality.releases_put_back, within ? 2 : 3);
         EXPECT_EQ(r.reduced.stops_set_aside, within ? 0 : 1);
         EXPECT_EQ(r.labels.state[0], LabelState::kTemporary);
-        r = solve(q, Hessian(2, {}), start, hc::DualRule::kOneScale); // releases beyond 10 m only
-        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kMultiplierSign);
-        EXPECT_EQ(r.optimality.releases_put_back, within ? 0 : 3);
     }
 }
 
@@ -818,7 +804,6 @@ TEST_F(DualRuleSeams, ALabelWithoutRoomIsPassedOverWithinItsLimit) {
         options.superbasic_limit = 0;
         const KernelStart start =
             from({LabelState::kTemporary, LabelState::kTemporary}, {0.0, 0.0});
-        options.dual_rule = hc::DualRule::kOwnGradient;
         const KernelResult r = minimize(in, start, options);
         EXPECT_EQ(r.status, within ? KernelStatus::kOptimal : KernelStatus::kSizeLimit);
         EXPECT_NEAR(r.x[1], d, 1e-15);
@@ -888,7 +873,6 @@ TEST_F(DualRuleSeams, TheResetComesBeforeTheStopAtLabelsPutBack) {
     in.convex_declared = true;
     in.optimality_tolerance = in.feasibility_tolerance = 1e-9;
     KernelOptions options;
-    options.dual_rule = hc::DualRule::kOwnGradient;
     options.trace = [&](const TraceEvent &e) {
         put_back = put_back || e.kind == TraceKind::kReset;
     };
@@ -961,7 +945,6 @@ TEST_F(DualRuleSeams, ALabelWithoutRoomThatCountsWithARowEndsWithTheSizeLimit) {
     in.optimality_tolerance = in.feasibility_tolerance = 1e-9;
     KernelOptions options;
     options.superbasic_limit = 0;
-    options.dual_rule = hc::DualRule::kOwnGradient;
     const KernelResult r = minimize(in,
                                     from({LabelState::kTemporary, LabelState::kTemporary,
                                           LabelState::kBasic, LabelState::kNonbasic},

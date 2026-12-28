@@ -276,7 +276,6 @@ TEST_F(ReducedSpace, ASlackIsJudgedWithTheOthers) {
 // curvature 1: 0 is the minimizer already. x1 has no place in the factor and goes back. The second
 // time that is the end, and it stays released although it has not moved.
 TEST_F(ReducedSpace, ALabelWithoutAPlaceStaysReleasedAtTheEnd) {
-    using hven::detail::cert::DualRule;
     constexpr double t = 0x1p-20;
     Qp q{{}, {}, {{-4.0, 4.0}, {0.0, 4.0}}};
     q.cost = {-0.75 * t, -12.0 * t};
@@ -290,16 +289,12 @@ TEST_F(ReducedSpace, ALabelWithoutAPlaceStaysReleasedAtTheEnd) {
     start.labels.state = {S::kSuperbasic, S::kNonbasic};
     start.labels.side.assign(2, NonbasicSide::kLower);
     options.superbasic_limit = 1;
-    for (const DualRule rule : {DualRule::kOwnGradient, DualRule::kOneScale}) {
-        SCOPED_TRACE(rule == DualRule::kOneScale);
-        options.dual_rule = rule;
-        const KernelResult r = minimize(in, start, options);
-        EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
-        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
-        EXPECT_EQ(r.optimality.released, 2);
-        EXPECT_EQ(r.optimality.releases_undone, 1); // the first time
-        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic}));
-    }
+    const KernelResult r = minimize(in, start, options);
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    EXPECT_EQ(r.optimality.released, 2);
+    EXPECT_EQ(r.optimality.releases_undone, 1); // the first time
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic}));
 }
 
 // ---- a label that the factor refuses -----------------------------------------------------------

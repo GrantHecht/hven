@@ -23,7 +23,6 @@
 namespace {
 
 using namespace hven::detail::kernel;
-using hven::detail::cert::DualRule;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 using Point = std::vector<double>;
@@ -58,36 +57,13 @@ TEST(DualTolerance, PhaseOneWorksToTenTimesTheTolerance) {
     }
 }
 
-// min c x on [-1, 1] from 1, where the multiplier is c and has the wrong sign.
-TEST(DualTolerance, WithOneScaleTheSecondPhaseWorksToTenTimesTheTolerance) {
-    KernelOptions options;
-    options.dual_rule = DualRule::kOneScale;
-    for (const auto &[cost, released] : {std::pair{0x1p-27, false}, {0x1p-26, true}}) {
-        SCOPED_TRACE(cost); // 7.5e-9 and 1.5e-8
-        Qp q{{}, {}, {{-1.0, 1.0}}};
-        q.cost = {cost};
-        KernelInput in = q.input();
-        in.optimality_tolerance = kTol;
-        KernelStart start;
-        start.kind = StartKind::kWarm;
-        start.x = {1.0};
-        start.labels.state = {LabelState::kNonbasic};
-        start.labels.side = {NonbasicSide::kUpper};
-        const KernelResult r = minimize(in, start, options);
-        EXPECT_EQ(r.status, KernelStatus::kOptimal);
-        EXPECT_EQ(r.x, Point{released ? -1.0 : 1.0});
-        EXPECT_EQ(r.optimality.released, released ? 1 : 0);
-    }
-}
-
 // ---- the tests of the finished point -----------------------------------------------------------
 
-// min K b - s / 1000 with both in [0, 1], from 0. With one scale K hides that s should be 1.
-TEST(DualRules, ALargeCostElsewhereHidesNoRelease) {
+// min K b - s / 1000 with both in [0, 1], from 0.
+TEST(DualRule, ALargeCostElsewhereHidesNoRelease) {
     Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
     q.cost = {1e12, -1e-3};
     const Hessian none(2, {});
-    EXPECT_EQ(solve(q, none, {}, DualRule::kOneScale).x, (Point{0.0, 0.0}));
     const KernelResult r = solve(q, none);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, (Point{0.0, 1.0}));
@@ -95,7 +71,7 @@ TEST(DualRules, ALargeCostElsewhereHidesNoRelease) {
 }
 
 // min c x on [-1, 1] from 1: the loop works to m = 1e-9, the tests take 10 m.
-TEST(DualRules, TheLoopWorksToTheToleranceItself) {
+TEST(DualRule, TheLoopWorksToTheToleranceItself) {
     for (const auto &[cost, released] : {std::pair{0.9e-9, false}, {1.1e-9, true}}) {
         SCOPED_TRACE(cost);
         Qp q{{}, {}, {{-1.0, 1.0}}};
@@ -112,7 +88,7 @@ TEST(DualRules, TheLoopWorksToTheToleranceItself) {
 // 1 the superbasic s has the multiplier -5e-4, within its limit of 1e-3, and q one of -1e-6, far
 // beyond its own. q is released, its direction leads uphill off its bound, and the Newton step that
 // this asks for is made although s is within its limit.
-TEST(DualRules, AReleaseThatTurnsAsksForAStepWithinTheLimit) {
+TEST(DualRule, AReleaseThatTurnsAsksForAStepWithinTheLimit) {
     Qp q{{{1.0, 1.0, 0.0}}, {{1.0, 1.0}}, {{-kInf, kInf}, {-kInf, kInf}, {0.0, 1.0}}};
     q.cost = {1e6, 1e6 - 5e-4, -1e-6};
     const Hessian h(3, {{1, 1, 1.0}, {1, 2, 1.0}, {2, 2, 2.0}});
@@ -130,7 +106,7 @@ TEST(DualRules, AReleaseThatTurnsAsksForAStepWithinTheLimit) {
 // the rows hold u and v with the multipliers y0 and y1. A row is released if the ones that lose
 // their multiplier have more than m in a column together, and it more than its part of m. A row
 // with equal sides loses none, and the column of f has no limit.
-TEST(DualRules, WhatTheRowsHaveInAColumnTogetherDecides) {
+TEST(DualRule, WhatTheRowsHaveInAColumnTogetherDecides) {
     struct Case {
         double y0, y1;
         bool equal;
@@ -179,7 +155,7 @@ struct CancellingRows {
 // No sign can be certified below the rounding. Within 10 m_q + F_q the label is given up, also
 // above 10 m_q. The end is refused for the exact residual 4e-8, which is beyond 10 m_q = 1e-8, and
 // not for the open sign.
-TEST(DualRules, AnOpenSignWithinTheLimitIsNoReasonAgainstAnEnd) {
+TEST(DualRule, AnOpenSignWithinTheLimitIsNoReasonAgainstAnEnd) {
     const KernelResult r = solve(CancellingRows::problem(-4e-8), Hessian(3, {}),
                                  CancellingRows::start(LabelState::kNonbasic, 0.0));
     EXPECT_EQ(r.status, KernelStatus::kInexact);
@@ -194,7 +170,7 @@ TEST(DualRules, AnOpenSignWithinTheLimitIsNoReasonAgainstAnEnd) {
 // q is superbasic, and its multiplier 4e-8 is above m_q and below m_q + F_q: no step can be told
 // from rounding. Without a step the exact residual stays beyond 10 m_q = 1e-8, and the end is not
 // optimal.
-TEST(DualRules, ANewtonStepIsMadeBeyondTheRoundingOnly) {
+TEST(DualRule, ANewtonStepIsMadeBeyondTheRoundingOnly) {
     for (const auto &[d, steps] : {std::pair{4e-8, 0}, {8e-8, 1}}) {
         SCOPED_TRACE(d);
         const KernelResult r = solve(CancellingRows::problem(-0.5 + d), Hessian(3, {{2, 2, 1.0}}),
@@ -209,7 +185,7 @@ TEST(DualRules, ANewtonStepIsMadeBeyondTheRoundingOnly) {
 // x1 has no place in the factor: beside x0 only 2^-47 of its curvature is left, less than the limit
 // of a pivot. So it is held at the start, and released with a multiplier within 10 m and beyond it.
 // It moves along (-1, 1) to its side.
-TEST(DualRules, AHeldLabelWithinTheLargerLimitIsReleased) {
+TEST(DualRule, AHeldLabelWithinTheLargerLimitIsReleased) {
     for (const double d : {5e-9, 5e-8}) {
         SCOPED_TRACE(d);
         Qp q{{}, {}, {{-2.0, 2.0}, {-1.0, 1.0}}};
@@ -224,13 +200,10 @@ TEST(DualRules, AHeldLabelWithinTheLargerLimitIsReleased) {
     }
 }
 
-// Problems with a known answer: nothing false is said under the rules by column, and few answers
-// are lost against the one scale. The ends under the one scale are counted and not judged: the
-// checks of support/exact_terminal.h read a limit for each column.
-TEST(DualRules, OnKnownProblemsNoEndIsWrong) {
+// Problems with a known answer: nothing false is said. The ends are judged; the checks of
+// support/exact_terminal.h read a limit for each column.
+TEST(DualRule, OnKnownProblemsNoEndIsWrong) {
     namespace known = hven::known_answers;
-    int answered = 0;
-    int lost = 0;
     for (const known::Family family : known::kFamilies) {
         for (const known::Truth truth : known::kTruths) {
             for (int k = 0; k < 60; ++k) {
@@ -239,17 +212,8 @@ TEST(DualRules, OnKnownProblemsNoEndIsWrong) {
                 SCOPED_TRACE(known::name_of(family));
                 const known::Problem p = known::make_problem(family, truth, k);
                 const known::Stored stored(p);
-                const auto claim = [&](DualRule rule, KernelResult &r) {
-                    KernelOptions options;
-                    options.dual_rule = rule;
-                    r = minimize(stored.input(), KernelStart{}, options);
-                    return hven::kernel_sets::claim_of(r);
-                };
-                KernelResult r;
-                const bool before = claim(DualRule::kOneScale, r) != known::Claim::kNone;
-                const known::Claim now = claim(DualRule::kOwnGradient, r);
-                answered += before ? 1 : 0;
-                lost += before && now == known::Claim::kNone ? 1 : 0;
+                const KernelResult r = minimize(stored.input(), KernelStart{});
+                const known::Claim now = hven::kernel_sets::claim_of(r);
                 const known::Judgement what = known::judge(p, known::check_certificate(p), now, r.x,
                                                            {}, hven::kernel_sets::report_of(r))
                                                   .what;
@@ -263,14 +227,11 @@ TEST(DualRules, OnKnownProblemsNoEndIsWrong) {
             }
         }
     }
-    RecordProperty("answered", answered);
-    RecordProperty("lost", lost);
-    EXPECT_LE(lost, answered / 50);
 }
 
 // Random convex problems: wherever the kernel says optimal, each column is within its own limit.
 // The allowance for the sums in double here is far more than their rounding.
-TEST(DualRules, OptimalHoldsColumnByColumn) {
+TEST(DualRule, OptimalHoldsColumnByColumn) {
     hven::basis_test::Draw draw(20261227);
     int optimal = 0;
     for (int c = 0; c < 400; ++c) {

@@ -32,7 +32,6 @@ void Solve::certify_answer() noexcept {
         options.basis = options_.basis;
         options.basis.certify_always = true;
         options.superbasic_limit = options_.superbasic_limit;
-        options.dual_rule = options_.dual_rule;
         KernelResult result;
         basis::BasisLayer layer(options.basis);
         KernelWorkspace::Impl memory;

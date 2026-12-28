@@ -153,7 +153,7 @@ TEST(ExactOptimal, ASlopeIsReadAgainstTheLimitOfItsColumn) {
     EXPECT_EQ(steep.judged(List{}).false_word, "beyond the limit of its column: variable 0");
 }
 
-// The slope of x0 is 0 and x1 makes the one scale 1024. A multiplier of 2^-26 for x0 would call its
+// The slope of x0 is 0 and x1 makes the scale 1024. A multiplier of 2^-26 for x0 would call its
 // side strong.
 TEST(ExactOptimal, ABoundMultiplierIsTheSlopeOfItsColumn) {
     Claim c{problem({}, {0.0, 1024.0}, {{0.0, 1.0}, {0.0, 1.0}}),

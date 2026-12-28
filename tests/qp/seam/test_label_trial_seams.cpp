@@ -107,13 +107,6 @@ class LabelTrial : public ::testing::Test {
     std::vector<TraceEvent> trace;
 };
 
-// Under the rules by column a multiplier between 1e-9 and about 1e-8 is worth a step, although the
-// point passes with it: such a label can be released too.
-class LabelTrialByColumn : public LabelTrial {
-  protected:
-    LabelTrialByColumn() { options.dual_rule = hc::DualRule::kOwnGradient; }
-};
-
 // ---- a refused label ---------------------------------------------------------------------------
 
 // What is left of a column beside the others is one. Of x1 only 2^-47 is left beside x0, where 100
@@ -176,18 +169,14 @@ TEST_F(LabelTrial, ItIsHeldEachTime) {
     q.cost = {-2.0, -1.5};
     options.price_rule = PriceRule::kLargestPrice;
     answer = [](hc::Index l) { return l == 0; };
-    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
-        tried.clear();
-        options.dual_rule = rule;
-        const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
-        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-14);
-        EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-14);
-        EXPECT_EQ(tried, (Labels{0, 1, 0}));
-        EXPECT_EQ(r.reduced.joins_held, 2);
-        EXPECT_EQ(r.reduced.joined, 1);
-        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kSuperbasic}));
-    }
+    const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-14);
+    EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-14);
+    EXPECT_EQ(tried, (Labels{0, 1, 0}));
+    EXPECT_EQ(r.reduced.joins_held, 2);
+    EXPECT_EQ(r.reduced.joined, 1);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kSuperbasic}));
 }
 
 // The same where no trial has a factor. The factor stays empty, and the two come nearer to the
@@ -273,7 +262,7 @@ TEST_F(LabelTrial, ALabelThatFoundNoRoomBeforeIsHeldToo) {
 // multiplier of the row is -9e-9, that of u too. Each is within the limit, but the end would give
 // the row the multiplier 0, and then u has 18e-9. So u is released, and it is no label for last:
 // beyond the larger limit it has its turn as every other one.
-class WithTheRowOfItsColumn : public LabelTrialByColumn {
+class WithTheRowOfItsColumn : public LabelTrial {
   protected:
     WithTheRowOfItsColumn() {
         q.cost = {-0.5 - 18e-9, -9e-9};
@@ -307,7 +296,7 @@ TEST_F(WithTheRowOfItsColumn, WithoutAStepItGoesBack) {
 // min u^2 / 2 - 5e-9 u from the bound 0. w is said to go along and to cost as much as u gains, so
 // that u is at its minimizer without a move. It is refused and goes back to its bound: no label
 // is left that is held.
-TEST_F(LabelTrialByColumn, FromABoundItGoesBackToTheBound) {
+TEST_F(LabelTrial, FromABoundItGoesBackToTheBound) {
     Phase::on_direction = [](std::span<double> d, bool) { d[1] = 5e-9 * d[0]; };
     answer = [](hc::Index) { return true; };
     Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
@@ -324,7 +313,7 @@ TEST_F(LabelTrialByColumn, FromABoundItGoesBackToTheBound) {
 // last one before the second chance. It moves until x1 is at its side. If its next step cannot be
 // made it is held there: a label that has moved does not go back to its side. After the second
 // chance it is asked once more.
-TEST_F(LabelTrialByColumn, HeldAndMovedItDoesNotGoBack) {
+TEST_F(LabelTrial, HeldAndMovedItDoesNotGoBack) {
     convex = true;
     options.price_rule = PriceRule::kLargestPrice;
     answer = [](hc::Index l) { return l == 0; };
@@ -334,23 +323,20 @@ TEST_F(LabelTrialByColumn, HeldAndMovedItDoesNotGoBack) {
         return std::count_if(trace.begin(), trace.end(),
                              [](const TraceEvent &e) { return e.kind == TraceKind::kStep; }) >= 3;
     };
-    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
-        options.dual_rule = rule;
-        Phase::refuses_step = late;
-        const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
-        EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
-        EXPECT_EQ(released(), (Labels{0, 1, 0, 0}));
-        EXPECT_EQ(r.labels.state[0], S::kTemporary);
-        EXPECT_NEAR(r.x[0], 1.9, 1e-14);
-        EXPECT_EQ(r.x[1], 0.55);
-        EXPECT_EQ(r.optimality.second_ledgers, 1);
-    }
+    Phase::refuses_step = late;
+    const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
+    EXPECT_EQ(released(), (Labels{0, 1, 0, 0}));
+    EXPECT_EQ(r.labels.state[0], S::kTemporary);
+    EXPECT_NEAR(r.x[0], 1.9, 1e-14);
+    EXPECT_EQ(r.x[1], 0.55);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
 }
 
 // The QP of ItIsHeldEachTime. The second release of x0 comes when no other label is left, and its
 // step cannot be made once. It may not end the solve while the second chance is not taken: it goes
 // back, counts against an end, and is released again after that.
-TEST_F(LabelTrialByColumn, TheLastDoesNotEndBeforeTheSecondChance) {
+TEST_F(LabelTrial, TheLastDoesNotEndBeforeTheSecondChance) {
     convex = true;
     options.price_rule = PriceRule::kLargestPrice;
     answer = [](hc::Index l) { return l == 0; };
@@ -368,11 +354,10 @@ TEST_F(LabelTrialByColumn, TheLastDoesNotEndBeforeTheSecondChance) {
 
 // ---- back without a step -----------------------------------------------------------------------
 
-// The multiplier of x0 is -9e-9, within the limit 1e-8, and x0 is in the factor. x1 is held at 0.
-// Its multiplier -15e-9 is beyond the limit, but x0 goes back by as much as x1 goes on, so that the
-// slope is -6e-9 only. Until x2 has moved no step of x1 can be made: then x1 stays where it is, set
-// aside. After that, with x2 = 1, it goes to its side.
-class HeldAgainWithoutAStep : public LabelTrialByColumn {
+// In the solve with x2 the multiplier of x0 is -9e-9, and x1 held at 0 has -15e-9. x0 goes back
+// by as much as x1 goes on, so the slope is -6e-9 only. Until x2 has moved no step of x1 can be
+// made: then x1 stays where it is, set aside. After that, with x2 = 1, it goes to its side.
+class HeldAgainWithoutAStep : public LabelTrial {
   protected:
     static constexpr double kSide = 0x1p-6;
     KernelResult solve() {
@@ -403,10 +388,11 @@ class HeldAgainWithoutAStep : public LabelTrialByColumn {
     }
 };
 
-// Without x2 there is no other label. x1 is passed over, whether or not its release was read, and
-// is asked once more after the second chance.
+// Without x2 there is no other label. The multiplier of x0, -0.9e-9, is within the work limit
+// 1e-9 of its column; the -15e-9 of x1 is beyond it and beyond 10 m_1, the limit of an end. x1 is
+// passed over, whether or not its release was read, and is asked once more after the second
+// chance.
 TEST_F(HeldAgainWithoutAStep, AloneItIsPassedOver) {
-    options.dual_rule = hc::DualRule::kOneScale;
     answer = [](hc::Index) { return true; };
     Phase::holds_back = [](hc::Index l) { return l != 0; };
     Phase::refuses_step = [] { return true; };
@@ -415,13 +401,13 @@ TEST_F(HeldAgainWithoutAStep, AloneItIsPassedOver) {
     start.labels.state = {S::kSuperbasic, S::kTemporary};
     start.labels.side.assign(2, NonbasicSide::kLower);
     Qp q{{}, {}, {kFree, {-1.0, kSide}}};
-    q.cost = {-9e-9, -15e-9};
+    q.cost = {-0.9e-9, -15e-9};
     for (const std::int64_t free : {std::int64_t{0}, ReleaseLedger::kFreeReleases}) {
         SCOPED_TRACE(free);
         Phase::free_releases = free;
         const KernelResult r = LabelTrial::solve(q, {{1.0, 1.0}, {1.0, 10.0}});
         EXPECT_EQ(r.status, KernelStatus::kInexact);
-        EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+        EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
         EXPECT_EQ(released(), (Labels{1, 1}));
         EXPECT_EQ(r.optimality.releases_again, 1);
@@ -433,10 +419,7 @@ TEST_F(HeldAgainWithoutAStep, AloneItIsPassedOver) {
 // Released there a second time x1 would end the solve for want of room.
 TEST_F(HeldAgainWithoutAStep, WithoutRoomTheOthersHaveTheirTurn) {
     options.superbasic_limit = 1;
-    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
-        options.dual_rule = rule;
-        expect_the_others_first(solve());
-    }
+    expect_the_others_first(solve());
 }
 
 // ---- a question that has no answer -------------------------------------------------------------

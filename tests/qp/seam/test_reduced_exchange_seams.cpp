@@ -304,11 +304,10 @@ class SpoiledFactor : public ReducedExchange {
     bool formed_after = false; // whether the factor was formed since the exchange
 };
 
-// Every step after the exchange is refused as long as the factor is the one that has stayed. With
-// one scale that is an end. It is not taken before the step was tried with a formed one, also where
-// the factors of the basis are left as they are.
+// Every step after the exchange is refused as long as the factor is the one that has stayed. The
+// end is not taken before the step was tried with a formed one, also where the factors of the
+// basis are left as they are.
 TEST_F(SpoiledFactor, AnEndAsksForAFormedOne) {
-    options.dual_rule = hc::DualRule::kOneScale;
     options.refactor_before_end = false;
     int followed = 0;
     Phase::on_direction = [&](std::span<double>, bool) { ++followed; };

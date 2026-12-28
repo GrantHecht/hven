@@ -179,7 +179,7 @@ struct KernelOptions {
     /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
     /// and the solve goes on; the second time the same one needs a place, the solve ends with
     /// kSizeLimit, but not for a label that is refused for its pivot or its column, because room is
-    /// not what it lacks, and by column (dual_rule) not for one that does not count against an end.
+    /// not what it lacks, and not for one that does not count against an end.
     /// So it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
     /// At an end whose second order is not verified, look for a label along which the objective
@@ -187,12 +187,6 @@ struct KernelOptions {
     bool leave_points = true;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
-    /// What the multipliers of the optimality phase are measured with, each with the gradient entry
-    /// of its own column (dual_limits.h): the phase works to a tenth of what the tests of the end
-    /// take. No public option leads here. The other rule, one scale, is there for comparisons: the
-    /// phase works to 10 optimality_tolerance times the largest entry of c and H x, or 1 if that is
-    /// larger, and the tests take the same.
-    cert::DualRule dual_rule = cert::DualRule::kOwnGradient;
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
     /// were updated, the basis is factorized anew first and the end is asked for once more. So does
     /// phase 1 before a move of the row sides. For tests and measurements it can be off; a factor
@@ -252,11 +246,11 @@ enum class KernelStatus : std::uint8_t {
     /// the sum of the row violations is read. kOptimal alone never stands for descent: the
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     ///
-    /// Under kOwnGradient, the default of KernelOptions::dual_rule, the statement is one of
-    /// BACKWARD ERROR, in exact arithmetic at the returned x and multipliers. Every row is met
-    /// within feasibility_tolerance, every bound exactly. There are multipliers of the rows, each 0
-    /// or of the right sign for a side that x is within feasibility_tolerance of, for which the
-    /// reduced gradient of each variable has the right sign for the bound it stands on, or is 0
+    /// The statement is one of BACKWARD ERROR, in exact arithmetic at the returned x and
+    /// multipliers. Every row is met within feasibility_tolerance, every bound exactly. There are
+    /// multipliers of the rows, each 0 or of the right sign for a side that x is within
+    /// feasibility_tolerance of, for which the reduced gradient of each variable has the right
+    /// sign for the bound it stands on, or is 0
     /// where no bound holds it, up to 10 optimality_tolerance times the larger of 1 and its own
     /// entry of c + H x. So x satisfies the first-order conditions exactly, and for a convex
     /// problem is the exact minimizer, of a problem in which only the costs and the sides of the
@@ -509,8 +503,8 @@ struct OptimalityCounters {
     Index ledger_switched_on = 0; ///< how often it was read again
     Index ledger_on_at = 0;       ///< which release was the first one then, from 1; 0: never
     Index releases_unread = 0;    ///< labels released while it was not read
-    /// 1: by column the point has failed its tests at columns alone that would pass at 10 m_j +
-    /// F_j, the limit up to which this phase gives a label up (ColumnTests).
+    /// 1: the point has failed its tests at columns alone that would pass at 10 m_j + F_j, the
+    /// limit up to which this phase gives a label up (ColumnTests).
     Index ends_beyond_exact_limit = 0;
     Index multiplier_refinements = 0; ///< a second solve for the multipliers, because a basic
                                       ///< column missed by more than its limit after the first
@@ -690,8 +684,7 @@ struct KernelResult {
     /// multipliers since it last began. At that limit all are 0 if one of them is not finite, or if
     /// there was no evaluation. In the tested pair every y_i of a wrong sign is set to 0, whatever
     /// its size, and so is that of a row that is more than feasibility_tolerance from the side it
-    /// belongs to (rows_off_side()), for a row whose sides cross the one the kernel works with;
-    /// with kOneScale only one of a wrong sign within the tolerance is.
+    /// belongs to (rows_off_side()), for a row whose sides cross the one the kernel works with.
     std::vector<double> row_multipliers;
     std::vector<double> bound_multipliers;
     MultiplierState multiplier_state = MultiplierState::kZeroed;

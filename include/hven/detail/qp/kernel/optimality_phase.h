@@ -80,8 +80,7 @@
 /// each within it can be beyond it in one column. A label whose step cannot be made is put back, or
 /// held if it has moved or has passed a side, and the others have their turn. So they have after a
 /// Newton step that cannot be made, whatever the multipliers of its labels are: these stay as they
-/// are, and where no other label is left the tests of the end read them. With
-/// KernelOptions::dual_rule = kOneScale the tolerance is one number for all labels.
+/// are, and where no other label is left the tests of the end read them.
 ///
 /// THIS VERSION IS INCOMPLETE: the list below. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs
