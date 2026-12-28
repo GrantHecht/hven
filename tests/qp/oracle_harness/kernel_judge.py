@@ -61,10 +61,10 @@ error. With l the smallest shift that makes H + l I positive semidefinite, and f
 x_j to the further side of the box with the trust radius, no point of the box is better by more than
 l/2 sum_j far_j^2, beside the allowance of first order. "Open": over the limit of the work, listed too.
 A miss: "optimal" with report 3, a factorization in double precision over the null space of the sides that
-hold, and a v there with v'Hv <= 0. The factorization is no proof and the word claims none, so this is counted
-and listed, with |v'Hv| over the size of its terms, and is no error while rounding explains it. Above 2^-40, where
-fewer than 40 bits cancel, only a wrong v can, from a basis that is nearly singular: it is an error (curvature),
-and these are listed before all others.
+hold, a row here with its part in every column that is not fixed, and a v there with v'Hv <= 0. The
+factorization is no proof and the word claims none, so this is counted and listed, with |v'Hv| over the size of
+its terms, and is no error while rounding explains it. Above 2^-40, where fewer than 40 bits cancel, only a wrong
+v can, from a basis that is nearly singular: it is an error (curvature), and these are listed before all others.
 Three readings of the "optimal" of every arm and of the walk are printed side by side. Of the walk they
 decide nothing, and the third decides nothing at all.
 By column: exact, in the caller's units, and with NO allowance for the rounding of the solver, however large it
@@ -387,10 +387,10 @@ def finite(v):
     return all(math.isfinite(e) for e in v)
 
 
-def holding(p, r, x, y, z):
+def holding(p, r, x, y, z, every=False):
     """The rows and the free variables that are left if every side goes whose multiplier has the wrong sign or
     is not above 10 m_j, or that x is further from than the tolerance. Of a row that is |a_ij| y_i, in one
-    column that is not fixed. A side of the trust radius has no multiplier in the answer: it is what the other
+    column that is not fixed, or with `every` in each of them. A side of the trust radius has no multiplier in the answer: it is what the other
     terms leave over, exactly."""
     near, slope = F(p.feasibility_tol), [g + h for g, h in zip(p.g, p.curved(x))]
     rest = [s + a for s, a in zip(slope, p.transposed(y))]
@@ -405,10 +405,12 @@ def holding(p, r, x, y, z):
         side = lo if at_lower else up
         if side is None or abs(x[j] - side) > near or not (dual if at_lower else -dual) > limit[j]:
             free.append(j)
-    rows, holds = [{} for _ in y], [i < p.me for i in range(len(y))]
+    rows, parts = [{} for _ in y], [[] for _ in y]
     for i, j, v in p.rows:
         rows[i][j] = float(v)
-        holds[i] = holds[i] or not fixed[j] and abs(v) * y[i] > limit[j]
+        if v and not fixed[j]:
+            parts[i].append(abs(v) * y[i] > limit[j])
+    holds = [i < p.me or bool(e) and (all(e) if every else any(e)) for i, e in enumerate(parts)]
     slack = [abs(b - v) for b, v in zip(p.b, p.times(x))]
     return [a for i, a in enumerate(rows) if holds[i] and (i < p.me or slack[i] <= near)], free
 
@@ -421,7 +423,7 @@ def second_order(p, r, x, y, z):
     if name is None:
         return 'no ground', True, ''
     if report >= 2.0:
-        good, v = curvature.on_null_space(p.h_upper, *holding(p, r, x, y, z))
+        good, v = curvature.on_null_space(p.h_upper, *holding(p, r, x, y, z, report == 3.0))
     else:
         good, v = curvature.curves_upwards(p.h_upper)
     if good is not False:

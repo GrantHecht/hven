@@ -69,11 +69,9 @@ struct FinishedPoint {
     /// the limits of its columns, those in the readings of the tests 2 to 4 are NaN, and no test
     /// reads the scale s; with kOneScale each reading has its limit.
     cert::TerminalCaps caps;
-    /// The labels at a side whose multiplier is within its limit, and the temporary ones, in
-    /// increasing order, read from the returned x and multipliers (cert::weakly_held()). A row that
-    /// is beyond the limit of one column is not among them, also if it is within that of another.
-    /// Nor is a label whose multiplier is a little above its limit, though a small movement off its
-    /// side has a slope that counts as 0 too.
+    /// The labels that first order does not hold, in increasing order, read from the returned x and
+    /// multipliers (cert::weakly_held()). A label whose multiplier is a little above its limit is
+    /// not among them, though a small movement off its side has a slope that counts as 0 too.
     std::vector<cert::Index> weakly_held;
     /// The statement that cert::second_order() makes of `evidence`, or kCertified in place of its
     /// kIndicated: see below. It is formed also where a test fails; then it speaks about H and the
@@ -90,7 +88,8 @@ struct FinishedPoint {
     ///
     /// kCertified is found by no solve itself: with KernelOptions::certify_second_order the
     /// returned answer is read once more by itself, and this word is all that it changes:
-    /// `evidence` stays that of the solve.
+    /// `evidence` stays that of the solve. A point is certified only if no price is too small to
+    /// count: only if `weakly_held` is empty.
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::SecondOrderEvidence evidence;
     /// Whether the objective can still fall from here.

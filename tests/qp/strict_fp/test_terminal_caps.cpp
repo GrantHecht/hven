@@ -2375,29 +2375,36 @@ TEST_F(TerminalCapsTest, WhichVariablesAreWeaklyHeld) {
     }
 }
 
-// A row is held by its part in one column, of those that are not fixed.
+// A row is held only if its part in every column is large enough, of those that are not fixed and
+// have an entry in it. Where all are fixed nothing can leave it.
 TEST_F(TerminalCapsTest, WhichRowsAreWeaklyHeld) {
     struct Case {
         Values entries;
         double multiplier;
         S where;
-        bool fixed; // the second column
+        int fixed; // so many columns, from the last
         bool weak;
     };
-    for (const Case &c : {Case{{1.0, 0.5}, kHeld, S::kAtLower, false, true},
-                          Case{{1.0, 0.5}, kAbove, S::kAtLower, false, false},
-                          Case{{0.5, -1.0}, kAbove, S::kAtLower, false, false},
-                          Case{{0.5, -1.0}, kAbove, S::kAtLower, true, true},
-                          Case{{1.0, 0.5}, -kHeld, S::kAtUpper, false, true},
-                          Case{{1.0, 0.5}, -kAbove, S::kAtUpper, false, false},
-                          Case{{1.0, 0.0}, 0.0, S::kTemporary, false, true}}) {
+    for (const Case &c : {Case{{1.0, 2.0}, kHeld, S::kAtLower, 0, true},
+                          Case{{1.0, 2.0}, kAbove, S::kAtLower, 0, false},
+                          Case{{2.0, -1.0}, kHeld, S::kAtLower, 0, true},
+                          Case{{2.0, -1.0}, kAbove, S::kAtLower, 0, false},
+                          Case{{1.0, 0.5}, kAbove, S::kAtLower, 0, true},
+                          Case{{0.5, 1.0}, kAbove, S::kAtLower, 0, true},
+                          Case{{1.0, 0.5}, kAbove, S::kAtLower, 1, false},
+                          Case{{1.0, 0.0}, kAbove, S::kAtLower, 0, false},
+                          Case{{1.0, 0.5}, kHeld, S::kAtLower, 2, false},
+                          Case{{1.0, 2.0}, -kHeld, S::kAtUpper, 0, true},
+                          Case{{1.0, 2.0}, -kAbove, S::kAtUpper, 0, false},
+                          Case{{1.0, 0.5}, -kAbove, S::kAtUpper, 0, true},
+                          Case{{1.0, 0.0}, 0.0, S::kTemporary, 0, true}}) {
         SCOPED_TRACE(c.multiplier);
         for (const int power : {0, 7, -7}) {
             End p({c.entries[0] * c.multiplier, c.entries[1] * c.multiplier});
             p.dual_tolerance = kHeld;
             p.rule = DualRule::kOwnGradient;
-            if (c.fixed) {
-                p.column(1, 0.0, 0.0, 0.0, S::kAtLower);
+            for (int j = 2 - c.fixed; j < 2; ++j) {
+                p.column(j, 0.0, 0.0, 0.0, S::kAtLower);
             }
             const bool upper = c.where == S::kAtUpper;
             p.row(c.entries, upper ? -1.0 : 0.0, upper ? 0.0 : 1.0, c.where, c.multiplier, power);

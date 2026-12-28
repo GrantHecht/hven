@@ -302,7 +302,8 @@ working = problem([0.0, -1.0], saddle, [], [], [[0.0, 1.0]], [0.0], [-1.0] * 2, 
 expect('curvature, inequality with a multiplier of the wrong sign', flat(saddle, (), [[0.0, 1.0]]),
        answer([0.0] * 2, [], [-1e-9], [0.0] * 2, read=1.0), ['curvature'])
 expect('curvature, window', flat(saddle), answer([0.0, 1.0], [], [], [0.0] * 2, [0.0, 1.0], read=1.0), [])
-# A side holds with more than 10 m_j, 1e-8 here, of the right sign. A row: in one column that is not fixed.
+# A side holds with more than 10 m_j, 1e-8 here, of the right sign. A row: in one column that is not fixed for a
+# certificate, in each of them for a factorization.
 for part, wrong in ((1 + 2.0**-40, []), (1 - 2.0**-40, ['curvature']), (-1.0 / 16, ['curvature'])):
     cut = problem([0.0, 1e-8 * part], saddle, [], [], [], [], [0.0] * 2, [1.0] * 2)
     expect(f'curvature, bound, {part}', cut, answer([0.0] * 2, [], [], [0.0, 1e-8 * part], read=1.0), wrong)
@@ -312,6 +313,9 @@ for entries, way, wrong in (([0.0, 1 + 2.0**-40, 0.0], 1.0, []), ([0.0, 1 - 2.0*
     held = problem([-e * y for e in entries], [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 100.0]], [], [],
                    [entries], [0.0], [-1.0, -1.0, -way], [1.0, 1.0, way])
     expect(f'curvature, a row in {entries}, way {way}', held, answer([0.0] * 3, [], [y], [0.0] * 3, read=1.0), wrong)
+    weak = wrong or ([] if way and entries[2] == 0.0 else ['curvature'])
+    expect(f'factorized, a row in {entries}, way {way}', held,
+           answer([0.0] * 3, [], [y], [0.0] * 3, read=1.0, report=3.0), weak)
 # A factorization in double is no proof: a miss, with what is left of the terms, and no wrong word below 2^-40.
 for e, name, line in ((-2.0**-50, 'holds', ''), (2.0**-50, 'a miss', "v'Hv = -2.22e-16 of the size of its terms"),
                       (2.0**-39, 'a miss', "v'Hv = -4.55e-13 of the size of its terms"),

@@ -354,19 +354,16 @@ struct CapsWork {
 [[nodiscard]] TerminalCaps read_terminal_caps(const TerminalPoint &point, std::span<double> y,
                                               std::span<double> z);
 
-/// The labels that count as not held by first order: every temporary label, and every label at a
-/// side unless its multiplier in y or z has the sign of that side and is beyond 10 m_j; for a row,
-/// |a_ij y_i| beyond 10 m_j in some column j that is not fixed. A multiplier at the limit is not
-/// beyond it. The objective can fall along such a label by its curvature. Left out are the labels
-/// whose two sides are equal and the variables in no term (empty_column()).
+/// The labels that first order does not hold: every temporary label, every variable at a side
+/// unless z_j has the sign of that side and is beyond 10 m_j, and every row at a side unless y_i
+/// has the sign of that side and |a_ij y_i| is beyond 10 m_j in every column j that is not fixed
+/// and has an entry in the row. In a column where it is not, x_j can leave the row at a slope that
+/// counts as 0. A multiplier at the limit is not beyond it. The objective can fall along such a
+/// label by its curvature. Left out are the labels whose two sides are equal, the rows at a side
+/// whose columns are all fixed, and the variables in no term (empty_column()).
 ///
 /// 10 m_j is weak_limit(), rounded up, and the products are rounded down: no label that belongs to
 /// the list in exact arithmetic is missing. One that is nearly beyond its limit can be too many.
-///
-/// A row that is beyond the limit of one column is not in the list, also if it is within that of
-/// another: a direction can then leave the row along that other column at a slope that counts as 0,
-/// and nothing here says so.
-///
 /// `labels` receives them in increasing order, each once. y and z are those that
 /// read_terminal_caps() has returned for `point`, with kPassed or kFailed.
 void weakly_held(const TerminalPoint &point, std::span<const double> y, std::span<const double> z,

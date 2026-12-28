@@ -569,27 +569,27 @@ HVEN_CERT_NOINLINE void weakly_held_body(const TerminalPoint &p, std::span<const
     const std::size_t n = z.size();
     for (std::size_t l = 0; l < mark.size(); ++l) {
         const bool fixed = l < n ? p.lower[l] == p.upper[l] : fixed_row(p, l - n);
-        const Standing s = p.standing[l];
-        mark[l] = !fixed && (working(s) || s == Standing::kTemporary) ? 1 : 0;
+        mark[l] = !fixed && p.standing[l] == Standing::kTemporary ? 1 : 0;
     }
-    // Whether the side of l holds it with this multiplier, whose size is taken as given.
-    const auto holds = [&](std::size_t l, double multiplier, double size, double limit) {
-        return working(p.standing[l]) && wrong_part(p.standing[l], false, multiplier) == 0.0 &&
-               size > limit;
+    // Marks l if it is at a side that does not hold it with this multiplier, whose size is taken as
+    // given.
+    const auto ask = [&](std::size_t l, double multiplier, double size, double limit) {
+        const Standing s = p.standing[l];
+        if (working(s) && !(wrong_part(s, false, multiplier) == 0.0 && size > limit)) {
+            mark[l] = 1;
+        }
     };
     for (std::size_t j = 0; j < n; ++j) {
         if (p.lower[j] == p.upper[j]) {
-            continue; // no direction has a part along it, so no row is needed there
+            continue; // no direction has a part along it
         }
         const double limit = weak_limit(gradient[j], gradient_error[j], p.optimality_tolerance);
-        if (holds(j, z[j], std::fabs(z[j]), limit)) {
-            mark[j] = 0;
-        }
+        ask(j, z[j], std::fabs(z[j]), limit);
         for (Index t = p.columns.start[j]; t < p.columns.start[j + 1]; ++t) {
             const std::size_t i = at(p.columns.row[at(t)]);
             const double entry = std::fabs(callers_entry(p, at(t)));
-            if (holds(n + i, y[i], mul_dn(entry, std::fabs(y[i])), limit)) {
-                mark[n + i] = 0;
+            if (entry != 0.0 && !fixed_row(p, i)) {
+                ask(n + i, y[i], mul_dn(entry, std::fabs(y[i])), limit);
             }
         }
     }

@@ -1063,21 +1063,20 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Changed (internal, the active-set QP kernel, which no option selects): "optimal" rests on one
   factorization in double precision.** At a point that passes the first order the kernel now
   factorizes the Hessian over the free variables together with every bound whose multiplier is not
-  above ten times the optimality tolerance of its column, and every row of which that is true in all
-  of its columns. A row that is above it in one column counts as held in the others too. The answer
-  is `optimal` if each pivot is more than a rounding of its own diagonal entry and more than the
-  estimated rounding error of that entry, which grows with the condition of the basis and the size
-  of the Hessian. Before, the kernel asked for a proof with an error bound for every number and
-  called an answer inexact without it, also where a bound was held at a zero price or the basis was
-  large; many of these are now `optimal`. A few that had a proof are not any more: a curvature 1e-15
-  times the largest one is below that estimate. A factorization in double precision is no proof:
-  `optimal` can be said at a point that is no minimizer. Through rounding, with one free variable,
-  that takes a basis whose condition is far above its estimate; with several a right estimate does
-  not exclude it, because a later pivot carries the error of the earlier ones. A small price is a
-  cause of its own, at any condition: above the limit it counts as holding its side, and a movement
-  off that side can still have a slope too small to count, as in `min y^2/2 - 20xy + 2e-8x - 9e-10y`
-  with `0 <= x <= 1` and `|y| <= 1` at 0. The message that the second order could not be verified at
-  an optimal end is given less often.
+  above ten times the optimality tolerance of its column, and every row of which that is true in one
+  of its columns or more. The answer is `optimal` if each pivot is more than a rounding of its own
+  diagonal entry and more than the estimated rounding error of that entry, which grows with the
+  condition of the basis and the size of the Hessian. Before, the kernel asked for a proof with an
+  error bound for every number and called an answer inexact without it, also where a bound was held
+  at a zero price or the basis was large; many of these are now `optimal`. A few that had a proof
+  are not any more: a curvature 1e-15 times the largest one is below that estimate. A factorization
+  in double precision is no proof: `optimal` can be said at a point that is no minimizer. Through
+  rounding, with one free variable, that takes a basis whose condition is far above its estimate;
+  with several a right estimate does not exclude it, because a later pivot carries the error of the
+  earlier ones. A small price is a cause of its own, at any condition: above the limit it counts as
+  holding its side, and a movement off that side can still have a slope too small to count, as in
+  `min y^2/2 - 20xy + 2e-8x - 9e-10y` with `0 <= x <= 1` and `|y| <= 1` at 0. The message that the
+  second order could not be verified at an optimal end is given less often.
 - **Changed (internal, the active-set QP kernel, which no option selects): what the kernel finds of
   the second order is used at an optimal end only.** At a point that fails a test of first order a
   factorization or a certificate says nothing about a minimizer. An answer whose objective curves
@@ -1086,10 +1085,11 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
   calls the answer certified where it finds one; the message of an optimal end then does not
-  say that nothing is proved. The proof is about a problem that differs from the one given within
-  the tolerances, and about a neighbourhood that can be very small: the point 0 in the example above
-  is certified too. The key is read by that kernel alone, which no option selects. The step, the
-  multipliers and every later subproblem are the same with it and without.
+  say that nothing is proved. A point is certified only if no price is too small to count. The proof
+  is about a problem that differs from the one given within the tolerances, and about a
+  neighbourhood that can be very small: the point 0 in the example above is certified too. The key
+  is read by that kernel alone, which no option selects. The step, the multipliers and every later
+  subproblem are the same with it and without.
 - **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No

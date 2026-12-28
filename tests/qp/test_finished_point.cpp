@@ -178,6 +178,53 @@ TEST_F(FinishedPointAtACorner, AMaximumAtAWeaklyActiveSideIsLeft) {
 // -x0 x1 on [0, 1]^2 from 0. Along each side alone the objective is constant and along (1, 1) it
 // falls: 0 is no minimizer, and no label alone leads away. Both are weakly held, and the reduced
 // Hessian over them has a 0 on its diagonal: no pivot, and not optimal.
+// 178 x0^2 - x1^2 / 2 + p x0 at 0 in [-1, 1]^2, x0 + 0.075 x1 >= 0 with the price p. The row holds
+// x0 with p and x1 with 0.075 p only: 9e-10, where 1e-8 begins to count. Up along x1 the objective
+// falls by 1/2 at no slope at all. In the twin both parts count.
+TEST(FinishedPoint, ARowHoldsInEveryColumnOrItIsWeak) {
+    const Hessian h(2, {{0, 0, 356.0}, {1, 1, -1.0}});
+    const auto at_zero = [&](const Point &cost, bool leave) {
+        Qp q{{{1.0, 0.075}}, {{0.0, kInf}}, {{-1.0, 1.0}, {-1.0, 1.0}}};
+        q.cost = cost;
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        KernelOptions options;
+        options.leave_points = leave;
+        return solve(in, warm({S::kBasic, S::kSuperbasic, S::kNonbasic}, {0.0, 0.0}), options);
+    };
+    KernelResult r = at_zero({1.2e-8, 0.0}, false);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{2});
+    r = at_zero({1.2e-8, 0.0}, true);
+    EXPECT_EQ(r.x[1], 1.0);
+    r = at_zero({2.4e-7, 1.8e-8}, true);
+    expect_optimal(r, Report::kCertified);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    EXPECT_TRUE(r.finished->weakly_held.empty());
+}
+
+// 2 x0 + x1^2 + x1 x2 + x2^2 with x0 + 4e-9 x1 >= 0 in [-1, 1]^3 has its minimizer within 1e-8 of
+// 0. The row holds x0 with 2, but x1 with 8e-9 only, so it is weak as a whole, and off the row,
+// along x0, there is no curvature: the word is lost. A finer rule, which lets x1 alone leave the
+// row, would show itself here.
+TEST(FinishedPoint, ARowThatIsWeakInOneColumnCostsTheWord) {
+    Qp q{{{1.0, 4e-9, 0.0}}, {{0.0, kInf}}, {{-1.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}}};
+    q.cost = {2.0, 0.0, 0.0};
+    const Hessian h(3, {{1, 1, 2.0}, {2, 1, 1.0}, {2, 2, 2.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    const KernelResult r =
+        solve(in, warm({S::kBasic, S::kSuperbasic, S::kSuperbasic, S::kNonbasic}, {0.0, 0.0, 0.0}));
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
+    for (const double x : r.x) {
+        EXPECT_NEAR(x, 0.0, 1e-8);
+    }
+    EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{3});
+}
+
 TEST(FinishedPoint, TwoWeaklyHeldSidesAreFactorizedTogether) {
     Qp q{{{1.0, 1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
     const Hessian h(2, {{1, 0, -1.0}});
@@ -270,8 +317,8 @@ TEST(FinishedPoint, ARowWithinItsLimitIsLeftForALowerPoint) {
 
 // min c x0 + x1 - x1^2 / 2 at x1 = 0 with 3 x0 + k x1 >= side. The double nearest to side / 3 is on
 // the row, or above it by 2^-29, more than the tolerance: then the row has lost its multiplier c/3.
-// That is no more than x0 allows, 1e-8 / 3, but with k = 100 it is above the limit of the row,
-// 1e-8 / 100. A row without a multiplier holds nothing.
+// That is no more than x0 allows, 1e-8 / 3. A row without a multiplier holds nothing, and one that
+// x0 allows to lose it does not hold x0, although with k = 100 it holds x1.
 TEST(FinishedPoint, ARowOffItsSideHoldsNothing) {
     const Hessian h(2, {{1, 1, -1.0}});
     for (const double k : {1.0, 100.0}) {
@@ -287,12 +334,9 @@ TEST(FinishedPoint, ARowOffItsSideHoldsNothing) {
             EXPECT_EQ(r.x[1], 0.0);
             EXPECT_EQ(r.finished->caps.by_column.rows_off_side, off ? 1 : 0);
             EXPECT_EQ(r.row_multipliers[0] == 0.0, off);
-            if (off || k == 1.0) {
-                expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                           Report::kUnverified);
-            } else {
-                expect_optimal(r, Report::kCertified);
-            }
+            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                       Report::kUnverified);
+            EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{2});
         }
     }
 }
