@@ -272,8 +272,10 @@ void write_options_reference(std::ostream &os) {
          "1e-16 times |grad f_j| + sum_i |J_ij lambda_i|, plus the rounding of your own "
          "derivatives, that of J multiplied by |lambda|. From terms of about 1e10 on, this is "
          "more than 1e-6, and it has no fixed limit. The reported value has the same rounding: "
-         "it can read 0, and on a solve with objective or row scaling it can lie above the "
-         "tolerance. The complementarity and the bound on `f` hold up to the same rounding."
+         "it can read 0. On a scaled SQP solve no `optimal` or `acceptable` is returned with a "
+         "value above the tolerance of that word; on an interior-point solve with objective or "
+         "row scaling the value can lie above the tolerance. The complementarity and the bound on "
+         "`f` hold up to the same rounding."
          "\n\n");
 
     emit(os, "## Interior-point engine: user options\n\n"

@@ -33,6 +33,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   `optimality_tol`. So a solve that ended `infeasible` can now end `numerical_error` with stop
   reason `restoration_no_claim`, or `acceptable` where the point passes that tier.
 
+- **Fixed: with scaling active, `optimal` or `acceptable` could contradict the stationarity
+  returned with it.** The test in your units divided an already summed, scaled gradient by the
+  factors, which where large terms cancel is not what your functions give. The word is now compared
+  with the returned measures: where they miss its tolerances the solve ends `acceptable`, `stalled`
+  or with the ending the label was put on, and the message says so. A fault of released versions,
+  from 0.2.0. Unscaled solves do not change.
+
 #### SQP restoration
 
 - **Fixed: above 105 variables, the second-order check of a restored point could end `kLimited`

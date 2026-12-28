@@ -3065,6 +3065,9 @@ class SqpSolverImpl {
     /// The same where a column was scaled and it was not done yet, and what the solve had reached
     /// is kept if the model throws there.
     void finish_columns(SqpResult &out);
+    /// On a scaled solve, takes back `optimal` or `acceptable` where the measures returned in the
+    /// caller's units are outside that word's tolerances. Called by finish_columns, on every solve.
+    void hold_word_in_caller_units(SqpResult &out);
     /// @brief Sets SolveResult::infeasibility_certified, the only place that does: true iff the
     ///        constraints linearized at the returned point are proved to have no solution within
     ///        the variable bounds (detail/sqp/globalization/linearized_infeasibility.h), with the
@@ -3166,8 +3169,8 @@ class SqpSolverImpl {
         }
     };
     MissingValues missing_at_return_;
-    // THE EXIT BEFORE THE ACCEPTABLE LABEL, put back when the measurement after the label fails.
-    // Kept on a column-scaled solve only: no other has a measurement after it.
+    // THE EXIT BEFORE THE ACCEPTABLE LABEL, put back when the measurement after the label fails or
+    // the returned measures do not bear the label. Kept on a scaled solve only.
     struct ExitBeforeLabel {
         SolveStatus status = SolveStatus::kNumericalError;
         StopReason reason = StopReason::kNone;

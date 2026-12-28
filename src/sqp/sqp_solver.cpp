@@ -5585,6 +5585,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
 
 void SqpSolverImpl::finish_columns(SqpResult &out) {
     if (column_caller_seam_ == nullptr || columns_finished_) {
+        hold_word_in_caller_units(out);
         return;
     }
     // An exception of another type that this last evaluation throws still leaves
@@ -5596,6 +5597,44 @@ void SqpSolverImpl::finish_columns(SqpResult &out) {
         throw;
     }
     columns_finished_ = true;
+    hold_word_in_caller_units(out);
+}
+
+// THE LAST WORD ON A SCALED SOLVE. The success tests divide an already summed, scaled grad L by the
+// factors, which where its terms cancel is not what the caller's functions give. So the word is
+// held against the measures this result returns: stationarity, the two feasibility halves and
+// `convergence.complementarity`, the one-sided reading the tolerances speak of (`complementarity`
+// is two-sided, at any distance). A NaN fails.
+void SqpSolverImpl::hold_word_in_caller_units(SqpResult &out) {
+    const bool optimal = out.status == SolveStatus::kOptimal;
+    if (is_restoration_sub_driver_ || (!optimal && out.status != SolveStatus::kAcceptable) ||
+        (column_units_ == nullptr && !out.scaling.active)) {
+        return;
+    }
+    const SqpTerminationOptions t = detail::effective_acceptable_tolerances(opts_);
+    const auto &rows = detail::engine_rows(out);
+    const auto within = [&](double stat, double eq, double ineq, double compl_) {
+        return out.stationarity <= stat && rows.feasibility_e <= eq && rows.feasibility_i <= ineq &&
+               out.convergence.complementarity <= compl_;
+    };
+    const double ot = opts_.common.optimality_tol, ft = opts_.common.feasibility_tol;
+    const bool acceptable = within(t.acceptable_stationarity_tol, t.acceptable_equality_tol,
+                                   t.acceptable_inequality_tol, t.acceptable_complementarity_tol);
+    if (optimal ? within(ot, ft, ft, ot) : acceptable) {
+        return;
+    }
+    const std::string why =
+        fmt::format("the returned point does not pass the {} tolerances in your units",
+                    optimal ? "convergence" : "acceptable");
+    if (!optimal && before_label_) {
+        settle_verdict(out, true, why); // back to the ending beneath the label
+        return;
+    }
+    publish_stop(StopReason::kNone, keeping_the_move_note(why, stop_detail_));
+    out.status = optimal && acceptable ? SolveStatus::kAcceptable : SolveStatus::kStalled;
+    if (out.status == SolveStatus::kStalled && !out.best_iterate) {
+        out.best_iterate = std::move(withheld_best_);
+    }
 }
 
 // THE ONE PLACE `infeasibility_certified` IS SET (sqp_solver_impl.h has the conditions).
@@ -16572,7 +16611,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             origin += fmt::format(" ({})", stop_detail_);
         }
         // A copy: the result keeps its own where the best iterate is the returned point.
-        if (column_units_ != nullptr) {
+        if (caller_units) {
             before_label_ =
                 ExitBeforeLabel{out.status, last_stop_reason_, stop_detail_, out.best_iterate};
         }
