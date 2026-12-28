@@ -843,6 +843,22 @@ TEST_F(SearchDirection, SlopeAndCurvatureOfALine) {
     EXPECT_THROW((void)line_rates(h.view(), Values(2), Values(1)), std::invalid_argument);
 }
 
+// Along (1, -1) the terms of x0^2 / 2 + x0 x1 + (1 + e) x1^2 / 2 cancel but for e. Two rows with
+// two entries each: the sum of the sizes, 4 + e, is rounded four times, and e counts if it is not
+// below 16 units. A sum without cancellation counts however small it is.
+TEST_F(SearchDirection, ACurvatureWithinItsRoundingIsZero) {
+    const auto curvature = [](double e) {
+        const Hessian h({{1.0, 1.0}, {1.0, 1.0 + e}});
+        return line_rates(h.view(), Values{0.0, 0.0}, Values{1.0, -1.0}).curvature;
+    };
+    EXPECT_EQ(curvature(0x1p-48), 0x1p-48);
+    EXPECT_EQ(curvature(-0x1p-48), -0x1p-48);
+    EXPECT_EQ(curvature(0x1p-50), 0.0);
+    EXPECT_EQ(curvature(-0x1p-50), 0.0);
+    const Hessian small({{0x1p-900, 0.0}, {0.0, 0x1p-1000}});
+    EXPECT_EQ(line_rates(small.view(), Values{0.0, 0.0}, Values{0.0, 1.0}).curvature, 0x1p-1000);
+}
+
 TEST_F(SearchDirection, TheWayToTheMinimizer) {
     EXPECT_EQ(way_to_minimizer({-3.0, 2.0}), 1.5);
     EXPECT_EQ(way_to_minimizer({0.0, 2.0}), 0.0);

@@ -585,10 +585,12 @@ TEST_F(Remembered, UntilTheBasisChanges) {
 // ---- at the minimizer along a line -------------------------------------------------------------
 
 // The matrix of NoBoundWithTheThird, where x2 >= 0 begins at its bound with the cost -2^-11. Its
-// direction is (-2^19, 2^19, 1), of the curvature 2^-11: it goes to 1. There it brings no bound and
-// is held. So x3, without curvature and with a smaller price, can still go to its other bound.
-// Every number of the step is a double.
-TEST_F(LabelTrial, ALabelThatBringsNoBoundIsHeldAtItsMinimizer) {
+// direction is (-2^19, 2^19, 1), of the curvature 2^-11, and the minimizer has x2 = 1. But the
+// terms of that sum are of the size 2^38, and a curvature within the rounding of its own terms
+// counts as zero. No side stops the direction, "unbounded" would be wrong and is not said, and x2
+// goes back without a trial. x3, without curvature, goes to its other bound. The solve ends without
+// an answer.
+TEST_F(LabelTrial, ALabelWhoseCurvatureIsWithinItsRoundingGoesBack) {
     Qp q{{}, {}, {kFree, kFree, {0.0, kInf}, {0.0, 1.0}}};
     q.cost = {0.0, 0.0, -0x1p-11, -0x1p-12};
     options.price_rule = PriceRule::kLargestPrice;
@@ -596,14 +598,14 @@ TEST_F(LabelTrial, ALabelThatBringsNoBoundIsHeldAtItsMinimizer) {
                                      {1.0, 1.0 + 0x1p-38, -0x1p-19, 0.0},
                                      {0.0, -0x1p-19, 1.0 + 0x1p-11, 0.0},
                                      {0.0, 0.0, 0.0, 0.0}});
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
-               {-0x1p19, 0x1p19, 1.0, 1.0});
-    EXPECT_EQ(tried, (Labels{0, 1, 2})); // and not again without a move
-    EXPECT_EQ(r.reduced.joins_held, 1);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kUnverified,
+               {0.0, 0.0, 0.0, 1.0});
+    EXPECT_EQ(tried, (Labels{0, 1}));
+    EXPECT_GE(r.optimality.unbounded_withheld, 1);
+    EXPECT_EQ(r.reduced.joins_held, 0);
     EXPECT_EQ(r.reduced.joined, 0);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
-    EXPECT_EQ(r.reduced.limit_held, 0);
-    EXPECT_EQ(r.labels.state[2], S::kTemporary);
+    EXPECT_EQ(r.labels.state[2], S::kNonbasic);
 }
 
 // min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 - 2 x0 - 3/2 x1 on [0, 10]^2, and no trial of x0 has a bound.

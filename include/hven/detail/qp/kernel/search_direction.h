@@ -113,7 +113,9 @@ newton_direction(const DirectionSystem &s, std::span<const double> multiplier, s
                                              std::span<double> dy);
 
 /// Slope g'd and curvature d'Hd of the objective along the structurals of d, as plain sums. The
-/// step is chosen with them. Each can be off by its rounding, in its sign too, or not be finite.
+/// step is chosen with them. A curvature that rounding alone can have made, measured by the sizes
+/// of the terms of its sum, is 0. The slope can be off by its rounding, in its sign too, and each
+/// can be not finite.
 struct LineRates {
     double slope = 0.0;
     double curvature = 0.0;

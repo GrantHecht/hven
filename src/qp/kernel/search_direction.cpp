@@ -13,6 +13,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/core/finite_screen.h>
+#include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/search_direction.h>
 
@@ -351,16 +352,31 @@ LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
                         d.size(), gradient.size(), h.n));
     }
     LineRates line;
+    // The curvature is a sum of terms d_j h_jk d_k. Each fma rounds once, so a term is rounded at
+    // most once for each entry of its row and once for each row from its own on.
+    double size = 0.0; // the sum of |d_j h_jk d_k|
+    Index rows = 0;
+    Index longest = 0;
     for (std::size_t j = 0; j < d.size(); ++j) {
         if (d[j] == 0.0) {
             continue;
         }
         double product = 0.0; // of row j of H with d
+        double magnitude = 0.0;
         for (Index t = h.outer[j]; t < h.outer[j + 1]; ++t) {
-            product = std::fma(h.values[t], d[at(h.inner[t])], product);
+            const double entry = d[at(h.inner[t])];
+            product = std::fma(h.values[t], entry, product);
+            magnitude = std::fma(std::fabs(h.values[t]), std::fabs(entry), magnitude);
         }
         line.slope = std::fma(gradient[j], d[j], line.slope);
         line.curvature = std::fma(d[j], product, line.curvature);
+        size = std::fma(std::fabs(d[j]), magnitude, size);
+        ++rows;
+        longest = std::max(longest, h.outer[j + 1] - h.outer[j]);
+    }
+    const double rounding = static_cast<double>(longest + rows) * cert::kUnitRoundoff * size;
+    if (std::fabs(line.curvature) < rounding) { // not where both are infinite
+        line.curvature = 0.0;
     }
     return line;
 }

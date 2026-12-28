@@ -4,7 +4,9 @@
 // The steps of the QP kernel are plain ones: none has to prove that it lowers the objective. What
 // ends a solve in which nothing is gained are the test that a run of Newton steps halves the
 // multipliers, and the rule that a step cut off by a side that cannot be added ends its direction.
-// The first two problems go on to the iteration limit without their rule.
+// The first two problems go on to the iteration limit without their rule. And a curvature that the
+// rounding of its terms can have made counts as 0: with it a step can be so long that the next
+// point misses its rows.
 
 #include <vector>
 
@@ -107,6 +109,75 @@ TEST(KernelStep, ADirectionWhoseCurvatureOverflowsIsNotFollowed) {
         options);
     EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
     EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
+}
+
+// min (v'x)^2 / 2 + c'x with v = (0, 2, -2, -1, -4, 3, -2), so that the objective is linear along
+// all directions but one. Its best value is -111.5, for instance at (4, 4, 2, 0, -4, 1, 3). From a
+// feasible point at which every variable but x5 is free.
+TEST(KernelStep, RoundingAloneMakesNoCurvature) {
+    Qp q{{{0.0, 0.0, -9.0, 0.0, -5.0, 0.0, 5.0},
+          {-9.0, -8.0, -2.0, 2.0, 9.0, -2.0, -6.0},
+          {0.0, 0.0, -3.0, 0.0, 9.0, 0.0, 0.0}},
+         {{13.0, 17.0}, {-132.0, kInf}, {-42.0, -42.0}},
+         {{-kInf, kInf},
+          {-kInf, kInf},
+          {-kInf, 7.0},
+          {-kInf, kInf},
+          {-kInf, kInf},
+          {0.0, kInf},
+          {-kInf, kInf}}};
+    q.cost = {0.0, -34.0, 67.0, 17.0, 65.0, -51.0, 19.0};
+    const Hessian h(7, {{1, 1, 4.0},  {2, 1, -4.0}, {2, 2, 4.0},  {3, 1, -2.0},  {3, 2, 2.0},
+                        {3, 3, 1.0},  {4, 1, -8.0}, {4, 2, 8.0},  {4, 3, 4.0},   {4, 4, 16.0},
+                        {5, 1, 6.0},  {5, 2, -6.0}, {5, 3, -3.0}, {5, 4, -12.0}, {5, 5, 9.0},
+                        {6, 1, -4.0}, {6, 2, 4.0},  {6, 3, 2.0},  {6, 4, 8.0},   {6, 5, -6.0},
+                        {6, 6, 4.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    in.convex_declared = true;
+    KernelOptions options;
+    options.max_iterations = kLimit;
+    const KernelResult r = minimize(
+        in,
+        from({S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, S::kSuperbasic,
+              S::kNonbasic, S::kSuperbasic, S::kBasic, S::kBasic, S::kBasic},
+             {5.0, 2.0, 2.0, 6.0, -4.0, 0.0, 3.0}),
+        options);
+    ASSERT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    const Point v{0.0, 2.0, -2.0, -1.0, -4.0, 3.0, -2.0};
+    double along = 0.0;
+    double value = 0.0;
+    for (std::size_t j = 0; j < v.size(); ++j) {
+        along += v[j] * r.x[j];
+        value += q.cost[j] * r.x[j];
+    }
+    EXPECT_NEAR(value + along * along / 2.0, -111.5, 1e-9);
+}
+
+// A convex problem without a lower limit, of integers and eighths: no curvature is found along its
+// ray.
+TEST(KernelStep, ARayWithoutCurvatureIsFound) {
+    const known::Problem p =
+        known::make_problem(known::Family::kConvex, known::Truth::kUnbounded, 1155);
+    const known::Stored stored(p);
+    KernelOptions options;
+    options.max_iterations = kLimit;
+    const KernelResult r = minimize(stored.input(), {}, options);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+}
+
+// Here the rounding is in the direction itself: an entry of about 1e-16 where the ray has none has
+// a curvature of its own, and the steps are as long as 1e32. The solve can go on to its limit so,
+// and it is asked for no wrong word alone.
+TEST(KernelStep, ARayThatRoundingBendsGetsNoWrongWord) {
+    const known::Problem p =
+        known::make_problem(known::Family::kConvex, known::Truth::kUnbounded, 2005);
+    const known::Stored stored(p);
+    KernelOptions options;
+    options.max_iterations = kLimit;
+    const known::Claim claim = hven::kernel_sets::claim_of(minimize(stored.input(), {}, options));
+    EXPECT_TRUE(claim == known::Claim::kNone || claim == known::Claim::kUnbounded);
 }
 
 // Two convex problems without a lower limit, on which most of the steps are long ones. Whether or
