@@ -618,62 +618,15 @@ TEST_F(BasisFactorSeams, ABoundDoesNotEndARefutation) {
     start();
     accept();
     ASSERT_EQ(f.read_bound(), BoundReading::kBound);
-    f.follow_exchange(0, 3);
-    Seam::on_update = [](Seam::Update &u) { u.outcome = UpdateOutcome::kSingular; };
-    ASSERT_EQ(f.replace(0, 3).outcome, UpdateOutcome::kSingular);
+    script({Seam::FactorAnswer{Seam::Status::kSingular, {{0, 0}}}});
+    ASSERT_EQ(f.factorize(d.view(), 2).event, BasisEvent::kRepair);
     Seam::reset();
-    EXPECT_EQ(f.certified_bound().source, BoundSource::kExchange);
+    EXPECT_EQ(f.certified_bound().source, BoundSource::kReading);
     EXPECT_TRUE(sigma_min_at_least(p.basis(f.labels()), 3, f.certified_bound().sigma_lo));
     EXPECT_EQ(f.evidence(), RankEvidence::kRefuted);
     ASSERT_EQ(f.reading(d.view(), 3.7e-11).event, BasisEvent::kAccepted);
     EXPECT_EQ(f.evidence(), RankEvidence::kCertified);
-    EXPECT_EQ(f.certified_bound().source, BoundSource::kExchange);
-}
-
-// Factors that are not to be used say nothing against the bound found with the old ones.
-TEST_F(BasisFactorSeams, AnUnstableUpdateLeavesTheBoundFoundBeforeIt) {
-    start();
-    accept();
-    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
-    f.follow_exchange(0, 3);
-    Seam::on_update = [](Seam::Update &u) { u.outcome = UpdateOutcome::kUnstable; };
-    ASSERT_EQ(f.replace(0, 3).outcome, UpdateOutcome::kUnstable);
-    Seam::reset();
-    EXPECT_FALSE(f.usable());
-    const CertifiedBound found = f.certified_bound();
-    EXPECT_EQ(found.source, BoundSource::kExchange);
-    EXPECT_EQ(found.reading, 1);
-    EXPECT_EQ(found.steps, 1);
-    EXPECT_GT(found.sigma_lo, 0.0);
-    EXPECT_TRUE(sigma_min_at_least(p.basis(f.labels()), 3, found.sigma_lo));
-    EXPECT_FALSE(f.bound_reading_due());
-    EXPECT_EQ(f.evidence(), RankEvidence::kCertified);
-    accept();
-    EXPECT_EQ(f.certified_bound().sigma_lo, found.sigma_lo);
-    EXPECT_EQ(f.certified_bound().phi_hi, found.phi_hi);
-}
-
-// The estimate starts anew at every attempt at a reading, also at one that gives nothing: what the
-// exchanges have cost so far is then no reason to try again.
-TEST_F(BasisFactorSeams, AFailedReadingStartsTheEstimateAnew) {
-    start();
-    accept();
-    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
-    ASSERT_EQ(labels(), (Labels{0, 1, 2}));
-    // B^-1 (2, 1, 3) = (0.35, 1.3, 0.6), the second entry off by 0.25.
-    f.follow_exchange(0, 3, std::vector<double>{0.35, 1.55, 0.6});
-    ASSERT_EQ(f.replace(0, 3).outcome, UpdateOutcome::kOk);
-    const CertifiedBound loose = f.certified_bound();
-    ASSERT_TRUE(loose.defined());
-    EXPECT_GT(loose.phi_hi, 2.0 * loose.phi_estimate);
-    EXPECT_TRUE(f.bound_reading_due());
-    corrupt(Seam::Solve::kTranspose, 0, 1, kNan);
-    EXPECT_EQ(f.read_bound(), BoundReading::kUnresolved);
-    EXPECT_FALSE(f.bound_reading_due());
-    EXPECT_EQ(f.certified_bound().phi_estimate, loose.phi_hi);
-    EXPECT_EQ(f.certified_bound().phi_hi, loose.phi_hi);
-    EXPECT_EQ(f.certified_bound().sigma_lo, loose.sigma_lo);
-    EXPECT_EQ(f.certified_bound().source, BoundSource::kExchange);
+    EXPECT_EQ(f.certified_bound().source, BoundSource::kReading);
 }
 
 TEST_F(BasisFactorSeams, ATransposedRightHandSideFollowsAReorderingRefactorization) {

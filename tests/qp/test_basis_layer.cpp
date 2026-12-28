@@ -1024,50 +1024,22 @@ TEST(BasisLayer, BoundsAreLookedForOnlyOnRequest) {
     expect_true_bound(t.p, layer);
     ASSERT_EQ(layer.certify(t.point()).event, LayerEvent::kDone);
     EXPECT_EQ(layer.factor().counters().reading_solves, 2);
-
-    // Of the layer's own accord: at the start, along an exchange, at fresh factors.
-    layer.certify_bounds(true);
-    ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
-    EXPECT_EQ(layer.factor().certified_bound().source, BoundSource::kReading);
-    expect_true_bound(t.p, layer);
-    ASSERT_EQ(layer.exchange({1, 2}, t.point()).event, LayerEvent::kDone);
-    EXPECT_EQ(layer.factor().certified_bound().source, BoundSource::kExchange);
-    EXPECT_EQ(layer.factor().counters().reading_solves, 7);
-    expect_true_bound(t.p, layer);
-    ASSERT_EQ(layer.refactorize(t.point()).event, LayerEvent::kDone);
-    EXPECT_EQ(layer.factor().counters().certified_readings, 3); // the better of the two is kept
-    EXPECT_EQ(layer.factor().counters().reading_solves, 9);
-    expect_true_bound(t.p, layer);
-    // And no more.
-    layer.certify_bounds(false);
-    const Index solves = layer.factor().counters().reading_solves;
-    ASSERT_EQ(layer.exchange({2, 1}, t.point()).event, LayerEvent::kDone);
-    EXPECT_FALSE(layer.factor().certified_bound().defined());
-    EXPECT_EQ(layer.factor().counters().reading_solves, solves);
-    // Vectors of a wrong size are refused though nothing would read them.
-    const std::vector<double> three(3);
-    Exchange misfit{1, 2};
-    misfit.column = three;
-    EXPECT_THROW((void)layer.exchange(misfit, t.point()), std::invalid_argument);
-    misfit.column = {};
-    misfit.row = three;
-    EXPECT_THROW((void)layer.exchange(misfit, t.point()), std::invalid_argument);
 }
 
-// The library itself calls the exchange singular. Its new basis has a bound all the same, and is
-// repaired all the same; the repaired basis has a bound of its own.
-TEST(BasisLayer, ASingularExchangeWithABoundIsRepaired) {
+// The library itself calls the exchange singular. The new basis is repaired, and the repaired
+// basis has a bound.
+TEST(BasisLayer, ASingularExchangeIsRepaired) {
     Scene t(Problem::from_rows({{1.0, 0.0, 1e-11}, {0.0, 1.0, 1.0}}));
     BasisLayer layer;
-    layer.certify_bounds(true);
     const States seed{S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
     ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+    ASSERT_EQ(layer.certify(t.point()).event, LayerEvent::kDone);
     const LayerOutcome out = layer.exchange({0, 2}, t.point());
     ASSERT_EQ(out.event, LayerEvent::kRepaired);
     EXPECT_TRUE(out.committed);
     ASSERT_EQ(out.repaired.size(), 1u);
     EXPECT_EQ(out.repaired[0].row, 0);
-    EXPECT_EQ(layer.factor().counters().bounds_followed, 1);
+    ASSERT_EQ(layer.certify(t.point()).event, LayerEvent::kDone);
     EXPECT_EQ(layer.factor().certified_bound().source, BoundSource::kReading);
     EXPECT_GT(layer.factor().certified_bound().sigma_lo, 0.1);
     EXPECT_EQ(layer.factor().evidence(), RankEvidence::kCertified);
@@ -1075,47 +1047,12 @@ TEST(BasisLayer, ASingularExchangeWithABoundIsRepaired) {
     check_solve(t, layer);
 }
 
-TEST(BasisLayer, SolutionsPassedWithAnExchangeSaveSolvesAndABadOneCostsAReading) {
-    Scene t(Problem::from_rows({{2.0, 0.0, 1.0}, {1.0, 3.0, 0.0}}));
-    const States seed{S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
-    const std::vector<double> good{0.5, -1.0 / 6.0};
-    const std::vector<double> row{-1.0 / 6.0, 1.0 / 3.0};
-    const std::vector<double> bad{5.0, 7.0};
-    for (const bool wrong : {false, true}) {
-        SCOPED_TRACE(wrong);
-        BasisLayer layer;
-        layer.certify_bounds(true);
-        ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
-        ASSERT_EQ(layer.labels()[0], 0);
-        ASSERT_EQ(layer.factor().counters().reading_solves, 2);
-        Exchange e{1, 2};
-        e.column = wrong ? bad : good;
-        e.row = row;
-        ASSERT_EQ(layer.exchange(e, t.point()).event, LayerEvent::kDone);
-        const CertifiedBound &b = layer.factor().certified_bound();
-        EXPECT_EQ(b.source, wrong ? BoundSource::kReading : BoundSource::kExchange);
-        EXPECT_EQ(b.reading, wrong ? 2 : 1);
-        EXPECT_EQ(layer.factor().counters().reading_solves, wrong ? 5 : 3);
-        EXPECT_NEAR(b.phi_hi, 6.0, 1e-9);
-        expect_true_bound(t.p, layer);
-        const std::vector<double> three(3);
-        Exchange misfit{2, 1};
-        misfit.column = three;
-        EXPECT_THROW((void)layer.exchange(misfit, t.point()), std::invalid_argument);
-        misfit.column = {};
-        misfit.row = three;
-        EXPECT_THROW((void)layer.exchange(misfit, t.point()), std::invalid_argument);
-        EXPECT_EQ(layer.state(2), S::kBasic);
-    }
-}
-
-// A solve with bounds from its first basis to its last: whatever the layer does in between, a bound
-// that is there is the present basis's.
+// A reading after every exchange of a chain: whatever the layer does in between, a bound that is
+// there is the present basis's.
 TEST(BasisLayer, BoundsHoldThroughoutChainsOfExchanges) {
     Draw draw(20261222);
     Index exchanges = 0;
     Index bounded = 0;
-    Index carried = 0;
     Index repairs = 0;
     for (int trial = 0; trial < 80; ++trial) {
         const Index m = 2 + draw.below(6);
@@ -1123,14 +1060,14 @@ TEST(BasisLayer, BoundsHoldThroughoutChainsOfExchanges) {
         Scene t(hven::basis_test::random_problem(draw, m, n, 45));
         BasisOptions opt;
         opt.max_updates = 8;
-        opt.certify_always = trial % 2 == 0;
+        opt.certify_always = true;
         BasisLayer layer(opt);
-        layer.certify_bounds(true);
         States seed(static_cast<std::size_t>(n + m), S::kNonbasic);
         for (Index i = 0; i < m; ++i) {
             seed[static_cast<std::size_t>(n + i)] = S::kBasic;
         }
         ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+        ASSERT_EQ(layer.certify(t.point()).event, LayerEvent::kDone);
         expect_true_bound(t.p, layer);
         for (int step = 0; step < 40; ++step) {
             SCOPED_TRACE(testing::Message() << "trial " << trial << " step " << step);
@@ -1147,73 +1084,25 @@ TEST(BasisLayer, BoundsHoldThroughoutChainsOfExchanges) {
             if (!(std::fabs(d[static_cast<std::size_t>(r)]) > 1e-9)) {
                 continue;
             }
-            std::vector<double> unit(size, 0.0);
-            unit[static_cast<std::size_t>(r)] = 1.0;
-            std::vector<double> y(size);
-            const Index leaving = layer.labels()[static_cast<std::size_t>(r)];
-            ASSERT_EQ(layer.solve_transpose(t.point(), unit, y).event, LayerEvent::kDone);
-            Exchange e{leaving, q};
-            // A solve that made new factors may have moved the positions.
-            if (step % 2 == 0 && layer.labels()[static_cast<std::size_t>(r)] == leaving) {
-                e.column = d;
-                e.row = y;
-            }
+            const Exchange e{layer.labels()[static_cast<std::size_t>(r)], q};
             const LayerOutcome out = layer.exchange(e, t.point());
             ASSERT_NE(out.event, LayerEvent::kStatus) << to_string(out.reason);
             ASSERT_EQ(layer.violation(), "");
             ++exchanges;
             repairs += out.event == LayerEvent::kRepaired ? 1 : 0;
+            const LayerOutcome read = layer.certify(t.point());
+            ASSERT_NE(read.event, LayerEvent::kStatus) << to_string(read.reason);
+            ASSERT_EQ(layer.violation(), "");
             if (layer.factor().certified_bound().defined()) {
                 ++bounded;
                 expect_true_bound(t.p, layer);
             }
             check_solve(t, layer);
         }
-        // The next problem has the same labels, and rows on another scale.
-        Scene next = t;
-        for (std::size_t k = 0; k < next.p.value.size(); ++k) {
-            next.p.value[k] *= next.p.row[k] % 2 == 0 ? 0.5 : 1.0;
-        }
-        for (Index l = 0; l < n + m; ++l) {
-            seed[static_cast<std::size_t>(l)] = layer.state(l);
-        }
-        const Index before = layer.factor().counters().bounds_carried;
-        ASSERT_NE(layer.start(next.p.view(), next.box(), seed, next.point()).event,
-                  LayerEvent::kStatus);
-        carried += layer.factor().counters().bounds_carried - before;
-        if (layer.factor().certified_bound().defined()) {
-            expect_true_bound(next.p, layer);
-        }
     }
     EXPECT_GE(exchanges, 600);
     EXPECT_GE(bounded, exchanges * 9 / 10);
-    EXPECT_GE(carried, 60);
     RecordProperty("repairs", static_cast<int>(repairs));
-}
-
-TEST(BasisLayer, ANewSolveStartsFromTheOldBoundWhereAReadingCostsTooMuch) {
-    BasisOptions opt;
-    opt.reading_fraction = 0.02;
-    opt.reading_allowance = 0;
-    BasisLayer layer(opt);
-    layer.certify_bounds(true);
-    Scene t(Problem::from_rows({{2.0, 0.0, 1.0}, {1.0, 3.0, 0.0}}));
-    const States seed{S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
-    ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
-    // A hundred solves pay for the two of a reading. The next solve starts with a few.
-    std::vector<double> y(2);
-    for (int k = 0; k < 100; ++k) {
-        ASSERT_EQ(layer.solve_transpose(t.point(), std::vector<double>{1.0, 1.0}, y).event,
-                  LayerEvent::kDone);
-    }
-    ASSERT_EQ(layer.certify(t.point()).event, LayerEvent::kDone);
-    EXPECT_EQ(layer.factor().certified_bound().source, BoundSource::kReading);
-    const Scene next(Problem::from_rows({{8.0, 0.0, 4.0}, {1.0, 3.0 + 1e-7, 0.0}}));
-    ASSERT_EQ(layer.start(next.p.view(), next.box(), seed, next.point()).event, LayerEvent::kDone);
-    EXPECT_EQ(layer.factor().certified_bound().source, BoundSource::kNewData);
-    EXPECT_EQ(layer.factor().certified_bound().reading, 1);
-    EXPECT_EQ(layer.factor().counters().reading_solves, 2);
-    expect_true_bound(next.p, layer);
 }
 
 TEST(BasisLayer, ABasisThatAReadingRefutesIsRepaired) {
@@ -1230,15 +1119,10 @@ TEST(BasisLayer, ABasisThatAReadingRefutesIsRepaired) {
     std::fill(seed.begin(), seed.begin() + m, S::kBasic);
     BasisOptions opt;
     opt.certify_always = true;
-    for (const bool on : {false, true}) {
-        SCOPED_TRACE(on);
+    {
         BasisLayer layer(opt);
-        layer.certify_bounds(on);
-        LayerOutcome out = layer.start(t.p.view(), t.box(), seed, t.point());
-        if (!on) {
-            ASSERT_EQ(out.event, LayerEvent::kDone);
-            out = layer.certify(t.point());
-        }
+        ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+        const LayerOutcome out = layer.certify(t.point());
         ASSERT_EQ(out.event, LayerEvent::kRepaired);
         EXPECT_FALSE(out.repaired.empty());
         EXPECT_EQ(layer.violation(), "");
@@ -1254,8 +1138,9 @@ TEST(BasisLayer, ABasisThatAReadingRefutesIsRepaired) {
         free.free(j);
     }
     BasisLayer layer(opt);
-    layer.certify_bounds(true);
-    const LayerOutcome out = layer.start(free.p.view(), free.box(), seed, free.point(), 0);
+    ASSERT_EQ(layer.start(free.p.view(), free.box(), seed, free.point(), 0).event,
+              LayerEvent::kDone);
+    const LayerOutcome out = layer.certify(free.point(), 0);
     EXPECT_EQ(out.event, LayerEvent::kStatus);
     EXPECT_EQ(out.reason, BasisReason::kRepairNsCap);
 }

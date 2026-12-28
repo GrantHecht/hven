@@ -96,12 +96,6 @@ struct Exchange {
     /// The step that led to the exchange moved the entering variable: whenever the exchange is not
     /// made, a nonbasic entering label becomes superbasic at its value.
     bool moved = false;
-    /// What the caller has computed with the standing factors, if anything: the solutions of B x =
-    /// (the entering column), by position, and of B' y = e_{position of leaving}, by row. They save
-    /// solves while certified bounds are followed (BasisFactor::follow_exchange), and are not read
-    /// otherwise.
-    std::span<const double> column = {};
-    std::span<const double> row = {};
 };
 
 /// One column a repair replaced. label is -1 where the starting basis was short of a column.
@@ -234,14 +228,6 @@ class BasisLayer {
     /// BasisFactor::credit.
     void credit(Index solves);
 
-    /// Whether the layer looks for certified bounds of its own accord, from this call on; it does
-    /// not at first. While it does, every call but remake() that ends with a fresh factorization
-    /// makes a certified reading of the basis, every exchange takes the bound along (and is
-    /// followed by a reading if that has cost too much of it), and a start with the labels of the
-    /// previous solve takes over that solve's bound. All of it stays within the work limit
-    /// (BasisOptions) and changes no decision, with one exception: a basis that a reading proves
-    /// nearly singular is repaired.
-    void certify_bounds(bool on);
     /// One certified reading of the current basis, for a caller that needs its bound now; no more
     /// than certified_bound() may already hold. kDone says nothing about a bound: ask
     /// factor().certified_bound(). kRepaired: the reading proved the basis nearly singular.
@@ -272,11 +258,11 @@ class BasisLayer {
     [[nodiscard]] std::span<const Index> labels() const; ///< position -> basic label
     [[nodiscard]] Index superbasics() const;             ///< temporaries not counted
     /// certified_bound() there is what is proved about the current basis, and by what; whether the
-    /// basis may be called certified is evidence(), which a singular update turns to kRefuted
-    /// though a bound found before it stays defined. A proof and a verdict take its sigma_lo, and
-    /// there is none without it. sigma_ind() is an estimate: it may stand in where only the choice
-    /// of a label, or that a multiplier's sign is left open, rests on the error bound of a computed
-    /// multiplier.
+    /// basis may be called certified is evidence(), which a factorization that calls the basis
+    /// singular turns to kRefuted though a bound found before it stays defined. A proof and a
+    /// verdict take its sigma_lo, and there is none without it. sigma_ind() is an estimate: it may
+    /// stand in where only the choice of a label, or that a multiplier's sign is left open, rests
+    /// on the error bound of a computed multiplier.
     [[nodiscard]] const BasisFactor &factor() const;
     [[nodiscard]] const LayerCounters &counters() const;
     /// The condition reading (BasisFactor::factor_condition) that the next start compares its own

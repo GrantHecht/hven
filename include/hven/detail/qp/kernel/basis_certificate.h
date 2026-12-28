@@ -10,9 +10,8 @@
 #include <hven/detail/qp/kernel/fp_outward.h>
 
 /// @file
-/// @brief Certified bounds on the inverse of a sparse basis matrix: read from approximate rows of
-/// the inverse of its nucleus, followed over the replacement of one column, and carried over to
-/// changed data.
+/// @brief Certified bounds on the inverse of a sparse basis matrix, read from approximate rows of
+/// the inverse of its nucleus.
 ///
 /// The basis is, up to the order of rows and columns, [[B11, 0], [B21, -I]]: the nucleus B11 holds
 /// the structural columns in the rows no basic slack covers, B21 the same columns in the others.
@@ -24,10 +23,7 @@
 ///     in the order in which it stores its entries. The conversion needs
 ///     sigma_lo <= 1 / ||inverse||_F: a lower bound of sigma_min alone would need the factor k;
 ///   - the basis from its nucleus: slack_red_neg and nucleusConv_sound (LuCert);
-///     slack_red_needs_unit there shows that the slack entries have to be +1 or -1;
-///   - one column replaced: stepFix_sound (FrobTrackFpFix), its residuals by rhoHi_ge
-///     (MultiplierBound), which also covers the residual by rows as that of the transpose;
-///   - changed data: weylBound_sound (WeylFp).
+///     slack_red_needs_unit there shows that the slack entries have to be +1 or -1.
 /// They cover executions without an overflow, so every intermediate is tested finite. Every
 /// arithmetic step runs in a strict-FP TU under FpEnvGuard. A function may always refuse; it never
 /// reports a wrong bound. More than 2^26 - 1 columns are always refused.
@@ -96,37 +92,5 @@ class InverseRows {
 /// written as nucleus_columns = 0 (its bound is then not read); the basis is -I.
 [[nodiscard]] InverseBound basis_bound(const InverseBound &nucleus, Index nucleus_columns,
                                        std::span<const double> coupling, Index slacks);
-
-/// The replacement of column `position` of a square B by the sparse column `a`, with approximate
-/// solutions formed from B before the replacement.
-struct ColumnExchange {
-    Index position = 0;
-    std::span<const Index> a_row; ///< distinct rows
-    std::span<const double> a_value;
-    std::span<const double> column; ///< x with B x = a
-    std::span<const double> row;    ///< z with B' z = e_position
-    std::span<const double> second; ///< u with B u = z
-};
-/// The bound for the new matrix from `phi_hi` >= ||B^-1||_F^2. Undefined if it cannot be shown that
-/// the new matrix is nonsingular. `estimate` is the same recurrence without its error terms,
-/// started from the estimate given: an estimate of the squared Frobenius norm of the new inverse,
-/// not a bound, and possibly not finite or not positive.
-struct ExchangedBound {
-    InverseBound bound;
-    double estimate = std::numeric_limits<double>::infinity();
-};
-/// @throws std::invalid_argument on an inconsistent view, size, position or row.
-[[nodiscard]] ExchangedBound exchanged_bound(const SparseColumns &b, double phi_hi, double estimate,
-                                             const ColumnExchange &e);
-
-/// The bound for `to` from the bound for `from`, a matrix of the same order whose entries, scaled
-/// by 2^(row_exponent[i] + column_exponent[k]), are close to those of `to`. Any exponents give a
-/// true bound; the right ones give a tight one. The bound itself if the matrices are equal and all
-/// exponents zero. Undefined if the difference is too large for the bound, if a scaled entry is not
-/// exact, or if an exponent exceeds 400 in size.
-/// @throws std::invalid_argument on inconsistent views or sizes.
-[[nodiscard]] InverseBound carried_bound(const InverseBound &bound, const SparseColumns &from,
-                                         const SparseColumns &to, std::span<const int> row_exponent,
-                                         std::span<const int> column_exponent);
 
 } // namespace hven::detail::cert

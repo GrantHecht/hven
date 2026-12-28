@@ -121,7 +121,6 @@ struct BasisLayer::Impl {
     std::vector<std::uint8_t> removals;
     Index n_superbasic = 0;
     std::optional<double> kappa_last; // condition_record()
-    bool certifying = false;          // certify_bounds()
     LayerCounters count;
     std::vector<double> rhs;
 
@@ -466,9 +465,6 @@ struct BasisLayer::Impl {
             refuse(out);
             return;
         }
-        if (certifying) {
-            factor.follow_exchange(e.leaving, e.entering, e.column, e.row);
-        }
         for (;;) {
             const bool fresh = factor.updates() == 0;
             const UpdateReport u = factor.replace(e.leaving, e.entering);
@@ -543,18 +539,6 @@ struct BasisLayer::Impl {
     void read_bound(const KernelPoint &p, Index limit, LayerOutcome &out) {
         while (out.event != LayerEvent::kStatus && factor.read_bound() == BoundReading::kRefuted) {
             settle(factor.read_refuted(), p, limit, out);
-        }
-    }
-
-    // After a call that began with `made` working factorizations.
-    void look_for_a_bound(const KernelPoint &p, Index limit, Index made, LayerOutcome &out) {
-        if (!certifying || out.event == LayerEvent::kStatus || !factor.usable()) {
-            return;
-        }
-        const bool fresh =
-            factor.updates() == 0 && factor.counters().working_factorizations != made;
-        if (fresh || (out.committed && factor.bound_reading_due())) {
-            read_bound(p, limit, out);
         }
     }
 
@@ -792,9 +776,6 @@ struct BasisLayer::Impl {
             return;
         }
         factor.set_basis(basic);
-        if (certifying) {
-            (void)factor.carry_bound();
-        }
         settle(factorize(p, 1), p, limit, out);
         if (out.event == LayerEvent::kStatus) {
             return;
@@ -827,13 +808,6 @@ struct BasisLayer::Impl {
 
     // ---- bookkeeping of a call -------------------------------------------------------------
 
-    template <class F> LayerOutcome tracked(F &&f, const KernelPoint &p, Index limit) {
-        return tracked([&](LayerOutcome &out) {
-            const Index made = factor.counters().working_factorizations;
-            f(out);
-            look_for_a_bound(p, limit, made, out);
-        });
-    }
     template <class F> LayerOutcome tracked(F &&f) {
         std::vector<Index> &before = tmp.before; // `f` does not come back here
         before.assign(factor.labels().begin(), factor.labels().end());
@@ -931,8 +905,7 @@ LayerOutcome BasisLayer::start(const MatrixView &a, const LabelBox &box,
     Impl::check_point(a, point);
     s.tmp.spoil();
     return s.tracked(
-        [&](LayerOutcome &out) { s.start(a, box, seed, point, superbasic_limit, origin, out); },
-        point, superbasic_limit);
+        [&](LayerOutcome &out) { s.start(a, box, seed, point, superbasic_limit, origin, out); });
 }
 
 bool BasisLayer::to_superbasic(Index label) {
@@ -971,16 +944,7 @@ LayerOutcome BasisLayer::exchange(const Exchange &e, const KernelPoint &point,
                                   Index superbasic_limit) {
     Impl &s = *impl_;
     s.check_point(point);
-    const auto fits = [&](std::span<const double> v) {
-        return v.empty() || static_cast<Index>(v.size()) == s.a.rows;
-    };
-    if (!fits(e.column) || !fits(e.row)) {
-        throw std::invalid_argument(
-            fmt::format("BasisLayer::exchange: solutions of {} and {} entries for {} rows",
-                        e.column.size(), e.row.size(), s.a.rows));
-    }
-    return s.tracked([&](LayerOutcome &out) { s.exchange(e, point, superbasic_limit, out); }, point,
-                     superbasic_limit);
+    return s.tracked([&](LayerOutcome &out) { s.exchange(e, point, superbasic_limit, out); });
 }
 
 LayerOutcome BasisLayer::maintain(const KernelPoint &point, Index superbasic_limit) {
@@ -993,19 +957,16 @@ LayerOutcome BasisLayer::maintain(const KernelPoint &point, Index superbasic_lim
 LayerOutcome BasisLayer::refactorize(const KernelPoint &point, int entry, Index superbasic_limit) {
     Impl &s = *impl_;
     s.check_point(point);
-    return s.tracked(
-        [&](LayerOutcome &out) {
-            s.settle(s.factorize(point, entry), point, superbasic_limit, out);
-        },
-        point, superbasic_limit);
+    return s.tracked([&](LayerOutcome &out) {
+        s.settle(s.factorize(point, entry), point, superbasic_limit, out);
+    });
 }
 
 LayerOutcome BasisLayer::read_rank(const KernelPoint &point, Index superbasic_limit) {
     Impl &s = *impl_;
     s.check_point(point);
     return s.tracked(
-        [&](LayerOutcome &out) { s.settle(s.read_basis(point), point, superbasic_limit, out); },
-        point, superbasic_limit);
+        [&](LayerOutcome &out) { s.settle(s.read_basis(point), point, superbasic_limit, out); });
 }
 
 LayerOutcome BasisLayer::remake(int entry, const KernelPoint &point, Index superbasic_limit) {
@@ -1019,38 +980,29 @@ LayerOutcome BasisLayer::solve(const KernelPoint &point, std::span<const double>
                                std::span<double> x, Index superbasic_limit) {
     Impl &s = *impl_;
     s.check_point(point);
-    return s.tracked(
-        [&](LayerOutcome &out) {
-            s.settle(s.factor.solve(s.source(point), b, x), point, superbasic_limit, out);
-        },
-        point, superbasic_limit);
+    return s.tracked([&](LayerOutcome &out) {
+        s.settle(s.factor.solve(s.source(point), b, x), point, superbasic_limit, out);
+    });
 }
 
 LayerOutcome BasisLayer::solve_transpose(const KernelPoint &point, std::span<const double> c,
                                          std::span<double> y, Index superbasic_limit) {
     Impl &s = *impl_;
     s.check_point(point);
-    return s.tracked(
-        [&](LayerOutcome &out) {
-            s.settle(s.factor.solve_transpose(s.source(point), c, y), point, superbasic_limit, out);
-        },
-        point, superbasic_limit);
+    return s.tracked([&](LayerOutcome &out) {
+        s.settle(s.factor.solve_transpose(s.source(point), c, y), point, superbasic_limit, out);
+    });
 }
 
 LayerOutcome BasisLayer::repair_refuted(const KernelPoint &point, Index superbasic_limit) {
     Impl &s = *impl_;
     s.check_point(point);
-    return s.tracked(
-        [&](LayerOutcome &out) { s.settle(s.factor.read_refuted(), point, superbasic_limit, out); },
-        point, superbasic_limit);
+    return s.tracked([&](LayerOutcome &out) {
+        s.settle(s.factor.read_refuted(), point, superbasic_limit, out);
+    });
 }
 
 void BasisLayer::credit(Index solves) { impl_->factor.credit(solves); }
-
-void BasisLayer::certify_bounds(bool on) {
-    impl_->certifying = on;
-    impl_->factor.keep_data(on);
-}
 
 LayerOutcome BasisLayer::certify(const KernelPoint &point, Index superbasic_limit) {
     Impl &s = *impl_;
