@@ -2402,6 +2402,7 @@ TEST_F(TerminalCapsTest, WhichRowsAreWeaklyHeld) {
         for (const int power : {0, 7, -7}) {
             End p({c.entries[0] * c.multiplier, c.entries[1] * c.multiplier});
             p.dual_tolerance = kHeld;
+            p.stores_zeros = true; // {1, 0} has one entry
             p.rule = DualRule::kOwnGradient;
             for (int j = 2 - c.fixed; j < 2; ++j) {
                 p.column(j, 0.0, 0.0, 0.0, S::kAtLower);
