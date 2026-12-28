@@ -102,7 +102,8 @@ bool Solve::hold_superbasics() {
         clear_reduced();
         std::vector<Index> offered;
         for (Index l = 0; l < total() && two_.largest_entry > 0.0; ++l) {
-            if (state(l) == LabelState::kSuperbasic) {
+            // A label that stays held is held again by hold_others() below.
+            if (state(l) == LabelState::kSuperbasic && two_.stays_held[at(l)] == 0) {
                 offered.push_back(l);
             }
         }

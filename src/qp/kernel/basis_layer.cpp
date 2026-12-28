@@ -1018,6 +1018,11 @@ LayerOutcome BasisLayer::certify(const KernelPoint &point, Index superbasic_limi
 bool BasisLayer::entry_allowed(Index label) const {
     return impl_->valid(label) && !impl_->barred(label);
 }
+void BasisLayer::lift_bars() {
+    for (std::uint8_t &r : impl_->removals) {
+        r = std::min<std::uint8_t>(r, kBarredAt - 1);
+    }
+}
 int BasisLayer::repair_removals(Index label) const {
     return impl_->valid(label) ? impl_->removals[at(label)] : 0;
 }

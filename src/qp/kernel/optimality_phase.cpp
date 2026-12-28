@@ -263,6 +263,8 @@ bool Solve::start_optimality() {
         two_.reduced.restart(std::min(options_.superbasic_limit, total()));
         two_.refused_at.assign(at(total()), -1);
         two_.set_aside.assign(at(total()), 0);
+        two_.stays_held.assign(at(total()), 0);
+        two_.bars_lifted = false;
         two_.went_back_at.assign(at(total()), -1);
         two_.no_room.assign(at(total()), 0);
         prepare_multipliers();
@@ -340,6 +342,7 @@ namespace {
 // end the iteration: in between the labels of the basis stay the same.
 //   S          times the choice is made again with an empty ledger: the second chance, one in a
 //              solve.
+//   H          times the choice is made again because the bars are lifted: one in a solve.
 //   F <= L     times the factors are made anew: updated ones once, at the first entry, and fresh
 //              ones only at a later entry than theirs.
 //   F + 1      times an end with fresh factors asks for a direction that was read on others: that
@@ -349,15 +352,16 @@ namespace {
 //              only an exchange updates it, and one that was not updated once (`restarted`).
 //   V <= U     times a factor that is formed anew leaves labels out. One that has just been formed
 //              takes in each of its labels.
-// Each of these C = 2 L + 1 + R + S + U + V makes a round, and at most one more follows for the
+// Each of these C = 2 L + 1 + R + S + H + U + V makes a round, and at most one more follows for the
 // choice of a direction, as at the start: 2 (C + 1) rounds and C + 1 directions. On each of these
 // the answer "unbounded" is refuted by a real side at most once, because the ratio test has that
 // side from then on: C + 1 more.
 constexpr int rounds_of_an_iteration() {
     constexpr int kSecondChances = 1;
+    constexpr int kLifts = 1;
     constexpr int kGivenUp = 2;
     constexpr int kRepeats = 2 * basis::kLadderEntries + 1 + static_cast<int>(kResetsAtOptimum) +
-                             kSecondChances + 2 * kGivenUp;
+                             kSecondChances + kLifts + 2 * kGivenUp;
     return 3 * (kRepeats + 1);
 }
 
@@ -394,7 +398,7 @@ Solve::Next Solve::optimality_iteration() {
         }
         if (testing::OptimalityPhaseSeam::carries && two_.carried < 0) {
             const Index q = testing::OptimalityPhaseSeam::carries();
-            if (q >= 0 && state(q) == LabelState::kTemporary) {
+            if (q >= 0 && state(q) == LabelState::kTemporary && two_.stays_held[at(q)] == 0) {
                 (void)relabel(q, LabelState::kSuperbasic);
                 two_.carried = q;
                 two_.moved = true;
@@ -860,6 +864,21 @@ bool Solve::take_second_chance(ReleaseLedger &ledger) {
     return true;
 }
 
+// Labels that may enter the basis again can move where they could not. So what was refused at this
+// point is asked anew, the Newton step of the factor included.
+bool Solve::lift_the_bars() {
+    if (two_.bars_lifted) {
+        return false;
+    }
+    two_.bars_lifted = true;
+    layer_.lift_bars();
+    std::fill(two_.stays_held.begin(), two_.stays_held.end(), std::uint8_t{0});
+    two_.aside = false;
+    two_.stationary = false;
+    two_.ledger.clear();
+    return true;
+}
+
 std::int64_t Solve::first_to_release(std::span<const cert::WeightedAmount> list) const {
     if (!two_.smallest_label) {
         return cert::first_in_price_order(list);
@@ -926,6 +945,7 @@ Solve::Work Solve::release() {
     bool undecided = false;
     bool aside = false;
     bool refused = false;
+    bool held_counts = false;
     const bool known = read_place();
     for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open}) {
         list->clear();
@@ -936,6 +956,10 @@ Solve::Work Solve::release() {
         const bool wrong_side = s == LabelState::kNonbasic && !p_.fixed(l) &&
                                 (side_[at(l)] == NonbasicSide::kLower ? d < 0.0 : d > 0.0);
         if ((s != LabelState::kTemporary && !wrong_side) || !beyond_tolerance(l, d, Reach::kWork)) {
+            continue;
+        }
+        if (two_.stays_held[at(l)] != 0) {
+            held_counts = held_counts || counts_against_the_end(l, d);
             continue;
         }
         if (is_set_aside(l)) {
@@ -958,8 +982,9 @@ Solve::Work Solve::release() {
         if (!certified && !cert::multiplier_bound_defined(e)) {
             continue;
         }
-        // Also a barred label: it may move, and only not enter the basis. A temporary counts with
-        // the size of its multiplier in the caller's units. By the label alone both are one kind.
+        // A barred label may move once after the bar, and only not enter the basis; put back, it
+        // stays held (stays_held). A temporary counts with the size of its multiplier in the
+        // caller's units. By the label alone both are one kind.
         if (wrong_side || two_.smallest_label) {
             (certified ? two_.sides : two_.sides_open).push_back({d, two_.weight[at(l)], l});
         } else {
@@ -1011,6 +1036,10 @@ Solve::Work Solve::release() {
         ++(two_.released_from == LabelState::kNonbasic ? out_.optimality.released_sides
                                                        : out_.optimality.released_held);
         return Work::kGoOn;
+    }
+    // No label is left to release, and one that stays held forbids the end.
+    if (held_counts && lift_the_bars()) {
+        return Work::kAgain;
     }
     // Open signs are left beside refused labels: the second chance comes before that end too.
     // So it does with labels that were put back and count. The reset can move x, and then they have
@@ -1364,6 +1393,9 @@ Solve::Work Solve::drop_step() {
         undo_release();
     } else if (!hold_carried()) {
         return Work::kEnd;
+    }
+    if (started_ && !layer_.entry_allowed(q)) { // without rows there is no layer, and no bar
+        two_.stays_held[at(q)] = 1;
     }
     set_aside(q);
     return Work::kDone;

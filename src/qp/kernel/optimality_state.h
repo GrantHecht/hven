@@ -58,7 +58,7 @@ struct OptimalityState {
     bool asked = false;
     // Of the Newton step: the answer "stationary" was given at this x, for these labels and
     // factors. A release ends it, new labels of the factor, a reset, a step that is made, new
-    // factors of the basis and the second chance.
+    // factors of the basis, the second chance and the lift of the bars.
     bool stationary = false;
     basis::Index stationary_factorization = 0;
     basis::Index stationary_updates = 0;
@@ -76,6 +76,11 @@ struct OptimalityState {
     // have their turn.
     std::vector<std::uint8_t> set_aside;
     bool aside = false; // some are, and it holds
+    // By label: a barred label that drop_step() has put back stays held, whatever x, the basis, the
+    // factors and the phase do afterwards, until the bars are lifted, and after that to the end of
+    // the solve.
+    std::vector<std::uint8_t> stays_held;
+    bool bars_lifted = false; // once in a solve
     // For the report: how often x has changed, by label the count at which it went back so last.
     basis::Index moves_of_x = 0;
     std::vector<basis::Index> went_back_at;
@@ -100,8 +105,9 @@ struct OptimalityState {
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
     TurnedRun turned_run;
-    // The releases of the whole solve, but for the second chance. `place` and `value` are those of
-    // the present choice: the working sides and the held labels, and the objective.
+    // The releases of the whole solve, but for the second chance and the lift of the bars. `place`
+    // and `value` are those of the present choice: the working sides and the held labels, and the
+    // objective.
 #ifdef HVEN_TESTING
     ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines,
                          testing::OptimalityPhaseSeam::free_releases};
@@ -177,14 +183,14 @@ struct OptimalityState {
 
     // All vectors. One that is missing is allocated anew in each solve, and nothing else.
     [[nodiscard]] auto all() {
-        return std::tuple_cat(direction_work.all(),
-                              std::tie(refused_at, set_aside, went_back_at, no_room, direction, far,
-                                       gradient_error, limit, dropped_sum, dropped_count, left_over,
-                                       column_norm, weight, evaluated, side_counts, role,
-                                       whole_direction, correction, correction_low, next_correction,
-                                       price, price_low, next_price, no_price, omega_basic,
-                                       omega_reduced, omega, columns, multiplier, residual, held,
-                                       held_open, sides, sides_open));
+        return std::tuple_cat(
+            direction_work.all(),
+            std::tie(refused_at, set_aside, stays_held, went_back_at, no_room, direction, far,
+                     gradient_error, limit, dropped_sum, dropped_count, left_over, column_norm,
+                     weight, evaluated, side_counts, role, whole_direction, correction,
+                     correction_low, next_correction, price, price_low, next_price, no_price,
+                     omega_basic, omega_reduced, omega, columns, multiplier, residual, held,
+                     held_open, sides, sides_open));
     }
 };
 

@@ -65,7 +65,8 @@ bool stands_beside_a_kept_end(const KernelResult &r) {
 // label after the one that was asked last.
 std::vector<Index> Solve::labels_to_ask(std::span<const Index> weak, bool &skipped) const {
     std::vector<Index> out(weak.begin(), weak.end());
-    skipped = std::erase_if(out, [&](Index l) { return is_set_aside(l); }) > 0;
+    skipped = std::erase_if(
+                  out, [&](Index l) { return is_set_aside(l) || two_.stays_held[at(l)] != 0; }) > 0;
     const auto turn = [&](Index l) {
         return std::pair(state(l) != LabelState::kTemporary, l <= two_.asked_last);
     };

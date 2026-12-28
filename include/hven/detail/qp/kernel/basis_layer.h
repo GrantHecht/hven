@@ -134,7 +134,7 @@ struct LayerCounters {
     Index repair_all_slack = 0;
     Index repair_ladder_exhausted_then_accepted = 0;
     Index repair_reentry = 0;    ///< entries of a label a repair had removed
-    Index repair_recurrence = 0; ///< labels barred
+    Index repair_recurrence = 0; ///< labels barred, one that is barred again included
     Index repair_slack_from_s = 0;
     Index exchange_abandoned = 0;
     Index abandoned_to_superbasic = 0; ///< entering labels relabelled, statuses included
@@ -237,9 +237,12 @@ class BasisLayer {
     LayerOutcome repair_refuted(const KernelPoint &point,
                                 Index superbasic_limit = kNoSuperbasicLimit);
 
-    /// A repair may remove a label twice in one solve; after that it may not enter the basis again.
+    /// A label that repairs have removed twice is barred: it may not enter the basis again, unless
+    /// lift_bars() allows it.
     [[nodiscard]] bool entry_allowed(Index label) const;
-    /// How often repairs of this solve removed it.
+    /// Every barred label may enter again. The next removal bars it as the second one did.
+    void lift_bars();
+    /// The removals of this solve that count toward the bar: lift_bars() takes one off.
     [[nodiscard]] int repair_removals(Index label) const;
     /// The status of a caller that could proceed only by bringing a barred label into the basis:
     /// end_solve(BasisReason::kRepairBarred).

@@ -488,6 +488,8 @@ class Solve : private SolveVectors {
     void write_release(Index l);
     // False: it has been taken.
     bool take_second_chance(ReleaseLedger &ledger);
+    // The barred labels may enter the basis once more, and none stays held. False: that has been.
+    bool lift_the_bars();
     // Of a label at a side. The two sides of a fixed label are one.
     [[nodiscard]] PlaceKey::Role side_role(Index l) const;
     // The position of the next label to be released in this list.

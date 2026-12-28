@@ -1221,9 +1221,9 @@ TEST_F(ReducedSpaceSeams, ALabelJoinsInTheIterationOfItsMinimizer) {
 // ---- a circle within an iteration ---------------------------------------------------------------
 
 // Thirteen boxed variables and x0^2 / 2 - x0. Parts of an iteration that only ask for another one
-// are ended after 153 rounds: 21 entries of the ladder, two resets, a second ledger, and a factor
-// that is given up twice and leaves labels out each time make 50 repeats, and three rounds each and
-// at the start. As many as that are allowed.
+// are ended after 156 rounds: 21 entries of the ladder, two resets, a second ledger, bars that are
+// lifted once, and a factor that is given up twice and leaves labels out each time make 51 repeats,
+// and three rounds each and at the start. As many as that are allowed.
 class Circle : public ReducedSpaceSeams {
   protected:
     KernelResult solve_with(int repeats) {
@@ -1244,7 +1244,7 @@ TEST_F(Circle, ComesToAnEndOfItsOwn) {
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
     EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
-    EXPECT_EQ(rounds, 153);
+    EXPECT_EQ(rounds, 156);
     EXPECT_FALSE(r.finished.has_value()); // nothing is said of the point
 }
 
@@ -1261,7 +1261,7 @@ TEST_F(Circle, AReleasedLabelIsPutBack) {
     h[0][0] = 1.0;
     const KernelResult r = solve(p, h);
     EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
-    EXPECT_EQ(rounds, 153);
+    EXPECT_EQ(rounds, 156);
     EXPECT_EQ(r.optimality.released, 1);
     EXPECT_EQ(r.labels.state[0], S::kNonbasic);
     EXPECT_EQ(r.x[0], 0.0);
@@ -1269,9 +1269,9 @@ TEST_F(Circle, AReleasedLabelIsPutBack) {
 
 TEST_F(Circle, TheLimitIsForOneIteration) {
     // The iteration needs two rounds: the choice and the step to 1. The next one begins anew.
-    const KernelResult r = solve_with(151);
+    const KernelResult r = solve_with(154);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
-    EXPECT_GT(rounds, 153);
+    EXPECT_GT(rounds, 156);
     EXPECT_EQ(r.x[0], 1.0);
 }
 

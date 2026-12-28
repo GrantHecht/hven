@@ -806,6 +806,193 @@ TEST_F(OptimalityPhaseSeams, ABarredLabelIsReleasedFromItsBound) {
     EXPECT_EQ(r.x, (std::vector<double>{1.0, 3.0, 0.0, 0.0}));
 }
 
+// min 2b - y with 0 <= x0 - y <= 2 and 4 <= x0 + b, optimal at x0 = 3, b = 1, y = 1. Repairs remove
+// x0 from the basis; the second one bars it, and it is put back at x0 = 2. y then moves to 1, and
+// x0 alone is left to release. All that is held so has one more try, with the right to enter.
+class ABarredLabel : public OptimalityPhaseSeams {
+  protected:
+    ABarredLabel() {
+        q = Qp{{{1.0, 0.0, -1.0}, {1.0, 1.0, 0.0}},
+               {{0.0, 2.0}, {4.0, kInf}},
+               {{0.0, 10.0}, {0.0, 10.0}, {0.0, 1.0}}};
+        q.cost = {0.0, 2.0, -1.0};
+        start.kind = StartKind::kWarm;
+        start.x = {0.0, 4.0, 0.0};
+        start.labels.state = {S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
+        start.labels.side.assign(5, NonbasicSide::kLower);
+        on_event = [this](const TraceEvent &e) {
+            if (e.kind == TraceKind::kEnter) {
+                entered = e.label;
+            } else if (e.kind == TraceKind::kExchange) {
+                in_basis = entered == 0;
+            } else if (e.kind == TraceKind::kRepair && e.label == 0) {
+                ++repairs;
+            }
+        };
+    }
+    // The first `count` times that x0 is in the basis, the refactorization finds it dependent.
+    KernelResult solve_with(int count) {
+        removals = count;
+        Factor::on_update = [this](Factor::Update &u) {
+            if (repairs < removals) {
+                u.outcome = UpdateOutcome::kUnstable;
+            }
+        };
+        Factor::on_factorize =
+            [this](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
+            if (f.object != Factor::Object::kWorking || !in_basis || repairs == removals) {
+                return std::nullopt;
+            }
+            in_basis = false;
+            return Factor::FactorAnswer{Factor::Status::kSingular, {{0, 0}}};
+        };
+        return solve();
+    }
+    int removals = 0;
+    int repairs = 0;
+    bool in_basis = true;
+    Index entered = -1;
+};
+
+TEST_F(ABarredLabel, IsAskedOnceMoreAndEnters) {
+    const KernelResult r = solve_with(2);
+    EXPECT_EQ(repairs, 2);
+    EXPECT_EQ(r.optimality.releases_put_back, 1);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.labels.state[0], S::kBasic);
+    EXPECT_NEAR(r.x[0], 3.0, 1e-8);
+    EXPECT_NEAR(r.x[1], 1.0, 1e-8);
+    EXPECT_EQ(r.x[2], 1.0);
+}
+
+// y is fixed and the step of the barred x0 cannot be made: it is asked again at the same point,
+// with the same value. The release that is written there does not refuse it. That would cost the
+// second chance, or the end if that has been taken.
+TEST_F(ABarredLabel, IsAskedOnceMoreAtTheSamePoint) {
+    q.upper[2] = 0.0;
+    Phase::free_releases = 0; // the ledger is on from the start
+    bool refused = false;
+    Phase::refuses_step = [&] { return repairs == 2 && !std::exchange(refused, true); };
+    const KernelResult r = solve_with(2);
+    EXPECT_EQ(repairs, 2);
+    EXPECT_EQ(r.optimality.releases_put_back, 1);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.labels.state[0], S::kBasic);
+    EXPECT_GT(r.optimality.ledger_lines, 0);
+    EXPECT_EQ(r.optimality.releases_refused, 0);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
+    EXPECT_NEAR(r.x[0], 2.0, 1e-8);
+}
+
+// The same after the second chance, which the refusal of the first release has cost.
+TEST_F(ABarredLabel, IsAskedOnceMoreWithoutASecondChance) {
+    q.upper[2] = 0.0;
+    Phase::free_releases = 0;
+    bool first = false;
+    Phase::refuses = [&](Index) { return !std::exchange(first, true); };
+    bool refused = false;
+    Phase::refuses_step = [&] { return repairs == 2 && !std::exchange(refused, true); };
+    const KernelResult r = solve_with(2);
+    EXPECT_EQ(repairs, 2);
+    EXPECT_EQ(r.optimality.releases_put_back, 1);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.labels.state[0], S::kBasic);
+    EXPECT_EQ(r.optimality.releases_refused, 1);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+}
+
+// Removed again, it is barred again, and it stays held once it is put back: the solve ends.
+TEST_F(ABarredLabel, RemovedAgainItStaysHeld) {
+    options.max_iterations = 60;
+    const KernelResult r = solve_with(3);
+    EXPECT_EQ(repairs, 3);
+    EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
+    EXPECT_NE(r.reason, KernelReason::kIterationCap);
+    EXPECT_NE(r.labels.state[0], S::kBasic);
+    EXPECT_LT(r.iterations, 20);
+    EXPECT_EQ(r.optimality.releases_put_back, 2); // after the second removal and after the third
+    EXPECT_NEAR(r.x[0], 3.0, 1e-8);               // it had moved before it was removed
+}
+
+// The bars are lifted and x0 enters. The reset at the optimum loses the end point, and x0 is
+// removed after the return to phase 1. The bars are not lifted a second time.
+TEST_F(ABarredLabel, RemovedAfterAReturnToPhase1ItStaysHeld) {
+    options.max_iterations = 60;
+    Phase::refuses_end_point = [this] { return std::exchange(removals, 3) == 2 && repairs == 2; };
+    const KernelResult r = solve_with(2);
+    EXPECT_EQ(repairs, 3);
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
+    EXPECT_NE(r.labels.state[0], S::kBasic);
+    EXPECT_LT(r.iterations, 20);
+}
+
+// min f^2 / 2 - f - 2 q with f + q = 0, optimal at f = -1. The factor takes in neither of them at
+// first. q is removed twice, and its next step cannot be made, so it stays held. f is removed twice
+// and makes up the factor formed after that. Its Newton step meets the row's slack, f may not
+// enter, and the point counts as stationary for it. When the bars are lifted, because q counts, the
+// Newton step is tried again before q is released.
+TEST_F(OptimalityPhaseSeams, ANewtonStepThatABarStoppedIsTriedAgain) {
+    constexpr Index f = 0;
+    constexpr Index q1 = 1;
+    q = Qp{{{1.0, 1.0}}, {{0.0, 0.0}}, {{-2.0, 2.0}, {-2.0, 2.0}}};
+    q.cost = {-1.0, -2.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kNonbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    int removals[] = {2, 2}; // still to come
+    Index basic = q1;
+    struct Offer {
+        Index label;
+        bool allowed;
+        bool carried;
+        std::size_t releases; // before it
+        bool operator==(const Offer &) const = default;
+    };
+    std::vector<Offer> offers;
+    std::vector<Index> released;
+    Phase::holds_back = [&](Index l) { return l == q1 || removals[f] > 0; };
+    Phase::on_entering = [&](EnteringColumn &c) {
+        offers.push_back({c.label, c.allowed, c.carried, released.size()});
+    };
+    bool refused = false;
+    Phase::refuses_step = [&] { return removals[q1] == 0 && !std::exchange(refused, true); };
+    Factor::on_update = [&](Factor::Update &u) {
+        if (basic >= 0 && removals[basic] > 0) {
+            u.outcome = UpdateOutcome::kUnstable;
+        }
+    };
+    Factor::on_factorize = [&](const Factor::Request &a) -> std::optional<Factor::FactorAnswer> {
+        if (a.object != Factor::Object::kWorking || basic < 0 || removals[basic] == 0) {
+            return std::nullopt;
+        }
+        --removals[basic];
+        return Factor::FactorAnswer{Factor::Status::kSingular, {{std::exchange(basic, -1), 0}}};
+    };
+    options.trace = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kEnter) {
+            released.push_back(e.label);
+        } else if (e.kind == TraceKind::kExchange) {
+            basic = offers.back().label;
+        }
+    };
+    const std::vector<Index> outer{0, 1, 1};
+    const std::vector<Index> inner{0};
+    const std::vector<double> curvature{1.0};
+    KernelInput in = q.input();
+    in.hessian = {2, outer.data(), inner.data(), curvature.data()};
+    const KernelResult r = minimize(in, start, options);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_NEAR(r.x[f], -1.0, 1e-8);
+    EXPECT_NEAR(r.x[q1], 1.0, 1e-8);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(released, (std::vector<Index>{q1, q1, f, f, q1}));
+    ASSERT_EQ(offers.size(), 5U);
+    EXPECT_EQ(offers[3], (Offer{f, false, false, 4})); // the bar stops it
+    EXPECT_EQ(offers[4], (Offer{f, true, false, 4}));  // and no release comes between
+}
+
 // Labels that each take their row's slack out of the basis, one iteration each.
 class OptimalityPhaseSequence : public OptimalityPhaseSeams {
   protected:
