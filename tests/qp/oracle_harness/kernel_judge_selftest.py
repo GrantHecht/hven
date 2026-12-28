@@ -685,6 +685,15 @@ for e, good in ((2.0**-42, True), (0.0, False), (-2.0**-42, False)):
     if curvature.surely_positive(h) != good:
         failed += 1
         print(f'FAILED residual, {e}')
+# Entries beyond a double, with a diagonal near 2^-1100: positive definite, and not.
+big = Fraction(2) ** 1100
+for off, good in ((Fraction(1, 2), True), (Fraction(3, 2), False)):
+    h = {(0, 0): big, (0, 1): off * big, (1, 1): big, (2, 2): Fraction(1, big)}
+    proved = curvature.surely_positive(h)
+    shown, v = curvature.curves_upwards(h)
+    if proved != good or shown != good or v and curvature.quadratic(h, v) >= 0:
+        failed += 1
+        print(f'FAILED beyond a double, off-diagonal {float(off)}')
 for l in (Fraction(1, 2**60), Fraction(3)):
     s = curvature.shift({(0, 0): -l, (1, 1): 4})
     if not l <= s <= l * Fraction(102, 100):

@@ -71,6 +71,16 @@ def factor(m, c):
     return columns
 
 
+def log2(v):
+    """log2(v), or its bit-length exponent where a double overflows or flushes to zero."""
+    try:
+        if float(v):
+            return math.log2(v)
+    except OverflowError:
+        pass
+    return v.numerator.bit_length() - v.denominator.bit_length()
+
+
 def surely_positive(h):
     """A proof that h is positive definite on the variables that it names, or False. The matrix is
     scaled by powers of two, exactly, to M with a diagonal near 1. First, if the factorization of
@@ -82,8 +92,9 @@ def surely_positive(h):
     n = len(a)
     if any(not d.get(i, 0) > 0 for i, d in a.items()):
         return False
-    power = {i: -round(math.log2(d[i]) / 2) for i, d in a.items()}
-    m = {i: {j: math.ldexp(float(v), power[i] + power[j]) for j, v in d.items()} for i, d in a.items()}
+    power = {i: -round(log2(d[i]) / 2) for i, d in a.items()}
+    m = {i: {j: float(F(v) * F(2) ** (power[i] + power[j])) for j, v in d.items()}
+         for i, d in a.items()}
     proven = 4 * (n + 2) * 2.0**-53 * math.fsum(d[i] for i, d in m.items())
     if factor(m, proven) is not None:
         return True
@@ -170,7 +181,7 @@ def on_null_space(h, rows, free):
                     if i <= j:
                         aa[i, j] += F(v) * F(w)
         for power in (0, 6, 12, 20):
-            t = F(2) ** (math.frexp(size)[1] + power)
+            t = F(2) ** (math.floor(log2(size)) + 1 + power)
             m = {k: t * v for k, v in aa.items()}
             for k, v in h.items():
                 m[k] = m.get(k, F(0)) + F(v)
