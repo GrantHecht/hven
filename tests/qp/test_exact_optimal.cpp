@@ -368,7 +368,7 @@ TEST(ExactOptimal, TheLimitFollowsTheGradientOfTheColumn) {
     EXPECT_EQ(weak(8.0 * kLimit + 0x1p-50), List{}); // the next double that 8 - z can hold
 }
 
-TEST(ExactOptimal, ARowIsStrongInAColumnThatCanMoveOnly) {
+TEST(ExactOptimal, ARowIsWeakIfItIsWeakInAColumnThatCanMove) {
     // x0 + e x1 >= 0 with the price y; x0 is basic, x1 superbasic.
     const auto with = [](double e, double y, double g0) {
         return Claim{problem({{0.0, 0.0}, {0.0, 1.0}}, {g0, e * y}, {{-kInf, kInf}, {-kInf, kInf}},
@@ -381,38 +381,40 @@ TEST(ExactOptimal, ARowIsStrongInAColumnThatCanMoveOnly) {
     EXPECT_EQ(with(1.0, 0.0, 0.0).weak(), List{2});
     EXPECT_EQ(with(1.0, kLimit, kLimit).weak(), List{2});
     EXPECT_EQ(with(1.0, above(kLimit), above(kLimit)).weak(), List{});
-    // One column is enough, and the entry counts with the price.
-    EXPECT_EQ(with(2.0, kLimit, kLimit).weak(), List{});
-    EXPECT_EQ(with(-2.0, kLimit, kLimit).weak(), List{});
-    EXPECT_EQ(with(0.5, kLimit, kLimit).weak(), List{2});
-    // Strong in x0 alone, and x0 is fixed: by its bounds, by the radius, by a pair that crosses.
-    Claim c{problem({{0.0, 0.0}, {0.0, -2.0}}, {0.0, 0.0}, {{1.0, 1.0}, {-1.0, 1.0}},
-                    {{1.0, 0x1p-32}}, {{1.0, kInf}}),
+    // Every column has to be strong, and the entry counts with the price.
+    const double much = 4.0 * kLimit;
+    EXPECT_EQ(with(2.0, kLimit, kLimit).weak(), List{2}); // weak in x0
+    EXPECT_EQ(with(0.25, much, much).weak(), List{2});    // weak in x1
+    EXPECT_EQ(with(-0.25, much, much).weak(), List{2});
+    EXPECT_EQ(with(above(0.25), much, much).weak(), List{});
+    EXPECT_EQ(with(-above(0.25), much, much).weak(), List{});
+    EXPECT_EQ(with(0.0, much, much).weak(), List{}); // no entry in x1
+    // Weak in x0 alone, and x0 is fixed: by its bounds, by the radius, by a pair that crosses.
+    Claim c{problem({{0.0, 0.0}, {0.0, -2.0}}, {0.0, 1.0}, {{1.0, 1.0}, {-1.0, 1.0}},
+                    {{0x1p-32, 1.0}}, {{0x1p-32, kInf}}),
             {1.0, 0.0},
             {1.0},
-            {-1.0, 0.0},
+            {-0x1p-32, 0.0},
             {kN, kB, kN}};
-    EXPECT_EQ(c.weak(), List{2});
+    EXPECT_EQ(c.weak(), List{});
     c.q.box[0] = {0.0, 2.0};
     c.x[0] = 0.0;
     c.q.sides[0] = {0.0, kInf};
-    c.z[0] = -1.0;
-    c.q.cost[0] = 0.0;
     c.radius = 0.0;
-    EXPECT_EQ(c.weak(), List{2}); // and x1 is fixed too, but basic
+    EXPECT_EQ(c.weak(), List{}); // x1 is fixed too: no column of the row can move
     c.radius = kInf;
-    c.q.cost[0] = 1.0;
+    c.q.cost[0] = 0x1p-32;
     c.z[0] = 0.0;
-    EXPECT_EQ(c.weak(), List{0}); // it can move: the row is strong, x0 is weak
+    EXPECT_EQ(c.weak(), (List{0, 2}));
     c.q.box[0] = {0x1p-31, 0.0};
     c.x[0] = 0x1p-32;
-    c.q.sides[0] = {0x1p-32, kInf};
+    c.q.sides[0] = {0x1p-64, kInf};
     c.snapped = {{0, 0x1p-32, 0x1p-32, 0x1p-32}};
-    EXPECT_EQ(c.weak(), List{2});
+    EXPECT_EQ(c.weak(), List{});
     c.snapped[0].opened = true; // [0, 2^-31]
     c.x[0] = 0.0;
     c.q.sides[0] = {0.0, kInf};
-    EXPECT_EQ(c.weak(), List{0});
+    EXPECT_EQ(c.weak(), (List{0, 2}));
 }
 
 TEST(ExactOptimal, FixedLabelsAndVariablesInNoTermAreNotInTheList) {
@@ -614,6 +616,39 @@ TEST(ExactOptimal, ThePlantedPointsAreNamed) {
         EXPECT_NE(p.claim.judged(Report::kConvex, p.weak).false_word, "");
         EXPECT_NE(p.claim.judged(Report::kCertified, p.weak).false_word, "");
     }
+}
+
+// 178 x0^2 - x1^2 / 2 + p x0 at 0 in [-1, 1]^2, x0 + a x1 >= 0 with the price p, x0 basic. The row
+// holds x0 with p, and x1 with a p only. Where that is within the limit, x1 can go to 1 at no slope
+// that counts, and the objective falls by 1/2. Along the row x0 bends it upwards. The proof asks
+// for a price that is not 0, and no more: `certified` passes its own check in both.
+TEST(ExactOptimal, ARowHoldsInEveryColumnOrItIsWeak) {
+    const auto with = [](double a, double p) {
+        Claim c{problem({{356.0, 0.0}, {0.0, -1.0}}, {p, a * p}, {{-1.0, 1.0}, {-1.0, 1.0}},
+                        {{1.0, a}}, {{0.0, kInf}}),
+                {0.0, 0.0},
+                {p},
+                {0.0, 0.0},
+                {kB, kS, kN}};
+        c.tolerance = 1e-9;
+        return c;
+    };
+    Claim weak = with(0.075, 1.2e-8);
+    weak.q.cost[1] = 0.0; // the slope of x1 is -9e-10
+    EXPECT_EQ(weak.weak(), List{2});
+    EXPECT_EQ(weak.judged(List{}).false_word, "weakly held and not in the list: label 2");
+    const OptimalReading out = weak.judged(List{2});
+    EXPECT_EQ(out.false_word, "");
+    EXPECT_EQ(out.reduced, Reduced::kMiss);
+    ASSERT_TRUE(out.lost_bits.has_value());
+    EXPECT_LE(*out.lost_bits, 2);
+    EXPECT_EQ(weak.judged(Report::kCertified, List{2}).false_word, "");
+    // The twin: 1.8e-8 of the price reach x1.
+    const Claim strong = with(0.075, 2.4e-7);
+    EXPECT_EQ(strong.weak(), List{});
+    EXPECT_EQ(strong.judged(List{}).false_word, "");
+    EXPECT_EQ(strong.judged(List{}).reduced, Reduced::kPositiveDefinite);
+    EXPECT_EQ(strong.judged(Report::kCertified, List{}).false_word, "");
 }
 
 KernelResult solve(const Claim &c, const KernelOptions &options) {

@@ -27,10 +27,12 @@ namespace hven::kernel_test {
 ///   factorization is no proof.
 ///
 /// With the limit 10 optimality_tolerance max(1, |g_j|) of column j, g = c + H x, J holds
-///   every temporary label, and
-///   every nonbasic label, unless its multiplier has the sign of its side and is above the limit:
-///   |z_j| above that of j, or |a_ij y_i| above that of some column j that is not fixed. At the
-///   limit it is not above.
+///   every temporary label,
+///   every nonbasic variable, unless z_j has the sign of its side and |z_j| is above the limit, and
+///   every nonbasic row i with a column j that is not fixed and has an entry in it, unless y_i has
+///   the sign of its side and |a_ij y_i| is above the limit of EVERY such j. Where it is not, x_j
+///   can leave the row at a slope that is within its limit.
+/// At the limit it is not above.
 /// A label with two equal sides is fixed and not in J, nor is a variable in no term (in_no_term()).
 ///
 /// A FALSE WORD is a failure:
@@ -110,19 +112,19 @@ inline Weak weakly_held(const detail::kernel::KernelInput &in,
     const auto wrong = [&](const Dyadic &v, std::size_t l) { // the part of the wrong sign
         return r.labels.side[l] == NonbasicSide::kLower ? dy_neg(v) : v;
     };
-    std::vector<std::uint8_t> strong(n + m);
+    std::vector<std::uint8_t> weak(n + m);
     std::vector<Dyadic> w = g;
     for (std::size_t j = 0; j < n; ++j) {
-        strong[j] = dy_cmp(dy_neg(wrong(decode(r.bound_multipliers[j]), j)), limit[j]) > 0 ? 1 : 0;
+        weak[j] = dy_cmp(dy_neg(wrong(decode(r.bound_multipliers[j]), j)), limit[j]) > 0 ? 0 : 1;
         for (Index t = in.a.col_start[j]; t < in.a.col_start[j + 1]; ++t) {
             const auto k = static_cast<std::size_t>(t);
             const auto i = static_cast<std::size_t>(in.a.row_index[k]);
             const Dyadic y = decode(r.row_multipliers[i]);
             const Dyadic part = dy_mul(decode(in.a.values[k]), y);
             w[j] = dy_sub(w[j], part);
-            if (fixed[j] == 0 && dy_sign(wrong(y, n + i)) < 0 &&
-                dy_cmp(dy_abs(part), limit[j]) > 0) {
-                strong[n + i] = 1;
+            const bool holds = dy_sign(wrong(y, n + i)) < 0 && dy_cmp(dy_abs(part), limit[j]) > 0;
+            if (fixed[j] == 0 && in.a.values[k] != 0.0 && !holds) {
+                weak[n + i] = 1;
             }
         }
     }
@@ -142,7 +144,7 @@ inline Weak weakly_held(const detail::kernel::KernelInput &in,
             }
         }
         const bool asked =
-            state == LabelState::kTemporary || (state == LabelState::kNonbasic && strong[l] == 0);
+            state == LabelState::kTemporary || (state == LabelState::kNonbasic && weak[l] != 0);
         if (asked && fixed[l] == 0 && !(l < n && in_no_term(in, l))) {
             out.labels.push_back(static_cast<Index>(l));
         }
