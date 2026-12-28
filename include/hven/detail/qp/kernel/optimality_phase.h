@@ -12,16 +12,17 @@
 ///
 /// The steps are those of an ordinary code and none of them is proved to lower the objective. The
 /// slope and the curvature along a direction are formed in plain arithmetic (line_rates), and the
-/// direction is turned downhill. A curvature within the rounding of its own terms counts as 0, also
-/// where it is right. The step then goes to the first side, past the minimizer and even uphill, and
-/// the direction ends where no side is in the way, because the exact reading before "unbounded"
-/// (below) finds the curvature. So a solve can end without an answer where the objective curves
-/// only slightly along a direction. The step goes to the minimizer along the line or to the first
-/// side in the way, whichever is nearer, and to the side where they are equal; the new point is
-/// rounded into the box and onto that side (cert::rounded_step). If the side cannot be added, or a
-/// number is not finite, the direction is dropped after whatever part of the step could be made.
-/// The labels can change without a step: a side that x is on is added at once. What the result says
-/// rests on the tests of the last point alone.
+/// direction is turned downhill. A curvature no larger than what rounding is estimated to make of
+/// none counts as 0 (LineRates), also where it is right. The step then goes to the first side, past
+/// the minimizer and even uphill, and the direction ends where no side is in the way, because the
+/// exact reading before "unbounded" (below) finds the curvature. So a solve can end without an
+/// answer where the objective curves along a direction only slightly against the size of the terms.
+/// The step goes to the minimizer along the line or to the first side in the way, whichever is
+/// nearer, and to the side where they are equal; the new point is rounded into the box and onto
+/// that side (cert::rounded_step). If the side cannot be added, or a number is not finite, the
+/// direction is dropped after whatever part of the step could be made. The labels can change
+/// without a step: a side that x is on is added at once. What the result says rests on the tests of
+/// the last point alone.
 ///
 /// Neither "terminal" nor "unbounded" nor an error that this phase finds itself rests on
 /// multipliers or on a direction formed with updated factors: the basis is factorized anew first

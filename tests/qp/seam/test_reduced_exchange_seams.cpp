@@ -377,6 +377,9 @@ TEST_F(SpoiledFactor, AnOverflowIsNoEndBeforeAFormedOne) {
 // The same for the direction of a released label. H over x0 and x1 is as above. x2 in [0, 1/2]
 // moves first, and x0 with it, until the row stops x0; it goes on to 1/2, and x1 moves with it so
 // that its multiplier stays 0. Conjugate to x1 the direction of x3 has 2^30 over the matrix of x1.
+// It moves x1 very much further than x3, and the entries of H for the two are 2^2008 apart. That is
+// beyond the range of about 2^100 in which a curvature is told from rounding (LineRates): the one
+// along this direction counts as 0, and x3 goes from side to side and can be released many times.
 TEST_F(SpoiledFactor, AnOverflowOfAReleasedLabelIsNoEndEither) {
     begin({S::kSuperbasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic, S::kBasic});
     spoil(0.0);
@@ -389,7 +392,7 @@ TEST_F(SpoiledFactor, AnOverflowOfAReleasedLabelIsNoEndEither) {
                                      {-4.0 * s, 0.0, 200.0 * s, 0.0},
                                      {0.0, 0x1p30, 0.0, 0x1p1013}});
     EXPECT_EQ(r.reduced.exchanges_reduced, 1);
-    EXPECT_EQ(r.optimality.released, 2);
+    EXPECT_GE(r.optimality.released, 2);
     EXPECT_NE(r.basis_reason, BasisReason::kNonfiniteSolve);
     EXPECT_GE(runs_after, 1);
 }

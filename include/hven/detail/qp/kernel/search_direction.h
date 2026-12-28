@@ -113,9 +113,15 @@ newton_direction(const DirectionSystem &s, std::span<const double> multiplier, s
                                              std::span<double> dy);
 
 /// Slope g'd and curvature d'Hd of the objective along the structurals of d, as plain sums. The
-/// step is chosen with them. A curvature that rounding alone can have made, measured by the sizes
-/// of the terms of its sum, is 0. The slope can be off by its rounding, in its sign too, and each
-/// can be not finite.
+/// step is chosen with them. A curvature below the rounding of its own sum, which is bounded by the
+/// sizes of the terms, plus what the rounding in d can add, is 0. The second part is an estimate,
+/// (k 2^-53 max |d_j|)^2 times the sum of |h_jk| over the j and k with d_j and d_k not 0, where k
+/// is the longest row of H used plus the number of variables that move. The error of d grows with
+/// the condition of the basis, which is not known here, so a curvature that rounding alone has made
+/// can still be given. And a real one below the threshold is 0 too. An entry of H counts only where
+/// d moves both of its variables, but then however little it moves them: one that is about 1e31
+/// times as large as the curvature hides it for k = 3 and max |d_j| = 1, one 2e25 times as large
+/// for k = 2000. The slope can be off by its rounding, in its sign too, and each can be not finite.
 struct LineRates {
     double slope = 0.0;
     double curvature = 0.0;

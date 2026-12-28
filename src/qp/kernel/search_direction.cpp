@@ -354,7 +354,9 @@ LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
     LineRates line;
     // The curvature is a sum of terms d_j h_jk d_k. Each fma rounds once, so a term is rounded at
     // most once for each entry of its row and once for each row from its own on.
-    double size = 0.0; // the sum of |d_j h_jk d_k|
+    double size = 0.0;    // the sum of |d_j h_jk d_k|
+    double entries = 0.0; // the sum of |h_jk| with d_j and d_k both not 0
+    double largest = 0.0; // |d_j|
     Index rows = 0;
     Index longest = 0;
     for (std::size_t j = 0; j < d.size(); ++j) {
@@ -367,14 +369,22 @@ LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
             const double entry = d[at(h.inner[t])];
             product = std::fma(h.values[t], entry, product);
             magnitude = std::fma(std::fabs(h.values[t]), std::fabs(entry), magnitude);
+            entries += entry != 0.0 ? std::fabs(h.values[t]) : 0.0;
         }
         line.slope = std::fma(gradient[j], d[j], line.slope);
         line.curvature = std::fma(d[j], product, line.curvature);
         size = std::fma(std::fabs(d[j]), magnitude, size);
+        largest = std::max(largest, std::fabs(d[j]));
         ++rows;
         longest = std::max(longest, h.outer[j + 1] - h.outer[j]);
     }
-    const double rounding = static_cast<double>(longest + rows) * cert::kUnitRoundoff * size;
+    // An entry of d is off by rounding too, and one that should be 0 is only near it. How far off
+    // is an ESTIMATE, the same number of roundings of the largest entry, and not a bound: d comes
+    // from solves with the factors of the basis, and the condition of the basis, with which their
+    // error grows, is not known here. An entry that is 0 is taken for exact.
+    const double share = static_cast<double>(longest + rows) * cert::kUnitRoundoff;
+    const double error = share * largest;
+    const double rounding = share * size + error * error * entries;
     if (std::fabs(line.curvature) < rounding) { // not where both are infinite
         line.curvature = 0.0;
     }

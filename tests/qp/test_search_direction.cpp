@@ -859,6 +859,25 @@ TEST_F(SearchDirection, ACurvatureWithinItsRoundingIsZero) {
     EXPECT_EQ(line_rates(small.view(), Values{0.0, 0.0}, Values{0.0, 1.0}).curvature, 0x1p-1000);
 }
 
+// The objective is x1^2 / 2, and along (1, 0) it is flat. An entry of x1 that the rounding of the
+// direction can have left there makes no curvature, whatever the length of the direction; a larger
+// one does. An entry that is 0 is exact, and an entry of H beside it does not count, however large
+// it is. Beside one that is not 0 a large entry of H hides a real curvature.
+TEST_F(SearchDirection, ACurvatureWithinTheRoundingOfTheDirectionIsZero) {
+    const Hessian h({{0.0, 0.0}, {0.0, 1.0}});
+    for (const double length : {1.0, 1024.0}) {
+        const auto curvature = [&](double e) {
+            return line_rates(h.view(), Values{0.0, 0.0}, Values{length, length * e}).curvature;
+        };
+        EXPECT_EQ(curvature(0x1p-52), 0.0);
+        EXPECT_EQ(curvature(-0x1p-52), 0.0);
+        EXPECT_EQ(curvature(0x1p-50), length * length * 0x1p-100);
+    }
+    const Hessian apart({{1.0, 0x1p120}, {0x1p120, 0x1p120}});
+    EXPECT_EQ(line_rates(apart.view(), Values{0.0, 0.0}, Values{1.0, 0.0}).curvature, 1.0);
+    EXPECT_EQ(line_rates(apart.view(), Values{0.0, 0.0}, Values{1.0, 0x1p-200}).curvature, 0.0);
+}
+
 TEST_F(SearchDirection, TheWayToTheMinimizer) {
     EXPECT_EQ(way_to_minimizer({-3.0, 2.0}), 1.5);
     EXPECT_EQ(way_to_minimizer({0.0, 2.0}), 0.0);

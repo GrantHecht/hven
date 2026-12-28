@@ -154,6 +154,25 @@ TEST(KernelStep, RoundingAloneMakesNoCurvature) {
     EXPECT_NEAR(value + along * along / 2.0, -111.5, 1e-9);
 }
 
+// A convex problem with minimizers. The objective is flat along a ray of (x0, x2), and rounding
+// can leave a small entry for a variable that curves in the direction. A step to the minimizer that
+// this makes is 4e15 long, and its end misses the row.
+TEST(KernelStep, RoundingInTheDirectionMakesNoCurvature) {
+    Qp q{{{-6.0, 7.0, 1.0, -4.0, 5.0}},
+         {{-1.0, kInf}},
+         {{-kInf, 0.0}, {-1.0, 9.0}, {-kInf, 3.0}, {-kInf, kInf}, {-kInf, 3.0}}};
+    q.cost = {0.0, 3.0 + 0x1p-42, 0.0, -0x1p-27, -0x1p-28};
+    const Hessian h(5, {{1, 1, 0x1p-42}, {3, 3, 0x1p-27}, {4, 4, 0x1p-28}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    in.convex_declared = true;
+    KernelOptions options;
+    options.max_iterations = kLimit;
+    const KernelResult r = minimize(in, {}, options);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x[1], -1.0);
+}
+
 // A convex problem without a lower limit, of integers and eighths: no curvature is found along its
 // ray.
 TEST(KernelStep, ARayWithoutCurvatureIsFound) {
@@ -167,16 +186,18 @@ TEST(KernelStep, ARayWithoutCurvatureIsFound) {
     EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
 }
 
-// Here the rounding is in the direction itself: an entry of about 1e-16 where the ray has none has
-// a curvature of its own, and the steps are as long as 1e32. The solve can go on to its limit so,
-// and it is asked for no wrong word alone.
+// Here too the rounding is in the direction: an entry of about 1e-16 where the ray has none. Read
+// as one that curves it gives steps as long as 1e32, and the solve goes on to its limit. Whether or
+// not the ray is found, no other word is said.
 TEST(KernelStep, ARayThatRoundingBendsGetsNoWrongWord) {
     const known::Problem p =
         known::make_problem(known::Family::kConvex, known::Truth::kUnbounded, 2005);
     const known::Stored stored(p);
     KernelOptions options;
     options.max_iterations = kLimit;
-    const known::Claim claim = hven::kernel_sets::claim_of(minimize(stored.input(), {}, options));
+    const KernelResult r = minimize(stored.input(), {}, options);
+    EXPECT_NE(r.reason, KernelReason::kIterationCap);
+    const known::Claim claim = hven::kernel_sets::claim_of(r);
     EXPECT_TRUE(claim == known::Claim::kNone || claim == known::Claim::kUnbounded);
 }
 

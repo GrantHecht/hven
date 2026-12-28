@@ -1096,13 +1096,15 @@ reads the first level-2 heading as the release's version. At the release it beco
   and ended without an answer where rounding left the proof out. Now a direction ends where no step
   along it can be made, or where a side cannot be added; the variable stays at the point reached and
   another one has its turn. What stands behind `infeasible` and `unbounded` has not changed. A
-  curvature along a direction that is within the rounding of its own terms counts as zero, so that
-  rounding does not make a minimizer where the objective falls without limit. The price of that:
-  where such a small curvature is real, a step can go past the minimizer, and a solve can end
-  without an answer. The price of the ordinary steps: more solves run to the iteration limit where
-  the kernel gave up earlier. Without a lower limit that can happen with ordinary data, and with one
-  where a side can only be added on a pivot below about 4e-11: each step then goes as far as the
-  tolerance of the side lets it.
+  curvature along a direction counts as zero where it is below the rounding of its own terms, plus
+  an estimate of what the rounding in the direction can add. Where the objective is flat or falls
+  without limit, rounding therefore seldom makes a minimizer far away. It still can: the estimate
+  does not know the condition of the basis. The price: such a small curvature can be real, for
+  instance where a variable that moves too has an entry in the Hessian that is 1e25 times as large.
+  Then a step can go past the minimizer, and a solve can end without an answer. The price of the
+  ordinary steps: more solves run to the iteration limit where the kernel gave up earlier. That is so
+  where a side can only be added on a pivot below about 4e-11, because each step then goes as far as
+  the tolerance of the side lets it, and seldom, without a lower limit, with ordinary data.
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
   calls the answer certified where it finds one; the message of an optimal end then does not
