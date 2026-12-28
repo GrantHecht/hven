@@ -6,15 +6,17 @@
 #
 #   1. installs BASE_TAG's headers (and its package files) from an export of the tag (`git
 #      archive`, submodules from this checkout's own): a Release build of its hven target with
-#      BUILD_DIR's compiler and HVEN_FP_MODE, `cmake --install`;
+#      BUILD_DIR's compiler, HVEN_FP_MODE, HVEN_MKL_THREADING and the MKL files BUILD_DIR's cache
+#      names (so the base, the consumer and the candidate use one MKL), `cmake --install`;
 #   2. compiles the TAG's tests/compat/consumer.cpp against them with the pinned consumer flags
 #      (-std=c++20 -O2 -DNDEBUG, the installed package's include path and interface definitions --
 #      EIGEN_MAX_ALIGN_BYTES among them: the consumer takes the alignment from the package and
 #      never overrides it -- through find_package(hven)), after refusing (exit 1) if the base and
 #      candidate builds resolved different EIGEN_MAX_ALIGN_BYTES values;
 #   3. links that object against BUILD_DIR's libhven.a (the imported target's location is
-#      redirected) and runs it: the consumer derives every expectation from the running library
-#      (tests/compat/consumer.cpp) and exits non-zero on any mismatch;
+#      redirected), and against BUILD_DIR's libhven_lusol.a where the build has one, and runs it:
+#      the consumer derives every expectation from the running library (tests/compat/consumer.cpp)
+#      and exits non-zero on any mismatch;
 #   4. regenerates the ABI manifest of BUILD_DIR (this repository's scripts/abi_manifest.sh) and
 #      diffs it against the tag's: the committed tests/compat/manifest/<BASE_TAG>.txt of the tag,
 #      or, for a base that has none, the manifest of the base build of step 1 made by the TAG's own
@@ -24,7 +26,7 @@
 #      adds is not a failure, a base line it changes or drops is).
 #
 # Environment: HVEN_PATCH_COMPAT_WORKDIR keeps the work tree (the base build is reused when it is
-# of the same commit); HVEN_PATCH_COMPAT_JOBS build parallelism (default 4).
+# of the same commit, compiler and pins); HVEN_PATCH_COMPAT_JOBS build parallelism (default 4).
 # Exit 0: compatible; 1: not (every failure printed); 2: usage, or a step that could not run.
 set -uo pipefail
 
@@ -42,6 +44,14 @@ cache() { sed -n "s/^$1:[A-Z]*=//p" "$CACHE" | head -1; }
 CXX=$(cache CMAKE_CXX_COMPILER)
 FP_MODE=$(cache HVEN_FP_MODE)
 [ -f "$B/libhven.a" ] || die "no $B/libhven.a"
+MKL_THREADING=$(cache HVEN_MKL_THREADING)
+# The vendored LU library, a static dependency of libhven.a from v0.2.3 on.
+LUSOL="$B/dep/lusol-cpp/libhven_lusol.a"
+if grep -q '^build dep/lusol-cpp/libhven_lusol\.a:' "$B/build.ninja" 2> /dev/null; then
+    [ -f "$LUSOL" ] || die "no $LUSOL (build the hven target first)"
+else
+    LUSOL=
+fi
 
 if [ -n "${HVEN_PATCH_COMPAT_WORKDIR:-}" ]; then
     W=$HVEN_PATCH_COMPAT_WORKDIR
@@ -55,10 +65,17 @@ WT="$W/base-src"
 cleanup() { [ $KEEP -eq 1 ] || rm -rf "$W"; }
 trap cleanup EXIT
 
+# The candidate's MKL, as an initial cache for the base build and the consumer: without it
+# FindMKL.cmake takes whatever MKL is "latest" on the machine. Empty on an Accelerate build.
+PINS="$W/pins.cmake"
+sed -nE 's/^((MKL_[A-Z_]+|_MKL_THREADING_CACHED)):([A-Z]+)=(.*)$/set(\1 "\4" CACHE \3 "")/p' \
+    "$CACHE" > "$PINS"
+STAMP="$SHA $( { echo "$CXX $FP_MODE $MKL_THREADING"; cat "$PINS"; } | cksum)"
+
 # 1. The base: its source exported with `git archive` (no worktree, no repository configuration
 # written, no network; docs/notes/ is left out, it is most of the repository's files and the build
 # reads none of it), each submodule's recorded commit exported from this checkout's own submodule.
-if [ "$(cat "$W/base.sha" 2> /dev/null)" != "$SHA" ]; then
+if [ "$(cat "$W/base.sha" 2> /dev/null)" != "$STAMP" ]; then
     rm -rf "$W/base-build" "$W/base-install" "$W/base.sha"
 fi
 rm -rf "$WT"
@@ -79,14 +96,15 @@ while read -r _ path; do
 done < <(git -C "$REPO" config -f <(git -C "$REPO" show "$SHA:.gitmodules") --get-regexp '^submodule\..*\.path$')
 if [ ! -f "$W/base.sha" ]; then
     echo "== building $BASE ($SHA) into $W/base-build"
-    cmake -S "$WT" -B "$W/base-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DHVEN_BUILD_TESTS=OFF \
-        -DCMAKE_CXX_COMPILER="$CXX" ${FP_MODE:+-DHVEN_FP_MODE=$FP_MODE} > "$W/base-configure.log" 2>&1 ||
+    cmake -C "$PINS" -S "$WT" -B "$W/base-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DHVEN_BUILD_TESTS=OFF -DCMAKE_CXX_COMPILER="$CXX" ${FP_MODE:+-DHVEN_FP_MODE=$FP_MODE} \
+        ${MKL_THREADING:+-DHVEN_MKL_THREADING=$MKL_THREADING} > "$W/base-configure.log" 2>&1 ||
         { tail -20 "$W/base-configure.log" >&2; die "the base does not configure"; }
     cmake --build "$W/base-build" -j "$JOBS" --target hven > "$W/base-build.log" 2>&1 ||
         { tail -20 "$W/base-build.log" >&2; die "the base does not build"; }
     cmake --install "$W/base-build" --prefix "$W/base-install" > "$W/base-install.log" 2>&1 ||
         { tail -20 "$W/base-install.log" >&2; die "the base does not install"; }
-    echo "$SHA" > "$W/base.sha"
+    echo "$STAMP" > "$W/base.sha"
 fi
 
 # The Eigen alignment each build compiled in: the configure-time probe's value, PUBLIC on the
@@ -123,6 +141,15 @@ find_package(hven REQUIRED)
 # The headers are the base's; the archive is the candidate's.
 set_target_properties(hven::hven PROPERTIES IMPORTED_LOCATION "$B/libhven.a"
     IMPORTED_LOCATION_RELEASE "$B/libhven.a")
+# So is the LU library libhven.a needs: redirected where the base's package already exports it,
+# added after libhven.a on the link line where it does not.
+if("$LUSOL" STREQUAL "")
+elseif(TARGET hven::lusol)
+    set_target_properties(hven::lusol PROPERTIES IMPORTED_LOCATION "$LUSOL"
+        IMPORTED_LOCATION_RELEASE "$LUSOL")
+else()
+    set_property(TARGET hven::hven APPEND PROPERTY INTERFACE_LINK_LIBRARIES "$LUSOL")
+endif()
 add_executable(consumer consumer.cpp)
 # The Eigen alignment comes from the installed package's interface alone (hven exports its probed
 # EIGEN_MAX_ALIGN_BYTES as a PUBLIC definition); a consumer-side define would override what the
@@ -132,7 +159,7 @@ add_executable(consumer consumer.cpp)
 target_compile_options(consumer PRIVATE -Werror=macro-redefined)
 target_link_libraries(consumer PRIVATE hven::hven)
 CMAKE
-if ! cmake -S "$C/src" -B "$C/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+if ! cmake -C "$PINS" -S "$C/src" -B "$C/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_PREFIX_PATH="$W/base-install" > "$C/configure.log" 2>&1; then
     tail -20 "$C/configure.log" >&2
     die "the consumer does not configure against the base install"

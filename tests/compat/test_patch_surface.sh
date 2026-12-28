@@ -259,6 +259,15 @@ consumer_ missing-declared fail 1 "$CA"
 consumer_ extra-undeclared fail 3 "$CA" "$CB" "consumer: FAIL: S: stable default of 'z' is '9' in the library but '8' in this object"
 consumer_ unrelated-failure fail 2 "$CA" "consumer: FAIL: layout of S changed"
 consumer_ wrong-count fail 5 "$CA" "$CB"
+# A member of CommonOptions is reported under the engine that carries it, not under CommonOptions.
+printf 'include/hven/solver/common_options.h | m | 1 | 2 | common.m | 1 | 2\n' > "$WORK/cons/decl"
+cm() { printf "consumer: FAIL: %s: stable default of 'common.m' is '%s' in the library but '1' in this object" "$1" "$2"; }
+consumer_ shared-one-engine pass 1 "$(cm SqpOptions 2)"
+consumer_ shared-both-engines pass 2 "$(cm SqpOptions 2)" "$(cm IpmOptions 2)"
+consumer_ shared-no-engine fail 0
+consumer_ shared-other-struct fail 1 "$(cm QpOptions 2)"
+consumer_ shared-other-value fail 2 "$(cm SqpOptions 2)" "$(cm IpmOptions 3)"
+consumer_ shared-repeated fail 2 "$(cm SqpOptions 2)" "$(cm SqpOptions 2)"
 
 # Usage, a missing commit and a stable header the comment stripper cannot lex fail closed (exit 2).
 r="$WORK/usage"
