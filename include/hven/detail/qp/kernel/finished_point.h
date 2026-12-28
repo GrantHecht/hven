@@ -72,6 +72,8 @@ struct FinishedPoint {
     /// The labels at a side whose multiplier is within its limit, and the temporary ones, in
     /// increasing order, read from the returned x and multipliers (cert::weakly_held()). A row that
     /// is beyond the limit of one column is not among them, also if it is within that of another.
+    /// Nor is a label whose multiplier is a little above its limit, though a small movement off its
+    /// side has a slope that counts as 0 too.
     std::vector<cert::Index> weakly_held;
     /// The statement that cert::second_order() makes of `evidence`, or kCertified in place of its
     /// kIndicated: see below. It is formed also where a test fails; then it speaks about H and the

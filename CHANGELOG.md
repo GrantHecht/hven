@@ -1031,9 +1031,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   a lower objective; after one, the status says how the solve ended, and the message names the
   objective of the end that was left. That holds also where the last measurement of a later end takes its
   "optimal" away. Where the second order could not be verified the message says so, and why. Such an
-  end has not passed the check in the choice between two ends either. The message does not say so
-  where the diagonal Hessian settles it. No option leads to the kernel. Without it, or with a quasi-Newton
-  Hessian, nothing changes. Setting `qp.hessian_known_convex` does not switch it off. The price:
+  end has not passed the check in the choice between two ends either. Where the check has passed,
+  but by a factorization in double precision alone, the message says that nothing is proved. There
+  is no remark where the diagonal Hessian settles it, or a certificate, or where the Hessian is
+  declared convex. No option leads to the kernel. Without it, or with a quasi-Newton Hessian,
+  nothing changes. Setting `qp.hessian_known_convex` does not switch it off. The price:
   one more Hessian and one small subproblem at an end that stands; and a problem without a lower
   limit that ended `optimal` at a saddle point can now run to the iteration limit.
 - **Changed (internal, the active-set QP kernel, which no option selects): in the elastic ladder a
@@ -1067,10 +1069,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   of the Hessian. Before, the kernel asked for a proof with an error bound for every number and
   called an answer inexact without it, also where a bound was held at a zero price or the basis was
   large; many of these are now `optimal`. A few that had a proof are not any more: a curvature 1e-15
-  times the largest one is below that estimate. A factorization in double precision is no proof: on
-  a basis whose condition is far above its estimate, `optimal` can be said at a point that is no
-  minimizer. The message that the second order could not be verified at an optimal end is given less
-  often.
+  times the largest one is below that estimate. A factorization in double precision is no proof:
+  `optimal` can be said at a point that is no minimizer. With one free variable that takes a basis
+  whose condition is far above its estimate. With several a right estimate does not exclude it,
+  because a later pivot carries the error of the earlier ones. The message that the second order
+  could not be verified at an optimal end is given less often.
 - **Changed (internal, the active-set QP kernel, which no option selects): what the kernel finds of
   the second order is used at an optimal end only.** At a point that fails a test of first order a
   factorization or a certificate says nothing about a minimizer. An answer whose objective curves
@@ -1078,8 +1081,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   declared so. Before, a certified one was accepted.
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
-  calls the answer certified where it finds one. It is read by that kernel alone, which no option
-  selects. The step, the multipliers and every later subproblem are the same with it and without.
+  calls the answer certified where it finds one; the message of an optimal end then does not
+  say that nothing is proved. A certified point can be a minimizer in a very small neighbourhood
+  only. The key is read by that kernel alone, which no option selects. The step, the multipliers and
+  every later subproblem are the same with it and without.
 - **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No

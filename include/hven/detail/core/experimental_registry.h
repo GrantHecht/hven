@@ -137,7 +137,8 @@
       "with every other subproblem engine it changes nothing. True: a subproblem answer whose "    \
       "second order rests on a Cholesky factorization in double precision is read once more with " \
       "an error bound for every number, on a basis factorization of its own, and is reported as "  \
-      "certified where that proves a strict local minimizer. The step, the multipliers, the "      \
+      "certified where that proves a strict local minimizer; the message of an optimal end then "  \
+      "does not say that nothing is proved. The step, the multipliers, the "                       \
       "working set and every later subproblem are the same; the time is not, and the proof can "   \
       "cost more than the solve. False (the default): no such proof is tried.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X)                                                           \

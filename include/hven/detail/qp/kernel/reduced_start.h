@@ -39,8 +39,8 @@ struct ReducedStart {
 /// With `condition`, an estimate of that of the basis, a pivot has to exceed the estimated rounding
 /// error of its diagonal entry z'Hz too: 10 u condition sum_ij |H_ij| max_i z_i^2, u = 2^-53
 /// (PartialCholesky's `error`). It is an estimate, no bound: the condition is estimated itself, and
-/// the factor 10 is taken from bases that were tried. KernelOptions::certify_second_order asks for
-/// a proof.
+/// the factor 10 is taken from bases that were tried. And a later pivot carries the error of the
+/// earlier ones too, which is not in it. KernelOptions::certify_second_order asks for a proof.
 /// `a` and `h` are as in run_reduced_hessian(). A candidate whose direction or column has a number
 /// that is not finite is left out, and the others go on. If H has no entry, nothing is solved and
 /// none is taken.

@@ -511,9 +511,13 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   subproblem at the final point. If the Hessian is diagonal without a negative entry and no
   inequality multiplier is negative, that subproblem is not solved. Otherwise the solver looks for a
   step whose predicted decrease is more than the first-order residuals and rounding can explain;
-  such a step still has to pass the usual acceptance tests. If this check runs and settles nothing,
-  or the budget or the Hessian for it is missing, the point stays `kOptimal` and the message says
-  that the second order is not verified.
+  such a step still has to pass the usual acceptance tests.
+
+  Two remarks in the message say what is not known of the second order; the status stays `kOptimal`
+  with both. `second order not verified`: the check settled nothing, or the budget or the Hessian
+  for it was missing. `second order passed a test in double precision, not proved`: the check found
+  no way down, but rounding can hide one, above all with several free variables; the experimental
+  key `sqp.certify_second_order` asks for a proof, and where one is found there is no remark.
 
   If the solve goes on, the earlier point is kept. A later optimal point is returned instead of it
   if its objective is lower, or, where the check has passed or was not needed there, if it is higher
@@ -527,11 +531,11 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   where the true multiplier is 0 and the objective is constant. And a subproblem that is convex by
   its entries passes, but can have many minimizers.
 
-  Where the subproblem is not convex by its entries, the check passes only with a certificate. It is
-  about the solution `p` of the subproblem, a step that is not taken, and about the numbers of the
-  subproblem as assembled: with the step limits, and with rounded scale factors for the objective,
-  the variables and the rows. `c` are its costs, `H` is its Hessian, and the solver selects the
-  sides that hold `p`; both sides of an equality always do.
+  Where the subproblem is neither convex by its entries nor declared so, the check passes without a
+  remark only with a certificate. It is about the solution `p` of the subproblem, a step that is not
+  taken, and about the numbers of the subproblem as assembled: with the step limits, and with
+  rounded scale factors for the objective, the variables and the rows. `c` are its costs, `H` is its
+  Hessian, and the solver selects the sides that hold `p`; both sides of an equality always do.
 
   > For every variable that no side holds, take from its cost its slope: its entry of `c + Hp` less
   > its column times the returned multipliers. Move onto `p` every held side that `p` misses, every
@@ -543,8 +547,10 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 
   The solver screens the prices of selected inequalities. Converting a very small row price back to
   the subproblem's units can put it below the screening threshold. The minimizer can be a very local
-  one, and the original subproblem may still allow descent. If the solved subproblem leaves aside a
-  variable that can move and is in no term of it, the message has the remark.
+  one, and the original subproblem may still allow descent: `min y^2/2 - 20xy + 2e-8x` with
+  `0 <= x <= 1` and `|y| <= 1` is certified at 0 and falls from about `x = 1e-10` on. If the solved
+  subproblem leaves aside a variable that can move and is in no term of it, the message says that
+  the second order is not verified.
 
   Strong coupling can make a small displacement matter. A point can lie exactly on its sides and
   only slightly off the minimizer of the face that they form; a price can then be well above the

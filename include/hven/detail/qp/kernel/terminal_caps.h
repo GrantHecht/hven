@@ -437,7 +437,9 @@ struct SecondOrderEvidence {
 /// both sides of a pair that crosses (lower above upper, within the tolerance). Each cost then
 /// changes by at most 10 times the optimality tolerance times max(1, |its entry of c + Hx|), each
 /// side by at most the feasibility tolerance times max(1, |side|), and nothing else is changed.
-/// Then x is a strict local minimizer of this QP, among the variables that occur in it.
+/// Then x is a strict local minimizer of this QP, among the variables that occur in it. That can
+/// hold in a very small neighbourhood only: min y^2/2 - 20 x y + 2e-8 x with 0 <= x <= 1 and
+/// |y| <= 1 is certified at 0 and falls from about x = 1e-10 on.
 /// The solver screens the prices of selected inequalities. Converting a very small row price back
 /// to the subproblem's units can put it below the screening threshold. In the problem as it was
 /// given the objective can still fall from x, along slopes below the tolerance. Variables in no
@@ -455,9 +457,11 @@ struct SecondOrderEvidence {
 /// of two numbers: max(100, k + 1) u times its diagonal entry, u = 2^-53, for the k-th pivot, and
 /// 10 u M sum_ij |H_ij| max_i z_i^2, the estimated rounding error of that entry, which is z'Hz. M
 /// is the estimated condition of the basis, 1 without rows; where the estimate is not finite no
-/// pivot is above. It is no proof: M can be far below the condition, and then the word can stand at
-/// a point that is no minimizer, even at a maximizer. The error is one of the whole of H and of z,
-/// so the units of the variables count: a curvature of 1e-16 in one variable, beside one of 1 in
+/// pivot is above. It is no proof: the word can stand at a point that is no minimizer, even at a
+/// maximizer. With one label that takes an M far below the condition. With several it can happen
+/// with a right M too: a later pivot carries the error of the earlier ones, divided by them, and
+/// its limit counts that of its own diagonal entry only. The limit is one of the whole of H and of
+/// z, so the units of the variables count: a curvature of 1e-16 in one variable, beside one of 1 in
 /// another, is not verified even where both are exact.
 enum class SecondOrder : std::uint8_t {
     kConvex,
