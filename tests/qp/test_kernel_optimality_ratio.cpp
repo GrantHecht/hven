@@ -220,24 +220,38 @@ Entering enter(const std::vector<EnteringColumn> &columns) {
     return {c.index < 0 ? -1 : columns[static_cast<std::size_t>(c.index)].label, c.sound, c.passed};
 }
 
-TEST(KernelEnteringColumn, AColumnOfTheFactorComesBeforeTheCarriedOne) {
-    EXPECT_EQ(enter({{3, 1e-6, false, true}, {1, -9.0, true, true}}), (Entering{3, true, false}));
+TEST(KernelEnteringColumn, TheLargestEntryOfTheAllowedColumnsEnters) {
+    // Factored and carried columns are compared together. A sound factored entry is no reason to
+    // prefer it to a larger carried one; only an exact tie goes to the factor.
+    EXPECT_EQ(enter({{3, 1e-6, false, true}, {1, -9.0, true, true}}), (Entering{1, true, false}));
     EXPECT_EQ(enter({{1, 9.0, true, true}, {3, 1e-6, false, true}, {4, -2e-6, false, true}}),
-              (Entering{4, true, false}));
+              (Entering{1, true, false}));
+    // A carried entry of 1 against 4e-11 in the factor: the determinant ratio is 2.5e10, and the
+    // carried column enters.
+    EXPECT_EQ(enter({{3, 4e-11, false, true}, {1, 1.0, true, true}}), (Entering{1, true, false}));
+    // At the limit, and just below it.
+    EXPECT_EQ(enter({{3, -kPivotTolerance, false, true}, {1, kPivotTolerance, true, true}}),
+              (Entering{3, true, false}));
+    EXPECT_EQ(enter({{3, std::nextafter(kPivotTolerance, 0.0), false, true},
+                     {1, std::nextafter(kPivotTolerance, 0.0), true, true}}),
+              (Entering{3, false, false}));
+}
+
+TEST(KernelEnteringColumn, ExactTiesGoToTheFactorThenTheSmallerLabel) {
+    // A tie between a carried and a factored column goes to the factor, though its label is larger.
+    EXPECT_EQ(enter({{5, 2.0, true, true}, {4, -2.0, false, true}}), (Entering{4, true, false}));
+    // A tie between factored columns goes to the smaller label.
     EXPECT_EQ(enter({{5, 2.0, false, true}, {4, -2.0, false, true}, {6, 2.0, false, true}}),
               (Entering{4, true, false}));
-    // At the limit, and just below it.
-    EXPECT_EQ(enter({{3, -kPivotTolerance, false, true}, {1, 9.0, true, true}}),
-              (Entering{3, true, false}));
-    EXPECT_EQ(enter({{3, std::nextafter(kPivotTolerance, 0.0), false, true}, {1, 9.0, true, true}}),
-              (Entering{1, true, false}));
+    // A tie between carried columns goes to the smaller label.
+    EXPECT_EQ(enter({{6, 2.0, true, true}, {5, -2.0, true, true}}), (Entering{5, true, false}));
 }
 
 TEST(KernelEnteringColumn, TheEntryIsThatOfTheChosenColumn) {
     const auto entry = [](const std::vector<EnteringColumn> &c) {
         return entering_column(c).entry;
     };
-    EXPECT_EQ(entry({{3, -1e-6, false, true}, {1, 9.0, true, true}}), -1e-6);
+    EXPECT_EQ(entry({{3, -1e-6, false, true}, {1, -9.0, true, true}}), -9.0);
     EXPECT_EQ(entry({{1, 1e-12, true, true}, {3, -2e-12, false, true}}), -2e-12);
     EXPECT_EQ(entry({{1, 1.0, true, false}}), 0.0);
 }
@@ -248,14 +262,18 @@ TEST(KernelEnteringColumn, WithoutASoundEntryTheLargestEnters) {
               (Entering{1, false, false}));
     EXPECT_EQ(enter({{1, 1e-12, true, true}, {3, -1e-12, false, true}}),
               (Entering{3, false, false})); // a tie goes to the factor
-    EXPECT_EQ(enter({{1, 0.0, true, true}}), (Entering{1, false, false}));
+    // An allowed entry of 0 is no choice, also when it is the only allowed one.
+    EXPECT_EQ(enter({{1, 0.0, true, true}}), (Entering{-1, false, false}));
 }
 
 TEST(KernelEnteringColumn, ABarredColumnDoesNotEnter) {
     EXPECT_EQ(enter({{3, 5.0, false, false}, {4, 1.0, false, true}}), (Entering{4, true, true}));
     EXPECT_EQ(enter({{3, 0.5, false, false}, {4, 1.0, false, true}}), (Entering{4, true, false}));
-    EXPECT_EQ(enter({{3, 5.0, false, false}, {1, 1.0, true, true}}), (Entering{1, true, false}));
-    EXPECT_EQ(enter({{3, 5.0, false, false}, {1, 1e-12, true, true}}), (Entering{1, false, false}));
+    // A barred column with a larger entry than the chosen one sets passed, whether the chosen one
+    // is carried or factored.
+    EXPECT_EQ(enter({{3, 5.0, false, false}, {1, 1.0, true, true}}), (Entering{1, true, true}));
+    EXPECT_EQ(enter({{3, 5.0, false, false}, {1, 1e-12, true, true}}), (Entering{1, false, true}));
+    EXPECT_EQ(enter({{1, -2.0, true, false}, {3, 1.0, false, true}}), (Entering{3, true, true}));
     EXPECT_EQ(enter({{3, 5.0, false, false}, {1, 0.0, true, true}}), (Entering{-1, false, false}));
     EXPECT_EQ(enter({{1, 1.0, true, false}}), (Entering{-1, false, false}));
     EXPECT_EQ(enter({{1, 0.0, true, false}}), (Entering{-1, false, false}));

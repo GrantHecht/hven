@@ -167,33 +167,37 @@ TEST_F(LabelChange, ALabelPassedOverIsNotYetRefused) {
 // ---- the direction past a side -----------------------------------------------------------------
 
 // min x0^2 / 2 + x1^2 / 2 - 2 x1 with x2 = x0 / 4 + x1 <= 1, x0 in the factor. x1 takes x2 to 1.
-// Its entry in the row of x2 is the larger one, 1 against 1/4, but x0 enters, and x1 goes on along
-// (-4, 1, 0): with the slope -1 and the curvature 17, for 1/17.
-TEST_F(LabelChange, ALabelOfTheFactorEntersBeforeTheReleasedOne) {
+// Its entry in the row of x2 is the larger one, 1 against 1/4, and it enters. The factor is formed
+// anew with the other basis, where x0 has the slope 1/4 and the curvature 17/16 along (1, -1/4, 0):
+// one Newton step leads to x0 = -4/17.
+TEST_F(LabelChange, TheReleasedLabelEntersWithTheLargerEntry) {
     Qp q{{{0.25, 1.0, -1.0}}, {{0.0, 0.0}}, {kFree, {0.0, 10.0}, {-10.0, 1.0}}};
     q.cost = {0.0, -2.0, 0.0};
     begin({S::kSuperbasic, S::kNonbasic, S::kBasic, S::kNonbasic}, 3);
     const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 0.0}});
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex,
                {-4.0 / 17.0, 18.0 / 17.0, 1.0});
-    expect_steps({{2, 1.0}, {-1, 1.0 / 17.0}});
-    EXPECT_EQ(r.reduced.exchanges_reduced, 1);
-    EXPECT_EQ(r.reduced.exchanges_carried, 0);
-    EXPECT_EQ(r.reduced.newton_directions, 0);
+    expect_steps({{2, 1.0}, {-1, 1.0}});
+    EXPECT_EQ(r.reduced.exchanges_reduced, 0);
+    EXPECT_EQ(r.reduced.exchanges_carried, 1);
+    EXPECT_EQ(r.reduced.runs, 1);
+    EXPECT_EQ(r.reduced.newton_directions, 1);
     EXPECT_EQ(r.labels.state,
-              (std::vector<S>{S::kBasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic}));
+              (std::vector<S>{S::kSuperbasic, S::kBasic, S::kNonbasic, S::kNonbasic}));
 }
 
-// x2 = e x0 + x1 <= 1 with e = 2^-33, and x3 in no row. H over x0 and x3 is (1, b; b, 2^-25) with b
-// = 2^-13, and 1 for x1, whose cost is -2: x1 moves along (0, 1, 1, 0) until x2 is at 1 after 1. x0
-// enters, since e is a sound pivot. The direction that takes x2 off its side is r = (2 e, 0, 2 e^2,
-// -2^13 e): the rate of x2 is 2^-45 of the largest one, below the noise of 2^-43. So there is no
-// way on past the side, and x1 is held where it is. Its old direction still moves x2. With b = 0
-// the rate is e of the largest, and x1 goes on, along (-1 / e, 1, 0, 0). Two iterations are
-// made: the first phase counts one, and that of the step is the one that decides.
+// x2 = e x0 + e x1 / 2 <= e / 2 with e = 2^-33, and x3 in no row. H over x0 and x3 is (1, b; b,
+// 2^-25) with b = 2^-13, and 1 for x1, whose cost is -2: x1 moves along (0, 1, e / 2, 0) until x2
+// is at e / 2 after 1. x0 enters with the larger entry, and e is a sound pivot. The direction that
+// takes x2 off its side is r = (2 e, 0, 2 e^2, -2^13 e): the rate of x2 is 2^-45 of the largest
+// one, below the noise of 2^-43. So there is no way on past the side, and x1 is held where it is.
+// Its old direction still moves x2. With b = 0 the rate is e of the largest, and x1 goes on, along
+// (-1/2, 1, 0, 0). Two iterations are made: the first phase counts one, and that of the step is the
+// one that decides.
 TEST_F(LabelChange, ADirectionThatVanishesHoldsTheReleasedLabel) {
     options.max_iterations = 2;
-    Qp q{{{0x1p-33, 1.0, -1.0, 0.0}}, {{0.0, 0.0}}, {kFree, {0.0, kInf}, {-10.0, 1.0}, kFree}};
+    constexpr double e = 0x1p-33;
+    Qp q{{{e, 0.5 * e, -1.0, 0.0}}, {{0.0, 0.0}}, {kFree, {0.0, kInf}, {-10.0, 0.5 * e}, kFree}};
     q.cost = {0.0, -2.0, 0.0, 0.0};
     begin({S::kSuperbasic, S::kNonbasic, S::kBasic, S::kSuperbasic, S::kNonbasic}, 4);
     for (const bool vanishes : {true, false}) {
@@ -205,7 +209,7 @@ TEST_F(LabelChange, ADirectionThatVanishesHoldsTheReleasedLabel) {
                                          {b, 0.0, 0.0, 0x1p-25}});
         EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
         EXPECT_EQ(r.reason, KernelReason::kIterationCap) << to_string(r.reason);
-        expect_point(r, {0.0, 1.0, 1.0, 0.0});
+        expect_point(r, {0.0, 1.0, 0.5 * e, 0.0});
         expect_steps({{2, 1.0}});
         EXPECT_EQ(r.reduced.start_taken, 2);
         EXPECT_EQ(r.reduced.exchanges_reduced, 1);
@@ -221,12 +225,12 @@ TEST_F(LabelChange, ADirectionThatVanishesHoldsTheReleasedLabel) {
 // has no term with another, and the one second chance of the solve is not taken for it. H over x0
 // and x2, which are in the factor, is (1, b; b, 4 b^2) with b = 2^-46. The direction that takes x0
 // off a side is a multiple of (4 b, -1), so that its rate there is below the noise of 2^-43.
-// With a row, x3 = x0 / 4 + x1 <= 1, x1 moves alone until x3 is at 1 after 1, and x0 enters the
-// basis. Then x1 goes on along (-4, 1, 1 / b) with the slope -1 and the curvature 17 - 4. Without a
-// row, x0 <= 1, x1 has the terms -x0 x1 and -b x1 x2 and moves along (1, 1, 0) until x0 is at 1
-// after 1 and leaves the factor. Then x1 goes on along (0, 1, 1 / (4 b)) with the slope -2 and the
-// curvature 3 - 1 / 4. The curvature of x2 is less than the error of an entry that the end reckons
-// with.
+// With a row, x3 = x0 + x1 / 4 <= 1/4, x1 moves alone until x3 is at 1/4 after 1, and x0 enters the
+// basis. Then x1 goes on along (-1/4, 1, 1 / (16 b)) with the slope -1 and the curvature 1 + 1/16 -
+// 1/64. Without a row, x0 <= 1, x1 has the terms -x0 x1 and -b x1 x2 and moves along (1, 1, 0)
+// until x0 is at 1 after 1 and leaves the factor. Then x1 goes on along (0, 1, 1 / (4 b)) with the
+// slope -2 and the curvature 3 - 1 / 4. The curvature of x2 is less than the error of an entry that
+// the end reckons with.
 TEST_F(LabelChange, ALabelHeldAtASideIsReleasedAgain) {
     constexpr double b = 0x1p-46;
     constexpr double c = 4.0 * b * b;
@@ -234,9 +238,9 @@ TEST_F(LabelChange, ALabelHeldAtASideIsReleasedAgain) {
         SCOPED_TRACE(row);
         KernelResult r;
         if (row) {
-            Qp q{{{0.25, 1.0, 0.0, -1.0, 0.0}},
+            Qp q{{{1.0, 0.25, 0.0, -1.0, 0.0}},
                  {{0.0, 0.0}},
-                 {kFree, {0.0, kInf}, kFree, {-10.0, 1.0}, {0.0, kInf}}};
+                 {kFree, {0.0, kInf}, kFree, {-10.0, 0.25}, {0.0, kInf}}};
             q.cost = {0.0, -2.0, 0.0, 0.0, -0.0625};
             begin({S::kSuperbasic, S::kNonbasic, S::kSuperbasic, S::kBasic, S::kNonbasic,
                    S::kNonbasic},
@@ -261,7 +265,7 @@ TEST_F(LabelChange, ALabelHeldAtASideIsReleasedAgain) {
             released.push_back(e.label);
         }
         EXPECT_EQ(released, (std::vector<hc::Index>{1, 1, row ? 4 : 3}));
-        expect_steps({{row ? 3 : 0, 1.0}, {-1, row ? 1.0 / 13.0 : 8.0 / 11.0}, {-1, 0.0625}});
+        expect_steps({{row ? 3 : 0, 1.0}, {-1, row ? 64.0 / 67.0 : 8.0 / 11.0}, {-1, 0.0625}});
         EXPECT_EQ(r.reduced.carried_to_temporary, 1);
         EXPECT_EQ(r.optimality.releases_put_back, 0);
         EXPECT_EQ(r.optimality.second_ledgers, 0);

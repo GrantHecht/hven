@@ -79,15 +79,14 @@ struct EnteringColumn {
     bool allowed; ///< BasisLayer::entry_allowed
 };
 struct EnteringChoice {
-    Index index = -1;    ///< -1: every column that could enter is barred
+    Index index = -1;    ///< -1: no allowed column has an entry other than 0, or none is allowed
     bool sound = false;  ///< its entry has at least the size kPivotTolerance
-    bool passed = false; ///< a barred column of the factor has a larger entry
+    bool passed = false; ///< a barred column has a larger entry than the chosen one
     double entry = 0.0;  ///< its entry; 0 without one
 };
-/// Of the allowed columns, first the one of the factor with the largest entry if that is sound,
-/// then the carried one if its entry is, then whichever has the largest entry, ties to the factor
-/// and to the smallest label. If only barred columns have an entry other than 0, none enters; if no
-/// column has one, an allowed one does.
+/// Of the allowed columns, the one of the largest absolute entry, ties to the factor and then to
+/// the smallest label. If none is allowed or that entry is 0, none enters (index -1, sound false).
+/// A barred column with a larger entry than the chosen one sets passed.
 [[nodiscard]] EnteringChoice entering_column(std::span<const EnteringColumn> columns);
 
 } // namespace hven::detail::kernel

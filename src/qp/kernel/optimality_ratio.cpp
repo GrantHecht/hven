@@ -111,50 +111,40 @@ bool step_may_be_zero(const HardSide &side) {
 }
 
 EnteringChoice entering_column(std::span<const EnteringColumn> columns) {
-    // The largest entry, ties to the factor and then to the smallest label.
-    const auto best = [&](auto &&among) {
-        Index out = -1;
-        for (std::size_t c = 0; c < columns.size(); ++c) {
-            const EnteringColumn &q = columns[c];
-            if (!among(q)) {
-                continue;
-            }
-            if (out >= 0) {
-                const EnteringColumn &p = columns[static_cast<std::size_t>(out)];
-                const double size = std::abs(q.entry);
-                const double size_p = std::abs(p.entry);
-                if (size < size_p ||
-                    (size == size_p && (q.carried != p.carried ? q.carried : q.label > p.label))) {
-                    continue;
-                }
-            }
-            out = static_cast<Index>(c);
+    // One maximum of |entry| over all allowed columns, ties to the factor and then to the smallest
+    // label. A barred column is read only for `passed`; 0 is no choice.
+    Index best = -1;
+    double best_size = 0.0;
+    double barred_size = 0.0;
+    for (std::size_t c = 0; c < columns.size(); ++c) {
+        const EnteringColumn &q = columns[c];
+        const double size = std::abs(q.entry);
+        if (!q.allowed) {
+            barred_size = size > barred_size ? size : barred_size;
+            continue;
         }
-        return out;
-    };
-    const auto size_of = [&](Index c) {
-        return c < 0 ? 0.0 : std::abs(columns[static_cast<std::size_t>(c)].entry);
-    };
+        if (best < 0) {
+            best = static_cast<Index>(c);
+            best_size = size;
+            continue;
+        }
+        const EnteringColumn &p = columns[static_cast<std::size_t>(best)];
+        if (size < best_size ||
+            (size == best_size && (q.carried != p.carried ? q.carried : q.label > p.label))) {
+            continue;
+        }
+        best = static_cast<Index>(c);
+        best_size = size;
+    }
     EnteringChoice out;
-    const Index factored = best([](const auto &q) { return q.allowed && !q.carried; });
-    const Index barred = best([](const auto &q) { return !q.allowed && !q.carried; });
-    const Index carried = best([](const auto &q) { return q.allowed && q.carried; });
-    for (const Index c : {factored, carried}) {
-        if (size_of(c) >= kPivotTolerance) {
-            out.index = c;
-            out.sound = true;
-            out.passed = c == factored && size_of(barred) > size_of(c);
-            out.entry = columns[static_cast<std::size_t>(c)].entry;
-            return out;
-        }
-    }
-    const Index any = best([](const auto &q) { return q.allowed; });
-    const Index any_barred = best([](const auto &q) { return !q.allowed; });
-    if (size_of(any) == 0.0 && size_of(any_barred) > 0.0) {
+    if (best < 0 || best_size == 0.0) {
         return out;
     }
-    out.index = any;
-    out.entry = any < 0 ? 0.0 : columns[static_cast<std::size_t>(any)].entry;
+    const EnteringColumn &chosen = columns[static_cast<std::size_t>(best)];
+    out.index = best;
+    out.sound = best_size >= kPivotTolerance;
+    out.passed = barred_size > best_size;
+    out.entry = chosen.entry;
     return out;
 }
 
