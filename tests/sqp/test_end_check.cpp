@@ -481,9 +481,11 @@ TEST(EndCheck, TheMessageSaysWhatTheSecondOrderRestsOn) {
     EXPECT_FALSE(says(refused, kPassedNotProved)) << refused.message;
 }
 
-// A KNOWN GAP, told to the user: with two free variables the test passes at a saddle point. The
-// status is optimal, and the message says that nothing is proved. With the certificate asked for
-// none is found, and the solve and its message are the same.
+// A KNOWN GAP, told to the user: with two free variables the test can pass at a saddle point. The
+// status is optimal, and the message says that nothing is proved. Whether it passes hangs on the
+// last bits (it does on macOS with Accelerate, and at 11 of 40 copies with every number moved by
+// 1e-15); where it does not, the message says that the second order is not verified. With the
+// certificate asked for none is found, and the solve and its message are the same.
 TEST(EndCheck, ASaddleThatPassesTheTestIsSaidToBeUnproved) {
     using hven::test_support::QuadraticRows;
     const hven::kernel_test::TwoFreeOnAChain chain;
@@ -503,10 +505,10 @@ TEST(EndCheck, ASaddleThatPassesTheTestIsSaidToBeUnproved) {
     const Solved r = solve(m);
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
     EXPECT_EQ(r.x, m.start_point());
-    EXPECT_EQ(r.end.word, EndWord::kQpPassed);
-    EXPECT_TRUE(says(r, kPassedNotProved)) << r.message;
+    EXPECT_TRUE(says(r, r.end.passed > 0 ? kPassedNotProved : "second order not verified"))
+        << r.message;
     const Solved asked = solve(m, certifying());
-    EXPECT_EQ(asked.end.word, EndWord::kQpPassed);
+    EXPECT_EQ(asked.end.word, r.end.word);
     EXPECT_EQ(asked.message, r.message);
     expect_the_same_end(asked, r);
     EXPECT_EQ(asked.iterations, r.iterations);

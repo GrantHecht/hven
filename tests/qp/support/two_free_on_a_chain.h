@@ -3,14 +3,14 @@
 
 #pragma once
 
-// A saddle that a test of the second order in double precision takes for a minimizer, because of
-// two free variables. At 0, with every x_i in the basis of the rows
+// A saddle that a test of the second order in double precision can take for a minimizer, because
+// of two free variables. At 0, with every x_i in the basis of the rows
 //   d_i x_i + e_i x_(i-1) + a_i v + b_i w = 0,
 // the reduced Hessian for (v, w) is (1.0053e-3, 3.1707e-2; 3.1707e-2, 0.99) in exact arithmetic,
 // with the determinant -1.0e-5: within |x|, |v|, |w| <= 10 the objective falls to -5.0e-4. The
 // basis has the condition 3.3e11, and the kernel's estimate, 2.2e11, is a good one. The first pivot
 // is larger than its limit, but its error is carried into the second one, which is -1.0e-2 in exact
-// arithmetic and comes out positive.
+// arithmetic and can come out positive.
 
 #include <array>
 #include <cstddef>
