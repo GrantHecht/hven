@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -139,14 +140,83 @@ inline bool positive_definite(IntMatrix m) {
     return true;
 }
 
-/// D^2 Z'HZ but for a power of 2, where the columns of Z solve A x = s: one for each of the labels
-/// `reduced`, with 1 there, 0 at the others of them and at the working labels, and the rest at the
-/// labels `basic`. `a` is what eliminate_basis() leaves of the columns of [A -I] at both.
-inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t n,
-                                 const IntMatrix &a, const std::vector<std::size_t> &basic,
+/// A, dense and row by row.
+inline std::vector<double> dense_rows(const detail::kernel::KernelInput &in) {
+    const auto n = static_cast<std::size_t>(in.a.cols);
+    std::vector<double> a(static_cast<std::size_t>(in.a.rows) * n, 0.0);
+    for (std::size_t j = 0; j < n; ++j) {
+        for (Index t = in.a.col_start[j]; t < in.a.col_start[j + 1]; ++t) {
+            const auto k = static_cast<std::size_t>(t);
+            a[static_cast<std::size_t>(in.a.row_index[k]) * n + j] = in.a.values[k];
+        }
+    }
+    return a;
+}
+
+/// D [I, B^-1 C], B and C the columns of [A -I] at the labels `basic`, one for each row, and
+/// `others` (eliminate_basis()). No value if B is singular.
+inline std::optional<IntMatrix> solve_with_basis(const detail::kernel::KernelInput &in,
+                                                 const std::vector<std::size_t> &basic,
+                                                 const std::vector<std::size_t> &others) {
+    const auto n = static_cast<std::size_t>(in.a.cols);
+    const auto m = static_cast<std::size_t>(in.a.rows);
+    const std::vector<double> a = dense_rows(in);
+    std::vector<double> entries;
+    for (std::size_t i = 0; i < m; ++i) {
+        for (std::size_t c = 0; c < m + others.size(); ++c) {
+            const std::size_t l = c < m ? basic[c] : others[c - m];
+            entries.push_back(l < n ? a[i * n + l] : l == n + i ? -1.0 : 0.0);
+        }
+    }
+    const std::vector<BigInt> ints = cert_oracle::to_common_scale(entries).ints;
+    IntMatrix solved(m);
+    for (std::size_t i = 0; i < m; ++i) {
+        const auto row = ints.begin() + static_cast<std::ptrdiff_t>(i * (m + others.size()));
+        solved[i].assign(row, row + static_cast<std::ptrdiff_t>(m + others.size()));
+    }
+    return eliminate_basis(solved) ? std::optional(std::move(solved)) : std::nullopt;
+}
+
+/// c + H x.
+inline std::vector<Dyadic> gradient(const detail::kernel::KernelInput &in,
+                                    const std::vector<double> &x) {
+    using namespace cert_oracle;
+    std::vector<Dyadic> g(x.size());
+    for (std::size_t j = 0; j < x.size(); ++j) {
+        g[j] = decode(in.cost[j]);
+        if (in.hessian.outer != nullptr) {
+            for (auto t = in.hessian.outer[j]; t < in.hessian.outer[j + 1]; ++t) {
+                g[j] =
+                    dy_add(g[j], dy_mul(decode(in.hessian.values[t]),
+                                        decode(x[static_cast<std::size_t>(in.hessian.inner[t])])));
+            }
+        }
+    }
+    return g;
+}
+
+/// `factor` optimality_tolerance max(1, |g_j|), by column; with 10 it is the limit of a slope.
+inline std::vector<Dyadic> column_limits(const detail::kernel::KernelInput &in,
+                                         const std::vector<Dyadic> &g, double factor = 10.0) {
+    using namespace cert_oracle;
+    const Dyadic one = decode(1.0);
+    const Dyadic unit = dy_mul(decode(factor), decode(in.optimality_tolerance));
+    std::vector<Dyadic> limit;
+    for (const Dyadic &v : g) {
+        const Dyadic size = dy_abs(v);
+        limit.push_back(dy_mul(unit, dy_cmp(size, one) > 0 ? size : one));
+    }
+    return limit;
+}
+
+/// D times the variables of each column of Z. The columns of Z solve A x = s: one for each of the
+/// labels `reduced`, with 1 there, 0 at the others of them and at the working labels, and the rest
+/// at the labels `basic`. `a` is what eliminate_basis() leaves of the columns of [A -I] at both.
+inline IntMatrix free_directions(std::size_t n, const IntMatrix &a,
+                                 const std::vector<std::size_t> &basic,
                                  const std::vector<std::size_t> &reduced) {
     const BigInt d = basic.empty() ? BigInt(1) : a[0][0];
-    IntMatrix z(reduced.size(), std::vector<BigInt>(n)); // D times each column
+    IntMatrix z(reduced.size(), std::vector<BigInt>(n));
     for (std::size_t c = 0; c < reduced.size(); ++c) {
         for (std::size_t k = 0; k < basic.size(); ++k) {
             if (basic[k] < n) {
@@ -157,7 +227,13 @@ inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t 
             z[c][reduced[c]] = d;
         }
     }
-    IntMatrix out(reduced.size(), std::vector<BigInt>(reduced.size()));
+    return z;
+}
+
+/// D^2 Z'HZ but for a power of 2, z from free_directions().
+inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t n,
+                                 const IntMatrix &z) {
+    IntMatrix out(z.size(), std::vector<BigInt>(z.size()));
     if (h.outer == nullptr) {
         return out;
     }
@@ -431,47 +507,17 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     if (basic.size() != m) {
         return "not one basic label for each row";
     }
-    std::vector<double> a(m * n, 0.0); // by rows
-    for (std::size_t j = 0; j < n; ++j) {
-        for (Index t = in.a.col_start[j]; t < in.a.col_start[j + 1]; ++t) {
-            const auto k = static_cast<std::size_t>(t);
-            a[static_cast<std::size_t>(in.a.row_index[k]) * n + j] = in.a.values[k];
-        }
-    }
-    std::vector<double> entries;
-    for (std::size_t i = 0; i < m; ++i) {
-        for (std::size_t c = 0; c < n + m; ++c) {
-            const std::size_t l = c < m ? basic[c] : others[c - m];
-            entries.push_back(l < n ? a[i * n + l] : l == n + i ? -1.0 : 0.0);
-        }
-    }
-    const std::vector<BigInt> ints = to_common_scale(entries).ints;
-    IntMatrix solved(m);
-    for (std::size_t i = 0; i < m; ++i) {
-        const auto row = ints.begin() + static_cast<std::ptrdiff_t>(i * (n + m));
-        solved[i].assign(row, row + static_cast<std::ptrdiff_t>(n + m));
-    }
-    if (!eliminate_basis(solved)) {
+    const std::vector<double> a = dense_rows(in);
+    std::optional<IntMatrix> all = solve_with_basis(in, basic, others);
+    if (!all) {
         return "a singular basis";
     }
+    IntMatrix &solved = *all;
 
     // 2. The slopes, with y counted as said above.
-    std::vector<Dyadic> slope(n + m, dy_zero());
-    std::vector<Dyadic> limit(n);
-    for (std::size_t j = 0; j < n; ++j) {
-        slope[j] = decode(in.cost[j]);
-        if (in.hessian.outer != nullptr) {
-            for (auto t = in.hessian.outer[j]; t < in.hessian.outer[j + 1]; ++t) {
-                slope[j] = dy_add(
-                    slope[j], dy_mul(decode(in.hessian.values[t]),
-                                     decode(r.x[static_cast<std::size_t>(in.hessian.inner[t])])));
-            }
-        }
-        const Dyadic size = dy_abs(slope[j]);
-        const Dyadic one = decode(1.0);
-        limit[j] = dy_mul(dy_mul(decode(10.0), decode(in.optimality_tolerance)),
-                          dy_cmp(size, one) > 0 ? size : one);
-    }
+    std::vector<Dyadic> slope = gradient(in, r.x);
+    const std::vector<Dyadic> limit = column_limits(in, slope);
+    slope.resize(n + m, dy_zero());
     std::vector<std::uint8_t> above(n + m);
     for (std::size_t i = 0; i < m; ++i) {
         const std::size_t l = n + i;
@@ -522,7 +568,8 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     if (r.finished && r.finished->evidence.columns_aside != aside) {
         return "another number of variables in no term";
     }
-    return positive_definite(reduced_hessian(in.hessian, n, solved, basic, free))
+    return positive_definite(
+               reduced_hessian(in.hessian, n, free_directions(n, solved, basic, free)))
                ? ""
                : "a reduced Hessian that is not positive definite";
 }
