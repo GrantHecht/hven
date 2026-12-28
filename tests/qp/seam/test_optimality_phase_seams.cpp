@@ -946,19 +946,17 @@ TEST_F(OptimalityPhaseSeams, AnEndPointIsEnoughOnceTheReleaseIsUsed) {
     q.cost = {1.0, 1.0};
     Phase1::hides_after_release = [](Index l) { return l == 2; };
     options.return_to_saved = true;
-    {
-        const KernelResult r = solve();
-        EXPECT_EQ(r.status, KernelStatus::kInexact);
-        EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
-        // A row off its side has no multiplier.
-        EXPECT_NEAR(r.row_multipliers[0] + r.bound_multipliers[0], 0.0, 1e-9);
-        EXPECT_NEAR(r.row_multipliers[1], 1.0, 1e-9);
-        EXPECT_EQ(r.bound_multipliers[1], 0.0);
-        EXPECT_EQ(r.counters.rows_released, 1);
-        EXPECT_EQ(r.optimality.starts, 1);
-        EXPECT_EQ(r.x, (std::vector<double>{0.0, 1e5}));
-        EXPECT_EQ(r.rows_beyond_tol, 1);
-    }
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
+    // A row off its side has no multiplier.
+    EXPECT_NEAR(r.row_multipliers[0] + r.bound_multipliers[0], 0.0, 1e-9);
+    EXPECT_NEAR(r.row_multipliers[1], 1.0, 1e-9);
+    EXPECT_EQ(r.bound_multipliers[1], 0.0);
+    EXPECT_EQ(r.counters.rows_released, 1);
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 1e5}));
+    EXPECT_EQ(r.rows_beyond_tol, 1);
 
     bool started = false;
     on_event = [&](const TraceEvent &e) {

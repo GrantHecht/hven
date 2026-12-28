@@ -53,7 +53,7 @@ struct Pair {
     Qp::Sides x1{0.0, 1.0};
 };
 
-// The limit of a multiplier at the end is kEps.
+// kEps is what the phase works to in a column with a small gradient, 10 kEps the limit of an end.
 class AskedNewtonStep : public ::testing::Test {
   protected:
     // Where the step is not made the label that was turned is passed over, and it is asked again

@@ -366,7 +366,7 @@ TEST_F(TerminalCapsTest, TheRoundingOfALargeMultiplierIsNoResidual) {
     EXPECT_EQ(r.caps.stationarity.label, 1);
 }
 
-// With the exact sum the limit is t: here `floor` is above t and w_0 = 1.5 t.
+// The exact sum is compared with the limit itself, 2^-26 here, also where `floor` is as large.
 TEST_F(TerminalCapsTest, TheExactSumGetsNoAllowanceForRounding) {
     for (const double part : {0.5, 1.5}) {
         SCOPED_TRACE(part);
