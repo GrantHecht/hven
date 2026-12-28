@@ -846,7 +846,7 @@ TEST_F(DualRuleSeams, ALabelPutBackIsAskedAgainOnFreshFactors) {
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
 }
 
-// And with the labels of the factor: v joins it without a move, because w is said to go along with
+// And with the labels of the factor: v joins it where it stands, because w is said to go along with
 // it and to cost as much as v gains. Then u, put back before, is asked again.
 TEST_F(DualRuleSeams, ALabelPutBackIsAskedAgainWithAnotherFactor) {
     int of_u = 0;

@@ -14,9 +14,10 @@
 /// objective, and the exact change of the objective between two stored points.
 ///
 /// The step itself carries no claim: whether the objective falls along it is not tested here. An
-/// enclosure holds for the stored doubles that it was formed from. The bounds are machine-checked
-/// (proofs/lean/QpKernelProofs/DescentFp.lean: gammaHi_sound, kappaHi_sound, kappaLo_sound) in a
-/// model of binary64 round-to-nearest with gradual underflow and no overflow. Overflow is handled
+/// enclosure holds for the stored doubles that it was formed from. The bounds of the gradient and
+/// of H d are machine-checked (proofs/lean/QpKernelProofs/DescentFp.lean: rowGHat_err,
+/// rowHHat_err) in a model of binary64 round-to-nearest with gradual underflow and no overflow.
+/// Overflow is handled
 /// by the outward-rounded operations themselves (fp_outward.h: the bounds hold for overflowing
 /// results too): minus the largest finite number is still an upper bound of a result that
 /// overflowed to minus infinity. A routine reports failure when an input is not finite and when a
@@ -93,20 +94,13 @@ struct Snap {
 [[nodiscard]] bool hessian_product_with_bound(SymCsrView h, std::span<const double> d,
                                               std::span<double> h_d, std::span<double> eps_h);
 
-/// Enclosures of the slope gamma = grad q(x)^T d and the curvature kappa = d^T H d:
-///   gamma_hat = fl(g_hat^T d),   kappa_hat = fl(d^T h_d)   (plain loops from 0),
-///   gamma_hi  = (gamma_hat +up E_dot(n, dot_hi(|g_hat|, |d|))) +up dot_hi(eps_g, |d|),
-///   kappa_hi  = (kappa_hat +up E_dot(n, dot_hi(|d|, |h_d|))) +up dot_hi(|d|, eps_h),
-///   kappa_lo  = (kappa_hat -dn E_dot(n, dot_hi(|d|, |h_d|))) -dn dot_hi(|d|, eps_h),
-/// but kappa_hat = kappa_lo = kappa_hi = 0 if no stored entry H_jk has d_j, H_jk and d_k all
-/// different from 0: every term of kappa is then 0. The factors are compared with 0, never their
-/// products: three nonzero factors whose product underflows leave the enclosure above, which then
-/// holds kappa_lo <= 0 < kappa_hi.
-/// h has to be the matrix that h_d and eps_h were formed with.
-/// So, when valid and the inputs came from gradient_with_bound / hessian_product_with_bound,
-/// gamma <= gamma_hi and kappa_lo <= kappa <= kappa_hi. valid is false on a non-finite input or
-/// result, a negative error bound, or n of 2^26 or more. (kappaHi_sound and kappaLo_sound are about
-/// the rounded enclosure; the exact 0 needs no rounding argument.)
+/// Enclosures of the slope gamma = grad q(x)^T d and the curvature kappa = d^T H d of a line, from
+/// exact sums:
+///   gamma = sum_j c_j d_j + sum_jk x_j H_jk d_k,  kappa = sum_jk d_j H_jk d_k,
+/// each formed without rounding (hven::detail::ExactAccumulator), then rounded once to nearest for
+/// gamma_hat and kappa_hat. Each interval is the smallest one with double ends that holds the sum:
+/// a sum that is a double has no width, and one of 2^-1200 is in [0, eta], never [0, 0]. valid is
+/// false if a value is not finite, or an end of an interval.
 struct LineModel {
     double gamma_hat;
     double gamma_hi;
@@ -115,17 +109,6 @@ struct LineModel {
     double kappa_hi;
     bool valid;
 };
-[[nodiscard]] LineModel bound_line_model(SymCsrView h, std::span<const double> g_hat,
-                                         std::span<const double> eps_g, std::span<const double> d,
-                                         std::span<const double> h_d,
-                                         std::span<const double> eps_h);
-
-/// The same enclosures from exact sums, for a line on which the rounded ones do not decide:
-///   gamma = sum_j c_j d_j + sum_jk x_j H_jk d_k,  kappa = sum_jk d_j H_jk d_k,
-/// each formed without rounding (hven::detail::ExactAccumulator), then rounded once to nearest for
-/// gamma_hat and kappa_hat. Each interval is the smallest one with double ends that holds the sum:
-/// a sum that is a double has no width, and one of 2^-1200 is in [0, eta], never [0, 0]. valid is
-/// false if a value is not finite, or an end of an interval.
 [[nodiscard]] LineModel exact_line_model(SymCsrView h, std::span<const double> c,
                                          std::span<const double> x, std::span<const double> d);
 

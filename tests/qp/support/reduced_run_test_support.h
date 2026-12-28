@@ -204,10 +204,14 @@ inline ReducedRun run_on(const Problem &p, const Dense &h, const std::vector<Ind
     return run_reduced_hessian({p.m, p.start, p.row, p.value}, stored.view(), reduced, solver);
 }
 
-inline ReducedRun try_on(const Problem &p, const Dense &h, const std::vector<Index> &reduced,
-                         BasisSolver &solver) {
-    const Hessian stored(h);
-    return try_last_label({p.m, p.start, p.row, p.value}, stored.view(), reduced, solver);
+// The matrix of a run without its units: entry i, j divided by both.
+inline Values stored_matrix(const ReducedInUnits &m) {
+    Values out = m.matrix;
+    const std::size_t n = m.unit.size();
+    for (std::size_t k = 0; k < out.size(); ++k) {
+        out[k] = out[k] / m.unit[k % n] / m.unit[k / n];
+    }
+    return out;
 }
 
 // Another solver with something done after each call, counted from 0: the result can be changed, or

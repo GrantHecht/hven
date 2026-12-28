@@ -263,10 +263,11 @@ class RunInUnits : public ReducedHessianRunSeams {
     }
     static cert::ReducedFactor factor_of(const ReducedRun &r, const std::vector<Index> &labels) {
         cert::ReducedFactor f(static_cast<Index>(labels.size()));
-        for (const Index l : labels) {
-            f.join(l);
+        const Values m = stored_matrix(r.in_units);
+        const std::size_t n = labels.size();
+        for (std::size_t j = 0; j < n; ++j) {
+            EXPECT_TRUE(f.append(labels[j], std::span(m).subspan(j * n, j + 1)));
         }
-        EXPECT_TRUE(f.make(stored_matrix(r.in_units)));
         return f;
     }
     static void expect_same_factor(const cert::ReducedFactor &a, const cert::ReducedFactor &b) {
@@ -384,29 +385,29 @@ TEST_F(RunInUnits, ASmallCurvatureBesideAnother) {
     EXPECT_FALSE(of(h2, true).positive_definite);
 }
 
-// Without a bound the record is in units all the same, and the factor is made from it.
+// Without a bound the record is in units all the same.
 TEST_F(RunInUnits, WithoutABoundTheRecordIsInUnitsToo) {
     const Problem p = Problem::from_rows({{1.0, 1.0}});
     const auto expect_the_same = [](const ReducedRun &r, const ReducedRun &stored,
-                                    const std::vector<Index> &labels) {
-        expect_consistent(r, labels.size());
+                                    std::size_t labels) {
+        expect_consistent(r, labels);
         EXPECT_FALSE(r.in_units.lambda.defined);
         EXPECT_GE(r.units.columns, 1);
         EXPECT_NE(r.in_units.matrix, stored.in_units.matrix);
-        expect_same_factor(factor_of(r, labels), factor_of(stored, labels));
+        EXPECT_EQ(stored_matrix(r.in_units), stored.in_units.matrix);
     };
     // Nearly singular: every trial fails.
     const Dense near{{1.0, 0x1p-30}, {0x1p-30, 0x1p-60 * (1.0 + 0x1p-52)}};
-    expect_the_same(of(near), of(near, true), {0, 1});
+    expect_the_same(of(near), of(near, true), 2);
     EXPECT_EQ(of(near).reason, ReducedReason::kErrorTooLarge);
     // No sigma; and solutions so far off that the bound of the column overflows.
     const Dense h2{{0.0, 0.0}, {0.0, 0x1p-60}};
     Answers given{{0}, 0.0, {{-1.0}}, {{0.0}}};
-    expect_the_same(run(p, h2, {1}, given), run(p, h2, {1}, given, true), {1});
+    expect_the_same(run(p, h2, {1}, given), run(p, h2, {1}, given, true), 1);
     EXPECT_EQ(run(p, h2, {1}, given).reason, ReducedReason::kSigma);
     const Dense h3{{1.0, 0.0}, {0.0, 0x1p-60}};
     given = {{0}, 0x1p-1000, {{0x1p30}}, {{0.0}}};
-    expect_the_same(run(p, h3, {1}, given), run(p, h3, {1}, given, true), {1});
+    expect_the_same(run(p, h3, {1}, given), run(p, h3, {1}, given, true), 1);
     EXPECT_EQ(run(p, h3, {1}, given).reason, ReducedReason::kColumnBound);
 }
 

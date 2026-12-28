@@ -517,15 +517,14 @@ class QuadraticSolvesOfMany : public QuadraticSolves {
     }
 };
 
-// 2^-46 is above 100 u but not above 100 u times the sum, 30: the first choice, which reads the
-// matrix as it is stored, leaves it out. It joins afterwards.
-TEST_F(QuadraticSolvesOfMany, WhatTheFirstChoiceLeavesJoinsLater) {
+// 2^-46 is above 100 u but not above 100 u times the sum of the others, 30. Beside its own entry it
+// is a pivot like the other ones.
+TEST_F(QuadraticSolvesOfMany, TheSumOfTheOthersKeepsNoLabelOut) {
     const KernelResult r = solve_with(30, 0x1p-46);
     expect_optimal(r, Report::kConvex, last(32, 1.0), {}, last(32, 0.0));
     expect_released({31});
     expect_steps({{31, 1.0}});
-    EXPECT_EQ(r.reduced.start_taken, 30);
-    EXPECT_EQ(r.reduced.thawed, 1);
+    EXPECT_EQ(r.reduced.start_taken, 31);
     EXPECT_EQ(r.labels.state[30], S::kSuperbasic);
 }
 
@@ -535,11 +534,10 @@ TEST_F(QuadraticSolvesOfMany, OneSmallCurvatureBesideManyLabels) {
     EXPECT_EQ(r.reduced.start_taken, 100);
 }
 
-// A LIMITATION. What the first choice takes need not have a certificate. H = (1, 1; 1, 1 + 2^-44)
-// and 2^-30 for 15 labels more: the sum is 2 and a little, and all pass the limit of 200 u. In
-// units the sum is 17, and the rounding error of the factorization takes 18 * 17 u = 306 u. The
-// smallest eigenvalue is 2^-45 = 256 u. So the last variable cannot be let go.
-TEST_F(QuadraticSolves, LimitationManySmallCurvaturesBesideTwoEqualColumns) {
+// H = (1, 1; 1, 1 + 2^-44) and 2^-30 for 15 labels more. The smallest eigenvalue of the matrix in
+// units is 2^-45, less than the rounding error of a factorization of all 17 may be. Each label is
+// judged by its own pivot, and all of them join.
+TEST_F(QuadraticSolves, ManySmallCurvaturesBesideTwoEqualColumns) {
     declared = true;
     std::vector<Qp::Sides> box(17, kFree);
     box.push_back({0.0, 1.0});
@@ -552,11 +550,10 @@ TEST_F(QuadraticSolves, LimitationManySmallCurvaturesBesideTwoEqualColumns) {
     h[0][1] = h[1][0] = 1.0;
     h[1][1] = 1.0 + 0x1p-44;
     const KernelResult r = solve(q, Hessian(h));
-    Point multipliers(18, 0.0);
-    multipliers.back() = -1.0;
-    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kDeclared,
-               Point(18, 0.0), {}, multipliers);
-    expect_steps({});
+    Point x(18, 0.0);
+    x.back() = 1.0;
+    expect_optimal(r, Report::kDeclared, x, {}, Point(18, 0.0));
+    expect_steps({{17, 1.0}});
     EXPECT_EQ(r.reduced.start_taken, 17);
 }
 

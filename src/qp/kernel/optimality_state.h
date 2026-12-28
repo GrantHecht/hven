@@ -7,7 +7,6 @@
 // within its iterations, beside the state it shares with the feasibility phases (solve.h).
 
 #include <cstdint>
-#include <optional>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -19,89 +18,35 @@
 #include <hven/detail/qp/kernel/price_order.h>
 #include <hven/detail/qp/kernel/ray_certificate.h>
 #include <hven/detail/qp/kernel/reduced_factor.h>
-#include <hven/detail/qp/kernel/reduced_hessian.h>
 #include <hven/detail/qp/kernel/reduced_reuse.h>
 #include <hven/detail/qp/kernel/release_ledger.h>
 #include <hven/detail/qp/kernel/search_direction.h>
 
 namespace hven::detail::kernel {
 
-// Where a label was refused: the factors of the basis, and the counts of OptimalityState.
-struct JoinPlace {
-    basis::Index factorization = 0;
-    basis::Index exchanges = 0;
-    basis::Index left = 0;
-    basis::Index joined = 0;
-    friend bool operator==(const JoinPlace &, const JoinPlace &) = default;
-};
-
-// Why a superbasic label may not join the factor without a move. Neither the matrix nor its errors
-// contain x, so a refusal outlives every step. A label that joins the others does not end it
-// either: the old matrix is a part of the new one, and no error bound gets smaller.
-struct Refusal {
-    enum class Cause : std::uint8_t {
-        kNone,
-        kNoCurvature,   // none is certified along its direction beside the others
-        kWithTheOthers, // the test of its pivot, or the trial
-        kOwnColumn      // the error of its own column, whatever other labels there are
-    };
-    Cause cause = Cause::kNone;
-    JoinPlace at;
-    JoinPlace counted; // the last place at which it was counted as an older one
-};
-
-// What the run over the labels of the factor and one more has found.
-struct JoinTrial {
-    bool passed = false; // a bound and a factor: they are those of the enlarged one
-    bool failed = false; // it was not finished, because a solve has failed
-    Refusal::Cause cause = Refusal::Cause::kWithTheOthers; // if not
-    cert::ReducedFactor factor{0};
-    cert::KeptBound kept;
-};
-
-// How the last label came into the factor whose matrix has had no bound since.
-enum class Joined : std::uint8_t {
-    kNone,     // there is a bound, or no label
-    kTested,   // in the first choice, through a test of its pivot
-    kTogether, // with others that each bring no bound
-};
 // Bits of OptimalityState::no_room.
 inline constexpr std::uint8_t kPassedOver = 1;  // it found the factor full
 inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer along its line
-// There it brought no bound, and was held in place of taking away that of the others. So it is each
-// time. Between two of its releases with the same held labels and sides the objective has become
-// lower beyond its enclosures, or the ledger refuses the second one, but for what the ledger lets
-// pass: one repetition, all that comes after the second chance has cleared it, and all while it is
-// full.
-inline constexpr std::uint8_t kHeld = 4;
-
 // In exact arithmetic one full Newton step ends at the minimizer over the labels of the factor; the
 // other two are room for rounding. With a factor of rounding noise such steps can go on without
-// end, so that another one needs the bound that shows the matrix to be positive definite.
+// end, so that from then on each has to have been worth making.
 inline constexpr int kFullNewtonSteps = 3;
 
 // In exact arithmetic the multipliers of these labels are 0 after one full step. If after several
-// the largest is not even down to this part of what it was at the last one, only rounding is left,
-// however good the bound of the curvature. A largest one of 0 or beyond the range of numbers is not
-// down either.
+// the largest is not even down to this part of what it was at the last one, only rounding is left.
+// A largest one of 0 or beyond the range of numbers is not down either.
 inline constexpr double kNewtonGain = 0.5;
 
 struct OptimalityState {
     bool on = false; // the phase is running, or has ended the solve
 
     // Every superbasic label is in the factor or is the carried one; all others are held as
-    // temporaries. `curvature` is a lower bound of the smallest eigenvalue of the matrix M that
-    // belongs to the present basis and the labels of the factor, with a unit for each of them, not
-    // of the factor itself, which can be lost while the bound stands. Not defined: nothing is
-    // known, and then no label may be released and none may join. Where a label from elsewhere
-    // enters the basis, the bound is kept if the computed rates are all 0, which rounding can give
-    // for a matrix that has changed: then it can be wrong. No certificate reads it.
+    // temporaries. Each label of the factor has passed the test of its pivot (reduced_factor.h)
+    // where it came in; an exchange does not repeat it. No certificate reads the factor.
     cert::ReducedFactor reduced{0};
-    cert::KeptBound curvature;
     // Of the runs over M. It must not outlive this solve: the numbers by which it knows the factors
     // do not tell two problems apart.
     ReducedReuse reuse;
-    Joined joined = Joined::kNone;
     bool start_reduced = false; // the first factor is to be chosen
     int newton_steps = 0;       // full ones since the labels of the factor, the basis or, by a
                                 // reset, x changed
@@ -117,17 +62,13 @@ struct OptimalityState {
     bool stationary = false;
     basis::Index stationary_factorization = 0;
     basis::Index stationary_updates = 0;
-    // By label: may not join without a move, as long as Solve::refusal_stands().
-    std::vector<Refusal> refused;
-    // How often the labels of the factor and the basis have changed, for `refused`.
-    basis::Index labels_joined = 0;
-    basis::Index labels_left = 0;
-    basis::Index exchanges = 0;
-    // Where the last run over the labels of the factor had no bound: there another one has none
-    // either.
-    std::optional<JoinPlace> no_bound_at;
-    // In this iteration the older refusals were dropped before its answer was taken.
-    bool last_question = false;
+    // By label: the value of `changes` when the test of its pivot last refused it, or -1. With the
+    // same basis and labels the answer is the same: the matrix does not contain x.
+    std::vector<basis::Index> refused_at;
+    basis::Index changes = 0; // of the basis and of the labels of the factor
+    // In this iteration a factor that no exchange had updated was formed anew, because a solve with
+    // it had no finite result.
+    bool restarted = false;
     // By label: it has gone back without a step, or its step cannot be made here. Whether an end
     // needs it is asked at the choice. The mark holds like `stationary` for one x, one set of
     // labels of the factor and one factorization, but a release does not clear it: the other labels
@@ -141,13 +82,6 @@ struct OptimalityState {
     basis::Index aside_updates = 0;
     bool only_aside = false; // of the last choice: they alone, and no refused label, forbid an end
     std::vector<std::uint8_t> no_room; // by label, never cleared
-    // A turn lasts until something else happens than the release of a label that was held: another
-    // one is released, a side is added, the second chance is taken. By label the turn in which it
-    // was released last as one of these, and the turn in which no factor was found over those that
-    // had theirs.
-    basis::Index turn = 0;
-    std::vector<basis::Index> had_its_turn;
-    basis::Index no_factor_in = -1;
 
     // The superbasic label that has been released, or -1. `direction` is by label, 0 at every
     // label that does not move: that of the carried label, whose own rate is +1 or -1, conjugate to
@@ -230,38 +164,27 @@ struct OptimalityState {
     std::vector<double> omega;           // both by label
     std::vector<EnteringColumn> columns; // that can take the place of a basic label
     std::vector<double> factor_entries;  // of these, the entries of the labels of the factor
-    std::vector<double> product;         // H d
-    std::vector<double> product_error;
-    std::vector<double> multiplier; // by label
-    std::vector<double> residual;   // of the multipliers' equations, by basic position
+    std::vector<double> multiplier;      // by label
+    std::vector<double> residual;        // of the multipliers' equations, by basic position
     // Labels whose multiplier is beyond the tolerance: temporaries and nonbasic ones, each with a
     // certified sign or with an open one.
     std::vector<cert::WeightedAmount> held;
     std::vector<cert::WeightedAmount> held_open;
     std::vector<cert::WeightedAmount> sides;
     std::vector<cert::WeightedAmount> sides_open;
-    // Temporaries that may not join, for the time when no other label is left: those that have not
-    // been held at a minimizer, and those that have.
-    std::vector<cert::WeightedAmount> last;
-    std::vector<cert::WeightedAmount> last_open;
-    std::vector<cert::WeightedAmount> held_again;
-    std::vector<cert::WeightedAmount> held_again_open;
-    std::vector<cert::WeightedAmount> had_turn; // of these, those that had their turn
-    std::vector<cert::WeightedAmount> had_turn_open;
 
     DirectionWork direction_work;
 
     // All vectors. One that is missing is allocated anew in each solve, and nothing else.
     [[nodiscard]] auto all() {
-        return std::tuple_cat(
-            direction_work.all(),
-            std::tie(refused, set_aside, went_back_at, no_room, had_its_turn, direction, far,
-                     gradient_error, limit, dropped_sum, dropped_count, left_over, column_norm,
-                     weight, evaluated, side_counts, role, whole_direction, correction,
-                     correction_low, next_correction, price, price_low, next_price, no_price,
-                     omega_basic, omega_reduced, omega, columns, product, product_error, multiplier,
-                     residual, held, held_open, sides, sides_open, last, last_open, held_again,
-                     held_again_open, had_turn, had_turn_open));
+        return std::tuple_cat(direction_work.all(),
+                              std::tie(refused_at, set_aside, went_back_at, no_room, direction, far,
+                                       gradient_error, limit, dropped_sum, dropped_count, left_over,
+                                       column_norm, weight, evaluated, side_counts, role,
+                                       whole_direction, correction, correction_low, next_correction,
+                                       price, price_low, next_price, no_price, omega_basic,
+                                       omega_reduced, omega, columns, multiplier, residual, held,
+                                       held_open, sides, sides_open));
     }
 };
 

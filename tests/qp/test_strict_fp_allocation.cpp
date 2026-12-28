@@ -282,7 +282,7 @@ TEST_F(StrictAllocation, TheRoundedStep) {
     EXPECT_EQ(n.guarded, 0);
 }
 
-TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
+TEST_F(StrictAllocation, TheLineModelAndTheToleranceAtAPoint) {
     const std::array<Index, 3> outer{0, 2, 4};
     const std::array<Index, 4> inner{0, 1, 0, 1};
     const std::array<double, 4> values{2.0, 1.0, 1.0, 2.0};
@@ -295,7 +295,6 @@ TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
     std::array<double, 2> h_d{};
     std::array<double, 2> eps_h{};
     double tolerance = 0.0;
-    LineModel rounded{};
     LineModel exact{};
     ObjectiveChange change{};
     ObjectiveRange range{};
@@ -304,12 +303,10 @@ TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
         (void)gradient_with_bound(h, c, x, g, eps_g);
         (void)hessian_product_with_bound(h, d, h_d, eps_h);
         range = objective_bounds(c, g, eps_g, x);
-        rounded = bound_line_model(h, g, eps_g, d, h_d, eps_h);
         exact = exact_line_model(h, c, x, d);
         change = exact_change(h, c, x, d);
     });
     EXPECT_GT(tolerance, 0.0);
-    EXPECT_TRUE(rounded.valid);
     EXPECT_EQ(exact.kappa_hat, 2.0);
     EXPECT_EQ(change.hi, -0.25);
     EXPECT_LT(range.lo, range.hi);
@@ -379,7 +376,7 @@ TEST_F(StrictAllocation, TheLimitsOfAColumn) {
         const SparseColumns a{1, start, index, one};
         const ColumnLimit l = column_limit(a, 0, 1.0, 0.0, one, 1e-9);
         const ColumnLimit end = column_limit_at_end(a, 0, 1.0, 0.0, one, 1e-9);
-        sum = work_limit(l) + newton_limit(l) + kept_limit(l) + end_limit(end) + passing_limit(l);
+        sum = work_limit(l) + newton_limit(l) + kept_limit(l) + end_limit(end);
     });
     EXPECT_GT(sum, 0.0); // the work was done
     EXPECT_EQ(n.guarded, 0);
@@ -449,9 +446,8 @@ TEST_F(StrictAllocation, TheReducedFactor) {
     const std::array<double, 2> second{4.0, 2.0};
     const std::array<Index, 2> label{7, 8};
     const std::array<double, 1> only{4.0};
-    const std::array<double, 4> matrix{4.0, 2.0, 2.0, 5.0};
-    KeptBound kept{{true, 1.0}, {1.0, 1.0}};
-    KeptBound leaves{{true, 1.0}, {1.0, 1.0}};
+    const std::array<double, 2> refused{2.0, 1.0};
+    const std::array<double, 2> none{0.0, 0.0};
     std::array<double, 2> b{6.0, 7.0};
     bool stands = false;
     const Count n = run([&] {
@@ -460,11 +456,10 @@ TEST_F(StrictAllocation, TheReducedFactor) {
         (void)p.take(second);
         ReducedFactor f(2);
         f.start(p, label);
-        stands =
-            remove_label(f, leaves, 0) && f.remove(0) && f.append(7, only) && f.append(8, first);
-        stands = stands && f.make(matrix) && f.accepts(1.0, kept, 1.0);
+        stands = f.remove(0) && f.remove(0) && f.append(7, only) && !f.append(8, refused);
+        stands = stands && f.append(8, first);
         f.solve(b);
-        stands = stands && exchange_label(f, kept, 0, first) && f.updated();
+        stands = stands && f.enter_from_outside(none) && f.enter_basis(0, first) && f.updated();
     });
     EXPECT_TRUE(stands); // the work was done
     EXPECT_NEAR(b[0], 1.0, 1e-14);

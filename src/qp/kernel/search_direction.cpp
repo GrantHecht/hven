@@ -397,32 +397,4 @@ double way_to_minimizer(const LineRates &line) {
     return is_finite(way) ? way : kNone;
 }
 
-void read_line(cert::SymCsrView h, std::span<const double> gradient,
-               std::span<const double> gradient_error, std::span<double> d, DirectionLine &line) {
-    const std::size_t n = at(h.n);
-    if (gradient.size() != n || gradient_error.size() != n || d.size() < n) {
-        throw std::invalid_argument(
-            fmt::format("line of a direction: {} and {} entries of the gradient and {} of the "
-                        "direction for {} structurals",
-                        gradient.size(), gradient_error.size(), d.size(), n));
-    }
-    line.product.assign(n, 0.0);
-    line.product_error.assign(n, 0.0);
-    const std::span<const double> x = std::span<const double>(d).first(n);
-    const auto read = [&] {
-        line.model = cert::hessian_product_with_bound(h, x, line.product, line.product_error)
-                         ? cert::bound_line_model(h, gradient, gradient_error, x, line.product,
-                                                  line.product_error)
-                         : cert::LineModel{};
-    };
-    read();
-    line.turned = line.model.valid && line.model.gamma_hat > 0.0;
-    if (line.turned) {
-        for (double &v : d) {
-            v = -v;
-        }
-        read();
-    }
-}
-
 } // namespace hven::detail::kernel

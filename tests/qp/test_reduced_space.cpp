@@ -13,12 +13,14 @@
 
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
+#include "qp/support/basis_test_support.h"
 #include "qp/support/exact_terminal.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace {
 
 using namespace hven::detail::kernel;
+using hven::basis_test::Draw;
 using hven::kernel_test::accepts;
 using hven::kernel_test::events;
 using hven::kernel_test::kInf;
@@ -131,13 +133,12 @@ TEST_F(ReducedSpace, AHeldLabelForbidsAProof) {
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
                {0.0, 0.0, 0.0});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kTemporary}));
-    EXPECT_EQ(r.reduced.thawed, 0);
     EXPECT_EQ(r.reduced.limit_held, 0);
 }
 
-// min -x2 + x0^2 / 2 + small x1^2 / 2 + x2^2 / 2, x2 in [0, 1], from 0. The first choice reads the
-// matrix as it is stored and leaves x1 out with 2^-60. In units that is a column like the other, so
-// x1 joins, and x2 can be released.
+// min -x2 + x0^2 / 2 + small x1^2 / 2 + x2^2 / 2, x2 in [0, 1], from 0. A pivot of
+// 2^-60 is judged beside its own entry, so that x1 is a label like the other, and x2 can be
+// released.
 TEST_F(ReducedSpace, ASmallCurvatureIsNotHeld) {
     Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
     q.cost = {0.0, 0.0, -1.0};
@@ -147,14 +148,7 @@ TEST_F(ReducedSpace, ASmallCurvatureIsNotHeld) {
     KernelResult r = solve(q, h(0x1p-60, 0.0));
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0, 1.0});
     EXPECT_EQ(r.labels.state[1], S::kSuperbasic);
-    EXPECT_EQ(r.reduced.start_taken, 1);
-    EXPECT_EQ(r.reduced.thawed, 1);
-    EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
-    EXPECT_EQ(r.reduced.stops_no_bound, 0);
-    EXPECT_EQ(r.reduced.unit_columns, 1); // of x1, in the trial: H is convex by its entries
-    EXPECT_EQ(r.reduced.unit_slacks, 0);
-    EXPECT_EQ(r.reduced.unit_exponent_max, 30);
-    EXPECT_EQ(r.reduced.unit_refused, 0);
+    EXPECT_EQ(r.reduced.start_taken, 2);
     expect_steps({{2, 1.0}});
     // Not convex by its entries, and the multiplier of x2 at its bound is within the limit: it is
     // factorized with the two others. The pivot of x1 is below the error that is estimated for an
@@ -168,7 +162,6 @@ TEST_F(ReducedSpace, ASmallCurvatureIsNotHeld) {
     EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
     EXPECT_TRUE(r.finished->caps.passed());
     EXPECT_EQ(r.labels.state[1], S::kSuperbasic);
-    EXPECT_EQ(r.reduced.unit_columns, 1); // in the trial
     declared = true;
     r = solve(q, h(0x1p-60, 0x1p-31));
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared, {0.0, 0.0, 1.0});
@@ -176,20 +169,16 @@ TEST_F(ReducedSpace, ASmallCurvatureIsNotHeld) {
     r = solve(q, h(0x1p-40, 0.0));
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0, 1.0});
     EXPECT_EQ(r.reduced.start_taken, 2);
-    EXPECT_EQ(r.reduced.unit_columns, 1); // in the run for the bound
-    EXPECT_EQ(r.reduced.unit_exponent_max, 20);
 }
 
 // min 2^-61 x0^2 + x1^2 / 2 + x2^2 / 2 - 2 x1 - x2 with x1 in [0, 4] and x2 in [0, 2]. x0 is alone
-// in the first factor. x1 joins at the minimizer along its line, where no test asks whether a bound
-// can follow. In units one does.
+// in the first factor. x1 joins at the minimizer along its line.
 TEST_F(ReducedSpace, ALabelJoinsAtItsMinimizerBesideASmallCurvature) {
     Qp q{{}, {}, {kFree, {0.0, 4.0}, {0.0, 2.0}}};
     q.cost = {0.0, -2.0, -1.0};
     const KernelResult r =
         solve(q, Hessian({{0x1p-60, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}));
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 2.0, 1.0});
-    EXPECT_EQ(r.reduced.stops_no_bound, 0);
     EXPECT_EQ(r.reduced.joined, 2);
 }
 
@@ -284,8 +273,8 @@ TEST_F(ReducedSpace, ASlackIsJudgedWithTheOthers) {
 // x0^2 / 2 + 16 x0 x1 + 257 x1^2 / 2 - 3 t / 4 x0 - 12 t x1 with t = 2^-20, the optimality
 // tolerance, and room for one label: x0, whose multiplier is within the tolerance. That of x1 is
 // beyond the limit of an end. x1 is released and moves along (-16, 1), where the slope is 0 and the
-// curvature 1: 0 is the minimizer already. x1 has no place in the factor, and the second time that
-// is the end. It stays released although it has not moved.
+// curvature 1: 0 is the minimizer already. x1 has no place in the factor and goes back. The second
+// time that is the end, and it stays released although it has not moved.
 TEST_F(ReducedSpace, ALabelWithoutAPlaceStaysReleasedAtTheEnd) {
     using hven::detail::cert::DualRule;
     constexpr double t = 0x1p-20;
@@ -308,9 +297,62 @@ TEST_F(ReducedSpace, ALabelWithoutAPlaceStaysReleasedAtTheEnd) {
         EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
         EXPECT_EQ(r.optimality.released, 2);
-        EXPECT_EQ(r.optimality.releases_undone, 0);
+        EXPECT_EQ(r.optimality.releases_undone, 1); // the first time
         EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic}));
     }
+}
+
+// ---- a label that the factor refuses -----------------------------------------------------------
+
+// min S (x0 + x1)^2 / 2 + x1^2 / 2 - x1 with S = 2^48 and x1 in [0, 4]. Along (-1, 1) the curvature
+// is 1, less than what the rounding of S + 1 can leave of a pivot: x1 does not join. It is held at
+// its minimizer 1, where the objective is -1/2, and does not walk on to its side.
+TEST_F(ReducedSpace, ARefusedLabelIsHeldAtItsMinimizer) {
+    constexpr double big = 0x1p48;
+    const auto run = [&](double first, double side, double second, double cost, double end) {
+        Qp q{{}, {}, {kFree, {0.0, end}}};
+        q.cost = {0.0, cost};
+        return solve(q, Hessian({{first, side}, {side, second}}));
+    };
+    const KernelResult r = run(big, big, big + 1.0, -1.0, 4.0);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
+               {-1.0, 1.0});
+    EXPECT_EQ(r.reduced.joined, 0);
+    EXPECT_EQ(r.reduced.joins_held, 1);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary}));
+    // Each number off by itself. One unit in the last place of S is 1/16, and with four of them the
+    // curvature is between 3/4 and 5/4. A gradient with terms of the size S is known to 1/16 only,
+    // so that nothing is asked of the word at the end.
+    Draw draw(20261228);
+    for (const double size : {1e-15, 1e-12, 1e-9}) {
+        for (int k = 0; k < 40; ++k) {
+            SCOPED_TRACE(size);
+            SCOPED_TRACE(k);
+            const auto places = [&] { return 0x1p-4 * static_cast<double>(draw.below(3) - 1); };
+            const auto off = [&] {
+                return 1.0 + size * (static_cast<double>(draw.below(2001)) / 1000.0 - 1.0);
+            };
+            const KernelResult near = run(big + places(), big + places(), big + 1.0 + places(),
+                                          -1.0 * off(), 4.0 * off());
+            EXPECT_EQ(near.reduced.joined, 0);
+            EXPECT_EQ(near.reduced.joins_held, 1);
+            EXPECT_GT(near.x[1], 0.7);
+            EXPECT_LT(near.x[1], 1.4);
+        }
+    }
+}
+
+// min x0^2 / 8 + 2^1023 x0: the step to the minimizer is not finite. The factor is started anew
+// once in an iteration, and then the solve ends by itself.
+TEST_F(ReducedSpace, ADirectionThatOverflowsEndsTheSolve) {
+    Qp q{{}, {}, {kFree}};
+    q.cost = {0x1p1023};
+    const KernelResult r = solve(q, Hessian({{0.25}}));
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, hven::detail::basis::BasisReason::kNonfiniteSolve);
+    EXPECT_LE(r.iterations, 3);
+    EXPECT_EQ(r.reduced.runs, 1);
 }
 
 // ---- what is not asked for ---------------------------------------------------------------------
@@ -323,7 +365,6 @@ TEST_F(ReducedSpace, ALinearProblemHasNoFactor) {
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {1.0, 2.0});
     EXPECT_EQ(r.reduced.starts, 0);
     EXPECT_EQ(r.reduced.runs, 0);
-    EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
 }
 
 // H = (1, 1; 1, 1): along (-1, 1) there is no curvature, and the slope is -1.

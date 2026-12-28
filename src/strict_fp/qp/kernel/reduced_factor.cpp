@@ -4,7 +4,7 @@
 // reduced_factor.cpp -- detail/qp/kernel/reduced_factor.h. A strict floating-point translation
 // unit: each operation is one IEEE operation, in the written order. An entry of R is formed in the
 // same order of operations wherever it is formed, so a factor that grew label by label is the one
-// that make() gives, bit by bit.
+// that start() gives for the same labels in the same order, bit by bit.
 
 #include <algorithm>
 #include <cmath>
@@ -52,16 +52,6 @@ void check_size(std::size_t size, std::size_t expected, const char *what) {
 
 bool good_pivot(double v) { return std::isfinite(v) && v > 0.0; }
 
-// The diagonal entry of R'R that belongs to a column of R, in the unit of its label.
-double diagonal_in_units(std::span<const double> column, double unit) {
-    double sum = 0.0;
-    for (const double t : column) {
-        const double v = unit * t;
-        sum += v * v;
-    }
-    return sum;
-}
-
 // ---- the choice of the labels -----------------------------------------------------------------
 
 HVEN_CERT_NOINLINE void refuse_nonfinite(std::span<const double> pivot,
@@ -73,14 +63,20 @@ HVEN_CERT_NOINLINE void refuse_nonfinite(std::span<const double> pivot,
     }
 }
 
-// What a pivot has to exceed as the last of `order` labels: a part of `size`, the trace with its
-// own diagonal entry or that entry alone.
-double pivot_limit(std::size_t order, double size) {
-    return std::max(kPivotTolerance, (static_cast<double>(order) + 1.0) * 0x1p-53) * size;
+// What a pivot has to exceed as the last of `order` labels: a part of its diagonal entry.
+double pivot_limit(std::size_t order, double diagonal) {
+    return std::max(kPivotTolerance, (static_cast<double>(order) + 1.0) * 0x1p-53) * diagonal;
 }
 
-// Of the open pivots, all finite, the one that is the largest part of its diagonal entry. -1 if
-// none is open.
+// The same for candidate k where the rounding errors of the diagonal are given.
+double least_pivot(std::span<const double> error, std::size_t k, std::size_t order,
+                   double diagonal) {
+    return std::max(error.empty() ? 0.0 : error[k], // a NaN stays one
+                    pivot_limit(order, diagonal));
+}
+
+// Of the open pivots, all finite, the one that is the largest part of its diagonal entry, of equal
+// parts the largest pivot, and the first of those. -1 if none is open.
 HVEN_CERT_NOINLINE Index largest_part(std::span<const double> pivot,
                                       std::span<const double> diagonal,
                                       std::span<const std::uint8_t> state) {
@@ -88,21 +84,10 @@ HVEN_CERT_NOINLINE Index largest_part(std::span<const double> pivot,
     double largest = 0.0;
     for (std::size_t i = 0; i < pivot.size(); ++i) {
         const double part = good_pivot(pivot[i]) ? pivot[i] / diagonal[i] : 0.0;
-        if (state[i] == kOpen && (best < 0 || part > largest)) {
+        if (state[i] == kOpen &&
+            (best < 0 || part > largest || (part == largest && pivot[i] > pivot[at(best)]))) {
             best = static_cast<Index>(i);
             largest = part;
-        }
-    }
-    return best;
-}
-
-// Every open pivot is finite. -1 if there is none.
-HVEN_CERT_NOINLINE Index largest_open(std::span<const double> pivot,
-                                      std::span<const std::uint8_t> state) {
-    Index best = -1;
-    for (std::size_t i = 0; i < pivot.size(); ++i) {
-        if (state[i] == kOpen && (best < 0 || pivot[i] > pivot[at(best)])) {
-            best = static_cast<Index>(i);
         }
     }
     return best;
@@ -149,37 +134,25 @@ HVEN_CERT_NOINLINE bool eliminate(std::span<const double> column, std::size_t k,
 
 // ---- the factor, by columns: R_ij at i + j (j + 1) / 2 ----------------------------------------
 
-// Column j from the entries m of M, the columns before it done: R'v = m. False if the pivot fails.
-bool factor_column(std::span<double> r, std::size_t j, std::span<const double> m) {
-    const std::span<double> v = r.subspan(packed(j), j + 1);
-    for (std::size_t i = 0; i <= j; ++i) {
-        const std::span<const double> column = r.subspan(packed(i), i + 1);
+// Column j from the entries m of M, the columns before it done: R'v = m. Written to `v`. False if
+// the pivot is not above its limit.
+HVEN_CERT_NOINLINE bool factor_column(std::span<const double> r, std::span<const double> m,
+                                      std::span<double> v) {
+    const std::size_t j = m.size() - 1;
+    const auto rest = [&](std::span<const double> column, std::size_t i) {
         double s = m[i];
         for (std::size_t t = 0; t < i; ++t) {
             s = s - column[t] * v[t];
         }
-        if (i == j) {
-            v[j] = std::sqrt(s);
-            return good_pivot(s);
-        }
-        v[i] = s / column[i];
+        return s;
+    };
+    for (std::size_t i = 0; i < j; ++i) {
+        const std::span<const double> column = r.subspan(packed(i), i + 1);
+        v[i] = rest(column, i) / column[i];
     }
-    return false;
-}
-
-HVEN_CERT_NOINLINE bool append_body(std::span<double> r, std::size_t j,
-                                    std::span<const double> column) {
-    return factor_column(r, j, column);
-}
-
-HVEN_CERT_NOINLINE bool make_body(std::span<double> r, std::size_t n,
-                                  std::span<const double> matrix) {
-    for (std::size_t j = 0; j < n; ++j) {
-        if (!factor_column(r, j, matrix.subspan(j * n, j + 1))) {
-            return false;
-        }
-    }
-    return true;
+    const double pivot = rest(v, j);
+    v[j] = std::sqrt(pivot);
+    return good_pivot(pivot) && pivot > pivot_limit(j + 1, m[j]);
 }
 
 double length(double a, double b) {
@@ -312,23 +285,15 @@ PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit,
     choose();
 }
 
-double PartialCholesky::least_pivot(std::size_t k, double diagonal) const {
-    const std::size_t order = taken_.size() + 1;
-    if (error_.empty()) {
-        return pivot_limit(order, trace_ + diagonal);
-    }
-    return std::max(error_[k], pivot_limit(order, diagonal)); // a NaN as error stays one
-}
-
 void PartialCholesky::choose() {
+    const std::size_t order = taken_.size() + 1;
     bool passes = false;
     {
         const FpEnvGuard guard;
         refuse_nonfinite(pivot_, state_);
-        next_ =
-            error_.empty() ? largest_open(pivot_, state_) : largest_part(pivot_, diagonal_, state_);
+        next_ = largest_part(pivot_, diagonal_, state_);
         passes = next_ >= 0 && good_pivot(pivot_[at(next_)]) &&
-                 pivot_[at(next_)] > least_pivot(at(next_), diagonal_[at(next_)]);
+                 pivot_[at(next_)] > least_pivot(error_, at(next_), order, diagonal_[at(next_)]);
     }
     stop_ = next_ < 0                                     ? Stop::kNoCandidate
             : !passes                                     ? Stop::kPivot
@@ -352,8 +317,8 @@ bool PartialCholesky::take(std::span<const double> column) {
         const FpEnvGuard guard;
         state_[k] = kTaken;
         good = finite_where_open(column, state_) &&
-               eliminate(column, k, taken_.size(), row_, pivot_, state_, least_pivot(k, column[k]));
-        trace_ = good ? trace_ + column[k] : trace_;
+               eliminate(column, k, taken_.size(), row_, pivot_, state_,
+                         least_pivot(error_, k, taken_.size() + 1, column[k]));
     }
     if (good) {
         taken_.push_back(next_);
@@ -414,70 +379,27 @@ void ReducedFactor::start(const PartialCholesky &p, std::span<const Index> label
     }
 }
 
-bool ReducedFactor::make(std::span<const double> matrix) {
+bool ReducedFactor::append(Index label, std::span<const double> column) {
     const std::size_t n = labels_.size();
-    check_size(matrix.size(), n * n, "the matrix");
-    r_.resize(packed(n));
-    stands_ = FpEnvGuard::supported();
-    updated_ = false;
-    if (stands_) {
-        const FpEnvGuard guard;
-        stands_ = make_body(r_, n, matrix);
-    }
-    return stands_;
-}
-
-// Its column of R is not written yet.
-void ReducedFactor::add(Index label) {
+    check_size(column.size(), n + 1, "the new column");
     if (full() || position(label) >= 0) {
         throw std::invalid_argument(fmt::format("reduced factor: label {} {}", label,
                                                 full() ? "finds no room" : "is there already"));
     }
-    r_.resize(packed(labels_.size() + 1));
-    labels_.push_back(label);
-}
-
-bool ReducedFactor::accepts(double curvature, const KeptBound &kept, double diagonal) const {
-    if (!FpEnvGuard::supported()) {
+    if (!stands_) {
         return false;
     }
-    if (!stands_) {
-        throw std::invalid_argument("reduced factor: a pivot test without a factor");
-    }
-    if (kept.lambda.defined && !labels_.empty()) {
-        check_size(kept.unit.size(), labels_.size(), "the units");
-    }
-    const double unit = reduced_unit(diagonal);
-    const FpEnvGuard guard;
-    // Each term is below 2, unless its unit is at the end of the range, or those kept are of an
-    // older matrix: after an exchange with no new bound since. The limit is then another one, and
-    // no bound rests on it. A sum that is not finite leaves a limit that nothing is above.
-    double trace = unit * diagonal * unit;
-    for (std::size_t j = 0; j < labels_.size() && kept.lambda.defined; ++j) {
-        const std::span<const double> column =
-            std::span<const double>(r_).subspan(packed(j), j + 1);
-        trace += diagonal_in_units(column, kept.unit[j]);
-    }
-    const double limit = pivot_limit(labels_.size() + 1, trace);
-    const auto above = [&](double v) { return std::isfinite(v) && v > limit; };
-    return diagonal > 0.0 && above(unit * curvature * unit) &&
-           (labels_.empty() || (kept.lambda.defined && above(kept.lambda.value)));
-}
-
-void ReducedFactor::join(Index label) {
-    add(label);
-    lose();
-}
-
-bool ReducedFactor::append(Index label, std::span<const double> column) {
-    const std::size_t n = labels_.size();
-    check_size(column.size(), n + 1, "the new column");
-    add(label);
-    if (stands_) {
+    work_.resize(n + 1);
+    {
         const FpEnvGuard guard;
-        stands_ = append_body(r_, n, column);
+        if (!factor_column(r_, column, work_)) {
+            return false;
+        }
     }
-    return stands_;
+    r_.resize(packed(n));
+    r_.insert(r_.end(), work_.begin(), work_.end());
+    labels_.push_back(label);
+    return true;
 }
 
 bool ReducedFactor::remove(Index k) {
@@ -495,17 +417,6 @@ bool ReducedFactor::remove(Index k) {
         clear();
     }
     return stands_;
-}
-
-bool remove_label(ReducedFactor &factor, KeptBound &kept, Index k) {
-    if (kept.lambda.defined) {
-        check_size(kept.unit.size(), at(factor.size()), "the units");
-    }
-    const bool stands = factor.remove(k);
-    if (kept.lambda.defined) {
-        kept.unit.erase(kept.unit.begin() + static_cast<std::ptrdiff_t>(k));
-    }
-    return stands;
 }
 
 bool ReducedFactor::enter_basis(Index k, std::span<const double> entry) {
@@ -527,26 +438,14 @@ bool ReducedFactor::enter_basis(Index k, std::span<const double> entry) {
     return stands_;
 }
 
-bool exchange_label(ReducedFactor &factor, KeptBound &kept, Index k,
-                    std::span<const double> entry) {
-    if (kept.lambda.defined) {
-        check_size(kept.unit.size(), at(factor.size()), "the units");
-    }
-    if (k != -1) {
-        const bool stands = factor.enter_basis(k, entry);
-        if (kept.lambda.defined) {
-            kept.unit.erase(kept.unit.begin() + static_cast<std::ptrdiff_t>(k));
-        }
-        return stands;
-    }
-    check_size(entry.size(), at(factor.size()), "the row of the basis label that leaves");
+bool ReducedFactor::enter_from_outside(std::span<const double> entry) {
+    check_size(entry.size(), labels_.size(), "the row of the basis label that leaves");
     if (std::all_of(entry.begin(), entry.end(), [](double v) { return v == 0.0; })) {
-        factor.keep_over_exchange();
+        updated_ = true;
     } else {
-        kept = {};
-        factor.lose();
+        lose();
     }
-    return factor.stands();
+    return stands_;
 }
 
 void ReducedFactor::lose() { stands_ = false; }

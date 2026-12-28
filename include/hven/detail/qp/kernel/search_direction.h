@@ -30,16 +30,14 @@
 /// beside d'; direction_past_side() says when that is so.
 ///
 /// NOTHING IS PROVED HERE, and nothing that is proved rests on these: a direction can be wrong by
-/// any amount. The slope and the curvature that read_line() encloses are those of the direction as
-/// it is stored, and whether a point keeps the rows is tested at resets and at the end.
+/// any amount. Whether a point keeps the rows is tested at resets and at the end.
 
 namespace hven::detail::kernel {
 
 enum class DirectionReason : std::uint8_t {
     kNone,         ///< there is a direction
-    kNoFactor,     ///< R is not empty and its factor does not stand. The caller then forms the
-                   ///< reduced Hessian anew first (run_reduced_hessian(), ReducedFactor::make())
-                   ///< and asks again; if no factor comes of it there is no such direction
+    kNoFactor,     ///< R is not empty and its factor does not stand. The caller forms it anew first
+                   ///< (start_reduced_factor()) and asks again
     kSolveFailed,  ///< BasisSolver::Answer::kFailed
     kBasisChanged, ///< a solve has changed the basic labels: nothing here belongs to them any more
     kNotFinite,    ///< an entry of the direction, or of a right side: that is not given to the
@@ -133,17 +131,5 @@ struct LineRates {
 /// How far along d the minimizer of the line is, for a slope that is not above 0; +inf if there is
 /// none: the curvature is not above 0, or the quotient is not finite.
 [[nodiscard]] double way_to_minimizer(const LineRates &line);
-
-/// Slope and curvature of the objective along the structurals of d, with H d and its error, turned
-/// so that gamma_hat <= 0. To be read again whenever x has moved. Where gamma_hat = 0 both ways are
-/// downhill or none is, and the caller chooses.
-struct DirectionLine {
-    cert::LineModel model{}; ///< not valid: a value is not finite
-    bool turned = false;     ///< every entry of d has changed its sign, that at q too
-    std::vector<double> product;
-    std::vector<double> product_error;
-};
-void read_line(cert::SymCsrView h, std::span<const double> gradient,
-               std::span<const double> gradient_error, std::span<double> d, DirectionLine &line);
 
 } // namespace hven::detail::kernel

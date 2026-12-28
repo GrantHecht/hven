@@ -85,21 +85,10 @@ class AskedNewtonStep : public ::testing::Test {
         in.feasibility_tolerance = kEps;
         return minimize(in, {}, options);
     }
-    // The first asked step finds its factor or bound gone, and it cannot be formed again.
-    static void take_away(bool factor) {
-        if (factor) {
-            Phase::loses = [n = 0](bool asked) mutable { return asked && ++n == 1; };
-        } else {
-            Phase::is_late = [n = 0]() mutable { return ++n == 1; };
-        }
-        Phase::without_matrix = [n = 0]() mutable { return ++n == 2; }; // 1 was for the release
-    }
     static void expect_the_step_after_all(const KernelResult &r) {
         EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
         EXPECT_NEAR(r.x[0], 0.9 * kEps, 1e-22);
         EXPECT_EQ(r.x[1], 0.0);
-        EXPECT_EQ(r.reduced.stops_no_factor, 0);
-        EXPECT_EQ(r.reduced.stops_newton, 0);
         EXPECT_EQ(r.reduced.stationary_kept, 0);
     }
     // The multiplier of x1 is beyond the limit of an end with both rules, so that the second chance
@@ -110,21 +99,26 @@ class AskedNewtonStep : public ::testing::Test {
     const Pair coupled_ = coupled(kEps);
 };
 
-// Only x1 could be released, and it is passed over. The second chance is taken in the same
-// iteration, and the step that was asked for is made then: x1 is not turned again.
-TEST_F(AskedNewtonStep, WithoutAFactorDoesNotEndTheSolve) {
-    take_away(true);
+// The factor is gone when the step is asked for, and x0 is left out of the new one: it is held, and
+// its multiplier, which is within the limit, stays. x1 is asked once more, now without x0, and
+// moves to its own minimizer: 15 kEps / 2000. The second chance is not needed.
+TEST_F(AskedNewtonStep, WithoutItsLabelDoesNotEndTheSolve) {
+    Phase::loses = [n = 0](bool asked) mutable { return asked && ++n == 1; };
+    Phase::leaves_out = [n = 0](Index) mutable { return ++n == 1; };
     const KernelResult r = solve(coupled_);
-    expect_the_step_after_all(r);
-    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x[0], 0.0);
+    EXPECT_NEAR(r.x[1], 7.5e-3 * kEps, 1e-24);
+    EXPECT_EQ(r.labels.state[0], LabelState::kTemporary);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
     EXPECT_EQ(r.optimality.releases_turned, 1);
-    EXPECT_EQ(r.optimality.releases_again, 0);
+    EXPECT_EQ(r.optimality.releases_again, 1);
 }
 
 // Here the multiplier of x1 is worth a step and does not count against an end: the second chance is
 // not used up for it. Both multipliers pass, and the two labels are factorized together.
 TEST_F(AskedNewtonStep, ForALabelThatDoesNotCountThereIsNoSecondChance) {
-    take_away(true);
+    Phase::refuses_step = [n = 0]() mutable { return ++n == 1; };
     const KernelResult r = solve({1.0, 3.0, 10.0, {-0.9 * kEps, -1.5 * kEps}});
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     ASSERT_TRUE(r.finished.has_value());
@@ -132,22 +126,6 @@ TEST_F(AskedNewtonStep, ForALabelThatDoesNotCountThereIsNoSecondChance) {
     EXPECT_EQ(r.x, (Point{0.0, 0.0}));
     EXPECT_EQ(r.optimality.second_ledgers, 0);
     EXPECT_EQ(r.optimality.releases_turned, 1);
-}
-
-// The step is given up as without a factor. But the matrix was formed for its bound, and with the
-// same labels and factors it has none the next time either: no label is released any more, and the
-// multiplier of x1 is beyond the limit of an end.
-TEST_F(AskedNewtonStep, WithoutABoundNoOtherLabelIsReleased) {
-    take_away(false);
-    Phase::late_size = 10.0; // in limits of its column, in which the step before is measured
-    const KernelResult r = solve(coupled_);
-    EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
-    EXPECT_EQ(r.x, (Point{0.0, 0.0}));
-    EXPECT_EQ(r.optimality.releases_turned, 1);
-    EXPECT_EQ(r.reduced.runs, 2);
-    EXPECT_EQ(r.reduced.stops_no_bound, 1);
-    EXPECT_EQ(r.reduced.stops_newton, 0);
 }
 
 // The multiplier of x0 is within its limit. If the step cannot be made, it is given up

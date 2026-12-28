@@ -104,20 +104,19 @@ class ReducedReuseSeams : public ::testing::Test {
         Results::reset();
     }
 
-    ReducedRun run(const Labels &labels, bool last_first, ReducedReuse *reuse) {
+    ReducedRun run(const Labels &labels, ReducedReuse *reuse) {
         const cert::SparseColumns a{p.m, p.start, p.row, p.value};
-        return last_first ? try_last_label(a, stored.view(), labels, solver, reuse)
-                          : run_reduced_hessian(a, stored.view(), labels, solver, reuse);
+        return run_reduced_hessian(a, stored.view(), labels, solver, reuse);
     }
     // A run with what is kept, and one from nothing by the same solver as it stands. Of the first:
-    // how many columns were formed, and how many taken over whole.
-    void expect_run(const Labels &labels, bool last_first, Index formed, Index whole) {
+    // how many columns were formed.
+    void expect_run(const Labels &labels, Index formed) {
         Seam::compares = false; // the comparison is made here
         const Index before = solver.made + solver.credited;
-        const ReducedRun got = run(labels, last_first, &kept);
+        const ReducedRun got = run(labels, &kept);
         EXPECT_EQ(solver.made + solver.credited - before, 2 * solver.each * got.columns);
         const Index made = solver.made;
-        const ReducedRun want = run(labels, last_first, nullptr);
+        const ReducedRun want = run(labels, nullptr);
         solver.made = made;
         EXPECT_EQ(got.reason, want.reason);
         EXPECT_EQ(got.in_units.matrix, want.in_units.matrix);
@@ -131,7 +130,6 @@ class ReducedReuseSeams : public ::testing::Test {
         EXPECT_EQ(got.units.slacks, want.units.slacks);
         EXPECT_EQ(got.units.exponent_max, want.units.exponent_max);
         EXPECT_EQ(got.formed, formed);
-        EXPECT_EQ(got.kept, whole);
     }
 
     // x0 basic, x1 to x6, and the slack x7. The diagonal of H runs over some units.
@@ -150,58 +148,39 @@ class ReducedReuseSeams : public ::testing::Test {
 
 // ---- the runs ----------------------------------------------------------------------------------
 
-TEST_F(ReducedReuseSeams, ARunGoesOnWhereAnEarlierOneHasEnded) {
-    expect_run({1, 2, 3, 4}, false, 4, 0);
-    expect_run({1, 2, 3, 4}, false, 0, 4);
-    expect_run({1, 2, 3, 4, 5}, true, 1, 4);
-    expect_run({1, 2, 3, 4, 5}, true, 0, 4); // the last label is asked about again
-    expect_run({1, 2, 3, 4, 7}, true, 1, 4); // in place of 5, which was refused
-    expect_run({1, 2, 3, 4, 7, 6}, true, 1, 5);
-    expect_run({1, 2, 3, 4, 7, 6}, false, 0, 6);
-    expect_run({1, 2, 3, 4, 7}, false, 0, 5); // the last one has gone again
-    expect_run({1, 2, 3}, false, 0, 0);       // few labels: from their solutions
-    expect_run({1, 2, 3, 4, 7, 5}, true, 0, 5);
-}
-
-// The sums without the last column serve once.
-TEST_F(ReducedReuseSeams, ALabelIsTakenBackOnlyOnce) {
-    expect_run({1, 2, 3, 4, 5}, true, 5, 0);
-    expect_run({1, 2, 3, 4}, false, 0, 4);
-    expect_run({1, 2, 3, 6}, true, 1, 0);
-}
-
-TEST_F(ReducedReuseSeams, LabelsInAnotherOrderAreAnotherRun) {
-    expect_run({1, 2, 3, 4}, false, 4, 0);
-    expect_run({1, 3, 2, 4}, false, 0, 0);
-    expect_run({1, 3, 2, 5}, false, 1, 0); // its last column was no trial
-    expect_run({4, 3, 2, 5, 1}, true, 0, 0);
+TEST_F(ReducedReuseSeams, EachColumnIsSolvedForOnce) {
+    expect_run({1, 2, 3, 4}, 4);
+    expect_run({1, 2, 3, 4}, 0);
+    expect_run({1, 2, 3, 4, 5}, 1);
+    expect_run({4, 3, 7, 1}, 1); // whatever their order, and which others there are
+    expect_run({5, 7, 6}, 1);
 }
 
 TEST_F(ReducedReuseSeams, EachPartOfTheKeyCounts) {
     const Labels four{1, 2, 3, 4};
-    expect_run(four, false, 4, 0);
+    expect_run(four, 4);
     solver.state = {1, 1}; // an update
-    expect_run(four, false, 4, 0);
+    expect_run(four, 4);
     solver.state = {2, 1}; // another factorization with as many updates
-    expect_run(four, false, 4, 0);
+    expect_run(four, 4);
     // The bound rests on sigma, the solutions do not.
     solver.given.value = 0.25;
-    expect_run(four, false, 0, 0);
+    expect_run(four, 0);
     solver.given.evidence = EvidenceClass::kIndicated;
-    expect_run(four, false, 0, 0);
-    expect_run(four, false, 0, 4);
+    expect_run(four, 0);
+    expect_run(four, 0);
 }
 
 TEST_F(ReducedReuseSeams, ASolverThatDoesNotTellItsFactorsKeepsNothing) {
     solver.tells = false;
-    expect_run({1, 2, 3, 4}, false, 4, 0);
-    expect_run({1, 2, 3, 4}, false, 4, 0);
+    expect_run({1, 2, 3, 4}, 4);
+    expect_run({1, 2, 3, 4}, 4);
     solver.tells = true;
-    expect_run({1, 2, 3, 4}, false, 4, 0);
+    expect_run({1, 2, 3, 4}, 4);
     solver.tells = false;
-    expect_run({1, 2, 3, 4}, false, 4, 0);
+    expect_run({1, 2, 3, 4}, 4);
     solver.tells = true; // they can have changed
-    expect_run({1, 2, 3, 4}, false, 4, 0);
+    expect_run({1, 2, 3, 4}, 4);
 }
 
 // The factors change within the call numbered `when` of a run over four labels, and its own answer
@@ -218,21 +197,21 @@ TEST_F(ReducedReuseSeams, FactorsThatChangeWithinARun) {
             }
         };
         Seam::compares = false;
-        (void)run({1, 2, 3, 4}, false, &kept);
+        (void)run({1, 2, 3, 4}, &kept);
         solver.on_call = nullptr;
-        expect_run({1, 2, 3, 4}, false, when / 2 + 1, 0);
+        expect_run({1, 2, 3, 4}, when / 2 + 1);
     }
 }
 
 TEST_F(ReducedReuseSeams, WhatIsSavedIsCreditedInTheNumberThatWasMade) {
     solver.each = 2; // each solve refined
-    expect_run({1, 2, 3, 4}, false, 4, 0);
+    expect_run({1, 2, 3, 4}, 4);
     solver.each = 1;
     const Index before = solver.credited;
     Seam::compares = false;
-    (void)run({4, 3, 2, 1}, false, &kept);
+    (void)run({4, 3, 2, 1}, &kept);
     EXPECT_EQ(solver.credited - before, 16);
-    (void)run({4, 3, 2, 1, 5}, true, &kept);
+    (void)run({4, 3, 2, 1, 5}, &kept);
     EXPECT_EQ(solver.credited - before, 32);
 }
 
@@ -241,17 +220,17 @@ TEST_F(ReducedReuseSeams, AnExceptionWithinARun) {
     for (int when = 0; when < 4; ++when) {
         SCOPED_TRACE(when);
         kept = {};
-        expect_run({1, 2, 3, 4}, false, 4, 0);
+        expect_run({1, 2, 3, 4}, 4);
         solver.on_call = [&, k = 0]() mutable {
             if (k++ == when) {
                 throw std::bad_alloc();
             }
         };
         Seam::compares = false;
-        EXPECT_THROW((void)run({1, 2, 3, 4, 5, 6}, false, &kept), std::bad_alloc);
+        EXPECT_THROW((void)run({1, 2, 3, 4, 5, 6}, &kept), std::bad_alloc);
         solver.on_call = nullptr;
         // 5 has its first solution or both, 6 none or the first.
-        expect_run({1, 2, 3, 4, 5, 6}, false, when < 2 ? 2 : 1, 0);
+        expect_run({1, 2, 3, 4, 5, 6}, when < 2 ? 2 : 1);
     }
 }
 
@@ -271,10 +250,8 @@ TEST_F(ReducedReuseSeams, TheRoomIsLimited) {
     }
     const auto room = static_cast<Index>(ReducedReuse::kMostNumbers / 3077);
     ASSERT_EQ(room, 85);
-    expect_run(labels, false, 90, 0);
-    expect_run(labels, false, 0, 90); // the run is kept all the same
-    std::swap(labels[0], labels[1]);
-    expect_run(labels, false, 90 - room, 0);
+    expect_run(labels, 90);
+    expect_run(labels, 90 - room);
 }
 
 // ---- the first choice --------------------------------------------------------------------------
@@ -302,23 +279,23 @@ TEST_F(ReducedReuseSeams, TheFirstChoiceSolvesOnceForEachLabel) {
     }
     // Both solutions of the four are there for the run, and of the others the first.
     Labels labels(with.labels().begin(), with.labels().end());
-    expect_run(labels, false, 0, 0);
+    expect_run(labels, 0);
     labels.push_back(
         *std::ranges::find_if(candidates, [&](Index l) { return with.position(l) < 0; }));
     const Index calls = solver.made;
     Seam::compares = false;
-    (void)run(labels, true, &kept);
+    (void)run(labels, &kept);
     EXPECT_EQ(solver.made - calls, 1);
 }
 
 // The comparison that the other seam tests rest on finds a number that belongs to other factors.
 TEST_F(ReducedReuseSeams, TheComparisonFindsAnotherNumber) {
-    (void)run({1, 2, 3, 4}, false, &kept);
+    (void)run({1, 2, 3, 4}, &kept);
     EXPECT_EQ(Seam::compared, 0);
-    (void)run({4, 3, 2, 1}, false, &kept);
+    (void)run({4, 3, 2, 1}, &kept);
     EXPECT_EQ(Seam::compared, 1);
     solver.on_call = [&] { solver.state.updates = 1; }; // at the first solve of the second time
-    EXPECT_THROW((void)run({4, 3, 1, 2}, false, &kept), std::logic_error);
+    EXPECT_THROW((void)run({4, 3, 1, 2}, &kept), std::logic_error);
 }
 
 // ---- whole solves ------------------------------------------------------------------------------
@@ -391,8 +368,8 @@ void expect_equal(const Told &a, const Told &b) {
         EXPECT_EQ(r.reduced.judged_columns, s.reduced.judged_columns);
         EXPECT_EQ(r.reduced.unit_columns, s.reduced.unit_columns);
         EXPECT_EQ(r.reduced.unit_exponent_max, s.reduced.unit_exponent_max);
-        EXPECT_EQ(r.reduced.thawed, s.reduced.thawed);
-        EXPECT_EQ(r.reduced.thaw_refused_bound, s.reduced.thaw_refused_bound);
+        EXPECT_EQ(r.reduced.joined, s.reduced.joined);
+        EXPECT_EQ(r.reduced.joins_held, s.reduced.joins_held);
         EXPECT_EQ(r.reduced.newton_directions, s.reduced.newton_directions);
         EXPECT_EQ(r.factor.working_factorizations, s.factor.working_factorizations);
         EXPECT_EQ(r.factor.certified_readings, s.factor.certified_readings);
@@ -418,7 +395,6 @@ Told solve(KernelQpAdapter &adapter, const QpProblem &q) {
 TEST_F(ReducedReuseSeams, NoSolveGoesAnotherWay) {
     Index formed = 0;
     Index needed = 0;
-    Index whole = 0;
     for (const bool chosen : {true, false}) {
         if (!chosen) {
             Phase::holds_back = [](cert::Index) { return true; };
@@ -437,7 +413,6 @@ TEST_F(ReducedReuseSeams, NoSolveGoesAnotherWay) {
             expect_equal(a, b);
             for (const KernelResult &r : a.results) {
                 formed += r.reduced.columns_formed;
-                whole += r.reduced.columns_kept;
                 needed += r.reduced.start_columns + r.reduced.run_columns +
                           r.reduced.trial_columns + r.reduced.judged_columns;
             }
@@ -445,7 +420,6 @@ TEST_F(ReducedReuseSeams, NoSolveGoesAnotherWay) {
     }
     EXPECT_GT(Seam::compared, 400);
     EXPECT_LT(2 * formed, needed);
-    EXPECT_GT(whole, 200);
 }
 
 // The last subproblem of HS79, to six digits: three equations, two superbasic labels. For a label

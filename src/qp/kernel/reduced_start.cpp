@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
@@ -59,7 +60,31 @@ void compare_with_solved(const cert::ReducedBasis &basis, cert::SymCsrView h,
 }
 #endif
 
+// After start_kept_column() for the last label of `basis`, as it.
+ReducedReason finish_kept_column(const cert::ReducedBasis &basis, const BasicLabels &began,
+                                 BasisSolver &solver, ReducedReuse *kept, ReducedColumn &column,
+                                 ColumnCost &cost) {
+    const ReducedReason why = solve_kept_column(basis, began, solver, kept, column, cost);
+    return why == ReducedReason::kNone ? finish_reduced_column(basis, column) : why;
+}
+
 } // namespace
+
+ReducedEntries reduced_entries(const cert::SparseColumns &a, cert::SymCsrView h,
+                               std::span<const Index> labels, BasisSolver &solver,
+                               ReducedReuse *kept) {
+    check_reduced_input(a, h, labels);
+    const BasicLabels began = basic_labels(a, labels, solver);
+    const cert::ReducedBasis basis{
+        a, began.labels, std::span(began.marks).first(at(a.cols())), labels, {}};
+    ReducedColumn column;
+    ColumnCost cost;
+    ReducedReason why = start_kept_column(basis, h, began, solver, kept, column, cost);
+    if (why == ReducedReason::kNone) {
+        why = finish_kept_column(basis, began, solver, kept, column, cost);
+    }
+    return {why, cost.made, std::move(column.residuals.entry)};
+}
 
 ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
                                   std::span<const Index> candidates, BasisSolver &solver,
@@ -72,7 +97,7 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
 #endif
     check_reduced_input(a, h, candidates);
     if (!std::is_sorted(candidates.begin(), candidates.end())) {
-        throw std::invalid_argument("first reduced factor: the candidates are not in order");
+        throw std::invalid_argument("reduced factor: the candidates are not in order");
     }
     ReducedStart out;
     if (!cert::FpEnvGuard::supported()) {
@@ -150,10 +175,8 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
             std::rotate(labels.begin() + static_cast<std::ptrdiff_t>(k),
                         labels.begin() + static_cast<std::ptrdiff_t>(k) + 1, labels.end());
             ColumnCost cost;
-            ReducedReason why = solve_kept_column(basis(labels), began, solver, kept, column, cost);
-            if (why == ReducedReason::kNone) {
-                why = finish_reduced_column(basis(labels), column);
-            }
+            const ReducedReason why =
+                finish_kept_column(basis(labels), began, solver, kept, column, cost);
             if (why != ReducedReason::kNone && why != ReducedReason::kNotFinite) {
                 out.reason = why;
                 out.label = candidates[k];

@@ -139,11 +139,8 @@ Solve::Work Solve::leave_point(const FinishedEnd &e) {
         return Work::kTerminal;
     }
     // The labels of the factor follow the direction, and the released one can have to join them.
-    if (const Work work = form_reduced(true); work != Work::kGoOn) {
+    if (const Work work = form_reduced(); work != Work::kGoOn) {
         return work;
-    }
-    if (two_.reduced.size() > 0 && !(two_.reduced.stands() && two_.curvature.lambda.defined)) {
-        return Work::kTerminal;
     }
     const auto solves = [this] { return layer_.factor().counters().solves; };
     const double others = static_cast<double>(solves() - solves_before_ - two_.search_solves);
@@ -188,7 +185,6 @@ Solve::Work Solve::ask_label(Index l, bool known, const FinishedEnd &e, AskedLab
     if (work != Work::kGoOn) {
         return work;
     }
-    const cert::SymCsrView h = p_.hessian();
     double kappa_lo = 0.0;
     double longest = 0.0; // of the label's own ways and the steps to the first side
     double least_rate = 1.0;
@@ -203,17 +199,8 @@ Solve::Work Solve::ask_label(Index l, bool known, const FinishedEnd &e, AskedLab
             }
         }
         std::copy_n(two_.direction.begin(), n_, d_.begin());
-        cert::LineModel model{};
-        if (cert::hessian_product_with_bound(h, d_, two_.product, two_.product_error)) {
-            model =
-                cert::bound_line_model(h, std::span<const double>(cost_).first(at(n_)),
-                                       std::span<const double>(two_.gradient_error).first(at(n_)),
-                                       d_, two_.product, two_.product_error);
-            if (!(model.valid && (model.kappa_lo >= 0.0 || model.kappa_hi < 0.0))) {
-                ++out_.optimality.exact_line_models;
-                model = cert::exact_line_model(h, p_.cost, x_, d_);
-            }
-        }
+        ++out_.optimality.exact_line_models;
+        const cert::LineModel model = cert::exact_line_model(p_.hessian(), p_.cost, x_, d_);
         if (!model.valid) {
             found.complete = false;
             return Work::kTerminal;
@@ -354,7 +341,6 @@ Solve::Work Solve::step_down(Index q, bool known, const cert::LineModel &model,
     two_.newton = false;
     two_.released = q;
     two_.released_from = from;
-    ++two_.turn;
     two_.turned_run.released(q);
     write_release(q);
     if (!relabel(q, LabelState::kSuperbasic)) {

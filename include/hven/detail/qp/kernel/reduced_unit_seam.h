@@ -7,10 +7,7 @@
 // (src/qp/kernel/reduced_hessian_run.cpp).
 //
 // WHAT. every_unit_is_one leaves every column as it was solved for, so that the bound is formed in
-// the numbers of the problem. The test of a pivot before a label joins then compares mixed numbers:
-// those of the labels in the factor have the unit 1, that of the new label its own. It is a
-// forecast, and no bound rests on it; but the solve is not in every case the one that a kernel
-// without units would make. compares forms the bound a second time without units, from the same
+// the numbers of the problem. compares forms the bound a second time without units, from the same
 // solutions, and counts the runs in which only one of the two has a bound. It reads the runs that
 // come to the test of the eigenvalue, and none that ends before it for want of a column's bound.
 // Nothing reads the second one.

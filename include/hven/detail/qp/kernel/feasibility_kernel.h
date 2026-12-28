@@ -178,9 +178,9 @@ struct KernelOptions {
     /// The most superbasics that move together in the optimality phase, each with a column of the
     /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
     /// and the solve goes on; the second time the same one needs a place, the solve ends with
-    /// kSizeLimit, but not for a label with which the reduced Hessian has shown no bound of its
-    /// curvature, because room is not what it lacks, and by column (dual_rule) not for one that
-    /// does not count against an end. So it does if a repair leaves more superbasics than this.
+    /// kSizeLimit, but not for a label that the test of its pivot has refused, because room is not
+    /// what it lacks, and by column (dual_rule) not for one that does not count against an end. So
+    /// it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
     /// At an end whose second order is not verified, look for a label along which the objective
     /// falls by its curvature, and go on from there (DescentSearch).
@@ -574,14 +574,16 @@ struct ReducedCounters {
     Index start_columns = 0; ///< needed: one for a candidate, one more for one that is named
     Index start_taken = 0;
     Index start_no_room = 0; ///< labels held because the limit was reached
-    // Later ones.
-    Index joined = 0;             ///< at the minimizer along the label's line
-    Index thawed = 0;             ///< without a move: its multiplier is 0 within the tolerance
-    Index thaw_refused_pivot = 0; ///< not so, because no bound could be expected with it
-    // The reduced Hessian (ReducedRun).
-    Index runs = 0;            ///< times that it was formed
-    Index run_columns = 0;     ///< together
-    Index runs_for_factor = 0; ///< of the runs, those that a known bound did not need
+    // The same later on, over the labels that the factor had, where it was given up.
+    Index runs = 0;
+    Index run_columns = 0;
+    // At the minimizer along its line a label is asked whether it joins.
+    Index trials = 0;
+    Index trial_columns = 0;
+    Index trials_failed = 0; ///< not finished, because a solve failed on standing factors
+    Index joined = 0;
+    Index joins_held = 0; ///< refused, now or earlier beside the same labels, and held there
+    // The steps of these labels.
     Index newton_directions = 0;
     Index stationary_kept = 0;   ///< of these, those along which nothing is to be gained
     Index newton_not_halved = 0; ///< none was formed: full steps no longer reduce the multipliers
@@ -589,60 +591,30 @@ struct ReducedCounters {
     // there are such labels.
     Index exchanges_reduced = 0;
     Index exchanges_carried = 0;
-    Index carried_to_temporary = 0; ///< released labels whose direction could not go past a side
-    Index directions_cancelled = 0; ///< that went past one and lost more than 20 bits on the way
+    Index carried_to_temporary = 0; ///< released labels that were held where they had moved to
+    Index directions_cancelled = 0; ///< that went past a side and lost more than 20 bits on the way
     Index limit_passed = 0;         ///< labels that found no place, each counted once
     Index limit_held = 0;           ///< of these, those that are temporaries at the end
     // Ends at which the point was judged as it stood, by cause. The end can be kOptimal: its tests
     // and its proof are its own.
-    Index stops_no_bound = 0;  ///< the reduced Hessian was not shown to be positive definite
-    Index stops_no_factor = 0; ///< and has no factor either
-    Index stops_newton = 0;    ///< nor so after several full Newton steps on the same labels
-    Index stops_no_sign = 0;   ///< a multiplier beyond the tolerance is within its error bound
+    Index stops_no_sign = 0; ///< a multiplier beyond the tolerance is within its error bound
     /// By column a Newton step was given up here, and the end is kInexact while one of its labels
     /// counts against it, if nothing else stopped the loop.
     Index stops_no_descent = 0;
-    // Of the first three together: how the last label came in.
-    Index stops_after_test = 0;     ///< in the first choice: its pivot was tested, no more
-    Index stops_after_together = 0; ///< with others that each bring no bound
+    Index stops_passed_over = 0; ///< the ledger refuses every label that could be released
+    Index stops_set_aside = 0; ///< labels were put back, and one of them is beyond the limit of an
+                               ///< end, together with what else is left in a column of it
     // The factorizations of the finished points (finished_point.h).
     Index judged_runs = 0;
     Index judged_columns = 0; ///< each label once for its diagonal entry and once for its pivot
-    // One more of the ends above.
-    Index stops_passed_over = 0; ///< the ledger refuses every label that could be released
-    // The trial before a label joins without a move: the reduced Hessian with it.
-    Index trials = 0;
-    Index trial_columns = 0;      ///< together; neither is in run_columns
-    Index trials_failed = 0;      ///< not finished, because a solve failed on standing factors
-    Index thaw_refused_bound = 0; ///< labels whose trial had no bound or no factor
-    Index thaw_refused_own = 0;   ///< of these, those refused by the error of their own column
-    // The units of the reduced Hessian, over the columns of every run, trial and judgement.
+    // The units of the reduced Hessian in a proof (ReducedRun), over its columns.
     Index unit_columns = 0;      ///< columns whose unit is not 1
     Index unit_slacks = 0;       ///< of these, those of slacks
     Index unit_refused = 0;      ///< columns that kept the unit 1 because of the range of numbers
     Index unit_exponent_max = 0; ///< the largest magnitude of the exponent of a unit
-    // The columns of every first choice, run, trial and judgement are needed; not each is formed
-    // anew while the factors of the basis stay (reduced_reuse.h).
-    Index columns_formed = 0; ///< with a solve or a product with H made for it
-    Index columns_kept = 0;   ///< with nothing formed at all, not even its residuals
-    // A refusal is remembered while labels join and steps are made.
-    Index thaw_from_memory = 0;   ///< labels held by one that is older than the present factor or
-                                  ///< basis, once for each change of these
-    Index thaw_last_asked = 0;    ///< such labels that were tried again before the end
-    Index thaw_last_joined = 0;   ///< labels that joined in such an iteration
-    Index thaw_without_bound = 0; ///< choices in which no label could join because the reduced
-                                  ///< Hessian had no bound or no factor already
-    // At the minimizer along its line a label is tried too.
-    Index joins_held = 0;      ///< labels that brought no bound there and were held
-    Index joined_together = 0; ///< of these, labels that joined with each other, if need be
-                               ///< without a bound, after each had its step in vain
-    // A temporary that may not join and is beyond the tolerance.
-    Index held_by_refusal = 0; ///< by column: left as it is because the end takes it, once in each
-                               ///< choice
-    Index released_last = 0;   ///< released, but only when no other label was left
-    // And one more end.
-    Index stops_set_aside = 0; ///< labels were put back, and one of them is beyond the limit of an
-                               ///< end, together with what else is left in a column of it
+    /// Of all columns above, those with a solve or a product with H made for them. The others were
+    /// there while the factors of the basis stayed (reduced_reuse.h).
+    Index columns_formed = 0;
 };
 
 /// The search for a way down where only the second order is not verified (DescentSearch).

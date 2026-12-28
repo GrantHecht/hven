@@ -206,30 +206,11 @@ TEST(DualRules, ANewtonStepIsMadeBeyondTheRoundingOnly) {
     }
 }
 
-// x1 is held at the start: its curvature 2^-60 is too small beside that of x0. In units of its own
-// it is not, so with a multiplier up to 10 m it gets a place without a move first. Above that it is
-// not asked, and is released.
-TEST(DualRules, AHeldLabelWithinTheLargerLimitIsAskedForAPlace) {
-    for (const auto &[d, joins] : {std::pair{5e-9, 1}, {5e-8, 0}}) {
-        SCOPED_TRACE(d);
-        Qp q{{}, {}, {{-1.0, 1.0}, {-1.0, 1.0}}};
-        q.cost = {0.0, d};
-        const KernelResult r =
-            solve(q, Hessian(2, {{0, 0, 1.0}, {1, 1, 0x1p-60}}),
-                  from({LabelState::kSuperbasic, LabelState::kSuperbasic}, {0.0, 0.0}));
-        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_EQ(r.x, (Point{0.0, -1.0}));
-        EXPECT_EQ(r.reduced.thawed, joins);
-        EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
-        EXPECT_EQ(r.optimality.released_held, 1 - joins);
-    }
-}
-
-// The same where the place is refused. The factor has x1, and the curvature that this leaves for x0
-// is 2^-47 of its own, which no unit changes. x1 makes its step to -d, and x0 has the multiplier -d
-// then. Within 10 m the point passes with it and it stays; beyond, it is released, up to its side.
-TEST(DualRules, AHeldLabelWithinTheLargerLimitCanBeRefusedAPlace) {
-    for (const auto &[d, stays] : {std::pair{5e-9, true}, {5e-8, false}}) {
+// x1 has no place in the factor: beside x0 only 2^-47 of its curvature is left, less than the limit
+// of a pivot. So it is held at the start, and released with a multiplier within 10 m and beyond it.
+// It moves along (-1, 1) to its side.
+TEST(DualRules, AHeldLabelWithinTheLargerLimitIsReleased) {
+    for (const double d : {5e-9, 5e-8}) {
         SCOPED_TRACE(d);
         Qp q{{}, {}, {{-2.0, 2.0}, {-1.0, 1.0}}};
         q.cost = {0.0, d};
@@ -237,12 +218,9 @@ TEST(DualRules, AHeldLabelWithinTheLargerLimitCanBeRefusedAPlace) {
             solve(q, Hessian(2, {{0, 0, 1.0}, {0, 1, 1.0}, {1, 1, 1.0 + 0x1p-47}}),
                   from({LabelState::kSuperbasic, LabelState::kSuperbasic}, {0.0, 0.0}));
         EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_EQ(r.x[0], stays ? 0.0 : 1.0);
-        EXPECT_NEAR(r.x[1], stays ? -d : -1.0, 1e-20);
-        EXPECT_EQ(r.reduced.thaw_refused_pivot, stays ? 1 : 0);
-        EXPECT_EQ(r.reduced.held_by_refusal > 0, stays);
-        EXPECT_EQ(r.reduced.thawed, 0);
-        EXPECT_EQ(r.optimality.released_held, stays ? 0 : 1);
+        EXPECT_EQ(r.x, (Point{1.0, -1.0}));
+        EXPECT_EQ(r.reduced.start_taken, 1);
+        EXPECT_EQ(r.optimality.released_held, 1);
     }
 }
 

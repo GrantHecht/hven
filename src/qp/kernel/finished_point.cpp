@@ -297,7 +297,7 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
     e.basis = sigma.evidence;
     e.sigma_certified = sigma.evidence == cert::EvidenceClass::kCertified ? sigma.value : 0.0;
     // Without a superbasic label no direction keeps the working sides. With one the reduced Hessian
-    // is formed here, for this point alone; nothing of the loop's matrix, factor or bound is read.
+    // is formed here, for this point alone; nothing of the loop's factor is read.
     // The class of the sigma behind it stays "indicated" until one of the two raises it.
     if (free.empty()) {
         e.reduced_positive_definite = unread == BasisReason::kNone;
@@ -313,9 +313,14 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
         LayerSolver solver(layer_, point(), superbasic_limit());
         const ReducedRun run =
             run_reduced_hessian(columns(), p_.hessian(), free, solver, &two_.reuse);
-        out_.reduced.judged_runs += run.runs;
-        out_.reduced.judged_columns += run.columns;
-        count_columns(run);
+        ReducedCounters &c = out_.reduced;
+        c.judged_runs += run.runs;
+        c.judged_columns += run.columns;
+        c.columns_formed += run.formed;
+        c.unit_columns += run.units.columns;
+        c.unit_slacks += run.units.slacks;
+        c.unit_refused += run.units.refused;
+        c.unit_exponent_max = std::max(c.unit_exponent_max, run.units.exponent_max);
         const Work work = look(solver.outcome());
         if (work != Work::kGoOn) {
             return work;

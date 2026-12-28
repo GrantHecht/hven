@@ -47,46 +47,39 @@
 ///   - the label that was released before moves on, in a direction conjugate to those of the
 ///   factor;
 ///   - if a multiplier of a label of the factor is beyond the tolerance, all of them take the
-///   Newton
-///     step;
-///   - a held label whose multiplier is within the tolerance joins the factor without a move, if
-///     the objective curves upwards along its direction and enough so that a bound of the
-///     curvature can be expected with it;
+///   Newton step;
 ///   - one label is released, first the held one with the largest multiplier in the caller's units,
 ///     then, if none is left, the working row or the variable on a bound that price_rule.h puts
-///     first. By column (below) a held label that may not join the factor is left as it is if the
-///     point can pass with it, and else is released only when there is no other. The label moves
-///     until a side stops it or until the minimizer along its line. There it joins the factor if a
-///     bound of the curvature is found with it, and is held if not. Held so, it is released again,
-///     by both rules, only when there is no other. If its direction leads uphill off its side, it
-///     is put back, and the next iteration makes the Newton step, however small the multipliers of
-///     the labels of the factor are. If that step is not made, the label is passed over at this x;
-///   - labels that were held so and have a term with each other come nearer to the minimizer over
-///     all of them only in alternating steps. When each one with work has had a turn, or is
-///     refused or put back after the second chance (below), and nothing else has happened in
-///     between, they join the factor together, if there is one, also without a bound. The second
-///     chance comes first if a label is refused or put back.
-/// To join without a move and to be released a label needs a bound that shows the present reduced
-/// Hessian to be positive definite. Where none is found, on fresh factors of the basis, the point
-/// is judged as it stands. What the result then says rests on the tests of the point, with a
-/// reduced Hessian that is formed for them alone, and on nothing that the loop has kept: such an
-/// end can be kOptimal. ReducedCounters tells.
+///     first. It moves until a side stops it or until the minimizer along its line. There it joins
+///     the factor if what is left of its curvature beside the other labels passes the test of its
+///     pivot, and is held if not. If its direction leads uphill off its side, it is put back, and
+///     the next iteration makes the Newton step, however small the multipliers of the labels of the
+///     factor are. If that step is not made, the label is passed over at this x.
+/// The test of the pivot is the one place where a label is refused. It is asked before the factor
+/// or the labels change, where they are chosen at the start, where the factor is formed anew, and
+/// at a minimizer. A label that was refused is not asked again while the basis and the labels of
+/// the factor are the same. Two held labels that have a term with each other come nearer to the
+/// minimizer over both only in alternating steps. A held label with nothing to be gained by it
+/// stays held; the factorization of the finished point takes it in.
 ///
-/// So it is judged where a multiplier beyond the tolerance has no certified sign and no other label
-/// can be released.
+/// The factor is formed anew where a solve with it has no finite result, once in an iteration if no
+/// exchange has updated it. What the result says rests on the tests of the point, with a reduced
+/// Hessian that is formed for them alone, and on nothing that the loop has kept.
+///
+/// The point is judged as it stands where a multiplier beyond the tolerance has no certified sign
+/// and no other label can be released.
 ///
 /// "The tolerance" of a multiplier here is that of dual_limits.h for its column: m_j to release a
-/// label, m_j + F_j for the labels of the factor, and 10 m_j + F_j where a label is given up: a
-/// held one that joins without a move, a sign that stays open. A slack has none of its own. It
-/// counts as beyond where the rows that the tests would give the multiplier 0 are beyond the limit
-/// of a column together, and it is beyond its share of that. Where the question is whether an end
-/// is possible, the multiplier of a column and the rows that would lose theirs are taken together
-/// against 10 m_j + F_j: two labels that are each within it can be beyond it in one column. A label
-/// whose step cannot be made is put back, or held if it has moved or has passed a side, and the
-/// others have their turn. So they have after a Newton step that cannot be made, whatever the
-/// multipliers of its labels are: these stay as they are, and where no other label is left the
-/// tests of the end read them. With KernelOptions::dual_rule = kOneScale the tolerance is one
-/// number for all labels.
+/// label, m_j + F_j for the labels of the factor, and 10 m_j + F_j where a label is given up, a
+/// sign that stays open. A slack has none of its own. It counts as beyond where the rows that the
+/// tests would give the multiplier 0 are beyond the limit of a column together, and it is beyond
+/// its share of that. Where the question is whether an end is possible, the multiplier of a column
+/// and the rows that would lose theirs are taken together against 10 m_j + F_j: two labels that are
+/// each within it can be beyond it in one column. A label whose step cannot be made is put back, or
+/// held if it has moved or has passed a side, and the others have their turn. So they have after a
+/// Newton step that cannot be made, whatever the multipliers of its labels are: these stay as they
+/// are, and where no other label is left the tests of the end read them. With
+/// KernelOptions::dual_rule = kOneScale the tolerance is one number for all labels.
 ///
 /// THIS VERSION IS INCOMPLETE: the list below. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs
@@ -120,8 +113,7 @@
 /// proved.
 ///
 /// Missing:
-///   - a proof of the rank of the basis where the bound of the curvature or the sign of a
-///     multiplier fails for want of one,
+///   - a proof of the rank of the basis where the sign of a multiplier fails for want of one,
 ///   - the correction of a last point that misses a row by more than the tolerance, and another
 ///     start of the feasibility phases from it,
 ///   - before "unbounded", a correction of a point that misses a row, on which the direction can

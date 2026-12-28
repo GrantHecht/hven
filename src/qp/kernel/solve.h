@@ -431,7 +431,7 @@ class Solve : private SolveVectors {
     [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
     // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j,
     // 10 m_j + F_j or 10 m_j - 3 F_j. With one scale all four are the same number.
-    enum class Reach { kWork, kNewton, kKept, kPassing };
+    enum class Reach { kWork, kNewton, kKept };
     [[nodiscard]] double limit_of_column(Index j, Reach reach) const;
     // Of a label, for its multiplier in stored units. A slack has the smallest one over the columns
     // of its row that are tested: the limit of each, shared among the rows that lose their
@@ -445,19 +445,9 @@ class Solve : private SolveVectors {
     // is. By column its multiplier and the rows that lose theirs are taken together against
     // `reach`: two labels that are each within it can be beyond it in one column. Of the rows one
     // counts that has more than its share of m_j, so that nothing falls between two of them.
-    // kKept: beyond it an answer is not expected. The sizes are added here, and in the exact
-    // residual they can cancel. kPassing: within it the end is expected to take the label; what is
-    // shown of that stands at cert::passing_limit(). Both decide work only.
-    [[nodiscard]] bool counts_against_the_end(Index l, double multiplier,
-                                              Reach reach = Reach::kKept) const;
-    // When a temporary beyond kWork may be released. One that is refused by the factor brings no
-    // bound while the refusal stands: it is held at its minimizer, and the step of each other label
-    // moves that. So once held it has its turn when no other label is left. By column it is left as
-    // it is if the end takes it, and has its turn last too if it is within the limit of an end. One
-    // without curvature is no such label: its step ends at a side as a rule. A slack that has at
-    // most its share of m_j in a column is not counted there, as at every end.
-    enum class Turn { kNow, kNever, kLast, kLastHeld };
-    [[nodiscard]] Turn turn_of(Index l, double multiplier) const;
+    // An answer is not expected with it. The sizes are added here, and in the exact residual they
+    // can cancel: it decides work only.
+    [[nodiscard]] bool counts_against_the_end(Index l, double multiplier) const;
     // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
     // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
     // If the second solve overflows, the first ones stay. After its other failures the factors are
@@ -628,8 +618,6 @@ class Solve : private SolveVectors {
     // do so again. The others have their turn. Not for a label that is held because a side was
     // added: it has not been tried.
     void set_aside(Index l);
-    // The carried label was held before its release and has not moved since.
-    [[nodiscard]] bool goes_back_to_held() const;
     // Whether a label was put back so at this x, with this factor and basis.
     [[nodiscard]] bool is_set_aside(Index l) const;
     // The label of the stop becomes nonbasic at its side, at the present x.
@@ -644,20 +632,28 @@ class Solve : private SolveVectors {
     void clear_reduced();
     // The matrix, or a label's place in it, is another one: what was found with it is void.
     void reduced_has_changed();
-    // Chooses the first factor if that is due and holds every other superbasic label but the
-    // carried one. False: the solve has ended.
+    // It is, because the basis or the labels of the factor have changed.
+    void labels_have_changed();
+    // The factor over those of these labels, in increasing order, that pass the test of their
+    // pivot. As settle(); `count` grows by the columns that it takes.
+    Work start_factor(std::span<const Index> labels, Index &count);
+    // Holds every superbasic label that is neither in the factor nor carried. False: the solve has
+    // ended.
+    bool hold_others();
+    // Chooses the first factor if that is due, and holds the others. False likewise.
     bool hold_superbasics();
-    void count_columns(const ReducedRun &run);
-    // Forms the matrix if the factor has labels and is lost, or, with `bound`, if the matrix has no
-    // bound. kGoOn does not say that there is one now. Otherwise as settle().
-    Work form_reduced(bool bound);
+    // The factor stands after it, or has no label: one that is lost is formed anew over its labels.
+    // Those that it leaves out are held, and that is kAgain too: a direction moves them. Otherwise
+    // as settle().
+    Work form_reduced();
     // A factor that an exchange has updated is off by the errors of the updates, for which there is
     // no bound. Ask this before an answer that says no or ends a search. True: the factor was
     // updated and is given up, and the question is to be asked again. Not every such answer asks:
     // optimality_phase.h names those that can rest on an updated factor.
     bool renew_reduced();
-    // The same, and the solve ends if there is no factor or no bound: no label may be released.
-    Work need_bound();
+    // A solve with the factor had no finite result. True: it is given up, an updated one as above,
+    // another one once in an iteration, and the work of this iteration is to be done again.
+    bool restart_reduced();
     // Something that the next step rests on is not known. On fresh factors the point is judged as
     // it stands: what its result says rests on its own tests and on no part of the loop.
     Work stop_undecided(Index ReducedCounters::*cause);
@@ -666,57 +662,23 @@ class Solve : private SolveVectors {
     // In the caller's units; by column divided by its limit, +inf without one.
     [[nodiscard]] double largest_reduced_multiplier() const;
     // kGoOn: two_.newton says whether there is a direction, or nothing to do. With two_.asked the
-    // step is made for every multiplier but 0, and where it cannot be formed there is nothing to
-    // do.
+    // step is made for every multiplier but 0.
     Work move_reduced();
     // Makes two_.direction, that of q, conjugate to the labels of the factor.
     Work conjugate(Index q);
-    // Lets one temporary join whose multiplier is within the tolerance: kDone.
-    Work thaw();
-    [[nodiscard]] bool may_ask_to_join(Index l) const; // a temporary within the tolerance
-    [[nodiscard]] JoinPlace join_place() const;
-    void refuse_to_join(Index l, Refusal::Cause cause);
-    // Whether the last refusal of l still holds. The one place that says how long one does.
-    [[nodiscard]] bool refusal_stands(Index l) const;
-    // The same, and it was the answer of a pivot or of a trial. Without curvature there was none.
-    [[nodiscard]] bool may_not_join(Index l) const;
-    // Before an answer that leaves temporaries is taken, once in an iteration and on the factors
-    // that it was read on: drops each refusal that is of other labels of the factor or of another
-    // basis than the present ones. True: there was one, and the choice is to be made again. A label
-    // that could join and is held costs a proof at the end, and nothing else.
-    bool ask_a_last_time();
-    // Forms the matrix over the labels of the factor and l. As settle(); only with kGoOn something
-    // is said of l. A solve that fails, on factors that still stand, is the end of the trial and
-    // not of the solve: found.failed, with kGoOn or kAgain. A wrong solution that no factorization
-    // mends leaves no usable factors, so that it ends the solve as elsewhere.
-    Work run_trial(Index l, JoinTrial &found);
-    // What run_trial() makes of the run over these labels, the last ones of them new.
-    Work finish_trial(ReducedRun &&run, std::span<const Index> labels, LayerSolver &solver,
-                      JoinTrial &found);
-    void join_with(JoinTrial &&found); // after a trial with a factor
-    // The last test of such a label: it joins only if the trial has a bound and a factor. So no
-    // label that joins here takes the bound away. kDone: it has joined. kGoOn: refused, and
-    // everything is as it was. Otherwise as settle(), and nothing is said of it.
-    Work try_to_join(Index l);
-    // Of the labels that were held, bring no bound and have no other beside them that could be
-    // released: two with a common term come nearer to their minimizer in alternating steps, by the
-    // same factor in each round. Those that had their turn, l first, join together if there is a
-    // factor over them, also without a bound. That is given up here alone, where each label with
-    // work has had its turn, or is refused or put back after the second chance. After the step
-    // another one can have work again, and then the bound is missing. A held label that asks for no
-    // step stays. In the two longest rows of the recorded QPs there was no factor with those, and
-    // one without them. As try_to_join(); kGoOn: no factor, or no room.
-    Work join_together(Index l);
     void pass_over(Index l); // because the factor is full
-    // The carried label has reached the minimizer along its line. It joins after the same trial if
-    // there is room, or is held if it brings no bound. A label is released only where the factor
-    // has a bound or no label, and only the carried label takes the bound away, when it enters the
-    // basis. So the bound stands here too. The test build checks it here, and not at each step.
+    // The carried label has reached the minimizer along its line. There it joins if its pivot
+    // passes the test, and is held if not or if there is no room. `refused`: the test has refused
+    // it with this basis and these labels already.
     Work join_carried();
-    Work try_carried();
+    Work try_carried(bool refused);
+    // kGoOn: `joins` is the answer, and the factor has the label then; an updated factor does not
+    // say no. A solve that fails on factors that still stand says no too, and does not end the
+    // solve. Otherwise as settle().
+    Work ask_to_join(Index q, bool &joins);
+    Work hold_at_minimizer();
 #ifdef HVEN_TESTING
     void check_gradient() const; // cost_ is that of the present x, to the bit
-    void check_bound() const;    // there is one, or the factor has no label
 #endif
     // The carried direction with the side of l added; `row` as direction_past_side() has it.
     // `stays`: there is one. Before the label or the basis changes.

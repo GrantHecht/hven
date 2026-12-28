@@ -1888,20 +1888,18 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
   `on_reading(outcome)` the answer of the basis layer to the reading of the basis, which only a solve that is to
   certify its answer asks for (`KernelOptions::certify_second_order`). `on_free(labels)` may alter the list of
   superbasic labels that the same reading takes from the states.
-* `stops(iteration, carried)` is asked before each part of an iteration and may end the loop there, as if the
-  reduced Hessian had no bound. `carries()` may name a held label that is from now on the released one, as if it
+* `stops(iteration, carried)` is asked before each part of an iteration and may end the loop there, as if a
+  multiplier had no certified sign. `carries()` may name a held label that is from now on the released one, as if it
   had moved to where it stands.
-* `is_late()` makes a Newton step the first one that needs the bound of the curvature, and `late_size` says how
-  large the largest multiplier was before the step in front of it.
-* `without_matrix()` is asked after each run of the loop over the labels that move together, and may take its matrix
-  away, as if the reduced Hessian were not positive definite. `without_bound()` does the same with the bound alone.
-  `on_bound(factor, kept, basis)` is told before each part of an iteration what is kept of the last bound, and the
-  factor and the labels of the basis that it stands beside.
+* `is_late()` says that three Newton steps were made before this one, so that from here on each has to halve what is
+  left, and `late_size` how large the largest multiplier was before the step in front of it.
+* `on_factor(factor, basis)` is told before each part of an iteration the factor of the reduced Hessian and the labels
+  of the basis that it stands beside. `loses(asked)` is asked before a Newton step and may take that factor away, so
+  that it is formed anew.
 * `holds_back(label)` may keep a label out of the first choice of the labels that move together, so that it has to
-  join by itself, and `on_trial(run, label)` may alter what is found for it then. Where several labels join together
-  the run is over all of them, and `label` is the first.
-* `own_column_ends_with_the_basis` ends the refusal of a label for the error of its own column where the basis changes,
-  as every other refusal ends there.
+  join by itself, and `leaves_out(label)` out of a factor that is formed anew, as if its pivot had failed.
+  `on_joining(column, label)` may alter the column with which a label asks to join at its minimizer: with a last entry
+  of 0 it is refused.
 * `ledger` leaves the ledger of releases out, or its refusals alone, `ledger_lines` gives it room for a few lines, and
   `free_releases` says how many releases after a milestone are not read, in both phases: with 0 each one is.
   `refuses(label)` refuses the release of a label as a line would, where the release is read.
@@ -1923,59 +1921,26 @@ chosen place shows what is said of the point there, not that the loop would have
 
 **Paths without a test.** No input is known that takes these, and no hook above leads to them:
 
-* A held label is refused because its curvature has no certified sign, is released, and at the minimizer along its
-  line, where the curvature has one, gets the trial that it did not have before. Between the two the labels of the
-  factor would have to change so that the sign becomes certain, but each label that joins makes the curvature
-  smaller, and its error does not shrink with it. `on_direction` changes only the direction that is followed, not
-  the one that is read when a label asks to join.
-* With one scale, a label that is released when no other is left has a slope within the tolerance and no sign of its
-  curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
-  leads there. The same holds where its curvature has a sign and it is refused before it has moved: then it is held at
-  its minimizer, and does not go back as by column.
-* A label that is released when no other is left stays the last one if new factors are made and the same label is
-  released again in the same iteration (`MayNotJoin.TheLastIsStillTheLastOnFreshFactors`). That this holds for no other
-  label, and not in a later iteration, has no test. Without either limit such a label would go back once more before the
-  second chance, where the solve now ends.
-* At the minimizer along its line, where a label gets no bound or finds the factor full, it is held. It is marked as
-  one not to be tried again in the same place only if it had been held before and has not moved. No test shows what
-  a mark on the others would do. Such a label is wanted again there only if its multiplier is still beyond the limit
-  for work: by rounding, or, if it has not moved, because it is within the larger limit up to which a label is kept.
-  If the factor is full, its second release ends the solve with `kSuperbasicLimit`; marked, it would be passed over,
-  and the end could be `kInexact`. If the factor has room, the second release can make a step; marked, it could cost
-  the second chance or, if that is spent, the answer. A false answer is not in danger: the finished point is tested
-  without the marks. For a label that is held because another side was added there is a test,
-  `ALabelHeldAtAnotherSideIsNotSetAside`.
-
-**Rules without a test of their own.** Tests run this code, but none would fail without the rule:
-
-* The last question before an end is put only to held labels whose multiplier is within the limit up to which a label is
-  kept. No test shows what it would do to the others whose refusal still stands. Without that refusal a label asks for
-  its place in the factor again: if the factor is full, its second time at its minimizer ends the solve with
-  `kSuperbasicLimit`, where it is now held. It would also be released before its turn.
-* A held label with whose multiplier the end passes is left out before the ledger of releases is asked. No test shows
-  the other order. A ledger that refuses such a label takes no milestone from then on: it stays in force to the end,
-  costs its time again, and can refuse later releases.
-* A label at a side is released in its order whether or not a trial has refused it. No test shows what the rule for held
-  labels would do to it: it would be left as it is where the end passes with its multiplier. The point would still be
-  within its limits, but the objective could be larger. If the finished point drops the multiplier of a row that the
-  loop still counts, the point could also fail its test (`cert::passing_limit()`).
-* The step of a label that is released when no other is left may be dropped for the second chance only before the label
-  has moved. No test shows this for one that has moved to a side of a basic label where no column can enter the basis:
-  the end is `kBasis`, and without the condition the label would be held and the solve go on.
+* At the minimizer along its line, where a label is refused or finds the factor full, it is held. It is put back and
+  marked as one not to be tried again in the same place only if it has not moved. No test shows what a mark on the
+  others would do. Such a label is wanted again there only if its multiplier is still beyond the limit for work, by
+  rounding. If the factor is full, its second release ends the solve with `kSuperbasicLimit`; marked, it would be passed
+  over, and the end could be `kInexact`. If the factor has room, the second release can make a step; marked, it could
+  cost the second chance or, if that is spent, the answer. A false answer is not in danger: the finished point is
+  tested without the marks.
+* A factor that is formed anew after an exchange can leave a label out because of its own pivot, and not because
+  `leaves_out` says so: with another basis the matrix is another one. No test brings that about by its numbers.
 
 `hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
 `src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units
-(`RunInUnits.*`, `WithoutUnits.*`). The factor and the directions have to be the same with and without them, and
-that is seen only beside a run without. `compares` forms the bound of every run once more without units, from the
-same solutions, and counts the runs in which one of the two alone has a bound. **What it is not faithful for:** the
-test of a pivot before a label joins, which then compares mixed numbers: the labels in the factor have the unit 1 and
-the new one its own. It is a forecast, and no bound rests on it, but the solve is not always that of a kernel without
-units. `compares` does not count a run that ends before the test of the eigenvalue.
+(`RunInUnits.*`). The matrix has to be the same with and without them, and that is seen only beside a run without.
+`compares` forms the bound of every run once more without units, from the same solutions, and counts the runs in which
+one of the two alone has a bound. **What it is not faithful for:** it does not count a run that ends before the test
+of the eigenvalue.
 
 `hven/detail/qp/kernel/reduced_reuse_seam.h` holds `ReducedReuseSeam`, per thread and under the same terms, in
-`src/qp/kernel/reduced_hessian_run.cpp` and `reduced_start.cpp`. Solutions, matrices and bounds that a run over the
-reduced Hessian has formed are taken over by the next one while the factors of the basis stay
-(`ReducedReuse`). In a build with `HVEN_TESTING` every run and every column of a first choice that takes something
+`src/qp/kernel/reduced_hessian_run.cpp` and `reduced_start.cpp`. The solutions for the columns of the reduced Hessian
+are kept while the factors of the basis stay (`ReducedReuse`). In a build with `HVEN_TESTING` every run and every column of a first choice that takes something
 over is formed again from nothing and compared bit by bit; a difference throws `std::logic_error`. So each seam test
 that solves a QP with the kernel is a test of this too. A number of other factors is nearly right as a rule, and no
 result would show it. `off` keeps nothing, for whole solves side by side (`ReducedReuseSeams.*`, `OneAfterAnother.*`).

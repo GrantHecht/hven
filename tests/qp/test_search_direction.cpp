@@ -20,6 +20,7 @@
 
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
+#include <hven/detail/qp/kernel/reduced_start.h>
 #include <hven/detail/qp/kernel/search_direction.h>
 
 #include "qp/support/reduced_run_test_support.h"
@@ -64,12 +65,11 @@ struct Case {
         }
         EXPECT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
         solver.emplace(layer, t.point());
-        for (const Index l : reduced) { // the labels first, then the factor for all of them
-            (void)factor.append(l, Values(at(factor.size()) + 1, 1.0));
-        }
-        if (!reduced.empty()) {
-            const ReducedRun run = run_reduced_hessian(a(), h.view(), reduced, *solver);
-            EXPECT_TRUE(factor.make(stored_matrix(run.in_units)));
+        for (std::size_t k = 0; k < reduced.size(); ++k) {
+            const ReducedEntries column =
+                reduced_entries(a(), h.view(), std::span(reduced).first(k + 1), *solver);
+            EXPECT_EQ(column.reason, ReducedReason::kNone);
+            EXPECT_TRUE(factor.append(reduced[k], column.entry));
         }
     }
     [[nodiscard]] hven::detail::cert::SparseColumns a() const {
@@ -768,63 +768,6 @@ TEST_F(SearchDirection, ACorrectionWithAProductThatIsNotFinite) {
 }
 
 // ---- the line ----------------------------------------------------------------------------------
-
-TEST_F(SearchDirection, TheLineIsTurnedDownhill) {
-    const Hessian h({{2.0, 1.0}, {1.0, -3.0}});
-    const Values none(2, 0.0);
-    DirectionLine line;
-    Values d{1.0, 2.0, 5.0}; // with the rate of a slack
-    read_line(h.view(), Values{3.0, -1.0}, none, d, line);
-    EXPECT_TRUE(line.turned);
-    EXPECT_EQ(d, (Values{-1.0, -2.0, -5.0}));
-    EXPECT_EQ(line.product, (Values{-4.0, 5.0}));
-    EXPECT_EQ(line.product_error.size(), 2U);
-    EXPECT_TRUE(line.model.valid);
-    EXPECT_EQ(line.model.gamma_hat, -1.0);
-    EXPECT_EQ(line.model.kappa_hat, -6.0);
-    read_line(h.view(), Values{3.0, -1.0}, none, d, line);
-    EXPECT_FALSE(line.turned);
-    EXPECT_EQ(d, (Values{-1.0, -2.0, -5.0}));
-    read_line(h.view(), Values{2.0, -1.0}, none, d, line); // no slope: the way stays
-    EXPECT_FALSE(line.turned);
-    EXPECT_EQ(line.model.gamma_hat, 0.0);
-    EXPECT_EQ(d, (Values{-1.0, -2.0, -5.0}));
-}
-
-TEST_F(SearchDirection, ALineThatOverflows) {
-    const Hessian h({{0x1p1000}});
-    DirectionLine line;
-    Values d{1.0};
-    read_line(h.view(), Values{1.0}, Values{0.0}, d, line);
-    ASSERT_TRUE(line.model.valid); // nothing of an earlier line may stay
-    ASSERT_TRUE(line.turned);
-    d = {0x1p100};
-    read_line(h.view(), Values{1.0}, Values{0.0}, d, line); // H d
-    EXPECT_FALSE(line.model.valid);
-    EXPECT_FALSE(line.turned);
-    d = {0x1p20};
-    read_line(h.view(), Values{0x1p1010}, Values{0.0}, d, line); // the slope
-    EXPECT_FALSE(line.model.valid);
-    EXPECT_FALSE(line.turned);
-    EXPECT_EQ(d, Values{0x1p20});
-}
-
-TEST_F(SearchDirection, ALineOfWrongSizesIsRefused) {
-    const Hessian h({{2.0, 1.0}, {1.0, -3.0}});
-    DirectionLine line;
-    Values two(2, 0.0);
-    Values one(1, 0.0);
-    EXPECT_THROW(read_line(h.view(), one, two, two, line), std::invalid_argument);
-    EXPECT_THROW(read_line(h.view(), two, one, two, line), std::invalid_argument);
-    EXPECT_THROW(read_line(h.view(), two, two, one, line), std::invalid_argument);
-    // A product H d that is no double does not hide a wrong size.
-    const Hessian large({{0x1p1000, 0.0}, {0.0, 1.0}});
-    Values d{0x1p100, 0.0};
-    read_line(large.view(), two, two, d, line);
-    ASSERT_FALSE(line.model.valid);
-    EXPECT_THROW(read_line(large.view(), one, two, d, line), std::invalid_argument);
-    EXPECT_THROW(read_line(large.view(), two, one, d, line), std::invalid_argument);
-}
 
 // q(x) = x0^2 + x0 x1 - 3/2 x1^2 along (1, 2), where the gradient is (-4, 1): slope -2, and
 // d'Hd = 2 + 4 - 12.

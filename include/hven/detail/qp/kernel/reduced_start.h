@@ -5,20 +5,23 @@
 
 #include <optional>
 #include <span>
+#include <vector>
 
 #include <hven/detail/qp/kernel/reduced_factor.h>
 #include <hven/detail/qp/kernel/reduced_hessian_run.h>
 
 /// @file
-/// @brief The first factor of the reduced Hessian: which of the superbasic labels of a feasible
-/// point it takes in. With the condition of the basis, the last one: whether it takes in all.
+/// @brief The factor of the reduced Hessian from the stored numbers: which of the superbasic labels
+/// it takes in. It is formed so at the start of the optimality phase, wherever the loop has lost it
+/// and, with the condition of the basis, at the finished point: whether it takes in all.
 ///
-/// cert::PartialCholesky chooses, always the label with the largest pivot left; here are the solves
-/// that it needs. For k candidates of which t are taken: k + t solves with B, t with B' and k + t
-/// products with H; each column taken also costs a sparse product with every candidate's column of
-/// A. The direction of a label that is taken is needed twice: with a ReducedReuse
-/// (reduced_reuse.h) it is formed once, and t solves with B and t products less are made. Whatever
-/// is formed here is there for the run that follows.
+/// cert::PartialCholesky chooses, always the label whose pivot is the largest part of its own
+/// diagonal entry; here are the solves that it needs, and those for one label more. For k
+/// candidates of which t are taken: k + t solves with B, t with B' and k + t products with H; each
+/// column taken also costs a sparse product with every candidate's column of A. The direction of a
+/// label that is taken is needed twice: with a ReducedReuse (reduced_reuse.h) it is formed once,
+/// and t solves with B and t products less are made. Whatever is formed here is there for the run
+/// that follows.
 ///
 /// Nothing is proved: run_reduced_hessian() has to follow before a proof rests on the choice.
 /// Ordinary code, to be called while a cert::SolveFpGuard is in force.
@@ -52,5 +55,18 @@ struct ReducedStart {
                                                 BasisSolver &solver, cert::ReducedFactor &factor,
                                                 ReducedReuse *kept = nullptr,
                                                 std::optional<double> condition = {});
+
+/// The column of M for the last of `labels`, in their order: what ReducedFactor::append() takes.
+struct ReducedEntries {
+    ReducedReason reason; ///< not kNone: `entry` is of no use
+    bool formed;          ///< with a solve or a product with H
+    std::vector<double> entry;
+};
+/// `labels` are not basic, each is there once, and there is one. Two solves and a product with H,
+/// less what `kept` has. As after start_reduced_factor() the caller then looks at the solver.
+/// @throws std::invalid_argument as there.
+[[nodiscard]] ReducedEntries reduced_entries(const cert::SparseColumns &a, cert::SymCsrView h,
+                                             std::span<const Index> labels, BasisSolver &solver,
+                                             ReducedReuse *kept = nullptr);
 
 } // namespace hven::detail::kernel

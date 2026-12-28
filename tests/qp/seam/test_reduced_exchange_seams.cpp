@@ -200,11 +200,9 @@ class Beside {
     Eigen::MatrixXd h_;
 };
 
-// After every exchange the factor that has stayed is that of the present matrix, and the bound that
-// has stayed is below the smallest eigenvalue of it in the units that are kept.
+// After every exchange the factor that has stayed is that of the present matrix.
 TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
     int updated = 0;
-    int bounds = 0;
     int renewed = 0; // given up between two exchanges
     double worst = 0.0;
     Index entered = 0;
@@ -218,8 +216,7 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
         start = made.start;
         std::size_t exchanges = 0;
         bool was_updated = false;
-        Phase::on_bound = [&](const hc::ReducedFactor &f, const hc::KeptBound &kept,
-                              std::span<const Index> basis) {
+        Phase::on_factor = [&](const hc::ReducedFactor &f, std::span<const Index> basis) {
             const std::size_t now = events(trace, TraceKind::kExchange).size();
             renewed += was_updated && !f.stands() && exchanges == now ? 1 : 0;
             exchanges = now;
@@ -241,17 +238,6 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
                     worst = std::max(worst, std::abs(sum) / std::sqrt(m(i, i) * m(j, j)));
                 }
             }
-            if (kept.lambda.defined) {
-                ++bounds;
-                ASSERT_EQ(kept.unit.size(), at(f.size()));
-                const Eigen::VectorXd u = Eigen::Map<const Eigen::VectorXd>(
-                    kept.unit.data(), static_cast<Eigen::Index>(kept.unit.size()));
-                const Eigen::MatrixXd in_units = u.asDiagonal() * m * u.asDiagonal();
-                const double smallest =
-                    Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>(in_units, Eigen::EigenvaluesOnly)
-                        .eigenvalues()(0);
-                EXPECT_LE(kept.lambda.value, smallest * (1.0 + 1e-8) + 1e-12);
-            }
         };
         const KernelResult r = solve(q, made.h);
         entered += r.reduced.exchanges_reduced;
@@ -260,13 +246,11 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
     EXPECT_LT(worst, 1e-10);
     // That the sets reach what is asked here.
     EXPECT_GT(updated, 300);
-    EXPECT_GT(bounds, 30);
     EXPECT_GT(entered, 300);
     EXPECT_GT(carried, 50);
     EXPECT_GT(renewed, 50);
-    std::printf("[ exchange ] updated %d bounds %d renewed %d entered %ld carried %ld worst %.3g\n",
-                updated, bounds, renewed, static_cast<long>(entered), static_cast<long>(carried),
-                worst);
+    std::printf("[ exchange ] updated %d renewed %d entered %ld carried %ld worst %.3g\n", updated,
+                renewed, static_cast<long>(entered), static_cast<long>(carried), worst);
 }
 
 // ---- answers that do not rest on it ------------------------------------------------------------
@@ -280,8 +264,8 @@ class SpoiledFactor : public ReducedExchange {
   protected:
     void SetUp() override {
         ReducedExchange::SetUp();
-        Phase::without_matrix = [this] {
-            runs_after += exchanged() ? 1 : 0;
+        Phase::leaves_out = [this](Index) {
+            formed_after = formed_after || exchanged();
             return false;
         };
         begin({S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, S::kBasic});
@@ -317,7 +301,7 @@ class SpoiledFactor : public ReducedExchange {
         EXPECT_NEAR(2.0 * r.x[0] + r.x[1], 2.5, 1e-8);
         EXPECT_EQ(r.reduced.exchanges_reduced, 1);
     }
-    int runs_after = 0; // runs over the labels of the factor since the exchange
+    bool formed_after = false; // whether the factor was formed since the exchange
 };
 
 // Every step after the exchange is refused as long as the factor is the one that has stayed. With
@@ -328,11 +312,12 @@ TEST_F(SpoiledFactor, AnEndAsksForAFormedOne) {
     options.refactor_before_end = false;
     int followed = 0;
     Phase::on_direction = [&](std::span<double>, bool) { ++followed; };
-    Phase::refuses_step = [&] { return followed > 1 && runs_after == 0; };
+    Phase::refuses_step = [&] { return followed > 1 && !formed_after; };
     const KernelResult r = solve_with(4.0, 1.0);
     expect_optimal(r, 4.0, 1.0);
     EXPECT_EQ(r.reduced.newton_directions, 3);
-    EXPECT_EQ(runs_after, 1);
+    EXPECT_TRUE(formed_after);
+    EXPECT_EQ(r.reduced.runs, 1);
 }
 
 // With the quotient 12/5 the factor stands for (13/5)^2 in place of 5/4. Then a step to the
@@ -353,11 +338,12 @@ TEST_F(SpoiledFactor, AFactorThatIsReplacedBeginsTheCountAnew) {
 TEST_F(SpoiledFactor, NothingToBeGainedIsAskedWithAFormedOne) {
     int followed = 0;
     Phase::on_direction = [&](std::span<double>, bool) { ++followed; };
-    Phase::refuses_step = [&] { return followed > 1 && runs_after == 0; };
+    Phase::refuses_step = [&] { return followed > 1 && !formed_after; };
     const KernelResult r = solve_with(2.0 + 0x1p-20, 0.0);
     expect_optimal(r, 2.0 + 0x1p-20, 0.0);
     EXPECT_EQ(r.reduced.stationary_kept, 0);
-    EXPECT_EQ(runs_after, 1);
+    EXPECT_TRUE(formed_after);
+    EXPECT_EQ(r.reduced.runs, 1);
 }
 
 // Numbers at the end of the range: H = 2^-950 diag(1, 2^-45), and a cost of x0 alone. Its first
@@ -371,7 +357,7 @@ TEST_F(SpoiledFactor, AnOverflowIsNoEndBeforeAFormedOne) {
     const KernelResult r = solve(q, {{0x1p-950, 0.0}, {0.0, 0x1p-995}});
     EXPECT_EQ(r.reduced.exchanges_reduced, 1);
     EXPECT_NE(r.basis_reason, BasisReason::kNonfiniteSolve);
-    EXPECT_GE(runs_after, 1);
+    EXPECT_TRUE(formed_after);
 }
 
 // The same for the direction of a released label. H over x0 and x1 is as above. x2 in [0, 1/2]
@@ -394,7 +380,7 @@ TEST_F(SpoiledFactor, AnOverflowOfAReleasedLabelIsNoEndEither) {
     EXPECT_EQ(r.reduced.exchanges_reduced, 1);
     EXPECT_GE(r.optimality.released, 2);
     EXPECT_NE(r.basis_reason, BasisReason::kNonfiniteSolve);
-    EXPECT_GE(runs_after, 1);
+    EXPECT_TRUE(formed_after);
 }
 
 // An update that fails takes the factor away, and a run follows: the quotient is no double.
@@ -410,65 +396,8 @@ TEST_F(SpoiledFactor, AnUpdateThatFailsIsFollowedByARun) {
     const KernelResult r = solve_with(4.0, 1.0);
     expect_optimal(r, 4.0, 1.0);
     EXPECT_EQ(r.reduced.newton_directions, 2);
-    EXPECT_EQ(runs_after, 1);
-}
-
-// The same problem beside x3 in [0, 1/2], which is released first and needs the bound of x0, x1 and
-// x2. They do not move with it here: `on_direction` holds them. At its bound 1/2 its terms with
-// them are their costs -4, -c1 and -c2, and from there on all is as above, but the bound stands
-// beside the factor. x4 has no cost at the start and is refused there.
-class SpoiledFactorWithABound : public SpoiledFactor {
-  protected:
-    void SetUp() override {
-        SpoiledFactor::SetUp();
-        begin({S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, S::kNonbasic, S::kSuperbasic,
-               S::kBasic});
-        Phase::holds_back = [](Index l) { return l == 4; };
-        Phase::on_trial = [this](ReducedRun &run, Index) {
-            if (!exchanged()) {
-                run.in_units.lambda = {};
-            }
-        };
-        Phase::on_direction = [first = true](std::span<double> d, bool) mutable {
-            if (std::exchange(first, false)) {
-                d[0] = d[1] = d[2] = 0.0;
-            }
-        };
-    }
-    // `term` is that of x4 with x1, and against it with x3.
-    KernelResult solve_with(double c1, double c2, double term) {
-        Qp q{{{2.0, 1.0, 0.0, 0.0, 0.0}}, {{-kInf, 2.5}}, {kFree, kFree, kFree, {0.0, 0.5}, kFree}};
-        q.cost = {0.0, 0.0, 0.0, -400.0, 0.0};
-        return solve(q, {{1.0, 0.0, 0.0, -8.0, 0.0},
-                         {0.0, 1.0, 0.0, -2.0 * c1, term},
-                         {0.0, 0.0, 1.0, -2.0 * c2, 0.0},
-                         {-8.0, -2.0 * c1, -2.0 * c2, 400.0, -term},
-                         {0.0, term, 0.0, -term, 1.0}});
-    }
-};
-
-// The bound is there, so no run is asked for after three steps, and the third has not halved what
-// was left. The steps are not given up for that before they were made with a formed factor. Before
-// x is read anew there is one step less than above, because x3 was released first.
-TEST_F(SpoiledFactorWithABound, NewtonStepsAreGivenUpWithAFormedOne) {
-    spoil(2.4);
-    const KernelResult r = solve_with(4.6, 1.0, 0.0);
-    expect_optimal(r, 4.6, 1.0);
-    EXPECT_EQ(r.reduced.newton_not_halved, 0);
-    EXPECT_EQ(r.reduced.newton_directions, 1 + 2 + 3 + 1);
-}
-
-// With the quotient 2^30 the factor stands for 1 + 2^60. Beside that no pivot of x4 is large
-// enough, and x4, whose multiplier is 0 again where the first step has ended, would be refused. It
-// is asked again with a formed factor, and joins.
-TEST_F(SpoiledFactorWithABound, ALabelIsRefusedWithAFormedOne) {
-    spoil(0x1p30);
-    const KernelResult r = solve_with(2.0, 0.0, 0.5);
-    expect_optimal(r, 2.0, 0.0);
-    EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
-    EXPECT_EQ(r.reduced.thawed, 1);
-    EXPECT_EQ(r.labels.state[4], S::kSuperbasic);
-    EXPECT_GE(runs_after, 1);
+    EXPECT_TRUE(formed_after);
+    EXPECT_EQ(r.reduced.runs, 1);
 }
 
 } // namespace

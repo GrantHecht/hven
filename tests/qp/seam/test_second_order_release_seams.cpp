@@ -779,18 +779,6 @@ TEST_F(SecondOrderRelease, NoRoomInTheFactorStopsTheSearch) {
     expect_optimal(solve(q, {-1.0, 1.0}), {1.0, 0.0});
 }
 
-// Without a bound of the curvature of the labels that would have to follow, no direction is known.
-TEST_F(SecondOrderRelease, NoBoundOfTheOthersCurvatureStopsTheSearch) {
-    Qp q{{}, {}, {{0.0, 1.0}, {-1.0, 1.0}}};
-    q.cost = {0.0, 0.0};
-    from({0.0, 0.0}, {S::kNonbasic, S::kSuperbasic});
-    Phase::without_bound = [] { return true; };
-    const KernelResult r = solve(q, {-1.0, 1.0});
-    expect_left(r, {0.0, 0.0}, Search::kStopped);
-    EXPECT_EQ(r.search.searches, 1);
-    EXPECT_EQ(r.search.labels, 0);
-}
-
 // Nor is a second label released beside one that still stands between its sides.
 TEST_F(SecondOrderRelease, ACarriedLabelStopsTheSearch) {
     Qp q{{}, {}, {{0.0, 1.0}, {-1.0, 1.0}}};

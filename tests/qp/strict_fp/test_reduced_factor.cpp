@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // The Cholesky factor of the reduced Hessian through its changes, against the matrix it stands for
-// (summed exactly) and against the factor made anew.
+// (summed exactly) and against the factor started anew.
 
 #include <algorithm>
 #include <array>
@@ -112,12 +112,13 @@ Labels label_order(std::size_t n) {
 }
 Labels labels(const ReducedFactor &f) { return {f.labels().begin(), f.labels().end()}; }
 
+// Label by label, in this order.
 ReducedFactor made(const Matrix &m, const Labels &order) {
+    const Matrix here = m.of(order);
     ReducedFactor f(static_cast<Index>(order.size()));
-    for (const Index label : order) {
-        f.join(label);
+    for (std::size_t j = 0; j < order.size(); ++j) {
+        EXPECT_TRUE(f.append(order[j], here.column(j, j + 1)));
     }
-    (void)f.make(m.of(order).v);
     return f;
 }
 
@@ -190,12 +191,6 @@ TEST_F(ReducedFactorTest, AFactorOfWholeNumbersIsExact) {
     EXPECT_EQ(b, (Values{1.0, 2.0, -1.0}));
 }
 
-TEST_F(ReducedFactorTest, OnlyTheEntriesAboveTheDiagonalAreRead) {
-    Matrix m{{4.0, 2.0}, {2.0, 17.0}};
-    m(1, 0) = kNaN;
-    EXPECT_TRUE(made(m, {0, 1}).stands());
-}
-
 TEST_F(ReducedFactorTest, WithoutALabel) {
     ReducedFactor f(0);
     EXPECT_TRUE(f.stands() && f.full());
@@ -205,33 +200,32 @@ TEST_F(ReducedFactorTest, WithoutALabel) {
     f.solve(none);
     f.lose();
     EXPECT_FALSE(f.stands());
-    EXPECT_TRUE(f.make({}));
-    f.lose();
     f.clear();
     EXPECT_TRUE(f.stands());
 }
 
-// Label by label it is the factor made at once, bit by bit. So it is on the storage of the factors
-// before, which are left in whatever state.
-TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
+// Label by label it is the factor that start() gives for the same order, bit by bit. So it is on
+// the storage of the factors before, which are left in whatever state.
+TEST_F(ReducedFactorTest, AppendGivesTheFactorOfTheStart) {
     Draw draw(1);
     ReducedFactor restarted(0);
     for (int c = 0; c < 200; ++c) {
         SCOPED_TRACE(c);
         const std::size_t n = at(1 + draw.below(12));
         const Matrix m = random_matrix(draw, n, n);
+        PartialCholesky p(m.diagonal(), static_cast<Index>(n));
+        (void)run(p, m);
+        const Labels order = taken(p);
+        ASSERT_EQ(order.size(), n);
         ReducedFactor f(static_cast<Index>(n));
-        for (std::size_t j = 0; j < n; ++j) {
-            ASSERT_TRUE(f.append(static_cast<Index>(j), m.column(j, j + 1)));
-        }
-        EXPECT_TRUE(f.full());
-        expect_same(f, made(m, label_order(n)));
+        f.start(p, label_order(n));
         ASSERT_LE(defect(f, m), 4.0 * static_cast<double>(n) * kU);
+        const Matrix here = m.of(order);
         restarted.restart(static_cast<Index>(n));
         ASSERT_TRUE(restarted.stands());
         ASSERT_EQ(restarted.size(), 0);
         for (std::size_t j = 0; j < n; ++j) {
-            ASSERT_TRUE(restarted.append(static_cast<Index>(j), m.column(j, j + 1)));
+            ASSERT_TRUE(restarted.append(order[j], here.column(j, j + 1)));
         }
         EXPECT_TRUE(restarted.full());
         expect_same(f, restarted);
@@ -244,117 +238,68 @@ TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
     }
 }
 
-// A bound for the labels of the factor, with every unit 1.
-KeptBound kept(double lambda_lo, const ReducedFactor &f) {
-    return {{true, lambda_lo}, Values(at(f.size()), 1.0)};
+// As the `order`-th label beside others that have nothing to do with it but the first: 1 + e with
+// the pivot e, in the unit of the label. By itself, and by the choice of a start where the unit
+// lets it come last.
+bool joins(std::size_t order, double e, double unit) {
+    Matrix m(order);
+    for (std::size_t j = 0; j + 1 < order; ++j) {
+        m(j, j) = 4.0;
+    }
+    m(0, order - 1) = m(order - 1, 0) = 2.0 * unit;
+    m(order - 1, order - 1) = (1.0 + e) * unit * unit;
+    Labels others = label_order(order);
+    others.pop_back();
+    ReducedFactor f(static_cast<Index>(order));
+    for (std::size_t j = 0; j + 1 < order; ++j) {
+        EXPECT_TRUE(f.append(static_cast<Index>(j), m.column(j, j + 1)));
+    }
+    const ReducedFactor before = f;
+    const bool joined = f.append(static_cast<Index>(order) - 1, m.column(order - 1, order));
+    if (unit <= 1.0) {
+        PartialCholesky p(m.diagonal(), static_cast<Index>(order));
+        (void)run(p, m);
+        EXPECT_EQ(taken(p), joined ? label_order(order) : others);
+        EXPECT_EQ(p.stop(), joined ? Stop::kNoCandidate : Stop::kPivot);
+    }
+    if (!joined) { // nothing has changed
+        EXPECT_FALSE(f.updated());
+        expect_same(f, before);
+        EXPECT_EQ(labels(f), others);
+        Values b(others.size(), 1.0);
+        Values c = b;
+        f.solve(b);
+        before.solve(c);
+        EXPECT_EQ(b, c);
+    }
+    return joined;
 }
 
-// The limit is 100 u tr. In units each diagonal entry is between 1/2 and 2, so that the size of a
-// column is no reason, only what is left of it: x with the entry 2^-60 joins as one with 1 does.
-TEST_F(ReducedFactorTest, WhatMayJoinWithoutAMove) {
-    ReducedFactor f(3);
-    EXPECT_TRUE(f.accepts(0x1p-50, kept(kNaN, f), 0x1p-50)); // alone: nothing to compare it with
-    EXPECT_FALSE(f.accepts(0x1p-50, kept(kNaN, f), 1.0));    // but not beside what was lost of it
-    EXPECT_FALSE(f.accepts(0.0, kept(kNaN, f), 0.0));
-    EXPECT_FALSE(f.accepts(-1.0, kept(kNaN, f), 1.0));
-    EXPECT_FALSE(f.accepts(1.0, kept(kNaN, f), -1.0));
-    ASSERT_TRUE(f.append(0, Values{1.0}));
-    for (const double d : {1.0, 0x1p-46, 0x1p-47, 0x1p-60, 0x1p-500, 0x1p60}) {
-        SCOPED_TRACE(d);
-        EXPECT_TRUE(f.accepts(d, kept(1.0, f), d));
-        // In units d is 1 or 1/2: the limit is 200 u or 150 u, and the pivots are 512 u or 256 u
-        // and 128 u or 64 u.
-        EXPECT_TRUE(f.accepts(d * 0x1p-44, kept(1.0, f), d));
-        EXPECT_FALSE(f.accepts(d * 0x1p-46, kept(1.0, f), d));
+// The limit is max(100, k + 1) u times the label's own entry, for the k-th label. Doubles above 1
+// are 2 u apart.
+TEST_F(ReducedFactorTest, TheLimitOfAPivot) {
+    for (const double unit : {1.0, 0x1p30, 0x1p-30, 0x1p400, 0x1p-400}) {
+        SCOPED_TRACE(unit);
+        for (const std::size_t order : {2, 3, 99}) {
+            SCOPED_TRACE(order);
+            EXPECT_FALSE(joins(order, 100.0 * kU, unit));
+            EXPECT_TRUE(joins(order, 102.0 * kU, unit));
+        }
+        EXPECT_TRUE(joins(100, 102.0 * kU, unit));
+        EXPECT_FALSE(joins(101, 102.0 * kU, unit));
+        EXPECT_FALSE(joins(200, 200.0 * kU, unit));
+        EXPECT_TRUE(joins(200, 202.0 * kU, unit));
     }
-    ReducedFactor of_large(2); // the same for the label that is here already
-    ASSERT_TRUE(of_large.append(0, Values{0x1p60}));
-    EXPECT_TRUE(of_large.accepts(0x1p-45, {{true, 1.0}, {0x1p-30}}, 1.0));
-    EXPECT_FALSE(of_large.accepts(0x1p-46, {{true, 1.0}, {0x1p-30}}, 1.0));
-    // The bound of the labels here, with a large pivot: tr = 2, the limit is 200 u.
-    EXPECT_TRUE(f.accepts(1.0, kept(0x1p-45, f), 1.0));
-    EXPECT_FALSE(f.accepts(1.0, kept(0x1p-46, f), 1.0));
-    EXPECT_FALSE(f.accepts(1.0, kept(200.0 * 0x1p-53, f), 1.0)); // the limit itself
-    EXPECT_TRUE(f.accepts(1.0, kept(201.0 * 0x1p-53, f), 1.0));
-    EXPECT_FALSE(f.accepts(200.0 * 0x1p-53, kept(1.0, f), 1.0));
-    EXPECT_TRUE(f.accepts(201.0 * 0x1p-53, kept(1.0, f), 1.0));
-    // Diagonal entries 1, 9 + 16 and 5 with the units 1, 1/4 and 1/2: tr = 61/16, the limit is
-    // 381.25 u, and a quarter of the pivot has to be above it. The bound is in units already.
-    ASSERT_TRUE(f.append(1, Values{3.0, 25.0}));
-    const auto in_units = [](double lambda_lo) {
-        return KeptBound{{true, lambda_lo}, {1.0, 0.25}};
-    };
-    EXPECT_FALSE(f.accepts(1525.0 * 0x1p-53, in_units(1.0), 5.0));
-    EXPECT_TRUE(f.accepts(1526.0 * 0x1p-53, in_units(1.0), 5.0));
-    EXPECT_FALSE(f.accepts(5.0, in_units(381.25 * 0x1p-53), 5.0));
-    EXPECT_TRUE(f.accepts(5.0, in_units(382.0 * 0x1p-53), 5.0));
-    for (const double bad : {kInf, kNaN, -kInf}) {
-        EXPECT_FALSE(f.accepts(bad, kept(1.0, f), 1.0));
-        EXPECT_FALSE(f.accepts(1.0, kept(bad, f), 1.0));
-        EXPECT_FALSE(f.accepts(1.0, kept(1.0, f), bad));
+    // Alone a label needs an entry > 0, however small.
+    for (const double first : {0.0, -1.0, kNaN, kInf, 0x1p-1000}) {
+        SCOPED_TRACE(first);
+        PartialCholesky one(Values{first}, 1);
+        EXPECT_EQ(one.next(), first == 0x1p-1000 ? 0 : -1);
+        ReducedFactor f(1);
+        EXPECT_EQ(f.append(0, Values{first}), first == 0x1p-1000);
+        EXPECT_TRUE(f.stands());
+        EXPECT_EQ(f.size(), first == 0x1p-1000 ? 1 : 0);
     }
-    ReducedFactor large(1);
-    ASSERT_TRUE(large.append(0, Values{0x1.fffffffffffffp1023}));
-    EXPECT_FALSE(large.accepts(1.0, kept(1.0, large), 0x1.fffffffffffffp1023));
-    // With units that do not belong to the labels the sum overflows, and nothing is above it.
-    EXPECT_FALSE(large.accepts(1.0, {{true, 0x1.fffffffffffffp1023}, {0x1p10}}, 1.0));
-    f.lose();
-    EXPECT_THROW((void)f.accepts(1.0, kept(1.0, f), 1.0), std::invalid_argument);
-}
-
-TEST_F(ReducedFactorTest, NothingJoinsWithoutABoundWithItsUnits) {
-    ReducedFactor f(3);
-    EXPECT_TRUE(f.accepts(1.0, {}, 1.0));                   // alone: nothing to compare it with
-    EXPECT_TRUE(f.accepts(1.0, {{true, 1.0}, {1.0}}, 1.0)); // and nothing is read
-    ASSERT_TRUE(f.append(0, Values{1.0}));
-    ASSERT_TRUE(f.append(1, Values{0.0, 1.0}));
-    EXPECT_TRUE(f.accepts(1.0, {{true, 1.0}, {1.0, 1.0}}, 1.0));
-    EXPECT_FALSE(f.accepts(1.0, {}, 1.0));
-    EXPECT_FALSE(f.accepts(1.0, {{false, 1.0}, {1.0, 1.0}}, 1.0));
-    for (const Values &unit : {Values{}, Values{1.0}, Values(3, 1.0)}) {
-        EXPECT_THROW((void)f.accepts(1.0, {{true, 1.0}, unit}, 1.0), std::invalid_argument);
-    }
-}
-
-// The bound stands for the labels that are left, each with the unit it had.
-TEST_F(ReducedFactorTest, ALabelLeavesWithItsUnit) {
-    const auto made_of_three = [] {
-        ReducedFactor f(3);
-        f.join(5);
-        f.join(3);
-        f.join(9);
-        EXPECT_TRUE(f.make(Values{1.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 16.0}));
-        return f;
-    };
-    const std::vector<std::pair<std::vector<Index>, Values>> left{
-        {{3, 9}, {4.0, 8.0}}, {{5, 9}, {2.0, 8.0}}, {{5, 3}, {2.0, 4.0}}};
-    for (Index k = 0; k < 3; ++k) {
-        SCOPED_TRACE(k);
-        ReducedFactor f = made_of_three();
-        KeptBound bound{{true, 0.5}, {2.0, 4.0, 8.0}};
-        EXPECT_TRUE(remove_label(f, bound, k));
-        EXPECT_EQ(std::vector<Index>(f.labels().begin(), f.labels().end()), left[at(k)].first);
-        EXPECT_EQ(bound.unit, left[at(k)].second);
-        EXPECT_TRUE(bound.lambda.defined);
-        EXPECT_EQ(bound.lambda.value, 0.5);
-
-        // Without a bound there is no unit to take out. A lost factor stays lost.
-        f = made_of_three();
-        f.lose();
-        KeptBound none;
-        EXPECT_FALSE(remove_label(f, none, k));
-        EXPECT_EQ(f.size(), 2);
-        EXPECT_TRUE(none.unit.empty());
-        EXPECT_FALSE(none.lambda.defined);
-    }
-    ReducedFactor f = made_of_three();
-    KeptBound bound{{true, 0.5}, {2.0, 4.0, 8.0}};
-    EXPECT_THROW(remove_label(f, bound, 3), std::invalid_argument);
-    EXPECT_THROW(remove_label(f, bound, -1), std::invalid_argument);
-    bound.unit.pop_back();
-    EXPECT_THROW(remove_label(f, bound, 0), std::invalid_argument);
-    EXPECT_EQ(f.size(), 3);
-    EXPECT_EQ(bound.unit.size(), 2U);
 }
 
 // M after the label at k of `m` has entered the basis: column j of Z becomes z_j + t_j z_k. The
@@ -440,7 +385,7 @@ TEST_F(ReducedFactorTest, LabelsEnterTheBasisOneAfterTheOther) {
 }
 
 // What ends the mark of an update, and what does not.
-TEST_F(ReducedFactorTest, AnUpdatedFactorIsMarkedUntilItIsMadeAnew) {
+TEST_F(ReducedFactorTest, AnUpdatedFactorIsMarkedUntilItIsStartedAnew) {
     const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
     const auto updated = [&] {
         ReducedFactor f = made(Matrix{{4.0, 2.0, -6.0, 0.0},
@@ -459,8 +404,6 @@ TEST_F(ReducedFactorTest, AnUpdatedFactorIsMarkedUntilItIsMadeAnew) {
     EXPECT_TRUE(f.updated());
     f.lose();
     EXPECT_FALSE(f.updated());
-    ASSERT_TRUE(f.make(m.v));
-    EXPECT_FALSE(f.updated());
     f = updated();
     f.clear();
     ASSERT_TRUE(f.append(0, Values{4.0}));
@@ -478,7 +421,7 @@ TEST_F(ReducedFactorTest, AnUpdatedFactorIsMarkedUntilItIsMadeAnew) {
 }
 
 // A size that is no double, or an entry 0 of the label that enters, loses the factor. The labels
-// stay right, and make() is the way back.
+// stay right, and start() is the way back.
 TEST_F(ReducedFactorTest, AnUpdateThatFailsLosesTheFactor) {
     const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
     const double most = std::numeric_limits<double>::max();
@@ -488,7 +431,12 @@ TEST_F(ReducedFactorTest, AnUpdateThatFailsLosesTheFactor) {
         EXPECT_FALSE(f.enter_basis(0, entry));
         EXPECT_EQ(labels(f), (Labels{1, 2}));
         EXPECT_FALSE(f.updated());
-        EXPECT_TRUE(f.make(m.of({1, 2}).v));
+        const Matrix left = m.of({1, 2});
+        PartialCholesky p(left.diagonal(), 2);
+        (void)run(p, left);
+        f.start(p, Labels{1, 2});
+        EXPECT_TRUE(f.stands());
+        EXPECT_EQ(f.size(), 2);
     }
     ReducedFactor f = made(m, {0, 1, 2});
     EXPECT_THROW(f.enter_basis(3, Values(3, 1.0)), std::invalid_argument);
@@ -512,92 +460,29 @@ TEST_F(ReducedFactorTest, AnEntryThatOverflowsLosesTheFactor) {
     EXPECT_FALSE(f.stands());
 }
 
-// The bound beside it. A label of the factor takes its own unit with it, whatever the others have.
-// One from elsewhere leaves both as they are where no column changes, and takes both away where one
-// does, however little.
-TEST_F(ReducedFactorTest, AnExchangeAndTheBoundThatIsKept) {
+// A label from elsewhere enters the basis: where no column changes the factor stays, and where one
+// does, however little, it is lost.
+TEST_F(ReducedFactorTest, ALabelFromOutsideEntersTheBasis) {
     const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
-    const KeptBound bound{{true, 0.5}, {2.0, 4.0, 8.0}};
-    const std::vector<Values> left{{4.0, 8.0}, {2.0, 8.0}, {2.0, 4.0}};
-    for (Index k = 0; k < 3; ++k) {
-        SCOPED_TRACE(k);
-        ReducedFactor f = made(m, {0, 1, 2});
-        KeptBound b = bound;
-        EXPECT_TRUE(exchange_label(f, b, k, Values{1.0, 1.0, 1.0}));
-        EXPECT_EQ(f.size(), 2);
-        EXPECT_TRUE(b.lambda.defined);
-        EXPECT_EQ(b.lambda.value, 0.5);
-        EXPECT_EQ(b.unit, left[at(k)]);
-        KeptBound none;
-        f = made(m, {0, 1, 2});
-        EXPECT_TRUE(exchange_label(f, none, k, Values{1.0, 1.0, 1.0}));
-        EXPECT_FALSE(none.lambda.defined);
-    }
-    ReducedFactor f = made(m, {0, 1, 2});
-    KeptBound b = bound;
-    EXPECT_TRUE(exchange_label(f, b, -1, Values{0.0, -0.0, 0.0}));
+    const ReducedFactor before = made(m, {0, 1, 2});
+    ReducedFactor f = before;
+    EXPECT_TRUE(f.enter_from_outside(Values{0.0, -0.0, 0.0}));
     EXPECT_TRUE(f.updated());
-    EXPECT_EQ(b.unit, bound.unit);
-    ReducedFactor as_before = made(m, {0, 1, 2});
-    expect_same(f, as_before);
-    for (std::size_t j = 0; j < 3; ++j) {
-        f = made(m, {0, 1, 2});
-        b = bound;
-        Values entry(3, 0.0);
-        entry[j] = 0x1p-1074;
-        EXPECT_FALSE(exchange_label(f, b, -1, entry));
-        EXPECT_EQ(f.size(), 3);
-        EXPECT_FALSE(b.lambda.defined);
-        EXPECT_TRUE(b.unit.empty());
-    }
-    f = made(m, {0, 1, 2});
-    b = bound;
-    EXPECT_THROW(exchange_label(f, b, 3, Values(3, 1.0)), std::invalid_argument);
-    EXPECT_THROW(exchange_label(f, b, 0, Values(2, 1.0)), std::invalid_argument);
-    EXPECT_THROW(exchange_label(f, b, -1, Values(2, 0.0)), std::invalid_argument);
-    EXPECT_EQ(b.unit, bound.unit);
-    b.unit.pop_back();
-    EXPECT_THROW(exchange_label(f, b, 0, Values(3, 1.0)), std::invalid_argument);
-    expect_same(f, as_before);
-}
-
-// Beside 99 labels or more their number counts.
-TEST_F(ReducedFactorTest, WhatMayJoinManyLabels) {
-    for (const Index here : {98, 99, 199}) {
-        SCOPED_TRACE(here);
-        ReducedFactor f(here);
-        for (Index k = 0; k < here; ++k) {
-            Values column(at(k) + 1, 0.0);
-            column.back() = 1.0;
-            ASSERT_TRUE(f.append(k, column));
+    expect_same(f, before);
+    for (const double v : {0x1p-1074, -1.0, kNaN}) {
+        for (std::size_t j = 0; j < 3; ++j) {
+            f = before;
+            Values entry(3, 0.0);
+            entry[j] = v;
+            EXPECT_FALSE(f.enter_from_outside(entry));
+            EXPECT_FALSE(f.stands() || f.updated());
+            EXPECT_EQ(labels(f), (Labels{0, 1, 2}));
         }
-        const double limit = (here == 98 ? 100.0 : static_cast<double>(here) + 2.0) *
-                             (static_cast<double>(here) + 1.0) * 0x1p-53;
-        EXPECT_FALSE(f.accepts(limit, kept(1.0, f), 1.0));
-        EXPECT_TRUE(f.accepts(std::nextafter(limit, 1.0), kept(1.0, f), 1.0));
-        EXPECT_FALSE(f.accepts(1.0, kept(limit, f), 1.0));
     }
-}
-
-// A label without its column: the others stay in their order, and make() is the way back.
-TEST_F(ReducedFactorTest, ALabelThatJoinsWithoutItsColumn) {
-    const Matrix m{{4.0, 2.0, 0.0}, {2.0, 17.0, 4.0}, {0.0, 4.0, 5.0}};
-    ReducedFactor f(3);
-    f.join(1); // the first one too
-    EXPECT_FALSE(f.stands());
-    EXPECT_EQ(labels(f), Labels{1});
-    ASSERT_TRUE(f.make(m.of({1}).v));
-    EXPECT_THROW(f.join(1), std::invalid_argument);
-    EXPECT_TRUE(f.stands()); // a call that is refused changes nothing
-    f.join(0);
-    EXPECT_FALSE(f.stands());
-    EXPECT_FALSE(f.append(2, Values{0.0, 0.0, 5.0})); // goes on with the labels alone
-    EXPECT_EQ(labels(f), (Labels{1, 0, 2}));
-    ASSERT_TRUE(f.make(m.of({1, 0, 2}).v));
-    expect_same(f, made(m, {1, 0, 2}));
-    EXPECT_THROW(f.join(3), std::invalid_argument); // full
-    EXPECT_TRUE(f.stands());
-    EXPECT_EQ(f.size(), 3);
+    f = before;
+    EXPECT_THROW(f.enter_from_outside(Values(2, 0.0)), std::invalid_argument);
+    expect_same(f, before);
+    EXPECT_FALSE(f.updated());
 }
 
 // Labels leave and join; the factor stays that of the labels that are there.
@@ -708,35 +593,39 @@ TEST_F(ReducedFactorTest, SolveAgainstTheMatrix) {
 
 // ---- a factor that is lost --------------------------------------------------------------------
 
-TEST_F(ReducedFactorTest, APivotThatFailsLosesTheFactorAndKeepsTheLabel) {
+TEST_F(ReducedFactorTest, ALabelWhosePivotFailsDoesNotJoin) {
     for (const double last : {1.0, 0.5, -1.0, kNaN, kInf, -kInf}) { // pivots 0, < 0 or not finite
         SCOPED_TRACE(last);
         ReducedFactor f(3);
         ASSERT_TRUE(f.append(7, Values{1.0}));
         EXPECT_FALSE(f.append(4, Values{1.0, last}));
-        EXPECT_FALSE(f.stands());
-        EXPECT_EQ(labels(f), (Labels{7, 4}));
-        Values b(2);
-        EXPECT_THROW(f.solve(b), std::invalid_argument);
-        EXPECT_THROW((void)f.entry(0, 0), std::invalid_argument);
-        // The labels go on.
-        EXPECT_FALSE(f.append(9, Values{0.0, 0.0, 1.0}));
-        EXPECT_FALSE(f.remove(0));
-        EXPECT_EQ(labels(f), (Labels{4, 9}));
-        EXPECT_FALSE(f.make(Values{1.0, 0.0, 1.0, last > 0.0 && last < kInf ? 1.0 : last}));
-        EXPECT_TRUE(f.make(Values{4.0, 0.0, 2.0, 5.0}));
-        EXPECT_EQ(f.entry(0, 0), 2.0);
-        EXPECT_EQ(f.entry(0, 1), 1.0);
+        EXPECT_TRUE(f.stands());
+        EXPECT_EQ(labels(f), Labels{7});
+        ASSERT_TRUE(f.append(9, Values{0.0, 4.0})); // the others go on
+        EXPECT_EQ(labels(f), (Labels{7, 9}));
+        EXPECT_EQ(f.entry(0, 0), 1.0);
+        EXPECT_EQ(f.entry(0, 1), 0.0);
         EXPECT_EQ(f.entry(1, 1), 2.0);
     }
-    ReducedFactor f(2);
+    for (const double bad : {kNaN, kInf}) { // beside the diagonal
+        ReducedFactor f(2);
+        ASSERT_TRUE(f.append(0, Values{1.0}));
+        EXPECT_FALSE(f.append(1, Values{bad, 1.0}));
+        EXPECT_EQ(labels(f), Labels{0});
+    }
+}
+
+TEST_F(ReducedFactorTest, WithoutTheFactorTheLabelsGoOn) {
+    ReducedFactor f(3);
     ASSERT_TRUE(f.append(0, Values{1.0}));
-    EXPECT_FALSE(f.append(1, Values{kNaN, 1.0})); // beside the diagonal
-    EXPECT_FALSE(f.make(Values{1.0, 0.0, kInf, 1.0}));
-    EXPECT_TRUE(f.make(Values{1.0, 0.0, 0.0, 1.0}));
+    ASSERT_TRUE(f.append(1, Values{0.0, 1.0}));
     f.lose();
     EXPECT_FALSE(f.stands());
+    EXPECT_FALSE(f.append(2, Values{0.0, 0.0, 1.0})); // but none joins
     EXPECT_EQ(labels(f), (Labels{0, 1}));
+    Values b(2);
+    EXPECT_THROW(f.solve(b), std::invalid_argument);
+    EXPECT_THROW((void)f.entry(0, 0), std::invalid_argument);
     // Without a label nothing is missing.
     EXPECT_FALSE(f.remove(1));
     EXPECT_TRUE(f.remove(0));
@@ -751,7 +640,6 @@ TEST_F(ReducedFactorTest, WrongCallsAreRefused) {
     ASSERT_TRUE(f.append(3, Values{4.0}));
     EXPECT_THROW((void)f.append(3, Values{0.0, 1.0}), std::invalid_argument);
     EXPECT_THROW((void)f.append(5, Values{1.0}), std::invalid_argument);
-    EXPECT_THROW((void)f.make(Values(4, 1.0)), std::invalid_argument);
     EXPECT_THROW((void)f.remove(1), std::invalid_argument);
     EXPECT_THROW((void)f.remove(-1), std::invalid_argument);
     Values b(2);
@@ -828,100 +716,51 @@ TEST_F(ReducedFactorTest, TheStartOnRandomMatrices) {
         }
         expect_same(f, made(m, order));
         ASSERT_LE(defect(f, m), 4.0 * static_cast<double>(n) * kU);
-        // No label taken later has a larger pivot at the time.
+        // No label taken later has a larger part of its entry left at the time.
         for (Index j = 0; j < f.size(); ++j) {
+            const auto own = [&](Index k) {
+                return m(at(f.labels()[at(k)]), at(f.labels()[at(k)]));
+            };
             double left = 0.0;
             for (Index t = j; t >= 0; --t) {
                 left += f.entry(t, j) * f.entry(t, j);
-                ASSERT_LE(left, f.entry(t, t) * f.entry(t, t) * (1.0 + 1e-9)) << t << ' ' << j;
+                ASSERT_LE(left / own(j), f.entry(t, t) * f.entry(t, t) / own(t) * (1.0 + 1e-9))
+                    << t << ' ' << j;
             }
         }
     }
     EXPECT_GT(singular, 100);
 }
 
-TEST_F(ReducedFactorTest, TheLimitOfThePivot) {
-    // Beside `ones` labels with 1: 100 u times their number, and from 99 on one more than the
-    // number of all in place of the 100. What the small entry adds to the sum is far below u.
-    const auto takes = [](std::size_t ones, double small) {
-        Matrix m(ones + 1);
-        for (std::size_t j = 0; j <= ones; ++j) {
-            m(j, j) = j == 0 ? small : 1.0;
-        }
-        PartialCholesky p(m.diagonal(), static_cast<Index>(ones) + 1);
-        const bool all = run(p, m) == static_cast<int>(ones) + 1;
-        EXPECT_EQ(p.stop(), all ? Stop::kNoCandidate : Stop::kPivot);
-        return all;
-    };
-    EXPECT_FALSE(takes(1, 100.0 * kU));
-    EXPECT_TRUE(takes(1, 101.0 * kU));
-    EXPECT_FALSE(takes(2, 200.0 * kU));
-    EXPECT_TRUE(takes(2, 201.0 * kU));
-    EXPECT_FALSE(takes(30, 0x1p-46));
-    EXPECT_FALSE(takes(98, 9800.0 * kU));
-    EXPECT_TRUE(takes(98, 9801.0 * kU));
-    EXPECT_FALSE(takes(99, 9999.0 * kU));
-    EXPECT_TRUE(takes(99, 10000.0 * kU));
-    // The diagonal entry of the label itself counts, not what is left of it: 4 + p and 4 with the
-    // pivot p, so 800 u.
-    for (const double p : {640.0 * kU, 960.0 * kU}) {
-        const Matrix m{{4.0, 4.0}, {4.0, 4.0 + p}};
-        PartialCholesky two(m.diagonal(), 2);
-        (void)run(two, m);
-        EXPECT_EQ(taken(two), p > 800.0 * kU ? (Labels{1, 0}) : Labels{1});
-    }
-    // All that were taken count, not the one before: 1, then 2^-40, then 2^-47.
-    const Matrix steps{{1.0, 0.0, 0.0}, {0.0, 0x1p-40, 0.0}, {0.0, 0.0, 0x1p-47}};
-    PartialCholesky p(steps.diagonal(), 3);
-    EXPECT_EQ(run(p, steps), 2);
-    EXPECT_EQ(p.stop(), Stop::kPivot);
-    // The first one needs to be > 0 only.
-    for (const double first : {0.0, -1.0, 1e-300}) {
-        PartialCholesky one(Values{first}, 1);
-        EXPECT_EQ(one.next(), first > 0.0 ? 0 : -1);
-        EXPECT_EQ(one.stop(), first > 0.0 ? Stop::kNotYet : Stop::kPivot);
-    }
-    PartialCholesky none(Values{}, 4);
-    EXPECT_EQ(none.next(), -1);
-    EXPECT_EQ(none.stop(), Stop::kNoCandidate);
-}
-
-// With its own diagonal entry as the measure a pivot does not depend on the others: neither where
-// they are large nor on how many were taken, up to 99. Of 1 and 2^60 the trace refuses the 1.
+// A pivot does not depend on how large the other entries are.
 TEST_F(ReducedFactorTest, APivotAgainstItsOwnDiagonalEntry) {
-    const Values none(3, 0.0); // the error of each entry
-    const std::span<const double> two = std::span(none).first(2);
     const Matrix units{{1.0, 0.0}, {0.0, 0x1p60}};
-    for (const bool own : {false, true}) {
-        PartialCholesky p(units.diagonal(), 2, own ? two : std::span<const double>{});
-        (void)run(p, units);
-        EXPECT_EQ(taken(p), own ? (Labels{0, 1}) : Labels{1});
-        EXPECT_EQ(p.stop(), own ? Stop::kNoCandidate : Stop::kPivot);
-    }
-    // 1 + e with the pivot e, where 100 u (1 + e) is the limit. In any units of the second label.
-    for (const auto &[e, passes] : {std::pair{100.0 * kU, false}, {102.0 * kU, true}}) {
-        for (const double unit : {1.0, 0x1p30, 0x1p-30}) {
-            SCOPED_TRACE(unit);
-            const Matrix m{{1.0, unit}, {unit, (1.0 + e) * unit * unit}};
-            PartialCholesky p(m.diagonal(), 2, two);
-            EXPECT_EQ(run(p, m), passes ? 2 : 1);
-            EXPECT_EQ(taken(p), passes ? (Labels{0, 1}) : Labels{0});
-            EXPECT_EQ(p.stop(), passes ? Stop::kNoCandidate : Stop::kPivot);
-        }
-    }
-    // The largest part is taken first: 3 of 4 is less than all of 1, and what is left of the label
-    // that fails is not hidden behind the others.
+    PartialCholesky two(units.diagonal(), 2);
+    EXPECT_EQ(run(two, units), 2);
+    EXPECT_EQ(taken(two), (Labels{1, 0}));
+    // Of equal parts the largest pivot comes first, and then the largest part: 3 of 4 is less than
+    // all of 1.
     const Matrix parts{{4.0, 2.0, 0.0}, {2.0, 4.0, 0.0}, {0.0, 0.0, 1.0}};
-    PartialCholesky p(parts.diagonal(), 3, none);
-    EXPECT_EQ(run(p, parts), 3);
-    EXPECT_EQ(taken(p), (Labels{0, 2, 1}));
+    PartialCholesky largest(parts.diagonal(), 3);
+    EXPECT_EQ(run(largest, parts), 3);
+    EXPECT_EQ(taken(largest), (Labels{0, 2, 1}));
+    // After label 0 the largest pivot left is 2^-48 of 1, which fails. It does not end the choice:
+    // label 2 has all of its entry left.
+    const Matrix hidden{{4.0, 2.0, 0.0}, {2.0, 1.0 + 0x1p-48, 0.0}, {0.0, 0.0, 0x1p-52}};
+    PartialCholesky p(hidden.diagonal(), 3);
+    EXPECT_EQ(run(p, hidden), 2);
+    EXPECT_EQ(taken(p), (Labels{0, 2}));
+    EXPECT_EQ(p.stop(), Stop::kPivot);
     for (const double bad : {0.0, -1.0, -0x1p80}) {
-        PartialCholesky one(Values{bad, 1.0}, 2, two);
+        PartialCholesky one(Values{bad, 1.0}, 2);
         EXPECT_EQ(one.next(), 1);
         EXPECT_TRUE(one.take(Values{0.0, 1.0}));
         EXPECT_EQ(one.next(), -1);
         EXPECT_EQ(one.stop(), Stop::kPivot);
     }
+    PartialCholesky none(Values{}, 4);
+    EXPECT_EQ(none.next(), -1);
+    EXPECT_EQ(none.stop(), Stop::kNoCandidate);
 }
 
 // The error of a diagonal entry is a limit for the pivot, not for the entry: here both entries are
@@ -949,65 +788,17 @@ TEST_F(ReducedFactorTest, APivotAgainstTheErrorOfItsEntry) {
     EXPECT_THROW(PartialCholesky(Values{1.0, 1.0}, 2, Values{0.0}), std::invalid_argument);
 }
 
-// What the choice alone refuses, before a column is asked for.
-TEST_F(ReducedFactorTest, TheLimitOfThePivotWhenALabelIsNamed) {
-    // Label 1 has 6 as diagonal and 4 in its column, so label 0 is left with the pivot p beside
-    // the diagonal entry 4 + p. The limit is that of 4 + 4 + p: 800 u and not 400 u.
-    for (const double p : {640.0 * kU, 960.0 * kU}) {
-        SCOPED_TRACE(p / kU);
-        PartialCholesky two(Values{4.0 + p, 6.0}, 2);
-        ASSERT_EQ(two.next(), 1);
-        ASSERT_TRUE(two.take(Values{4.0, 4.0}));
-        const bool passes = p > 800.0 * kU;
-        EXPECT_EQ(two.next(), passes ? 0 : -1);
-        EXPECT_EQ(two.stop(), passes ? Stop::kNotYet : Stop::kPivot);
-    }
-    // A pivot at the limit itself: the sum of the two entries is 1, so the limit is 100 u.
-    for (const double p : {100.0 * kU, std::nextafter(100.0 * kU, 1.0)}) {
-        PartialCholesky two(Values{1.0 - 100.0 * kU, p}, 2);
-        ASSERT_EQ(two.next(), 0);
-        ASSERT_TRUE(two.take(Values{1.0 - 100.0 * kU, 0.0}));
-        EXPECT_EQ(two.next(), p > 100.0 * kU ? 1 : -1);
-        EXPECT_EQ(two.stop(), p > 100.0 * kU ? Stop::kNotYet : Stop::kPivot);
-    }
-}
-
 // What the column alone refuses: the diagonal given is large enough, the entry of the column in
-// its place is not.
+// its place is not. Label 1 has 1 + e there and the pivot e.
 TEST_F(ReducedFactorTest, TheLimitOfThePivotWhenTheColumnIsThere) {
-    for (const double p : {100.0 * kU, 101.0 * kU}) {
-        SCOPED_TRACE(p / kU);
-        PartialCholesky two(Values{1.0, 1.0}, 2);
-        ASSERT_TRUE(two.take(Values{1.0, 0.0}));
-        ASSERT_EQ(two.next(), 1);
-        EXPECT_EQ(two.take(Values{0.0, p}), p > 100.0 * kU);
-        EXPECT_EQ(taken(two), p > 100.0 * kU ? (Labels{0, 1}) : Labels{0});
-    }
-    // As the hundredth label it is one of a hundred: 101 u times the 99 before it, not 100 u.
-    for (const double p : {9950.0 * kU, 10050.0 * kU}) {
-        SCOPED_TRACE(p / kU);
-        const std::size_t ones = 99;
-        PartialCholesky many(Values(ones + 1, 1.0), static_cast<Index>(ones) + 1);
-        for (std::size_t j = 0; j < ones; ++j) {
-            ASSERT_EQ(many.next(), static_cast<Index>(j));
-            Values column(ones + 1, 0.0);
-            column[j] = 1.0;
-            ASSERT_TRUE(many.take(column));
-        }
-        ASSERT_EQ(many.next(), static_cast<Index>(ones));
-        Values column(ones + 1, 0.0);
-        column[ones] = p;
-        EXPECT_EQ(many.take(column), p > 9999.0 * kU);
-    }
-    // The entry of the column counts in the sum, not what is left of it: 4 and 4 + p with the
-    // pivot p, so 800 u and not 400 u.
-    for (const double p : {640.0 * kU, 960.0 * kU}) {
-        SCOPED_TRACE(p / kU);
-        PartialCholesky two(Values{5.0, 6.0}, 2);
-        ASSERT_EQ(two.next(), 1);
-        ASSERT_TRUE(two.take(Values{4.0, 4.0}));
+    for (const double e : {100.0 * kU, 102.0 * kU}) {
+        SCOPED_TRACE(e / kU);
+        PartialCholesky two(Values{4.0, 3.0}, 2);
         ASSERT_EQ(two.next(), 0);
-        EXPECT_EQ(two.take(Values{4.0 + p, 4.0}), p > 800.0 * kU);
+        ASSERT_TRUE(two.take(Values{4.0, 2.0}));
+        ASSERT_EQ(two.next(), 1);
+        EXPECT_EQ(two.take(Values{2.0, 1.0 + e}), e > 100.0 * kU);
+        EXPECT_EQ(taken(two), e > 100.0 * kU ? (Labels{0, 1}) : Labels{0});
     }
 }
 

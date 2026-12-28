@@ -92,15 +92,6 @@ bool finite_span(std::span<const double> v) {
     return true;
 }
 
-bool finite_nonneg_span(std::span<const double> v) {
-    for (double x : v) {
-        if (!(std::isfinite(x) && x >= 0.0)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 bool finite_values(const SymCsrView &h) {
     const Index nnz = nnz_of(h);
     for (Index p = 0; p < nnz; ++p) {
@@ -335,74 +326,6 @@ HVEN_CERT_NOINLINE bool scaled_tolerance_body(const SymCsrView &h, std::span<con
 
 LineModel invalid_model() { return {kNaN, kNaN, kNaN, kNaN, kNaN, false}; }
 
-/// fl(a^T b) by the plain loop from 0.
-double dot_fl(std::span<const double> a, std::span<const double> b) {
-    double s = 0.0;
-    for (std::size_t k = 0; k < a.size(); ++k) {
-        const double prod = a[k] * b[k];
-        s = s + prod;
-    }
-    return s;
-}
-
-/// dot_hi(|a|, |b|): s = 0; s = s +up (|a_k| *up |b_k|).
-double dot_hi(std::span<const double> a, std::span<const double> b) {
-    double s = 0.0;
-    for (std::size_t k = 0; k < a.size(); ++k) {
-        s = add_up(s, mul_up(std::fabs(a[k]), std::fabs(b[k])));
-    }
-    return s;
-}
-
-/// Whether a term d_j H_jk d_k of the curvature has three nonzero factors.
-bool has_curvature_term(const SymCsrView &h, std::span<const double> d) {
-    for (Index j = 0; j < h.n; ++j) {
-        if (d[j] == 0.0) {
-            continue;
-        }
-        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
-            if (h.values[p] != 0.0 && d[h.inner[p]] != 0.0) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-HVEN_CERT_NOINLINE LineModel line_body(const SymCsrView &h, std::span<const double> g_hat,
-                                       std::span<const double> eps_g, std::span<const double> d,
-                                       std::span<const double> h_d, std::span<const double> eps_h) {
-    const auto n = static_cast<Index>(d.size());
-    if (n >= kMaxCertTerms || !finite_span(g_hat) || !finite_span(d) || !finite_span(h_d) ||
-        !finite_nonneg_span(eps_g) || !finite_nonneg_span(eps_h)) {
-        return invalid_model();
-    }
-    LineModel m{};
-    m.gamma_hat = dot_fl(g_hat, d);
-    const double p_gamma = dot_hi(g_hat, d);
-    const double d_g = dot_hi(eps_g, d);
-    m.gamma_hi = add_up(add_up(m.gamma_hat, e_dot(n, p_gamma)), d_g);
-
-    m.kappa_hat = dot_fl(d, h_d);
-    const double p_kappa = dot_hi(d, h_d);
-    const double d_h = dot_hi(d, eps_h);
-    const double e_kappa = e_dot(n, p_kappa);
-    m.kappa_hi = add_up(add_up(m.kappa_hat, e_kappa), d_h);
-    m.kappa_lo = sub_dn(sub_dn(m.kappa_hat, e_kappa), d_h);
-    if (!has_curvature_term(h, d)) {
-        m.kappa_hat = m.kappa_lo = m.kappa_hi = 0.0;
-    }
-
-    m.valid = std::isfinite(m.gamma_hat) && std::isfinite(p_gamma) && std::isfinite(d_g) &&
-              std::isfinite(m.gamma_hi) && std::isfinite(m.kappa_hat) && std::isfinite(p_kappa) &&
-              std::isfinite(d_h) && std::isfinite(e_kappa) && std::isfinite(m.kappa_hi) &&
-              std::isfinite(m.kappa_lo);
-    if (!m.valid) {
-        return invalid_model();
-    }
-    return m;
-}
-
 // ---- exact sums ----------------------------------------------------------------------------
 
 /// The sum rounded to nearest, and the smallest interval with double ends that holds it.
@@ -553,22 +476,6 @@ bool hessian_product_with_bound(SymCsrView h, std::span<const double> d, std::sp
     }
     const FpEnvGuard guard;
     return product_body(h, d, h_d, eps_h);
-}
-
-LineModel bound_line_model(SymCsrView h, std::span<const double> g_hat,
-                           std::span<const double> eps_g, std::span<const double> d,
-                           std::span<const double> h_d, std::span<const double> eps_h) {
-    check_csr(h);
-    check_size(d.size(), h.n, "d");
-    check_size(g_hat.size(), h.n, "g_hat");
-    check_size(eps_g.size(), h.n, "eps_g");
-    check_size(h_d.size(), h.n, "h_d");
-    check_size(eps_h.size(), h.n, "eps_h");
-    if (!FpEnvGuard::supported()) {
-        return invalid_model();
-    }
-    const FpEnvGuard guard;
-    return line_body(h, g_hat, eps_g, d, h_d, eps_h);
 }
 
 LineModel exact_line_model(SymCsrView h, std::span<const double> c, std::span<const double> x,

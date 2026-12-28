@@ -20,7 +20,7 @@
 ///
 /// What M, Z and the bounds are stands in reduced_hessian.h. Each label is read in the unit that
 /// its own column asks for (put_in_units()), and the bound is one of the matrix in these units:
-/// columns of very different size cost it nothing. The caller's factor takes stored_matrix(). For
+/// columns of very different size cost it nothing. For
 /// each label the run makes two solves with the basis and one product with H, and it forms EVERY
 /// column. For k labels that is k (k + 1) / 2 entries, each a sparse product with a column of
 /// A and one of H's results; then come up to 4 Cholesky factorizations of order k. The matrix and
@@ -165,8 +165,7 @@ enum class ReducedReason : std::uint8_t {
     kColumnBound,   ///< the bound of a column is not finite although sigma is usable, at `label`
     kNotFactorized, ///< a diagonal entry of M as computed is not > 0, or M has, without a shift, no
                     ///< Cholesky factor with pivots > 0, or a number of the test overflows
-    kErrorTooLarge, ///< it has one, but no shift less the error of M was proven to be > 0; or
-                    ///< ReducedRun::own_column
+    kErrorTooLarge, ///< it has one, but no shift less the error of M was proven to be > 0
 };
 [[nodiscard]] const char *to_string(ReducedReason reason);
 
@@ -187,9 +186,6 @@ struct ReducedInUnits {
     /// a run without a label: M has no order then, and no number is needed.
     cert::CurvatureBound lambda;
 };
-/// The matrix without its units, matrix_ij / (unit_i unit_j): M as ReducedFactor::make() takes it.
-[[nodiscard]] std::vector<double> stored_matrix(const ReducedInUnits &m);
-
 struct UnitCounters {
     Index columns = 0;      ///< with a unit that is not 1
     Index slacks = 0;       ///< of these, those of slacks
@@ -209,18 +205,12 @@ struct ReducedRun {
     ReducedReason reason = ReducedReason::kNone;
     Index label = -1; ///< the label that `reason` speaks of, or -1
 
-    /// Of try_last_label(): the column of the last label has by itself an error that is not below
-    /// its diagonal entry. No list with this label has a bound then, for the same basis, sigma, A
-    /// and H.
-    bool own_column = false;
-
     ReducedInUnits in_units;
 
     // Counters.
     Index runs = 0;         ///< 1, or 0 if nothing is formed: without a label, or kUnsupported
     Index columns = 0;      ///< gone through, each worth two solves and one product with H
     Index formed = 0;       ///< of these, those for which one of the three was made in this run
-    Index kept = 0;         ///< and those whose residuals and bound were at hand as well
     int factorizations = 0; ///< Cholesky factorizations, at most 4
     UnitCounters units;     ///< of the columns
 };
@@ -287,15 +277,5 @@ struct ReducedColumn {
 [[nodiscard]] ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
                                              std::span<const Index> reduced, BasisSolver &solver,
                                              ReducedReuse *kept = nullptr);
-
-/// The same for the question whether the last label may join the others: its column is formed
-/// first. If the error of that alone already forbids a bound (own_column) the run ends there with
-/// kErrorTooLarge, one column and two solves. Otherwise its numbers are used again after those of
-/// the others, and if the solves give the same answers the result is that of the run above, bit for
-/// bit.
-/// @throws as run_reduced_hessian().
-[[nodiscard]] ReducedRun try_last_label(const cert::SparseColumns &a, cert::SymCsrView h,
-                                        std::span<const Index> reduced, BasisSolver &solver,
-                                        ReducedReuse *kept = nullptr);
 
 } // namespace hven::detail::kernel

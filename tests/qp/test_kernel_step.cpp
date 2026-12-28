@@ -8,6 +8,7 @@
 // rounding of its terms can have made counts as 0: with it a step can be so long that the next
 // point misses its rows.
 
+#include <algorithm>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -199,6 +200,33 @@ TEST(KernelStep, ARayThatRoundingBendsGetsNoWrongWord) {
     EXPECT_NE(r.reason, KernelReason::kIterationCap);
     const known::Claim claim = hven::kernel_sets::claim_of(r);
     EXPECT_TRUE(claim == known::Claim::kNone || claim == known::Claim::kUnbounded);
+}
+
+// Two labels go along the ray in turns here, each held at the minimizer along its line: beside the
+// other one it has a pivot of the size of rounding, and cannot join. The objective falls by about
+// 1e29 at each step, so no count of releases ends the solve before its limit. That is a matter of
+// the size of x: with sides at 1e12 in place of the infinite ones the solve of the same problem
+// ends by itself after a few steps. No wrong word is said of either.
+TEST(KernelStep, TwoLabelsInTurnsAlongARayGetNoWrongWord) {
+    known::Problem p = known::make_problem(known::Family::kConvex, known::Truth::kUnbounded, 2202);
+    KernelOptions options;
+    options.max_iterations = kLimit;
+    {
+        const known::Stored stored(p);
+        const known::Claim claim =
+            hven::kernel_sets::claim_of(minimize(stored.input(), {}, options));
+        EXPECT_TRUE(claim == known::Claim::kNone || claim == known::Claim::kUnbounded);
+    }
+    for (auto &side : p.box) {
+        side.lower = std::max(side.lower, -1e12);
+        side.upper = std::min(side.upper, 1e12);
+    }
+    const known::Stored stored(p);
+    const KernelResult r = minimize(stored.input(), {}, options);
+    const known::Claim claim = hven::kernel_sets::claim_of(r);
+    EXPECT_TRUE(claim == known::Claim::kNone || claim == known::Claim::kOptimal)
+        << to_string(r.reason);
+    EXPECT_LT(r.iterations, 50);
 }
 
 // Two convex problems without a lower limit, on which most of the steps are long ones. Whether or

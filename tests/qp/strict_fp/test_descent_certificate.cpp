@@ -12,7 +12,8 @@
 //       coordinate equals its bound; a copied one (d_j = 0) is x_j bitwise;
 //   (b) |g_hat - (g + H x)| <= eps_g and |h_d - H d| <= eps_h componentwise;
 //   (c) gamma = (g + H x)^T d <= gamma_hi and kappa_lo <= kappa = d^T H d <= kappa_hi, with
-//       kappa_lo = kappa_hi = 0 exactly where no term of kappa has three nonzero factors;
+//       kappa_lo = kappa_hi = 0 exactly where kappa is 0. Where H is not symmetric gamma is
+//       g^T d + x^T (H d), the sum that the module names;
 // plus the environment runs: every output bit-identical when the caller has flush-to-zero +
 // denormals-are-zero or any of the four rounding modes set.
 //
@@ -410,7 +411,7 @@ Readings run_module(const Case &c) {
     r.ok_g = hc::gradient_with_bound(hv, c.g, c.x, r.g_hat, r.eps_g);
     r.ok_p = hc::hessian_product_with_bound(hv, c.d, r.h_d, r.eps_h);
     if (r.ok_g && r.ok_p) {
-        r.lm = hc::bound_line_model(hv, r.g_hat, r.eps_g, c.d, r.h_d, r.eps_h);
+        r.lm = hc::exact_line_model(hv, c.g, c.x, c.d);
         r.have_lm = true;
     }
     r.alpha = c.alpha;
@@ -467,7 +468,8 @@ bool case_finite(const Case &c) {
 struct Tally {
     long cases = 0;
     long ok_h = 0, ok_g = 0, ok_p = 0, lm_valid = 0, ok_step = 0, snapped = 0;
-    long zero_curvature = 0; // valid line models without a curvature term
+    long zero_curvature = 0; // valid line models whose curvature is 0
+    long not_symmetric = 0;
     long unsound = 0;
     long env_mismatch = 0;
     std::vector<std::string> msgs;
@@ -513,19 +515,21 @@ std::string describe(const Case &c, const Readings &r) {
     return out;
 }
 
-// On the bit patterns: true for a term with three nonzero factors, whatever its product rounds to.
-bool has_curvature_term(const Case &c) {
-    const auto nonzero = [](double v) { return (std::bit_cast<std::uint64_t>(v) << 1U) != 0; };
-    for (std::size_t j = 0; j < c.d.size(); ++j) {
-        for (Index p = c.h.outer[j]; p < c.h.outer[j + 1]; ++p) {
-            const auto e = static_cast<std::size_t>(p);
-            if (nonzero(c.d[j]) && nonzero(c.h.values[e]) &&
-                nonzero(c.d[static_cast<std::size_t>(c.h.inner[e])])) {
-                return true;
+// Each entry has its mirror image with the same value; the entries of a row are not sorted.
+bool is_symmetric(const hc::SymCsrView &h) {
+    for (Index j = 0; j < h.n; ++j) {
+        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
+            const Index i = h.inner[p];
+            bool found = false;
+            for (Index q = h.outer[i]; q < h.outer[i + 1]; ++q) {
+                found = found || (h.inner[q] == j && h.values[q] == h.values[p]);
+            }
+            if (!found) {
+                return false;
             }
         }
     }
-    return false;
+    return true;
 }
 
 void check_case(const Case &c, Tally &t, bool env_runs = true) {
@@ -578,9 +582,21 @@ void check_case(const Case &c, Tally &t, bool env_runs = true) {
     Dyadic gamma = orc::dy_zero(), kappa = orc::dy_zero();
     if (finite) {
         for (std::size_t j = 0; j < n; ++j) {
-            gamma = orc::dy_add(gamma, orc::dy_mul(grad[j], dy(c.d[j])));
+            gamma = orc::dy_add(gamma, orc::dy_mul(dy(c.g[j]), dy(c.d[j])));
+            gamma = orc::dy_add(gamma, orc::dy_mul(dy(c.x[j]), hd[j]));
             kappa = orc::dy_add(kappa, orc::dy_mul(dy(c.d[j]), hd[j]));
         }
+    }
+    if (finite && is_symmetric(c.h.view())) { // then it is (g + H x)^T d, to the last bit
+        Dyadic by_gradient = orc::dy_zero();
+        for (std::size_t j = 0; j < n; ++j) {
+            by_gradient = orc::dy_add(by_gradient, orc::dy_mul(grad[j], dy(c.d[j])));
+        }
+        if (orc::dy_cmp(by_gradient, gamma) != 0) {
+            fail("(c) gamma is not the slope of a symmetric H");
+        }
+    } else if (finite) {
+        ++t.not_symmetric;
     }
     if (r.have_lm && r.lm.valid) {
         if (orc::dy_cmp(gamma, dy(r.lm.gamma_hi)) > 0) {
@@ -592,8 +608,7 @@ void check_case(const Case &c, Tally &t, bool env_runs = true) {
         if (orc::dy_cmp(dy(r.lm.kappa_lo), kappa) > 0) {
             fail("(c) kappa_lo > kappa");
         }
-        // Exactly 0 where no term has three nonzero factors, and nowhere else.
-        const bool zero = !has_curvature_term(c);
+        const bool zero = orc::dy_sign(kappa) == 0;
         t.zero_curvature += zero ? 1 : 0;
         if (zero != (r.lm.kappa_lo == 0.0 && r.lm.kappa_hi == 0.0)) {
             fail("(c) the enclosure [0, 0] in the wrong case");
@@ -647,9 +662,10 @@ void check_case(const Case &c, Tally &t, bool env_runs = true) {
 
 void report(const char *family, const Tally &t) {
     std::printf("[CERT-YIELD] %-22s cases %6ld | H ok %ld grad ok %ld prod ok %ld line ok %ld step "
-                "ok %ld, to a bound %ld | zero curvature %ld | UNSOUND %ld env-mismatch %ld\n",
+                "ok %ld, to a bound %ld | zero curvature %ld, H not symmetric %ld | UNSOUND %ld "
+                "env-mismatch %ld\n",
                 family, t.cases, t.ok_h, t.ok_g, t.ok_p, t.lm_valid, t.ok_step, t.snapped,
-                t.zero_curvature, t.unsound, t.env_mismatch);
+                t.zero_curvature, t.not_symmetric, t.unsound, t.env_mismatch);
     std::fflush(stdout);
     for (const auto &s : t.msgs) {
         ADD_FAILURE() << family << ": " << s;
@@ -1094,9 +1110,8 @@ TEST(DescentCertFixture, CurvatureWithoutATermIsZero) {
 }
 
 // Its neighbour: the exact curvature is 2^-1200, 2^-2148 or 2^-1800, positive, and the products
-// underflow to 0, in the last case H d already. That is not an exact 0: the sign of the curvature
-// is not known to the enclosure. So also for a caller under "denormals are zero", for whom a
-// subnormal d_2 compares equal to 0.
+// underflow to 0, in the last case H d already. That is not an exact 0: the upper end is above it.
+// So also for a caller under "denormals are zero", for whom a subnormal d_2 compares equal to 0.
 TEST(DescentCertFixture, CurvatureThatUnderflowsIsNotZero) {
     const std::array<std::array<double, 2>, 3> pairs = {
         {{1.0, 0x1p-600}, {1.0, 0x1p-1074}, {0x1p-600, 0x1p-600}}};
@@ -1192,18 +1207,6 @@ TEST(DescentCertExactLine, BothTrianglesCount) {
     const hc::LineModel m = Line{h, {0, 0}, {0, 0}, {1, 1}}.exact();
     EXPECT_EQ(m.kappa_hat, 2.0);
     EXPECT_EQ(m.kappa_lo, 2.0);
-}
-
-// The slope is -2^-52, less than the error bound of its rounded evaluation.
-TEST(DescentCertExactLine, HasASignWhereTheRoundedEnclosureHasNone) {
-    const Line line{linear(2), {-1, 1}, {0, 0}, {1.0, 1.0 - 0x1p-52}};
-    const std::vector<double> none(2, 0.0);
-    const hc::LineModel rounded =
-        hc::bound_line_model(line.h.view(), line.c, none, line.d, none, none);
-    ASSERT_TRUE(rounded.valid);
-    EXPECT_GE(rounded.gamma_hi, 0.0);
-    const hc::LineModel exact = line.exact();
-    EXPECT_EQ(exact.gamma_hi, -0x1p-52);
 }
 
 TEST(DescentCertExactLine, RefusesWhatIsNoNumber) {
@@ -1729,15 +1732,6 @@ TEST(DescentCertFixture, NonFiniteInputsAreReported) {
     const std::array<hc::Snap, 1> on = {hc::Snap{0, 4.0}};
     EXPECT_TRUE(hc::rounded_step(x, 1.0, d, l, u, on, xp));
     EXPECT_EQ(xp[0], 4.0);
-    // Line model with non-finite or negative bounds.
-    std::vector<double> one = {1.0}, neg = {-1.0}, nan1 = {kNaN};
-    const std::vector<Index> outer1 = {0, 1}, inner1 = {0};
-    const hc::SymCsrView h1{1, outer1.data(), inner1.data(), one.data()};
-    EXPECT_TRUE(hc::bound_line_model(h1, one, one, one, one, one).valid);
-    EXPECT_FALSE(hc::bound_line_model(h1, one, neg, one, one, one).valid);
-    EXPECT_FALSE(hc::bound_line_model(h1, nan1, one, one, one, one).valid);
-    EXPECT_THROW((void)hc::bound_line_model(h1, one, one, std::vector<double>{1.0, 2.0}, one, one),
-                 std::invalid_argument);
     // Programming errors throw.
     EXPECT_THROW((void)hc::rounded_step(x, 1.0, std::vector<double>{1.0, 2.0}, lo, up, {}, xp),
                  std::invalid_argument);

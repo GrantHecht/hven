@@ -1105,6 +1105,20 @@ reads the first level-2 heading as the release's version. At the release it beco
   ordinary steps: more solves run to the iteration limit where the kernel gave up earlier. That is so
   where a side can only be added on a pivot below about 4e-11, because each step then goes as far as
   the tolerance of the side lets it, and seldom, without a lower limit, with ordinary data.
+- **Changed (internal, the active-set QP kernel, which no option selects): whether a free variable
+  moves with the others is one test of its own curvature.** The free variables that take a Newton
+  step together are those of a factorization of the Hessian over them. A variable is taken in if
+  what is left of its curvature beside the others is more than about a hundred roundings of the
+  curvature itself, and this is asked before anything changes. Before, the kernel also carried a
+  lower bound of the smallest curvature over all of them, asked for a new one with each variable,
+  and stopped, or took several variables in at once, where rounding left none. A variable that is
+  refused stays at its value and is moved by itself. What `optimal`, `infeasible` and `unbounded`
+  rest on has not changed. A solve whose free variables come in one after another can need far fewer
+  iterations. The price: two such variables that belong together come nearer to the
+  minimizer over both only in turns. Where the objective has no lower limit and the variables grow
+  beyond about 1e25, that can go on to the iteration limit. And a free variable with nothing to be
+  gained by it now waits for the test of the end. Some problems with negative curvature and no
+  lower limit end "second order not verified" for it, and some others no longer do.
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
   calls the answer certified where it finds one; the message of an optimal end then does not

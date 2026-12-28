@@ -72,13 +72,6 @@ HVEN_CERT_NOINLINE double unit_body(const ColumnLimit &l, double factor) {
     return l.formed ? times_unit(l, factor) : kNoLimit;
 }
 
-HVEN_CERT_NOINLINE double passing_body(const ColumnLimit &l) {
-    if (!l.formed) {
-        return kNoLimit;
-    }
-    return sub_dn(times_unit(l, kCertificateStationarityFactor), mul_up(3.0, l.rounding));
-}
-
 HVEN_CERT_NOINLINE double weak_body(double gradient, double error, double tolerance) {
     const double size = add_up(std::fabs(gradient), error);
     if (!std::isfinite(size)) { // before the maximum, which is 1 for a NaN
@@ -128,10 +121,6 @@ double kept_limit(const ColumnLimit &l) {
 double end_limit(const ColumnLimit &l) {
     const FpEnvGuard guard;
     return unit_body(l, kCertificateStationarityFactor);
-}
-double passing_limit(const ColumnLimit &l) {
-    const FpEnvGuard guard;
-    return passing_body(l);
 }
 double weak_limit(double gradient, double gradient_error, double tolerance) {
     const FpEnvGuard guard;

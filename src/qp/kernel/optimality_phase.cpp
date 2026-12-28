@@ -74,8 +74,6 @@ double Solve::limit_of_column(Index j, Reach reach) const {
         return cert::work_limit(c);
     case Reach::kNewton:
         return cert::newton_limit(c);
-    case Reach::kPassing:
-        return cert::passing_limit(c);
     case Reach::kKept:
         break;
     }
@@ -126,12 +124,12 @@ bool Solve::beyond_tolerance(Index l, double multiplier, Reach reach) const {
     return false;
 }
 
-bool Solve::counts_against_the_end(Index l, double multiplier, Reach reach) const {
+bool Solve::counts_against_the_end(Index l, double multiplier) const {
     if (options_.dual_rule == cert::DualRule::kOneScale) {
-        return beyond_tolerance(l, multiplier, reach);
+        return beyond_tolerance(l, multiplier, Reach::kKept);
     }
-    const auto beyond = [this, reach](Index j) {
-        return !(two_.left_over[at(j)] <= limit_of_column(j, reach));
+    const auto beyond = [this](Index j) {
+        return !(two_.left_over[at(j)] <= limit_of_column(j, Reach::kKept));
     };
     if (!is_slack(l)) {
         return beyond(l);
@@ -149,20 +147,6 @@ bool Solve::counts_against_the_end(Index l, double multiplier, Reach reach) cons
         }
     }
     return false;
-}
-
-Solve::Turn Solve::turn_of(Index l, double multiplier) const {
-    if (state(l) != LabelState::kTemporary || !may_not_join(l)) {
-        return Turn::kNow;
-    }
-    // With one scale there is one limit, and a label that asks here is beyond it.
-    if (!counts_against_the_end(l, multiplier, Reach::kPassing)) {
-        return Turn::kNever;
-    }
-    if ((two_.no_room[at(l)] & kHeld) != 0) {
-        return Turn::kLastHeld;
-    }
-    return counts_against_the_end(l, multiplier) ? Turn::kNow : Turn::kLast;
 }
 
 void Solve::renew_limits(Index l) {
@@ -285,13 +269,10 @@ bool Solve::start_optimality() {
     if (out_.optimality.starts++ == 0) {
         two_.direction.assign(at(total()), 0.0);
         two_.reduced.restart(std::min(options_.superbasic_limit, total()));
-        two_.refused.assign(at(total()), {});
+        two_.refused_at.assign(at(total()), -1);
         two_.set_aside.assign(at(total()), 0);
         two_.went_back_at.assign(at(total()), -1);
         two_.no_room.assign(at(total()), 0);
-        two_.had_its_turn.assign(at(total()), -1);
-        two_.product.assign(at(n_), 0.0);
-        two_.product_error.assign(at(n_), 0.0);
         prepare_multipliers();
         two_.weight.assign(at(total()), 1.0);
         two_.role.reserve(at(total()));
@@ -348,15 +329,6 @@ void Solve::check_gradient() const {
         throw std::logic_error("QP kernel: the gradient is not that of the present point");
     }
 }
-
-void Solve::check_bound() const {
-    if (testing::OptimalityPhaseSeam::carries) { // it carries a label that was not released
-        return;
-    }
-    if (two_.reduced.size() > 0 && !two_.curvature.lambda.defined) {
-        throw std::logic_error("QP kernel: a label is carried beside a factor without a bound");
-    }
-}
 #endif
 
 bool Solve::relabel(Index l, LabelState to) {
@@ -387,24 +359,24 @@ namespace {
 // end the iteration: in between the labels of the basis stay the same.
 //   S          times the choice is made again with an empty ledger: the second chance, one in a
 //              solve.
-//   Q          times it is made again without the older refusals to let a label join: once.
 //   F <= L     times the factors are made anew: updated ones once, at the first entry, and fresh
 //              ones only at a later entry than theirs.
 //   F + 1      times an end with fresh factors asks for a direction that was read on others: that
 //              which the iteration began with, and one for each time of F. Read anew it is not old.
 //   R          resets.
-//   U          times an updated factor of the reduced Hessian is formed anew: once, because only an
-//              exchange updates it.
-// Each of these C = 2 L + 1 + R + S + Q + U makes a round, and at most one more follows for the
+//   U          times the factor of the reduced Hessian is given up: an updated one once, because
+//              only an exchange updates it, and one that was not updated once (`restarted`).
+//   V <= U     times a factor that is formed anew leaves labels out. One that has just been formed
+//              takes in each of its labels.
+// Each of these C = 2 L + 1 + R + S + U + V makes a round, and at most one more follows for the
 // choice of a direction, as at the start: 2 (C + 1) rounds and C + 1 directions. On each of these
 // the answer "unbounded" is refuted by a real side at most once, because the ratio test has that
 // side from then on: C + 1 more.
 constexpr int rounds_of_an_iteration() {
     constexpr int kSecondChances = 1;
-    constexpr int kLastQuestions = 1;
-    constexpr int kRenewals = 1;
+    constexpr int kGivenUp = 2;
     constexpr int kRepeats = 2 * basis::kLadderEntries + 1 + static_cast<int>(kResetsAtOptimum) +
-                             kSecondChances + kLastQuestions + kRenewals;
+                             kSecondChances + 2 * kGivenUp;
     return 3 * (kRepeats + 1);
 }
 
@@ -416,18 +388,13 @@ Solve::Next Solve::optimality_iteration() {
     two_.newton = false;
     two_.asked = std::exchange(two_.ask_newton, false);
     two_.far.clear();
-    two_.last_question = false;
+    two_.restarted = false;
     bool asked_again = false;
     for (int round = 1;; ++round) {
         count_round();
 #ifdef HVEN_TESTING
-        if (two_.curvature.lambda.defined &&
-            two_.curvature.unit.size() != at(two_.reduced.size())) {
-            throw std::logic_error("QP kernel: the labels of the factor and those of the bound of "
-                                   "its curvature are not the same");
-        }
-        if (testing::OptimalityPhaseSeam::on_bound) {
-            testing::OptimalityPhaseSeam::on_bound(two_.reduced, two_.curvature, layer_.labels());
+        if (testing::OptimalityPhaseSeam::on_factor) {
+            testing::OptimalityPhaseSeam::on_factor(two_.reduced, layer_.labels());
         }
 #endif
         if (round > rounds_of_an_iteration()) {
@@ -454,7 +421,7 @@ Solve::Next Solve::optimality_iteration() {
         }
         if (testing::OptimalityPhaseSeam::stops &&
             testing::OptimalityPhaseSeam::stops(iterations_, two_.carried)) {
-            work = stop_undecided(&ReducedCounters::stops_no_bound);
+            work = stop_undecided(&ReducedCounters::stops_no_sign);
         } else
 #endif
         {
@@ -494,9 +461,6 @@ Solve::Next Solve::optimality_iteration() {
         default:
             asked_again = false; // it stands
             break;
-        }
-        if (work != Work::kUnbounded && ask_a_last_time()) {
-            continue;
         }
         if (work == Work::kAllRefused && take_second_chance(two_.ledger)) {
             continue;
@@ -826,8 +790,9 @@ Solve::Work Solve::choose() {
     if (work == Work::kGoOn) {
         work = move_reduced();
     }
+    // First the factor, which the release needs: labels that it leaves out are to be released too.
     if (work == Work::kGoOn && !two_.newton) {
-        work = thaw();
+        work = form_reduced();
         if (work == Work::kGoOn) {
             work = release();
         }
@@ -911,7 +876,6 @@ bool Solve::take_second_chance(ReleaseLedger &ledger) {
     }
     two_.second_chance_used = true;
     two_.smallest_label = true;
-    ++two_.turn;
     two_.aside = false; // another side can stop them now, and the Newton step
     if (options_.dual_rule != cert::DualRule::kOneScale) {
         two_.stationary = false;
@@ -990,9 +954,7 @@ Solve::Work Solve::release() {
     bool aside = false;
     bool refused = false;
     const bool known = read_place();
-    for (auto *list :
-         {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open, &two_.last, &two_.last_open,
-          &two_.held_again, &two_.held_again_open, &two_.had_turn, &two_.had_turn_open}) {
+    for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open}) {
         list->clear();
     }
     for (Index l = 0; l < total(); ++l) {
@@ -1005,11 +967,6 @@ Solve::Work Solve::release() {
         }
         if (is_set_aside(l)) {
             aside = aside || counts_against_the_end(l, d);
-            continue;
-        }
-        const Turn turn = turn_of(l, d);
-        if (turn == Turn::kNever) {
-            ++out_.reduced.held_by_refusal;
             continue;
         }
         // Released again it would find no place in the factor, and that ends the solve. Beyond the
@@ -1031,13 +988,7 @@ Solve::Work Solve::release() {
         }
         // Also a barred label: it may move, and only not enter the basis. A temporary counts with
         // the size of its multiplier in the caller's units. By the label alone both are one kind.
-        if (turn == Turn::kLast || turn == Turn::kLastHeld) {
-            const bool had = turn == Turn::kLastHeld && two_.had_its_turn[at(l)] == two_.turn;
-            auto &list = turn == Turn::kLast ? (certified ? two_.last : two_.last_open)
-                         : had               ? (certified ? two_.had_turn : two_.had_turn_open)
-                                             : (certified ? two_.held_again : two_.held_again_open);
-            list.push_back({size_in_callers_units(l, d), 1.0, l});
-        } else if (wrong_side || two_.smallest_label) {
+        if (wrong_side || two_.smallest_label) {
             (certified ? two_.sides : two_.sides_open).push_back({d, two_.weight[at(l)], l});
         } else {
             (certified ? two_.held : two_.held_open)
@@ -1048,53 +999,23 @@ Solve::Work Solve::release() {
     // certified sign without one.
     Index best = -1;
     bool direction_stands = false;
-    using List = std::vector<cert::WeightedAmount>;
-    const auto choose = [&](std::initializer_list<std::pair<List *, List *>> kinds) {
-        for (auto [certified, open] : kinds) {
-            if (!certified->empty()) {
-                best = static_cast<Index>((*certified)[at(first_to_release(*certified))].key);
-            } else if (const Work work = certify_by_solve(*open, pass, best); work != Work::kGoOn) {
-                return work;
-            } else {
-                direction_stands = best >= 0;
-            }
-            if (best >= 0) {
-                break;
-            }
+    for (auto [certified, open] :
+         {std::pair(&two_.held, &two_.held_open), std::pair(&two_.sides, &two_.sides_open)}) {
+        if (!certified->empty()) {
+            best = static_cast<Index>((*certified)[at(first_to_release(*certified))].key);
+        } else if (const Work work = certify_by_solve(*open, pass, best); work != Work::kGoOn) {
+            return work;
+        } else {
+            direction_stands = best >= 0;
         }
-        return Work::kGoOn;
-    };
-    Work chosen = choose({{&two_.held, &two_.held_open}, {&two_.sides, &two_.sides_open}});
-    const bool none = chosen == Work::kGoOn && best < 0;
-    if (none) {
-        // Before the second chance, which there is only once: if one of these makes the objective
-        // fall, the ledger may take the others again by itself. First those that have not been held
-        // at a minimizer, then those that have not had their turn: only when each has had it do
-        // they join together, because one that is left out would need the bound that they cost.
-        chosen = choose({{&two_.last, &two_.last_open},
-                         {&two_.held_again, &two_.held_again_open},
-                         {&two_.had_turn, &two_.had_turn_open}});
-    }
-    const bool again = none && best >= 0 && (two_.no_room[at(best)] & kHeld) != 0;
-    if (chosen == Work::kGoOn && again && two_.had_its_turn[at(best)] == two_.turn) {
-        if ((refused || aside) && !two_.second_chance_used) {
-            two_.only_aside = !refused; // joined together these could end the phase
-            return Work::kAllRefused;
+        if (best >= 0) {
+            break;
         }
-        if (two_.no_factor_in != two_.turn) {
-            if (const Work work = join_together(best); work != Work::kGoOn) {
-                return work;
-            }
-            two_.no_factor_in = two_.turn;
-        }
-    }
-    if (chosen != Work::kGoOn) {
-        return chosen;
     }
     if (best >= 0) {
         const double d = two_.multiplier[at(best)];
-        Work work = need_bound();
-        if (work == Work::kGoOn && !direction_stands) {
+        Work work = Work::kGoOn;
+        if (!direction_stands) {
             work = read_direction(best, d > 0.0 ? -1.0 : 1.0);
         }
         if (work == Work::kGoOn) {
@@ -1107,11 +1028,6 @@ Solve::Work Solve::release() {
         two_.released = best;
         two_.released_from = state(best);
         two_.moved = false;
-        two_.turn += again ? 0 : 1;
-        if (again) {
-            two_.had_its_turn[at(best)] = two_.turn;
-        }
-        out_.reduced.released_last += none ? 1 : 0;
         two_.turned_run.released(best);
         write_release(best);
         if (!relabel(best, LabelState::kSuperbasic)) {
@@ -1336,7 +1252,7 @@ Solve::Work Solve::correct_direction(const cert::RaySystem &s, const cert::TwoPa
 
 Solve::Work Solve::read_far_sides() {
     two_.far.clear();
-    const Work formed = form_reduced(false); // the corrections need the factor
+    const Work formed = form_reduced(); // the corrections need the factor
     if (formed != Work::kGoOn) {
         return formed;
     }
@@ -1506,12 +1422,9 @@ Solve::Work Solve::follow_direction() {
             raise(BasisReason::kLuContractViolation);
             return Work::kEnd;
         }
-        Work work = form_reduced(false);
+        Work work = form_reduced();
         if (work != Work::kGoOn) {
             return work;
-        }
-        if (!two_.reduced.stands()) {
-            return stop_undecided(&ReducedCounters::stops_no_factor);
         }
         work = read_direction(two_.carried, two_.direction[at(two_.carried)]);
         if (work == Work::kGoOn) {
@@ -1606,7 +1519,7 @@ Solve::Work Solve::follow_direction() {
     if (blocker >= 0 && two_.carried >= 0 && sides_[at(blocker)].label != two_.carried) {
         // To go past the side the direction needs the factor, with the present basis and labels.
         // Without one the label is held after the step.
-        const Work work = form_reduced(false);
+        const Work work = form_reduced();
         if (work != Work::kGoOn) {
             return work;
         }
@@ -1714,7 +1627,6 @@ Solve::Work Solve::find_entering(Index r, EnteringChoice &choice) {
 // The step has been committed. A side whose label does not get out of the basis stays as it is: the
 // label is basic on it, and the next iteration may meet it again.
 Solve::Work Solve::add_side(const Stop &stop, bool moved) {
-    ++two_.turn;
     const Index l = stop.label;
     if (l == two_.carried) {
         (void)two_.let_go();
@@ -1735,9 +1647,8 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
                 return work;
             }
         }
-        cert::remove_label(two_.reduced, two_.curvature, k);
-        ++two_.labels_left;
-        reduced_has_changed();
+        two_.reduced.remove(k);
+        labels_have_changed();
         side_[at(l)] = stop.side;
         if (is_slack(l)) {
             read_shift(l - n_);
@@ -1789,11 +1700,13 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
                 two_.factor_entries.push_back(c.entry);
             }
         }
-        cert::exchange_label(two_.reduced, two_.curvature, two_.reduced.position(q),
-                             two_.factor_entries);
+        if (consumed) {
+            two_.reduced.enter_from_outside(two_.factor_entries);
+        } else {
+            two_.reduced.enter_basis(two_.reduced.position(q), two_.factor_entries);
+        }
     }
-    ++two_.exchanges;
-    reduced_has_changed();
+    labels_have_changed();
     return stays || hold_carried() ? Work::kDone : Work::kEnd;
 }
 

@@ -81,8 +81,8 @@ TEST_F(ReducedStartTest, WhereItStops) {
         return std::pair{labels(factor), s.stop};
     };
     EXPECT_EQ(two(1.0, 0x1p-40), (std::pair{Labels{0, 1}, Stop::kNoCandidate}));
-    EXPECT_EQ(two(1.0, 0x1p-50), (std::pair{Labels{0}, Stop::kPivot}));
-    EXPECT_EQ(two(0x1p-50, 1.0), (std::pair{Labels{1}, Stop::kPivot})); // the largest first
+    EXPECT_EQ(two(1.0, 0x1p-50), (std::pair{Labels{0, 1}, Stop::kNoCandidate})); // its own entry
+    EXPECT_EQ(two(0x1p-50, 1.0), (std::pair{Labels{1, 0}, Stop::kNoCandidate}));
     EXPECT_EQ(two(0x1p-50, 0x1p-50), (std::pair{Labels{0, 1}, Stop::kNoCandidate}));
     EXPECT_EQ(two(-1.0, -1.0), (std::pair{Labels{}, Stop::kPivot}));
     EXPECT_EQ(two(-1.0, 2.0), (std::pair{Labels{1}, Stop::kPivot}));

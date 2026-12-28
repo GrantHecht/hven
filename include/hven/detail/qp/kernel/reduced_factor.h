@@ -21,12 +21,15 @@
 ///
 /// THE FACTOR SOLVES; IT PROVES NOTHING. That M is positive definite is shown by
 /// bound_smallest_eigenvalue() alone, on a matrix with an error bound. What the solves here return
-/// carries the rounding of every change since the factor was last made anew, and that of the
+/// carries the rounding of every change since the factor was last started, and that of the
 /// entries. No bound is given for it, so a caller tests what it uses. Each exchange of the basis
 /// adds the error of the rates it was made with; updated() tells whether there was one.
 ///
 /// A PIVOT is a diagonal entry of the matrix that is left when the labels before it have been
-/// eliminated: R_jj^2, not R_jj. Every pivot test is written so that a NaN fails it.
+/// eliminated: R_jj^2, not R_jj. THE TEST OF A PIVOT, wherever a label comes in: with it as the
+/// k-th label it has to be > max(100, k + 1) u M_jj, M_jj the label's own diagonal entry and
+/// u = 2^-53. Below that it can be the rounding of the elimination. The units of the labels change
+/// nothing in it but by rounding. It is written so that a NaN fails it.
 ///
 /// Compiled strict and run under FpEnvGuard, so the factor is the same bit by bit on every
 /// platform; no hypot() of a library is called. Work arrays are sized before the guard. Without
@@ -44,16 +47,11 @@ namespace hven::detail::cert {
 ///   PartialCholesky p(diagonal, limit);
 ///   while ((k = p.next()) >= 0) p.take(column k of M);
 ///
-/// Of the candidates left the one with the largest pivot is named, of equal ones the
-/// first: give them in increasing order of their labels. It stops when that pivot is not > 0 or not
-/// > max(100, n + 1) u tr, at `limit` candidates, and when none is left. u = 2^-53, tr is the sum
-/// of the diagonal entries of M over the candidates taken and this one, and n is their number:
-/// below that no bound of the smallest eigenvalue can be expected (ReducedFactor::accepts()).
-///
-/// Given the rounding error of each diagonal entry, the pivot is measured with the candidate's own
-/// entry in the place of tr, and has to exceed that error too: the larger of the two is its limit.
-/// The one is named whose pivot is the largest part of its entry, and it stops where that fails. So
-/// the units of the labels change nothing but by rounding.
+/// Of the candidates left the one is named whose pivot is the largest part of its diagonal entry,
+/// so that rounding grows least; of equal parts, as all are at the start, the largest pivot, and
+/// the first of those: give them in increasing order of their labels. It stops when that pivot
+/// fails its test, at `limit` candidates, and when none is left. Given the rounding error of each
+/// diagonal entry, the pivot has to exceed that too: the larger of the two is its limit.
 ///
 /// A candidate whose pivot is not finite is refused, and the others go on without it, however it
 /// came about: as a diagonal entry, as the entry that replaces it in take(), or by the elimination
@@ -65,11 +63,11 @@ namespace hven::detail::cert {
 class PartialCholesky {
   public:
     /// `diagonal`: M_kk by candidate.
-    /// `error`: of each of them, or empty for the trace. With one that is not finite the candidate
-    /// is not taken. @throws std::invalid_argument if limit < 0 or the sizes differ.
+    /// `error`: of each of them, or empty. With one that is not finite the candidate is not taken.
+    /// @throws std::invalid_argument if limit < 0 or the sizes differ.
     PartialCholesky(std::span<const double> diagonal, Index limit,
                     std::span<const double> error = {});
-    /// The candidate with the largest pivot left, or -1: stop() says why. Without a take() in
+    /// The candidate that comes next, or -1: stop() says why. Without a take() in
     /// between the answer is the same.
     [[nodiscard]] Index next() const { return next_; }
     /// The column of M for the candidate that next() has named, by candidate. Its own entry
@@ -82,7 +80,7 @@ class PartialCholesky {
     enum class Stop : std::uint8_t {
         kNotYet,
         kNoCandidate, ///< each one is taken or was refused
-        kPivot,       ///< the largest pivot left fails the test
+        kPivot,       ///< the pivot that is the largest part of its entry fails the test
         kLimit,       ///< `limit` are taken, and one is left whose pivot would pass
         kUnsupported, ///< no guard for this environment
     };
@@ -93,15 +91,12 @@ class PartialCholesky {
   private:
     friend class ReducedFactor;
     void choose();
-    // What the pivot of candidate k, with this diagonal entry, has to exceed.
-    [[nodiscard]] double least_pivot(std::size_t k, double diagonal) const;
     std::vector<double> diagonal_;    // as given, by candidate
-    std::vector<double> error_;       // of these; empty: measured with the trace
+    std::vector<double> error_;       // of these, or empty
     std::vector<double> pivot_;       // by candidate: what is left of its diagonal entry
     std::vector<double> row_;         // R by rows, each by candidate
     std::vector<std::uint8_t> state_; // by candidate: open, taken, refused
     std::vector<Index> taken_;
-    double trace_ = 0.0; // the diagonal entries of those taken
     Index limit_ = 0;
     Index next_ = -1;
     Stop stop_ = Stop::kNotYet;
@@ -110,9 +105,9 @@ class PartialCholesky {
 /// The factor with its labels.
 ///
 /// The labels are always those that the calls have left, in order. The factor can be lost: then
-/// stands() is false, solve() throws, the changes below go on with the labels alone, and make() is
-/// the way back. Whether that is allowed to happen, and what the caller then does, is not decided
-/// here.
+/// stands() is false, solve() throws, no label joins, the other changes below go on with the labels
+/// alone, and start() is the way back. Whether that is allowed to happen, and what the caller then
+/// does, is not decided here.
 class ReducedFactor {
   public:
     /// Without a label it stands. @throws std::invalid_argument if capacity < 0.
@@ -136,42 +131,12 @@ class ReducedFactor {
     /// @throws std::invalid_argument if a candidate has no label, two that are taken have the same,
     /// or more are taken than fit.
     void start(const PartialCholesky &p, std::span<const Index> label);
-    /// The factor of the matrix whose entries i <= j are matrix[i + j n], n = size(), for the
-    /// labels as they are and in their order: the layout and the matrix of
-    /// bound_smallest_eigenvalue(). Returns stands(): false if a pivot is not finite or not > 0.
-    /// @throws std::invalid_argument if the size differs.
-    bool make(std::span<const double> matrix);
-
-    /// A label joins at the end. `column` has its entries of M: with the labels here in order, and
-    /// last with itself, as DirectionResiduals::entry has them. Returns stands(): false if the new
-    /// pivot is not finite or not > 0; the label has joined all the same. No other pivot test.
+    /// A label joins at the end if its pivot passes the test above. `column` has its entries of M:
+    /// with the labels here in order, and last with itself, as DirectionResiduals::entry has them.
+    /// The pivot is formed and tested before anything changes. False: it failed, or the factor does
+    /// not stand; labels and factor are what they were.
     /// @throws std::invalid_argument if the size differs, the label is here, or the factor is full.
-    bool append(Index label, std::span<const double> column);
-
-    /// Whether a label may join the labels here without a move: only if a bound of the smallest
-    /// eigenvalue can be expected for the enlarged M, which will be formed in units: for the labels
-    /// here in those of `kept`, for the new one in reduced_unit(diagonal). `curvature` and
-    /// `diagonal` are given without a unit and are multiplied here. With tr the sum of the diagonal
-    /// entries, those of the labels here (as the factor has them) and `diagonal`, the label's own,
-    /// and n their number, both of these must be > max(100, n + 1) u tr, all in units:
-    /// - `curvature`, the label's pivot, i.e. what is left of `diagonal` along the direction
-    ///   conjugate to the labels here; it can be a lower bound;
-    /// - `kept.lambda`, a lower bound of the smallest eigenvalue of the present M, which is in the
-    ///   units of `kept` already; `kept` is not read if there is no label here. False without a
-    ///   bound.
-    /// The smallest eigenvalue of the enlarged M is at most either of the true numbers, and
-    /// bound_smallest_eigenvalue() can show nothing below its own shift, about (n + 1) u tr. That
-    /// the test is met does not make the bound certain. Not every label here has passed it: one
-    /// that joins where its step has ended is not asked. False if a number that is read is not
-    /// finite or there is no guard for this environment.
-    /// @throws std::invalid_argument if the factor does not stand, or there is a bound without one
-    /// unit for each label here.
-    [[nodiscard]] bool accepts(double curvature, const KeptBound &kept, double diagonal) const;
-
-    /// A label joins at the end without its column, and the factor is lost: for a caller that forms
-    /// the whole matrix anew before it solves again. @throws std::invalid_argument if the label is
-    /// here or the factor is full.
-    void join(Index label);
+    [[nodiscard]] bool append(Index label, std::span<const double> column);
 
     /// The label at `k` leaves, the basis stays: the row and the column k of M go. Returns
     /// stands(); without a label left it stands, also if it was lost before. @throws
@@ -181,14 +146,18 @@ class ReducedFactor {
     /// The label at `k` enters the basis and leaves here. `entry`: by label here, that of its
     /// column (B^-1 a_j) at the position of the label that leaves the basis. Then column j of Z
     /// becomes z_j - (entry_j / entry_k) z_k, and the factor becomes that of the new M, to
-    /// rounding. Returns stands(): false also if a pivot is not finite or not > 0, or an entry
-    /// is not finite; without a label left it stands. @throws std::invalid_argument if there is no
+    /// rounding as long as nothing overflows or underflows on the way. Returns stands(): false also
+    /// if a pivot is not finite or not > 0, or an entry is not finite; without a label left it
+    /// stands. The test of a pivot is not made. @throws std::invalid_argument if there is no
     /// position k or the size differs.
     bool enter_basis(Index k, std::span<const double> entry);
-    /// A label that is not here has entered the basis, and no column of Z has changed: the factor
-    /// stays, as an updated one.
-    void keep_over_exchange() { updated_ = true; }
-    /// The factor stands, and the basis was changed since it was made from a matrix.
+    /// A label that is not here has entered the basis; `entry` as above. If every one is 0, no
+    /// column of Z has changed and the factor stays, as an updated one. These entries are computed,
+    /// and one can be 0 by rounding alone. Otherwise the curvature along the new label is in M,
+    /// which is not known here, and the factor is lost. Returns stands().
+    /// @throws std::invalid_argument if the size differs.
+    bool enter_from_outside(std::span<const double> entry);
+    /// The factor stands, and the basis was changed since it was started.
     [[nodiscard]] bool updated() const { return updated_ && stands_ && !labels_.empty(); }
 
     /// The labels stay, the factor does not stand any more. To be called when M changes in another
@@ -204,30 +173,12 @@ class ReducedFactor {
     [[nodiscard]] double entry(Index i, Index j) const;
 
   private:
-    void add(Index label);
     std::vector<double> r_; // by columns, packed: R_ij at i + j (j + 1) / 2
     std::vector<double> work_;
     std::vector<Index> labels_;
     Index capacity_ = 0;
     bool stands_ = true;
-    bool updated_ = false; // an exchange since the labels were last given a matrix, or none left
+    bool updated_ = false; // an exchange since the factor was last started, or none left
 };
-
-/// The label at `k` leaves the factor. A bound of the smallest eigenvalue stands, because fewer
-/// directions are left, and loses the unit of the label; without a bound nothing is taken from it.
-/// Returns as ReducedFactor::remove(). @throws std::invalid_argument, with nothing changed, if
-/// there is no position k or the bound has not one unit for each label.
-bool remove_label(ReducedFactor &factor, KeptBound &kept, Index k);
-
-/// A label enters the basis: the one at `k`, or for k = -1 one that is not in the factor; `entry`
-/// as in ReducedFactor::enter_basis(). The directions that are left when a label of the factor has
-/// entered are among the old ones, each with the entry of its own label as before, so a bound
-/// stands and loses the unit of the label. If the label comes from elsewhere, M stays only where
-/// every entry is exactly 0. These entries are computed: one that is 0 only by rounding keeps a
-/// bound that the new matrix may not have. Else it has the curvature along the new label in it,
-/// which is not known here: factor and bound are lost. Returns stands(). @throws
-/// std::invalid_argument, with nothing changed, if there is no position k, `entry` has another
-/// size, or the bound has not one unit for each label.
-bool exchange_label(ReducedFactor &factor, KeptBound &kept, Index k, std::span<const double> entry);
 
 } // namespace hven::detail::cert

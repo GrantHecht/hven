@@ -135,11 +135,6 @@ TEST_F(DualLimits, EveryLimitIsRoundedDown) {
         expect_just_below(newton_limit(l), dy_add(m, f), 2);
         expect_just_below(kept_limit(l), dy_add(ten, f), 4);
         expect_just_below(end_limit(l), ten, 2);
-        // The difference may cancel: its error is that of the two terms.
-        const Dyadic gap = dy_sub(dy_sub(ten, dy_mul(decode(3.0), f)), decode(passing_limit(l)));
-        const double size = 10.0 * l.unit + 3.0 * l.rounding;
-        EXPECT_GE(dy_sign(gap), 0);
-        EXPECT_LE(dy_cmp(gap, decode(0x1p-50 * size)), 0);
     }
 }
 
@@ -172,7 +167,7 @@ TEST_F(DualLimits, WithoutItsNumbersAColumnHasNoLimit) {
             EXPECT_TRUE(std::isnan(l.unit));
             EXPECT_EQ(l.rounding, kInf);
             for (const double limit :
-                 {work_limit(l), newton_limit(l), kept_limit(l), end_limit(l), passing_limit(l)}) {
+                 {work_limit(l), newton_limit(l), kept_limit(l), end_limit(l)}) {
                 EXPECT_EQ(limit, -1.0); // not even 0 is within it
             }
         }
@@ -277,8 +272,8 @@ TEST_F(DualLimits, TheModeOfTheCallerDoesNotMatter) {
         const Row y{0x1.8p-1070};
         const ColumnLimit l = column_limit(a.view(), 0, 1.7, 0x1.8p-1070, y, kTol);
         const ColumnLimit end = column_limit_at_end(a.view(), 0, 1.7, 0.1, y, kTol);
-        return Row{l.unit,   l.rounding,   newton_limit(l), kept_limit(l),   end_limit(l),
-                   end.unit, end.rounding, end_limit(end),  passing_limit(l)};
+        return Row{l.unit,       l.rounding, newton_limit(l), kept_limit(l),
+                   end_limit(l), end.unit,   end.rounding,    end_limit(end)};
     };
     const Row expected = run();
     const unsigned before = _mm_getcsr();

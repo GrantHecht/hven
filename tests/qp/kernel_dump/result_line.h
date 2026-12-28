@@ -291,7 +291,7 @@ inline void write_optimality(Line &l, const KernelResult &r) {
     write(l, r.optimality);
     l.name("reduced");
     constexpr std::size_t written = offsetof(ReducedCounters, stops_passed_over) / sizeof(Index);
-    static_assert(written == 28, "a counter of ReducedCounters was added or removed before "
+    static_assert(written == 22, "a counter of ReducedCounters was added or removed before "
                                  "stops_passed_over, which changes the lines of older dumps: a new "
                                  "one belongs behind stops_passed_over");
     l.counters(r.reduced, sizeof(ReducedCounters) / sizeof(Index) - written);

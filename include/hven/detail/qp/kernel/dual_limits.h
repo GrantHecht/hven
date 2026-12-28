@@ -63,14 +63,6 @@ struct ColumnLimit {
 /// 10 m_j: the limit of the finished point. Nothing is added to it: a rounding bound counts against
 /// the point there.
 [[nodiscard]] double end_limit(const ColumnLimit &l);
-/// 10 m_j - 3 F_j, rounded down; it can be below 0. It decides work only: the finished point is
-/// tested by itself. For a tolerance of at most 1/20 it is shown by hand, to first order in the
-/// rounding, that a sum of |d_j|, d_j in double, and of the rows that lose their multiplier passes
-/// that test if it is within this limit, at the same x and y and if the test drops the same rows:
-/// 3 F_j covers the rounding of d_j, that of the sum, and what the limit there is below 10 m_j.
-/// Nothing is said for a larger tolerance.
-[[nodiscard]] double passing_limit(const ColumnLimit &l);
-
 /// 10 m_j from ABOVE: 10 tolerance max(1, |g_j| + gradient_error), every operation rounded up. So
 /// it is at least what the exact gradient entry gives, and a multiplier beyond it is beyond that
 /// too. +inf if the sum is not finite: then no multiplier is.
