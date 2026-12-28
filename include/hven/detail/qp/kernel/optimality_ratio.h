@@ -66,8 +66,8 @@ struct OptimalityRatio {
 /// The step that ends at `side`, for a limit >= 0: exactly to a bound; to a row side at least its
 /// expansion / rate, at most the limit.
 [[nodiscard]] double optimality_step_to(const HardSide &side, double limit);
-/// Whether a step that ends at `side` may be replaced by one of length 0, if it cannot be
-/// certified: x is on the bound, or the row side is no further away than its expansion.
+/// Whether a step that ends at `side` can be due to the expanding tolerance alone, so that it is no
+/// real one: x is on the bound, or the row side is no further away than its expansion.
 [[nodiscard]] bool step_may_be_zero(const HardSide &side);
 
 /// A column that can take the place of a basic label that ended a step. `entry` is the product of

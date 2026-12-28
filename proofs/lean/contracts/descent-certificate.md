@@ -33,7 +33,7 @@ steps without a proof of their descent, and `rounded_step` forms the same point 
 bound. What this sheet says of the step, of the step rule and of the descent test holds at the pin
 only. The enclosures of the gradient, of the slope and of the curvature are still used.
 
-The module exists; the solver does not call it.
+At the pin the module existed and the solver did not call it.
 The formulas of the code were compared with the transcription by reading; `add_up`, `mul_up`,
 `mul_dn` and `T_hi` also by running the compiled code on edge values and random inputs, with no
 difference found. This is not a proof. The code

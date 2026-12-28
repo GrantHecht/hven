@@ -120,14 +120,14 @@ class ReleaseLedger {
     // Stretches, steps and resets are counted whether or not the next release is read: a line or a
     // milestone from before must not seem lower after a reset.
 
-    /// The value can be higher from here on, or is not compared: a step that raised the objective,
-    /// a reset, a repair, the start of the phase.
+    /// The value can be higher from here on, or is not compared: a reset, a repair, the start of
+    /// the phase.
     void begin_stretch() {
         ++stretch_;
         ++counters_.stretches;
         steps_ = 0;
     }
-    /// A step whose descent is certified.
+    /// A step that is known to lower the value. Neither phase knows of one.
     void count_step() {
         steps_ += steps_ < kMostCounted ? 1 : 0;
         ++counters_.steps;

@@ -1095,9 +1095,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   it is written. Before, it asked at each step for a proof that the objective falls, and ended
   without an answer where rounding left the proof out. Now a direction ends where no step along it can
   be made, or where a side cannot be added; the variable stays at the point reached and another one
-  has its turn. What stands behind `infeasible` and `unbounded` has not changed. The price: a problem
-  without a lower limit whose data are very small in places can run to the iteration limit, where the
-  kernel gave up earlier.
+  has its turn. What stands behind `infeasible` and `unbounded` has not changed. The price: more
+  solves run to the iteration limit where the kernel gave up earlier. Without a lower limit that can
+  happen with ordinary data, and with one where a side can only be added on a pivot below about
+  4e-11: each step then goes as far as the tolerance of the side lets it.
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
   calls the answer certified where it finds one; the message of an optimal end then does not

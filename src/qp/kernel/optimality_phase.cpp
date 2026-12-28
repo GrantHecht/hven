@@ -3,8 +3,8 @@
 
 // optimality_phase.cpp -- the optimality phase of the QP kernel
 // (detail/qp/kernel/optimality_phase.h; the state is in solve.h). Compiled under the target's
-// ordinary flags: it chooses labels and directions. That the objective falls, that a point is
-// feasible and how large the error of a multiplier can be are decided in strict-FP units.
+// ordinary flags: it chooses labels, directions and steps. That a point is feasible, that a ray
+// falls without end and how large the error of a multiplier can be are decided in strict-FP units.
 
 #include <algorithm>
 #include <array>
