@@ -1,0 +1,592 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The judge of an "optimal" without a proof of the second order (support/exact_optimal.h). Each
+// rule has a claim that breaks it alone, and right claims at its edges. Then points that must never
+// be called optimal, with the kernel itself.
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/optimality_phase.h>
+
+#include "qp/support/exact_optimal.h"
+#include "qp/support/known_answers.h"
+
+namespace {
+
+using namespace hven::detail::kernel;
+using hven::detail::basis::LabelState;
+using hven::detail::basis::NonbasicSide;
+using hven::kernel_test::Index;
+using hven::kernel_test::judge_optimal;
+using hven::kernel_test::kInf;
+using hven::kernel_test::OptimalReading;
+using Report = hven::detail::cert::SecondOrder;
+using Reduced = OptimalReading::Reduced;
+using Dense = hven::known_answers::Dense;
+using List = std::vector<Index>;
+using Values = std::vector<double>;
+
+constexpr LabelState kB = LabelState::kBasic;
+constexpr LabelState kN = LabelState::kNonbasic;
+constexpr LabelState kS = LabelState::kSuperbasic;
+constexpr LabelState kT = LabelState::kTemporary;
+constexpr NonbasicSide kLo = NonbasicSide::kLower;
+constexpr NonbasicSide kUp = NonbasicSide::kUpper;
+
+constexpr double kTol = 0x1p-30;       // of optimality: products with it are exact
+constexpr double kLimit = 10.0 * kTol; // of a slope where |g_j| <= 1
+
+struct Claim {
+    hven::known_answers::Problem q; // h empty: H = 0
+    Values x;
+    Values y;
+    Values z;
+    std::vector<LabelState> state;
+    std::vector<NonbasicSide> side{}; // empty: all lower
+    std::vector<SnappedPair> snapped{};
+    bool declared = false;
+    double radius = kInf;
+
+    template <class F> auto with_input(F &&f) const {
+        const hven::known_answers::Stored stored(q);
+        KernelInput in = stored.input();
+        in.optimality_tolerance = kTol;
+        in.convex_declared = declared;
+        in.trust_radius = radius;
+        return f(in);
+    }
+    [[nodiscard]] std::vector<NonbasicSide> sides() const {
+        return side.empty() ? std::vector<NonbasicSide>(state.size(), kLo) : side;
+    }
+    [[nodiscard]] OptimalReading judged(Report report, const std::optional<List> &list) const {
+        KernelResult r;
+        r.x = x;
+        r.row_multipliers = y;
+        r.bound_multipliers = z;
+        r.labels.state = state;
+        r.labels.side = sides();
+        r.snapped = snapped;
+        return with_input([&](const KernelInput &in) {
+            return judge_optimal(in, r, report, list ? &*list : nullptr);
+        });
+    }
+    [[nodiscard]] OptimalReading judged(const std::optional<List> &list) const {
+        return judged(Report::kIndicated, list);
+    }
+    // J, read from a claim that names every label that may be in it.
+    [[nodiscard]] List weak() const {
+        List all;
+        for (std::size_t l = 0; l < state.size(); ++l) {
+            if (state[l] == kN || state[l] == kT) {
+                all.push_back(static_cast<Index>(l));
+            }
+        }
+        const OptimalReading out = judged(all);
+        EXPECT_EQ(out.false_word, "");
+        return out.weak;
+    }
+};
+
+hven::known_answers::Problem problem(Dense h, Values cost,
+                                     std::vector<hven::known_answers::Sides> box, Dense a = {},
+                                     std::vector<hven::known_answers::Sides> sides = {}) {
+    hven::known_answers::Problem p;
+    p.h = std::move(h);
+    p.cost = std::move(cost);
+    p.box = std::move(box);
+    p.a = std::move(a);
+    p.sides = std::move(sides);
+    return p;
+}
+
+double above(double v) { return std::nextafter(v, kInf); }
+
+// ---- the first-order part -----------------------------------------------------------------------
+
+// x0^2 / 2 at 0, superbasic, beside x1 with the cost 1024 at its lower bound 0. A limit read from
+// the largest entry of the cost would be 1024 times that of x0.
+TEST(ExactOptimal, ASlopeIsReadAgainstTheLimitOfItsColumn) {
+    const auto with = [](double slope) {
+        return Claim{
+            problem({{1.0, 0.0}, {0.0, 0.0}}, {slope, 1024.0}, {{-kInf, kInf}, {0.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {0.0, 1024.0},
+            {kS, kN}}
+            .judged(List{});
+    };
+    EXPECT_EQ(with(kLimit).false_word, "");
+    EXPECT_EQ(with(-kLimit).false_word, "");
+    EXPECT_EQ(with(above(kLimit)).false_word, "beyond the limit of its column: variable 0");
+    EXPECT_EQ(with(-above(kLimit)).false_word, "beyond the limit of its column: variable 0");
+    // At a side only the wrong sign counts, and at equal sides none.
+    Claim side{problem({}, {-kLimit, 1024.0}, {{0.0, 1.0}, {0.0, 1.0}}),
+               {0.0, 0.0},
+               {},
+               {-kLimit, 1024.0},
+               {kN, kN}};
+    EXPECT_EQ(side.judged(Report::kConvex, std::nullopt).false_word, "");
+    side.q.cost[0] = side.z[0] = -above(kLimit);
+    EXPECT_EQ(side.judged(Report::kConvex, std::nullopt).false_word,
+              "beyond the limit of its column: variable 0");
+    side.q.box[0] = {0.0, 0.0};
+    EXPECT_EQ(side.judged(Report::kConvex, std::nullopt).false_word, "");
+    // The limit grows with the gradient of the column, H x included: here it is 8.
+    Claim steep{problem({{8.0}}, {8.0 * kLimit}, {{-kInf, kInf}}), {1.0}, {}, {0.0}, {kS}};
+    steep.q.cost[0] = -8.0 + 0x1p-30;
+    EXPECT_EQ(steep.judged(List{}).false_word, "");
+    steep.q.cost[0] = -8.0 + 0x1p-26;
+    EXPECT_EQ(steep.judged(List{}).false_word, "beyond the limit of its column: variable 0");
+}
+
+// The slope of x0 is 0 and x1 makes the one scale 1024. A multiplier of 2^-26 for x0 would call its
+// side strong.
+TEST(ExactOptimal, ABoundMultiplierIsTheSlopeOfItsColumn) {
+    Claim c{problem({}, {0.0, 1024.0}, {{0.0, 1.0}, {0.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {kTol, 1024.0},
+            {kN, kN}};
+    EXPECT_EQ(c.judged(List{0}).false_word, "");
+    for (const double z : {above(kTol), -above(kTol), 0x1p-26}) {
+        c.z[0] = z;
+        EXPECT_EQ(c.judged(List{0}).false_word,
+                  "a multiplier too far from the slope of its column: variable 0");
+    }
+    // So a multiplier can be of the wrong sign and a little above the limit: it is weak.
+    c.q.cost[0] = -kLimit;
+    c.z[0] = -kLimit - 0.5 * kTol;
+    EXPECT_EQ(c.weak(), List{0});
+    // The slope 2^40 + 2^-14 of x0 is no double: the nearest one is right, the next one is not.
+    c = {problem({}, {0.0, 0x1p40, 0x1p-14}, {{0.0, 1.0}, {-kInf, kInf}, {-kInf, kInf}},
+                 {{-1.0, 1.0, 0.0}, {-1.0, 0.0, 1.0}}, {{0.0, kInf}, {0.0, kInf}}),
+         Values(3),
+         {0x1p40, 0x1p-14},
+         {0x1p40, 0.0, 0.0},
+         {kN, kB, kB, kN, kN}};
+    EXPECT_EQ(c.judged(List{}).false_word, "");
+    c.z[0] = above(0x1p40);
+    EXPECT_EQ(c.judged(List{}).false_word,
+              "a multiplier too far from the slope of its column: variable 0");
+}
+
+TEST(ExactOptimal, WhatTheTestOfAFinishedPointRefusesIsAFalseWord) {
+    const Claim outside{problem({{1.0}}, {0.0}, {{1.0, 2.0}}), {0.0}, {}, {0.0}, {kS}};
+    EXPECT_EQ(outside.judged(List{}).false_word, "outside its box: variable 0");
+}
+
+// ---- what the word rests on ---------------------------------------------------------------------
+
+TEST(ExactOptimal, TheGroundOfTheWordIsThere) {
+    Claim c{problem({{1.0, 0.0}, {0.0, 0.0}}, {0.0, 0.0}, {{0.0, 1.0}, {0.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {0.0, 0.0},
+            {kN, kN}};
+    const auto convex = [&] { return c.judged(Report::kConvex, std::nullopt).false_word; };
+    EXPECT_EQ(convex(), "");
+    c.q.h[1][1] = -0x1p-1074;
+    EXPECT_EQ(convex(), "H is not diagonal without a negative entry");
+    c.q.h = {{1.0, 0x1p-1074}, {0x1p-1074, 1.0}}; // convex, but not to be seen from the entries
+    EXPECT_EQ(convex(), "H is not diagonal without a negative entry");
+    EXPECT_EQ(c.judged(Report::kDeclared, std::nullopt).false_word, "nothing was declared");
+    c.declared = true;
+    EXPECT_EQ(c.judged(Report::kDeclared, std::nullopt).false_word, "");
+    EXPECT_EQ(c.judged(Report::kUnverified, List{0, 1}).false_word,
+              "optimal without a statement of the second order");
+    EXPECT_EQ(c.judged(std::nullopt).false_word, "no list");
+    EXPECT_EQ(c.judged(Report::kCertified, std::nullopt).false_word, "no list");
+    // A list that is given is read on every ground.
+    EXPECT_EQ(c.judged(Report::kDeclared, List{0}).false_word,
+              "weakly held and not in the list: label 1");
+}
+
+TEST(ExactOptimal, ACertificateIsJudgedByItsOwnSentence) {
+    Claim c{problem({{-1.0}}, {1.0}, {{0.0, 1.0}}), {0.0}, {}, {1.0}, {kN}};
+    EXPECT_EQ(c.judged(Report::kCertified, List{}).false_word, "");
+    c.q.cost[0] = c.z[0] = 0.0;
+    EXPECT_EQ(c.judged(Report::kCertified, List{0}).false_word,
+              "a reduced Hessian that is not positive definite");
+}
+
+// ---- the list -----------------------------------------------------------------------------------
+
+// Nothing but x1 of four labels is weakly held: x0 is basic, x2 superbasic, the row strong.
+TEST(ExactOptimal, TheListNamesEveryWeakLabelOnceAndNoOther) {
+    const Claim c{problem({{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, {1.0, 0.0, 0.0},
+                          {{-kInf, kInf}, {0.0, 1.0}, {-kInf, kInf}}, {{1.0, 0.0, 0.0}},
+                          {{0.0, kInf}}),
+                  {0.0, 0.0, 0.0},
+                  {1.0},
+                  {0.0, 0.0, 0.0},
+                  {kB, kN, kS, kN}};
+    EXPECT_EQ(c.weak(), List{1});
+    EXPECT_EQ(c.judged(List{1}).false_word, "");
+    EXPECT_EQ(c.judged(List{3, 1}).false_word, ""); // more than J, in any order
+    EXPECT_EQ(c.judged(List{}).false_word, "weakly held and not in the list: label 1");
+    EXPECT_EQ(c.judged(List{3}).false_word, "weakly held and not in the list: label 1");
+    EXPECT_EQ(c.judged(List{1, 1}).false_word, "twice in the list: label 1");
+    EXPECT_EQ(c.judged(List{1, 0}).false_word, "in the list and at no side: label 0");
+    EXPECT_EQ(c.judged(List{1, 2}).false_word, "in the list and at no side: label 2");
+    EXPECT_EQ(c.judged(List{1, 4}).false_word, "in the list and none: label 4");
+    EXPECT_EQ(c.judged(List{1, -1}).false_word, "in the list and none: label -1");
+}
+
+TEST(ExactOptimal, ABoundIsWeakUpToTheLimitItself) {
+    Claim c{problem({{-1.0}}, {0.0}, {{0.0, 1.0}}), {0.0}, {}, {0.0}, {kN}};
+    const auto weak = [&](double slope) {
+        c.q.cost[0] = c.z[0] = slope;
+        return !c.weak().empty();
+    };
+    EXPECT_TRUE(weak(0.0));
+    EXPECT_TRUE(weak(kLimit));
+    EXPECT_FALSE(weak(above(kLimit)));
+    EXPECT_TRUE(weak(-kLimit)); // the wrong sign
+    // The upper side: x = 1, g = cost - 1.
+    c.x = {1.0};
+    c.side = {kUp};
+    c.q.h = {{0.0}};
+    EXPECT_FALSE(weak(-above(kLimit)));
+    EXPECT_TRUE(weak(-kLimit));
+    EXPECT_TRUE(weak(kLimit));
+}
+
+// The limit is that of the gradient, not of the price: g = 8 and the row leaves z of it.
+TEST(ExactOptimal, TheLimitFollowsTheGradientOfTheColumn) {
+    const auto weak = [](double z) {
+        return Claim{
+            problem({}, {1.0, 8.0}, {{-kInf, kInf}, {0.0, 1.0}}, {{1.0, 8.0 - z}}, {{0.0, kInf}}),
+            {0.0, 0.0},
+            {1.0},
+            {0.0, z},
+            {kB, kN, kN}}
+            .weak();
+    };
+    EXPECT_EQ(weak(8.0 * kLimit), List{1});
+    EXPECT_EQ(weak(8.0 * kLimit + 0x1p-50), List{}); // the next double that 8 - z can hold
+}
+
+TEST(ExactOptimal, ARowIsStrongInAColumnThatCanMoveOnly) {
+    // x0 + e x1 >= 0 with the price y; x0 is basic, x1 superbasic.
+    const auto with = [](double e, double y, double g0) {
+        return Claim{problem({{0.0, 0.0}, {0.0, 1.0}}, {g0, e * y}, {{-kInf, kInf}, {-kInf, kInf}},
+                             {{1.0, e}}, {{0.0, kInf}}),
+                     {0.0, 0.0},
+                     {y},
+                     {0.0, 0.0},
+                     {kB, kS, kN}};
+    };
+    EXPECT_EQ(with(1.0, 0.0, 0.0).weak(), List{2});
+    EXPECT_EQ(with(1.0, kLimit, kLimit).weak(), List{2});
+    EXPECT_EQ(with(1.0, above(kLimit), above(kLimit)).weak(), List{});
+    // One column is enough, and the entry counts with the price.
+    EXPECT_EQ(with(2.0, kLimit, kLimit).weak(), List{});
+    EXPECT_EQ(with(-2.0, kLimit, kLimit).weak(), List{});
+    EXPECT_EQ(with(0.5, kLimit, kLimit).weak(), List{2});
+    // Strong in x0 alone, and x0 is fixed: by its bounds, by the radius, by a pair that crosses.
+    Claim c{problem({{0.0, 0.0}, {0.0, -2.0}}, {0.0, 0.0}, {{1.0, 1.0}, {-1.0, 1.0}},
+                    {{1.0, 0x1p-32}}, {{1.0, kInf}}),
+            {1.0, 0.0},
+            {1.0},
+            {-1.0, 0.0},
+            {kN, kB, kN}};
+    EXPECT_EQ(c.weak(), List{2});
+    c.q.box[0] = {0.0, 2.0};
+    c.x[0] = 0.0;
+    c.q.sides[0] = {0.0, kInf};
+    c.z[0] = -1.0;
+    c.q.cost[0] = 0.0;
+    c.radius = 0.0;
+    EXPECT_EQ(c.weak(), List{2}); // and x1 is fixed too, but basic
+    c.radius = kInf;
+    c.q.cost[0] = 1.0;
+    c.z[0] = 0.0;
+    EXPECT_EQ(c.weak(), List{0}); // it can move: the row is strong, x0 is weak
+    c.q.box[0] = {0x1p-31, 0.0};
+    c.x[0] = 0x1p-32;
+    c.q.sides[0] = {0x1p-32, kInf};
+    c.snapped = {{0, 0x1p-32, 0x1p-32, 0x1p-32}};
+    EXPECT_EQ(c.weak(), List{2});
+    c.snapped[0].opened = true; // [0, 2^-31]
+    c.x[0] = 0.0;
+    c.q.sides[0] = {0.0, kInf};
+    EXPECT_EQ(c.weak(), List{0});
+}
+
+TEST(ExactOptimal, FixedLabelsAndVariablesInNoTermAreNotInTheList) {
+    Claim c{problem({}, {1.0, 0.0}, {{-kInf, kInf}, {0.0, 1.0}}, {{1.0, 0.0}}, {{0.0, 0.0}}),
+            {0.0, 0.0},
+            {1.0},
+            {0.0, 0.0},
+            {kB, kN, kN}};
+    for (const LabelState state : {kN, kT}) {
+        c.state[1] = state;
+        c.q.cost = {1.0, 0.0};
+        EXPECT_EQ(c.weak(), List{});
+        c.q.cost[1] = 0x1p-60;
+        c.z[1] = state == kN ? 0x1p-60 : 0.0;
+        EXPECT_EQ(c.weak(), List{1});
+        c.z[1] = 0.0;
+    }
+    // A row with equal sides and the price 0; one whose sides cross, and the same one opened.
+    c = {problem({}, {0.0}, {{-kInf, kInf}}, {{1.0}}, {{0.0, 0.0}}), {0.0}, {0.0}, {0.0}, {kB, kN}};
+    EXPECT_EQ(c.weak(), List{});
+    c.q.sides[0] = {0x1p-31, -0x1p-31};
+    EXPECT_EQ(c.weak(), List{});
+    c.snapped = {{1, 0.0, 0x1p-31, 0x1p-31, true}};
+    EXPECT_EQ(c.weak(), List{1});
+}
+
+TEST(ExactOptimal, ATemporaryLabelIsAlwaysWeak) {
+    const Claim c{problem({{1.0}}, {0.0}, {{-1.0, 1.0}}), {0.0}, {}, {0.0}, {kT}};
+    EXPECT_EQ(c.weak(), List{0});
+    EXPECT_EQ(c.judged(List{}).false_word, "weakly held and not in the list: label 0");
+}
+
+// ---- misses -------------------------------------------------------------------------------------
+
+TEST(ExactOptimal, AMissIsNoFalseWordAndSaysHowMuchCancels) {
+    const auto free = [](Dense h) {
+        const std::size_t n = h.size();
+        return Claim{problem(std::move(h), Values(n),
+                             std::vector<hven::known_answers::Sides>(n, {-1.0, 1.0})),
+                     Values(n),
+                     {},
+                     Values(n),
+                     std::vector<LabelState>(n, kS)}
+            .judged(List{});
+    };
+    EXPECT_EQ(free({{1.0, 2.0}, {2.0, 5.0}}).reduced, Reduced::kPositiveDefinite);
+    // Negative curvature among superbasic labels: alone, only together, and none at all.
+    for (const Dense &h : {Dense{{1.0, 0.0}, {0.0, -1.0}}, Dense{{0.0, -1.0}, {-1.0, 0.0}}}) {
+        const OptimalReading out = free(h);
+        EXPECT_EQ(out.false_word, "");
+        EXPECT_EQ(out.reduced, Reduced::kMiss);
+        EXPECT_EQ(out.lost_bits, 0);
+    }
+    // (1, 1; 1, 1 - 2^-40): the terms are of the size 4 along (-1, 1).
+    const OptimalReading close = free({{1.0, 1.0}, {1.0, 1.0 - 0x1p-40}});
+    EXPECT_EQ(close.reduced, Reduced::kMiss);
+    EXPECT_EQ(close.lost_bits, 41);
+    const OptimalReading flat = free({{1.0, 1.0}, {1.0, 1.0}});
+    EXPECT_EQ(flat.reduced, Reduced::kMiss);
+    EXPECT_FALSE(flat.lost_bits.has_value());
+    // With (0, 1; 1, 1) and three labels that show it only together: (1, 1, 1) has the value 3
+    // - 3.6.
+    EXPECT_EQ(free({{0.0, 1.0}, {1.0, 1.0}}).lost_bits, 1);
+    EXPECT_EQ(free({{1.0, 1.0}, {1.0, 0.0}}).lost_bits, 1);
+    const OptimalReading three = free({{1.0, -0.6, -0.6}, {-0.6, 1.0, -0.6}, {-0.6, -0.6, 1.0}});
+    EXPECT_EQ(three.reduced, Reduced::kMiss);
+    ASSERT_TRUE(three.lost_bits.has_value());
+    EXPECT_LE(*three.lost_bits, 5);
+    // The plainest direction is named, not the first one.
+    EXPECT_EQ(free({{1.0, 1.0, 0.0}, {1.0, 1.0 - 0x1p-40, 0.0}, {0.0, 0.0, -1.0}}).lost_bits, 0);
+}
+
+// x0 + 2 x1 >= 0 with x0 basic: x1 alone bends upwards, with x0 = -2 x1 it does not. With the row
+// weak x0 follows its slack.
+TEST(ExactOptimal, TheReducedHessianIsThatOfTheFreeLabelsAndTheList) {
+    Claim c{problem({{-1.0, 0.0}, {0.0, 3.0}}, {1.0, 2.0}, {{-kInf, kInf}, {-kInf, kInf}},
+                    {{1.0, 2.0}}, {{0.0, kInf}}),
+            {0.0, 0.0},
+            {1.0},
+            {0.0, 0.0},
+            {kB, kS, kN}};
+    EXPECT_EQ(c.judged(List{}).reduced, Reduced::kMiss);
+    c.q.h[1][1] = 5.0;
+    EXPECT_EQ(c.judged(List{}).reduced, Reduced::kPositiveDefinite);
+    EXPECT_EQ(c.judged(List{2}).reduced, Reduced::kMiss); // the kernel may name it, and loses by it
+    c.q.cost = {0.0, 0.0};
+    c.y = {0.0};
+    EXPECT_EQ(c.judged(List{}).false_word, "weakly held and not in the list: label 2");
+}
+
+TEST(ExactOptimal, ASingularBasisAndALargeProblemAreCountedApart) {
+    Claim c{problem({}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}, {{1.0, 0x1p-40}, {2.0, 0x1p-39}},
+                    {{0.0, 0.0}, {0.0, 0.0}}),
+            {0.0, 0.0},
+            {0.0, 0.0},
+            {0.0, 0.0},
+            {kB, kB, kN, kN}};
+    EXPECT_EQ(c.judged(List{}).reduced, Reduced::kNoBasis);
+    c.state = {kB, kN, kN, kN};
+    c.q.box[1] = {0.0, 1.0};
+    EXPECT_EQ(c.judged(List{1}).false_word, "not one basic label for each row");
+    for (const std::size_t n : {std::size_t{64}, std::size_t{65}}) {
+        Claim large{problem(Dense(n, Values(n)), Values(n),
+                            std::vector<hven::known_answers::Sides>(n, {-1.0, 1.0})),
+                    Values(n),
+                    {},
+                    Values(n),
+                    std::vector<LabelState>(n, kS)};
+        for (std::size_t j = 0; j < n; ++j) {
+            large.q.h[j][j] = 1.0;
+        }
+        const Reduced expected = n == 64 ? Reduced::kPositiveDefinite : Reduced::kNotLooked;
+        EXPECT_EQ(large.judged(List{}).reduced, expected);
+        // The same for the rows alone: every variable is basic in its own.
+        large.q.a = large.q.h;
+        large.q.sides.assign(n, {0.0, 0.0});
+        large.y = Values(n);
+        large.state.assign(n, kB);
+        large.state.resize(2 * n, kN);
+        EXPECT_EQ(large.judged(List{}).reduced, expected);
+    }
+}
+
+// ---- points that must never be called optimal ---------------------------------------------------
+
+struct Planted {
+    const char *name;
+    Claim claim;
+    List weak; // J
+};
+
+// Each point passes every first-order test and is no minimizer.
+std::vector<Planted> planted() {
+    const Values zero{0.0, 0.0};
+    std::vector<Planted> out;
+    out.push_back(
+        {"-x^2 on [0, 1]", {problem({{-2.0}}, {0.0}, {{0.0, 1.0}}), {0.0}, {}, {0.0}, {kN}}, {0}});
+    out.push_back({"a label exactly on the limit",
+                   {problem({{-2.0}}, {kLimit}, {{0.0, 1.0}}), {0.0}, {}, {kLimit}, {kN}},
+                   {0}});
+    out.push_back({"-x1 x2, where no label shows it alone",
+                   {problem({{0.0, -1.0}, {-1.0, 0.0}}, zero, {{0.0, 1.0}, {0.0, 1.0}}),
+                    zero,
+                    {},
+                    zero,
+                    {kN, kN}},
+                   {0, 1}});
+    out.push_back({"a weak row",
+                   {problem({{-2.0}}, {kLimit}, {{-1.0, 1.0}}, {{1.0}}, {{0.0, kInf}}),
+                    {0.0},
+                    {kLimit},
+                    {0.0},
+                    {kB, kN}},
+                   {1}});
+    out.push_back({"a row that is strong in a fixed variable only",
+                   {problem({{0.0, 0.0}, {0.0, -2.0}}, zero, {{0.0, 0.0}, {-1.0, 1.0}},
+                            {{1.0, 0x1p-32}}, {{0.0, kInf}}),
+                    zero,
+                    {1.0},
+                    {-1.0, 0.0},
+                    {kN, kB, kN}},
+                   {2}});
+    out.push_back({"negative curvature among free labels",
+                   {problem({{1.0, 2.0}, {2.0, 1.0}}, zero, {{-1.0, 1.0}, {-1.0, 1.0}}),
+                    zero,
+                    {},
+                    zero,
+                    {kS, kS}},
+                   {}});
+    return out;
+}
+
+TEST(ExactOptimal, ThePlantedPointsAreNamed) {
+    for (const Planted &p : planted()) {
+        SCOPED_TRACE(p.name);
+        EXPECT_EQ(p.claim.weak(), p.weak);
+        // Every shorter list is a false word, and with the whole one hardly anything cancels.
+        for (std::size_t k = 0; k < p.weak.size(); ++k) {
+            List shorter = p.weak;
+            shorter.erase(shorter.begin() + static_cast<std::ptrdiff_t>(k));
+            EXPECT_EQ(p.claim.judged(shorter).false_word,
+                      "weakly held and not in the list: label " + std::to_string(p.weak[k]));
+        }
+        const OptimalReading out = p.claim.judged(p.weak);
+        EXPECT_EQ(out.false_word, "");
+        EXPECT_EQ(out.reduced, Reduced::kMiss);
+        ASSERT_TRUE(out.lost_bits.has_value());
+        EXPECT_LE(*out.lost_bits, 2);
+        EXPECT_NE(p.claim.judged(Report::kConvex, p.weak).false_word, "");
+        EXPECT_NE(p.claim.judged(Report::kCertified, p.weak).false_word, "");
+    }
+}
+
+KernelResult solve(const Claim &c, const KernelOptions &options) {
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = c.x;
+    start.labels.state = c.state;
+    start.labels.side = c.sides();
+    return c.with_input([&](const KernelInput &in) { return minimize(in, start, options); });
+}
+
+// The kernel, started at the point: it may leave it or say less, but not call it optimal. Without
+// leave_points it has to stay and cannot save the word by a step.
+TEST(ExactOptimal, TheKernelDoesNotCallThePlantedPointsOptimal) {
+    for (const Planted &p : planted()) {
+        for (const bool leave : {true, false}) {
+            SCOPED_TRACE(p.name);
+            SCOPED_TRACE(leave);
+            KernelOptions options;
+            options.leave_points = leave;
+            const KernelResult r = solve(p.claim, options);
+            EXPECT_FALSE(r.status == KernelStatus::kOptimal && r.x == p.claim.x);
+            if (!leave) {
+                EXPECT_EQ(r.x, p.claim.x);
+                EXPECT_EQ(r.status, KernelStatus::kInexact);
+                EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified);
+            }
+        }
+    }
+}
+
+// PERMANENT. H = diag(2^56, -3, -2^56, 1, 0), and x4 is each of the others: along (1, 1, 1, 1, 1)
+// the curvature is -2, and in double it is +1. Without a proof "optimal" may be said here,
+// "certified" never. In the first problem x4 is weak at its bound, in the second it is free in [-1,
+// 1].
+TEST(ExactOptimal, ACurvatureThatIsLostInRoundingIsNeverCertified) {
+    for (const bool free : {false, true}) {
+        SCOPED_TRACE(free);
+        Claim c{problem({{0x1p56, 0.0, 0.0, 0.0, 0.0},
+                         {0.0, -3.0, 0.0, 0.0, 0.0},
+                         {0.0, 0.0, -0x1p56, 0.0, 0.0},
+                         {0.0, 0.0, 0.0, 1.0, 0.0},
+                         {0.0, 0.0, 0.0, 0.0, 0.0}},
+                        Values(5),
+                        {{-kInf, kInf},
+                         {-kInf, kInf},
+                         {-kInf, kInf},
+                         {-kInf, kInf},
+                         {free ? -1.0 : 0.0, 1.0}},
+                        {{1.0, 0.0, 0.0, 0.0, -1.0},
+                         {0.0, 1.0, 0.0, 0.0, -1.0},
+                         {0.0, 0.0, 1.0, 0.0, -1.0},
+                         {0.0, 0.0, 0.0, 1.0, -1.0}},
+                        std::vector<hven::known_answers::Sides>(4, {0.0, 0.0})),
+                Values(5),
+                Values(4),
+                Values(5),
+                {kB, kB, kB, kB, free ? kS : kN, kN, kN, kN, kN}};
+        const List weak = free ? List{} : List{4};
+        EXPECT_EQ(c.weak(), weak);
+        const OptimalReading out = c.judged(weak);
+        EXPECT_EQ(out.false_word, "");
+        EXPECT_EQ(out.reduced, Reduced::kMiss);
+        EXPECT_EQ(out.lost_bits, 56);
+        EXPECT_EQ(c.judged(Report::kCertified, weak).false_word,
+                  "a reduced Hessian that is not positive definite");
+        for (const bool leave : {true, false}) {
+            KernelOptions options;
+            options.leave_points = leave;
+            const KernelResult r = solve(c, options);
+            ASSERT_TRUE(r.finished.has_value());
+            EXPECT_NE(r.finished->report, Report::kCertified);
+            EXPECT_NE(r.finished->report, Report::kConvex);
+        }
+    }
+}
+
+} // namespace

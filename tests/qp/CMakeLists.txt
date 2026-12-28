@@ -60,6 +60,7 @@ list(APPEND _hven_qp_sources
 # The active-set kernel.
 list(APPEND _hven_qp_sources
     test_dual_rule.cpp
+    test_exact_optimal.cpp
     test_exact_terminal.cpp
     test_feasibility_kernel.cpp
     test_finished_point.cpp

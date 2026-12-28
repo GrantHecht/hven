@@ -1,0 +1,341 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+// What "optimal" says without a proof of the second order, judged from the caller's data and from
+// what is returned, in integer arithmetic and without a function of the kernel.
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "qp/support/exact_terminal.h"
+
+namespace hven::kernel_test {
+
+/// The sentence that is judged:
+///
+///   The returned x, y and z pass the first-order tests of a finished point, column by column, and
+///   H is diagonal without a negative entry, or the caller declared it convex, or a Cholesky
+///   factorization in double precision of the reduced Hessian over all free labels and over the
+///   list J together gave every pivot above its rounding. The first-order part is exact; the
+///   factorization is no proof.
+///
+/// With the limit 10 optimality_tolerance max(1, |g_j|) of column j, g = c + H x, J holds
+///   every temporary label, and
+///   every nonbasic label, unless its multiplier has the sign of its side and is above the limit:
+///   |z_j| above that of j, or |a_ij y_i| above that of some column j that is not fixed. At the
+///   limit it is not above.
+/// A label with two equal sides is fixed and not in J, nor is a variable in no term (in_no_term()).
+///
+/// A FALSE WORD is a failure:
+///   - a first-order test does not hold: terminal_defect(), which reads the columns against one
+///     scale, or the limit of a column; or z_j of a nonbasic variable is neither the nearest double
+///     to its slope nor within a tenth of that limit of it. J is read from z, so a z that is too
+///     large would hide a weak side;
+///   - what the word rests on is not there: H has another entry, or nothing was declared;
+///   - the list of the kernel has a label twice, or one that cannot be in J, or lacks one of J. The
+///     kernel may name more than J, because it rounds its limit up: that only asks for more;
+///   - "certified", if strict_defect() refuses it.
+///
+/// A MISS is not one, and is counted apart: the reduced Hessian over the superbasic labels and the
+/// list is not positive definite. A factorization in double can pass all the same.
+///
+/// WHAT THIS CANNOT SEE: whether the factorization was made, over which labels, and what its pivots
+/// were. A kernel that never factorizes gives misses here and no false word. `lost_bits` tells the
+/// two apart as far as that is possible: how many leading bits of the terms cancel along a
+/// direction d != 0 with d'Hd <= 0. Where few do, no rounding of d'Hd explains the word; only a
+/// direction that is itself wrong can, from a basis that is nearly singular.
+struct OptimalReading {
+    enum class Reduced : std::uint8_t {
+        kNotAsked, ///< a false word, or no factorization is behind the word
+        kPositiveDefinite,
+        kMiss,
+        kNoBasis,   ///< a miss too: the basis is singular, and there is no reduced Hessian
+        kNotLooked, ///< larger than kMostWork
+    };
+    std::string false_word; ///< empty: none
+    Reduced reduced = Reduced::kNotAsked;
+    /// Of a miss; no value if d'Hd = 0. The least over the directions that were tried.
+    std::optional<std::int64_t> lost_bits;
+    std::vector<Index> weak; ///< J, ascending
+};
+
+/// The rows squared times the rows and free labels, and the cube of the free labels: the products
+/// of the two eliminations.
+inline constexpr std::size_t kMostWork = 1U << 18U;
+
+namespace exact_optimal {
+
+using namespace exact_terminal;
+using detail::basis::LabelState;
+using detail::basis::NonbasicSide;
+
+/// J, and the first column that is beyond its limit.
+struct Weak {
+    std::vector<Index> labels;
+    std::string defect;
+};
+inline Weak weakly_held(const detail::kernel::KernelInput &in,
+                        const detail::kernel::KernelResult &r) {
+    using namespace cert_oracle;
+    const auto n = static_cast<std::size_t>(in.a.cols);
+    const auto m = static_cast<std::size_t>(in.a.rows);
+    const std::vector<Dyadic> g = gradient(in, r.x);
+    const std::vector<Dyadic> limit = column_limits(in, g);
+    const std::vector<Dyadic> rounding = column_limits(in, g, 1.0);
+    std::vector<std::uint8_t> fixed(n + m);
+    for (std::size_t l = 0; l < n + m; ++l) {
+        const Held side = l < n ? held_box(in, l, r.snapped)
+                                : held_sides(in, in.row_lower[l - n], in.row_upper[l - n],
+                                             static_cast<Index>(l), r.snapped);
+        fixed[l] = side.lower == side.upper ? 1 : 0;
+    }
+    const auto wrong = [&](const Dyadic &v, std::size_t l) { // the part of the wrong sign
+        return r.labels.side[l] == NonbasicSide::kLower ? dy_neg(v) : v;
+    };
+    std::vector<std::uint8_t> strong(n + m);
+    std::vector<Dyadic> w = g;
+    for (std::size_t j = 0; j < n; ++j) {
+        strong[j] = dy_cmp(dy_neg(wrong(decode(r.bound_multipliers[j]), j)), limit[j]) > 0 ? 1 : 0;
+        for (Index t = in.a.col_start[j]; t < in.a.col_start[j + 1]; ++t) {
+            const auto k = static_cast<std::size_t>(t);
+            const auto i = static_cast<std::size_t>(in.a.row_index[k]);
+            const Dyadic y = decode(r.row_multipliers[i]);
+            const Dyadic part = dy_mul(decode(in.a.values[k]), y);
+            w[j] = dy_sub(w[j], part);
+            if (fixed[j] == 0 && dy_sign(wrong(y, n + i)) < 0 &&
+                dy_cmp(dy_abs(part), limit[j]) > 0) {
+                strong[n + i] = 1;
+            }
+        }
+    }
+    Weak out;
+    for (std::size_t l = 0; l < n + m; ++l) {
+        const LabelState state = r.labels.state[l];
+        const std::string label = ": variable " + std::to_string(l);
+        if (l < n && out.defect.empty()) {
+            const Dyadic beyond = state == LabelState::kNonbasic ? wrong(w[l], l) : dy_abs(w[l]);
+            if (fixed[l] == 0 && dy_cmp(beyond, limit[l]) > 0) {
+                out.defect = "beyond the limit of its column" + label;
+            } else if (state == LabelState::kNonbasic &&
+                       !rounds_to(r.bound_multipliers[l], w[l], rounding[l])) {
+                out.defect = "a multiplier too far from the slope of its column" + label;
+            }
+        }
+        const bool asked =
+            state == LabelState::kTemporary || (state == LabelState::kNonbasic && strong[l] == 0);
+        if (asked && fixed[l] == 0 && !(l < n && in_no_term(in, l))) {
+            out.labels.push_back(static_cast<Index>(l));
+        }
+    }
+    return out;
+}
+
+/// What is wrong with the list that the kernel gives for J.
+inline std::string list_defect(const detail::kernel::KernelResult &r,
+                               const std::vector<Index> &weak, const std::vector<Index> &reported) {
+    std::vector<std::uint8_t> named(r.labels.state.size());
+    for (const Index l : reported) {
+        const std::string label = ": label " + std::to_string(l);
+        if (l < 0 || static_cast<std::size_t>(l) >= named.size()) {
+            return "in the list and none" + label;
+        }
+        const auto at = static_cast<std::size_t>(l);
+        if (named[at] != 0) {
+            return "twice in the list" + label;
+        }
+        named[at] = 1;
+        if (r.labels.state[at] == LabelState::kBasic ||
+            r.labels.state[at] == LabelState::kSuperbasic) {
+            return "in the list and at no side" + label;
+        }
+    }
+    for (const Index l : weak) {
+        if (named[static_cast<std::size_t>(l)] == 0) {
+            return "weakly held and not in the list: label " + std::to_string(l);
+        }
+    }
+    return {};
+}
+
+/// Whether no entry off the diagonal is other than 0 and none on it is below 0.
+inline bool is_diagonal_and_convex(const detail::cert::SymCsrView &h) {
+    for (Index i = 0; h.outer != nullptr && i < h.n; ++i) {
+        for (auto t = h.outer[i]; t < h.outer[i + 1]; ++t) {
+            if (h.inner[t] == i ? !(h.values[t] >= 0.0) : h.values[t] != 0.0) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/// The leading bits of the terms of d'Hd that cancel in it; none if it is 0.
+inline std::optional<std::int64_t> lost_bits(const detail::cert::SymCsrView &h,
+                                             const std::vector<BigInt> &d) {
+    using namespace cert_oracle;
+    Dyadic sum = dy_zero();
+    Dyadic size = dy_zero();
+    for (std::size_t i = 0; h.outer != nullptr && i < d.size(); ++i) {
+        for (auto t = h.outer[i]; t < h.outer[i + 1]; ++t) {
+            const Dyadic term = dy_mul(decode(h.values[t]),
+                                       Dyadic{d[i] * d[static_cast<std::size_t>(h.inner[t])], 0});
+            sum = dy_add(sum, term);
+            size = dy_add(size, dy_abs(term));
+        }
+    }
+    if (dy_sign(sum) == 0) {
+        return std::nullopt;
+    }
+    return dy_log2_floor(size) - dy_log2_floor(dy_abs(sum));
+}
+
+/// Reads M = D^2 Z'HZ. If it is not positive definite: the directions tried are each free label
+/// alone, each pair of them with a negative minor, and the one of the first leading minor that is
+/// not above 0.
+inline void read_reduced(const detail::cert::SymCsrView &h, const IntMatrix &z,
+                         const IntMatrix &reduced, OptimalReading &out) {
+    using Reduced = OptimalReading::Reduced;
+    if (positive_definite(reduced)) {
+        out.reduced = Reduced::kPositiveDefinite;
+        return;
+    }
+    out.reduced = Reduced::kMiss;
+    const auto ask = [&](const std::vector<BigInt> &v) {
+        std::vector<BigInt> d(z.front().size());
+        for (std::size_t c = 0; c < v.size(); ++c) {
+            for (std::size_t j = 0; j < d.size(); ++j) {
+                d[j] = d[j] + v[c] * z[c][j];
+            }
+        }
+        const std::optional<std::int64_t> lost = lost_bits(h, d);
+        if (lost && (!out.lost_bits || *lost < *out.lost_bits)) {
+            out.lost_bits = lost;
+        }
+    };
+    bool found = false;
+    for (std::size_t k = 0; k < reduced.size(); ++k) {
+        if (reduced[k][k].sign() <= 0) {
+            std::vector<BigInt> alone(k + 1);
+            alone[k] = BigInt(1);
+            ask(alone);
+        }
+        for (std::size_t i = 0; i < k; ++i) { // with (p, q; q, s) (-q, p) or (s, -q), or (1, +-1)
+            const BigInt &p = reduced[i][i];
+            const BigInt &q = reduced[i][k];
+            const BigInt &s = reduced[k][k];
+            if (p.sign() >= 0 && s.sign() >= 0 && (p * s - q * q).sign() < 0) {
+                std::vector<BigInt> pair(k + 1);
+                pair[i] = p.sign() > 0 ? -q : s.sign() > 0 ? s : BigInt(1);
+                pair[k] = p.sign() > 0 ? p : s.sign() > 0 ? -q : BigInt(-q.sign());
+                ask(pair);
+            }
+        }
+        IntMatrix leading(k + 1);
+        for (std::size_t i = 0; i <= k; ++i) {
+            leading[i].assign(reduced[i].begin(),
+                              reduced[i].begin() + static_cast<std::ptrdiff_t>(k + 1));
+        }
+        if (found || positive_definite(leading)) {
+            continue;
+        }
+        // The rows before k are positive definite: (-D M^-1 m, D), m the rest of column k.
+        found = true;
+        leading.pop_back();
+        std::vector<BigInt> v(k + 1);
+        if (eliminate_basis(leading)) {
+            v[k] = k == 0 ? BigInt(1) : leading[0][0];
+            for (std::size_t i = 0; i < k; ++i) {
+                v[i] = -leading[i][k];
+            }
+            ask(v);
+        }
+    }
+}
+
+} // namespace exact_optimal
+
+/// Judges an end that is called optimal under the rules by column. From r it reads x, the two
+/// multipliers, the labels and the snapped pairs; `report` and `list` are what the kernel says that
+/// the word rests on, and its J. Without a list (nullptr) only a word that rests on the entries of
+/// H or on the declaration can be right.
+inline OptimalReading judge_optimal(const detail::kernel::KernelInput &in,
+                                    const detail::kernel::KernelResult &r,
+                                    detail::cert::SecondOrder report,
+                                    const std::vector<Index> *list) {
+    using namespace exact_optimal;
+    using detail::cert::SecondOrder;
+    using Reduced = OptimalReading::Reduced;
+    const auto n = static_cast<std::size_t>(in.a.cols);
+    const auto m = static_cast<std::size_t>(in.a.rows);
+    OptimalReading out;
+    out.false_word = terminal_defect(in, r);
+    if (!out.false_word.empty()) {
+        return out;
+    }
+    Weak weak = weakly_held(in, r);
+    out.weak = std::move(weak.labels);
+    out.false_word = std::move(weak.defect);
+    if (out.false_word.empty() && list != nullptr) {
+        out.false_word = list_defect(r, out.weak, *list);
+    }
+    if (!out.false_word.empty()) {
+        return out;
+    }
+    switch (report) {
+    case SecondOrder::kConvex:
+        out.false_word =
+            is_diagonal_and_convex(in.hessian) ? "" : "H is not diagonal without a negative entry";
+        return out;
+    case SecondOrder::kDeclared:
+        out.false_word = in.convex_declared ? "" : "nothing was declared";
+        return out;
+    case SecondOrder::kCertified:
+        out.false_word = list == nullptr ? "no list" : strict_defect(in, r);
+        return out;
+    case SecondOrder::kIndicated:
+        out.false_word = list == nullptr ? "no list" : "";
+        break;
+    default:
+        out.false_word = "optimal without a statement of the second order";
+    }
+    if (!out.false_word.empty()) {
+        return out;
+    }
+
+    std::vector<std::size_t> basic;
+    std::vector<std::size_t> free;
+    for (std::size_t l = 0; l < n + m; ++l) {
+        if (r.labels.state[l] == LabelState::kBasic) {
+            basic.push_back(l);
+        } else if (r.labels.state[l] == LabelState::kSuperbasic ||
+                   std::find(list->begin(), list->end(), static_cast<Index>(l)) != list->end()) {
+            free.push_back(l);
+        }
+    }
+    if (basic.size() != m) {
+        out.false_word = "not one basic label for each row";
+        return out;
+    }
+    if (m * m * (m + free.size()) > kMostWork ||
+        free.size() * free.size() * free.size() > kMostWork) {
+        out.reduced = Reduced::kNotLooked;
+        return out;
+    }
+    const std::optional<IntMatrix> solved = solve_with_basis(in, basic, free);
+    if (!solved) {
+        out.reduced = Reduced::kNoBasis;
+        return out;
+    }
+    const IntMatrix z = free_directions(n, *solved, basic, free);
+    read_reduced(in.hessian, z, reduced_hessian(in.hessian, n, z), out);
+    return out;
+}
+
+} // namespace hven::kernel_test
