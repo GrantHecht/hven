@@ -597,7 +597,7 @@ TEST_F(KernelCorrections, WithoutAnAnswerLeavesTheLabelsOfTheRejectedStep) {
         call += solve == 1 ? 1 : 0;
         if (call == first) {
             r.status = KernelStatus::kNumericalError;
-            r.reason = KernelReason::kDescentUncertified;
+            r.reason = KernelReason::kFeasibilityUncertified;
         }
     };
     const Solved r = solve(CircleProblem());

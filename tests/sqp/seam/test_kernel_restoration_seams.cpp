@@ -249,7 +249,7 @@ void change_in_phase(int k, int times, Change change) {
 
 void no_descent(KernelResult &r) {
     r.status = KernelStatus::kNumericalError;
-    r.reason = KernelReason::kDescentUncertified;
+    r.reason = KernelReason::kFeasibilityUncertified;
 }
 
 // The same results come back refused for the second order alone: the kernel has not verified it,
@@ -486,7 +486,7 @@ TEST_F(KernelRestoration, ItsOptimalEndIsNotChecked) {
 // After any other refusal the phase switches at once, however good the point is.
 TEST_F(KernelRestoration, EveryOtherRefusalSwitchesAtOnce) {
     const std::vector<std::pair<KernelStatus, KernelReason>> ends{
-        {KernelStatus::kNumericalError, KernelReason::kDescentUncertified},
+        {KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified},
         {KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified},
         {KernelStatus::kIterationLimit, KernelReason::kIterationCap}};
     for (const auto &[status, reason] : ends) {

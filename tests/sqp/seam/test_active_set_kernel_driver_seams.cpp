@@ -467,7 +467,7 @@ TEST_F(ActiveSetKernelDriverSeams, AFailedSubproblemsOwnStepKeepsTheRadius) {
         KernelSeam::on_result = [&](int, KernelResult &r) {
             if (failed && ++results == 1) {
                 r.status = KernelStatus::kNumericalError;
-                r.reason = KernelReason::kDescentUncertified;
+                r.reason = KernelReason::kFeasibilityUncertified;
             }
         };
         Options o = options();
@@ -496,7 +496,7 @@ class AFailedSubproblem : public ActiveSetKernelDriverSeams {
         KernelSeam::on_result = [&](int, KernelResult &r) {
             if (r.left_end && failed++ == 0) {
                 r.status = KernelStatus::kNumericalError;
-                r.reason = KernelReason::kDescentUncertified;
+                r.reason = KernelReason::kFeasibilityUncertified;
                 if (without_motion) {
                     r.x = r.left_end->x;
                     r.labels = r.left_end->labels;
@@ -555,7 +555,7 @@ TEST_F(AFailedSubproblem, LeavesNothingWhereTheRegionCannotShrink) {
             if (r.status == KernelStatus::kOptimal && r.x.size() == 2 && r.x[1] < 0.75 &&
                 !std::exchange(failed, true)) {
                 r.status = KernelStatus::kNumericalError;
-                r.reason = KernelReason::kDescentUncertified;
+                r.reason = KernelReason::kFeasibilityUncertified;
                 std::ranges::fill(r.x, 0.0);
                 r.left_end = {r.x, r.labels, {7.0}, r.bound_multipliers};
                 r.fall_since_left = 1.0;
@@ -609,7 +609,7 @@ TEST_F(ActiveSetKernelDriverSeams, NoAnswerBeforeTheEndCostsNoEnd) {
             ++results;
             if (once ? results == 2 : results >= 2) {
                 r.status = KernelStatus::kNumericalError;
-                r.reason = KernelReason::kDescentUncertified;
+                r.reason = KernelReason::kFeasibilityUncertified;
                 r.fall_since_left.reset();
                 r.left_end.reset();
                 std::ranges::fill(r.x, 0.0); // or the step would be tried all the same
@@ -733,7 +733,7 @@ TEST_F(ActiveSetKernelDriverSeams, TheTrialOfAFailedSubproblemLeavesTheRowValues
         if (++results == 1) {
             EXPECT_TRUE(r.left_end.has_value()) << "the premise";
             r.status = KernelStatus::kNumericalError;
-            r.reason = KernelReason::kDescentUncertified;
+            r.reason = KernelReason::kFeasibilityUncertified;
         }
     };
     const auto nlp = std::make_shared<hven::test_support::BowlWithADistantBound>();
@@ -872,7 +872,7 @@ TEST_F(ActiveSetKernelDriverSeams, SoIsOneThatIsTakenBack) {
 TEST_F(ActiveSetKernelDriverSeams, AStepOfTheWalkIsNoStepDownhill) {
     KernelSeam::on_result = [](int, KernelResult &r) {
         r.status = KernelStatus::kNumericalError;
-        r.reason = KernelReason::kDescentUncertified;
+        r.reason = KernelReason::kFeasibilityUncertified;
         r.fall_since_left = 1e300;
         if (!r.finished) {
             r.finished.emplace();

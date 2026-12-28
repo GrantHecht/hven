@@ -296,10 +296,6 @@ enum class KernelReason : std::uint8_t {
                 ///< taken for none, and the problem can have a minimizer. The other way
                 ///< round, a convex quadratic problem without a minimizer often ends without
                 ///< this reason and without any claim; with a trust radius it has a minimizer
-    // No solve ends with the next three. A step that cannot be made ends its direction alone.
-    kRankUndecided,
-    kDescentUncertified,
-    kSideOutOfReach,
     kSuperbasicLimit, ///< of kSizeLimit: a label needed a place among those that move together,
                       ///< a second time, and KernelOptions::superbasic_limit of them have one
     // Of kInexact: the first test that does not hold; finished->caps.failed has all of them.

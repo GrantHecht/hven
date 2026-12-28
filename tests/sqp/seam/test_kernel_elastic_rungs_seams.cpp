@@ -51,7 +51,7 @@ class KernelElasticRungs : public ::testing::Test {
 
 void refuse(KernelResult &r) {
     r.status = KernelStatus::kNumericalError;
-    r.reason = KernelReason::kDescentUncertified;
+    r.reason = KernelReason::kFeasibilityUncertified;
 }
 
 Index refused(const ElasticKernelCounts &c) {
@@ -134,7 +134,8 @@ TEST_F(KernelElasticRungs, ARefusedRungLeavesTheLastAnsweredOne) {
     EXPECT_FALSE(l.report.closed);
     EXPECT_EQ(l.rungs.asked, 2);
     EXPECT_EQ(l.rungs.optimal, 1);
-    EXPECT_EQ(l.rungs.refused[static_cast<std::size_t>(KernelQpRefusal::kDescentUncertified)], 1);
+    EXPECT_EQ(l.rungs.refused[static_cast<std::size_t>(KernelQpRefusal::kFeasibilityUncertified)],
+              1);
     EXPECT_EQ(refused(l.rungs), 1);
     EXPECT_EQ(l.rungs.ended_by_last_answer, 1);
     EXPECT_EQ(l.rungs.ended_without_answer, 0);

@@ -1791,9 +1791,6 @@ Index &kernel_refusal(detail::MainKernelCounts &count, detail::KernelQpRefusal w
     case Why::kInfeasibleUnproved:
     case Why::kProofRejected:
         return count.refused_unproved;
-    case Why::kRankUndecided:
-    case Why::kDescentUncertified:
-    case Why::kSideOutOfReach:
     case Why::kFeasibilityUncertified:
         return count.refused_uncertified;
     case Why::kBasis:

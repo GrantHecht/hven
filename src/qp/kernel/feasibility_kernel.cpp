@@ -1988,12 +1988,6 @@ std::string_view to_string(KernelReason reason) {
         return "basis";
     case KernelReason::kUnbounded:
         return "unbounded";
-    case KernelReason::kRankUndecided:
-        return "rank_undecided";
-    case KernelReason::kDescentUncertified:
-        return "descent_uncertified";
-    case KernelReason::kSideOutOfReach:
-        return "side_out_of_reach";
     case KernelReason::kSuperbasicLimit:
         return "superbasic_limit";
     case KernelReason::kRowFeasibility:

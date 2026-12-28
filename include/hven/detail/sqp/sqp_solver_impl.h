@@ -1498,7 +1498,7 @@ struct MainKernelCounts {
     Index refused_stopped = 0;
     Index refused_limit = 0;
     Index refused_unproved = 0;    ///< infeasible without a proof
-    Index refused_uncertified = 0; ///< a descent, a rank or a curvature
+    Index refused_uncertified = 0; ///< an end point that failed its tests of feasibility
     Index refused_basis = 0;
     Index refused_inexact = 0;
     Index refused_worse_than_zero = 0; ///< twice above the value of the zero step

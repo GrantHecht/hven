@@ -219,12 +219,6 @@ Refusal refusal_of(const KernelResult &r) {
     case KernelReason::kIterationCap:
     case KernelReason::kPhase1Budget:
         return Refusal::kIterationLimit;
-    case KernelReason::kRankUndecided:
-        return Refusal::kRankUndecided;
-    case KernelReason::kDescentUncertified:
-        return Refusal::kDescentUncertified;
-    case KernelReason::kSideOutOfReach:
-        return Refusal::kSideOutOfReach;
     case KernelReason::kFeasibilityUncertified:
         return Refusal::kFeasibilityUncertified;
     case KernelReason::kInfeasibleUncertified:
@@ -285,12 +279,6 @@ const char *to_string(KernelQpRefusal r) noexcept {
         return "iteration_limit";
     case Refusal::kSuperbasicLimit:
         return "superbasic_limit";
-    case Refusal::kRankUndecided:
-        return "rank_undecided";
-    case Refusal::kDescentUncertified:
-        return "descent_uncertified";
-    case Refusal::kSideOutOfReach:
-        return "side_out_of_reach";
     case Refusal::kFeasibilityUncertified:
         return "feasibility_uncertified";
     case Refusal::kInfeasibleUnproved:
@@ -763,9 +751,6 @@ bool puts_point_in_doubt(Refusal why) {
         return true;
     case Refusal::kIterationLimit:
     case Refusal::kSuperbasicLimit:
-    case Refusal::kRankUndecided:
-    case Refusal::kDescentUncertified:
-    case Refusal::kSideOutOfReach:
     case Refusal::kFeasibilityUncertified:
     case Refusal::kInfeasibleUnproved:
     case Refusal::kBasis:

@@ -86,10 +86,6 @@ enum class KernelQpRefusal : std::uint8_t {
     // Ends of the kernel.
     kIterationLimit,
     kSuperbasicLimit,
-    // No solve ends with the next three.
-    kRankUndecided,
-    kDescentUncertified,
-    kSideOutOfReach,
     kFeasibilityUncertified,
     kInfeasibleUnproved, ///< no feasible point found and no proof
     kUnbounded,          ///< cannot be true with a finite radius

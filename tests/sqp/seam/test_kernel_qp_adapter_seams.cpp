@@ -299,9 +299,6 @@ TEST_F(KernelQpAdapterSeams, EveryEndOfTheKernelHasItsRefusal) {
     for (const Case &c :
          {Case{St::kNumericalError, Re::kUnbounded, Refusal::kUnbounded},
           Case{St::kNumericalError, Re::kBasis, Refusal::kBasis},
-          Case{St::kNumericalError, Re::kRankUndecided, Refusal::kRankUndecided},
-          Case{St::kNumericalError, Re::kDescentUncertified, Refusal::kDescentUncertified},
-          Case{St::kNumericalError, Re::kSideOutOfReach, Refusal::kSideOutOfReach},
           Case{St::kNumericalError, Re::kFeasibilityUncertified, Refusal::kFeasibilityUncertified},
           Case{St::kNumericalError, Re::kFpEnvironmentUnsupported, Refusal::kKernelDefect},
           Case{St::kNumericalError, Re::kBoxContractViolation, Refusal::kKernelDefect},

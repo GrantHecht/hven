@@ -51,7 +51,7 @@ using Seam = hven::detail::testing::KernelQpAdapterSeam;
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
 
-void refuse(KernelResult &r, KernelReason why = KernelReason::kDescentUncertified) {
+void refuse(KernelResult &r, KernelReason why = KernelReason::kFeasibilityUncertified) {
     r.status = KernelStatus::kNumericalError;
     r.reason = why;
 }
@@ -162,9 +162,6 @@ TEST_F(KernelLastPoint, SomeRefusalsPutThePointInDoubt) {
         bool given;
     } cases[] = {
         {St::kNumericalError, Re::kBasis, KernelQpRefusal::kBasis, true},
-        {St::kNumericalError, Re::kRankUndecided, KernelQpRefusal::kRankUndecided, true},
-        {St::kNumericalError, Re::kDescentUncertified, KernelQpRefusal::kDescentUncertified, true},
-        {St::kNumericalError, Re::kSideOutOfReach, KernelQpRefusal::kSideOutOfReach, true},
         {St::kNumericalError, Re::kFeasibilityUncertified, KernelQpRefusal::kFeasibilityUncertified,
          true},
         {St::kNoVerdict, Re::kInfeasibleUncertified, KernelQpRefusal::kInfeasibleUnproved, true},
