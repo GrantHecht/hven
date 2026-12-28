@@ -771,7 +771,6 @@ class FinishedPointOfTwo : public ::testing::Test {
         EXPECT_EQ(caps.curvature.lo, -1.0);
         EXPECT_EQ(caps.curvature.hi, -1.0);
         EXPECT_TRUE(caps.failed.empty());
-        EXPECT_NEAR(caps.scale, 1.0, 1e-15);
         EXPECT_EQ(r.row_multipliers, Point{1.0});
         EXPECT_EQ(r.bound_multipliers, (Point{worse ? 0.25 : -1.75, 0.0}));
         EXPECT_EQ(r.held_by, (std::vector<HeldBy>{worse ? HeldBy::kLowerBound : HeldBy::kUpperBound,

@@ -254,8 +254,7 @@ inline void write(Line &l, const FinishedPoint &f) {
     write(l, c.sign);
     write(l, c.stationarity);
     write(l, c.complementarity);
-    for (const double v :
-         {c.tolerance, c.scale, c.objective.lo, c.objective.hi, c.curvature.lo, c.curvature.hi}) {
+    for (const double v : {c.objective.lo, c.objective.hi, c.curvature.lo, c.curvature.hi}) {
         l.put(v);
     }
     write(l, c.wrong_signed);

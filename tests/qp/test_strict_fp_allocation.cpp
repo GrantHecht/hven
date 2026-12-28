@@ -411,7 +411,6 @@ TEST_F(StrictAllocation, TheTestsOfAnEnd) {
     in.standing = standing;
     in.price = price;
     in.feasibility_tolerance = 1e-9;
-    in.dual_tolerance = 1e-8;
     in.optimality_tolerance = 1e-9;
     std::array<double, 2> y{};
     std::array<double, 2> z{};

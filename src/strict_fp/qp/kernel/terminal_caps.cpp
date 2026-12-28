@@ -201,11 +201,6 @@ HVEN_CERT_NOINLINE void read_rows_body(const RowTest &test, std::span<const int>
     out.violation_of_scaled_row = or_infinite(out.violation_of_scaled_row);
 }
 
-// t = tau *dn s, so t /dn tau is below s; and s is at least 1.
-HVEN_CERT_NOINLINE double scale_body(double t, double tau) {
-    return tau > 0.0 && std::isfinite(t) ? std::max(1.0, div_dn(t, tau)) : kNaN;
-}
-
 // Of the caller's matrix: the entry was multiplied by a power of two, so this is exact.
 double callers_entry(const TerminalPoint &p, std::size_t t) {
     return std::scalbn(p.columns.value[t], -p.rows.exponent[at(p.columns.row[t])]);
@@ -676,13 +671,9 @@ TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<dou
 
     // What needs x only.
     const RowTest rows = rows_within_tolerance(p.rows, p.x, p.feasibility_tolerance).test;
-    if (!scaled_tolerance(p.hessian, p.cost, p.x, p.dual_tolerance, out.tolerance)) {
-        out.tolerance = kNaN;
-    }
     {
         const FpEnvGuard guard;
         read_rows_body(rows, p.rows.exponent, out.rows);
-        out.scale = scale_body(out.tolerance, p.dual_tolerance);
         objective_body(p, out);
     }
     {

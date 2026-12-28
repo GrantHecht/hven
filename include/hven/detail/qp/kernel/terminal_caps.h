@@ -69,7 +69,6 @@ struct TerminalPoint {
     std::span<const Standing> standing; ///< by label
     std::span<const double> price;      ///< pi, by row
     double feasibility_tolerance = 0.0;
-    double dual_tolerance = 0.0;       ///< of a multiplier at scale 1
     double optimality_tolerance = 0.0; ///< of the tests: the tolerance of dual_limits.h
 };
 
@@ -218,11 +217,6 @@ struct TerminalCaps {
     CapReading complementarity;       ///< 4
     ColumnTests by_column;
 
-    /// t: dual_tolerance s, rounded down; NaN if an entry of H x or its error bound is not finite.
-    double tolerance = std::numeric_limits<double>::quiet_NaN();
-    /// s = max(1, |c|, |H x|), largest magnitudes: a lower bound, a few units in the last place
-    /// below it unless t is subnormal. Taken from t, so a NaN if dual_tolerance is not > 0.
-    double scale = std::numeric_limits<double>::quiet_NaN();
     /// q(x) and x'Hx for the caller's c and H. The terms are summed exactly and rounded outward
     /// once. q(0) = 0, so objective.hi < 0 proves that x is better than 0.
     Enclosed objective;
@@ -278,8 +272,8 @@ struct CapsWork {
 /// test): z_j differs from the exact w_j of the returned y by at most m_j, or it is the double
 /// nearest to it. Every other column has 0. (The kernel keeps no variable with equal sides in the
 /// basis, fit_start_labels, so it never asks for the basic case there.)
-/// `feasibility_tolerance`, `dual_tolerance` and `optimality_tolerance` must be finite and
-/// > 0; that is not tested here.
+/// `feasibility_tolerance` and `optimality_tolerance` must be finite and > 0; that is not tested
+/// here.
 /// The worst column is the one with the largest rho_j / m_j, among those that fail if there are
 /// any. If it fails, it counts for one of the tests 2, 3 and 4, and `failed` has at most that one:
 ///   for test 3 if the rows of (a) and (b) together had less in it, sum |a_ij y_i|, than what it is
@@ -308,16 +302,15 @@ struct CapsWork {
 ///     keep a multiplier. It has no limit: each row is within feasibility_tolerance of its side,
 ///     or, after the second reading, within that and its rounding;
 ///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.
-/// `tolerance` is t = `dual_tolerance` s, rounded down, and `scale` is s, a lower bound of
-/// max(1, |c|, |H x|); nothing reads them. The working side of a row is weak if
-/// |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j.
+/// The working side of a row is weak if |a_ij y_i| <= 10 m_j in every column, that of a column
+/// if |z_j| <= 10 m_j.
 /// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
 /// changed by at most 10 m_j, the sides by at most feasibility_tolerance. That is a backward error;
 /// it says nothing about the distance to a minimizer of the given problem.
 ///
 /// y and z receive the pair that tests 3 and 4 have read, with kPassed and kFailed; with every
 /// other outcome both are all 0, because a part of a multiplier vector says nothing. With
-/// kNonfiniteMultiplier the readings that need x only are there: test 1, t, s, q(x) and x'Hx. Both
+/// kNonfiniteMultiplier the readings that need x only are there: test 1, q(x) and x'Hx. Both
 /// are set to 0 before the point is read: they must not overlap anything in it, `price` least of
 /// all.
 /// @throws std::invalid_argument if the sizes differ, or if the starts of H, `rows` or `columns` do

@@ -139,9 +139,9 @@ std::vector<std::uint64_t> all_of(const Reading &r) {
     const ColumnTests &b = c.by_column;
     add(b.rows_wrong_sign, b.rows_off_side, b.off_side_by_rounding, b.failed, b.beyond_exact_limit,
         b.largest_quotient, b.quotient_column);
-    add(c.tolerance, c.scale, c.objective.lo, c.objective.hi, c.curvature.lo, c.curvature.hi,
-        c.wrong_signed.rows, c.wrong_signed.row, c.wrong_signed.bounds, c.wrong_signed.column,
-        c.exact_columns, c.weak_sides);
+    add(c.objective.lo, c.objective.hi, c.curvature.lo, c.curvature.hi, c.wrong_signed.rows,
+        c.wrong_signed.row, c.wrong_signed.bounds, c.wrong_signed.column, c.exact_columns,
+        c.weak_sides);
     for (const Values &v : {r.y, r.z}) {
         for (const double x : v) {
             add(x);
@@ -221,7 +221,6 @@ Reading read(const End &p) {
     in.standing = p.standing;
     in.price = scaled[4];
     in.feasibility_tolerance = p.feasibility_tolerance;
-    in.dual_tolerance = p.dual_tolerance;
     in.optimality_tolerance = 0.1 * p.dual_tolerance;
     Reading out{{}, Values(m, kNaN), Values(n, kNaN)};
     out.caps = read_terminal_caps(in, out.y, out.z);
@@ -275,7 +274,6 @@ Dyadic dot(const Values &a, const Values &b) {
 struct ExactEnd {
     std::vector<Dyadic> w;   // c + H x - A'y
     std::vector<Dyadic> rho; // what no multiplier of a bound can take of it
-    Dyadic scale;            // max(1, |c|, |H x|)
     Dyadic curvature;
     Dyadic twice_objective;
     Dyadic complementarity;
@@ -283,11 +281,9 @@ struct ExactEnd {
 };
 ExactEnd exact_end(const End &p, const Values &y) {
     ExactEnd out;
-    out.scale = exact(1.0);
     out.curvature = out.twice_objective = out.complementarity = dy_zero();
     for (std::size_t j = 0; j < p.c.size(); ++j) {
         const Dyadic hx = dot(p.h[j], p.x);
-        out.scale = larger(out.scale, larger(dy_abs(exact(p.c[j])), dy_abs(hx)));
         out.curvature = dy_add(out.curvature, dy_mul(exact(p.x[j]), hx));
         out.twice_objective =
             dy_add(out.twice_objective,
@@ -335,7 +331,6 @@ TEST_F(TerminalCapsTest, LargeMultipliersThatCancel) {
         EXPECT_EQ(r.caps.stationarity.rho, 1.0);
         EXPECT_EQ(r.caps.stationarity.label, 0);
         EXPECT_TRUE(r.caps.stationarity.exact);
-        EXPECT_EQ(r.caps.stationarity.floor > r.caps.tolerance, k > 1.0);
 
         p.column(0, -1.0, 1.0, 1.0, S::kAtUpper).column(1, -1.0, 1.0, -1.0, S::kAtLower);
         r = read(p);
@@ -389,11 +384,10 @@ TEST_F(TerminalCapsTest, TheExactResidualIsRoundedUp) {
         for (const double sign : {-1.0, 1.0}) {
             SCOPED_TRACE(more);
             End p({sign * 0x1p-26});
-            p.dual_tolerance = succ(0x1p-26); // t is one double below
+            p.dual_tolerance = succ(0x1p-26);
             p.row({1.0}, 0.0, 0.0, S::kAtLower, 0x1p60).row({1.0}, 0.0, 0.0, S::kAtLower, -0x1p60);
             p.row({1.0}, 0.0, 0.0, S::kAtLower, (more ? -sign : sign) * 0x1p-90);
             const Reading r = read(p);
-            EXPECT_EQ(r.caps.tolerance, 0x1p-26);
             EXPECT_EQ(r.caps.stationarity.rho, more ? succ(0x1p-26) : 0x1p-26);
             EXPECT_EQ(r.caps.stationarity.holds, !more);
         }
@@ -450,18 +444,6 @@ TEST_F(TerminalCapsTest, TheObjectiveAndTheCurvature) {
     EXPECT_EQ(r.caps.objective.lo, -kInf);
     EXPECT_EQ(r.caps.objective.hi, kInf);
     EXPECT_TRUE(r.caps.curvature.formed());
-}
-
-TEST_F(TerminalCapsTest, TheScale) {
-    End p({3.0, -5.0});
-    EXPECT_LE(read(p).caps.scale, 5.0);
-    EXPECT_NEAR(read(p).caps.scale, 5.0, 1e-14);
-    p.h[0][0] = 2.0;
-    p.x[0] = 8.0;
-    EXPECT_NEAR(read(p).caps.scale, 16.0, 1e-13);
-    EXPECT_EQ(read(End({0.5})).caps.scale, 1.0);
-    p.dual_tolerance = 0.0;
-    EXPECT_TRUE(std::isnan(read(p).caps.scale));
 }
 
 // The distance is rounded on the kernel's row, where it can be subnormal or 0 although it is
@@ -551,7 +533,6 @@ TEST_F(TerminalCapsTest, AMultiplierThatIsNotFinite) {
     in.standing = standing;
     in.price = price;
     in.feasibility_tolerance = 1e-9;
-    in.dual_tolerance = kTau;
     Values y(1, kNaN);
     Values z(2, kNaN);
     TerminalCaps caps = read_terminal_caps(in, y, z);
@@ -570,8 +551,6 @@ TEST_F(TerminalCapsTest, AMultiplierThatIsNotFinite) {
     }
     EXPECT_EQ(caps.objective.lo, 6.0);
     EXPECT_EQ(caps.objective.hi, 6.0);
-    EXPECT_NEAR(caps.scale, 2.0, 1e-14);
-    EXPECT_GT(caps.tolerance, 0.0);
     standing[2] = S::kBasic; // then it is no multiplier
     caps = read_terminal_caps(in, y, z);
     EXPECT_EQ(failed(caps), 3);
@@ -607,15 +586,14 @@ TEST_F(TerminalCapsTest, APriceTimesALargePower) {
     in.standing = standing;
     in.price = price;
     in.feasibility_tolerance = 1e-9;
-    in.dual_tolerance = kTau;
     std::array<double, 1> y{};
     const TerminalCaps caps = read_terminal_caps(in, y, {});
     EXPECT_EQ(failed(caps), 0);
     EXPECT_EQ(y[0], std::ldexp(1e-20, 1030));
 }
 
-// The first entry of H x is inf - inf in double. Then there is no scale: the third test fails,
-// the wrong-signed row multiplier is set to 0, and the multipliers are summed exactly and returned.
+// The first entry of H x is inf - inf in double. Then the third test fails, the wrong-signed row
+// multiplier is set to 0, and the multipliers are summed exactly and returned.
 TEST_F(TerminalCapsTest, AProductWithHThatIsNotFinite) {
     End p({1.0, 0.0, 0.0});
     p.h = {{0.0, 1e300, -1e300}, {1e300, 0.0, 0.0}, {-1e300, 0.0, 0.0}};
@@ -627,7 +605,6 @@ TEST_F(TerminalCapsTest, AProductWithHThatIsNotFinite) {
     p.side_upper[0] = 1.0;
     const Reading r = read(p);
     EXPECT_EQ(failed(r.caps), 3);
-    EXPECT_TRUE(std::isnan(r.caps.tolerance) && std::isnan(r.caps.scale));
     EXPECT_TRUE(r.caps.sign.formed);
     EXPECT_TRUE(r.caps.stationarity.formed);
     EXPECT_EQ(r.caps.sign.size, 1e-20);
@@ -640,14 +617,12 @@ TEST_F(TerminalCapsTest, AProductWithHThatIsNotFinite) {
 // H x and c are finite in column 0, their sum is not, and a multiplier takes it: w_0 = 0. The
 // column after it has a residual, for which nothing was formed in double. With no limit formed
 // every column fails; the first is named and largest holds the residual of column 1.
-TEST_F(TerminalCapsTest, AGradientThatOverflowsAndAToleranceThatDoesNot) {
+TEST_F(TerminalCapsTest, AGradientThatOverflows) {
     End p({0x1.8p1023, 0x1p1010, 0.0});
     p.h = {{0.0, 0.0, 0x1p1000}, {0.0, 0.0, 0.0}, {0x1p1000, 0.0, 0.0}};
     p.x = {0.0, 0.0, 0x1p23};
     p.row({2.0, 0.0, 0.0}, 0.0, 0.0, S::kAtLower, 0x1.4p1023);
     const Reading r = read(p);
-    EXPECT_TRUE(std::isfinite(r.caps.tolerance));
-    EXPECT_LT(r.caps.tolerance, 0x1p1000);
     EXPECT_EQ(failed(r.caps), 3);
     EXPECT_EQ(r.caps.stationarity.label, 0);
     EXPECT_EQ(r.caps.stationarity.rho, 0.0);
@@ -740,7 +715,6 @@ TEST_F(TerminalCapsTest, SizesAreChecked) {
     in.standing = standing;
     in.rows.start = no_rows;
     in.feasibility_tolerance = 1e-9;
-    in.dual_tolerance = kTau;
     Values z(1);
     EXPECT_EQ(failed(read_terminal_caps(in, {}, z)), 0);
     EXPECT_THROW((void)read_terminal_caps(in, {}, {}), std::invalid_argument);
@@ -785,7 +759,6 @@ TEST_F(TerminalCapsTest, AMalformedViewByRowsIsRefused) {
         in.standing = standing;
         in.price = price;
         in.feasibility_tolerance = 1e-9;
-        in.dual_tolerance = kTau;
         Values y(2);
         Values z(1);
         return read_terminal_caps(in, y, z);
@@ -2134,8 +2107,6 @@ TEST_F(TerminalCapsTest, TheModeOfTheCallerDoesNotMatter) {
             ASSERT_EQ(r.caps.outcome, before.caps.outcome);
             ASSERT_EQ(r.y, before.y);
             ASSERT_EQ(r.z, before.z);
-            ASSERT_EQ(r.caps.scale, before.caps.scale);
-            ASSERT_EQ(r.caps.tolerance, before.caps.tolerance);
             ASSERT_EQ(r.caps.objective.lo, before.caps.objective.lo);
             ASSERT_EQ(r.caps.objective.hi, before.caps.objective.hi);
             ASSERT_EQ(r.caps.curvature.lo, before.caps.curvature.lo);
