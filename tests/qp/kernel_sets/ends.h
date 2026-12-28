@@ -78,10 +78,19 @@ inline Strict strict_of(const detail::kernel::KernelResult &r) {
     return out;
 }
 
+/// A miss in which fewer than 40 of the 53 bits of a number cancel along a direction without upward
+/// curvature: no rounding of the curvature explains it, only a wrong direction does, from a basis
+/// that is nearly singular. A flat direction, where all cancel, is not one.
+inline bool unexplained_miss(const kernel_test::OptimalReading &read) {
+    return read.reduced == kernel_test::OptimalReading::Reduced::kMiss && read.lost_bits &&
+           *read.lost_bits < 40;
+}
+
 /// The exact check of an end that is called optimal, on the caller's data and what was returned
 /// (support/exact_optimal.h), and one thing that it cannot see: that every label that is free or
 /// weakly held had a pivot. A `false_word` is printed and counted, and the program fails. A miss is
-/// counted and no failure. No value: the end was not called optimal, and nothing was checked.
+/// counted, and a failure only if it is an unexplained_miss(). No value: the end was not called
+/// optimal, and nothing was checked.
 inline std::optional<kernel_test::OptimalReading>
 check_end(const detail::kernel::KernelInput &input, const detail::kernel::KernelResult &result) {
     using detail::cert::SecondOrder;

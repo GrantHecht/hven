@@ -19,6 +19,7 @@
 
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
+#include "qp/kernel_sets/ends.h"
 #include "qp/support/exact_optimal.h"
 #include "qp/support/known_answers.h"
 #include "qp/support/unstable_chain.h"
@@ -482,6 +483,13 @@ TEST(ExactOptimal, AMissIsNoFalseWordAndSaysHowMuchCancels) {
     EXPECT_LE(*three.lost_bits, 5);
     // The plainest direction is named, not the first one.
     EXPECT_EQ(free({{1.0, 1.0, 0.0}, {1.0, 1.0 - 0x1p-40, 0.0}, {0.0, 0.0, -1.0}}).lost_bits, 0);
+    // What the programs that solve many problems call an error: fewer than 40 bits.
+    using hven::kernel_sets::unexplained_miss;
+    EXPECT_TRUE(unexplained_miss(three));
+    EXPECT_TRUE(unexplained_miss(free({{1.0, 1.0}, {1.0, 1.0 - 0x1p-38}})));
+    EXPECT_FALSE(unexplained_miss(free({{1.0, 1.0}, {1.0, 1.0 - 0x1p-39}})));
+    EXPECT_FALSE(unexplained_miss(flat));
+    EXPECT_FALSE(unexplained_miss(free({{1.0, 0.0}, {0.0, 1.0}})));
 }
 
 // x0 + 2 x1 >= 0 with x0 basic: x1 alone bends upwards, with x0 = -2 x1 it does not. With the row

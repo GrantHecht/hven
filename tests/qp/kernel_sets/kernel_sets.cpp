@@ -47,7 +47,8 @@
 // exact checker of an end is called, stands in ends.h.
 //
 // Exit status: 0; 1 if an end is wrong or its report of the second order is, if an end says
-// "optimal" with a row beyond its tolerance, if a solve threw, or if the exact checker refused one.
+// "optimal" with a row beyond its tolerance, if a solve threw, if the exact checker refused one, or
+// if it found a reduced Hessian that is not positive definite where rounding does not explain that.
 // Also 1 if an end kOptimal was not judged as "optimal" or not checked, and if 100 bounded problems
 // or more were solved and none was called optimal: then the table shows nothing. "Optimal" on an
 // unbounded problem is listed but not counted as wrong where the tolerances explain it
@@ -235,7 +236,8 @@ struct Totals {
     std::map<Judgement, std::vector<std::string>> wrong; // the arguments that repeat it
     std::vector<std::string> beyond; // "optimal" with a row beyond its tolerance
     std::vector<std::string> misses;
-    std::vector<std::string> not_judged; // kOptimal, but not judged as that or not checked
+    std::vector<std::string> unexplained; // of these, those that no rounding explains
+    std::vector<std::string> not_judged;  // kOptimal, but not judged as that or not checked
     int bounded = 0;
     int bounded_optimal = 0;
     std::vector<std::string> refused;
@@ -316,6 +318,9 @@ void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
     if (miss) {
         ++row.misses;
         totals.misses.push_back(which);
+        if (hven::kernel_sets::unexplained_miss(*read)) {
+            totals.unexplained.push_back(which);
+        }
     }
     row.not_looked +=
         read && (read->reduced == Reduced::kNoBasis || read->reduced == Reduced::kNotLooked) ? 1
@@ -480,7 +485,9 @@ int run(const Arguments &a) {
     if (a.radius) {
         print_radius(table, *a.radius);
     }
-    bool failed = !totals.beyond.empty() || !totals.refused.empty() || !totals.threw.empty();
+    bool failed = !totals.beyond.empty() || !totals.refused.empty() || !totals.threw.empty() ||
+                  !totals.unexplained.empty();
+    print_list("MISSES_WITHOUT_AN_EXPLANATION", totals.unexplained);
     for (const auto &[what, which] : totals.wrong) {
         print_list(name_of(what), which);
         failed = failed ||

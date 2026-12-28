@@ -34,7 +34,8 @@ Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
                   column that is not fixed); that of a side of the trust radius is formed
                   anew from the other terms. Report 1, declared convex by the caller: a v with v'Hv < 0
                   beyond the rounding of H, that is, such that no change of each entry by at most its own
-                  rounding makes H positive semidefinite. Report 3 is not in this class, below
+                  rounding makes H positive semidefinite. Report 3: only a miss that rounding
+                  does not explain, below
   above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
                   its value there (only an answer to be compared with 0)
   above_allowance 0 misses a row within the tolerance, the answer claims to hold the comparison, and
@@ -61,8 +62,9 @@ x_j to the further side of the box with the trust radius, no point of the box is
 l/2 sum_j far_j^2, beside the allowance of first order. "Open": over the limit of the work, listed too.
 A miss: "optimal" with report 3, a factorization in double precision over the null space of the sides that
 hold, and a v there with v'Hv <= 0. The factorization is no proof and the word claims none, so this is counted
-and listed, with |v'Hv| over the size of its terms, and is no error. Near 2^-53 rounding explains it; where it
-is large, only a wrong v can, from a basis that is nearly singular.
+and listed, with |v'Hv| over the size of its terms, and is no error while rounding explains it. Above 2^-40, where
+fewer than 40 bits cancel, only a wrong v can, from a basis that is nearly singular: it is an error (curvature),
+and these are listed before all others.
 Three readings of the "optimal" of every arm and of the walk are printed side by side. Of the walk they
 decide nothing, and the third decides nothing at all.
 By column: exact, in the caller's units, and with NO allowance for the rounding of the solver, however large it
@@ -123,8 +125,9 @@ import reserved_names
 
 TOL = F(1, 10**6)
 NLP_TOL = 1e-6  # what the arm hands over (qp_oracle_replay.cpp)
-MANY = 200      # basic structurals from which on a basis is as a rule not certified
+MANY = 200      # basic structurals from which on a basis is counted as a large one
 KERNEL = ('kernel', 'kernel_plain', 'kernel_judged')
+LARGE_MISS = 'factorized: a miss that rounding does not explain'
 VERDICT = ('accepted', 'refused, sign', 'refused, reading', 'refused, curvature')  # QpInexactVerdict
 WRONG = ('bad_proof', 'not_first_order', 'curvature', 'above_zero', 'above_allowance', 'wrong_reading',
          'let_go', 'returned_z')
@@ -426,7 +429,8 @@ def second_order(p, r, x, y, z):
     beyond, v = curvature.beyond_rounding(p.h_upper, v) if report == 1.0 else (True, v)
     line = f'v\'Hv = -{float(curvature.cancelled(p.h_upper, v)):.2e} of the size of its terms'
     if report == 3.0:
-        return f'{name}: a miss', False, line
+        large = curvature.cancelled(p.h_upper, v) > F(1, 2**40)
+        return LARGE_MISS if large else f'{name}: a miss', large, line
     if beyond is None:
         return f'{name}: indefinite, open whether beyond the rounding of H', False, line
     if beyond:
@@ -584,7 +588,7 @@ def judge(args):
     outcome, wrong, against, compared, freed = ({a: Table() for a in KERNEL} for _ in range(5))
     zero, sizes = Table(), Table()
     largest = collections.defaultdict(float)
-    urgent, lost, listed, rows = [], [], [], []
+    urgent, lost, large, listed, rows = [], [], [], [], []
     work = {a: [] for a in KERNEL}
     misses = {a: [] for a in KERNEL}
     own, below = collections.defaultdict(collections.Counter), []
@@ -675,7 +679,8 @@ def judge(args):
             if 'second order' in facts:
                 t.add('optimal, ' + facts['second order'], column)
                 if facts['curvature']:
-                    listed.append(f'{arm} {facts["second order"]}: {facts["curvature"]}: {i}')
+                    line = f'{arm} {facts["second order"]}: {facts["curvature"]}: {i}'
+                    (large if facts['second order'] == LARGE_MISS else listed).append(line)
             if 'let go' in facts:
                 freed[arm].add(facts['let go'], column)
             if 'compared' in facts:
@@ -706,8 +711,6 @@ def judge(args):
                     listed.append(f'{arm} {kind} above {a} by {gap:.3e} (its value {float(v):.3e}): {i}')
             if k.get('basic_structurals', 0) > MANY:
                 sizes.add(f'{arm}: more than {MANY} basic structurals', column)
-                if k['basis_evidence'] == 0 and status in ('optimal', 'inexact'):
-                    sizes.add(f'{arm}: more than {MANY}, {status}, basis not certified', column)
             if arm == 'kernel':
                 _, missed = p.zero()
                 for name in ZERO:
@@ -727,9 +730,9 @@ def judge(args):
                          r.get('reason', ''), ','.join(bad), k.get('kernel_status', ''),
                          r['s'].get('kernel_reason', ''), *facts.get('error', ('', '')),
                          facts.get('above', '')] +
-                        [k.get(c, '') for c in ('solves', 'minors', 'start', 'report', 'basis_evidence',
-                                                'basic_structurals', 'superbasics', 'zero_missed',
-                                                'zero_first_excess', 'facts', 'driver_verdict')] + [base])
+                        [k.get(c, '') for c in ('solves', 'minors', 'start', 'report', 'basic_structurals',
+                                                'superbasics', 'zero_missed', 'zero_first_excess', 'facts',
+                                                'driver_verdict')] + [base])
     for arm in KERNEL:
         c = outcome[arm].count
         if not c:
@@ -759,8 +762,8 @@ def judge(args):
     print('\n'.join(urgent))
     print(f'\n## No answer where another arm says optimal: {len(lost)}\n')
     print('\n'.join(lost))
-    print(f'\n## One by one: {len(listed)}\n')
-    print('\n'.join(listed))
+    print(f'\n## One by one: {len(large + listed)}\n')
+    print('\n'.join(large + listed))
     for a in ('base',) + KERNEL:
         if not columns[a].count:
             continue
@@ -798,8 +801,8 @@ def judge(args):
         with open(args.rows, 'w') as f:
             f.write('\t'.join(['id', 'arm', 'n', 'me', 'mi', 'radius', 'status', 'reason', 'wrong',
                                'kernel_status', 'kernel_reason', 'worst', 'worst_error', 'above_zero',
-                               'solves', 'iterations', 'start', 'report', 'basis_evidence',
-                               'basic_structurals', 'superbasics', 'zero_missed', 'zero_first_excess',
+                               'solves', 'iterations', 'start', 'report', 'basic_structurals',
+                               'superbasics', 'zero_missed', 'zero_first_excess',
                                'factorizations', 'driver_verdict', 'walk']) + '\n')
             f.writelines('\t'.join(map(str, row)) + '\n' for row in rows)
     return 1 if any(wrong[a].count[w][0] for a in KERNEL for w in WRONG) else 0

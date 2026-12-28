@@ -312,13 +312,15 @@ for entries, way, wrong in (([0.0, 1 + 2.0**-40, 0.0], 1.0, []), ([0.0, 1 - 2.0*
     held = problem([-e * y for e in entries], [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 100.0]], [], [],
                    [entries], [0.0], [-1.0, -1.0, -way], [1.0, 1.0, way])
     expect(f'curvature, a row in {entries}, way {way}', held, answer([0.0] * 3, [], [y], [0.0] * 3, read=1.0), wrong)
-# A factorization in double is no proof: a miss, with what is left of the terms, and no wrong word.
+# A factorization in double is no proof: a miss, with what is left of the terms, and no wrong word below 2^-40.
 for e, name, line in ((-2.0**-50, 'holds', ''), (2.0**-50, 'a miss', "v'Hv = -2.22e-16 of the size of its terms"),
-                      (4.0, 'a miss', "v'Hv = -6.67e-01 of the size of its terms")):
+                      (2.0**-39, 'a miss', "v'Hv = -4.55e-13 of the size of its terms"),
+                      (2.0**-37, 'a miss that rounding does not explain', "v'Hv = -1.82e-12 of the size of its terms"),
+                      (4.0, 'a miss that rounding does not explain', "v'Hv = -6.67e-01 of the size of its terms")):
     p = flat([[1.0, 1.0], [0.0, 1.0 - e]])
     r = answer([0.0] * 2, [], [], [0.0] * 2, report=3.0)
     got = kernel_judge.second_order(p, r, *map(kernel_judge.fractions, (r['x'], [], r['z'])))
-    if got != (f'factorized: {name}', False, line):
+    if got != (f'factorized: {name}', 'explain' in name, line):
         failed += 1
         print(f'FAILED factorized {e}: {got}')
 expect('curvature, inequality with a multiplier', working, answer([0.0] * 2, [], [1.0], [0.0] * 2, read=1.0), [])
