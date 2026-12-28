@@ -25,10 +25,12 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/experimental/options.h>
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "qp/support/two_free_on_a_chain.h"
 #include "sqp/support/curve_through_points.h"
 #include "sqp/support/quadratic_models.h"
 
@@ -82,6 +84,16 @@ TEST(EndCheck, WhatIsNotKnownIsSaid) {
         EXPECT_EQ(clause.rfind(plain + ": ", 0), 0u) << clause;
         EXPECT_EQ(said(w, true).rfind(clause + "; ", 0), 0u);
     }
+    EndCheckCounts end;
+    end.unproved = true;
+    for (const EndWord w : {EndWord::kNotAsked, EndWord::kDiagonalNotAsked, EndWord::kGoesOn}) {
+        end.word = w;
+        EXPECT_EQ(end_clause(end, SolveStatus::kOptimal), "");
+    }
+    end.word = EndWord::kQpPassed;
+    EXPECT_EQ(end_clause(end, SolveStatus::kOptimal),
+              "second order passed a test in double precision, not proved");
+    EXPECT_EQ(end_clause(end, SolveStatus::kIterationLimit), "");
 }
 
 // On any other status the end that was left is named, and only that.
@@ -229,6 +241,13 @@ SqpOptions options() {
     return o;
 }
 
+/// The same with the certificate of the second order asked for, by the experimental key.
+SqpOptions certifying() {
+    SqpOptions o = options();
+    o.experimental.set<hven::experimental::SqpCertifySecondOrder>(true);
+    return o;
+}
+
 enum class Engine { kKernelAlone, kKernelAndWalk, kWalk };
 
 struct Solved : SqpResult {
@@ -250,6 +269,9 @@ Solved solve(const NlpModel &m, const SqpOptions &o = options(), Args &&...args)
     SqpSolver s = solver(o);
     return run(s, m, std::forward<Args>(args)...);
 }
+
+constexpr const char *kPassedNotProved =
+    "second order passed a test in double precision, not proved";
 
 bool says(const Solved &r, const std::string &what) {
     return r.message.find(what) != std::string::npos;
@@ -393,7 +415,7 @@ TEST(EndCheck, NoRemarkIsNoClaimWhereAMultiplierMakesTheCurvature) {
                     0);
     m.lo = Vec::Constant(2, -3.0);
     m.up = Vec::Constant(2, 3.0);
-    const Solved r = solve(m);
+    const Solved r = solve(m, certifying());
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
     EXPECT_NEAR(r.x(0), 1.5, 1e-6);
     EXPECT_NEAR(r.x(1), 0.5, 1e-6);
@@ -409,7 +431,7 @@ TEST(EndCheck, NoRemarkIsNoClaimWhereAMultiplierMakesTheCurvature) {
 
 // The caller's declaration that the Hessian is convex does not answer the check, nor does it reach
 // the check's subproblem: a false one does not keep the solve at the saddle point, and with a true
-// one the check does what it does without it.
+// one the check does what it does without it. Only the remark that nothing is proved is left out.
 TEST(EndCheck, ADeclaredHessianIsCheckedAllTheSame) {
     SqpOptions declared = options();
     declared.qp.hessian_known_convex = true;
@@ -422,10 +444,73 @@ TEST(EndCheck, ADeclaredHessianIsCheckedAllTheSame) {
     const Solved without = solve(bowl());
     EXPECT_EQ(with.status, SolveStatus::kOptimal);
     EXPECT_EQ(with.x, without.x);
-    EXPECT_EQ(with.message, without.message);
+    EXPECT_EQ(with.message + "; " + kPassedNotProved, without.message);
     EXPECT_EQ(with.end.word, EndWord::kQpPassed);
     EXPECT_EQ(with.end.asked, 1);
     EXPECT_EQ(without.end.asked, 1);
+}
+
+// The message says what the second order of an optimal end rests on. A test in double precision
+// that has passed is named; a certificate, a diagonal Hessian and the caller's own word that the
+// Hessian is convex are not; and where a curvature cannot be told from rounding, the second order
+// is not verified. The status is the same in all of them, and the certificate changes no step.
+TEST(EndCheck, TheMessageSaysWhatTheSecondOrderRestsOn) {
+    SqpOptions declared = options();
+    declared.qp.hessian_known_convex = true;
+    const Solved passed = solve(bowl());
+    EXPECT_EQ(passed.end.word, EndWord::kQpPassed);
+    EXPECT_TRUE(says(passed, kPassedNotProved)) << passed.message;
+    const Solved certified = solve(bowl(), certifying());
+    EXPECT_EQ(certified.end.word, EndWord::kQpPassed);
+    expect_the_same_end(certified, passed);
+    EXPECT_EQ(certified.iterations, passed.iterations);
+    EXPECT_EQ(certified.end.iterations, passed.end.iterations);
+    const Solved diagonal = solve(at_its_end(1.0, 0.0, 2.0));
+    EXPECT_EQ(diagonal.end.word, EndWord::kDiagonalNotAsked);
+    for (const Solved &r : {certified, diagonal, solve(bowl(), declared)}) {
+        EXPECT_EQ(r.status, SolveStatus::kOptimal);
+        EXPECT_FALSE(says(r, "second order")) << r.message;
+    }
+    // Convex, with a curvature of 2^-53 beside one of 2.
+    const hven::test_support::QuadraticRows flat(Mat{{1.0, 1.0}, {1.0, 1.0 + 0x1p-52}},
+                                                 Vec::Zero(2), Vec::Zero(2), {}, 0);
+    const Solved refused = solve(flat);
+    EXPECT_EQ(refused.status, SolveStatus::kOptimal);
+    EXPECT_EQ(refused.end.passed, 0);
+    EXPECT_TRUE(says(refused, "second order not verified")) << refused.message;
+    EXPECT_FALSE(says(refused, kPassedNotProved)) << refused.message;
+}
+
+// A KNOWN GAP, told to the user: with two free variables the test passes at a saddle point. The
+// status is optimal, and the message says that nothing is proved. With the certificate asked for
+// none is found, and the solve and its message are the same.
+TEST(EndCheck, ASaddleThatPassesTheTestIsSaidToBeUnproved) {
+    using hven::test_support::QuadraticRows;
+    const hven::kernel_test::TwoFreeOnAChain chain;
+    const auto n = static_cast<Index>(chain.h.size());
+    Mat h(n, n);
+    for (Index i = 0; i < n; ++i) {
+        h.col(i) = Vec::Map(chain.h[static_cast<std::size_t>(i)].data(), n);
+    }
+    std::vector<QuadraticRows::Row> rows;
+    for (const auto &row : chain.a) {
+        rows.push_back({Mat::Zero(n, n), Vec::Map(row.data(), n), 0.0});
+    }
+    QuadraticRows m(h, Vec::Zero(n), Vec::Zero(n), std::move(rows),
+                    static_cast<Index>(chain.a.size()));
+    m.lo = Vec::Constant(n, -10.0);
+    m.up = Vec::Constant(n, 10.0);
+    const Solved r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(r.x, m.start_point());
+    EXPECT_EQ(r.end.word, EndWord::kQpPassed);
+    EXPECT_TRUE(says(r, kPassedNotProved)) << r.message;
+    const Solved asked = solve(m, certifying());
+    EXPECT_EQ(asked.end.word, EndWord::kQpPassed);
+    EXPECT_EQ(asked.message, r.message);
+    expect_the_same_end(asked, r);
+    EXPECT_EQ(asked.iterations, r.iterations);
+    EXPECT_EQ(asked.end.iterations, r.end.iterations);
 }
 
 // Not with the walk, alone or behind the kernel, and not with a quasi-Newton Hessian.

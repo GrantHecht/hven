@@ -980,10 +980,11 @@ std::string end_clause(const EndCheckCounts &end, SolveStatus status) {
     }
     switch (end.word) {
     case EndWord::kNotAsked:
-    case EndWord::kQpPassed:
     case EndWord::kDiagonalNotAsked:
     case EndWord::kGoesOn:
         return clause;
+    case EndWord::kQpPassed:
+        return end.unproved ? "second order passed a test in double precision, not proved" : clause;
     case EndWord::kNotVerified:
         clause = "second order not verified";
         break;
@@ -8812,6 +8813,8 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
         }
         ++count.passed;
         count.passed_with_step += length > 0.0 ? 1 : 0;
+        count.unproved = a.report == detail::cert::SecondOrder::kIndicated &&
+                         !opts_.qp.hessian_known_convex;
         return ends(EndWord::kQpPassed);
     }
     if (!st.end.open && st.end.left && !detail::may_leave_again(st.ev.f, *st.end.left)) {

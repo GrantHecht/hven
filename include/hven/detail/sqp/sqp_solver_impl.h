@@ -1436,7 +1436,7 @@ enum class EndWord : std::uint8_t {
     /// bounds, was not seen to fall by curvature (curvature_excess), or is as short as no step. The
     /// step is not taken. Unless H is diagonal, or the certificate was asked for and found, the
     /// second order of the subproblem rests on a factorization in double precision, which through
-    /// rounding can pass where there is no minimizer.
+    /// rounding can pass where there is no minimizer (EndCheckCounts::unproved).
     kQpPassed,
     /// The subproblem was not solved: its Hessian is diagonal without a negative entry, and no
     /// inequality multiplier is negative.
@@ -1463,6 +1463,10 @@ struct EndCheckCounts {
     Index withheld = 0; ///< ways down not taken, by may_leave_again() with the end left last
     bool kept_end_returned = false;    ///< the solve went on, and an earlier end is returned
     EndWord word = EndWord::kNotAsked; ///< on the point that is returned, where that is optimal
+    /// With kQpPassed: the second order rests on a factorization in double precision alone, without
+    /// a certificate and without the caller's word that H is convex. For the message only: what the
+    /// solve does must not depend on whether a certificate was asked for.
+    bool unproved = false;
     /// The objective of the end that the solve left last, in the units of the caller, if that end
     /// is not the one returned.
     std::optional<double> f_left_behind;
