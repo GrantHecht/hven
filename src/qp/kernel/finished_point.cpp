@@ -158,8 +158,8 @@ Solve::Work Solve::judge_finished_point() {
     return Work::kEnd;
 }
 
-// The superbasic labels and the weakly held ones are taken together. In a factor of its own: where a
-// pivot fails, the search goes on with that of the loop.
+// The superbasic labels and the weakly held ones are taken together. In a factor of its own: where
+// a pivot fails, the search goes on with that of the loop.
 Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, BasisReason &unread) {
     FinishedPoint &f = *out_.finished;
     cert::SecondOrderEvidence &e = f.evidence;
