@@ -6,7 +6,6 @@
 // compared was worked out by hand from the data.
 
 #include <algorithm>
-#include <cfenv>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -15,7 +14,7 @@
 
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
-#include "qp/support/exact_terminal.h"
+#include "qp/kernel_sets/ends.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace {
@@ -23,11 +22,8 @@ namespace {
 using namespace hven::detail::kernel;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
-using hven::kernel_test::strict_defect;
-using hven::kernel_test::terminal_defect;
 using S = LabelState;
 using Report = hven::detail::cert::SecondOrder;
-using Evidence = hven::detail::cert::EvidenceClass;
 namespace hc = hven::detail::cert;
 using Point = std::vector<double>;
 
@@ -61,16 +57,38 @@ struct Hessian {
 };
 
 // An end that is called optimal is checked in exact arithmetic, whatever the test asks besides.
-KernelResult solve(const KernelInput &in, const KernelStart &start = {},
-                   const KernelOptions &options = {}) {
-    KernelResult r = minimize(in, start, options);
+void check(const KernelInput &in, const KernelResult &r) {
     EXPECT_EQ(r.optimality.releases_unpaid, 0);
-    if (r.status == KernelStatus::kOptimal) {
-        EXPECT_EQ(terminal_defect(in, r), "");
-        if (r.finished && r.finished->report == Report::kCertified) {
-            EXPECT_EQ(strict_defect(in, r), "");
-        }
-        EXPECT_EQ(r.reason, KernelReason::kNone);
+    EXPECT_EQ(r.reason == KernelReason::kNone, r.status == KernelStatus::kOptimal);
+    const auto read = hven::kernel_sets::check_end(in, r);
+    EXPECT_EQ(read.has_value(), r.status == KernelStatus::kOptimal);
+    if (read) {
+        EXPECT_EQ(read->false_word, "");
+        EXPECT_NE(read->reduced, hven::kernel_test::OptimalReading::Reduced::kMiss);
+    }
+}
+
+// The certificate is asked for here, so kIndicated means that it was refused. Without it everything
+// is the same but the word: kIndicated in place of kCertified.
+KernelResult solve(const KernelInput &in, const KernelStart &start = {},
+                   KernelOptions options = {}) {
+    options.certify_second_order = true;
+    KernelResult r = minimize(in, start, options);
+    check(in, r);
+    options.certify_second_order = false;
+    const KernelResult without = minimize(in, start, options);
+    check(in, without);
+    EXPECT_EQ(without.status, r.status);
+    EXPECT_EQ(without.reason, r.reason);
+    EXPECT_EQ(without.iterations, r.iterations);
+    EXPECT_EQ(without.labels.state, r.labels.state);
+    EXPECT_EQ(without.row_multipliers, r.row_multipliers);
+    EXPECT_EQ(without.finished.has_value(), r.finished.has_value());
+    if (r.finished && without.finished) {
+        EXPECT_EQ(without.finished->report, r.finished->report == Report::kCertified
+                                                ? Report::kIndicated
+                                                : r.finished->report);
+        EXPECT_EQ(without.finished->weakly_held, r.finished->weakly_held);
     }
     return r;
 }
@@ -95,7 +113,7 @@ void expect_optimal(const KernelResult &r, Report report) {
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, report);
 }
 
-// ---- convex, declared, proved, indicated -------------------------------------------------------
+// ---- convex, declared, factorized, certified ---------------------------------------------------
 
 TEST(FinishedPoint, AMinimizerAtABoundOfAConvexProblem) {
     Qp q{{}, {}, {{0.0, 0.1}}};
@@ -117,7 +135,7 @@ TEST(FinishedPoint, AMinimizerAtABoundOfAConvexProblem) {
     EXPECT_EQ(r.rows_beyond_tol, 0);
     EXPECT_EQ(r.within_rounding_only, 0);
     EXPECT_EQ(r.endpoint_passed, 1);
-    EXPECT_FALSE(r.finished->only_indicated());
+    EXPECT_TRUE(r.finished->weakly_held.empty());
 }
 
 // One variable in [0, 1], a row x <= 5 that is far away, and -x^2 / 2. At 0 the basis is the slack.
@@ -152,14 +170,15 @@ TEST_F(FinishedPointAtACorner, AMaximumAtAWeaklyActiveSideIsLeft) {
         EXPECT_EQ(r.x, Point{1.0});
         EXPECT_EQ(r.held_by, std::vector<HeldBy>{HeldBy::kUpperBound});
         EXPECT_EQ(r.bound_multipliers, Point{cost - 1.0});
-        EXPECT_FALSE(r.finished->evidence.weakly_active);
+        EXPECT_TRUE(r.finished->weakly_held.empty());
         EXPECT_EQ(r.search.released_sides, 1);
     }
 }
 
 // -x0 x1 on [0, 1]^2 from 0. Along each side alone the objective is constant and along (1, 1) it
-// falls: 0 is no minimizer, and no label alone leads away. No proof, and not optimal.
-TEST(FinishedPoint, AWeaklyActiveSideIsNoProof) {
+// falls: 0 is no minimizer, and no label alone leads away. Both are weakly held, and the reduced
+// Hessian over them has a 0 on its diagonal: no pivot, and not optimal.
+TEST(FinishedPoint, TwoWeaklyHeldSidesAreFactorizedTogether) {
     Qp q{{{1.0, 1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
     const Hessian h(2, {{1, 0, -1.0}});
     for (const double cost : {0.0, -0x1p-40}) {
@@ -170,14 +189,32 @@ TEST(FinishedPoint, AWeaklyActiveSideIsNoProof) {
         const KernelResult r = solve(in);
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
         expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                   Report::kIndicated);
-        EXPECT_TRUE(r.finished->only_indicated());
+                   Report::kUnverified);
         EXPECT_TRUE(r.finished->caps.failed.empty());
-        EXPECT_TRUE(r.finished->evidence.weakly_active);
-        EXPECT_GT(r.finished->evidence.sigma_indicated, 0.0);
+        EXPECT_EQ(r.finished->weakly_held, (std::vector<hc::Index>{0, 1}));
+        EXPECT_EQ(r.finished->evidence.joint_labels, 2);
+        EXPECT_EQ(r.finished->evidence.joint_pivots, 0);
         EXPECT_EQ(r.finished->caps.weak_sides, 2);
         EXPECT_EQ(r.finished->search, DescentSearch::kNoneFound);
         EXPECT_EQ(r.within_rounding_only, 0);
+    }
+}
+
+// The check of these tests (kernel_sets/ends.h) asks for a pivot of every label, which no reading
+// of the point could tell.
+TEST(FinishedPoint, TheCheckCountsThePivots) {
+    const Qp q{{{1.0, 1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
+    const Hessian h(2, {{0, 0, 1.0}, {1, 0, 0.5}, {1, 1, 1.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelResult r = solve(in);
+    expect_optimal(r, Report::kIndicated);
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
+    for (hc::Index hc::SecondOrderEvidence::*const count :
+         {&hc::SecondOrderEvidence::joint_labels, &hc::SecondOrderEvidence::joint_pivots}) {
+        --(r.finished->evidence.*count);
+        EXPECT_NE(hven::kernel_sets::check_end(in, r)->false_word, "");
+        ++(r.finished->evidence.*count);
     }
 }
 
@@ -186,9 +223,8 @@ TEST_F(FinishedPointAtACorner, AStrictlyActiveSideIsOne) {
         SCOPED_TRACE(cost);
         const KernelResult r = solve_with(cost);
         expect_optimal(r, Report::kCertified);
-        EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
-        EXPECT_GT(r.finished->evidence.sigma_certified, 0.0);
-        EXPECT_GT(r.finished->evidence.sigma_indicated, 0.0);
+        EXPECT_TRUE(r.finished->weakly_held.empty());
+        EXPECT_EQ(r.finished->evidence.joint_labels, 0);
         EXPECT_EQ(r.finished->caps.weak_sides, 0);
         EXPECT_EQ(r.bound_multipliers, Point{cost});
     }
@@ -197,7 +233,7 @@ TEST_F(FinishedPointAtACorner, AStrictlyActiveSideIsOne) {
 
 // On [0, 2^-30] the objective rises from 0 for either cost, but the smaller one is within its
 // limit: with a cost that is changed by the tolerance 0 is the maximum.
-TEST_F(FinishedPointAtACorner, ASideWithinItsLimitIsNoProof) {
+TEST_F(FinishedPointAtACorner, ASideWithinItsLimitHoldsNothing) {
     for (const double cost : {0x1p-26, 0x1p-27}) {
         SCOPED_TRACE(cost);
         const KernelResult r = solve_with(cost, 0x1p-30);
@@ -205,10 +241,9 @@ TEST_F(FinishedPointAtACorner, ASideWithinItsLimitIsNoProof) {
             expect_optimal(r, Report::kCertified);
         } else {
             expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                       Report::kIndicated);
-            EXPECT_TRUE(r.finished->only_indicated());
+                       Report::kUnverified);
         }
-        EXPECT_EQ(r.finished->evidence.weakly_active, cost == 0x1p-27);
+        EXPECT_EQ(r.finished->weakly_held.size(), cost == 0x1p-27 ? 1U : 0U);
     }
 }
 
@@ -233,20 +268,6 @@ TEST(FinishedPoint, ARowWithinItsLimitIsLeftForALowerPoint) {
     }
 }
 
-// (x0 + x2)^2 / 4: along (2, 3, -2) the objective and the first row are constant. The solve ends
-// beside x0 + x2 = 0, and what it leaves there is the price of the sides that hold it.
-TEST(FinishedPoint, ASlopeThatTheSolveHasLeftIsNoProof) {
-    Qp q{{{2.0, 2.0, 5.0}, {5.0, 0.0, -5.0}},
-         {{6.0, kInf}, {-6.0, kInf}},
-         {{0.0, kInf}, {0.0, kInf}, {-kInf, kInf}}};
-    const Hessian h(3, {{0, 0, 0.5}, {2, 0, 0.5}, {2, 2, 0.5}});
-    KernelInput in = q.input();
-    in.hessian = h.view();
-    const KernelResult r = solve(in);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kIndicated);
-    EXPECT_TRUE(r.finished->evidence.weakly_active);
-}
-
 // min c x0 + x1 - x1^2 / 2 at x1 = 0 with 3 x0 + k x1 >= side. The double nearest to side / 3 is on
 // the row, or above it by 2^-29, more than the tolerance: then the row has lost its multiplier c/3.
 // That is no more than x0 allows, 1e-8 / 3, but with k = 100 it is above the limit of the row,
@@ -268,7 +289,7 @@ TEST(FinishedPoint, ARowOffItsSideHoldsNothing) {
             EXPECT_EQ(r.row_multipliers[0] == 0.0, off);
             if (off || k == 1.0) {
                 expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                           Report::kIndicated);
+                           Report::kUnverified);
             } else {
                 expect_optimal(r, Report::kCertified);
             }
@@ -278,7 +299,8 @@ TEST(FinishedPoint, ARowOffItsSideHoldsNothing) {
 
 // 0.3 x0 + (0.3 + d y) x1 over x0 + x1 >= 0 and x0 + (1 + d) x1 >= 0, both working, and a third
 // variable for the negative curvature. The second price is y = 3e-8, three times its limit. With
-// d = 2^-28 the last digit of a cost is 1.5e-8 in it, and it is not known to be above.
+// d = 2^-28 the last digit of a cost is 1.5e-8 in it. For the list of the weakly held labels the
+// returned number counts, and a certificate asks whether it is known to be above.
 TEST(FinishedPoint, APriceWithinItsErrorIsNoProof) {
     const Hessian h(3, {{2, 2, -1.0}});
     for (const double d : {1.0, 0x1p-28}) {
@@ -293,14 +315,8 @@ TEST(FinishedPoint, APriceWithinItsErrorIsNoProof) {
             in, warm({S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic, S::kNonbasic}, {0, 0, 0}));
         EXPECT_NEAR(r.row_multipliers[1], 3e-8, 1e-8);
         EXPECT_EQ(r.finished->caps.weak_sides, 0);
-        EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
-        if (d == 1.0) {
-            expect_optimal(r, Report::kCertified);
-        } else {
-            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                       Report::kIndicated);
-            EXPECT_TRUE(r.finished->evidence.weakly_active);
-        }
+        EXPECT_TRUE(r.finished->weakly_held.empty());
+        expect_optimal(r, d == 1.0 ? Report::kCertified : Report::kIndicated);
     }
 }
 
@@ -308,6 +324,7 @@ TEST(FinishedPoint, APriceWithinItsErrorIsNoProof) {
 // is basic and has the slope 2^-31, which the solve with the basis gives to the row. The row does
 // not hold x and is returned without a multiplier, and x1 with its own slope, 2^-32 + c. That is
 // what counts: with c = 9.5e-9 it is within the limit 1e-8, and with the row's price it would not.
+// Then x1 is free too in the factorization, H is positive definite, and no certificate is given.
 TEST(FinishedPoint, ThePriceOfABoundIsTheOneThatIsReturned) {
     Qp q{{{1.0, 1.0}}, {{-kInf, 10.0}}, {{-kInf, kInf}, {-kInf, 2.0}}};
     const Hessian h(2, {{0, 0, 2.0}, {1, 0, -1.0}, {1, 1, 1.0}});
@@ -320,13 +337,10 @@ TEST(FinishedPoint, ThePriceOfABoundIsTheOneThatIsReturned) {
         KernelInput in = q.input();
         in.hessian = h.view();
         const KernelResult r = solve(in, start);
-        if (c > 1e-8) {
-            expect_optimal(r, Report::kCertified);
-        } else {
-            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                       Report::kIndicated);
-        }
-        EXPECT_EQ(r.finished->evidence.weakly_active, c < 1e-8);
+        expect_optimal(r, c > 1e-8 ? Report::kCertified : Report::kIndicated);
+        EXPECT_EQ(r.finished->weakly_held,
+                  c > 1e-8 ? std::vector<hc::Index>{} : std::vector<hc::Index>{1});
+        EXPECT_EQ(r.finished->evidence.joint_pivots, c > 1e-8 ? 1 : 2);
         EXPECT_EQ(r.x, (Point{x0, 2.0}));
         EXPECT_EQ(r.row_multipliers, Point{0.0});
         EXPECT_NEAR(r.bound_multipliers[1], -0x1p-32 - c, 1e-15);
@@ -350,7 +364,8 @@ TEST(FinishedPoint, AnotherSideMayBeOversteppedWithinTheTolerance) {
 // min 9e-10 f + 1.5e-5 l + 1e-6 f^2 / 2 - 1000 l^2 / 2 at 0 with f / 20000 + l >= 0 and l in [0,
 // 1]. Along (-20000, 1) it falls without the slope of f being more than its tolerance. Where f is
 // free that slope is taken out of its cost, and 0 is a strict minimizer. A bound f <= 0 has that
-// slope for its multiplier, which is within the limit.
+// slope for its multiplier, which is within the limit: f is free too in the factorization, which
+// passes, and there is no certificate.
 TEST(FinishedPoint, ASmallSlopeOfAFreeVariableAndOfABound) {
     for (const bool free : {true, false}) {
         SCOPED_TRACE(free);
@@ -361,12 +376,9 @@ TEST(FinishedPoint, ASmallSlopeOfAFreeVariableAndOfABound) {
         in.hessian = h.view();
         const KernelResult r = solve(in);
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
-        if (free) {
-            expect_optimal(r, Report::kCertified);
-        } else {
-            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                       Report::kIndicated);
-        }
+        expect_optimal(r, free ? Report::kCertified : Report::kIndicated);
+        EXPECT_EQ(r.finished->weakly_held.empty(), free);
+        EXPECT_EQ(r.finished->evidence.joint_pivots, 1);
     }
 }
 
@@ -374,7 +386,7 @@ TEST(FinishedPoint, ASmallSlopeOfAFreeVariableAndOfABound) {
 TEST_F(FinishedPointAtACorner, TheWordOfTheCallerIsEnough) {
     const KernelResult r = solve_with(0.0, 1.0, true);
     expect_optimal(r, Report::kDeclared);
-    EXPECT_FALSE(r.finished->only_indicated());
+    EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{0}); // that is said all the same
 }
 
 // x0 has no reason to move and is not on a bound: nothing is known along it. With H = 0 that does
@@ -403,8 +415,40 @@ TEST(FinishedPoint, AVariableLeftBetweenItsBounds) {
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                Report::kUnverified);
     EXPECT_TRUE(r.finished->evidence.temporary_left);
-    EXPECT_FALSE(r.finished->only_indicated());
+    EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{0});
     EXPECT_EQ(r.labels.state[0], S::kTemporary);
+}
+
+// The row x0 + x1 / 2 >= 1/2 holds at (0, 1), x1 is basic, and x2 to x4 are fixed at 1. The
+// gradient in x0 is 2^18 + (1 + 2^-37) - 2^18, and 1 in double. The multiplier of the row is 10
+// tolerance + 2^-49: beyond 10 tolerances, and within 10 tolerances times the exact gradient. So
+// the row is weakly held, along with x1 off the row the curvature is -1, and the point is no
+// answer.
+TEST(FinishedPoint, ALimitIsReadWithTheRoundingOfItsGradient) {
+    constexpr double kTolerance = 0x1p-14;
+    constexpr double kPrice = 10.0 * kTolerance + 0x1p-49;
+    const double inside = 1.0 + 0x1p-37;
+    ASSERT_EQ(0x1p18 + inside - 0x1p18, 1.0);
+    ASSERT_GT(kPrice, 10.0 * kTolerance);
+    ASSERT_LT(kPrice, 10.0 * kTolerance * inside);
+    Qp q{{{1.0, 0.5, 0.0, 0.0, 0.0}},
+         {{0.5, kInf}},
+         {{0.0, kInf}, {-kInf, kInf}, {1.0, 1.0}, {1.0, 1.0}, {1.0, 1.0}}};
+    q.cost = {0.0, 1.0 + 0.5 * kPrice, 0.0, 0.0, 0.0};
+    const Hessian h(5, {{1, 1, -1.0}, {2, 0, 0x1p18}, {3, 0, inside}, {4, 0, -0x1p18}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    in.optimality_tolerance = kTolerance;
+    KernelOptions options;
+    options.leave_points = false;
+    const std::vector<S> states{S::kNonbasic, S::kBasic,    S::kNonbasic,
+                                S::kNonbasic, S::kNonbasic, S::kNonbasic};
+    const KernelResult r = solve(in, warm(states, {0.0, 1.0, 1.0, 1.0, 1.0}), options);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
+    EXPECT_EQ(r.x, (Point{0.0, 1.0, 1.0, 1.0, 1.0}));
+    EXPECT_EQ(std::abs(r.row_multipliers[0]), kPrice);
+    EXPECT_EQ(std::count(r.finished->weakly_held.begin(), r.finished->weakly_held.end(), 5), 1);
 }
 
 // min 2 x1 - x1^2 / 2 with x1 in [0, 1], at 0: x0 is in no term. Wherever it is and whatever its
@@ -434,7 +478,7 @@ TEST(FinishedPoint, AnEmptyColumnDoesNotHideTheSecondOrder) {
                 expect_optimal(r, Report::kCertified);
                 EXPECT_EQ(r.x, start.x);
                 EXPECT_EQ(r.bound_multipliers[0], 0.0);
-                EXPECT_FALSE(r.finished->evidence.weakly_active);
+                EXPECT_TRUE(r.finished->weakly_held.empty());
                 EXPECT_FALSE(r.finished->evidence.temporary_left);
                 EXPECT_EQ(r.finished->evidence.columns_aside, 1);
             }
@@ -492,7 +536,8 @@ TEST(FinishedPoint, AnEmptyColumnIsNotAskedForAWayDown) {
     in.hessian = h.view();
     const KernelResult r = solve(in);
     EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kIndicated);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
     EXPECT_EQ(r.finished->search, DescentSearch::kNoneFound);
     EXPECT_EQ(r.search.labels, 2);
 }
@@ -506,8 +551,6 @@ TEST(FinishedPoint, WithoutARowACornerIsProved) {
     in.hessian = h.view();
     const KernelResult r = solve(in);
     expect_optimal(r, Report::kCertified);
-    EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
-    EXPECT_EQ(r.finished->evidence.sigma_certified, kInf);
 }
 
 // 2^-34 x_j + w_j / 2 = 0 with every x_j basic: the basis is 2^-34 times the unit matrix, and what
@@ -533,14 +576,7 @@ TEST(FinishedPoint, ABoundBelowTheLimitIsNoProof) {
         const KernelResult r = solve(in, warm(states));
         ASSERT_TRUE(r.finished.has_value()) << to_string(r.reason);
         EXPECT_EQ(r.optimality.repaired_columns, 0);
-        ASSERT_EQ(r.finished->evidence.basis, Evidence::kCertified);
-        EXPECT_EQ(r.finished->evidence.sigma_certified >= hc::kCertifiedBasisSigma, m == 4);
-        if (m == 4) {
-            expect_optimal(r, Report::kCertified);
-        } else {
-            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                       Report::kIndicated);
-        }
+        expect_optimal(r, m == 4 ? Report::kCertified : Report::kIndicated);
     }
 }
 
@@ -549,8 +585,9 @@ TEST(FinishedPoint, OneLimitForAProofAndForARepair) {
 }
 
 // The basis is the triangle of ones and minus ones: no factorization shows that its smallest
-// singular value is about 2^-40, but the reading does. A variable goes out for a slack, and what
-// was to be said of the point before belongs to labels that are gone.
+// singular value is about 2^-40, but the reading of the certificate does. A variable goes out for a
+// slack there, and nothing of it is left in the answer: the word stays, and so do the labels that
+// the next solve starts from. The corner is held by its sides whatever the basis is.
 struct TriangleOfOnes {
     static constexpr std::size_t m = 42;
     static std::vector<std::vector<double>> rows() {
@@ -573,30 +610,18 @@ struct TriangleOfOnes {
     std::vector<S> states = std::vector<S>(2 * m + 1, S::kNonbasic);
     KernelInput in;
 };
-TEST(FinishedPoint, ARepairDiscardsTheAnswer) {
-    TriangleOfOnes t;
-    KernelInput &in = t.in;
-    const std::vector<S> &states = t.states;
-    const KernelResult r = solve(in, warm(states));
-    EXPECT_GE(r.optimality.repaired_columns, 1);
-    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-               Report::kUnverified);
-    EXPECT_TRUE(r.finished->evidence.temporary_left);
-    EXPECT_EQ(r.x, Point(t.m + 1, 0.0));
-    in.convex_declared = true; // nothing is read then
-    const KernelResult kept = solve(in, warm(states));
-    expect_optimal(kept, Report::kDeclared);
-    EXPECT_EQ(kept.optimality.repaired_columns, 0);
-    EXPECT_EQ(kept.counters.exit_answer_discarded, 0);
-    EXPECT_EQ(kept.labels.state, states);
-    // The repair puts a column aside. Where that is one too many, the solve ends with its reason.
-    in.convex_declared = false;
+TEST(FinishedPoint, ARepairInTheCertificateChangesNothing) {
+    const TriangleOfOnes t;
+    int repairs = 0;
     KernelOptions options;
-    options.superbasic_limit = 0;
-    const KernelResult ended = solve(in, warm(states), options);
-    EXPECT_EQ(ended.status, KernelStatus::kSizeLimit) << to_string(ended.reason);
-    EXPECT_FALSE(ended.finished.has_value());
+    options.trace = [&](const TraceEvent &e) { repairs += e.kind == TraceKind::kRepair ? 1 : 0; };
+    const KernelResult r = solve(t.in, warm(t.states), options);
+    expect_optimal(r, Report::kIndicated);
+    EXPECT_EQ(repairs, 0);
+    EXPECT_EQ(r.optimality.repaired_columns, 0);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 0);
+    EXPECT_EQ(r.x, Point(t.m + 1, 0.0));
+    EXPECT_EQ(r.labels.state, t.states);
 }
 
 // A layer that the caller keeps still has the number of superbasic labels of the solve before.
@@ -614,14 +639,15 @@ TEST(FinishedPoint, TheSolveBeforeWithTheSameLayerIsForgotten) {
     const Hessian h(1, {{0, 0, -1.0}});
     KernelInput in = q.input();
     in.hessian = h.view();
-    expect_optimal(minimize(in, {}, {}, layer), Report::kCertified);
+    expect_optimal(minimize(in, {}, {}, layer), Report::kIndicated);
 }
 
 // x_i + x_(i-1) / 4 - w_i = 0 with x free and basic and w in [0, 1] at 0, where the objective
-// w_i cost - w_i^2 / 2 has a strict corner. To certify the basis takes 60 solves of 200, in each
-// solve anew.
+// w_i cost - w_i^2 / 2 has a strict corner. To certify the basis takes 240 solves, in each solve
+// anew, more than the 200 that a layer allows for it by itself, and in a layer of its own: the kept
+// one does none of them.
 TEST(FinishedPoint, EachSolveWithAKeptLayerCertifiesItsBasis) {
-    constexpr std::size_t m = 60;
+    constexpr std::size_t m = 240;
     std::vector<std::vector<double>> rows(m, std::vector<double>(2 * m, 0.0));
     std::vector<Qp::Sides> box(2 * m, {-kInf, kInf});
     std::vector<Entry> entries;
@@ -639,34 +665,16 @@ TEST(FinishedPoint, EachSolveWithAKeptLayerCertifiesItsBasis) {
     std::vector<S> states(3 * m, S::kNonbasic);
     std::fill_n(states.begin(), m, S::kBasic);
     hven::detail::basis::BasisLayer layer{hven::detail::basis::BasisOptions{}};
-    for (int k = 0; k < 6; ++k) {
+    KernelOptions options;
+    options.certify_second_order = true;
+    for (int k = 0; k < 3; ++k) {
         SCOPED_TRACE(k);
         std::fill(q.cost.begin() + m, q.cost.end(), 2.0 + 0.125 * k);
         KernelInput in = q.input();
         in.hessian = h.view();
-        expect_optimal(minimize(in, warm(states), {}, layer), Report::kCertified);
-        EXPECT_EQ(layer.factor().counters().reading_solves, static_cast<Index>(m) * (k + 1));
+        expect_optimal(minimize(in, warm(states), options, layer), Report::kCertified);
+        EXPECT_EQ(layer.factor().counters().reading_solves, 0);
     }
-}
-
-// The mode is lost at the event of the repair that the reading of the basis makes: the tests of the
-// point were of other labels.
-TEST(FinishedPoint, NothingIsLeftOfTheTestsWhenTheModeIsLost) {
-    const TriangleOfOnes t;
-    KernelOptions options;
-    int repairs = 0;
-    options.trace = [&](const TraceEvent &e) {
-        if (e.kind == TraceKind::kRepair) {
-            ++repairs;
-            std::fesetround(FE_UPWARD);
-        }
-    };
-    const KernelResult r = minimize(t.in, warm(t.states), options);
-    std::fesetround(FE_TONEAREST);
-    ASSERT_GE(repairs, 1);
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kFpEnvironmentUnsupported) << to_string(r.reason);
-    EXPECT_FALSE(r.finished.has_value());
 }
 
 // x is fixed at 1 + 1.15e-9, and the sides 1 + 0.9e-9 and 1 of the row cross within the tolerance:

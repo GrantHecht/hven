@@ -122,7 +122,12 @@ class QuadraticSolves : public ::testing::Test {
                                const Point &z) {
         expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, report, x, y, z);
     }
-    KernelOptions options;
+    // An end kIndicated is one whose certificate was refused.
+    KernelOptions options = [] {
+        KernelOptions o;
+        o.certify_second_order = true;
+        return o;
+    }();
     bool declared = false;
     std::vector<TraceEvent> trace;
 };

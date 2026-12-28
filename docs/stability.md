@@ -111,7 +111,8 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   `ipm.published_inertia_correction` (ids 7 to 18), `ipm.relax_inequality_rows` (20),
   `ipm.gradient_scaling` (21), `ipm.published_multiplier_estimate` (23),
   `ipm.step_residual_test` (25) and `ipm.filter_augment_above_theta_min` (27), all with `since`
-  `"0.2.1"`; id 24 was never assigned. No key has been removed yet. The test
+  `"0.2.1"`; id 24 was never assigned. 0.2.3 adds one SQP-scope key, `sqp.certify_second_order`
+  (id 28). No key has been removed yet. The test
   `ExperimentalOptions.TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists`
   (`tests/solver/test_experimental_options.cpp`) checks this exact list.
 

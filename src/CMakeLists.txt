@@ -115,6 +115,7 @@ set(_hven_qp_kernel_sources
     qp/kernel/reduced_space.cpp      # the labels that move together in phase 2 (solve.h)
     qp/kernel/reduced_start.cpp      # detail/qp/kernel/reduced_start.h: the first factor
     qp/kernel/release_ledger.cpp     # detail/qp/kernel/release_ledger.h: no circles
+    qp/kernel/second_order_certificate.cpp # solve.h: the proof that an option asks for
     qp/kernel/second_order_release.cpp # solve.h: a way down where the second order is unverified
     qp/kernel/search_direction.cpp   # detail/qp/kernel/search_direction.h: directions of phase 2
     qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
@@ -352,9 +353,9 @@ endif()
 # qp/kernel/optimality_ratio.cpp, qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp,
 # qp/kernel/reduced_hessian_run.cpp,
 # qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
-# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp and
-# qp/kernel/second_order_release.cpp, likewise; its connection to
-# QpProblem added sqp/kernel_qp_adapter.cpp, likewise; the library's own bound digest added
+# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp,
+# qp/kernel/second_order_release.cpp and qp/kernel/second_order_certificate.cpp, likewise; its
+# connection to QpProblem added sqp/kernel_qp_adapter.cpp, likewise; the library's own bound digest added
 # model/bound_digest.cpp, OUT of the PCH on the unmeasured-default footing; the SQP driver's list of
 # unjudged subproblems added sqp/asked_subproblems.cpp, OUT of the PCH on the same footing; the
 # check at the end of a solve on that kernel added sqp/curvature_excess.cpp, OUT of the PCH: one
@@ -366,7 +367,7 @@ endif()
 # over the rows per QP of a scaled solve. Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 101)
+set(_hven_expected_source_count 102)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

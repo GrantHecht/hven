@@ -1431,10 +1431,12 @@ struct LeftIterate {
 /// of higher order are not looked at.
 enum class EndWord : std::uint8_t {
     kNotAsked, ///< there is no such check for this solve, or it did not end so
-    /// The subproblem built at the returned x was solved: the kernel's report of its solution is
-    /// kConvex or kCertified (cert::SecondOrder), and the step there, cut to the bounds, was not
-    /// seen to fall by curvature (curvature_excess), or is as short as no step. The step is not
-    /// taken.
+    /// The subproblem built at the returned x was solved: the kernel calls its solution optimal
+    /// without a word of the caller on H (KernelStatus::kOptimal), and the step there, cut to the
+    /// bounds, was not seen to fall by curvature (curvature_excess), or is as short as no step. The
+    /// step is not taken. Unless H is diagonal, or the certificate was asked for and found, the
+    /// second order of the subproblem rests on a factorization in double precision, which through
+    /// rounding can pass where there is no minimizer.
     kQpPassed,
     /// The subproblem was not solved: its Hessian is diagonal without a negative entry, and no
     /// inequality multiplier is negative.

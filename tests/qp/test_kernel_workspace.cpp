@@ -225,6 +225,49 @@ TEST(KernelWorkspace, ARestartedLayerIsANewOne) {
     EXPECT_GT(early.by_stop, 10);
 }
 
+// With the certificate asked for and without: the word may be the stronger one, and nothing else is
+// different, in the solve itself, in the next one from its labels on the layer and the workspace
+// that it leaves, and in one of another problem after them.
+TEST(KernelWorkspace, TheCertificateChangesTheWordAlone) {
+    using Report = hc::SecondOrder;
+    KernelOptions with;
+    with.certify_second_order = true;
+    int certified = 0;
+    const auto compare = [&](const Solved &plain, Solved asked) {
+        if (asked.r.finished && asked.r.finished->report == Report::kCertified) {
+            asked.r.finished->report = Report::kIndicated;
+            ++certified;
+        }
+        expect_same(plain, asked);
+    };
+    for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+        SCOPED_TRACE(seed);
+        const int n = 1 + static_cast<int>(seed * 7 % 9);
+        const int m = static_cast<int>(seed * 5 % 7);
+        const Problem a = make(seed, n, m);
+        Problem next = a; // the next subproblem of a caller
+        for (double &c : next.qp.cost) {
+            c += 0.0625;
+        }
+        basis::BasisLayer layers[2];
+        KernelWorkspace work[2];
+        const Solved plain = solve_on(layers[0], a, {}, &work[0]);
+        const Solved asked = solve_on(layers[1], a, {}, &work[1], with);
+        compare(plain, asked);
+        if (plain.r.labels.state.empty()) {
+            continue;
+        }
+        const KernelStart warm{StartKind::kWarm, plain.r.x, plain.r.labels};
+        compare(solve_on(layers[0], next, warm, &work[0]),
+                solve_on(layers[1], next, warm, &work[1], with));
+        layers[0].restart({});
+        layers[1].restart({});
+        const Problem b = make(seed + 1000, 10 - n, static_cast<int>(seed * 3 % 6));
+        compare(solve_on(layers[0], b, {}, &work[0]), solve_on(layers[1], b, {}, &work[1], with));
+    }
+    EXPECT_GT(certified, 40);
+}
+
 // Options that the LU library refuses are refused here too, and the layer goes on as it was.
 TEST(KernelWorkspace, ARefusedRestartChangesNothing) {
     const Problem a = make(12, 24, 15);

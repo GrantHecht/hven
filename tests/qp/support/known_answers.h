@@ -441,8 +441,9 @@ enum class Claim : std::uint8_t { kNone, kOptimal, kUnbounded, kInfeasible };
 enum class SecondOrderReport : std::uint8_t {
     kNone,        ///< the result has no such report
     kConvex,      ///< the problem is convex, by a proof or by the caller's word
-    kStrict,      ///< a certified strict local minimizer: nothing is said about points far away
-    kUncertified, ///< at most an indication: such an end may not say "optimal"
+    kStrict,      ///< a strict local minimizer, by a certificate or by a factorization of the
+                  ///< reduced Hessian: nothing is said about points far away
+    kUncertified, ///< neither: such an end may not say "optimal"
 };
 
 enum class Judgement : std::uint8_t {
@@ -604,8 +605,8 @@ inline bool report_is_wrong(const Problem &p, Claim claim, SecondOrderReport rep
 /// not convex.
 ///
 /// The REPORT OF THE SECOND ORDER is judged on every problem, also where the end is right or claims
-/// nothing, kReportIsWrong: "convex" where H is not positive semidefinite; "optimal" without a
-/// certificate. A strict minimizer is not judged here: strict_defect() of exact_terminal.h does it.
+/// nothing, kReportIsWrong: "convex" where H is not positive semidefinite; "optimal" with nothing
+/// behind it. A strict minimizer is not judged here: judge_optimal() of exact_optimal.h does it.
 ///
 /// A point in the box that breaks row i by v_i has at least the proven bound less sum_i |y_i| v_i.
 /// One below that shows that the known answer is wrong.

@@ -199,6 +199,12 @@ struct KernelOptions {
     /// of the reduced Hessian that exchanges have updated is formed anew all the same
     /// (optimality_phase.h says where).
     bool refactor_before_end = true;
+    /// Read an answer whose second order rests on a factorization in double precision once more,
+    /// with an error bound for every number: where that proves the reduced Hessian positive
+    /// definite and every side strict, finished->report is kCertified in place of kIndicated.
+    /// Nothing else of the result changes, and nothing of the next solve. It costs a factorization
+    /// of the basis of its own, and the proof can cost more than the solve.
+    bool certify_second_order = false;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
@@ -221,21 +227,27 @@ enum class KernelStatus : std::uint8_t {
     kIterationLimit,
     kNumericalError,
     kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
-    /// The tests of terminal_caps.h hold at the returned x with the returned multipliers, and one
-    /// of three things is known of the objective; finished->report says which. It is convex, or the
-    /// caller has said so and the word is not tested: then, if that is true, no point that meets
-    /// the bounds and the rows is better by more than two amounts together: one that grows with its
-    /// distance from x, and the sum over the rows of |y_i| times the distance from the side that
-    /// holds them, finished->caps.complementarity.size, for which no limit is read
-    /// (terminal_caps.h). x need not be the only minimizer. Or it is proved to curve upwards in
-    /// every direction that keeps the working sides, and the prices of these, equal sides aside,
-    /// have passed a screening (cert::SecondOrderEvidence::weakly_active): then x is a strict local
-    /// minimizer of a problem that differs from this one within the tolerances (cert::SecondOrder
-    /// says which), variables in no term of the problem left aside (cert::empty_column()); a better
-    /// point can exist elsewhere. None of the three says that the objective is within a tolerance
-    /// of the best value. No limit on the sum of the row violations is read. kOptimal alone never
-    /// stands for descent: the objective at x can be above that of the start, and
-    /// finished->caps.objective encloses it.
+    /// The tests of terminal_caps.h hold at the returned x with the returned multipliers, in exact
+    /// arithmetic, and one of three things is known of the objective; finished->report says which.
+    /// It is convex, because H is diagonal without a negative entry, or the caller has said so and
+    /// the word is not tested: then, if that is true, no point that meets the bounds and the rows
+    /// is better by more than two amounts together: one that grows with its distance from x, and
+    /// the sum over the rows of |y_i| times the distance from the side that holds them,
+    /// finished->caps.complementarity.size, for which no limit is read (terminal_caps.h). x need
+    /// not be the only minimizer. Or a Cholesky factorization of the reduced Hessian, over all
+    /// superbasic labels and all of finished->weakly_held together, on factors of the basis made
+    /// anew, gave every pivot above max(100, k + 1) 2^-53 times its diagonal entry, for the k-th.
+    ///
+    /// THE FACTORIZATION IS NO PROOF. It is a computation in double precision: through rounding it
+    /// can pass at a point that is no minimizer, even at a maximizer. Where it did pass, and
+    /// KernelOptions::certify_second_order asks for it, the word can be kCertified: then x is a
+    /// strict local minimizer of a problem that differs from this one within the tolerances
+    /// (cert::SecondOrder says which), variables in no term of the problem left aside
+    /// (cert::empty_column()); a better point can exist elsewhere.
+    ///
+    /// None of this says that the objective is within a tolerance of the best value. No limit on
+    /// the sum of the row violations is read. kOptimal alone never stands for descent: the
+    /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     ///
     /// Under kOwnGradient, the default of KernelOptions::dual_rule, the statement is one of
     /// BACKWARD ERROR, in exact arithmetic at the returned x and multipliers. Every row is met
@@ -604,9 +616,9 @@ struct ReducedCounters {
     // Of the first three together: how the last label came in.
     Index stops_after_test = 0;     ///< in the first choice: its pivot was tested, no more
     Index stops_after_together = 0; ///< with others that each bring no bound
-    // The run of the last test (finished_point.h).
+    // The factorizations of the finished points (finished_point.h).
     Index judged_runs = 0;
-    Index judged_columns = 0;
+    Index judged_columns = 0; ///< each label once for its diagonal entry and once for its pivot
     // One more of the ends above.
     Index stops_passed_over = 0; ///< the ledger refuses every label that could be released
     // The trial before a label joins without a move: the reduced Hessian with it.

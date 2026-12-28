@@ -15,13 +15,13 @@
 // asked for in the same way. on_change may alter the exact change of the objective between the two
 // stored points, which is asked for where a step has no certificate, and is told the label that
 // stops the step. on_finished_point may move a finished point before its tests, on_caps may alter
-// the tests, and on_reading the answer of the basis layer to the last reading of the basis. stops
-// ends the loop at a chosen place as if the curvature had no bound, and without_matrix lets the
-// loop's run over the labels of the factor fail; on_bound sees what is kept of it and the factor;
-// on_trial alters the run before one joins. loses and is_late take away what the Newton step of
-// these labels rests on. repeats makes a part of an iteration do nothing but ask for another one.
-// ledger, refuses, ledger_lines and free_releases change the ledger of releases. Everything that
-// follows is the production code.
+// the tests, and on_reading the answer of the basis layer to the reading of the basis for a
+// certificate. stops ends the loop at a chosen place as if the curvature had no bound, and
+// without_matrix lets the loop's run over the labels of the factor fail; on_bound sees what is kept
+// of it and the factor; on_trial alters the run before one joins. loses and is_late take away what
+// the Newton step of these labels rests on. repeats makes a part of an iteration do nothing but ask
+// for another one. ledger, refuses, ledger_lines and free_releases change the ledger of releases.
+// Everything that follows is the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -83,7 +83,7 @@ struct OptimalityPhaseSeam {
     static inline thread_local std::function<void(std::span<double>)> on_finished_point{};
     static inline thread_local std::function<void(cert::TerminalCaps &)> on_caps{};
     static inline thread_local std::function<void(basis::LayerOutcome &)> on_reading{};
-    /// May alter the list of superbasic labels that the judgement reads from the states.
+    /// May alter the list of superbasic labels that the certificate reads from the states.
     static inline thread_local std::function<void(std::vector<cert::Index> &)> on_free{};
     /// Asked before each part of an iteration, with the iteration and the released label or -1:
     /// true ends the solve as if the curvature had no bound.

@@ -485,14 +485,19 @@ TEST_F(ExactTerminal, ARowThatDoesNotWorkHasNoMultiplier) {
     EXPECT_EQ(defect(), "a multiplier without a working side: row 0");
 }
 
-// tau s is 1e-8 (1 for s, up to the change of c). A sum that is left at a basic variable may be
-// twice that.
+// 10 m_0 is 1e-8 (1 for |g_0|, up to the change of c). A gradient of 1000 in another column does
+// not make it larger.
 TEST_F(ExactTerminal, TheReducedGradientOfABasicVariable) {
-    q.cost[0] = 1.0 + 1.9e-8;
-    EXPECT_EQ(defect(), "");
-    q.cost[0] = 1.0 + 2.1e-8;
-    EXPECT_EQ(defect(), "a reduced gradient that is not 0: variable 0");
-    a.z[0] = 2.1e-8;
+    for (const double other : {1.0, 1000.0}) {
+        SCOPED_TRACE(other);
+        q.cost[1] = other;
+        a.z = {0.0, other - 1.0};
+        q.cost[0] = 1.0 + 0.9e-8;
+        EXPECT_EQ(defect(), "");
+        q.cost[0] = 1.0 + 1.1e-8;
+        EXPECT_EQ(defect(), "a reduced gradient that is not 0: variable 0");
+    }
+    a.z[0] = 1.1e-8;
     EXPECT_EQ(defect(), "a multiplier without a bound: variable 0");
 }
 
@@ -500,11 +505,13 @@ TEST_F(ExactTerminal, TheMultiplierOfABound) {
     q.cost[1] = 1.0 - 0x1p-27; // 7.5e-9
     a.z[1] = -0x1p-27;
     EXPECT_EQ(defect(), "");
+    a.z[1] = -0x1p-27 + 0x1p-31; // m_1 is 1e-9, about 2^-30
+    EXPECT_EQ(defect(), "");
+    a.z[1] = -0x1p-27 + 0x1p-29;
+    EXPECT_EQ(defect(), "a multiplier that is not the reduced gradient: variable 1");
     q.cost[1] = 1.0 - 0x1p-26; // 1.5e-8
     a.z[1] = -0x1p-26;
-    EXPECT_EQ(defect(), "a multiplier of the wrong sign: variable 1");
-    a.z[1] = -0x1p-27; // as far from the sum as may be, and with a sign that passes
-    EXPECT_EQ(defect(), "");
+    EXPECT_EQ(defect(), "a reduced gradient of the wrong sign: variable 1");
     a.z[1] = 0.0;
     EXPECT_EQ(defect(), "a multiplier that is not the reduced gradient: variable 1");
     q.upper[1] = 0.0; // fixed: the sign is free, the value is not
@@ -513,8 +520,8 @@ TEST_F(ExactTerminal, TheMultiplierOfABound) {
     EXPECT_EQ(defect(), "");
 }
 
-// With c_1 = 2^60 + 1 as a sum of two terms no double is within tau of w_1; the nearest one is
-// right and its neighbour is not. s stays 1, because the large term is y a.
+// With c_1 = 2^60 + 1 as a sum of two terms no double is within m_1 of w_1; the nearest one is
+// right and its neighbour is not. m_1 stays that of 1, because the large term is y a.
 TEST_F(ExactTerminal, AMultiplierIsRoundedOnce) {
     q = Qp({{1.0, -0x1p60}}, {{2.0, kInf}}, {{0.0, 10.0}, {0.0, 10.0}});
     q.cost = {1.0, 1.0};

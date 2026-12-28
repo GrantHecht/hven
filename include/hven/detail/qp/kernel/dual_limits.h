@@ -21,8 +21,8 @@
 /// the objective and the unit of the column, as far as the 1 does not decide, and does not depend
 /// on the unit of a row.
 ///
-/// Limits are rounded down, sizes up. Free functions of a strict-FP translation unit
-/// under FpEnvGuard; no solver state.
+/// Limits are rounded down, sizes up, but for weak_limit(). Free functions of a strict-FP
+/// translation unit under FpEnvGuard; no solver state.
 
 namespace hven::detail::cert {
 
@@ -70,5 +70,10 @@ struct ColumnLimit {
 /// 3 F_j covers the rounding of d_j, that of the sum, and what the limit there is below 10 m_j.
 /// Nothing is said for a larger tolerance.
 [[nodiscard]] double passing_limit(const ColumnLimit &l);
+
+/// 10 m_j from ABOVE: 10 tolerance max(1, |g_j| + gradient_error), every operation rounded up. So
+/// it is at least what the exact gradient entry gives, and a multiplier beyond it is beyond that
+/// too. +inf if the sum is not finite: then no multiplier is.
+[[nodiscard]] double weak_limit(double gradient, double gradient_error, double tolerance);
 
 } // namespace hven::detail::cert

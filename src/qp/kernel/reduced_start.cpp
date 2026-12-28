@@ -62,7 +62,8 @@ void compare_with_solved(const cert::ReducedBasis &basis, cert::SymCsrView h,
 
 ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
                                   std::span<const Index> candidates, BasisSolver &solver,
-                                  cert::ReducedFactor &factor, ReducedReuse *kept) {
+                                  cert::ReducedFactor &factor, ReducedReuse *kept,
+                                  cert::PartialCholesky::Rule rule) {
 #ifdef HVEN_TESTING
     if (testing::ReducedReuseSeam::off) {
         kept = nullptr;
@@ -118,7 +119,7 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
             diagonal[k] = finite ? diagonal[k] : kNaN;
         }
     }
-    cert::PartialCholesky choice(diagonal, factor.capacity());
+    cert::PartialCholesky choice(diagonal, factor.capacity(), rule);
     std::vector<Index> labels; // the candidates, the one of the column last
     std::vector<double> entries(count);
     while (choice.next() >= 0) {

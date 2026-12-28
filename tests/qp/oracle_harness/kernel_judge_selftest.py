@@ -285,7 +285,8 @@ def flat(h, ae=(), ai=(), radius=1.0):
 
 for e, report, wrong in ((0.0, 1.0, []), (2.0**-53, 1.0, []), (2.0**-50, 1.0, ['curvature']), (1.0, 1.0, ['curvature']),
                          (0.0, 2.0, ['curvature']), (2.0**-53, 2.0, ['curvature']), (-2.0**-50, 2.0, []),
-                         (0.0, 3.0, ['curvature']), (0.0, None, ['curvature']), (2.0**-53, 0.0, ['curvature'])):
+                         (0.0, 3.0, []), (0.0, 4.0, ['curvature']), (0.0, None, ['curvature']),
+                         (2.0**-53, 0.0, ['curvature'])):
     expect(f'curvature {e} {report}', flat([[1.0, 1.0], [0.0, 1.0 - e]]),
            answer([0.0] * 2, [], [], [0.0] * 2, read=1.0, report=report), wrong)
 saddle = [[1.0, 0.0], [0.0, -1.0]]
@@ -301,9 +302,25 @@ working = problem([0.0, -1.0], saddle, [], [], [[0.0, 1.0]], [0.0], [-1.0] * 2, 
 expect('curvature, inequality with a multiplier of the wrong sign', flat(saddle, (), [[0.0, 1.0]]),
        answer([0.0] * 2, [], [-1e-9], [0.0] * 2, read=1.0), ['curvature'])
 expect('curvature, window', flat(saddle), answer([0.0, 1.0], [], [], [0.0] * 2, [0.0, 1.0], read=1.0), [])
-cut = problem([0.0, 1e-9], saddle, [], [], [], [], [0.0] * 2, [1.0] * 2)
-for sign, wrong in ((1.0, []), (-1.0, ['curvature'])):
-    expect(f'curvature, bound, {sign}', cut, answer([0.0] * 2, [], [], [0.0, sign * 1e-9], read=1.0), wrong)
+# A side holds with more than 10 m_j, 1e-8 here, of the right sign. A row: in one column that is not fixed.
+for part, wrong in ((1 + 2.0**-40, []), (1 - 2.0**-40, ['curvature']), (-1.0 / 16, ['curvature'])):
+    cut = problem([0.0, 1e-8 * part], saddle, [], [], [], [], [0.0] * 2, [1.0] * 2)
+    expect(f'curvature, bound, {part}', cut, answer([0.0] * 2, [], [], [0.0, 1e-8 * part], read=1.0), wrong)
+for entries, way, wrong in (([0.0, 1 + 2.0**-40, 0.0], 1.0, []), ([0.0, 1 - 2.0**-40, 0.0], 1.0, ['curvature']),
+                            ([0.0, 0.5, 2.0], 1.0, []), ([0.0, 0.5, 2.0], 0.0, ['curvature'])):
+    y = 1e-8
+    held = problem([-e * y for e in entries], [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 100.0]], [], [],
+                   [entries], [0.0], [-1.0, -1.0, -way], [1.0, 1.0, way])
+    expect(f'curvature, a row in {entries}, way {way}', held, answer([0.0] * 3, [], [y], [0.0] * 3, read=1.0), wrong)
+# A factorization in double is no proof: a miss, with what is left of the terms, and no wrong word.
+for e, name, line in ((-2.0**-50, 'holds', ''), (2.0**-50, 'a miss', "v'Hv = -2.22e-16 of the size of its terms"),
+                      (4.0, 'a miss', "v'Hv = -6.67e-01 of the size of its terms")):
+    p = flat([[1.0, 1.0], [0.0, 1.0 - e]])
+    r = answer([0.0] * 2, [], [], [0.0] * 2, report=3.0)
+    got = kernel_judge.second_order(p, r, *map(kernel_judge.fractions, (r['x'], [], r['z'])))
+    if got != (f'factorized: {name}', False, line):
+        failed += 1
+        print(f'FAILED factorized {e}: {got}')
 expect('curvature, inequality with a multiplier', working, answer([0.0] * 2, [], [1.0], [0.0] * 2, read=1.0), [])
 
 # The second reading: an error beside one large entry that belongs to another column, row or variable.
@@ -357,12 +374,13 @@ def expect_column(name, p, r, names, beside=(), old=False):
     return got
 
 
-# min -x0^2/2 + x0 - 8 x1 at x0 = 1 - d, where a side at 1, a row or a bound, holds x0 with a multiplier of 5e-9. No
-# column needs that. The side holds x0 only if x0 is within the tolerance of it; without it H curves downwards.
+# min -x0^2/2 + x0 - 8 x1 at x0 = 1 - d, where a side at 1, a row or a bound, holds x0 with a multiplier of 1.5e-8,
+# above 10 m_j. g is less than 1 - d by half of it, so no column needs it. The side holds x0 only if x0 is within the
+# tolerance of it; without it H curves downwards.
 for d, wrong in ((0.0, []), (0.9e-9, []), (1.1e-9, ['curvature']), (0.5, ['curvature'])):
-    at, small = 1.0 - d, 5e-9
+    at, small = 1.0 - d, 1.5e-8
     for scale in (1.0, -1.0):
-        g, h, x = [scale * at, -8.0], [[-1.0, 0.0], [0.0, 0.0]], [scale * at, 1.0]
+        g, h, x = [scale * (at - small / 2), -8.0], [[-1.0, 0.0], [0.0, 0.0]], [scale * at, 1.0]
         expect(f'a row held from {d}, {scale}', problem(g, h, [], [], [[scale, 0.0]], [1.0], [-9.0, 0.0], [9.0, 1.0]),
                answer(x, [], [small], [0.0, -8.0], read=1.0), wrong)
         lo, up = sorted((-9.0 * scale, scale))
@@ -373,9 +391,9 @@ for d, wrong in ((0.0, []), (0.9e-9, []), (1.1e-9, ['curvature']), (0.5, ['curva
                problem(g, h, [[scale, 0.0]], [1.0], [], [], [-9.0, 0.0], [9.0, 1.0]),
                answer(x, [small], [], [0.0, -8.0]), ['not_first_order'] * (d > 1e-9))
 at = 1.0 - 0.9e-7
-p = problem([at, -8.0], [[-1.0, 0.0], [0.0, 0.0]], [], [], [], [], [-9.0, 0.0], [1.0, 1.0])
+p = problem([at - 0.75e-8, -8.0], [[-1.0, 0.0], [0.0, 0.0]], [], [], [], [], [-9.0, 0.0], [1.0, 1.0])
 p.feasibility_tol = 1e-7
-expect('a bound held within its own tolerance', p, answer([at, 1.0], [], [], [-5e-9, -8.0], read=1.0), [])
+expect('a bound held within its own tolerance', p, answer([at, 1.0], [], [], [-1.5e-8, -8.0], read=1.0), [])
 
 far, after = 1e20, lambda v: math.nextafter(v, math.inf)
 free = lambda n: ([-far] * n, [far] * n)

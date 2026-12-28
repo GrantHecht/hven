@@ -79,6 +79,14 @@ HVEN_CERT_NOINLINE double passing_body(const ColumnLimit &l) {
     return sub_dn(times_unit(l, kCertificateStationarityFactor), mul_up(3.0, l.rounding));
 }
 
+HVEN_CERT_NOINLINE double weak_body(double gradient, double error, double tolerance) {
+    const double size = add_up(std::fabs(gradient), error);
+    if (!std::isfinite(size)) { // before the maximum, which is 1 for a NaN
+        return kInf;
+    }
+    return mul_up(kCertificateStationarityFactor, mul_up(tolerance, std::max(1.0, size)));
+}
+
 // F_j. It is +inf without a guard for this environment.
 double rounding_of(const SparseColumns &a, Index column, double gradient, double gradient_error,
                    std::span<const double> y) {
@@ -124,6 +132,10 @@ double end_limit(const ColumnLimit &l) {
 double passing_limit(const ColumnLimit &l) {
     const FpEnvGuard guard;
     return passing_body(l);
+}
+double weak_limit(double gradient, double gradient_error, double tolerance) {
+    const FpEnvGuard guard;
+    return weak_body(gradient, gradient_error, tolerance);
 }
 
 } // namespace hven::detail::cert

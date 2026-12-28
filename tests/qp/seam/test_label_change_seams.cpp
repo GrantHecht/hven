@@ -266,7 +266,7 @@ TEST_F(LabelChange, ARefusalEndsWhenALabelLeavesTheFactor) {
         const double other = 0.25 * mixed;
         const KernelResult r =
             solve(q, {{1.0, mixed, 0.5}, {mixed, own, other}, {0.5, other, 1.0}});
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated,
                    {-0.25, 0.0, 1.0});
         expect_steps({{0, 0.5}, {-1, 0.5}});
         EXPECT_EQ(r.optimality.held, 1); // at the start; once it has joined it has its place
@@ -288,7 +288,7 @@ TEST_F(LabelChange, ARefusalEndsWithAnExchange) {
     q.cost = {-4.0, 0.0, 0.0};
     begin({S::kNonbasic, S::kBasic, S::kSuperbasic, S::kNonbasic}, 3);
     const KernelResult r = solve(q, {{4.0, 0.0, 0.0}, {0.0, -2.0, 0.0}, {0.0, 0.0, 1.0}});
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified, {1.0, 1.0, 0.0});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated, {1.0, 1.0, 0.0});
     expect_steps({{1, 1.0}});
     EXPECT_EQ(r.reduced.start_taken, 0);
     EXPECT_EQ(r.optimality.held, 1);
@@ -383,7 +383,7 @@ TEST_F(LabelChange, ACancellationPastASideIsCounted) {
         q.cost = {0.0, -2.0, 0.0};
         begin({S::kSuperbasic, S::kNonbasic, S::kBasic, S::kNonbasic}, 3);
         const KernelResult r = solve(q, {{1.0, 0.5, 0.0}, {0.5, 1.0, 0.0}, {0.0, 0.0, 0.0}});
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated,
                    {-0.5, 2.25, -0.5 * k});
         expect_steps({{0, 1.0}, {-1, 1.25}});
         EXPECT_EQ(r.reduced.directions_cancelled, much ? 1 : 0);

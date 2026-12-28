@@ -298,12 +298,9 @@ bool Solve::start_optimality() {
         two_.went_back_at.assign(at(total()), -1);
         two_.no_room.assign(at(total()), 0);
         two_.had_its_turn.assign(at(total()), -1);
-        two_.gradient_error.assign(at(total()), 0.0);
         two_.product.assign(at(n_), 0.0);
         two_.product_error.assign(at(n_), 0.0);
-        two_.multiplier.assign(at(total()), 0.0);
-        two_.column_norm.assign(at(n_), 0.0);
-        cert::column_norm_bounds(columns(), two_.column_norm);
+        prepare_multipliers();
         two_.weight.assign(at(total()), 1.0);
         two_.role.reserve(at(total()));
         two_.whole_direction.assign(at(total()), 0.0);
@@ -313,10 +310,6 @@ bool Solve::start_optimality() {
         two_.far.reserve(at(m_));
         out_.optimality.price_weight_reset =
             price_weights(options_.price_rule, two_.column_norm, two_.weight);
-        for (Index j = 0; j < n_; ++j) {
-            two_.longest_column =
-                std::max(two_.longest_column, p_.col_start[at(j) + 1] - p_.col_start[at(j)]);
-        }
         if (!cert::hessian_entry_bound(p_.hessian(), two_.largest_entry)) {
             raise(BasisReason::kLuContractViolation); // read_problem has checked it
             return false;
@@ -328,6 +321,17 @@ bool Solve::start_optimality() {
     }
     trace(TraceKind::kOptimalityPhase, -1, static_cast<double>(out_.optimality.held - before));
     return true;
+}
+
+void Solve::prepare_multipliers() {
+    two_.gradient_error.assign(at(total()), 0.0);
+    two_.multiplier.assign(at(total()), 0.0);
+    two_.column_norm.assign(at(n_), 0.0);
+    cert::column_norm_bounds(columns(), two_.column_norm);
+    for (Index j = 0; j < n_; ++j) {
+        two_.longest_column =
+            std::max(two_.longest_column, p_.col_start[at(j) + 1] - p_.col_start[at(j)]);
+    }
 }
 
 bool Solve::read_gradient() {

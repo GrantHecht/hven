@@ -1700,6 +1700,9 @@ void Solve::run(const KernelStart &start, bool optimize) {
         });
     }
     give_kept_end();
+    if (options_.certify_second_order) {
+        certify_answer();
+    }
     write_result();
 }
 

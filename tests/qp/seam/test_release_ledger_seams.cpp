@@ -122,12 +122,13 @@ TEST_F(AskedNewtonStep, WithoutAFactorDoesNotEndTheSolve) {
 }
 
 // Here the multiplier of x1 is worth a step and does not count against an end: the second chance is
-// not used up for it. Both multipliers pass, and only the second order is left open.
+// not used up for it. Both multipliers pass, and the two labels are factorized together.
 TEST_F(AskedNewtonStep, ForALabelThatDoesNotCountThereIsNoSecondChance) {
     take_away(true);
     const KernelResult r = solve({1.0, 3.0, 10.0, {-0.9 * kEps, -1.5 * kEps}});
-    EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    ASSERT_TRUE(r.finished.has_value());
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
     EXPECT_EQ(r.x, (Point{0.0, 0.0}));
     EXPECT_EQ(r.optimality.second_ledgers, 0);
     EXPECT_EQ(r.optimality.releases_turned, 1);

@@ -187,6 +187,21 @@ TEST_F(SecondOrderRelease, ABlockedLabelDoesNotHideAnother) {
     EXPECT_EQ(r.search.searches_blocked_others, 1);
 }
 
+// x is at a side and blocked by the row, y stands between its sides, u and v are at theirs. The
+// release of y takes no side away, so it is asked first. After it u, v and x have their turn, each
+// search beginning after the label that was asked last: 4 labels in 4 searches.
+TEST_F(SecondOrderRelease, TheLabelsHaveTheirTurn) {
+    Qp q{{{1.0, 0.0, 0.0, 0.0}}, {{-kInf, 0.0}}, {{0.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost.assign(4, 0.0);
+    from(Point(4, 0.0), {S::kNonbasic, S::kTemporary, S::kNonbasic, S::kNonbasic, S::kBasic});
+    const KernelResult r = solve(q, Point(4, -1.0));
+    EXPECT_EQ(std::abs(r.x[1]), 1.0);
+    EXPECT_EQ(r.x[2], 1.0);
+    EXPECT_EQ(r.x[3], 1.0);
+    EXPECT_EQ(r.search.searches, 4);
+    EXPECT_EQ(r.search.labels, 4);
+}
+
 // The row y >= 0 holds y with the multiplier 1, which is of the right sign and no rounding. Along y
 // the objective falls all the same, by y - 2 y^2 at 1: that is no matter of the second order, and
 // the point is a minimizer in y. Only x is asked.
@@ -695,7 +710,8 @@ TEST_F(SecondOrderRelease, AToleratedMultiplierOfTheWrongSignIsWeak) {
 }
 
 // The row x >= 0 holds x, and w = -2^30 x is basic beside it. A solution is judged by its largest
-// entry, so that x can be far off in the direction of the slack of that row, which moves by 1.
+// entry, so that x can be far off in the direction of the slack of that row, which moves by 1. The
+// first solve after the end belongs to the factorization, and the second one to the search.
 class AnInexactDirection : public SecondOrderRelease {
   protected:
     // x, which has the curvature -h, is told to move by `entry`; it should be 2.
@@ -703,10 +719,10 @@ class AnInexactDirection : public SecondOrderRelease {
         constexpr Qp::Sides kFree{-kInf, kInf};
         const Qp q{{{1.0, 0.0}, {1.0, 0x1p-30}}, {{0.0, kInf}, {0.0, 0.0}}, {{-5.0, 1.0}, kFree}};
         from({0.0, 0.0}, {S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic});
-        bool at_the_end = false;
-        Phase::on_finished_point = [&](std::span<double>) { at_the_end = true; };
+        int left = 0;
+        Phase::on_finished_point = [&](std::span<double>) { left = 2; };
         Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
-            if (kind == Factor::Solve::kForward && std::exchange(at_the_end, false)) {
+            if (kind == Factor::Solve::kForward && left > 0 && --left == 0) {
                 double &x = std::abs(out[0]) < std::abs(out[1]) ? out[0] : out[1];
                 EXPECT_EQ(x, 2.0);
                 x = entry;
@@ -737,7 +753,8 @@ TEST_F(AnInexactDirection, WithoutAWayOfTheSlackNothingIsHarmless) {
 }
 
 // The factors are made anew within the search, because a solution of it is wrong also after its
-// refinement. The iteration goes on with them: it takes no other one than without that.
+// refinement. The iteration goes on with them: it takes no other one than without that. The first
+// solve after the end belongs to the factorization that the search follows.
 TEST_F(SecondOrderRelease, FreshFactorsInTheSearchTakeNoIteration) {
     Qp q{{{3.0}}, {{0.0, kInf}}, {{-5.0, 1.0}}};
     q.cost = {0.0};
@@ -745,10 +762,11 @@ TEST_F(SecondOrderRelease, FreshFactorsInTheSearchTakeNoIteration) {
     const KernelResult as_it_is = solve(q, {-1.0});
     expect_optimal(as_it_is, {1.0});
     bool at_the_end = false;
+    int solves = 0;
     int broken = 0;
     Phase::on_finished_point = [&](std::span<double>) { at_the_end = true; };
     Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
-        if (at_the_end && kind == Factor::Solve::kForward && broken < 2) {
+        if (at_the_end && kind == Factor::Solve::kForward && ++solves > 1 && broken < 2) {
             out[0] += 1e-3;
             ++broken;
         }
@@ -840,7 +858,8 @@ TEST_F(SecondOrderRelease, NoSearchAtAnEndThatIsVerified) {
     EXPECT_EQ(r.search.searches, 0);
 }
 
-// Each of 300 variables is blocked by the row. The search is a part of the solve and not all of it.
+// Each of 300 variables is blocked by the row. The search is a part of the solve and not all of it:
+// 200 solves and a quarter of the others, which are 300 for the factorization and a few more.
 TEST_F(SecondOrderRelease, TheSearchHasABudget) {
     constexpr std::size_t kMany = 300;
     Qp q{{Point(kMany, 1.0)}, {{-kInf, 0.0}}, std::vector<Qp::Sides>(kMany, {0.0, 1.0})};
@@ -852,7 +871,7 @@ TEST_F(SecondOrderRelease, TheSearchHasABudget) {
     expect_left(r, Point(kMany, 0.0), Search::kStopped);
     EXPECT_GT(r.search.labels, 10);
     EXPECT_LT(r.search.labels, 300);
-    EXPECT_LE(r.search.solves, 250);
+    EXPECT_LE(r.search.solves, 280);
     EXPECT_EQ(r.search.blocked_at_zero, r.search.labels);
 }
 

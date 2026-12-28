@@ -826,12 +826,16 @@ TEST(KernelQpAdapter, TheMultipliersAreThoseThatTheKernelTested) {
 TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
     Problem p({1.0}, {0.0}, {1.0});
     EXPECT_EQ(solve(p.qp).solution.second_order.value, QpSecondOrder::kConvex);
-    p.hessian({{-1.0}}); // a strict minimizer at 0, certified by the kernel
-    const KernelQpAnswer a = solve(p.qp);
-    ASSERT_TRUE(a.usable());
-    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
-    EXPECT_EQ(a.report, cert::SecondOrder::kCertified);
-    EXPECT_EQ(a.solution.second_order.value, QpSecondOrder::kUnverified);
+    p.hessian({{-1.0}}); // a strict minimizer at 0, which the kernel can prove if it is asked to
+    for (const bool certify : {false, true}) {
+        KernelQpAdapter one{QpOptions{}, certify};
+        const KernelQpAnswer a = one.solve({.qp = p.qp});
+        ASSERT_TRUE(a.usable());
+        EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+        EXPECT_EQ(a.report,
+                  certify ? cert::SecondOrder::kCertified : cert::SecondOrder::kIndicated);
+        EXPECT_EQ(a.solution.second_order.value, QpSecondOrder::kUnverified);
+    }
 
     Problem q({1.0, 1.0}, {0.0, 0.0}, {1.0, 1.0}); // convex, which its entries do not show
     q.hessian({{2.0, 1.0}, {0.0, 2.0}});
@@ -842,7 +846,7 @@ TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
 }
 
 // Convexity is declared by the caller or not at all: without that word no answer rests on it,
-// neither one that the kernel certifies nor one that it cannot.
+// neither one that the kernel can prove nor one whose second order it cannot verify.
 TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     ASSERT_FALSE(QpOptions{}.hessian_known_convex);
     Problem strict({1.0, 1.0}, {0.0, 0.0}, {1.0, 1.0});
@@ -850,7 +854,7 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     KernelQpAnswer a = solve(strict.qp);
     ASSERT_TRUE(a.usable());
     EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
-    EXPECT_EQ(a.report, cert::SecondOrder::kCertified);
+    EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
 
     Problem flat({0.0, 0.0}, {-1.0, -1.0}, {1.0, 1.0}); // [1 1; 1 1], a line of minimizers
     flat.hessian({{1.0, 1.0}, {0.0, 1.0}});
@@ -877,7 +881,7 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     EXPECT_EQ(a.solution.certificate.reason, without.solution.certificate.reason);
     EXPECT_EQ(fresh.counters().inexact_read_optimal, plain.counters().inexact_read_optimal);
     a = told.solve({.qp = strict.qp, .use_declaration = false});
-    EXPECT_EQ(a.report, cert::SecondOrder::kCertified);
+    EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
     EXPECT_FALSE(a.solution.second_order.diagnostics.hessian_declared_convex);
 }
 

@@ -494,10 +494,10 @@ TEST_F(ReducedReuseSeams, TheSolvesOfALastSubproblem) {
         ASSERT_EQ(results.size(), 1u);
         const KernelResult &r = results[0];
         EXPECT_EQ(r.reduced.start_columns, 4);
-        EXPECT_EQ(r.reduced.judged_columns, 2);
-        EXPECT_EQ(r.reduced.columns_formed, off ? 6 : 2);
-        EXPECT_EQ(r.factor.solves, off ? 21 : 15);
-        EXPECT_EQ(r.factor.solves + r.factor.solves_saved, 21);
+        EXPECT_EQ(r.reduced.judged_columns, 4);
+        EXPECT_EQ(r.reduced.columns_formed, off ? 8 : 2);
+        EXPECT_EQ(r.factor.solves, off ? 23 : 15);
+        EXPECT_EQ(r.factor.solves + r.factor.solves_saved, 23);
     }
 }
 

@@ -228,7 +228,7 @@ TEST_F(LabelTrial, NoSizeIsRefused) {
 // u is asked for: no trial is made. With 2^-45 x1 joins, and the smallest eigenvalue is about
 // 2^-46. That is below 300 u, and x2 is refused although nothing couples it: a third column would
 // leave no bound. x3 can be released both times. When x2 has joined, x1 is asked once more before
-// the end.
+// the end. The factorization at the end asks for 100 u: with 2^-45 it passes, and that is right.
 TEST_F(LabelTrial, NearlyEqualColumnsAreRefused) {
     for (const auto &[left, expected] :
          {std::pair{0x1p-47, Labels{0, 2}}, std::pair{0x1p-45, Labels{0, 1}}}) {
@@ -239,8 +239,13 @@ TEST_F(LabelTrial, NearlyEqualColumnsAreRefused) {
                                          {1.0, 1.0 + left, 0.0, 0.0},
                                          {0.0, 0.0, 1.0, 0.0},
                                          {0.0, 0.0, 0.0, 1.0}});
-        expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                   Report::kUnverified, {0.0, 0.0, 0.0, 1.0});
+        if (left < 0x1p-46) {
+            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                       Report::kUnverified, {0.0, 0.0, 0.0, 1.0});
+        } else {
+            expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated,
+                       {0.0, 0.0, 0.0, 1.0});
+        }
         EXPECT_EQ(tried, expected);
         EXPECT_EQ(r.reduced.thaw_refused_pivot, left < 0x1p-46 ? 2 : 1);
         EXPECT_EQ(r.reduced.stops_no_bound, 0);
@@ -316,7 +321,7 @@ TEST_F(LabelTrial, AnExchangeEndsTheRefusal) {
         }
     };
     const KernelResult r = solve(q, {{4.0, 0.0, 0.0}, {0.0, -2.0, 0.0}, {0.0, 0.0, 4.0}});
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified, {1.0, 1.0, 0.0});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated, {1.0, 1.0, 0.0});
     EXPECT_EQ(tried, (Labels{2, 2}));
     EXPECT_EQ(r.reduced.thaw_refused_bound, 1);
     EXPECT_EQ(r.reduced.thawed, 1);
@@ -361,9 +366,8 @@ TEST_F(Remembered, WhileOnlyXMoves) {
 }
 
 // H = (1, 2; 2, 5) over x0 and x1, and 1 for x2. x1 is refused beside x0, and x2 joins. That is no
-// reason to ask x1 again, but before the end it is asked once more. If it joins, no label is held,
-// and the point is proved to be the minimizer as if there were no memory. If it does not, that is
-// the answer.
+// reason to ask x1 again, but before the end it is asked once more. If it does not join, it stays
+// held, and the last factorization, which asks no trial, has it beside the others.
 TEST_F(Remembered, WhileOthersJoinAndNotAtTheEnd) {
     const Qp q{{}, {}, {kFree, kFree, kFree}};
     const std::vector<Point> h{{1.0, 2.0, 0.0}, {2.0, 5.0, 0.0}, {0.0, 0.0, 1.0}};
@@ -380,13 +384,9 @@ TEST_F(Remembered, WhileOthersJoinAndNotAtTheEnd) {
             EXPECT_EQ(r.reduced.thaw_last_joined, joins ? 1 : 0);
             EXPECT_EQ(r.reduced.thaw_refused_bound, joins ? 1 : 2);
             EXPECT_EQ(r.reduced.thaw_refused_own, own ? (joins ? 1 : 2) : 0);
-            if (joins) {
-                expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
-                           {0.0, 0.0, 0.0});
-            } else {
-                expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-                           Report::kUnverified, {0.0, 0.0, 0.0});
-            }
+            expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated,
+                       {0.0, 0.0, 0.0});
+            EXPECT_EQ(r.finished->weakly_held, joins ? Labels{} : Labels{1});
             // Phase 1, one for x0, for x2 and for x1 if it joins, the end.
             EXPECT_EQ(r.iterations, joins ? 5 : 4);
             expect_nothing_lost(r);
@@ -443,7 +443,7 @@ TEST_F(Remembered, NotOfALabelThatHasJoinedByItself) {
     q.cost = {0.0, 0.0, -2.0};
     refuse_first(1, 1, false);
     const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.5}, {0.0, 0.5, 1.0}});
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated,
                {0.0, -0.5, 1.0});
     EXPECT_EQ(tried, (Labels{0, 1, 1}));
     EXPECT_EQ(r.reduced.joined, 1);
@@ -531,7 +531,7 @@ TEST_F(Remembered, UntilALabelLeavesUnlessItsOwnColumnIsTheCause) {
         SCOPED_TRACE(own);
         refuse_first(2, 1, own);
         const KernelResult r = solve(q, h);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated,
                    {-0.25, 0.0, 0.0, 1.0});
         EXPECT_EQ(tried, (Labels{0, 1, 2, 3, 2}));
         EXPECT_EQ(r.reduced.thawed, 3);
@@ -543,7 +543,8 @@ TEST_F(Remembered, UntilALabelLeavesUnlessItsOwnColumnIsTheCause) {
 
 // As AnExchangeEndsTheRefusal, but for the error of the own column: that refusal stays. x2 is asked
 // again because the factors are made anew before the end; without these it is asked before the end
-// as every label is. With a seam this refusal ends with the basis too.
+// as every label is. With a seam this refusal ends with the basis too. Without fresh factors there
+// is no word on the second order.
 TEST_F(Remembered, UntilTheBasisChanges) {
     Qp q{{{1.0, -1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, {-10.0, 1.0}, kFree}};
     q.cost = {-4.0, 0.0, 0.0};
@@ -566,8 +567,13 @@ TEST_F(Remembered, UntilTheBasisChanges) {
         options.refactor_before_end = c.refactor;
         refuse_first(2, 1, c.own);
         const KernelResult r = solve(q, {{4.0, 0.0, 0.0}, {0.0, -2.0, 0.0}, {0.0, 0.0, 4.0}});
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified,
-                   {1.0, 1.0, 0.0});
+        if (c.refactor) {
+            expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated,
+                       {1.0, 1.0, 0.0});
+        } else {
+            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                       Report::kUnverified, {1.0, 1.0, 0.0});
+        }
         EXPECT_EQ(tried, (Labels{2, 2}));
         EXPECT_EQ(r.reduced.thawed, 1);
         EXPECT_EQ(r.reduced.thaw_from_memory, c.from_memory);
@@ -811,7 +817,7 @@ TEST_F(LabelTrial, AFactorChosenAnewIsAskedAnew) {
 
 // Only the hold at a minimizer is made once. x1 finds the factor full in the first choice, which is
 // no hold. It is released, and x0 leaves the factor at its bound 0. At its minimizer 1/2 x1 brings
-// no bound and is held.
+// no bound and is held. The factorization at the end has room for it.
 TEST_F(LabelTrial, ALabelThatFoundNoRoomBeforeIsHeldToo) {
     Phase::holds_back = nullptr;
     options.superbasic_limit = 1;
@@ -823,8 +829,8 @@ TEST_F(LabelTrial, ALabelThatFoundNoRoomBeforeIsHeldToo) {
     start.labels.state = {S::kSuperbasic, S::kSuperbasic};
     start.labels.side.assign(2, NonbasicSide::kLower);
     const KernelResult r = solve(q, {{2.0, 1.0}, {1.0, 2.0}});
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
-               {0.0, 0.5}); // a held label is left
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated, {0.0, 0.5});
+    EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{1}); // a held label is left
     EXPECT_EQ(r.reduced.start_no_room, 1);
     EXPECT_EQ(r.reduced.joins_held, 1);
     EXPECT_EQ(r.reduced.joined, 0);

@@ -8638,7 +8638,8 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
 #if defined(HVEN_HAS_QP_KERNEL)
 detail::KernelQpAdapter &SqpSolverImpl::main_kernel() {
     if (kernel_engine_ == nullptr) {
-        kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(kernel_options());
+        kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(
+            kernel_options(), experimental_.certify_second_order);
     }
     return *kernel_engine_;
 }
@@ -15908,7 +15909,8 @@ SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
 #if defined(HVEN_HAS_QP_KERNEL)
     if (kernel_alone(st) && opts_.advanced.elastic_rung_engine == SqpElasticRungEngine::kWalk) {
         if (kernel_rung_engine_ == nullptr) {
-            kernel_rung_engine_ = std::make_shared<detail::KernelQpAdapter>(kernel_options());
+            kernel_rung_engine_ = std::make_shared<detail::KernelQpAdapter>(
+                kernel_options(), experimental_.certify_second_order);
         }
         return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_};
     }

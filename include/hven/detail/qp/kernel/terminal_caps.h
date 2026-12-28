@@ -354,6 +354,19 @@ struct CapsWork {
 [[nodiscard]] TerminalCaps read_terminal_caps(const TerminalPoint &point, std::span<double> y,
                                               std::span<double> z);
 
+/// The labels that nothing of first order holds: every temporary label, and every label at a side
+/// unless its multiplier in y or z has the sign of that side and is beyond 10 m_j; for a row,
+/// |a_ij y_i| beyond 10 m_j in some column j that is not fixed. A multiplier at the limit is not
+/// beyond it. The objective can fall along such a label by its curvature. Left out are the labels
+/// whose two sides are equal and the variables in no term (empty_column()).
+///
+/// 10 m_j is weak_limit(), rounded up, and the products are rounded down: no label that belongs to
+/// the list in exact arithmetic is missing. One that is nearly beyond its limit can be too many.
+/// `labels` receives them in increasing order, each once. y and z are those that
+/// read_terminal_caps() has returned for `point`, with kPassed or kFailed.
+void weakly_held(const TerminalPoint &point, std::span<const double> y, std::span<const double> z,
+                 CapsWork &work, std::vector<Index> &labels);
+
 /// Whether variable j has no cost, no entry in its row and column of H and none in its column of
 /// the rows, exactly: a stored 0 is no entry, a NaN is one. q and every row are then the same for
 /// every x_j, so its label says nothing about the other variables, and along x_j the objective is
@@ -377,8 +390,18 @@ inline constexpr double kCertifiedBasisSigma = 1.85e-11;
 /// fails; then it speaks about H and the working sides only, and what the header says of a point
 /// that has passed does not hold.
 struct SecondOrderEvidence {
-    bool convex = false;                    ///< a proof that H is positive semidefinite
-    bool declared = false;                  ///< the caller says that it is
+    bool convex = false;   ///< a proof that H is positive semidefinite
+    bool declared = false; ///< the caller says that it is
+    /// The factorization of the reduced Hessian over all superbasic labels and all weakly held ones
+    /// (weakly_held()) together: how many labels that is, 0 at a corner that is held by every side,
+    /// and how many pivots have passed their test. -1 if none was made: H is convex or declared so,
+    /// there are more labels than the limit of superbasics, or a solve has failed.
+    Index joint_labels = -1;
+    Index joint_pivots = 0;
+    Index columns_aside = 0;     ///< empty_column() at a side or temporary: they are not asked
+    bool temporary_left = false; ///< of a column that is not empty (empty_column()), or a slack
+
+    // Of the certificate alone. As they are here where none was asked for.
     bool reduced_positive_definite = false; ///< H with the working sides held
     /// The sigma that the bound behind `reduced_positive_definite` was formed with (`sigma` of
     /// reduced_column_bound()), and whether it was proven at that time to be a lower bound of
@@ -395,14 +418,12 @@ struct SecondOrderEvidence {
     /// its error, is not above the limit within which it counts as 0, 10 m_j + F_j, for a row the
     /// smallest of these over |a_ij|. Fixed labels and empty columns are not asked.
     bool weakly_active = false;
-    Index columns_aside = 0;     ///< empty_column() at a side or temporary: they are not asked
-    bool temporary_left = false; ///< of a column that is not empty (empty_column()), or a slack
 };
 /// In the order in which they are asked for, which is not one of strength: kConvex and kCertified
-/// are proofs, kDeclared is the caller's word. It comes before kCertified so that with declared
-/// convexity nothing of the basis or of the reduced Hessian is needed, and the report does not
-/// depend on whether the basis happens to be certified. With kCertified a better point can exist
-/// far from x.
+/// are proofs, kDeclared is the caller's word, kIndicated is a computation in double precision. The
+/// caller's word comes before the last two so that with declared convexity nothing of the basis or
+/// of the reduced Hessian is needed. With kCertified and kIndicated a better point can exist far
+/// from x.
 ///
 /// kCertified, at a point that has passed the tests by column: for every variable that no side
 /// holds, take from its cost its slope: its entry of c + Hx less its column times the returned
@@ -422,6 +443,12 @@ struct SecondOrderEvidence {
 /// |E_ij| <= u |H_ij|, add u/2 sum_ij |H_ij| far_i far_j to that, far_i being the longest way from
 /// x_i to a feasible point; that can be infinite. If the word is simply wrong, a much better point
 /// can exist.
+///
+/// kIndicated: a Cholesky factorization of the reduced Hessian over all superbasic labels and all
+/// weakly held ones together, on factors of the basis made anew, gave every pivot above
+/// max(100, k + 1) u times its diagonal entry, u = 2^-53, for the k-th pivot. It is no proof. Where
+/// large terms cancel, or the basis is ill-conditioned, it can pass at a point that is no
+/// minimizer, even at a maximizer: with entries of 2^56 beside a 3 the 3 is lost.
 enum class SecondOrder : std::uint8_t {
     kConvex,
     kDeclared,
@@ -431,13 +458,12 @@ enum class SecondOrder : std::uint8_t {
 };
 /// The first that applies. kCertified needs a certified basis with sigma_certified >=
 /// kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no weakly active
-/// side; kIndicated needs sigma_indicated > 0; both need reduced_positive_definite and no
-/// temporary.
+/// side, reduced_positive_definite and no temporary. kIndicated needs a pivot for each of the
+/// joint_labels.
 ///
 /// A basis is certified by a reading, which has a work limit (basis::BasisOptions). With the
 /// default one and more than about 200 basic structurals, unless the solve was long, there is no
-/// reading, and a corner of a problem that is neither convex by its entries nor declared convex is
-/// kIndicated at best.
+/// reading, and without one no kCertified.
 [[nodiscard]] SecondOrder second_order(const SecondOrderEvidence &evidence);
 
 } // namespace hven::detail::cert

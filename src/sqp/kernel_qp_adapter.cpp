@@ -516,7 +516,7 @@ void make_zero_step(const QpProblem &qp, QpSolution &answer) {
 }
 
 struct KernelQpAdapter::Impl {
-    explicit Impl(const QpOptions &o) : options(o) {}
+    Impl(const QpOptions &o, bool certify) : options(o), certifies(certify) {}
 
     // What the next start can go on from.
     struct Kept {
@@ -537,6 +537,7 @@ struct KernelQpAdapter::Impl {
     };
 
     QpOptions options;
+    bool certifies; // KernelOptions::certify_second_order
     KernelQpCounters count;
     Shape shape;
     std::optional<basis::BasisLayer> layer;
@@ -852,6 +853,7 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     o.stop = c.request.stop;
     // No trace: the kernel would call it in the mode of this file, not in that of the caller.
     o.leave_points = c.request.leave_points;
+    o.certify_second_order = certifies;
     if (!layer.has_value()) {
         layer.emplace(o.basis);
         factorizations = 0;
@@ -1018,11 +1020,11 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
         }
     }
     const cert::SecondOrder report = c.answer.report;
-    // The first two speak of H alone. The third speaks of the sides that hold, and with one let go
-    // there are more directions than it has looked at.
+    // The first two speak of H alone. The others speak of the sides that hold, and with one let go
+    // there are more directions than they have looked at.
     const bool second_order = report == cert::SecondOrder::kConvex ||
                               report == cert::SecondOrder::kDeclared ||
-                              (report == cert::SecondOrder::kCertified && freed.empty());
+                              (report != cert::SecondOrder::kUnverified && freed.empty());
     Vec z;
     QpOptions reading = options;
     reading.hessian_known_convex = c.input.convex_declared;
@@ -1292,7 +1294,7 @@ bool KernelQpAdapter::Impl::in_box_and_on_rows(const Call &c, const QpSolution &
            !reading.fails(QpCertificateRefusal::kBound);
 }
 
-KernelQpAdapter::KernelQpAdapter(const QpOptions &options) {
+KernelQpAdapter::KernelQpAdapter(const QpOptions &options, bool certify) {
     const auto positive = [](double v) { return is_finite(v) && v > 0.0; };
     if (!positive(options.feasibility_tol) || !positive(options.optimality_tol)) {
         throw std::invalid_argument(
@@ -1303,7 +1305,7 @@ KernelQpAdapter::KernelQpAdapter(const QpOptions &options) {
         throw std::invalid_argument(fmt::format(
             "KernelQpAdapter: max_iterations must be >= 1, got {}", *options.max_iterations));
     }
-    impl_ = std::make_unique<Impl>(options);
+    impl_ = std::make_unique<Impl>(options, certify);
 }
 KernelQpAdapter::~KernelQpAdapter() = default;
 KernelQpAdapter::KernelQpAdapter(KernelQpAdapter &&) noexcept = default;

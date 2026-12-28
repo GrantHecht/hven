@@ -19,8 +19,8 @@
 #include <hven/detail/qp/kernel/expand.h>
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
+#include "qp/kernel_sets/ends.h"
 #include "qp/support/cert_exact_oracle.h"
-#include "qp/support/exact_terminal.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace {
@@ -1093,6 +1093,8 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
     int optimal = 0;
     int strict = 0;
     int strict_superbasic = 0; // of these, with a superbasic label: no corner
+    int factorized = 0;        // called optimal without a certificate
+    int misses = 0;            // of both, no minimizer in exact arithmetic
     int second_order = 0;
     int row_feasibility = 0;
     for (int trial = 0; trial < 4000; ++trial) {
@@ -1152,7 +1154,9 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
         if (quadratic) {
             in.hessian = hessian.view();
         }
-        const KernelResult r = minimize(in, start);
+        KernelOptions options;
+        options.certify_second_order = true;
+        const KernelResult r = minimize(in, start, options);
         if (r.status == KernelStatus::kOptimal || r.status == KernelStatus::kInexact) {
             ++terminal;
             optimal += r.status == KernelStatus::kOptimal ? 1 : 0;
@@ -1164,30 +1168,28 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
                     convex = convex && (j == k ? h[j][k] >= 0.0 : h[j][k] == 0.0);
                 }
             }
-            const bool left =
-                std::count(r.labels.state.begin(), r.labels.state.end(), S::kTemporary) > 0;
             if (r.rows_beyond_tol > 0) {
                 EXPECT_EQ(r.status, KernelStatus::kInexact);
                 EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
             } else if (convex) {
                 EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-            } else if (left || r.status != KernelStatus::kOptimal) {
-                EXPECT_EQ(r.status, KernelStatus::kInexact);
+            } else if (r.status != KernelStatus::kOptimal) {
                 EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
             }
             if (r.status == KernelStatus::kOptimal) {
-                EXPECT_EQ(hven::kernel_test::terminal_defect(in, r), "");
+                const auto read = hven::kernel_sets::check_end(in, r);
+                ASSERT_TRUE(read.has_value());
+                EXPECT_EQ(read->false_word, "");
+                misses += read->reduced == hven::kernel_test::OptimalReading::Reduced::kMiss;
                 ASSERT_TRUE(r.finished.has_value());
+                EXPECT_EQ(r.finished->report == hven::detail::cert::SecondOrder::kConvex, convex);
+                factorized += r.finished->report == hven::detail::cert::SecondOrder::kIndicated;
                 if (r.finished->report == hven::detail::cert::SecondOrder::kCertified) {
                     ++strict;
                     strict_superbasic +=
                         std::count(r.labels.state.begin(), r.labels.state.end(), S::kSuperbasic) > 0
                             ? 1
                             : 0;
-                    EXPECT_EQ(hven::kernel_test::strict_defect(in, r), "");
-                } else {
-                    EXPECT_EQ(r.finished->report, hven::detail::cert::SecondOrder::kConvex);
-                    EXPECT_TRUE(convex);
                 }
             }
             terminal_with_h += quadratic ? 1 : 0;
@@ -1218,9 +1220,11 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
     EXPECT_LT(beyond, 40);
     EXPECT_GT(strict, 0);
     EXPECT_GT(strict_superbasic, 0);
-    std::printf("RandomWarmStarts: strict %d, with a superbasic label %d, optimal %d, "
-                "second_order_unverified %d, row_feasibility %d\n",
-                strict, strict_superbasic, optimal, second_order, row_feasibility);
+    EXPECT_GT(factorized, 0);
+    EXPECT_EQ(misses, 0);
+    std::printf("RandomWarmStarts: strict %d, with a superbasic label %d, factorized %d, "
+                "optimal %d, second_order_unverified %d, row_feasibility %d\n",
+                strict, strict_superbasic, factorized, optimal, second_order, row_feasibility);
     RecordProperty("terminal", terminal);
     RecordProperty("terminal_with_h", terminal_with_h);
     RecordProperty("unbounded", unbounded);

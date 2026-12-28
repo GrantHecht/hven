@@ -44,11 +44,15 @@ namespace hven::detail::cert {
 ///   PartialCholesky p(diagonal, limit);
 ///   while ((k = p.next()) >= 0) p.take(column k of M);
 ///
-/// Of the candidates left the one with the largest pivot is named, of equal ones the first: give
-/// them in increasing order of their labels. It stops when that pivot is not > 0 or not >
-/// max(100, n + 1) u tr, at `limit` candidates, and when none is left. u = 2^-53, tr is the sum of
-/// the diagonal entries of M over the candidates taken and this one, and n is their number: below
-/// that no bound of the smallest eigenvalue can be expected (ReducedFactor::accepts()).
+/// By kTrace, of the candidates left the one with the largest pivot is named, of equal ones the
+/// first: give them in increasing order of their labels. It stops when that pivot is not > 0 or not
+/// > max(100, n + 1) u tr, at `limit` candidates, and when none is left. u = 2^-53, tr is the sum
+/// of the diagonal entries of M over the candidates taken and this one, and n is their number:
+/// below that no bound of the smallest eigenvalue can be expected (ReducedFactor::accepts()).
+///
+/// By kOwnDiagonal the candidate's own diagonal entry stands in the place of tr, and the one is
+/// named whose pivot is the largest part of it. So the units of the labels change nothing but by
+/// rounding, and where the one named fails, every one left does.
 ///
 /// A candidate whose pivot is not finite is refused, and the others go on without it, however it
 /// came about: as a diagonal entry, as the entry that replaces it in take(), or by the elimination
@@ -59,8 +63,10 @@ namespace hven::detail::cert {
 /// Storage: candidates times candidates taken.
 class PartialCholesky {
   public:
+    /// What a pivot is measured with.
+    enum class Rule : std::uint8_t { kTrace, kOwnDiagonal };
     /// `diagonal`: M_kk by candidate. @throws std::invalid_argument if limit < 0.
-    PartialCholesky(std::span<const double> diagonal, Index limit);
+    PartialCholesky(std::span<const double> diagonal, Index limit, Rule rule = Rule::kTrace);
     /// The candidate with the largest pivot left, or -1: stop() says why. Without a take() in
     /// between the answer is the same.
     [[nodiscard]] Index next() const { return next_; }
@@ -85,13 +91,15 @@ class PartialCholesky {
   private:
     friend class ReducedFactor;
     void choose();
-    std::vector<double> diagonal_;    // as given, by candidate
+    [[nodiscard]] double measure(double diagonal) const; // of the candidate with this entry
+    std::vector<double> diagonal_;                       // as given, by candidate
     std::vector<double> pivot_;       // by candidate: what is left of its diagonal entry
     std::vector<double> row_;         // R by rows, each by candidate
     std::vector<std::uint8_t> state_; // by candidate: open, taken, refused
     std::vector<Index> taken_;
     double trace_ = 0.0; // the diagonal entries of those taken
     Index limit_ = 0;
+    Rule rule_ = Rule::kTrace;
     Index next_ = -1;
     Stop stop_ = Stop::kNotYet;
 };

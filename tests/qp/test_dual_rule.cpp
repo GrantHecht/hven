@@ -280,7 +280,8 @@ TEST(DualRules, OnKnownProblemsNoEndIsWrong) {
                             what == known::Judgement::kOptimalExplained ||
                             what == known::Judgement::kOptimalLocally)
                     << known::name_of(what);
-                EXPECT_EQ(hven::kernel_sets::check_end(p, stored.input(), r).value_or(""), "");
+                const auto read = hven::kernel_sets::check_end(stored.input(), r);
+                EXPECT_EQ(read ? read->false_word : "", "");
             }
         }
     }

@@ -131,7 +131,15 @@
       "radius that did not bind the rejected step is cut below the step, so the next subproblem "  \
       "differs from the rejected one. The QP-failure retry's shrink rung is unchanged (a failed "  \
       "answer is no step). False (the default): a rejection halves Delta whether or not the step " \
-      "was bound by it.")
+      "was bound by it.")                                                                          \
+    X(28, certify_second_order, false, false, r_any(), "0.2.3",                                    \
+      "EXPERIMENTAL -- read by the internal active-set QP kernel alone, which no option selects: " \
+      "with every other subproblem engine it changes nothing. True: a subproblem answer whose "    \
+      "second order rests on a Cholesky factorization in double precision is read once more with " \
+      "an error bound for every number, on a basis factorization of its own, and is reported as "  \
+      "certified where that proves a strict local minimizer. The step, the multipliers, the "      \
+      "working set and every later subproblem are the same; the time is not, and the proof can "   \
+      "cost more than the solve. False (the default): no such proof is tried.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X)                                                           \
     X(7, line_search_alpha_min, true, false, r_any(), "0.2.1",                                     \
       "EXPERIMENTAL -- on by default since 0.2.1 (an unset key is off under acceptance_mode "      \

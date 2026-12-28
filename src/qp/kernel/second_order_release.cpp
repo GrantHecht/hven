@@ -61,38 +61,16 @@ bool stands_beside_a_kept_end(const KernelResult &r) {
 
 } // namespace
 
-// First the temporaries, whose release takes no side away, then the weak sides. In each class from
-// the label after the one that was asked last.
-std::vector<Index> Solve::labels_to_ask(bool &skipped) const {
-    std::vector<Index> held;
-    std::vector<Index> sides;
-    for (Index k = 1; k <= total(); ++k) {
-        const Index l = (two_.asked_last + k) % total();
-        const LabelState s = state(l);
-        const bool temporary = s == LabelState::kTemporary;
-        // Along an empty column no way leads down.
-        if (p_.fixed(l) || is_empty_column(l) ||
-            (!temporary && (s != LabelState::kNonbasic || !is_weak_side(l)))) {
-            continue;
-        }
-        if (is_set_aside(l)) {
-            skipped = true;
-            continue;
-        }
-        (temporary ? held : sides).push_back(l);
-    }
-    held.insert(held.end(), sides.begin(), sides.end());
-    return held;
-}
-
-// The multiplier of a side is 0 within its limit, or of the wrong sign and tolerated. The size
-// alone is not asked for the right sign: beyond_tolerance() reads what the columns have DROPPED,
-// and such a multiplier is not among it.
-bool Solve::is_weak_side(Index l) const {
-    const double d = two_.multiplier[at(l)];
-    const bool wrong = side_[at(l)] == NonbasicSide::kLower ? d < 0.0 : d > 0.0;
-    return std::abs(d) <= stored_limit(l, Share::kWhole) ||
-           (wrong && !beyond_tolerance(l, d, Reach::kKept));
+// First the temporaries, whose release takes no side away, then the sides. In each class from the
+// label after the one that was asked last.
+std::vector<Index> Solve::labels_to_ask(std::span<const Index> weak, bool &skipped) const {
+    std::vector<Index> out(weak.begin(), weak.end());
+    skipped = std::erase_if(out, [&](Index l) { return is_set_aside(l); }) > 0;
+    const auto turn = [&](Index l) {
+        return std::pair(state(l) != LabelState::kTemporary, l <= two_.asked_last);
+    };
+    std::stable_sort(out.begin(), out.end(), [&](Index a, Index b) { return turn(a) < turn(b); });
+    return out;
 }
 
 double Solve::stored_limit(Index l, Share share) const {
@@ -149,7 +127,7 @@ Solve::Work Solve::leave_point(const FinishedEnd &e) {
         return Work::kTerminal;
     }
     bool skipped = false;
-    const std::vector<Index> labels = labels_to_ask(skipped);
+    const std::vector<Index> labels = labels_to_ask(e.finished.weakly_held, skipped);
     if (labels.empty() && !skipped) {
         return Work::kTerminal;
     }

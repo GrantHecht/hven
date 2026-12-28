@@ -885,6 +885,43 @@ TEST_F(ReducedFactorTest, TheLimitOfThePivot) {
     EXPECT_EQ(none.stop(), Stop::kNoCandidate);
 }
 
+// With its own diagonal entry as the measure a pivot does not depend on the others: neither where
+// they are large nor on how many were taken, up to 99. Of 1 and 2^60 the trace refuses the 1.
+TEST_F(ReducedFactorTest, APivotAgainstItsOwnDiagonalEntry) {
+    using Rule = PartialCholesky::Rule;
+    const Matrix units{{1.0, 0.0}, {0.0, 0x1p60}};
+    for (const Rule rule : {Rule::kTrace, Rule::kOwnDiagonal}) {
+        PartialCholesky p(units.diagonal(), 2, rule);
+        (void)run(p, units);
+        EXPECT_EQ(taken(p), rule == Rule::kTrace ? Labels{1} : (Labels{0, 1}));
+        EXPECT_EQ(p.stop(), rule == Rule::kTrace ? Stop::kPivot : Stop::kNoCandidate);
+    }
+    // 1 + e with the pivot e, where 100 u (1 + e) is the limit. In any units of the second label.
+    for (const auto &[e, passes] : {std::pair{100.0 * kU, false}, {102.0 * kU, true}}) {
+        for (const double unit : {1.0, 0x1p30, 0x1p-30}) {
+            SCOPED_TRACE(unit);
+            const Matrix m{{1.0, unit}, {unit, (1.0 + e) * unit * unit}};
+            PartialCholesky p(m.diagonal(), 2, Rule::kOwnDiagonal);
+            EXPECT_EQ(run(p, m), passes ? 2 : 1);
+            EXPECT_EQ(taken(p), passes ? (Labels{0, 1}) : Labels{0});
+            EXPECT_EQ(p.stop(), passes ? Stop::kNoCandidate : Stop::kPivot);
+        }
+    }
+    // The largest part is taken first: 3 of 4 is less than all of 1, and what is left of the label
+    // that fails is not hidden behind the others.
+    const Matrix parts{{4.0, 2.0, 0.0}, {2.0, 4.0, 0.0}, {0.0, 0.0, 1.0}};
+    PartialCholesky p(parts.diagonal(), 3, Rule::kOwnDiagonal);
+    EXPECT_EQ(run(p, parts), 3);
+    EXPECT_EQ(taken(p), (Labels{0, 2, 1}));
+    for (const double bad : {0.0, -1.0, -0x1p80}) {
+        PartialCholesky one(Values{bad, 1.0}, 2, Rule::kOwnDiagonal);
+        EXPECT_EQ(one.next(), 1);
+        EXPECT_TRUE(one.take(Values{0.0, 1.0}));
+        EXPECT_EQ(one.next(), -1);
+        EXPECT_EQ(one.stop(), Stop::kPivot);
+    }
+}
+
 // What the choice alone refuses, before a column is asked for.
 TEST_F(ReducedFactorTest, TheLimitOfThePivotWhenALabelIsNamed) {
     // Label 1 has 6 as diagonal and 4 in its column, so label 0 is left with the pivot p beside

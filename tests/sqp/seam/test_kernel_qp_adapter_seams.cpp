@@ -264,7 +264,7 @@ TEST_F(KernelQpAdapterSeams, TheWordOnAWayDownIsHandedOn) {
                 if (!taken) {
                     r.status = KernelStatus::kInexact;
                     r.reason = KernelReason::kSecondOrderUnverified;
-                    r.finished->report = cert::SecondOrder::kIndicated;
+                    r.finished->report = cert::SecondOrder::kUnverified;
                 }
             };
             const KernelQpAnswer a =
@@ -1185,15 +1185,14 @@ TEST_F(KernelQpAdapterSigns, AKeptAdapterAnswersAsANewOne) {
     };
 
     // Ordinary answers, cold and seeded, of several sizes and several of one size. At each of these
-    // minimizers every side that is active has a multiplier well above 0, so that the end can be
-    // proved.
-    const auto proved = [usable](const KernelQpAnswer &a) {
+    // minimizers every side that is active has a multiplier well above 0.
+    const auto strict = [usable](const KernelQpAnswer &a) {
         usable(QpStatus::kOptimal)(a);
-        EXPECT_EQ(a.report, cert::SecondOrder::kCertified);
+        EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
         EXPECT_EQ(a.solution.certificate.weakly_active, 0);
     };
     for (const double tilt : {0.25, 0.3125}) {
-        asks.push_back({.name = "cold", .qp = chain(12, 3, 5, tilt), .occurred = proved});
+        asks.push_back({.name = "cold", .qp = chain(12, 3, 5, tilt), .occurred = strict});
     }
     for (const double tilt : {0.0, 0.25}) {
         const QpProblem q = chain(12, 3, 5, tilt);
@@ -1201,26 +1200,24 @@ TEST_F(KernelQpAdapterSigns, AKeptAdapterAnswersAsANewOne) {
                         .qp = q,
                         .seed = activity(q, tilt == 0.0 ? 0 : 1, 3),
                         .radius = 0.75,
-                        .occurred = proved});
+                        .occurred = strict});
     }
-    asks.push_back({.name = "small", .qp = chain(3, 1, 1), .occurred = proved});
+    asks.push_back({.name = "small", .qp = chain(3, 1, 1), .occurred = strict});
     Ask bounds_only{.name = "a seed without rows", .qp = chain(9, 0, 7)};
     bounds_only.seed = activity(bounds_only.qp, 2, 4);
     bounds_only.seed->ineq_active.clear();
-    bounds_only.occurred = [proved](const KernelQpAnswer &a) {
-        proved(a);
+    bounds_only.occurred = [strict](const KernelQpAnswer &a) {
+        strict(a);
         EXPECT_EQ(a.start, kernel::StartKind::kSeeded);
     };
     asks.push_back(bounds_only);
     // The minimizer has x8 = 1 and x9 = -1, both with the multiplier 0. One of the two sides is
-    // held, and then the kernel does not call its end proved, although H is positive definite. It
-    // has asked that side for a way down and found none.
+    // held, and the kernel factorizes H over it together with the variables that are free.
     Ask zero_multiplier{.name = "cold, a held side with the multiplier 0", .qp = chain(12, 3, 5)};
     zero_multiplier.occurred = [usable](const KernelQpAnswer &a) {
-        usable(QpStatus::kInexact)(a);
-        EXPECT_EQ(a.solution.inexact_reason, QpInexactReason::kSecondOrderUnverified);
+        usable(QpStatus::kOptimal)(a);
         EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
-        EXPECT_EQ(a.search, kernel::DescentSearch::kNoneFound);
+        EXPECT_EQ(a.search, kernel::DescentSearch::kNotAsked);
         EXPECT_GT(a.solution.certificate.weakly_active, 0);
         EXPECT_NEAR(a.solution.x(8), 1.0, 1e-12);
         EXPECT_NEAR(a.solution.x(9), -1.0, 1e-12);

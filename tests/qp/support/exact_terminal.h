@@ -373,14 +373,13 @@ inline std::string point_defect(const detail::kernel::KernelInput &in,
 } // namespace exact_terminal
 
 /// The first thing that is wrong with r as an optimal end, whatever its status says; empty if
-/// nothing is: point_defect(), and with tau = 10 optimality_tolerance,
-/// s = max(1, |c|_inf, |H x|_inf) and w = c + H x - A'y, the sums exact:
+/// nothing is: point_defect(), and with g = c + H x, w = g - A'y and
+/// m_j = optimality_tolerance max(1, |g_j|), every column by itself and the sums exact:
 ///
 /// - z_j is 0 for a variable without a multiplier (has_multiplier()); for one with, it is w_j
-///   rounded to nearest or within tau s, and its wrong sign is at most tau s, unless the two sides
-///   are equal;
-/// - what is left of w_j beside a multiplier of the right sign is at most 2 tau s. The kernel's own
-///   limit is tau s and a bound of its rounding, which is not known here but counts to tau s only.
+///   rounded to nearest or within m_j;
+/// - what is left of w_j beside a multiplier of the right sign is at most 10 m_j, unless the two
+///   sides are equal. The rounding of the kernel is no excuse: it has to count that against itself.
 ///
 /// It says nothing about curvature: strict_defect() does.
 inline std::string terminal_defect(const detail::kernel::KernelInput &in,
@@ -397,56 +396,35 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
     };
     const std::vector<double> &y = r.row_multipliers;
     const std::vector<double> &z = r.bound_multipliers;
-    std::vector<Dyadic> w(n, dy_zero());
-    Dyadic scale = decode(1.0);
-    const auto grow = [&scale](const Dyadic &v) {
-        const Dyadic size = dy_abs(v);
-        scale = dy_cmp(scale, size) < 0 ? size : scale;
-    };
+    std::vector<Dyadic> w = gradient(in, r.x);
+    const std::vector<Dyadic> limit = column_limits(in, w);
+    const std::vector<Dyadic> unit = column_limits(in, w, 1.0);
     for (std::size_t j = 0; j < n; ++j) {
-        const Dyadic c = decode(in.cost[j]);
-        Dyadic hx = dy_zero();
-        if (in.hessian.outer != nullptr) {
-            for (auto t = in.hessian.outer[j]; t < in.hessian.outer[j + 1]; ++t) {
-                hx = dy_add(hx, dy_mul(decode(in.hessian.values[t]),
-                                       decode(r.x[static_cast<std::size_t>(in.hessian.inner[t])])));
-            }
-        }
-        grow(c);
-        grow(hx);
-        w[j] = dy_add(c, hx);
         for (Index t = in.a.col_start[j]; t < in.a.col_start[j + 1]; ++t) {
             const auto k = static_cast<std::size_t>(t);
             const auto i = static_cast<std::size_t>(in.a.row_index[k]);
             w[j] = dy_sub(w[j], dy_mul(decode(in.a.values[k]), decode(y[i])));
         }
     }
-    const Dyadic limit =
-        dy_mul(dy_mul(decode(10.0), decode(in.optimality_tolerance)), scale); // tau s
-    const Dyadic twice = dy_add(limit, limit);
     for (std::size_t j = 0; j < n; ++j) {
         const Held box = held_box(in, j, r.snapped);
         if (!has_multiplier(r.labels.state[j], box)) {
             if (z[j] != 0.0) {
                 return named("a multiplier without a bound: variable", j);
             }
-            if (dy_cmp(dy_abs(w[j]), twice) > 0) {
+            if (dy_cmp(dy_abs(w[j]), limit[j]) > 0) {
                 return named("a reduced gradient that is not 0: variable", j);
             }
             continue;
         }
-        if (!rounds_to(z[j], w[j], limit)) {
+        if (!rounds_to(z[j], w[j], unit[j])) {
             return named("a multiplier that is not the reduced gradient: variable", j);
         }
         if (box.lower == box.upper) {
             continue;
         }
         const bool at_lower = r.labels.side[j] == NonbasicSide::kLower;
-        const auto wrong = [at_lower](const Dyadic &v) { return at_lower ? dy_neg(v) : v; };
-        if (dy_cmp(wrong(decode(z[j])), limit) > 0) {
-            return named("a multiplier of the wrong sign: variable", j);
-        }
-        if (dy_cmp(wrong(w[j]), twice) > 0) {
+        if (dy_cmp(at_lower ? dy_neg(w[j]) : w[j], limit[j]) > 0) {
             return named("a reduced gradient of the wrong sign: variable", j);
         }
     }

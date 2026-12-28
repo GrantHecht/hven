@@ -91,7 +91,12 @@ class ReducedSpace : public ::testing::Test {
             EXPECT_NEAR(found[k].value, expected[k].length, 1e-13) << "step " << k;
         }
     }
-    KernelOptions options;
+    // An end kIndicated is one whose certificate was refused.
+    KernelOptions options = [] {
+        KernelOptions o;
+        o.certify_second_order = true;
+        return o;
+    }();
     bool declared = false;
     std::vector<TraceEvent> trace;
 };
@@ -151,13 +156,16 @@ TEST_F(ReducedSpace, ASmallCurvatureIsNotHeld) {
     EXPECT_EQ(r.reduced.unit_exponent_max, 30);
     EXPECT_EQ(r.reduced.unit_refused, 0);
     expect_steps({{2, 1.0}});
-    // Not convex by its entries, and the multiplier of x2 is 0 at its bound.
+    // Not convex by its entries, and the multiplier of x2 at its bound is within the limit: it is
+    // factorized with the two others, and there is no certificate.
+    q.cost[2] = -1.0 - 4e-9;
     r = solve(q, h(0x1p-60, 0x1p-31));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kIndicated,
-               {0.0, 0.0, 1.0});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated, {0.0, 0.0, 1.0});
+    EXPECT_EQ(r.finished->weakly_held, std::vector<hc::Index>{2});
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 3);
     EXPECT_TRUE(r.finished->caps.passed());
     EXPECT_EQ(r.labels.state[1], S::kSuperbasic);
-    EXPECT_EQ(r.reduced.unit_columns, 2); // in the trial and in the judgement
+    EXPECT_EQ(r.reduced.unit_columns, 1); // in the trial
     declared = true;
     r = solve(q, h(0x1p-60, 0x1p-31));
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared, {0.0, 0.0, 1.0});
@@ -214,7 +222,7 @@ class ReducedSpaceOfTwo : public ReducedSpace {
         EXPECT_EQ(r.x[0], 0.0);
         EXPECT_NEAR(r.bound_multipliers[0], 0.5, 1e-13);
         EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kSuperbasic}));
-        EXPECT_EQ(r.reduced.judged_columns, 1);
+        EXPECT_EQ(r.reduced.judged_columns, 2);
     }
     Qp q{{}, {}, {{0.0, 5.0}, {0.0, 5.0}}};
     const Hessian h{{{5.0, 2.0}, {2.0, 1.0}}};
@@ -264,7 +272,8 @@ TEST_F(ReducedSpace, ASlackIsJudgedWithTheOthers) {
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified, {1.0, -1.0});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kSuperbasic, S::kSuperbasic}));
     EXPECT_EQ(r.reduced.judged_runs, 1);
-    EXPECT_EQ(r.reduced.judged_columns, 2);
+    EXPECT_EQ(r.reduced.judged_columns, 4);
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
     EXPECT_NEAR(r.row_multipliers.at(0), 0.0, 1e-13);
     EXPECT_EQ(hven::kernel_test::strict_defect(in, r), "");
 }

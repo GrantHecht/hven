@@ -215,6 +215,7 @@ inline SqpOptions sqp_experimental_perturbed() {
     o.experimental.set("sqp.row_scaling_power_of_two", "true");
     o.experimental.set("sqp.trust_region_reset", "true");
     o.experimental.set("sqp.trust_region_shrink_to_step", "true");
+    o.experimental.set("sqp.certify_second_order", "true");
     return o;
 }
 

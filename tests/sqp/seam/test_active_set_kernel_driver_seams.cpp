@@ -141,6 +141,38 @@ class ActiveSetKernelDriverSeams : public ::testing::Test {
     }
 };
 
+// The experimental key changes the kernel's word alone.
+TEST_F(ActiveSetKernelDriverSeams, TheKeyForTheCertificateChangesNoStep) {
+    using Report = hven::detail::cert::SecondOrder;
+    int certified = 0;
+    for (const int number : kDevelopmentSet) {
+        SCOPED_TRACE(number);
+        const auto p = make_hs(number);
+        std::array<Solved, 2> r;
+        std::array<std::vector<double>, 2> steps;
+        for (const bool key : {false, true}) {
+            const auto at = static_cast<std::size_t>(key);
+            KernelSeam::on_result = [&](int, KernelResult &k) {
+                steps[at].insert(steps[at].end(), k.x.begin(), k.x.end());
+                if (k.finished && k.finished->report == Report::kCertified) {
+                    EXPECT_TRUE(key);
+                    ++certified;
+                }
+            };
+            Options o = options();
+            o.experimental.set<hven::experimental::SqpCertifySecondOrder>(key);
+            r[at] = solve(*p.model, o);
+        }
+        EXPECT_EQ(steps[0], steps[1]);
+        EXPECT_EQ(r[0].status, r[1].status);
+        EXPECT_EQ(r[0].x, r[1].x);
+        EXPECT_EQ(r[0].message, r[1].message);
+        EXPECT_EQ(r[0].kernel.iterations, r[1].kernel.iterations);
+        EXPECT_EQ(r[0].kernel.factorizations, r[1].kernel.factorizations);
+    }
+    EXPECT_GT(certified, 20);
+}
+
 // The walk's answers are those of a solve without the kernel: the kernel leaves nothing behind, nor
 // the multipliers of a point it had left. Only the rule for the walk's step can part the two
 // solves; it does so on few of these problems.

@@ -73,9 +73,27 @@ HVEN_CERT_NOINLINE void refuse_nonfinite(std::span<const double> pivot,
     }
 }
 
-// What a pivot has to exceed among `order` labels with the trace given, its own included.
-double pivot_limit(std::size_t order, double trace) {
-    return std::max(kPivotTolerance, (static_cast<double>(order) + 1.0) * 0x1p-53) * trace;
+// What a pivot has to exceed as the last of `order` labels: a part of `size`, the trace with its
+// own diagonal entry or that entry alone.
+double pivot_limit(std::size_t order, double size) {
+    return std::max(kPivotTolerance, (static_cast<double>(order) + 1.0) * 0x1p-53) * size;
+}
+
+// Of the open pivots, all finite, the one that is the largest part of its diagonal entry. -1 if
+// none is open.
+HVEN_CERT_NOINLINE Index largest_part(std::span<const double> pivot,
+                                      std::span<const double> diagonal,
+                                      std::span<const std::uint8_t> state) {
+    Index best = -1;
+    double largest = 0.0;
+    for (std::size_t i = 0; i < pivot.size(); ++i) {
+        const double part = good_pivot(pivot[i]) ? pivot[i] / diagonal[i] : 0.0;
+        if (state[i] == kOpen && (best < 0 || part > largest)) {
+            best = static_cast<Index>(i);
+            largest = part;
+        }
+    }
+    return best;
 }
 
 // Every open pivot is finite. -1 if there is none.
@@ -101,10 +119,10 @@ HVEN_CERT_NOINLINE bool finite_where_open(std::span<const double> column,
 }
 
 // The next row of R in `rows`, which has room for it after the `taken` ones before. False if the
-// pivot of k fails.
+// pivot of k fails, measured with `size`.
 HVEN_CERT_NOINLINE bool eliminate(std::span<const double> column, std::size_t k, std::size_t taken,
                                   std::span<double> rows, std::span<double> pivot,
-                                  std::span<const std::uint8_t> state, double &trace) {
+                                  std::span<const std::uint8_t> state, double size) {
     const std::size_t n = column.size();
     const std::span<double> row = rows.subspan(taken * n, n);
     std::copy(column.begin(), column.end(), row.begin());
@@ -115,11 +133,9 @@ HVEN_CERT_NOINLINE bool eliminate(std::span<const double> column, std::size_t k,
             row[i] = row[i] - before[i] * f;
         }
     }
-    const double with = trace + column[k];
-    if (!good_pivot(row[k]) || !(row[k] > pivot_limit(taken + 1, with))) {
+    if (!good_pivot(row[k]) || !(row[k] > pivot_limit(taken + 1, size))) {
         return false;
     }
-    trace = with;
     const double root = std::sqrt(row[k]);
     for (std::size_t i = 0; i < n; ++i) {
         row[i] = row[i] / root;
@@ -279,9 +295,9 @@ HVEN_CERT_NOINLINE void solve_body(std::span<const double> r, std::span<double> 
 
 } // namespace
 
-PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit)
+PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit, Rule rule)
     : diagonal_(diagonal.begin(), diagonal.end()), pivot_(diagonal_),
-      state_(diagonal.size(), kOpen), limit_(limit) {
+      state_(diagonal.size(), kOpen), limit_(limit), rule_(rule) {
     if (limit < 0) {
         throw std::invalid_argument(fmt::format("reduced factor: a limit of {}", limit));
     }
@@ -292,14 +308,19 @@ PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit)
     choose();
 }
 
+double PartialCholesky::measure(double diagonal) const {
+    return rule_ == Rule::kTrace ? trace_ + diagonal : diagonal;
+}
+
 void PartialCholesky::choose() {
     bool passes = false;
     {
         const FpEnvGuard guard;
         refuse_nonfinite(pivot_, state_);
-        next_ = largest_open(pivot_, state_);
+        next_ = rule_ == Rule::kTrace ? largest_open(pivot_, state_)
+                                      : largest_part(pivot_, diagonal_, state_);
         passes = next_ >= 0 && good_pivot(pivot_[at(next_)]) &&
-                 pivot_[at(next_)] > pivot_limit(taken_.size() + 1, trace_ + diagonal_[at(next_)]);
+                 pivot_[at(next_)] > pivot_limit(taken_.size() + 1, measure(diagonal_[at(next_)]));
     }
     stop_ = next_ < 0                                     ? Stop::kNoCandidate
             : !passes                                     ? Stop::kPivot
@@ -323,7 +344,8 @@ bool PartialCholesky::take(std::span<const double> column) {
         const FpEnvGuard guard;
         state_[k] = kTaken;
         good = finite_where_open(column, state_) &&
-               eliminate(column, k, taken_.size(), row_, pivot_, state_, trace_);
+               eliminate(column, k, taken_.size(), row_, pivot_, state_, measure(column[k]));
+        trace_ = good ? trace_ + column[k] : trace_;
     }
     if (good) {
         taken_.push_back(next_);

@@ -24,6 +24,7 @@
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs_problems.h"
@@ -293,6 +294,38 @@ TEST_F(KernelElasticRungs, AreTheKernelsWithoutTheWalkBehindIt) {
         }
         EXPECT_EQ(r.rungs.iterations, iterations);
     }
+}
+
+// min 1/2 x0^2 - x0 - x1^2 / 8  s.t.  x0 + x1 = 2: H is indefinite, but not along the row.
+struct SaddleOnALine final : TwoVariableModel {
+    SaddleOnALine() : TwoVariableModel(0.0, 0.0, 10.0) {}
+    double f(double a, double b) const override { return 0.5 * a * a - a - 0.125 * b * b; }
+    Vec g(double a, double b) const override { return pair(a - 1.0, -0.25 * b); }
+    double c(double a, double b) const override { return a + b - 2.0; }
+    Vec row(double, double) const override { return pair(1.0, 1.0); }
+    Vec curvature(double, double, double s, double) const override { return pair(s, -0.25 * s); }
+};
+
+// The experimental key reaches the adapter of the rungs too, and changes nothing but its word.
+TEST_F(KernelElasticRungs, CertifyTheirAnswersIfAsked) {
+    int certified = 0;
+    Seam::on_result = [&](int, KernelResult &r) {
+        if (r.x.size() > 2 && r.finished) {
+            certified += r.finished->report == cert::SecondOrder::kCertified ? 1 : 0;
+        }
+    };
+    SqpOptions o = quiet(0.5);
+    const Solved plain = solve(SaddleOnALine(), o);
+    EXPECT_EQ(plain.status, SolveStatus::kOptimal) << plain.message;
+    EXPECT_GE(plain.rungs.asked, 1);
+    EXPECT_EQ(certified, 0);
+    o.experimental.set<experimental::SqpCertifySecondOrder>(true);
+    const Solved asked = solve(SaddleOnALine(), o);
+    EXPECT_GT(certified, 0);
+    EXPECT_EQ(asked.status, plain.status);
+    EXPECT_EQ(asked.x, plain.x);
+    EXPECT_EQ(asked.counters.qp_minor_iters, plain.counters.qp_minor_iters);
+    EXPECT_EQ(asked.counters.factorizations, plain.counters.factorizations);
 }
 
 // Nor does the kernel of the rungs keep anything from one solve to the next: neither its labels nor

@@ -125,11 +125,10 @@ inline std::vector<std::uint64_t> bits(const std::vector<double> &v) {
     return out;
 }
 
-// On `layer`, which holds no solve.
+// On `layer`, which holds no solve or one that `start` is from.
 inline Solved solve_on(basis::BasisLayer &layer, const Problem &p, const KernelStart &start,
-                       KernelWorkspace *work) {
+                       KernelWorkspace *work, KernelOptions o = {}) {
     Solved out;
-    KernelOptions o;
     o.trace = [&out](const TraceEvent &e) {
         for (const Index i : {static_cast<Index>(e.kind), e.iteration, e.step, e.label}) {
             out.trace.push_back(static_cast<std::uint64_t>(i));
@@ -172,9 +171,11 @@ inline void expect_same(const Solved &a, const Solved &b) {
     if (a.r.finished) {
         EXPECT_EQ(a.r.finished->report, b.r.finished->report);
         EXPECT_EQ(a.r.finished->search, b.r.finished->search);
+        EXPECT_EQ(a.r.finished->weakly_held, b.r.finished->weakly_held);
     }
-    // Every counter. KernelResult holds no time. Of `finished` only the report and the search are
-    // compared, not the readings of its tests (caps) or the evidence of the second order.
+    // Every counter. KernelResult holds no time. Of `finished` only the report, the search and the
+    // list of the weakly held labels are compared, not the readings of its tests (caps) or the
+    // evidence of the second order.
     using test_support::expect_same_counts;
     expect_same_counts(a.r.counters, b.r.counters, "counters");
     expect_same_counts(a.r.row_sides, b.r.row_sides, "row_sides");

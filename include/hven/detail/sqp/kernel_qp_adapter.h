@@ -44,7 +44,8 @@
 /// the wrong sign are reported as free with the multiplier 0, and everything is read again. The
 /// stationarity of such a variable gets worse by the size of the multiplier, which the relative
 /// test has found within the tolerance of the stationarity. The point and the rows stay as they
-/// are. A certificate of a strict minimizer is not used then: it was for the sides that held. A
+/// are. What the kernel has found of the reduced Hessian is not used then, neither a factorization
+/// nor a certificate: that was for the sides that held. A
 /// variable that is not exactly on its side is not let go. NOR ARE SIDES THAT MATTER BESIDE THE
 /// STEP: the tolerance of the stationarity is relative, so where the scale is large the multipliers
 /// can be large in absolute size (KernelQpAnswer::let_go). The sum of |multiplier| times the way to
@@ -365,7 +366,8 @@ class KernelQpAdapter {
     /// but without hessian_known_convex where the request does not let it count.
     /// @throws std::invalid_argument for a tolerance that is not finite and positive, or
     /// max_iterations below 1.
-    explicit KernelQpAdapter(const QpOptions &options);
+    /// `certify`: KernelOptions::certify_second_order.
+    explicit KernelQpAdapter(const QpOptions &options, bool certify = false);
     ~KernelQpAdapter();
     KernelQpAdapter(KernelQpAdapter &&) noexcept;
     KernelQpAdapter &operator=(KernelQpAdapter &&) noexcept;

@@ -684,12 +684,15 @@ TEST(ExactOptimal, ACurvatureThatIsLostInRoundingIsNeverCertified) {
         EXPECT_EQ(c.judged(Report::kDeclared, weak).false_word, "nothing was declared");
         EXPECT_NE(c.judged(Report::kConvex, weak).false_word, "");
         for (const bool leave : {true, false}) {
-            KernelOptions options;
-            options.leave_points = leave;
-            const KernelResult r = solve(c, options);
-            ASSERT_TRUE(r.finished.has_value());
-            EXPECT_NE(r.finished->report, Report::kCertified);
-            EXPECT_NE(r.finished->report, Report::kConvex);
+            for (const bool certify : {false, true}) {
+                KernelOptions options;
+                options.leave_points = leave;
+                options.certify_second_order = certify;
+                const KernelResult r = solve(c, options);
+                ASSERT_TRUE(r.finished.has_value());
+                EXPECT_NE(r.finished->report, Report::kCertified);
+                EXPECT_NE(r.finished->report, Report::kConvex);
+            }
         }
     }
 }

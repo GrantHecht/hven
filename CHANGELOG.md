@@ -1025,15 +1025,14 @@ reads the first level-2 heading as the release's version. At the release it beco
   at the final point, and unless it is diagonal without a negative entry the kernel solves the
   subproblem there; where it falls by more than the first-order residuals of the point can
   explain, which only negative curvature can give, the solve goes on (HS25 from its standard
-  start: 0 in the place of 32.835). Of two ends the lower one is returned, and a certified one
-  also where it is higher by no more than the feasibility tolerance can move the objective. The
-  first end stays the answer as long as the solve has reached no feasible point with a lower
-  objective; after one, the status says how the solve ended, and the message names the objective
-  of the end that was left. That holds also where the last measurement of a later end takes its
-  "optimal" away. Where the second order could not be verified the message says so, and why; also
-  where the price of a bound or a row that is held is not clearly above 0. Such an end does not
-  count as certified in the choice between two ends either. The message does not say so where the
-  diagonal Hessian settles it. No option leads to the kernel. Without it, or with a quasi-Newton
+  start: 0 in the place of 32.835). Of two ends the lower one is returned, and one that has passed
+  the check also where it is higher by no more than the feasibility tolerance can move the
+  objective. The first end stays the answer as long as the solve has reached no feasible point with
+  a lower objective; after one, the status says how the solve ended, and the message names the
+  objective of the end that was left. That holds also where the last measurement of a later end takes its
+  "optimal" away. Where the second order could not be verified the message says so, and why. Such an
+  end has not passed the check in the choice between two ends either. The message does not say so
+  where the diagonal Hessian settles it. No option leads to the kernel. Without it, or with a quasi-Newton
   Hessian, nothing changes. Setting `qp.hessian_known_convex` does not switch it off. The price:
   one more Hessian and one small subproblem at an end that stands; and a problem without a lower
   limit that ended `optimal` at a saddle point can now run to the iteration limit.
@@ -1054,10 +1053,24 @@ reads the first level-2 heading as the release's version. At the release it beco
   term of the problem no longer hides the second order.** With no cost, no entry of the Hessian and
   none of a row, its label was still read: between its bounds, or at a bound with the multiplier 0,
   the answer was "second order not verified". Such a variable is now left aside: along it the
-  objective of the subproblem is constant, so a certified point is a strict minimizer in the other
-  variables only. The point that is returned does not change. Where the check of an optimal end
-  solves a subproblem, it still says "second order not verified": the problem itself need not be
+  objective of the subproblem is constant, so what the answer says of the second order is said of
+  the other variables only. The point that is returned does not change. Where the check of an
+  optimal end solves a subproblem, it still says "second order not verified": the problem itself need not be
   constant along a variable that its subproblem does not see, as with `y - y^2/2 - x^4` at 0.
+- **Changed (internal, the active-set QP kernel, which no option selects): "optimal" rests on one
+  factorization in double precision.** At a point that passes the first order the kernel now
+  factorizes the Hessian over everything that can move without a loss of first order: the free
+  variables together with every bound and row whose multiplier is not above ten times the
+  optimality tolerance of its column. The answer is `optimal` if each pivot is more than a
+  rounding of its own diagonal entry. Before, the kernel asked for a proof with an error bound for every number and called an
+  answer inexact without it, also where a bound was held at a zero price or the basis was large; many
+  of these are now `optimal`. A factorization in double precision is no proof: where the curvature is
+  lost in the rounding of the terms, `optimal` can be said at a point that is no minimizer. The
+  message that the second order could not be verified at an optimal end is given less often.
+- **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
+  active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
+  calls the answer certified where it finds one. It is read by that kernel alone, which no option
+  selects. The step, the multipliers and every later subproblem are the same with it and without.
 - **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No

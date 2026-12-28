@@ -242,13 +242,17 @@ HVEN_CERT_NOINLINE Index rows_body(const TerminalPoint &p, std::span<double> y,
     return bad;
 }
 
-// The caller's matrix: the entry was multiplied by a power of two, so this is exact. With the
-// largest magnitude of each row.
+// Of the caller's matrix: the entry was multiplied by a power of two, so this is exact.
+double callers_entry(const TerminalPoint &p, std::size_t t) {
+    return std::scalbn(p.columns.value[t], -p.rows.exponent[at(p.columns.row[t])]);
+}
+
+// The caller's matrix, with the largest magnitude of each row.
 HVEN_CERT_NOINLINE void unscale_body(const TerminalPoint &p, std::span<double> value,
                                      std::span<double> row_max) {
     for (std::size_t t = 0; t < value.size(); ++t) {
         const std::size_t i = at(p.columns.row[t]);
-        value[t] = std::scalbn(p.columns.value[t], -p.rows.exponent[i]);
+        value[t] = callers_entry(p, t);
         row_max[i] = std::max(row_max[i], std::fabs(value[t]));
     }
 }
@@ -557,6 +561,40 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
     return bad;
 }
 
+// `mark`, by label: 1 for a label that is weakly held, empty columns among them.
+HVEN_CERT_NOINLINE void weakly_held_body(const TerminalPoint &p, std::span<const double> gradient,
+                                         std::span<const double> gradient_error,
+                                         std::span<const double> y, std::span<const double> z,
+                                         std::span<std::uint8_t> mark) {
+    const std::size_t n = z.size();
+    for (std::size_t l = 0; l < mark.size(); ++l) {
+        const bool fixed = l < n ? p.lower[l] == p.upper[l] : fixed_row(p, l - n);
+        const Standing s = p.standing[l];
+        mark[l] = !fixed && (working(s) || s == Standing::kTemporary) ? 1 : 0;
+    }
+    // Whether the side of l holds it with this multiplier, whose size is taken as given.
+    const auto holds = [&](std::size_t l, double multiplier, double size, double limit) {
+        return working(p.standing[l]) && wrong_part(p.standing[l], false, multiplier) == 0.0 &&
+               size > limit;
+    };
+    for (std::size_t j = 0; j < n; ++j) {
+        if (p.lower[j] == p.upper[j]) {
+            continue; // no direction has a part along it, so no row is needed there
+        }
+        const double limit = weak_limit(gradient[j], gradient_error[j], p.optimality_tolerance);
+        if (holds(j, z[j], std::fabs(z[j]), limit)) {
+            mark[j] = 0;
+        }
+        for (Index t = p.columns.start[j]; t < p.columns.start[j + 1]; ++t) {
+            const std::size_t i = at(p.columns.row[at(t)]);
+            const double entry = std::fabs(callers_entry(p, at(t)));
+            if (holds(n + i, y[i], mul_dn(entry, std::fabs(y[i])), limit)) {
+                mark[n + i] = 0;
+            }
+        }
+    }
+}
+
 // Which of the tests 2 to 4 a column that fails is counted for. It is by `over` beyond its limit, a
 // NaN if it has none, and then no share explains it.
 HVEN_CERT_NOINLINE void reason_body(const Lost &by_sign, const Lost &by_distance, double over,
@@ -642,7 +680,8 @@ HVEN_CERT_NOINLINE SecondOrder order_body(const SecondOrderEvidence &e) {
         e.sigma_certified >= kCertifiedBasisSigma) {
         return SecondOrder::kCertified;
     }
-    return reduced && e.sigma_indicated > 0.0 ? SecondOrder::kIndicated : SecondOrder::kUnverified;
+    return e.joint_labels >= 0 && e.joint_pivots == e.joint_labels ? SecondOrder::kIndicated
+                                                                   : SecondOrder::kUnverified;
 }
 
 // The gradient of the objective with its error bound. Without values in double every column is
@@ -882,6 +921,26 @@ TerminalCaps read_terminal_caps(const TerminalPoint &p, std::span<double> y, std
         out.outcome = CapsOutcome::kPassed;
     }
     return out;
+}
+
+void weakly_held(const TerminalPoint &p, std::span<const double> y, std::span<const double> z,
+                 CapsWork &work, std::vector<Index> &labels) {
+    const std::size_t n = z.size();
+    auto &gradient = anew(work.gradient, n);
+    auto &gradient_error = anew(work.gradient_error, n);
+    auto &mark = anew(work.weak, n + y.size());
+    read_gradient(p, gradient, gradient_error);
+    {
+        const FpEnvGuard guard;
+        weakly_held_body(p, gradient, gradient_error, y, z, mark);
+    }
+    labels.clear();
+    for (std::size_t l = 0; l < mark.size(); ++l) {
+        const auto label = static_cast<Index>(l);
+        if (mark[l] != 0 && !(l < n && empty_column(p.hessian, p.cost, p.columns, label))) {
+            labels.push_back(label);
+        }
+    }
 }
 
 bool convex_by_entries(SymCsrView h) {

@@ -249,7 +249,7 @@ TEST_F(ReducedHessianRun, TheErrorCoversAWrongSolution) {
 // exact M is -a^2/2, a = 2^-20, and the solution, wrong by a, makes it +a^2/2. An estimate of sigma
 // that is 4 times too large calls that positive definite. The result says that it was an estimate,
 // and a report from it is no certificate although the basis is certified.
-TEST_F(ReducedHessianRun, AnEstimatedSigmaGivesAnIndication) {
+TEST_F(ReducedHessianRun, AnEstimatedSigmaGivesNoCertificate) {
     const double b = 0x1p-35;
     const double a = 0x1p-20;
     const Problem p = Problem::from_rows({{b, b}});
@@ -275,7 +275,7 @@ TEST_F(ReducedHessianRun, AnEstimatedSigmaGivesAnIndication) {
     EXPECT_TRUE(fooled.positive_definite);
     EXPECT_EQ(fooled.sigma.evidence, kEstimate);
     EXPECT_EQ(fooled.sigma.value, 4.0 * b);
-    EXPECT_EQ(report(fooled), hven::detail::cert::SecondOrder::kIndicated);
+    EXPECT_EQ(report(fooled), hven::detail::cert::SecondOrder::kUnverified);
 
     solver.calls = 0;
     solver.given = {kProven, b};

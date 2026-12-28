@@ -30,10 +30,11 @@ Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
                   positive definite on the null space of the sides that hold: any vector v there with
                   v'Hv <= 0 (0: < 0), for both claims are exact. The sides that hold are the equality rows,
                   the fixed variables and the sides that x is within the tolerance of, exactly, whose
-                  multiplier is not 0 and has the right sign; that of a side of the trust radius is formed
+                  multiplier has the right sign and is above 10 m_j (below; of a row: its part in one
+                  column that is not fixed); that of a side of the trust radius is formed
                   anew from the other terms. Report 1, declared convex by the caller: a v with v'Hv < 0
                   beyond the rounding of H, that is, such that no change of each entry by at most its own
-                  rounding makes H positive semidefinite
+                  rounding makes H positive semidefinite. Report 3 is not in this class, below
   above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
                   its value there (only an answer to be compared with 0)
   above_allowance 0 misses a row within the tolerance, the answer claims to hold the comparison, and
@@ -58,6 +59,10 @@ Declared convex, and indefinite, but positive semidefinite after such a change: 
 error. With l the smallest shift that makes H + l I positive semidefinite, and far_j the distance from
 x_j to the further side of the box with the trust radius, no point of the box is better by more than
 l/2 sum_j far_j^2, beside the allowance of first order. "Open": over the limit of the work, listed too.
+A miss: "optimal" with report 3, a factorization in double precision over the null space of the sides that
+hold, and a v there with v'Hv <= 0. The factorization is no proof and the word claims none, so this is counted
+and listed, with |v'Hv| over the size of its terms, and is no error. Near 2^-53 rounding explains it; where it
+is large, only a wrong v can, from a basis that is nearly singular.
 Three readings of the "optimal" of every arm and of the walk are printed side by side. Of the walk they
 decide nothing, and the third decides nothing at all.
 By column: exact, in the caller's units, and with NO allowance for the rounding of the solver, however large it
@@ -380,35 +385,39 @@ def finite(v):
 
 
 def holding(p, r, x, y, z):
-    """The rows and the free variables that are left if every side goes whose multiplier is 0 or has the
-    wrong sign, or that x is further from than the tolerance. A side of the trust radius has no multiplier in
-    the answer: it is what the other terms leave over, exactly."""
-    rest, near = None, F(p.feasibility_tol)
-    if any(r['tr_active']):
-        rest = [g + h + a for g, h, a in zip(p.g, p.curved(x), p.transposed(y))]
+    """The rows and the free variables that are left if every side goes whose multiplier has the wrong sign or
+    is not above 10 m_j, or that x is further from than the tolerance. Of a row that is |a_ij| y_i, in one
+    column that is not fixed. A side of the trust radius has no multiplier in the answer: it is what the other
+    terms leave over, exactly."""
+    near, slope = F(p.feasibility_tol), [g + h for g, h in zip(p.g, p.curved(x))]
+    rest = [s + a for s, a in zip(slope, p.transposed(y))]
+    limit = [10 * F(p.optimality_tol) * max(F(1), abs(s)) for s in slope]
+    fixed = [lo is not None and lo == up for lo, up in zip(p.lo, p.up)]
     free = []
     for j, (lo, up) in enumerate(zip(p.lo, p.up)):
-        if lo is not None and lo == up:
+        if fixed[j]:
             continue
         dual = rest[j] if r['tr_active'][j] else z[j]
         at_lower = up is None or lo is not None and abs(x[j] - lo) <= abs(up - x[j])
         side = lo if at_lower else up
-        if side is None or abs(x[j] - side) > near or not (dual > 0 if at_lower else dual < 0):
+        if side is None or abs(x[j] - side) > near or not (dual if at_lower else -dual) > limit[j]:
             free.append(j)
-    rows = [{} for _ in y]
+    rows, holds = [{} for _ in y], [i < p.me for i in range(len(y))]
     for i, j, v in p.rows:
         rows[i][j] = float(v)
+        holds[i] = holds[i] or not fixed[j] and abs(v) * y[i] > limit[j]
     slack = [abs(b - v) for b, v in zip(p.b, p.times(x))]
-    return [a for i, a in enumerate(rows) if i < p.me or y[i] > 0 and slack[i] <= near], free
+    return [a for i, a in enumerate(rows) if holds[i] and (i < p.me or slack[i] <= near)], free
 
 
 def second_order(p, r, x, y, z):
     """What `optimal` rests on: (the name for the table, whether it is wrong, a line for the list)."""
     report = r['k'].get('report')
-    name = {0.0: 'convex by its entries', 1.0: 'declared convex', 2.0: 'certified strict'}.get(report)
+    name = {0.0: 'convex by its entries', 1.0: 'declared convex', 2.0: 'certified strict',
+            3.0: 'factorized'}.get(report)
     if name is None:
         return 'no ground', True, ''
-    if report == 2.0:
+    if report >= 2.0:
         good, v = curvature.on_null_space(p.h_upper, *holding(p, r, x, y, z))
     else:
         good, v = curvature.curves_upwards(p.h_upper)
@@ -416,6 +425,8 @@ def second_order(p, r, x, y, z):
         return f'{name}: {"holds" if good else "open"}', False, '' if good else 'over the limit of the work'
     beyond, v = curvature.beyond_rounding(p.h_upper, v) if report == 1.0 else (True, v)
     line = f'v\'Hv = -{float(curvature.cancelled(p.h_upper, v)):.2e} of the size of its terms'
+    if report == 3.0:
+        return f'{name}: a miss', False, line
     if beyond is None:
         return f'{name}: indefinite, open whether beyond the rounding of H', False, line
     if beyond:

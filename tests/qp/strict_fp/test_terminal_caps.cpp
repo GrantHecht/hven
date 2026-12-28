@@ -116,6 +116,7 @@ struct End {
 struct Reading {
     TerminalCaps caps;
     Values y, z;
+    std::vector<Index> weak{}; // weakly_held()
 };
 
 // Everything in a reading, to the bit.
@@ -167,6 +168,10 @@ void expect_same_with_kept_work(const TerminalPoint &in, const Reading &first) {
     Reading again{{}, Values(first.y.size(), kNaN), Values(first.z.size(), kNaN)};
     again.caps = read_terminal_caps(in, again.y, again.z, work);
     EXPECT_EQ(all_of(first), all_of(again));
+    if (again.caps.outcome == CapsOutcome::kPassed || again.caps.outcome == CapsOutcome::kFailed) {
+        weakly_held(in, again.y, again.z, work, again.weak);
+    }
+    EXPECT_EQ(first.weak, again.weak);
 }
 
 Reading read(const End &p) {
@@ -222,6 +227,11 @@ Reading read(const End &p) {
     in.optimality_tolerance = 0.1 * p.dual_tolerance;
     Reading out{{}, Values(m, kNaN), Values(n, kNaN)};
     out.caps = read_terminal_caps(in, out.y, out.z);
+    if (out.caps.outcome == CapsOutcome::kPassed || out.caps.outcome == CapsOutcome::kFailed) {
+        CapsWork work;
+        out.weak = {Index{-1}}; // no answer
+        weakly_held(in, out.y, out.z, work, out.weak);
+    }
     expect_same_with_kept_work(in, out);
     return out;
 }
@@ -2322,6 +2332,83 @@ TEST_F(TerminalCapsTest, AColumnIsEmptyWithoutAnyTerm) {
 
 // ---- weak sides and the second order ----------------------------------------------------------
 
+// weakly_held(), with 10 times the tolerance = 10 * 2^-30.
+constexpr double kHeld = 10.0 * 0x1p-30;
+constexpr double kAbove = kHeld * (1.0 + 0x1p-40);
+using Labels = std::vector<Index>;
+
+TEST_F(TerminalCapsTest, WhichVariablesAreWeaklyHeld) {
+    struct Case {
+        S where;
+        double low, high, multiplier;
+        bool weak;
+    };
+    for (const Case &c :
+         {Case{S::kAtLower, 0.0, 1.0, kHeld, true}, Case{S::kAtLower, 0.0, 1.0, kAbove, false},
+          Case{S::kAtLower, 0.0, 1.0, 0.0, true}, Case{S::kAtLower, 0.0, 1.0, -kHeld, true},
+          Case{S::kAtLower, 0.0, 1.0, -4.0 * kHeld, true},
+          Case{S::kAtUpper, -1.0, 0.0, 4.0 * kHeld, true},
+          Case{S::kAtUpper, -1.0, 0.0, -kHeld, true}, Case{S::kAtUpper, -1.0, 0.0, -kAbove, false},
+          Case{S::kAtUpper, -1.0, 0.0, kHeld, true}, Case{S::kAtLower, 0.0, 0.0, 0.0, false},
+          Case{S::kTemporary, -1.0, 1.0, 0.0, true}, Case{S::kSuperbasic, -1.0, 1.0, 0.0, false},
+          Case{S::kBasic, -1.0, 1.0, 0.0, false}}) {
+        SCOPED_TRACE(c.multiplier);
+        SCOPED_TRACE(static_cast<int>(c.where));
+        for (const bool in_a_term : {true, false}) {
+            End p({0.0, c.multiplier});
+            p.dual_tolerance = kHeld;
+            p.rule = DualRule::kOwnGradient;
+            p.h[1][1] = in_a_term ? 1.0 : 0.0;
+            p.column(1, c.low, c.high, 0.0, c.where);
+            const bool empty = !in_a_term && c.multiplier == 0.0;
+            EXPECT_EQ(read(p).weak, c.weak && !empty ? Labels{1} : Labels{});
+        }
+    }
+    // The limit follows the variable's own gradient, 4, of which a row takes the most.
+    for (const auto &[z, weak] : {std::pair{4.0 * kHeld, true}, {4.0 * kHeld + 0x1p-40, false}}) {
+        End p({4.0});
+        p.dual_tolerance = kHeld;
+        p.rule = DualRule::kOwnGradient;
+        p.column(0, 0.0, 1.0, 0.0, S::kAtLower);
+        p.row({1.0}, 0.0, 0.0, S::kAtLower, 4.0 - z);
+        EXPECT_EQ(read(p).weak, weak ? Labels{0} : Labels{});
+    }
+}
+
+// A row is held by its part in one column, of those that are not fixed.
+TEST_F(TerminalCapsTest, WhichRowsAreWeaklyHeld) {
+    struct Case {
+        Values entries;
+        double multiplier;
+        S where;
+        bool fixed; // the second column
+        bool weak;
+    };
+    for (const Case &c : {Case{{1.0, 0.5}, kHeld, S::kAtLower, false, true},
+                          Case{{1.0, 0.5}, kAbove, S::kAtLower, false, false},
+                          Case{{0.5, -1.0}, kAbove, S::kAtLower, false, false},
+                          Case{{0.5, -1.0}, kAbove, S::kAtLower, true, true},
+                          Case{{1.0, 0.5}, -kHeld, S::kAtUpper, false, true},
+                          Case{{1.0, 0.5}, -kAbove, S::kAtUpper, false, false},
+                          Case{{1.0, 0.0}, 0.0, S::kTemporary, false, true}}) {
+        SCOPED_TRACE(c.multiplier);
+        for (const int power : {0, 7, -7}) {
+            End p({c.entries[0] * c.multiplier, c.entries[1] * c.multiplier});
+            p.dual_tolerance = kHeld;
+            p.rule = DualRule::kOwnGradient;
+            if (c.fixed) {
+                p.column(1, 0.0, 0.0, 0.0, S::kAtLower);
+            }
+            const bool upper = c.where == S::kAtUpper;
+            p.row(c.entries, upper ? -1.0 : 0.0, upper ? 0.0 : 1.0, c.where, c.multiplier, power);
+            EXPECT_EQ(read(p).weak, c.weak ? Labels{2} : Labels{});
+        }
+    }
+    End equal({0.0});
+    equal.row({1.0}, 0.0, 0.0, S::kAtLower, 0.0);
+    EXPECT_EQ(read(equal).weak, Labels{});
+}
+
 TEST_F(TerminalCapsTest, WeakSides) {
     struct Case {
         S where;
@@ -2378,7 +2465,7 @@ TEST_F(TerminalCapsTest, AProvenBoundThatIsTooSmallIsNoCertificate) {
     EXPECT_EQ(second_order(e), SecondOrder::kCertified);
     for (const double sigma : {pred(1.85e-11), 7.07e-13, 0.0, kNaN}) {
         e.sigma_certified = sigma;
-        EXPECT_EQ(second_order(e), SecondOrder::kIndicated) << sigma;
+        EXPECT_EQ(second_order(e), SecondOrder::kUnverified) << sigma;
     }
     // The basis layer repairs a basis below the same number.
     EXPECT_EQ(hven::detail::basis::BasisTolerances{}.refuted, kCertifiedBasisSigma);
@@ -2391,6 +2478,7 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     all.basis = all.reduced_sigma_class = EvidenceClass::kCertified;
     all.reduced_sigma = 1.0;
     all.sigma_certified = all.sigma_indicated = 1.0;
+    all.joint_labels = all.joint_pivots = 2;
     const auto with = [&](auto &&change) {
         SecondOrderEvidence e = all;
         change(e);
@@ -2407,22 +2495,24 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     all.declared = false;
     EXPECT_EQ(second_order(all), Order::kCertified);
     EXPECT_EQ(with([](auto &e) { e.weakly_active = true; }), Order::kIndicated);
-    EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kUnverified);
+    EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kIndicated);
     EXPECT_EQ(with([](auto &e) { e.basis = EvidenceClass::kIndicated; }), Order::kIndicated);
-    EXPECT_EQ(with([](auto &e) { e.reduced_positive_definite = false; }), Order::kUnverified);
+    EXPECT_EQ(with([](auto &e) { e.reduced_positive_definite = false; }), Order::kIndicated);
     EXPECT_EQ(with([](auto &e) { e.reduced_sigma_class = EvidenceClass::kIndicated; }),
               Order::kIndicated);
     for (const double sigma : {0.0, -1.0, kNaN}) {
         EXPECT_EQ(with([&](auto &e) { e.reduced_sigma = sigma; }), Order::kIndicated) << sigma;
     }
     EXPECT_EQ(with([](auto &e) { e.reduced_sigma = 1e-300; }), Order::kCertified);
+    // Without a certificate: a pivot for every label, and at a corner none for none.
     all.weakly_active = true;
-    EXPECT_EQ(second_order(all), Order::kIndicated);
-    EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kUnverified);
-    EXPECT_EQ(with([](auto &e) { e.reduced_positive_definite = false; }), Order::kUnverified);
-    EXPECT_EQ(with([](auto &e) { e.sigma_indicated = 0.0; }), Order::kUnverified);
-    EXPECT_EQ(with([](auto &e) { e.sigma_indicated = kNaN; }), Order::kUnverified);
+    EXPECT_EQ(with([](auto &e) { e.joint_pivots = 1; }), Order::kUnverified);
+    EXPECT_EQ(with([](auto &e) { e.joint_labels = e.joint_pivots = 0; }), Order::kIndicated);
+    EXPECT_EQ(with([](auto &e) { e.joint_labels = -1, e.joint_pivots = 0; }), Order::kUnverified);
     EXPECT_EQ(second_order({}), Order::kUnverified);
+    SecondOrderEvidence factorized;
+    factorized.joint_labels = factorized.joint_pivots = 3;
+    EXPECT_EQ(second_order(factorized), Order::kIndicated);
 }
 
 // Whether the bound of the reduced Hessian is defined, for one basic label in one row, or none
@@ -2488,7 +2578,7 @@ TEST_F(TerminalCapsTest, ABoundFromAnEstimatedSigmaIsNoProof) {
     e.reduced_sigma = 4.0 * b; // the estimate
     e.reduced_positive_definite = positive_definite(e.reduced_sigma);
     ASSERT_TRUE(e.reduced_positive_definite);
-    EXPECT_EQ(second_order(e), SecondOrder::kIndicated);
+    EXPECT_EQ(second_order(e), SecondOrder::kUnverified);
 
     e.reduced_sigma = b;
     e.reduced_sigma_class = EvidenceClass::kCertified;

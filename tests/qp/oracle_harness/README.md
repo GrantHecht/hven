@@ -100,7 +100,9 @@ lists its own. What is new in it:
   Not there if the variable bounds cross.
 - `k report` with every "optimal", the ground on which H is taken to curve upwards: 0, its entries show it;
   1, the caller declared it (`hkc=1` in the dump) and nobody checked it; 2, the kernel certified a strict
-  minimizer. `kernel_judge.py` checks each (`curvature.py`). A declared H that is indefinite by no more
+  minimizer (only with the experimental key `sqp.certify_second_order`); 3, a factorization in double
+  precision gave every pivot. `kernel_judge.py` checks each (`curvature.py`); against 3 it counts misses, not
+  errors. A declared H that is indefinite by no more
   than the rounding of its entries is counted on its own and listed, with a bound of its cost in value.
 - `k proof_without_radius` with every "infeasible": 1 if the same proof holds for the variable bounds
   alone, or if they cross. 0 says only that this proof needs the radius.

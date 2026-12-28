@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include <hven/detail/qp/kernel/terminal_caps.h>
 
@@ -46,11 +47,10 @@ enum class HeldBy : std::uint8_t {
 };
 
 /// What is known of a way down from a point that passes the four tests of an end, but whose second
-/// order is not verified. Asked is every label that is held as a temporary, and every weak side:
-/// one whose multiplier is within the limit of an end. Each is asked alone, along the direction in
-/// which it moves while the other sides stay and the free labels follow. Only kNoneFound comes
-/// from a complete search without a finding, and it is no proof of a minimizer: directions that
-/// move two of these labels are not looked at.
+/// order is not verified. Asked is every label of FinishedPoint::weakly_held, alone, along the
+/// direction in which it moves while the other sides stay and the free labels follow. Only
+/// kNoneFound comes from a complete search without a finding, and it is no proof of a minimizer:
+/// directions that move two of these labels are not looked at.
 enum class DescentSearch : std::uint8_t {
     kNotAsked,      ///< there is no such label, or the end does not need it
     kNoneFound,     ///< the curvature of each label takes away less than the tolerance allows
@@ -69,27 +69,27 @@ struct FinishedPoint {
     /// the limits of its columns, those in the readings of the tests 2 to 4 are NaN, and no test
     /// reads the scale s; with kOneScale each reading has its limit.
     cert::TerminalCaps caps;
+    /// The labels that nothing of first order holds, in increasing order, read from the returned x
+    /// and multipliers (cert::weakly_held()): with the superbasic ones, all that can move without a
+    /// loss of first order.
+    std::vector<cert::Index> weakly_held;
     /// The strongest statement that `evidence` allows. It is formed also where a test fails; then
     /// it speaks about H and the working sides only. At an error it was not formed: kUnverified,
     /// and `evidence` says nothing.
     ///
-    /// The basis is read once more for it, but only where that can change the statement. If the
-    /// reading ends with a status and the labels are as before, the statement is kUnverified and
-    /// KernelResult::basis_reason names the status; the end is that of the tests all the same.
-    /// With superbasic labels the reduced Hessian is formed over all of them, for this statement
-    /// alone; the same holds if one of its solves ends with a status. A label that is held as a
-    /// temporary forbids any statement but that H is convex or declared so: that the objective
-    /// curves upwards along each of them alone does not make it convex over all.
+    /// Unless H is convex by its entries or declared so, the reduced Hessian is factorized for it
+    /// over the superbasic labels and `weakly_held` together, for this statement alone: that the
+    /// objective curves upwards along each of them alone does not make it convex over all. If a
+    /// solve fails and the labels are as before, the statement is kUnverified and
+    /// KernelResult::basis_reason names the status; the end is that of the tests all the same. If
+    /// there are more labels than KernelOptions::superbasic_limit, it is kUnverified too.
+    ///
+    /// kCertified is found by no solve itself: with KernelOptions::certify_second_order the
+    /// returned answer is read once more by itself, and this word is all that it changes.
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::SecondOrderEvidence evidence;
     /// Whether the objective can still fall from here.
     DescentSearch search = DescentSearch::kNotAsked;
-
-    /// Every test holds, and yet the end is kInexact, only because what is known of the second
-    /// order is an estimate and no proof.
-    [[nodiscard]] bool only_indicated() const {
-        return caps.passed() && report == cert::SecondOrder::kIndicated;
-    }
 };
 
 } // namespace hven::detail::kernel

@@ -7,12 +7,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cfenv>
 #include <cmath>
 #include <cstddef>
 #include <functional>
 #include <limits>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -120,8 +122,8 @@ class ReducedSpaceSeams : public ::testing::Test {
 // ---- the solves of the judgement ---------------------------------------------------------------
 
 // min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 with x0 + x1 = 2: (1, 1), one superbasic label. The judgement
-// solves three times: once to read the basis, and twice for the run over the label, if that takes
-// nothing over from the runs of the loop. The answers of these solves are what is altered here.
+// solves three times: once for the diagonal entry of the label and twice for its column, if that
+// takes nothing over from the loop. The answers of these solves are what is altered here.
 class JudgedSolves : public ReducedSpaceSeams {
   protected:
     void SetUp() override { reset(); }
@@ -129,18 +131,13 @@ class JudgedSolves : public ReducedSpaceSeams {
         ReducedSpaceSeams::reset();
         Reuse::off = true;
     }
-    enum Which { kReading, kFirst, kSecond };
-    // The answer of one solve in the first `judgements` judgements, `times` times in a row, or that
-    // of the reading: it refutes the basis, which is always followed by a repair. One wrong
-    // solution is still repaired by its refinement, two are not.
+    enum Which { kDiagonal, kColumn, kSecondSolution };
+    // The answer of one solve in the first `judgements` judgements, `times` times in a row. One
+    // wrong solution is still repaired by its refinement, two are not.
     static void spoil(Which which, Fault fault, int judgements = 1, int times = 1) {
         Phase::on_caps = [=, judged = 0](hc::TerminalCaps &) mutable {
             if (++judged > judgements) {
                 Lu::reset();
-                return;
-            }
-            if (which == kReading) {
-                Lu::refutes = [done = false]() mutable { return !std::exchange(done, true); };
                 return;
             }
             // x0 enters the basis as long as it may, which is twice after a repair at the most.
@@ -163,33 +160,33 @@ TEST_F(JudgedSolves, WithoutASurprise) {
         Lu::on_solve = [&](Lu::Solve kind, std::span<double>) { solves.push_back(kind); };
     };
     const KernelResult r = solve(q, h);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
     EXPECT_NEAR(r.x[0], 1.0, 1e-13);
     EXPECT_NEAR(r.x[1], 1.0, 1e-13);
     EXPECT_EQ(r.counters.exit_answer_discarded, 0);
     EXPECT_EQ(r.reduced.judged_runs, 1);
-    EXPECT_EQ(r.reduced.judged_columns, 1);
-    EXPECT_EQ(solves, (std::vector<Lu::Solve>{Lu::Solve::kTranspose, Lu::Solve::kForward,
+    EXPECT_EQ(r.reduced.judged_columns, 2);
+    EXPECT_EQ(solves, (std::vector<Lu::Solve>{Lu::Solve::kForward, Lu::Solve::kForward,
                                               Lu::Solve::kTranspose}));
-    // With what the loop has kept only the reading is left, and the end is the same.
+    // With what the loop has kept nothing is left to solve, and the end is the same.
     Lu::on_solve = nullptr;
     solves.clear();
     Reuse::off = false;
     const KernelResult kept = solve(q, h);
-    expect_end(kept, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    expect_end(kept, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
     EXPECT_EQ(kept.x, r.x);
-    EXPECT_EQ(kept.reduced.judged_columns, 1);
-    EXPECT_EQ(solves, std::vector<Lu::Solve>{Lu::Solve::kTranspose});
+    EXPECT_EQ(kept.reduced.judged_columns, 2);
+    EXPECT_TRUE(solves.empty());
 }
 
 TEST_F(JudgedSolves, ARepairDiscardsTheAnswer) {
     const KernelResult plain = solve(q, h);
-    for (const Which which : {kReading, kFirst, kSecond}) {
+    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
         SCOPED_TRACE(which);
         reset();
         spoil(which, Fault::kDependent);
         KernelResult r = solve(q, h);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
         EXPECT_NEAR(r.x[0], 1.0, 1e-9);
         EXPECT_NEAR(r.x[1], 1.0, 1e-9);
         EXPECT_EQ(r.counters.exit_answer_discarded, 1);
@@ -210,22 +207,49 @@ TEST_F(JudgedSolves, ARepairDiscardsTheAnswer) {
     }
 }
 
-// Room for one label, and a second one is held: only the first is in the list of the judgement.
-TEST_F(ReducedSpaceSeams, AHeldLabelIsNotInTheListOfTheJudgement) {
-    std::vector<std::vector<Index>> lists;
-    Phase::on_free = [&](std::vector<Index> &free) { lists.push_back(free); };
+// The mode is lost at the event of the repair: the tests of the point were of other labels.
+TEST_F(JudgedSolves, NothingIsLeftOfTheTestsWhenTheModeIsLost) {
+    spoil(kColumn, Fault::kDependent);
+    int repairs = 0;
+    options.trace = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kRepair) {
+            ++repairs;
+            std::fesetround(FE_UPWARD);
+        }
+    };
+    const KernelResult r = solve(q, h);
+    std::fesetround(FE_TONEAREST);
+    ASSERT_GE(repairs, 1);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFpEnvironmentUnsupported) << to_string(r.reason);
+    EXPECT_FALSE(r.finished.has_value());
+}
+
+// Room for one label, and a second one is held. It is factorized with the first, and there is no
+// room for that: nothing is said of the second order. The search has no room either.
+TEST_F(ReducedSpaceSeams, AHeldLabelNeedsRoomInTheFactorizationToo) {
+    const Qp two{{}, {}, {kFree, kFree}};
+    const std::vector<Point> h{{1.0, 0.5}, {0.5, 0.75}};
     options.superbasic_limit = 1;
-    const KernelResult r = solve(Qp{{}, {}, {kFree, kFree}}, {{1.0, 0.0}, {0.0, 1.0}});
+    KernelResult r = solve(two, h);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary}));
-    EXPECT_EQ(lists, std::vector<std::vector<Index>>{{0}});
+    EXPECT_EQ(r.finished->weakly_held, std::vector<Index>{1});
+    EXPECT_EQ(r.finished->evidence.joint_labels, -1);
+    EXPECT_EQ(r.reduced.judged_runs, 0);
+    options.superbasic_limit = 2;
+    r = solve(two, h);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
+    EXPECT_EQ(r.finished->evidence.joint_labels, 2);
 }
 
 // The same where the loop had stopped before it was done: the stop is void with its answer.
 TEST_F(JudgedSolves, ARepairDiscardsAStop) {
-    spoil(kReading, Fault::kDependent);
+    spoil(kColumn, Fault::kDependent);
     Phase::stops = [done = false](Index, Index) mutable { return !std::exchange(done, true); };
     const KernelResult r = solve(q, h);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
     EXPECT_EQ(r.counters.exit_answer_discarded, 1);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
     EXPECT_EQ(r.reduced.stops_after_test, 0);
@@ -235,8 +259,8 @@ TEST_F(JudgedSolves, ARepairDiscardsAStop) {
 TEST_F(JudgedSolves, ARepairCanLeaveTooManyLabels) {
     options.superbasic_limit = 1;
     const KernelResult plain = solve(q, h);
-    expect_end(plain, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
-    for (const Which which : {kReading, kFirst, kSecond}) {
+    expect_end(plain, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
+    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
         SCOPED_TRACE(which);
         reset();
         spoil(which, Fault::kDependent);
@@ -255,7 +279,7 @@ TEST_F(JudgedSolves, ARepairCanLeaveTooManyLabels) {
 // followed a tested label.
 TEST_F(JudgedSolves, AStopThatEndsAtARepairHasNoFactorToSpeakOf) {
     options.superbasic_limit = 1;
-    spoil(kReading, Fault::kDependent);
+    spoil(kColumn, Fault::kDependent);
     Phase::stops = [done = false](Index, Index) mutable { return !std::exchange(done, true); };
     const KernelResult r = solve(q, h);
     EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
@@ -268,7 +292,7 @@ TEST_F(JudgedSolves, AStopThatEndsAtARepairHasNoFactorToSpeakOf) {
 // then x1, and after that no column may take the place of the slack.
 TEST_F(JudgedSolves, ARepairAtEveryJudgementComesToAnEnd) {
     options.max_iterations = 1000;
-    for (const Which which : {kReading, kFirst, kSecond}) {
+    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
         SCOPED_TRACE(which);
         reset();
         spoil(which, Fault::kDependent, 1000);
@@ -285,7 +309,7 @@ TEST_F(JudgedSolves, ARepairAtEveryJudgementComesToAnEnd) {
 // A solve that fails with every factorization that the layer tries costs the statement only.
 TEST_F(JudgedSolves, AStatusCostsTheStatementOnly) {
     const KernelResult plain = solve(q, h);
-    for (const Which which : {kFirst, kSecond}) {
+    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
         for (const auto &[fault, reason] :
              {std::pair{Fault::kNotFinite, BasisReason::kNonfiniteSolve},
               std::pair{Fault::kWrong, BasisReason::kSolveResidual}}) {
@@ -299,13 +323,50 @@ TEST_F(JudgedSolves, AStatusCostsTheStatementOnly) {
             EXPECT_TRUE(r.finished->caps.passed());
             expect_the_same(r, plain);
             EXPECT_EQ(r.counters.exit_answer_discarded, 0);
-            EXPECT_EQ(r.reduced.judged_columns, 0);
+            EXPECT_EQ(r.reduced.judged_columns, which == kDiagonal ? 1 : 2);
+            EXPECT_EQ(r.finished->evidence.joint_labels, -1);
         }
     }
 }
 
-// Another factorization of the same basis changes nothing. The reading never asks for one: what it
-// refutes is repaired.
+// Where no factorization is left the search has nothing to solve with. The bound of x2 is weakly
+// held and x2^2 falls, so that it would ask.
+TEST_F(JudgedSolves, WithoutFactorsNoWayDownIsLookedFor) {
+    const Qp three{{{1.0, 1.0, 0.0}}, {{2.0, 2.0}}, {kFree, kFree, {0.0, 1.0}}};
+    const std::vector<Point> down{{1.0, 0.5, 0.0}, {0.5, 1.0, 0.0}, {0.0, 0.0, -1.0}};
+    EXPECT_NEAR(solve(three, down).x[2], 1.0, 1e-13);
+    spoil(kDiagonal, Fault::kWrong, 1, 1000);
+    Phase::on_caps = [spoils = Phase::on_caps](hc::TerminalCaps &c) mutable {
+        spoils(c);
+        Lu::on_factorize = [](const Lu::Request &) {
+            return std::optional<Lu::FactorAnswer>({Lu::Status::kNonFinite, {}});
+        };
+    };
+    const KernelResult r = solve(three, down);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
+    EXPECT_EQ(r.finished->weakly_held, std::vector<Index>{2});
+    EXPECT_EQ(r.search.searches, 0);
+    EXPECT_EQ(r.x[2], 0.0);
+}
+
+// A status that no answer survives.
+TEST_F(JudgedSolves, ADefectOfTheFactorsEndsTheSolve) {
+    spoil(kColumn, Fault::kWrong, 1, 1000);
+    Phase::on_caps = [spoils = Phase::on_caps](hc::TerminalCaps &c) mutable {
+        spoils(c);
+        Lu::on_factorize = [](const Lu::Request &) {
+            return std::optional<Lu::FactorAnswer>({Lu::Status::kOutOfStorage, {}});
+        };
+    };
+    const KernelResult r = solve(q, h);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuOutOfStorage);
+    EXPECT_FALSE(r.finished.has_value());
+}
+
+// Another factorization of the same basis changes nothing.
 TEST_F(JudgedSolves, FreshFactorsOfTheSameBasisChangeNothing) {
     int made = 0;
     const auto count = [&](const Lu::Request &) -> std::optional<Lu::FactorAnswer> {
@@ -315,7 +376,7 @@ TEST_F(JudgedSolves, FreshFactorsOfTheSameBasisChangeNothing) {
     Lu::on_factorize = count;
     const KernelResult plain = solve(q, h);
     const int before = made;
-    for (const Which which : {kFirst, kSecond}) {
+    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
         SCOPED_TRACE(which);
         reset();
         spoil(which, Fault::kWrong, 1, 2);
@@ -323,17 +384,15 @@ TEST_F(JudgedSolves, FreshFactorsOfTheSameBasisChangeNothing) {
         made = 0;
         const KernelResult r = solve(q, h);
         EXPECT_EQ(made, before + 1);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
         expect_the_same(r, plain);
         EXPECT_EQ(r.counters.exit_answer_discarded, 0);
-        EXPECT_EQ(r.reduced.judged_columns, 1);
+        EXPECT_EQ(r.reduced.judged_columns, 2);
     }
 }
 
 // Where the answer is known without them nothing is solved.
 TEST_F(JudgedSolves, NothingIsSolvedThatCannotChangeTheStatement) {
-    int readings = 0;
-    Phase::on_reading = [&](LayerOutcome &) { ++readings; };
     KernelResult r = solve(q, {{1.0, 0.0}, {0.0, 1.0}});
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
     EXPECT_EQ(r.reduced.judged_runs, 0);
@@ -341,26 +400,114 @@ TEST_F(JudgedSolves, NothingIsSolvedThatCannotChangeTheStatement) {
     r = solve(q, h);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared);
     EXPECT_EQ(r.reduced.judged_runs, 0);
-    EXPECT_EQ(readings, 0);
-    // A reading that ends with a status is not followed by a run.
-    declared = false;
-    Phase::on_reading = [&](LayerOutcome &o) {
-        o.event = LayerEvent::kStatus;
-        o.reason = BasisReason::kLuLadderExhausted;
+}
+
+// The certificate reads the basis and runs over the label once more, with a layer of its own.
+// Whatever happens to it there, the answer is that of a solve without it.
+TEST_F(JudgedSolves, NothingOfTheCertificateIsLeftButItsWord) {
+    const KernelResult plain = solve(q, h);
+    options.certify_second_order = true;
+    KernelResult r = solve(q, h);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    expect_the_same(r, plain);
+    enum class What { kOtherBasis, kRefuted, kDependent, kStatus, kDefect, kThrows, kMode };
+    for (const What what : {What::kOtherBasis, What::kRefuted, What::kDependent, What::kStatus,
+                            What::kDefect, What::kThrows, What::kMode}) {
+        SCOPED_TRACE(static_cast<int>(what));
+        reset();
+        int readings = 0;
+        Phase::on_reading = [&](LayerOutcome &o) {
+            ++readings;
+            if (what == What::kStatus || what == What::kDefect) {
+                o.event = LayerEvent::kStatus;
+                o.reason = what == What::kStatus ? BasisReason::kLuLadderExhausted
+                                                 : BasisReason::kLuInternalError;
+            } else if (what == What::kThrows) {
+                throw std::runtime_error("in the certificate");
+            } else if (what == What::kMode) {
+                std::fesetround(FE_UPWARD);
+            }
+        };
+        Phase::on_caps = [&](hc::TerminalCaps &) {
+            if (what == What::kOtherBasis) { // it begins with a repair, before the basis is read
+                Lu::on_factorize = [done = false](const Lu::Request &) mutable {
+                    return std::exchange(done, true)
+                               ? std::nullopt
+                               : std::optional<Lu::FactorAnswer>({Lu::Status::kSingular, {{0, 0}}});
+                };
+            }
+            Lu::refutes = [=, done = false]() mutable {
+                return what == What::kRefuted && !std::exchange(done, true);
+            };
+            Lu::on_solve = [&readings, what](Lu::Solve kind, std::span<double> out) {
+                if (what == What::kDependent && kind == Lu::Solve::kForward && readings > 0) {
+                    spoil_one(Fault::kDependent, 0, out);
+                }
+            };
+        };
+        options.certify_second_order = false;
+        const KernelResult without = solve(q, h);
+        EXPECT_EQ(readings, 0);
+        Lu::reset();
+        options.certify_second_order = true;
+        r = solve(q, h);
+        EXPECT_EQ(readings, what == What::kOtherBasis ? 0 : 1);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
+        expect_the_same(r, without);
+        EXPECT_EQ(r.basis_reason, BasisReason::kNone);
+        EXPECT_EQ(r.iterations, plain.iterations);
+        EXPECT_EQ(r.counters.exit_answer_discarded, 0);
+        EXPECT_EQ(r.optimality.repaired_columns, 0);
+        EXPECT_EQ(std::fegetround(), FE_TONEAREST);
+    }
+}
+
+// The certificate is about an answer whose sides all hold. Elsewhere no basis is factorized for it:
+// not where a side is weakly held, and not where a first-order test has failed.
+TEST_F(JudgedSolves, TheCertificateIsAskedForWhereItCanBeGiven) {
+    options.certify_second_order = true;
+    int made = 0; // after the tests of the finished point
+    const auto after_the_tests = [&](bool fail) {
+        made = 0;
+        Lu::reset();
+        Phase::on_caps = [&made, fail](hc::TerminalCaps &c) {
+            Lu::on_factorize = [&made](const Lu::Request &) {
+                ++made;
+                return std::optional<Lu::FactorAnswer>();
+            };
+            if (fail) {
+                c.outcome = hc::CapsOutcome::kFailed;
+                c.failed.add(hc::Cap::kStationarity);
+            }
+        };
     };
-    r = solve(q, h);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-               Report::kUnverified);
-    EXPECT_EQ(r.basis_reason, BasisReason::kLuLadderExhausted);
-    EXPECT_EQ(r.reduced.judged_runs, 0);
+    after_the_tests(false);
+    expect_end(solve(q, h), KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    EXPECT_GE(made, 1);
+    after_the_tests(true);
+    expect_end(solve(q, h), KernelStatus::kInexact, KernelReason::kStationarity,
+               Report::kIndicated);
+    EXPECT_EQ(made, 0);
+    after_the_tests(false);
+    const KernelResult r = solve(Qp{{{1.0, 1.0, 0.0}}, {{2.0, 2.0}}, {kFree, kFree, {0.0, 1.0}}},
+                                 {{1.0, 0.5, 0.0}, {0.5, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
+    EXPECT_EQ(r.finished->weakly_held, std::vector<Index>{2});
+    EXPECT_EQ(made, 0);
 }
 
 // The layer counts its superbasic labels itself. A list that misses one of them would prove too
-// little, so the solve ends without a statement, and not with a weaker report.
-TEST_F(JudgedSolves, AListThatMissesALabelIsAnError) {
-    Phase::on_free = [](std::vector<Index> &free) {
+// little, so there is no certificate.
+TEST_F(JudgedSolves, AListThatMissesALabelGivesNoCertificate) {
+    options.certify_second_order = true;
+    bool missing = false;
+    int lists = 0;
+    Phase::on_free = [&](std::vector<Index> &free) {
+        ++lists;
         ASSERT_FALSE(free.empty());
-        free.pop_back();
+        if (missing) {
+            free.pop_back();
+        }
     };
     Qp two{{{1.0, 1.0}}, {{-10.0, 10.0}}, {kFree, kFree}};
     two.cost = {1.0, 2.0};
@@ -368,11 +515,13 @@ TEST_F(JudgedSolves, AListThatMissesALabelIsAnError) {
     start.x = {0.0, 0.0};
     start.labels.state = {S::kBasic, S::kSuperbasic, S::kSuperbasic};
     start.labels.side.assign(3, NonbasicSide::kLower);
-    const KernelResult r = solve(two, {{2.0, 3.0}, {3.0, 5.0}});
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
-    EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
-    EXPECT_FALSE(r.finished.has_value());
+    for (missing = false; lists < 2; missing = true) {
+        SCOPED_TRACE(missing);
+        const KernelResult r = solve(two, {{2.0, 3.0}, {3.0, 5.0}});
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone,
+                   missing ? Report::kIndicated : Report::kCertified);
+        ASSERT_GE(lists, 1);
+    }
 }
 
 // ---- a loop that stops before it is done -------------------------------------------------------
@@ -408,14 +557,14 @@ TEST_F(StoppedLoop, AtTheEndTheAnswerIsTheSame) {
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
     EXPECT_EQ(plain.reduced.stops_no_bound, 0);
     r = stopped_at_the_end(q, h(0x1p-31), plain);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kIndicated);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
     declared = true;
     r = stopped_at_the_end(q, h(0x1p-31), plain);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared);
     declared = false;
     const Qp row{{{1.0, 1.0}}, {{2.0, 2.0}}, {kFree, kFree}};
     r = stopped_at_the_end(row, {{1.0, 0.5}, {0.5, 1.0}}, plain);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
 }
 
 TEST_F(StoppedLoop, BeforeTheEndTheTestsRefuse) {
@@ -441,9 +590,10 @@ TEST_F(StoppedLoop, TheReleasedLabelIsJudgedToo) {
                Report::kUnverified);
     EXPECT_TRUE(r.finished->caps.passed());
     EXPECT_FALSE(r.finished->evidence.temporary_left);
-    EXPECT_FALSE(r.finished->evidence.weakly_active);
+    EXPECT_TRUE(r.finished->weakly_held.empty());
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
-    EXPECT_EQ(r.reduced.judged_columns, 2);
+    EXPECT_EQ(r.finished->evidence.joint_labels, 2);
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 1);
 }
 
 // min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 - 10 x1 with x2 = 4 x0 in [-1, 5] and x1 >= 0, from 0, x0 in
@@ -512,7 +662,7 @@ class RenewedDirection : public StoppedLoop {
                                          {0.0, 0.5, 0.0, 1.0}});
         EXPECT_GE(solves.size(), 2U);
         EXPECT_EQ(solves.at(0), Lu::Solve::kForward);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
         EXPECT_NEAR(r.x.at(0), -0.25, within);
         EXPECT_NEAR(r.x.at(1), 13.5, within);
         EXPECT_NEAR(r.x.at(2), -1.0, within);
@@ -598,7 +748,7 @@ TEST_F(ReducedSpaceSeams, ASideWithoutAFactorHoldsTheReleasedLabel) {
             }
         };
         const KernelResult r = solve(q, h);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
         EXPECT_EQ(released,
                   fails ? (std::vector<hc::Index>{0, 1, 2, 2}) : (std::vector<hc::Index>{0, 1, 2}));
         const std::vector<double> expected{1.5, 1.0, 0.25, 0.0625, 1.0 / 22.0};
@@ -656,7 +806,7 @@ TEST_F(ReducedSpaceSeams, ALabelHeldAtAnotherSideIsNotSetAside) {
             }
         };
         const KernelResult r = solve(q, h);
-        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
         EXPECT_EQ(released, fails ? (std::vector<hc::Index>{2, 2}) : (std::vector<hc::Index>{2}));
         const Point x{0.0625, 1.5, 0.9375};
         EXPECT_EQ(r.counters.resets_a, 0); // one would clear a mark
@@ -1088,7 +1238,7 @@ class ResetBesideAFactor : public ReducedSpaceSeams {
 
 TEST_F(ResetBesideAFactor, GivesTheNewtonStepAnotherTry) {
     const KernelResult r = solve_with(false);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
     EXPECT_EQ(r.x[0], 0.0);
     EXPECT_NEAR(r.x[1], 0x1p-20, 1e-20);
     EXPECT_GE(r.reduced.stationary_kept, 1);
@@ -1101,7 +1251,7 @@ TEST_F(ResetBesideAFactor, GivesTheNewtonStepAnotherTry) {
 TEST_F(ResetBesideAFactor, CanLeadBackToPhase1) {
     const KernelResult r = solve_with(true);
     ASSERT_TRUE(refused);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
     EXPECT_EQ(r.x[0], 0.0);
     EXPECT_NEAR(r.x[1], 0x1p-20, 1e-20);
     EXPECT_EQ(r.optimality.reentries, 1);
@@ -1109,7 +1259,8 @@ TEST_F(ResetBesideAFactor, CanLeadBackToPhase1) {
 }
 
 // x2 stands beside them, is held at each start, and its first trial is refused for the error of its
-// own column. After the return to phase 1 that is forgotten: it is tried again, and joins.
+// own column. After the return to phase 1 that is forgotten: it is tried again, and joins. The last
+// factorization is made on fresh factors of the basis alone, and here there are none.
 TEST_F(ResetBesideAFactor, BeginsWithoutARefusalAfterPhase1) {
     options.refactor_before_end = false; // the factors of the basis stay the same
     Phase::holds_back = [](Index l) { return l == 2; };
@@ -1123,7 +1274,8 @@ TEST_F(ResetBesideAFactor, BeginsWithoutARefusalAfterPhase1) {
         }
     };
     const KernelResult r = solve_with(true, 1);
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
     EXPECT_EQ(refused_before, (std::vector<int>{0, 1})); // before the return, and after it
     EXPECT_EQ(r.optimality.reentries, 1);
     EXPECT_EQ(r.reduced.thaw_from_memory, 0);
@@ -1235,14 +1387,16 @@ TEST_F(WithoutUnits, TwoOfThemJoinTogether) {
 
 // The report has to be about EVERY superbasic label. x0 has the curvature 1, and x1 has moved to
 // 2^-20 / 2^-60 and joined it: a seam says that its trial has a bound. H is not convex, and x2 is
-// at a strictly active side. For x0 without x1 there would be a certificate.
+// at a strictly active side. For x0 without x1 there would be a certificate. The factorization
+// takes both, and passes.
 TEST_F(WithoutUnits, TheReportIsAboutEverySuperbasicLabel) {
     Qp p{{}, {}, {kFree, {0.0, kInf}, {0.0, 1.0}}};
     p.cost = {0.0, -0x1p-20, 1.0};
     Phase::on_trial = [](ReducedRun &run, Index) { run.in_units.lambda = {true, 0x1p-61}; };
+    options.certify_second_order = true;
     const KernelResult r = solve(p, {{1.0, 0.0, 0.0}, {0.0, 0x1p-60, 0.0}, {0.0, 0.0, -1.0}});
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-               Report::kUnverified);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
+    EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
     EXPECT_EQ(r.x, (Point{0.0, 0x1p40, 0.0}));
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
     EXPECT_FALSE(r.finished->evidence.temporary_left);

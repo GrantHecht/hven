@@ -13,6 +13,7 @@
 
 #include <hven/detail/qp/kernel/optimality_phase_seam.h> // nothing without HVEN_TESTING
 #include <hven/detail/qp/kernel/reduced_hessian_run.h>
+#include <hven/detail/qp/kernel/reduced_start.h>
 
 #include "build_mode.h"
 #include "solve.h"
@@ -45,10 +46,6 @@ KernelReason reason_of(cert::Cap cap) {
     default:
         return KernelReason::kComplementarity;
     }
-}
-
-bool is_proof(cert::SecondOrder report) {
-    return report == cert::SecondOrder::kConvex || report == cert::SecondOrder::kCertified;
 }
 
 // The statuses that no answer survives.
@@ -129,8 +126,9 @@ Solve::Work Solve::judge_finished_point() {
         break;
     }
 
+    cert::weakly_held(point, y, z, memory_.caps, f.weakly_held);
     BasisReason unread = BasisReason::kNone;
-    const Work read = read_second_order(before, unread);
+    const Work read = factorize_jointly(before, unread);
     if (read != Work::kGoOn) {
         out_.finished.reset(); // these tests were of other labels
         return read;
@@ -140,11 +138,12 @@ Solve::Work Solve::judge_finished_point() {
             ++out_.optimality.ends_beyond_exact_limit;
         }
         end(KernelStatus::kInexact, reason_of(f.caps.failed.first()));
-    } else if (is_proof(f.report) || f.report == cert::SecondOrder::kDeclared) {
+    } else if (f.report != cert::SecondOrder::kUnverified) {
         end(KernelStatus::kOptimal, KernelReason::kNone);
     } else {
         const BasisReason before_search = out_.basis_reason;
-        const Work found = leave_point({f, y, z, unread});
+        const bool searches = !started_ || layer_.factor().usable();
+        const Work found = searches ? leave_point({f, y, z, unread}) : Work::kTerminal;
         if (found != Work::kTerminal) {
             out_.finished.reset();
             return found;
@@ -157,6 +156,55 @@ Solve::Work Solve::judge_finished_point() {
     out_.bound_multipliers.swap(z);
     out_.multiplier_state = MultiplierState::kTested;
     return Work::kEnd;
+}
+
+// Everything that can move without a loss of first order is taken together. In a factor of its own:
+// where a pivot fails, the search goes on with that of the loop.
+Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, BasisReason &unread) {
+    FinishedPoint &f = *out_.finished;
+    cert::SecondOrderEvidence &e = f.evidence;
+    e.convex = cert::convex_by_entries(p_.hessian());
+    e.declared = p_.convex_declared;
+    e.temporary_left = std::any_of(f.weakly_held.begin(), f.weakly_held.end(), [&](Index l) {
+        return before[at(l)] == cert::Standing::kTemporary;
+    });
+    std::vector<Index> &labels = free_;
+    labels = f.weakly_held;
+    for (Index l = 0; l < total(); ++l) {
+        const cert::Standing s = before[at(l)];
+        if (s == cert::Standing::kSuperbasic) {
+            labels.push_back(l);
+        }
+        e.columns_aside += s != cert::Standing::kBasic && s != cert::Standing::kSuperbasic &&
+                                   !p_.fixed(l) && is_empty_column(l)
+                               ? 1
+                               : 0;
+    }
+    std::sort(labels.begin(), labels.end());
+    const auto count = static_cast<Index>(labels.size());
+    // Without the refactorization before an end the factors can be updated ones.
+    if (!e.convex && !e.declared && count <= options_.superbasic_limit && !factors_are_updated()) {
+        cert::ReducedFactor factor(count);
+        LayerSolver solver(layer_, point(), superbasic_limit());
+        const ReducedStart made =
+            start_reduced_factor(columns(), p_.hessian(), labels, solver, factor, &two_.reuse,
+                                 cert::PartialCholesky::Rule::kOwnDiagonal);
+        ++out_.reduced.judged_runs;
+        out_.reduced.judged_columns += made.columns;
+        out_.reduced.columns_formed += made.formed;
+        const LayerOutcome &o = solver.outcome();
+        if (o.event == LayerEvent::kStatus && o.repaired.empty() && !ends_every_solve(o.reason)) {
+            unread = o.reason; // the tests have passed or failed without it
+        } else if (const Work work = settle(solver); work == Work::kDone || work == Work::kEnd) {
+            return work;
+        }
+        if (made.reason == ReducedReason::kNone) {
+            e.joint_labels = count;
+            e.joint_pivots = factor.size();
+        }
+    }
+    f.report = cert::second_order(e);
+    return Work::kGoOn;
 }
 
 bool Solve::is_empty_column(Index l) const {

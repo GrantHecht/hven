@@ -6,7 +6,7 @@
 // end. A tool, not a test:
 //
 //   hven_qp_kernel_sets [--count N] [--first K] [--family NAME] [--truth NAME] [--quiet]
-//                       [--list-unbounded] [--radius R]
+//                       [--list-unbounded] [--radius R] [--certify]
 //
 // --count  problems of each family and each answer, 1000 if not given
 // --first  the number of the first one, 0 if not given
@@ -17,6 +17,7 @@
 // --list-unbounded  a wrong "unbounded" is counted and listed, but does not make the program fail:
 //          for a version of the kernel that does not prove the word
 // --radius a finite number > 0: the trust radius of every problem, none if not given
+// --certify  with KernelOptions::certify_second_order
 //
 // WITH A RADIUS the known answer stays only where support/known_answers_radius.h shows that it
 // does. Every other problem is marked "answer_not_known": there the exact checker alone judges an
@@ -28,6 +29,11 @@
 // "row violation" is the kernel's own number, summed exactly; "beyond": a row fails the test with
 // the tolerance, which grows with the point. "above known" and "allowed" are formed in double and
 // are for the reader only: every judgement is exact.
+//
+// A MISS is an end called optimal by a factorization in double precision whose reduced Hessian,
+// over the superbasic and the weakly held labels, is not positive definite in exact arithmetic
+// (support/exact_optimal.h). It is counted and listed with the leading bits that cancel, and is no
+// failure: the word says itself that it is no proof. Few bits are no rounding.
 //
 // "input" is a hash of the bits of a problem, and for a set of its problems in their order. The
 // problems are the same in every build with HVEN_FP_MODE=STRICT; the ends need not be, because the
@@ -85,6 +91,7 @@ struct Arguments {
     std::optional<Truth> truth;
     bool quiet = false;
     bool list_unbounded = false;
+    bool certify = false;
     std::optional<double> radius;
 };
 
@@ -122,6 +129,10 @@ std::optional<Arguments> read_arguments(int argc, char **argv) {
         }
         if (name == "--list-unbounded") {
             out.list_unbounded = true;
+            continue;
+        }
+        if (name == "--certify") {
+            out.certify = true;
             continue;
         }
         if (++k == argc) {
@@ -204,12 +215,12 @@ struct Row {
     std::array<int, kJudgements> judged{};
     int no_answer_at_known = 0; // ends without an answer whose point is as good as the known one
     int beyond_rows = 0;        // ends that claim a minimizer with a row beyond its tolerance
-    int indicated = 0;
-    int indicated_at_known = 0;
-    int indicated_unknown = 0; // the result does not say
-    int strict = 0;            // reported as certified strict
-    int strict_superbasic = 0; // of these, with a superbasic label
-    int strict_slack = 0;      // of these, one that is a slack
+    int factorized = 0;         // called optimal by a factorization, certified or not
+    int misses = 0;             // of these, those that are none in exact arithmetic
+    int not_looked = 0;         // of these, those too large for that, or without a basis
+    int strict = 0;             // reported as certified strict
+    int strict_superbasic = 0;  // of these, with a superbasic label
+    int strict_slack = 0;       // of these, one that is a slack
     int checked = 0;
     int refused = 0; // by the exact checker
     long long iterations = 0;
@@ -222,7 +233,8 @@ struct Row {
 
 struct Totals {
     std::map<Judgement, std::vector<std::string>> wrong; // the arguments that repeat it
-    std::vector<std::string> beyond;     // "optimal" with a row beyond its tolerance
+    std::vector<std::string> beyond; // "optimal" with a row beyond its tolerance
+    std::vector<std::string> misses;
     std::vector<std::string> not_judged; // kOptimal, but not judged as that or not checked
     int bounded = 0;
     int bounded_optimal = 0;
@@ -252,7 +264,9 @@ void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
                                          name_of(p.truth), p.number, p.n(), p.m(), input.value());
     KernelResult r;
     try {
-        r = minimize(in, KernelStart{});
+        KernelOptions options;
+        options.certify_second_order = a.certify;
+        r = minimize(in, KernelStart{}, options);
     } catch (const std::exception &e) {
         ++row.threw;
         ++row.ends["threw"];
@@ -284,32 +298,39 @@ void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
         ++row.beyond_rows;
         totals.beyond.push_back(which);
     }
-    const std::optional<bool> indicated = hven::kernel_sets::only_indicated(r);
-    row.indicated_unknown += indicated ? 0 : 1;
     const hven::kernel_sets::Strict strict = hven::kernel_sets::strict_of(r);
     row.strict += strict.reported ? 1 : 0;
     row.strict_superbasic += strict.superbasic ? 1 : 0;
     row.strict_slack += strict.slack ? 1 : 0;
-    row.indicated += indicated.value_or(false) ? 1 : 0;
-    row.indicated_at_known += indicated.value_or(false) && v.at_known ? 1 : 0;
 
     const bool wrong = v.what != Judgement::kRight && v.what != Judgement::kNoAnswer;
     if (wrong) {
         totals.wrong[v.what].push_back(which);
     }
-    const std::optional<std::string> defect = hven::kernel_sets::check_end(p, in, r);
-    row.checked += defect ? 1 : 0;
-    if (optimal != (claim == Claim::kOptimal) || optimal != defect.has_value()) {
+    using Reduced = hven::kernel_test::OptimalReading::Reduced;
+    const std::optional<hven::kernel_test::OptimalReading> read =
+        hven::kernel_sets::check_end(in, r);
+    row.checked += read ? 1 : 0;
+    row.factorized += read && r.finished->evidence.joint_labels >= 0 ? 1 : 0;
+    const bool miss = read && read->reduced == Reduced::kMiss;
+    if (miss) {
+        ++row.misses;
+        totals.misses.push_back(which);
+    }
+    row.not_looked +=
+        read && (read->reduced == Reduced::kNoBasis || read->reduced == Reduced::kNotLooked) ? 1
+                                                                                             : 0;
+    if (optimal != (claim == Claim::kOptimal) || optimal != read.has_value()) {
         totals.not_judged.push_back(which);
     }
     totals.bounded += solvable ? 1 : 0;
     totals.bounded_optimal += solvable && optimal ? 1 : 0;
-    const bool refused = defect && !defect->empty();
+    const bool refused = read && !read->false_word.empty();
     if (refused) {
         ++row.refused;
         totals.refused.push_back(which);
     }
-    if (a.quiet && !wrong && !beyond && !refused) {
+    if (a.quiet && !wrong && !beyond && !refused && !miss) {
         return;
     }
     std::string line = fmt::format("{} | {} | iterations {} superbasics {} | {}", head, end,
@@ -322,11 +343,12 @@ void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
     line += v.refuted ? " | refuted by the ray" : "";
     line +=
         fmt::format(" | row violation {:.3g}{}", r.row_violation_abs, rows_met ? "" : " beyond");
-    if (indicated.value_or(false)) {
-        line += " | only_indicated";
+    if (miss) {
+        line += read->lost_bits ? fmt::format(" | miss, bits lost {}", *read->lost_bits)
+                                : " | miss, no curvature";
     }
     if (refused) {
-        line += " | CHECKER " + *defect;
+        line += " | CHECKER " + read->false_word;
     }
     fmt::print("{}\n", line);
 }
@@ -354,22 +376,23 @@ void print_tables(const Table &table) {
         }
         fmt::print("\n");
     }
-    // only_indicated: not called optimal for want of a proof of the second order, and nothing else.
+    // factorized: called optimal by a factorization of the reduced Hessian; misses: of these, those
+    // whose matrix is not positive definite in exact arithmetic; not_looked: too large for that.
     // strict: reported as a certified strict minimizer; strict_superbasic: of these, with a
     // superbasic label, so that the report rests on more than a corner; strict_slack: of these,
     // with a slack among them.
-    fmt::print(
-        "\n{:<24} {:>14} {:>14} {:>16} {:>11} {:>7} {:>7} {:>6} {:>10} {:>7} {:>17} {:>12}\n", "",
-        "only_indicated", "of_these_known", "no_answer_known", "rows_beyond", "checked", "refused",
-        "threw", "iterations", "strict", "strict_superbasic", "strict_slack");
+    fmt::print("\n{:<24} {:>10} {:>7} {:>10} {:>16} {:>11} {:>7} {:>7} {:>6} {:>10} {:>7} {:>17} "
+               "{:>12}\n",
+               "", "factorized", "misses", "not_looked", "no_answer_known", "rows_beyond",
+               "checked", "refused", "threw", "iterations", "strict", "strict_superbasic",
+               "strict_slack");
     for (const auto &[name, row] : table) {
-        const bool said = row.indicated_unknown == 0;
-        fmt::print(
-            "{:<24} {:>14} {:>14} {:>16} {:>11} {:>7} {:>7} {:>6} {:>10} {:>7} {:>17} {:>12}\n",
-            name, said ? std::to_string(row.indicated) : "not_reported",
-            said ? std::to_string(row.indicated_at_known) : "not_reported", row.no_answer_at_known,
-            row.beyond_rows, row.checked == 0 ? "none" : std::to_string(row.checked), row.refused,
-            row.threw, row.iterations, row.strict, row.strict_superbasic, row.strict_slack);
+        fmt::print("{:<24} {:>10} {:>7} {:>10} {:>16} {:>11} {:>7} {:>7} {:>6} {:>10} {:>7} {:>17} "
+                   "{:>12}\n",
+                   name, row.factorized, row.misses, row.not_looked, row.no_answer_at_known,
+                   row.beyond_rows, row.checked == 0 ? "none" : std::to_string(row.checked),
+                   row.refused, row.threw, row.iterations, row.strict, row.strict_superbasic,
+                   row.strict_slack);
     }
 }
 
@@ -466,6 +489,7 @@ int run(const Arguments &a) {
     }
     print_list("OPTIMAL_BEYOND_A_ROW", totals.beyond);
     print_list("REFUSED_BY_THE_CHECKER", totals.refused);
+    print_list("MISSES", totals.misses);
     print_list("THREW", totals.threw);
     print_list("NOT_JUDGED_AS_OPTIMAL", totals.not_judged);
     failed = failed || !totals.not_judged.empty();
@@ -483,7 +507,7 @@ int main(int argc, char **argv) {
         const std::optional<Arguments> a = read_arguments(argc, argv);
         if (!a) {
             std::fputs("usage: hven_qp_kernel_sets [--count N] [--first K] [--family NAME] "
-                       "[--truth NAME] [--quiet] [--list-unbounded] [--radius R]\n",
+                       "[--truth NAME] [--quiet] [--list-unbounded] [--radius R] [--certify]\n",
                        stderr);
             return 2;
         }

@@ -162,6 +162,8 @@ class Solve : private SolveVectors {
 
     // With `optimize` the optimality phase follows a feasible end.
     void run(const KernelStart &start, bool optimize);
+    // Instead of a run: whether the answer that `other` returns is certified, read by itself.
+    bool certifies(const Solve &other);
 
   private:
     // kReentry: from the optimality phase back to phase 1.
@@ -475,7 +477,8 @@ class Solve : private SolveVectors {
     Next optimality(Index cap);
     // These return false if the solve has ended.
     bool start_optimality();
-    bool read_gradient(); // at x, as cost_, with its error and the tolerance of a multiplier
+    void prepare_multipliers(); // what the readings of the gradient and the multipliers need
+    bool read_gradient();       // at x, as cost_, with its error and the tolerance of a multiplier
     bool relabel(Index l, LabelState to);
     Next optimality_iteration();
     Next optimality_reset(ResetKind kind);
@@ -567,14 +570,14 @@ class Solve : private SolveVectors {
     // `finished.search` says what was found. Otherwise a label has been released with its step, or
     // the factors or the labels are others, or the solve has ended.
     Work leave_point(const FinishedEnd &e);
-    // The labels to be asked, in their order.
-    [[nodiscard]] std::vector<Index> labels_to_ask(bool &skipped) const;
+    // Of the weakly held labels those to be asked, in their order.
+    [[nodiscard]] std::vector<Index> labels_to_ask(std::span<const Index> weak,
+                                                   bool &skipped) const;
     Work ask_label(Index l, bool known, const FinishedEnd &e, AskedLabels &found);
     // Along two_.direction, that of label q, whose curvature is negative: the step to the first
     // side, if every test allows it.
     Work step_down(Index q, bool known, cert::LineModel model, const FinishedEnd &e, WayDown &way);
     Work go_without_side(Index q, const cert::LineModel &model);
-    [[nodiscard]] bool is_weak_side(Index l) const;
     // A variable along which the objective and the rows are constant (cert::empty_column).
     [[nodiscard]] bool is_empty_column(Index l) const;
     // The limit of the multiplier of l in stored units.
@@ -587,6 +590,14 @@ class Solve : private SolveVectors {
     [[nodiscard]] bool replaces_the_kept_end() const;
     // Before the result is written: the kept end, where the last one is no better.
     void give_kept_end();
+    // What the finished point says of the second order (FinishedPoint::report), from the labels as
+    // `before` has them. kGoOn: the point can be judged; without a solution `unread` says why.
+    // kDone: a repair. kEnd: the solve has ended.
+    Work factorize_jointly(std::span<const cert::Standing> before, BasisReason &unread);
+    // Whether kIndicated becomes kCertified (second_order_certificate.cpp). After give_kept_end().
+    void certify_answer() noexcept;
+    // The same with an error bound for everything, over the superbasic labels alone. For the
+    // certificate (second_order_certificate.cpp).
     Work read_second_order(std::span<const cert::Standing> before, BasisReason &unread);
     // Whether every side at which a label stands holds the finished point: its multiplier, less the
     // error of this pass, is above the limit within which it would count as 0. For a bound it is

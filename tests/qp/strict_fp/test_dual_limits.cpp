@@ -143,6 +143,25 @@ TEST_F(DualLimits, EveryLimitIsRoundedDown) {
     }
 }
 
+// The other way: from above, with the error of the gradient added.
+TEST_F(DualLimits, TheLimitOfAWeaklyHeldLabelIsRoundedUp) {
+    hven::basis_test::Draw draw(20261227);
+    for (int c = 0; c < 400; ++c) {
+        const double g = std::ldexp(static_cast<double>(draw.below(1 << 20)) - 0x1p19 + 0.1,
+                                    static_cast<int>(draw.below(60)) - 40);
+        const double error = c % 2 == 0 ? 0.0 : 0x1p-40 * std::fabs(g);
+        const Dyadic size = larger(decode(1.0), dy_add(dy_abs(decode(g)), decode(error)));
+        const double limit = weak_limit(g, error, kTol);
+        const Dyadic exact = dy_mul(dy_mul(decode(10.0), decode(kTol)), size);
+        EXPECT_GE(dy_cmp(decode(limit), exact), 0);
+        EXPECT_LE(dy_cmp(decode(limit * (1.0 - 0x1p-49)), exact), 0);
+    }
+    for (const double none : {kNaN, kInf, -kInf, kMax}) {
+        EXPECT_EQ(weak_limit(none, kMax, kTol), kInf);
+        EXPECT_EQ(weak_limit(1.0, none == kMax ? kInf : std::fabs(none), kTol), kInf);
+    }
+}
+
 // std::max(1, NaN) is 1, and an infinite F_j would let everything pass.
 TEST_F(DualLimits, WithoutItsNumbersAColumnHasNoLimit) {
     const Columns a({{2.0, -3.0}});
