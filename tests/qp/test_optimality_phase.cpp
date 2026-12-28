@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -22,6 +23,7 @@
 #include "qp/kernel_sets/ends.h"
 #include "qp/support/cert_exact_oracle.h"
 #include "qp/support/kernel_test_support.h"
+#include "qp/support/same_members.h"
 
 namespace {
 
@@ -591,6 +593,46 @@ TEST_F(OptimalityPhase, AStepThatMovesNothingAddsItsRow) {
     EXPECT_EQ(r.labels.side[2], NonbasicSide::kUpper);
     EXPECT_EQ(r.counters.zero_steps, 1);
     EXPECT_EQ(r.optimality.steps, 0);
+}
+
+TEST_F(OptimalityPhase, ADeadlineInThePastEndsAtTheFirstPoll) {
+    Qp q{{}, {}, {{-1.0, 1.0}, {-1.0, 1.0}}};
+    q.cost = {-1.0, 0.0};
+    options.deadline = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+    const KernelResult r = solve(q.input());
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.reason, KernelReason::kTimeLimit);
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.optimality.iterations, 0);
+    ASSERT_EQ(r.x.size(), 2U);
+    EXPECT_EQ(r.labels.state.size(), 2U);
+}
+
+TEST_F(OptimalityPhase, ADeadlineInTheFutureChangesNothing) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    const KernelResult base = solve(q.input());
+    options.deadline = std::chrono::steady_clock::now() + std::chrono::hours(1);
+    const KernelResult with = solve(q.input());
+    EXPECT_EQ(with.status, base.status);
+    EXPECT_EQ(with.reason, base.reason);
+    EXPECT_EQ(with.x, base.x);
+    EXPECT_EQ(with.labels.state, base.labels.state);
+    EXPECT_EQ(with.labels.side, base.labels.side);
+    EXPECT_EQ(with.shift, base.shift);
+    EXPECT_EQ(with.tolerance_lower, base.tolerance_lower);
+    EXPECT_EQ(with.tolerance_upper, base.tolerance_upper);
+    EXPECT_EQ(with.multipliers, base.multipliers);
+    EXPECT_EQ(with.row_multipliers, base.row_multipliers);
+    EXPECT_EQ(with.bound_multipliers, base.bound_multipliers);
+    EXPECT_EQ(with.multiplier_state, base.multiplier_state);
+    EXPECT_EQ(with.held_by, base.held_by);
+    EXPECT_EQ(with.iterations, base.iterations);
+    EXPECT_EQ(with.iteration_cap, base.iteration_cap);
+    hven::test_support::expect_same_counts(with.counters, base.counters, "counters");
+    hven::test_support::expect_same_members(hven::test_support::members(with.optimality),
+                                            hven::test_support::members(base.optimality),
+                                            "optimality");
 }
 
 TEST_F(OptimalityPhase, AStopEndsThePhaseBeforeTheNextIteration) {

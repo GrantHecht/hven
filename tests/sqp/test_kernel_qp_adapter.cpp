@@ -9,6 +9,7 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -1103,6 +1104,26 @@ TEST(KernelQpAdapter, AStopAndALimitGiveNoAnswer) {
     EXPECT_EQ(refused(limited, Refusal::kIterationLimit), 1);
 }
 
+TEST(KernelQpAdapter, ADeadlineInThePastGivesNoAnswerAndNoPoint) {
+    Problem p({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
+    p.inequalities({{1.0, 1.0}}, {4.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer a =
+        adapter.solve({.qp = p.qp,
+                       .deadline = std::chrono::steady_clock::now() - std::chrono::seconds(1),
+                       .give_last_point = true});
+    EXPECT_EQ(a.refusal, Refusal::kTimeLimit);
+    EXPECT_FALSE(a.usable());
+    EXPECT_EQ(a.iterations, 0);
+    EXPECT_EQ(a.solution.x.size(), 0);
+    EXPECT_EQ(a.solution.status, QpStatus::kNumericalError);
+    ASSERT_TRUE(a.last_point);
+    EXPECT_TRUE(a.last_point->x_stands_in);
+    EXPECT_EQ(a.last_point->x, Vec::Zero(2));
+    EXPECT_EQ(refused(adapter, Refusal::kTimeLimit), 1);
+    expect_sums(adapter.counters());
+}
+
 TEST(KernelQpAdapter, WhatIsNoProblemThrows) {
     const Problem p({1.0}, {0.0}, {1.0});
     KernelQpAdapter adapter{QpOptions{}};
@@ -1360,6 +1381,7 @@ TEST(KernelQpAdapter, EveryRefusalHasAName) {
     std::sort(names.begin(), names.end());
     EXPECT_EQ(std::adjacent_find(names.begin(), names.end()), names.end());
     EXPECT_STREQ(to_string(Refusal::kWorseThanZero), "worse_than_zero");
+    EXPECT_STREQ(to_string(Refusal::kTimeLimit), "time_limit");
 }
 
 // ---- the start -------------------------------------------------------------------------------

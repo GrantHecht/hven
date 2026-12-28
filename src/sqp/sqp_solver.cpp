@@ -87,6 +87,22 @@ namespace hven {
 
 namespace {
 
+/// The instant at which a limit of `seconds` from `start` is reached, or none where the clock
+/// cannot represent it.
+std::optional<std::chrono::steady_clock::time_point>
+deadline_from(std::chrono::steady_clock::time_point start, double seconds) {
+    using Clock = std::chrono::steady_clock;
+    using Seconds = std::chrono::duration<double>;
+    const double room = Seconds(Clock::time_point::max() - start).count();
+    if (!(seconds < room * (1.0 - 1e-9)))
+        return std::nullopt;
+    return start + std::chrono::duration_cast<Clock::duration>(Seconds(seconds));
+}
+
+bool deadline_passed(const std::optional<std::chrono::steady_clock::time_point> &deadline) {
+    return deadline && std::chrono::steady_clock::now() >= *deadline;
+}
+
 // THE COLUMN FACTORS A CALLER-UNIT READING USES: the installed ones, or unit factors (held in
 // @p storage) when only the row/objective layer is scaled.
 const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage) {
@@ -1784,6 +1800,7 @@ Index &kernel_refusal(detail::MainKernelCounts &count, detail::KernelQpRefusal w
     using Why = detail::KernelQpRefusal;
     switch (why) {
     case Why::kStopped:
+    case Why::kTimeLimit:
         return count.refused_stopped;
     case Why::kIterationLimit:
     case Why::kSuperbasicLimit:
@@ -2805,6 +2822,7 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                                         {.qp = qp,
                                          .seed = &seed,
                                          .stop = kernel.stop,
+                                         .deadline = kernel.deadline,
                                          .inexact = &bounds,
                                          .compare_with_zero = false,
                                          .nlp_feasibility_tol = opts.common.feasibility_tol,
@@ -6626,6 +6644,7 @@ struct SqpSolverImpl::SolveState {
     // clock starts at solve entry; the factorization count is
     // `out.counters.factorizations`, restoration sub-solves folded in.
     std::chrono::steady_clock::time_point limit_clock_start{};
+    std::optional<std::chrono::steady_clock::time_point> kernel_deadline;
     // Which limit ended the solve, if one did; SolveStatus::kOptimal means none.
     SolveStatus limit_exit = SolveStatus::kOptimal;
     // THE CALLER-UNIT GUARD'S REFUSAL WINDOW (and its stasis rule):
@@ -8696,6 +8715,7 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
                                  // as the walk resolves it
                                  .radius = std::min(st.delta, opts_.qp.trust_region_radius),
                                  .stop = qp_stop_,
+                                 .deadline = st.kernel_deadline,
                                  .inexact = &bounds,
                                  .nlp_feasibility_tol = opts_.common.feasibility_tol,
                                  .give_last_point = !walk_behind_kernel_,
@@ -8707,7 +8727,7 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     mj.fall_since_left =
         a.usable() || !walk_behind_kernel_ ? a.fall_since_left : std::optional<double>{};
     mj.left_end = mj.fall_since_left ? std::move(a.left_end) : std::nullopt;
-    if (!a.usable() && !walk_behind_kernel_) {
+    if (!a.usable() && (!walk_behind_kernel_ || deadline_passed(st.kernel_deadline))) {
         // A failed subproblem. Without a last point (an exception, a call that did not begin) the
         // zero step stands in, as for a walk that threw.
         if (a.last_point) {
@@ -8757,6 +8777,7 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
         {.qp = qp,
          .seed = &seed,
          .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
+         .deadline = st.kernel_deadline,
          .inexact = &bounds,
          .compare_with_zero = false,
          .nlp_feasibility_tol = opts_.common.feasibility_tol,
@@ -8804,6 +8825,7 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
                 {.qp = st.qp,
                  .radius = std::min(radius, opts_.qp.trust_region_radius),
                  .stop = qp_stop_,
+                 .deadline = st.kernel_deadline,
                  .inexact = &bounds,
                  .nlp_feasibility_tol = opts_.common.feasibility_tol,
                  .use_declaration = false,
@@ -12741,17 +12763,23 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // abandoned work stays in the aggregates; the major it did not complete is not counted
     // (`counted`: the fold below already counted it). Armed solves only.
     std::optional<SqpMajorRow> row_at_xk;
-    if (qp_stop_ != nullptr) [[unlikely]] {
+    if (qp_stop_ != nullptr || st.kernel_deadline) [[unlikely]] {
         row_at_xk = mj.row;
     }
-    const auto abandon_stopped_qp = [&](bool counted) {
+    const auto abandon_stopped_qp = [&](bool counted, bool time = false) {
         st.out.counters.major_iters = iter;
         if (counted && st.full_step_funnel != nullptr) {
             --st.out.counters.diagnostics.full_step_majors;
         }
         mj.row = *row_at_xk;
         mj.row_qp_mode = trace_mode_of(opts_.qp_mode);
-        return stop_exit(!st.interrupted);
+        if (!time)
+            return stop_exit(!st.interrupted);
+        st.limit_exit = SolveStatus::kTimeLimit;
+        push_history(mj.row);
+        const bool best = st.mb.snap_valid &&
+                          detail::return_best_applies(opts_.common.return_best, st.limit_exit);
+        return best ? MajorOutcome::kFinishBudgetBest : MajorOutcome::kFinishCurrent;
     };
     // The end stands: the exit above, with what the check knows.
     const auto end_stands = [&](detail::EndWord word) {
@@ -13236,6 +13264,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
         return abandon_stopped_qp(true);
     }
+    if (deadline_passed(st.kernel_deadline))
+        return abandon_stopped_qp(true, true);
 
     // THE CAP RETRY, BEHIND `SqpOptions::
     // qp_iteration_limit_retry` AND OFF BY DEFAULT. A `kIterationLimit` exit says the subproblem
@@ -13904,6 +13934,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             return abandon_stopped_qp(true);
         }
+        if (deadline_passed(st.kernel_deadline))
+            return abandon_stopped_qp(true, true);
         rho0_ceiling_hit = report.rho0_ceiling_hit;
         bool ladder_usable = report.usable;
 #ifdef HVEN_TESTING
@@ -15058,6 +15090,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         ~QpStopGuard() { self->arm_qp_stop(nullptr); }
     } const qp_stop_guard{this};
     st.limit_clock_start = std::chrono::steady_clock::now();
+    if (opts_.common.time_limit_seconds && active_set_kernel_ && opts_.qp_mode == QpMode::kWalk &&
+        opts_.hessian_mode == SqpHessianMode::kExact && !experimental_.qp.converged_refinement)
+        st.kernel_deadline = deadline_from(st.limit_clock_start, *opts_.common.time_limit_seconds);
     prepare_solve(st, seam, x0, warm, std::move(strategy_in));
     struct BasisViewGuard {
         SqpSolverImpl *self;
@@ -15951,7 +15986,8 @@ SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
             kernel_rung_engine_ = std::make_shared<detail::KernelQpAdapter>(
                 kernel_options(), experimental_.certify_second_order);
         }
-        return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_};
+        return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_,
+                                         st.kernel_deadline};
     }
 #endif
     return std::nullopt;

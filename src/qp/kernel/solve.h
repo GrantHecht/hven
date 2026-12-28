@@ -8,6 +8,7 @@
 // phases share the point, the labels, the shifts, the tolerances and the basis layer.
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -321,11 +322,15 @@ class Solve : private SolveVectors {
     void raise(BasisReason reason) { end(layer_.end_solve(reason).reason); }
     // True: the caller has asked for the end, and the solve has ended.
     bool stopped() {
-        if (!stop_flag_set(options_.stop)) {
-            return false;
+        if (stop_flag_set(options_.stop)) {
+            end(KernelStatus::kIterationLimit, KernelReason::kStopRequested);
+            return true;
         }
-        end(KernelStatus::kIterationLimit, KernelReason::kStopRequested);
-        return true;
+        if (options_.deadline && std::chrono::steady_clock::now() >= *options_.deadline) {
+            end(KernelStatus::kIterationLimit, KernelReason::kTimeLimit);
+            return true;
+        }
+        return false;
     }
     // Phase 1 has no violated side left.
     Next hand_over();

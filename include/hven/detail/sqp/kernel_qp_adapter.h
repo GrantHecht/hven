@@ -102,6 +102,7 @@ enum class KernelQpRefusal : std::uint8_t {
     /// from 0.
     kWorseThanZero,
     kRepeatInfeasible, ///< the first solve gave a point, and the one from 0 "infeasible"
+    kTimeLimit,
     kCount
 };
 [[nodiscard]] const char *to_string(KernelQpRefusal r) noexcept;
@@ -219,6 +220,8 @@ struct KernelQpRequest {
     double radius = std::numeric_limits<double>::infinity();
     /// Read once per iteration of the kernel.
     const std::atomic<bool> *stop = nullptr;
+    /// The absolute deadline of the kernel, if any; passed as KernelOptions::deadline.
+    std::optional<std::chrono::steady_clock::time_point> deadline;
     /// The bounds an inexact answer has to meet, or null: then every kInexact is given, and the
     /// caller decides. Asked with the pure qp_inexact_verdict: no counter of the solver moves.
     const QpInexactBounds *inexact = nullptr;

@@ -5,6 +5,14 @@
 Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
 reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
 
+#### SQP: time limit inside an active-set QP
+
+- **Changed (internal, the active-set QP kernel, which no option selects): the SQP's
+  `common.time_limit_seconds` is also read inside a QP subproblem, not only between subproblems.**
+  A kernel QP that reaches the deadline ends with `kIterationLimit` and `kTimeLimit`; the solve ends
+  `kTimeLimit` at the current iterate with the same message and `return_best` rule as a limit hit
+  between two QPs, without retry, elastic step or restoration. No other solve changes.
+
 #### SQP: false verdicts on scaled solves
 
 - **Fixed: a solve scaled by columns or rows could report `optimal` or `acceptable` at a point that

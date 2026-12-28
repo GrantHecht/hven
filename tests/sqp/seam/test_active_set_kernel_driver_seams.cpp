@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -19,6 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -28,6 +30,7 @@
 #include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/globalization/funnel.h>
+#include <hven/detail/sqp/inner_boundary.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -66,12 +69,23 @@ Options options(bool kernel = true) {
     return o;
 }
 
+constexpr double kTimeLimitSeconds = 2.0;
+
+// Waits past a 2 s limit whose clock started no later than `start`.
+void wait_past_the_limit(const std::chrono::steady_clock::time_point &start) {
+    std::this_thread::sleep_until(start + std::chrono::seconds(2) + std::chrono::milliseconds(50));
+}
+
 // The Hock-Schittkowski problems on which this route is developed. The others are kept apart.
 constexpr std::array kDevelopmentSet{3,  5,  6,  7,  10, 11, 12, 14, 15, 22, 25, 26,
                                      27, 28, 30, 33, 35, 39, 40, 43, 45, 77, 79};
 
 struct Solved : SqpResult {
     hven::detail::MainKernelCounts kernel;
+    hven::detail::InnerFailures inner;
+    Index walks(hven::detail::InnerPlace p) const {
+        return inner.walks[static_cast<std::size_t>(p)];
+    }
 };
 
 SqpSolver solver(const Options &o) {
@@ -81,8 +95,10 @@ SqpSolver solver(const Options &o) {
 }
 
 template <class... Args> Solved solve_with(SqpSolver &s, Args &&...args) {
-    Solved r{s.solve(std::forward<Args>(args)...), {}};
-    r.kernel = hven::detail::SqpSolverAccess::impl(s).kernel_counts();
+    Solved r{s.solve(std::forward<Args>(args)...), {}, {}};
+    const hven::detail::SqpSolverImpl &impl = hven::detail::SqpSolverAccess::impl(s);
+    r.kernel = impl.kernel_counts();
+    r.inner = impl.inner_failures();
     return r;
 }
 
@@ -219,6 +235,157 @@ TEST_F(ActiveSetKernelDriverSeams, WithoutAnAnswerTheSolveIsTheWalks) {
     }
     EXPECT_GT(asked, 0);
     EXPECT_LE(parted, 5);
+}
+
+// A deadline passed at the start of the main subproblem of a later major is refused by the kernel
+// at its first poll, and the solve ends at the last accepted point, as a limit between QPs does.
+TEST_F(ActiveSetKernelDriverSeams, ADeadlineRefusalEndsAtTheLastAcceptedPoint) {
+    Options o = options();
+    o.trust_region_initial = 0.5;
+    o.common.time_limit_seconds = kTimeLimitSeconds;
+    SqpSolver s = solver(o);
+    Vec last = Vec::Zero(2);
+    Index seen = 0;
+    s.set_iteration_callback([&](const IterationEvent &e) {
+        if (e.sqp && e.sqp->depth == 0) {
+            last = e.x;
+            ++seen;
+        }
+        return CallbackAction::kContinue;
+    });
+    std::chrono::steady_clock::time_point start;
+    int calls = 0;
+    KernelSeam::on_start = [&](const hven::detail::kernel::KernelStart &) {
+        ++calls;
+        if (calls == 1) {
+            start = std::chrono::steady_clock::now();
+        } else if (calls == 2) {
+            wait_past_the_limit(start);
+        }
+    };
+    const Solved r = solve_with(s, hven::detail::problem_ref(hill(1.0)), Vec::Zero(2));
+    EXPECT_EQ(calls, 2);
+    EXPECT_EQ(r.kernel.asked, 2);
+    EXPECT_EQ(r.kernel.optimal + r.kernel.inexact + r.kernel.infeasible, 1);
+    EXPECT_EQ(r.kernel.refused_stopped, 1);
+    EXPECT_EQ(r.kernel.refused_limit, 0);
+    EXPECT_EQ(r.kernel.refused_unproved, 0);
+    EXPECT_EQ(r.kernel.refused_uncertified, 0);
+    EXPECT_EQ(r.kernel.refused_basis, 0);
+    EXPECT_EQ(r.kernel.refused_inexact, 0);
+    EXPECT_EQ(r.kernel.refused_worse_than_zero, 0);
+    EXPECT_EQ(r.kernel.refused_other, 0);
+    EXPECT_EQ(r.walks(hven::detail::InnerPlace::kWalk), 0);
+    EXPECT_EQ(r.kernel.end.asked, 0);
+    EXPECT_EQ(r.iterations, 1);
+    ASSERT_GE(seen, 1);
+    EXPECT_EQ(r.status, SolveStatus::kTimeLimit);
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_NE(r.message.find("time limit reached (time_limit_seconds = 2)"), std::string::npos);
+    EXPECT_EQ(r.x, last);
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_shrink, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_regularization, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_numerical_exits, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_maxiter_exits, 0);
+}
+
+// The answer itself is usable: the deadline passed while it was made, and the solve ends at the
+// last accepted point all the same.
+TEST_F(ActiveSetKernelDriverSeams, AUsableAnswerAtTheDeadlineEndsAtTheLastAcceptedPoint) {
+    Options o = options();
+    o.trust_region_initial = 0.5;
+    o.common.time_limit_seconds = kTimeLimitSeconds;
+    SqpSolver s = solver(o);
+    Vec last = Vec::Zero(2);
+    s.set_iteration_callback([&](const IterationEvent &e) {
+        if (e.sqp && e.sqp->depth == 0) {
+            last = e.x;
+        }
+        return CallbackAction::kContinue;
+    });
+    std::chrono::steady_clock::time_point start;
+    int calls = 0;
+    KernelSeam::on_result = [&](int, KernelResult &) {
+        ++calls;
+        if (calls == 1) {
+            start = std::chrono::steady_clock::now();
+        } else if (calls == 2) {
+            wait_past_the_limit(start);
+        }
+    };
+    const Solved r = solve_with(s, hven::detail::problem_ref(hill(1.0)), Vec::Zero(2));
+    EXPECT_EQ(calls, 2);
+    EXPECT_EQ(r.kernel.asked, 2);
+    EXPECT_EQ(r.kernel.end.asked, 0);
+    EXPECT_EQ(r.kernel.optimal + r.kernel.inexact + r.kernel.infeasible, r.kernel.asked);
+    EXPECT_EQ(r.iterations, 1);
+    EXPECT_EQ(r.status, SolveStatus::kTimeLimit);
+    EXPECT_NE(r.message.find("time limit reached (time_limit_seconds = 2)"), std::string::npos);
+    EXPECT_EQ(r.x, last);
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_numerical_exits, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_maxiter_exits, 0);
+}
+
+// A refusal in the check at the end leaves the end standing, as a stop token requested there does:
+// same status, same words. The deadline passes in the check's start hook.
+TEST_F(ActiveSetKernelDriverSeams, ADeadlineRefusalInTheEndCheckLeavesTheEnd) {
+    const QpAsNlpModel model = hill(1.0, true, 0.5);
+    Options o = options();
+    o.common.time_limit_seconds = kTimeLimitSeconds;
+    int calls = 0;
+    SqpSolver s = solver(o);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    std::chrono::steady_clock::time_point start;
+    std::vector<KernelReason> reasons;
+    KernelSeam::on_start = [&](const hven::detail::kernel::KernelStart &) {
+        ++calls;
+        if (calls == 1) {
+            start = std::chrono::steady_clock::now();
+        } else if (calls == 2) {
+            wait_past_the_limit(start);
+        }
+    };
+    KernelSeam::on_result = [&](int, KernelResult &r) { reasons.push_back(r.reason); };
+    const Solved refused = solve_with(s, hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(calls, 2);
+    ASSERT_EQ(reasons.size(), 2u);
+    EXPECT_EQ(reasons[1], KernelReason::kTimeLimit);
+    EXPECT_EQ(refused.kernel.asked, 1);
+    EXPECT_EQ(refused.kernel.optimal + refused.kernel.inexact + refused.kernel.infeasible, 1);
+    EXPECT_EQ(refused.kernel.end.asked, 1);
+    EXPECT_EQ(refused.kernel.end.passed, 0);
+    EXPECT_EQ(refused.kernel.end.trials, 0);
+
+    reset();
+    StopSource source;
+    calls = 0;
+    reasons.clear();
+    KernelSeam::on_start = [&](const hven::detail::kernel::KernelStart &) {
+        if (++calls == 2) {
+            source.request_stop();
+        }
+    };
+    KernelSeam::on_result = [&](int, KernelResult &r) { reasons.push_back(r.reason); };
+    SolveBudget budget;
+    budget.stop = source.token();
+    SqpSolver s2 = solver(o);
+    hven::detail::SqpSolverAccess::impl(s2).use_active_set_kernel(true, false);
+    const Solved stopped =
+        solve_with(s2, hven::detail::problem_ref(model), model.start_point(), budget);
+    EXPECT_EQ(calls, 2);
+    ASSERT_EQ(reasons.size(), 2u);
+    EXPECT_EQ(reasons[1], KernelReason::kStopRequested);
+    EXPECT_EQ(stopped.kernel.asked, 1);
+    EXPECT_EQ(stopped.kernel.optimal + stopped.kernel.inexact + stopped.kernel.infeasible, 1);
+    EXPECT_EQ(stopped.kernel.end.asked, 1);
+    EXPECT_EQ(stopped.kernel.end.passed, 0);
+    EXPECT_EQ(stopped.kernel.end.trials, 0);
+    EXPECT_EQ(refused.status, stopped.status);
+    EXPECT_EQ(refused.message, stopped.message);
 }
 
 // What the kernel says of a way down is counted with every answer, taken or not, and the word on
@@ -1764,6 +1931,68 @@ bool same_bits(const Vec &a, const Vec &b) {
         }
     }
     return true;
+}
+
+// The default engine with a limit it does not reach does what it does without a limit, in every
+// counter and in every bit.
+TEST_F(ActiveSetKernelDriverSeams, ADefaultEngineLimitNotReachedChangesNothing) {
+    const QpAsNlpModel m = hill(1.0);
+    const Solved plain = solve(m, options(false));
+    ASSERT_EQ(plain.status, SolveStatus::kOptimal);
+    Options o = options(false);
+    o.common.time_limit_seconds = 1000.0;
+    const Solved r = solve(m, o);
+    EXPECT_EQ(r.status, plain.status);
+    EXPECT_EQ(r.stop_reason, plain.stop_reason);
+    EXPECT_EQ(r.iterations, plain.iterations);
+    EXPECT_EQ(r.kernel.asked, 0);
+    EXPECT_TRUE(same_bits(r.x, plain.x));
+    EXPECT_TRUE(same_bits(r.lambda, plain.lambda));
+    EXPECT_TRUE(same_bits(r.z, plain.z));
+    EXPECT_TRUE(same_bits(r.f, plain.f));
+    EXPECT_EQ(r.work.objective_evals, plain.work.objective_evals);
+    EXPECT_EQ(r.work.gradient_evals, plain.work.gradient_evals);
+    EXPECT_EQ(r.work.constraint_evals, plain.work.constraint_evals);
+    EXPECT_EQ(r.work.jacobian_evals, plain.work.jacobian_evals);
+    EXPECT_EQ(r.work.hessian_evals, plain.work.hessian_evals);
+    EXPECT_EQ(r.work.factorizations, plain.work.factorizations);
+    std::ostringstream counters_r, counters_plain;
+    dump_counters(r, counters_r);
+    dump_counters(plain, counters_plain);
+    EXPECT_EQ(counters_r.str(), counters_plain.str());
+}
+
+// A limit past what steady_clock can represent from the clock start is no deadline: the solve
+// with one ends like the solve without a limit, in every counter and in every bit of x.
+TEST_F(ActiveSetKernelDriverSeams, ALimitTheClockCannotRepresentIsNoDeadline) {
+    const QpAsNlpModel m = hill(1.0);
+    const Solved plain = solve(m, options());
+    ASSERT_GT(plain.kernel.asked, 0);
+    for (const double limit : {1e20, std::numeric_limits<double>::max()}) {
+        SCOPED_TRACE(limit);
+        Options o = options();
+        o.common.time_limit_seconds = limit;
+        const Solved r = solve(m, o);
+        EXPECT_EQ(r.status, plain.status);
+        EXPECT_EQ(r.stop_reason, plain.stop_reason);
+        EXPECT_EQ(r.iterations, plain.iterations);
+        EXPECT_TRUE(same_bits(r.x, plain.x));
+        EXPECT_EQ(r.work.objective_evals, plain.work.objective_evals);
+        EXPECT_EQ(r.work.gradient_evals, plain.work.gradient_evals);
+        EXPECT_EQ(r.work.constraint_evals, plain.work.constraint_evals);
+        EXPECT_EQ(r.work.jacobian_evals, plain.work.jacobian_evals);
+        EXPECT_EQ(r.work.hessian_evals, plain.work.hessian_evals);
+        EXPECT_EQ(r.work.factorizations, plain.work.factorizations);
+        EXPECT_EQ(r.kernel.asked, plain.kernel.asked);
+        EXPECT_EQ(r.kernel.iterations, plain.kernel.iterations);
+        EXPECT_EQ(r.kernel.factorizations, plain.kernel.factorizations);
+        EXPECT_EQ(r.kernel.refused_stopped, plain.kernel.refused_stopped);
+        EXPECT_EQ(r.kernel.refused_limit, plain.kernel.refused_limit);
+        std::ostringstream counters_r, counters_plain;
+        dump_counters(r, counters_r);
+        dump_counters(plain, counters_plain);
+        EXPECT_EQ(counters_r.str(), counters_plain.str());
+    }
 }
 
 // A CALL THAT ENDS IN AN EXCEPTION IS AN ORDINARY REFUSAL AND NOTHING ELSE. The same call of the

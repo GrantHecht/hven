@@ -4,6 +4,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -212,6 +213,9 @@ struct KernelOptions {
     /// a step is made as a whole or not at all: a label that was released and has not moved gets
     /// its old state back. The solve then ends with kIterationLimit and kStopRequested.
     const std::atomic<bool> *stop = nullptr;
+    /// Disengaged, or the instant at which the solve ends with kIterationLimit and kTimeLimit. Read
+    /// at every poll of stopped(), after stop, and only when set; without it no clock is read.
+    std::optional<std::chrono::steady_clock::time_point> deadline;
 };
 
 enum class KernelStatus : std::uint8_t {
@@ -313,6 +317,7 @@ enum class KernelReason : std::uint8_t {
     kTerminalUntested,      ///< nothing is left to release. No solve ends with it: it names
                             ///< the answer in KernelOptions::trace and
                             ///< OptimalityCounters::exit_refactorized_end
+    kTimeLimit,             ///< KernelOptions::deadline was reached
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
 [[nodiscard]] std::string_view to_string(KernelReason reason);

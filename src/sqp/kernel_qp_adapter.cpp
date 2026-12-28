@@ -216,6 +216,8 @@ Refusal refusal_of(const KernelResult &r) {
     switch (r.reason) {
     case KernelReason::kStopRequested:
         return Refusal::kStopped;
+    case KernelReason::kTimeLimit:
+        return Refusal::kTimeLimit;
     case KernelReason::kIterationCap:
     case KernelReason::kPhase1Budget:
         return Refusal::kIterationLimit;
@@ -299,6 +301,8 @@ const char *to_string(KernelQpRefusal r) noexcept {
         return "not_finite";
     case Refusal::kWorseThanZero:
         return "worse_than_zero";
+    case Refusal::kTimeLimit:
+        return "time_limit";
     case Refusal::kRepeatInfeasible:
         return "repeat_infeasible";
     case Refusal::kCount:
@@ -741,6 +745,7 @@ bool puts_point_in_doubt(Refusal why) {
     switch (why) {
     case Refusal::kNone:
     case Refusal::kStopped:
+    case Refusal::kTimeLimit:
     case Refusal::kWindowElsewhere:
     case Refusal::kCrossedBounds:
     case Refusal::kInvalidInput:
@@ -836,6 +841,7 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     kernel::KernelOptions o;
     o.max_iterations = static_cast<KIndex>(options.max_iterations.value_or(0));
     o.stop = c.request.stop;
+    o.deadline = c.request.deadline;
     // No trace: the kernel would call it in the mode of this file, not in that of the caller.
     o.leave_points = c.request.leave_points;
     o.certify_second_order = certifies;

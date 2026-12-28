@@ -8,10 +8,12 @@
 // them are real. Compiled only into hven_sqp_seam_tests.
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <limits>
 #include <numeric>
 #include <set>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -275,6 +277,43 @@ Solved solve(const NlpModel &m, const SqpOptions &o = quiet(), bool walk_behind 
 
 // The row x0 + x1 = 2 cannot be met within 0.5 of (0, 0).
 LineProblem far_line() { return LineProblem(0.0, 0.0); }
+
+constexpr double kTimeLimitSeconds = 2.0;
+
+// Waits past a 2 s limit whose clock started no later than `start`.
+void wait_past_the_limit(const std::chrono::steady_clock::time_point &start) {
+    std::this_thread::sleep_until(start + std::chrono::seconds(2) + std::chrono::milliseconds(50));
+}
+
+// The answer of a rung in the iteration of the deadline is usable; the solve still ends at the
+// major's start once the ladder has returned, with no trial formed.
+TEST_F(KernelElasticRungs, ADeadlineInARungEndsTheSolve) {
+    SqpOptions o = quiet(0.5);
+    o.common.time_limit_seconds = kTimeLimitSeconds;
+    const LineProblem m = far_line();
+    std::chrono::steady_clock::time_point start;
+    Index calls = 0;
+    Seam::on_result = [&](int, KernelResult &) {
+        ++calls;
+        if (calls == 1) {
+            start = std::chrono::steady_clock::now();
+        } else if (calls == 2) {
+            wait_past_the_limit(start);
+        }
+    };
+    const Solved r = solve(m, o);
+    EXPECT_EQ(r.status, SolveStatus::kTimeLimit);
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_NE(r.message.find("time limit reached (time_limit_seconds = 2)"), std::string::npos);
+    EXPECT_GE(r.rungs.asked, 1);
+    EXPECT_GT(r.rungs.iterations, 0);
+    EXPECT_TRUE(r.x.isZero(0.0));
+    EXPECT_EQ(r.counters.major_iters, 0);
+    EXPECT_EQ(r.iterations, 0);
+    EXPECT_EQ(r.counters.steps_accepted + r.counters.rejected_steps, 0);
+    EXPECT_EQ(r.walks(InnerPlace::kElasticWalk), 0);
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+}
 
 TEST_F(KernelElasticRungs, AreTheKernelsWithoutTheWalkBehindIt) {
     SqpSolver s(quiet(0.5));

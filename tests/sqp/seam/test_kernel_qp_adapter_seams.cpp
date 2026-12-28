@@ -305,6 +305,7 @@ TEST_F(KernelQpAdapterSeams, EveryEndOfTheKernelHasItsRefusal) {
           Case{St::kNoVerdict, Re::kInfeasibleUncertified, Refusal::kInfeasibleUnproved},
           Case{St::kIterationLimit, Re::kPhase1Budget, Refusal::kIterationLimit},
           Case{St::kIterationLimit, Re::kStopRequested, Refusal::kStopped},
+          Case{St::kIterationLimit, Re::kTimeLimit, Refusal::kTimeLimit},
           Case{St::kSizeLimit, Re::kSuperbasicLimit, Refusal::kSuperbasicLimit},
           Case{St::kInfeasible, Re::kCrossedBounds, Refusal::kKernelDefect},
           Case{St::kFeasible, Re::kNone, Refusal::kKernelDefect}}) {

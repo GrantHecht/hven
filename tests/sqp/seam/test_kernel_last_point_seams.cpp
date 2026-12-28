@@ -169,7 +169,8 @@ TEST_F(KernelLastPoint, SomeRefusalsPutThePointInDoubt) {
         {St::kSizeLimit, Re::kSuperbasicLimit, KernelQpRefusal::kSuperbasicLimit, true},
         {St::kNumericalError, Re::kUnbounded, KernelQpRefusal::kUnbounded, false},
         {St::kNumericalError, Re::kBoxContractViolation, KernelQpRefusal::kKernelDefect, false},
-        {St::kIterationLimit, Re::kStopRequested, KernelQpRefusal::kStopped, false}};
+        {St::kIterationLimit, Re::kStopRequested, KernelQpRefusal::kStopped, false},
+        {St::kIterationLimit, Re::kTimeLimit, KernelQpRefusal::kTimeLimit, false}};
     for (const auto &c : cases) {
         SCOPED_TRACE(to_string(c.refusal));
         Seam::on_result = [&](int, KernelResult &r) {

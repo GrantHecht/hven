@@ -1244,6 +1244,7 @@ struct ElasticRungKernel {
     KernelQpAdapter &adapter; ///< a rung has a shape of its own: not the main subproblem's adapter
     const std::atomic<bool> *stop = nullptr;
     ElasticKernelCounts &counts;
+    std::optional<std::chrono::steady_clock::time_point> deadline;
     double row_limit = 0.0; ///< of the rungs of this entry; 0: the option (qp_row_limit.h)
 };
 
@@ -1495,7 +1496,7 @@ struct MainKernelCounts {
     Index inexact = 0; ///< and accepted
     Index infeasible = 0;
     Index infeasible_in_window = 0; ///< of them, where the radius cuts the box
-    Index refused_stopped = 0;
+    Index refused_stopped = 0;      ///< kStopRequested or kTimeLimit
     Index refused_limit = 0;
     Index refused_unproved = 0;    ///< infeasible without a proof
     Index refused_uncertified = 0; ///< an end point that failed its tests of feasibility

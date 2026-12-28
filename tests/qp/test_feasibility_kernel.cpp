@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cfenv>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -24,6 +25,7 @@
 #include "qp/support/basis_test_support.h"
 #include "qp/support/kernel_random_problems.h"
 #include "qp/support/kernel_test_support.h"
+#include "qp/support/same_members.h"
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
@@ -1079,6 +1081,51 @@ TEST(FeasibilityKernel, AStopEndsTheSolveBeforeTheNextIteration) {
     }
 }
 
+TEST(FeasibilityKernel, ADeadlineInThePastEndsAtTheFirstPoll) {
+    const Qp q({{1.0, 1.0}}, {{10.0, 10.0}}, {{0.0, 10.0}, {0.0, 10.0}});
+    KernelOptions o;
+    o.deadline = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+    const KernelResult r = find_feasible_point(q.input(), {}, o);
+    EXPECT_EQ(end_defect(q.input(), r), "");
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.reason, KernelReason::kTimeLimit);
+    EXPECT_EQ(r.iterations, 0);
+    ASSERT_EQ(r.x.size(), 2U);
+    EXPECT_GE(r.x[0], 0.0);
+    EXPECT_LE(r.x[0], 10.0);
+    EXPECT_GE(r.x[1], 0.0);
+    EXPECT_LE(r.x[1], 10.0);
+    EXPECT_EQ(r.labels.state.size(), 3U);
+    EXPECT_EQ(r.labels.side.size(), 3U);
+}
+
+TEST(FeasibilityKernel, ADeadlineInTheFutureChangesNothing) {
+    const Qp q = three_terms();
+    KernelOptions o;
+    o.deadline = std::chrono::steady_clock::now() + std::chrono::hours(1);
+    const KernelResult base = find_feasible_point(q.input(), {});
+    const KernelResult with = find_feasible_point(q.input(), {}, o);
+    EXPECT_EQ(with.status, base.status);
+    EXPECT_EQ(with.reason, base.reason);
+    EXPECT_EQ(with.x, base.x);
+    EXPECT_EQ(with.labels.state, base.labels.state);
+    EXPECT_EQ(with.labels.side, base.labels.side);
+    EXPECT_EQ(with.shift, base.shift);
+    EXPECT_EQ(with.tolerance_lower, base.tolerance_lower);
+    EXPECT_EQ(with.tolerance_upper, base.tolerance_upper);
+    EXPECT_EQ(with.multipliers, base.multipliers);
+    EXPECT_EQ(with.row_multipliers, base.row_multipliers);
+    EXPECT_EQ(with.bound_multipliers, base.bound_multipliers);
+    EXPECT_EQ(with.multiplier_state, base.multiplier_state);
+    EXPECT_EQ(with.held_by, base.held_by);
+    EXPECT_EQ(with.iterations, base.iterations);
+    EXPECT_EQ(with.iteration_cap, base.iteration_cap);
+    hven::test_support::expect_same_counts(with.counters, base.counters, "counters");
+    hven::test_support::expect_same_members(hven::test_support::members(with.optimality),
+                                            hven::test_support::members(base.optimality),
+                                            "optimality");
+}
+
 // ---- the start -------------------------------------------------------------------------------
 
 TEST(FeasibilityKernel, AValueThatIsNotFiniteStartsAtZero) {
@@ -1393,6 +1440,7 @@ TEST(FeasibilityKernel, AMultiplierIsScaledBackByAPowerThatIsNoDouble) {
 TEST(FeasibilityKernel, ReasonsHaveNames) {
     EXPECT_EQ(to_string(KernelReason::kPhase1Budget), "phase1_budget");
     EXPECT_EQ(to_string(KernelReason::kStopRequested), "stop_requested");
+    EXPECT_EQ(to_string(KernelReason::kTimeLimit), "time_limit");
     EXPECT_EQ(to_string(KernelReason::kInfeasibleUncertified), "infeasible_uncertified");
     EXPECT_EQ(to_string(KernelReason::kFeasibilityUncertified), "feasibility_uncertified");
     EXPECT_EQ(to_string(KernelReason::kFpEnvironmentUnsupported), "fp_environment_unsupported");

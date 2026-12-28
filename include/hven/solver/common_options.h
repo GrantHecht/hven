@@ -129,11 +129,12 @@ struct CommonOptions {
     ///
     /// Wall-clock limit in seconds, measured from solve entry. Read at iteration
     /// boundaries; reaching it ends the solve with `SolveStatus::kTimeLimit` at
-    /// the current iterate. NOT REPRODUCIBLE: the iteration a timed-out solve stops
-    /// at depends on the machine and its load, so a run that must be repeatable
-    /// (a benchmark, a regression baseline) leaves this empty and bounds work with
-    /// `max_factorizations` or `max_iterations`. Empty (the default) is no limit.
-    /// An engaged value must be finite and > 0.
+    /// the current iterate. The active-set kernel, which no option selects, reads
+    /// it inside a subproblem as well. NOT REPRODUCIBLE: the iteration a timed-out
+    /// solve stops at depends on the machine and its load, so a run that must be
+    /// repeatable (a benchmark, a regression baseline) leaves this empty and bounds
+    /// work with `max_factorizations` or `max_iterations`. Empty (the default) is no
+    /// limit. An engaged value must be finite and > 0.
     std::optional<double> time_limit_seconds;
 
     /// Console output; each rung prints what the one below it prints.

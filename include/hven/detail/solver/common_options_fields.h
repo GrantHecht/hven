@@ -70,11 +70,12 @@
       "\n"                                                                                         \
       "Wall-clock limit in seconds, measured from solve entry. Read at iteration\n"                \
       "boundaries; reaching it ends the solve with `SolveStatus::kTimeLimit` at\n"                 \
-      "the current iterate. NOT REPRODUCIBLE: the iteration a timed-out solve stops\n"             \
-      "at depends on the machine and its load, so a run that must be repeatable\n"                 \
-      "(a benchmark, a regression baseline) leaves this empty and bounds work with\n"              \
-      "`max_factorizations` or `max_iterations`. Empty (the default) is no limit.\n"               \
-      "An engaged value must be finite and > 0.")                                                  \
+      "the current iterate. The active-set kernel, which no option selects, reads\n"              \
+      "it inside a subproblem as well. NOT REPRODUCIBLE: the iteration a timed-out\n"             \
+      "solve stops at depends on the machine and its load, so a run that must be\n"               \
+      "repeatable (a benchmark, a regression baseline) leaves this empty and bounds\n"            \
+      "work with `max_factorizations` or `max_iterations`. Empty (the default) is no\n"           \
+      "limit. An engaged value must be finite and > 0.")                                           \
     X(verbosity, r_any(),                                                                          \
       "Console output; each rung prints what the one below it prints.\n"                           \
       "\n"                                                                                         \
