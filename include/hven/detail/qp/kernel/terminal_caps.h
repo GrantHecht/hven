@@ -458,11 +458,14 @@ struct SecondOrderEvidence {
 /// 10 u M sum_ij |H_ij| max_i z_i^2, the estimated rounding error of that entry, which is z'Hz. M
 /// is the estimated condition of the basis, 1 without rows; where the estimate is not finite no
 /// pivot is above. It is no proof: the word can stand at a point that is no minimizer, even at a
-/// maximizer. With one label that takes an M far below the condition. With several it can happen
-/// with a right M too: a later pivot carries the error of the earlier ones, divided by them, and
-/// its limit counts that of its own diagonal entry only. The limit is one of the whole of H and of
-/// z, so the units of the variables count: a curvature of 1e-16 in one variable, beside one of 1 in
-/// another, is not verified even where both are exact.
+/// maximizer. Through rounding, with one label, that takes an M far below the condition. With
+/// several it can happen with a right M too: a later pivot carries the error of the earlier ones,
+/// divided by them, and its limit counts that of its own diagonal entry only. A small price is a
+/// cause of its own, at any condition: above its limit it counts as holding its side, and a
+/// movement off that side can still have a slope that counts as 0, as in the example at kCertified
+/// with - 9e-10 y besides, where 0 is no minimizer. The limit of a pivot is one of the whole of H
+/// and of z, so the units of the variables count: a curvature of 1e-16 in one variable, beside one
+/// of 1 in another, is not verified even where both are exact.
 enum class SecondOrder : std::uint8_t {
     kConvex,
     kDeclared,

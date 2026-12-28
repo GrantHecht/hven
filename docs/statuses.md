@@ -515,9 +515,12 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 
   Two remarks in the message say what is not known of the second order; the status stays `kOptimal`
   with both. `second order not verified`: the check settled nothing, or the budget or the Hessian
-  for it was missing. `second order passed a test in double precision, not proved`: the check found
-  no way down, but rounding can hide one, above all with several free variables; the experimental
-  key `sqp.certify_second_order` asks for a proof, and where one is found there is no remark.
+  for it was missing, or the check saw a way down and no step along it was accepted, or the solve
+  went on from this point and came back to it because it found no better end. `second order passed a
+  test in double precision, not proved`: the check found no way down, but one can be hidden, by
+  rounding, above all with several free variables, or by a price just above the size that counts as
+  0. The experimental key `sqp.certify_second_order` asks for a proof of the statement below. Where
+  one is found, or with `qp.hessian_known_convex`, this second remark is left out.
 
   If the solve goes on, the earlier point is kept. A later optimal point is returned instead of it
   if its objective is lower, or, where the check has passed or was not needed there, if it is higher
@@ -548,7 +551,8 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   The solver screens the prices of selected inequalities. Converting a very small row price back to
   the subproblem's units can put it below the screening threshold. The minimizer can be a very local
   one, and the original subproblem may still allow descent: `min y^2/2 - 20xy + 2e-8x` with
-  `0 <= x <= 1` and `|y| <= 1` is certified at 0 and falls from about `x = 1e-10` on. If the solved
+  `0 <= x <= 1` and `|y| <= 1` is certified at 0 and falls from about `x = 1e-10` on. With
+  `- 9e-10y` in the objective besides, 0 is certified too and is no minimizer at all. If the solved
   subproblem leaves aside a variable that can move and is in no term of it, the message says that
   the second order is not verified.
 
