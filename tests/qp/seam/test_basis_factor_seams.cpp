@@ -629,6 +629,19 @@ TEST_F(BasisFactorSeams, ABoundDoesNotEndARefutation) {
     EXPECT_EQ(f.certified_bound().source, BoundSource::kReading);
 }
 
+// The factors of a basis that was proved near-singular are not solved with again, also if the
+// memory for its rank factorization is exhausted.
+TEST_F(BasisFactorSeams, ARefutedBasisHasNoFactorsWhenTheMemoryEnds) {
+    start();
+    accept();
+    ASSERT_TRUE(f.usable());
+    Seam::on_factorize = [](const Seam::Request &) -> std::optional<Seam::FactorAnswer> {
+        throw std::bad_alloc();
+    };
+    EXPECT_THROW((void)f.read_refuted(), std::bad_alloc);
+    EXPECT_FALSE(f.usable());
+}
+
 TEST_F(BasisFactorSeams, ATransposedRightHandSideFollowsAReorderingRefactorization) {
     // A slack enters behind a structural; the refactorization moves it to the front.
     start();

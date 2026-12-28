@@ -731,6 +731,7 @@ TEST(BasisFactor, AReadingRefutesWhatTheFactorsDoNotShow) {
     EXPECT_LT(f.counters().reading_solves, 42); // the first large row decides
     EXPECT_FALSE(f.certified_bound().defined());
     EXPECT_EQ(f.read_refuted().event, BasisEvent::kRepair);
+    EXPECT_EQ(f.evidence(), RankEvidence::kRefuted);
     // An order that is not refuted has a bound.
     const Problem small = triangular_ones(8);
     const Data e(small);
