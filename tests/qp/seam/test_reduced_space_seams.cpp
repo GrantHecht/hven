@@ -402,9 +402,25 @@ TEST_F(JudgedSolves, NothingIsSolvedThatCannotChangeTheStatement) {
     EXPECT_EQ(r.reduced.judged_runs, 0);
 }
 
+// Whether doubles are rounded to nearest. On x86-64 that is the rounding of MXCSR, which the
+// library restores; std::fegetround() may read the x87 control word instead, which it leaves alone.
+bool doubles_round_to_nearest() {
+    const volatile double one = 1.0, tiny = 0x1p-60;
+    const volatile double above = one + tiny, below = one - tiny, negative = -one - tiny;
+    return above == one && below == one && negative == -one;
+}
+
+// The floating-point environment of the thread, both control words on x86-64, put back at the end.
+struct KeptEnvironment {
+    std::fenv_t kept;
+    KeptEnvironment() { std::fegetenv(&kept); }
+    ~KeptEnvironment() { std::fesetenv(&kept); }
+};
+
 // The certificate reads the basis and runs over the label once more, with a layer of its own.
 // Whatever happens to it there, the answer is that of a solve without it.
 TEST_F(JudgedSolves, NothingOfTheCertificateIsLeftButItsWord) {
+    const KeptEnvironment environment;
     const KernelResult plain = solve(q, h);
     options.certify_second_order = true;
     KernelResult r = solve(q, h);
@@ -458,7 +474,7 @@ TEST_F(JudgedSolves, NothingOfTheCertificateIsLeftButItsWord) {
         EXPECT_EQ(r.iterations, plain.iterations);
         EXPECT_EQ(r.counters.exit_answer_discarded, 0);
         EXPECT_EQ(r.optimality.repaired_columns, 0);
-        EXPECT_EQ(std::fegetround(), FE_TONEAREST);
+        EXPECT_TRUE(doubles_round_to_nearest());
     }
 }
 
