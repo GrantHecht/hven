@@ -1295,10 +1295,10 @@ TEST(RestorationModel, IsTheSmoothL1FeasibilityProblemAtAPositiveProximity) {
 // the restoration mechanism; the STATUS divergence under budget is
 // carried to the HS battery (test_hs_battery.cpp).
 //
-// THE FIXTURE THEREFORE RUNS AT max_iter = 200, not at the default 100: the
-// refactorize path needs 65 and a default-budget run would sit one regression
-// away from flipping status rather than failing an assertion. The margin is
-// explicit here instead of implicit there.
+// THE FIXTURE THEREFORE RUNS AT max_iter = 200, set explicitly: the
+// refactorize path needs 65, and a run at a limit of 100 would sit one
+// regression away from flipping status rather than failing an assertion. The
+// margin is explicit here instead of implicit in the default.
 TEST(SqpSolverRestoration, InfeasibleNlpCertifies) {
     for (const auto algebra :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {

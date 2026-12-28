@@ -36,7 +36,8 @@ difference is inert on this run.** Not only the radius fields differ. Anchors at
   rejected trial whose violation increased, and no trial is rejected;
 * `qpFailureStep = false` (shipped `qp_failure_step = true`, `:387`). Inert: it is consulted only
   on a failed subproblem, and every QP answer is `optimal`;
-* `maxIter = 4` (shipped `max_iterations = 100`, `include/hven/solver/common_options.h:97`). Inert
+* `maxIter = 4` (at the anchors' commit the shipped `max_iterations` was 100,
+  `include/hven/solver/common_options.h:97`; the default is 1000 now). Inert
   on majors `0..3`: major `k` is the same at every budget `M > k` (`d2_major`); the budget only
   fixes where the prefix ends (state `4`). The run's answers past major `3` are not asserted;
 * `cmCfg`'s restoration and failure fields: `maxFail = 5` (shipped

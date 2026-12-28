@@ -3118,7 +3118,8 @@ one commit:
 2. **The configuration differs from shipped in more than the radius.** Anchors verified at
    `907091f84`: `second_order_correction = true` (`sqp_options.h:133`), `qp_failure_step = true`
    (`:387`); `cmCfg` has `soc = false`, `qpFailureStep = false`, and the prefix runs at
-   `maxIter = 4` (shipped `max_iterations = 100`, `include/hven/solver/common_options.h:97`). Also
+   `maxIter = 4` (shipped then at `max_iterations = 100`, `include/hven/solver/common_options.h:97`;
+   the default is 1000 now). Also
    different, found when checking: `maxFail = 5` (`max_consecutive_qp_failures = 3`, `:354`),
    `maxEsc = 1` (`max_restoration_escapes = 3`, `:566`), `rrr = 1/2`
    (`restoration_resume_reduction = 0.1`, `:452`), `elasticSeed = false`
