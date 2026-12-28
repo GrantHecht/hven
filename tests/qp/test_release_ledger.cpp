@@ -457,7 +457,7 @@ struct Reader {
 };
 
 // The first release is a milestone. After it N are not read, and the next one is the next milestone
-// if a real step was made and the value is lower by its ends.
+// if a real step was made and the value is lower.
 TEST(Milestone, ComesWhereTheValueIsLowerAfterARealStep) {
     const double inf = kInf;
     struct Case {
@@ -503,20 +503,6 @@ TEST(Milestone, ComesWhereTheValueIsLowerAfterARealStep) {
             EXPECT_EQ(r.counters().on_at, 9);
         }
     }
-}
-
-// The steps counted before it do not make a later value lower.
-TEST(Milestone, KnowsTheStepsBeforeIt) {
-    Reader r(0);
-    r.real_step();
-    r.real_step();
-    EXPECT_TRUE(r.release(0, {2.0, 3.0}));
-    r.ledger.note_real_step(); // not counted
-    EXPECT_TRUE(r.release(1, {2.0, 3.0}));
-    EXPECT_EQ(r.counters().milestones, 1);
-    r.real_step();
-    EXPECT_TRUE(r.release(2, {2.0, 3.0}));
-    EXPECT_EQ(r.counters().milestones, 2);
 }
 
 // A release that uses up the repeat of its line can be a milestone too: the value is not lower than

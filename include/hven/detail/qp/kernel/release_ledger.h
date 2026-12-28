@@ -114,8 +114,8 @@ class ReleaseLedger {
                            std::int64_t free_releases = kFreeReleases)
         : most_(most_lines), free_releases_(free_releases) {}
 
-    // Resets are counted whether or not the next release is read: a line or a milestone from before
-    // must not seem lower after a reset.
+    // Resets are counted whether or not the next release is read: a line from before then has the
+    // repeat that a reset gives.
 
     /// A reset of either phase that has moved x: at least one stored entry differs from what it was
     /// before. One that moves nothing gives no new numbers, and so no repeat.
@@ -161,7 +161,7 @@ class ReleaseLedger {
     void clear();
 
     /// Gives `keeper` the storage of the table and gets the one that it has, unless that of this
-    /// one is larger than 256 kB. Both are without a line afterwards. Before the first and after
+    /// one is larger than 229 kB. Both are without a line afterwards. Before the first and after
     /// the last release of a solve, so that the next solve need not ask for it again.
     void exchange_storage(ReleaseLedger &keeper) noexcept;
 

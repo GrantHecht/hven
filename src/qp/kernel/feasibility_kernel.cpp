@@ -746,7 +746,9 @@ void Solve::collect_sides(Index q, double direction) {
         }
         const bool row = is_slack(l);
         if (!rate_counts(r, norm_, l == q)) {
-            ++(row ? ignored_.row : ignored_.bound);
+            if (!row) {
+                ++ignored_.bound;
+            }
             return;
         }
         HardSide h{l, residual(l, s), std::abs(r), 0.0, 0.0, row};
@@ -779,7 +781,6 @@ void Solve::collect_sides(Index q, double direction) {
         }
         const double step = v.residual / speed;
         if (!is_finite(step)) {
-            ++ignored_.overflow;
             continue;
         }
         breakpoints_.push_back({v.label, step, speed});
@@ -831,9 +832,7 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
         return pass_over(count_.phase1_ineligible_refused);
     }
     count_.phase1_rt_ignored_bound += ignored_.bound;
-    count_.phase1_rt_ignored_row += ignored_.row;
     count_.phase1_rt_ignored_member += ignored_.member;
-    count_.phase1_rt_ignored_overflow += ignored_.overflow;
     const auto weak = [&](Index l) { // only basic labels move besides q
         return l != q && std::abs(rate_[at(l)]) < kWeakRate * norm_;
     };

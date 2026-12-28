@@ -2,9 +2,10 @@
 // (see LICENSE).
 
 // reduced_factor.cpp -- detail/qp/kernel/reduced_factor.h. A strict floating-point translation
-// unit: each operation is one IEEE operation, in the written order. An entry of R is formed in the
-// same order of operations wherever it is formed, so a factor that grew label by label is the one
-// that start() gives for the same labels in the same order, bit by bit.
+// unit: each operation is one IEEE operation, in the written order. start() and append() form an
+// entry of R in the same order of operations, so a factor built with them, label by label, is the
+// one start() gives for those labels in the same order, bit by bit. remove() forms the entries
+// with rotations instead, and what it gives is not promised to be that.
 
 #include <algorithm>
 #include <cmath>

@@ -425,11 +425,6 @@ void Solve::give_kept_end() {
         kept_.reset();
     };
     if (stands_beside_a_kept_end(out_)) {
-        if (out_.status == KernelStatus::kOptimal) {
-            const cert::ObjectiveChange change =
-                cert::exact_change(p_.hessian(), p_.cost, x_, kept_->x);
-            out_.search.optimal_above_kept = change.valid && change.falls ? 1 : 0;
-        }
         stays_left();
         return;
     }

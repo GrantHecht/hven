@@ -73,6 +73,11 @@ ReducedReason finish_kept_column(const cert::ReducedBasis &basis, const BasicLab
 ReducedEntries reduced_entries(const cert::SparseColumns &a, cert::SymCsrView h,
                                std::span<const Index> labels, BasisSolver &solver,
                                ReducedReuse *kept) {
+#ifdef HVEN_TESTING
+    if (testing::ReducedReuseSeam::off) {
+        kept = nullptr;
+    }
+#endif
     check_reduced_input(a, h, labels);
     const BasicLabels began = basic_labels(a, labels, solver);
     const cert::ReducedBasis basis{

@@ -317,8 +317,6 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
         c.judged_columns += run.columns;
         c.columns_formed += run.formed;
         c.unit_columns += run.units.columns;
-        c.unit_slacks += run.units.slacks;
-        c.unit_refused += run.units.refused;
         c.unit_exponent_max = std::max(c.unit_exponent_max, run.units.exponent_max);
         const Work work = look(solver.outcome());
         if (work != Work::kGoOn) {

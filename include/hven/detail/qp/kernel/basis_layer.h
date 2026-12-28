@@ -136,7 +136,6 @@ struct LayerCounters {
     Index repair_reentry = 0;    ///< entries of a label a repair had removed
     Index repair_recurrence = 0; ///< labels barred
     Index repair_slack_from_s = 0;
-    Index repair_slack_from_t = 0;
     Index exchange_abandoned = 0;
     Index abandoned_to_superbasic = 0; ///< entering labels relabelled, statuses included
     Index depblk_classical_ok = 0;     ///< low-pivot exchanges the library accepted

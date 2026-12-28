@@ -21,7 +21,8 @@
 /// which t are taken: k + t solves with B, t with B' and k + t products with H; each column taken
 /// also costs a sparse product with every candidate's column of A. The direction of a label that is
 /// taken is needed twice: with a ReducedReuse (reduced_reuse.h) it is formed once, and t solves
-/// with B and t products less are made. Whatever is formed here is there for the run that follows.
+/// with B and t products less are made. What is formed here serves the run that follows where the
+/// factors of the basis stay as they are and the ReducedReuse has room for it.
 ///
 /// Nothing is proved: run_reduced_hessian() has to follow before a proof rests on the choice.
 /// Ordinary code, to be called while a cert::SolveFpGuard is in force.

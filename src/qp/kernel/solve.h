@@ -680,9 +680,6 @@ class Solve : private SolveVectors {
     Work ask_to_join(Index q, bool &joins);
     // Holds the carried label there, or puts it back if it was released here and has not moved.
     Work hold_at_minimizer();
-#ifdef HVEN_TESTING
-    void check_gradient() const; // cost_ is that of the present x, to the bit
-#endif
     // The carried direction with the side of l added; `row` as direction_past_side() has it.
     // `stays`: there is one. Before the label or the basis changes.
     Work turn_carried(Index l, std::span<const double> row, bool &stays);
@@ -756,9 +753,7 @@ class Solve : private SolveVectors {
     double norm_ = 0.0;
     struct Ignored {
         Index bound = 0;
-        Index row = 0;
         Index member = 0;
-        Index overflow = 0;
     };
     Ignored ignored_; // by the last ratio test
     Candidate within_{0, -1,

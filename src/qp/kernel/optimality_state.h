@@ -131,7 +131,7 @@ struct OptimalityState {
     std::vector<cert::RealSide> far;
 
     std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
-    double tolerance = 0.0;             // of a multiplier in the caller's units, at the present x
+    double tolerance = 0.0;             // not read: see Solve::read_gradient()
     double largest_entry = 0.0;         // of H
     // By structural, of the last evaluation of the multipliers:
     // the limits, and of the rows that the tests of the end would give the multiplier 0, sum |a_ij

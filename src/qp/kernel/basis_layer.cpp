@@ -285,7 +285,6 @@ struct BasisLayer::Impl {
     void insert_slack(Index label, Index row, LayerOutcome &out) {
         const LabelState before = state[at(a.cols + row)];
         count.repair_slack_from_s += before == LabelState::kSuperbasic ? 1 : 0;
-        count.repair_slack_from_t += before == LabelState::kTemporary ? 1 : 0;
         out.repaired.push_back({label, row, before});
         set_state(a.cols + row, LabelState::kBasic);
     }

@@ -330,12 +330,9 @@ struct KernelCounters {
     Index expand_reset_partial_cut = 0;  ///< corrections made in part
     Index zero_steps = 0;
     Index zero_step_run_max = 0;
-    // Left out of the ratio test of a label that entered: sides whose nonzero rate is too small, by
-    // kind, and violated sides whose distance over rate overflows.
+    // Left out of the ratio test of a label that entered: sides whose nonzero rate is too small.
     Index phase1_rt_ignored_bound = 0;
-    Index phase1_rt_ignored_row = 0;
     Index phase1_rt_ignored_member = 0;
-    Index phase1_rt_ignored_overflow = 0;
     // Coordinates a step clamped: their rate was ignored, or the step was rounded past the bound.
     Index phase1_rt_clamped_ignored = 0;
     Index phase1_rt_clamped_overshoot = 0;
@@ -357,9 +354,6 @@ struct KernelCounters {
     Index phase1_clamp_shift_over = 0; ///< shifts it left above 0.99 of the row's tolerance
     Index phase1_band_pivots = 0;      ///< exchanges on a pivot small relative to the direction
     Index phase1_band_pivots_repaired = 0;
-    // The rounding-error bound of the slope. This version does not call it, so both stay 0.
-    Index phase1_slope_members_missing = 0; ///< calls with an incomplete list of violated sides
-    Index phase1_slope_uncertified = 0;     ///< labels that entered on a slope within its bound
     Index repair_in_phase1 = 0;             ///< columns replaced after the start
     Index exit_tests_reevaluated = 0;
     Index exit_answer_discarded = 0;
@@ -598,8 +592,6 @@ struct ReducedCounters {
     Index judged_columns = 0; ///< each label once for its diagonal entry and once for its pivot
     // The units of the reduced Hessian in a proof (ReducedRun), over its columns.
     Index unit_columns = 0;      ///< columns whose unit is not 1
-    Index unit_slacks = 0;       ///< of these, those of slacks
-    Index unit_refused = 0;      ///< columns that kept the unit 1 because of the range of numbers
     Index unit_exponent_max = 0; ///< the largest magnitude of the exponent of a unit
     /// Of all columns above, those with a solve or a product with H made for them. The others were
     /// there while the factors of the basis stayed (reduced_reuse.h).
@@ -627,8 +619,7 @@ struct DescentSearchCounters {
     Index searches_blocked_others = 0;
     // The end that was kept while the solve went on.
     Index kept = 0;
-    Index kept_replaced = 0;      ///< by a later end of the same kind that is lower
-    Index optimal_above_kept = 0; ///< 1: kOptimal is returned, and the kept end was lower
+    Index kept_replaced = 0; ///< by a later end of the same kind that is lower
 };
 
 /// The end of a solve in whose place an earlier one is returned.
