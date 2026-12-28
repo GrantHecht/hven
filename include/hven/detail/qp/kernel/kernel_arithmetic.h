@@ -82,7 +82,7 @@ void scale_by_power(std::span<const double> in, int exponent, std::span<double> 
 [[nodiscard]] double phase1_slope(std::span<const double> change);
 
 /// Marks the coordinates whose stored value after a step is not fl(x_j + fl(alpha d_j)), i.e. those
-/// certified_axpy clamped or snapped, and returns their number.
+/// rounded_step() clamped or snapped, and returns their number.
 /// @throws std::invalid_argument if the sizes differ.
 Index mark_clamped(std::span<const double> x, double alpha, std::span<const double> d,
                    std::span<const double> x_plus, std::span<std::uint8_t> clamped);

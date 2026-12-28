@@ -30,13 +30,13 @@
 // could be used up, renewed and used up again without an end. A line that is written anew at a
 // lower value has a new repeat. So the bound of the releases doubles.
 //
-// THE CLAIM needs one thing of the caller: that the value is lower whenever `lower` says so.
-//   - Within a stretch the value never rises, and every step that is counted lowers it.
-//   - Across stretches the ends of the enclosures are compared, so they have to enclose.
-// A tie, an overlap and an end that is not known (infinite) are not lower.
+// THE CLAIM is only that the releases are finite in number, and only for finite values. It needs
+// one thing of the caller: that the ends of the enclosures enclose the value, for they alone are
+// compared. A tie, an overlap and an end that is not known (infinite) are not lower.
 //
-// The feasibility phase keeps a ledger of its own. Its value is the sum of the violations. It
-// counts no step, because none of its descents is certified, so that there the values alone decide.
+// Each phase keeps a ledger of its own. The value of the feasibility phase is the sum of the
+// violations, that of the optimality phase the objective. Neither counts its steps, because no
+// step is proved to lower the value.
 //
 // The place is known by a key of 128 bits. Two places with the same key are taken for one: a label
 // may then be passed over that was never released here. It can cost an answer and gives no wrong

@@ -826,6 +826,32 @@ TEST_F(SearchDirection, ALineOfWrongSizesIsRefused) {
     EXPECT_THROW(read_line(large.view(), two, one, d, line), std::invalid_argument);
 }
 
+// q(x) = x0^2 + x0 x1 - 3/2 x1^2 along (1, 2), where the gradient is (-4, 1): slope -2, and
+// d'Hd = 2 + 4 - 12.
+TEST_F(SearchDirection, SlopeAndCurvatureOfALine) {
+    const Hessian h({{2.0, 1.0}, {1.0, -3.0}});
+    LineRates line = line_rates(h.view(), Values{-4.0, 1.0}, Values{1.0, 2.0});
+    EXPECT_EQ(line.slope, -2.0);
+    EXPECT_EQ(line.curvature, -6.0);
+    line = line_rates(h.view(), Values{-4.0, kNaN}, Values{1.0, 0.0}); // x1 does not move
+    EXPECT_EQ(line.slope, -4.0);
+    EXPECT_EQ(line.curvature, 2.0);
+    line = line_rates(h.view(), Values{-0x1p1000, 0.0}, Values{0x1p600, 0.0}); // no doubles
+    EXPECT_EQ(line.slope, -kInf);
+    EXPECT_EQ(line.curvature, kInf);
+    EXPECT_THROW((void)line_rates(h.view(), Values(1), Values(2)), std::invalid_argument);
+    EXPECT_THROW((void)line_rates(h.view(), Values(2), Values(1)), std::invalid_argument);
+}
+
+TEST_F(SearchDirection, TheWayToTheMinimizer) {
+    EXPECT_EQ(way_to_minimizer({-3.0, 2.0}), 1.5);
+    EXPECT_EQ(way_to_minimizer({0.0, 2.0}), 0.0);
+    EXPECT_EQ(way_to_minimizer({-3.0, 0.0}), kInf);
+    EXPECT_EQ(way_to_minimizer({-3.0, -2.0}), kInf);
+    EXPECT_EQ(way_to_minimizer({0.0, 0.0}), kInf);
+    EXPECT_EQ(way_to_minimizer({-0x1p600, 0x1p-600}), kInf); // the quotient is no double
+}
+
 TEST_F(SearchDirection, EveryReasonHasAName) {
     std::vector<std::string> names;
     for (int r = 0; r <= static_cast<int>(R::kVanishes); ++r) {

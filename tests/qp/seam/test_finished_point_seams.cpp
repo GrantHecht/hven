@@ -131,7 +131,7 @@ TEST_F(FinishedPointSeams, ARowOffItsSideCertifiesNoStrictMinimizer) {
     EXPECT_EQ(r.finished->report, SecondOrder::kCertified);
 
     move = 4e-9;
-    Phase::refuses_descent = [](bool) { return true; };
+    Phase::refuses_step = [] { return true; };
     r = minimize(in, start, options);
     EXPECT_EQ(r.x, Point{4e-9});
     ASSERT_TRUE(r.finished.has_value());

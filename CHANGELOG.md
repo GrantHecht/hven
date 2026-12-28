@@ -1089,6 +1089,15 @@ reads the first level-2 heading as the release's version. At the release it beco
   factorization or a certificate says nothing about a minimizer. An answer whose objective curves
   downwards along its own step is now refused there, unless the Hessian is convex by its entries or
   declared so. Before, a certified one was accepted.
+- **Changed (internal, the active-set QP kernel, which no option selects): a step is an ordinary
+  one.** After the first feasible point the kernel goes along a direction of descent to its minimizer
+  or to the nearest side, whichever comes first, and the new point is computed in double precision as
+  it is written. Before, it asked at each step for a proof that the objective falls, and ended
+  without an answer where rounding left the proof out. Now a direction ends where no step along it can
+  be made, or where a side cannot be added; the variable stays at the point reached and another one
+  has its turn. What stands behind `infeasible` and `unbounded` has not changed. The price: a problem
+  without a lower limit whose data are very small in places can run to the iteration limit, where the
+  kernel gave up earlier.
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
   calls the answer certified where it finds one; the message of an optimal end then does not

@@ -69,20 +69,21 @@ enum class Joined : std::uint8_t {
 inline constexpr std::uint8_t kPassedOver = 1;  // it found the factor full
 inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer along its line
 // There it brought no bound, and was held in place of taking away that of the others. So it is each
-// time. Between two of its releases with the same held labels and sides the objective has fallen
-// for certain, or the ledger refuses the second one, but for what the ledger lets pass: one
-// repetition, all that comes after the second chance has cleared it, and all while it is full.
+// time. Between two of its releases with the same held labels and sides the objective has become
+// lower beyond its enclosures, or the ledger refuses the second one, but for what the ledger lets
+// pass: one repetition, all that comes after the second chance has cleared it, and all while it is
+// full.
 inline constexpr std::uint8_t kHeld = 4;
 
 // In exact arithmetic one full Newton step ends at the minimizer over the labels of the factor; the
-// other two are room for rounding. A factor of rounding noise lets every step fall a little,
-// without end, so that another one needs the bound that shows the matrix to be positive definite.
+// other two are room for rounding. With a factor of rounding noise such steps can go on without
+// end, so that another one needs the bound that shows the matrix to be positive definite.
 inline constexpr int kFullNewtonSteps = 3;
 
 // In exact arithmetic the multipliers of these labels are 0 after one full step. If after several
 // the largest is not even down to this part of what it was at the last one, only rounding is left,
-// however good the bound of the curvature: at an x of 1e31 every step has a certified descent and
-// changes nothing.
+// however good the bound of the curvature. A largest one of 0 or beyond the range of numbers is not
+// down either.
 inline constexpr double kNewtonGain = 0.5;
 
 struct OptimalityState {
@@ -155,19 +156,14 @@ struct OptimalityState {
     basis::Index carried = -1;
     bool newton = false;
     std::vector<double> direction;
-    int undecided_steps = 0; // in a row, along this direction
     // The label that the search for a way down has asked last, and its solves so far.
     basis::Index asked_last = -1;
     basis::Index search_solves = 0;
-    // The labels that stopped a step whose rounding cost more than it gained, since the last reset.
-    std::vector<basis::Index> booked;
     // What that label was before, for an end that finds no step of positive length: x has not moved
     // then, and the label is put back.
     basis::Index released = -1;
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
-    bool released_last = false; // there was no other to release, but perhaps the second chance
-    basis::Index last_of_iteration = -1; // the label of which this was so in this iteration
     TurnedRun turned_run;
     // The releases of the whole solve, but for the second chance. `place` and `value` are those of
     // the present choice: the working sides and the held labels, and the objective.
@@ -198,9 +194,6 @@ struct OptimalityState {
     // Sides that the ratio test had passed over and that belong to the direction: they count for
     // the rest of the iteration, as long as the direction stays.
     std::vector<cert::RealSide> far;
-    // Upper bounds of the slope and of the curvature along the direction that no side stopped.
-    double slope_hi = 0.0;
-    double curvature_hi = 0.0;
 
     std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
     double tolerance = 0.0;             // of a multiplier in the caller's units, at the present x
@@ -262,8 +255,8 @@ struct OptimalityState {
     [[nodiscard]] auto all() {
         return std::tuple_cat(
             direction_work.all(),
-            std::tie(refused, set_aside, went_back_at, no_room, had_its_turn, direction, booked,
-                     far, gradient_error, limit, dropped_sum, dropped_count, left_over, column_norm,
+            std::tie(refused, set_aside, went_back_at, no_room, had_its_turn, direction, far,
+                     gradient_error, limit, dropped_sum, dropped_count, left_over, column_norm,
                      weight, evaluated, side_counts, role, whole_direction, correction,
                      correction_low, next_correction, price, price_low, next_price, no_price,
                      omega_basic, omega_reduced, omega, columns, product, product_error, multiplier,

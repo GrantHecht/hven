@@ -150,18 +150,14 @@ TEST_F(AskedNewtonStep, WithoutABoundNoOtherLabelIsReleased) {
     EXPECT_EQ(r.reduced.stops_newton, 0);
 }
 
-// The multiplier of x0 is within its limit. If the descent has no certificate, the step is given up
+// The multiplier of x0 is within its limit. If the step cannot be made, it is given up
 // as one that gains nothing. With one scale that is because it was asked for: the curvature is so
 // small that the slope along the Newton step, 8.1e-7 in units of the objective, is beyond 1e-8.
-TEST_F(AskedNewtonStep, WithoutDescentDoesNotEndTheSolve) {
+TEST_F(AskedNewtonStep, ThatCannotBeMadeDoesNotEndTheSolve) {
     for (const Rule &rule : kRules) {
         SCOPED_TRACE(rule.limit);
         bool refusing = true;
-        Phase::refuses_descent = [&](bool) { return refusing; };
-        Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) {
-            c.falls = c.falls && !refusing;
-            refusing = false;
-        };
+        Phase::refuses_step = [&] { return std::exchange(refusing, false); };
         const KernelResult r = solve({1e-10, 1.0, 0.0, {-0.9 * rule.limit, -1.0}}, rule.options());
         EXPECT_FALSE(refusing);
         EXPECT_EQ(r.reduced.stops_no_descent, 0);
@@ -221,11 +217,11 @@ TEST_F(AskedStepAtABound, ASideThatCannotBeAddedDoesNotEndTheSolve) {
 }
 
 // The step that x0 needs of itself is not a question with one scale.
-TEST_F(AskedStepAtABound, ASideThatCannotBeAddedEndsAnOrdinaryStep) {
+TEST_F(AskedStepAtABound, ASideThatCannotBeAddedEndsAnOrdinaryStepToo) {
     KernelOptions options;
     options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     const KernelResult r = solve_with_a_rate(1e-12, {-1.0, 0.0, 0.0}, options);
-    EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
     EXPECT_EQ(r.reduced.newton_directions, 1);
     EXPECT_EQ(r.optimality.releases_turned, 0);
 }
@@ -240,31 +236,6 @@ TEST_F(AskedStepAtABound, ASideWithoutAColumnThatMayEnterDoesNotEndTheSolve) {
     };
     expect_that_a_rate_does_not_end_the_solve(1.0);
     EXPECT_EQ(asked, 2); // once with each rule
-}
-
-TEST_F(AskedNewtonStep, ToAnEndPointThatFailsDoesNotEndTheSolve) {
-    for (const Rule &rule : kRules) {
-        SCOPED_TRACE(rule.limit);
-        int calls = 0;
-        Phase::refuses_end_point = [&] { return ++calls == 1; };
-        const KernelResult r = solve(coupled(rule.limit), rule.options());
-        EXPECT_GE(calls, 2);
-        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_NEAR(r.x[0], 0.9 * rule.limit, 1e-22);
-        EXPECT_EQ(r.x[1], 0.0);
-        EXPECT_EQ(r.reduced.stationary_kept, 1);
-        EXPECT_EQ(r.optimality.releases_turned, 2);
-    }
-}
-
-TEST_F(AskedNewtonStep, AnEndPointThatFailsEndsAnOrdinaryStep) {
-    KernelOptions options;
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
-    Phase::refuses_end_point = [] { return true; };
-    const KernelResult r = solve({1.0, 0.0, 1.0, {-1.0, 0.0}}, options);
-    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified) << to_string(r.reason);
-    EXPECT_EQ(r.reduced.newton_directions, 1);
-    EXPECT_EQ(r.optimality.releases_turned, 0);
 }
 
 // The direction of x1 is handed on the wrong way round once. The multiplier of x0 is 0, so that
@@ -328,23 +299,11 @@ class StepWithinNoise : public ::testing::Test {
     }
 };
 
-// Without the certificate the objective is compared at the two points themselves, and it falls.
-TEST_F(StepWithinNoise, IsMadeWhereTheExactChangeShowsIt) {
-    int refused = 0;
-    Phase::refuses_descent = [&](bool) { return ++refused > 0; };
-    const KernelResult r = solve();
-    EXPECT_GE(refused, 1);
-    EXPECT_EQ(r.x, (Point{1.0, 0.0}));
-    EXPECT_GE(r.optimality.steps_exact_descent, 1);
-    EXPECT_EQ(r.reduced.stops_passed_over, 0);
-}
-
-// Without either x stays, and x1 would be released, turned and put back for ever. It is passed over
-// because it has gone back at this x, and not by the ledger, which reads no release at first. After
-// the second chance the same happens once more.
+// If the step cannot be made x stays, and x1 would be released, turned and put back for ever. It is
+// passed over because it has gone back at this x, and not by the ledger, which reads no release at
+// first. After the second chance the same happens once more.
 TEST_F(StepWithinNoise, IfItIsNotMadeTheLabelIsPassedOver) {
-    Phase::refuses_descent = [](bool) { return true; };
-    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
+    Phase::refuses_step = [] { return true; };
     for (const std::int64_t free : {std::int64_t{0}, ReleaseLedger::kFreeReleases}) {
         SCOPED_TRACE(free);
         Phase::free_releases = free;
@@ -524,13 +483,6 @@ TEST_F(SecondChance, TakesTheSmallestLabelUntilTheNextRealStep) {
     EXPECT_EQ(released(), (std::vector<Index>{0, 2, 1}));
 }
 
-TEST_F(SecondChance, GoesOnAfterABookedStep) {
-    refuse_at_first();
-    Phase::refuses_descent = [](bool) { return true; };
-    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c = {true, false, 0x1p-54}; };
-    EXPECT_EQ(released(), (std::vector<Index>{0, 1, 2}));
-}
-
 // x3 = x0 / 2 and x4 = x0 are at their upper bounds. The rate of x4 is the larger one.
 TEST_F(SecondChance, TheSmallestLabelStopsTheStepToo) {
     Qp q{{{1.0, 0.0, 0.0, -2.0, 0.0}, {1.0, 0.0, 0.0, 0.0, -1.0}},
@@ -583,7 +535,6 @@ TEST_F(Ledger, TheSideBelongsToThePlace) {
     EXPECT_EQ(r.optimality.released, 3);
     EXPECT_EQ(r.optimality.ledger_lines, 3);
     EXPECT_EQ(r.optimality.ledger_comparisons, 0);
-    EXPECT_EQ(r.optimality.ledger_steps, 3);
     EXPECT_EQ(r.optimality.ledger_stretches, 1);
 }
 

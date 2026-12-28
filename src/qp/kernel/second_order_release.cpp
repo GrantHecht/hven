@@ -257,8 +257,8 @@ Solve::Work Solve::ask_label(Index l, bool known, const FinishedEnd &e, AskedLab
 }
 
 // All of it is read before anything changes. kTerminal: the step is not made.
-Solve::Work Solve::step_down(Index q, bool known, cert::LineModel model, const FinishedEnd &e,
-                             WayDown &way) {
+Solve::Work Solve::step_down(Index q, bool known, const cert::LineModel &model,
+                             const FinishedEnd &e, WayDown &way) {
     DescentSearchCounters &c = out_.search;
     read_rates();
     const DirectionNorm norm = direction_norm(std::span<const double>(rate_).first(at(n_)),
@@ -279,7 +279,7 @@ Solve::Work Solve::step_down(Index q, bool known, cert::LineModel model, const F
             break;
         }
         way.length = kInf;
-        const Work work = go_without_side(q, model);
+        const Work work = go_without_side(q);
         if (work != Work::kAgain || two_.far.empty() || again) {
             return work;
         }
@@ -313,43 +313,19 @@ Solve::Work Solve::step_down(Index q, bool known, cert::LineModel model, const F
     }
     std::copy_n(p_.lower.begin(), n_, box_lower_.begin());
     std::copy_n(p_.upper.begin(), n_, box_upper_.begin());
-    const cert::SymCsrView h = p_.hessian();
-    bool certified = false;
-    bool falls_exactly = false;
-    cert::StepChoice step{};
-    for (const bool exact : {false, true}) {
-        if (exact) {
-            ++out_.optimality.exact_line_models;
-            model = cert::exact_line_model(h, p_.cost, x_, d_);
-        }
-        step = cert::choose_step(model, alpha);
-        if (step.kind != cert::StepKind::kToBlocker || !(step.alpha > 0.0) ||
-            !form_step(step.alpha, std::span<const cert::Snap>(snap.data(), snaps))) {
-            continue;
-        }
-        certified =
-            cert::certify_descent(step.alpha, model, std::span<const double>(cost_).first(at(n_)),
-                                  std::span<const double>(two_.gradient_error).first(at(n_)),
-                                  two_.product, two_.product_error, deviation_, two_.largest_entry)
-                .certified;
+    // The model of the line is not enough: the step is made only if the objective is lower at the
+    // new point as it is stored.
+    cert::ObjectiveChange change{};
+    if (form_step(alpha, std::span<const cert::Snap>(snap.data(), snaps))) {
+        change = cert::exact_change(p_.hessian(), p_.cost, x_, x_new_);
 #ifdef HVEN_TESTING
         using Seam = testing::OptimalityPhaseSeam;
-        certified = certified && !(Seam::refuses_descent && Seam::refuses_descent(exact));
-#endif
-        if (!certified && exact) {
-            cert::ObjectiveChange change = cert::exact_change(h, p_.cost, x_, x_new_);
-#ifdef HVEN_TESTING
-            if (Seam::on_change) {
-                Seam::on_change(change, stop.label);
-            }
-#endif
-            certified = falls_exactly = change.valid && change.falls;
+        if (Seam::on_change) {
+            Seam::on_change(change, stop.label);
         }
-        if (certified) {
-            break;
-        }
+#endif
     }
-    if (!certified || !end_point_of_step(x_new_).passed) {
+    if (!change.valid || !change.falls) {
         ++c.no_descent;
         return Work::kTerminal;
     }
@@ -376,11 +352,8 @@ Solve::Work Solve::step_down(Index q, bool known, cert::LineModel model, const F
     trace(TraceKind::kEnter, q, two_.multiplier[at(q)]);
     const LabelState from = state(q);
     two_.newton = false;
-    two_.undecided_steps = 0;
     two_.released = q;
     two_.released_from = from;
-    two_.released_last = true; // no other label was left
-    two_.last_of_iteration = q;
     ++two_.turn;
     two_.turned_run.released(q);
     write_release(q);
@@ -396,27 +369,22 @@ Solve::Work Solve::step_down(Index q, bool known, cert::LineModel model, const F
     two_.aside = false;
     take_step();
     zero_run_ = 0;
-    two_.ledger.count_step();
     two_.ledger.note_real_step();
     two_.smallest_label = false;
     ++out_.optimality.steps;
-    out_.optimality.steps_exact_descent += falls_exactly ? 1 : 0;
-    trace(TraceKind::kStep, stop.label, step.alpha);
+    trace(TraceKind::kStep, stop.label, alpha);
     return add_side(stop, true);
 }
 
 // No side stops the direction. kEnd with kUnbounded: that is proved. kAgain: `two_.far` has sides
 // that it does meet, or the factors are others. kTerminal: neither.
-Solve::Work Solve::go_without_side(Index q, const cert::LineModel &model) {
+Solve::Work Solve::go_without_side(Index q) {
     two_.newton = false;
-    two_.slope_hi = model.gamma_hi;
-    two_.curvature_hi = model.kappa_hi;
     const Work work = read_far_sides();
-    const bool open = work == Work::kEnd && out_.reason == KernelReason::kSideOutOfReach;
-    if (work != Work::kGoOn && !open) {
+    if (work != Work::kGoOn && work != Work::kTerminal) {
         return work;
     }
-    if (!open) {
+    if (work == Work::kGoOn) {
         const Index withheld = out_.optimality.unbounded_withheld;
         if (report_unbounded()) {
             if (relabel(q, LabelState::kSuperbasic)) { // the label whose direction it is

@@ -86,7 +86,8 @@ enum class KernelQpRefusal : std::uint8_t {
     // Ends of the kernel.
     kIterationLimit,
     kSuperbasicLimit,
-    kRankUndecided, ///< no column with a large enough pivot could take a place in the basis
+    // No solve ends with the next three.
+    kRankUndecided,
     kDescentUncertified,
     kSideOutOfReach,
     kFeasibilityUncertified,

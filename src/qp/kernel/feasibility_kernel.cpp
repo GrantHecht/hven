@@ -211,7 +211,7 @@ void Solve::set_step_box() {
 }
 
 bool Solve::form_step(double alpha, std::span<const cert::Snap> snaps) {
-    return cert::certified_axpy(x_, alpha, d_, box_lower_, box_upper_, snaps, x_new_, deviation_);
+    return cert::rounded_step(x_, alpha, d_, box_lower_, box_upper_, snaps, x_new_);
 }
 
 void Solve::take_step() {
@@ -302,7 +302,6 @@ bool Solve::set_start(const KernelStart &start) {
     rate_.assign(at(total()), 0.0);
     d_.assign(at(n_), 0.0);
     x_new_.assign(at(n_), 0.0);
-    deviation_.assign(at(n_), 0.0);
     box_lower_.assign(at(n_), 0.0);
     box_upper_.assign(at(n_), 0.0);
     clamped_.assign(at(n_), 0);

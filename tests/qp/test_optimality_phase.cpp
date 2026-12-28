@@ -117,8 +117,7 @@ TEST_F(OptimalityPhase, ALinearProblemOfTwoSteps) {
     EXPECT_EQ(r.optimality.released, 2);
     EXPECT_EQ(r.optimality.steps, 2);
     EXPECT_EQ(r.optimality.exact_line_models, 0);
-    EXPECT_EQ(r.optimality.curvature_exact_zero, 2); // there is no H
-    EXPECT_EQ(r.expand_step, 4);                     // the sequence goes on from phase 1
+    EXPECT_EQ(r.expand_step, 4); // the sequence goes on from phase 1
 }
 
 TEST_F(OptimalityPhase, TheFeasibilityPhasesAloneStopBeforeIt) {
@@ -313,15 +312,16 @@ TEST_F(OptimalityPhase, ADirectionThatNoSideStops) {
 
 // The ratio test passes over a side whose rate is at most 2^-43 of the largest one. The stored row
 // has half the entries of these: with 2^-42 its rate is at the threshold. The exact sums before
-// "unbounded" find the row, which holds y at 1 / entry; its slack cannot leave the basis.
+// "unbounded" find the row, which holds y at 1 / entry; its slack cannot leave the basis,
+// so that the direction ends there.
 TEST_F(OptimalityPhase, ARowWithASmallEntryIsFoundBeforeUnbounded) {
     for (const double entry : {0x1p-44, 0x1p-42}) {
         SCOPED_TRACE(entry);
         Qp q{{{1.0, entry}}, {{-kInf, 1.0}}, {{0.0, 1.0}, {-kInf, kInf}}};
         q.cost = {0.0, -1.0};
         const KernelResult r = solve(q.input());
-        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-        EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason);
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
         EXPECT_EQ(r.x[0], 0.0);
         EXPECT_GE(r.x[1], 1.0 / entry);
         EXPECT_LE(r.x[1], (1.0 + 1e-9) / entry);
@@ -350,7 +350,7 @@ TEST_F(OptimalityPhase, ABoundOfTheMovingLabelIsMetBesideALargeEntry) {
 }
 
 // The distance over the rate is no double. The side is there all the same, so this is not
-// "unbounded". The longest step there is cannot be certified, and nothing changes.
+// "unbounded". The longest step there is is made: it reaches the bound, or not yet the row.
 TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
     Qp bounds{{}, {}, {{-1.5e308, 1.5e308}}};
     bounds.cost = {-1.0};
@@ -360,9 +360,8 @@ TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
         KernelInput in = bounds.input();
         in.infinite_bound = infinite_bound;
         const KernelResult r = solve(in, start);
-        EXPECT_EQ(r.status, KernelStatus::kInexact);
-        EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
-        EXPECT_EQ(r.x, start.x);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.x, std::vector<double>{1.5e308});
         EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic}));
     }
     // The row holds up to 1e19 / 2^-962.
@@ -370,7 +369,7 @@ TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
     row.cost = {-1.0};
     const KernelResult r = solve(row.input());
     EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
-    EXPECT_EQ(r.x, (std::vector<double>{0.0}));
+    EXPECT_EQ(r.x, (std::vector<double>{std::numeric_limits<double>::max()}));
     row.row_upper = {kInf}; // without it nothing stops x0
     EXPECT_EQ(solve(row.input()).reason, KernelReason::kUnbounded);
 }
@@ -433,7 +432,6 @@ TEST_F(OptimalityPhase, AMinimizerAlongALineEndsTheMove) {
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x[0], 1.0);
     EXPECT_EQ(r.labels.state[0], S::kSuperbasic);
-    EXPECT_EQ(r.optimality.curvature_exact_zero, 0);
     p.upper = {0.5}; // before the minimizer
     r = solve(p, Hessian({{1.0}}));
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
@@ -441,9 +439,7 @@ TEST_F(OptimalityPhase, AMinimizerAlongALineEndsTheMove) {
     EXPECT_EQ(r.labels.state[0], S::kNonbasic);
 }
 
-// x1 = x0 and H = (1, -1; -1, 1): d'Hd = 0 along (1, 1) by cancellation, which the rounded
-// enclosure cannot tell from a small curvature of either sign. A step is as long as that allows:
-// about 2^50 (1 - 12 u |x|), as the slope is -1 with an error of 12 u |x|.
+// x1 = x0 and H = (1, -1; -1, 1): d'Hd = 0 along (1, 1) by cancellation, and the slope is -1.
 class OptimalityPhaseCurvature : public OptimalityPhase {
   protected:
     KernelResult solve_from(double x, bool convex_declared = false) {
@@ -462,31 +458,22 @@ class OptimalityPhaseCurvature : public OptimalityPhase {
     }
 };
 
-// The steps go past 0, where the error is small. The third in a row is the last.
-TEST_F(OptimalityPhaseCurvature, WithoutASignEndsAfterThreeSteps) {
-    const KernelResult r = solve_from(-0x1p49);
-    EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kStationarity); // the multiplier of x0 is still -1
-    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
-    EXPECT_EQ(r.optimality.steps, 3);
-    EXPECT_EQ(r.optimality.released, 1);
-    EXPECT_EQ(r.optimality.exact_line_models, 0);
-    EXPECT_GT(r.x[0], 0x1p49);
-    EXPECT_EQ(r.x[0], r.x[1]);
+// Nothing stops the direction, and no step is made along it.
+TEST_F(OptimalityPhaseCurvature, IsZeroByCancellation) {
+    for (const double x : {0.0, -0x1p49, 5e14}) {
+        SCOPED_TRACE(x);
+        const KernelResult r = solve_from(x);
+        EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+        EXPECT_EQ(r.x, (std::vector<double>{x, x}));
+        EXPECT_EQ(r.optimality.steps, 0);
+        EXPECT_EQ(r.optimality.exact_line_models, 1);
+    }
 }
 
-// From 0 one step makes the error as large as the slope. The exact sums are asked, and they give
-// the curvature 0: nothing stops the direction.
-TEST_F(OptimalityPhaseCurvature, IsZeroByExactSums) {
-    const KernelResult r = solve_from(0.0);
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
-    EXPECT_EQ(r.optimality.steps, 1);
-    EXPECT_EQ(r.optimality.exact_line_models, 1);
-}
-
-// The objective -u has no lower limit there. So far out that no step lowers it for certain, the
-// kernel cannot know that, but the reduced gradient of u is -1 at every point. From about 1.5e15 on
-// that is within the rounding of its terms, which must not make the point an optimal one.
+// The objective -u has no lower limit there. So far out that the sign of the multiplier is not
+// certain, the kernel cannot know that, but the reduced gradient of u is -1 at every point. From
+// about 1.5e15 on that is within the rounding of its terms, which must not make the point an
+// optimal one.
 TEST_F(OptimalityPhaseCurvature, AFarPointIsNotOptimal) {
     for (const bool declared : {true, false}) {
         for (const double x : {1e15, 1.51e15, 1e16, 1e17, 1e20, -1e15, -1.51e15, -1e17}) {
@@ -505,8 +492,6 @@ TEST_F(OptimalityPhaseCurvature, AFarPointIsNotOptimal) {
             EXPECT_EQ(r.x[0], x);
         }
     }
-    const KernelResult r = solve_from(5e14, true); // there a step does lower it
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
 }
 
 // (x0 + x1 - x2 - x3)^2 / 2 - x0 and 2^29 (x0 + x1 + x2 + x3)^2 - x0 have no lower limit. At points
@@ -563,9 +548,9 @@ TEST_F(OptimalityPhase, AShiftIsTakenBackBeforeTheEnd) {
 }
 
 // The row's entry for x0 is below the pivot tolerance and no other column can replace its slack:
-// the row ends the steps, but is not added, and x0 keeps its direction. Each step reaches the
-// tolerance of the present k. After the sequence ends it is smaller, and nothing is left.
-TEST_F(OptimalityPhase, ASideThatCannotBeAddedEndsTheStepOnly) {
+// the row ends the step and is not added, and with the step the direction of x0 ends. The second
+// chance releases x0 once more; that step reaches the tolerance of the present k.
+TEST_F(OptimalityPhase, ASideThatCannotBeAddedEndsTheDirection) {
     Qp q{{{1e-11, 1.0}}, {{-kInf, 0.0}}, {{-1000.0, 1000.0}, {0.0, 0.0}}};
     q.cost = {-1.0, 0.0};
     KernelStart start;
@@ -573,25 +558,24 @@ TEST_F(OptimalityPhase, ASideThatCannotBeAddedEndsTheStepOnly) {
     start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic};
     start.labels.side.assign(3, NonbasicSide::kLower);
     const KernelResult r = solve(q.input(), start);
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kRankUndecided);
-    EXPECT_EQ(r.optimality.capped_steps, 4); // k = 2, 3, 4, 5
-    EXPECT_EQ(r.optimality.steps, 4);
-    EXPECT_EQ(r.optimality.released, 1);
-    ASSERT_EQ(steps().size(), 4U);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.capped_steps, 2);
+    EXPECT_EQ(r.optimality.steps, 2);
+    EXPECT_EQ(r.optimality.released, 2);
+    ASSERT_EQ(steps().size(), 2U);
     EXPECT_NEAR(steps()[0], 69.6, 1e-9); // 1e-9 (0.5 + 0.49 * 2 / 5) / 1e-11
     EXPECT_NEAR(steps()[1], 9.8, 1e-9);
-    EXPECT_NEAR(r.x[0], 99.0, 1e-9);
-    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kNonbasic, S::kBasic}));
+    EXPECT_NEAR(r.x[0], 79.4, 1e-9);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kNonbasic, S::kBasic}));
 }
 
 // ---- steps as short as the rounding of the new point -------------------------------------------
 
 // x1 = 1e8 + x0 and a way of 1e-8 to the bound of x0. The objective is -x1, whose neighbour is
-// 1.5e-8 away: the error bound of the stored step is larger than its gain, also with the exact sums
-// of the line. The objective at the two stored points is lower by 2^-26, exactly. The new point
-// misses the row by 4.9e-9, as near as x1 can come, and so it is not called optimal.
-TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsDecidedExactly) {
+// 1.5e-8 away. The new point misses the row by 4.9e-9, as near as x1 can come, and so it is not
+// called optimal.
+TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsMade) {
     Qp q{{{-1.0, 1.0}}, {{1e8, 1e8}}, {{-1.0, 1e-8}, {-kInf, kInf}}};
     q.cost = {0.0, -1.0};
     KernelStart start;
@@ -607,17 +591,12 @@ TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsDecidedExactly) {
     EXPECT_EQ(r.x, (std::vector<double>{1e-8, 1e8 + 0x1p-26}));
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic, S::kNonbasic}));
     EXPECT_EQ(r.labels.side[0], NonbasicSide::kUpper);
-    EXPECT_EQ(r.optimality.exact_line_models, 1);
     EXPECT_EQ(r.optimality.steps, 1);
-    EXPECT_EQ(r.optimality.steps_exact_descent, 1);
-    EXPECT_EQ(r.optimality.steps_booked, 0);
-    EXPECT_EQ(r.optimality.step_ascent_hi, 0.0);
     EXPECT_EQ(r.optimality.releases_undone, 0);
     q.upper[0] = 1e-7; // seven units
     r = solve(q.input(), start);
     EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
     EXPECT_EQ(r.x[0], 1e-7);
-    EXPECT_EQ(r.optimality.exact_line_models, 0);
 }
 
 TEST_F(OptimalityPhase, TheLastUnitBeforeABound) {
@@ -631,12 +610,10 @@ TEST_F(OptimalityPhase, TheLastUnitBeforeABound) {
     const KernelResult r = solve(q.input(), start);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, std::vector<double>{1.0});
-    EXPECT_EQ(r.optimality.steps_exact_descent, 1);
-    EXPECT_EQ(r.optimality.steps_booked, 0);
 }
 
 // The row is 2^-28 away from x0 = 1e8, a quarter of a unit: the new point is the old one. The row
-// is added by a step of length 0, and there is nothing to book. Its multiplier needs x at a side
+// is added by a step of length 0. Its multiplier needs x at a side
 // that no double x0 is nearer to than 2^-28, so the end is not optimal.
 TEST_F(OptimalityPhase, AStepThatMovesNothingAddsItsRow) {
     Qp q{{{1.0, -1.0}}, {{-kInf, 0x1p-28}}, {{-kInf, kInf}, {1e8, 1e8}}};
@@ -656,8 +633,6 @@ TEST_F(OptimalityPhase, AStepThatMovesNothingAddsItsRow) {
     EXPECT_EQ(r.labels.side[2], NonbasicSide::kUpper);
     EXPECT_EQ(r.counters.zero_steps, 1);
     EXPECT_EQ(r.optimality.steps, 0);
-    EXPECT_EQ(r.optimality.steps_booked, 0);
-    EXPECT_EQ(r.optimality.steps_exact_descent, 0);
 }
 
 TEST_F(OptimalityPhase, AStopEndsThePhaseBeforeTheNextIteration) {
@@ -726,34 +701,8 @@ TEST_F(OptimalityPhase, TheIterationLimitCoversBothPhases) {
     EXPECT_THROW((void)minimize(q.input(), {}, options), std::invalid_argument);
 }
 
-// The point after the third step is judged with its own gradient. Beside the line above, now
-// (1, 1, 2^-30), stands x2 = 2^-30 x0 with the curvature 2, which the entry -2^-30 of H takes away
-// again along the line. The gradient at x2 is x2, and so is the multiplier of its row; with the
-// gradient before the last step it would be the x2 of that point.
-TEST_F(OptimalityPhase, AfterTheThirdStepTheGradientIsReadAnew) {
-    Qp q{{{-1.0, 1.0, 0.0}, {-0x1p-30, 0.0, 1.0}},
-         {{0.0, 0.0}, {0.0, 0.0}},
-         {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
-    q.cost = {-1.0, 0.0, 0.0};
-    const Hessian h({{1.0, -1.0, -0x1p-30}, {-1.0, 1.0, 0.0}, {-0x1p-30, 0.0, 2.0}});
-    KernelInput in = q.input();
-    in.hessian = h.view();
-    KernelStart start;
-    start.kind = StartKind::kWarm;
-    const double v = -7.0 * 0x1p46;
-    start.x = {v, v, 0x1p-30 * v};
-    start.labels.state = {S::kSuperbasic, S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic};
-    start.labels.side.assign(5, NonbasicSide::kLower);
-    const KernelResult r = solve(in, start);
-    EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
-    EXPECT_EQ(r.optimality.steps, 3);
-    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
-    EXPECT_EQ(r.row_multipliers.at(1), r.x[2]);
-}
-
-// The same line after an exchange of x2. The third step does not end the solve on updated factors;
-// the count starts again with fresh ones, and the next reading is one of exact sums.
+// The line x1 = x0 with H = (1, -1; -1, 1) after an exchange of x2: "unbounded" is not said on
+// updated factors, but read again with fresh ones.
 TEST_F(OptimalityPhase, NoEndOnUpdatedFactorsAfterAStep) {
     Qp q{{{-1.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
          {{0.0, 0.0}, {-kInf, 1.0}},
@@ -770,43 +719,16 @@ TEST_F(OptimalityPhase, NoEndOnUpdatedFactorsAfterAStep) {
     options.refactor_before_end = false;
     KernelResult r = solve(in, start);
     EXPECT_EQ(released(), (std::vector<Index>{2, 0}));
-    EXPECT_EQ(r.reason, KernelReason::kStationarity);
-    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
-    EXPECT_EQ(r.optimality.steps, 4);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.steps, 1); // that of x2
     EXPECT_EQ(r.optimality.exit_refactorized, 0);
-    const double third = r.x[0];
     options.refactor_before_end = true;
     r = solve(in, start);
     EXPECT_EQ(released(), (std::vector<Index>{2, 0}));
     EXPECT_EQ(r.optimality.exit_refactorized, 1);
     EXPECT_EQ(r.optimality.directions_renewed, 1);
-    EXPECT_EQ(r.reduced.stops_no_curvature, 0);
-    EXPECT_GE(r.x[0], third);
-    EXPECT_EQ(r.iterations, 6); // that of phase 1, x2, three steps, and the one that ends
-}
-
-// Started where the slope is only just larger than its error, so that the first steps are short:
-// the third is the last on updated factors, and three more follow on fresh ones.
-TEST_F(OptimalityPhase, ThreeMoreStepsOnFreshFactors) {
-    Qp q{{{-1.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
-         {{0.0, 0.0}, {-kInf, 1.0}},
-         {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
-    q.cost = {-1.0, 0.0, -8.0};
-    const Hessian h({{1.0, -1.0, 0.0}, {-1.0, 1.0, 0.0}, {0.0, 0.0, 0.0}});
-    KernelInput in = q.input();
-    in.hessian = h.view();
-    KernelStart start;
-    start.kind = StartKind::kWarm;
-    const double x = -0x1p53 / 12.0 * (1.0 - 0x1p-8);
-    start.x = {std::floor(x), std::floor(x), 0.0};
-    start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
-    start.labels.side.assign(5, NonbasicSide::kLower);
-    const KernelResult r = solve(in, start);
-    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
-    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
-    EXPECT_EQ(r.optimality.steps, 7); // that of x2, three and three
-    EXPECT_EQ(r.optimality.exit_refactorized, 1);
-    EXPECT_EQ(r.optimality.directions_renewed, 1);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.iterations, 3); // that of phase 1, x2, and the one that ends
 }
 
 // ---- multipliers -------------------------------------------------------------------------------
@@ -961,7 +883,6 @@ TEST_F(OptimalityPhase, RandomProblems) {
     };
     int terminal = 0;
     int unbounded = 0;
-    int uncertified = 0;
     Index total_steps = 0;
     Index sides_left = 0;
     for (int trial = 0; trial < 4000; ++trial) {
@@ -1005,17 +926,6 @@ TEST_F(OptimalityPhase, RandomProblems) {
             const Bound best = weak_duality(q, a, r.labels.state);
             ASSERT_TRUE(best.exists);
             EXPECT_NEAR(static_cast<double>(objective - best.value), 0.0, 1e-7);
-        } else if (r.reason == KernelReason::kDescentUncertified) {
-            ++uncertified;
-            double nearest = kInf;
-            for (std::size_t j = 0; j < n; ++j) {
-                for (const double end : {q.lower[j], q.upper[j]}) {
-                    if (end != r.x[j]) {
-                        nearest = std::min(nearest, std::abs(end - r.x[j]));
-                    }
-                }
-            }
-            EXPECT_LT(nearest, 1e-14);
         } else {
             ASSERT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
             ++unbounded;
@@ -1040,16 +950,12 @@ TEST_F(OptimalityPhase, RandomProblems) {
         KernelOptions other;
         other.price_rule = PriceRule::kLargestPrice;
         const KernelResult second = minimize(q.input(), {}, other);
-        EXPECT_TRUE((second.status == r.status && second.reason == r.reason) ||
-                    second.reason == KernelReason::kDescentUncertified ||
-                    r.reason == KernelReason::kDescentUncertified);
+        EXPECT_TRUE(second.status == r.status && second.reason == r.reason);
     }
     EXPECT_GT(terminal, 1000);
     EXPECT_GT(unbounded, 100);
-    EXPECT_LT(uncertified, 40);
     RecordProperty("terminal", terminal);
     RecordProperty("unbounded", unbounded);
-    RecordProperty("uncertified", uncertified);
     RecordProperty("steps", static_cast<int>(total_steps));
     RecordProperty("sides_left", static_cast<int>(sides_left));
 }
@@ -1157,7 +1063,9 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
         KernelOptions options;
         options.certify_second_order = true;
         const KernelResult r = minimize(in, start, options);
-        if (r.status == KernelStatus::kOptimal || r.status == KernelStatus::kInexact) {
+        // Where a ray does not stand the point can be anywhere.
+        if (r.status == KernelStatus::kOptimal ||
+            (r.status == KernelStatus::kInexact && r.optimality.unbounded_withheld == 0)) {
             ++terminal;
             optimal += r.status == KernelStatus::kOptimal ? 1 : 0;
             second_order += r.reason == KernelReason::kSecondOrderUnverified ? 1 : 0;

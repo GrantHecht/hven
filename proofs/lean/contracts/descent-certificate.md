@@ -28,6 +28,11 @@ The comparison below was made at `8eb564cb5`. `descent_certificate.h` @ `7c240e7
 version compared (`88a650bf95bc4bbdcb204324f867cd43c60b16b16dc25e2a865596c6778fe37c`) only in a
 comment, which now says that an overflow turned into a finite bound may still be certified.
 
+NO LONGER IN THE LIBRARY: `certified_axpy`, `choose_step` and `certify_descent`. The kernel takes its
+steps without a proof of their descent, and `rounded_step` forms the same point without the deviation
+bound. What this sheet says of the step, of the step rule and of the descent test holds at the pin
+only. The enclosures of the gradient, of the slope and of the curvature are still used.
+
 The module exists; the solver does not call it.
 The formulas of the code were compared with the transcription by reading; `add_up`, `mul_up`,
 `mul_dn` and `T_hi` also by running the compiled code on edge values and random inputs, with no

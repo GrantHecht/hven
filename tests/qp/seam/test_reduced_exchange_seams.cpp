@@ -328,10 +328,7 @@ TEST_F(SpoiledFactor, AnEndAsksForAFormedOne) {
     options.refactor_before_end = false;
     int followed = 0;
     Phase::on_direction = [&](std::span<double>, bool) { ++followed; };
-    Phase::refuses_descent = [&](bool) { return followed > 1 && runs_after == 0; };
-    Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
-        c.falls = c.falls && (followed == 1 || runs_after > 0);
-    };
+    Phase::refuses_step = [&] { return followed > 1 && runs_after == 0; };
     const KernelResult r = solve_with(4.0, 1.0);
     expect_optimal(r, 4.0, 1.0);
     EXPECT_EQ(r.reduced.newton_directions, 3);
@@ -356,10 +353,7 @@ TEST_F(SpoiledFactor, AFactorThatIsReplacedBeginsTheCountAnew) {
 TEST_F(SpoiledFactor, NothingToBeGainedIsAskedWithAFormedOne) {
     int followed = 0;
     Phase::on_direction = [&](std::span<double>, bool) { ++followed; };
-    Phase::refuses_descent = [&](bool) { return followed > 1 && runs_after == 0; };
-    Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
-        c.falls = c.falls && (followed == 1 || runs_after > 0);
-    };
+    Phase::refuses_step = [&] { return followed > 1 && runs_after == 0; };
     const KernelResult r = solve_with(2.0 + 0x1p-20, 0.0);
     expect_optimal(r, 2.0 + 0x1p-20, 0.0);
     EXPECT_EQ(r.reduced.stationary_kept, 0);

@@ -285,9 +285,9 @@ Solve::Work Solve::need_bound() {
                                          : stop_undecided(&ReducedCounters::stops_no_bound);
 }
 
-Solve::Work Solve::stop_undecided(Index ReducedCounters::*cause, EndOf what) {
+Solve::Work Solve::stop_undecided(Index ReducedCounters::*cause) {
     // On fresh factors only: with others the choice is made again, and the matrix with it.
-    const Work ask = before_end(KernelReason::kSecondOrderUnverified, what);
+    const Work ask = before_end(KernelReason::kSecondOrderUnverified, EndOf::kTrial);
     if (ask != Work::kGoOn) {
         return ask;
     }
@@ -380,11 +380,9 @@ Solve::Work Solve::move_reduced() {
         // The others are not asked first: the release of each needs the same bound.
         return stop_undecided(&ReducedCounters::stops_newton);
     }
-    // By column an infinite quotient has no size that could be halved.
-    const double size = many ? largest_reduced_multiplier() : 0.0;
-    const bool counts = options_.dual_rule == cert::DualRule::kOneScale ||
-                        (is_finite(size) && is_finite(two_.newton_size));
-    if (many && !(counts && size <= kNewtonGain * two_.newton_size)) {
+    // A size of 0 or one that is not finite cannot be halved.
+    if (many && !(is_finite(two_.newton_size) &&
+                  largest_reduced_multiplier() < kNewtonGain * two_.newton_size)) {
         if (renew_reduced()) {
             return Work::kAgain;
         }
@@ -693,7 +691,6 @@ Solve::Work Solve::turn_carried(Index l, std::span<const double> row, bool &stay
     }
     stays = why == DirectionReason::kNone;
     out_.reduced.directions_cancelled += stays && cancelled ? 1 : 0;
-    two_.undecided_steps = 0;
     return Work::kGoOn; // fresh factors of the same basis change nothing here
 }
 

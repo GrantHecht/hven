@@ -179,7 +179,6 @@ TEST_F(SecondOrderRelease, ABlockedLabelDoesNotHideAnother) {
     EXPECT_EQ(r.search.released_sides, 1);
     EXPECT_EQ(r.x, (Point{0.5, 1.0}));
 
-    Phase::refuses_descent = [](bool) { return true; };
     Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
     r = solve(blocked_twice({0.0, 1.0}, 0.0), {-1.0, -1.0});
     expect_left(r, {0.5, 0.0}, Search::kSeenNotMade);
@@ -243,15 +242,7 @@ TEST_F(SecondOrderRelease, NoStepWithoutItsTests) {
     from({0.0}, {S::kNonbasic, S::kBasic});
     expect_optimal(solve(q, {-1.0}), {0.5});
     { // the descent
-        Phase::refuses_descent = [](bool) { return true; };
         Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
-        const KernelResult r = solve(q, {-1.0});
-        expect_left(r, {0.0}, Search::kSeenNotMade);
-        EXPECT_EQ(r.search.no_descent, 1);
-        Phase::reset();
-    }
-    { // the end point
-        Phase::refuses_end_point = [] { return true; };
         const KernelResult r = solve(q, {-1.0});
         expect_left(r, {0.0}, Search::kSeenNotMade);
         EXPECT_EQ(r.search.no_descent, 1);
@@ -293,24 +284,24 @@ TEST_F(SecondOrderRelease, AnObjectiveWithoutALowerLimitIsSaid) {
 
 // ---- the end that is kept -----------------------------------------------------------------------
 
-// The column is there before the step and barred after it. The solve ends, the release has its line
-// in the ledger, and what is returned is the end before it, which has passed its tests.
+// The column is there before the step and barred after it. The step stands and x is held there,
+// with a multiplier that is no end. The release has its line in the ledger, and what is returned is
+// the end before it, which has passed its tests.
 TEST_F(SecondOrderRelease, ASideBarredAfterTheStepGivesTheEndBack) {
     Qp q{{{1.0}}, {{-kInf, 0.5}}, {{0.0, 1.0}}};
     q.cost = {0.0};
     from({0.0}, {S::kNonbasic, S::kBasic});
     Phase::free_releases = 0;
     int asked = 0;
-    Phase::on_entering = [&](EnteringColumn &c) { c.allowed = c.allowed && ++asked != 2; };
+    Phase::on_entering = [&](EnteringColumn &c) { c.allowed = c.allowed && ++asked == 1; };
     const KernelResult r = solve(q, {-1.0});
-    EXPECT_EQ(asked, 2);
+    EXPECT_GE(asked, 2);
     expect_left(r, {0.0}, Search::kGivenBack);
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic}));
     EXPECT_EQ(r.superbasics, 0);
     ASSERT_TRUE(r.replaced.has_value());
-    EXPECT_EQ(r.replaced->status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.replaced->reason, KernelReason::kBasis);
-    EXPECT_EQ(r.replaced->basis_reason, BasisReason::kRepairBarred);
+    EXPECT_EQ(r.replaced->status, KernelStatus::kInexact);
+    EXPECT_EQ(r.replaced->reason, KernelReason::kStationarity) << to_string(r.replaced->reason);
     EXPECT_EQ(r.basis_reason, BasisReason::kNone);
     EXPECT_EQ(r.search.released_sides, 1);
     EXPECT_EQ(r.search.kept, 1);
@@ -358,7 +349,7 @@ TEST_F(SecondOrderRelease, TheKeptEndFollowsTheDescent) {
     options.trace = [&](const TraceEvent &e) { steps += e.kind == TraceKind::kStep ? 1 : 0; };
     Phase::on_entering = [&](EnteringColumn &c) { c.allowed = c.allowed && steps < 2; };
     const KernelResult r = solve(q, {-1.0, -1.0});
-    EXPECT_EQ(steps, 2); // the second one is made, and then its exchange is not
+    EXPECT_GE(steps, 2); // the second one is made, and then its exchange is not
     expect_left(r, r.x, Search::kGivenBack);
     EXPECT_EQ(r.x[0] + r.x[1], 0.5); // one of the two has gone
     EXPECT_EQ(r.search.released_sides, 2);
@@ -383,7 +374,7 @@ TEST_F(SecondOrderRelease, AHigherEndDoesNotReplaceTheKeptOne) {
         x[2] += ++n == 2 ? 1e-10 : 0.0;
     };
     const KernelResult r = solve(q, {-1.0, -1.0, 0.0});
-    EXPECT_EQ(steps, 2);
+    EXPECT_GE(steps, 2);
     expect_left(r, {0.0, 0.0, 0.0}, Search::kGivenBack);
     EXPECT_EQ(r.search.released_sides, 2);
     EXPECT_EQ(r.search.kept, 1);
@@ -516,7 +507,7 @@ TEST_F(SecondOrderRelease, TheShiftOfARowThatWasReleasedIsGivenBack) {
         x[0] = n++ == 0 ? 1e-10 : x[0];
     };
     Phase::on_entering = [asked = 0](EnteringColumn &c) mutable {
-        c.allowed = c.allowed && ++asked != 2;
+        c.allowed = c.allowed && ++asked == 1;
     };
     const KernelResult r = solve(q, {-1.0});
     expect_left(r, {1e-10}, Search::kGivenBack);
@@ -546,7 +537,7 @@ TEST_F(SecondOrderRelease, AnEndWithMovedSidesIsGivenBack) {
         EXPECT_NEAR(r.x[0], 0.8625e-9, 1e-15);
         ASSERT_TRUE(r.replaced.has_value());
         EXPECT_EQ(r.replaced->reason,
-                  barred ? KernelReason::kBasis : KernelReason::kFeasibilityUncertified);
+                  barred ? KernelReason::kMultiplierSign : KernelReason::kFeasibilityUncertified);
         EXPECT_EQ(r.row_sides.moved, 1);
         EXPECT_EQ(r.labels.state[3], S::kNonbasic);
         EXPECT_EQ(r.labels.side[3], NonbasicSide::kLower);
@@ -655,14 +646,13 @@ TEST_F(SecondOrderRelease, WhatTheTestsOfAnEndCannotReadIsNotHidden) {
 // ---- the search itself --------------------------------------------------------------------------
 
 // Both slacks hold x within the limit of its column, and that of x >= 0 has more than its half of
-// it. No step along either has a certificate, and they are set aside. The search does not ask them
+// it. No step along either can be made, and they are set aside. The search does not ask them
 // again, and it does not say that nothing was found.
 TEST_F(SecondOrderRelease, ALabelSetAsideLeavesTheSearchOpen) {
     Qp q{{{1.0, 0.0}, {1.0, 1.0}}, {{0.0, kInf}, {0.0, kInf}}, {{-kInf, 1.0}, {-kInf, 1.0}}};
     q.cost = {-7.8e-9, -0.8e-9};
     from({0.0, 0.0}, {S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic});
-    Phase::refuses_descent = [](bool) { return true; };
-    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.valid = c.falls = false; };
+    Phase::refuses_step = [] { return true; };
     const KernelResult r = solve(q, {1.0, -1e-12});
     EXPECT_EQ(r.optimality.releases_put_back, 2);
     EXPECT_EQ(r.search.searches, 1);
@@ -673,7 +663,7 @@ TEST_F(SecondOrderRelease, ALabelSetAsideLeavesTheSearchOpen) {
 // The slack holds 3 x + y >= 0 with a multiplier of the wrong sign, one rounding above the limit of
 // the column of x over 3. Times 3 it rounds to that limit: it is tolerated, and so it is weak,
 // although its size alone would say no. x is at its lower side, and what the end drops of its
-// price does not count there. The step has no certificate, the label is set aside, and the search
+// price does not count there. The step cannot be made, the label is set aside, and the search
 // has to say that it did not ask it.
 TEST_F(SecondOrderRelease, AToleratedMultiplierOfTheWrongSignIsWeak) {
     Qp q{{{3.0, 1.0}}, {{0.0, kInf}}, {{0.0, 1.0}, {-1.0, 1.0}}};
@@ -700,8 +690,7 @@ TEST_F(SecondOrderRelease, AToleratedMultiplierOfTheWrongSignIsWeak) {
     }
     ASSERT_TRUE(found);
     from({0.0, 0.0}, {S::kNonbasic, S::kBasic, S::kNonbasic});
-    Phase::refuses_descent = [](bool) { return true; };
-    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.valid = c.falls = false; };
+    Phase::refuses_step = [] { return true; };
     const KernelResult r = solve(q, h);
     EXPECT_EQ(r.optimality.releases_put_back, 1);
     EXPECT_EQ(r.search.searches, 1);

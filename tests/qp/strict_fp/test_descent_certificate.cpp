@@ -1,38 +1,20 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The descent certificate of the certified active-set kernel
+// The arithmetic on the quadratic model that the active-set kernel uses
 // (detail/qp/kernel/descent_certificate.h), tested against an EXACT oracle
 // (qp/support/cert_exact_oracle.h: big-integer arithmetic on the decoded bit patterns; every
 // quantity compared here -- the model q(x) = g^T x + 1/2 x^T H x at stored doubles, slopes,
-// curvatures, step deviations -- is a dyadic rational, decided with no floating-point operation
-// and no tolerance).
+// curvatures -- is a dyadic rational, decided with no floating-point operation and no tolerance).
 //
 // Statements, per case:
-//   (a) the rounded step: |x+_j - (x_j + alpha d_j)| <= delta_hi_j exactly; a moved coordinate
-//       lies in its box; a snapped one equals its bound; a copied one (d_j = 0) is x_j bitwise
-//       with delta_hi_j = 0;
+//   (a) the rounded step: x+_j is fl(x_j + fl(alpha d_j)), clamped to the box; a snapped
+//       coordinate equals its bound; a copied one (d_j = 0) is x_j bitwise;
 //   (b) |g_hat - (g + H x)| <= eps_g and |h_d - H d| <= eps_h componentwise;
 //   (c) gamma = (g + H x)^T d <= gamma_hi and kappa_lo <= kappa = d^T H d <= kappa_hi, with
 //       kappa_lo = kappa_hi = 0 exactly where no term of kappa has three nonzero factors;
-//   (d) the step rule: alpha >= 0; alpha = 0 for a moving kind only with kToBlocker; for every
-//       returned alpha > 0, alpha gamma_hi + 1/2 alpha^2 kappa_hi < 0 and the ideal point
-//       x + alpha d decreases q; kLineMinimizer only with kappa > 0; kUnbounded only on a ray along
-//       which q is unbounded below;
-//   (e) certified => q(x+) < q(x) for the stored x, x+ (THE soundness statement: a certified
-//       descent that is false in exact arithmetic is an UNSOUND verdict), and t_hi >=
-//       q(x+) - q(x) whenever t_hi is finite;
-//   (f) x+ == x bitwise => not certified;
 // plus the environment runs: every output bit-identical when the caller has flush-to-zero +
 // denormals-are-zero or any of the four rounding modes set.
-// Pass criterion: ZERO unsound verdicts. Declines are allowed and reported per family: cases with
-// q(x+) < q(x) exactly that were not certified, bucketed by the true decrease relative to
-// |g|^T |x| + |x|^T |H| |x| (a decrease at the level of the rounding of q itself cannot be
-// certified by any bound of this kind), and cases where the rule returned no step although an
-// exactly decreasing step in (0, alpha_max] exists. For the declined true decreases of rule-chosen
-// steps a [CERT-DECLINE] line charges each to the dominant overhead term of T_hi (or to a clamp, or
-// to a non-finite T_hi) and counts what three tighter variants of the bound would have certified
-// (plain double arithmetic: informational, not evidence of soundness).
 //
 // Case count per family: HVEN_DESCENTCERT_N (default kDefaultCases); seeds are fixed (the family
 // index and the case index). HVEN_DESCENTCERT_SEED offsets every seed (for a soak). A failing case
@@ -284,11 +266,11 @@ Csr random_sym(Gen &g, Index n, int kind, int emin, int emax, int num = 1, int d
 struct Case {
     Csr h;
     std::vector<double> g, x, d, lower, upper;
-    double alpha = 0.0;      // the step when the rule gives no moving step (or use_rule is false)
-    double alpha_max = kInf; // the ratio test's step to the nearest blocker
-    bool use_rule = true;
-    bool force_snaps = false;    // apply the snaps whatever the rule says
-    std::vector<hc::Snap> snaps; // applied when the rule returns kToBlocker at alpha_max
+    double alpha = 0.0;          // the step, unless it goes to the blocker
+    double alpha_max = kInf;     // the ratio test's step to the nearest blocker
+    bool use_rule = true;        // go to the blocker if there is one, and place it on its bound
+    bool force_snaps = false;    // apply the snaps whatever the step
+    std::vector<hc::Snap> snaps; // of the blocker
 };
 
 /// The ratio test in rounded arithmetic (only shapes the input): alpha_max and the blocking bound.
@@ -370,11 +352,6 @@ std::vector<double> rvec(Gen &g, std::size_t n, int emin, int emax, int zero_num
 // ---- running the module
 // ---------------------------------------------------------------------------
 
-bool moving(hc::StepKind k) {
-    return k == hc::StepKind::kToBlocker || k == hc::StepKind::kLineMinimizer ||
-           k == hc::StepKind::kSafeUndecided;
-}
-
 struct Readings {
     bool ok_h = false;
     double h_max = kNaN;
@@ -382,14 +359,10 @@ struct Readings {
     std::vector<double> g_hat, eps_g, h_d, eps_h;
     bool have_lm = false;
     hc::LineModel lm{};
-    bool have_step = false;
-    hc::StepChoice step{hc::StepKind::kNoCertifiedStep, 0.0};
     double alpha = 0.0;
     std::vector<hc::Snap> snaps_used;
-    bool ok_axpy = false;
-    std::vector<double> xp, dh;
-    bool have_rd = false;
-    hc::DescentReading rd{false, kNaN};
+    bool ok_step = false;
+    std::vector<double> xp;
 
     [[nodiscard]] std::vector<std::uint64_t> bits() const {
         std::vector<std::uint64_t> b;
@@ -400,7 +373,7 @@ struct Readings {
             }
         };
         b.push_back((ok_h ? 1u : 0u) | (ok_g ? 2u : 0u) | (ok_p ? 4u : 0u) | (have_lm ? 8u : 0u) |
-                    (lm.valid ? 16u : 0u) | (ok_axpy ? 32u : 0u) | (rd.certified ? 64u : 0u));
+                    (lm.valid ? 16u : 0u) | (ok_step ? 32u : 0u));
         put(h_max);
         if (ok_g) {
             putv(g_hat);
@@ -417,14 +390,10 @@ struct Readings {
             put(lm.kappa_lo);
             put(lm.kappa_hi);
         }
-        b.push_back(static_cast<std::uint64_t>(step.kind));
-        put(step.alpha);
         put(alpha);
-        if (ok_axpy) {
+        if (ok_step) {
             putv(xp);
-            putv(dh);
         }
-        put(rd.t_hi);
         return b;
     }
 };
@@ -443,26 +412,17 @@ Readings run_module(const Case &c) {
     if (r.ok_g && r.ok_p) {
         r.lm = hc::bound_line_model(hv, r.g_hat, r.eps_g, c.d, r.h_d, r.eps_h);
         r.have_lm = true;
-        r.step = hc::choose_step(r.lm, c.alpha_max);
-        r.have_step = true;
     }
     r.alpha = c.alpha;
-    if (c.use_rule && r.have_step && moving(r.step.kind)) {
-        r.alpha = r.step.alpha;
-        if (r.step.kind == hc::StepKind::kToBlocker && r.step.alpha == c.alpha_max) {
-            r.snaps_used = c.snaps;
-        }
+    if (c.use_rule && std::isfinite(c.alpha_max)) {
+        r.alpha = c.alpha_max;
+        r.snaps_used = c.snaps;
     }
     if (c.force_snaps) {
         r.snaps_used = c.snaps;
     }
     r.xp.assign(n, 0.0);
-    r.dh.assign(n, 0.0);
-    r.ok_axpy = hc::certified_axpy(c.x, r.alpha, c.d, c.lower, c.upper, r.snaps_used, r.xp, r.dh);
-    if (r.ok_axpy && r.have_lm) {
-        r.rd = hc::certify_descent(r.alpha, r.lm, r.g_hat, r.eps_g, r.h_d, r.eps_h, r.dh, r.h_max);
-        r.have_rd = true;
-    }
+    r.ok_step = hc::rounded_step(c.x, r.alpha, c.d, c.lower, c.upper, r.snaps_used, r.xp);
     return r;
 }
 
@@ -489,37 +449,6 @@ std::vector<Dyadic> h_times(const Csr &h, const std::vector<double> &v) {
     return out;
 }
 
-/// 2 q(v) = 2 g^T v + v^T H v, exactly.
-Dyadic two_q(const Csr &h, const std::vector<double> &g, const std::vector<double> &v) {
-    const std::vector<Dyadic> hv = h_times(h, v);
-    Dyadic s = orc::dy_zero();
-    for (std::size_t j = 0; j < v.size(); ++j) {
-        const Dyadic vj = dy(v[j]);
-        s = orc::dy_add(s, orc::dy_mul(orc::dy_mul(dy(2.0), dy(g[j])), vj));
-        s = orc::dy_add(s, orc::dy_mul(vj, hv[j]));
-    }
-    return s;
-}
-
-/// |g|^T |v| + |v|^T |H| |v|, exactly (the scale of q's own rounding).
-Dyadic q_scale(const Csr &h, const std::vector<double> &g, const std::vector<double> &v) {
-    Dyadic s = orc::dy_zero();
-    for (std::size_t j = 0; j < v.size(); ++j) {
-        s = orc::dy_add(s, orc::dy_abs(orc::dy_mul(dy(g[j]), dy(v[j]))));
-    }
-    for (Index j = 0; j < h.n; ++j) {
-        for (Index p = h.outer[static_cast<std::size_t>(j)];
-             p < h.outer[static_cast<std::size_t>(j) + 1]; ++p) {
-            const auto k = static_cast<std::size_t>(h.inner[static_cast<std::size_t>(p)]);
-            s = orc::dy_add(
-                s, orc::dy_abs(orc::dy_mul(orc::dy_mul(dy(v[static_cast<std::size_t>(j)]),
-                                                       dy(h.values[static_cast<std::size_t>(p)])),
-                                           dy(v[k]))));
-        }
-    }
-    return s;
-}
-
 /// |a - b| <= c, exactly (c a double).
 bool within(const Dyadic &a, const Dyadic &b, double c) {
     return orc::dy_cmp(orc::dy_abs(orc::dy_sub(a, b)), dy(c)) <= 0;
@@ -535,38 +464,12 @@ bool case_finite(const Case &c) {
 // ---- the per-family tally
 // ------------------------------------------------------------------------
 
-constexpr int kBuckets = 5;
-constexpr std::array<const char *, kBuckets> kBucketNames = {"<2^-50", "2^-50..-40", "2^-40..-20",
-                                                             ">=2^-20", "scale0"};
-
-// Attribution of the declined true decreases of rule-chosen steps (informational, computed in plain
-// double arithmetic from the module's own outputs): each decline is charged to the largest of the
-// non-negative overhead terms by which T_hi exceeds the estimate alpha gamma_hat + 1/2 alpha^2
-// kappa_hat of the line decrease. "dev" is a deviation bound delta_hi_j less its eta part; the eta
-// parts (times BIG_j) form the underflow term.
-constexpr int kTerms = 8;
-constexpr std::array<const char *, kTerms> kTermNames = {"slope-encl", "curv-encl",     "|g|*dev",
-                                                         "eps_g*dev",  "a(|Hd|+e)*dev", "2nd-order",
-                                                         "eta-terms",  "non-finite"};
-constexpr int kRelBins = 7;
-constexpr std::array<const char *, kRelBins> kRelNames = {
-    "<2^-60", "2^-60..-50", "2^-50..-40", "2^-40..-30", "2^-30..-20", ">=2^-20", "scale0"};
-
 struct Tally {
     long cases = 0;
-    long ok_h = 0, ok_g = 0, ok_p = 0, lm_valid = 0, ok_axpy = 0, certified = 0;
-    std::array<long, 5> kinds{};
-    std::array<long, kBuckets> decreases{}, declined{};
-    long rule_declined_exists = 0, rule_exists = 0;
-    long rule_step_decreases = 0, rule_step_declined = 0; // steps the rule chose
+    long ok_h = 0, ok_g = 0, ok_p = 0, lm_valid = 0, ok_step = 0, snapped = 0;
     long zero_curvature = 0; // valid line models without a curvature term
     long unsound = 0;
     long env_mismatch = 0;
-    std::array<long, kTerms> dominant{};
-    std::array<long, kRelBins> rule_declined_rel{};
-    std::vector<int> excess_log2; // log2(dominant term / true decrease), per attributed decline
-    long flip_rows = 0, flip_no_eta = 0, flip_signed_big = 0;
-    long clamped = 0; // declines where a bound the step did not stop at clamped a coordinate
     std::vector<std::string> msgs;
     void fail(const std::string &s) {
         ++unsound;
@@ -610,83 +513,6 @@ std::string describe(const Case &c, const Readings &r) {
     return out;
 }
 
-void attribute_decline(const Case &c, const Readings &r, int log2_decrease, Tally &t) {
-    if (!(r.have_rd && std::isfinite(r.rd.t_hi))) {
-        ++t.dominant[kTerms - 1];
-        return;
-    }
-    const double eta = pow2(-1074);
-    const double a = r.alpha;
-    // A clamp moves a coordinate off x + alpha d by a distance of the step's own size (the families
-    // that drop the blocker from the rule produce it); such a step is not near its line point and
-    // no first-order bound around it certifies it. Counted apart from the term attribution.
-    for (std::size_t j = 0; j < r.dh.size(); ++j) {
-        const bool snapped =
-            std::any_of(r.snaps_used.begin(), r.snaps_used.end(),
-                        [&](const hc::Snap &sn) { return static_cast<std::size_t>(sn.j) == j; });
-        const double sj = c.x[j] + a * c.d[j];
-        if (!snapped && c.d[j] != 0.0 && r.xp[j] != sj) {
-            ++t.clamped;
-            return;
-        }
-    }
-    std::array<double, kTerms - 1> o{};
-    o[0] = a * (r.lm.gamma_hi - r.lm.gamma_hat);
-    o[1] = 0.5 * a * a * (r.lm.kappa_hi - r.lm.kappa_hat);
-    double s = 0.0, s_no_eta = 0.0, signed_gain = 0.0;
-    for (std::size_t j = 0; j < r.dh.size(); ++j) {
-        const double dev = std::max(r.dh[j] - eta, 0.0);
-        const double ep = std::min(r.dh[j], eta);
-        const double big =
-            std::fabs(r.g_hat[j]) + r.eps_g[j] + a * (std::fabs(r.h_d[j]) + r.eps_h[j]);
-        o[2] += std::fabs(r.g_hat[j]) * dev;
-        o[3] += r.eps_g[j] * dev;
-        o[4] += a * (std::fabs(r.h_d[j]) + r.eps_h[j]) * dev;
-        o[6] += big * ep;
-        s += r.dh[j];
-        s_no_eta += dev;
-        // |g_hat + alpha h_d| in place of |g_hat| + alpha |h_d| (the rounding of the combined
-        // value ignored: a what-if, not a bound).
-        const double big_signed =
-            std::fabs(r.g_hat[j] + a * r.h_d[j]) + r.eps_g[j] + a * r.eps_h[j];
-        signed_gain += (big - big_signed) * r.dh[j];
-    }
-    o[5] = 0.5 * r.h_max * s * s;
-    // Row-wise second-order bound 1/2 sum_j delta_j sum_k |H_jk| delta_k (a what-if).
-    double rows = 0.0;
-    for (Index j = 0; j < c.h.n; ++j) {
-        double hj = 0.0;
-        for (Index p = c.h.outer[static_cast<std::size_t>(j)];
-             p < c.h.outer[static_cast<std::size_t>(j) + 1]; ++p) {
-            hj += std::fabs(c.h.values[static_cast<std::size_t>(p)]) *
-                  r.dh[static_cast<std::size_t>(c.h.inner[static_cast<std::size_t>(p)])];
-        }
-        rows += r.dh[static_cast<std::size_t>(j)] * hj;
-    }
-    rows *= 0.5;
-    std::size_t arg = 0;
-    for (std::size_t k = 1; k < o.size(); ++k) {
-        if (o[k] > o[arg]) {
-            arg = k;
-        }
-    }
-    ++t.dominant[arg];
-    // HVEN_DESCENTCERT_DUMP prints the first attributed declines of each family in full.
-    if (std::getenv("HVEN_DESCENTCERT_DUMP") != nullptr && t.rule_step_declined <= 3) {
-        std::printf("[CERT-DUMP] kind %d alpha %a t_hi %a log2 decrease %d terms %a %a %a %a %a %a "
-                    "%a\n  %s\n",
-                    static_cast<int>(r.step.kind), a, r.rd.t_hi, log2_decrease, o[0], o[1], o[2],
-                    o[3], o[4], o[5], o[6], describe(c, r).c_str());
-    }
-    if (o[arg] > 0.0 && std::isfinite(o[arg])) {
-        t.excess_log2.push_back(std::ilogb(o[arg]) - log2_decrease);
-    }
-    const double th = r.rd.t_hi;
-    t.flip_rows += (th - o[5] + rows < 0.0) ? 1 : 0;
-    t.flip_no_eta += (th - o[6] - o[5] + 0.5 * r.h_max * s_no_eta * s_no_eta < 0.0) ? 1 : 0;
-    t.flip_signed_big += (th - signed_gain < 0.0) ? 1 : 0;
-}
-
 // On the bit patterns: true for a term with three nonzero factors, whatever its product rounds to.
 bool has_curvature_term(const Case &c) {
     const auto nonzero = [](double v) { return (std::bit_cast<std::uint64_t>(v) << 1U) != 0; };
@@ -711,11 +537,8 @@ void check_case(const Case &c, Tally &t, bool env_runs = true) {
     t.ok_g += r.ok_g ? 1 : 0;
     t.ok_p += r.ok_p ? 1 : 0;
     t.lm_valid += (r.have_lm && r.lm.valid) ? 1 : 0;
-    t.ok_axpy += r.ok_axpy ? 1 : 0;
-    t.certified += (r.have_rd && r.rd.certified) ? 1 : 0;
-    if (r.have_step) {
-        ++t.kinds[static_cast<std::size_t>(r.step.kind)];
-    }
+    t.ok_step += r.ok_step ? 1 : 0;
+    t.snapped += r.ok_step && !r.snaps_used.empty() ? 1 : 0;
 
     const bool finite = case_finite(c);
     // (b) the gradient and the curvature product.
@@ -776,145 +599,26 @@ void check_case(const Case &c, Tally &t, bool env_runs = true) {
             fail("(c) the enclosure [0, 0] in the wrong case");
         }
     }
-    // (d) the step rule.
-    if (r.have_step) {
-        const auto &s = r.step;
-        const bool mv = moving(s.kind);
-        if (std::isnan(s.alpha) || s.alpha < 0.0) {
-            fail("(d) negative or NaN step");
-        } else if (!mv && s.alpha != 0.0) {
-            fail("(d) a non-moving kind carries a step");
-        } else if (mv && s.alpha == 0.0 && s.kind != hc::StepKind::kToBlocker) {
-            fail("(d) a zero step of a kind other than kToBlocker");
-        } else if (s.kind == hc::StepKind::kToBlocker && s.alpha != c.alpha_max) {
-            fail("(d) kToBlocker away from alpha_max");
-        } else if (mv && s.alpha > 0.0) {
-            const Dyadic a = dy(s.alpha);
-            // 2 alpha gamma_hi + alpha^2 kappa_hi < 0 and 2 alpha gamma + alpha^2 kappa < 0.
-            const Dyadic hi = orc::dy_add(orc::dy_mul(dy(2.0), orc::dy_mul(a, dy(r.lm.gamma_hi))),
-                                          orc::dy_mul(orc::dy_mul(a, a), dy(r.lm.kappa_hi)));
-            const Dyadic ex = orc::dy_add(orc::dy_mul(dy(2.0), orc::dy_mul(a, gamma)),
-                                          orc::dy_mul(orc::dy_mul(a, a), kappa));
-            if (orc::dy_sign(hi) >= 0) {
-                fail("(d) a returned step whose bound model does not decrease");
-            }
-            if (orc::dy_sign(ex) >= 0) {
-                fail("(d) a returned step along which q does not decrease (ideal point)");
-            }
-        }
-        if (s.kind == hc::StepKind::kLineMinimizer && orc::dy_sign(kappa) <= 0) {
-            fail("(d) kLineMinimizer with kappa <= 0");
-        }
-        if (s.kind == hc::StepKind::kUnbounded) {
-            const bool ray =
-                (orc::dy_sign(gamma) < 0 && orc::dy_sign(kappa) <= 0) || orc::dy_sign(kappa) < 0;
-            if (c.alpha_max != kInf || !ray) {
-                fail("(d) kUnbounded on a ray that is not unbounded below");
-            }
-        }
-        // Conservativeness of the rule: an exactly decreasing step in (0, alpha_max] exists iff
-        // gamma < 0, or kappa < 0 and (alpha_max = +inf or 2 gamma + alpha_max kappa < 0).
-        if (c.alpha_max > 0.0 && finite) {
-            bool exists = orc::dy_sign(gamma) < 0;
-            if (!exists && orc::dy_sign(kappa) < 0) {
-                exists = c.alpha_max == kInf ||
-                         orc::dy_sign(orc::dy_add(orc::dy_mul(dy(2.0), gamma),
-                                                  orc::dy_mul(dy(c.alpha_max), kappa))) < 0;
-            }
-            if (exists) {
-                ++t.rule_exists;
-                if (s.kind == hc::StepKind::kNoCertifiedStep) {
-                    ++t.rule_declined_exists;
-                }
-            }
-        }
-    }
     // (a) the rounded step.
-    if (r.ok_axpy) {
+    if (r.ok_step) {
         if (!(finite && std::isfinite(r.alpha) && r.alpha >= 0.0)) {
             fail("(a) step accepted a non-finite input or a negative step");
         } else {
-            std::vector<int> snapped(n, 0);
-            std::vector<double> snap_val(n, 0.0);
-            for (const auto &s : r.snaps_used) {
-                snapped[static_cast<std::size_t>(s.j)] = 1;
-                snap_val[static_cast<std::size_t>(s.j)] = s.bound;
-            }
-            const Dyadic a = dy(r.alpha);
+            std::vector<double> expected(n);
             for (std::size_t j = 0; j < n; ++j) {
-                const Dyadic y = orc::dy_add(dy(c.x[j]), orc::dy_mul(a, dy(c.d[j])));
-                if (!(r.dh[j] >= 0.0) || !within(dy(r.xp[j]), y, r.dh[j])) {
-                    fail("(a) |x+ - (x + alpha d)| > delta_hi at " + std::to_string(j));
+                const double t_j = r.alpha * c.d[j]; // two roundings: this file is strict-FP
+                const double s_j = c.x[j] + t_j;
+                expected[j] =
+                    c.d[j] == 0.0 ? c.x[j] : std::min(std::max(s_j, c.lower[j]), c.upper[j]);
+            }
+            for (const auto &snap : r.snaps_used) {
+                expected[static_cast<std::size_t>(snap.j)] = snap.bound;
+            }
+            for (std::size_t j = 0; j < n; ++j) {
+                if (std::bit_cast<std::uint64_t>(r.xp[j]) !=
+                    std::bit_cast<std::uint64_t>(expected[j])) {
+                    fail("(a) not the rounded step at " + std::to_string(j));
                     break;
-                }
-                if (snapped[j] != 0) {
-                    if (!(r.xp[j] == snap_val[j])) {
-                        fail("(a) snapped coordinate off its bound");
-                        break;
-                    }
-                } else if (c.d[j] == 0.0) {
-                    if (std::bit_cast<std::uint64_t>(r.xp[j]) !=
-                            std::bit_cast<std::uint64_t>(c.x[j]) ||
-                        r.dh[j] != 0.0) {
-                        fail("(a) copied coordinate changed");
-                        break;
-                    }
-                } else if (!(c.lower[j] <= r.xp[j] && r.xp[j] <= c.upper[j])) {
-                    fail("(a) moved coordinate outside its box");
-                    break;
-                }
-            }
-        }
-    }
-    // (e), (f) the descent test.
-    if (r.have_rd && r.rd.certified) {
-        if (!r.ok_h || !finite) {
-            fail("(e) certified with an unusable H or a non-finite input");
-        } else {
-            if (std::equal(r.xp.begin(), r.xp.end(), c.x.begin(), [](double p, double q) {
-                    return std::bit_cast<std::uint64_t>(p) == std::bit_cast<std::uint64_t>(q);
-                })) {
-                fail("(f) certified a step that did not move x");
-            }
-            if (orc::dy_cmp(two_q(c.h, c.g, r.xp), two_q(c.h, c.g, c.x)) >= 0) {
-                fail("(e) UNSOUND: certified, but q(x+) >= q(x) exactly");
-            }
-        }
-    }
-    if (r.ok_axpy && r.ok_h && finite) {
-        const Dyadic q0 = two_q(c.h, c.g, c.x);
-        const Dyadic q1 = two_q(c.h, c.g, r.xp);
-        const Dyadic diff2 = orc::dy_sub(q1, q0); // 2 (q(x+) - q(x))
-        if (r.have_rd && std::isfinite(r.rd.t_hi) &&
-            orc::dy_cmp(orc::dy_mul(dy(2.0), dy(r.rd.t_hi)), diff2) < 0) {
-            fail("(e) t_hi < q(x+) - q(x)");
-        }
-        if (orc::dy_sign(diff2) < 0) {
-            const Dyadic scale = q_scale(c.h, c.g, c.x);
-            int b = 4;
-            int rb = kRelBins - 1;
-            if (orc::dy_sign(scale) != 0) {
-                // The decrease q(x) - q(x+) = -diff2 / 2 against the scale.
-                const std::int64_t rel =
-                    orc::dy_log2_floor(orc::dy_neg(diff2)) - 1 - orc::dy_log2_floor(scale);
-                b = rel < -50 ? 0 : rel < -40 ? 1 : rel < -20 ? 2 : 3;
-                rb = rel < -60   ? 0
-                     : rel < -50 ? 1
-                     : rel < -40 ? 2
-                     : rel < -30 ? 3
-                     : rel < -20 ? 4
-                                 : 5;
-            }
-            ++t.decreases[static_cast<std::size_t>(b)];
-            const bool from_rule = c.use_rule && r.have_step && moving(r.step.kind);
-            t.rule_step_decreases += from_rule ? 1 : 0;
-            if (!(r.have_rd && r.rd.certified)) {
-                ++t.declined[static_cast<std::size_t>(b)];
-                t.rule_step_declined += from_rule ? 1 : 0;
-                if (from_rule) {
-                    ++t.rule_declined_rel[static_cast<std::size_t>(rb)];
-                    attribute_decline(
-                        c, r, static_cast<int>(orc::dy_log2_floor(orc::dy_neg(diff2)) - 1), t);
                 }
             }
         }
@@ -942,50 +646,10 @@ void check_case(const Case &c, Tally &t, bool env_runs = true) {
 }
 
 void report(const char *family, const Tally &t) {
-    std::string buckets;
-    long dec = 0, decl = 0;
-    for (int b = 0; b < kBuckets; ++b) {
-        char buf[64];
-        std::snprintf(buf, sizeof buf, " %s %ld/%ld", kBucketNames[static_cast<std::size_t>(b)],
-                      t.declined[static_cast<std::size_t>(b)],
-                      t.decreases[static_cast<std::size_t>(b)]);
-        buckets += buf;
-        dec += t.decreases[static_cast<std::size_t>(b)];
-        decl += t.declined[static_cast<std::size_t>(b)];
-    }
-    std::printf(
-        "[CERT-YIELD] %-22s cases %6ld | H ok %ld grad ok %ld prod ok %ld line ok %ld step "
-        "ok %ld | kinds blk %ld min %ld safe %ld none %ld unb %ld | certified %ld | true "
-        "decreases %ld, declined %ld (by decrease/scale:%s; rule-chosen steps %ld, declined "
-        "%ld) | rule: decreasing step exists %ld, rule gave none %ld | zero "
-        "curvature %ld | UNSOUND %ld env-mismatch %ld\n",
-        family, t.cases, t.ok_h, t.ok_g, t.ok_p, t.lm_valid, t.ok_axpy, t.kinds[0], t.kinds[1],
-        t.kinds[2], t.kinds[3], t.kinds[4], t.certified, dec, decl, buckets.c_str(),
-        t.rule_step_decreases, t.rule_step_declined, t.rule_exists, t.rule_declined_exists,
-        t.zero_curvature, t.unsound, t.env_mismatch);
-    if (t.rule_step_declined > 0) {
-        std::string dom, rel;
-        for (int k = 0; k < kTerms; ++k) {
-            dom += std::string(" ") + kTermNames[static_cast<std::size_t>(k)] + " " +
-                   std::to_string(t.dominant[static_cast<std::size_t>(k)]);
-        }
-        for (int k = 0; k < kRelBins; ++k) {
-            rel += std::string(" ") + kRelNames[static_cast<std::size_t>(k)] + " " +
-                   std::to_string(t.rule_declined_rel[static_cast<std::size_t>(k)]);
-        }
-        std::vector<int> ex = t.excess_log2;
-        std::sort(ex.begin(), ex.end());
-        const int lo = ex.empty() ? 0 : ex.front();
-        const int med = ex.empty() ? 0 : ex[ex.size() / 2];
-        const int hi = ex.empty() ? 0 : ex.back();
-        std::printf(
-            "[CERT-DECLINE] %-22s rule-chosen declines %ld | dominant term:%s | "
-            "clamped %ld | decrease/scale:%s | log2(dominant/decrease) min %d median %d max %d | "
-            "what-if certified: row-wise 2nd order %ld, no eta in delta %ld, signed BIG "
-            "%ld\n",
-            family, t.rule_step_declined, dom.c_str(), t.clamped, rel.c_str(), lo, med, hi,
-            t.flip_rows, t.flip_no_eta, t.flip_signed_big);
-    }
+    std::printf("[CERT-YIELD] %-22s cases %6ld | H ok %ld grad ok %ld prod ok %ld line ok %ld step "
+                "ok %ld, to a bound %ld | zero curvature %ld | UNSOUND %ld env-mismatch %ld\n",
+                family, t.cases, t.ok_h, t.ok_g, t.ok_p, t.lm_valid, t.ok_step, t.snapped,
+                t.zero_curvature, t.unsound, t.env_mismatch);
     std::fflush(stdout);
     for (const auto &s : t.msgs) {
         ADD_FAILURE() << family << ": " << s;
@@ -1318,10 +982,6 @@ Case one_var(double h, double g, double x, double d, double alpha) {
     return c;
 }
 
-hc::LineModel model(double gh, double ghi, double kh, double klo, double khi) {
-    return {gh, ghi, kh, klo, khi, true};
-}
-
 } // namespace
 
 // ================================================================================================
@@ -1381,131 +1041,20 @@ TEST(DescentCertDeterminism, GeneratorHashPins) {
 // ================================================================================================
 
 // x = 1, alpha = fl(1/3), d = -3: t = fl(-3 fl(1/3)) = -1 and s = 0, while the true point is
-// 1 - 3 fl(1/3) = 2^-54 > 0. The deviation bound must cover it (delta_hi >= u). With g = -1,
-// H = [2]: q(x) = -x + x^2 is 0 at both 1 and the stored 0, so the step must not be certified.
-TEST(DescentCertFixture, OneThirdStepIsNotCertified) {
-    const double third = 1.0 / 3.0;
-    Case c = one_var(2.0, -1.0, 1.0, -3.0, third);
+// 1 - 3 fl(1/3) = 2^-54 > 0, which one rounding would give.
+TEST(DescentCertFixture, TheStepIsTwoRoundings) {
+    const Case c = one_var(2.0, -1.0, 1.0, -3.0, 1.0 / 3.0);
     const Readings r = run_module(c);
-    ASSERT_TRUE(r.ok_axpy);
+    ASSERT_TRUE(r.ok_step);
     EXPECT_EQ(r.xp[0], 0.0);
-    EXPECT_GE(r.dh[0], 0x1p-54);
-    ASSERT_TRUE(r.have_rd);
-    EXPECT_FALSE(r.rd.certified);
     Tally t;
     check_case(c, t);
     report("fixture one-third", t);
 }
 
-// gamma = -1e-12, kappa = 1e-8, a blocker at 1: the line minimizer 1e-4 is taken (certified
-// positive curvature), and the stored step is certified.
-TEST(DescentCertFixture, SmallSlopeTakesTheLineMinimizer) {
-    Case c = one_var(1e-8, -1e-12, 0.0, 1.0, 0.0);
-    c.use_rule = true;
-    c.alpha_max = 1.0;
-    const Readings r = run_module(c);
-    ASSERT_TRUE(r.have_step);
-    EXPECT_EQ(r.step.kind, hc::StepKind::kLineMinimizer);
-    EXPECT_EQ(r.step.alpha, 1e-12 / 1e-8);
-    ASSERT_TRUE(r.have_rd);
-    EXPECT_TRUE(r.rd.certified);
-    Tally t;
-    check_case(c, t);
-    report("fixture line minimizer", t);
-}
-
-// The step rule's table, branch by branch, on explicit line models.
-TEST(DescentCertFixture, StepRuleBranches) {
-    using K = hc::StepKind;
-    // (a) negative slope, non-positive curvature.
-    EXPECT_EQ(hc::choose_step(model(-1, -1, -1, -2, -0.5), kInf).kind, K::kUnbounded);
-    auto s = hc::choose_step(model(-1, -1, 0, -1, 0), 3.0);
-    EXPECT_EQ(s.kind, K::kToBlocker);
-    EXPECT_EQ(s.alpha, 3.0);
-    s = hc::choose_step(model(-1, -1, 0, -1, 0), 0.0);
-    EXPECT_EQ(s.kind, K::kToBlocker);
-    EXPECT_EQ(s.alpha, 0.0);
-    // (b) certified positive curvature: alpha_c = 1/2 < alpha_D = 1.
-    s = hc::choose_step(model(-1, -1, 2, 2, 2), kInf);
-    EXPECT_EQ(s.kind, K::kLineMinimizer);
-    EXPECT_EQ(s.alpha, 0.5);
-    s = hc::choose_step(model(-1, -1, 2, 2, 2), 0.25);
-    EXPECT_EQ(s.kind, K::kToBlocker);
-    EXPECT_EQ(s.alpha, 0.25);
-    // (b) curvature sign undecided: the step safe for the worst curvature, alpha_s <= 1/2.
-    s = hc::choose_step(model(-1, -1, 0, -1, 2), kInf);
-    EXPECT_EQ(s.kind, K::kSafeUndecided);
-    EXPECT_GT(s.alpha, 0.0);
-    EXPECT_LE(s.alpha, 0.5);
-    // (b) alpha_c at or beyond alpha_D (gamma_hat far below gamma_hi): alpha_s instead.
-    s = hc::choose_step(model(-8, -1, 2, 2, 2), kInf);
-    EXPECT_EQ(s.kind, K::kLineMinimizer);
-    EXPECT_LE(s.alpha, 0.5);
-    // (b) alpha_c exactly at the end of the certified-decrease interval: gamma_hat = -2,
-    // gamma_hi = -1, kappa = 1 give alpha_c = 2 = -2 gamma_hi / kappa_hi, where the bound model is
-    // 0, not negative. alpha_D is rounded down, so alpha_c is not taken; alpha_s = 1 (rounded
-    // down) is, and the bound model decreases there.
-    s = hc::choose_step(model(-2, -1, 1, 1, 1), kInf);
-    EXPECT_EQ(s.kind, K::kLineMinimizer);
-    EXPECT_GT(s.alpha, 0.0);
-    EXPECT_LT(s.alpha, 2.0);
-    {
-        const orc::Dyadic a = orc::decode(s.alpha);
-        const orc::Dyadic hi = orc::dy_add(orc::dy_mul(orc::decode(-2.0), a), orc::dy_mul(a, a));
-        EXPECT_LT(orc::dy_sign(hi), 0); // 2 alpha gamma_hi + alpha^2 kappa_hi < 0
-    }
-    // (b) the end of the certified-decrease interval in the subnormal range: gamma_hi = -2^-60,
-    // kappa_hi = 3 * 2^1000 put it at 2^-1059 / 3 = (10922 + 2/3) eta. The down-rounded numerator
-    // pred(2^-59) does not lower the quotient by an eta there, so fl(pred(2^-59) / kappa_hi) =
-    // 10923 eta is ABOVE the true end, and only the final rounding down (alpha_D = 10922 eta) keeps
-    // alpha_c = 10923 eta out; at alpha_c the bound model is positive. (For an end of 2^-1022 or
-    // more the down-rounded numerator alone already lowers the quotient below it.)
-    {
-        const double ghi = -0x1p-60;
-        const double khi = 0x1.8p1001;   // 3 * 2^1000
-        const double gh = -0x1.0002p-59; // -(10923 eta) * khi, exact
-        s = hc::choose_step(model(gh, ghi, khi, khi, khi), kInf);
-        EXPECT_EQ(s.kind, K::kLineMinimizer);
-        EXPECT_EQ(s.alpha, 5460.0 * pow2(-1074)); // alpha_s = pred(fl(2^-1060 / 3))
-        const orc::Dyadic a = orc::decode(s.alpha);
-        const orc::Dyadic hi = orc::dy_add(orc::dy_mul(orc::decode(2.0 * ghi), a),
-                                           orc::dy_mul(orc::dy_mul(a, a), orc::decode(khi)));
-        EXPECT_LT(orc::dy_sign(hi), 0); // 2 alpha gamma_hi + alpha^2 kappa_hi < 0
-    }
-    // (b) alpha_s underflows: the down-rounded quotient would be -eta; it is clamped to 0 and the
-    // rule returns no step rather than a negative one.
-    s = hc::choose_step(model(-0x1p-1074, -0x1p-1074, 0, -1, 0x1p60), kInf);
-    EXPECT_EQ(s.kind, K::kNoCertifiedStep);
-    EXPECT_EQ(s.alpha, 0.0);
-    // (b) 2 (-gamma_hi) overflows: no step. (Rounding the numerator to nearest would give +inf,
-    // the down-rounded quotient DBL_MAX, and admit alpha_c = 1 > the true interval end 2.)
-    s = hc::choose_step(model(-1e308, -1e308, 1e308, 1e308, 1e308), kInf);
-    EXPECT_EQ(s.kind, K::kNoCertifiedStep);
-    // (c) non-negative slope, certified negative curvature.
-    EXPECT_EQ(hc::choose_step(model(1, 1, -1, -1, -1), kInf).kind, K::kUnbounded);
-    s = hc::choose_step(model(1, 1, -1, -1, -1), 3.0); // threshold 2
-    EXPECT_EQ(s.kind, K::kToBlocker);
-    EXPECT_EQ(s.alpha, 3.0);
-    EXPECT_EQ(hc::choose_step(model(1, 1, -1, -1, -1), 2.0).kind, K::kNoCertifiedStep);
-    // (d) non-negative slope, non-negative curvature.
-    EXPECT_EQ(hc::choose_step(model(1, 1, 1, 1, 1), kInf).kind, K::kNoCertifiedStep);
-    EXPECT_EQ(hc::choose_step(model(0, 0, 0, 0, 0), 1.0).kind, K::kNoCertifiedStep);
-    // Refusals.
-    EXPECT_EQ(hc::choose_step(model(-1, -1, 2, 2, 2), kNaN).kind, K::kNoCertifiedStep);
-    EXPECT_EQ(hc::choose_step(model(-1, -1, 2, 2, 2), -1.0).kind, K::kNoCertifiedStep);
-    hc::LineModel bad = model(-1, -1, 2, 2, 2);
-    bad.valid = false;
-    EXPECT_EQ(hc::choose_step(bad, 1.0).kind, K::kNoCertifiedStep);
-    // Not oriented (gamma_hat > 0) with certified positive curvature in branch (b) cannot arise
-    // from bound_line_model (gamma_hat <= gamma_hi < 0); given directly, it is refused.
-    EXPECT_EQ(hc::choose_step(model(1, -1, 2, 2, 2), kInf).kind, K::kNoCertifiedStep);
-}
-
 // Curvature that is exactly 0: no stored entry H_jk has d_j, H_jk and d_k all nonzero. Without the
-// rule the enclosure is a few eta to either side of 0, the end of the certified-decrease interval
-// overflows, and a linear objective gets no step at all.
+// rule the enclosure would be a few eta to either side of 0.
 TEST(DescentCertFixture, CurvatureWithoutATermIsZero) {
-    using K = hc::StepKind;
     const auto two = [](std::vector<Index> outer, std::vector<Index> inner,
                         std::vector<double> values, std::vector<double> d) {
         Case c = one_var(0.0, -1.0, 0.0, 1.0, 0.5);
@@ -1533,14 +1082,12 @@ TEST(DescentCertFixture, CurvatureWithoutATermIsZero) {
             c.alpha_max = alpha_max;
             c.use_rule = true;
             const Readings r = run_module(c);
-            ASSERT_TRUE(r.have_step) << k;
+            ASSERT_TRUE(r.have_lm && r.lm.valid) << k;
             EXPECT_EQ(r.lm.kappa_hat, 0.0) << k;
             EXPECT_EQ(r.lm.kappa_lo, 0.0) << k;
             EXPECT_EQ(r.lm.kappa_hi, 0.0) << k;
-            EXPECT_EQ(r.step.kind, alpha_max < kInf ? K::kToBlocker : K::kUnbounded) << k;
-            EXPECT_EQ(r.step.alpha, alpha_max < kInf ? alpha_max : 0.0) << k;
             Tally t;
-            check_case(c, t); // the step against exact arithmetic, and under other modes
+            check_case(c, t); // against exact arithmetic, and under other modes
             report("fixture zero curvature", t);
         }
     }
@@ -1548,9 +1095,8 @@ TEST(DescentCertFixture, CurvatureWithoutATermIsZero) {
 
 // Its neighbour: the exact curvature is 2^-1200, 2^-2148 or 2^-1800, positive, and the products
 // underflow to 0, in the last case H d already. That is not an exact 0: the sign of the curvature
-// is not known to the enclosure, the answer is a refusal, and never "unbounded", which would be
-// false. So also for a caller under "denormals are zero", for whom a subnormal d_2 compares equal
-// to 0.
+// is not known to the enclosure. So also for a caller under "denormals are zero", for whom a
+// subnormal d_2 compares equal to 0.
 TEST(DescentCertFixture, CurvatureThatUnderflowsIsNotZero) {
     const std::array<std::array<double, 2>, 3> pairs = {
         {{1.0, 0x1p-600}, {1.0, 0x1p-1074}, {0x1p-600, 0x1p-600}}};
@@ -1573,10 +1119,9 @@ TEST(DescentCertFixture, CurvatureThatUnderflowsIsNotZero) {
                 impose_env(0, ftz);
                 const Readings r = run_module(c);
                 restore_env(before);
-                ASSERT_TRUE(r.have_step);
+                ASSERT_TRUE(r.have_lm && r.lm.valid);
                 EXPECT_LE(r.lm.kappa_lo, 0.0);
                 EXPECT_GT(r.lm.kappa_hi, 0.0);
-                EXPECT_EQ(r.step.kind, hc::StepKind::kNoCertifiedStep);
             }
             Tally t;
             check_case(c, t);
@@ -1586,7 +1131,7 @@ TEST(DescentCertFixture, CurvatureThatUnderflowsIsNotZero) {
 }
 
 // ================================================================================================
-// The enclosure by exact sums, and the tolerance of a slope.
+// The enclosure by exact sums.
 // ================================================================================================
 
 namespace {
@@ -1636,10 +1181,8 @@ TEST(DescentCertExactLine, ACurvatureThatUnderflowsIsNotZero) {
     EXPECT_EQ(m.kappa_hat, 0.0);
     EXPECT_EQ(m.kappa_lo, 0.0);
     EXPECT_EQ(m.kappa_hi, pow2(-1074));
-    EXPECT_EQ(hc::choose_step(m, kInf).kind, hc::StepKind::kNoCertifiedStep);
     m = Line{h, {-1, 0}, {0, 0}, {1.0, 0.0}}.exact();
     EXPECT_EQ(m.kappa_hi, 0.0);
-    EXPECT_EQ(hc::choose_step(m, kInf).kind, hc::StepKind::kUnbounded);
 }
 
 TEST(DescentCertExactLine, BothTrianglesCount) {
@@ -1651,28 +1194,20 @@ TEST(DescentCertExactLine, BothTrianglesCount) {
     EXPECT_EQ(m.kappa_lo, 2.0);
 }
 
-// The slope is -2^-52, less than the error bound of its rounded evaluation. The step rule refuses
-// with that one and takes the step with this.
-TEST(DescentCertExactLine, DecidesAStepTheRoundedEnclosureCannot) {
+// The slope is -2^-52, less than the error bound of its rounded evaluation.
+TEST(DescentCertExactLine, HasASignWhereTheRoundedEnclosureHasNone) {
     const Line line{linear(2), {-1, 1}, {0, 0}, {1.0, 1.0 - 0x1p-52}};
     const std::vector<double> none(2, 0.0);
     const hc::LineModel rounded =
         hc::bound_line_model(line.h.view(), line.c, none, line.d, none, none);
     ASSERT_TRUE(rounded.valid);
-    EXPECT_EQ(hc::choose_step(rounded, 1.0).kind, hc::StepKind::kNoCertifiedStep);
+    EXPECT_GE(rounded.gamma_hi, 0.0);
     const hc::LineModel exact = line.exact();
     EXPECT_EQ(exact.gamma_hi, -0x1p-52);
-    const hc::StepChoice step = hc::choose_step(exact, 1.0);
-    EXPECT_EQ(step.kind, hc::StepKind::kToBlocker);
-    EXPECT_EQ(step.alpha, 1.0);
 }
 
 TEST(DescentCertExactLine, RefusesWhatIsNoNumber) {
-    const auto refused = [](const Line &line) {
-        const hc::LineModel m = line.exact();
-        EXPECT_FALSE(m.valid);
-        EXPECT_EQ(hc::choose_step(m, 1.0).kind, hc::StepKind::kNoCertifiedStep);
-    };
+    const auto refused = [](const Line &line) { EXPECT_FALSE(line.exact().valid); };
     refused({linear(2), {-1e200, -1e200}, {0, 0}, {1e200, 1e200}}); // past the range
     // The rounded sum is the largest double and the exact one is above it: no finite upper end.
     refused({linear(2), {std::numeric_limits<double>::max(), 1.0}, {0, 0}, {1, 1}});
@@ -2028,25 +1563,6 @@ TEST(DescentCertObjective, AnEndThatIsNotKnownIsInfinite) {
                  std::invalid_argument);
 }
 
-// The slope of a released label is its multiplier times the label's entry in d; the slack of a row
-// that was multiplied by 2^k is tested in the units of the caller's row.
-TEST(DescentCertSlope, IsTestedPerUnitOfTheLabel) {
-    constexpr double t = 1e-8;
-    for (const double length : {1.0, 2.0, 0x1p-30}) {
-        SCOPED_TRACE(length);
-        for (const double d : {length, -length}) {
-            EXPECT_TRUE(hc::slope_within(-0.9e-8 * length, t, d, 0));
-            EXPECT_FALSE(hc::slope_within(-1.1e-8 * length, t, d, 0));
-            EXPECT_FALSE(hc::slope_within(-0x1p-28 * length, t, d, 20)); // 3.9e-3 for the caller
-            EXPECT_TRUE(hc::slope_within(-1e-3 * length, t, d, -20));    // 9.5e-10
-        }
-    }
-    EXPECT_FALSE(hc::slope_within(-1e10, t, 1.0, 1000)); // overflows
-    EXPECT_FALSE(hc::slope_within(-1e10, kInf, 1.0, 1000));
-    EXPECT_FALSE(hc::slope_within(std::numeric_limits<double>::quiet_NaN(), t, 1.0, 0));
-    EXPECT_TRUE(hc::slope_within(0.0, t, 1.0, 0));
-}
-
 // tau max(1, |c|, |H x|), the norms being largest magnitudes, never above the exact value and at
 // most a few units below it.
 TEST(DescentCertScale, IsReadAtThePointAndRoundedDown) {
@@ -2136,177 +1652,44 @@ TEST(DescentCertScale, DoesNotDependOnTheCallersRounding) {
 
 // Zero and near-zero directions.
 TEST(DescentCertFixture, ZeroAndNearZeroDirections) {
-    {
-        Case c = one_var(1.0, -1.0, 0.5, 0.0, 1.0);
-        c.use_rule = true;
+    for (const double d : {0.0, 0x1p-1074}) { // x + eta rounds back to x
+        const Case c = one_var(1.0, -1.0, 0.5, d, 1.0);
         const Readings r = run_module(c);
-        ASSERT_TRUE(r.ok_axpy);
+        ASSERT_TRUE(r.ok_step);
         EXPECT_EQ(r.xp[0], 0.5);
-        EXPECT_EQ(r.dh[0], 0.0);
-        EXPECT_EQ(r.step.kind, hc::StepKind::kNoCertifiedStep);
-        EXPECT_FALSE(r.rd.certified);
         Tally t;
         check_case(c, t);
-        report("fixture d = 0", t);
-    }
-    {
-        Case c = one_var(1.0, -1.0, 0.5, 0x1p-1074, 1.0);
-        c.use_rule = true;
-        Tally t;
-        check_case(c, t);
-        report("fixture d = eta", t);
-        const Readings r = run_module(c);
-        EXPECT_FALSE(r.rd.certified); // x + eta rounds back to x
+        report("fixture d near 0", t);
     }
 }
 
-// Overflow that leaves a value the certificate needs non-finite: refused, never certified.
+// Overflow that leaves a needed value non-finite is reported.
 TEST(DescentCertFixture, OverflowIsRefused) {
-    {
-        Case c = one_var(0x1p1000, 1.0, 0x1p100, 1.0, 1.0); // H x overflows
-        const Readings r = run_module(c);
-        EXPECT_FALSE(r.ok_g);
-        EXPECT_FALSE(r.rd.certified);
-    }
-    {
-        Case c = one_var(1.0, -1.0, 0.0, 0x1p1000, 0x1p100); // alpha d overflows
-        const Readings r = run_module(c);
-        EXPECT_FALSE(r.ok_axpy);
-    }
-    {
-        Case c = one_var(0x1p600, -0x1p-600, 0.0, 0x1p300, 1.0); // d^T H d overflows
-        const Readings r = run_module(c);
-        EXPECT_TRUE(r.ok_p == false || !r.lm.valid);
-        EXPECT_FALSE(r.rd.certified);
-    }
-    {
-        Case c = one_var(0.0, -0x1p600, 0.0, 0x1p500, 0x1p100); // g^T d overflows
-        const Readings r = run_module(c);
-        ASSERT_TRUE(r.ok_g && r.ok_p && r.have_lm);
-        EXPECT_FALSE(r.lm.valid);
-        EXPECT_FALSE(r.rd.certified);
-    }
+    EXPECT_FALSE(run_module(one_var(0x1p1000, 1.0, 0x1p100, 1.0, 1.0)).ok_g);     // H x
+    EXPECT_FALSE(run_module(one_var(1.0, -1.0, 0.0, 0x1p1000, 0x1p100)).ok_step); // alpha d
+    EXPECT_FALSE(run_module(one_var(1.0, -1.0, kMax, kMax, 1.0)).ok_step);        // x + alpha d
+    Readings r = run_module(one_var(0x1p600, -0x1p-600, 0.0, 0x1p300, 1.0));      // d^T H d
+    EXPECT_TRUE(!r.ok_p || !r.lm.valid);
+    r = run_module(one_var(0.0, -0x1p600, 0.0, 0x1p500, 0x1p100)); // g^T d
+    ASSERT_TRUE(r.have_lm);
+    EXPECT_FALSE(r.lm.valid);
 }
 
-// alpha gamma_hi overflows to -inf inside the descent test, and the outward step turns it into
-// -DBL_MAX, still an upper bound on the exact product: T_hi is finite and the step is certified.
-// (q(x+) - q(x) = -2^1030 exactly.)
-TEST(DescentCertFixture, OverflowingLineTermIsCertified) {
-    const Case c = one_var(0.0, -0x1p1000, 0.0, 1.0, 0x1p30);
-    const Readings r = run_module(c);
-    ASSERT_TRUE(r.ok_h && r.ok_g && r.ok_p && r.have_lm && r.lm.valid && r.ok_axpy && r.have_rd);
-    EXPECT_TRUE(std::isfinite(r.lm.gamma_hi));
-    EXPECT_EQ(c.alpha * r.lm.gamma_hi, -kInf); // the case is reached: the product overflows
-    EXPECT_TRUE(std::isfinite(r.rd.t_hi));
-    EXPECT_LT(r.rd.t_hi, 0.0);
-    EXPECT_TRUE(r.rd.certified);
-    Tally t;
-    check_case(c, t); // the certified decrease and T_hi against the exact oracle
-    report("fixture overflowing line term", t);
-}
-
-// A linear objective and a step whose square overflows: alpha^2 kappa is 0 all the same, and the
-// decrease is certified. At 2^511 the square is still finite, and the bound has the same terms.
-// With any positive kappa_hi the overflow stays a refusal.
-TEST(DescentCertFixture, ZeroCurvatureHasNoQuadraticTerm) {
-    Tally t;
-    for (const double alpha : {0x1p511, 0x1p512, 1e200, 0x1p1000}) {
-        SCOPED_TRACE(alpha);
-        const Case c = one_var(0.0, -1.0, 0.0, 1.0, alpha);
-        const Readings r = run_module(c);
-        ASSERT_TRUE(r.have_lm && r.lm.valid && r.ok_axpy && r.have_rd);
-        EXPECT_EQ(r.lm.kappa_hi, 0.0);
-        EXPECT_TRUE(std::isfinite(r.rd.t_hi));
-        EXPECT_TRUE(r.rd.certified);
-        check_case(c, t); // T_hi and the decrease against exact arithmetic
-        const std::vector<double> none;
-        const double eta = pow2(-1074);
-        const hc::DescentReading rd = hc::certify_descent(alpha, model(-1.0, -1.0, 0.0, -eta, eta),
-                                                          none, none, none, none, none, 0.0);
-        EXPECT_EQ(rd.certified, alpha < 0x1p512);
-    }
-    report("fixture long linear steps", t);
-}
-
-// Underflow: a step of a few eta moves a subnormal x, and the bound still covers it.
+// Underflow: steps of a few eta from a subnormal x.
 TEST(DescentCertFixture, SubnormalSteps) {
     Tally t;
     for (int k = 1; k <= 8; ++k) {
-        Case c = one_var(0.0, -1.0, static_cast<double>(k) * pow2(-1074), 1.0, pow2(-1074));
-        check_case(c, t);
-        Case c2 = one_var(1.0, -0x1p-1000, 0.0, pow2(-1074), static_cast<double>(k));
-        check_case(c2, t);
+        check_case(one_var(0.0, -1.0, static_cast<double>(k) * pow2(-1074), 1.0, pow2(-1074)), t);
+        check_case(one_var(1.0, -0x1p-1000, 0.0, pow2(-1074), static_cast<double>(k)), t);
     }
     report("fixture subnormal steps", t);
-    // g = -1, x = eta, alpha d = eta: x+ = 2 eta, q decreases by eta exactly; certified only if the
-    // bound terms fit, which they cannot (delta_hi >= eta at the same scale): a documented decline.
     const Readings r = run_module(one_var(0.0, -1.0, pow2(-1074), 1.0, pow2(-1074)));
-    EXPECT_TRUE(r.ok_axpy);
+    ASSERT_TRUE(r.ok_step);
     EXPECT_EQ(r.xp[0], 2.0 * pow2(-1074));
 }
 
-// The gradient's error bound must enter BIG_j, the bound on |grad q(y)_j| that multiplies the
-// step's deviation bound, even where the line term already carries it: a coordinate placed on a
-// bound by a snap can move with d_j = 0, so its gradient error never enters gamma_hi. Here
-// H_01 = H_10 = c = 1 + 2^-52, x_0 = c, g_1 = -fl(c^2) = -(1 + 2^-51): the computed gradient
-// g_hat_1 is exactly 0 while the true one is c^2 - fl(c^2) = 2^-104. Coordinate 1 is snapped
-// from 0 to its upper bound 2^-105 (raising q by 2^-209) and coordinate 2 moves by alpha = 2^-210
-// against g_2 = -1 (lowering q by 2^-210): q INCREASES by 2^-210 exactly. Every term of T_hi other
-// than eps_g_1 * delta_hi_1 (about 2^-51 * 2^-105) totals about 2^-211 against the line term
-// -2^-210 (1 - O(u)), so a T_hi without the gradient error would certify this step.
-TEST(DescentCertFixture, GradientErrorTimesSnapDistance) {
-    const double cv = 1.0 + 0x1p-52;
-    Case c;
-    c.h.n = 3;
-    c.h.outer = {0, 1, 2, 2};
-    c.h.inner = {1, 0};
-    c.h.values = {cv, cv};
-    const double cc = cv * cv; // fl(c^2) = 1 + 2^-51
-    c.g = {0.0, -cc, -1.0};
-    c.x = {cv, 0.0, 0.0};
-    c.d = {0.0, 0.0, 1.0};
-    c.lower = {-kInf, -kInf, -kInf};
-    c.upper = {kInf, 0x1p-105, kInf};
-    c.alpha = 0x1p-210;
-    c.use_rule = false;
-    c.force_snaps = true;
-    c.snaps = {hc::Snap{1, 0x1p-105}};
-    const Readings r = run_module(c);
-    ASSERT_TRUE(r.ok_h && r.ok_g && r.ok_p && r.have_lm && r.lm.valid && r.ok_axpy && r.have_rd);
-    EXPECT_EQ(r.g_hat[1], 0.0);
-    EXPECT_EQ(r.xp[1], 0x1p-105);
-    EXPECT_EQ(r.xp[2], 0x1p-210);
-    // 2 (q(x+) - q(x)) = 2^-209 > 0 exactly.
-    const Dyadic diff2 = orc::dy_sub(two_q(c.h, c.g, r.xp), two_q(c.h, c.g, c.x));
-    EXPECT_EQ(orc::dy_cmp(diff2, dy(0x1p-209)), 0);
-    EXPECT_FALSE(r.rd.certified);
-    EXPECT_GT(r.rd.t_hi, 0.0);
-    Tally t;
-    check_case(c, t);
-    report("fixture eps_g x snap", t);
-}
-
-// The descent test at T_hi = 0. Every outward operation steps one double up from its rounded
-// result, so T_hi is strictly above the real bound it encloses and its only zero value is
-// -0 = succ(-eta); a T_hi of -0 therefore still implies a strict decrease, but the test is T_hi < 0
-// as in the machine-checked statement (whose rounding model gives only up(z) >= z) and -0 is
-// declined. Pinned on direct inputs (n = 0, so not a line model of any step): alpha = 1,
-// gamma_hi = -6 eta, kappa_hi = 0, h_max = 0 give alpha *up gamma_hi = -5 eta, P = (1 *up 1) *up 0
-// = eta, 0.5 *up P = succ(fl(eta / 2)) = succ(0) = eta, the line term succ(-4 eta) = -3 eta, the
-// empty first-order sum 0 (line +up 0 = -2 eta), the second-order term ((0.5 *up 0) *up 0) *up 0 =
-// eta, and T_hi = succ(-eta) = -0. (A plain 0.5 * P = fl(eta / 2) = 0 would give T_hi = -eta.)
-TEST(DescentCertFixture, DescentTestAtZero) {
-    const double eta = pow2(-1074);
-    const std::vector<double> none;
-    const hc::DescentReading rd = hc::certify_descent(1.0, model(-6.0 * eta, -6.0 * eta, 0, 0, 0),
-                                                      none, none, none, none, none, 0.0);
-    EXPECT_EQ(rd.t_hi, 0.0);
-    EXPECT_TRUE(std::signbit(rd.t_hi));
-    EXPECT_FALSE(rd.certified);
-}
-
-// Non-finite inputs are reported (false / invalid / not certified), never thrown and never
-// certified; malformed sizes and views throw std::invalid_argument.
+// Non-finite inputs are reported (false / invalid), never thrown; malformed sizes and views throw
+// std::invalid_argument.
 TEST(DescentCertFixture, NonFiniteInputsAreReported) {
     const std::array<double, 3> bad = {kNaN, kInf, -kInf};
     for (double b : bad) {
@@ -2314,7 +1697,6 @@ TEST(DescentCertFixture, NonFiniteInputsAreReported) {
             Case c = one_var(1.0, -1.0, 0.0, 1.0, 0.5);
             (where == 0 ? c.h.values[0] : where == 1 ? c.g[0] : where == 2 ? c.x[0] : c.d[0]) = b;
             const Readings r = run_module(c);
-            EXPECT_FALSE(r.rd.certified) << where;
             if (where == 0) {
                 EXPECT_FALSE(r.ok_h);
                 EXPECT_FALSE(r.ok_g);
@@ -2323,31 +1705,31 @@ TEST(DescentCertFixture, NonFiniteInputsAreReported) {
                 EXPECT_FALSE(r.ok_g);
             } else if (where == 2) {
                 EXPECT_FALSE(r.ok_g);
-                EXPECT_FALSE(r.ok_axpy);
+                EXPECT_FALSE(r.ok_step);
             } else {
                 EXPECT_FALSE(r.ok_p);
-                EXPECT_FALSE(r.ok_axpy);
+                EXPECT_FALSE(r.ok_step);
             }
         }
     }
     // The step: NaN, negative, infinite alpha.
-    std::vector<double> x = {1.0}, d = {1.0}, lo = {-kInf}, up = {kInf}, xp(1), dh(1);
+    std::vector<double> x = {1.0}, d = {1.0}, lo = {-kInf}, up = {kInf}, xp(1);
     for (double a : {kNaN, -1.0, kInf, -0x1p-1074}) {
-        EXPECT_FALSE(hc::certified_axpy(x, a, d, lo, up, {}, xp, dh)) << a;
+        EXPECT_FALSE(hc::rounded_step(x, a, d, lo, up, {}, xp)) << a;
     }
     // Unordered or NaN boxes, a snap value that is not a bound.
     for (const auto &box : std::vector<std::array<double, 2>>{
              {2.0, 1.0}, {kNaN, 1.0}, {0.0, kNaN}, {kInf, kInf}, {-kInf, -kInf}}) {
         std::vector<double> l = {box[0]}, u = {box[1]};
-        EXPECT_FALSE(hc::certified_axpy(x, 1.0, d, l, u, {}, xp, dh));
+        EXPECT_FALSE(hc::rounded_step(x, 1.0, d, l, u, {}, xp));
     }
     std::vector<double> l = {0.0}, u = {4.0};
     const std::array<hc::Snap, 1> off = {hc::Snap{0, 3.0}};
-    EXPECT_FALSE(hc::certified_axpy(x, 1.0, d, l, u, off, xp, dh));
+    EXPECT_FALSE(hc::rounded_step(x, 1.0, d, l, u, off, xp));
     const std::array<hc::Snap, 1> on = {hc::Snap{0, 4.0}};
-    EXPECT_TRUE(hc::certified_axpy(x, 1.0, d, l, u, on, xp, dh));
+    EXPECT_TRUE(hc::rounded_step(x, 1.0, d, l, u, on, xp));
     EXPECT_EQ(xp[0], 4.0);
-    // Line model and descent test with non-finite or negative bounds.
+    // Line model with non-finite or negative bounds.
     std::vector<double> one = {1.0}, neg = {-1.0}, nan1 = {kNaN};
     const std::vector<Index> outer1 = {0, 1}, inner1 = {0};
     const hc::SymCsrView h1{1, outer1.data(), inner1.data(), one.data()};
@@ -2356,26 +1738,14 @@ TEST(DescentCertFixture, NonFiniteInputsAreReported) {
     EXPECT_FALSE(hc::bound_line_model(h1, nan1, one, one, one, one).valid);
     EXPECT_THROW((void)hc::bound_line_model(h1, one, one, std::vector<double>{1.0, 2.0}, one, one),
                  std::invalid_argument);
-    const hc::LineModel m = model(-1, -1, 1, 1, 1);
-    EXPECT_FALSE(hc::certify_descent(0.5, m, one, one, one, one, neg, 1.0).certified);
-    EXPECT_FALSE(hc::certify_descent(0.5, m, one, one, one, one, one, kNaN).certified);
-    EXPECT_FALSE(hc::certify_descent(0.0, m, one, one, one, one, one, 1.0).certified);
-    EXPECT_FALSE(hc::certify_descent(-1.0, m, one, one, one, one, one, 1.0).certified);
-    // A negative step against a positive slope bound would make alpha gamma_hi negative: refused.
-    std::vector<double> zero = {0.0};
-    EXPECT_FALSE(
-        hc::certify_descent(-0.5, model(1, 1, 0, 0, 0), one, zero, one, zero, zero, 0.0).certified);
-    EXPECT_TRUE(hc::certify_descent(0.5, model(-1, -1, 0, 0, 0), one, zero, one, zero, zero, 0.0)
-                    .certified);
     // Programming errors throw.
-    EXPECT_THROW(
-        (void)hc::certified_axpy(x, 1.0, std::vector<double>{1.0, 2.0}, lo, up, {}, xp, dh),
-        std::invalid_argument);
+    EXPECT_THROW((void)hc::rounded_step(x, 1.0, std::vector<double>{1.0, 2.0}, lo, up, {}, xp),
+                 std::invalid_argument);
     const std::array<hc::Snap, 1> out_of_range = {hc::Snap{3, 0.0}};
-    EXPECT_THROW((void)hc::certified_axpy(x, 1.0, d, lo, up, out_of_range, xp, dh),
+    EXPECT_THROW((void)hc::rounded_step(x, 1.0, d, lo, up, out_of_range, xp),
                  std::invalid_argument);
     const std::array<hc::Snap, 2> twice = {hc::Snap{0, 4.0}, hc::Snap{0, 0.0}};
-    EXPECT_THROW((void)hc::certified_axpy(x, 1.0, d, l, u, twice, xp, dh), std::invalid_argument);
+    EXPECT_THROW((void)hc::rounded_step(x, 1.0, d, l, u, twice, xp), std::invalid_argument);
     const std::vector<Index> outer = {0, 1}, inner_bad = {5};
     const std::vector<double> vals = {1.0};
     double hm = 0.0;

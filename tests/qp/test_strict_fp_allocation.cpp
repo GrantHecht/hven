@@ -268,16 +268,15 @@ TEST_F(StrictAllocation, AModeLostWhileSidesAreDerivedIsSeen) {
     EXPECT_GT(seen, 0);
 }
 
-TEST_F(StrictAllocation, TheDescentCertificate) {
+TEST_F(StrictAllocation, TheRoundedStep) {
     const std::array<double, 2> x{0.5, 0.5};
     const std::array<double, 2> d{1.0, -1.0};
     const std::array<double, 2> low{0.0, 0.0};
     const std::array<double, 2> high{1.0, 1.0};
     const std::array<Snap, 1> snaps{Snap{0, 1.0}};
     std::array<double, 2> plus{};
-    std::array<double, 2> delta{};
     bool ok = false;
-    const Count n = run([&] { ok = certified_axpy(x, 0.5, d, low, high, snaps, plus, delta); });
+    const Count n = run([&] { ok = rounded_step(x, 0.5, d, low, high, snaps, plus); });
     EXPECT_TRUE(ok);
     EXPECT_GE(n.calls, 2);
     EXPECT_EQ(n.guarded, 0);
@@ -298,7 +297,6 @@ TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
     double tolerance = 0.0;
     LineModel rounded{};
     LineModel exact{};
-    StepChoice step{};
     ObjectiveChange change{};
     ObjectiveRange range{};
     const Count n = run([&] {
@@ -308,10 +306,7 @@ TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
         range = objective_bounds(c, g, eps_g, x);
         rounded = bound_line_model(h, g, eps_g, d, h_d, eps_h);
         exact = exact_line_model(h, c, x, d);
-        step = choose_step(exact, 1.0);
-        (void)slope_within(-1.0, tolerance, 1.0, 3);
         change = exact_change(h, c, x, d);
-        (void)certify_descent(step.alpha, rounded, g, eps_g, h_d, eps_h, eps_h, 2.0);
     });
     EXPECT_GT(tolerance, 0.0);
     EXPECT_TRUE(rounded.valid);

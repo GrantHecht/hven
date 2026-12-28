@@ -9,14 +9,13 @@
 // on_direction the direction that is about to be followed; both are told whether the factors were
 // updated since they were made. on_rates may change the rates of a direction, by label, before the
 // ratio test reads them, and on_entering a column that may replace the basic label that ends a
-// step: its entry in that label's row, and whether repairs have barred it. refuses_descent and
-// refuses_end_point answer "not certified" for a step whose descent, or whose end point, passed;
-// the argument of the first says whether the exact sums were used. The end point after a reset is
-// asked for in the same way. on_change may alter the exact change of the objective between the two
-// stored points, which is asked for where a step has no certificate, and is told the label that
-// stops the step. on_finished_point may move a finished point before its tests, on_caps may alter
-// the tests, and on_reading the answer of the basis layer to the reading of the basis for a
-// certificate. stops ends the loop at a chosen place as if the curvature had no bound, and
+// step: its entry in that label's row, and whether repairs have barred it. refuses_step says of a
+// direction that it cannot be followed, as if its new point were not finite, and refuses_end_point
+// that the point after a reset fails its test. on_change may alter the exact change of the
+// objective between the two stored points of a step of the search for a way down, and is told the
+// label that stops the step. on_finished_point may move a finished point before its tests, on_caps
+// may alter the tests, and on_reading the answer of the basis layer to the reading of the basis for
+// a certificate. stops ends the loop at a chosen place as if the curvature had no bound, and
 // without_matrix lets the loop's run over the labels of the factor fail; on_bound sees what is kept
 // of it and the factor; on_trial alters the run before one joins. loses and is_late take away what
 // the Newton step of these labels rests on. repeats makes a part of an iteration do nothing but ask
@@ -25,8 +24,8 @@
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
-// noise or differ by eleven orders of magnitude, and no input is known whose step fails its
-// certificate at a chosen place or that has repairs remove one column twice before it is to enter.
+// noise or differ by eleven orders of magnitude, and no input is known whose step cannot be made
+// at a chosen place or that has repairs remove one column twice before it is to enter.
 // A point that is no end, or a multiplier of the wrong sign at one, would be a defect of the loop.
 //
 // It compiles to nothing without HVEN_TESTING.
@@ -70,10 +69,12 @@ struct OptimalityPhaseSeam {
     static inline thread_local std::function<void(std::span<double>, bool)> on_direction{};
     static inline thread_local std::function<void(std::span<double>)> on_rates{};
     static inline thread_local std::function<void(kernel::EnteringColumn &)> on_entering{};
-    static inline thread_local std::function<bool(bool)> refuses_descent{};
+    /// Asked for each direction that could be followed: true, and it cannot, as if its new point
+    /// were not finite.
+    static inline thread_local std::function<bool()> refuses_step{};
     static inline thread_local std::function<bool()> refuses_end_point{};
-    /// May alter the exact change of the objective by a step that has no certificate; the second
-    /// argument is the label that stops the step, or -1.
+    /// May alter the exact change of the objective by a step of the search for a way down; the
+    /// second argument is the label that stops the step.
     static inline thread_local std::function<void(cert::ObjectiveChange &, cert::Index)>
         on_change{};
     /// Asked where the report on a ray without a side has been formed: true says that it does not
@@ -133,7 +134,7 @@ struct OptimalityPhaseSeam {
         on_direction = nullptr;
         on_rates = nullptr;
         on_entering = nullptr;
-        refuses_descent = nullptr;
+        refuses_step = nullptr;
         refuses_end_point = nullptr;
         on_change = nullptr;
         refuses_ray = nullptr;

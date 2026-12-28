@@ -58,12 +58,11 @@ template <class T> void expect_same_counts(const T &a, const T &b, const char *w
 
 inline auto members(const detail::kernel::OptimalityCounters &o) {
     const auto &[starts, iterations, held, released, released_held, released_sides, releases_undone,
-                 price_weight_reset, steps, capped_steps, exact_line_models, curvature_exact_zero,
+                 price_weight_reset, steps, capped_steps, exact_line_models,
                  barred_candidate_skipped, unsound_exchanges, repaired_columns, exit_refactorized,
                  exit_refactorized_withdrawn, exit_refactorized_status, exit_refactorized_end,
                  directions_renewed, undecided_column_solves, undecided_resolved_by_solve,
-                 reentries, steps_exact_descent, steps_booked, step_ascent_hi, ascent_unbounded,
-                 releases_turned, turned_run_max, releases_again, releases_refused,
+                 reentries, releases_turned, turned_run_max, releases_again, releases_refused,
                  releases_repeated, releases_refused_after_return, releases_unpaid, second_ledgers,
                  releases_unrecorded, ledger_lines, ledger_stretches, ledger_steps,
                  ledger_comparisons, ledger_other_places, ledger_milestones, ledger_switched_on,
@@ -73,11 +72,10 @@ inline auto members(const detail::kernel::OptimalityCounters &o) {
                  unbounded_withheld, ray_exact, ray_length, ray_fall] = o;
     return std::tie(
         starts, iterations, held, released, released_held, released_sides, releases_undone,
-        price_weight_reset, steps, capped_steps, exact_line_models, curvature_exact_zero,
-        barred_candidate_skipped, unsound_exchanges, repaired_columns, exit_refactorized,
-        exit_refactorized_withdrawn, exit_refactorized_status, exit_refactorized_end,
-        directions_renewed, undecided_column_solves, undecided_resolved_by_solve, reentries,
-        steps_exact_descent, steps_booked, step_ascent_hi, ascent_unbounded, releases_turned,
+        price_weight_reset, steps, capped_steps, exact_line_models, barred_candidate_skipped,
+        unsound_exchanges, repaired_columns, exit_refactorized, exit_refactorized_withdrawn,
+        exit_refactorized_status, exit_refactorized_end, directions_renewed,
+        undecided_column_solves, undecided_resolved_by_solve, reentries, releases_turned,
         turned_run_max, releases_again, releases_refused, releases_repeated,
         releases_refused_after_return, releases_unpaid, second_ledgers, releases_unrecorded,
         ledger_lines, ledger_stretches, ledger_steps, ledger_comparisons, ledger_other_places,

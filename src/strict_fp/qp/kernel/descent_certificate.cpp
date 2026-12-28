@@ -157,18 +157,10 @@ HVEN_CERT_NOINLINE bool entry_bound_body(const SymCsrView &h, double &h_max) {
 
 // ---- the rounded step ----------------------------------------------------------------------
 
-/// The deviation bound of one coordinate: ((u *up (|s| +up |t|)) +up eta) +up c.
-double axpy_delta(double xp, double s, double t) {
-    const double c = (xp == s) ? 0.0 : succ(std::fabs(xp - s));
-    return add_up(add_up(mul_up(kUnitRoundoff, add_up(std::fabs(s), std::fabs(t))), kEtaSubnormal),
-                  c);
-}
-
-HVEN_CERT_NOINLINE bool axpy_body(std::span<const double> x, double alpha,
+HVEN_CERT_NOINLINE bool step_body(std::span<const double> x, double alpha,
                                   std::span<const double> d, std::span<const double> lower,
                                   std::span<const double> upper, std::span<const Snap> snaps,
-                                  const std::vector<Index> &snap_of, std::span<double> x_plus,
-                                  std::span<double> delta_hi) {
+                                  const std::vector<Index> &snap_of, std::span<double> x_plus) {
     if (!std::isfinite(alpha) || !(alpha >= 0.0)) {
         return false;
     }
@@ -193,7 +185,6 @@ HVEN_CERT_NOINLINE bool axpy_body(std::span<const double> x, double alpha,
         const Index si = snap_of[static_cast<std::size_t>(j)];
         if (si < 0 && d[j] == 0.0) {
             x_plus[j] = x[j];
-            delta_hi[j] = 0.0;
             continue;
         }
         // Two separate round-to-nearest operations (never one fused multiply-add).
@@ -213,12 +204,7 @@ HVEN_CERT_NOINLINE bool axpy_body(std::span<const double> x, double alpha,
                 xp = upper[j];
             }
         }
-        const double dh = axpy_delta(xp, s, t);
-        if (!std::isfinite(dh)) {
-            return false;
-        }
         x_plus[j] = xp;
-        delta_hi[j] = dh;
     }
     return true;
 }
@@ -417,9 +403,7 @@ HVEN_CERT_NOINLINE LineModel line_body(const SymCsrView &h, std::span<const doub
     return m;
 }
 
-// ---- the step rule -------------------------------------------------------------------------
-
-constexpr StepChoice kNoStep{StepKind::kNoCertifiedStep, 0.0};
+// ---- exact sums ----------------------------------------------------------------------------
 
 /// The sum rounded to nearest, and the smallest interval with double ends that holds it.
 struct Enclosure {
@@ -491,112 +475,6 @@ HVEN_CERT_NOINLINE ObjectiveChange change_body(const SymCsrView &h, std::span<co
     return {true, falls, 2.0 * half < e.hi ? succ(half) : half};
 }
 
-HVEN_CERT_NOINLINE bool slope_body(double slope, double tolerance, double entry, int exponent) {
-    const double size = std::ldexp(std::fabs(slope), exponent);
-    return std::isfinite(size) && size <= mul_dn(tolerance, std::fabs(entry));
-}
-
-HVEN_CERT_NOINLINE StepChoice step_body(const LineModel &m, double alpha_max) {
-    if (!m.valid || std::isnan(alpha_max) || alpha_max < 0.0 || !std::isfinite(m.gamma_hi) ||
-        !std::isfinite(m.kappa_hi) || !std::isfinite(m.kappa_lo) || !std::isfinite(m.gamma_hat) ||
-        !std::isfinite(m.kappa_hat)) {
-        return kNoStep;
-    }
-    const bool unbounded_ray = alpha_max == kInf;
-    if (m.gamma_hi < 0.0) {
-        if (m.kappa_hi <= 0.0) { // (a)
-            if (unbounded_ray) {
-                return {StepKind::kUnbounded, 0.0};
-            }
-            return {StepKind::kToBlocker, alpha_max};
-        }
-        // (b): gamma_hi < 0 < kappa_hi.
-        const double neg_g = -m.gamma_hi; // exact
-        const double two_neg_g = 2.0 * neg_g;
-        const double quot_d = mul_dn(2.0, neg_g) / m.kappa_hi;
-        if (!std::isfinite(two_neg_g) || !std::isfinite(quot_d)) {
-            return kNoStep;
-        }
-        const double alpha_d = pred(quot_d); // (2 *dn (-gamma_hi)) /dn kappa_hi
-        double alpha_s = div_dn(neg_g, m.kappa_hi);
-        if (!(alpha_s > 0.0)) {
-            alpha_s = 0.0; // a positive quotient that underflows rounds down to -eta
-        }
-        double alpha_n = alpha_s;
-        StepKind kind = StepKind::kSafeUndecided;
-        if (m.kappa_lo > 0.0) {
-            // Positive curvature certified. The orientation gamma_hat <= 0 and kappa_hat >=
-            // kappa_lo > 0 make alpha_c a correctly rounded non-negative quotient; checked anyway.
-            if (m.gamma_hat > 0.0 || !(m.kappa_hat > 0.0)) {
-                return kNoStep;
-            }
-            const double alpha_c = (-m.gamma_hat) / m.kappa_hat;
-            if (std::isnan(alpha_c) || alpha_c < 0.0) {
-                return kNoStep;
-            }
-            kind = StepKind::kLineMinimizer;
-            alpha_n = alpha_c < alpha_d ? alpha_c : alpha_s;
-        }
-        if (alpha_max <= alpha_n) {
-            return {StepKind::kToBlocker, alpha_max};
-        }
-        if (alpha_n == 0.0) {
-            return kNoStep;
-        }
-        return {kind, alpha_n};
-    }
-    if (m.kappa_hi < 0.0) { // (c): gamma_hi >= 0 > kappa_hi.
-        if (unbounded_ray) {
-            return {StepKind::kUnbounded, 0.0};
-        }
-        const double tau_c = div_up(mul_up(2.0, m.gamma_hi), -m.kappa_hi);
-        if (std::isfinite(tau_c) && alpha_max > tau_c) {
-            return {StepKind::kToBlocker, alpha_max};
-        }
-        return kNoStep;
-    }
-    return kNoStep; // (d)
-}
-
-// ---- the descent test ----------------------------------------------------------------------
-
-HVEN_CERT_NOINLINE DescentReading descent_body(double alpha, const LineModel &m,
-                                               std::span<const double> g_hat,
-                                               std::span<const double> eps_g,
-                                               std::span<const double> h_d,
-                                               std::span<const double> eps_h,
-                                               std::span<const double> delta_hi, double h_max) {
-    const DescentReading refused{false, kNaN};
-    if (!std::isfinite(alpha) || !(alpha > 0.0) || !m.valid || !std::isfinite(m.gamma_hi) ||
-        !std::isfinite(m.kappa_hi) || !std::isfinite(h_max) || !(h_max >= 0.0) ||
-        !finite_span(g_hat) || !finite_span(h_d) || !finite_nonneg_span(eps_g) ||
-        !finite_nonneg_span(eps_h) || !finite_nonneg_span(delta_hi)) {
-        return refused;
-    }
-    // P: the upper end of alpha^2 kappa_hi over alpha^2 in [alpha *dn alpha, alpha *up alpha]; 0
-    // for kappa_hi = 0, also where alpha *up alpha is not finite.
-    double p = 0.0;
-    if (m.kappa_hi > 0.0) {
-        p = mul_up(mul_up(alpha, alpha), m.kappa_hi);
-    } else if (m.kappa_hi < 0.0) {
-        p = mul_up(mul_dn(alpha, alpha), m.kappa_hi);
-    }
-    const double line = add_up(mul_up(alpha, m.gamma_hi), mul_up(0.5, p));
-    double first_order = 0.0; // sum_up_j BIG_j *up delta_hi_j
-    double s = 0.0;           // sum_up_j delta_hi_j
-    for (std::size_t j = 0; j < delta_hi.size(); ++j) {
-        const double big = add_up(add_up(std::fabs(g_hat[j]), eps_g[j]),
-                                  mul_up(alpha, add_up(std::fabs(h_d[j]), eps_h[j])));
-        first_order = add_up(first_order, mul_up(big, delta_hi[j]));
-        s = add_up(s, delta_hi[j]);
-    }
-    const double second_order = mul_up(mul_up(mul_up(0.5, h_max), s), s);
-    const double t_hi = add_up(add_up(line, first_order), second_order);
-    const bool finite = std::isfinite(p) && std::isfinite(line) && std::isfinite(first_order) &&
-                        std::isfinite(s) && std::isfinite(second_order) && std::isfinite(t_hi);
-    return {finite && t_hi < 0.0, t_hi};
-}
-
 } // namespace
 
 bool hessian_entry_bound(SymCsrView h, double &h_max) {
@@ -609,16 +487,14 @@ bool hessian_entry_bound(SymCsrView h, double &h_max) {
     return entry_bound_body(h, h_max);
 }
 
-bool certified_axpy(std::span<const double> x, double alpha, std::span<const double> d,
-                    std::span<const double> lower, std::span<const double> upper,
-                    std::span<const Snap> snaps, std::span<double> x_plus,
-                    std::span<double> delta_hi) {
+bool rounded_step(std::span<const double> x, double alpha, std::span<const double> d,
+                  std::span<const double> lower, std::span<const double> upper,
+                  std::span<const Snap> snaps, std::span<double> x_plus) {
     const auto n = static_cast<Index>(x.size());
     check_size(d.size(), n, "d");
     check_size(lower.size(), n, "lower");
     check_size(upper.size(), n, "upper");
     check_size(x_plus.size(), n, "x_plus");
-    check_size(delta_hi.size(), n, "delta_hi");
     std::vector<Index> snap_of(static_cast<std::size_t>(n), -1);
     for (std::size_t i = 0; i < snaps.size(); ++i) {
         const Index j = snaps[i].j;
@@ -636,7 +512,7 @@ bool certified_axpy(std::span<const double> x, double alpha, std::span<const dou
         return false;
     }
     const FpEnvGuard guard;
-    return axpy_body(x, alpha, d, lower, upper, snaps, snap_of, x_plus, delta_hi);
+    return step_body(x, alpha, d, lower, upper, snaps, snap_of, x_plus);
 }
 
 bool gradient_with_bound(SymCsrView h, std::span<const double> g, std::span<const double> x,
@@ -721,14 +597,6 @@ ObjectiveChange exact_change(SymCsrView h, std::span<const double> c, std::span<
     return change_body(h, c, x, x_plus);
 }
 
-bool slope_within(double slope, double tolerance, double entry, int exponent) {
-    if (!FpEnvGuard::supported()) {
-        return false;
-    }
-    const FpEnvGuard guard;
-    return slope_body(slope, tolerance, entry, exponent);
-}
-
 bool scaled_tolerance(SymCsrView h, std::span<const double> c, std::span<const double> x,
                       double tau, double &tolerance) {
     check_csr(h);
@@ -739,30 +607,6 @@ bool scaled_tolerance(SymCsrView h, std::span<const double> c, std::span<const d
     }
     const FpEnvGuard guard;
     return scaled_tolerance_body(h, c, x, tau, tolerance);
-}
-
-StepChoice choose_step(const LineModel &m, double alpha_max) {
-    if (!FpEnvGuard::supported()) {
-        return kNoStep;
-    }
-    const FpEnvGuard guard;
-    return step_body(m, alpha_max);
-}
-
-DescentReading certify_descent(double alpha, const LineModel &m, std::span<const double> g_hat,
-                               std::span<const double> eps_g, std::span<const double> h_d,
-                               std::span<const double> eps_h, std::span<const double> delta_hi,
-                               double h_max) {
-    const auto n = static_cast<Index>(delta_hi.size());
-    check_size(g_hat.size(), n, "g_hat");
-    check_size(eps_g.size(), n, "eps_g");
-    check_size(h_d.size(), n, "h_d");
-    check_size(eps_h.size(), n, "eps_h");
-    if (!FpEnvGuard::supported()) {
-        return {false, kNaN};
-    }
-    const FpEnvGuard guard;
-    return descent_body(alpha, m, g_hat, eps_g, h_d, eps_h, delta_hi, h_max);
 }
 
 } // namespace hven::detail::cert

@@ -8,28 +8,29 @@
 
 /// @file
 /// @brief The optimality phase of the classical active-set QP kernel: from the feasible end of the
-/// feasibility phases along directions of certified descent.
+/// feasibility phases along directions of descent.
 ///
-/// Every step of positive length is made by certified_axpy and is kept only if the new point passes
-/// cert::read_end_point and the objective c'x + x'Hx / 2 is shown to fall between the two stored
-/// points, by certify_descent or by cert::exact_change. One exception: a step to a side whose gain
-/// is lost in the rounding of the new point is made once for each side's label between two resets;
-/// OptimalityCounters::step_ascent_hi bounds what such steps have cost. Otherwise the point stays.
-/// The labels can change without a step: a side that x is on is added at once.
+/// The steps are those of an ordinary code and none of them is proved to lower the objective. The
+/// slope and the curvature along a direction are formed in plain arithmetic (line_rates), and the
+/// direction is turned downhill. The step goes to the minimizer along the line or to the first side
+/// in the way, whichever is nearer, and to the side where they are equal; the new point is rounded
+/// into the box and onto that side (cert::rounded_step). If the side cannot be added, or a number
+/// is not finite, the direction is dropped after whatever part of the step could be made. The
+/// labels can change without a step: a side that x is on is added at once. What the result says
+/// rests on the tests of the last point alone.
 ///
 /// Neither "terminal" nor "unbounded" nor an error that this phase finds itself rests on
 /// multipliers or on a direction formed with updated factors: the basis is factorized anew first
 /// (KernelOptions::refactor_before_end). That is not so for the iteration limit with its
 /// multipliers, for kSuperbasicLimit, for what the basis layer reports, and where an overflow of
-/// the product H d or of the rates of a direction ends the solve. The factor of the reduced
-/// Hessian, which follows the exchanges, is formed anew and the question asked again before such
-/// an end, before "stationary", before Newton steps are given up, before a label is refused a place
-/// in it, and where a direction cannot be formed with it. An updated one can still decide: that
-/// overflow, which ends the solve with a numerical error; that a released label whose slope comes
-/// out positive is put back; that a step with a released direction is dropped (a slope beyond the
-/// tolerance is asked again first); and that such a direction is lost after a side. The last three
-/// can cost a step or an iteration; none of the four gives "terminal" or "unbounded". If that
-/// factorization fails, its status ends the solve, not the end it was made for;
+/// the rates of a direction ends the solve. The factor of the reduced Hessian, which follows the
+/// exchanges, is formed anew and the question asked again before such an end, before "stationary",
+/// before Newton steps are given up, before a label is refused a place in it, and where a direction
+/// cannot be formed with it. An updated one can still decide: that overflow, which ends the solve
+/// with a numerical error; that a released label whose slope comes out positive is put back; that a
+/// step with a released direction is dropped; and that such a direction is lost after a side. The
+/// last three can cost a step or an iteration; none of the four gives "terminal" or "unbounded". If
+/// that factorization fails, its status ends the solve, not the end it was made for;
 /// OptimalityCounters::exit_refactorized_status tells.
 ///
 /// When nothing is left to release, the point is tested on the caller's data (finished_point.h):
@@ -67,24 +68,20 @@
 /// end can be kOptimal. ReducedCounters tells.
 ///
 /// So it is judged where a multiplier beyond the tolerance has no certified sign and no other label
-/// can be released, where the curvature along a direction has none and the slope is within the
-/// tolerance, and after the third step in a row along a direction without such a sign.
+/// can be released.
 ///
 /// "The tolerance" of a multiplier here is that of dual_limits.h for its column: m_j to release a
 /// label, m_j + F_j for the labels of the factor, and 10 m_j + F_j where a label is given up: a
-/// held one that joins without a move, a sign that stays open, a slope without a certificate. A
-/// slack has none of its own. It counts as beyond where the rows that the tests would give the
-/// multiplier 0 are beyond the limit of a column together, and it is beyond its share of that.
-/// Where the question is whether an end is possible, the multiplier of a column and the rows that
-/// would lose theirs are taken together against 10 m_j + F_j: two labels that are each within it
-/// can be beyond it in one column. A label within its limit whose step cannot be made is put back,
-/// or held if it has moved or has passed a side, and the others have their turn. So they have after
-/// a Newton step that cannot be made, whatever the multipliers of its labels are: these stay as
-/// they are, and where no other label is left the tests of the end read them. A label just released
-/// whose descent is not certified goes back whatever its multiplier is, where the direction has a
-/// side or a minimizer; at a ray that is not proved the solve ends. With KernelOptions::dual_rule =
-/// kOneScale the tolerance is one number for all labels, and only a label that had been held at its
-/// minimizer goes back like that.
+/// held one that joins without a move, a sign that stays open. A slack has none of its own. It
+/// counts as beyond where the rows that the tests would give the multiplier 0 are beyond the limit
+/// of a column together, and it is beyond its share of that. Where the question is whether an end
+/// is possible, the multiplier of a column and the rows that would lose theirs are taken together
+/// against 10 m_j + F_j: two labels that are each within it can be beyond it in one column. A label
+/// whose step cannot be made is put back, or held if it has moved or has passed a side, and the
+/// others have their turn. So they have after a Newton step that cannot be made, whatever the
+/// multipliers of its labels are: these stay as they are, and where no other label is left the
+/// tests of the end read them. With KernelOptions::dual_rule = kOneScale the tolerance is one
+/// number for all labels.
 ///
 /// THIS VERSION IS INCOMPLETE: the list below. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs
@@ -109,12 +106,13 @@
 ///
 /// The ratio test passes over a side whose rate is within the rounding noise of the direction, but
 /// for those of the label that moves. Before "unbounded" these sides are read once with exact sums
-/// and corrected directions (ray_certificate.h). If one of them is real and the
-/// direction leads to it, it counts for the rest of the iteration and the step goes there; the
-/// label of such a side can as a rule not leave the basis, so that the solve ends with
-/// kRankUndecided at that side. If the direction does not lead to it, or nothing is decided, the
-/// solve ends with kSideOutOfReach. If none is real, it ends with kUnbounded, and
-/// OptimalityCounters::ray_exact, ray_length and ray_fall say what is proved.
+/// and corrected directions (ray_certificate.h). If one of them is real and the direction leads to
+/// it, it counts for the rest of the iteration and the step goes there; if its label cannot leave
+/// the basis, the direction ends at that side. The direction also ends if it does not lead to such
+/// a side, if nothing is decided, or if none is real but the ray does not stand
+/// (OptimalityCounters::unbounded_withheld): the other labels have their turn then. Else the solve
+/// ends with kUnbounded, and OptimalityCounters::ray_exact, ray_length and ray_fall say what is
+/// proved.
 ///
 /// Missing:
 ///   - a proof of the rank of the basis where the bound of the curvature or the sign of a

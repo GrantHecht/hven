@@ -1859,7 +1859,7 @@ often it is needed.
 
 `hven/detail/qp/kernel/optimality_phase_seam.h` holds `OptimalityPhaseSeam`: per-thread hooks, compiled only
 under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
-`OptimalityPhaseBooked.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
+`StepThatRoundsUphill.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
 `ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
 `SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `WithoutUnits.*`,
 `LabelTrial.*`, `NoBoundWithTheThird.*`, `RefusedByTheTrial.*`, `Remembered.*`, `WithoutTheBoundOfTheOthers.*`,
@@ -1878,9 +1878,11 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
 * `on_entering(column)` may change the entry of the column that is to replace a basic label, and say that repairs
   have barred it. The choice of the entering label and the update of the factor of the reduced Hessian read the
   altered entry, the exchange of the basis its own: so a test can put that factor alone off.
-* `refuses_descent(exact)` and `refuses_end_point()` answer "not certified" for a step that passed.
-* `on_change(change, label)` may alter the exact change of the objective between the two stored points, which is
-  asked for where a step has no certificate. `label` is the one that stops the step, or -1.
+* `refuses_step()` is asked for each direction that could be followed and may say that it cannot, as if its new point
+  were not finite. `refuses_end_point()` refuses the end point where it is tested: after a reset, and where phase 1
+  hands over.
+* `on_change(change, label)` may alter the exact change of the objective between the two stored points of a step from
+  a point that fails the test of the second order. No other step asks for it. `label` is the one that stops the step.
 * `refuses_ray()` says that the report on a ray without a side does not stand.
 * `on_finished_point(x)` may move a finished point before its tests, `on_caps(tests)` may alter those tests, and
   `on_reading(outcome)` the answer of the basis layer to the reading of the basis, which only a solve that is to

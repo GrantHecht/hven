@@ -37,13 +37,6 @@
 
 namespace hven::detail::kernel {
 
-namespace {
-
-// Steps in a row along one direction whose curvature has no certified sign.
-constexpr int kUndecidedSteps = 3;
-
-} // namespace
-
 bool solve_failed(basis::BasisReason reason) {
     switch (reason) {
     case basis::BasisReason::kLuLadderExhausted:
@@ -59,8 +52,8 @@ bool solve_failed(basis::BasisReason reason) {
 
 // ---- readings --------------------------------------------------------------------------------
 
-cert::EndPoint Solve::end_point_of_step(std::span<const double> x) const {
-    cert::EndPoint e = end_point_at(x);
+cert::EndPoint Solve::end_point_here() const {
+    cert::EndPoint e = end_point_at(x_);
 #ifdef HVEN_TESTING
     using Seam = testing::OptimalityPhaseSeam;
     e.passed = e.passed && !(Seam::refuses_end_point && Seam::refuses_end_point());
@@ -286,7 +279,6 @@ bool Solve::start_optimality() {
     two_.ask_newton = false;
     two_.ledger.begin_stretch();
     two_.evaluated.clear();
-    two_.booked.clear();
     // The phase goes on from the present point. It has passed cert::read_end_point like the saved
     // one, and cert::read_rows too unless the release has been used up.
     saved_.reset();
@@ -425,7 +417,6 @@ Solve::Next Solve::optimality_iteration() {
     two_.asked = std::exchange(two_.ask_newton, false);
     two_.far.clear();
     two_.last_question = false;
-    two_.last_of_iteration = -1;
     bool asked_again = false;
     for (int round = 1;; ++round) {
         count_round();
@@ -532,7 +523,11 @@ Solve::Next Solve::optimality_iteration() {
             }
         }
         if (work == Work::kUnbounded) {
-            switch (read_far_sides()) {
+            Work asked = read_far_sides();
+            if (asked == Work::kTerminal || (asked == Work::kGoOn && !report_unbounded())) {
+                asked = drop_step();
+            }
+            switch (asked) {
             case Work::kAgain:
                 continue;
             case Work::kDone:
@@ -543,16 +538,6 @@ Solve::Next Solve::optimality_iteration() {
                 return Next::kEnd;
             default:
                 break;
-            }
-            if (!report_unbounded()) {
-                if (two_.carried >= 0 && step_may_be_dropped()) {
-                    ++count_.exit_answer_discarded;
-                    return drop_step() == Work::kDone ? Next::kNewIteration : Next::kEnd;
-                }
-                out_.reduced.ends_in_newton_step += two_.newton ? 1 : 0;
-                end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified);
-                undo_release();
-                return Next::kEnd;
             }
             end(KernelStatus::kNumericalError, KernelReason::kUnbounded);
         } else {
@@ -580,8 +565,7 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
     if (next != Next::kGoOn) {
         return next;
     }
-    if (end_point_of_step(x_).passed) {
-        two_.booked.clear();
+    if (end_point_here().passed) {
         two_.stationary = false; // x can have moved, and the multipliers with it
         two_.aside = false;
         two_.newton_steps = 0;
@@ -633,8 +617,6 @@ Solve::Work Solve::before_end(KernelReason reason, EndOf what) {
     }
     if (what == EndOf::kTrial) {
         undo_release();
-    } else if (what == EndOf::kCommittedStep && !read_gradient()) { // the costs at the new point
-        return Work::kEnd;
     }
     if (!fresh) {
         ++out_.optimality.exit_refactorized;
@@ -651,10 +633,6 @@ Solve::Work Solve::before_end(KernelReason reason, EndOf what) {
     }
     two_.renew = two_.carried >= 0;
     two_.newton = false; // it is chosen again
-    if (what == EndOf::kCommittedStep) {
-        two_.undecided_steps = 0;
-        return Work::kDone;
-    }
     return Work::kAgain;
 }
 
@@ -1126,14 +1104,9 @@ Solve::Work Solve::release() {
             return work;
         }
         trace(TraceKind::kEnter, best, d);
-        two_.undecided_steps = 0;
         two_.released = best;
         two_.released_from = state(best);
         two_.moved = false;
-        // Released again in this iteration, on factors made anew, it is still the last one, though
-        // its refusal has gone with the old ones.
-        two_.released_last = none || two_.last_of_iteration == best;
-        two_.last_of_iteration = two_.released_last ? best : -1;
         two_.turn += again ? 0 : 1;
         if (again) {
             two_.had_its_turn[at(best)] = two_.turn;
@@ -1168,15 +1141,6 @@ Solve::Work Solve::release() {
         return Work::kTerminal;
     }
     return stop_undecided(&ReducedCounters::stops_no_sign);
-}
-
-Solve::Work Solve::take_end(KernelStatus status, KernelReason reason, EndOf what) {
-    const Work work = before_end(reason, what);
-    if (work != Work::kGoOn) {
-        return work;
-    }
-    end(status, reason);
-    return Work::kEnd;
 }
 
 void Solve::undo_release() {
@@ -1436,13 +1400,8 @@ Solve::Work Solve::read_far_sides() {
     }
     if (why != 0) {
         two_.far.clear();
-        if (two_.carried >= 0 && step_may_be_dropped()) {
-            return drop_step();
-        }
         out_.optimality.far_undecided = why;
-        out_.reduced.ends_in_newton_step += two_.newton ? 1 : 0;
-        end(KernelStatus::kNumericalError, KernelReason::kSideOutOfReach);
-        return Work::kEnd;
+        return Work::kTerminal;
     }
     if (two_.far.empty()) {
         return Work::kGoOn;
@@ -1455,11 +1414,13 @@ bool Solve::report_unbounded() {
     std::vector<double> lower;
     std::vector<double> upper;
     callers_row_sides(lower, upper);
+    const std::span<const double> d = std::span<const double>(two_.direction).first(at(n_));
+    ++out_.optimality.exact_line_models;
+    const cert::LineModel model = cert::exact_line_model(p_.hessian(), p_.cost, x_, d);
     cert::RayReport r =
         cert::report_ray(rows(), lower, upper, std::span<const double>(p_.lower).first(at(n_)),
-                         std::span<const double>(p_.upper).first(at(n_)), p_.hessian(), x_,
-                         std::span<const double>(two_.direction).first(at(n_)), two_.slope_hi,
-                         two_.curvature_hi, p_.feasibility_tolerance);
+                         std::span<const double>(p_.upper).first(at(n_)), p_.hessian(), x_, d,
+                         model.gamma_hi, model.kappa_hi, p_.feasibility_tolerance);
 #ifdef HVEN_TESTING
     using Seam = testing::OptimalityPhaseSeam;
     r.stands = r.stands && !(Seam::refuses_ray && Seam::refuses_ray());
@@ -1481,28 +1442,6 @@ Solve::Work Solve::zero_step(const Stop &stop) {
     return add_side(stop, false);
 }
 
-bool Solve::leaves_the_second_chance() const {
-    return two_.carried >= 0 && two_.released == two_.carried && !two_.moved &&
-           two_.released_last && !two_.second_chance_used;
-}
-
-bool Solve::step_may_be_dropped() {
-    if (step_was_asked() || leaves_the_second_chance()) {
-        return true;
-    }
-    if (options_.dual_rule == cert::DualRule::kOneScale) {
-        return false;
-    }
-    if (two_.carried < 0) {
-        return true;
-    }
-    double slope = 0.0;
-    for (std::size_t j = 0; j < at(n_); ++j) {
-        slope = std::fma(cost_[j], two_.direction[j], slope);
-    }
-    return slope_is_within(slope);
-}
-
 bool Solve::newton_step_is_missing() const {
     const std::span<const Index> labels = two_.reduced.labels();
     return options_.dual_rule != cert::DualRule::kOneScale && is_stationary() &&
@@ -1510,17 +1449,6 @@ bool Solve::newton_step_is_missing() const {
                const double d = two_.multiplier[at(l)];
                return beyond_tolerance(l, d, Reach::kWork) && counts_against_the_end(l, d);
            });
-}
-
-bool Solve::slope_is_within(double slope) {
-    const Index q = two_.carried;
-    if (options_.dual_rule == cert::DualRule::kOneScale) {
-        return cert::slope_within(slope, two_.tolerance, two_.direction[at(q)],
-                                  is_slack(q) ? p_.exponent[at(q - n_)] : 0);
-    }
-    renew_limits(q); // x can have moved since the multipliers were read
-    return cert::slope_within(slope, limit_of(q, Reach::kKept, Share::kAmongDropped),
-                              two_.direction[at(q)], 0); // of the stored units
 }
 
 Solve::Work Solve::give_up_step() {
@@ -1595,29 +1523,18 @@ Solve::Work Solve::follow_direction() {
             return work;
         }
     }
-    const cert::SymCsrView h = p_.hessian();
-    const std::span<const double> gradient = std::span<const double>(cost_).first(at(n_));
-    const std::span<const double> error =
-        std::span<const double>(two_.gradient_error).first(at(n_));
     std::copy_n(two_.direction.begin(), n_, d_.begin());
-
-    // The model of the objective along the line, oriented downhill.
-    cert::LineModel model{};
-    bool turned = false;
-    for (int turn = 0; turn < 2; ++turn) {
-        if (!cert::hessian_product_with_bound(h, d_, two_.product, two_.product_error)) {
-            raise(BasisReason::kNonfiniteSolve);
-            return Work::kEnd;
-        }
-        model = cert::bound_line_model(h, gradient, error, d_, two_.product, two_.product_error);
-        if (!(model.valid && model.gamma_hat > 0.0)) {
-            break;
-        }
+    LineRates line = line_rates(p_.hessian(), std::span<const double>(cost_).first(at(n_)), d_);
+    if (!is_finite(line.slope) || !is_finite(line.curvature)) {
+        return drop_step();
+    }
+    const bool turned = line.slope > 0.0; // the way is taken downhill
+    if (turned) {
+        line.slope = -line.slope;
         for (double &v : two_.direction) {
             v = -v;
         }
         std::copy_n(two_.direction.begin(), n_, d_.begin());
-        turned = true;
     }
     if (turned && two_.carried >= 0 && two_.released == two_.carried && !two_.moved &&
         two_.released_from == LabelState::kNonbasic) {
@@ -1634,8 +1551,6 @@ Solve::Work Solve::follow_direction() {
         two_.ask_newton = true;
         return Work::kDone;
     }
-    // Only if no entry of H meets the direction twice: a rounded curvature has an error bound.
-    out_.optimality.curvature_exact_zero += model.kappa_lo == 0.0 && model.kappa_hi == 0.0 ? 1 : 0;
 
     // The first side that stops the line.
     read_rates();
@@ -1681,12 +1596,6 @@ Solve::Work Solve::follow_direction() {
         if (can_be_added) {
             blocker = ratio.binding;
             limit = optimality_step_to(binding, ratio.limit);
-        } else if (ratio.limit == 0.0) {
-            if (step_may_be_dropped()) {
-                return drop_step();
-            }
-            return take_end(KernelStatus::kNumericalError, KernelReason::kRankUndecided,
-                            EndOf::kTrial);
         } else {
             limit = ratio.limit;
         }
@@ -1702,180 +1611,60 @@ Solve::Work Solve::follow_direction() {
             return work;
         }
     }
-    const auto stop = [&] { return Stop{sides_[at(blocker)].label, sides_at_[at(blocker)]}; };
 
+    // The shorter way wins, a tie goes to the side.
+    const double way = way_to_minimizer(line);
+    if (!ratio.stopped && !is_finite(way)) {
+        return Work::kUnbounded;
+    }
+    const bool to_side = limit <= way;
+    const bool adds = to_side && blocker >= 0;
+    const Stop stop = adds ? Stop{sides_[at(blocker)].label, sides_at_[at(blocker)]} : Stop{};
+    std::array<cert::Snap, 1> snap{};
+    std::size_t snaps = 0;
+    if (adds && !sides_[at(blocker)].row) {
+        snap[0] = {static_cast<cert::Index>(stop.label), bound(stop.label, stop.side)};
+        snaps = 1;
+    }
     std::copy_n(p_.lower.begin(), n_, box_lower_.begin());
     std::copy_n(p_.upper.begin(), n_, box_upper_.begin());
-    for (const bool exact : {false, true}) {
-        if (exact) {
-            // What rounding left open. The direction, its orientation and the first side stay.
-            ++out_.optimality.exact_line_models;
-            model = cert::exact_line_model(h, p_.cost, x_, d_);
-        }
-        const cert::StepChoice step = cert::choose_step(model, limit);
-        if (step.kind == cert::StepKind::kUnbounded) {
-            two_.slope_hi = model.gamma_hi;
-            two_.curvature_hi = model.kappa_hi;
-            return Work::kUnbounded;
-        }
-        const bool to_side = step.kind == cert::StepKind::kToBlocker;
-        if (step.kind != cert::StepKind::kNoCertifiedStep && step.alpha > 0.0) {
-            std::array<cert::Snap, 1> snap{};
-            std::size_t snaps = 0;
-            if (to_side && blocker >= 0 && !sides_[at(blocker)].row) {
-                const Stop s = stop();
-                snap[0] = {static_cast<cert::Index>(s.label), bound(s.label, s.side)};
-                snaps = 1;
-            }
-            const bool formed =
-                form_step(step.alpha, std::span<const cert::Snap>(snap.data(), snaps));
-            bool certified =
-                formed && cert::certify_descent(step.alpha, model, gradient, error, two_.product,
-                                                two_.product_error, deviation_, two_.largest_entry)
-                              .certified;
+    bool formed = form_step(to_side ? limit : way, std::span<const cert::Snap>(snap.data(), snaps));
 #ifdef HVEN_TESTING
-            using Seam = testing::OptimalityPhaseSeam;
-            certified = certified && !(Seam::refuses_descent && Seam::refuses_descent(exact));
+    using Seam = testing::OptimalityPhaseSeam;
+    formed = formed && !(Seam::refuses_step && Seam::refuses_step());
 #endif
-            bool falls_exactly = false;
-            bool booked = false;
-            cert::ObjectiveChange change{};
-            if (formed && !certified && exact) {
-                // The step can be as short as the rounding of the new point. Then the objective is
-                // compared at the two stored points themselves.
-                const Index by = to_side && blocker >= 0 ? stop().label : Index{-1};
-                if (by >= 0 && x_new_ == x_) {
-                    return zero_step(stop()); // to a row: a variable would stand at its bound
-                }
-                change = cert::exact_change(h, p_.cost, x_, x_new_);
-#ifdef HVEN_TESTING
-                if (Seam::on_change) {
-                    Seam::on_change(change, by);
-                }
-#endif
-                falls_exactly = certified = change.valid && change.falls;
-                // Rounding has cost more than the step gains. It is made all the same, once for
-                // each label that stops it, and what it costs is reported.
-                booked = !certified && change.valid && by >= 0 &&
-                         std::find(two_.booked.begin(), two_.booked.end(), by) == two_.booked.end();
-            }
-            if (certified || booked) {
-                const cert::EndPoint there = end_point_of_step(x_new_);
-                if (!there.passed) {
-                    if (step_may_be_dropped()) { // so far only x_new_ is another point
-                        return drop_step();
-                    }
-                    const Work work =
-                        take_end(KernelStatus::kNumericalError,
-                                 KernelReason::kFeasibilityUncertified, EndOf::kTrial);
-                    if (out_.reason == KernelReason::kFeasibilityUncertified) {
-                        out_.end_row = there.row;
-                        out_.end_residual = there.residual;
-                        out_.end_tolerance = there.tolerance;
-                    }
-                    return work;
-                }
-                two_.moved = true;
-                two_.stationary = false;
-                two_.aside = false;
-                take_step();
-                if (booked) {
-                    two_.booked.push_back(stop().label);
-                    two_.ledger.begin_stretch(); // the objective can be higher now
-                    ++out_.optimality.steps_booked;
-                    const double sum = cert::add_up(out_.optimality.step_ascent_hi, change.hi);
-                    if (is_finite(sum)) {
-                        out_.optimality.step_ascent_hi = sum;
-                    } else {
-                        out_.optimality.ascent_unbounded = true;
-                    }
-                } else {
-                    zero_run_ = 0; // a booked step has gained nothing
-                    // A step that the expanding tolerance of a row alone can have made lowers the
-                    // objective too. It is not counted, so that it cannot carry a circle on.
-                    if (!to_side || blocker < 0 || !step_may_be_zero(sides_[at(blocker)])) {
-                        two_.ledger.count_step();
-                        two_.ledger.note_real_step();
-                        two_.smallest_label = false;
-                    }
-                }
-                ++out_.optimality.steps;
-                out_.optimality.steps_exact_descent += falls_exactly ? 1 : 0;
-                trace(TraceKind::kStep, to_side && blocker >= 0 ? stop().label : -1, step.alpha);
-                two_.undecided_steps =
-                    step.kind == cert::StepKind::kSafeUndecided ? two_.undecided_steps + 1 : 0;
-                if (to_side) {
-                    if (blocker >= 0) {
-                        return add_side(stop(), true);
-                    }
-                    ++out_.optimality.capped_steps; // the direction stays
-                    return Work::kDone;
-                }
-                if (step.kind == cert::StepKind::kLineMinimizer) {
-                    if (two_.carried >= 0) {
-                        return join_carried();
-                    }
-                    ++two_.newton_steps;
-                    two_.newton_size = largest_reduced_multiplier(); // still that of the old x
-                    return Work::kDone;
-                }
-                if (two_.undecided_steps == kUndecidedSteps) {
-                    if (options_.dual_rule != cert::DualRule::kOneScale && two_.carried >= 0) {
-                        if (!read_gradient()) {
-                            return Work::kEnd;
-                        }
-                        if (step_may_be_dropped()) {
-                            return drop_step();
-                        }
-                    }
-                    return stop_undecided(&ReducedCounters::stops_no_curvature,
-                                          EndOf::kCommittedStep);
-                }
-                return Work::kDone;
-            }
-        }
-        if (blocker >= 0 && step_may_be_zero(sides_[at(blocker)])) {
-            return zero_step(stop());
-        }
+    if (!formed) {
+        return drop_step();
     }
-
-    const Index q = two_.carried;
-    const bool one_scale = options_.dual_rule == cert::DualRule::kOneScale;
-    if (q < 0) {
-        // With one scale the slope decides, which is twice what the step promises, in units of the
-        // objective.
-        if (step_may_be_dropped() ||
-            (one_scale && cert::slope_within(model.gamma_hat, two_.tolerance, 1.0, 0))) {
-            return give_up_step();
+    const bool moves = x_new_ != x_; // the step can be shorter than the rounding of x
+    if (moves) {
+        two_.moved = true;
+        two_.stationary = false;
+        two_.aside = false;
+        take_step();
+        zero_run_ = 0;
+        // A step that the expanding tolerance of a row alone can have made is no real one: it
+        // cannot carry a circle on.
+        if (!adds || !step_may_be_zero(sides_[at(blocker)])) {
+            two_.ledger.note_real_step();
+            two_.smallest_label = false;
         }
-        // Nothing was released: the point is judged, and its multipliers and readings are of use to
-        // the caller whatever the answer. It can pass: of a slack the tests read the products of
-        // its multiplier with the entries of the row, and here the multiplier itself is read.
-        return stop_undecided(&ReducedCounters::stops_no_descent);
+        ++out_.optimality.steps;
+        trace(TraceKind::kStep, adds ? stop.label : -1, to_side ? limit : way);
     }
-    if (!slope_is_within(model.gamma_hat)) {
-        // A label just released goes back, however large its multiplier is: x has not moved, the
-        // others have their turn, and if it counts, the end is refused for it. (Only one that has
-        // not moved is still `released` here.) On updated factors the choice is made once more
-        // first, on new ones and in this iteration, and as a rule it falls on the same label: in a
-        // later one the ledger can refuse it. With one scale all that is so only of one that had
-        // been held at its minimizer, whose step is small so that what is left can be rounding.
-        // At a label that has moved or has passed a side the solve ends.
-        if (two_.released == q && (!one_scale || (two_.no_room[at(q)] & kHeld) != 0)) {
-            const Work ask = before_end(KernelReason::kDescentUncertified, EndOf::kTrial);
-            return ask == Work::kGoOn ? drop_step() : ask;
-        }
-        return take_end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified,
-                        EndOf::kTrial);
+    if (adds) {
+        return moves ? add_side(stop, true) : zero_step(stop);
     }
-    if (model.kappa_lo > 0.0) {
+    if (to_side) { // cut off by a side that cannot be added
+        out_.optimality.capped_steps += moves ? 1 : 0;
+        return read_gradient() ? drop_step() : Work::kEnd;
+    }
+    if (two_.carried >= 0) {
         return join_carried();
     }
-    // With one scale a label is released beyond the tolerance, and its slope is within it only by
-    // rounding. All the same the last one does not end the phase before the second chance.
-    return one_scale && !leaves_the_second_chance()
-               ? stop_undecided(&ReducedCounters::stops_no_curvature)
-               : drop_step();
+    ++two_.newton_steps;
+    two_.newton_size = largest_reduced_multiplier(); // still that of the old x
+    return Work::kDone;
 }
 
 // ---- a new side ------------------------------------------------------------------------------
@@ -1962,16 +1751,7 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
         return work;
     }
     if (choice.index < 0) {
-        if ((two_.carried >= 0 || !moved) && step_may_be_dropped()) {
-            return drop_step();
-        }
-        const Work ask =
-            before_end(KernelReason::kBasis, moved ? EndOf::kCommittedStep : EndOf::kTrial);
-        if (ask == Work::kGoOn) {
-            end(layer_.end_barred().reason);
-            return Work::kEnd;
-        }
-        return ask;
+        return drop_step();
     }
     out_.optimality.barred_candidate_skipped += choice.passed ? 1 : 0;
     out_.optimality.unsound_exchanges += choice.sound ? 0 : 1;

@@ -1122,11 +1122,11 @@ TEST(FinishedPoint, ASlopeThatRestsOnAMissedRowIsNotCalledUnbounded) {
     };
     const KernelResult withheld = end(1.0, &mixed);
     EXPECT_GT(withheld.row_violation_abs, 0.0);
-    EXPECT_EQ(withheld.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(withheld.reason, KernelReason::kDescentUncertified) << to_string(withheld.reason);
-    EXPECT_EQ(withheld.optimality.unbounded_withheld, 1);
+    EXPECT_EQ(withheld.status, KernelStatus::kInexact);
+    EXPECT_EQ(withheld.reason, KernelReason::kStationarity) << to_string(withheld.reason);
+    EXPECT_EQ(withheld.optimality.unbounded_withheld, 2); // and after the second chance
     EXPECT_EQ(withheld.optimality.ray_exact, -1);
-    EXPECT_EQ(withheld.optimality.releases_undone, 1);
+    EXPECT_EQ(withheld.optimality.releases_undone, 2);
     // Without one of the three it stands.
     for (const KernelResult &r : {end(0.75, &mixed), end(1.0, nullptr), end(1.0, &falling)}) {
         EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);

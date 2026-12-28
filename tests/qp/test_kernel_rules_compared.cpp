@@ -84,6 +84,7 @@ struct Tally {
     int now_infeasible = 0;
     int earlier = 0;
     int second_visits = 0;     ///< both phases: phase 1 had no answer when it was entered again
+    int asked_again = 0;       ///< both phases: other iterations to the same end
     int crossed_lost = 0;      ///< feasible, and now without an answer
     int crossed_refuted = 0;   ///< feasible, and now infeasible
     int crossed_found = 0;     ///< refused for its sides, and now feasible
@@ -149,7 +150,10 @@ struct Tally {
             ++second_visits;
             return;
         }
-        EXPECT_TRUE(same_solve(both_before, both_after));
+        // The factors can be fresh with the rules and updated without them; a label that cannot
+        // go on is then asked once more.
+        EXPECT_TRUE(same_end(both_before, both_after) && same_bits(both_before.x, both_after.x));
+        asked_again += both_before.iterations != both_after.iterations ? 1 : 0;
         EXPECT_TRUE(same_bits(both_before.row_multipliers, both_after.row_multipliers));
         EXPECT_TRUE(same_bits(both_before.bound_multipliers, both_after.bound_multipliers));
     }
@@ -162,6 +166,7 @@ struct Tally {
         testing::Test::RecordProperty("now_infeasible", now_infeasible);
         testing::Test::RecordProperty("proved_earlier", earlier);
         testing::Test::RecordProperty("second_visits", second_visits);
+        testing::Test::RecordProperty("asked_again", asked_again);
         testing::Test::RecordProperty("crossed_lost", crossed_lost);
         testing::Test::RecordProperty("crossed_refuted", crossed_refuted);
         testing::Test::RecordProperty("crossed_found", crossed_found);
@@ -187,6 +192,7 @@ TEST(KernelRulesCompared, NearTheLimitAnAnswerStays) {
     // Most problems have an answer; few that do come back to phase 1 without one.
     EXPECT_GT(tally.answered, hven::kernel_test::kLimitProblems / 2);
     EXPECT_LT(tally.second_visits, tally.answered / 100);
+    EXPECT_LT(tally.asked_again, tally.answered / 1000);
     EXPECT_GT(tally.crossed, 0);
     // These sides cross by less than the tolerance, and hardly an answer changes.
     EXPECT_LT(tally.crossed_lost, tally.crossed / 100);

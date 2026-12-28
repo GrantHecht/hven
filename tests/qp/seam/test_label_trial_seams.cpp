@@ -789,13 +789,13 @@ TEST_F(LabelTrial, ARunWithFactorsOfTwoKindsIsMadeAgain) {
 TEST_F(LabelTrial, AFactorChosenAnewIsAskedAnew) {
     Phase::holds_back = [](hc::Index l) { return l == 3; };
     small_entry_of(2);
-    int points = 0; // that were tested; the first is that of the step
-    Phase::refuses_end_point = [&] { return ++points == 2; };
+    int points = 0; // that were tested after a reset
+    Phase::refuses_end_point = [&] { return ++points == 1; };
     Phase::without_bound = [&] {
-        return points < 2 && !events(trace, TraceKind::kExchange).empty();
+        return points < 1 && !events(trace, TraceKind::kExchange).empty();
     };
     answer = [&](ReducedRun &run, hc::Index) {
-        if (points < 2) {
+        if (points < 1) {
             no_bound(run);
         }
     };
@@ -854,9 +854,8 @@ class MayNotJoin : public LabelTrial {
         }
         return out;
     }
-    static void refuse_descent() {
-        Phase::refuses_descent = [](bool) { return true; };
-        Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
+    static void refuse_steps() {
+        Phase::refuses_step = [] { return true; };
     }
 };
 
@@ -924,13 +923,13 @@ TEST_F(WithTheRowOfItsColumn, ItCountsTogetherWithTheRow) {
     EXPECT_EQ(r.reduced.joins_held, 1);
 }
 
-// Its step has no certified descent. It has not moved, brings no bound, and goes back to where it
+// Its step cannot be made. It has not moved, brings no bound, and goes back to where it
 // was, a temporary. On the way the factors are made anew, so it is tried once more, and still the
 // next choice does not ask it: it was refused with these. It counts against an end, so the second
 // chance is taken, where the same happens again. The release of the row is refused, or v would go
 // to its bound.
 TEST_F(WithTheRowOfItsColumn, PutBackItIsNotTriedAgain) {
-    refuse_descent();
+    refuse_steps();
     Phase::refuses = [](hc::Index l) { return l == 2; };
     int wrong = 0;
     Lu::on_solve = [&](Lu::Solve kind, std::span<double> out) {
@@ -951,19 +950,20 @@ TEST_F(WithTheRowOfItsColumn, PutBackItIsNotTriedAgain) {
     EXPECT_EQ(r.reduced.joins_held, 0);
 }
 
-// min u^2 / 2 - 5e-9 u from the bound 0, and again no descent is certified. u brings no bound and
-// goes back to its bound: no label is left that is held.
+// min u^2 / 2 - 5e-9 u from the bound 0. w is said to go along and to cost as much as u gains, so
+// that u is at its minimizer without a move. It brings no bound and goes back to its bound: no
+// label is left that is held.
 TEST_F(MayNotJoin, FromABoundItGoesBackToTheBound) {
-    refuse_descent();
+    Phase::on_direction = [](std::span<double> d, bool) { d[1] = 5e-9 * d[0]; };
     answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
-    Qp q{{}, {}, {{0.0, 1.0}}};
-    q.cost = {-5e-9};
-    const KernelResult r = solve(q, {{1.0}});
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0});
+    Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {-5e-9, 1.0};
+    const KernelResult r = solve(q, {{1.0, 0.0}, {0.0, 0.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0});
     EXPECT_EQ(tried, (Labels{0}));
     EXPECT_EQ(r.optimality.releases_put_back, 1);
     EXPECT_EQ(r.reduced.joins_held, 0);
-    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kNonbasic}));
 }
 
 // u^2 / 2 + u f - (f + d) u with f fixed: the gradient of u at 0 is -d, and the bound F of its
@@ -1022,7 +1022,8 @@ TEST_F(MayNotJoin, HeldItComesAfterTheWork) {
 
 // The same without x2, and x1 ends at 0.55. x0 is held, x1 joins, and x0 is released again, as the
 // last one before the second chance. It moves until x1 is at its side. If its next step cannot be
-// made the solve ends there: a label that has moved does not go back.
+// made it is held there: a label that has moved does not go back to its side. After the second
+// chance it is asked once more.
 TEST_F(MayNotJoin, HeldAndMovedItDoesNotGoBack) {
     convex = true;
     options.price_rule = PriceRule::kLargestPrice;
@@ -1039,30 +1040,15 @@ TEST_F(MayNotJoin, HeldAndMovedItDoesNotGoBack) {
                              [](const TraceEvent &e) { return e.kind == TraceKind::kStep; }) >= 3;
     };
     for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
-        for (const bool descent : {false, true}) {
-            SCOPED_TRACE(descent);
-            options.dual_rule = rule;
-            if (descent) {
-                Phase::refuses_end_point = nullptr;
-                Phase::refuses_descent = [&](bool) { return late(); };
-                Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) {
-                    c.falls = c.falls && !late();
-                };
-            } else {
-                Phase::refuses_end_point = late;
-            }
-            const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
-            EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-            EXPECT_EQ(r.reason, descent ? KernelReason::kDescentUncertified
-                                        : KernelReason::kFeasibilityUncertified)
-                << to_string(r.reason);
-            EXPECT_EQ(released(), (Labels{0, 1, 0}));
-            EXPECT_NEAR(r.x[0], 1.9, 1e-14);
-            EXPECT_EQ(r.x[1], 0.55);
-            EXPECT_EQ(r.optimality.second_ledgers, 0);
-        }
-        Phase::refuses_descent = nullptr;
-        Phase::on_change = nullptr;
+        options.dual_rule = rule;
+        Phase::refuses_step = late;
+        const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+        EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
+        EXPECT_EQ(released(), (Labels{0, 1, 0, 0}));
+        EXPECT_EQ(r.labels.state[0], S::kTemporary);
+        EXPECT_NEAR(r.x[0], 1.9, 1e-14);
+        EXPECT_EQ(r.x[1], 0.55);
+        EXPECT_EQ(r.optimality.second_ledgers, 1);
     }
 }
 
@@ -1398,16 +1384,14 @@ TEST_F(HeldTogether, AsManyAsThereIsRoomFor) {
     EXPECT_EQ(r.reduced.stops_after_together, 0);
 }
 
-// Three of them, and the end point of the second step of x2 is refused. x2 goes back and is left
+// Three of them, and the second step of x2 cannot be made. x2 goes back and is left
 // aside. x0 has work again and has had its turn, but the second chance comes before any of them
 // join.
 TEST_F(HeldTogether, NotBeforeTheChanceOfOneLeftAside) {
     Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}, {0.0, 10.0}}};
     q.cost = {-2.0, -2.0, -2.0};
     bool refused = false;
-    Phase::refuses_end_point = [&] {
-        return released().size() == 6 && !std::exchange(refused, true);
-    };
+    Phase::refuses_step = [&] { return released().size() == 6 && !std::exchange(refused, true); };
     const KernelResult r = solve(q, {{1.0, 0.5, 0.5}, {0.5, 1.0, 0.5}, {0.5, 0.5, 1.0}});
     EXPECT_TRUE(refused);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
@@ -1435,7 +1419,7 @@ TEST_F(HeldTogether, NotBeforeTheSecondChance) {
 }
 
 // The QP of ItIsHeldEachTime. The second release of x0 comes when no other label is left, and its
-// end point is refused once. It may not end the solve while the second chance is not taken: it goes
+// step cannot be made once. It may not end the solve while the second chance is not taken: it goes
 // back, counts against an end, and is released again after that.
 TEST_F(MayNotJoin, TheLastDoesNotEndBeforeTheSecondChance) {
     convex = true;
@@ -1448,9 +1432,7 @@ TEST_F(MayNotJoin, TheLastDoesNotEndBeforeTheSecondChance) {
     Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
     q.cost = {-2.0, -1.5};
     bool refused = false;
-    Phase::refuses_end_point = [&] {
-        return released().size() == 3 && !std::exchange(refused, true);
-    };
+    Phase::refuses_step = [&] { return released().size() == 3 && !std::exchange(refused, true); };
     const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
     EXPECT_TRUE(refused);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
@@ -1459,170 +1441,12 @@ TEST_F(MayNotJoin, TheLastDoesNotEndBeforeTheSecondChance) {
     EXPECT_EQ(r.optimality.second_ledgers, 1);
 }
 
-// The same beside x2 + x3 = 1, where x3 enters the basis first, so that the factors are updated. On
-// them the second release of x0 has no certified descent, and it is asked again on new ones. The
-// refusal to join has gone with the old ones, but x0 is the last label all the same: its end point
-// is refused there, and it goes back before the second chance.
-TEST_F(MayNotJoin, TheLastIsStillTheLastOnFreshFactors) {
-    convex = true;
-    options.price_rule = PriceRule::kLargestPrice;
-    answer = [](ReducedRun &run, hc::Index l) {
-        if (l == 0) {
-            no_bound(run);
-        }
-    };
-    start.kind = StartKind::kWarm;
-    start.x = {0.0, 0.0, 1.0, 0.0};
-    start.labels.state = {S::kNonbasic, S::kNonbasic, S::kBasic, S::kNonbasic, S::kNonbasic};
-    start.labels.side.assign(5, NonbasicSide::kLower);
-    Qp q{{{0.0, 0.0, 1.0, 1.0}}, {{1.0, 1.0}}, {{0.0, 10.0}, {0.0, 10.0}, {0.0, 1.0}, {0.0, 10.0}}};
-    q.cost = {-2.0, -1.5, 0.0, -10.0};
-    bool on_updated = false;
-    Phase::on_direction = [&](std::span<double>, bool updated) {
-        on_updated = updated && released().size() == 4;
-    };
-    Phase::refuses_descent = [&](bool) { return on_updated; };
-    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) { c.falls = c.falls && !on_updated; };
-    bool refused = false;
-    Phase::refuses_end_point = [&] {
-        return released().size() == 5 && !std::exchange(refused, true);
-    };
-    const KernelResult r = solve(
-        q,
-        {{1.0, 0.5, 0.0, 0.0}, {0.5, 1.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}});
-    EXPECT_TRUE(refused);
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_EQ(released(), (Labels{3, 0, 1, 0, 0, 0}));
-    EXPECT_EQ(r.optimality.exit_refactorized, 1);
-    EXPECT_EQ(r.optimality.releases_put_back, 1);
-    EXPECT_EQ(r.optimality.second_ledgers, 1);
-}
-
-// The same, and each later end point is refused. After the second chance that is the end, as it is
-// for every label with one scale.
-TEST_F(MayNotJoin, TheLastEndsAfterTheSecondChance) {
-    convex = true;
-    options.price_rule = PriceRule::kLargestPrice;
-    answer = [](ReducedRun &run, hc::Index l) {
-        if (l == 0) {
-            no_bound(run);
-        }
-    };
-    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
-    q.cost = {-2.0, -1.5};
-    Phase::refuses_end_point = [&] { return released().size() >= 3; };
-    const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified) << to_string(r.reason);
-    EXPECT_EQ(r.optimality.releases_put_back, 1);
-    EXPECT_EQ(r.optimality.second_ledgers, 1);
-}
-
-// Again, but from its second release on no step of x0 has a certified descent. After the second
-// chance too it goes back, and the point is judged: x0 has the multiplier 1/4 there. A numerical
-// error would say nothing of the point.
-TEST_F(MayNotJoin, HeldWithoutACertifiedDescentThePointIsJudged) {
-    convex = true;
-    options.price_rule = PriceRule::kLargestPrice;
-    answer = [](ReducedRun &run, hc::Index l) {
-        if (l == 0) {
-            no_bound(run);
-        }
-    };
-    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
-    q.cost = {-2.0, -1.5};
-    Phase::refuses_descent = [&](bool) { return released().size() >= 3; };
-    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) {
-        c.falls = c.falls && released().size() < 3;
-    };
-    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
-        options.dual_rule = rule;
-        const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
-        EXPECT_EQ(r.status, KernelStatus::kInexact);
-        EXPECT_EQ(r.reason, rule == hc::DualRule::kOneScale ? KernelReason::kMultiplierSign
-                                                            : KernelReason::kStationarity)
-            << to_string(r.reason);
-        EXPECT_EQ(r.x, (Point{2.0, 0.5}));
-        EXPECT_EQ(released(), (Labels{0, 1, 0, 0}));
-        EXPECT_EQ(r.optimality.releases_put_back, 2);
-        EXPECT_EQ(r.optimality.second_ledgers, 1);
-    }
-}
-
-// The costs of ItIsHeldEachTime times 2^-22, for x3 and x4 beside a basis of which two columns are
-// nearly parallel. Its norms hide the sign of the multiplier 2^-24 that x3 has after it was held; a
-// column solve shows it.
-TEST_F(MayNotJoin, HeldWithASignThatTheNormsHide) {
-    convex = true;
-    options.price_rule = PriceRule::kLargestPrice;
-    answer = [](ReducedRun &run, hc::Index l) {
-        if (l == 3) {
-            no_bound(run);
-        }
-    };
-    const double third = 1.0 / 3.0;
-    Qp q{{{third, 0.0, 0.0, 0.0, 0.0},
-          {0.0, 0.5, 0.5, 0.5, 0.5},
-          {0.0, 0.5, 0.5 + 0x1p-30, 0.5, 0.5}},
-         {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
-         {{-1.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
-    q.cost = {1.0, 0.0, 0.0, -0x1p-21, -1.5 * 0x1p-22};
-    start.kind = StartKind::kWarm;
-    start.labels.state = {S::kBasic,    S::kBasic,    S::kBasic,    S::kNonbasic,
-                          S::kNonbasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
-    start.labels.side.assign(8, NonbasicSide::kLower);
-    std::vector<Point> h(5, Point(5, 0.0));
-    h[3][3] = h[4][4] = 1.0;
-    h[3][4] = h[4][3] = 0.5;
-    const KernelResult r = solve(q, h);
-    EXPECT_EQ(released(), (Labels{3, 4, 3}));
-    EXPECT_EQ(r.reduced.released_last, 1);
-    EXPECT_EQ(r.reduced.stops_no_sign, 0);
-    EXPECT_GE(r.optimality.undecided_resolved_by_solve, 1);
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-}
-
-// Four kinds beside each other. u and f are those of HasItsTurnAfterTheOthers. x2 and x3 are x0 and
-// x1 of ItIsHeldEachTime, so that x2 has been held and has the multiplier 1/4. The release of x4
-// in [0, 1], with the cost -2^-6, is refused until the second chance is taken. That comes after
-// u and x2: their steps can lower the objective, and then the ledger may take x4 by itself.
-TEST_F(MayNotJoin, TheOrderOfTheLast) {
-    convex = true;
-    options.price_rule = PriceRule::kLargestPrice;
-    answer = [](ReducedRun &run, hc::Index l) {
-        if (l == 0 || l == 2) {
-            no_bound(run);
-            run.own_column = l == 2;
-        }
-    };
-    // Of x4 when u and x2 have had their turn: twice, because before the chance u and x2 are asked
-    // a last time whether they can join.
-    int asked = 0;
-    Phase::refuses = [&](hc::Index l) { return l == 4 && (released().size() < 4 || ++asked <= 2); };
-    const double d = 7.0 * 0x1p-29;
-    Qp q{{}, {}, {kFree, {0x1p23, 0x1p23}, {0.0, 10.0}, {0.0, 10.0}, {0.0, 1.0}}};
-    q.cost = {-0x1p23 - d, 0.0, -2.0, -1.5, -0x1p-6};
-    const KernelResult r = solve(q, {{1.0, 1.0, 0.0, 0.0, 0.0},
-                                     {1.0, 0.0, 0.0, 0.0, 0.0},
-                                     {0.0, 0.0, 1.0, 0.5, 0.0},
-                                     {0.0, 0.0, 0.5, 1.0, 0.0},
-                                     {0.0, 0.0, 0.0, 0.0, 0.0}});
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_EQ(r.x[0], d);
-    EXPECT_NEAR(r.x[2], 5.0 / 3.0, 1e-14);
-    EXPECT_EQ(r.x[4], 1.0);
-    EXPECT_EQ(r.optimality.second_ledgers, 1);
-    EXPECT_EQ(released(), (Labels{2, 3, 0, 2, 4}));
-    EXPECT_EQ(r.reduced.released_last, 2);
-    EXPECT_EQ(r.reduced.stops_no_bound, 0);
-}
-
 // ---- back without a step -----------------------------------------------------------------------
 
 // The multiplier of x0 is -9e-9, within the limit 1e-8, and x0 is in the factor. x1 is held at 0.
 // Its multiplier -15e-9 is beyond the limit, but x0 goes back by as much as x1 goes on, so that the
-// slope is -6e-9 only. Until x2 has moved no step of x1 has a certified descent: then x1 is taken
-// to be at its minimizer, without a step. After that, with x2 = 1, it goes to its side.
+// slope is -6e-9 only. Until x2 has moved no step of x1 can be made: then x1 stays where it is, set
+// aside. After that, with x2 = 1, it goes to its side.
 class HeldAgainWithoutAStep : public MayNotJoin {
   protected:
     static constexpr double kSide = 0x1p-6;
@@ -1633,10 +1457,7 @@ class HeldAgainWithoutAStep : public MayNotJoin {
             const Labels out = released();
             return std::find(out.begin(), out.end(), 2) == out.end();
         };
-        Phase::refuses_descent = [=](bool) { return early(); };
-        Phase::on_change = [=](hc::ObjectiveChange &c, hc::Index) {
-            c.falls = c.falls && !early();
-        };
+        Phase::refuses_step = [=] { return early(); };
         start.kind = StartKind::kWarm;
         start.x = {0.0, 0.0, 0.0};
         start.labels.state = {S::kSuperbasic, S::kTemporary, S::kNonbasic};
@@ -1662,7 +1483,7 @@ TEST_F(HeldAgainWithoutAStep, WithoutABoundTheOthersHaveTheirTurn) {
     answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
     const KernelResult r = solve();
     expect_the_others_first(r);
-    EXPECT_EQ(r.reduced.joins_held, 1);
+    EXPECT_EQ(r.reduced.joins_held, 0);
 }
 
 // Without x2 there is no other label. x1 is passed over, whether or not its release was read, and
@@ -1671,8 +1492,7 @@ TEST_F(HeldAgainWithoutAStep, AloneItIsPassedOver) {
     options.dual_rule = hc::DualRule::kOneScale;
     answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
     Phase::holds_back = [](hc::Index l) { return l != 0; };
-    Phase::refuses_descent = [](bool) { return true; };
-    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
+    Phase::refuses_step = [] { return true; };
     start.kind = StartKind::kWarm;
     start.x = {0.0, 0.0};
     start.labels.state = {S::kSuperbasic, S::kTemporary};

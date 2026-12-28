@@ -98,7 +98,6 @@ struct SolveVectors {
     std::vector<double> rate_; // by label
     std::vector<double> d_;    // by structural
     std::vector<double> x_new_;
-    std::vector<double> deviation_;
     std::vector<double> box_lower_;
     std::vector<double> box_upper_;
     std::vector<std::uint8_t> clamped_;
@@ -123,10 +122,10 @@ struct SolveVectors {
     [[nodiscard]] auto all() {
         return std::tie(released_, layer_upper_, failed_, rows_met_at_, x_, side_, shift_, target_,
                         activity_, cost_, violated_, beyond_, held_, rhs_, row_side_, row_mark_,
-                        pi_, by_position_, rate_, d_, x_new_, deviation_, box_lower_, box_upper_,
-                        clamped_, sides_, sides_at_, breakpoints_, change_, candidates_, given_,
-                        chosen_, labels_.state, labels_.side, report_lower_, report_upper_, before_,
-                        now_, tested_y_, tested_z_, free_);
+                        pi_, by_position_, rate_, d_, x_new_, box_lower_, box_upper_, clamped_,
+                        sides_, sides_at_, breakpoints_, change_, candidates_, given_, chosen_,
+                        labels_.state, labels_.side, report_lower_, report_upper_, before_, now_,
+                        tested_y_, tested_z_, free_);
     }
 };
 
@@ -369,7 +368,7 @@ class Solve : private SolveVectors {
     // Books what a call of the layer did to the labels. False: the solve has ended.
     bool absorb(const LayerOutcome &o);
     void set_step_box();
-    // Writes x_new_; false if certified_axpy refuses the step.
+    // Writes x_new_; false if cert::rounded_step() refuses the step.
     bool form_step(double alpha, std::span<const cert::Snap> snaps);
     // Makes x_new_ the point and reads the rows there.
     void take_step();
@@ -428,7 +427,7 @@ class Solve : private SolveVectors {
     [[nodiscard]] Index superbasic_limit() const {
         return two_.on ? options_.superbasic_limit : basis::kNoSuperbasicLimit;
     }
-    [[nodiscard]] cert::EndPoint end_point_of_step(std::span<const double> x) const;
+    [[nodiscard]] cert::EndPoint end_point_here() const;
     [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
     // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j,
     // 10 m_j + F_j or 10 m_j - 3 F_j. With one scale all four are the same number.
@@ -507,10 +506,8 @@ class Solve : private SolveVectors {
     // starts again; kDone, the iteration is over; kEnd, the factorization failed and has ended the
     // solve. Before that a label that was released without a step gets its old state back, unless
     // the end is an answer that is evaluated once more as it is.
-    enum class EndOf { kAnswer, kTrial, kCommittedStep };
+    enum class EndOf { kAnswer, kTrial };
     Work before_end(KernelReason reason, EndOf what);
-    // before_end(), and if the end stands, that end.
-    Work take_end(KernelStatus status, KernelReason reason, EndOf what);
     [[nodiscard]] bool factors_are_updated() const;
 #ifdef HVEN_TESTING
     void count_round();
@@ -532,8 +529,8 @@ class Solve : private SolveVectors {
     void read_rates();
     void collect_optimality_sides();
     // The direction meets no side that counted. Are those that the ratio test has passed over real?
-    // kGoOn: the answer stands. kAgain: the ratio test is made once more, with two_.far, or the
-    // factors were made anew. kDone, kEnd: as elsewhere.
+    // kGoOn: the answer stands. kTerminal: that is not decided. kAgain: the ratio test is made once
+    // more, with two_.far, or the factors were made anew. kDone, kEnd: as elsewhere.
     Work read_far_sides();
     // The next correction, at the direction plus those made. `why` is set
     // (OptimalityCounters::far_undecided) if there is none.
@@ -576,8 +573,9 @@ class Solve : private SolveVectors {
     Work ask_label(Index l, bool known, const FinishedEnd &e, AskedLabels &found);
     // Along two_.direction, that of label q, whose curvature is negative: the step to the first
     // side, if every test allows it.
-    Work step_down(Index q, bool known, cert::LineModel model, const FinishedEnd &e, WayDown &way);
-    Work go_without_side(Index q, const cert::LineModel &model);
+    Work step_down(Index q, bool known, const cert::LineModel &model, const FinishedEnd &e,
+                   WayDown &way);
+    Work go_without_side(Index q);
     // A variable along which the objective and the rows are constant (cert::empty_column).
     [[nodiscard]] bool is_empty_column(Index l) const;
     // The limit of the multiplier of l in stored units.
@@ -616,29 +614,15 @@ class Solve : private SolveVectors {
     Work find_entering(Index r, EnteringChoice &choice);
     // The stop is added where x stands.
     Work zero_step(const Stop &stop);
-    // The Newton step that a label put back has asked for is not made. It was a question, and may
-    // not end the solve: x and everything else is what it was before, and is kept as stationary.
-    [[nodiscard]] bool step_was_asked() const { return two_.newton && two_.asked; }
-    // The step along the present direction has not been made, and the solve can go on without it:
-    // that question, or, by column, a label within its limit, or any Newton step. Its labels stay
-    // as they are, the others have their turn, and where none is left the tests of the end read
-    // them all. cost_ belongs to the present x. Whether x has moved is not asked: a Newton step can
-    // be given up only where it has not, and the caller has to know that. Two places do not ask at
-    // all, and the solve still ends there in a Newton step: a side out of reach, and a ray whose
-    // report does not stand (ReducedCounters::ends_in_newton_step).
-    [[nodiscard]] bool step_may_be_dropped();
-    // The carried label had its turn last and has not moved, and the second chance is not taken. It
-    // may not end the phase before that: it goes back.
-    // Not asked of one that has moved or has passed a side at the length 0: such a one ends the
-    // phase as every other label does. No recorded QP is known where that costs the chance.
-    [[nodiscard]] bool leaves_the_second_chance() const;
-    // The same of the carried label, by its slope along the direction.
-    [[nodiscard]] bool slope_is_within(double slope);
     // A Newton step was given up here, and the end needs it: a label of it counts against the end.
     [[nodiscard]] bool newton_step_is_missing() const;
     Work give_up_step();
-    // Gives up the step, or puts the carried label back, or holds it if it has moved or has passed
-    // a side, and the others have their turn.
+    // The present direction ends without a side added and without its minimizer: it cannot be
+    // followed, or a side has cut it off that cannot be added. Nothing would change if it were
+    // followed again. A Newton step is given up: its factor is formed anew once if it was updated,
+    // and then the point counts as stationary for its labels. A released label is put back, or held
+    // if it has moved or has passed a side. The others have their turn, and where none is left the
+    // tests of the end read them all. cost_ belongs to the present x.
     Work drop_step();
     // The label has gone back to what it was without a step: with this x, factor and basis it would
     // do so again. The others have their turn. Not for a label that is held because a side was
@@ -675,9 +659,8 @@ class Solve : private SolveVectors {
     // The same, and the solve ends if there is no factor or no bound: no label may be released.
     Work need_bound();
     // Something that the next step rests on is not known. On fresh factors the point is judged as
-    // it stands: what its result says rests on its own tests and on no part of the loop. `what` as
-    // in before_end().
-    Work stop_undecided(Index ReducedCounters::*cause, EndOf what = EndOf::kTrial);
+    // it stands: what its result says rests on its own tests and on no part of the loop.
+    Work stop_undecided(Index ReducedCounters::*cause);
     [[nodiscard]] bool is_stationary() const;
     void keep_stationary();
     // In the caller's units; by column divided by its limit, +inf without one.

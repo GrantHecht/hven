@@ -218,7 +218,6 @@ inline void write(Line &l, const OptimalityCounters &c) {
     l.put(c.steps);
     l.put(c.capped_steps);
     l.put(c.exact_line_models);
-    l.put(c.curvature_exact_zero);
     l.put(c.barred_candidate_skipped);
     l.put(c.unsound_exchanges);
     l.put(c.repaired_columns);
@@ -230,10 +229,6 @@ inline void write(Line &l, const OptimalityCounters &c) {
     l.put(c.undecided_column_solves);
     l.put(c.undecided_resolved_by_solve);
     l.put(c.reentries);
-    l.put(c.steps_exact_descent);
-    l.put(c.steps_booked);
-    l.put(c.step_ascent_hi);
-    l.put(c.ascent_unbounded);
     l.put(c.far_corrections);
     l.put(c.far_sides);
     l.put(c.far_undecided);
@@ -277,7 +272,7 @@ inline void write(Line &l, const FinishedPoint &f) {
 // releases_put_back, and those of the reduced space from stops_passed_over. So a new counter of the
 // reduced space goes behind that one, and is left out without a count kept here.
 inline void write_optimality(Line &l, const KernelResult &r) {
-    static_assert(sizeof(OptimalityCounters) == 60 * sizeof(Index));
+    static_assert(sizeof(OptimalityCounters) == 55 * sizeof(Index));
     l.name("y");
     l.put(r.row_multipliers);
     l.name("z");
@@ -296,7 +291,7 @@ inline void write_optimality(Line &l, const KernelResult &r) {
     write(l, r.optimality);
     l.name("reduced");
     constexpr std::size_t written = offsetof(ReducedCounters, stops_passed_over) / sizeof(Index);
-    static_assert(written == 29, "a counter of ReducedCounters was added or removed before "
+    static_assert(written == 28, "a counter of ReducedCounters was added or removed before "
                                  "stops_passed_over, which changes the lines of older dumps: a new "
                                  "one belongs behind stops_passed_over");
     l.counters(r.reduced, sizeof(ReducedCounters) / sizeof(Index) - written);

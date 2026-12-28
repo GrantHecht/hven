@@ -42,7 +42,7 @@
 ///
 /// Phase 0 moves the basic variables onto the working rows. Phase 1 minimizes the sum of
 /// infeasibilities with the primal simplex method extended by superbasic variables, one entering
-/// label per iteration, and the EXPAND procedure (expand.h). A point is moved by certified_axpy
+/// label per iteration, and the EXPAND procedure (expand.h). A point is moved by cert::rounded_step
 /// only. "Infeasible" is reported only on crossed bounds or on a certificate that
 /// verify_farkas_exact accepted; a phase-1 optimum with a positive sum of infeasibilities proves
 /// nothing by itself (TermQpPhaseOne.P1.never_priced_not_infeasible and tightened_not_infeasible in
@@ -302,19 +302,12 @@ enum class KernelReason : std::uint8_t {
                 ///< taken for none, and the problem can have a minimizer. The other way
                 ///< round, a convex quadratic problem without a minimizer often ends without
                 ///< this reason and without any claim; with a trust radius it has a minimizer
-    /// A side stops the step at length 0, and no column can take its place in the basis with a
-    /// pivot that is large enough. It says NOTHING about the problem, and x can be a minimizer
-    /// already. Without a trust radius it is the usual end where the minimizer is so far away that
-    /// only an entry below about 4e-11 of its scaled row leads to it; with a finite radius it is
-    /// rare. Rows that depend on each other to within the rounding can give it too.
+    // No solve ends with the next three. A step that cannot be made ends its direction alone.
     kRankUndecided,
-    kDescentUncertified, ///< no step along a direction of descent could be certified
-    kSideOutOfReach,     ///< no side was met along a direction of descent, but one that the ratio
-                         ///< test passed over may be real, and the direction does not lead to it or
-                         ///< that is not decided: OptimalityCounters::far_undecided. x is the last
-                         ///< point. `basis_reason` is set if a solve of that test failed
-    kSuperbasicLimit,    ///< of kSizeLimit: a label needed a place among those that move together,
-                         ///< a second time, and KernelOptions::superbasic_limit of them have one
+    kDescentUncertified,
+    kSideOutOfReach,
+    kSuperbasicLimit, ///< of kSizeLimit: a label needed a place among those that move together,
+                      ///< a second time, and KernelOptions::superbasic_limit of them have one
     // Of kInexact: the first test that does not hold; finished->caps.failed has all of them.
     kRowFeasibility, ///< a row is missed by more than feasibility_tolerance, in exact arithmetic.
                      ///< within_rounding_only = 1: the rounding of x explains what is beyond it
@@ -464,9 +457,10 @@ struct OptimalityCounters {
     Index releases_undone = 0;    ///< labels put back without a step
     Index price_weight_reset = 0; ///< columns whose norm is no weight
     Index steps = 0;              ///< of positive length
-    Index capped_steps = 0; ///< of these, those a side ended whose pivot is too small to add it
-    Index exact_line_models = 0;        ///< directions read by exact sums
-    Index curvature_exact_zero = 0;     ///< directions along which every term of d'Hd is 0
+    Index capped_steps = 0; ///< of these, those a side ended whose pivot is too small to add it.
+                            ///< The direction ends there
+    Index exact_line_models = 0; ///< directions read by exact sums: those that no side stops, and
+                                 ///< in the search for a way down
     Index barred_candidate_skipped = 0; ///< exchanges in which a barred column had a larger entry
     Index unsound_exchanges = 0;        ///< with an entry below kPivotTolerance
     Index repaired_columns = 0;
@@ -480,12 +474,6 @@ struct OptimalityCounters {
     Index undecided_column_solves = 0;
     Index undecided_resolved_by_solve = 0;
     Index reentries = 0; ///< resets after which the feasibility phases had to go on
-    // Steps as short as the rounding of the new point, on which no rounded certificate decides: the
-    // objective was compared exactly at the two stored points.
-    Index steps_exact_descent = 0; ///< it falls
-    Index steps_booked = 0;        ///< it does not, but the step without rounding lowers it
-    double step_ascent_hi = 0.0;   ///< an upper bound of what the latter have cost together
-    bool ascent_unbounded = false; ///< that bound is no double: nothing is claimed
     // Of released_sides, those whose direction, conjugate to the labels that move together, leads
     // uphill off the side: the multiplier of the label has the other sign after a full Newton step
     // of these. The label is put back, and that step is made.
@@ -513,8 +501,7 @@ struct OptimalityCounters {
                                    ///< bounds the releases held for the whole solve
     Index ledger_lines = 0;        ///< the most at one time, of the releases that were read
     Index ledger_stretches = 0;    ///< pieces of the solve in which the objective never rose
-    Index ledger_steps = 0;        ///< steps that lowered it and are not due to the expanding
-                                   ///< tolerance of a row alone
+    Index ledger_steps = 0;        ///< 0: no step is shown to lower it, and none is counted
     Index ledger_comparisons = 0;  ///< of whole keys
     Index ledger_other_places = 0; ///< of these, with the key of another place
     // The ledger is read from a release on that is no milestone (release_ledger.h).
@@ -529,28 +516,28 @@ struct OptimalityCounters {
                                       ///< column missed by more than its limit after the first
     Index refinements_kept = 0;       ///< of these, the ones that came nearer
     Index refinements_failed = 0;     ///< the second solve overflowed, and the first ones stay
-    // Released labels put back or held, because their step could not be made and the solve can go
-    // on without it. By column their multiplier is within the limit of an end, or there was no
-    // certified descent and x had not moved. By both rules no other label was left and the second
-    // chance is still to come, or the label had been held at its minimizer before.
+    // Released labels put back, or held if they had moved, because their direction ended without a
+    // side added and without its minimizer.
     Index releases_put_back = 0;
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
     Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none
     Index far_sides = 0;       ///< answers "unbounded" taken back, because the direction meets one
-    int far_undecided = 0; ///< why kSideOutOfReach: 1 a side belongs to the true direction, but the
-                           ///< stored one does not approach it; 2 not decided; 3 a solve did
-                           ///< not pass its check, or a number is not finite
+    int far_undecided = 0; ///< why the last such reading decided nothing: 1 a side belongs to the
+                           ///< true direction, but the stored one does not approach it; 2 not
+                           ///< decided; 3 a solve did not pass its check, or a number is not
+                           ///< finite
     /// How often such a side limited a step, or allowed only one of length 0, and no column could
     /// replace its label but with an entry below kPivotTolerance; the smallest and the largest size
     /// of that entry, read only if the number is not 0.
     Index far_small_pivots = 0;
     double far_pivot_min = 0.0;
     double far_pivot_max = 0.0;
-    Index unbounded_withheld = 0; ///< 1: the end is kDescentUncertified in place of kUnbounded. x
-                                  ///< misses a row (row_violation_abs), the curvature along the
-                                  ///< direction is 0 and H d is not, so that the slope can come
-                                  ///< from that violation alone
+    Index unbounded_withheld =
+        0; ///< directions without a side and without a minimizer whose report
+           ///< does not stand: the curvature is above 0 in exact sums, or x
+           ///< misses a row (row_violation_abs), the curvature is 0 and H d
+           ///< is not, so that the slope can come from that violation alone
     // Of kUnbounded, at x and along the direction found.
     int ray_exact = -1; ///< 1: if any point meets all bounds and rows, the objective has no lower
                         ///< limit. 0: not proved. -1: another end
@@ -608,14 +595,12 @@ struct ReducedCounters {
     Index limit_held = 0;           ///< of these, those that are temporaries at the end
     // Ends at which the point was judged as it stood, by cause. The end can be kOptimal: its tests
     // and its proof are its own.
-    Index stops_no_bound = 0;     ///< the reduced Hessian was not shown to be positive definite
-    Index stops_no_factor = 0;    ///< and has no factor either
-    Index stops_newton = 0;       ///< nor so after several full Newton steps on the same labels
-    Index stops_no_curvature = 0; ///< the curvature along a direction has no certified sign
-    Index stops_no_sign = 0;      ///< a multiplier beyond the tolerance is within its error bound
-    /// A Newton step has no certified descent. By column such a step, or one that cannot be made
-    /// for another reason, is given up, and this counts the ends that are kInexact while one of its
-    /// labels counts against the end, if nothing else stopped the loop.
+    Index stops_no_bound = 0;  ///< the reduced Hessian was not shown to be positive definite
+    Index stops_no_factor = 0; ///< and has no factor either
+    Index stops_newton = 0;    ///< nor so after several full Newton steps on the same labels
+    Index stops_no_sign = 0;   ///< a multiplier beyond the tolerance is within its error bound
+    /// By column a Newton step was given up here, and the end is kInexact while one of its labels
+    /// counts against it, if nothing else stopped the loop.
     Index stops_no_descent = 0;
     // Of the first three together: how the last label came in.
     Index stops_after_test = 0;     ///< in the first choice: its pivot was tested, no more
@@ -658,9 +643,6 @@ struct ReducedCounters {
     // And one more end.
     Index stops_set_aside = 0; ///< labels were put back, and one of them is beyond the limit of an
                                ///< end, together with what else is left in a column of it
-    // Solves that ended in a Newton step, at a side out of reach or at a ray whose report does not
-    // stand. They are no judged ends, and the reason names the place.
-    Index ends_in_newton_step = 0;
 };
 
 /// The search for a way down where only the second order is not verified (DescentSearch).
@@ -675,7 +657,7 @@ struct DescentSearchCounters {
     Index blocked_at_zero = 0; ///< a side stands in the way at length 0
     Index too_small = 0;       ///< the fall is within the tolerance over the length
     Index no_column = 0;       ///< the side in the way cannot be added
-    Index no_descent = 0;      ///< not certified, or the end point fails its test
+    Index no_descent = 0;      ///< the objective is not lower at the new point as it is stored
     Index ledger_refused = 0;
     Index not_unbounded = 0; ///< no side in the way, and no proof that there is none
     // Searches that have found a way down of length 0, and of these the ones that have read another
@@ -698,8 +680,8 @@ struct ReplacedEnd {
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
-    /// Of kBasis. Otherwise a status of the basis that did not end the solve: kSideOutOfReach,
-    /// FinishedPoint::report.
+    /// Of kBasis. Otherwise a status of the basis that did not end the solve: that of a solve for
+    /// OptimalityCounters::far_undecided = 3, or of FinishedPoint::report.
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     Index label = -1; ///< for kCrossedBounds
 

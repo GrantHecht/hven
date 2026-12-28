@@ -31,7 +31,7 @@
 ///
 /// NOTHING IS PROVED HERE, and nothing that is proved rests on these: a direction can be wrong by
 /// any amount. The slope and the curvature that read_line() encloses are those of the direction as
-/// it is stored, and whether a step keeps the rows is tested at its end point.
+/// it is stored, and whether a point keeps the rows is tested at resets and at the end.
 
 namespace hven::detail::kernel {
 
@@ -111,6 +111,20 @@ newton_direction(const DirectionSystem &s, std::span<const double> multiplier, s
 [[nodiscard]] DirectionReason ray_correction(const DirectionSystem &s, std::span<const double> rho,
                                              std::span<const double> omega, std::span<double> e,
                                              std::span<double> dy);
+
+/// Slope g'd and curvature d'Hd of the objective along the structurals of d, as plain sums. The
+/// step is chosen with them. Each can be off by its rounding, in its sign too, or not be finite.
+struct LineRates {
+    double slope = 0.0;
+    double curvature = 0.0;
+};
+/// `gradient` by structural, that at the present x.
+/// @throws std::invalid_argument if sizes do not fit.
+[[nodiscard]] LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
+                                   std::span<const double> d);
+/// How far along d the minimizer of the line is, for a slope that is not above 0; +inf if there is
+/// none: the curvature is not above 0, or the quotient is not finite.
+[[nodiscard]] double way_to_minimizer(const LineRates &line);
 
 /// Slope and curvature of the objective along the structurals of d, with H d and its error, turned
 /// so that gamma_hat <= 0. To be read again whenever x has moved. Where gamma_hat = 0 both ways are

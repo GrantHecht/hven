@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 
 #include <fmt/format.h>
@@ -340,6 +341,34 @@ DirectionReason ray_correction(const DirectionSystem &s, std::span<const double>
     }
     give(why, y, dy);
     return give(why, solves.direction(), e);
+}
+
+LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
+                     std::span<const double> d) {
+    if (d.size() != at(h.n) || gradient.size() != at(h.n)) {
+        throw std::invalid_argument(
+            fmt::format("search direction: {} entries and a gradient of {} for an H of {} rows",
+                        d.size(), gradient.size(), h.n));
+    }
+    LineRates line;
+    for (std::size_t j = 0; j < d.size(); ++j) {
+        if (d[j] == 0.0) {
+            continue;
+        }
+        double product = 0.0; // of row j of H with d
+        for (Index t = h.outer[j]; t < h.outer[j + 1]; ++t) {
+            product = std::fma(h.values[t], d[at(h.inner[t])], product);
+        }
+        line.slope = std::fma(gradient[j], d[j], line.slope);
+        line.curvature = std::fma(d[j], product, line.curvature);
+    }
+    return line;
+}
+
+double way_to_minimizer(const LineRates &line) {
+    constexpr double kNone = std::numeric_limits<double>::infinity();
+    const double way = line.curvature > 0.0 ? -line.slope / line.curvature : kNone;
+    return is_finite(way) ? way : kNone;
 }
 
 void read_line(cert::SymCsrView h, std::span<const double> gradient,

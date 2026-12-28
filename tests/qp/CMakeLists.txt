@@ -74,6 +74,7 @@ list(APPEND _hven_qp_sources
     test_kernel_proofs.cpp
     test_kernel_row_sides.cpp
     test_kernel_rules_compared.cpp
+    test_kernel_step.cpp
     test_kernel_workspace.cpp
     test_optimality_phase.cpp
     test_quadratic_solves.cpp

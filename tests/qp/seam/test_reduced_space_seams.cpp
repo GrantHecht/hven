@@ -298,9 +298,8 @@ TEST_F(JudgedSolves, ARepairAtEveryJudgementComesToAnEnd) {
         spoil(which, Fault::kDependent, 1000);
         const KernelResult r = solve(q, h);
         EXPECT_LT(r.iterations, 100);
-        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-        EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
-        EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
         EXPECT_EQ(r.counters.exit_answer_discarded, 4);
         EXPECT_EQ(r.optimality.repaired_columns, 4);
     }
@@ -1003,16 +1002,15 @@ TEST_F(SlowNewton, ADirectionThatIsFormedAgainIsNoStep) {
     }
 }
 
-// ---- a step without a certified descent ---------------------------------------------------------
+// ---- a step that cannot be made ---------------------------------------------------------
 
-// min h x0^2 / 2 - 2^-26 x0 from 0. The multiplier is beyond its tolerance of 1e-8, and no step is
-// certified, neither by its bounds nor by the exact change.
+// min h x0^2 / 2 - 2^-26 x0 from 0. The multiplier is beyond its tolerance of 1e-8, and no step can
+// be made.
 class RefusedStep : public ReducedSpaceSeams {
   protected:
     void SetUp() override {
         ReducedSpaceSeams::SetUp();
-        Phase::refuses_descent = [](bool) { return true; };
-        Phase::on_change = [](hc::ObjectiveChange &c, Index) { c.falls = false; };
+        Phase::refuses_step = [] { return true; };
         options.max_iterations = 100;
     }
     KernelResult solve_with(double curvature, Qp::Sides box) {
@@ -1022,9 +1020,8 @@ class RefusedStep : public ReducedSpaceSeams {
     }
 };
 
-// The slope is 2^-12: with one scale there is something to be gained. Nothing was released, so the
-// point is left to its tests, which refuse it. By column no slope is asked for: the step is given
-// up, and the multiplier decides.
+// The slope is 2^-12: there is something to be gained. The step is given up, and the point is left
+// to its tests, which refuse it. By column that is told as a step that was missing.
 TEST_F(RefusedStep, OfNewtonTheTestsDecide) {
     for (const bool one_scale : {false, true}) {
         SCOPED_TRACE(one_scale);
@@ -1032,8 +1029,8 @@ TEST_F(RefusedStep, OfNewtonTheTestsDecide) {
         const KernelResult r = solve_with(0x1p-40, kFree);
         expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
         EXPECT_EQ(r.x, Point{0.0});
-        EXPECT_EQ(r.reduced.stops_no_descent, 1);
-        EXPECT_EQ(r.reduced.stationary_kept, one_scale ? 0 : 1);
+        EXPECT_EQ(r.reduced.stops_no_descent, one_scale ? 0 : 1);
+        EXPECT_EQ(r.reduced.stationary_kept, 1);
         EXPECT_EQ(r.reduced.stops_after_test, 0); // only told where a bound or a factor is missing
     }
 }
@@ -1068,13 +1065,13 @@ TEST_F(RefusedStep, OfNewtonWithNothingToGainIsKept) {
     }
 }
 
-// The same slope along a released label is an end of its own with one scale, and the label is put
-// back.
-TEST_F(RefusedStep, OfAReleasedLabelIsAnEnd) {
+// A released label is put back.
+TEST_F(RefusedStep, OfAReleasedLabelPutsItBack) {
     options.dual_rule = hc::DualRule::kOneScale;
     const KernelResult r = solve_with(0x1p-40, {0.0, 0x1p20});
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_GE(r.optimality.releases_put_back, 1);
     EXPECT_EQ(r.labels.state, std::vector<S>{S::kNonbasic});
     EXPECT_EQ(r.reduced.stops_no_descent, 0);
 }
@@ -1113,10 +1110,7 @@ TEST_F(ReducedSpaceSeams, FreshFactorsGiveTheNewtonStepAnotherTry) {
     };
     int steps = 0;
     Phase::on_direction = [&](std::span<double>, bool) { ++steps; };
-    Phase::refuses_descent = [&](bool) { return steps > 1 && !fresh; };
-    Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
-        c.falls = c.falls && (steps == 1 || fresh);
-    };
+    Phase::refuses_step = [&] { return steps > 1 && !fresh; };
     Qp p{{{1.0, 0.0}}, {{-kInf, 0.0}}, {kFree, kFree}};
     p.cost = {-4.0, -0x1p-20};
     start.kind = StartKind::kWarm;
@@ -1141,10 +1135,7 @@ TEST_F(ReducedSpaceSeams, ANewtonDirectionIsFormedAnewOnFreshFactors) {
     };
     int steps = 0;
     Phase::on_direction = [&](std::span<double>, bool) { ++steps; };
-    Phase::refuses_descent = [&](bool) { return steps > 1 && !fresh; };
-    Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
-        c.falls = c.falls && (steps == 1 || fresh);
-    };
+    Phase::refuses_step = [&] { return steps > 1 && !fresh; };
     Qp p{{{1.0, 0.0}}, {{-kInf, 0.0}}, {kFree, kFree}};
     p.cost = {-4.0, -1.0};
     start.kind = StartKind::kWarm;
@@ -1168,10 +1159,7 @@ class SideOfALabelPutBack : public ReducedSpaceSeams {
     KernelResult solve_with(double cost) {
         int follows = 0;
         int left = 2; // a solve and its refinement
-        Phase::refuses_descent = [&](bool) { return follows == 1 && cost != 0.0; };
-        Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
-            c.falls = c.falls && (follows != 1 || cost == 0.0);
-        };
+        Phase::refuses_step = [&] { return follows == 1 && cost != 0.0; };
         Phase::on_direction = [&](std::span<double>, bool) { ++follows; };
         Lu::on_solve = [&](Lu::Solve, std::span<double> out) {
             if (follows == (cost != 0.0 ? 3 : 2) && left > 0) {
@@ -1193,16 +1181,16 @@ class SideOfALabelPutBack : public ReducedSpaceSeams {
 
 TEST_F(SideOfALabelPutBack, DoesNotStopANewtonStep) {
     const KernelResult r = solve_with(-0x1p-20);
-    EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason); // of x1, at the end
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason); // of x1, at the end
     EXPECT_EQ(r.x, (Point{0x1p-20, 0.0, 0.0}));
     EXPECT_EQ(r.reduced.newton_directions, 2);
-    EXPECT_EQ(r.optimality.releases_undone, 2);
+    EXPECT_EQ(r.optimality.releases_undone, 4);
 }
 
 // Without a cost of x0 there is no Newton step, and x1 is released again.
 TEST_F(SideOfALabelPutBack, IsReadAnewWithTheNextRelease) {
     const KernelResult r = solve_with(0.0);
-    EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
     EXPECT_EQ(r.optimality.released, 2);
     EXPECT_EQ(r.optimality.far_sides, 2);
 }
@@ -1219,10 +1207,7 @@ class ResetBesideAFactor : public ReducedSpaceSeams {
             put_back = put_back || e.kind == TraceKind::kReset;
         };
         Phase::on_direction = [this](std::span<double>, bool) { ++steps; };
-        Phase::refuses_descent = [this](bool) { return steps > 1 && !put_back; };
-        Phase::on_change = [this](hc::ObjectiveChange &c, Index) {
-            c.falls = c.falls && (steps == 1 || put_back);
-        };
+        Phase::refuses_step = [this] { return steps > 1 && !put_back; };
         Phase::refuses_end_point = [this, lost] {
             return lost && put_back && !std::exchange(refused, true);
         };
@@ -1309,15 +1294,14 @@ TEST_F(ReducedSpaceSeams, ARepairInTheTrialAtAMinimizerSaysNothingOfTheLabel) {
     for (const bool repaired : {false, true}) {
         SCOPED_TRACE(repaired);
         reset();
-        Phase::refuses_end_point = [&, done = false]() mutable {
-            if (repaired && !std::exchange(done, true)) {
+        options.trace = [&, done = false](const TraceEvent &e) mutable {
+            if (repaired && e.kind == TraceKind::kStep && !std::exchange(done, true)) {
                 Lu::on_solve = [k = 0](Lu::Solve, std::span<double> out) mutable {
                     if (k++ == 0) {
                         spoil_one(Fault::kDependent, 0, out);
                     }
                 };
             }
-            return false;
         };
         const KernelResult r = solve(q, h);
         expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
