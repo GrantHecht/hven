@@ -176,19 +176,26 @@ constexpr double gamma_up_formula(Index k) noexcept {
     return div_up_impl(ku, sub_dn_impl(1.0, ku));
 }
 
-constexpr Index kGammaTableLimit = 64;
-
-constexpr std::array<double, static_cast<std::size_t>(kGammaTableLimit) + 1>
-gamma_table() noexcept {
-    std::array<double, static_cast<std::size_t>(kGammaTableLimit) + 1> table{};
-    for (std::size_t k = 0; k < table.size(); ++k) {
-        table[k] = gamma_up_formula(static_cast<Index>(k));
-    }
-    return table;
+// 1 / (1 - Gamma(k)), rounded up.
+constexpr double sum_factor_formula(double gamma) noexcept {
+    return div_up_impl(1.0, sub_dn_impl(1.0, gamma));
 }
 
-constexpr std::array<double, static_cast<std::size_t>(kGammaTableLimit) + 1> kGammaUpTable =
-    gamma_table();
+constexpr Index kTableLimit = 64;
+struct TermTables {
+    std::array<double, static_cast<std::size_t>(kTableLimit) + 1> gamma{};
+    std::array<double, static_cast<std::size_t>(kTableLimit) + 1> sum_factor{};
+};
+constexpr TermTables term_tables() noexcept {
+    TermTables t;
+    for (std::size_t k = 0; k < t.gamma.size(); ++k) {
+        t.gamma[k] = gamma_up_formula(static_cast<Index>(k));
+        t.sum_factor[k] = sum_factor_formula(t.gamma[k]);
+    }
+    return t;
+}
+constexpr TermTables kTermTables = term_tables();
+constexpr bool in_tables(Index k) noexcept { return k >= 0 && k <= kTableLimit; }
 
 } // namespace
 
@@ -210,8 +217,8 @@ double gamma_up(Index k) noexcept {
     if (k < 0 || k > kMaxCertTerms) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    if (k <= kGammaTableLimit) {
-        return kGammaUpTable[static_cast<std::size_t>(k)];
+    if (in_tables(k)) {
+        return kTermTables.gamma[static_cast<std::size_t>(k)];
     }
     return gamma_up_formula(k);
 }
@@ -226,7 +233,10 @@ double sum_hi(double s_hat, Index n_terms) noexcept {
     if (s_hat == std::numeric_limits<double>::infinity()) {
         return s_hat;
     }
-    return div_up(add_up(s_hat, eta_times(n_terms)), sub_dn(1.0, gamma_up(n_terms)));
+    const double factor = in_tables(n_terms)
+                              ? kTermTables.sum_factor[static_cast<std::size_t>(n_terms)]
+                              : sum_factor_formula(gamma_up(n_terms));
+    return mul_up(add_up(s_hat, eta_times(n_terms)), factor);
 }
 
 double e_dot(Index n_terms, double p_hi) noexcept {
@@ -234,7 +244,10 @@ double e_dot(Index n_terms, double p_hi) noexcept {
 }
 
 double nrm2_hi_from_sumsq(double s_hat, Index n_terms) noexcept {
-    return sqrt_up(sum_hi(s_hat, n_terms));
+    if (s_hat == std::numeric_limits<double>::infinity()) {
+        return s_hat;
+    }
+    return sqrt_up(div_up(add_up(s_hat, eta_times(n_terms)), sub_dn(1.0, gamma_up(n_terms))));
 }
 
 double nrm2_lo_from_sumsq(double s_hat, Index n_terms) noexcept {

@@ -139,11 +139,12 @@ class SolveFpGuard {
 
 /// An upper bound of the sum of n_terms numbers >= 0, from `s_hat` summed one after the other in
 /// rounding to nearest. Each number may itself be ONE rounded product of two doubles; what such a
-/// product loses by underflow is covered. NaN and +infinity are handed through, +infinity for any
+/// product loses by underflow is covered. NaN gives NaN, and +infinity gives +infinity for any
 /// count; a finite sum of more than 2^26 terms gives NaN.
 ///
 /// Why: a term passes through one product and at most n - 1 sums, so s_hat is at least
 /// (1 - u)^n >= 1 - gamma_n times the exact sum, less eta/2 for each product; n eta covers that.
+/// The result is (s_hat +up n eta) *up F with F >= 1 / (1 - gamma_n).
 [[nodiscard]] double sum_hi(double s_hat, Index n_terms) noexcept;
 
 /// BK-DOT: with P_hi >= |x|^T |y| over N terms, |fl(x^T y) - x^T y| <= E_dot(N, P_hi)

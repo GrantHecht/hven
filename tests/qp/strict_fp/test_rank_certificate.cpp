@@ -1566,6 +1566,22 @@ TEST(RankCertPrimitives, Nrm2BracketsTheExactNorm) {
     }
 }
 
+// The looked-up factor of a short sum and the computed one of a long sum are one formula.
+TEST(RankCertPrimitives, SumHiIsTheWrittenSequence) {
+    const hc::FpEnvGuard guard;
+    const auto expect_sequence = [](hc::Index n) {
+        SCOPED_TRACE(n);
+        const double factor = hc::div_up(1.0, hc::sub_dn(1.0, hc::gamma_up(n)));
+        for (const double s : {0.0, pow2(-1074), 0.3, 1.0, pow2(1000)}) {
+            EXPECT_EQ(hc::sum_hi(s, n), hc::mul_up(hc::add_up(s, hc::eta_times(n)), factor));
+        }
+    };
+    for (hc::Index n = 0; n <= 70; ++n) {
+        expect_sequence(n);
+    }
+    expect_sequence(hc::kMaxCertTerms);
+}
+
 TEST(RankCertPrimitives, SumHiBoundsTheExactSum) {
     const double kEta = std::numeric_limits<double>::denorm_min();
     const double kInf = std::numeric_limits<double>::infinity();
@@ -1591,7 +1607,7 @@ TEST(RankCertPrimitives, SumHiBoundsTheExactSum) {
             const orc::Dyadic factor =
                 orc::dy_add(orc::decode(1.0), orc::dy_mul(orc::decode(4.0), gamma));
             // Underflow lets a product round up by eta/2 (n eta/2); eta_times adds n eta; add_up
-            // steps up by eta on a subnormal result; div_up rounds to nearest (eta/2) and steps
+            // steps up by eta on a subnormal result; mul_up rounds to nearest (eta/2) and steps
             // up (eta). The slack (3n/2 + 3) eta covers these. At the counts here the factor
             // scales the additive terms by far less than eta.
             const orc::Dyadic n_eta =
@@ -1607,7 +1623,7 @@ TEST(RankCertPrimitives, SumHiBoundsTheExactSum) {
     };
     for (int trial = 0; trial < 5; ++trial) {
         for (const std::size_t n :
-             {std::size_t{1}, std::size_t{2}, std::size_t{7}, std::size_t{1000}}) {
+             {std::size_t{1}, std::size_t{2}, std::size_t{7}, std::size_t{64}, std::size_t{1000}}) {
             SCOPED_TRACE(n);
             Gen g(case_seed(102, trial * 1000 + static_cast<int>(n)));
             std::vector<double> a(n), b(n);
