@@ -241,12 +241,22 @@ Enclosed finite_ends(double lo, double hi) {
 }
 
 // x'Hx, and then 2 q(x) = 2 c'x + x'Hx in the same sum.
-HVEN_CERT_NOINLINE void objective_body(const TerminalPoint &p, TerminalCaps &out) {
+HVEN_CERT_NOINLINE void objective_body(const TerminalPoint &p, TerminalCaps &out,
+                                       LowRankParts &parts_x) {
     ExactAccumulator sum; // refuses what is not finite, also beside a 0
+    const LowRankView &lr = p.hessian.low_rank;
+    if (!low_rank_empty(lr) && !low_rank_exact_parts(lr, p.x, parts_x)) {
+        out.curvature = Enclosed{};
+        out.objective = Enclosed{};
+        return;
+    }
     for (Index j = 0; j < p.hessian.n; ++j) {
         for (Index t = p.hessian.outer[j]; t < p.hessian.outer[j + 1]; ++t) {
             sum.add_product({p.x[at(j)], p.hessian.values[t], p.x[at(p.hessian.inner[t])]});
         }
+    }
+    if (!low_rank_empty(lr)) {
+        low_rank_add_quadratic(sum, lr, parts_x, parts_x);
     }
     const Enclosure curvature = enclose(sum);
     out.curvature = finite_ends(curvature.lo, curvature.hi);
@@ -265,11 +275,18 @@ HVEN_CERT_NOINLINE void objective_body(const TerminalPoint &p, TerminalCaps &out
 }
 
 Enclosure exact_price(const TerminalPoint &p, const SparseColumns &a, std::span<const double> y,
-                      std::size_t j, ExactAccumulator &sum) {
+                      std::size_t j, ExactAccumulator &sum, const LowRankParts &parts_x,
+                      bool parts_exact) {
+    if (!parts_exact) {
+        return {kNaN, kNaN, kNaN};
+    }
     sum.clear();
     sum.add_product({p.cost[j]});
     for (Index t = p.hessian.outer[j]; t < p.hessian.outer[j + 1]; ++t) {
         sum.add_product({p.hessian.values[t], p.x[at(p.hessian.inner[t])]});
+    }
+    if (!low_rank_empty(p.hessian.low_rank)) {
+        low_rank_add_entry(sum, p.hessian.low_rank, static_cast<Index>(j), parts_x);
     }
     for (Index t = a.start[j]; t < a.start[j + 1]; ++t) {
         sum.add_product({a.value[at(t)], y[at(a.row[at(t)])]}, true);
@@ -381,9 +398,11 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
                                           std::span<const double> gradient_error,
                                           std::span<const double> y, std::span<const double> w,
                                           std::span<double> z, std::span<std::uint8_t> weak,
-                                          double &over, TerminalCaps &out) {
+                                          double &over, TerminalCaps &out, LowRankParts &parts_x) {
     ExactAccumulator sum;
     Index bad = -1;
+    const LowRankView &lr = p.hessian.low_rank;
+    const bool parts_exact = low_rank_empty(lr) || low_rank_exact_parts(lr, p.x, parts_x);
     double worst = 0.0;
     Index unused = -1;
     StationarityReading &cap = out.stationarity;
@@ -409,7 +428,7 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
                            (returned && !(l.rounding <= l.unit));
         Enclosure e{w[j], w[j], w[j]};
         if (exact) {
-            e = exact_price(p, a, y, j, sum);
+            e = exact_price(p, a, y, j, sum, parts_x, parts_exact);
             ++out.exact_columns;
         }
         z[j] = returned ? e.value : 0.0;
@@ -513,6 +532,9 @@ HVEN_CERT_NOINLINE void reason_body(const Lost &by_sign, const Lost &by_distance
 }
 
 HVEN_CERT_NOINLINE bool diagonal_body(const SymCsrView &h) {
+    if (h.low_rank.p + h.low_rank.q > 0) {
+        return false;
+    }
     for (Index j = 0; j < h.n; ++j) {
         for (Index t = h.outer[j]; t < h.outer[j + 1]; ++t) {
             const double v = h.values[t];
@@ -606,7 +628,8 @@ TerminalCaps read_by_column(const TerminalPoint &p, const CheckedHessian &h, std
     {
         const FpEnvGuard guard;
         double over = kNaN;
-        bad = each_column_body(p, a, gradient, gradient_error, y, w, z, weak, over, out);
+        bad = each_column_body(p, a, gradient, gradient_error, y, w, z, weak, over, out,
+                               work.low_rank_parts);
         if (bad < 0) {
             out.sign.holds = true;
             out.complementarity.holds = true;
@@ -641,8 +664,8 @@ TerminalCaps read_by_column(const TerminalPoint &p, const CheckedHessian &h, std
         std::fill(weak.begin(), weak.end(), 1);
         const FpEnvGuard guard;
         double over = kNaN;
-        const Index unformed =
-            each_column_body(p, a, gradient, gradient_error, with_y, w, with_z, weak, over, second);
+        const Index unformed = each_column_body(p, a, gradient, gradient_error, with_y, w, with_z,
+                                                weak, over, second, work.low_rank_parts);
         if (unformed < 0 && second.stationarity.holds) {
             second.by_column.rows_off_side = out.by_column.rows_off_side;
             second.by_column.off_side_by_rounding = out.rows.holds;
@@ -664,6 +687,9 @@ TerminalCaps read_all(const TerminalPoint &p, const CheckedHessian &h, std::span
     TerminalCaps out;
     // No work array is made under a guard.
     auto &value = anew(work.value, p.columns.value.size());
+    if (!low_rank_empty(p.hessian.low_rank)) {
+        work.low_rank_parts.prepare(p.hessian.low_rank);
+    }
 
     Defect defect;
     {
@@ -683,7 +709,7 @@ TerminalCaps read_all(const TerminalPoint &p, const CheckedHessian &h, std::span
         const FpEnvGuard guard;
         read_rows_body(rows, p.rows.exponent, out.rows);
         if (p.form_model) {
-            objective_body(p, out);
+            objective_body(p, out, work.low_rank_parts);
         }
     }
     {
@@ -699,6 +725,19 @@ bool empty_column(const SymCsrView &hessian, std::span<const double> cost, const
                   Index j) {
     if (cost[at(j)] != 0.0) {
         return false;
+    }
+    const LowRankView &lr = hessian.low_rank;
+    if (!low_rank_empty(lr) && j < lr.vars) {
+        for (Index k = 0; k < lr.p; ++k) {
+            if (lr.u[at(j + k * lr.vars)] != 0.0) {
+                return false;
+            }
+        }
+        for (Index k = 0; k < lr.q; ++k) {
+            if (lr.v[at(j + k * lr.vars)] != 0.0) {
+                return false;
+            }
+        }
     }
     for (Index t = hessian.outer[j]; t < hessian.outer[j + 1]; ++t) {
         if (hessian.values[t] != 0.0) {

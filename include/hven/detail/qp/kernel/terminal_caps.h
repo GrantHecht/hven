@@ -14,6 +14,7 @@
 #include <hven/detail/qp/kernel/dual_limits.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
+#include <hven/detail/qp/kernel/low_rank.h>
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 
 /// @file
@@ -244,7 +245,8 @@ struct CapsWork {
     /// Why a row has lost its multiplier.
     enum class Dropped : std::uint8_t { kNo, kSign, kDistance };
 
-    std::vector<double> value; ///< the caller's matrix, by columns
+    LowRankParts low_rank_parts; ///< exact inner products of x with u and v
+    std::vector<double> value;   ///< the caller's matrix, by columns
     std::vector<double> gradient;
     std::vector<double> gradient_error;
     std::vector<double> w;
@@ -347,16 +349,17 @@ void weakly_held(const TerminalPoint &point, std::span<const double> y, std::spa
                  CapsWork &work, std::vector<Index> &labels);
 
 /// Whether variable j has no cost, no entry in its row and column of H and none in its column of
-/// the rows, exactly: a stored 0 is no entry, a NaN is one. q and every row are then the same for
-/// every x_j, so its label says nothing about the other variables, and along x_j the objective is
-/// constant. For a variable only, and for data whose sizes have been checked (check of
-/// read_terminal_caps()); `hessian` stores both triangles.
+/// the rows, exactly: a stored 0 is no entry, a NaN is one; a row j < vars of a low-rank part with
+/// an entry of u or v that is not 0 is an entry. q and every row are then the same for every x_j,
+/// so its label says nothing about the other variables, and along x_j the objective is constant.
+/// For a variable only, and for data whose sizes have been checked (check of read_terminal_caps());
+/// `hessian` stores both triangles.
 [[nodiscard]] bool empty_column(const SymCsrView &hessian, std::span<const double> cost,
                                 const SparseColumns &a, Index j);
 
 /// Whether the entries of H alone show that it is positive semidefinite: every stored entry off the
-/// diagonal is 0 and every one on it is finite and >= 0. False says nothing about H. For the
-/// caller's H, not a scaled one.
+/// diagonal is 0 and every one on it is finite and >= 0. False with a low-rank part (p + q > 0),
+/// and false says nothing about H. For the caller's H, not a scaled one.
 /// @throws std::invalid_argument if the view is malformed
 [[nodiscard]] bool convex_by_entries(SymCsrView h);
 

@@ -14,6 +14,7 @@
 
 #include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/low_rank.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/search_direction.h>
 
@@ -352,6 +353,17 @@ LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
                         d.size(), gradient.size(), h.n));
     }
     LineRates line;
+    const cert::LowRankView &lr = h.low_rank;
+    const bool has_low = !cert::low_rank_empty(lr);
+    cert::LowRankWork work;
+    if (has_low) {
+        work.prepare(lr);
+        if (!cert::low_rank_product(lr, d, work)) {
+            return {std::numeric_limits<double>::quiet_NaN(),
+                    std::numeric_limits<double>::quiet_NaN()};
+        }
+    }
+    const double low_entries = has_low ? cert::low_rank_active_entries(lr, d) : 0.0;
     // The curvature is a sum of terms d_j h_jk d_k. Each fma rounds once, so a term is rounded at
     // most once for each entry of its row and once for each row from its own on.
     double size = 0.0;    // the sum of |d_j h_jk d_k|
@@ -371,6 +383,10 @@ LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
             magnitude = std::fma(std::fabs(h.values[t]), std::fabs(entry), magnitude);
             entries += entry != 0.0 ? std::fabs(h.values[t]) : 0.0;
         }
+        if (has_low && static_cast<Index>(j) < lr.vars) {
+            product += work.row_sum[j];
+            magnitude += work.row_magnitude[j];
+        }
         line.slope = std::fma(gradient[j], d[j], line.slope);
         line.curvature = std::fma(d[j], product, line.curvature);
         size = std::fma(std::fabs(d[j]), magnitude, size);
@@ -378,11 +394,16 @@ LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
         ++rows;
         longest = std::max(longest, h.outer[j + 1] - h.outer[j]);
     }
+    if (has_low) {
+        entries += low_entries;
+    }
     // An entry of d is off by rounding too, and one that should be 0 is only near it. How far off
     // is an ESTIMATE, the same number of roundings of the largest entry, and not a bound: d comes
     // from solves with the factors of the basis, and the condition of the basis, with which their
     // error grows, is not known here. An entry that is 0 is taken for exact.
-    const double share = static_cast<double>(longest + rows) * cert::kUnitRoundoff;
+    const double share =
+        static_cast<double>(has_low ? longest + rows + lr.vars + lr.p + lr.q : longest + rows) *
+        cert::kUnitRoundoff;
     const double error = share * largest;
     const double rounding = share * size + error * error * entries;
     if (std::fabs(line.curvature) < rounding) { // not where both are infinite

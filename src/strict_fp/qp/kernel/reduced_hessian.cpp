@@ -13,6 +13,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/qp/kernel/low_rank.h>
 #include <hven/detail/qp/kernel/reduced_hessian.h>
 
 #include "running_norm.h"
@@ -267,8 +268,12 @@ double norm(std::span<const double> v) {
     return sum.value();
 }
 
-// Gershgorin's discs: -H_BB has no eigenvalue above the largest sum. The diagonal is read exactly,
-// and every addition is rounded up.
+// Gershgorin's discs: -H_BB has no eigenvalue above the largest sum of the sparse part. The
+// diagonal is read exactly, and every addition is rounded up. With a low-rank part,
+// -H_BB <= -S_BB + (v v')_BB; the u theta u' term is positive semidefinite in H, so its negative
+// only lowers an eigenvalue and is left out. The trace of (v v')_BB bounds its largest eigenvalue
+// from above, so the bound is the sparse disc bound plus the sum of v_ij^2 over basic rows
+// i < vars.
 HVEN_CERT_NOINLINE double curvature_body(const ReducedBasis &b, const SymCsrView &h) {
     double largest = 0.0; // the bound is one of a magnitude
     for (const Index label : b.basic) {
@@ -286,6 +291,23 @@ HVEN_CERT_NOINLINE double curvature_body(const ReducedBasis &b, const SymCsrView
             }
         }
         largest = std::fmax(largest, defined_or_inf(sum));
+    }
+    const LowRankView &lr = h.low_rank;
+    if (lr.q > 0) {
+        double added = 0.0;
+        for (const Index label : b.basic) {
+            if (label < 0 || label >= lr.vars) {
+                continue;
+            }
+            for (Index j = 0; j < lr.q; ++j) {
+                const double v = lr.v[at(label + j * lr.vars)];
+                if (!std::isfinite(v)) {
+                    return kInf;
+                }
+                added = add_up(added, mul_up(v, v));
+            }
+        }
+        largest = defined_or_inf(add_up(largest, added));
     }
     return largest;
 }

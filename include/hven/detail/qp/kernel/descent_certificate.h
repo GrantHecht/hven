@@ -39,14 +39,28 @@
 
 namespace hven::detail::cert {
 
+/// A dense low-rank part u diag(theta) u' - v v' on the first `vars` coordinates, stored column
+/// by column with leading dimension vars: column k of u is u[k * vars .. (k + 1) * vars), and
+/// likewise for v. theta has p entries, all positive. An empty part has p == q == 0.
+struct LowRankView {
+    Index vars = 0;
+    Index p = 0;
+    Index q = 0;
+    const double *u = nullptr;
+    const double *theta = nullptr;
+    const double *v = nullptr;
+};
+
 /// A square sparse matrix with BOTH triangles stored, compressed by rows: row j's entries are
 /// values[outer[j] .. outer[j+1]) at columns inner[...]. outer has n + 1 entries, outer[0] == 0,
-/// non-decreasing; every inner index lies in [0, n).
+/// non-decreasing; every inner index lies in [0, n). The matrix is this sparse part plus its
+/// low-rank part.
 struct SymCsrView {
     Index n;
     const Index *outer;
     const Index *inner;
     const double *values;
+    LowRankView low_rank{};
 };
 
 /// A symmetric view that has passed check_csr() and a scan of its values. It can only be made by
@@ -59,9 +73,9 @@ class CheckedHessian {
     explicit CheckedHessian(SymCsrView h);
 
     [[nodiscard]] const SymCsrView &view() const noexcept;
-    /// Every stored value is finite.
+    /// Every stored value is finite, and u, theta and v are finite with theta > 0.
     [[nodiscard]] bool values_finite() const noexcept;
-    /// n and every row length are below kMaxCertTerms.
+    /// n, vars, p, q, p + q and every row length plus p + q are below kMaxCertTerms.
     [[nodiscard]] bool terms_fit() const noexcept;
 
   private:
@@ -77,15 +91,17 @@ struct Snap {
     double bound;
 };
 
-/// h_max = max |H_jk| over the stored entries (exact; 0 for an empty matrix), after checking that
-/// H can be the matrix of a quadratic model: every value finite, every row's column indices
-/// strictly increasing (no duplicate entries), and H exactly symmetric (each stored (j, k) has a
-/// stored (k, j) with the same value). Returns false otherwise (h_max is then unusable).
+/// h_max >= max |H_jk| over the matrix, exact without a low-rank part and 0 for an empty matrix,
+/// after checking that the sparse part can be the matrix of a quadratic model: every value finite,
+/// every row's column indices strictly increasing (no duplicate entries), and the sparse part
+/// exactly symmetric (each stored (j, k) has a stored (k, j) with the same value). With a low-rank
+/// part its entry bound is added to the sparse maximum, upward. Returns false otherwise (h_max is
+/// then unusable).
 [[nodiscard]] bool hessian_entry_bound(const CheckedHessian &h, double &h_max);
 
 /// Called by CheckedHessian's constructor.
 /// @throws std::invalid_argument if the starts of H do not begin at 0 or decrease, an index does
-/// not exist, or an array is missing
+/// not exist, an array is missing, a low-rank size is negative, or vars is above n
 void check_csr(const SymCsrView &h);
 
 /// The rounded step x_plus = x + alpha d. Per coordinate j, with two separate round-to-nearest
@@ -107,8 +123,11 @@ void check_csr(const SymCsrView &h);
 /// (start at g_j, add each rounded product in stored order), with
 ///   eps_g_j = (Gamma(r_j + 1) *up (|g_j| +up a_j)) +up r_j eta,
 ///   a_j = sum_hi(plain sum |H_jk| |x_k|, r_j),
-/// r_j the number of stored entries of row j, so |g_hat_j - (g + H x)_j| <= eps_g_j. The plain sum
-/// adds |H_jk| * |x_k| rounded to nearest in stored order; sum_hi bounds it (fp_outward.h).
+/// r_j the number of stored entries of row j, plus p + q for a row j < vars of a low-rank part, so
+/// |g_hat_j - (g + H x)_j| <= eps_g_j. The plain sum adds |H_jk| * |x_k| rounded to nearest in
+/// stored order; sum_hi bounds it (fp_outward.h). A row j < vars also adds u_jk t_u[k] and then
+/// -v_jk t_v[k] to the sum and their magnitudes to a_j, and adds upward the error of the computed
+/// inner products, sum_k |u_jk| f_u[k] + sum_k |v_jk| e_v[k] (low_rank.h).
 /// Returns false on a non-finite input or output, or n or a row length of 2^26 or more.
 [[nodiscard]] bool gradient_with_bound(const CheckedHessian &h, std::span<const double> g,
                                        std::span<const double> x, std::span<double> g_hat,
@@ -116,8 +135,9 @@ void check_csr(const SymCsrView &h);
 
 /// The curvature product h_d = fl(H d) by the plain loop (start at 0), with
 ///   eps_h_j = (Gamma(r_j) *up a_j) +up r_j eta,  a_j = sum_hi(plain sum |H_jk| |d_k|, r_j),
-/// so |h_d_j - (H d)_j| <= eps_h_j. Returns false on a non-finite input or output, or n or a row
-/// length of 2^26 or more.
+/// so |h_d_j - (H d)_j| <= eps_h_j; with a low-rank part on a row j < vars, as for the gradient:
+/// p + q more terms in the sum and a_j and the computed inner products' error added upward.
+/// Returns false on a non-finite input or output, or n or a row length of 2^26 or more.
 [[nodiscard]] bool hessian_product_with_bound(const CheckedHessian &h, std::span<const double> d,
                                               std::span<double> h_d, std::span<double> eps_h);
 
@@ -125,9 +145,11 @@ void check_csr(const SymCsrView &h);
 /// exact sums:
 ///   gamma = sum_j c_j d_j + sum_jk x_j H_jk d_k,  kappa = sum_jk d_j H_jk d_k,
 /// each formed without rounding (hven::detail::ExactAccumulator), then rounded once to nearest for
-/// gamma_hat and kappa_hat. Each interval is the smallest one with double ends that holds the sum:
-/// a sum that is a double has no width, and one of 2^-1200 is in [0, eta], never [0, 0]. valid is
-/// false if a value is not finite, or an end of an interval.
+/// gamma_hat and kappa_hat. A low-rank part is added from the exact inner products u_k'x, u_k'd,
+/// v_j'x and v_j'd (low_rank.h). Each interval is the smallest one with double ends that holds the
+/// sum: a sum that is a double has no width, and one of 2^-1200 is in [0, eta], never [0, 0].
+/// valid is false if a value is not finite, if one of those inner products is not exact, or if an
+/// end of an interval is not finite.
 struct LineModel {
     double gamma_hat;
     double gamma_hi;
@@ -143,11 +165,13 @@ struct LineModel {
 /// rounding, however short the step is.
 ///   2 (q(x_plus) - q(x)) = sum_j (2 c_j x_plus_j - 2 c_j x_j)
 ///                          + sum_jk (x_plus_j H_jk x_plus_k - x_j H_jk x_k)
-/// is formed as one hven::detail::ExactAccumulator. `falls` iff the exact change is negative; `hi`
-/// is the smallest double that is not below it, so it can be 0 although the objective falls. valid
-/// is false, and nothing is said about the sign, if a value is not finite or if twice the change is
-/// beyond the largest double. A term that overflows and cancels does no harm. h is checked
-/// (CheckedHessian), both triangles stored; without an entry for a linear objective.
+/// is formed as one hven::detail::ExactAccumulator, with a low-rank part added from the exact
+/// inner products of x and x_plus (low_rank.h). `falls` iff the exact change is negative; `hi` is
+/// the smallest double that is not below it, so it can be 0 although the objective falls. valid is
+/// false, and nothing is said about the sign, if a value is not finite, if an inner product is not
+/// exact, or if twice the change is beyond the largest double. A term that overflows and cancels
+/// does no harm. h is checked (CheckedHessian), both triangles stored; without an entry for a
+/// linear objective.
 struct ObjectiveChange {
     bool valid;
     bool falls;

@@ -560,6 +560,47 @@ TEST_F(StrictAllocation, TheRayCertificate) {
     EXPECT_EQ(n.guarded, 0);
 }
 
+TEST_F(StrictAllocation, TheLowRankPartOfTheHessian) {
+    const std::array<Index, 3> outer{0, 1, 2};
+    const std::array<Index, 2> inner{0, 1};
+    const std::array<double, 2> values{1.0, 1.0};
+    const std::array<double, 4> u{0.5, 0.25, -0.5, 0.75};
+    const std::array<double, 2> theta{1.0, 2.0};
+    const std::array<double, 4> v{0.25, -0.5, 0.75, 0.25};
+    const std::array<double, 2> g{-1.0, 0.5};
+    const std::array<double, 2> x{0.5, -0.25};
+    const std::array<double, 2> d{1.0, 0.5};
+    std::array<double, 2> g_hat{};
+    std::array<double, 2> eps_g{};
+    std::array<double, 2> h_d{};
+    std::array<double, 2> eps_h{};
+    double h_max = 0.0;
+    LineModel line{};
+    ObjectiveChange change{};
+    ObjectiveRange range{};
+    bool ok = false;
+    const Count n = run([&] {
+        const SymCsrView h{2,
+                           outer.data(),
+                           inner.data(),
+                           values.data(),
+                           {2, 2, 2, u.data(), theta.data(), v.data()}};
+        const CheckedHessian checked(h);
+        ok = gradient_with_bound(checked, g, x, g_hat, eps_g) &&
+             hessian_product_with_bound(checked, d, h_d, eps_h) &&
+             hessian_entry_bound(checked, h_max);
+        range = objective_bounds(g, g_hat, eps_g, x);
+        line = exact_line_model(checked, g, x, d);
+        change = exact_change(checked, g, x, d);
+    });
+    EXPECT_TRUE(ok);
+    EXPECT_TRUE(line.valid);
+    EXPECT_TRUE(change.valid);
+    EXPECT_LT(range.lo, range.hi);
+    EXPECT_GE(n.calls, 2);
+    EXPECT_EQ(n.guarded, 0);
+}
+
 } // namespace
 
 #endif

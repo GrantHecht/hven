@@ -1756,3 +1756,323 @@ TEST(DescentCertFixture, HessianEntryBound) {
         hc::CheckedHessian(hc::SymCsrView{0, nullptr, nullptr, nullptr}), hm));
     EXPECT_EQ(hm, 0.0);
 }
+
+namespace {
+
+struct LowRank {
+    Index vars = 0;
+    Index p = 0;
+    Index q = 0;
+    std::vector<double> u;
+    std::vector<double> theta;
+    std::vector<double> v;
+    [[nodiscard]] hc::LowRankView view() const {
+        return {vars, p, q, u.data(), theta.data(), v.data()};
+    }
+};
+hc::SymCsrView with_low_rank(const Csr &h, const LowRank &lr) {
+    hc::SymCsrView out = h.view();
+    out.low_rank = lr.view();
+    return out;
+}
+std::vector<double> full_dense(const Csr &s, const LowRank &lr) {
+    const Index n = s.n;
+    std::vector<double> a(static_cast<std::size_t>(n * n), 0.0);
+    for (Index j = 0; j < n; ++j) {
+        for (Index t = s.outer[j]; t < s.outer[j + 1]; ++t) {
+            a[static_cast<std::size_t>(j * n + s.inner[t])] += s.values[t];
+        }
+    }
+    for (Index j = 0; j < lr.vars; ++j) {
+        for (Index i = 0; i < lr.vars; ++i) {
+            double sum = 0.0;
+            for (Index k = 0; k < lr.p; ++k) {
+                sum += lr.theta[k] * lr.u[static_cast<std::size_t>(j + k * lr.vars)] *
+                       lr.u[static_cast<std::size_t>(i + k * lr.vars)];
+            }
+            for (Index k = 0; k < lr.q; ++k) {
+                sum -= lr.v[static_cast<std::size_t>(j + k * lr.vars)] *
+                       lr.v[static_cast<std::size_t>(i + k * lr.vars)];
+            }
+            a[static_cast<std::size_t>(j * n + i)] += sum;
+        }
+    }
+    return a;
+}
+Csr dense_csr(const std::vector<double> &a, Index n) {
+    std::vector<char> keep(a.size(), 1);
+    return from_dense(a, n, keep);
+}
+
+} // namespace
+
+TEST(DescentCertLowRank, SmallMultiplesOfAQuarterMatchTheFullMatrix) {
+    const Index n = 3;
+    const Csr s = matrix(n, {0, 2, 4, 5}, {0, 1, 0, 2, 1}, {2.0, 0.5, 0.5, 0.25, 0.25});
+    LowRank lr;
+    lr.vars = 2;
+    lr.p = 1;
+    lr.q = 1;
+    lr.u = {0.5, -0.25};
+    lr.theta = {1.0};
+    lr.v = {0.25, 0.75};
+    const Csr full = dense_csr(full_dense(s, lr), n);
+    const std::vector<double> c{1.0, -0.5, 0.25};
+    const std::vector<double> x{1.0, 0.5, -0.75};
+    const std::vector<double> d{0.25, -1.0, 0.5};
+    const std::vector<double> xp{0.5, 1.0, -0.25};
+    const hc::CheckedHessian low(with_low_rank(s, lr));
+    const hc::CheckedHessian dense(full.view());
+    std::vector<double> g_low(n), e_low(n), g_full(n), e_full(n);
+    ASSERT_TRUE(hc::gradient_with_bound(low, c, x, g_low, e_low));
+    ASSERT_TRUE(hc::gradient_with_bound(dense, c, x, g_full, e_full));
+    EXPECT_EQ(g_low, g_full);
+    std::vector<orc::Dyadic> exact = h_times(full, x);
+    for (std::size_t j = 0; j < static_cast<std::size_t>(n); ++j) {
+        exact[j] = orc::dy_add(exact[j], dy(c[j]));
+        EXPECT_TRUE(within(dy(g_low[j]), exact[j], e_low[j]));
+        EXPECT_TRUE(within(dy(g_full[j]), exact[j], e_full[j]));
+    }
+    ASSERT_TRUE(hc::hessian_product_with_bound(low, d, g_low, e_low));
+    ASSERT_TRUE(hc::hessian_product_with_bound(dense, d, g_full, e_full));
+    EXPECT_EQ(g_low, g_full);
+    exact = h_times(full, d);
+    for (std::size_t j = 0; j < static_cast<std::size_t>(n); ++j) {
+        EXPECT_TRUE(within(dy(g_low[j]), exact[j], e_low[j]));
+        EXPECT_TRUE(within(dy(g_full[j]), exact[j], e_full[j]));
+    }
+    const hc::LineModel lm_low = hc::exact_line_model(low, c, x, d);
+    const hc::LineModel lm_full = hc::exact_line_model(dense, c, x, d);
+    ASSERT_TRUE(lm_low.valid);
+    ASSERT_TRUE(lm_full.valid);
+    EXPECT_EQ(lm_low.gamma_hat, lm_full.gamma_hat);
+    EXPECT_EQ(lm_low.gamma_hi, lm_full.gamma_hi);
+    EXPECT_EQ(lm_low.kappa_hat, lm_full.kappa_hat);
+    EXPECT_EQ(lm_low.kappa_lo, lm_full.kappa_lo);
+    EXPECT_EQ(lm_low.kappa_hi, lm_full.kappa_hi);
+    const hc::ObjectiveChange ch_low = hc::exact_change(low, c, x, xp);
+    const hc::ObjectiveChange ch_full = hc::exact_change(dense, c, x, xp);
+    ASSERT_TRUE(ch_low.valid);
+    ASSERT_TRUE(ch_full.valid);
+    EXPECT_EQ(ch_low.falls, ch_full.falls);
+    EXPECT_EQ(ch_low.hi, ch_full.hi);
+    double h_low = 0.0;
+    double h_full = 0.0;
+    ASSERT_TRUE(hc::hessian_entry_bound(low, h_low));
+    ASSERT_TRUE(hc::hessian_entry_bound(dense, h_full));
+    const std::vector<double> dense_values = full_dense(s, lr);
+    double exact_max = 0.0;
+    for (const double v : dense_values) {
+        exact_max = std::max(exact_max, std::fabs(v));
+    }
+    EXPECT_GE(h_low, exact_max);
+    EXPECT_EQ(h_full, exact_max);
+}
+
+TEST(DescentCertLowRank, ZerosInTheDirectionMatchTheFullMatrix) {
+    const Index n = 4;
+    const Csr s = matrix(n, {0, 2, 4, 6, 8}, {0, 1, 0, 2, 1, 3, 2, 3},
+                         {2.0, 0.5, 0.5, 0.25, 0.25, 0.5, 0.5, 0.25});
+    LowRank lr;
+    lr.vars = 3;
+    lr.p = 1;
+    lr.q = 1;
+    lr.u = {0.5, -0.25, 0.25};
+    lr.theta = {1.0};
+    lr.v = {0.25, 0.75, -0.5};
+    const Csr full = dense_csr(full_dense(s, lr), n);
+    const std::vector<double> c{1.0, -0.5, 0.25, -0.25};
+    const std::vector<double> x{1.0, 0.5, -0.75, 0.25};
+    const std::vector<std::vector<double>> directions{
+        {0.25, 0.0, -1.0, 0.0},
+        {0.0, 0.0, 0.0, 0.0},
+    };
+    const hc::CheckedHessian low(with_low_rank(s, lr));
+    const hc::CheckedHessian dense(full.view());
+    for (std::size_t t = 0; t < directions.size(); ++t) {
+        SCOPED_TRACE(t);
+        const std::vector<double> &d = directions[t];
+        std::vector<double> h_low(n), e_low(n), h_full(n), e_full(n);
+        ASSERT_TRUE(hc::hessian_product_with_bound(low, d, h_low, e_low));
+        ASSERT_TRUE(hc::hessian_product_with_bound(dense, d, h_full, e_full));
+        EXPECT_EQ(h_low, h_full);
+        const std::vector<orc::Dyadic> exact = h_times(full, d);
+        for (std::size_t j = 0; j < static_cast<std::size_t>(n); ++j) {
+            EXPECT_TRUE(within(dy(h_low[j]), exact[j], e_low[j]));
+            EXPECT_TRUE(within(dy(h_full[j]), exact[j], e_full[j]));
+        }
+        const hc::LineModel lm_low = hc::exact_line_model(low, c, x, d);
+        const hc::LineModel lm_full = hc::exact_line_model(dense, c, x, d);
+        ASSERT_TRUE(lm_low.valid);
+        ASSERT_TRUE(lm_full.valid);
+        EXPECT_EQ(lm_low.gamma_hat, lm_full.gamma_hat);
+        EXPECT_EQ(lm_low.gamma_hi, lm_full.gamma_hi);
+        EXPECT_EQ(lm_low.kappa_hat, lm_full.kappa_hat);
+        EXPECT_EQ(lm_low.kappa_lo, lm_full.kappa_lo);
+        EXPECT_EQ(lm_low.kappa_hi, lm_full.kappa_hi);
+    }
+}
+
+TEST(DescentCertLowRank, GeneralDataErrorIsWithinTheBoundAndUseful) {
+    int compared = 0;
+    for (int trial = 0; trial < 200; ++trial) {
+        SCOPED_TRACE(trial);
+        Gen g(0x9E3779B97F4A7C15ULL ^ static_cast<std::uint64_t>(trial));
+        const Index n = 4 + trial % 3;
+        const Index vars = n;
+        LowRank lr;
+        lr.vars = vars;
+        lr.p = 2;
+        lr.q = 2;
+        lr.theta.resize(2);
+        lr.u.resize(static_cast<std::size_t>(vars * lr.p));
+        lr.v.resize(static_cast<std::size_t>(vars * lr.q));
+        for (double &v : lr.theta) {
+            v = 1.0 + std::fabs(g.val(-27, 26));
+        }
+        for (double &v : lr.u) {
+            v = g.val(-27, 26);
+        }
+        for (Index k = 0; k < lr.q; ++k) {
+            for (Index i = 0; i < vars; ++i) {
+                lr.v[static_cast<std::size_t>(i + k * vars)] =
+                    0.5 * lr.u[static_cast<std::size_t>(i + k * vars)];
+            }
+        }
+        std::vector<double> dense_s(static_cast<std::size_t>(n * n), 0.0);
+        for (Index j = 0; j < n; ++j) {
+            for (Index i = 0; i <= j; ++i) {
+                if (i == j || g.chance(1, 3)) {
+                    double v = g.val(-27, 26);
+                    if (i == j) {
+                        v = std::fabs(v);
+                    }
+                    dense_s[static_cast<std::size_t>(j * n + i)] = v;
+                    dense_s[static_cast<std::size_t>(i * n + j)] = v;
+                }
+            }
+        }
+        std::vector<char> keep(dense_s.size(), 0);
+        for (std::size_t k = 0; k < dense_s.size(); ++k) {
+            keep[k] = dense_s[k] != 0.0 ? 1 : 0;
+        }
+        const Csr s = from_dense(dense_s, n, keep);
+        std::vector<double> gvec(static_cast<std::size_t>(n));
+        std::vector<double> x(static_cast<std::size_t>(n));
+        std::vector<double> d(static_cast<std::size_t>(n));
+        for (std::size_t j = 0; j < static_cast<std::size_t>(n); ++j) {
+            gvec[j] = g.val(-27, 26);
+            x[j] = g.val(-27, 26);
+            d[j] = g.val(-27, 26);
+        }
+        std::vector<orc::Dyadic> exact_h(static_cast<std::size_t>(n * n), orc::dy_zero());
+        for (Index j = 0; j < n; ++j) {
+            for (Index t = s.outer[j]; t < s.outer[j + 1]; ++t) {
+                const auto at = static_cast<std::size_t>(j * n + s.inner[t]);
+                exact_h[at] = orc::dy_add(exact_h[at], dy(s.values[t]));
+            }
+        }
+        for (Index j = 0; j < vars; ++j) {
+            for (Index i = 0; i < vars; ++i) {
+                orc::Dyadic sum = orc::dy_zero();
+                for (Index k = 0; k < lr.p; ++k) {
+                    const auto uj = static_cast<std::size_t>(j + k * lr.vars);
+                    const auto ui = static_cast<std::size_t>(i + k * lr.vars);
+                    sum = orc::dy_add(
+                        sum, orc::dy_mul(dy(lr.theta[k]), orc::dy_mul(dy(lr.u[uj]), dy(lr.u[ui]))));
+                }
+                for (Index k = 0; k < lr.q; ++k) {
+                    const auto vj = static_cast<std::size_t>(j + k * lr.vars);
+                    const auto vi = static_cast<std::size_t>(i + k * lr.vars);
+                    sum = orc::dy_sub(sum, orc::dy_mul(dy(lr.v[vj]), dy(lr.v[vi])));
+                }
+                const auto at = static_cast<std::size_t>(j * n + i);
+                exact_h[at] = orc::dy_add(exact_h[at], sum);
+            }
+        }
+        std::vector<orc::Dyadic> hx(static_cast<std::size_t>(n), orc::dy_zero());
+        std::vector<orc::Dyadic> hd(static_cast<std::size_t>(n), orc::dy_zero());
+        for (Index j = 0; j < n; ++j) {
+            for (Index i = 0; i < n; ++i) {
+                const auto h = exact_h[static_cast<std::size_t>(j * n + i)];
+                hx[static_cast<std::size_t>(j)] =
+                    orc::dy_add(hx[static_cast<std::size_t>(j)],
+                                orc::dy_mul(h, dy(x[static_cast<std::size_t>(i)])));
+                hd[static_cast<std::size_t>(j)] =
+                    orc::dy_add(hd[static_cast<std::size_t>(j)],
+                                orc::dy_mul(h, dy(d[static_cast<std::size_t>(i)])));
+            }
+        }
+        const hc::CheckedHessian low(with_low_rank(s, lr));
+        std::vector<double> g_low(static_cast<std::size_t>(n));
+        std::vector<double> e_low(static_cast<std::size_t>(n));
+        std::vector<double> p_low(static_cast<std::size_t>(n));
+        std::vector<double> pe_low(static_cast<std::size_t>(n));
+        ASSERT_TRUE(hc::gradient_with_bound(low, gvec, x, g_low, e_low));
+        ASSERT_TRUE(hc::hessian_product_with_bound(low, d, p_low, pe_low));
+        const std::vector<double> dense_h = full_dense(s, lr);
+        const Csr full = dense_csr(dense_h, n);
+        const hc::CheckedHessian dense(full.view());
+        std::vector<double> g_full(static_cast<std::size_t>(n));
+        std::vector<double> e_full(static_cast<std::size_t>(n));
+        std::vector<double> p_full(static_cast<std::size_t>(n));
+        std::vector<double> pe_full(static_cast<std::size_t>(n));
+        ASSERT_TRUE(hc::gradient_with_bound(dense, gvec, x, g_full, e_full));
+        ASSERT_TRUE(hc::hessian_product_with_bound(dense, d, p_full, pe_full));
+        for (std::size_t j = 0; j < static_cast<std::size_t>(n); ++j) {
+            const orc::Dyadic exact_g = orc::dy_add(hx[j], dy(gvec[j]));
+            EXPECT_TRUE(within(dy(g_low[j]), exact_g, e_low[j]));
+            EXPECT_TRUE(within(dy(p_low[j]), hd[j], pe_low[j]));
+            if (e_full[j] > 0.0) {
+                EXPECT_LE(e_low[j], 1e3 * e_full[j]);
+                ++compared;
+            }
+            if (pe_full[j] > 0.0) {
+                EXPECT_LE(pe_low[j], 1e3 * pe_full[j]);
+            }
+        }
+    }
+    EXPECT_GT(compared, 900);
+}
+
+// The error of a weighted inner product is added to the row bound upward. Without it the base
+// bound is a few eta and the exact error is 1.
+TEST(DescentCertLowRank, TheWeightedInnerProductErrorIsInTheGradientBound) {
+    LowRank lr;
+    lr.vars = 3;
+    lr.p = 1;
+    lr.u = {1.0, 1.0, 1.0};
+    lr.theta = {1.0};
+    const Csr s = linear(3);
+    const hc::CheckedHessian low(with_low_rank(s, lr));
+    const std::vector<double> g(3, 0.0);
+    const std::vector<double> x{0x1p60, 1.0, -0x1p60};
+    std::vector<double> g_hat(3);
+    std::vector<double> eps(3);
+    ASSERT_TRUE(hc::gradient_with_bound(low, g, x, g_hat, eps));
+    for (std::size_t j = 0; j < 3; ++j) {
+        EXPECT_TRUE(within(dy(g_hat[j]), dy(1.0), eps[j]));
+    }
+    EXPECT_EQ(g_hat[0], 0.0);
+    EXPECT_GE(eps[0], 0.5);
+}
+
+// The error of a v inner product is added to the row bound upward. Without it the base bound is
+// a few eta and the exact error is 1.
+TEST(DescentCertLowRank, TheVInnerProductErrorIsInTheProductBound) {
+    LowRank lr;
+    lr.vars = 3;
+    lr.q = 1;
+    lr.v = {1.0, 1.0, 1.0};
+    const Csr s = linear(3);
+    const hc::CheckedHessian low(with_low_rank(s, lr));
+    const std::vector<double> d{0x1p60, 1.0, -0x1p60};
+    std::vector<double> h_d(3);
+    std::vector<double> eps(3);
+    ASSERT_TRUE(hc::hessian_product_with_bound(low, d, h_d, eps));
+    for (std::size_t j = 0; j < 3; ++j) {
+        EXPECT_TRUE(within(dy(h_d[j]), dy(-1.0), eps[j]));
+    }
+    EXPECT_EQ(h_d[0], 0.0);
+    EXPECT_GE(eps[0], 0.5);
+}

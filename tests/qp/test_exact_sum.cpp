@@ -414,3 +414,36 @@ TEST(ExactAccumulator, ValueEqualsAnIndependentCorrectlyRoundedReference) {
     }
     EXPECT_GT(subnormal, 500);
 }
+
+// exact_parts writes an exact sum as doubles that add up to it exactly, even when the cancellation
+// spans more than 200 bits.
+TEST(ExactAccumulator, ExactPartsComeBackExactly) {
+    using hven::detail::ExactAccumulator;
+    ExactAccumulator a;
+    a.add_product({1.0});
+    a.add_product({0x1p-200, 1.0});
+    a.add_product({0x1p150, 1.0});
+    a.add_product({0x1p150, 1.0}, /*negate=*/true);
+    std::vector<double> parts;
+    ASSERT_TRUE(hven::detail::exact_parts(a, parts));
+    EXPECT_EQ(a.sign(), ExactSign::kZero);
+    EXPECT_EQ(parts.size(), 2u);
+    ExactAccumulator check;
+    check.add_product({1.0});
+    check.add_product({0x1p-200, 1.0});
+    check.add_product({0x1p150, 1.0});
+    check.add_product({0x1p150, 1.0}, true);
+    for (const double part : parts) {
+        check.add_product({part}, true);
+    }
+    EXPECT_EQ(check.sign(), ExactSign::kZero);
+}
+
+TEST(ExactAccumulator, ExactPartsRefuseARestBelowTheSmallestDouble) {
+    using hven::detail::ExactAccumulator;
+    ExactAccumulator a;
+    a.add_product({1.0});
+    a.add_product({0x1p-600, 0x1p-475}); // 2^-1075, half the smallest subnormal
+    std::vector<double> parts;
+    EXPECT_FALSE(hven::detail::exact_parts(a, parts));
+}

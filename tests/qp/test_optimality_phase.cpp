@@ -1235,4 +1235,169 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
     RecordProperty("beyond", beyond);
 }
 
+namespace {
+
+struct LowRankProblem {
+    Qp q;
+    std::vector<Index> outer;
+    std::vector<Index> inner;
+    std::vector<double> values;
+    std::vector<double> u;
+    std::vector<double> theta;
+    std::vector<double> v;
+    std::vector<std::vector<double>> dense;
+
+    explicit LowRankProblem(const std::vector<std::vector<double>> &rows,
+                            const std::vector<Qp::Sides> &sides, const std::vector<Qp::Sides> &box,
+                            std::mt19937_64 &rng, bool psd)
+        : q(rows, sides, box) {
+        const Index n = q.a.n;
+        const Index p = psd ? 3 : 0;
+        const Index qn = 1;
+        theta = psd ? std::vector<double>{4.0, 1.0, 1.0} : std::vector<double>{};
+        u.assign(static_cast<std::size_t>(n * p), 0.0);
+        v.assign(static_cast<std::size_t>(n * qn), 0.0);
+        for (Index j = 0; j < n; ++j) {
+            for (Index k = 0; k < p; ++k) {
+                u[static_cast<std::size_t>(j + k * n)] =
+                    static_cast<double>(static_cast<int>(rng() % 9) - 4) * 0.25;
+            }
+            if (psd) {
+                v[static_cast<std::size_t>(j)] = u[static_cast<std::size_t>(j)];
+            } else {
+                v[static_cast<std::size_t>(j)] = 1.0;
+            }
+        }
+        outer.resize(static_cast<std::size_t>(n + 1));
+        inner.resize(static_cast<std::size_t>(n));
+        values.assign(static_cast<std::size_t>(n), 1.0);
+        for (Index j = 0; j < n; ++j) {
+            outer[static_cast<std::size_t>(j)] = j;
+            inner[static_cast<std::size_t>(j)] = j;
+        }
+        outer[static_cast<std::size_t>(n)] = n;
+        dense.assign(static_cast<std::size_t>(n),
+                     std::vector<double>(static_cast<std::size_t>(n), 0.0));
+        for (Index j = 0; j < n; ++j) {
+            for (Index i = 0; i < n; ++i) {
+                double sum = i == j ? 1.0 : 0.0;
+                for (Index k = 0; k < p; ++k) {
+                    const auto uj = static_cast<std::size_t>(j + k * n);
+                    const auto ui = static_cast<std::size_t>(i + k * n);
+                    sum += theta[static_cast<std::size_t>(k)] * u[uj] * u[ui];
+                }
+                for (Index k = 0; k < qn; ++k) {
+                    const auto vj = static_cast<std::size_t>(j + k * n);
+                    const auto vi = static_cast<std::size_t>(i + k * n);
+                    sum -= v[vj] * v[vi];
+                }
+                dense[static_cast<std::size_t>(j)][static_cast<std::size_t>(i)] = sum;
+            }
+        }
+    }
+    [[nodiscard]] KernelInput input() const {
+        KernelInput in = q.input();
+        in.hessian = {
+            q.a.n,
+            outer.data(),
+            inner.data(),
+            values.data(),
+            {q.a.n, static_cast<Index>(theta.size()), 1, u.data(), theta.data(), v.data()}};
+        return in;
+    }
+};
+
+} // namespace
+
+// Convex QPs with n = 30 and p + q = 4, with bounds, rows and free variables: the low-rank Hessian
+// and the same matrix stored in full end alike, whether H is declared convex or not.
+TEST_F(OptimalityPhase, RandomConvexProblemsWithALowRankHessian) {
+    std::mt19937_64 rng(20261229);
+    for (int trial = 0; trial < 30; ++trial) {
+        SCOPED_TRACE(trial);
+        const Index n = 30;
+        std::vector<std::vector<double>> rows(8, std::vector<double>(static_cast<std::size_t>(n)));
+        std::vector<Qp::Sides> sides;
+        for (std::vector<double> &row : rows) {
+            for (double &v : row) {
+                if (rng() % 4 == 0) {
+                    v = static_cast<double>(static_cast<int>(rng() % 5) - 2);
+                }
+            }
+            const int kind = static_cast<int>(rng() % 3);
+            const double side = static_cast<double>(1 + rng() % 4);
+            sides.push_back(kind == 0   ? Qp::Sides{-kInf, side}
+                            : kind == 1 ? Qp::Sides{-side, kInf}
+                                        : Qp::Sides{-side, side});
+        }
+        std::vector<Qp::Sides> box;
+        for (Index j = 0; j < n; ++j) {
+            const int kind = static_cast<int>(rng() % 4);
+            if (kind == 0) {
+                box.push_back({-kInf, kInf});
+            } else {
+                const double side = static_cast<double>(1 + rng() % 4);
+                box.push_back({-side, side});
+            }
+        }
+        LowRankProblem low(rows, sides, box, rng, true);
+        for (double &c : low.q.cost) {
+            c = static_cast<double>(static_cast<int>(rng() % 9) - 4) * 0.25;
+        }
+        const Hessian whole(low.dense);
+        for (const bool declared : {false, true}) {
+            SCOPED_TRACE(declared);
+            KernelInput in = low.input();
+            in.convex_declared = declared;
+            KernelInput full = in;
+            full.hessian = whole.view();
+            KernelOptions options;
+            const KernelResult a = minimize(in, {}, options);
+            const KernelResult b = minimize(full, {}, options);
+            EXPECT_EQ(a.status, b.status) << to_string(a.reason) << " / " << to_string(b.reason);
+            ASSERT_EQ(a.x.size(), static_cast<std::size_t>(n));
+            ASSERT_EQ(b.x.size(), static_cast<std::size_t>(n));
+            double worst = 0.0;
+            for (Index j = 0; j < n; ++j) {
+                worst = std::max(worst, std::abs(a.x[static_cast<std::size_t>(j)] -
+                                                 b.x[static_cast<std::size_t>(j)]));
+            }
+            EXPECT_LE(worst, 1e-9);
+        }
+    }
+}
+
+TEST_F(OptimalityPhase, AnIndefiniteLowRankVDoesNotSayConvex) {
+    std::mt19937_64 rng(20261230);
+    const Index n = 30;
+    std::vector<std::vector<double>> rows(4, std::vector<double>(static_cast<std::size_t>(n)));
+    std::vector<Qp::Sides> sides;
+    for (std::vector<double> &row : rows) {
+        for (double &v : row) {
+            if (rng() % 5 == 0) {
+                v = static_cast<double>(static_cast<int>(rng() % 5) - 2);
+            }
+        }
+        sides.push_back({-4.0, 4.0});
+    }
+    std::vector<Qp::Sides> box(static_cast<std::size_t>(n), Qp::Sides{-1.0, 1.0});
+    LowRankProblem low(rows, sides, box, rng, false);
+    for (double &c : low.q.cost) {
+        c = static_cast<double>(static_cast<int>(rng() % 9) - 4) * 0.25;
+    }
+    const Hessian whole(low.dense);
+    KernelInput in = low.input();
+    KernelInput full = in;
+    full.hessian = whole.view();
+    const KernelResult a = minimize(in, {});
+    const KernelResult b = minimize(full, {});
+    if (a.finished) {
+        EXPECT_NE(a.finished->report, hc::SecondOrder::kConvex);
+    }
+    if (b.finished) {
+        EXPECT_NE(b.finished->report, hc::SecondOrder::kConvex);
+    }
+    EXPECT_EQ(a.status, b.status) << to_string(a.reason) << " / " << to_string(b.reason);
+}
+
 } // namespace

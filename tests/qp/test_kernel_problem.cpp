@@ -4,6 +4,7 @@
 // The QP kernel's data: what is refused, what crossed bounds become, the box, and the scaled copy.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -309,6 +310,83 @@ TEST(KernelProblem, OpeningStaysInTheTrustRegion) {
     EXPECT_TRUE(open_snapped(p).empty());
     EXPECT_FALSE(p.snapped[0].opened);
     EXPECT_TRUE(p.fixed(0));
+}
+
+// The low-rank part is validated as CheckedHessian does, copied, and dropped when it is absent.
+TEST(KernelProblem, ALowRankHessianIsCheckedCopiedAndDropped) {
+    const Qp q = two_by_two();
+    const Hessian h;
+    const std::array<double, 4> u{0.5, -0.25, 0.25, 0.75};
+    const std::array<double, 2> theta{1.0, 2.0};
+    const std::array<double, 4> v{0.25, 0.5, -0.5, 0.25};
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    in.hessian.low_rank = {2, 2, 2, u.data(), theta.data(), v.data()};
+    ProblemReading reading;
+    ProblemBuffers work;
+    read_problem(in, false, reading, work);
+    ASSERT_EQ(reading.crossed, -1);
+    const KernelProblem &p = reading.problem;
+    const hven::detail::cert::SymCsrView view = p.hessian();
+    EXPECT_EQ(view.low_rank.vars, 2);
+    EXPECT_EQ(view.low_rank.p, 2);
+    EXPECT_EQ(view.low_rank.q, 2);
+    EXPECT_EQ(view.low_rank.u, p.hessian_u.data());
+    EXPECT_EQ(view.low_rank.theta, p.hessian_theta.data());
+    EXPECT_EQ(view.low_rank.v, p.hessian_v.data());
+    EXPECT_EQ(p.hessian_u, (std::vector<double>{u.begin(), u.end()}));
+    EXPECT_EQ(p.hessian_theta, (std::vector<double>{theta.begin(), theta.end()}));
+    EXPECT_EQ(p.hessian_v, (std::vector<double>{v.begin(), v.end()}));
+
+    in.hessian.low_rank = {};
+    read_problem(in, false, reading, work);
+    const hven::detail::cert::SymCsrView none = reading.problem.hessian();
+    EXPECT_EQ(none.low_rank.vars, 0);
+    EXPECT_EQ(none.low_rank.p, 0);
+    EXPECT_EQ(none.low_rank.q, 0);
+    EXPECT_TRUE(reading.problem.hessian_u.empty());
+    EXPECT_TRUE(reading.problem.hessian_theta.empty());
+    EXPECT_TRUE(reading.problem.hessian_v.empty());
+}
+
+TEST(KernelProblem, ALowRankHessianThatIsNotUsableIsRefused) {
+    const Qp q = two_by_two();
+    const Hessian h;
+    std::array<double, 4> u{0.5, -0.25, 0.25, 0.75};
+    std::array<double, 2> theta{1.0, 2.0};
+    std::array<double, 4> v{0.25, 0.5, -0.5, 0.25};
+    const auto refused = [&](hven::detail::cert::LowRankView lr, const char *part) {
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        in.hessian.low_rank = lr;
+        try {
+            (void)read_problem(in);
+            ADD_FAILURE() << part << " was accepted";
+        } catch (const std::invalid_argument &e) {
+            EXPECT_NE(std::string(e.what()).find(part), std::string::npos) << e.what();
+        }
+    };
+    refused({-1, 0, 0, nullptr, nullptr, nullptr}, "low-rank sizes");
+    refused({2, -1, 0, nullptr, nullptr, nullptr}, "low-rank sizes");
+    refused({2, 0, -1, nullptr, nullptr, nullptr}, "low-rank sizes");
+    refused({3, 0, 0, nullptr, nullptr, nullptr}, "acts on 3");
+    refused({2, 1, 0, nullptr, theta.data(), nullptr}, "no u or theta");
+    refused({2, 1, 0, u.data(), nullptr, nullptr}, "no u or theta");
+    refused({2, 0, 1, nullptr, nullptr, nullptr}, "no v");
+    theta[1] = 0.0;
+    refused({2, 2, 0, u.data(), theta.data(), nullptr}, "theta");
+    theta[1] = -1.0;
+    refused({2, 2, 0, u.data(), theta.data(), nullptr}, "theta");
+    theta[1] = std::numeric_limits<double>::quiet_NaN();
+    refused({2, 2, 0, u.data(), theta.data(), nullptr}, "theta");
+    theta[1] = 2.0;
+    u[2] = std::numeric_limits<double>::infinity();
+    refused({2, 2, 0, u.data(), theta.data(), nullptr}, "low-rank u");
+    u[2] = 0.25;
+    v[1] = -std::numeric_limits<double>::infinity();
+    refused({2, 2, 1, u.data(), theta.data(), v.data()}, "low-rank v");
+    v[1] = 0.5;
+    refused({2, hven::detail::cert::kMaxCertTerms, 0, nullptr, nullptr, nullptr}, "too large");
 }
 
 TEST(KernelProblem, TheSmallestToleranceIsThatOfAFiniteSide) {

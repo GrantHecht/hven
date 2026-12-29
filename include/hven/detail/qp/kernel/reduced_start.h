@@ -41,7 +41,8 @@ struct ReducedStart {
 /// `candidates` are labels that are not basic, in increasing order; at most factor.capacity() are
 /// taken.
 /// With `condition`, an estimate of that of the basis, a pivot has to exceed the estimated rounding
-/// error of its diagonal entry z'Hz too: 10 u condition sum_ij |H_ij| max_i z_i^2, u = 2^-53
+/// error of its diagonal entry z'Hz too: 10 u condition (sum_ij |H_ij| + sum_k theta_k
+/// (sum_{i: z_i != 0} |u_ik|)^2 + sum_j (sum_{i: z_i != 0} |v_ij|)^2) max_i z_i^2, u = 2^-53
 /// (PartialCholesky's `error`). It is an estimate, no bound: the condition is estimated itself, and
 /// the factor 10 is taken from bases that were tried. And a later pivot carries the error of the
 /// earlier ones too, which is not in it. KernelOptions::certify_second_order asks for a proof.

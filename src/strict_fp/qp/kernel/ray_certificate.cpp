@@ -220,6 +220,7 @@ HVEN_CERT_NOINLINE RayResidual residuals_body(const RaySystem &s, std::span<cons
             add_entry(sum, dy, l - n, 1.0, false);
             return take(sum, found);
         }
+        // The sparse part only; product_is_zero() decides whether the low-rank part vanishes too.
         for (Index p = s.h.n > 0 ? s.h.outer[l] : 0; s.h.n > 0 && p < s.h.outer[l + 1]; ++p) {
             const std::size_t k = at(s.h.inner[p]);
             sum.add_product({s.h.values[p], d[k]});
@@ -351,13 +352,33 @@ double value_dn(ExactAccumulator &sum) {
     return sum.sign() == ExactSign::kNegative ? pred(v) : v;
 }
 
-// Whether every component of H d is exactly 0.
+// Whether S d = 0 exactly and u_k'd = 0 and v_j'd = 0 exactly for all k and j. That is enough for
+// H d = 0, not necessary: nonzero inner products can cancel.
 bool product_is_zero(const SymCsrView &h, std::span<const double> d) {
     ExactAccumulator sum;
     for (Index j = 0; j < h.n; ++j) {
         sum.clear();
         for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
             sum.add_product({h.values[p], d[at(h.inner[p])]});
+        }
+        if (sum.sign() != ExactSign::kZero) {
+            return false;
+        }
+    }
+    const LowRankView &lr = h.low_rank;
+    for (Index k = 0; k < lr.p; ++k) {
+        sum.clear();
+        for (Index i = 0; i < lr.vars; ++i) {
+            sum.add_product({lr.u[at(i + k * lr.vars)], d[at(i)]});
+        }
+        if (sum.sign() != ExactSign::kZero) {
+            return false;
+        }
+    }
+    for (Index j = 0; j < lr.q; ++j) {
+        sum.clear();
+        for (Index i = 0; i < lr.vars; ++i) {
+            sum.add_product({lr.v[at(i + j * lr.vars)], d[at(i)]});
         }
         if (sum.sign() != ExactSign::kZero) {
             return false;

@@ -84,6 +84,48 @@ void check_matrix(const basis::MatrixView &a, std::vector<Index> &last) {
 }
 
 void check_hessian(const cert::SymCsrView &h, Index n) {
+    const cert::LowRankView &lr = h.low_rank;
+    if (lr.vars < 0 || lr.p < 0 || lr.q < 0) {
+        refuse("H low-rank sizes are vars {}, p {}, q {}", lr.vars, lr.p, lr.q);
+    }
+    if (lr.vars > n) {
+        refuse("H low-rank part acts on {} variables, more than the {} columns", lr.vars, n);
+    }
+    if (n >= cert::kMaxCertTerms) {
+        refuse("H is of order {} (the limit is {})", n, cert::kMaxCertTerms);
+    }
+    if (lr.vars >= cert::kMaxCertTerms || lr.p >= cert::kMaxCertTerms ||
+        lr.q >= cert::kMaxCertTerms || lr.p + lr.q >= cert::kMaxCertTerms) {
+        refuse("H low-rank part is too large (vars {}, p {}, q {})", lr.vars, lr.p, lr.q);
+    }
+    if (lr.p > 0 && (lr.theta == nullptr || (lr.vars > 0 && lr.u == nullptr))) {
+        refuse("H low-rank part has {} columns but no u or theta array", lr.p);
+    }
+    if (lr.q > 0 && lr.vars > 0 && lr.v == nullptr) {
+        refuse("H low-rank part has {} columns but no v array", lr.q);
+    }
+    for (Index k = 0; k < lr.p; ++k) {
+        if (!is_finite(lr.theta[k]) || !(lr.theta[k] > 0.0)) {
+            refuse("H low-rank theta {} is {}, expected finite and > 0", k, lr.theta[k]);
+        }
+        for (Index i = 0; i < lr.vars; ++i) {
+            const double v = lr.u[at(i + k * lr.vars)];
+            if (!is_finite(v)) {
+                refuse("H low-rank u is {} in row {}, column {}", v, i, k);
+            }
+        }
+    }
+    for (Index j = 0; j < lr.q; ++j) {
+        for (Index i = 0; i < lr.vars; ++i) {
+            const double v = lr.v[at(i + j * lr.vars)];
+            if (!is_finite(v)) {
+                refuse("H low-rank v is {} in row {}, column {}", v, i, j);
+            }
+        }
+    }
+    if (h.n < 0) {
+        refuse("H is of order {}", h.n);
+    }
     if (h.outer == nullptr) {
         return;
     }
@@ -93,9 +135,13 @@ void check_hessian(const cert::SymCsrView &h, Index n) {
     if (h.outer[0] != 0) {
         refuse("the first row of H starts at {}", h.outer[0]);
     }
+    const Index extra = lr.p + lr.q;
     for (Index j = 0; j < n; ++j) {
         if (h.outer[j + 1] < h.outer[j]) {
             refuse("row {} of H ends before it starts", j);
+        }
+        if (h.outer[j + 1] - h.outer[j] >= cert::kMaxCertTerms - extra) {
+            refuse("row {} of H is too long", j);
         }
     }
     if (h.outer[n] > 0 && (h.inner == nullptr || h.values == nullptr)) {
@@ -240,8 +286,8 @@ ProblemReading emptied(ProblemReading &&old) {
          &P::lower, &P::upper, &P::bound_lower, &P::bound_upper, &P::delta_lower, &P::delta_upper,
          &P::exponent, &P::off_scale, &P::caller_lower, &P::caller_upper, &P::verifier_lower,
          &P::verifier_upper, &P::verifier_row_lower, &P::verifier_row_upper, &P::cost,
-         &P::hessian_start, &P::hessian_index, &P::hessian_values, &P::snapped,
-         &P::trust_region_pins, &P::price_cap);
+         &P::hessian_start, &P::hessian_index, &P::hessian_values, &P::hessian_u, &P::hessian_theta,
+         &P::hessian_v, &P::snapped, &P::trust_region_pins, &P::price_cap);
     return out;
 }
 
@@ -362,6 +408,29 @@ void read_problem(const KernelInput &in, bool crossed_rows_as_two, ProblemReadin
         p.hessian_start.assign(h.outer, h.outer + n + 1);
         p.hessian_index.assign(h.inner, h.inner + entries);
         p.hessian_values.assign(h.values, h.values + entries);
+    }
+    {
+        const cert::LowRankView &lr = in.hessian.low_rank;
+        p.hessian_vars = lr.vars;
+        p.hessian_p = lr.p;
+        p.hessian_q = lr.q;
+        const Index u_count = lr.vars * lr.p;
+        const Index v_count = lr.vars * lr.q;
+        if (u_count > 0) {
+            p.hessian_u.assign(lr.u, lr.u + u_count);
+        } else {
+            p.hessian_u.clear();
+        }
+        if (lr.p > 0) {
+            p.hessian_theta.assign(lr.theta, lr.theta + lr.p);
+        } else {
+            p.hessian_theta.clear();
+        }
+        if (v_count > 0) {
+            p.hessian_v.assign(lr.v, lr.v + v_count);
+        } else {
+            p.hessian_v.clear();
+        }
     }
     std::vector<Pair> &given = work.given;
     given = pairs;

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -98,5 +99,36 @@ class ExactAccumulator {
     int pending_ = 0;                       ///< products since the last normalize()
     bool refused_ = false;
 };
+
+/// Makes @p sum the exact inner product of the first @p n entries of @p a and @p b.
+inline void set_inner_product(ExactAccumulator &sum, const double *a, const double *b,
+                              std::ptrdiff_t n) {
+    sum.clear();
+    for (std::ptrdiff_t i = 0; i < n; ++i) {
+        sum.add_product({a[i], b[i]});
+    }
+}
+
+/// Writes the exact sum of @p sum as doubles whose exact sum is that value: value(), subtracted
+/// from @p sum, again, until the sum is zero. @p parts is cleared first. False when a value is
+/// not finite, or when a nonzero remainder rounds to 0.
+[[nodiscard]] inline bool exact_parts(ExactAccumulator &sum, std::vector<double> &parts) {
+    parts.clear();
+    for (;;) {
+        const ExactSign sign = sum.sign();
+        if (sign == ExactSign::kRefused) {
+            return false;
+        }
+        if (sign == ExactSign::kZero) {
+            return true;
+        }
+        const double v = sum.value();
+        if (!std::isfinite(v) || v == 0.0) {
+            return false;
+        }
+        parts.push_back(v);
+        sum.add_product({v}, /*negate=*/true);
+    }
+}
 
 } // namespace hven::detail

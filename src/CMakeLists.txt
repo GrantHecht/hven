@@ -343,7 +343,8 @@ endif()
 # unmeasured-default footing: one O(nnz) value check per QP engine entry; the QP kernel's rank
 # certificate added qp/kernel/fp_outward.cpp and qp/kernel/rank_certificate.cpp, OUT of the PCH:
 # both are compiled strict-FP like exact_sum.cpp; its descent certificate added
-# qp/kernel/descent_certificate.cpp, OUT of the PCH for the same reason; the exact Farkas verifier
+# qp/kernel/descent_certificate.cpp, OUT of the PCH for the same reason; its low-rank arithmetic
+# added qp/kernel/low_rank.cpp, likewise; the exact Farkas verifier
 # added qp/kernel/farkas_verifier.cpp, OUT of the PCH on the unmeasured-default footing: one call
 # per candidate certificate that passes the walk's rounded filter; the QP kernel's basis
 # factorization and basis layer added qp/kernel/basis_factor.cpp and qp/kernel/basis_layer.cpp,

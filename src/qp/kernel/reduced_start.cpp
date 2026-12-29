@@ -16,6 +16,7 @@
 
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/low_rank.h>
 #include <hven/detail/qp/kernel/reduced_reuse.h>
 #include <hven/detail/qp/kernel/reduced_reuse_seam.h>
 #include <hven/detail/qp/kernel/reduced_start.h>
@@ -138,15 +139,16 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
     };
 
     const cert::SymCsrView view = h.view();
+    const bool has_entry =
+        (view.n > 0 && view.outer[view.n] > 0) || view.low_rank.p + view.low_rank.q > 0;
     std::vector<double> diagonal(count, 0.0);
     std::vector<double> error(condition ? count : 0, 0.0); // of these
-    if (view.n > 0 && view.outer[view.n] > 0) {
-        double unit = 0.0; // of `error`, for a z with the largest entry 1
+    if (has_entry) {
+        double sparse_unit = 0.0;
         if (condition) {
             for (Index t = 0; t < view.outer[view.n]; ++t) {
-                unit += std::fabs(view.values[t]);
+                sparse_unit += std::fabs(view.values[t]);
             }
-            unit *= kEntryRounding * *condition;
         }
         for (std::size_t k = 0; k < count; ++k) {
             bool finite = false;
@@ -162,6 +164,11 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
                 for (const double v : column.z) {
                     largest = std::max(largest, std::fabs(v));
                 }
+                double unit = sparse_unit; // of `error`, for a z with the largest entry 1
+                if (!cert::low_rank_empty(view.low_rank)) {
+                    unit += cert::low_rank_active_entries(view.low_rank, column.z);
+                }
+                unit *= kEntryRounding * *condition;
                 error[k] = unit * largest * largest;
             }
         }

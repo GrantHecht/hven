@@ -81,6 +81,11 @@ struct End {
     double dual_tolerance = kTau;
     std::vector<double> price_cap; ///< TerminalPoint::price_cap
     bool stores_zeros = false;     // of the rows
+    bool has_low_rank = false;
+    Index lr_vars = 0;
+    Index lr_p = 0;
+    Index lr_q = 0;
+    Values lr_u, lr_theta, lr_v;
 
     // Without a row, H = 0, every variable free and at 0.
     explicit End(Values cost) : c(std::move(cost)) {
@@ -211,6 +216,10 @@ Reading read(const End &p) {
     }
     TerminalPoint in;
     in.hessian = h.view();
+    if (p.has_low_rank) {
+        in.hessian.low_rank = {p.lr_vars,         p.lr_p,       p.lr_q, p.lr_u.data(),
+                               p.lr_theta.data(), p.lr_v.data()};
+    }
     in.cost = p.c;
     in.rows = {row_start, col, row_value, scaled[0], scaled[1], p.exponent};
     in.columns = {static_cast<Index>(m), col_start, row, value};
@@ -455,6 +464,62 @@ TEST_F(TerminalCapsTest, TheObjectiveAndTheCurvature) {
     EXPECT_EQ(r.caps.objective.lo, -kInf);
     EXPECT_EQ(r.caps.objective.hi, kInf);
     EXPECT_TRUE(r.caps.curvature.formed());
+}
+
+// Small multiples of a quarter: the low-rank part and the same matrix stored in full give the
+// same exact readings.
+TEST_F(TerminalCapsTest, ALowRankModelMatchesTheFullMatrix) {
+    End low({-3.0, 0.5, 1.0});
+    low.h = {{1.0, 0.5, 0.0}, {0.5, 2.0, 0.0}, {0.0, 0.0, 0.0}};
+    low.x = {1.0, 0.5, -0.25};
+    low.column(0, -2.0, 2.0, 1.0, S::kBasic);
+    low.column(1, -2.0, 2.0, 0.5, S::kBasic);
+    low.column(2, -2.0, 2.0, -0.25, S::kBasic);
+    low.has_low_rank = true;
+    low.lr_vars = 3;
+    low.lr_p = 1;
+    low.lr_q = 1;
+    low.lr_u = {0.5, -0.25, 0.75};
+    low.lr_theta = {1.0};
+    low.lr_v = {0.25, 0.5, -0.5};
+    End full = low;
+    full.has_low_rank = false;
+    full.h.assign(3, Values(3, 0.0));
+    for (std::size_t j = 0; j < 3; ++j) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            full.h[j][i] = low.h[j][i] + low.lr_theta[0] * low.lr_u[j] * low.lr_u[i] -
+                           low.lr_v[j] * low.lr_v[i];
+        }
+    }
+    const Reading a = read(low);
+    const Reading b = read(full);
+    EXPECT_EQ(a.caps.outcome, b.caps.outcome);
+    EXPECT_EQ(a.caps.objective.lo, b.caps.objective.lo);
+    EXPECT_EQ(a.caps.objective.hi, b.caps.objective.hi);
+    EXPECT_EQ(a.caps.curvature.lo, b.caps.curvature.lo);
+    EXPECT_EQ(a.caps.curvature.hi, b.caps.curvature.hi);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.z, b.z);
+    EXPECT_EQ(a.weak, b.weak);
+}
+
+// A low-rank part has no entry that shows positivity, and its row is an entry of its column.
+TEST_F(TerminalCapsTest, AColumnOrConvexityWithALowRankPart) {
+    const Hessian h(Dense(2, Values(2, 0.0)));
+    const std::array<double, 2> u{1.0, 0.0};
+    const double theta = 1.0;
+    SymCsrView view = h.view();
+    view.low_rank = {2, 1, 0, u.data(), &theta, nullptr};
+    EXPECT_FALSE(convex_by_entries(view));
+    const std::vector<Index> start{0, 0, 0};
+    const std::vector<Index> rows;
+    const Values value;
+    const SparseColumns a{0, start, rows, value};
+    const Values cost(2, 0.0);
+    EXPECT_FALSE(empty_column(view, cost, a, 0));
+    EXPECT_TRUE(empty_column(view, cost, a, 1));
+    view.low_rank = {};
+    EXPECT_TRUE(convex_by_entries(view));
 }
 
 // The distance is rounded on the kernel's row, where it can be subnormal or 0 although it is

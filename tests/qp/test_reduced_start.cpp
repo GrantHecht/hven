@@ -5,6 +5,8 @@
 // the whole matrix on random ones.
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -331,6 +333,67 @@ TEST_F(ReducedStartTest, RandomProblems) {
         EXPECT_EQ(s.columns, h.values.empty() ? 0 : static_cast<Index>(k) + factor.size());
     }
     EXPECT_LE(fewer, 15);
+}
+
+// A low-rank part alone makes H have an entry, and the start forms the same factor as its full
+// matrix.
+TEST_F(ReducedStartTest, ALowRankPartCountsAsAnEntry) {
+    const Labels starts(3, 0);
+    const Hessian sparse(Dense{{0.0, 0.0}, {0.0, 0.0}});
+    hven::detail::cert::SymCsrView view = sparse.view();
+    const std::array<double, 4> u{1.0, 0.0, 0.0, 1.0};
+    const std::array<double, 2> theta{1.0, 1.0};
+    view.low_rank = {2, 2, 0, u.data(), theta.data(), nullptr};
+    const CheckedHessian checked(view);
+    ReducedFactor factor(2);
+    Never solver;
+    const ReducedStart low =
+        start_reduced_factor({0, starts, {}, {}}, checked, Labels{0, 1}, solver, factor);
+    EXPECT_EQ(low.reason, ReducedReason::kNone);
+    EXPECT_EQ(low.stop, Stop::kNoCandidate);
+    EXPECT_EQ(labels(factor), (Labels{0, 1}));
+    EXPECT_GT(low.columns, 0);
+
+    const Hessian full(Dense{{1.0, 0.0}, {0.0, 1.0}});
+    const CheckedHessian checked_full(full.view());
+    ReducedFactor whole(2);
+    const ReducedStart same =
+        start_reduced_factor({0, starts, {}, {}}, checked_full, Labels{0, 1}, solver, whole);
+    EXPECT_EQ(same.reason, low.reason);
+    EXPECT_EQ(same.stop, low.stop);
+    EXPECT_EQ(same.columns, low.columns);
+    EXPECT_EQ(labels(whole), labels(factor));
+}
+
+// The low-rank part adds to the estimated error of a diagonal entry. u theta u' - v v' is 0 here,
+// but its magnitudes make the estimate exceed the pivot; without it the sparse part alone stays
+// below the pivot and the label is taken.
+TEST_F(ReducedStartTest, ALowRankPartCountsInTheEstimatedError) {
+    const Hessian sparse(Dense{{1.0}});
+    const std::array<double, 1> u{1.0};
+    const std::array<double, 1> theta{1.0};
+    const std::array<double, 1> v{1.0};
+    hven::detail::cert::SymCsrView with_low = sparse.view();
+    with_low.low_rank = {1, 1, 1, u.data(), theta.data(), v.data()};
+    const double condition = 1.0 / (12.0 * 0x1p-53);
+    const Labels starts(2, 0);
+    Never solver;
+
+    ReducedFactor low_factor(1);
+    const ReducedStart low =
+        start_reduced_factor({0, starts, {}, {}}, CheckedHessian(with_low), Labels{0}, solver,
+                             low_factor, nullptr, condition);
+    EXPECT_EQ(low.reason, ReducedReason::kNone);
+    EXPECT_EQ(low.stop, Stop::kPivot);
+    EXPECT_EQ(low_factor.size(), 0);
+
+    ReducedFactor sparse_factor(1);
+    const ReducedStart plain =
+        start_reduced_factor({0, starts, {}, {}}, CheckedHessian(sparse.view()), Labels{0}, solver,
+                             sparse_factor, nullptr, condition);
+    EXPECT_EQ(plain.reason, ReducedReason::kNone);
+    EXPECT_EQ(plain.stop, Stop::kNoCandidate);
+    EXPECT_EQ(sparse_factor.size(), 1);
 }
 
 } // namespace

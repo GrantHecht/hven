@@ -6,6 +6,7 @@
 // the conjugacy.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -822,6 +823,23 @@ TEST_F(SearchDirection, ACurvatureWithinTheRoundingOfTheDirectionIsZero) {
     const Hessian apart({{1.0, 0x1p120}, {0x1p120, 0x1p120}});
     EXPECT_EQ(line_rates(apart.view(), Values{0.0, 0.0}, Values{1.0, 0.0}).curvature, 1.0);
     EXPECT_EQ(line_rates(apart.view(), Values{0.0, 0.0}, Values{1.0, 0x1p-200}).curvature, 0.0);
+}
+
+// Small multiples of a quarter: the low-rank part and the same matrix stored in full give the same
+// slope and curvature.
+TEST_F(SearchDirection, ALineWithALowRankPart) {
+    const Hessian sparse({{1.0, 0.5}, {0.5, 0.0}});
+    hven::detail::cert::SymCsrView view = sparse.view();
+    const std::array<double, 2> u{0.5, -0.25};
+    const double theta = 1.0;
+    const std::array<double, 2> v{0.25, 0.5};
+    view.low_rank = {2, 1, 1, u.data(), &theta, v.data()};
+    const Hessian full({{1.1875, 0.25}, {0.25, -0.1875}});
+    const LineRates low = line_rates(view, Values{-4.0, 1.0}, Values{1.0, 2.0});
+    const LineRates whole = line_rates(full.view(), Values{-4.0, 1.0}, Values{1.0, 2.0});
+    EXPECT_EQ(low.slope, whole.slope);
+    EXPECT_EQ(low.curvature, whole.curvature);
+    EXPECT_EQ(low.curvature, 1.4375);
 }
 
 TEST_F(SearchDirection, TheWayToTheMinimizer) {

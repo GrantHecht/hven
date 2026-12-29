@@ -31,8 +31,9 @@ struct KernelInput {
     std::span<const double> lower;
     std::span<const double> upper;
     std::span<const double> cost;
-    /// Both triangles, sorted; outer == nullptr means H = 0.
-    cert::SymCsrView hessian{0, nullptr, nullptr, nullptr};
+    /// Both triangles, sorted; outer == nullptr means the sparse part of H is 0. A low-rank part
+    /// may still be carried.
+    cert::SymCsrView hessian{0, nullptr, nullptr, nullptr, {}};
     /// x is kept within this distance of the point of its bounds nearest 0, in every coordinate;
     /// for a pair of bounds that cross and is opened, of its midpoint as rounded (SnappedPair). An
     /// end of that range that is no double is the next one towards the centre
@@ -110,11 +111,18 @@ struct KernelProblem {
     std::vector<double> verifier_row_lower;
     std::vector<double> verifier_row_upper;
 
-    /// The objective c'x + x'Hx / 2, not scaled. H has both triangles, each row sorted.
+    /// The objective c'x + x'Hx / 2, not scaled. The sparse part of H has both triangles, each row
+    /// sorted; u, theta and v hold the low-rank part on the first hessian_vars variables.
     std::vector<double> cost;
     std::vector<Index> hessian_start;
     std::vector<Index> hessian_index;
     std::vector<double> hessian_values;
+    std::vector<double> hessian_u;
+    std::vector<double> hessian_theta;
+    std::vector<double> hessian_v;
+    Index hessian_vars = 0;
+    Index hessian_p = 0;
+    Index hessian_q = 0;
 
     std::vector<SnappedPair> snapped;
     std::vector<Index> trust_region_pins; ///< structurals that only the trust region fixed
@@ -125,9 +133,15 @@ struct KernelProblem {
         return {rows, cols, col_start, row_index, values};
     }
     [[nodiscard]] basis::LabelBox box() const { return {lower, upper}; }
-    /// The stored H. Only read_problem() writes these arrays; they stay fixed during a solve.
+    /// The stored H, sparse part and low-rank part. Only read_problem() writes these arrays; they
+    /// stay fixed during a solve.
     [[nodiscard]] cert::SymCsrView hessian() const {
-        return {cols, hessian_start.data(), hessian_index.data(), hessian_values.data()};
+        return {cols,
+                hessian_start.data(),
+                hessian_index.data(),
+                hessian_values.data(),
+                {hessian_vars, hessian_p, hessian_q, hessian_u.data(), hessian_theta.data(),
+                 hessian_v.data()}};
     }
     [[nodiscard]] bool fixed(Index label) const {
         return lower[static_cast<std::size_t>(label)] == upper[static_cast<std::size_t>(label)];

@@ -12,6 +12,7 @@
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/low_rank.h>
 #include <hven/detail/qp/walk/exact_sum.h>
 
 // Every bound below is a chain of single IEEE operations whose direction the formula fixes, and
@@ -66,6 +67,24 @@ bool finite_values(const SymCsrView &h) {
             return false;
         }
     }
+    const LowRankView &lr = h.low_rank;
+    for (Index k = 0; k < lr.p; ++k) {
+        if (!std::isfinite(lr.theta[k]) || !(lr.theta[k] > 0.0)) {
+            return false;
+        }
+        for (Index i = 0; i < lr.vars; ++i) {
+            if (!std::isfinite(lr.u[i + k * lr.vars])) {
+                return false;
+            }
+        }
+    }
+    for (Index j = 0; j < lr.q; ++j) {
+        for (Index i = 0; i < lr.vars; ++i) {
+            if (!std::isfinite(lr.v[i + j * lr.vars])) {
+                return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -105,6 +124,13 @@ HVEN_CERT_NOINLINE bool entry_bound_body(const SymCsrView &h, double &h_max) {
                 return false;
             }
         }
+    }
+    if (!low_rank_empty(h.low_rank)) {
+        double low = 0.0;
+        if (!low_rank_entry_bound(h.low_rank, low)) {
+            return false;
+        }
+        hm = add_up(hm, low);
     }
     h_max = hm;
     return true;
@@ -168,12 +194,17 @@ HVEN_CERT_NOINLINE bool step_body(std::span<const double> x, double alpha,
 
 HVEN_CERT_NOINLINE bool gradient_body(const SymCsrView &h, std::span<const double> g,
                                       std::span<const double> x, std::span<double> g_hat,
-                                      std::span<double> eps_g) {
+                                      std::span<double> eps_g, LowRankWork &work) {
     if (!finite_span(g) || !finite_span(x)) {
         return false;
     }
+    const LowRankView &lr = h.low_rank;
+    const bool has_low = !low_rank_empty(lr);
+    if (has_low && !low_rank_product(lr, x, work)) {
+        return false;
+    }
     for (Index j = 0; j < h.n; ++j) {
-        const Index r = h.outer[j + 1] - h.outer[j];
+        Index r = h.outer[j + 1] - h.outer[j];
         double s = 0.0;
         s = s + g[j];
         double a = 0.0; // plain sum of |H_j.| |x|
@@ -184,8 +215,21 @@ HVEN_CERT_NOINLINE bool gradient_body(const SymCsrView &h, std::span<const doubl
             s = s + prod;
             a += std::fabs(hv) * std::fabs(xv);
         }
+        // The low-rank terms enter in the same plain sum, at the computed inner products; their
+        // inner-product errors are added to the row bound upward (triangle inequality).
+        double low_error = 0.0;
+        if (has_low && j < lr.vars) {
+            const auto row = static_cast<std::size_t>(j);
+            s = s + work.row_sum[row];
+            a += work.row_magnitude[row];
+            low_error = sum_hi(work.row_error[row], lr.p + lr.q);
+            r += lr.p + lr.q;
+        }
         a = sum_hi(a, r);
-        const double e = add_up(mul_up(gamma_up(r + 1), add_up(std::fabs(g[j]), a)), eta_times(r));
+        double e = add_up(mul_up(gamma_up(r + 1), add_up(std::fabs(g[j]), a)), eta_times(r));
+        if (has_low && j < lr.vars) {
+            e = add_up(e, low_error);
+        }
         if (!std::isfinite(s) || !std::isfinite(e)) {
             return false;
         }
@@ -196,12 +240,18 @@ HVEN_CERT_NOINLINE bool gradient_body(const SymCsrView &h, std::span<const doubl
 }
 
 HVEN_CERT_NOINLINE bool product_body(const SymCsrView &h, std::span<const double> d,
-                                     std::span<double> h_d, std::span<double> eps_h) {
+                                     std::span<double> h_d, std::span<double> eps_h,
+                                     LowRankWork &work) {
     if (!finite_span(d)) {
         return false;
     }
+    const LowRankView &lr = h.low_rank;
+    const bool has_low = !low_rank_empty(lr);
+    if (has_low && !low_rank_product(lr, d, work)) {
+        return false;
+    }
     for (Index j = 0; j < h.n; ++j) {
-        const Index r = h.outer[j + 1] - h.outer[j];
+        Index r = h.outer[j + 1] - h.outer[j];
         double s = 0.0;
         double a = 0.0; // plain sum of |H_j.| |d|
         for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
@@ -211,8 +261,19 @@ HVEN_CERT_NOINLINE bool product_body(const SymCsrView &h, std::span<const double
             s = s + prod;
             a += std::fabs(hv) * std::fabs(dv);
         }
+        double low_error = 0.0;
+        if (has_low && j < lr.vars) {
+            const auto row = static_cast<std::size_t>(j);
+            s = s + work.row_sum[row];
+            a += work.row_magnitude[row];
+            low_error = sum_hi(work.row_error[row], lr.p + lr.q);
+            r += lr.p + lr.q;
+        }
         a = sum_hi(a, r);
-        const double e = add_up(mul_up(gamma_up(r), a), eta_times(r));
+        double e = add_up(mul_up(gamma_up(r), a), eta_times(r));
+        if (has_low && j < lr.vars) {
+            e = add_up(e, low_error);
+        }
         if (!std::isfinite(s) || !std::isfinite(e)) {
             return false;
         }
@@ -274,9 +335,16 @@ Enclosure enclose(ExactAccumulator &sum) {
 }
 
 HVEN_CERT_NOINLINE LineModel exact_line_body(const SymCsrView &h, std::span<const double> c,
-                                             std::span<const double> x, std::span<const double> d) {
+                                             std::span<const double> x, std::span<const double> d,
+                                             LowRankParts &parts_x, LowRankParts &parts_d) {
     if (!finite_span(c) || !finite_span(x) || !finite_span(d)) {
         return invalid_model();
+    }
+    const LowRankView &lr = h.low_rank;
+    if (!low_rank_empty(lr)) {
+        if (!low_rank_exact_parts(lr, x, parts_x) || !low_rank_exact_parts(lr, d, parts_d)) {
+            return invalid_model();
+        }
     }
     ExactAccumulator gamma;
     ExactAccumulator kappa;
@@ -288,6 +356,10 @@ HVEN_CERT_NOINLINE LineModel exact_line_body(const SymCsrView &h, std::span<cons
             kappa.add_product({d[j], v, d[h.inner[p]]});
         }
     }
+    if (!low_rank_empty(lr)) {
+        low_rank_add_quadratic(gamma, lr, parts_x, parts_d);
+        low_rank_add_quadratic(kappa, lr, parts_d, parts_d);
+    }
     const Enclosure g = enclose(gamma);
     const Enclosure k = enclose(kappa);
     if (!std::isfinite(g.hi) || !std::isfinite(k.lo) || !std::isfinite(k.hi)) {
@@ -298,10 +370,18 @@ HVEN_CERT_NOINLINE LineModel exact_line_body(const SymCsrView &h, std::span<cons
 
 HVEN_CERT_NOINLINE ObjectiveChange change_body(const SymCsrView &h, std::span<const double> c,
                                                std::span<const double> x,
-                                               std::span<const double> x_plus) {
+                                               std::span<const double> x_plus,
+                                               LowRankParts &parts_x, LowRankParts &parts_plus) {
     constexpr ObjectiveChange kNoAnswer{false, false, kNaN};
     if (!finite_span(c) || !finite_span(x) || !finite_span(x_plus)) {
         return kNoAnswer;
+    }
+    const LowRankView &lr = h.low_rank;
+    if (!low_rank_empty(lr)) {
+        if (!low_rank_exact_parts(lr, x, parts_x) ||
+            !low_rank_exact_parts(lr, x_plus, parts_plus)) {
+            return kNoAnswer;
+        }
     }
     ExactAccumulator twice; // H is finite (CheckedHessian)
     for (Index j = 0; j < h.n; ++j) {
@@ -312,6 +392,10 @@ HVEN_CERT_NOINLINE ObjectiveChange change_body(const SymCsrView &h, std::span<co
             twice.add_product({x_plus[j], h.values[p], x_plus[k]});
             twice.add_product({x[j], h.values[p], x[k]}, true);
         }
+    }
+    if (!low_rank_empty(lr)) {
+        low_rank_add_quadratic(twice, lr, parts_plus, parts_plus);
+        low_rank_add_quadratic(twice, lr, parts_x, parts_x, true);
     }
     const bool falls = twice.sign() == ExactSign::kNegative;
     const Enclosure e = enclose(twice);
@@ -331,9 +415,12 @@ CheckedHessian::CheckedHessian(SymCsrView h) : h_(h) {
         const FpEnvGuard guard;
         values_finite_ = finite_values(h_);
     }
-    terms_fit_ = h_.n < kMaxCertTerms;
+    const LowRankView &lr = h_.low_rank;
+    terms_fit_ = h_.n < kMaxCertTerms && lr.vars < kMaxCertTerms && lr.p < kMaxCertTerms &&
+                 lr.q < kMaxCertTerms && lr.p + lr.q < kMaxCertTerms;
+    const Index extra = lr.p + lr.q;
     for (Index j = 0; terms_fit_ && j < h_.n; ++j) {
-        terms_fit_ = h_.outer[j + 1] - h_.outer[j] < kMaxCertTerms;
+        terms_fit_ = h_.outer[j + 1] - h_.outer[j] < kMaxCertTerms - extra;
     }
 }
 
@@ -345,6 +432,25 @@ void check_csr(const SymCsrView &h) {
     if (h.n < 0 || (h.outer == nullptr && h.n > 0)) {
         throw std::invalid_argument(
             fmt::format("descent certificate: malformed H view (n {})", h.n));
+    }
+    const LowRankView &lr = h.low_rank;
+    if (lr.vars < 0 || lr.p < 0 || lr.q < 0) {
+        throw std::invalid_argument(
+            fmt::format("descent certificate: malformed H low-rank view (vars {}, p {}, q {})",
+                        lr.vars, lr.p, lr.q));
+    }
+    if (lr.vars > h.n) {
+        throw std::invalid_argument(fmt::format(
+            "descent certificate: H low-rank part acts on {} variables, more than its order {}",
+            lr.vars, h.n));
+    }
+    if (lr.p > 0 && (lr.theta == nullptr || (lr.vars > 0 && lr.u == nullptr))) {
+        throw std::invalid_argument(fmt::format(
+            "descent certificate: H low-rank part has {} columns but no u or theta array", lr.p));
+    }
+    if (lr.q > 0 && lr.vars > 0 && lr.v == nullptr) {
+        throw std::invalid_argument(fmt::format(
+            "descent certificate: H low-rank part has {} columns but no v array", lr.q));
     }
     if (h.n == 0 && h.outer == nullptr) {
         return;
@@ -422,8 +528,12 @@ bool gradient_with_bound(const CheckedHessian &h, std::span<const double> g,
     if (!h.values_finite() || !h.terms_fit() || !FpEnvGuard::supported()) {
         return false;
     }
+    LowRankWork work;
+    if (!low_rank_empty(view.low_rank)) {
+        work.prepare(view.low_rank);
+    }
     const FpEnvGuard guard;
-    return gradient_body(view, g, x, g_hat, eps_g);
+    return gradient_body(view, g, x, g_hat, eps_g, work);
 }
 
 ObjectiveRange objective_bounds(std::span<const double> c, std::span<const double> g_hat,
@@ -448,8 +558,12 @@ bool hessian_product_with_bound(const CheckedHessian &h, std::span<const double>
     if (!h.values_finite() || !h.terms_fit() || !FpEnvGuard::supported()) {
         return false;
     }
+    LowRankWork work;
+    if (!low_rank_empty(view.low_rank)) {
+        work.prepare(view.low_rank);
+    }
     const FpEnvGuard guard;
-    return product_body(view, d, h_d, eps_h);
+    return product_body(view, d, h_d, eps_h, work);
 }
 
 LineModel exact_line_model(const CheckedHessian &h, std::span<const double> c,
@@ -461,8 +575,14 @@ LineModel exact_line_model(const CheckedHessian &h, std::span<const double> c,
     if (!h.values_finite() || !FpEnvGuard::supported()) {
         return invalid_model();
     }
+    LowRankParts parts_x;
+    LowRankParts parts_d;
+    if (!low_rank_empty(view.low_rank)) {
+        parts_x.prepare(view.low_rank);
+        parts_d.prepare(view.low_rank);
+    }
     const FpEnvGuard guard;
-    return exact_line_body(view, c, x, d);
+    return exact_line_body(view, c, x, d, parts_x, parts_d);
 }
 
 ObjectiveChange exact_change(const CheckedHessian &h, std::span<const double> c,
@@ -474,8 +594,14 @@ ObjectiveChange exact_change(const CheckedHessian &h, std::span<const double> c,
     if (!h.values_finite() || !FpEnvGuard::supported()) {
         return {false, false, kNaN};
     }
+    LowRankParts parts_x;
+    LowRankParts parts_plus;
+    if (!low_rank_empty(view.low_rank)) {
+        parts_x.prepare(view.low_rank);
+        parts_plus.prepare(view.low_rank);
+    }
     const FpEnvGuard guard;
-    return change_body(view, c, x, x_plus);
+    return change_body(view, c, x, x_plus, parts_x, parts_plus);
 }
 
 } // namespace hven::detail::cert

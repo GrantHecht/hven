@@ -70,6 +70,11 @@ struct Problem {
     Labels column_start{0};
     Labels row;
     Row entry;
+    bool has_low_rank = false;
+    Index lr_vars = 0;
+    Index lr_p = 0;
+    Index lr_q = 0;
+    Row lr_u, lr_theta, lr_v;
     Labels outer{0};
     Labels inner;
     Row hessian_entry;
@@ -136,7 +141,12 @@ struct Problem {
         upper[j] = up;
     }
     [[nodiscard]] SymCsrView hessian() const {
-        return {static_cast<Index>(h.size()), outer.data(), inner.data(), hessian_entry.data()};
+        SymCsrView out{static_cast<Index>(h.size()), outer.data(), inner.data(),
+                       hessian_entry.data()};
+        if (has_low_rank) {
+            out.low_rank = {lr_vars, lr_p, lr_q, lr_u.data(), lr_theta.data(), lr_v.data()};
+        }
+        return out;
     }
     [[nodiscard]] ScaledRows rows() const {
         return {start, column, value, stored_lower, stored_upper, exponent};
@@ -1417,6 +1427,44 @@ TEST(RayReportRandom, ThePointsUpToTheLengthAreGoodAndNoLongerOnesAreLeftOut) {
     EXPECT_GT(finite, 200);
     EXPECT_GT(infinite, 10);
     EXPECT_GT(falls, 100);
+}
+
+// A ray on variables outside the low-rank part has H d = 0 exactly, since every inner product is
+// 0; a ray on them has not. In the second case the product with H is not zero and the missed row
+// leaves the report without a proof.
+TEST(RayReport, ALowRankProductIsProvedOnlyWhereItsInnerProductsVanish) {
+    Problem p({{0.0, 0.0, 1.0}}, 3, {}, {}, Rows(3, Row(3, 0.0)));
+    p.sides(0, 0.0, kInf);
+    p.has_low_rank = true;
+    p.lr_vars = 1;
+    p.lr_p = 1;
+    p.lr_q = 0;
+    p.lr_u = {1.0};
+    p.lr_theta = {1.0};
+    const Row missed{0.0, 0.0, -1.0};
+    const Row outside{0.0, 0.0, 1.0};
+    const RayReport clear = report(p, missed, outside, -1.0, 0.0, 1e-9);
+    EXPECT_TRUE(clear.stands);
+    const Row on_it{1.0, 0.0, 1.0};
+    const RayReport coupled = report(p, missed, on_it, -1.0, 0.0, 1e-9);
+    EXPECT_FALSE(coupled.stands);
+}
+
+// The low-rank product u theta u' - v v' can vanish with nonzero inner products: that is not
+// necessary for H d = 0, and the report does not claim it.
+TEST(RayReport, AZeroLowRankProductWithNonzeroInnerProductsIsNotProved) {
+    Problem p({{0.0, 0.0, 1.0}}, 3, {}, {}, Rows(3, Row(3, 0.0)));
+    p.sides(0, 0.0, kInf);
+    p.has_low_rank = true;
+    p.lr_vars = 1;
+    p.lr_p = 1;
+    p.lr_q = 1;
+    p.lr_u = {1.0};
+    p.lr_theta = {1.0};
+    p.lr_v = {1.0};
+    const Row missed{0.0, 0.0, -1.0};
+    const RayReport r = report(p, missed, Row{1.0, 0.0, 1.0}, -1.0, 0.0, 1e-9);
+    EXPECT_FALSE(r.stands);
 }
 
 } // namespace

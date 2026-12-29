@@ -1151,4 +1151,50 @@ TEST(SmallestEigenvalue, RandomMatrices) {
     EXPECT_GT(refused, 100); // the singular ones
 }
 
+// The sparse disc bound plus the trace of v v' over the basic rows contains the low-rank part's
+// negative curvature; with u alone it stays 0, since u theta u' only lowers -H_BB.
+TEST(NegativeCurvature, TheVPartIsInTheBoundAndUIsLeftOut) {
+    const Problem p(2, Rows{{1.0, 0.0}, {0.0, 1.0}}, Rows{{0.0, 0.0}, {0.0, 0.0}}, {0, 1}, {});
+    const ReducedBasis b = p.basis(0);
+    const std::vector<double> v{1.0, 0.0};
+    SymCsrView view = p.hessian();
+    view.low_rank = {2, 0, 1, nullptr, nullptr, v.data()};
+    const double g = basic_negative_curvature(b, view);
+    EXPECT_GE(g, 1.0);
+    EXPECT_LE(g, 1.0 + 0x1p-50);
+    const std::vector<double> u{1.0, 0.0};
+    const double theta = 1.0;
+    view.low_rank = {2, 1, 0, u.data(), &theta, nullptr};
+    EXPECT_EQ(basic_negative_curvature(b, view), 0.0);
+}
+
+// Small multiples of a quarter: the bound encloses the exact eigenvalue of -H_BB, like the one from
+// the full matrix.
+TEST(NegativeCurvature, ALowRankPartAndTheFullMatrixBothEncloseTheExactValue) {
+    const Problem p(2, Rows{{1.0, 0.0}, {0.0, 1.0}}, Rows{{-2.0, 0.5}, {0.5, 1.0}}, {0, 1}, {});
+    const ReducedBasis b = p.basis(0);
+    const std::vector<double> u{0.5, -0.25};
+    const double theta = 1.0;
+    const std::vector<double> v{0.25, 0.75};
+    SymCsrView view = p.hessian();
+    view.low_rank = {2, 1, 1, u.data(), &theta, v.data()};
+    Rows full(2, Row(2, 0.0));
+    for (std::size_t j = 0; j < 2; ++j) {
+        for (std::size_t i = 0; i < 2; ++i) {
+            full[j][i] = p.h[j][i] + theta * u[j] * u[i] - v[j] * v[i];
+        }
+    }
+    const Problem q(2, Rows{{1.0, 0.0}, {0.0, 1.0}}, full, {0, 1}, {});
+    const double low = basic_negative_curvature(b, view);
+    const double whole = basic_negative_curvature(b, q.hessian());
+    std::vector<Exact> exact(2, Exact(2));
+    for (std::size_t j = 0; j < 2; ++j) {
+        for (std::size_t i = 0; i < 2; ++i) {
+            exact[j][i] = decode(full[j][i]);
+        }
+    }
+    EXPECT_TRUE(eigenvalues_from(exact, decode(-low)));
+    EXPECT_TRUE(eigenvalues_from(exact, decode(-whole)));
+}
+
 } // namespace
