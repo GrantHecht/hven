@@ -11900,6 +11900,24 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.stop_return_best = stop_return_best;
         return outcome;
     };
+    // A major that asked for a restoration ends here; `refused` is the end where the solve does not
+    // go on. The row is pushed AFTER the call, so that it says whether the phase was entered.
+    // THE PARENT'S LATCH IS READ BEFORE THIS ROW'S OWN EVENT FIRES. A stop taken INSIDE the
+    // restoration sub-solve -- through the forwarder, or as the sub-solve's own kInterrupted
+    // arriving in the status switch -- has already set it, and the parent must then exit
+    // kInterrupted on EVERY restoration-return arm (except that a stop on a CONVERGED phase's
+    // terminal row is cleared by enter_restoration on the exits, and the verdict it reached there
+    // is the exit). Read ABOVE the push for the same reason the exit conjunction reads it above its
+    // own: a kStop returned on THIS row, which is the public call's terminal row on the kExited
+    // routes, is a no-op.
+    auto leave_restoration = [&](RestorationOutcome outcome, MajorOutcome refused) {
+        mj.interrupted_exit = st.interrupted;
+        mj.token_exit = st.token_interrupt;
+        mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
+        push_history(mj.row);
+        return outcome == RestorationOutcome::kResumed ? MajorOutcome::kContinue
+                                                       : end_with_attempt(refused);
+    };
     // THE NON-FINITE STEP ROLLBACK. The strategy judges a trial on f and
     // c alone, so a point whose gradient, Jacobian or Hessian is not finite can be
     // ACCEPTED and committed (YORKNET: free pipe flows landing on q = 0 exactly, where
@@ -14092,29 +14110,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 !allow_restoration_) {
                 ++st.out.counters.diagnostics.restoration_curvature_switches;
             }
-            // THE PARENT'S LATCH, READ BEFORE THIS ROW'S OWN EVENT FIRES.
-            // A stop taken INSIDE the restoration
-            // sub-solve -- through the forwarder, or as the sub-solve's own
-            // kInterrupted arriving in the status switch -- has already set it,
-            // and the parent must then exit kInterrupted on EVERY
-            // restoration-return arm (except that a stop on a
-            // CONVERGED phase's terminal row is cleared by enter_restoration on the
-            // exits, and the verdict it reached there is the exit). Read ABOVE the push for the
-            // same reason the exit conjunction reads it above its own: a kStop returned on THIS
-            // row, which is the public call's terminal row on the kExited routes, is a no-op.
-            mj.interrupted_exit = st.interrupted;
-            mj.token_exit = st.token_interrupt;
-            mj.row.restoration_entered = elastic_outcome != RestorationOutcome::kRefused;
-            push_history(mj.row);
-            if (elastic_outcome == RestorationOutcome::kResumed) {
-                return MajorOutcome::kContinue;
-            }
             // qs_e (the elastic re-solve) is in the AUGMENTED
             // (original + slack) variable space, so it is never a
             // valid activity source here -- THE SEED IS THE FALLBACK, which
             // is why this exit's tag is kFinishRestorationSeed and not the
             // kFinishRestorationQp the other three restoration exits use.
-            return end_with_attempt(MajorOutcome::kFinishRestorationSeed);
+            return leave_restoration(elastic_outcome, MajorOutcome::kFinishRestorationSeed);
         }
 
         mj.qs = elastic_answer ? std::move(*elastic_answer)
@@ -14272,22 +14273,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 }
                 // PUSHED AFTER THE CALL, as at every request site.
                 const RestorationOutcome outcome = enter_restoration(st, mj, seam, bridge, iter);
-                // The parent's latch, read before this row's own event fires;
-                // see the elastic requester above.
-                mj.interrupted_exit = st.interrupted;
-                mj.token_exit = st.token_interrupt;
-                mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
-                push_history(mj.row);
-                if (outcome == RestorationOutcome::kResumed) {
-                    return MajorOutcome::kContinue;
-                }
                 // `mj.qs` is THIS failed solve's own activity, in the
                 // ORIGINAL variable space, describing the region
                 // around x -- see WARM SEEDING above for why that is
                 // meaningful even though the solve failed. Not used
                 // if restoration moved x away from it, which is exactly what
                 // the caller's kFinishRestorationQp arm decides.
-                return end_with_attempt(MajorOutcome::kFinishRestorationQp);
+                return leave_restoration(outcome, MajorOutcome::kFinishRestorationQp);
             }
             push_history(mj.row);
             take_rung(rung);
@@ -14929,20 +14921,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // correction would have left `verdict` an accept.
             const RestorationOutcome outcome =
                 enter_restoration(st, mj, seam, bridge, iter, {&mj.x_trial, &mj.ev_trial});
-            // The parent's latch, read before this row's own event fires; see
-            // the elastic requester above.
-            mj.interrupted_exit = st.interrupted;
-            mj.token_exit = st.token_interrupt;
-            mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
-            push_history(mj.row);
-            if (outcome == RestorationOutcome::kResumed) {
-                return MajorOutcome::kContinue;
-            }
             // `mj.qs` is the REJECTED trial's own (kOptimal) solution,
             // still describing the region around x (x has not moved
             // -- unless restoration itself moved it; see
             // st.resto.moved_x's own note).
-            return end_with_attempt(MajorOutcome::kFinishRestorationQp);
+            return leave_restoration(outcome, MajorOutcome::kFinishRestorationQp);
         }
         push_history(mj.row);
         // THE REJECTION SHRINK (KLV Sec. 2.3.1 under sqp.trust_region_shrink_to_step: below
@@ -14976,18 +14959,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             stop_phase_on_qp_failure_ && !allow_restoration_) {
             ++st.out.counters.diagnostics.restoration_curvature_switches;
         }
-        // The parent's latch, read before this row's own event fires; see the
-        // elastic requester above.
-        mj.interrupted_exit = st.interrupted;
-        mj.token_exit = st.token_interrupt;
-        mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
-        push_history(mj.row);
-        if (outcome == RestorationOutcome::kResumed) {
-            return MajorOutcome::kContinue;
-        }
         // Same reasoning as the kReject/floor exit just above: `mj.qs`
         // still describes x unless restoration moved it.
-        return end_with_attempt(MajorOutcome::kFinishRestorationQp);
+        return leave_restoration(outcome, MajorOutcome::kFinishRestorationQp);
     }
 
     push_history(mj.row);
