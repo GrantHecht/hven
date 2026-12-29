@@ -84,8 +84,10 @@ void finish_result(const SqpSolverImpl &engine, const Problem &problem, const So
         engine.last_unmeasured_reason(), engine.last_proved_distance(),
         engine.inner_failures().clause(),
         // Where the end was checked, the check has the later word.
-        end.word == detail::EndWord::kNotAsked && engine.kernel_counts().descent_left,
-        engine.kernel_counts().way_down_refused, detail::end_clause(end, result.status));
+        end.word == detail::EndWord::kNotAsked && engine.kernel_counts().descent_left &&
+            reads_exact_hessian(engine.options()),
+        engine.kernel_counts().way_down_refused && reads_exact_hessian(engine.options()),
+        detail::end_clause(end, result.status));
     if (const std::string relative = engine.relative_test_clause(result); !relative.empty()) {
         result.message += "; " + relative;
     }
@@ -119,9 +121,9 @@ SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
     // running solve, its problem's tallies and last_result() as they were.
     const detail::PublicSolveScope in_flight = engine.enter_public_solve();
     engine.set_last_result(SqpResult{});
-    // Ahead of everything below: laying a model's bridge can evaluate its derivatives.
-    engine.refuse_lifted_hessian_on_kernel(problem.num_variables());
     try {
+        // Ahead of everything below: laying a model's bridge can evaluate its derivatives.
+        engine.refuse_lifted_hessian_on_kernel(problem.num_variables());
         const detail::SqpTarget target = detail::ProblemAccess::sqp_target(
             problem, reads_exact_hessian(engine.options()), engine.options().common.infinite_bound);
         detail::ProblemAccess::reset_work(problem);

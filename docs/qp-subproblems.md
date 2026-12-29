@@ -221,6 +221,8 @@ proofs: proofs/lean (QpKernelProofs), merged separately.)
 - **Interior-point QP engine.** `indicated` on `ipqp_proximal_kkt` (with the barrier parameter and
   the kept-tight bound sides) when the final read was clean; an answer whose certificate was
   downgraded carries the basis alone, so `unverified` on a nonconvex QP.
+- **Active-set kernel** (`sqp.active_set_kernel`). `unverified`; no inertia read is made. With
+  `sqp.certify_second_order` a proof found shows in the result's message and not in this label.
 
 `QpInertiaCounts::perturbed_pivots` is absent where the backend reports no perturbed-pivot count
 (Apple Accelerate): absent means unknown, never zero.
@@ -266,10 +268,10 @@ modified on the critical cone.
 ### Declared convexity
 
 `qp.hessian_known_convex` (a caller's assertion that `H` is positive semidefinite up to the
-rounding of its entries, never verified; the SQP engine sets it in quasi-Newton mode) is **never
-credited**: an answer whose only convexity ground is the assertion reads `indicated` or
-`unverified`, with `hessian_declared_convex` true. A `kOptimal` answer labelled `unverified` is
-therefore possible.
+rounding of its entries, never verified; the SQP engine sets it in quasi-Newton mode on its QP
+engines, but not on the active-set kernel) is **never credited**: an answer whose only convexity
+ground is the assertion reads `indicated` or `unverified`, with `hessian_declared_convex` true. A
+`kOptimal` answer labelled `unverified` is therefore possible.
 
 ### Where you see it
 

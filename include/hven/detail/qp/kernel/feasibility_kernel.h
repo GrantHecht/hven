@@ -250,7 +250,8 @@ enum class KernelStatus : std::uint8_t {
     ///
     /// None of this says that the objective is within a tolerance of the best value. No limit on
     /// the sum of the row violations is read. kOptimal alone never stands for descent: the
-    /// objective at x can be above that of the start, and finished->caps.objective encloses it.
+    /// objective at x can be above that of the start; finished->caps.objective encloses it only
+    /// with KernelOptions::certify_second_order.
     ///
     /// The statement is one of BACKWARD ERROR, in exact arithmetic at the returned x and
     /// multipliers. Every row is met within feasibility_tolerance, every bound exactly. There are

@@ -784,6 +784,20 @@ TEST(SqpQnKernel, ARungHasTheMatrix) {
     EXPECT_EQ(k.r.status, SolveStatus::kOptimal);
     EXPECT_NEAR(k.r.x(0), 6.0, 1e-6);
     EXPECT_NEAR(k.r.x(1), -1.9, 1e-5);
+    bool convex_rung = false;
+    for (const IterationRecord &row : k.r.history) {
+        if (!row.sqp->qp_second_order) {
+            continue;
+        }
+        const QpSecondOrderDiagnostics &d = *row.diagnostics.sqp->qp_second_order_diagnostics;
+        EXPECT_EQ(d.formulation, QpFormulation::kQuasiNewtonMixedLift);
+        EXPECT_FALSE(d.hessian_declared_convex);
+        if (*row.sqp->qp_second_order == QpSecondOrder::kConvex) {
+            EXPECT_EQ(d.convexity_basis, std::optional(QpConvexityBasis::kStructural));
+            convex_rung = true;
+        }
+    }
+    EXPECT_TRUE(convex_rung);
     expect_the_same_way(k, run_on(model, o, false).r);
 }
 

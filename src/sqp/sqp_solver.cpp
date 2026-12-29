@@ -2769,7 +2769,7 @@ struct SideAnswer {
 SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapter &adapter,
                                 const detail::KernelQpRequest &request,
                                 detail::SideKernelCounts &count, bool infeasible_is_failure,
-                                detail::InnerFailures *failures) {
+                                detail::InnerFailures *failures, detail::QnLiftBridge *qn) {
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; `count` has its calls and
     // ends (elastic_kernel_counts(), correction_kernel_counts()).
     detail::KernelQpAnswer a =
@@ -2791,6 +2791,9 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
         a.solution.x = Vec::Zero(request.qp.n());
         a.solution.counters.minor_iters = a.iterations;
         a.solution.counters.factorizations = a.factorizations;
+    }
+    if (qn != nullptr) {
+        a.solution.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;
     }
     return {std::move(a.solution), a.refusal, taken_refused, a.start_refused};
 }
@@ -2814,19 +2817,20 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                                         const detail::kernel::KernelStart *start,
                                         detail::QnLiftBridge *qn) {
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
-    SideAnswer a = solve_side_on_kernel(detail::InnerPlace::kElasticKernel, kernel.adapter,
-                                        {.qp = with_hessian(qp, qn),
-                                         .seed = &seed,
-                                         .stop = kernel.stop,
-                                         .deadline = kernel.deadline,
-                                         .inexact = &bounds,
-                                         .compare_with_zero = false,
-                                         .nlp_feasibility_tol = opts.common.feasibility_tol,
-                                         .take_lower_step = true,
-                                         .leave_points = false,
-                                         .row_limit = kernel.row_limit,
-                                         .start = start},
-                                        kernel.counts, /*infeasible_is_failure=*/true, failures);
+    SideAnswer a =
+        solve_side_on_kernel(detail::InnerPlace::kElasticKernel, kernel.adapter,
+                             {.qp = with_hessian(qp, qn),
+                              .seed = &seed,
+                              .stop = kernel.stop,
+                              .deadline = kernel.deadline,
+                              .inexact = &bounds,
+                              .compare_with_zero = false,
+                              .nlp_feasibility_tol = opts.common.feasibility_tol,
+                              .take_lower_step = true,
+                              .leave_points = false,
+                              .row_limit = kernel.row_limit,
+                              .start = start},
+                             kernel.counts, /*infeasible_is_failure=*/true, failures, qn);
     if (start != nullptr) {
         ++(a.start_refused ? kernel.counts.failed_end_refused : kernel.counts.started_from_failed);
     }
@@ -8746,7 +8750,7 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
          .row_limit = detail::qp_row_limit(
              {qp, st.x, std::min(st.delta, opts_.qp.trust_region_radius), st.solve_scaling,
               opts_.common.feasibility_tol, opts_.qp.feasibility_tol})},
-        correction_kernel_counts_, /*infeasible_is_failure=*/false, &inner_failures_);
+        correction_kernel_counts_, /*infeasible_is_failure=*/false, &inner_failures_, qn);
     if (a.refusal == detail::KernelQpRefusal::kIterationLimit) {
         // Still a failed correction; soc_qp_iteration_limits reads the status.
         a.solution.status = QpStatus::kIterationLimit;

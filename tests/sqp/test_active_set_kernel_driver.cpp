@@ -450,6 +450,11 @@ TEST(ActiveSetKernelDriver, ALiftedQuasiNewtonHessianIsRefusedBeforeAnythingIsEv
                 EXPECT_NE(what.find(named), std::string::npos) << what;
             }
         }
+        const SqpResult &last = s.last_result();
+        EXPECT_EQ(last.status, SolveStatus::kInterrupted);
+        EXPECT_EQ(last.stop_reason, StopReason::kException);
+        EXPECT_EQ(last.x, m.start_point());
+        EXPECT_NE(last.message.find("active_set_kernel"), std::string::npos) << last.message;
         EXPECT_EQ(m.evaluations, before);
     };
     {
