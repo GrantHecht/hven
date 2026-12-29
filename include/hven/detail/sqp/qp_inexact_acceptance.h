@@ -39,10 +39,11 @@
 // s = max(1, ||g||inf, ||Hx||inf), the NLP's test of the stationarity is absolute. So only where s
 // is near 1 is an accepted defect a decade under the NLP's own resolution and invisible to its
 // tests; where s is large it can be s times larger, and the NLP's test, which prices anew, sees it.
-// Because the NLP's optimality measure exceeds its tolerance at every non-terminal iterate,
-// the rule is a subset of the inexact-SQP termination tests (Byrd-Curtis-Nocedal 2008 Test I;
-// Curtis-Johnson-Robinson-Waechter 2014 (2.17)) at kappa = 0.1, the funnel supplying the model
-// reduction. It names no gray-row constant and no far-field forcing term.
+// The rule follows the idea of the inexact-SQP termination tests (Byrd-Curtis-Nocedal 2008 Test I;
+// Curtis-Johnson-Robinson-Waechter 2014 (2.17)), with kappa = 0.1. It is not one of them: they
+// also ask for a reduction of their merit function's model, and here the funnel judges the step.
+// So their convergence results are not claimed. It names no gray-row constant and no far-field
+// forcing term.
 //
 // An ACCEPTED answer is an ordinary step: the caller treats it exactly as a certified one
 // (multipliers adopted, SOC and radius growth allowed); its QpSolution::certificate still reads
