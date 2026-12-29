@@ -889,6 +889,12 @@ QpProblem AssemblyEvalSeam::build_subproblem(const NlpEval &ev, const Vec &x, co
     QpProblem qp;
     this->publish_matrix(hessian_, hessian_pattern_, qp.H);
     qp.H.makeCompressed();
+    this->fill_all_but_hessian(qp, ev, x, obj_scale);
+    return qp;
+}
+
+void AssemblyEvalSeam::fill_all_but_hessian(QpProblem &qp, const NlpEval &ev, const Vec &x,
+                                            double obj_scale) const {
     // `ev.grad` ALREADY CARRIES the objective factor -- it was applied where the
     // gradient was produced -- so the layer must not appear a second time here.
     // What multiplies it is only the caller's own Lagrangian objective weight,
@@ -907,7 +913,6 @@ QpProblem AssemblyEvalSeam::build_subproblem(const NlpEval &ev, const Vec &x, co
     qp.upper = upper_ - x;
     detail::clamp_shifted_box(qp.lower, qp.upper);
     qp.infinite_bound = kSubproblemInfiniteBound;
-    return qp;
 }
 
 std::vector<char> AssemblyEvalSeam::nonlinear_variables() {
@@ -963,21 +968,7 @@ QpProblem AssemblyEvalSeam::build_subproblem_without_hessian(const NlpEval &ev, 
     qp.H = SpMatRM(primal_vars_, primal_vars_);
     qp.H.setFromTriplets(t.begin(), t.end());
     qp.H.makeCompressed();
-    // The remaining blocks are build_subproblem's, line for line.
-    qp.g = obj_scale * ev.grad;
-
-    qp.Ae = ev.Je;
-    qp.Ae.makeCompressed();
-    qp.be = -ev.ce;
-
-    qp.Ai = ev.Ji;
-    qp.Ai.makeCompressed();
-    qp.bi = -ev.ci;
-
-    qp.lower = lower_ - x;
-    qp.upper = upper_ - x;
-    detail::clamp_shifted_box(qp.lower, qp.upper);
-    qp.infinite_bound = kSubproblemInfiniteBound;
+    this->fill_all_but_hessian(qp, ev, x, obj_scale);
     return qp;
 }
 

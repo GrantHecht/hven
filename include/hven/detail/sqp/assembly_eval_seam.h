@@ -359,6 +359,9 @@ class AssemblyEvalSeam {
     /// @p x (NlpEval::rows), without a call of the problem, and multiplies f, cE and cI by the
     /// installed factors if the scaling is active.
     void finish_values(NlpEval &ev, const Vec &x) const;
+    // The blocks of a subproblem at x beside its Hessian.
+    void fill_all_but_hessian(QpProblem &qp, const NlpEval &ev, const Vec &x,
+                              double obj_scale) const;
 
     /// Multiplies a freshly-produced bundle's DERIVATIVE half by the installed
     /// factors: the two Jacobians always, the gradient only when
