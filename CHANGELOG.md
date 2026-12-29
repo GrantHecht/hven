@@ -194,6 +194,9 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP: removed experimental options
 
+Code that uses the typed tag of a removed key, such as
+`set<experimental::SqpTrustRegionReset>(…)`, no longer compiles.
+
 - **Removed: experimental key `sqp.trust_region_reset` (id 19).** An accepted step carries its radius
   on, as with the key off, which was the default. Our test runs showed no gain from the key, and the
   convergence proof does not need it: a carried radius never falls below `trust_region_min`. Setting
@@ -1168,8 +1171,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   times the largest multiplier (if that is above 1), at most 1 and 1e-4. This can end a solve
   whose multipliers are large and whose residuals rounding keeps above an absolute tolerance. It is
   a weaker statement, and `docs/statuses.md` says how. Feasibility is tested as before, the
-  residuals are reported as before, and the message says so where one is above `optimality_tol`.
-  Without the key nothing changes.
+  residuals are reported as before, and the message says so where `stationarity` or
+  `convergence.complementarity` is above `optimality_tol`. Without the key nothing changes.
 - **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No

@@ -1688,7 +1688,8 @@ double largest_price(const SqpResult &r) {
 std::string SqpSolverImpl::relative_test_clause(const SqpResult &result) const {
     const double tol = opts_.common.optimality_tol;
     if (result.status != SolveStatus::kOptimal || !experimental_.relative_optimality_test ||
-        (result.stationarity <= tol && result.convergence.complementarity <= tol)) {
+        (result.stationarity <= tol && result.convergence.complementarity <= tol &&
+         finish_absolute_at_cut_)) {
         return {};
     }
     return fmt::format("optimality_tol is met relative to the largest multiplier, {:.3g}, not "
@@ -1948,6 +1949,13 @@ std::string detail::describe_failing_test(const FailingTest &in) {
     const ProblemScaling &sc = in.scaling;
     const double objf = sc.active ? sc.obj : 1.0;
     const Index n = in.x.size();
+    const auto limit_words = [&](double limit) {
+        if (!in.option_optimality_tol || *in.option_optimality_tol == limit) {
+            return fmt::format("optimality_tol {:.3g}", limit);
+        }
+        return fmt::format("limit {:.3g}, optimality_tol {:.3g} relative to the largest multiplier",
+                           limit, *in.option_optimality_tol);
+    };
     double tol = in.optimality_tol.stationarity;
 
     if (!stationarity_within(k, tol)) {
@@ -2003,9 +2011,8 @@ std::string detail::describe_failing_test(const FailingTest &in) {
         }
         const double unit = objf * in.d(worst);
         const double s = s_worst / unit;
-        std::string out = fmt::format("the stationarity of variable {} is {:.3g} (optimality_tol "
-                                      "{:.3g})",
-                                      worst, s, tol);
+        std::string out = fmt::format("the stationarity of variable {} is {:.3g} ({})", worst, s,
+                                      limit_words(tol));
         if (std::isfinite(size / unit)) {
             out += fmt::format(", a sum of terms of size {:.3g}", size / unit);
         }
@@ -2079,9 +2086,8 @@ std::string detail::describe_failing_test(const FailingTest &in) {
     tol = in.optimality_tol.complementarity;
     if (!(k.complementarity <= tol)) {
         return what.empty() ? std::string()
-                            : fmt::format("the price times the slack of {} is {:.3g} "
-                                          "(optimality_tol {:.3g})",
-                                          what, worst, tol);
+                            : fmt::format("the price times the slack of {} is {:.3g} ({})", what,
+                                          worst, limit_words(tol));
     }
     worst = 0.0;
     what.clear();
@@ -5830,6 +5836,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
         });
     }
     finish_exported_feasibility_price_ = false;
+    finish_absolute_at_cut_ = true;
     finish_cleared_prices_ = false;
     columns_finished_ = false;
     missing_at_return_ = MissingValues{};
@@ -15926,6 +15933,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // blocks are then empty.
     const detail::ProblemScaling sc = seam.scaling();
     finish_exported_feasibility_price_ = multipliers_are_caller_scale;
+    finish_absolute_at_cut_ = true;
     finished_radius_ = warm.tr_radius;
     out.status = status;
     if (finish_state_ != nullptr) {
@@ -16334,6 +16342,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             return caller_units ? verdict_at(tol).complementarity_accepted
                                 : at_cut.complementarity <= tol;
         };
+        finish_absolute_at_cut_ = stationary_within(opts_.common.optimality_tol) &&
+                                  complementary_within(opts_.common.optimality_tol);
         const bool stationary = stationary_within(at_cut.limits.stationarity);
         if (!stationary || !complementary_within(at_cut.limits.complementarity)) {
             const bool acceptable =
@@ -16770,6 +16780,7 @@ std::string SqpSolverImpl::describe_failing_test(const SolveState &st, const Maj
                                           .scaling = st.solve_scaling,
                                           .hessian = st.qn ? nullptr : &st.qp.H,
                                           .optimality_tol = mj.kkt.limits,
+                                          .option_optimality_tol = opts_.common.optimality_tol,
                                           .feasibility_tol = opts_.common.feasibility_tol});
 }
 

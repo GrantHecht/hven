@@ -186,9 +186,7 @@ struct SqpMajorRow {
     bool cap_binding = false;
     /// The globalization strategy's verdict on this trial. It is the strategy's
     /// OWN verdict iff `qp_solved && qp_status == QpStatus::kOptimal`; on any
-    /// other row no strategy was consulted. One exception: a step refused before its trial
-    /// (SqpSolverImpl::use_active_set_kernel) is a kReject that no strategy gave, on a row with
-    /// both. Its trial's fields (pred_df, f_trial, h_trial, switching_ratio) are absent.
+    /// other row no strategy was consulted.
     ///
     /// The default is deliberately kReject, and on a failed-subproblem row it is
     /// more than a safe default -- the row really was a rejection. So a consumer

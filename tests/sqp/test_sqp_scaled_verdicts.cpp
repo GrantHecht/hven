@@ -170,7 +170,7 @@ TEST_P(SqpScaledVerdicts, ASmallSlopeOfLargeTermsIsNotAcceptable) {
     if (GetParam()) {
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_NEAR(r.f, -2e4, 1e-2);
-        // The walk stands behind the kernel, and none of the steps is the walk's.
+        // The kernel answers every subproblem, and none of the steps is the walk's.
         EXPECT_GT(kernel_.asked, 0);
         EXPECT_EQ(kernel_.optimal + kernel_.inexact, kernel_.asked);
         EXPECT_LE(r.stationarity, 1e-5);

@@ -305,4 +305,96 @@ TEST_P(RelativeOptimality, WhereTheCutFailsTheTestThePointIsNotOptimal) {
     EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
 }
 
+/// 5e-3 x + 1000 u with u >= 0 and curvature 1e15 in x: the QP step in x is below the last bit
+/// of x = 1, so the same QP comes up again with the slope 5e-3 and the bound price 1000 of u.
+struct FlatSlope final : Nlp {
+    NlpDimensions dimensions() const override { return {2, 0, 0, 2}; }
+    void bounds(VecRef xl, VecRef xu, VecRef, VecRef) const override {
+        xl << -kInf, 0.0;
+        xu.setConstant(kInf);
+    }
+    double eval_f(ConstVecRef x) const override { return 5e-3 * x[0] + 1000.0 * x[1]; }
+    void eval_grad_f(ConstVecRef, VecRef g) const override { g << 5e-3, 1000.0; }
+    void eval_g(ConstVecRef, VecRef) const override {}
+    void jacobian_structure(IndexVecRef, IndexVecRef) const override {}
+    void eval_jacobian(ConstVecRef, VecRef) const override {}
+    void hessian_structure(IndexVecRef r, IndexVecRef c) const override {
+        r[0] = c[0] = 0;
+        r[1] = c[1] = 1;
+    }
+    void eval_hessian(ConstVecRef, double, ConstVecRef, VecRef v) const override { v << 1e15, 1.0; }
+};
+
+TEST_P(RelativeOptimality, AFailingStationarityNamesTheRelativeLimit) {
+    const auto model = std::make_shared<FlatSlope>();
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.experimental.set<experimental::SqpRelativeOptimalityTest>(true);
+    SqpSolver s(o);
+    detail::SqpSolverAccess::impl(s).use_active_set_kernel(GetParam());
+    Problem problem(model);
+    const SqpResult r = s.solve(problem, Vec{{1.0, 0.0}});
+    ASSERT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+    EXPECT_TRUE(says(r, "the stationarity of variable 0 is 0.005 (limit 0.001, optimality_tol "
+                        "1e-06 relative to the largest multiplier)"))
+        << r.message;
+    EXPECT_FALSE(says(r, "(optimality_tol 0.001)")) << r.message;
+}
+
+/// min 1.11114 u + 100 v with u, v >= 0 and the row u <= 9e-7: at u = 9e-7, v = 0 the bound
+/// price of u is 1.11114 and its product with the distance 9e-7 is 1.00003e-6.
+struct BoundProductAfterCut final : Nlp {
+    NlpDimensions dimensions() const override { return {2, 0, 1, 2}; }
+    void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
+        xl.setZero();
+        xu.setConstant(kInf);
+        gl[0] = -kInf;
+        gu[0] = 9e-7;
+    }
+    double eval_f(ConstVecRef x) const override { return 1.11114 * x[0] + 100.0 * x[1]; }
+    void eval_grad_f(ConstVecRef, VecRef g) const override { g << 1.11114, 100.0; }
+    void eval_g(ConstVecRef x, VecRef g) const override { g[0] = x[0]; }
+    void jacobian_structure(IndexVecRef r, IndexVecRef c) const override {
+        r[0] = 0;
+        c[0] = 0;
+    }
+    void eval_jacobian(ConstVecRef, VecRef v) const override { v[0] = 1.0; }
+    void hessian_structure(IndexVecRef r, IndexVecRef c) const override {
+        r[0] = c[0] = 0;
+        r[1] = c[1] = 1;
+    }
+    void eval_hessian(ConstVecRef, double, ConstVecRef, VecRef v) const override { v.setZero(); }
+};
+
+SqpResult solve_bound_product_after_cut(bool relative, bool kernel) {
+    const auto model = std::make_shared<BoundProductAfterCut>();
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    Problem problem(model);
+    const Vec origin = Vec::Zero(2);
+    const Vec start = (Vec(2) << 9e-7, 0.0).finished();
+    SqpWarmStart warm = SqpSolver(o).solve(problem, origin).sqp_warm_start;
+    detail::SqpWarmState &state = detail::SqpWarmAccess::mutable_state(warm);
+    state.x = start;
+    state.lambda_i = Vec::Constant(1, -5e-5);
+    state.z = Vec::Zero(2);
+    o.experimental.set<experimental::SqpRelativeOptimalityTest>(relative);
+    SqpSolver s(o);
+    detail::SqpSolverAccess::impl(s).use_active_set_kernel(kernel);
+    return s.solve(problem, start, warm);
+}
+
+TEST_P(RelativeOptimality, APointAfterACutSaysItPassesOnlyRelatively) {
+    const SqpResult r = solve_bound_product_after_cut(true, GetParam());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    ASSERT_GT(r.counters.diagnostics.ssn.ssn_sign_swept, 0) << "premise: a price was cut";
+    EXPECT_NEAR(r.x(0), 9e-7, 1e-12);
+    EXPECT_EQ(r.lambda(0), 0.0);
+    EXPECT_LE(r.stationarity, kTol);
+    EXPECT_LE(r.convergence.complementarity, kTol);
+    EXPECT_GT(r.complementarity, kTol) << "premise: the returned product passed relatively";
+    EXPECT_TRUE(says(r, "relative to the largest multiplier, 100")) << r.message;
+}
+
 } // namespace

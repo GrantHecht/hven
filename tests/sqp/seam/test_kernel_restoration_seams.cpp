@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The restoration phase on the active-set kernel, where SqpSolverImpl::use_active_set_kernel(true,
-// false) puts it: whose subproblems are whose, their starts, how their answers are judged, the
+// The restoration phase on the active-set kernel, where SqpSolverImpl::use_active_set_kernel(true)
+// puts it: whose subproblems are whose, their starts, how their answers are judged, the
 // stall window, and what a phase may claim. The refusals come in through KernelQpAdapterSeam
 // (docs/testing.md); the solves behind them are real. Compiled only into hven_sqp_seam_tests.
 

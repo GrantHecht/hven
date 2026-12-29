@@ -100,7 +100,8 @@
       "stationarity and complementarity are within common.optimality_tol times "                   \
       "max(1, the largest multiplier of a row or a bound), in your units, and never above 1 and "  \
       "1e-4. Feasibility is tested as before, the result reports the same residuals, and the "     \
-      "message says so where they are above optimality_tol. It is a weaker statement: an "          \
+      "message says so where stationarity or convergence.complementarity is above "               \
+      "optimality_tol. It is a weaker statement: an "                                              \
       "equality given twice lets the multipliers grow without limit, and with them what the "      \
       "test allows; and with a multiplier of 100 a slope of 1e-4 in a variable passes. False "     \
       "(the default): optimality_tol is an absolute tolerance.")

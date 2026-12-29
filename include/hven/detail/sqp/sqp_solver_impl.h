@@ -511,6 +511,7 @@ struct FailingTest {
     const ProblemScaling &scaling;    ///< the solve's row and objective factors
     const SpMatRM *hessian = nullptr; ///< exact Hessian, upper triangle, or null
     OptimalityLimits optimality_tol;
+    std::optional<double> option_optimality_tol; ///< common.optimality_tol where limits differ
     double feasibility_tol = 0.0;
 };
 
@@ -1773,9 +1774,8 @@ class SqpSolverImpl {
     ///        than M in a direction in which it has no bound
     ///        (detail::LinearizedInfeasibility::distance); empty when none was proved.
     const std::string &last_proved_distance() const noexcept { return proved_distance_; }
-    /// @brief For the message of an optimal @p result whose residuals are above
-    ///        common.optimality_tol: that the relative test was met, and by which multiplier. Empty
-    ///        otherwise.
+    /// @brief For the message of an optimal @p result that passes only by the relative test: that
+    ///        it did, and by which multiplier. Empty otherwise.
     std::string relative_test_clause(const SqpResult &result) const;
     /// @brief The exceptions out of the QP engines and the equality basis that the most recent
     ///        solve answered as failed inner solves, a restoration sub-solve's included
@@ -3165,6 +3165,10 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
+    // Whether the absolute limits also held at the returned prices where finish judged an optimal
+    // end after the sign sweep; false where the point passed only by the relative test. True when
+    // no such cut was judged. Reset at solve_impl's entry.
+    bool finish_absolute_at_cut_ = true;
     // NO "INFEASIBLE" ONCE A FEASIBLE POINT WAS EVALUATED. The judge of the public solve in
     // flight (set_feasible_point_judge), read where the phase's infeasibility verdict is given,
     // the one place: the verdict is then kStalled. Null on a restoration sub-driver, whose verdict
