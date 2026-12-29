@@ -1,8 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
+#include <array>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 
@@ -150,8 +152,10 @@ bool SolveFpGuard::holds() noexcept {
     return !lost_;
 }
 
-double succ(double v) noexcept {
-    if (std::isnan(v) || v == std::numeric_limits<double>::infinity()) {
+namespace {
+
+constexpr double succ_impl(double v) noexcept {
+    if (v != v || v == std::numeric_limits<double>::infinity()) {
         return v;
     }
     if (v == 0.0) {
@@ -163,25 +167,53 @@ double succ(double v) noexcept {
     return std::bit_cast<double>(v > 0.0 ? bits + 1 : bits - 1);
 }
 
-double pred(double v) noexcept { return -succ(-v); }
+constexpr double pred_impl(double v) noexcept { return -succ_impl(-v); }
+constexpr double sub_dn_impl(double a, double b) noexcept { return pred_impl(a - b); }
+constexpr double div_up_impl(double a, double b) noexcept { return succ_impl(a / b); }
 
-double add_up(double a, double b) noexcept { return succ(a + b); }
-double add_dn(double a, double b) noexcept { return pred(a + b); }
-double sub_up(double a, double b) noexcept { return succ(a - b); }
-double sub_dn(double a, double b) noexcept { return pred(a - b); }
-double mul_up(double a, double b) noexcept { return succ(a * b); }
-double mul_dn(double a, double b) noexcept { return pred(a * b); }
-double div_up(double a, double b) noexcept { return succ(a / b); }
-double div_dn(double a, double b) noexcept { return pred(a / b); }
-double sqrt_up(double a) noexcept { return succ(std::sqrt(a)); }
-double sqrt_dn(double a) noexcept { return pred(std::sqrt(a)); }
+constexpr double gamma_up_formula(Index k) noexcept {
+    const double ku = static_cast<double>(k) * kUnitRoundoff; // exact: k < 2^53, power-of-two u
+    return div_up_impl(ku, sub_dn_impl(1.0, ku));
+}
+
+constexpr Index kGammaTableLimit = 64;
+
+constexpr std::array<double, static_cast<std::size_t>(kGammaTableLimit) + 1>
+gamma_table() noexcept {
+    std::array<double, static_cast<std::size_t>(kGammaTableLimit) + 1> table{};
+    for (std::size_t k = 0; k < table.size(); ++k) {
+        table[k] = gamma_up_formula(static_cast<Index>(k));
+    }
+    return table;
+}
+
+constexpr std::array<double, static_cast<std::size_t>(kGammaTableLimit) + 1> kGammaUpTable =
+    gamma_table();
+
+} // namespace
+
+double succ(double v) noexcept { return succ_impl(v); }
+double pred(double v) noexcept { return pred_impl(v); }
+
+double add_up(double a, double b) noexcept { return succ_impl(a + b); }
+double add_dn(double a, double b) noexcept { return pred_impl(a + b); }
+double sub_up(double a, double b) noexcept { return succ_impl(a - b); }
+double sub_dn(double a, double b) noexcept { return pred_impl(a - b); }
+double mul_up(double a, double b) noexcept { return succ_impl(a * b); }
+double mul_dn(double a, double b) noexcept { return pred_impl(a * b); }
+double div_up(double a, double b) noexcept { return succ_impl(a / b); }
+double div_dn(double a, double b) noexcept { return pred_impl(a / b); }
+double sqrt_up(double a) noexcept { return succ_impl(std::sqrt(a)); }
+double sqrt_dn(double a) noexcept { return pred_impl(std::sqrt(a)); }
 
 double gamma_up(Index k) noexcept {
     if (k < 0 || k > kMaxCertTerms) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    const double ku = static_cast<double>(k) * kUnitRoundoff; // exact: k < 2^53, power-of-two u
-    return div_up(ku, sub_dn(1.0, ku));
+    if (k <= kGammaTableLimit) {
+        return kGammaUpTable[static_cast<std::size_t>(k)];
+    }
+    return gamma_up_formula(k);
 }
 
 double eta_times(Index k) noexcept {

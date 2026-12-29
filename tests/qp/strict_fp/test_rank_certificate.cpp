@@ -1441,6 +1441,39 @@ TEST(RankCertPrimitives, SuccPredEdges) {
     EXPECT_TRUE(std::isnan(hc::gamma_up(hc::kMaxCertTerms + 1)));
 }
 
+TEST(RankCertPrimitives, GammaUpTableMatchesTheFormula) {
+    const hc::FpEnvGuard guard;
+    constexpr double u = 0x1p-53;
+    const auto succ = [](double v) {
+        if (std::isnan(v) || v == std::numeric_limits<double>::infinity()) {
+            return v;
+        }
+        if (v == 0.0) {
+            return 0x1p-1074;
+        }
+        const auto bits = std::bit_cast<std::uint64_t>(v);
+        return std::bit_cast<double>(v > 0.0 ? bits + 1 : bits - 1);
+    };
+    const auto pred = [&](double v) { return -succ(-v); };
+    const auto formula = [&](hc::Index k) {
+        if (k < 0 || k > hc::kMaxCertTerms) {
+            return std::numeric_limits<double>::quiet_NaN();
+        }
+        const double ku = static_cast<double>(k) * u;
+        return succ(ku / pred(1.0 - ku));
+    };
+    const auto bits = [](double v) { return std::bit_cast<std::uint64_t>(v); };
+    for (hc::Index k = 0; k <= 64; ++k) {
+        EXPECT_EQ(bits(hc::gamma_up(k)), bits(formula(k))) << k;
+    }
+    for (const hc::Index k :
+         {hc::Index{65}, hc::Index{66}, hc::kMaxCertTerms, hc::kMaxCertTerms + 1, hc::Index{-1}}) {
+        EXPECT_EQ(bits(hc::gamma_up(k)), bits(formula(k))) << k;
+    }
+    EXPECT_TRUE(std::isnan(hc::gamma_up(hc::kMaxCertTerms + 1)));
+    EXPECT_TRUE(std::isnan(hc::gamma_up(-1)));
+}
+
 TEST(RankCertPrimitives, OutwardOperationsBracketTheExactResult) {
     long checked = 0;
     for (int i = 0; i < 20000; ++i) {
