@@ -495,12 +495,13 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
     each by itself (`lambda` has their difference); but at most 1 for stationarity and signs, at
     most 1e-4 for complementarity, and never less than `optimality_tol`. Where `M` is not finite it
     is `optimality_tol`. Feasibility is tested as before. The result reports the same residuals, and
-    where `stationarity` or `convergence.complementarity` is above `optimality_tol` the message
-    says that the relative test was met, with `M`. The test has two weaknesses. An equality
-    constraint given twice lets the two multipliers grow without limit, one against the other, and
-    with them what the test allows, up to those two numbers. And with the default tolerance and a
-    multiplier of 100 on one constraint, a slope of 1e-4 passes in every variable, also in one
-    that has nothing to do with that constraint.
+    where `stationarity` or `convergence.complementarity` is above `optimality_tol`, or where, after
+    negative multipliers were set to zero, the test at the returned multipliers passes only
+    relatively, the message says that the relative test was met, with `M`. The test has two
+    weaknesses. An equality constraint given twice lets the two multipliers grow without limit,
+    one against the other, and with them what the test allows, up to those two numbers. And with
+    the default tolerance and a multiplier of 100 on one constraint, a slope of 1e-4 passes in
+    every variable, also in one that has nothing to do with that constraint.
   On a
   scaled solve (row, objective or column scaling) the test passes in the scaled problem's units
   and, since v0.2.2, in yours: the feasibility (rows and box) is within `feasibility_tol`; each

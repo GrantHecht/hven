@@ -102,7 +102,8 @@
       "1e-4, and never less than optimality_tol. Feasibility is tested as before, the result "    \
       "reports the same residuals, and the "                                                     \
       "message says so where stationarity or convergence.complementarity is above "               \
-      "optimality_tol. It is a weaker statement: an "                                              \
+      "optimality_tol, or where, after negative multipliers were set to zero, the test at the "  \
+      "returned multipliers passes only relatively. It is a weaker statement: an "               \
       "equality given twice lets the multipliers grow without limit, and with them what the "      \
       "test allows; and with a multiplier of 100 a slope of 1e-4 in a variable passes. False "     \
       "(the default): optimality_tol is an absolute tolerance.")

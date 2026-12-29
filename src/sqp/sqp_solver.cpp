@@ -1953,8 +1953,8 @@ std::string detail::describe_failing_test(const FailingTest &in) {
         if (!in.option_optimality_tol || *in.option_optimality_tol == limit) {
             return fmt::format("optimality_tol {:.3g}", limit);
         }
-        return fmt::format("limit {:.3g}, optimality_tol {:.3g} relative to the largest multiplier",
-                           limit, *in.option_optimality_tol);
+        return fmt::format("limit {:.3g} by the relative test, optimality_tol {:.3g}", limit,
+                           *in.option_optimality_tol);
     };
     double tol = in.optimality_tol.stationarity;
 
@@ -3294,7 +3294,7 @@ ElasticLadderReport detail::run_elastic_ladder(
     report.p_elastic = p_elastic;
     report.closed = closed;
     report.prices_verified = closed && !taken;
-    report.taken_for_step = taken;
+    report.taken_for_step = taken && qs_e.status == QpStatus::kOptimal;
     report.closed_in_solver_units =
         qs_e.status == QpStatus::kOptimal && step_violation_bound <= opts.common.feasibility_tol;
     report.reduced = reduced;

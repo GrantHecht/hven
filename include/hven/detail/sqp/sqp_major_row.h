@@ -185,8 +185,9 @@ struct SqpMajorRow {
     /// pin into a tr_active entry.
     bool cap_binding = false;
     /// The globalization strategy's verdict on this trial. It is the strategy's
-    /// OWN verdict iff `qp_solved && qp_status == QpStatus::kOptimal`; on any
-    /// other row no strategy was consulted.
+    /// OWN verdict when the strategy judged the step. An accepted failed-subproblem
+    /// step carries the strategy's verdict on a non-optimal row; a zero step is
+    /// accepted on an optimal row without being judged.
     ///
     /// The default is deliberately kReject, and on a failed-subproblem row it is
     /// more than a safe default -- the row really was a rejection. So a consumer

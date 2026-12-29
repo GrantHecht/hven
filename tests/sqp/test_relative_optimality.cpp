@@ -336,8 +336,8 @@ TEST_P(RelativeOptimality, AFailingStationarityNamesTheRelativeLimit) {
     const SqpResult r = s.solve(problem, Vec{{1.0, 0.0}});
     ASSERT_EQ(r.status, SolveStatus::kStalled) << r.message;
     EXPECT_EQ(r.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
-    EXPECT_TRUE(says(r, "the stationarity of variable 0 is 0.005 (limit 0.001, optimality_tol "
-                        "1e-06 relative to the largest multiplier)"))
+    EXPECT_TRUE(says(r, "the stationarity of variable 0 is 0.005 (limit 0.001 by the relative "
+                        "test, optimality_tol 1e-06)"))
         << r.message;
     EXPECT_FALSE(says(r, "(optimality_tol 0.001)")) << r.message;
 }
@@ -395,6 +395,8 @@ TEST_P(RelativeOptimality, APointAfterACutSaysItPassesOnlyRelatively) {
     EXPECT_LE(r.convergence.complementarity, kTol);
     EXPECT_GT(r.complementarity, kTol) << "premise: the returned product passed relatively";
     EXPECT_TRUE(says(r, "relative to the largest multiplier, 100")) << r.message;
+    const SqpResult absolute = solve_bound_product_after_cut(false, GetParam());
+    EXPECT_FALSE(says(absolute, "relative to the largest multiplier")) << absolute.message;
 }
 
 } // namespace

@@ -511,7 +511,8 @@ struct FailingTest {
     const ProblemScaling &scaling;    ///< the solve's row and objective factors
     const SpMatRM *hessian = nullptr; ///< exact Hessian, upper triangle, or null
     OptimalityLimits optimality_tol;
-    std::optional<double> option_optimality_tol; ///< common.optimality_tol where limits differ
+    /// common.optimality_tol, always set by the driver.
+    std::optional<double> option_optimality_tol;
     double feasibility_tol = 0.0;
 };
 
@@ -1782,8 +1783,9 @@ class SqpSolverImpl {
     ///        than M in a direction in which it has no bound
     ///        (detail::LinearizedInfeasibility::distance); empty when none was proved.
     const std::string &last_proved_distance() const noexcept { return proved_distance_; }
-    /// @brief For the message of an optimal @p result that passes only by the relative test: that
-    ///        it did, and by which multiplier. Empty otherwise.
+    /// @brief For the message of an optimal @p result whose reported residuals, or whose test after
+    ///        the sign cut, exceed `optimality_tol`: that it passes only by the relative test, and
+    ///        by which multiplier. Empty otherwise.
     std::string relative_test_clause(const SqpResult &result) const;
     /// @brief The exceptions out of the QP engines and the equality basis that the most recent
     ///        solve answered as failed inner solves, a restoration sub-solve's included

@@ -47,7 +47,7 @@ struct SqpElasticLadderRow {
     bool closed = false;
     bool reduced = false;
     bool promises_f = false;
-    double slack_l1 = 0.0; ///< l1 of the final rung's violations; 0 unless it is kOptimal.
+    double slack_l1 = 0.0; ///< l1 of the final rung's violations; 0 unless kOptimal or kInexact.
     bool exhausted = false;
     /// The first rung's penalty of the surviving ladder, as the placement rule resolved it (`rho`
     /// is the final rung's); after a certified fallback's floor retry, the floor. Report-only.

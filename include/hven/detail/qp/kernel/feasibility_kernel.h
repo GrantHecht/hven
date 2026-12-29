@@ -321,7 +321,9 @@ enum class KernelReason : std::uint8_t {
     kTimeLimit,             ///< KernelOptions::deadline was reached
     kUnboundedUncertified,  ///< the optimality phase ended along a direction with no side, but
                             ///< OptimalityCounters::ray_exact != 1: no proof, since a side may
-                            ///< have been taken for none by the rounding of the direction
+                            ///< have been taken for none by the rounding of the direction; also
+                            ///< names an answer not yet tested, in the trace and in
+                            ///< exit_refactorized_end
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
 [[nodiscard]] std::string_view to_string(KernelReason reason);

@@ -223,16 +223,18 @@ ipqp_farkas_corroborated` (the engine writes zero/false on every other row).
 numerically at a violated iterate; `refused_certificate` -- its infeasibility certificate was refused;
 `ipqp_fallback` -- the certified fallback's rung A), `main_status` (the main QP's status, before the ladder -- not necessarily the row's `qp_status`, see below;
 on `ipqp_fallback` the interior-point tier's status at its escape),
-`rung_status` (the final rung's), `rho` (the final rung's penalty), `rungs` (climbed above the first), `closed`,
-`reduced`, `promises_f`, `slack_l1` (0 unless the final rung is optimal), `exhausted` (the ladder gave no
-usable step: its final rung is not optimal, is neither `closed` nor `reduced` nor `promises_f`, or its step is zero once
+`rung_status` (the final rung's; `inexact` where its answer was refused and only its step was taken; an
+accepted inexact answer reads `optimal`), `rho` (the final rung's penalty), `rungs` (climbed above the first), `closed`,
+`reduced`, `promises_f`, `slack_l1` (0 unless the final rung is optimal or inexact), `exhausted` (the ladder gave no
+usable step: its final rung is neither optimal nor inexact, is neither `closed` nor `reduced` nor `promises_f`, or its step is zero once
 projected onto the bounds; it does not say that the penalty is at its last value), then (I19-1) `rho_0` (the
 surviving ladder's first penalty: after a certified fallback's floor retry that is the floor, not the first
 attempt's value), `minor_iterations` and `factorizations` (the ladder's own QP work over every rung it
 solved; a certified fallback's floor retry includes its first ladder). The same object is the `message`
 `ladder` slot. `main_status` is the main QP's status BEFORE the ladder, which is not necessarily the row's
 `qp_status`: on an exhausted ladder the row's `qp_status` is the MAIN QP's (equal to `main_status`); on a
-usable ladder it is the status of the rung that supplied the step (normally `optimal`). So `qp_status:
+usable ladder it is the status of the rung that supplied the step (normally `optimal`, also
+where `rung_status` is `inexact`). So `qp_status:
 "optimal"` with `ladder.main_status: "infeasible"` is a main QP that was infeasible and an elastic rung that
 produced the step.
 

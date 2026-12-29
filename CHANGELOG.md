@@ -1173,7 +1173,9 @@ Code that uses the typed tag of a removed key, such as
   whose multipliers are large and whose residuals rounding keeps above an absolute tolerance. It is
   a weaker statement, and `docs/statuses.md` says how. Feasibility is tested as before, the
   residuals are reported as before, and the message says so where `stationarity` or
-  `convergence.complementarity` is above `optimality_tol`. Without the key nothing changes.
+  `convergence.complementarity` is above `optimality_tol`, or where, after negative multipliers
+  were set to zero, the test at the returned multipliers passes only relatively. Without the key
+  nothing changes.
 - **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No
