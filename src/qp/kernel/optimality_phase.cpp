@@ -1500,7 +1500,13 @@ Solve::Work Solve::follow_direction() {
             if (work != Work::kGoOn) {
                 return work;
             }
-            can_be_added = choice.sound;
+            // A bound at which x stands already would stop every release that moves its column at
+            // length 0, one after the other. So its label leaves with a small entry too, unless
+            // rounding alone can have made the rate. The new basis fails the rank check as a rule,
+            // and its repair is what goes on.
+            can_be_added =
+                choice.sound || (choice.index >= 0 && !binding.row && binding.residual == 0.0 &&
+                                 rate_beyond_noise(binding.rate, norm.value));
             if (!choice.sound && choice.index >= 0 &&
                 std::any_of(two_.far.begin(), two_.far.end(),
                             [&](const cert::RealSide &c) { return c.label == binding.label; })) {

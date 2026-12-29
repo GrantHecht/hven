@@ -594,6 +594,24 @@ TEST_F(OptimalityPhase, ASideThatCannotBeAddedEndsTheDirection) {
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kNonbasic, S::kBasic}));
 }
 
+// x2 = 2^-37 (x0 + x1) stands at its upper bound 0, basic. Its bound stops the release of x0 and
+// that of x1 at length 0, and no column can replace x2 with a sound entry. x2 leaves nevertheless;
+// 2^-36 is far within the tolerance of the row. Without that each release goes back, and x stays at
+// 0.
+TEST_F(OptimalityPhase, ABoundThatStopsEveryReleaseLeavesTheBasis) {
+    Qp q{{{0x1p-37, 0x1p-37, -1.0}}, {{0.0, 0.0}}, {{0.0, 1.0}, {0.0, 1.0}, {-1.0, 0.0}}};
+    q.cost = {-1.0, -1.0, 0.0};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kNonbasic, S::kNonbasic, S::kBasic, S::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    const KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.unsound_exchanges, 1);
+    EXPECT_EQ(r.optimality.releases_put_back, 0);
+    EXPECT_EQ(r.x, (std::vector<double>{1.0, 1.0, 0.0}));
+}
+
 // ---- steps as short as the rounding of the new point -------------------------------------------
 
 // x1 = 1e8 + x0 and a way of 1e-8 to the bound of x0. The objective is -x1, whose neighbour is
