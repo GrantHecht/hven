@@ -1686,7 +1686,12 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
             return turned;
         }
     }
+    bool kept = false;
     if (consumed) {
+        const Work appended = append_carried(q, kept);
+        if (appended != Work::kGoOn) {
+            return appended;
+        }
         (void)two_.let_go();
     }
     side_[at(l)] = stop.side;
@@ -1702,16 +1707,25 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
     if (o.event == LayerEvent::kRepaired) {
         return Work::kDone;
     }
-    // The directions of the factor are others now, and it follows them where it can.
+    // The directions of the factor are others now, and it follows them where it can. A carried
+    // label that was appended before the exchange is taken out again like one that was in it.
     if (two_.reduced.size() > 0) {
         ++(consumed ? out_.reduced.exchanges_carried : out_.reduced.exchanges_reduced);
         two_.factor_entries.clear();
+        double carried_entry = 0.0;
         for (const EnteringColumn &c : two_.columns) {
-            if (!c.carried) {
+            if (c.carried) {
+                carried_entry = c.entry;
+            } else {
                 two_.factor_entries.push_back(c.entry);
             }
         }
-        if (consumed) {
+        if (consumed && kept) {
+            two_.factor_entries.push_back(carried_entry);
+            const bool stands =
+                two_.reduced.enter_basis(two_.reduced.position(q), two_.factor_entries);
+            out_.reduced.exchanges_carried_kept += stands ? 1 : 0;
+        } else if (consumed) {
             two_.reduced.enter_from_outside(two_.factor_entries);
         } else {
             two_.reduced.enter_basis(two_.reduced.position(q), two_.factor_entries);

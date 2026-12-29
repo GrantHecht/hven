@@ -156,13 +156,15 @@ class ReducedFactor {
     /// becomes z_j - (entry_j / entry_k) z_k, and the factor becomes that of the new M, to
     /// rounding as long as nothing overflows or underflows on the way. Returns stands(): false also
     /// if a pivot is not finite or not > 0, or an entry is not finite; without a label left it
-    /// stands. The test of a pivot is not made. @throws std::invalid_argument if there is no
+    /// stands. The test of a pivot is not made. A label that is not here can be appended before
+    /// the exchange and taken out here the same way. @throws std::invalid_argument if there is no
     /// position k or the size differs.
     bool enter_basis(Index k, std::span<const double> entry);
-    /// A label that is not here has entered the basis; `entry` as above. If every one is 0, no
-    /// column of Z has changed and the factor stays, as an updated one. These entries are computed,
-    /// and one can be 0 by rounding alone. Otherwise the curvature along the new label is in M,
-    /// which is not known here, and the factor is lost. Returns stands().
+    /// A label that is not here has entered the basis; `entry` as above, for the labels here. This
+    /// is the way when the factor cannot be extended for it before the exchange. If every one is 0,
+    /// no column of Z has changed and the factor stays, as an updated one. These entries are
+    /// computed, and one can be 0 by rounding alone. Otherwise the curvature along the new label is
+    /// in M, which is not known here, and the factor is lost. Returns stands().
     /// @throws std::invalid_argument if the size differs.
     bool enter_from_outside(std::span<const double> entry);
     /// The factor stands, and the basis was changed since it was started.

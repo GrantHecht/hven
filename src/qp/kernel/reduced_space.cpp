@@ -367,6 +367,35 @@ Solve::Work Solve::ask_to_join(Index q, bool &joins) {
     }
 }
 
+Solve::Work Solve::append_carried(Index q, bool &kept) {
+    kept = false;
+    if (!two_.reduced.stands() || two_.reduced.size() < 2 || two_.reduced.full()) {
+        return Work::kGoOn;
+    }
+    if (std::none_of(two_.columns.begin(), two_.columns.end(),
+                     [](const EnteringColumn &c) { return !c.carried && c.entry != 0.0; })) {
+        return Work::kGoOn;
+    }
+    std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
+    labels.push_back(q);
+    LayerSolver solver(layer_, point(), superbasic_limit());
+    ReducedEntries column = reduced_entries(columns(), hessian_, labels, solver, &two_.reuse);
+    const LayerOutcome &o = solver.outcome();
+    if (o.event == LayerEvent::kStatus && solve_failed(o.reason) && o.repaired.empty() &&
+        layer_.factor().usable()) {
+        return Work::kGoOn; // as ask_to_join(): the column of this label alone failed
+    }
+    const Work work = settle(solver);
+    if (work == Work::kEnd || work == Work::kDone) {
+        return work;
+    }
+    if (work == Work::kAgain || column.reason != ReducedReason::kNone) {
+        return Work::kGoOn; // B was factorized anew, or the column cannot be used
+    }
+    kept = two_.reduced.append(q, column.entry);
+    return Work::kGoOn;
+}
+
 Solve::Work Solve::try_carried(bool refused) {
     const Index q = two_.carried;
     // x has moved, and factors that are made anew on the way read the gradient.

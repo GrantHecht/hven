@@ -180,10 +180,51 @@ TEST_F(LabelChange, TheReleasedLabelEntersWithTheLargerEntry) {
     expect_steps({{2, 1.0}, {-1, 1.0}});
     EXPECT_EQ(r.reduced.exchanges_reduced, 0);
     EXPECT_EQ(r.reduced.exchanges_carried, 1);
+    EXPECT_EQ(r.reduced.exchanges_carried_kept, 0);
     EXPECT_EQ(r.reduced.runs, 1);
     EXPECT_EQ(r.reduced.newton_directions, 1);
     EXPECT_EQ(r.labels.state,
               (std::vector<S>{S::kSuperbasic, S::kBasic, S::kNonbasic, S::kNonbasic}));
+}
+
+// The same with x3 superbasic, whose curvature is 1 and whose cost is 0: the factor holds two
+// labels when x1 enters the basis in place of x2. It is appended before the exchange and taken out
+// after, and the factor stays. Held out of the first factor, x1 enters as before.
+TEST_F(LabelChange, TheReleasedLabelEntersWithTheFactorKept) {
+    Qp q{{{0.25, 1.0, -1.0, 0.0}}, {{0.0, 0.0}}, {kFree, {0.0, 10.0}, {-10.0, 1.0}, kFree}};
+    q.cost = {0.0, -2.0, 0.0, 0.0};
+    const std::vector<Point> h{
+        {1.0, 0.0, 0.0, 0.0}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 1.0}};
+    const Point expected{-4.0 / 17.0, 18.0 / 17.0, 1.0, 0.0};
+    const double expected_objective = -26.0 / 17.0;
+    const auto objective = [](const Point &x) {
+        return 0.5 * (x[0] * x[0] + x[1] * x[1] + x[3] * x[3]) - 2.0 * x[1];
+    };
+    Point first_x;
+    double first_objective = 0.0;
+    for (const bool kept : {false, true}) {
+        SCOPED_TRACE(kept);
+        Phase::reset();
+        if (!kept) {
+            Phase::holds_back = [](hc::Index l) { return l == 3; };
+        }
+        begin({S::kSuperbasic, S::kNonbasic, S::kBasic, S::kSuperbasic, S::kNonbasic}, 4);
+        const KernelResult r = solve(q, h);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.reason, KernelReason::kNone) << to_string(r.reason);
+        expect_point(r, expected);
+        const double value = objective(r.x);
+        EXPECT_NEAR(value, expected_objective, 1e-12);
+        EXPECT_EQ(r.reduced.exchanges_carried, 1);
+        EXPECT_EQ(r.reduced.exchanges_carried_kept, kept ? 1 : 0);
+        if (!kept) {
+            first_x = r.x;
+            first_objective = value;
+        } else {
+            expect_point(r, first_x);
+            EXPECT_NEAR(value, first_objective, 1e-12);
+        }
+    }
 }
 
 // x2 = e x0 + e x1 / 2 <= e / 2 with e = 2^-33, and x3 in no row. H over x0 and x3 is (1, b; b,

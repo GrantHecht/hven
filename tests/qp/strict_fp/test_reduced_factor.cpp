@@ -331,6 +331,63 @@ TEST_F(ReducedFactorTest, ALabelEntersTheBasisByHand) {
     EXPECT_FALSE(f.updated());
 }
 
+// The carried label is appended while the old basis stands, enters the basis and is taken out
+// again: the factor is that of M - v m' - m v' + mu v v' formed anew, v_j = entry_j / entry_k.
+TEST_F(ReducedFactorTest, TheLastLabelLeavesTheFactorAfterTheExchange) {
+    struct Case {
+        Matrix m;
+        Values entry;
+    };
+    const std::vector<Case> cases{
+        {Matrix{{4.0, 1.0, 0.5}, {1.0, 3.0, 0.2}, {0.5, 0.2, 2.5}}, Values{1.25, -0.75, 0.5}},
+        {Matrix{{5.0, 0.0, 0.5, 0.0},
+                {0.0, 4.0, 1.0, 0.5},
+                {0.5, 1.0, 6.0, 0.5},
+                {0.0, 0.5, 0.5, 3.0}},
+         Values{0.5, -1.25, 0.75, 1.5}},
+        {Matrix{{9.0, 3.0, 0.0, 1.0},
+                {3.0, 5.0, 1.0, 0.0},
+                {0.0, 1.0, 4.0, 1.0},
+                {1.0, 0.0, 1.0, 7.0}},
+         Values{-0.75, 0.5, 1.25, -0.5}},
+    };
+    for (std::size_t c = 0; c < cases.size(); ++c) {
+        SCOPED_TRACE(c);
+        const Matrix &m = cases[c].m;
+        const Values &entry = cases[c].entry;
+        const std::size_t q = m.n - 1;
+        const Labels order = label_order(m.n);
+        ReducedFactor f(static_cast<Index>(m.n));
+        for (std::size_t j = 0; j < m.n; ++j) {
+            ASSERT_TRUE(f.append(order[j], m.column(j, j + 1)));
+        }
+        ASSERT_TRUE(f.enter_basis(static_cast<Index>(q), entry));
+        const Labels left_order(order.begin(), order.end() - 1);
+        EXPECT_EQ(labels(f), left_order);
+        const ReducedFactor fresh = made(after_entering(m, q, entry), left_order);
+        for (Index j = 0; j < f.size(); ++j) {
+            for (Index i = 0; i <= j; ++i) {
+                const double got = f.entry(i, j);
+                const double want = fresh.entry(i, j);
+                EXPECT_LE(std::abs(got - want), 1e-12 * std::max(std::abs(got), std::abs(want)))
+                    << i << ' ' << j;
+            }
+        }
+    }
+}
+
+// Its pivot fails the test: the last label does not join, and the factor is unchanged.
+TEST_F(ReducedFactorTest, AnAppendOfTheLastLabelCanRefuse) {
+    const Matrix m{{1.0, 0.0, 1.0}, {0.0, 1.0, 1.0}, {1.0, 1.0, 2.0}};
+    ReducedFactor f(3);
+    ASSERT_TRUE(f.append(0, m.column(0, 1)));
+    ASSERT_TRUE(f.append(1, m.column(1, 2)));
+    const ReducedFactor before = f;
+    EXPECT_FALSE(f.append(2, m.column(2, 3)));
+    expect_same(f, before);
+    EXPECT_FALSE(f.updated());
+}
+
 // Any label of any number, one after the other until none is left. The matrix is that of whole
 // numbers times powers of two, and so are the entries, with a power of two for the label that
 // enters.

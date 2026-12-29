@@ -685,6 +685,10 @@ class Solve : private SolveVectors {
     // say no. A solve that fails on factors that still stand says no too, and does not end the
     // solve. Otherwise as settle().
     Work ask_to_join(Index q, bool &joins);
+    // Appends the carried label q to the factor while the old basis stands, before its exchange.
+    // `kept`: q is there, last; otherwise the exchange goes on without it. As settle() for a
+    // repair or an end; a new factorization of the same basis leaves the factor as it was.
+    Work append_carried(Index q, bool &kept);
     // Holds the carried label there, or puts it back if it was released here and has not moved.
     Work hold_at_minimizer();
     // The carried direction with the side of l added; `row` as direction_past_side() has it.

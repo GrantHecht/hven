@@ -207,6 +207,7 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
     double worst = 0.0;
     Index entered = 0;
     Index carried = 0;
+    Index kept = 0;
     for (int seed = 0; seed < 600; ++seed) {
         SCOPED_TRACE(seed);
         const Made made = make(seed);
@@ -242,15 +243,18 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
         const KernelResult r = solve(q, made.h);
         entered += r.reduced.exchanges_reduced;
         carried += r.reduced.exchanges_carried;
+        kept += r.reduced.exchanges_carried_kept;
     }
     EXPECT_LT(worst, 1e-10);
     // That the sets reach what is asked here.
     EXPECT_GT(updated, 300);
     EXPECT_GT(entered, 300);
     EXPECT_GT(carried, 50);
+    EXPECT_GT(kept, 0);
     EXPECT_GT(renewed, 50);
-    std::printf("[ exchange ] updated %d renewed %d entered %ld carried %ld worst %.3g\n", updated,
-                renewed, static_cast<long>(entered), static_cast<long>(carried), worst);
+    std::printf("[ exchange ] updated %d renewed %d entered %ld carried %ld kept %ld worst %.3g\n",
+                updated, renewed, static_cast<long>(entered), static_cast<long>(carried),
+                static_cast<long>(kept), worst);
 }
 
 // ---- answers that do not rest on it ------------------------------------------------------------

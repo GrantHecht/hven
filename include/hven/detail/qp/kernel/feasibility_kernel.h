@@ -605,6 +605,9 @@ struct ReducedCounters {
     /// Of all columns above, those with a solve or a product with H made for them. The others were
     /// there while the factors of the basis stayed (reduced_reuse.h).
     Index columns_formed = 0;
+    /// Of exchanges_carried, those that kept the factor: the carried label was appended before the
+    /// exchange and taken out after, and the factor stood then.
+    Index exchanges_carried_kept = 0;
 };
 
 /// The search for a way down where only the second order is not verified (DescentSearch).
