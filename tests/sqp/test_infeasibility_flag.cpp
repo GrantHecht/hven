@@ -639,6 +639,7 @@ TEST(InfeasibleExit, ARefusalDoesNotRepeatTheDistanceOfAnEarlierSolve) {
     const Model first = small_slope();
     const SqpResult before = solver.solve(detail::problem_ref(first), first.start_point());
     ASSERT_TRUE(says(before, "moves at least one variable")) << before.message;
+    ASSERT_FALSE(detail::SqpSolverAccess::impl(solver).last_proved_distance().empty());
     SqpOptions scaled;
     scaled.column_scaling = SqpColumnScaling::kAlways;
     solver.set_options(scaled);
@@ -648,6 +649,7 @@ TEST(InfeasibleExit, ARefusalDoesNotRepeatTheDistanceOfAnEarlierSolve) {
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
     EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
     EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
+    EXPECT_TRUE(detail::SqpSolverAccess::impl(solver).last_proved_distance().empty());
 }
 
 TEST(InfeasibleExit, OnlyTheIterationLimitIsNamedAsTheIterationLimit) {

@@ -810,6 +810,57 @@ TEST_P(RelativeEndTestWalkPhase, ARefutedPointThatTheSlopeTestRefusesIsNotCalled
     EXPECT_NE(s.message.find("not against the violation left"), std::string::npos) << s.message;
 }
 
+TEST_P(RelativeEndTestSolve, AnEntryPointWithASmallerLargestMissKeepsItsMultipliers) {
+    // 3 - 3 x <= 0 and twice 1.45 x + x^2 / 4 <= 0: the sum is least at x = 0.1, the largest single
+    // miss is less at x = 1. From -5 the first row is met at 1, where the objective x prices it
+    // with 1/3. No linearized solution is left there, and a phase that lowers the sum makes the
+    // largest miss worse with every step; near 0.1 the rows have no value, so it ends as failed.
+    Rows r(1, 0, 3);
+    r.A << -3.0, 1.45, 1.45;
+    r.q << 0.0, 0.25, 0.25;
+    r.b << 3.0, 0.0, 0.0;
+    r.lo << -10.0;
+    r.up << 10.0;
+    r.x << -5.0;
+    Problem p(r);
+    p.grad(0) = 1.0;
+    p.unmeasurable = [](const Vec &x) { return std::abs(x(0) - 0.1) < 0.05; };
+    double lowest = kInf;
+    const SqpResult s =
+        solve(p, 3.0, false, [&](const Vec &x) { lowest = std::min(lowest, x(0)); });
+    ASSERT_LT(lowest, 0.9) << "premise: a phase that has moved";
+    EXPECT_EQ(s.status, SolveStatus::kNumericalError) << s.message;
+    EXPECT_EQ(s.stop_reason, StopReason::kRestorationFailed) << s.message;
+    EXPECT_NEAR(s.x(0), 1.0, 1e-9);
+    EXPECT_NEAR(s.feasibility, 1.7, 1e-6);
+    ASSERT_EQ(s.lambda.size(), 3);
+    EXPECT_NEAR(s.lambda(0), 1.0 / 3.0, 1e-6) << "the last subproblem's price, not the phase's 1";
+    EXPECT_NEAR(s.lambda(1), 0.0, 1e-9);
+    EXPECT_NEAR(s.lambda(2), 0.0, 1e-9);
+}
+
+TEST_P(RelativeEndTestSolve, ARefutedPointWithASmallSlopeIsNotCalledInfeasible) {
+    // -(1e4 + 9e-7) x1 - x2^2 + 5e-6 <= 0 and 1e4 x1 + 5e-6 <= 0, which x1 = -1, x2 = 101
+    // satisfies. At 0 the slopes cancel to 9e-7, within the tolerance but not small against the
+    // violation left, and the violation falls along x2 to either side: the second-order check
+    // refutes the point, and no escape is allowed. The reason given is the slope's.
+    Rows r(2, 0, 2);
+    r.A << -(1e4 + 9e-7), 0.0, 1e4, 0.0;
+    r.q << 0.0, -1.0, 0.0, 0.0;
+    r.b << 5e-6, 5e-6;
+    Problem p(r);
+    p.grad(0) = 1.0;
+    p.hess(0) = 1.0;
+    ASSERT_LE(p.largest_miss(Vec{{-1.0, 101.0}}), 0.0) << "premise: the problem has a solution";
+    const SqpResult s = solve(p, 1.0, false, {}, {}, 200, 0);
+    EXPECT_GE(s.counters.diagnostics.restoration_second_order_refuted_stops, 1) << "premise";
+    EXPECT_NE(s.status, SolveStatus::kInfeasible) << s.message;
+    EXPECT_FALSE(s.infeasibility_certified) << s.message;
+    EXPECT_EQ(s.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_EQ(s.stop_reason, StopReason::kRestorationNoClaim) << s.message;
+    EXPECT_NE(s.message.find("not against the violation left"), std::string::npos) << s.message;
+}
+
 TEST_P(RelativeEndTestSolve, AZeroStepWithNewMultipliersIsNoStandstill) {
     // x1 = x2 - 5e-6 and x1 = x2 + 5e-6 - 1.01e-5 x1^2 in 0 <= x1 <= 1: met near x1 = x2 = 0.995.
     // From 0 the slopes cancel, and the curvature enters with the multipliers of the zero step.
