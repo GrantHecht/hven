@@ -201,7 +201,8 @@ struct Hessian {
 inline ReducedRun run_on(const Problem &p, const Dense &h, const std::vector<Index> &reduced,
                          BasisSolver &solver) {
     const Hessian stored(h);
-    return run_reduced_hessian({p.m, p.start, p.row, p.value}, stored.view(), reduced, solver);
+    const detail::cert::CheckedHessian checked(stored.view());
+    return run_reduced_hessian({p.m, p.start, p.row, p.value}, checked, reduced, solver);
 }
 
 // The matrix of a run without its units: entry i, j divided by both.

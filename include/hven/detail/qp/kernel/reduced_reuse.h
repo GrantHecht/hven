@@ -74,7 +74,8 @@ struct ColumnCost {
 };
 /// start_reduced_column() and solve_reduced_column(), or what `kept` has of them; it takes over
 /// what it has not. Without it they are these two.
-[[nodiscard]] ReducedReason start_kept_column(const cert::ReducedBasis &basis, cert::SymCsrView h,
+[[nodiscard]] ReducedReason start_kept_column(const cert::ReducedBasis &basis,
+                                              const cert::CheckedHessian &h,
                                               const BasicLabels &began, BasisSolver &solver,
                                               ReducedReuse *kept, ReducedColumn &column,
                                               ColumnCost &cost);

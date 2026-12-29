@@ -196,7 +196,7 @@ Solve::Work Solve::ask_label(Index l, bool known, const FinishedEnd &e, AskedLab
         }
         std::copy_n(two_.direction.begin(), n_, d_.begin());
         ++out_.optimality.exact_line_models;
-        const cert::LineModel model = cert::exact_line_model(p_.hessian(), p_.cost, x_, d_);
+        const cert::LineModel model = cert::exact_line_model(hessian_, p_.cost, x_, d_);
         if (!model.valid) {
             found.complete = false;
             return Work::kTerminal;
@@ -300,7 +300,7 @@ Solve::Work Solve::step_down(Index q, bool known, const cert::LineModel &model,
     // new point as it is stored.
     cert::ObjectiveChange change{};
     if (form_step(alpha, std::span<const cert::Snap>(snap.data(), snaps))) {
-        change = cert::exact_change(p_.hessian(), p_.cost, x_, x_new_);
+        change = cert::exact_change(hessian_, p_.cost, x_, x_new_);
 #ifdef HVEN_TESTING
         using Seam = testing::OptimalityPhaseSeam;
         if (Seam::on_change) {
@@ -386,7 +386,7 @@ Solve::Work Solve::go_without_side(Index q) {
 // it would have taken the kept one; but it is refused with its point, and to give the kept one back
 // would undo a descent that is made.
 bool Solve::replaces_the_kept_end() const {
-    const cert::ObjectiveChange change = cert::exact_change(p_.hessian(), p_.cost, kept_->x, x_);
+    const cert::ObjectiveChange change = cert::exact_change(hessian_, p_.cost, kept_->x, x_);
     return change.valid && change.falls;
 }
 
@@ -416,7 +416,7 @@ void Solve::give_kept_end() {
     if (!kept_ || !guard_.holds()) {
         return;
     }
-    const cert::ObjectiveChange since = cert::exact_change(p_.hessian(), p_.cost, kept_->x, x_);
+    const cert::ObjectiveChange since = cert::exact_change(hessian_, p_.cost, kept_->x, x_);
     const auto stays_left = [&] {
         out_.fall_since_left = since.valid && since.falls ? -since.hi : 0.0;
         out_.left_end = KernelResult::LeftEnd{std::move(kept_->x),

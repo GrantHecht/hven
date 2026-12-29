@@ -2030,8 +2030,8 @@ bool reduced_is_positive_definite(const SparseColumns &a, const Hessian &h,
     for (std::size_t j = 0; j < k; ++j) {
         Values h_z(n);
         Values h_z_error(n);
-        EXPECT_TRUE(hessian_product_with_bound(h.view(), std::span<const double>(z[j]).first(n),
-                                               h_z, h_z_error));
+        EXPECT_TRUE(hessian_product_with_bound(
+            CheckedHessian(h.view()), std::span<const double>(z[j]).first(n), h_z, h_z_error));
         const ReducedDirection d{z[j], h_z, h_z_error, y};
         DirectionResiduals r;
         direction_residuals(basis(j + 1), d, r);

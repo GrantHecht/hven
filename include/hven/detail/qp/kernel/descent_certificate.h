@@ -49,6 +49,27 @@ struct SymCsrView {
     const double *values;
 };
 
+/// A symmetric view that has passed check_csr() and a scan of its values. It can only be made by
+/// the check, so a reader trusts its structure and does not scan every value again. The arrays
+/// behind the view must not change while the object is used.
+class CheckedHessian {
+  public:
+    /// Calls check_csr(h).
+    /// @throws std::invalid_argument if the view is malformed, as check_csr() does
+    explicit CheckedHessian(SymCsrView h);
+
+    [[nodiscard]] const SymCsrView &view() const noexcept;
+    /// Every stored value is finite.
+    [[nodiscard]] bool values_finite() const noexcept;
+    /// n and every row length are below kMaxCertTerms.
+    [[nodiscard]] bool terms_fit() const noexcept;
+
+  private:
+    SymCsrView h_;
+    bool values_finite_ = false;
+    bool terms_fit_ = false;
+};
+
 /// A coordinate to be placed exactly on one of its bounds by rounded_step() (the blocking bound
 /// of a ratio test). `bound` must equal lower[j] or upper[j] and be finite.
 struct Snap {
@@ -60,9 +81,9 @@ struct Snap {
 /// H can be the matrix of a quadratic model: every value finite, every row's column indices
 /// strictly increasing (no duplicate entries), and H exactly symmetric (each stored (j, k) has a
 /// stored (k, j) with the same value). Returns false otherwise (h_max is then unusable).
-[[nodiscard]] bool hessian_entry_bound(SymCsrView h, double &h_max);
+[[nodiscard]] bool hessian_entry_bound(const CheckedHessian &h, double &h_max);
 
-/// Every function here that takes H asks this first, and so does the reading of a finished point.
+/// Called by CheckedHessian's constructor.
 /// @throws std::invalid_argument if the starts of H do not begin at 0 or decrease, an index does
 /// not exist, or an array is missing
 void check_csr(const SymCsrView &h);
@@ -89,7 +110,7 @@ void check_csr(const SymCsrView &h);
 /// r_j the number of stored entries of row j, so |g_hat_j - (g + H x)_j| <= eps_g_j. The plain sum
 /// adds |H_jk| * |x_k| rounded to nearest in stored order; sum_hi bounds it (fp_outward.h).
 /// Returns false on a non-finite input or output, or n or a row length of 2^26 or more.
-[[nodiscard]] bool gradient_with_bound(SymCsrView h, std::span<const double> g,
+[[nodiscard]] bool gradient_with_bound(const CheckedHessian &h, std::span<const double> g,
                                        std::span<const double> x, std::span<double> g_hat,
                                        std::span<double> eps_g);
 
@@ -97,7 +118,7 @@ void check_csr(const SymCsrView &h);
 ///   eps_h_j = (Gamma(r_j) *up a_j) +up r_j eta,  a_j = sum_hi(plain sum |H_jk| |d_k|, r_j),
 /// so |h_d_j - (H d)_j| <= eps_h_j. Returns false on a non-finite input or output, or n or a row
 /// length of 2^26 or more.
-[[nodiscard]] bool hessian_product_with_bound(SymCsrView h, std::span<const double> d,
+[[nodiscard]] bool hessian_product_with_bound(const CheckedHessian &h, std::span<const double> d,
                                               std::span<double> h_d, std::span<double> eps_h);
 
 /// Enclosures of the slope gamma = grad q(x)^T d and the curvature kappa = d^T H d of a line, from
@@ -115,7 +136,7 @@ struct LineModel {
     double kappa_hi;
     bool valid;
 };
-[[nodiscard]] LineModel exact_line_model(SymCsrView h, std::span<const double> c,
+[[nodiscard]] LineModel exact_line_model(const CheckedHessian &h, std::span<const double> c,
                                          std::span<const double> x, std::span<const double> d);
 
 /// The change q(x_plus) - q(x) between two STORED points, from the QP's own c and H and without
@@ -125,15 +146,14 @@ struct LineModel {
 /// is formed as one hven::detail::ExactAccumulator. `falls` iff the exact change is negative; `hi`
 /// is the smallest double that is not below it, so it can be 0 although the objective falls. valid
 /// is false, and nothing is said about the sign, if a value is not finite or if twice the change is
-/// beyond the largest double. A term that overflows and cancels does no harm. h as
-/// hessian_entry_bound() accepts it, both triangles stored; without an entry for a linear
-/// objective.
+/// beyond the largest double. A term that overflows and cancels does no harm. h is checked
+/// (CheckedHessian), both triangles stored; without an entry for a linear objective.
 struct ObjectiveChange {
     bool valid;
     bool falls;
     double hi;
 };
-[[nodiscard]] ObjectiveChange exact_change(SymCsrView h, std::span<const double> c,
+[[nodiscard]] ObjectiveChange exact_change(const CheckedHessian &h, std::span<const double> c,
                                            std::span<const double> x,
                                            std::span<const double> x_plus);
 

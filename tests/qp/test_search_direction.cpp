@@ -52,13 +52,14 @@ class SearchDirection : public ::testing::Test {
 struct Case {
     Scene t;
     Hessian h;
+    hven::detail::cert::CheckedHessian checked;
     BasisLayer layer;
     std::optional<LayerSolver> solver;
     ReducedFactor factor{8};
 
     Case(const Dense &rows, const Dense &hessian, const std::vector<Index> &basic,
          const std::vector<Index> &reduced)
-        : t(Problem::from_rows(rows)), h(hessian) {
+        : t(Problem::from_rows(rows)), h(hessian), checked(h.view()) {
         std::vector<S> seed(at(t.p.n + t.p.m), S::kNonbasic);
         for (const Index l : basic) {
             seed[at(l)] = S::kBasic;
@@ -67,7 +68,7 @@ struct Case {
         solver.emplace(layer, t.point());
         for (std::size_t k = 0; k < reduced.size(); ++k) {
             const ReducedEntries column =
-                reduced_entries(a(), h.view(), std::span(reduced).first(k + 1), *solver);
+                reduced_entries(a(), checked, std::span(reduced).first(k + 1), *solver);
             EXPECT_EQ(column.reason, ReducedReason::kNone);
             EXPECT_TRUE(factor.append(reduced[k], column.entry));
         }
@@ -77,7 +78,7 @@ struct Case {
     }
     [[nodiscard]] DirectionSystem system() { return system(*solver); }
     [[nodiscard]] DirectionSystem system(BasisSolver &other) {
-        return {a(), h.view(), factor, other};
+        return {a(), checked, factor, other};
     }
     // The solution of B'z = e at the position of l.
     [[nodiscard]] Values row_of(Index l) {
@@ -280,7 +281,7 @@ TEST_F(SearchDirection, RandomProblems) {
         for (const Index l : reduced) {
             const ReducedFactor none(1);
             z.emplace_back(total);
-            ASSERT_EQ(released_direction({c.a(), c.h.view(), none, *c.solver}, l, 1.0, z.back()),
+            ASSERT_EQ(released_direction({c.a(), c.checked, none, *c.solver}, l, 1.0, z.back()),
                       R::kNone);
             expect_rows(z.back());
         }
@@ -449,10 +450,11 @@ TEST_F(SearchDirection, AProblemWithoutRows) {
     } solver;
     const std::vector<Index> start{0, 0, 0, 0};
     const Hessian h({{2.0, 1.0, 1.0}, {1.0, 2.0, 0.0}, {1.0, 0.0, 5.0}});
+    const hven::detail::cert::CheckedHessian checked(h.view());
     ReducedFactor factor(3);
     ASSERT_TRUE(factor.append(0, Values{2.0}));
     ASSERT_TRUE(factor.append(1, Values{1.0, 2.0}));
-    const DirectionSystem s{{0, start, {}, {}}, h.view(), factor, solver};
+    const DirectionSystem s{{0, start, {}, {}}, checked, factor, solver};
     Values d(3);
     ASSERT_EQ(newton_direction(s, Values{-3.0, 0.0, 1.0}, d), R::kNone);
     expect_near(d, {2.0, -1.0, 0.0});
@@ -654,14 +656,15 @@ TEST_F(SearchDirection, WrongInputIsRefused) {
     refused([&] { return direction_past_side(s, 2, 0, {}, d); });  // basic without its row
     refused([&] { return direction_past_side(s, 2, 1, row, d); }); // in the factor with one
     const Hessian small({{1.0}});
+    const hven::detail::cert::CheckedHessian small_checked(small.view());
     refused(
-        [&] { return released_direction({c.a(), small.view(), c.factor, *c.solver}, 2, 1.0, d); });
+        [&] { return released_direction({c.a(), small_checked, c.factor, *c.solver}, 2, 1.0, d); });
     for (const Index l : {0, 9}) { // a basic label in the factor, and one that is not there
         SCOPED_TRACE(l);
         ReducedFactor wrong(1);
         (void)wrong.append(l, Values{1.0});
         refused(
-            [&] { return released_direction({c.a(), c.h.view(), wrong, *c.solver}, 2, 1.0, d); });
+            [&] { return released_direction({c.a(), c.checked, wrong, *c.solver}, 2, 1.0, d); });
     }
     BasicVariable none({});
     refused([&] { return newton_direction(none.system(), m, d); });

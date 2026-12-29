@@ -182,7 +182,7 @@ Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, Bas
         cert::ReducedFactor factor(count);
         LayerSolver solver(layer_, point(), superbasic_limit());
         const ReducedStart made =
-            start_reduced_factor(columns(), p_.hessian(), labels, solver, factor, &two_.reuse,
+            start_reduced_factor(columns(), hessian_, labels, solver, factor, &two_.reuse,
                                  m_ > 0 ? estimated_condition(layer_.factor()) : 1.0);
         ++out_.reduced.judged_runs;
         out_.reduced.judged_columns += made.columns;
@@ -309,8 +309,7 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
             return Work::kEnd;
         }
         LayerSolver solver(layer_, point(), superbasic_limit());
-        const ReducedRun run =
-            run_reduced_hessian(columns(), p_.hessian(), free, solver, &two_.reuse);
+        const ReducedRun run = run_reduced_hessian(columns(), hessian_, free, solver, &two_.reuse);
         ReducedCounters &c = out_.reduced;
         c.judged_runs += run.runs;
         c.judged_columns += run.columns;

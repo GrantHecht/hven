@@ -51,7 +51,7 @@ ReducedReason reason_of(BasisSolver::Answer answer, const BasicLabels &began,
 
 // ---- the input ---------------------------------------------------------------------------------
 
-void check_reduced_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
+void check_reduced_input(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                          std::span<const Index> reduced) {
     if (a.rows < 0 || a.start.empty() || a.start.front() != 0 ||
         !std::is_sorted(a.start.begin(), a.start.end()) || at(a.start.back()) != a.row.size() ||
@@ -59,21 +59,9 @@ void check_reduced_input(const cert::SparseColumns &a, const cert::SymCsrView &h
         std::any_of(a.row.begin(), a.row.end(), [&](Index i) { return i < 0 || i >= a.rows; })) {
         throw std::invalid_argument("reduced Hessian run: malformed matrix");
     }
-    if (h.n != a.cols()) {
+    if (h.view().n != a.cols()) {
         throw std::invalid_argument(fmt::format(
-            "reduced Hessian run: H has {} rows and the matrix {} columns", h.n, a.cols()));
-    }
-    if (h.n > 0) { // the starts first: the entries are found by them
-        const auto bad_starts = [&] {
-            return h.outer == nullptr || h.outer[0] != 0 ||
-                   !std::is_sorted(h.outer, h.outer + h.n + 1);
-        };
-        if (bad_starts() ||
-            (h.outer[h.n] > 0 && (h.inner == nullptr || h.values == nullptr ||
-                                  std::any_of(h.inner, h.inner + h.outer[h.n],
-                                              [&](auto i) { return i < 0 || i >= h.n; })))) {
-            throw std::invalid_argument("reduced Hessian run: malformed H");
-        }
+            "reduced Hessian run: H has {} rows and the matrix {} columns", h.view().n, a.cols()));
     }
     std::vector<std::uint8_t> seen(at(a.cols() + a.rows), 0);
     for (const Index l : reduced) {
@@ -310,7 +298,7 @@ const char *to_string(ReducedReason reason) {
     return "?";
 }
 
-ReducedReason start_reduced_column(const cert::ReducedBasis &basis, cert::SymCsrView h,
+ReducedReason start_reduced_column(const cert::ReducedBasis &basis, const cert::CheckedHessian &h,
                                    const BasicLabels &began, BasisSolver &solver,
                                    ReducedColumn &column) {
     const cert::SparseColumns &a = basis.a;
@@ -383,7 +371,7 @@ ReducedReason kept_or_solved(Index rows, const BasisSolver &solver, ColumnCost &
 
 } // namespace
 
-ReducedReason start_kept_column(const cert::ReducedBasis &basis, cert::SymCsrView h,
+ReducedReason start_kept_column(const cert::ReducedBasis &basis, const cert::CheckedHessian &h,
                                 const BasicLabels &began, BasisSolver &solver, ReducedReuse *kept,
                                 ReducedColumn &column, ColumnCost &cost) {
     const auto solve = [&] { return start_reduced_column(basis, h, began, solver, column); };
@@ -481,8 +469,8 @@ class WithoutUnits {
 };
 #endif
 
-ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const Index> reduced,
-               BasisSolver &solver, ReducedReuse *kept) {
+ReducedRun run(const cert::SparseColumns &a, const cert::CheckedHessian &h,
+               std::span<const Index> reduced, BasisSolver &solver, ReducedReuse *kept) {
     check_reduced_input(a, h, reduced);
     const std::size_t n = at(a.cols());
     const std::size_t m = at(a.rows);
@@ -513,7 +501,7 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
     const auto up_to = [&](std::size_t columns) {
         return cert::ReducedBasis{a, began.labels, is_basic, reduced.first(columns), {}};
     };
-    const double negative_curvature = cert::basic_negative_curvature(up_to(count), h);
+    const double negative_curvature = cert::basic_negative_curvature(up_to(count), h.view());
     const auto count_column = [&](Index label, const cert::ColumnUnit &chosen) {
         ++out.columns;
         out.units.columns += chosen.unit != 1.0 ? 1 : 0;
@@ -640,7 +628,7 @@ bool same_run(const ReducedRun &a, const ReducedRun &b) {
 }
 // Not after a run whose solves have ended it or changed the factors: the second one would begin
 // where this one has ended.
-void compare_with_full_run(const cert::SparseColumns &a, cert::SymCsrView h,
+void compare_with_full_run(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                            std::span<const Index> reduced, BasisSolver &solver,
                            const ReducedReuse::Mark &before, const ReducedRun &found) {
     using Seam = testing::ReducedReuseSeam;
@@ -666,7 +654,7 @@ void compare_with_full_run(const cert::SparseColumns &a, cert::SymCsrView h,
 
 } // namespace
 
-ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
+ReducedRun run_reduced_hessian(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                                std::span<const Index> reduced, BasisSolver &solver,
                                ReducedReuse *kept) {
 #ifdef HVEN_TESTING

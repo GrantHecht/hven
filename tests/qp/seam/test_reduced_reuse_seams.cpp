@@ -106,7 +106,8 @@ class ReducedReuseSeams : public ::testing::Test {
 
     ReducedRun run(const Labels &labels, ReducedReuse *reuse) {
         const cert::SparseColumns a{p.m, p.start, p.row, p.value};
-        return run_reduced_hessian(a, stored.view(), labels, solver, reuse);
+        const cert::CheckedHessian checked(stored.view());
+        return run_reduced_hessian(a, checked, labels, solver, reuse);
     }
     // A run with what is kept, and one from nothing by the same solver as it stands. Of the first:
     // how many columns were formed.
@@ -260,12 +261,12 @@ TEST_F(ReducedReuseSeams, TheFirstChoiceSolvesOnceForEachLabel) {
     const cert::SparseColumns a{p.m, p.start, p.row, p.value};
     const Labels candidates{1, 2, 3, 4, 5, 6, 7};
     cert::ReducedFactor without(4);
-    const ReducedStart want = start_reduced_factor(a, stored.view(), candidates, solver, without);
+    const cert::CheckedHessian checked(stored.view());
+    const ReducedStart want = start_reduced_factor(a, checked, candidates, solver, without);
     EXPECT_EQ(want.formed, want.columns);
     const Index made = std::exchange(solver.made, 0);
     cert::ReducedFactor with(4);
-    const ReducedStart got =
-        start_reduced_factor(a, stored.view(), candidates, solver, with, &kept);
+    const ReducedStart got = start_reduced_factor(a, checked, candidates, solver, with, &kept);
     EXPECT_EQ(Seam::compared, 4);
     EXPECT_EQ(solver.made + solver.credited, made);
     EXPECT_EQ(got.columns, 11);

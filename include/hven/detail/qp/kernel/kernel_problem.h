@@ -121,6 +121,7 @@ struct KernelProblem {
         return {rows, cols, col_start, row_index, values};
     }
     [[nodiscard]] basis::LabelBox box() const { return {lower, upper}; }
+    /// The stored H. Only read_problem() writes these arrays; they stay fixed during a solve.
     [[nodiscard]] cert::SymCsrView hessian() const {
         return {cols, hessian_start.data(), hessian_index.data(), hessian_values.data()};
     }

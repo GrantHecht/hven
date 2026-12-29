@@ -33,7 +33,7 @@ std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
 #ifdef HVEN_TESTING
 // As the runs are compared (reduced_reuse_seam.h).
-void compare_with_solved(const cert::ReducedBasis &basis, cert::SymCsrView h,
+void compare_with_solved(const cert::ReducedBasis &basis, const cert::CheckedHessian &h,
                          const BasicLabels &began, BasisSolver &solver,
                          const ReducedColumn &column) {
     using Seam = testing::ReducedReuseSeam;
@@ -70,7 +70,7 @@ ReducedReason finish_kept_column(const cert::ReducedBasis &basis, const BasicLab
 
 } // namespace
 
-ReducedEntries reduced_entries(const cert::SparseColumns &a, cert::SymCsrView h,
+ReducedEntries reduced_entries(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                                std::span<const Index> labels, BasisSolver &solver,
                                ReducedReuse *kept) {
 #ifdef HVEN_TESTING
@@ -91,7 +91,7 @@ ReducedEntries reduced_entries(const cert::SparseColumns &a, cert::SymCsrView h,
     return {why, cost.made, std::move(column.residuals.entry)};
 }
 
-ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
+ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                                   std::span<const Index> candidates, BasisSolver &solver,
                                   cert::ReducedFactor &factor, ReducedReuse *kept,
                                   std::optional<double> condition) {
@@ -137,13 +137,14 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
         return false;
     };
 
+    const cert::SymCsrView view = h.view();
     std::vector<double> diagonal(count, 0.0);
     std::vector<double> error(condition ? count : 0, 0.0); // of these
-    if (h.n > 0 && h.outer[h.n] > 0) {
+    if (view.n > 0 && view.outer[view.n] > 0) {
         double unit = 0.0; // of `error`, for a z with the largest entry 1
         if (condition) {
-            for (Index t = 0; t < h.outer[h.n]; ++t) {
-                unit += std::fabs(h.values[t]);
+            for (Index t = 0; t < view.outer[view.n]; ++t) {
+                unit += std::fabs(view.values[t]);
             }
             unit *= kEntryRounding * *condition;
         }

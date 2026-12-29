@@ -27,6 +27,7 @@ using hven::basis_test::Draw;
 using hven::basis_test::Scene;
 using hven::detail::basis::BasisLayer;
 using hven::detail::basis::LayerEvent;
+using hven::detail::cert::CheckedHessian;
 using hven::detail::cert::PartialCholesky;
 using hven::detail::cert::ReducedFactor;
 using Labels = std::vector<Index>;
@@ -68,7 +69,9 @@ ReducedStart start_free(const Dense &h, ReducedFactor &factor) {
     }
     const Labels starts(h.size() + 1, 0);
     Never solver;
-    return start_reduced_factor({0, starts, {}, {}}, Hessian(h).view(), all, solver, factor);
+    const Hessian stored(h);
+    const CheckedHessian checked(stored.view());
+    return start_reduced_factor({0, starts, {}, {}}, checked, all, solver, factor);
 }
 
 // 100 u = 2^-46.4 is the limit beside an entry of 1.
@@ -141,8 +144,9 @@ struct OneRow {
         solver.emplace(layer, t.point());
     }
     ReducedStart start(const Labels &candidates, BasisSolver &by, ReducedFactor &factor) const {
-        return start_reduced_factor({t.p.m, t.p.start, t.p.row, t.p.value}, h.view(), candidates,
-                                    by, factor);
+        const CheckedHessian checked(h.view());
+        return start_reduced_factor({t.p.m, t.p.start, t.p.row, t.p.value}, checked, candidates, by,
+                                    factor);
     }
 };
 
@@ -223,6 +227,7 @@ TEST_F(ReducedStartTest, AnEntryWithinItsEstimatedErrorIsNotTaken) {
               LayerEvent::kDone);
     LayerSolver solver(layer, t.point());
     const Hessian h({{1.0, 0.0}, {0.0, 1.0}});
+    const CheckedHessian checked(h.view());
     const double limit = 5.0 / (80.0 * 0x1p-53);
     for (const auto &[condition, taken] : {std::pair{std::optional<double>{}, true},
                                            {1.0, true},
@@ -232,9 +237,8 @@ TEST_F(ReducedStartTest, AnEntryWithinItsEstimatedErrorIsNotTaken) {
                                            {kNaN, false}}) {
         SCOPED_TRACE(condition.value_or(-1.0));
         ReducedFactor factor(1);
-        const ReducedStart s =
-            start_reduced_factor({t.p.m, t.p.start, t.p.row, t.p.value}, h.view(), Labels{1},
-                                 solver, factor, nullptr, condition);
+        const ReducedStart s = start_reduced_factor({t.p.m, t.p.start, t.p.row, t.p.value}, checked,
+                                                    Labels{1}, solver, factor, nullptr, condition);
         EXPECT_EQ(s.reason, ReducedReason::kNone);
         EXPECT_EQ(s.stop, taken ? Stop::kNoCandidate : Stop::kPivot);
         EXPECT_EQ(factor.size(), taken ? 1 : 0);
@@ -254,7 +258,8 @@ TEST_F(ReducedStartTest, WrongInputIsRefused) {
     refused({5});
     const Hessian small({{1.0}});
     EXPECT_THROW((void)start_reduced_factor({c.t.p.m, c.t.p.start, c.t.p.row, c.t.p.value},
-                                            small.view(), Labels{1}, *c.solver, factor),
+                                            CheckedHessian(small.view()), Labels{1}, *c.solver,
+                                            factor),
                  std::invalid_argument);
 }
 
@@ -287,15 +292,16 @@ TEST_F(ReducedStartTest, RandomProblems) {
         }
         const Dense dense = random_hessian(draw, at(n)); // definite, singular or neither
         const Hessian h(dense);
+        const CheckedHessian checked(h.view());
         const hven::detail::cert::SparseColumns a{t.p.m, t.p.start, t.p.row, t.p.value};
         const Index room = 1 + draw.below(6);
         ReducedFactor factor(room);
-        const ReducedStart s = start_reduced_factor(a, h.view(), candidates, solver, factor);
+        const ReducedStart s = start_reduced_factor(a, checked, candidates, solver, factor);
         ASSERT_EQ(s.reason, ReducedReason::kNone);
         ASSERT_TRUE(factor.stands());
 
         const std::size_t k = candidates.size();
-        const ReducedRun run = run_reduced_hessian(a, h.view(), candidates, solver);
+        const ReducedRun run = run_reduced_hessian(a, checked, candidates, solver);
         const Values matrix = stored_matrix(run.in_units);
         Values diagonal(k);
         for (std::size_t j = 0; j < k; ++j) {

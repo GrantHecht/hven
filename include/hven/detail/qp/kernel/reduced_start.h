@@ -49,9 +49,10 @@ struct ReducedStart {
 /// that is not finite is left out, and the others go on. If H has no entry, nothing is solved and
 /// none is taken.
 /// After it the caller looks at the solver as after a run: a solve can have factorized again.
-/// @throws std::invalid_argument if a view is malformed, sizes do not fit, the candidates are not
-/// in increasing order, or one does not exist or is basic.
-[[nodiscard]] ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
+/// @throws std::invalid_argument if the view of `a` is malformed, sizes do not fit, the candidates
+/// are not in increasing order, or one does not exist or is basic.
+[[nodiscard]] ReducedStart start_reduced_factor(const cert::SparseColumns &a,
+                                                const cert::CheckedHessian &h,
                                                 std::span<const Index> candidates,
                                                 BasisSolver &solver, cert::ReducedFactor &factor,
                                                 ReducedReuse *kept = nullptr,
@@ -66,7 +67,8 @@ struct ReducedEntries {
 /// `labels` are not basic, each is there once, and there is one. Two solves and a product with H,
 /// less what `kept` has. As after start_reduced_factor() the caller then looks at the solver.
 /// @throws std::invalid_argument as there.
-[[nodiscard]] ReducedEntries reduced_entries(const cert::SparseColumns &a, cert::SymCsrView h,
+[[nodiscard]] ReducedEntries reduced_entries(const cert::SparseColumns &a,
+                                             const cert::CheckedHessian &h,
                                              std::span<const Index> labels, BasisSolver &solver,
                                              ReducedReuse *kept = nullptr);
 

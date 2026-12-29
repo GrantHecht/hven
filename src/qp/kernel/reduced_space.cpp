@@ -62,7 +62,7 @@ void Solve::reduced_has_changed() {
 Solve::Work Solve::start_factor(std::span<const Index> labels, Index &count) {
     LayerSolver solver(layer_, point(), superbasic_limit());
     const ReducedStart start =
-        start_reduced_factor(columns(), p_.hessian(), labels, solver, two_.reduced, &two_.reuse);
+        start_reduced_factor(columns(), hessian_, labels, solver, two_.reduced, &two_.reuse);
     const Work work = settle(solver);
     if (work == Work::kEnd || work == Work::kDone) {
         return work;
@@ -261,7 +261,7 @@ Solve::Work Solve::move_reduced() {
     }
     LayerSolver solver(layer_, point(), superbasic_limit());
     const DirectionReason why =
-        newton_direction({columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work},
+        newton_direction({columns(), hessian_, two_.reduced, solver, &two_.direction_work},
                          two_.multiplier, two_.direction);
     const Work work = settle(solver);
     if (work != Work::kGoOn) {
@@ -286,7 +286,7 @@ Solve::Work Solve::conjugate(Index q) {
     }
     LayerSolver solver(layer_, point(), superbasic_limit());
     const DirectionReason why = make_conjugate(
-        {columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work}, q, two_.direction);
+        {columns(), hessian_, two_.reduced, solver, &two_.direction_work}, q, two_.direction);
     const Work work = settle(solver);
     if ((work == Work::kGoOn || work == Work::kAgain) && why != DirectionReason::kNone) {
         if (restart_reduced()) {
@@ -341,8 +341,7 @@ Solve::Work Solve::ask_to_join(Index q, bool &joins) {
         std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
         labels.push_back(q);
         LayerSolver solver(layer_, point(), superbasic_limit());
-        ReducedEntries column =
-            reduced_entries(columns(), p_.hessian(), labels, solver, &two_.reuse);
+        ReducedEntries column = reduced_entries(columns(), hessian_, labels, solver, &two_.reuse);
         ++out_.reduced.trials;
         ++out_.reduced.trial_columns;
         out_.reduced.columns_formed += column.formed ? 1 : 0;
@@ -402,7 +401,7 @@ Solve::Work Solve::turn_carried(Index l, std::span<const double> row, bool &stay
     LayerSolver solver(layer_, point(), superbasic_limit());
     bool cancelled = false;
     const DirectionReason why =
-        direction_past_side({columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work},
+        direction_past_side({columns(), hessian_, two_.reduced, solver, &two_.direction_work},
                             two_.carried, l, row, two_.direction, &cancelled);
     const Work work = settle(solver);
     if (work == Work::kEnd || work == Work::kDone) {

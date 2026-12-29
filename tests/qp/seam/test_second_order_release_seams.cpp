@@ -679,8 +679,9 @@ TEST_F(SecondOrderRelease, AToleratedMultiplierOfTheWrongSignIsWeak) {
         for (int k = 0; k < 4 && !found; ++k) { // the limit moves with the multiplier by a rounding
             q.cost = {price, -size};
             Point g(2), error(2);
-            ASSERT_TRUE(hc::gradient_with_bound({2, outer.data(), inner.data(), h.data()}, q.cost,
-                                                Point{0.0, 0.0}, g, error));
+            ASSERT_TRUE(hc::gradient_with_bound(
+                hc::CheckedHessian(hc::SymCsrView{2, outer.data(), inner.data(), h.data()}), q.cost,
+                Point{0.0, 0.0}, g, error));
             const double limit =
                 hc::kept_limit(hc::column_limit({1, column, row, entry}, 0, g[0], error[0],
                                                 Point{-size}, q.input().optimality_tolerance));

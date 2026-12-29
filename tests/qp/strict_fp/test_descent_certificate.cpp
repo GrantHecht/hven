@@ -403,15 +403,16 @@ Readings run_module(const Case &c) {
     Readings r;
     const auto n = static_cast<std::size_t>(c.h.n);
     const hc::SymCsrView hv = c.h.view();
-    r.ok_h = hc::hessian_entry_bound(hv, r.h_max);
+    const hc::CheckedHessian checked(hv);
+    r.ok_h = hc::hessian_entry_bound(checked, r.h_max);
     r.g_hat.assign(n, 0.0);
     r.eps_g.assign(n, 0.0);
     r.h_d.assign(n, 0.0);
     r.eps_h.assign(n, 0.0);
-    r.ok_g = hc::gradient_with_bound(hv, c.g, c.x, r.g_hat, r.eps_g);
-    r.ok_p = hc::hessian_product_with_bound(hv, c.d, r.h_d, r.eps_h);
+    r.ok_g = hc::gradient_with_bound(checked, c.g, c.x, r.g_hat, r.eps_g);
+    r.ok_p = hc::hessian_product_with_bound(checked, c.d, r.h_d, r.eps_h);
     if (r.ok_g && r.ok_p) {
-        r.lm = hc::exact_line_model(hv, c.g, c.x, c.d);
+        r.lm = hc::exact_line_model(checked, c.g, c.x, c.d);
         r.have_lm = true;
     }
     r.alpha = c.alpha;
@@ -1153,7 +1154,9 @@ namespace {
 struct Line {
     Csr h;
     std::vector<double> c, x, d;
-    [[nodiscard]] hc::LineModel exact() const { return hc::exact_line_model(h.view(), c, x, d); }
+    [[nodiscard]] hc::LineModel exact() const {
+        return hc::exact_line_model(hc::CheckedHessian(h.view()), c, x, d);
+    }
 };
 Csr linear(Index n) {
     Csr h;
@@ -1222,8 +1225,9 @@ TEST(DescentCertExactLine, RefusesWhatIsNoNumber) {
         refused({linear(1), {-1}, {0}, {bad}});
         refused({matrix(1, {0, 1}, {0}, {bad}), {-1}, {0}, {0}});
     }
-    EXPECT_THROW((void)hc::exact_line_model(linear(2).view(), std::vector<double>(1),
-                                            std::vector<double>(2), std::vector<double>(2)),
+    EXPECT_THROW((void)hc::exact_line_model(hc::CheckedHessian(linear(2).view()),
+                                            std::vector<double>(1), std::vector<double>(2),
+                                            std::vector<double>(2)),
                  std::invalid_argument);
 }
 
@@ -1300,13 +1304,13 @@ TEST(DescentCertExactLine, IsTheTightestEnclosure) {
 // The second step ends at the bound 1 of x0; x1 rounds up and takes the gain away.
 TEST(DescentCertExactChange, SeesAStepOfAUnitInTheLastPlace) {
     const std::vector<double> one{0x1.fffffffffffffp-1};
-    hc::ObjectiveChange r =
-        hc::exact_change(linear(1).view(), std::vector{-1.0}, one, std::vector{1.0});
+    hc::ObjectiveChange r = hc::exact_change(hc::CheckedHessian(linear(1).view()),
+                                             std::vector{-1.0}, one, std::vector{1.0});
     EXPECT_TRUE(r.valid);
     EXPECT_TRUE(r.falls);
     EXPECT_EQ(r.hi, -0x1p-53);
     const std::vector<double> x{0x1.fffffffffffffp-1, 1.0};
-    r = hc::exact_change(linear(2).view(), std::vector{-1.0, 0.75}, x,
+    r = hc::exact_change(hc::CheckedHessian(linear(2).view()), std::vector{-1.0, 0.75}, x,
                          std::vector{1.0, 0x1.0000000000001p0});
     EXPECT_TRUE(r.valid);
     EXPECT_FALSE(r.falls);
@@ -1317,7 +1321,8 @@ TEST(DescentCertExactChange, IsZeroWithoutAStep) {
     const Csr h = matrix(2, {0, 2, 4}, {0, 1, 0, 1}, {0.1, 0.3, 0.3, -0.7});
     const std::vector<double> x{1.0 / 3.0, -1e200};
     for (const Csr &m : {h, linear(2)}) {
-        const hc::ObjectiveChange r = hc::exact_change(m.view(), std::vector{0.1, 1e100}, x, x);
+        const hc::ObjectiveChange r =
+            hc::exact_change(hc::CheckedHessian(m.view()), std::vector{0.1, 1e100}, x, x);
         EXPECT_TRUE(r.valid);
         EXPECT_FALSE(r.falls);
         EXPECT_EQ(r.hi, 0.0);
@@ -1329,17 +1334,18 @@ TEST(DescentCertExactChange, AnOverflowIsNoAnswer) {
     constexpr double kMax = std::numeric_limits<double>::max();
     const std::vector<double> x{-1.0, 0.0};
     for (const double c : {kMax, -kMax}) {
-        const hc::ObjectiveChange r =
-            hc::exact_change(linear(2).view(), std::vector{c, 0.0}, x, std::vector{1.0, 0.0});
+        const hc::ObjectiveChange r = hc::exact_change(
+            hc::CheckedHessian(linear(2).view()), std::vector{c, 0.0}, x, std::vector{1.0, 0.0});
         EXPECT_FALSE(r.valid);
         EXPECT_FALSE(r.falls);
         EXPECT_TRUE(std::isnan(r.hi));
     }
-    const hc::ObjectiveChange r =
-        hc::exact_change(linear(2).view(), std::vector{kMax, -kMax}, x, std::vector{kMax, kMax});
+    const hc::ObjectiveChange r = hc::exact_change(
+        hc::CheckedHessian(linear(2).view()), std::vector{kMax, -kMax}, x, std::vector{kMax, kMax});
     EXPECT_FALSE(r.valid); // kMax is left over
-    const hc::ObjectiveChange s = hc::exact_change(linear(2).view(), std::vector{kMax, -kMax},
-                                                   std::vector{1.0, 1.0}, std::vector{kMax, kMax});
+    const hc::ObjectiveChange s =
+        hc::exact_change(hc::CheckedHessian(linear(2).view()), std::vector{kMax, -kMax},
+                         std::vector{1.0, 1.0}, std::vector{kMax, kMax});
     EXPECT_TRUE(s.valid);
     EXPECT_FALSE(s.falls);
     EXPECT_EQ(s.hi, 0.0);
@@ -1349,12 +1355,13 @@ TEST(DescentCertExactChange, AnOverflowIsNoAnswer) {
 TEST(DescentCertExactChange, IsRoundedUpWhereItUnderflows) {
     constexpr double kEta = std::numeric_limits<double>::denorm_min();
     const std::vector<double> x{0.0};
-    hc::ObjectiveChange r =
-        hc::exact_change(linear(1).view(), std::vector{kEta}, x, std::vector{-0.5});
+    hc::ObjectiveChange r = hc::exact_change(hc::CheckedHessian(linear(1).view()),
+                                             std::vector{kEta}, x, std::vector{-0.5});
     EXPECT_TRUE(r.valid);
     EXPECT_TRUE(r.falls);
     EXPECT_EQ(r.hi, 0.0);
-    r = hc::exact_change(linear(1).view(), std::vector{kEta}, x, std::vector{0.5});
+    r = hc::exact_change(hc::CheckedHessian(linear(1).view()), std::vector{kEta}, x,
+                         std::vector{0.5});
     EXPECT_TRUE(r.valid);
     EXPECT_FALSE(r.falls);
     EXPECT_EQ(r.hi, kEta);
@@ -1362,21 +1369,24 @@ TEST(DescentCertExactChange, IsRoundedUpWhereItUnderflows) {
 
 TEST(DescentCertExactChange, RefusesWhatIsNoNumber) {
     const Csr h = matrix(1, {0, 1}, {0}, {1.0});
+    const hc::CheckedHessian checked(h.view());
     const std::vector<double> one{1.0};
     for (const double bad : {kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
         const std::vector<double> v{bad};
-        EXPECT_FALSE(hc::exact_change(h.view(), v, one, one).valid);
-        EXPECT_FALSE(hc::exact_change(h.view(), one, v, one).valid);
-        EXPECT_FALSE(hc::exact_change(h.view(), one, one, v).valid);
-        EXPECT_FALSE(hc::exact_change(matrix(1, {0, 1}, {0}, v).view(), one, one, one).valid);
+        EXPECT_FALSE(hc::exact_change(checked, v, one, one).valid);
+        EXPECT_FALSE(hc::exact_change(checked, one, v, one).valid);
+        EXPECT_FALSE(hc::exact_change(checked, one, one, v).valid);
+        const Csr bad_m = matrix(1, {0, 1}, {0}, v);
+        const hc::CheckedHessian bad_h(bad_m.view());
+        EXPECT_FALSE(hc::exact_change(bad_h, one, one, one).valid);
         // ... also where it meets only zeros
         const std::vector<double> zero{0.0};
-        EXPECT_FALSE(hc::exact_change(matrix(1, {0, 1}, {0}, v).view(), one, zero, zero).valid);
+        EXPECT_FALSE(hc::exact_change(bad_h, one, zero, zero).valid);
     }
     const std::vector<double> two(2);
-    EXPECT_THROW((void)hc::exact_change(h.view(), two, one, one), std::invalid_argument);
-    EXPECT_THROW((void)hc::exact_change(h.view(), one, two, one), std::invalid_argument);
-    EXPECT_THROW((void)hc::exact_change(h.view(), one, one, two), std::invalid_argument);
+    EXPECT_THROW((void)hc::exact_change(checked, two, one, one), std::invalid_argument);
+    EXPECT_THROW((void)hc::exact_change(checked, one, two, one), std::invalid_argument);
+    EXPECT_THROW((void)hc::exact_change(checked, one, one, two), std::invalid_argument);
 }
 
 // Against exact fractions: the sign, and the smallest double that is not below the change.
@@ -1418,7 +1428,7 @@ TEST(DescentCertExactChange, IsExactAndRoundedUpOnce) {
             x.push_back(number());
             x_plus.push_back(g.irange(0, 2) == 0 ? x.back() : number());
         }
-        const hc::ObjectiveChange r = hc::exact_change(h.view(), c, x, x_plus);
+        const hc::ObjectiveChange r = hc::exact_change(hc::CheckedHessian(h.view()), c, x, x_plus);
         ASSERT_TRUE(r.valid);
         Dyadic twice = orc::dy_zero();
         for (std::size_t i = 0; i < n; ++i) {
@@ -1439,7 +1449,8 @@ TEST(DescentCertExactChange, IsExactAndRoundedUpOnce) {
 
         const EnvState before = save_env();
         impose_env(1, true);
-        const hc::ObjectiveChange again = hc::exact_change(h.view(), c, x, x_plus);
+        const hc::ObjectiveChange again =
+            hc::exact_change(hc::CheckedHessian(h.view()), c, x, x_plus);
         restore_env(before);
         EXPECT_EQ(again.falls, r.falls);
         EXPECT_EQ(again.hi, r.hi);
@@ -1481,7 +1492,7 @@ TEST(DescentCertObjective, IsEnclosedClosely) {
         }
         std::vector<double> gradient(n);
         std::vector<double> error(n);
-        ASSERT_TRUE(hc::gradient_with_bound(h.view(), c, x, gradient, error));
+        ASSERT_TRUE(hc::gradient_with_bound(hc::CheckedHessian(h.view()), c, x, gradient, error));
         const hc::ObjectiveRange r = hc::objective_bounds(c, gradient, error, x);
         Dyadic twice = orc::dy_zero();
         double size = 0.0;
@@ -1599,7 +1610,7 @@ TEST(DescentCertFixture, PartialSumOverflowIsRefused) {
     const std::vector<double> g{-big, 0.0, 0.0};
     const std::vector<double> x{1.0, 1.0, -1.0};
     std::vector<double> g_hat(3), eps_g(3);
-    EXPECT_FALSE(hc::gradient_with_bound(h.view(), g, x, g_hat, eps_g));
+    EXPECT_FALSE(hc::gradient_with_bound(hc::CheckedHessian(h.view()), g, x, g_hat, eps_g));
 }
 
 // Near the largest double: products M - 15 U and seven copies of U/2, with M = DBL_MAX and
@@ -1614,8 +1625,9 @@ TEST(DescentCertFixture, NearLargestProductBoundsHold) {
     const Csr h = matrix(8, {0, 8, 8, 8, 8, 8, 8, 8, 8}, {0, 1, 2, 3, 4, 5, 6, 7}, values);
     const std::vector<double> g(8, 0.0), x(8, 1.0);
     std::vector<double> g_hat(8), eps_g(8), h_d(8), eps_h(8);
-    ASSERT_TRUE(hc::gradient_with_bound(h.view(), g, x, g_hat, eps_g));
-    ASSERT_TRUE(hc::hessian_product_with_bound(h.view(), x, h_d, eps_h));
+    const hc::CheckedHessian checked(h.view());
+    ASSERT_TRUE(hc::gradient_with_bound(checked, g, x, g_hat, eps_g));
+    ASSERT_TRUE(hc::hessian_product_with_bound(checked, x, h_d, eps_h));
     ASSERT_TRUE(std::isfinite(eps_g[0]));
     ASSERT_TRUE(std::isfinite(eps_h[0]));
     const Dyadic exact = h_times(h, x)[0];
@@ -1625,8 +1637,9 @@ TEST(DescentCertFixture, NearLargestProductBoundsHold) {
     const Csr big = matrix(2, {0, 2, 2}, {0, 1}, {kMax, -kMax});
     const std::vector<double> ones(2, 1.0), zeros(2, 0.0);
     std::vector<double> g_hat2(2), eps_g2(2), h_d2(2), eps_h2(2);
-    EXPECT_FALSE(hc::gradient_with_bound(big.view(), zeros, ones, g_hat2, eps_g2));
-    EXPECT_FALSE(hc::hessian_product_with_bound(big.view(), ones, h_d2, eps_h2));
+    const hc::CheckedHessian big_checked(big.view());
+    EXPECT_FALSE(hc::gradient_with_bound(big_checked, zeros, ones, g_hat2, eps_g2));
+    EXPECT_FALSE(hc::hessian_product_with_bound(big_checked, ones, h_d2, eps_h2));
 }
 
 // Underflow: steps of a few eta from a subnormal x.
@@ -1695,11 +1708,14 @@ TEST(DescentCertFixture, NonFiniteInputsAreReported) {
     const std::vector<double> vals = {1.0};
     double hm = 0.0;
     EXPECT_THROW(
-        (void)hc::hessian_entry_bound({1, outer.data(), inner_bad.data(), vals.data()}, hm),
+        (void)hc::hessian_entry_bound(
+            hc::CheckedHessian(hc::SymCsrView{1, outer.data(), inner_bad.data(), vals.data()}), hm),
         std::invalid_argument);
     const std::vector<Index> outer_bad = {1, 1};
     EXPECT_THROW(
-        (void)hc::hessian_entry_bound({1, outer_bad.data(), inner_bad.data(), vals.data()}, hm),
+        (void)hc::hessian_entry_bound(
+            hc::CheckedHessian(hc::SymCsrView{1, outer_bad.data(), inner_bad.data(), vals.data()}),
+            hm),
         std::invalid_argument);
 }
 
@@ -1709,18 +1725,23 @@ TEST(DescentCertFixture, HessianEntryBound) {
     const std::vector<Index> outer = {0, 2, 4};
     const std::vector<Index> inner = {0, 1, 0, 1};
     std::vector<double> v = {1.0, -3.0, -3.0, 2.0};
-    EXPECT_TRUE(hc::hessian_entry_bound({2, outer.data(), inner.data(), v.data()}, hm));
+    EXPECT_TRUE(hc::hessian_entry_bound(
+        hc::CheckedHessian(hc::SymCsrView{2, outer.data(), inner.data(), v.data()}), hm));
     EXPECT_EQ(hm, 3.0);
     v[1] = -3.5;
-    EXPECT_FALSE(hc::hessian_entry_bound({2, outer.data(), inner.data(), v.data()}, hm));
+    EXPECT_FALSE(hc::hessian_entry_bound(
+        hc::CheckedHessian(hc::SymCsrView{2, outer.data(), inner.data(), v.data()}), hm));
     const std::vector<Index> outer2 = {0, 2, 2};
     const std::vector<Index> dup = {0, 0};
     const std::vector<double> v2 = {1.0, 1.0};
-    EXPECT_FALSE(hc::hessian_entry_bound({2, outer2.data(), dup.data(), v2.data()}, hm));
+    EXPECT_FALSE(hc::hessian_entry_bound(
+        hc::CheckedHessian(hc::SymCsrView{2, outer2.data(), dup.data(), v2.data()}), hm));
     const std::vector<Index> outer3 = {0, 1, 1};
     const std::vector<Index> off = {1};
     const std::vector<double> v3 = {1.0};
-    EXPECT_FALSE(hc::hessian_entry_bound({2, outer3.data(), off.data(), v3.data()}, hm));
-    EXPECT_TRUE(hc::hessian_entry_bound({0, nullptr, nullptr, nullptr}, hm));
+    EXPECT_FALSE(hc::hessian_entry_bound(
+        hc::CheckedHessian(hc::SymCsrView{2, outer3.data(), off.data(), v3.data()}), hm));
+    EXPECT_TRUE(hc::hessian_entry_bound(
+        hc::CheckedHessian(hc::SymCsrView{0, nullptr, nullptr, nullptr}), hm));
     EXPECT_EQ(hm, 0.0);
 }

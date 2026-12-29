@@ -245,7 +245,8 @@ TEST_F(DualLimits, AGradientThatIsRoundingGivesNoRoom) {
     const Row x{0x1p80, 0x1p27, 0x1p80, 0x1p27};
     Row gradient(4);
     Row error(4);
-    ASSERT_TRUE(gradient_with_bound(h.view(), Row{-1.0, 0.0, 0.0, 0.0}, x, gradient, error));
+    ASSERT_TRUE(gradient_with_bound(CheckedHessian(h.view()), Row{-1.0, 0.0, 0.0, 0.0}, x, gradient,
+                                    error));
     EXPECT_EQ(gradient[0], -0x1p27);
     EXPECT_NEAR(end_limit(column_limit(a.view(), 0, gradient[0], error[0], {}, kTol)), 1.34, 0.01);
     EXPECT_NEAR(end_limit(column_limit_at_end(a.view(), 0, gradient[0], error[0], {}, kTol)), 1e-8,

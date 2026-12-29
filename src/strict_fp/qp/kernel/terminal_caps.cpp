@@ -52,11 +52,11 @@ void check_size(std::size_t size, std::size_t expected, const char *what) {
     }
 }
 
-void check_point(const TerminalPoint &p, std::span<double> y, std::span<double> z) {
+CheckedHessian check_point(const TerminalPoint &p, std::span<double> y, std::span<double> z) {
     const std::size_t n = p.x.size();
     const std::size_t m = p.rows.exponent.size();
     check_size(at(p.hessian.n), n, "H");
-    check_csr(p.hessian);
+    const CheckedHessian h(p.hessian);
     check_size(p.cost.size(), n, "c");
     check_size(p.lower.size(), n, "the lower bounds");
     check_size(p.upper.size(), n, "the upper bounds");
@@ -101,6 +101,7 @@ void check_point(const TerminalPoint &p, std::span<double> y, std::span<double> 
             throw std::invalid_argument(fmt::format("terminal caps: column {} of {}", j, n));
         }
     }
+    return h;
 }
 
 void check_square(const SymCsrView &h) {
@@ -538,8 +539,9 @@ HVEN_CERT_NOINLINE SecondOrder order_body(const SecondOrderEvidence &e) {
 
 // The gradient of the objective with its error bound. Without values in double every column is
 // summed exactly.
-void read_gradient(const TerminalPoint &p, std::span<double> gradient, std::span<double> error) {
-    if (!gradient_with_bound(p.hessian, p.cost, p.x, gradient, error)) {
+void read_gradient(const TerminalPoint &p, const CheckedHessian &h, std::span<double> gradient,
+                   std::span<double> error) {
+    if (!gradient_with_bound(h, p.cost, p.x, gradient, error)) {
         std::fill(gradient.begin(), gradient.end(), kNaN);
         std::fill(error.begin(), error.end(), kInf);
     }
@@ -561,8 +563,8 @@ template <class T> std::vector<T> &anew(std::vector<T> &v, std::size_t size, T v
 }
 
 // The tests by column. `out` holds what needs x only, `work.value` the caller's matrix.
-TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::span<double> z,
-                            TerminalCaps out, CapsWork &work) {
+TerminalCaps read_by_column(const TerminalPoint &p, const CheckedHessian &h, std::span<double> y,
+                            std::span<double> z, TerminalCaps out, CapsWork &work) {
     const std::size_t n = p.x.size();
     const std::size_t m = y.size();
     const TerminalCaps without_multipliers = out;
@@ -594,7 +596,7 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::sp
         drop_body(off, distance, y, why, lost, out);
     }
     // Now that y is what it stays.
-    read_gradient(p, std::span<double>(gradient).first(n), gradient_error);
+    read_gradient(p, h, std::span<double>(gradient).first(n), gradient_error);
     multipliers(a, gradient, y, w);
     {
         const FpEnvGuard guard;
@@ -652,8 +654,8 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<double> y, std::sp
 }
 
 // Everything but the set of the failed tests.
-TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<double> z,
-                      CapsWork &work) {
+TerminalCaps read_all(const TerminalPoint &p, const CheckedHessian &h, std::span<double> y,
+                      std::span<double> z, CapsWork &work) {
     TerminalCaps out;
     // No work array is made under a guard.
     auto &value = anew(work.value, p.columns.value.size());
@@ -681,7 +683,7 @@ TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<dou
         const FpEnvGuard guard;
         unscale_body(p, value);
     }
-    return read_by_column(p, y, z, out, work);
+    return read_by_column(p, h, y, z, out, work);
 }
 
 } // namespace
@@ -711,12 +713,12 @@ TerminalCaps read_terminal_caps(const TerminalPoint &p, std::span<double> y, std
 
 TerminalCaps read_terminal_caps(const TerminalPoint &p, std::span<double> y, std::span<double> z,
                                 CapsWork &work) {
-    check_point(p, y, z);
+    const CheckedHessian h = check_point(p, y, z);
     std::fill(y.begin(), y.end(), 0.0);
     std::fill(z.begin(), z.end(), 0.0);
     TerminalCaps out;
     if (FpEnvGuard::supported()) {
-        out = read_all(p, y, z, work);
+        out = read_all(p, h, y, z, work);
     }
     const auto see_failed = [&](bool holds, Cap cap) {
         if (!holds) {
@@ -739,7 +741,8 @@ void weakly_held(const TerminalPoint &p, std::span<const double> y, std::span<co
     auto &gradient = anew(work.gradient, n);
     auto &gradient_error = anew(work.gradient_error, n);
     auto &mark = anew(work.weak, n + y.size());
-    read_gradient(p, gradient, gradient_error);
+    const CheckedHessian h(p.hessian);
+    read_gradient(p, h, gradient, gradient_error);
     {
         const FpEnvGuard guard;
         weakly_held_body(p, gradient, gradient_error, y, z, mark);

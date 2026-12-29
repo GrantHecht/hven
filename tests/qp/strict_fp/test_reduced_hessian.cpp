@@ -182,8 +182,9 @@ Pass pass(const Problem &p, std::size_t count, const Row &z, const Row &y) {
     Pass out;
     out.h_z.resize(at(p.n));
     out.h_z_error.resize(at(p.n));
-    EXPECT_TRUE(hessian_product_with_bound(p.hessian(), std::span<const double>(z).first(at(p.n)),
-                                           out.h_z, out.h_z_error));
+    EXPECT_TRUE(hessian_product_with_bound(CheckedHessian(p.hessian()),
+                                           std::span<const double>(z).first(at(p.n)), out.h_z,
+                                           out.h_z_error));
     direction_residuals(p.basis(count), {z, out.h_z, out.h_z_error, y}, out.r);
     return out;
 }

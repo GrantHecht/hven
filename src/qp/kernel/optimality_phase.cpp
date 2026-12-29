@@ -277,7 +277,7 @@ bool Solve::start_optimality() {
         two_.far.reserve(at(m_));
         out_.optimality.price_weight_reset =
             price_weights(options_.price_rule, two_.column_norm, two_.weight);
-        if (!cert::hessian_entry_bound(p_.hessian(), two_.largest_entry)) {
+        if (!cert::hessian_entry_bound(hessian_, two_.largest_entry)) {
             raise(BasisReason::kLuContractViolation); // read_problem has checked it
             return false;
         }
@@ -304,7 +304,7 @@ void Solve::prepare_multipliers() {
 bool Solve::read_gradient() {
     std::fill(cost_.begin() + n_, cost_.end(), 0.0);
     const std::size_t n = at(n_);
-    if (!cert::gradient_with_bound(p_.hessian(), p_.cost, x_, std::span<double>(cost_).first(n),
+    if (!cert::gradient_with_bound(hessian_, p_.cost, x_, std::span<double>(cost_).first(n),
                                    std::span<double>(two_.gradient_error).first(n))) {
         raise(BasisReason::kNonfiniteSolve);
         return false;
@@ -1192,7 +1192,7 @@ Solve::Work Solve::correct_reduced_direction(const cert::RaySystem &s,
     }
     LayerSolver solver(layer_, point(), superbasic_limit());
     const DirectionReason reason = ray_correction(
-        {columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work},
+        {columns(), hessian_, two_.reduced, solver, &two_.direction_work},
         std::span<const double>(rhs_).first(at(m_)), two_.omega, correction, two_.next_price);
     const Work work = settle(solver);
     if (work == Work::kEnd && solve_failed(out_.basis_reason)) {
@@ -1269,7 +1269,7 @@ Solve::Work Solve::read_far_sides() {
                             std::span<const double>(p_.lower).first(at(n_)),
                             std::span<const double>(p_.upper).first(at(n_)),
                             columns(),
-                            p_.hessian(),
+                            hessian_.view(),
                             two_.role,
                             basic,
                             reduced};
@@ -1331,10 +1331,10 @@ bool Solve::report_unbounded() {
     callers_row_sides(lower, upper);
     const std::span<const double> d = std::span<const double>(two_.direction).first(at(n_));
     ++out_.optimality.exact_line_models;
-    const cert::LineModel model = cert::exact_line_model(p_.hessian(), p_.cost, x_, d);
+    const cert::LineModel model = cert::exact_line_model(hessian_, p_.cost, x_, d);
     cert::RayReport r =
         cert::report_ray(rows(), lower, upper, std::span<const double>(p_.lower).first(at(n_)),
-                         std::span<const double>(p_.upper).first(at(n_)), p_.hessian(), x_, d,
+                         std::span<const double>(p_.upper).first(at(n_)), hessian_.view(), x_, d,
                          model.gamma_hi, model.kappa_hi, p_.feasibility_tolerance);
 #ifdef HVEN_TESTING
     using Seam = testing::OptimalityPhaseSeam;
@@ -1438,7 +1438,7 @@ Solve::Work Solve::follow_direction() {
         }
     }
     std::copy_n(two_.direction.begin(), n_, d_.begin());
-    LineRates line = line_rates(p_.hessian(), std::span<const double>(cost_).first(at(n_)), d_);
+    LineRates line = line_rates(hessian_.view(), std::span<const double>(cost_).first(at(n_)), d_);
     if (!is_finite(line.slope) || !is_finite(line.curvature)) {
         return drop_step();
     }

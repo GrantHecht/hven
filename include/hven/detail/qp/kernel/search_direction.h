@@ -64,7 +64,7 @@ struct DirectionWork {
 /// direction and none past a new side, and the caller does not ask for them.
 struct DirectionSystem {
     cert::SparseColumns a;
-    cert::SymCsrView h;
+    cert::CheckedHessian h;
     const cert::ReducedFactor &factor;
     BasisSolver &solver;           ///< not used if there is no row
     DirectionWork *work = nullptr; ///< of its own in each call if there is none

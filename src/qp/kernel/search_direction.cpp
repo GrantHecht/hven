@@ -33,10 +33,10 @@ class Solves {
         : s_(s), n_(at(s.a.cols())), m_(at(s.a.rows)), work_(s.work != nullptr ? *s.work : own_),
           next_(work_.next) {
         const std::span<const Index> reduced = s.factor.labels();
-        if (at(s.h.n) != n_ || d.size() != n_ + m_) {
+        if (at(s.h.view().n) != n_ || d.size() != n_ + m_) {
             throw std::invalid_argument(
                 fmt::format("search direction: {} entries and an H of {} rows for {} labels",
-                            d.size(), s.h.n, n_ + m_));
+                            d.size(), s.h.view().n, n_ + m_));
         }
         const auto exists = [&](Index l) { return l >= 0 && at(l) < n_ + m_; };
         if (!std::all_of(reduced.begin(), reduced.end(), exists)) {

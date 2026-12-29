@@ -298,11 +298,12 @@ TEST_F(StrictAllocation, TheLineModelAtAPoint) {
     ObjectiveChange change{};
     ObjectiveRange range{};
     const Count n = run([&] {
-        (void)gradient_with_bound(h, c, x, g, eps_g);
-        (void)hessian_product_with_bound(h, d, h_d, eps_h);
+        const CheckedHessian checked(h);
+        (void)gradient_with_bound(checked, c, x, g, eps_g);
+        (void)hessian_product_with_bound(checked, d, h_d, eps_h);
         range = objective_bounds(c, g, eps_g, x);
-        exact = exact_line_model(h, c, x, d);
-        change = exact_change(h, c, x, d);
+        exact = exact_line_model(checked, c, x, d);
+        change = exact_change(checked, c, x, d);
     });
     EXPECT_EQ(exact.kappa_hat, 2.0);
     EXPECT_EQ(change.hi, -0.25);

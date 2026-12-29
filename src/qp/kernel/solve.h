@@ -22,6 +22,7 @@
 #include <hven/detail/core/stop_poll.h>
 #include <hven/detail/qp/dual_factors.h>
 #include <hven/detail/qp/kernel/derived_sides.h>
+#include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
@@ -146,8 +147,8 @@ class Solve : private SolveVectors {
     // The problem's box changes if snapped pairs are opened.
     Solve(KernelProblem &problem, const KernelOptions &options, KernelResult &result,
           basis::BasisLayer &layer, cert::SolveFpGuard &guard, KernelWorkspace::Impl &kept)
-        : p_(problem), options_(options), out_(result), count_(result.counters), layer_(layer),
-          guard_(guard), n_(problem.cols), m_(problem.rows),
+        : p_(problem), hessian_(problem.hessian()), options_(options), out_(result),
+          count_(result.counters), layer_(layer), guard_(guard), n_(problem.cols), m_(problem.rows),
           threshold_(kSlopeFactor * problem.optimality_tolerance),
           delta_min_(problem.smallest_tolerance()),
           nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed),
@@ -692,6 +693,8 @@ class Solve : private SolveVectors {
     void report_reduced();
 
     KernelProblem &p_;
+    // H is checked once here; read_problem() sets its arrays and a solve never writes them.
+    cert::CheckedHessian hessian_;
     const KernelOptions &options_;
     KernelResult &out_;
     KernelCounters &count_;

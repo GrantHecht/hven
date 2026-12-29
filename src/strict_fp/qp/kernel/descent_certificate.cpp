@@ -77,9 +77,6 @@ HVEN_CERT_NOINLINE bool entry_bound_body(const SymCsrView &h, double &h_max) {
     for (Index j = 0; j < h.n; ++j) {
         for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
             const double v = h.values[p];
-            if (!std::isfinite(v)) {
-                return false;
-            }
             if (p > h.outer[j] && !(h.inner[p - 1] < h.inner[p])) {
                 return false; // unsorted or duplicate column index
             }
@@ -172,14 +169,11 @@ HVEN_CERT_NOINLINE bool step_body(std::span<const double> x, double alpha,
 HVEN_CERT_NOINLINE bool gradient_body(const SymCsrView &h, std::span<const double> g,
                                       std::span<const double> x, std::span<double> g_hat,
                                       std::span<double> eps_g) {
-    if (h.n >= kMaxCertTerms || !finite_values(h) || !finite_span(g) || !finite_span(x)) {
+    if (!finite_span(g) || !finite_span(x)) {
         return false;
     }
     for (Index j = 0; j < h.n; ++j) {
         const Index r = h.outer[j + 1] - h.outer[j];
-        if (r >= kMaxCertTerms) {
-            return false;
-        }
         double s = 0.0;
         s = s + g[j];
         double a = 0.0; // plain sum of |H_j.| |x|
@@ -203,14 +197,11 @@ HVEN_CERT_NOINLINE bool gradient_body(const SymCsrView &h, std::span<const doubl
 
 HVEN_CERT_NOINLINE bool product_body(const SymCsrView &h, std::span<const double> d,
                                      std::span<double> h_d, std::span<double> eps_h) {
-    if (h.n >= kMaxCertTerms || !finite_values(h) || !finite_span(d)) {
+    if (!finite_span(d)) {
         return false;
     }
     for (Index j = 0; j < h.n; ++j) {
         const Index r = h.outer[j + 1] - h.outer[j];
-        if (r >= kMaxCertTerms) {
-            return false;
-        }
         double s = 0.0;
         double a = 0.0; // plain sum of |H_j.| |d|
         for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
@@ -293,9 +284,6 @@ HVEN_CERT_NOINLINE LineModel exact_line_body(const SymCsrView &h, std::span<cons
         gamma.add_product({c[j], d[j]});
         for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
             const double v = h.values[p];
-            if (!std::isfinite(v)) {
-                return invalid_model();
-            }
             gamma.add_product({x[j], v, d[h.inner[p]]});
             kappa.add_product({d[j], v, d[h.inner[p]]});
         }
@@ -315,7 +303,7 @@ HVEN_CERT_NOINLINE ObjectiveChange change_body(const SymCsrView &h, std::span<co
     if (!finite_span(c) || !finite_span(x) || !finite_span(x_plus)) {
         return kNoAnswer;
     }
-    ExactAccumulator twice; // refuses an entry of H that is not finite, also beside a 0
+    ExactAccumulator twice; // H is finite (CheckedHessian)
     for (Index j = 0; j < h.n; ++j) {
         twice.add_product({2.0, c[j], x_plus[j]});
         twice.add_product({2.0, c[j], x[j]}, true);
@@ -336,6 +324,22 @@ HVEN_CERT_NOINLINE ObjectiveChange change_body(const SymCsrView &h, std::span<co
 }
 
 } // namespace
+
+CheckedHessian::CheckedHessian(SymCsrView h) : h_(h) {
+    check_csr(h_);
+    if (FpEnvGuard::supported()) {
+        const FpEnvGuard guard;
+        values_finite_ = finite_values(h_);
+    }
+    terms_fit_ = h_.n < kMaxCertTerms;
+    for (Index j = 0; terms_fit_ && j < h_.n; ++j) {
+        terms_fit_ = h_.outer[j + 1] - h_.outer[j] < kMaxCertTerms;
+    }
+}
+
+const SymCsrView &CheckedHessian::view() const noexcept { return h_; }
+bool CheckedHessian::values_finite() const noexcept { return values_finite_; }
+bool CheckedHessian::terms_fit() const noexcept { return terms_fit_; }
 
 void check_csr(const SymCsrView &h) {
     if (h.n < 0 || (h.outer == nullptr && h.n > 0)) {
@@ -370,14 +374,13 @@ void check_csr(const SymCsrView &h) {
     }
 }
 
-bool hessian_entry_bound(SymCsrView h, double &h_max) {
-    check_csr(h);
-    if (!FpEnvGuard::supported()) {
-        h_max = kNaN;
+bool hessian_entry_bound(const CheckedHessian &h, double &h_max) {
+    h_max = kNaN;
+    if (!h.values_finite() || !FpEnvGuard::supported()) {
         return false;
     }
     const FpEnvGuard guard;
-    return entry_bound_body(h, h_max);
+    return entry_bound_body(h.view(), h_max);
 }
 
 bool rounded_step(std::span<const double> x, double alpha, std::span<const double> d,
@@ -408,18 +411,19 @@ bool rounded_step(std::span<const double> x, double alpha, std::span<const doubl
     return step_body(x, alpha, d, lower, upper, snaps, snap_of, x_plus);
 }
 
-bool gradient_with_bound(SymCsrView h, std::span<const double> g, std::span<const double> x,
-                         std::span<double> g_hat, std::span<double> eps_g) {
-    check_csr(h);
-    check_size(g.size(), h.n, "g");
-    check_size(x.size(), h.n, "x");
-    check_size(g_hat.size(), h.n, "g_hat");
-    check_size(eps_g.size(), h.n, "eps_g");
-    if (!FpEnvGuard::supported()) {
+bool gradient_with_bound(const CheckedHessian &h, std::span<const double> g,
+                         std::span<const double> x, std::span<double> g_hat,
+                         std::span<double> eps_g) {
+    const SymCsrView &view = h.view();
+    check_size(g.size(), view.n, "g");
+    check_size(x.size(), view.n, "x");
+    check_size(g_hat.size(), view.n, "g_hat");
+    check_size(eps_g.size(), view.n, "eps_g");
+    if (!h.values_finite() || !h.terms_fit() || !FpEnvGuard::supported()) {
         return false;
     }
     const FpEnvGuard guard;
-    return gradient_body(h, g, x, g_hat, eps_g);
+    return gradient_body(view, g, x, g_hat, eps_g);
 }
 
 ObjectiveRange objective_bounds(std::span<const double> c, std::span<const double> g_hat,
@@ -435,43 +439,43 @@ ObjectiveRange objective_bounds(std::span<const double> c, std::span<const doubl
     return objective_body(c, g_hat, eps_g, x);
 }
 
-bool hessian_product_with_bound(SymCsrView h, std::span<const double> d, std::span<double> h_d,
-                                std::span<double> eps_h) {
-    check_csr(h);
-    check_size(d.size(), h.n, "d");
-    check_size(h_d.size(), h.n, "h_d");
-    check_size(eps_h.size(), h.n, "eps_h");
-    if (!FpEnvGuard::supported()) {
+bool hessian_product_with_bound(const CheckedHessian &h, std::span<const double> d,
+                                std::span<double> h_d, std::span<double> eps_h) {
+    const SymCsrView &view = h.view();
+    check_size(d.size(), view.n, "d");
+    check_size(h_d.size(), view.n, "h_d");
+    check_size(eps_h.size(), view.n, "eps_h");
+    if (!h.values_finite() || !h.terms_fit() || !FpEnvGuard::supported()) {
         return false;
     }
     const FpEnvGuard guard;
-    return product_body(h, d, h_d, eps_h);
+    return product_body(view, d, h_d, eps_h);
 }
 
-LineModel exact_line_model(SymCsrView h, std::span<const double> c, std::span<const double> x,
-                           std::span<const double> d) {
-    check_csr(h);
-    check_size(c.size(), h.n, "c");
-    check_size(x.size(), h.n, "x");
-    check_size(d.size(), h.n, "d");
-    if (!FpEnvGuard::supported()) {
+LineModel exact_line_model(const CheckedHessian &h, std::span<const double> c,
+                           std::span<const double> x, std::span<const double> d) {
+    const SymCsrView &view = h.view();
+    check_size(c.size(), view.n, "c");
+    check_size(x.size(), view.n, "x");
+    check_size(d.size(), view.n, "d");
+    if (!h.values_finite() || !FpEnvGuard::supported()) {
         return invalid_model();
     }
     const FpEnvGuard guard;
-    return exact_line_body(h, c, x, d);
+    return exact_line_body(view, c, x, d);
 }
 
-ObjectiveChange exact_change(SymCsrView h, std::span<const double> c, std::span<const double> x,
-                             std::span<const double> x_plus) {
-    check_csr(h);
-    check_size(c.size(), h.n, "c");
-    check_size(x.size(), h.n, "x");
-    check_size(x_plus.size(), h.n, "x_plus");
-    if (!FpEnvGuard::supported()) {
+ObjectiveChange exact_change(const CheckedHessian &h, std::span<const double> c,
+                             std::span<const double> x, std::span<const double> x_plus) {
+    const SymCsrView &view = h.view();
+    check_size(c.size(), view.n, "c");
+    check_size(x.size(), view.n, "x");
+    check_size(x_plus.size(), view.n, "x_plus");
+    if (!h.values_finite() || !FpEnvGuard::supported()) {
         return {false, false, kNaN};
     }
     const FpEnvGuard guard;
-    return change_body(h, c, x, x_plus);
+    return change_body(view, c, x, x_plus);
 }
 
 } // namespace hven::detail::cert

@@ -601,9 +601,10 @@ template <class Call> testing::AssertionResult refused(const Call &call) {
 TEST_F(ReducedHessianRun, AColumnAlone) {
     Fixture f;
     const Hessian h(f.h);
+    const cert::CheckedHessian checked(h.view());
     const cert::SparseColumns a{f.t.p.m, f.t.p.start, f.t.p.row, f.t.p.value};
     LayerSolver solver(f.layer, f.t.point());
-    const ReducedRun run = run_reduced_hessian(a, h.view(), f.reduced, solver);
+    const ReducedRun run = run_reduced_hessian(a, checked, f.reduced, solver);
     const Values matrix = stored_matrix(run.in_units);
     const BasicLabels began = basic_labels(a, f.reduced, solver);
     const auto basis = [&](const std::vector<Index> &labels) {
@@ -617,7 +618,7 @@ TEST_F(ReducedHessianRun, AColumnAlone) {
             labels.push_back(f.reduced[k]);
         }
         const std::vector<Index> alone{labels.back()};
-        ASSERT_EQ(start_reduced_column(basis(alone), h.view(), began, solver, column),
+        ASSERT_EQ(start_reduced_column(basis(alone), checked, began, solver, column),
                   ReducedReason::kNone);
         double diagonal = 0.0;
         for (std::size_t j = 0; j < column.z.size(); ++j) {
@@ -626,7 +627,7 @@ TEST_F(ReducedHessianRun, AColumnAlone) {
         ASSERT_EQ(solve_reduced_column(basis(labels), began, solver, column), ReducedReason::kNone);
         ASSERT_EQ(finish_reduced_column(basis(labels), column), ReducedReason::kNone);
         ASSERT_EQ(column.residuals.entry.size(), order.size());
-        const ReducedEntries together = reduced_entries(a, h.view(), labels, solver);
+        const ReducedEntries together = reduced_entries(a, checked, labels, solver);
         EXPECT_EQ(together.reason, ReducedReason::kNone);
         EXPECT_TRUE(together.formed);
         EXPECT_EQ(together.entry, column.residuals.entry);
@@ -648,9 +649,9 @@ TEST_F(ReducedHessianRun, AColumnAlone) {
     const std::vector<double> units{1.0, 1.0, 1.0};
     cert::ReducedBasis wrong = basis(f.reduced);
     wrong.unit = units;
-    EXPECT_THROW((void)start_reduced_column(wrong, h.view(), began, solver, column),
+    EXPECT_THROW((void)start_reduced_column(wrong, checked, began, solver, column),
                  std::invalid_argument);
-    EXPECT_THROW((void)start_reduced_column(basis({}), h.view(), began, solver, column),
+    EXPECT_THROW((void)start_reduced_column(basis({}), checked, began, solver, column),
                  std::invalid_argument);
 }
 
@@ -670,12 +671,13 @@ TEST_F(ReducedHessianRun, WrongInputIsRefused) {
     // Asked of the check itself: without it a later one can refuse the first label that does not
     // exist, for what happens to lie behind an array.
     const Hessian whole(f.h);
+    const cert::CheckedHessian whole_checked(whole.view());
     const hven::detail::cert::SparseColumns stored{f.t.p.m, f.t.p.start, f.t.p.row, f.t.p.value};
-    EXPECT_NO_THROW(check_reduced_input(stored, whole.view(), std::vector<Index>{0, 7}));
+    EXPECT_NO_THROW(check_reduced_input(stored, whole_checked, std::vector<Index>{0, 7}));
     for (const std::vector<Index> &reduced :
          {std::vector<Index>{8}, {-1}, {Limits::min()}, {Limits::max()}, {3, 5, 3}}) {
         SCOPED_TRACE(reduced.back());
-        EXPECT_TRUE(refused([&] { check_reduced_input(stored, whole.view(), reduced); }));
+        EXPECT_TRUE(refused([&] { check_reduced_input(stored, whole_checked, reduced); }));
     }
     EXPECT_TRUE(refused([&] { (void)run_on(f.t.p, Dense(4, Values(4, 0.0)), {3}, solver); }));
     Problem bad = f.t.p;
@@ -694,7 +696,7 @@ TEST_F(ReducedHessianRun, WrongInputIsRefused) {
     EXPECT_TRUE(refused([&] { (void)run_on(bad, f.h, {3}, solver); }));
 
     // H: missing starts, a wrong first start, starts that decrease (of the first row 1000 entries
-    // would be read), columns that do not exist, missing arrays. Refused without a label too.
+    // would be read), columns that do not exist, missing arrays.
     const std::array<Index, 6> outer{0, 1, 2, 3, 4, 5};
     const std::array<Index, 6> from_one{1, 1, 2, 3, 4, 5};
     const std::array<Index, 6> decreasing{0, 1000, 2, 3, 4, 5};
@@ -706,20 +708,21 @@ TEST_F(ReducedHessianRun, WrongInputIsRefused) {
     const std::array<double, 5> ones{1.0, 1.0, 1.0, 1.0, 1.0};
     using View = hven::detail::cert::SymCsrView;
     const hven::detail::cert::SparseColumns a{f.t.p.m, f.t.p.start, f.t.p.row, f.t.p.value};
-    for (const std::vector<Index> &reduced : {f.reduced, std::vector<Index>{}}) {
-        for (const View h : {View{5, nullptr, inner.data(), ones.data()},
-                             View{5, from_one.data(), inner.data(), ones.data()},
-                             View{5, decreasing.data(), inner.data(), ones.data()},
-                             View{5, last_decreases.data(), inner.data(), ones.data()},
-                             View{5, outer.data(), high.data(), ones.data()},
-                             View{5, outer.data(), low.data(), ones.data()},
-                             View{5, outer.data(), nullptr, ones.data()},
-                             View{5, outer.data(), inner.data(), nullptr}}) {
-            EXPECT_TRUE(refused([&] { (void)run_reduced_hessian(a, h, reduced, solver); }));
-        }
-        for (const View h : {View{5, outer.data(), inner.data(), ones.data()},
-                             View{5, empty.data(), nullptr, nullptr}}) {
-            EXPECT_NO_THROW((void)run_reduced_hessian(a, h, reduced, solver));
+    for (const View h : {View{5, nullptr, inner.data(), ones.data()},
+                         View{5, from_one.data(), inner.data(), ones.data()},
+                         View{5, decreasing.data(), inner.data(), ones.data()},
+                         View{5, last_decreases.data(), inner.data(), ones.data()},
+                         View{5, outer.data(), high.data(), ones.data()},
+                         View{5, outer.data(), low.data(), ones.data()},
+                         View{5, outer.data(), nullptr, ones.data()},
+                         View{5, outer.data(), inner.data(), nullptr}}) {
+        EXPECT_THROW((void)cert::CheckedHessian(h), std::invalid_argument);
+    }
+    for (const View h : {View{5, outer.data(), inner.data(), ones.data()},
+                         View{5, empty.data(), nullptr, nullptr}}) {
+        const cert::CheckedHessian checked(h);
+        for (const std::vector<Index> &reduced : {f.reduced, std::vector<Index>{}}) {
+            EXPECT_NO_THROW((void)run_reduced_hessian(a, checked, reduced, solver));
         }
     }
 

@@ -216,9 +216,10 @@ struct ReducedRun {
 };
 
 /// What the functions here and in reduced_start.h ask of the stored matrix, of H and of a list of
-/// labels, which must exist and be given once.
+/// labels, which must exist and be given once. H has passed CheckedHessian's check; its order
+/// must be that of the matrix.
 /// @throws std::invalid_argument
-void check_reduced_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
+void check_reduced_input(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                          std::span<const Index> reduced);
 
 /// One column of M, in three calls. The run below forms its columns with them, so a
@@ -235,11 +236,12 @@ struct ReducedColumn {
 /// z for the last label of `basis.reduced`, H z and its error: one solve with B and one product.
 /// With them PartialCholesky has what it needs of a candidate: z'(H z) is the diagonal entry.
 /// `began` holds the labels of `basis.basic`. Returns kNone, kSolveFailed, kBasisChanged or
-/// kNotFinite. To be called under the same guard as the run, with views it would accept.
+/// kNotFinite. To be called under the same guard as the run, with inputs it would accept.
 /// @throws std::invalid_argument without a label, or if `basis.unit` is not empty.
 [[nodiscard]] ReducedReason start_reduced_column(const cert::ReducedBasis &basis,
-                                                 cert::SymCsrView h, const BasicLabels &began,
-                                                 BasisSolver &solver, ReducedColumn &column);
+                                                 const cert::CheckedHessian &h,
+                                                 const BasicLabels &began, BasisSolver &solver,
+                                                 ReducedColumn &column);
 /// After it, for the same basis: y by one solve with B'. Returns kNone, kSolveFailed or
 /// kBasisChanged.
 [[nodiscard]] ReducedReason solve_reduced_column(const cert::ReducedBasis &basis,
@@ -252,9 +254,9 @@ struct ReducedColumn {
 [[nodiscard]] ReducedReason finish_reduced_column(const cert::ReducedBasis &basis,
                                                   ReducedColumn &column);
 
-/// The run. `a` and `h` are the stored matrix that the solver's basis belongs to and the stored
-/// Hessian (n rows, also if H = 0; both triangles). No column of `a` stores a row twice, which is
-/// not tested here; BasisFactor::reset() refuses such a matrix.
+/// The run. `a` and `h` are the stored matrix that the solver's basis belongs to and the checked
+/// stored Hessian (n rows, also if H = 0; both triangles). No column of `a` stores a row twice,
+/// which is not tested here; BasisFactor::reset() refuses such a matrix.
 ///
 /// `reduced` must hold EVERY superbasic label (with rows, BasisLayer::superbasics() is their
 /// number; without, the layer is not started and says nothing), those too that have no place in a
@@ -272,9 +274,10 @@ struct ReducedColumn {
 /// A solve that fails is a reason and no exception. Asking for a repaired basis again is a new run.
 /// With `kept`, which must have seen no other `a` and `h`, columns are taken from there and left
 /// there; the solves that this saves are credited to the solver.
-/// @throws std::invalid_argument if a view is malformed, sizes do not fit, or a label of `reduced`
-/// does not exist, is basic or is given twice. Whatever the solver throws passes.
-[[nodiscard]] ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
+/// @throws std::invalid_argument if the view of `a` is malformed, sizes do not fit, or a label of
+/// `reduced` does not exist, is basic or is given twice. Whatever the solver throws passes.
+[[nodiscard]] ReducedRun run_reduced_hessian(const cert::SparseColumns &a,
+                                             const cert::CheckedHessian &h,
                                              std::span<const Index> reduced, BasisSolver &solver,
                                              ReducedReuse *kept = nullptr);
 
