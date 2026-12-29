@@ -4500,17 +4500,9 @@ void SqpSolverImpl::set_options(SqpOptions o) {
 }
 
 void SqpSolverImpl::use_active_set_kernel(bool on) {
-    if (solve_in_flight_) {
-        throw std::logic_error("SqpSolverImpl::use_active_set_kernel: a solve is in flight");
-    }
-#if !defined(HVEN_HAS_QP_KERNEL)
-    if (on) {
-        throw std::invalid_argument("SqpSolverImpl::use_active_set_kernel: this build does "
-                                    "not contain the kernel");
-    }
-#endif
-    active_set_kernel_ = on;
-    elastic_stop_on_ = on;
+    SqpOptions o = opts_;
+    o.experimental.set("sqp.active_set_kernel", on ? "true" : "false");
+    set_options(std::move(o));
 }
 
 // THE TWO CONSTRUCTORS AND THE DESTRUCTOR, ALL THREE OUT OF LINE.
@@ -8588,7 +8580,7 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
                                          [](BoundState b) { return b != BoundState::kFree; }) ||
                              std::any_of(start->ineq_active.begin(), start->ineq_active.end(),
                                          [](bool b) { return b; }));
-#if defined(HVEN_HAS_QP_KERNEL) // use_active_set_kernel() refuses elsewhere
+#if defined(HVEN_HAS_QP_KERNEL) // validate() refuses the key elsewhere
     // A phase on the kernel always has a start (use_active_set_kernel): without a seed the activity
     // of the iterate, within the tolerance of the subproblem's rows, so that a held side hardly
     // moves the start off them. The cold rung after it would be the same solve again.
@@ -8601,16 +8593,10 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
         }
         st.last_solve_warm_nonempty = false;
     }
-    // Not where the walk stands in for a tier, and not for the exact step on the active set, which
-    // is the walk's own and is counted. A hot handle is not used, and the retry rungs of the walk
-    // are never taken (next_rung).
-    if (active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && qn == nullptr) {
-        if (experimental_.qp.converged_refinement) {
-            ++kernel_counts_.not_asked_refinement;
-        } else {
-            solve_with_kernel(st, mj, start);
-            return;
-        }
+    // A hot handle is not used, and the retry rungs of the walk are never taken (next_rung).
+    if (kernel_alone(st)) {
+        solve_with_kernel(st, mj, start);
+        return;
     }
 #endif
     // R3: a retry that takes the algebra rung runs on the other algebra.
@@ -9740,8 +9726,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         SqpSolverImpl sub(phase_opts, SqpSolverImpl::RestorationSubDriverTag{});
         sub.phase_judged_by_violation_ = by_violation;
         sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
-        sub.elastic_stop_on_ = elastic_stop_on_;
-        sub.active_set_kernel_ = kernel_alone(st);
         sub.restoration_wrapper_ = &wrapper;
         sub.restoration_rows_ = resto_rows ? &*resto_rows : nullptr;
         sub.least_point_ = &least_point;
@@ -14773,8 +14757,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         ~QpStopGuard() { self->arm_qp_stop(nullptr); }
     } const qp_stop_guard{this};
     st.limit_clock_start = std::chrono::steady_clock::now();
-    if (opts_.common.time_limit_seconds && active_set_kernel_ && opts_.qp_mode == QpMode::kWalk &&
-        opts_.hessian_mode == SqpHessianMode::kExact && !experimental_.qp.converged_refinement)
+    if (opts_.common.time_limit_seconds && experimental_.active_set_kernel &&
+        opts_.hessian_mode == SqpHessianMode::kExact)
         st.kernel_deadline = deadline_from(st.limit_clock_start, *opts_.common.time_limit_seconds);
     prepare_solve(st, seam, x0, warm, std::move(strategy_in));
     struct BasisViewGuard {
@@ -15564,13 +15548,8 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
     return *algebra_retry_engine_;
 }
 
-bool SqpSolverImpl::kernel_alone([[maybe_unused]] const SolveState &st) const noexcept {
-#if defined(HVEN_HAS_QP_KERNEL)
-    return active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && !st.qn_bridge &&
-           !experimental_.qp.converged_refinement;
-#else
-    return false;
-#endif
+bool SqpSolverImpl::kernel_alone(const SolveState &st) const noexcept {
+    return experimental_.active_set_kernel && !st.qn_bridge;
 }
 
 bool SqpSolverImpl::end_is_checked(const SolveState &st) const noexcept {

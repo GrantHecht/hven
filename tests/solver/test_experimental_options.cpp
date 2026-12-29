@@ -110,12 +110,13 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
                 EXPECT_TRUE(r.since.empty()) << r.name;
                 continue;
             }
-            // 0.2.1 added the interior-point engine's keys and three SQP-scope keys, 0.2.3 two.
+            // 0.2.1 added the interior-point engine's keys and three SQP-scope keys, 0.2.3 three.
             const bool since_021 = r.name.rfind("experimental.ipm.", 0) == 0 ||
                                    r.name == "experimental.sqp.trust_region_shrink_to_step" ||
                                    r.name == "experimental.qp.restore_face_before_pricing";
             const bool since_023 = r.name == "experimental.sqp.certify_second_order" ||
-                                   r.name == "experimental.sqp.relative_optimality_test";
+                                   r.name == "experimental.sqp.relative_optimality_test" ||
+                                   r.name == "experimental.sqp.active_set_kernel";
             EXPECT_EQ(r.since, since_023 ? "0.2.3" : since_021 ? "0.2.1" : "0.2.0") << r.name;
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
@@ -140,7 +141,8 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
                                                  "experimental.sqp.trust_region_shrink_to_step",
                                                  "experimental.qp.restore_face_before_pricing",
                                                  "experimental.sqp.certify_second_order",
-                                                 "experimental.sqp.relative_optimality_test"}));
+                                                 "experimental.sqp.relative_optimality_test",
+                                                 "experimental.sqp.active_set_kernel"}));
     std::vector<std::string> removed;
     for (const hven::RemovedExperimentalOption &r : hven::removed_experimental_options()) {
         removed.push_back(std::to_string(r.id) + " " + r.name + " " + r.kind + " " + r.removed_in);
@@ -163,7 +165,7 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
 TEST(ExperimentalOptions, AnSqpKeyRefusesInTheInteriorPointOptions) {
     // SQP-scoped: each key refuses in an IpmOptions at validate().
     for (const char *name : {"sqp.trust_region_shrink_to_step", "sqp.certify_second_order",
-                             "sqp.relative_optimality_test"}) {
+                             "sqp.relative_optimality_test", "sqp.active_set_kernel"}) {
         hven::IpmOptions ipm;
         ipm.experimental.set(name, "true");
         try {

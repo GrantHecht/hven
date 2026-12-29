@@ -157,9 +157,11 @@ SqpOptions quasi_newton() {
 // all differences are exact, and the gradient at both is 2^-16. The first step is judged and gives
 // the matrix the curvature 2^23; the next, 2^-39, leaves x = 2^14. Its QP comes up again, is solved
 // once more with nothing kept, and comes up again. Without the rule: the iteration
-// limit. For both forms of the matrix, the whole one and the window of pairs. (The active-set
-// kernel does not take such subproblems: both parameters run the default engine.)
+// limit. For both forms of the matrix, the whole one and the window of pairs.
 TEST_P(SqpAskedSubproblems, TheQuasiNewtonModeEndsToo) {
+    if (GetParam()) {
+        GTEST_SKIP() << "the kernel does not take a quasi-Newton Hessian";
+    }
     const auto off = [](double x) { return (x - 0x1p14) - 0x1p-39; };
     const OneVariable m(
         0x1p14 + 1.0, 0x1p23, [off](double x) { return 0x1p23 * off(x); },
@@ -181,6 +183,9 @@ TEST_P(SqpAskedSubproblems, TheQuasiNewtonModeEndsToo) {
 // before but the matrix, whose curvature is now 3 x 2^24 and was 2^24. That is another question:
 // its step ends on a point of gradient 0. A comparison without the matrix ends stalled at 1.
 TEST_P(SqpAskedSubproblems, TheSamePointUnderAnotherMatrixIsAsked) {
+    if (GetParam()) {
+        GTEST_SKIP() << "the kernel does not take a quasi-Newton Hessian";
+    }
     const OneVariable m(
         2.0, 1.0,
         [](double x) {

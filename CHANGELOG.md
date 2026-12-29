@@ -5,9 +5,32 @@
 Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
 reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
 
+#### SQP: the active-set QP kernel can be chosen
+
+- **Added: experimental key `sqp.active_set_kernel` (id 30, bool, default false).** Set, the SQP's
+  QP subproblems are solved by the active-set QP kernel and not by the walk: each iteration's, the
+  second-order correction, the elastic rungs, those of feasibility restoration, and the check of an
+  optimal end. The entries of this release that speak of the kernel describe solves with this key.
+  Without the key nothing changes. The key brings more than another QP solver: with it a step that
+  leaves constraints open must bring them closer, the trust radius also grows on a fall of the
+  violation, restoration judges its steps by the violation and an optimal end is checked once more
+  for a way down by negative curvature (all below).
+  - *Refused, with `std::invalid_argument` naming both options:* `hessian_mode` other than
+    `kExact`; `qp_mode` other than `kWalk`; `advanced.elastic_rung_engine = kTier`; the
+    experimental `qp.` keys; and a value other than the default of `qp.primal_regularization`,
+    `qp.dual_regularization`, `qp.max_schur_border_dimension`, `qp.schur_condition_max`,
+    `qp.working_set_algebra`, `qp.independent_working_set`,
+    `advanced.adaptive_dual_regularization`, `advanced.adaptive_dual_regularization_max`,
+    `advanced.qp_iteration_limit_retry` or `advanced.qp_dump_policy`.
+  - *Not there with it:* the second order of an answer is not proved
+    (`sqp.certify_second_order` asks for a proof); a hot start's factorization is not used; an
+    attached ledger gets no record of a subproblem, and the trace no `qp.mode` line. More in
+    `docs/known-limitations.md`.
+
 #### SQP: time limit inside an active-set QP
 
-- **Changed (internal, the active-set QP kernel, which no option selects): the SQP's
+- **Changed (the active-set QP
+  kernel, `sqp.active_set_kernel`): the SQP's
   `common.time_limit_seconds` is also read inside a QP subproblem, not only between subproblems.**
   A kernel QP that reaches the deadline ends with `kIterationLimit` and `kTimeLimit`; the solve ends
   `kTimeLimit` at the current iterate with the same message and `return_best` rule as a limit hit
@@ -140,8 +163,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   A row scaled down by a factor could hold to `feasibility_tol` in the solver's units and not in
   yours. The convergence test refused such a point, while the handling of steps, of dependent
   equality rows, of the elastic QP and of restoration took it for feasible, so the solve could go
-  on to a limit or an error. Those places now ask for both. (Internal, the active-set QP kernel,
-  which no option selects: it solves each QP with a row tolerance small enough for the most scaled
+  on to a limit or an error. Those places now ask for both. (The active-set QP kernel,
+  `sqp.active_set_kernel`, solves each QP with a row tolerance small enough for the most scaled
   row, though not below the rounding of its rows. On it, the promise of a lower objective that
   keeps an elastic step reads the rows in the solver's units, as a merit, and so does the reading
   of a relaxed step that lets the radius grow.)
@@ -206,7 +229,7 @@ Code that uses the typed tag of a removed key, such as
   removed.
 - **Removed: experimental key `sqp.restoration_slack_reset` (id 4).** In a restoration phase judged by
   the funnel, a trial refused for the funnel's ceiling stays refused, as with the key off, which was
-  the default. The internal active-set kernel's restoration phase, which no option selects, measures
+  the default. The active-set kernel's restoration phase (`sqp.active_set_kernel`) measures
   every trial at its closed-form slacks and has no use for the key. Setting the key throws and names
   it as removed.
 - **Removed: experimental key `sqp.restoration_proximity` (id 5).** The restoration phase minimizes
@@ -228,8 +251,8 @@ Code that uses the typed tag of a removed key, such as
 - **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag
   v0.3.2, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
   privately, installed as `libhven_lusol.a` beside `libhven.a` and exported with hven's targets, so
-  `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; the internal
-  active-set QP kernel, which no option selects, uses it. **If you link `libhven.a` by hand**, add
+  `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; the
+  active-set QP kernel (`sqp.active_set_kernel`) uses it. **If you link `libhven.a` by hand**, add
   `libhven_lusol.a` after it (`-lhven -lhven_lusol`); without it the link fails on missing
   `lusol::` symbols.
 - **Changed: the strict floating-point exception is a checked set of directories.** The QP kernel's
@@ -953,16 +976,17 @@ Code that uses the typed tag of a removed key, such as
   inequality constraints convex, and the values and derivatives of your functions are exact. The
   guide for SNOPT users said that every restoration that ends at a stationary point still
   infeasible sets the flag; it does not.
-- **Fixed (internal, the active-set QP kernel, which no option selects): the code that reads the
+- **Fixed (the active-set QP
+  kernel, `sqp.active_set_kernel`): the code that reads the
   kernel's answers compares with flushing of subnormal numbers off.** In a program that has the
   processor read subnormal numbers as 0 (on x86-64 the mode denormals-are-zero, on arm64
   flush-to-zero), a number below about 2.2e-308 was taken for 0 there; for instance the bounds
   [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's mode
   comes back after each call. What was flushed before the call stays lost.
 - **With the active-set QP kernel only: a subproblem step that leaves constraints open must bring
-  them closer; otherwise feasibility restoration begins.** The kernel is internal and has no public
-  option, so no released setting changes its results; the walk, the interior-point and semismooth
-  modes and quasi-Newton solves keep the former rule. Where the linearized constraints cannot be met
+  them closer; otherwise feasibility restoration begins.** The walk, the interior-point and
+  semismooth modes and quasi-Newton solves keep the former rule. Where the linearized constraints
+  cannot be met
   within the trust region, the solver relaxes them, with a rising weight on their violation. Under
   the former rule the step that comes out is taken also when it only promises a lower objective, and
   an infeasible problem whose objective has no lower limit can go on so until the iteration limit:
@@ -979,8 +1003,7 @@ Code that uses the typed tag of a removed key, such as
   step is the best one for the constraints carried, not for all: where restoration begins for this
   reason, it is not proved that no step could have lowered the violation by more than that share.
 - **With the active-set QP kernel only: the trust radius also grows on a fall of the violation, and
-  restoration hands its radius back.** The kernel is internal and has no public option, so no
-  released setting changes its results. A step accepted for feasibility with the radius active used
+  restoration hands its radius back.** A step accepted for feasibility with the radius active used
   to widen it only where the objective reached three quarters of the fall predicted for it, which
   says nothing about the constraints, and a solve could keep a small radius until the iteration
   limit. Now such a step also widens it when it meets the linearized constraints of its subproblem;
@@ -1035,7 +1058,8 @@ Code that uses the typed tag of a removed key, such as
 
 #### QP
 
-- **Added (internal, the active-set QP kernel, which no option selects): the kernel leaves a point
+- **Added (the active-set QP
+  kernel, `sqp.active_set_kernel`): the kernel leaves a point
   where the objective still falls by its curvature.** Where the first order holds and only the
   second is not verified, it looks for a side with the multiplier 0, or a variable between its
   bounds, that leads down, and goes on from there. If that ends without an answer, the point it left
@@ -1049,7 +1073,8 @@ Code that uses the typed tag of a removed key, such as
   rarely `numerical_error`, where they ended `optimal`, with the same objective: the step along that
   curvature is rejected, and the subproblems after it start with the side released and go the same
   way.
-- **Added (internal, the active-set QP kernel, which no option selects): a step along negative
+- **Added (the active-set QP
+  kernel, `sqp.active_set_kernel`): a step along negative
   curvature that is not taken gives multipliers.** A subproblem passed a point of the first order,
   went on from there, and its step is rejected or it ends without an answer. The iterate stays, the
   multipliers of that point replace those in hand, unless these already pass the first-order test,
@@ -1065,7 +1090,7 @@ Code that uses the typed tag of a removed key, such as
     message says that a way down was found and no step along it was accepted.
   - At such an end `g` is the problem's own value at `x`, although the problem was evaluated last at
     another one, such as the trial point of a rejected step.
-- **Added, internal and off by default: with the active-set QP kernel an optimal end is checked
+- **Added: with the active-set QP kernel an optimal end is checked
   once more.** The first-order test can pass at a saddle point. The Hessian is evaluated once more
   at the final point, and unless it is diagonal without a negative entry the kernel solves the
   subproblem there; where it falls by more than the first-order residuals of the point can
@@ -1080,16 +1105,18 @@ Code that uses the typed tag of a removed key, such as
   in the choice between two ends either. Where the check has passed, but by a factorization in
   double precision alone, the message says that nothing is proved. This second remark alone is left
   out where a certificate was found or the Hessian is declared convex. There is no remark where the
-  diagonal Hessian settles it. No option leads to the kernel. Without it, or with a quasi-Newton
+  diagonal Hessian settles it. Without the kernel, or with a quasi-Newton
   Hessian, nothing changes. Setting `qp.hessian_known_convex` does not switch it off. The price:
   one more Hessian and one small subproblem at an end that stands; and a problem without a lower
   limit that ended `optimal` at a saddle point can now run to the iteration limit.
-- **Changed (internal, the active-set QP kernel, which no option selects): in the elastic ladder a
+- **Changed (the active-set QP
+  kernel, `sqp.active_set_kernel`): in the elastic ladder a
   relaxed answer that is refused as inexact is still used if its step really lowers the
   subproblem's objective.** Some solves that stopped in restoration now go on. The price: some
   problems without a feasible point that ended `infeasible` can now run to the iteration limit
   instead. That is no false statement about them, but it is a weaker one.
-- **Changed (internal, the active-set QP kernel, which no option selects): a row that the rounding
+- **Changed (the active-set QP
+  kernel, `sqp.active_set_kernel`): a row that the rounding
   explains keeps its multiplier.** A row further from its side than the feasibility tolerance lost
   its multiplier at the end of a solve, also where the rounding of the row's value is larger than
   that: `min x` with `3x >= 2^25` ended with the multiplier 0 in the place of 1/3. Now, at a point
@@ -1097,7 +1124,8 @@ Code that uses the typed tag of a removed key, such as
   answer is still not called optimal. Some solves that ended `infeasible` or stalled beside a
   solution are now optimal. The price: some that ended with a numerical error now run to the
   iteration limit, and a few that ended `infeasible` end with a numerical error.
-- **Fixed (internal, the active-set QP kernel, which no option selects): a variable that is in no
+- **Fixed (the active-set QP
+  kernel, `sqp.active_set_kernel`): a variable that is in no
   term of the problem no longer hides the second order.** With no cost, no entry of the Hessian and
   none of a row, its label was still read: between its bounds, or at a bound with the multiplier 0,
   the answer was "second order not verified". Such a variable is now left aside: along it the
@@ -1105,7 +1133,8 @@ Code that uses the typed tag of a removed key, such as
   the other variables only. The point that is returned does not change. Where the check of an
   optimal end solves a subproblem, it still says "second order not verified": the problem itself need not be
   constant along a variable that its subproblem does not see, as with `y - y^2/2 - x^4` at 0.
-- **Changed (internal, the active-set QP kernel, which no option selects): "optimal" rests on one
+- **Changed (the active-set QP
+  kernel, `sqp.active_set_kernel`): "optimal" rests on one
   factorization in double precision.** At a point that passes the first order the kernel now
   factorizes the Hessian over the free variables together with every bound whose multiplier is not
   above ten times the optimality tolerance of its column, and every row of which that is true in one
@@ -1122,12 +1151,14 @@ Code that uses the typed tag of a removed key, such as
   holding its side, and a movement off that side can still have a slope too small to count, as in
   `min y^2/2 - 20xy + 2e-8x - 9e-10y` with `0 <= x <= 1` and `|y| <= 1` at 0. The message that the
   second order could not be verified at an optimal end is given less often.
-- **Changed (internal, the active-set QP kernel, which no option selects): what the kernel finds of
+- **Changed (the active-set QP
+  kernel, `sqp.active_set_kernel`): what the kernel finds of
   the second order is used at an optimal end only.** At a point that fails a test of first order a
   factorization or a certificate says nothing about a minimizer. An answer whose objective curves
   downwards along its own step is now refused there, unless the Hessian is convex by its entries or
   declared so. Before, a certified one was accepted.
-- **Changed (internal, the active-set QP kernel, which no option selects): a step is an ordinary
+- **Changed (the active-set QP
+  kernel, `sqp.active_set_kernel`): a step is an ordinary
   one.** After the first feasible point the kernel goes along a direction of descent to its
   minimizer or to the nearest side, whichever comes first, and the new point is computed in double
   precision as it is written. Before, it asked at each step for a proof that the objective falls,
@@ -1143,7 +1174,8 @@ Code that uses the typed tag of a removed key, such as
   ordinary steps: more solves run to the iteration limit where the kernel gave up earlier. That is so
   where a side can only be added on a pivot below about 4e-11, because each step then goes as far as
   the tolerance of the side lets it, and seldom, without a lower limit, with ordinary data.
-- **Changed (internal, the active-set QP kernel, which no option selects): whether a free variable
+- **Changed (the active-set QP
+  kernel, `sqp.active_set_kernel`): whether a free variable
   moves with the others is one test of its own curvature.** The free variables that take a Newton
   step together are those of a factorization of the Hessian over them. A variable is taken in if
   what is left of its curvature beside the others is more than about a hundred roundings of the
@@ -1160,11 +1192,11 @@ Code that uses the typed tag of a removed key, such as
   and problems in a box are among both.
 - **Added: experimental key `sqp.certify_second_order` (id 28, bool, default false).** Set, the
   active-set QP kernel asks for that proof after the solve, on a basis factorization of its own, and
-  calls the answer certified where it finds one; the message of an optimal end then does not
-  say that nothing is proved. A point is certified only if no price is too small to count. The proof
+  where it finds one the message of an optimal end does not say that nothing is proved. A point is
+  certified only if no price is too small to count. The proof
   is about a problem that differs from the one given within the tolerances, and about a
   neighbourhood that can be very small: the point 0 in the example above is certified too. The key
-  is read by that kernel alone, which no option selects. The step, the multipliers and every later
+  is read by that kernel alone (`sqp.active_set_kernel`). The step, the multipliers and every later
   subproblem are the same with it and without.
 - **Added: experimental key `sqp.relative_optimality_test` (id 29, bool, default false).** Set, the
   SQP calls a point optimal when its stationarity and complementarity are within `optimality_tol`
@@ -1176,11 +1208,13 @@ Code that uses the typed tag of a removed key, such as
   `convergence.complementarity` is above `optimality_tol`, or where, after negative multipliers
   were set to zero, the test at the returned multipliers passes only relatively. Without the key
   nothing changes.
-- **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
+- **Changed (the active-set QP
+  kernel, `sqp.active_set_kernel`): a call keeps the memory
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No
   result and no counter changes.
-- **Fixed (internal, the active-set QP kernel, which no option selects): with a QP feasibility
+- **Fixed (the active-set QP
+  kernel, `sqp.active_set_kernel`): with a QP feasibility
   tolerance below 1e-9, a small shift of a row is taken back before the end.** A working row stands a
   little off its side during a solve and was put back at the end only if off by more than 3.7e-11,
   whatever the tolerance; the last test could then find the row missed and refuse the answer. Below

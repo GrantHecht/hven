@@ -1544,8 +1544,6 @@ struct EndCheckCounts {
 /// asked = optimal + inexact + infeasible + the refused_*.
 struct MainKernelCounts {
     Index asked = 0;
-    /// Subproblems that would have been asked but for qp.converged_refinement; not in `asked`.
-    Index not_asked_refinement = 0;
     Index optimal = 0;
     Index inexact = 0; ///< and accepted
     Index infeasible = 0;
@@ -1689,11 +1687,10 @@ class SqpSolverImpl {
 
     // --- THE STOP REASON AND THE INTERRUPTED SOLVE ------------------
 
-    /// @brief INTERNAL, for tests and measurements; no option reaches it, and it is off in every
-    ///        driver until it is called. On: the subproblems of an exact Hessian are the active-set
-    ///        QP kernel's, the walk solves none of them. Not with a qp_mode other than kWalk, nor
-    ///        with qp.converged_refinement. It outlives set_options(). What the kernel keeps of a
-    ///        subproblem for the next one it forgets at the start of every solve.
+    /// @brief set_options() with experimental.sqp.active_set_kernel set to @p on, for tests and
+    ///        measurements. With the key the subproblems are the active-set QP kernel's, the walk
+    ///        solves none of them. What the kernel keeps of a subproblem for the next one it
+    ///        forgets at the start of every solve.
     ///
     /// KNOWN LIMITS. A feasible problem whose violated rows all have very small slopes can end
     /// kInfeasible, with the kernel as without it. infeasibility_certified means the same with
@@ -1706,20 +1703,18 @@ class SqpSolverImpl {
     /// kernel's steps and factorizations count towards the work limits, also where it gave no
     /// answer.
     ///
-    /// @throws std::invalid_argument if @p on in a build that does not contain the kernel;
-    ///         std::logic_error if a solve is in flight.
+    /// @throws as set_options().
     ///
     /// @param on Where the kernel gives no answer to a main subproblem, that is a failed one, with
     ///        the kernel's last point: it can be tried as the step of a failed walk is
     ///        (SqpOptions::qp_failure_step), and the retries ask the kernel again. It is asked on
     ///        the first subproblem of a hot start, too. The rungs of the elastic ladders are the
-    ///        kernel's as well, with the multiplier stop (elastic_stop_counts); not with
-    ///        SqpOptions::elastic_rung_engine = kTier. So are the second-order corrections: they
-    ///        start from the labels of the rejected step's subproblem, which has the same matrices
-    ///        and radius. Where the correction is not taken those labels are put back, and the next
-    ///        subproblem starts from the labels it would have had without it. And so are the
-    ///        subproblems, rungs and corrections of a restoration phase (A PHASE ON THE KERNEL).
-    ///        qp.converged_refinement and quasi-Newton Hessians stay the walk's, in a phase too.
+    ///        kernel's as well, with the multiplier stop (elastic_stop_counts). So are the
+    ///        second-order corrections: they start from the labels of the rejected step's
+    ///        subproblem, which has the same matrices and radius. Where the correction is not taken
+    ///        those labels are put back, and the next subproblem starts from the labels it would
+    ///        have had without it. And so are the subproblems, rungs and corrections of a
+    ///        restoration phase (A PHASE ON THE KERNEL).
     ///        AFTER A REFUSAL, in this order: the kernel's last point as a trial; a smaller radius
     ///        or a cold start, each at most once until it answers, where the kernel is asked again;
     ///        at an iterate off its rows the elastic ladder; the end as a failed subproblem. A
@@ -1756,8 +1751,8 @@ class SqpSolverImpl {
     }
 
     /// @brief What THE MULTIPLIER STOP OF THE ELASTIC LADDER did in the last solve; all 0 where it
-    ///        was off. It is on with the active-set kernel's switch (use_active_set_kernel), for
-    ///        the solve's restoration phases too: a ladder ends at the first rung whose linearized
+    ///        was off. It is on with experimental.sqp.active_set_kernel, for the solve's
+    ///        restoration phases too: a ladder ends at the first rung whose linearized
     ///        violation is proved least by its multipliers (LeastViolationTest), and not only at
     ///        the last weight.
     ///
@@ -3262,7 +3257,6 @@ class SqpSolverImpl {
     // set_options for the same reason as the engines above. Shared only in name: a unique_ptr would
     // need the destructor, which a build without the kernel does not contain.
     std::shared_ptr<detail::KernelQpAdapter> kernel_engine_;
-    bool active_set_kernel_ = false; // use_active_set_kernel
     MainKernelCounts kernel_counts_; // of the last solve, zeroed at the entry of the next
     // The kernel of the elastic rungs, on the terms of kernel_engine_. A second one: each keeps
     // what it knows of its own shape of problem.
@@ -3288,11 +3282,8 @@ class SqpSolverImpl {
     std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
     // What a ladder of this solve is given for its multiplier stop: null is off.
     ElasticStopCounts *elastic_stop() noexcept {
-        return elastic_stop_on_ ? &elastic_stop_counts_ : nullptr;
+        return experimental_.active_set_kernel ? &elastic_stop_counts_ : nullptr;
     }
-    // Set with active_set_kernel_. A restoration phase takes this one from its solve even where its
-    // own subproblems are not the kernel's.
-    bool elastic_stop_on_ = false;
     ElasticStopCounts elastic_stop_counts_; // as kernel_counts_
     void fold_elastic_stop_counts(const SqpSolverImpl &phase) noexcept {
         elastic_stop_counts_.asked += phase.elastic_stop_counts_.asked;

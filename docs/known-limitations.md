@@ -369,17 +369,17 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     repeating exactly runs to the iteration cap; and the non-default QP modes (`kSsn`, `kIpqp`)
     have no such rule. *Today:* bound the solve with `common.max_iterations` or
     `common.max_factorizations`.
-19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
-    refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
+19. **QP `kOptimal` is certified only from the active-set walk and the active-set kernel.** An SSN
+    answer without the walk's refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
     is stamped on any refused exit. An SSN answer kept without the refinement (`qp_mode` `kSsn`,
     and the SSN stage of `kIpqp`, both experimental) is first-order accurate to within a small constant factor of the SSN engine's
     own tolerance (per-row complementarity within about 1.7 times it, and the trust-region violation the SQP admits within about twice that), `min(common.optimality_tol, common.feasibility_tol)` absolute (1e-6 at the
     defaults), not to the walk's `qp.optimality_tol` and `qp.feasibility_tol`. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
     are the defaults. Details are in [statuses.md](statuses.md).
-20. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:
-    either a variable's bounds cross by more than `feasibility_tol`, or a Farkas certificate's
-    value has been verified in exact integer arithmetic. Under a caller-enabled flush-to-zero /
+20. **QP infeasibility is verified only on the walk and the active-set kernel.** There every
+    `kInfeasible` is proved: either a variable's bounds cross by more than `feasibility_tol`, or a
+    Farkas certificate's value has been verified in exact integer arithmetic. Under a caller-enabled flush-to-zero /
     denormals-are-zero mode the engines' floating-point arithmetic treats subnormal data as zero,
     but the exact reading decodes the stored bits, so a walk `kInfeasible` stays sound. The SSN
     engine's infeasibility verdict is a diagnosis from the solver's behaviour, not a certificate,
@@ -399,8 +399,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     passed: the first-order (KKT) conditions hold to `common.optimality_tol` and
     `common.feasibility_tol`. Neither engine checks that the returned point is a local minimizer,
     so `kOptimal` can be reported at a saddle point, or at a point where the gradient is only
-    smaller than the tolerance. The SQP's second-order check (item 6) runs on restoration's local
-    infeasibility verdict only, never on an `optimal` report. Two instances from the
+    smaller than the tolerance. By default the SQP's second-order check (item 6) runs on
+    restoration's local infeasibility verdict only, never on an `optimal` report; with
+    `experimental.sqp.active_set_kernel` an optimal end is checked too, without a guarantee
+    ([statuses.md](statuses.md)). Two instances from the
     Hock–Schittkowski set at this release, at default options:
     - *HS33, SQP engine:* the solve stops at (0, 0, 2) with f = −4. That is a KKT point, but a
       saddle: x2 sits at its lower bound with a zero multiplier, and along increasing x2 (a
@@ -561,6 +563,24 @@ experimental options).*
     whether the perturbation activates: whether the compiler fuses `alpha_min * rate` into the
     subtraction is enough to change it (`CHANGELOG.md`, the removal of the degeneracy arms).
 
+### The active-set kernel (`experimental.sqp.active_set_kernel`, off by default)
+
+42. **It does not do all that the walk does.** It takes exact second derivatives only
+    (`hessian_mode` `kExact`) and `qp_mode` `kWalk` only, and the options that tune the walk are
+    refused beside it; the refusal names both
+    ([options-reference.md](options-reference.md#sqp-engine-experimental-options-experimental)).
+    A hot start's factorization is not used: such a solve reports `start_level_used` `kWarm`. An
+    attached ledger gets no record of the kernel's subproblems and the trace no `qp.mode` line for
+    them, and no public record says which engine made a step: `mode` reads `kWalk`.
+43. **The kernel lets at most 1000 variables and rows that are strictly between their sides move
+    together.** Where the Hessian couples the variables and more have to move, a subproblem can end
+    without an answer. The solve treats that as a failed subproblem, so it can fail or take more
+    iterations than with the walk. *Seen:* `min x'Hx/2 - sum x` in a box of half-width 10 with a
+    tridiagonal `H` (2 on the diagonal, -0.5 beside it) from 0: with 1500 variables the walk takes
+    1 iteration and the kernel 6, none of whose subproblems gets an answer (the steps are its last
+    points). With a diagonal `H` the same size is solved in 1. *Today:* leave the key off for a
+    large problem with many free variables and a coupled Hessian.
+
 ## Options and interface
 
 *Planned theme: the next API window (a breaking release; [stability.md](stability.md)).*
@@ -571,7 +591,7 @@ experimental options).*
 31. **Experimental and work-in-progress options.**
     - The options reference labels 55 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
-    - The experimental registry holds 26 keys: nine SQP-scope keys, all off by default, and 17
+    - The experimental registry holds 25 keys: eight SQP-scope keys, all off by default, and 17
       interior-point keys, eleven of which are on by default since 0.2.1 (the ten boolean keys of
       the default search and `ipm.slack_reset_rule = 2`; CHANGELOG.md).
     - Under `experimental.ipm.gradient_scaling` (off by default) the interior-point engine still

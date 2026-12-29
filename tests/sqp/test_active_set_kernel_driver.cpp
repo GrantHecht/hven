@@ -1,15 +1,18 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The internal switch SqpSolverImpl::use_active_set_kernel: which subproblems go to the active-set
-// kernel, and what is counted of them. What the driver does after a refusal of the kernel is in
-// seam/test_active_set_kernel_driver_seams.cpp: no input is known that leads there reliably.
+// experimental.sqp.active_set_kernel: what it is refused with, which subproblems go to the
+// active-set kernel, and what is counted of them. What the driver does after a refusal of the
+// kernel is in seam/test_active_set_kernel_driver_seams.cpp: no input is known that leads there
+// reliably.
 
 #include <array>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -27,7 +30,7 @@ using hven::test_support::QpAsNlpModel;
 
 namespace {
 
-// The options, and beside them the switch, which is none of them.
+// The options, and beside them what use_active_set_kernel() is then called with.
 struct Options : SqpOptions {
     bool kernel = false;
 };
@@ -105,29 +108,121 @@ QpAsNlpModel line(double b, double box, double at) {
     return QpAsNlpModel(std::move(q), Vec::Constant(2, at));
 }
 
-// No option reaches the kernel: a driver has it off until the switch is set.
+SqpOptions keyed() {
+    SqpOptions o = options(false);
+    o.experimental.set<experimental::SqpActiveSetKernel>(true);
+    return o;
+}
+
+Index asked_with(SqpSolver &s) {
+    const QpAsNlpModel m = line(1.0, 10.0, 0.0);
+    return solve_with(s, hven::detail::problem_ref(m), m.start_point()).kernel.asked;
+}
+
 TEST(ActiveSetKernelDriver, OffByDefault) {
     const QpAsNlpModel m = line(1.0, 10.0, 0.0);
     SqpSolver s{SqpOptions(options(true))};
     EXPECT_EQ(solve_with(s, hven::detail::problem_ref(m), m.start_point()).kernel.asked, 0);
 }
 
-TEST(ActiveSetKernelDriver, NotWithTheWalksOwnStepRule) {
-    Options o = options(true);
-    o.experimental.set("qp.converged_refinement", "true");
-    const Solved r = solve(line(1.0, 10.0, 0.0), o);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.kernel.asked, 0);
-    EXPECT_GE(r.kernel.not_asked_refinement, 1);
-    EXPECT_EQ(r.kernel.not_asked_refinement, r.iterations);
+TEST(ActiveSetKernelDriver, TheKeyReachesTheSolverEveryWayOptionsAreSet) {
+    std::vector<SqpOptions> ways(3, options(false));
+    ways[0] = keyed();
+    ways[1].experimental.set("sqp.active_set_kernel", "true");
+    ways[2].experimental.set("sqp.active_set_kernel", hven::ExperimentalValue{true});
+    ways.push_back(hven::worker_options(keyed()));
+    for (std::size_t i = 0; i < ways.size(); ++i) {
+        SCOPED_TRACE(i);
+        SqpSolver built(ways[i]);
+        EXPECT_GE(asked_with(built), 1);
+        SqpSolver reset(options(false));
+        ASSERT_EQ(asked_with(reset), 0);
+        reset.set_options(ways[i]);
+        EXPECT_GE(asked_with(reset), 1);
+        reset.set_options(options(false));
+        EXPECT_EQ(asked_with(reset), 0);
+    }
+}
 
-    // The count is of the switch: without it nothing would have been asked. With the option off
-    // the same solve asks.
-    o.kernel = false;
-    EXPECT_EQ(solve(line(1.0, 10.0, 0.0), o).kernel.not_asked_refinement, 0);
-    const Solved off = solve(line(1.0, 10.0, 0.0), options(true));
-    EXPECT_GE(off.kernel.asked, 1);
-    EXPECT_EQ(off.kernel.not_asked_refinement, 0);
+TEST(ActiveSetKernelDriver, TheKeySolvesAsTheSwitch) {
+    for (const int n : kDevelopmentSet) {
+        SCOPED_TRACE(n);
+        const auto p = make_hs(n);
+        SqpSolver s(keyed());
+        const Solved by_key =
+            solve_with(s, hven::detail::problem_ref(*p.model), p.model->start_point());
+        const Solved by_switch = solve(*p.model, options(true));
+        EXPECT_EQ(by_key.status, by_switch.status);
+        EXPECT_EQ(by_key.iterations, by_switch.iterations);
+        EXPECT_EQ(by_key.x, by_switch.x);
+        EXPECT_EQ(by_key.lambda, by_switch.lambda);
+        EXPECT_EQ(by_key.z, by_switch.z);
+        EXPECT_EQ(by_key.counters.factorizations, by_switch.counters.factorizations);
+        EXPECT_EQ(by_key.kernel.asked, by_switch.kernel.asked);
+        EXPECT_EQ(by_key.kernel.iterations, by_switch.kernel.iterations);
+    }
+}
+
+TEST(ActiveSetKernelDriver, WhatTheKernelDoesNotDoIsRefusedByName) {
+    struct Case {
+        const char *other;
+        std::function<void(SqpOptions &)> set;
+    };
+    const auto key = [](const char *name) {
+        return [name](SqpOptions &o) { o.experimental.set(name, "true"); };
+    };
+    const std::vector<Case> cases{
+        {"hessian_mode", [](SqpOptions &o) { o.hessian_mode = SqpHessianMode::kLbfgsDamped; }},
+        {"qp_mode", [](SqpOptions &o) { o.qp_mode = QpMode::kSsn; }},
+        {"qp_mode", [](SqpOptions &o) { o.qp_mode = QpMode::kIpqp; }},
+        {"advanced.elastic_rung_engine",
+         [](SqpOptions &o) { o.advanced.elastic_rung_engine = SqpElasticRungEngine::kTier; }},
+        {"qp.primal_regularization", [](SqpOptions &o) { o.qp.primal_regularization = 0.0; }},
+        {"qp.dual_regularization", [](SqpOptions &o) { o.qp.dual_regularization = 1e-6; }},
+        {"qp.max_schur_border_dimension",
+         [](SqpOptions &o) { o.qp.max_schur_border_dimension = 0; }},
+        {"qp.schur_condition_max", [](SqpOptions &o) { o.qp.schur_condition_max = 1e6; }},
+        {"qp.working_set_algebra",
+         [](SqpOptions &o) { o.qp.working_set_algebra = QpWorkingSetAlgebra::kRefactorize; }},
+        {"qp.independent_working_set", [](SqpOptions &o) { o.qp.independent_working_set = false; }},
+        {"advanced.adaptive_dual_regularization",
+         [](SqpOptions &o) { o.advanced.adaptive_dual_regularization = false; }},
+        {"advanced.adaptive_dual_regularization_max",
+         [](SqpOptions &o) { o.advanced.adaptive_dual_regularization_max = 1e-6; }},
+        {"advanced.qp_iteration_limit_retry",
+         [](SqpOptions &o) { o.advanced.qp_iteration_limit_retry = true; }},
+        {"advanced.qp_dump_policy",
+         [](SqpOptions &o) {
+             o.advanced.qp_dump_policy = QpDumpPolicy::kFailed;
+             o.advanced.qp_dump_directory = "unused";
+         }},
+        {"experimental.qp.stationarity_witness_reading", key("qp.stationarity_witness_reading")},
+        {"experimental.qp.converged_refinement", key("qp.converged_refinement")},
+        {"experimental.qp.strict_row_certificate", key("qp.strict_row_certificate")},
+        {"experimental.qp.restore_face_before_pricing", key("qp.restore_face_before_pricing")},
+    };
+    for (const Case &c : cases) {
+        SCOPED_TRACE(c.other);
+        SqpOptions off = options(false);
+        c.set(off);
+        EXPECT_NO_THROW(hven::validate(off));
+        off.experimental.set<experimental::SqpActiveSetKernel>(false);
+        EXPECT_NO_THROW(hven::validate(off));
+
+        SqpOptions on = keyed();
+        c.set(on);
+        EXPECT_THROW(SqpSolver{on}, std::invalid_argument);
+        SqpSolver s(keyed());
+        try {
+            s.set_options(on);
+            ADD_FAILURE() << "accepted";
+        } catch (const std::invalid_argument &e) {
+            const std::string what = e.what();
+            EXPECT_NE(what.find("experimental.sqp.active_set_kernel"), std::string::npos) << what;
+            EXPECT_NE(what.find(c.other), std::string::npos) << what;
+        }
+        EXPECT_GE(asked_with(s), 1) << "the options before the refused ones are gone";
+    }
 }
 
 TEST(ActiveSetKernelDriver, AnsweredSubproblemsAreCountedAndEndTheSolve) {
@@ -263,34 +358,6 @@ TEST(ActiveSetKernelDriver, TheRadiusOfTheSubproblemOptionsHolds) {
     EXPECT_GE(solve(line(1.0, 10.0, 0.0), o).kernel.infeasible_in_window, 1);
 }
 
-// Under the other tiers the walk stands in for some of these subproblems, and the kernel for none.
-TEST(ActiveSetKernelDriver, NotUnderTheOtherTiers) {
-    for (const QpMode mode : {QpMode::kSsn, QpMode::kIpqp}) {
-        SCOPED_TRACE(static_cast<int>(mode));
-        Index by_walk = 0;
-        for (const int n : kDevelopmentSet) {
-            const auto p = make_hs(n);
-            Options o = options(true);
-            o.qp_mode = mode;
-            const Solved r = solve(*p.model, o);
-            EXPECT_EQ(r.kernel.asked, 0) << n;
-            for (const IterationRecord &row : r.history) {
-                by_walk += row.diagnostics.sqp && row.diagnostics.sqp->qp_factorizations &&
-                           row.diagnostics.sqp->mode == QpTraceMode::kWalk;
-            }
-        }
-        EXPECT_GT(by_walk, 0) << "the walk took over nowhere";
-    }
-}
-
-TEST(ActiveSetKernelDriver, NotWithAQuasiNewtonHessian) {
-    Options o = options(true);
-    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
-    const Solved r = solve(line(1.0, 10.0, 0.0), o);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.kernel.asked, 0);
-}
-
 // The walk's kept state is not used: the first subproblem of a hot start is the kernel's too, and
 // the start counts as a warm one. The rows of the second problem have moved, so there is a
 // subproblem.
@@ -401,7 +468,7 @@ TEST(ActiveSetKernelDriver, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
     EXPECT_GE(compared, 20);
 }
 
-// set_options drops the kernel with the options it was built from, and leaves the switch.
+// set_options drops the kernel with the options it was built from, and takes the new key.
 TEST(ActiveSetKernelDriver, SetOptionsTakesEffectOnTheKernel) {
     const QpAsNlpModel m = line(1.0, 10.0, 0.0);
     Options o = options(true);
@@ -410,6 +477,7 @@ TEST(ActiveSetKernelDriver, SetOptionsTakesEffectOnTheKernel) {
     ASSERT_GE(first.kernel.optimal, 1);
     ASSERT_GE(first.kernel.iterations, 2);
     o.qp.max_iterations = 1;
+    o.experimental.set<experimental::SqpActiveSetKernel>(true);
     s.set_options(o);
     const Solved capped = solve_with(s, hven::detail::problem_ref(m), m.start_point());
     EXPECT_GE(capped.kernel.refused_limit, 1);

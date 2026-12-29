@@ -2416,6 +2416,9 @@ TEST_P(SqpNoWordWithoutTheCheck, ACheckThatCannotEvaluateTheModelGivesNoWord) {
                     return je(x);
                 };
             }
+            if (GetParam() && fails == Fails::kJacobianBesideThePoint) {
+                continue; // quasi-Newton, which the kernel does not take
+            }
             SqpSolver s(options(fails == Fails::kJacobianBesideThePoint));
             use_engine(s, GetParam());
             const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
@@ -2595,6 +2598,9 @@ TEST_P(SqpNoWordWithoutTheCheck, APointThatIsNotStationaryGivesNoWord) {
 
 // The same on the solver's own way there, with quasi-Newton second derivatives.
 TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneReachedUnderQuasiNewton) {
+    if (GetParam()) {
+        GTEST_SKIP() << "the kernel does not take a quasi-Newton Hessian";
+    }
     const double k = 3e-7;
     const FnModel m = held_by_an_inactive_row(0.002, k, 17.0, 100.0, false, -1.0, 1000.0);
     SqpOptions o = options(true);
@@ -2608,6 +2614,9 @@ TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneReachedUnderQuasiNewton) {
 // feasible point.
 TEST_P(SqpNoWordWithoutTheCheck, WhereTheCheckFindsALowerPointTheSolveGoesOn) {
     for (const bool qn : {false, true}) {
+        if (qn && GetParam()) {
+            continue; // the kernel does not take a quasi-Newton Hessian
+        }
         SCOPED_TRACE(qn ? "quasi-Newton, on the solver's own way" : "exact");
         const FnModel m = qn ? held_by_an_inactive_row(0.002, 3e-7, 17.0, 100.0, false, 1.0, 0.0)
                              : held_by_an_inactive_row(0.2, 1.5e-6, 2.0, 10.0, true, 1.0, 0.0);
@@ -2703,6 +2712,9 @@ TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneWhereTheVariableIsAtItsBound) {
                           {2.5e-6, 4.2e-6, -4.45, 0.2, true, true}};
     for (const Case &c : cases) {
         for (const double s : {1.0, -1.0}) {
+            if (c.qn && GetParam()) {
+                continue; // the kernel does not take a quasi-Newton Hessian
+            }
             SCOPED_TRACE(fmt::format("k {}, s {}", c.k, s));
             const FnModel m = beside_a_bound(c.k, s * c.bound, s * c.x0, c.equality);
             SqpOptions o = options(c.qn);
@@ -2934,8 +2946,8 @@ TEST_P(SqpNoWordWithoutTheCheck, AnUndecidedCheckIsWhatTheMessageOpensWith) {
         ASSERT_LT(violation(c.feasible), 1e-12) << c.name;
         ASSERT_LT(violation(c.lower), 1.0 - 1e-6) << c.name;
         for (const bool qn : {false, true}) {
-            if (!(qn ? c.quasi_newton : c.exact)) {
-                continue;
+            if (!(qn ? c.quasi_newton : c.exact) || (qn && GetParam())) {
+                continue; // the kernel does not take a quasi-Newton Hessian
             }
             SCOPED_TRACE(std::string(c.name) + (qn ? ", quasi-Newton" : ", exact"));
             SqpSolver s(options(qn));
@@ -2963,6 +2975,9 @@ TEST_P(SqpNoWordWithoutTheCheck, AnUndecidedCheckIsWhatTheMessageOpensWith) {
 // Above the dense bound, x >= 0 held twice, as a row and as a bound: the two are dependent. The
 // check decides all the same, and the solve goes on from the lower point to a feasible one.
 TEST_P(SqpNoWordWithoutTheCheck, ARowEqualToABoundAboveTheDenseBoundIsDecided) {
+    if (GetParam()) {
+        GTEST_SKIP() << "the kernel does not take a quasi-Newton Hessian";
+    }
     constexpr Index kN = 110;
     Vec linear = Vec::Zero(kN);
     linear(0) = 0.2;

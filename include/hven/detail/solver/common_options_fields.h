@@ -70,7 +70,7 @@
       "\n"                                                                                         \
       "Wall-clock limit in seconds, measured from solve entry. Read at iteration\n"                \
       "boundaries; reaching it ends the solve with `SolveStatus::kTimeLimit` at\n"                 \
-      "the current iterate. The active-set kernel, which no option selects, reads\n"              \
+      "the current iterate. The SQP's active-set kernel (experimental.sqp.active_set_kernel) reads\n"              \
       "it inside a subproblem as well. NOT REPRODUCIBLE: the iteration a timed-out\n"             \
       "solve stops at depends on the machine and its load, so a run that must be\n"               \
       "repeatable (a benchmark, a regression baseline) leaves this empty and bounds\n"            \

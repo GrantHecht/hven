@@ -512,8 +512,8 @@ TEST(EndCheck, ASaddleThatPassesTheTestIsSaidToBeUnproved) {
     EXPECT_EQ(asked.end.iterations, r.end.iterations);
 }
 
-// Not with the walk, and not with a quasi-Newton Hessian.
-TEST(EndCheck, OnlyWithTheKernelAndExactSecondDerivatives) {
+// Not with the walk.
+TEST(EndCheck, OnlyWithTheKernel) {
     const Model m = saddle();
     SqpSolver s = solver(options(), false);
     const Solved walked = run(s, m);
@@ -521,11 +521,6 @@ TEST(EndCheck, OnlyWithTheKernelAndExactSecondDerivatives) {
     EXPECT_EQ(walked.f, 0.0);
     EXPECT_EQ(walked.end.word, EndWord::kNotAsked);
     EXPECT_FALSE(says(walked, "second order")) << walked.message;
-    SqpOptions o = options();
-    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
-    const Solved r = solve(m, o);
-    EXPECT_EQ(r.f, 0.0);
-    EXPECT_EQ(r.end.word, EndWord::kNotAsked); // its first matrix is diagonal and proves nothing
 }
 
 // Where the end stands, nothing but the work differs from a solve without the check. Such a solve

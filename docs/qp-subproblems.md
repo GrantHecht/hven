@@ -7,7 +7,9 @@ current point: a quadratic model of the objective (the Lagrangian Hessian or its
 the constraints linearized, the variable bounds, and the trust region. Its solution is the step
 the iteration tries and, through the QP's multipliers, the next estimate of the problem's
 multipliers. The QP is solved by the kernel `qp_mode` selects (the active-set walk by default).
-The verdict on one QP solve is a `QpStatus`.
+With the experimental key `sqp.active_set_kernel` (off by default; `qp_mode` `kWalk` only) the
+active-set kernel takes the walk's place, in the elastic rungs too. The verdict on one QP solve is
+a `QpStatus`.
 
 ## The five `QpStatus` values
 
@@ -21,6 +23,8 @@ The verdict on one QP solve is a `QpStatus`.
   working face agreed with the count a positive definite reduced Hessian gives. That agreement is
   evidence, not a proof (see [Second-order evidence](#second-order-evidence)). The other QP
   kernels can return `kOptimal` without it.
+- From the active-set kernel it means that the kernel's own tests passed and so did the walk's
+  terminal certificate, on the QP's data. The same kind of claim as the walk's.
 - On an answer taken from the semismooth-Newton engine (`qp_mode` `kSsn`, or the SSN warm grade
   under `kIpqp`) without that face refinement, it means the engine ended `kOptimal` on its own
   exit test. No terminal certificate is run on it.
@@ -43,13 +47,15 @@ An accepted `kInexact` answer is also reported as `kOptimal` (below). The SQP en
   stamped on ANY exit the SQP engine's usable-step test refuses, including numerical, stall,
   indefinite and infeasibility-suspect escapes. There it does not mean the budget was spent.
 
-The SQP engine treats a main subproblem's `kIterationLimit` as a failed subproblem (see below).
+The SQP engine treats a main subproblem's `kIterationLimit` as a failed subproblem (see below). A
+main subproblem of the active-set kernel does not report it; a subproblem it gives no answer to is
+`kNumericalError`.
 
 **`kInfeasible`.** The QP solver found the subproblem's constraints inconsistent within the bounds
 and the trust region. The SQP engine then relaxes the constraints (its elastic mode) and, failing
-that, enters feasibility restoration. On the active-set walk (`qp_mode = kWalk`, the default) every
-`kInfeasible` is proved: either a variable's bounds cross by more than `feasibility_tol`, or a
-Farkas certificate's value has been verified in exact (integer) arithmetic against the
+that, enters feasibility restoration. On the active-set walk (`qp_mode = kWalk`, the default), and
+on the active-set kernel, every `kInfeasible` is proved: either a variable's bounds cross by more
+than `feasibility_tol`, or a Farkas certificate's value has been verified in exact (integer) arithmetic against the
 infeasibility margin, so the verdict is a proof about the data as given. Lean proves (statement reviewed) that when
 the exact recheck accepts a certificate with a non-negative threshold, the QP it was given has no
 real solution of its equality, inequality and box constraints; the recheck refuses a threshold
@@ -67,9 +73,9 @@ failed subproblem: it retries the QP, then tries the elastic mode, then restorat
 **`kInexact`.** The QP solver stopped at its own answer (finite, inside the bounds, with
 multipliers), but the answer fails the QP's optimality test after the solver's bounded repairs.
 `QpInexactReason` says which condition failed first. Only the active-set walk (the default
-`qp_mode`) and its face refinement return `kInexact`; the other QP kernels report a failure
-instead. Inside the SQP engine a `kInexact` answer never stays `kInexact`: it is decided at once
-by the rule below, and reported as `kOptimal` (accepted) or `kNumericalError` (refused).
+`qp_mode`), its face refinement and the active-set kernel return `kInexact`; the other QP kernels
+report a failure instead. Inside the SQP engine a `kInexact` answer never stays `kInexact`: it is
+decided at once by the rule below, and reported as `kOptimal` (accepted) or `kNumericalError` (refused).
 
 ## `kInexact` and its five reasons
 
@@ -294,7 +300,7 @@ not finish cleanly. Two levers:
   the larger of a multiple of these and a tenth of the SQP's own tolerances, so loosening the QP
   tolerances toward a tenth of the SQP's admits more answers as accepted; tightening them makes the
   QP solver work harder before it stops.
-- **The QP kernel** (`qp_mode`). Only the active-set walk returns `kInexact`. Another kernel
+- **The QP kernel** (`qp_mode`). Of these, only the active-set walk returns `kInexact`. Another one
   reports a failure where the walk would report an inexact answer, so switching kernels changes the
   route rather than removing the difficulty; the walk still solves the elastic rungs by default and
   the interior-point kernel's fallback in the other modes.

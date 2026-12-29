@@ -463,7 +463,7 @@ struct SqpAdvancedOptions {
     /// passes.
     ///
     /// The restoration phase's stall window, in units of work; >= 0, default 5000. A unit is a
-    /// factorization of the walk; on the internal active-set QP kernel, which no option selects, it
+    /// factorization of the walk; with experimental.sqp.active_set_kernel it
     /// is a minor iteration, for a subproblem there can need no factorization at all.
     /// The phase ends when its best parent violation (over every phase iterate) has not fallen
     /// by at least 10% over the last this-many units, measured against a reference at

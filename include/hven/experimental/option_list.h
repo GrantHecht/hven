@@ -39,5 +39,6 @@
     X(QpRestoreFaceBeforePricing, 26, "qp.restore_face_before_pricing", bool)              \
     X(IpmFilterAugmentAboveThetaMin, 27, "ipm.filter_augment_above_theta_min", bool)       \
     X(SqpCertifySecondOrder, 28, "sqp.certify_second_order", bool)                         \
-    X(SqpRelativeOptimalityTest, 29, "sqp.relative_optimality_test", bool)
+    X(SqpRelativeOptimalityTest, 29, "sqp.relative_optimality_test", bool)                 \
+    X(SqpActiveSetKernel, 30, "sqp.active_set_kernel", bool)
 // clang-format on

@@ -330,18 +330,6 @@ TEST_F(KernelRestoration, RestorationSubproblemsAreKernelsAndCountTheirWork) {
     EXPECT_EQ(iterations[0], iterations[1]);
 }
 
-TEST_F(KernelRestoration, StaysTheWalksWhereTheHessianIsNotExact) {
-    SqpOptions lifted = quiet();
-    lifted.hessian_mode = SqpHessianMode::kLbfgsDamped;
-    int in_a_phase = 0;
-    Seam::on_result = [&](int, KernelResult &) { in_a_phase += in_phase() ? 1 : 0; };
-    const Solved r = solve(sum_is_four(), lifted);
-    ASSERT_GT(r.counters.restoration_iters, 0) << "no restoration";
-    EXPECT_GE(r.walks_in_restoration(), 1);
-    EXPECT_EQ(r.in_runs(&MainKernelCounts::asked), 0);
-    EXPECT_EQ(in_a_phase, 0);
-}
-
 // ValleyProblem(0.0005) from a radius of 4: the phase rejects many steps, and corrects them.
 TEST_F(KernelRestoration, ItsCorrectionsAreTheKernelsToo) {
     SqpOptions o = with_corrections();

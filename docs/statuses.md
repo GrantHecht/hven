@@ -339,8 +339,9 @@ at the same point ([migration-0.2.md, 12b-2](migration-0.2.md#12b-2----silent-se
 the interior point's terminal record is
 [12b-3](migration-0.2.md#12b-3----the-interior-points-terminal-record)). What a QP status means
 depends on which QP engine produced the answer: the active-set walk (`qp_mode` `kWalk`, the
-default), the semismooth-Newton engine (`kSsn`), or the interior-point QP engine (`kIpqp`, and the
-elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
+default), the active-set kernel (`kWalk` with the experimental key `sqp.active_set_kernel`, which
+takes the walk's place), the semismooth-Newton engine (`kSsn`), or the interior-point QP engine
+(`kIpqp`, and the elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
 `include/hven/core/solver_status.h`, the multiplier conventions of
 `include/hven/detail/qp/qp_problem.h`, and [qp-subproblems.md](qp-subproblems.md).
 
@@ -351,6 +352,9 @@ elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
   stationarity, complementarity, and, when the Hessian is not known convex, an inertia read of
   the final working face that agreed with a positive definite reduced Hessian: evidence, not a
   proof ([below](#the-qp-second-order-label)).
+- **Active-set kernel:** the kernel's own tests passed and so did the walk's terminal certificate,
+  on the subproblem's data. It is the same kind of first-order claim; the second order is not
+  proved.
 - **SSN without that refinement:** the engine ended `kOptimal` on its own exit test. No terminal
   certificate is run.
 - **IPQP elastic rung (`kTier`):** the SQP engine's usable-step test (`ipqp_exit_is_a_usable_step`)
@@ -371,7 +375,9 @@ elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
   numerical, stall, indefinite and infeasibility-suspect escapes. Here it does not mean a budget
   was spent.
 
-The SQP engine treats a main subproblem's `kIterationLimit` as a failed subproblem.
+The SQP engine treats a main subproblem's `kIterationLimit` as a failed subproblem. A main
+subproblem of the active-set kernel does not report it: where the kernel gives no answer, at its
+iteration limit too, the status is `kNumericalError`.
 
 **The IPQP fallback route.** This applies to `qp_mode` `kIpqp`. Suppose an IPQP escape (numerical,
 infeasible-suspect, early stall or iteration budget) sends the main subproblem to the certified
@@ -395,10 +401,12 @@ then tries its elastic mode, then feasibility restoration. The IPQP engine never
 **`kNumericalError`.** No usable answer. The SQP engine retries, then tries the elastic mode, then
 restoration.
 
-**`kInexact`.** Only the walk and its face refinement return it: the answer is finite, inside the
-bounds and has multipliers, but fails the QP's optimality test after the walk's bounded repairs.
-Inside the SQP engine it never stays `kInexact`. It is decided at once and reported as `kOptimal`
-if accepted, or `kNumericalError` if refused.
+**`kInexact`.** Only the walk, its face refinement and the active-set kernel return it: the answer
+is finite, inside the bounds and has multipliers, but fails the QP's optimality test (for the walk,
+after its bounded repairs). Inside the SQP engine it never stays `kInexact`. It is decided at once
+and reported as `kOptimal` if accepted, or `kNumericalError` if refused. The kernel reads its own
+answer by the same rule first, so a main subproblem's answer that the rule refuses carries no
+reason and no disposition.
 
 ### Multipliers by engine and status
 
@@ -459,6 +467,10 @@ Exactly one label is reported, the first that applies, in the order `certified` 
 | `kConvex` | `convex` | The Hessian is positive semidefinite by a stated basis (0.2.0: every stored entry finite, zero off the diagonal, nonnegative on it). A first-order point is then a global minimizer; the label alone does not say the point is first-order optimal. |
 | `kIndicated` | `indicated` | One factorization's inertia agreed with a positive definite reduced Hessian. Floating-point evidence about a regularized matrix, not a proof; with weakly active constraints the answer may still not be a local minimizer. |
 | `kUnverified` | `unverified` | None of the above. A caller's convexity assertion (`qp.hessian_known_convex`) is never credited, so a `kOptimal` answer can read `unverified`. |
+
+The active-set kernel labels an answer `convex` or `unverified` only, also with
+`sqp.certify_second_order`: a proof found with that key shows in the result's message and not in
+this label.
 
 Read the label with the status: `convex` and `indicated` can appear on an answer whose raw
 status was `kInexact`. Who produces each label, what `indicated` does not mean, and where each
@@ -530,8 +542,9 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   violated within `feasibility_tol` can report an `f` below the true optimum by about the
   constraint's price times the violation; whoever needs less tightens `feasibility_tol`.
   `kOptimal` is a first-order statement; the point can be a saddle point or a maximum. One further
-  check looks for negative curvature. It runs only in the main solve with exact second derivatives
-  and the active-set kernel alone, which no public option selects yet. It builds the quadratic
+  check looks for negative curvature. It runs only in the main solve with the experimental key
+  `sqp.active_set_kernel`, off by default; without it there is no such check and none of the remarks
+  below. It builds the quadratic
   subproblem at the final point. If the Hessian is diagonal without a negative entry and no
   inequality multiplier is negative, that subproblem is not solved. Otherwise the solver looks for a
   step whose predicted decrease is more than the first-order residuals and rounding can explain;
@@ -590,12 +603,18 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   as shipped ([known-limitations.md](known-limitations.md)). The SQP engine's step does not yet
   guarantee a sufficient decrease of the model, which the convergence theory of its trust-region
   funnel method assumes of every step; that is planned work.
-- **QP `kInfeasible`** is proved only on the active-set walk, where it is verified in exact
-  integer arithmetic, so it stays sound under a caller-enabled flush-to-zero /
+- **With `sqp.active_set_kernel` a feasible problem can end `kInfeasible` for one more reason.** A
+  step that leaves constraints open has to lower the linearized violation by more than a millionth
+  of it (with a trust radius `r` below 1, `r` millionths); where the step found does not, restoration
+  begins, and it can end `kInfeasible` although the violation could still fall by a little. The same
+  holds in the restoration phase.
+- **QP `kInfeasible`** is proved only on the active-set walk and the active-set kernel, where it is
+  verified in exact integer
+  arithmetic, so it stays sound under a caller-enabled flush-to-zero /
   denormals-are-zero mode ([qp-subproblems.md](qp-subproblems.md), `kInfeasible`). The SSN
   engine's infeasibility verdict is a diagnosis, not a certificate. The IPQP engine never reports
   it.
-- **QP `kOptimal`** is certified only from the active-set walk (above).
+- **QP `kOptimal`** is certified only from the active-set walk and the active-set kernel (above).
 - **Solve `kInfeasible`** proves neither that the problem has no feasible point nor that the
   constraint violation has a local minimum at the returned point. With
   `infeasibility_certified` true, the constraints linearized at the returned point are proved to

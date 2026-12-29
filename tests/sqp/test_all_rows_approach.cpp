@@ -217,10 +217,6 @@ TEST(AllRowsApproach, OtherSolvesKeepTheirRule) {
         SCOPED_TRACE("quasi-Newton, walk");
         check(Engine::kWalk, true);
     }
-    {
-        SCOPED_TRACE("quasi-Newton, kernel");
-        check(Engine::kKernel, true);
-    }
 }
 
 #endif // HVEN_HAS_QP_KERNEL

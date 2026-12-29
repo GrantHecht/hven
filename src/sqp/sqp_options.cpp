@@ -52,7 +52,7 @@
 //
 // ---------------------------------------------------------------------------
 // FP-ARITHMETIC-FREE. There is not one floating-point operation in this file:
-// every use of a double is a COMPARISON (`>`, `>=`, `<=`), a call to
+// every use of a double is a COMPARISON (`>`, `>=`, `<=`, `!=`), a call to
 // `std::isinf`, or an argument handed to `fmt::format` for rendering. `fmt`
 // reads a double and formats its value; it does not compute with it. So
 // nothing here can be re-associated, contracted into an FMA, or otherwise
@@ -69,6 +69,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/experimental_registry.h>
 #include <hven/detail/solver/common_options_validate.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/option_info_builder.h>
@@ -88,6 +89,56 @@ template <typename E> void enum_in_range(E v, E last, const char *name) {
         throw std::invalid_argument(
             fmt::format("SqpSolver: {} ({}) is not one of its enumerators", name, i));
     }
+}
+
+// The active-set kernel takes the walk's place and does not do all that the walk does. What would
+// be ignored, or would bring in another engine, is refused.
+void refuse_with_active_set_kernel(const SqpOptions &o) {
+    const detail::SqpExperimental x = detail::resolve_sqp_experimental(o.experimental);
+    if (!x.active_set_kernel) {
+        return;
+    }
+    const auto refuse_if = [](bool set, std::string_view other) {
+        if (set) {
+            throw std::invalid_argument(fmt::format(
+                "SqpSolver: experimental.sqp.active_set_kernel cannot be combined with {}: the "
+                "active-set kernel does not support it",
+                other));
+        }
+    };
+#if !defined(HVEN_HAS_QP_KERNEL)
+    refuse_if(true, "this build, which does not contain the kernel");
+#endif
+    // Quasi-Newton on the kernel is not written yet. This line is the whole refusal.
+    refuse_if(o.hessian_mode != SqpHessianMode::kExact, "hessian_mode = kLbfgsDamped");
+
+    refuse_if(o.qp_mode != QpMode::kWalk, "a qp_mode other than kWalk");
+    refuse_if(o.advanced.elastic_rung_engine != SqpElasticRungEngine::kWalk,
+              "advanced.elastic_rung_engine = kTier");
+
+    const QpOptions qp;
+    refuse_if(o.qp.primal_regularization != qp.primal_regularization, "qp.primal_regularization");
+    refuse_if(o.qp.dual_regularization != qp.dual_regularization, "qp.dual_regularization");
+    refuse_if(o.qp.max_schur_border_dimension != qp.max_schur_border_dimension,
+              "qp.max_schur_border_dimension");
+    refuse_if(o.qp.schur_condition_max != qp.schur_condition_max, "qp.schur_condition_max");
+    refuse_if(o.qp.working_set_algebra != qp.working_set_algebra, "qp.working_set_algebra");
+    refuse_if(o.qp.independent_working_set != qp.independent_working_set,
+              "qp.independent_working_set");
+
+    const SqpAdvancedOptions advanced;
+    refuse_if(o.advanced.adaptive_dual_regularization != advanced.adaptive_dual_regularization,
+              "advanced.adaptive_dual_regularization");
+    refuse_if(o.advanced.adaptive_dual_regularization_max !=
+                  advanced.adaptive_dual_regularization_max,
+              "advanced.adaptive_dual_regularization_max");
+    refuse_if(o.advanced.qp_iteration_limit_retry, "advanced.qp_iteration_limit_retry");
+    refuse_if(o.advanced.qp_dump_policy != QpDumpPolicy::kOff, "advanced.qp_dump_policy");
+
+    // Every experimental key of the QP layer is the walk's.
+#define HVEN_DETAIL_REFUSE_QP_KEY(i, m, ...) refuse_if(x.qp.m, "experimental.qp." #m);
+    HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_REFUSE_QP_KEY)
+#undef HVEN_DETAIL_REFUSE_QP_KEY
 }
 
 } // namespace
@@ -401,6 +452,9 @@ void validate(const SqpOptions &opts) {
     // detail::kSqpDenseSelectionThreshold). The threshold is not a caller's option yet.
     enum_in_range(opts.linear.dense_policy, hven::linear::DensePolicy::kAuto,
                   "linear.dense_policy");
+
+    // Last: it reads enums that are checked above.
+    refuse_with_active_set_kernel(opts);
 }
 
 // The SQP engine's named presets. "default" is the only one until labeled

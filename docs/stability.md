@@ -111,8 +111,8 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   `ipm.published_inertia_correction` (ids 7 to 18), `ipm.relax_inequality_rows` (20),
   `ipm.gradient_scaling` (21), `ipm.published_multiplier_estimate` (23), `ipm.step_residual_test`
   (25) and `ipm.filter_augment_above_theta_min` (27), all with `since` `"0.2.1"`; id 24 was never
-  assigned. 0.2.3 adds two SQP-scope keys, `sqp.certify_second_order` (id 28) and
-  `sqp.relative_optimality_test` (id 29). 0.2.3 removes
+  assigned. 0.2.3 adds three SQP-scope keys, `sqp.certify_second_order` (id 28),
+  `sqp.relative_optimality_test` (id 29) and `sqp.active_set_kernel` (id 30). 0.2.3 removes
   `sqp.restoration_slack_reset` (id 4), `sqp.restoration_proximity` (id 5),
   `sqp.row_scaling_power_of_two` (id 6) and `sqp.trust_region_reset` (id 19). The test
   `ExperimentalOptions.TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys`

@@ -237,19 +237,18 @@ TEST(ElasticUsableStep, TheFallbacksLadderTakesEveryPromise) {
 
 #if defined(HVEN_HAS_QP_KERNEL)
 
-// Under a quasi-Newton Hessian the walk solves the subproblems of the run: the former rule, though
-// the kernel is switched on.
+// Under a quasi-Newton Hessian the walk solves the subproblems of the run: the former rule.
 TEST(ElasticUsableStep, AQuasiNewtonRunTakesEveryPromise) {
     SqpOptions opts;
     opts.hessian_mode = SqpHessianMode::kLbfgsDamped;
-    expect_every_promise_is_taken(Engine::kKernel, opts);
+    expect_every_promise_is_taken(Engine::kWalk, opts);
 }
 
-// The semismooth mode too, though the kernel is switched on: it solves none of the subproblems.
+// The semismooth mode too.
 TEST(ElasticUsableStep, TheSemismoothModeTakesEveryPromise) {
     SqpOptions opts;
     opts.qp_mode = QpMode::kSsn;
-    expect_every_promise_is_taken(Engine::kKernel, opts);
+    expect_every_promise_is_taken(Engine::kWalk, opts);
 }
 
 /// min x^2  s.t.  c(x) = 0, q(x) <= 0, from 0. At 0 the first row falls along x and the second,

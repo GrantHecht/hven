@@ -420,23 +420,11 @@ TEST_F(KernelElasticRungs, APhaseJudgedByTheViolationClimbsNoLadder) {
               0);
 }
 
-TEST_F(KernelElasticRungs, StayWithTheTierOrTheWalkWhereThoseAreAsked) {
-    SqpOptions o = quiet(0.5);
-    o.advanced.elastic_rung_engine = SqpElasticRungEngine::kTier;
-    const Solved tier = solve(far_line(), o);
-    ASSERT_GE(tier.ladders(), 1);
-    EXPECT_EQ(tier.rungs.asked, 0);
-    o = quiet(0.5);
-    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
-    const Solved lifted = solve(far_line(), o);
-    ASSERT_GE(lifted.ladders(), 1);
-    EXPECT_EQ(lifted.rungs.asked, 0);
-}
-
 // The options of the subproblems are the rungs' too, also after set_options.
 TEST_F(KernelElasticRungs, FollowSetOptions) {
     SqpOptions one_step = quiet(0.5);
     one_step.qp.max_iterations = 1;
+    one_step.experimental.set("sqp.active_set_kernel", "true");
     SqpSolver s(quiet(0.5));
     SqpSolverAccess::impl(s).use_active_set_kernel(true);
     ASSERT_EQ(refused(solve_with(s, far_line()).rungs), 0);
