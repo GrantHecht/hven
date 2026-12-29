@@ -359,13 +359,15 @@ class RelativeEndTestSolve : public ::testing::TestWithParam<bool> {
     }
     static SqpResult solve(const Problem &p, double radius, bool row_scaling = true,
                            const std::function<void(const Vec &)> &on_phase_row = {},
-                           StopToken stop = {}, int cap = 200, int escapes = 3) {
+                           StopToken stop = {}, int cap = 200, int escapes = 3,
+                           bool correction = true) {
         SqpOptions o;
         o.common.verbosity = Verbosity::kSilent;
         o.common.max_iterations = cap;
         o.trust_region_initial = radius;
         o.row_scaling = row_scaling;
         o.advanced.max_restoration_escapes = escapes;
+        o.advanced.second_order_correction = correction;
         SqpSolver s(o);
         if (on_phase_row) {
             s.set_iteration_callback(
@@ -840,19 +842,23 @@ TEST_P(RelativeEndTestSolve, AnEntryPointWithASmallerLargestMissKeepsItsMultipli
 }
 
 TEST_P(RelativeEndTestSolve, ARefutedPointWithASmallSlopeIsNotCalledInfeasible) {
-    // -(1e4 + 9e-7) x1 - x2^2 + 5e-6 <= 0 and 1e4 x1 + 5e-6 <= 0, which x1 = -1, x2 = 101
-    // satisfies. At 0 the slopes cancel to 9e-7, within the tolerance but not small against the
-    // violation left, and the violation falls along x2 to either side: the second-order check
-    // refutes the point, and no escape is allowed. The reason given is the slope's.
+    // -(2^13 + 2^-20) x1 - x2^2 <= 0 and 2^13 x1 + 2^-18 <= 0, which x1 = -1, x2 = 101 satisfies.
+    // At 0 the slopes cancel to 2^-20, within the tolerance but not small against the violation
+    // left, and the violation falls along x2 to either side: the second-order check refutes the
+    // point, and no escape is allowed. The reason given is the slope's.
+    // The numbers are binary ones with the start on the first row, so that no rounding decides the
+    // way to 0, and such that prices which cancel the slope in full leave an allowance for its
+    // rounding that is still four times the limit. No second-order correction: a trial along x2 can
+    // exceed the violation at 0 by a rounding alone, and a correction would then reach a solution.
     Rows r(2, 0, 2);
-    r.A << -(1e4 + 9e-7), 0.0, 1e4, 0.0;
+    r.A << -(0x1p13 + 0x1p-20), 0.0, 0x1p13, 0.0;
     r.q << 0.0, -1.0, 0.0, 0.0;
-    r.b << 5e-6, 5e-6;
+    r.b << 0.0, 0x1p-18;
     Problem p(r);
     p.grad(0) = 1.0;
     p.hess(0) = 1.0;
     ASSERT_LE(p.largest_miss(Vec{{-1.0, 101.0}}), 0.0) << "premise: the problem has a solution";
-    const SqpResult s = solve(p, 1.0, false, {}, {}, 200, 0);
+    const SqpResult s = solve(p, 1.0, false, {}, {}, 200, 0, false);
     EXPECT_GE(s.counters.diagnostics.restoration_second_order_refuted_stops, 1) << "premise";
     EXPECT_NE(s.status, SolveStatus::kInfeasible) << s.message;
     EXPECT_FALSE(s.infeasibility_certified) << s.message;
