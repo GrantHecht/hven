@@ -187,56 +187,60 @@ TEST_F(ActiveSetKernelDriverSeams, TheKeyForTheCertificateChangesNoStep) {
 // A deadline passed at the start of the main subproblem of a later major is refused by the kernel
 // at its first poll, and the solve ends at the last accepted point, as a limit between QPs does.
 TEST_F(ActiveSetKernelDriverSeams, ADeadlineRefusalEndsAtTheLastAcceptedPoint) {
-    Options o = options();
-    o.trust_region_initial = 0.5;
-    o.common.time_limit_seconds = kTimeLimitSeconds;
-    SqpSolver s = solver(o);
-    Vec last = Vec::Zero(2);
-    Index seen = 0;
-    s.set_iteration_callback([&](const IterationEvent &e) {
-        if (e.sqp && e.sqp->depth == 0) {
-            last = e.x;
-            ++seen;
-        }
-        return CallbackAction::kContinue;
-    });
-    std::chrono::steady_clock::time_point start;
-    int calls = 0;
-    KernelSeam::on_start = [&](const hven::detail::kernel::KernelStart &) {
-        ++calls;
-        if (calls == 1) {
-            start = std::chrono::steady_clock::now();
-        } else if (calls == 2) {
-            wait_past_the_limit(start);
-        }
-    };
-    const Solved r = solve_with(s, hven::detail::problem_ref(hill(1.0)), Vec::Zero(2));
-    EXPECT_EQ(calls, 2);
-    EXPECT_EQ(r.kernel.asked, 2);
-    EXPECT_EQ(r.kernel.optimal + r.kernel.inexact + r.kernel.infeasible, 1);
-    EXPECT_EQ(r.kernel.refused_stopped, 1);
-    EXPECT_EQ(r.kernel.refused_limit, 0);
-    EXPECT_EQ(r.kernel.refused_unproved, 0);
-    EXPECT_EQ(r.kernel.refused_uncertified, 0);
-    EXPECT_EQ(r.kernel.refused_basis, 0);
-    EXPECT_EQ(r.kernel.refused_inexact, 0);
-    EXPECT_EQ(r.kernel.refused_worse_than_zero, 0);
-    EXPECT_EQ(r.kernel.refused_other, 0);
-    EXPECT_EQ(r.walks(hven::detail::InnerPlace::kWalk), 0);
-    EXPECT_EQ(r.kernel.end.asked, 0);
-    EXPECT_EQ(r.iterations, 1);
-    ASSERT_GE(seen, 1);
-    EXPECT_EQ(r.status, SolveStatus::kTimeLimit);
-    EXPECT_EQ(r.stop_reason, StopReason::kNone);
-    EXPECT_NE(r.message.find("time limit reached (time_limit_seconds = 2)"), std::string::npos);
-    EXPECT_EQ(r.x, last);
-    EXPECT_EQ(r.counters.restoration_entries, 0);
-    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_shrink, 0);
-    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 0);
-    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 0);
-    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_regularization, 0);
-    EXPECT_EQ(r.counters.diagnostics.qp_numerical_exits, 0);
-    EXPECT_EQ(r.counters.diagnostics.qp_maxiter_exits, 0);
+    for (const SqpHessianMode hessian : {SqpHessianMode::kExact, SqpHessianMode::kLbfgsDamped}) {
+        SCOPED_TRACE(static_cast<int>(hessian));
+        Options o = options();
+        o.hessian_mode = hessian;
+        o.trust_region_initial = 0.5;
+        o.common.time_limit_seconds = kTimeLimitSeconds;
+        SqpSolver s = solver(o);
+        Vec last = Vec::Zero(2);
+        Index seen = 0;
+        s.set_iteration_callback([&](const IterationEvent &e) {
+            if (e.sqp && e.sqp->depth == 0) {
+                last = e.x;
+                ++seen;
+            }
+            return CallbackAction::kContinue;
+        });
+        std::chrono::steady_clock::time_point start;
+        int calls = 0;
+        KernelSeam::on_start = [&](const hven::detail::kernel::KernelStart &) {
+            ++calls;
+            if (calls == 1) {
+                start = std::chrono::steady_clock::now();
+            } else if (calls == 2) {
+                wait_past_the_limit(start);
+            }
+        };
+        const Solved r = solve_with(s, hven::detail::problem_ref(hill(1.0)), Vec::Zero(2));
+        EXPECT_EQ(calls, 2);
+        EXPECT_EQ(r.kernel.asked, 2);
+        EXPECT_EQ(r.kernel.optimal + r.kernel.inexact + r.kernel.infeasible, 1);
+        EXPECT_EQ(r.kernel.refused_stopped, 1);
+        EXPECT_EQ(r.kernel.refused_limit, 0);
+        EXPECT_EQ(r.kernel.refused_unproved, 0);
+        EXPECT_EQ(r.kernel.refused_uncertified, 0);
+        EXPECT_EQ(r.kernel.refused_basis, 0);
+        EXPECT_EQ(r.kernel.refused_inexact, 0);
+        EXPECT_EQ(r.kernel.refused_worse_than_zero, 0);
+        EXPECT_EQ(r.kernel.refused_other, 0);
+        EXPECT_EQ(r.walks(hven::detail::InnerPlace::kWalk), 0);
+        EXPECT_EQ(r.kernel.end.asked, 0);
+        EXPECT_EQ(r.iterations, 1);
+        ASSERT_GE(seen, 1);
+        EXPECT_EQ(r.status, SolveStatus::kTimeLimit);
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_NE(r.message.find("time limit reached (time_limit_seconds = 2)"), std::string::npos);
+        EXPECT_EQ(r.x, last);
+        EXPECT_EQ(r.counters.restoration_entries, 0);
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_shrink, 0);
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 0);
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 0);
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_regularization, 0);
+        EXPECT_EQ(r.counters.diagnostics.qp_numerical_exits, 0);
+        EXPECT_EQ(r.counters.diagnostics.qp_maxiter_exits, 0);
+    }
 }
 
 // The answer itself is usable: the deadline passed while it was made, and the solve ends at the

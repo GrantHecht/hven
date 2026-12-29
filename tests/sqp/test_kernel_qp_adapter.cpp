@@ -16,11 +16,13 @@
 #include <fstream>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include <Eigen/Dense>
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/kernel/fp_outward.h>
@@ -978,6 +980,47 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     a = told.solve({.qp = strict.qp, .use_declaration = false});
     EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
     EXPECT_FALSE(a.solution.second_order.diagnostics.hessian_declared_convex);
+}
+
+// The matrix of a quasi-Newton Hessian changes from one subproblem to the next, or jumps back to a
+// multiple of the identity, while the rows and the held sides stay. A warm start then keeps nothing
+// of the matrix before: the answer has no more to do with it than that of a new adapter.
+TEST(KernelQpAdapter, AWarmStartKeepsNothingOfTheMatrixBefore) {
+    KernelQpAdapter one{QpOptions{}};
+    std::optional<QpSolution> seed;
+    Problem p({-1.0, -2.0, 0.5}, {-10.0, -10.0, -10.0}, {10.0, 10.0, 10.0});
+    for (const auto &h :
+         {std::vector<std::vector<double>>{
+              {2.0, 1.0, 0.5}, {0.0, 3.0, 0.25}, {0.0, 0.0, 1.0}}, // before an update
+          {{8.0, -1.0, 2.0}, {0.0, 5.0, 1.0}, {0.0, 0.0, 4.0}},    // after it
+          {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},     // reset
+          {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}}) {  // skipped
+        p.hessian(h);
+        const KernelQpAnswer a = one.solve({.qp = p.qp, .seed = seed ? &*seed : nullptr});
+        ASSERT_TRUE(a.usable());
+        EXPECT_EQ(a.start, seed ? kernel::StartKind::kWarm : kernel::StartKind::kCold);
+        EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+        const Eigen::MatrixXd upper = p.qp.H;
+        const Vec x = upper.selfadjointView<Eigen::Upper>().ldlt().solve(-p.qp.g);
+        EXPECT_LE((a.solution.x - x).lpNorm<Eigen::Infinity>(), 1e-12);
+        seed = a.solution;
+        seed->x.setZero();
+    }
+}
+
+// A matrix that is not positive definite, handed on without the caller's word: the maximizer at 0
+// is not called optimal, although the options declare the problem convex.
+TEST(KernelQpAdapter, AnIndefiniteMatrixWithoutTheWordIsNotTakenForConvex) {
+    QpOptions options;
+    options.hessian_known_convex = true; // as the walk's are with a quasi-Newton Hessian
+    Problem p({0.0, 0.0}, {-1.0, -1.0}, {1.0, 1.0});
+    p.hessian({{1.0, 2.0}, {0.0, 1.0}}); // eigenvalues 3 and -1
+    KernelQpAdapter adapter{options};
+    EXPECT_EQ(adapter.solve({.qp = p.qp}).solution.status, QpStatus::kOptimal); // the word's price
+    const KernelQpAnswer a = adapter.solve({.qp = p.qp, .use_declaration = false});
+    EXPECT_NE(a.report, cert::SecondOrder::kDeclared);
+    EXPECT_FALSE(a.usable() && a.solution.status == QpStatus::kOptimal &&
+                 a.solution.x.lpNorm<Eigen::Infinity>() < 0.5);
 }
 
 // The saddle at 0 of an unstable chain (unstable_chain.h) as the subproblem of an SQP step. The

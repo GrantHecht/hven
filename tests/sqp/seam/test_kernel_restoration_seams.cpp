@@ -330,6 +330,20 @@ TEST_F(KernelRestoration, RestorationSubproblemsAreKernelsAndCountTheirWork) {
     EXPECT_EQ(iterations[0], iterations[1]);
 }
 
+// The limit is the number of the problem's own variables: a phase, which has the slacks beside
+// them, is not refused.
+TEST_F(KernelRestoration, IsTheKernelsWithAQuasiNewtonMatrixAtTheSizeLimit) {
+    SqpOptions o = quiet();
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.advanced.max_lbfgs_full_memory_dimension = sum_is_four().n();
+    int in_a_phase = 0;
+    Seam::on_result = [&](int, KernelResult &) { in_a_phase += in_phase() ? 1 : 0; };
+    const Solved r = solve(sum_is_four(), o);
+    ASSERT_GT(r.counters.restoration_iters, 0) << "no restoration";
+    EXPECT_EQ(r.walks_in_restoration(), 0);
+    EXPECT_GE(r.in_runs(&MainKernelCounts::asked), 1);
+    EXPECT_GE(in_a_phase, 1);
+}
 // ValleyProblem(0.0005) from a radius of 4: the phase rejects many steps, and corrects them.
 TEST_F(KernelRestoration, ItsCorrectionsAreTheKernelsToo) {
     SqpOptions o = with_corrections();

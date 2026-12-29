@@ -109,9 +109,6 @@ void refuse_with_active_set_kernel(const SqpOptions &o) {
 #if !defined(HVEN_HAS_QP_KERNEL)
     refuse_if(true, "this build, which does not contain the kernel");
 #endif
-    // Quasi-Newton on the kernel is not written yet. This line is the whole refusal.
-    refuse_if(o.hessian_mode != SqpHessianMode::kExact, "hessian_mode = kLbfgsDamped");
-
     refuse_if(o.qp_mode != QpMode::kWalk, "a qp_mode other than kWalk");
     refuse_if(o.advanced.elastic_rung_engine != SqpElasticRungEngine::kWalk,
               "advanced.elastic_rung_engine = kTier");

@@ -244,6 +244,16 @@ TEST(ElasticUsableStep, AQuasiNewtonRunTakesEveryPromise) {
     expect_every_promise_is_taken(Engine::kWalk, opts);
 }
 
+// With the quasi-Newton Hessian kept as a matrix the kernel takes the subproblems: the row
+// 1 <= 0 has no feasible point, so restoration begins.
+TEST(ElasticUsableStep, AQuasiNewtonMatrixOnTheKernelGoesToRestoration) {
+    SqpOptions opts;
+    opts.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    const SqpResult r = solve(falls_for_ever(), Engine::kKernel, opts);
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_EQ(r.counters.restoration_entries, 1);
+}
+
 // The semismooth mode too.
 TEST(ElasticUsableStep, TheSemismoothModeTakesEveryPromise) {
     SqpOptions opts;

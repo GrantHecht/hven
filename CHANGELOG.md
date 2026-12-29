@@ -10,13 +10,19 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Added: experimental key `sqp.active_set_kernel` (id 30, bool, default false).** Set, the SQP's
   QP subproblems are solved by the active-set QP kernel and not by the walk: each iteration's, the
   second-order correction, the elastic rungs, those of feasibility restoration, and the check of an
-  optimal end. The entries of this release that speak of the kernel describe solves with this key.
+  optimal end (with exact second derivatives only). The entries of this release that speak of the
+  kernel describe solves with this key.
   Without the key nothing changes. The key brings more than another QP solver: with it a step that
   leaves constraints open must bring them closer, the trust radius also grows on a fall of the
   violation, restoration judges its steps by the violation and an optimal end is checked once more
   for a way down by negative curvature (all below).
-  - *Refused, with `std::invalid_argument` naming both options:* `hessian_mode` other than
-    `kExact`; `qp_mode` other than `kWalk`; `advanced.elastic_rung_engine = kTier`; the
+  - *Quasi-Newton second derivatives* (`hessian_mode = kLbfgsDamped`) are taken up to
+    `advanced.max_lbfgs_full_memory_dimension` variables (400 by default, every variable counted),
+    where the Hessian is kept as a full matrix. A solve of more variables throws
+    `std::invalid_argument` at the start of `solve()`, before any function is evaluated. An optimal
+    end of such a solve is not checked for a way down.
+  - *Refused, with `std::invalid_argument` naming both options:* `qp_mode` other than `kWalk`;
+    `advanced.elastic_rung_engine = kTier`; the
     experimental `qp.` keys; and a value other than the default of `qp.primal_regularization`,
     `qp.dual_regularization`, `qp.max_schur_border_dimension`, `qp.schur_condition_max`,
     `qp.working_set_algebra`, `qp.independent_working_set`,
@@ -984,9 +990,8 @@ Code that uses the typed tag of a removed key, such as
   [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's mode
   comes back after each call. What was flushed before the call stays lost.
 - **With the active-set QP kernel only: a subproblem step that leaves constraints open must bring
-  them closer; otherwise feasibility restoration begins.** The walk, the interior-point and
-  semismooth modes and quasi-Newton solves keep the former rule. Where the linearized constraints
-  cannot be met
+  them closer; otherwise feasibility restoration begins.** The walk and the interior-point and
+  semismooth modes keep the former rule. Where the linearized constraints cannot be met
   within the trust region, the solver relaxes them, with a rising weight on their violation. Under
   the former rule the step that comes out is taken also when it only promises a lower objective, and
   an infeasible problem whose objective has no lower limit can go on so until the iteration limit:

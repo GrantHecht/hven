@@ -114,8 +114,11 @@
       "elastic ladder also ends at the first rung whose multipliers prove its linearized "         \
       "violation least, and an optimal end is checked once more for a way down by negative "       \
       "curvature. The second order of an answer is not proved unless sqp.certify_second_order "    \
-      "is set, and the message of an optimal end can say so. Refused together with: hessian_mode " \
-      "other than kExact; qp_mode other than kWalk; advanced.elastic_rung_engine other than "      \
+      "is set, and the message of an optimal end can say so. With hessian_mode = kLbfgsDamped "    \
+      "it takes at most advanced.max_lbfgs_full_memory_dimension variables, every one counted, "   \
+      "where the Hessian is kept as a full matrix: a solve of more throws std::invalid_argument "  \
+      "before any function is evaluated, and an optimal end is not checked for a way down. "       \
+      "Refused together with: qp_mode other than kWalk; advanced.elastic_rung_engine other than "  \
       "kWalk; every experimental qp. key set to true; and a value other than the default of "      \
       "qp.primal_regularization, qp.dual_regularization, qp.max_schur_border_dimension, "          \
       "qp.schur_condition_max, qp.working_set_algebra, qp.independent_working_set, "               \

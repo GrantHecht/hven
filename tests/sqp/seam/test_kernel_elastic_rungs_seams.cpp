@@ -420,6 +420,14 @@ TEST_F(KernelElasticRungs, APhaseJudgedByTheViolationClimbsNoLadder) {
               0);
 }
 
+TEST_F(KernelElasticRungs, AreTheKernelsWithAQuasiNewtonMatrix) {
+    SqpOptions o = quiet(0.5);
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    const Solved r = solve(far_line(), o);
+    ASSERT_GE(r.ladders(), 1);
+    EXPECT_GE(r.rungs.asked, 1);
+    EXPECT_EQ(r.walks(InnerPlace::kElasticWalk), 0);
+}
 // The options of the subproblems are the rungs' too, also after set_options.
 TEST_F(KernelElasticRungs, FollowSetOptions) {
     SqpOptions one_step = quiet(0.5);

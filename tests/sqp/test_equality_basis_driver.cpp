@@ -1320,21 +1320,32 @@ class FourRowsSetAside final : public NlpModel {
 // The check over the retained rows finds a point that satisfies every row to the tolerance. The sum
 // of what the rows miss there is above the one here, so it is not kept. It was evaluated.
 TEST(SqpEqualityBasis, APointNotLowerOverEveryRowCountsIfItIsFeasible) {
-    const FourRowsSetAside model;
-    SqpOptions o = restore_first_options();
-    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
-    o.common.feasibility_tol = 1e-3;
-    SqpSolver solver(o);
-    const SqpResult r = solver.solve(hven::detail::problem_ref(model), model.start_point());
-    ASSERT_EQ(r.equality_basis.dropped_rows.size(), 4u) << "the premise";
-    EXPECT_TRUE(std::any_of(model.whole.begin(), model.whole.end(), [](const Vec &x) {
-        return std::abs(x(0)) >= 1.0 && std::abs(x(1)) <= 1e-6;
-    })) << "the premise: a feasible point was evaluated";
-    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0) << "the premise";
-    EXPECT_NEAR(r.x(0), 0.0, 1e-9);
-    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
-    EXPECT_FALSE(r.infeasibility_certified);
-    EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
+    for (const bool kernel : {false, true}) {
+#if !defined(HVEN_HAS_QP_KERNEL)
+        if (kernel) {
+            continue;
+        }
+#endif
+        SCOPED_TRACE(kernel ? "kernel" : "walk");
+        const FourRowsSetAside model;
+        SqpOptions o = restore_first_options();
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.common.feasibility_tol = 1e-3;
+        SqpSolver solver(o);
+#if defined(HVEN_HAS_QP_KERNEL)
+        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(kernel);
+#endif
+        const SqpResult r = solver.solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_EQ(r.equality_basis.dropped_rows.size(), 4u) << "the premise";
+        EXPECT_TRUE(std::any_of(model.whole.begin(), model.whole.end(), [](const Vec &x) {
+            return std::abs(x(0)) >= 1.0 && std::abs(x(1)) <= 1e-6;
+        })) << "the premise: a feasible point was evaluated";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0) << "the premise";
+        EXPECT_NEAR(r.x(0), 0.0, 1e-9);
+        EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+        EXPECT_FALSE(r.infeasibility_certified);
+        EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos) << r.message;
+    }
 }
 
 // 1 + x^2 - y^2 = 0 and x + k y^2 = 0 from (1, 0). The retained row leads to the origin, violated

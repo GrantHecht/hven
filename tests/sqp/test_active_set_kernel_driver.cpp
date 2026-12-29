@@ -172,7 +172,6 @@ TEST(ActiveSetKernelDriver, WhatTheKernelDoesNotDoIsRefusedByName) {
         return [name](SqpOptions &o) { o.experimental.set(name, "true"); };
     };
     const std::vector<Case> cases{
-        {"hessian_mode", [](SqpOptions &o) { o.hessian_mode = SqpHessianMode::kLbfgsDamped; }},
         {"qp_mode", [](SqpOptions &o) { o.qp_mode = QpMode::kSsn; }},
         {"qp_mode", [](SqpOptions &o) { o.qp_mode = QpMode::kIpqp; }},
         {"advanced.elastic_rung_engine",
@@ -358,6 +357,127 @@ TEST(ActiveSetKernelDriver, TheRadiusOfTheSubproblemOptionsHolds) {
     EXPECT_GE(solve(line(1.0, 10.0, 0.0), o).kernel.infeasible_in_window, 1);
 }
 
+// min |x - (1, 2, 3)|^2 + x0^4 on x0 + x1 + x2 = 3, without second derivatives and without declared
+// patterns, so that laying its bridge evaluates the Jacobians. Every evaluation is counted.
+class NoSecondDerivatives final : public NlpModel {
+  public:
+    mutable Index evaluations = 0;
+
+    Index n() const override { return 3; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Zero(3); }
+    bool has_hessian() const override { return false; }
+    double eval_f(const Vec &x) const override {
+        ++evaluations;
+        return (x - Vec{{1.0, 2.0, 3.0}}).squaredNorm() + std::pow(x(0), 4);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        ++evaluations;
+        Vec g = 2.0 * (x - Vec{{1.0, 2.0, 3.0}});
+        g(0) += 4.0 * std::pow(x(0), 3);
+        return g;
+    }
+    Vec eval_ce(const Vec &x) const override {
+        ++evaluations;
+        return Vec::Constant(1, x.sum() - 3.0);
+    }
+    Vec eval_ci(const Vec &) const override {
+        ++evaluations;
+        return Vec(0);
+    }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        ++evaluations;
+        SpMatRM a(1, 3);
+        for (int j = 0; j < 3; ++j) {
+            a.insert(0, j) = 1.0;
+        }
+        a.makeCompressed();
+        return a;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override {
+        ++evaluations;
+        return SpMatRM(0, 3);
+    }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        ++evaluations;
+        return SpMatRM(3, 3);
+    }
+
+  private:
+    Vec lo_ = Vec::Constant(3, -10.0);
+    Vec up_ = Vec::Constant(3, 10.0);
+};
+
+SqpOptions keyed_quasi_newton(Index limit = 400) {
+    SqpOptions o = keyed();
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.advanced.max_lbfgs_full_memory_dimension = limit;
+    return o;
+}
+
+TEST(ActiveSetKernelDriver, WithoutSecondDerivativesTheSubproblemsAreTheKernels) {
+    const NoSecondDerivatives m;
+    SqpSolver s(keyed_quasi_newton());
+    const Solved r = solve_with(s, hven::detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.x.sum(), 3.0, 1e-8);
+    EXPECT_GE(r.kernel.asked, 1);
+    EXPECT_EQ(r.kernel.optimal, r.kernel.asked);
+    EXPECT_EQ(r.counters.qp_minor_iters, r.kernel.iterations);
+    EXPECT_EQ(r.counters.factorizations, r.kernel.factorizations);
+}
+
+TEST(ActiveSetKernelDriver, ALiftedQuasiNewtonHessianIsRefusedBeforeAnythingIsEvaluated) {
+    const NoSecondDerivatives m;
+    SqpSolver s(keyed_quasi_newton());
+    const Solved first = solve_with(s, hven::detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(first.status, SolveStatus::kOptimal) << first.message;
+    s.set_options(keyed_quasi_newton(/*limit=*/2));
+
+    const auto refused = [&](const auto &...warm) {
+        const Index before = m.evaluations;
+        try {
+            (void)s.solve(hven::detail::problem_ref(m), m.start_point(), warm...);
+            ADD_FAILURE() << "accepted";
+        } catch (const std::invalid_argument &e) {
+            const std::string what = e.what();
+            for (const char *named :
+                 {"experimental.sqp.active_set_kernel", "hessian_mode",
+                  "advanced.max_lbfgs_full_memory_dimension = 2 variables", "has 3"}) {
+                EXPECT_NE(what.find(named), std::string::npos) << what;
+            }
+        }
+        EXPECT_EQ(m.evaluations, before);
+    };
+    {
+        SCOPED_TRACE("cold");
+        refused();
+    }
+    {
+        SCOPED_TRACE("warm start");
+        refused(first.warm_start);
+    }
+    {
+        SCOPED_TRACE("the SQP's own warm start");
+        refused(first.sqp_warm_start);
+    }
+
+    const QpAsNlpModel two = line(1.0, 10.0, 0.0);
+    const Solved after = solve_with(s, hven::detail::problem_ref(two), two.start_point());
+    EXPECT_EQ(after.status, SolveStatus::kOptimal) << after.message;
+    EXPECT_GE(after.kernel.asked, 1);
+
+    // Without the key the same problem and limit are the walk's.
+    SqpOptions off = keyed_quasi_newton(/*limit=*/2);
+    off.experimental.set<experimental::SqpActiveSetKernel>(false);
+    s.set_options(off);
+    const Solved walked = solve_with(s, hven::detail::problem_ref(m), m.start_point());
+    EXPECT_EQ(walked.status, SolveStatus::kOptimal) << walked.message;
+    EXPECT_EQ(walked.kernel.asked, 0);
+}
 // The walk's kept state is not used: the first subproblem of a hot start is the kernel's too, and
 // the start counts as a warm one. The rows of the second problem have moved, so there is a
 // subproblem.

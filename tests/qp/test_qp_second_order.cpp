@@ -1297,6 +1297,8 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
          "out->second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
         {"src/sqp/quasi_newton/qn_lift_bridge.cpp",
          "res.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
+        {"src/sqp/sqp_solver.cpp",
+         "a.solution.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
         {"include/hven/detail/qp/qp_problem.h", "QpSecondOrderReport second_order;"},
         {"include/hven/detail/qp/second_order_report.h", "#include <hven/core/qp_second_order.h>"},
         {"include/hven/detail/qp/second_order_report.h", "struct QpSecondOrderReport {"},

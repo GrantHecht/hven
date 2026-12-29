@@ -401,8 +401,8 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     so `kOptimal` can be reported at a saddle point, or at a point where the gradient is only
     smaller than the tolerance. By default the SQP's second-order check (item 6) runs on
     restoration's local infeasibility verdict only, never on an `optimal` report; with
-    `experimental.sqp.active_set_kernel` an optimal end is checked too, without a guarantee
-    ([statuses.md](statuses.md)). Two instances from the
+    `experimental.sqp.active_set_kernel` and exact second derivatives an optimal end is checked
+    too, without a guarantee ([statuses.md](statuses.md)). Two instances from the
     Hock–Schittkowski set at this release, at default options:
     - *HS33, SQP engine:* the solve stops at (0, 0, 2) with f = −4. That is a KKT point, but a
       saddle: x2 sits at its lower bound with a zero multiplier, and along increasing x2 (a
@@ -565,9 +565,13 @@ experimental options).*
 
 ### The active-set kernel (`experimental.sqp.active_set_kernel`, off by default)
 
-42. **It does not do all that the walk does.** It takes exact second derivatives only
-    (`hessian_mode` `kExact`) and `qp_mode` `kWalk` only, and the options that tune the walk are
-    refused beside it; the refusal names both
+42. **It does not do all that the walk does.** With quasi-Newton second derivatives
+    (`hessian_mode` `kLbfgsDamped`) it takes at most
+    `advanced.max_lbfgs_full_memory_dimension` variables (400 by default, every variable counted,
+    also with `lbfgs_nonlinear_only`): a solve of more throws `std::invalid_argument`, and an
+    optimal end is not checked for a way down. *Today:* for a larger problem raise that option (the
+    matrix is dense) or leave the key off. It takes `qp_mode` `kWalk` only, and the options that
+    tune the walk are refused beside it; the refusal names both
     ([options-reference.md](options-reference.md#sqp-engine-experimental-options-experimental)).
     A hot start's factorization is not used: such a solve reports `start_level_used` `kWarm`. An
     attached ledger gets no record of the kernel's subproblems and the trace no `qp.mode` line for

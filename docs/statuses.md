@@ -526,6 +526,9 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   stationarity component is within `optimality_tol`; the one-sided complementarity is
   within `optimality_tol`, the bound products also over the variables that are near a side in your
   units; and the inequality multipliers have the right sign, read in your units.
+  Before the result is returned, an inequality multiplier that is negative within the tolerance is
+  set to zero. That moves the stationarity, so the point is judged once more: in your units alone,
+  not in the scaled problem's.
   The test reads the scaled numbers, and the result reports the stationarity from the returned
   multipliers. So before a scaled solve reports `optimal` or `acceptable`, the returned
   `stationarity` and feasibility, and `convergence.complementarity`, are compared with the
@@ -543,8 +546,8 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   constraint's price times the violation; whoever needs less tightens `feasibility_tol`.
   `kOptimal` is a first-order statement; the point can be a saddle point or a maximum. One further
   check looks for negative curvature. It runs only in the main solve with the experimental key
-  `sqp.active_set_kernel`, off by default; without it there is no such check and none of the remarks
-  below. It builds the quadratic
+  `sqp.active_set_kernel`, off by default, and exact second derivatives; otherwise there is no such
+  check and none of the remarks below. It builds the quadratic
   subproblem at the final point. If the Hessian is diagonal without a negative entry and no
   inequality multiplier is negative, that subproblem is not solved. Otherwise the solver looks for a
   step whose predicted decrease is more than the first-order residuals and rounding can explain;

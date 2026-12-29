@@ -43,6 +43,7 @@
 #include <hven/trace/json_lines_trace_sink.h>
 
 #include "model/support/hs_problems.h"
+#include "qp/support/qp_as_nlp_model.h"
 
 using hven::detail::QpSolveOverrides;
 
@@ -649,6 +650,159 @@ TEST(SqpQnRestoration, TheExactModeFoldsTheSubSolvesHessianCalls) {
     EXPECT_EQ(model.n_hess,
               1 + sol.counters.restoration_entries + sol.counters.diagnostics.eval_hess_calls);
 }
+
+// ===========================================================================
+// On the active-set kernel
+// ===========================================================================
+
+#if defined(HVEN_HAS_QP_KERNEL)
+
+// A solve with the kernel switched on, and what the kernel and the walk did in it.
+struct KernelRun {
+    SqpResult r;
+    detail::MainKernelCounts main;
+    detail::ElasticKernelCounts rungs;
+    detail::SideKernelCounts corrections;
+    std::vector<detail::RestorationRunKernelCounts> runs;
+};
+
+KernelRun run_on(const NlpModel &model, const SqpOptions &o, bool kernel) {
+    SqpSolver s(o);
+    detail::SqpSolverImpl &impl = detail::SqpSolverAccess::impl(s);
+    impl.use_active_set_kernel(kernel);
+    KernelRun out;
+    out.r = s.solve(detail::problem_ref(model), model.start_point());
+    out.main = impl.kernel_counts();
+    out.rungs = impl.elastic_kernel_counts();
+    out.corrections = impl.correction_kernel_counts();
+    out.runs = impl.restoration_kernel_counts();
+    return out;
+}
+
+// Each subproblem has one minimizer where the matrix is positive definite, so the two engines take
+// the same steps. Not where the first radius is smaller than the largest entry of the gradient: the
+// first matrix is scaled to a step of just that length, and the engines differ on whether a step
+// that ends on the edge of the region without pressing on it is limited by it.
+void expect_the_same_way(const KernelRun &kernel, const SqpResult &walk) {
+    EXPECT_EQ(kernel.r.status, walk.status);
+    EXPECT_EQ(kernel.r.history.size(), walk.history.size());
+    EXPECT_EQ(kernel.r.counters.qn_updates, walk.counters.qn_updates);
+    for (std::size_t k = 0; k < std::min(kernel.r.history.size(), walk.history.size()); ++k) {
+        const double f = walk.history[k].f.value_or(0.0);
+        EXPECT_NEAR(kernel.r.history[k].f.value_or(0.0), f, 1e-7 * std::max(1.0, std::abs(f))) << k;
+    }
+    ASSERT_EQ(kernel.r.x.size(), walk.x.size());
+    EXPECT_LE((kernel.r.x - walk.x).lpNorm<Eigen::Infinity>(), 1e-6);
+}
+
+SqpOptions full_memory_options() {
+    SqpOptions o = qn_options();
+    o.advanced.max_lbfgs_full_memory_dimension = 400;
+    return o;
+}
+
+// The kernel takes the Hessian up to the number of variables for which it is kept as a matrix. One
+// variable more, and the solve is refused.
+TEST(SqpQnKernel, TakesTheMatrixUpToTheSizeLimit) {
+    test_support::HsProblem p = make_hs(43);
+    const Index n = p.model->n();
+    for (const bool nonlinear_only : {false, true}) {
+        SCOPED_TRACE(nonlinear_only);
+        SqpOptions o = qn_options();
+        o.advanced.lbfgs_nonlinear_only = nonlinear_only;
+        o.advanced.max_lbfgs_full_memory_dimension = n;
+        o.trust_region_initial = 10.0;
+        o.qp.hessian_known_convex = true; // about the caller's Hessian, and not about this matrix
+        const KernelRun at = run_on(*p.model, o, true);
+        expect_the_same_way(at, run_on(*p.model, o, false).r);
+        EXPECT_EQ(at.r.status, SolveStatus::kOptimal);
+        EXPECT_GT(at.main.asked, 1);
+        for (const IterationRecord &row : at.r.history) {
+            if (row.sqp->qp_second_order) {
+                const auto &d = *row.diagnostics.sqp->qp_second_order_diagnostics;
+                EXPECT_EQ(d.formulation, QpFormulation::kQuasiNewtonMixedLift);
+                EXPECT_FALSE(d.hessian_declared_convex);
+            }
+        }
+
+        o.advanced.max_lbfgs_full_memory_dimension = n - 1;
+        EXPECT_THROW(run_on(*p.model, o, true), std::invalid_argument);
+        EXPECT_EQ(run_on(*p.model, o, false).r.status, SolveStatus::kOptimal);
+    }
+}
+
+// The number of variables decides, and not how many of them the Hessian acts on: a phase, whose
+// problem can have others, has the answer of the solve around it.
+TEST(SqpQnKernel, TheLimitReadsEveryVariable) {
+    test_support::HsProblem p = make_hs(6);
+    Hs6LinearX2Model model(p.model.get());
+    SqpOptions o = qn_options();
+    o.advanced.lbfgs_nonlinear_only = true;
+    o.advanced.max_lbfgs_full_memory_dimension = 1; // the matrix would be of x1 alone
+    EXPECT_THROW(run_on(model, o, true), std::invalid_argument);
+    EXPECT_EQ(run_on(model, o, false).r.counters.diagnostics.qn_dimension, 1);
+    // With both, the matrix has a zero line for x2: semidefinite, and not declared to be.
+    o.advanced.max_lbfgs_full_memory_dimension = 2;
+    const KernelRun two = run_on(model, o, true);
+    EXPECT_EQ(two.r.counters.diagnostics.qn_dimension, 1);
+    EXPECT_GT(two.main.asked, 0);
+    EXPECT_EQ(two.r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(two.r.f, p.f_star, 1e-5);
+}
+
+TEST(SqpQnKernel, ACorrectionHasTheMatrix) {
+    test_support::HsProblem p = make_hs(26);
+    const SqpOptions o = full_memory_options();
+    const KernelRun k = run_on(*p.model, o, true);
+    EXPECT_GE(k.corrections.asked, 2); // also after an update
+    EXPECT_EQ(k.r.status, SolveStatus::kOptimal);
+    expect_the_same_way(k, run_on(*p.model, o, false).r);
+}
+
+// The row is out of reach for several steps. A rung takes x0 to the edge of the region, and what x1
+// then is depends on the matrix alone.
+TEST(SqpQnKernel, ARungHasTheMatrix) {
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.H.insert(0, 0) = 2.0;
+    q.H.insert(0, 1) = 1.0;
+    q.H.insert(1, 1) = 3.0;
+    q.g = (Vec(2) << 0.0, -0.3).finished();
+    q.Ae = SpMatRM(0, 2);
+    q.be = Vec(0);
+    q.Ai = SpMatRM(1, 2);
+    q.Ai.insert(0, 0) = -1.0; // x0 >= 6
+    q.bi = Vec::Constant(1, -6.0);
+    q.lower = Vec::Constant(2, -100.0);
+    q.upper = Vec::Constant(2, 100.0);
+    const test_support::QpAsNlpModel model(std::move(q), Vec::Zero(2));
+    SqpOptions o = full_memory_options();
+    o.trust_region_initial = 1.0;
+    o.trust_region_max = 1.0;
+    const KernelRun k = run_on(model, o, true);
+    EXPECT_GE(k.rungs.asked, 3);
+    EXPECT_EQ(k.r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(k.r.x(0), 6.0, 1e-6);
+    EXPECT_NEAR(k.r.x(1), -1.9, 1e-5);
+    expect_the_same_way(k, run_on(model, o, false).r);
+}
+
+TEST(SqpQnKernel, APhaseIsTheKernelsToo) {
+    InfeasibleCircleLineModel model;
+    SqpOptions o = full_memory_options();
+    o.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
+    const KernelRun k = run_on(model, o, true);
+    EXPECT_EQ(k.r.status, SolveStatus::kInfeasible);
+    ASSERT_FALSE(k.runs.empty());
+    for (const auto &run : k.runs) {
+        EXPECT_GE(run.main.asked, 1);
+    }
+    const double t = 1.0 / std::sqrt(2.0);
+    EXPECT_NEAR(k.r.x(0), t, 1e-5);
+    EXPECT_NEAR(k.r.x(1), t, 1e-5);
+}
+
+#endif // HVEN_HAS_QP_KERNEL
 
 // ===========================================================================
 // The warm-start probe

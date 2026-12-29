@@ -119,6 +119,8 @@ SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
     // running solve, its problem's tallies and last_result() as they were.
     const detail::PublicSolveScope in_flight = engine.enter_public_solve();
     engine.set_last_result(SqpResult{});
+    // Ahead of everything below: laying a model's bridge can evaluate its derivatives.
+    engine.refuse_lifted_hessian_on_kernel(problem.num_variables());
     try {
         const detail::SqpTarget target = detail::ProblemAccess::sqp_target(
             problem, reads_exact_hessian(engine.options()), engine.options().common.infinite_bound);

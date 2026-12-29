@@ -4,7 +4,7 @@
 /// Relaxed subproblems on a reduced equality basis, in solves on the active-set kernel: an
 /// approach is read over every row of the model. The rung is least for the kept rows only, so a
 /// refusal there does not prove that no step approaches all rows; it asks for restoration. The
-/// walk and quasi-Newton solves keep their rule.
+/// walk and quasi-Newton window solves keep their rule.
 
 #include <algorithm>
 #include <cstddef>
@@ -91,14 +91,19 @@ LinearRows contradiction() {
 LinearRows three_rows() { return LinearRows({{2.0, 0.0}, {-1.0, -3.0}, {1.8, -18.0}}, 3, 6.0); }
 
 enum class Engine { kWalk, kKernel };
+enum class HessianForm { kExact, kMatrix, kWindow };
 
-SqpResult solve(const NlpModel &model, Engine engine, double radius, bool quasi_newton = false) {
+SqpResult solve(const NlpModel &model, Engine engine, double radius,
+                HessianForm form = HessianForm::kExact) {
     SqpOptions opts;
     opts.common.verbosity = Verbosity::kSilent;
     opts.common.max_iterations = 200;
     opts.trust_region_initial = radius;
-    if (quasi_newton) {
+    if (form != HessianForm::kExact) {
         opts.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    }
+    if (form == HessianForm::kWindow) {
+        opts.advanced.max_lbfgs_full_memory_dimension = 0;
     }
     SqpSolver solver(opts);
     if (engine != Engine::kWalk) {
@@ -131,16 +136,20 @@ double largest_violation(const SqpResult &r) {
     return h;
 }
 
-// The subproblem of the kept row alone would go to -1/2, where the violation of both rows is 3.5
-// instead of 3.
-TEST(AllRowsApproach, NoStepThatRaisesTheViolationOfAllRowsIsTaken) {
+void expect_kernel_rule_on_contradiction(HessianForm form) {
     const LinearRows model = contradiction();
-    const SqpResult r = solve(model, Engine::kKernel, 0.5);
+    const SqpResult r = solve(model, Engine::kKernel, 0.5, form);
     ASSERT_TRUE(r.equality_basis.computed);
     EXPECT_LE(largest_violation(r), 3.0 + 1e-9);
     EXPECT_EQ(r.status, SolveStatus::kInfeasible);
     EXPECT_TRUE(r.infeasibility_certified);
     EXPECT_NEAR(r.x(0), 0.0, 1e-9);
+}
+
+// The subproblem of the kept row alone would go to -1/2, where the violation of both rows is 3.5
+// instead of 3.
+TEST(AllRowsApproach, NoStepThatRaisesTheViolationOfAllRowsIsTaken) {
+    expect_kernel_rule_on_contradiction(HessianForm::kExact);
 }
 
 // THE LIMIT. x = 0 three times and 2 x = 20 from 3: h is 23. The rung of the kept row goes to
@@ -196,11 +205,11 @@ TEST(AllRowsApproach, TheShareIsTakenOfTheRadius) {
     EXPECT_NEAR(rows[0].sqp->violation_l1 - rows[1].sqp->violation_l1, 1.2e-5, 1e-9);
 }
 
-// The walk and quasi-Newton solves take the step to h = 3.5 as before.
+// The walk and a quasi-Newton window, on either engine, take the step to h = 3.5.
 TEST(AllRowsApproach, OtherSolvesKeepTheirRule) {
     const LinearRows model = contradiction();
-    const auto check = [&](Engine engine, bool quasi_newton) {
-        const SqpResult r = solve(model, engine, 0.5, quasi_newton);
+    const auto check = [&](Engine engine, HessianForm form) {
+        const SqpResult r = solve(model, engine, 0.5, form);
         const std::vector<IterationRecord> rows = main_rows(r);
         ASSERT_EQ(rows.size(), 4U);
         EXPECT_TRUE(taken(rows[1]));
@@ -211,12 +220,21 @@ TEST(AllRowsApproach, OtherSolvesKeepTheirRule) {
     };
     {
         SCOPED_TRACE("walk");
-        check(Engine::kWalk, false);
+        check(Engine::kWalk, HessianForm::kExact);
     }
     {
         SCOPED_TRACE("quasi-Newton, walk");
-        check(Engine::kWalk, true);
+        check(Engine::kWalk, HessianForm::kMatrix);
     }
+    {
+        SCOPED_TRACE("quasi-Newton window, walk");
+        check(Engine::kWalk, HessianForm::kWindow);
+    }
+}
+
+// A quasi-Newton Hessian kept as a matrix does not move a kernel solve to the walk.
+TEST(AllRowsApproach, AQuasiNewtonMatrixOnTheKernelFollowsTheKernelsRule) {
+    expect_kernel_rule_on_contradiction(HessianForm::kMatrix);
 }
 
 #endif // HVEN_HAS_QP_KERNEL

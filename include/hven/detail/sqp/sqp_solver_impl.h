@@ -1714,7 +1714,8 @@ class SqpSolverImpl {
     ///        subproblem, which has the same matrices and radius. Where the correction is not taken
     ///        those labels are put back, and the next subproblem starts from the labels it would
     ///        have had without it. And so are the subproblems, rungs and corrections of a
-    ///        restoration phase (A PHASE ON THE KERNEL).
+    ///        restoration phase (A PHASE ON THE KERNEL). A quasi-Newton Hessian has to be one that
+    ///        is kept as a matrix (refuse_lifted_hessian_on_kernel).
     ///        AFTER A REFUSAL, in this order: the kernel's last point as a trial; a smaller radius
     ///        or a cold start, each at most once until it answers, where the kernel is asked again;
     ///        at an iterate off its rows the elastic ladder; the end as a failed subproblem. A
@@ -1735,6 +1736,13 @@ class SqpSolverImpl {
     /// (SqpAdvancedOptions::restoration_stall_factorizations) counts the kernel's minor iterations
     /// (restoration_work).
     void use_active_set_kernel(bool on);
+    /// @brief The kernel does not take the lifted form of a quasi-Newton Hessian, which a problem
+    ///        of more than max_lbfgs_full_memory_dimension variables has: such a solve is refused
+    ///        before it starts. It counts every variable, also with lbfgs_nonlinear_only. A
+    ///        restoration phase needs no check: its matrix acts on its solve's variables alone.
+    /// @throws std::invalid_argument for a problem of @p n variables that would have the lifted
+    ///         form, with the key experimental.sqp.active_set_kernel.
+    void refuse_lifted_hessian_on_kernel(Index n) const;
     /// @brief What the kernel did in the last solve; all 0 if it was not asked.
     const MainKernelCounts &kernel_counts() const noexcept { return kernel_counts_; }
     /// @brief The same for the rungs of the elastic ladders; all 0 where the walk solves them.
@@ -2524,7 +2532,7 @@ class SqpSolverImpl {
 
     /// @brief Whether an optimal end of this solve is checked: the kernel and exact second
     ///        derivatives, and not the restoration phase.
-    bool end_is_checked(const SolveState &st) const noexcept;
+    bool end_is_checked() const noexcept;
     /// @brief THE CHECK AT AN OPTIMAL END. The first-order test has passed at `st.x`, and `st.qp`
     ///        is the subproblem there, with the multipliers of the test. The kernel solves it in a
     ///        fresh region, or in the smaller one after a rejected step. "Optimal" claims the first
@@ -2804,11 +2812,13 @@ class SqpSolverImpl {
         return b;
     }
     /// The options of a kernel: opts_.qp and not those of `engine_`, whose word on convexity can be
-    /// that of a quasi-Newton form. The caller's is kept, but not in a restoration phase, whose H
-    /// is the curvature of the rows with multipliers of either sign.
+    /// that of a quasi-Newton form. The caller's is kept where H is the Hessian that it speaks of:
+    /// not in a restoration phase, whose H is the curvature of the rows with multipliers of either
+    /// sign, and not with a quasi-Newton Hessian, which is judged by its own entries.
     QpOptions kernel_options() const {
         QpOptions q = opts_.qp;
-        q.hessian_known_convex = q.hessian_known_convex && !is_restoration_sub_driver_;
+        q.hessian_known_convex = q.hessian_known_convex && !is_restoration_sub_driver_ &&
+                                 opts_.hessian_mode == SqpHessianMode::kExact;
         return q;
     }
     /// The caller's units for the dual-sign reading on a SCALED
@@ -3276,8 +3286,8 @@ class SqpSolverImpl {
     /// `qs_soc` as a correction of the walk leaves it, but not yet judged as an inexact one.
     QpSolution solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
                                           const QpSolution &seed, const Vec &start_x);
-    /// Whether this solve's subproblems and rungs are the kernel's.
-    bool kernel_alone(const SolveState &st) const noexcept;
+    /// Whether the subproblems, rungs, corrections and phases of a solve are the kernel's.
+    bool kernel_alone() const noexcept { return experimental_.active_set_kernel; }
     /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
     std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
     // What a ladder of this solve is given for its multiplier stop: null is off.
