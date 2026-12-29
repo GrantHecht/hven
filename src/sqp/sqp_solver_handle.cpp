@@ -86,6 +86,9 @@ void finish_result(const SqpSolverImpl &engine, const Problem &problem, const So
         // Where the end was checked, the check has the later word.
         end.word == detail::EndWord::kNotAsked && engine.kernel_counts().descent_left,
         engine.kernel_counts().way_down_refused, detail::end_clause(end, result.status));
+    if (const std::string relative = engine.relative_test_clause(result); !relative.empty()) {
+        result.message += "; " + relative;
+    }
 }
 
 // THE SAME FINISHING FOR A SOLVE AN EXCEPTION INTERRUPTED; see the

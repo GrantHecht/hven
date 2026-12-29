@@ -1644,7 +1644,56 @@ SqpKkt SqpSolverImpl::measure_kkt(const AssemblyEvalSeam &seam, const NlpEval &e
         u.cols = column_units_;
         k.dual_sign = detail::caller_dual_sign(u, lambda_i, Vec(), {});
     }
+    k.limits = opts_.common.optimality_tol;
+    if (k.finite && experimental_.relative_optimality_test) {
+        // Each price in the caller's units. A price that is not a number stays: no limit but tol.
+        const detail::ProblemScaling &sc = seam.scaling();
+        const double obj = sc.active ? sc.obj : 1.0;
+        double largest = 0.0;
+        const auto see = [&](const Vec &price, const auto &unit) {
+            for (Index i = 0; i < price.size() && !std::isnan(largest); ++i) {
+                const double size = std::abs(price(i)) * unit(i) / obj;
+                largest = size <= largest ? largest : size;
+            }
+        };
+        see(lambda_e, [&](Index i) { return sc.active ? sc.eq_rows(i) : 1.0; });
+        see(lambda_i, [&](Index i) { return sc.active ? sc.ineq_rows(i) : 1.0; });
+        see(k.z, [&](Index j) { return column_units_ ? 1.0 / (*column_units_)(j) : 1.0; });
+        k.limits = optimality_limits(largest);
+    }
     return k;
+}
+
+detail::OptimalityLimits SqpSolverImpl::optimality_limits(double largest_price) const noexcept {
+    return experimental_.relative_optimality_test && !is_restoration_sub_driver_
+               ? detail::relative_optimality_limits(opts_.common.optimality_tol, largest_price)
+               : detail::OptimalityLimits(opts_.common.optimality_tol);
+}
+
+namespace {
+// The rows' prices from the engine's blocks: SolveResult::lambda is filled after the last check.
+double largest_price(const SqpResult &r) {
+    const auto &rows = detail::engine_rows(r);
+    double largest = 0.0;
+    for (const Vec *price : {&rows.lambda_e, &rows.lambda_i, &r.z}) {
+        if (!price->allFinite()) {
+            return std::numeric_limits<double>::quiet_NaN();
+        }
+        largest = std::max(largest, price->size() > 0 ? price->lpNorm<Eigen::Infinity>() : 0.0);
+    }
+    return largest;
+}
+} // namespace
+
+std::string SqpSolverImpl::relative_test_clause(const SqpResult &result) const {
+    const double tol = opts_.common.optimality_tol;
+    if (result.status != SolveStatus::kOptimal || !experimental_.relative_optimality_test ||
+        (result.stationarity <= tol && result.convergence.complementarity <= tol)) {
+        return {};
+    }
+    return fmt::format("optimality_tol is met relative to the largest multiplier, {:.3g}, not "
+                       "absolutely (sqp.relative_optimality_test)",
+                       largest_price(result));
 }
 
 bool detail::qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol) {
@@ -1899,7 +1948,7 @@ std::string detail::describe_failing_test(const FailingTest &in) {
     const ProblemScaling &sc = in.scaling;
     const double objf = sc.active ? sc.obj : 1.0;
     const Index n = in.x.size();
-    const double tol = in.optimality_tol;
+    double tol = in.optimality_tol.stationarity;
 
     if (!stationarity_within(k, tol)) {
         Index worst = -1;
@@ -2027,6 +2076,7 @@ std::string detail::describe_failing_test(const FailingTest &in) {
     for (Index j = 0; j < k.bound_products.size(); ++j) {
         offer(k.bound_products(j) / objf, "a bound of variable", j);
     }
+    tol = in.optimality_tol.complementarity;
     if (!(k.complementarity <= tol)) {
         return what.empty() ? std::string()
                             : fmt::format("the price times the slack of {} is {:.3g} "
@@ -5514,10 +5564,11 @@ void SqpSolverImpl::hold_word_in_caller_units(SqpResult &out) {
         return out.stationarity <= stat && rows.feasibility_e <= eq && rows.feasibility_i <= ineq &&
                out.convergence.complementarity <= compl_;
     };
-    const double ot = opts_.common.optimality_tol, ft = opts_.common.feasibility_tol;
+    const detail::OptimalityLimits ot = optimality_limits(largest_price(out));
+    const double ft = opts_.common.feasibility_tol;
     const bool acceptable = within(t.acceptable_stationarity_tol, t.acceptable_equality_tol,
                                    t.acceptable_inequality_tol, t.acceptable_complementarity_tol);
-    if (optimal ? within(ot, ft, ft, ot) : acceptable) {
+    if (optimal ? within(ot.stationarity, ft, ft, ot.complementarity) : acceptable) {
         return;
     }
     const std::string why =
@@ -12305,7 +12356,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         Vec ones;
         const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
         const detail::CallerOptimalVerdict verdict = caller_optimal_verdict(
-            st, seam, st.ev, st.x, mj.kkt, st.lambda_e, st.lambda_i, opts_.common.optimality_tol);
+            st, seam, st.ev, st.x, mj.kkt, st.lambda_e, st.lambda_i, mj.kkt.limits);
         if (!verdict.accepted()) {
             bool adopted = false;
             // At or over CommonOptions::max_factorizations no polish is attempted and the refusal
@@ -12337,7 +12388,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     k.feasibility, mj.caller_row.feasibility, mj.caller_guard};
                 if (convergence_conjuncts(k, polished_gates) &&
                     caller_optimal_verdict(st, seam, st.ev, st.x, k, polished->first,
-                                           polished->second, opts_.common.optimality_tol)
+                                           polished->second, k.limits)
                         .accepted()) {
                     st.lambda_e = polished->first;
                     st.lambda_i = polished->second;
@@ -16283,8 +16334,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             return caller_units ? verdict_at(tol).complementarity_accepted
                                 : at_cut.complementarity <= tol;
         };
-        const bool stationary = stationary_within(opts_.common.optimality_tol);
-        if (!stationary || !complementary_within(opts_.common.optimality_tol)) {
+        const bool stationary = stationary_within(at_cut.limits.stationarity);
+        if (!stationary || !complementary_within(at_cut.limits.complementarity)) {
             const bool acceptable =
                 detail::sqp_point_acceptable(at_cut, detail::engine_rows(out).feasibility_e,
                                              detail::engine_rows(out).feasibility_i, tier) &&
@@ -16447,8 +16498,7 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
         return false;
     }
     if (caller_units_differ(st) &&
-        !caller_optimal_verdict(st, seam, st.ev, st.x, k, cand->first, cand->second,
-                                opts_.common.optimality_tol)
+        !caller_optimal_verdict(st, seam, st.ev, st.x, k, cand->first, cand->second, k.limits)
              .accepted()) {
         return false;
     }
@@ -16461,10 +16511,10 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
 
 bool SqpSolverImpl::convergence_conjuncts(const SqpKkt &k,
                                           const detail::FeasibilityGates &gates) const {
-    return detail::stationarity_within(k, opts_.common.optimality_tol) &&
+    return detail::stationarity_within(k, k.limits.stationarity) &&
            gates.engine_within(opts_.common.feasibility_tol) &&
-           k.complementarity <= opts_.common.optimality_tol &&
-           detail::dual_sign_within(k, opts_.common.optimality_tol);
+           k.complementarity <= k.limits.complementarity &&
+           detail::dual_sign_within(k, k.limits.stationarity);
 }
 
 // The original rows at a restoration sub-driver's iterate: the wrapper's without their slacks
@@ -16521,16 +16571,16 @@ detail::TestReading SqpSolverImpl::read_test(const SolveState &st, const Assembl
     if (!k.finite || !convergence_conjuncts(rows_only, gates)) {
         return detail::TestReading::kFails;
     }
-    bool bounds_pass = k.bound_complementarity <= opts_.common.optimality_tol;
+    bool bounds_pass = k.bound_complementarity <= k.limits.complementarity;
     if (gates.caller_guard) {
         if (!gates.caller_within(opts_.common.feasibility_tol)) {
             return detail::TestReading::kFails;
         }
-        const detail::CallerOptimalVerdict verdict = caller_optimal_verdict(
-            st, seam, ev, x, k, lambda_e, lambda_i, opts_.common.optimality_tol);
+        const detail::CallerOptimalVerdict verdict =
+            caller_optimal_verdict(st, seam, ev, x, k, lambda_e, lambda_i, k.limits);
         const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
         if (!verdict.stationarity.accepted ||
-            !(k.row_complementarity / objf <= opts_.common.optimality_tol)) {
+            !(k.row_complementarity / objf <= k.limits.complementarity)) {
             return detail::TestReading::kFails;
         }
         bounds_pass = bounds_pass && verdict.complementarity_accepted;
@@ -16597,12 +16647,12 @@ bool SqpSolverImpl::try_move_onto_bounds(SolveState &st, MajorState &mj, Assembl
     // a scaled solve, over the caller's, in the caller's units too.
     const bool differ = caller_units_differ(st);
     const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
-    const double tol = opts_.common.optimality_tol;
+    const double tol = mj.kkt.limits.complementarity;
     Vec caller_products;
     if (differ) {
-        caller_products =
-            caller_optimal_verdict(st, seam, st.ev, st.x, mj.kkt, st.lambda_e, st.lambda_i, tol)
-                .stationarity.bound_products;
+        caller_products = caller_optimal_verdict(st, seam, st.ev, st.x, mj.kkt, st.lambda_e,
+                                                 st.lambda_i, mj.kkt.limits)
+                              .stationarity.bound_products;
     }
     Vec x_moved = st.x;
     for (Index j = 0; j < st.x.size(); ++j) {
@@ -16663,7 +16713,7 @@ std::optional<std::pair<Vec, Vec>> SqpSolverImpl::estimate_prices(SolveState &st
 // of the equality rows and of the inequality rows that have one. They replace the solve's only if
 // the whole test passes at them.
 bool SqpSolverImpl::fit_standing_prices(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
-    const double tol = opts_.common.optimality_tol;
+    const detail::OptimalityLimits &tol = mj.kkt.limits;
     const double feas_tol = opts_.common.feasibility_tol;
     detail::FeasibilityGates gates{mj.kkt.feasibility, 0.0, false};
     if (caller_units_differ(st)) {
@@ -16672,8 +16722,9 @@ bool SqpSolverImpl::fit_standing_prices(SolveState &st, MajorState &mj, Assembly
                            .feasibility;
         gates.caller_guard = true;
     }
-    if (!mj.kkt.finite || detail::stationarity_within(mj.kkt, tol) || !gates.within(feas_tol) ||
-        !(mj.kkt.complementarity <= tol) || !detail::dual_sign_within(mj.kkt, tol) ||
+    if (!mj.kkt.finite || detail::stationarity_within(mj.kkt, tol.stationarity) ||
+        !gates.within(feas_tol) || !(mj.kkt.complementarity <= tol.complementarity) ||
+        !detail::dual_sign_within(mj.kkt, tol.stationarity) ||
         (opts_.common.max_factorizations &&
          st.out.counters.factorizations >= *opts_.common.max_factorizations)) {
         return false;
@@ -16718,7 +16769,7 @@ std::string SqpSolverImpl::describe_failing_test(const SolveState &st, const Maj
                                           .bound_tol = kkt_bound_tol_,
                                           .scaling = st.solve_scaling,
                                           .hessian = st.qn ? nullptr : &st.qp.H,
-                                          .optimality_tol = opts_.common.optimality_tol,
+                                          .optimality_tol = mj.kkt.limits,
                                           .feasibility_tol = opts_.common.feasibility_tol});
 }
 
@@ -16729,7 +16780,8 @@ bool SqpSolverImpl::caller_units_differ(const SolveState &st) const {
 detail::CallerOptimalVerdict
 SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSeam &seam,
                                       const NlpEval &ev, const Vec &x, const SqpKkt &k,
-                                      const Vec &lambda_e, const Vec &lambda_i, double tol) const {
+                                      const Vec &lambda_e, const Vec &lambda_i,
+                                      const detail::OptimalityLimits &tol) const {
     const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
     // Unit column factors when only the row/objective layer ran: the guard then reads grad L over
     // the objective factor.
@@ -16738,12 +16790,12 @@ SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSe
     detail::CallerOptimalVerdict v;
     v.stationarity = detail::caller_stationarity_guard(k, ev, lambda_e, lambda_i, x, seam.lower(),
                                                        seam.upper(), opts_.common.feasibility_tol,
-                                                       kkt_bound_tol_, objf, d, tol);
+                                                       kkt_bound_tol_, objf, d, tol.stationarity);
     // The bounds' products over the engine's active set (in `k`) and over the caller's (the
     // guard's). Where the guard could not read the point it has already refused it.
     v.complementarity = k.finite ? std::max(k.complementarity, v.stationarity.bound_product) / objf
                                  : std::numeric_limits<double>::quiet_NaN();
-    v.complementarity_accepted = v.complementarity <= tol;
+    v.complementarity_accepted = v.complementarity <= tol.complementarity;
     return v;
 }
 

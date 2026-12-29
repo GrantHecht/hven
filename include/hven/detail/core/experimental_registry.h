@@ -94,7 +94,16 @@
       "certified where that proves a strict local minimizer; the message of an optimal end then "  \
       "does not say that nothing is proved. The step, the multipliers, the "                       \
       "working set and every later subproblem are the same; the time is not, and the proof can "   \
-      "cost more than the solve. False (the default): no such proof is tried.")
+      "cost more than the solve. False (the default): no such proof is tried.")                    \
+    X(29, relative_optimality_test, false, false, r_any(), "0.2.3",                                \
+      "EXPERIMENTAL -- no default is planned. True: a point is called optimal when its "           \
+      "stationarity and complementarity are within common.optimality_tol times "                   \
+      "max(1, the largest multiplier of a row or a bound), in your units, and never above 1 and "  \
+      "1e-4. Feasibility is tested as before, the result reports the same residuals, and the "     \
+      "message says so where they are above optimality_tol. It is a weaker statement: an "          \
+      "equality given twice lets the multipliers grow without limit, and with them what the "      \
+      "test allows; and with a multiplier of 100 a slope of 1e-4 in a variable passes. False "     \
+      "(the default): optimality_tol is an absolute tolerance.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X)                                                           \
     X(7, line_search_alpha_min, true, false, r_any(), "0.2.1",                                     \
       "EXPERIMENTAL -- on by default since 0.2.1 (an unset key is off under acceptance_mode "      \

@@ -212,6 +212,7 @@ inline SqpOptions sqp_experimental_perturbed() {
     o.experimental.set("qp.restore_face_before_pricing", "true");
     o.experimental.set("sqp.trust_region_shrink_to_step", "true");
     o.experimental.set("sqp.certify_second_order", "true");
+    o.experimental.set("sqp.relative_optimality_test", "true");
     return o;
 }
 

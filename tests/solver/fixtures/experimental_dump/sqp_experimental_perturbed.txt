@@ -4,3 +4,4 @@ experimental.qp.strict_row_certificate = true
 experimental.sqp.trust_region_shrink_to_step = true
 experimental.qp.restore_face_before_pricing = true
 experimental.sqp.certify_second_order = true
+experimental.sqp.relative_optimality_test = true

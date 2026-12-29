@@ -51,6 +51,7 @@ list(APPEND _hven_sqp_sources
     test_cycle_proof_counter_fold.cpp
     test_restoration_arc.cpp
     test_relative_end_test.cpp
+    test_relative_optimality.cpp
     test_restoration_second_order.cpp
     test_restoration_speed.cpp
     test_resume_nonfinite_hessian.cpp

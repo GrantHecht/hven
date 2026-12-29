@@ -142,6 +142,35 @@ std::optional<double> linearized_violation_all_rows(const NlpEval &ev, const Vec
 /// @throws std::invalid_argument if the three sizes differ.
 double box_violation_l1(const Vec &x, const Vec &lo, const Vec &up);
 
+/// @brief What a point may miss and still be called optimal.
+struct OptimalityLimits {
+    /// @brief For a stationarity component and, on the solve's way, a wrong-signed price.
+    double stationarity = 0.0;
+    /// @brief For a price times its distance.
+    double complementarity = 0.0;
+
+    OptimalityLimits(double both = 0.0) noexcept : stationarity(both), complementarity(both) {}
+};
+
+/// @brief How far the relative test of an optimal point can go (sqp.relative_optimality_test):
+///        whatever the multipliers, a stationarity component above 1 and a price times distance
+///        above 1e-4 are refused, both in the caller's units. IPOPT holds its scaled test to the
+///        same two numbers (its options dual_inf_tol and compl_inf_tol).
+inline constexpr double kRelativeStationarityCeiling = 1.0;
+inline constexpr double kRelativeComplementarityCeiling = 1e-4;
+
+/// @brief THE RELATIVE TEST'S LIMITS: @p tol times max(1, @p largest_price), at most the two
+///        ceilings and at least @p tol. @p tol itself where the price is not finite.
+inline OptimalityLimits relative_optimality_limits(double tol, double largest_price) noexcept {
+    OptimalityLimits limits(tol);
+    if (std::isfinite(largest_price)) {
+        const double scaled = tol * std::max(1.0, largest_price);
+        limits.stationarity = std::max(tol, std::min(scaled, kRelativeStationarityCeiling));
+        limits.complementarity = std::max(tol, std::min(scaled, kRelativeComplementarityCeiling));
+    }
+    return limits;
+}
+
 /// @brief The KKT measurement of one NLP iterate.
 struct SqpKkt {
     /// @brief inf-norm stationarity residual.
@@ -176,6 +205,10 @@ struct SqpKkt {
     ///        and, separately, `complementarity`.
     /// @return max(stationarity, feasibility); NaN when `finite` is false.
     double residual() const { return std::max(stationarity, feasibility); }
+
+    /// @brief What the test of an optimal point asks at these multipliers, set by measure_kkt:
+    ///        common.optimality_tol, or more with sqp.relative_optimality_test.
+    OptimalityLimits limits;
 };
 
 /// @brief The price of one variable's bound times the variable's distance from the side that
@@ -477,7 +510,7 @@ struct FailingTest {
     const Vec &bound_tol;             ///< per-variable bound activity, or empty
     const ProblemScaling &scaling;    ///< the solve's row and objective factors
     const SpMatRM *hessian = nullptr; ///< exact Hessian, upper triangle, or null
-    double optimality_tol = 0.0;
+    OptimalityLimits optimality_tol;
     double feasibility_tol = 0.0;
 };
 
@@ -1740,6 +1773,10 @@ class SqpSolverImpl {
     ///        than M in a direction in which it has no bound
     ///        (detail::LinearizedInfeasibility::distance); empty when none was proved.
     const std::string &last_proved_distance() const noexcept { return proved_distance_; }
+    /// @brief For the message of an optimal @p result whose residuals are above
+    ///        common.optimality_tol: that the relative test was met, and by which multiplier. Empty
+    ///        otherwise.
+    std::string relative_test_clause(const SqpResult &result) const;
     /// @brief The exceptions out of the QP engines and the equality basis that the most recent
     ///        solve answered as failed inner solves, a restoration sub-solve's included
     ///        (inner_boundary.h). The result's message is where a caller reads them.
@@ -2961,6 +2998,10 @@ class SqpSolverImpl {
     /// at feas_tol by design -- they are seeds and retry tests the QP re-prices, not verdicts.
     SqpKkt measure_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
                        const Vec &lambda_e, const Vec &lambda_i) const;
+    /// @brief The limits of the test of an optimal point where @p largest_price is the largest
+    ///        multiplier, of a row or a bound, in the caller's units. common.optimality_tol without
+    ///        sqp.relative_optimality_test and in a restoration phase.
+    detail::OptimalityLimits optimality_limits(double largest_price) const noexcept;
 
     /// @brief Assembles the final SqpResult at an exit -- status, x,
     ///        multipliers, KKT record, f, warm start -- and maps every exported
@@ -3424,11 +3465,10 @@ class SqpSolverImpl {
     ///        (detail::caller_stationarity_guard) with the column factors, unit ones when no
     ///        column is scaled, and the complementarity over the objective factor, both against
     ///        @p tol. No model call, no factorization.
-    detail::CallerOptimalVerdict caller_optimal_verdict(const SolveState &st,
-                                                        const AssemblyEvalSeam &seam,
-                                                        const NlpEval &ev, const Vec &x,
-                                                        const SqpKkt &k, const Vec &lambda_e,
-                                                        const Vec &lambda_i, double tol) const;
+    detail::CallerOptimalVerdict
+    caller_optimal_verdict(const SolveState &st, const AssemblyEvalSeam &seam, const NlpEval &ev,
+                           const Vec &x, const SqpKkt &k, const Vec &lambda_e, const Vec &lambda_i,
+                           const detail::OptimalityLimits &tol) const;
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
     // Hessian propagates at the start point of a top-level solve and otherwise
     // hands back a subproblem with a NaN Hessian, which the subproblem guard

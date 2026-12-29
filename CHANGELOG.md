@@ -1163,6 +1163,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   neighbourhood that can be very small: the point 0 in the example above is certified too. The key
   is read by that kernel alone, which no option selects. The step, the multipliers and every later
   subproblem are the same with it and without.
+- **Added: experimental key `sqp.relative_optimality_test` (id 29, bool, default false).** Set, the
+  SQP calls a point optimal when its stationarity and complementarity are within `optimality_tol`
+  times the largest multiplier (if that is above 1), at most 1 and 1e-4. This can end a solve
+  whose multipliers are large and whose residuals rounding keeps above an absolute tolerance. It is
+  a weaker statement, and `docs/statuses.md` says how. Feasibility is tested as before, the
+  residuals are reported as before, and the message says so where one is above `optimality_tol`.
+  Without the key nothing changes.
 - **Changed (internal, the active-set QP kernel, which no option selects): a call keeps the memory
   of the one before.** Vectors, work arrays, the storage of the LU factors and the adapter's copies
   of a subproblem go from call to call, so that a small subproblem spends less on allocation. No
