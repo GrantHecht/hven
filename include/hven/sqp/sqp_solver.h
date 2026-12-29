@@ -130,9 +130,7 @@ class SqpSolver {
     /// @throws std::invalid_argument if the problem refuses the solve: a pieces
     ///         problem, which this engine does not solve; a dimension, structure
     ///         or row-kind change; an Nlp with has_hessian() == false under
-    ///         SqpHessianMode::kExact; an active-set kernel solve under
-    ///         SqpHessianMode::kLbfgsDamped with more variables than
-    ///         advanced.max_lbfgs_full_memory_dimension. Also on a declaration this engine
+    ///         SqpHessianMode::kExact. Also on a declaration this engine
     ///         cannot lay: a crossed or NaN box, a Jacobian or Hessian whose dimensions
     ///         contradict the row and variable counts, and, per evaluation, a
     ///         stored element count or coordinate set that moves with `x`. And,

@@ -701,8 +701,8 @@ SqpOptions full_memory_options() {
     return o;
 }
 
-// The kernel takes the Hessian up to the number of variables for which it is kept as a matrix. One
-// variable more, and the solve is refused.
+// The kernel is given the Hessian as a matrix up to the number of variables for which it is kept
+// as one. One variable more, and it is given a sparse and a low-rank part.
 TEST(SqpQnKernel, TakesTheMatrixUpToTheSizeLimit) {
     test_support::HsProblem p = make_hs(43);
     const Index n = p.model->n();
@@ -726,22 +726,31 @@ TEST(SqpQnKernel, TakesTheMatrixUpToTheSizeLimit) {
         }
 
         o.advanced.max_lbfgs_full_memory_dimension = n - 1;
-        EXPECT_THROW(run_on(*p.model, o, true), std::invalid_argument);
-        EXPECT_EQ(run_on(*p.model, o, false).r.status, SolveStatus::kOptimal);
+        const KernelRun above = run_on(*p.model, o, true);
+        const KernelRun walk = run_on(*p.model, o, false);
+        EXPECT_EQ(above.r.status, SolveStatus::kOptimal);
+        EXPECT_GT(above.main.asked, 0);
+        EXPECT_EQ(walk.r.status, SolveStatus::kOptimal);
+        ASSERT_EQ(above.r.x.size(), walk.r.x.size());
+        EXPECT_LE((above.r.x - walk.r.x).lpNorm<Eigen::Infinity>(), 1e-6);
     }
 }
 
-// The number of variables decides, and not how many of them the Hessian acts on: a phase, whose
-// problem can have others, has the answer of the solve around it.
-TEST(SqpQnKernel, TheLimitReadsEveryVariable) {
+// The quasi-Newton dimension, and not the number of problem variables, decides whether the
+// Hessian is kept as a matrix: x1 alone is within a limit of 1.
+TEST(SqpQnKernel, TheLimitReadsTheQuasiNewtonDimension) {
     test_support::HsProblem p = make_hs(6);
     Hs6LinearX2Model model(p.model.get());
     SqpOptions o = qn_options();
     o.advanced.lbfgs_nonlinear_only = true;
-    o.advanced.max_lbfgs_full_memory_dimension = 1; // the matrix would be of x1 alone
-    EXPECT_THROW(run_on(model, o, true), std::invalid_argument);
+    o.advanced.max_lbfgs_full_memory_dimension = 1; // the matrix is of x1 alone
+    const KernelRun one = run_on(model, o, true);
+    EXPECT_EQ(one.r.counters.diagnostics.qn_dimension, 1);
+    EXPECT_GT(one.main.asked, 0);
+    EXPECT_EQ(one.r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(one.r.f, p.f_star, 1e-5);
     EXPECT_EQ(run_on(model, o, false).r.counters.diagnostics.qn_dimension, 1);
-    // With both, the matrix has a zero line for x2: semidefinite, and not declared to be.
+    // Here the masked matrix has a zero line for x2: semidefinite, and not declared to be.
     o.advanced.max_lbfgs_full_memory_dimension = 2;
     const KernelRun two = run_on(model, o, true);
     EXPECT_EQ(two.r.counters.diagnostics.qn_dimension, 1);
@@ -964,6 +973,25 @@ TEST(SqpQnBridge, TheCacheServesTheSameLiftAndPredictedDecreaseReadsB) {
     EXPECT_EQ(qs.lambda_e.size(), qp.me());
     EXPECT_EQ(qs.bound_state.size(), static_cast<std::size_t>(n));
     EXPECT_EQ(qs.tr_active.size(), static_cast<std::size_t>(n));
+}
+
+// A limited-memory model has no dense scalar block; its scalar Hessian is the diagonal alone.
+TEST(SqpQnBridge, ALimitedMemoryScalarHessianHasOneEntryPerVariable) {
+    constexpr Index n = 5000;
+    detail::LbfgsDamped qn(n, 1.5);
+    Vec s = Vec::Zero(n);
+    Vec y = Vec::Zero(n);
+    s(0) = 1.0;
+    s(1) = 0.5;
+    y(0) = 2.0;
+    y(1) = 3.0;
+    ASSERT_EQ(qn.update(s, y, 1.0), detail::UpdateOutcome::kUpdated);
+    detail::QnLiftBridge bridge(qn, n);
+    const QpProblem qp = small_qp(n);
+    const QpProblem &scalar = bridge.with_scalar_hessian(qp);
+    EXPECT_EQ(scalar.H.rows(), n);
+    EXPECT_EQ(scalar.H.cols(), n);
+    EXPECT_EQ(scalar.H.nonZeros(), n);
 }
 
 // The second-order report (spec r6 6.6): the bridge marks every engine's report with

@@ -157,17 +157,13 @@ SqpOptions quasi_newton() {
 // all differences are exact, and the gradient at both is 2^-16. The first step is judged and gives
 // the matrix the curvature 2^23; the next, 2^-39, leaves x = 2^14. Its QP comes up again, is solved
 // once more with nothing kept, and comes up again. Without the rule: the iteration
-// limit. For both forms of the matrix, the whole one and the window of pairs; the active-set kernel
-// takes the whole one only.
+// limit. For both forms of the matrix, the whole one and the window of pairs.
 TEST_P(SqpAskedSubproblems, TheQuasiNewtonModeEndsToo) {
     const auto off = [](double x) { return (x - 0x1p14) - 0x1p-39; };
     const OneVariable m(
         0x1p14 + 1.0, 0x1p23, [off](double x) { return 0x1p23 * off(x); },
         [off](double x) { return 0x1p22 * off(x) * off(x); });
     for (const Index full_memory : {Index(400), Index(0)}) {
-        if (GetParam() && full_memory == 0) {
-            continue;
-        }
         SqpOptions o = quasi_newton();
         o.advanced.max_lbfgs_full_memory_dimension = full_memory;
         const SqpResult r = solve(m, o);

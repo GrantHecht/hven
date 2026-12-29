@@ -125,8 +125,6 @@ SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
         engine.clear_call_records();
         // Reset before the refusals so one reports no tally of the solve before.
         detail::ProblemAccess::reset_work(problem);
-        // Ahead of everything below: laying a model's bridge can evaluate its derivatives.
-        engine.refuse_lifted_hessian_on_kernel(problem.num_variables());
         const detail::SqpTarget target = detail::ProblemAccess::sqp_target(
             problem, reads_exact_hessian(engine.options()), engine.options().common.infinite_bound);
         // Kept after sqp_target(): what laying the bridge evaluates is not counted today.

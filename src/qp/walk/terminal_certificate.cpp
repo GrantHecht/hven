@@ -14,6 +14,7 @@
 
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/kkt/kkt_factor.h>
+#include <hven/detail/qp/low_rank_hessian.h>
 #include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/walk/walk_engine.h>
@@ -53,8 +54,36 @@ struct ColumnTerms {
     SpMatCM h;
     SpMatCM ae;
     SpMatCM ai;
-    explicit ColumnTerms(const QpProblem &qp) : ae(qp.Ae), ai(qp.Ai) {
+    const LowRankHessian *low_rank = nullptr;
+    std::vector<std::vector<double>> u_parts;
+    std::vector<std::vector<double>> v_parts;
+    bool parts_exact = true;
+
+    explicit ColumnTerms(const QpProblem &qp, const LowRankHessian *lr = nullptr,
+                         const Vec *x = nullptr)
+        : ae(qp.Ae), ai(qp.Ai), low_rank(lr) {
         h = qp.H.selfadjointView<Eigen::Upper>();
+        if (low_rank == nullptr || x == nullptr) {
+            return;
+        }
+        const Index nv = low_rank->vars;
+        const Index p = low_rank->u->cols();
+        const Index q = low_rank->v->cols();
+        u_parts.assign(static_cast<std::size_t>(p), std::vector<double>{});
+        v_parts.assign(static_cast<std::size_t>(q), std::vector<double>{});
+        ExactAccumulator acc;
+        for (Index k = 0; k < p; ++k) {
+            set_inner_product(acc, low_rank->u->col(k).data(), x->data(), nv);
+            if (!exact_parts(acc, u_parts[static_cast<std::size_t>(k)])) {
+                parts_exact = false;
+            }
+        }
+        for (Index j = 0; j < q; ++j) {
+            set_inner_product(acc, low_rank->v->col(j).data(), x->data(), nv);
+            if (!exact_parts(acc, v_parts[static_cast<std::size_t>(j)])) {
+                parts_exact = false;
+            }
+        }
     }
     // Loads (Hx + g + Ae'le + Ai'li)_i into @p acc EXACTLY (cleared first).
     void load(const QpProblem &qp, const Vec &x, const Vec &le, const Vec &li, Index i,
@@ -70,6 +99,37 @@ struct ColumnTerms {
         for (SpMatCM::InnerIterator it(ai, i); it; ++it) {
             acc.add_product({it.value(), li(it.row())});
         }
+        if (low_rank == nullptr) {
+            return;
+        }
+        if (!parts_exact) {
+            acc.add_product({std::numeric_limits<double>::quiet_NaN()});
+            return;
+        }
+        if (i >= low_rank->vars) {
+            return;
+        }
+        const Mat &u = *low_rank->u;
+        const Vec &theta = *low_rank->theta;
+        for (Index k = 0; k < u.cols(); ++k) {
+            const double uk = u(i, k);
+            if (uk == 0.0) {
+                continue;
+            }
+            for (const double part : u_parts[static_cast<std::size_t>(k)]) {
+                acc.add_product({uk, theta(k), part});
+            }
+        }
+        const Mat &v = *low_rank->v;
+        for (Index j = 0; j < v.cols(); ++j) {
+            const double vj = v(i, j);
+            if (vj == 0.0) {
+                continue;
+            }
+            for (const double part : v_parts[static_cast<std::size_t>(j)]) {
+                acc.add_product({vj, part}, /*negate=*/true);
+            }
+        }
     }
 };
 
@@ -79,7 +139,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
                                          const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
                                          const QpOptions &opts, double row_accuracy_cap,
                                          Index row_accuracy_eq_rows, bool inertia_trusted,
-                                         Vec *z_repriced) {
+                                         Vec *z_repriced, const LowRankHessian *low_rank) {
     constexpr double kUnit = 0.5 * std::numeric_limits<double>::epsilon();
     const auto smax = [](double acc, double v) { return nan_sticky_max(acc, v); };
     const Index n = qp.n();
@@ -101,7 +161,9 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     out.read = true;
     out.cap = row_accuracy_cap;
     out.inertia_trusted = inertia_trusted;
-    out.nonconvex = !(opts.hessian_known_convex || hessian_is_nonneg_diagonal(qp.H));
+    out.nonconvex = low_rank != nullptr
+                        ? !opts.hessian_known_convex
+                        : !(opts.hessian_known_convex || hessian_is_nonneg_diagonal(qp.H));
 
     const double xmag = x.lpNorm<Eigen::Infinity>();
     const double ib = qp.infinite_bound;
@@ -109,7 +171,10 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     const auto up_of = [&](Index i) { return normalize_bound(qp.upper(i), ib); };
 
     // --- The stationarity terms, per column -------------------------------------------------
-    const Vec hx = qp.H.selfadjointView<Eigen::Upper>() * x;
+    Vec hx = qp.H.selfadjointView<Eigen::Upper>() * x;
+    if (low_rank != nullptr) {
+        add_low_rank_product(*low_rank, x, hx);
+    }
     out.curvature = x.dot(hx);
     Vec atl = Vec::Zero(n);
     // m: the sum of the term magnitudes (|z| added after the re-price); c: the term count.
@@ -128,6 +193,14 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         const SpMatRM a_abs = qp.Ai.cwiseAbs();
         m += a_abs.transpose() * lambda_i.cwiseAbs();
         c += SpMatRM(a_abs.cwiseSign()).transpose() * Vec::Ones(mi);
+    }
+    if (low_rank != nullptr) {
+        const Index nv = low_rank->vars;
+        const Index p = low_rank->u->cols();
+        const Index q = low_rank->v->cols();
+        add_low_rank_magnitudes(*low_rank, x, m);
+        // The low-rank inner products are rounded too, so each column's floor counts them.
+        c.head(nv).array() += static_cast<double>(nv + p + q + 3);
     }
     const Vec r0 = hx + qp.g + atl;
     double s_data = 1.0;
@@ -196,7 +269,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     Vec r_exact;
     if (!exact_cols.empty()) {
         out.exact_columns = static_cast<Index>(exact_cols.size());
-        const ColumnTerms terms(qp);
+        const ColumnTerms terms(qp, low_rank, low_rank != nullptr ? &x : nullptr);
         r_exact.resize(static_cast<Index>(exact_cols.size()));
         ExactAccumulator acc;
         for (std::size_t k = 0; k < exact_cols.size(); ++k) {

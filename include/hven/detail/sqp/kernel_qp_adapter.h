@@ -14,6 +14,7 @@
 
 #include <hven/core/types.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
+#include <hven/detail/qp/low_rank_hessian.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/qp/qp_types.h>
@@ -182,10 +183,11 @@ struct ZeroStepReading {
     [[nodiscard]] double excess() const { return value_hi - allowance; }
 };
 /// Reads x, lambda_e and lambda_i of an answer of any engine. value_hi is formed in any case; it is
-/// +inf if x is not finite.
+/// +inf if x is not finite. With low_rank, qp.H is S and the bound adds the low-rank part.
 /// @throws std::invalid_argument if one of the three does not have the size of the problem.
 [[nodiscard]] ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
-                                                double tolerance);
+                                                double tolerance,
+                                                const LowRankHessian *low_rank = nullptr);
 
 struct KernelQpRequest {
     const QpProblem &qp;
@@ -235,6 +237,11 @@ struct KernelQpRequest {
     /// handed over here; a wrong one costs iterations, and with a limit of them
     /// perhaps the answer.
     const kernel::KernelStart *start = nullptr;
+    /// The low-rank part of the Hessian on the first low_rank->vars variables. The kernel solves
+    /// the subproblem itself, with the Hessian as a sparse and a low-rank part; qp.H holds S
+    /// alone, and the readings add the low-rank part from these factors. Null: qp.H is the whole
+    /// Hessian.
+    const LowRankHessian *low_rank = nullptr;
 };
 
 /// What an answer promises against x = 0.

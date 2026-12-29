@@ -2798,12 +2798,21 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
     return {std::move(a.solution), a.refusal, taken_refused, a.start_refused};
 }
 
-// The subproblem as the kernel is given it: with the matrix of a quasi-Newton Hessian, which the
-// subproblem itself does not carry. The bridge has built it for the screen before the solve, so
-// nothing is built or can throw here. It has no auxiliary variables: a solve whose form would have
-// them is refused (refuse_lifted_hessian_on_kernel).
+// The subproblem as the kernel is given it: with the scalar part S of a quasi-Newton Hessian,
+// which the subproblem itself does not carry. Where the low-rank part has auxiliary columns the
+// bridge builds H = S here, into storage it keeps, and can throw on inconsistent Hessian data;
+// otherwise the problem comes from its cache.
 const QpProblem &with_hessian(const QpProblem &qp, detail::QnLiftBridge *qn) {
-    return qn != nullptr ? qn->lift_of(qp) : qp;
+    if (qn == nullptr) {
+        return qp;
+    }
+    return qn->low_rank() != nullptr ? qn->with_scalar_hessian(qp) : qn->lift_of(qp);
+}
+
+// The low-rank part of the quasi-Newton Hessian the kernel solves with, where the Hessian has
+// auxiliary columns.
+const detail::LowRankHessian *low_rank_of(detail::QnLiftBridge *qn) {
+    return qn != nullptr ? qn->low_rank() : nullptr;
 }
 
 // One rung. One that is called infeasible, which it cannot be, is a failed one
@@ -2829,7 +2838,8 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                               .take_lower_step = true,
                               .leave_points = false,
                               .row_limit = kernel.row_limit,
-                              .start = start},
+                              .start = start,
+                              .low_rank = low_rank_of(qn)},
                              kernel.counts, /*infeasible_is_failure=*/true, failures, qn);
     if (start != nullptr) {
         ++(a.start_refused ? kernel.counts.failed_end_refused : kernel.counts.started_from_failed);
@@ -3494,8 +3504,8 @@ void tag_qp_dump(const QpEngine &engine, bool sub_driver, Index major, const cha
     engine.set_dump_tag(std::move(t));
 }
 
-// The QpOptions every engine of a solve is built with: the caller's, with the lifted QP's
-// convexity asserted under kLbfgsDamped. A copy of `o.qp` under kExact.
+// The QpOptions every engine of a solve is built with: the caller's, with the quasi-Newton
+// Hessian's convexity asserted under kLbfgsDamped. A copy of `o.qp` under kExact.
 QpOptions engine_qp_options(const SqpOptions &o) {
     QpOptions q = o.qp;
     if (o.hessian_mode == SqpHessianMode::kLbfgsDamped) {
@@ -4510,19 +4520,6 @@ void SqpSolverImpl::set_options(SqpOptions o) {
     // hole here; when that day comes, move this assignment above the swap and
     // commit both together.
     opts_ = std::move(o);
-}
-
-void SqpSolverImpl::refuse_lifted_hessian_on_kernel(Index n) const {
-    const Index limit = opts_.advanced.max_lbfgs_full_memory_dimension;
-    if (experimental_.active_set_kernel && opts_.hessian_mode == SqpHessianMode::kLbfgsDamped &&
-        n > limit) {
-        throw std::invalid_argument(fmt::format(
-            "SqpSolver::solve: experimental.sqp.active_set_kernel with hessian_mode = "
-            "kLbfgsDamped takes at most advanced.max_lbfgs_full_memory_dimension = {} variables, "
-            "and this problem has {}: the active-set kernel does not support the lifted form of "
-            "the quasi-Newton Hessian",
-            limit, n));
-    }
 }
 
 void SqpSolverImpl::use_active_set_kernel(bool on) {
@@ -8705,7 +8702,8 @@ void SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
                                  .give_last_point = true,
                                  .leave_points = search,
                                  .row_limit = mj.asked_feasibility_limit,
-                                 .cap_prices = true});
+                                 .cap_prices = true,
+                                 .low_rank = low_rank_of(qn)});
         });
     count_kernel_call(kernel_counts_, a);
     if (qn != nullptr) {
@@ -8764,7 +8762,8 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
          .leave_points = false,
          .row_limit = detail::qp_row_limit(
              {qp, st.x, std::min(st.delta, opts_.qp.trust_region_radius), st.solve_scaling,
-              opts_.common.feasibility_tol, opts_.qp.feasibility_tol})},
+              opts_.common.feasibility_tol, opts_.qp.feasibility_tol}),
+         .low_rank = low_rank_of(qn)},
         correction_kernel_counts_, /*infeasible_is_failure=*/false, &inner_failures_, qn);
     if (a.refusal == detail::KernelQpRefusal::kIterationLimit) {
         // Still a failed correction; soc_qp_iteration_limits reads the status.

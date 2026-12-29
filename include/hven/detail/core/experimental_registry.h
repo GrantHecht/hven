@@ -115,9 +115,13 @@
       "violation least, and an optimal end is checked once more for a way down by negative "       \
       "curvature. The second order of an answer is not proved unless sqp.certify_second_order "    \
       "is set, and the message of an optimal end can say so. With hessian_mode = kLbfgsDamped "    \
-      "it takes at most advanced.max_lbfgs_full_memory_dimension variables, every one counted, "   \
-      "where the Hessian is kept as a full matrix: a solve of more throws std::invalid_argument "  \
-      "before any function is evaluated, and an optimal end is not checked for a way down. "       \
+      "and a Hessian that covers more than advanced.max_lbfgs_full_memory_dimension variables, "   \
+      "the kernel solves the subproblem itself, with the Hessian as a sparse and a low-rank "      \
+      "part. It can be slower than the default engine where "                                      \
+      "many variables are strictly between their bounds at the solution; with more than 1000 "    \
+      "variables strictly between their bounds a subproblem can end without an answer, and the "  \
+      "solve can fail (entry 43 of docs/known-limitations.md). An optimal end of a quasi-Newton "  \
+      "solve is not checked for a way down. "                                                     \
       "Refused together with: qp_mode other than kWalk; advanced.elastic_rung_engine other than "  \
       "kWalk; every experimental qp. key set to true; and a value other than the default of "      \
       "qp.primal_regularization, qp.dual_regularization, qp.max_schur_border_dimension, "          \

@@ -566,11 +566,13 @@ experimental options).*
 ### The active-set kernel (`experimental.sqp.active_set_kernel`, off by default)
 
 42. **It does not do all that the walk does.** With quasi-Newton second derivatives
-    (`hessian_mode` `kLbfgsDamped`) it takes at most
-    `advanced.max_lbfgs_full_memory_dimension` variables (400 by default, every variable counted,
-    also with `lbfgs_nonlinear_only`): a solve of more throws `std::invalid_argument`, and an
-    optimal end is not checked for a way down. *Today:* for a larger problem raise that option (the
-    matrix is dense) or leave the key off. It takes `qp_mode` `kWalk` only, and the options that
+    (`hessian_mode` `kLbfgsDamped`), where the Hessian covers more than
+    `advanced.max_lbfgs_full_memory_dimension` variables, the kernel solves the subproblem itself,
+    with the Hessian as a sparse and a low-rank part. It can be slower than the default engine where
+    many variables are strictly between their bounds at the solution; with more than 1000 variables
+    strictly between their bounds a subproblem can end without an answer, and the solve can fail
+    (entry 43). An optimal end of a quasi-Newton solve is not checked for a way down. It takes
+    `qp_mode` `kWalk` only, and the options that
     tune the walk are refused beside it; the refusal names both
     ([options-reference.md](options-reference.md#sqp-engine-experimental-options-experimental)).
     A hot start's factorization is not used: such a solve reports `start_level_used` `kWarm`. An
@@ -638,6 +640,9 @@ experimental options).*
       Repeated runs of one program on one QP did not all end with the same status; with one thread
       they did.
     - *Linux and Windows, Intel MKL:* the same is possible in principle; not measured for this entry.
+    - With `sqp.active_set_kernel` and a quasi-Newton Hessian the kernel factors the reduced
+      Hessian with the library's dense Cholesky at `common.threads`, so its results can depend on
+      that count as well.
 
     *Today:* use one thread where runs must agree.
     - With MKL, set `common.threads = 1`. The default is 8 for the interior-point engine; for the

@@ -4,7 +4,7 @@
 /// Relaxed subproblems on a reduced equality basis, in solves on the active-set kernel: an
 /// approach is read over every row of the model. The rung is least for the kept rows only, so a
 /// refusal there does not prove that no step approaches all rows; it asks for restoration. The
-/// walk and quasi-Newton window solves keep their rule.
+/// walk keeps its rule.
 
 #include <algorithm>
 #include <cstddef>
@@ -205,7 +205,7 @@ TEST(AllRowsApproach, TheShareIsTakenOfTheRadius) {
     EXPECT_NEAR(rows[0].sqp->violation_l1 - rows[1].sqp->violation_l1, 1.2e-5, 1e-9);
 }
 
-// The walk and a quasi-Newton window, on either engine, take the step to h = 3.5.
+// The walk, with the whole or window quasi-Newton matrix, takes the step to h = 3.5.
 TEST(AllRowsApproach, OtherSolvesKeepTheirRule) {
     const LinearRows model = contradiction();
     const auto check = [&](Engine engine, HessianForm form) {
@@ -235,6 +235,11 @@ TEST(AllRowsApproach, OtherSolvesKeepTheirRule) {
 // A quasi-Newton Hessian kept as a matrix does not move a kernel solve to the walk.
 TEST(AllRowsApproach, AQuasiNewtonMatrixOnTheKernelFollowsTheKernelsRule) {
     expect_kernel_rule_on_contradiction(HessianForm::kMatrix);
+}
+
+// A quasi-Newton Hessian kept as a window does not move a kernel solve to the walk.
+TEST(AllRowsApproach, AQuasiNewtonWindowOnTheKernelFollowsTheKernelsRule) {
+    expect_kernel_rule_on_contradiction(HessianForm::kWindow);
 }
 
 #endif // HVEN_HAS_QP_KERNEL

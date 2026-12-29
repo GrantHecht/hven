@@ -16,11 +16,16 @@ reads the first level-2 heading as the release's version. At the release it beco
   leaves constraints open must bring them closer, the trust radius also grows on a fall of the
   violation, restoration judges its steps by the violation and an optimal end is checked once more
   for a way down by negative curvature (all below).
-  - *Quasi-Newton second derivatives* (`hessian_mode = kLbfgsDamped`) are taken up to
-    `advanced.max_lbfgs_full_memory_dimension` variables (400 by default, every variable counted),
-    where the Hessian is kept as a full matrix. A solve of more variables throws
-    `std::invalid_argument` at the start of `solve()`, before any function is evaluated. An optimal
-    end of such a solve is not checked for a way down.
+  - *Quasi-Newton second derivatives* (`hessian_mode = kLbfgsDamped`): where the Hessian covers
+    more than `advanced.max_lbfgs_full_memory_dimension` variables, the kernel solves the
+    subproblem itself, with the Hessian as a sparse and a low-rank part. It can be slower than the
+    default engine where many variables are strictly between their bounds at the solution; with more
+    than 1000 variables strictly between their bounds a subproblem can end without an answer, and
+    the solve can fail (`docs/known-limitations.md` entry 43). The kernel factors the reduced
+    Hessian with the
+    library's dense Cholesky at `common.threads`, so its results can depend on the thread count
+    (`docs/known-limitations.md` entry 36). An optimal end of a quasi-Newton solve is not checked
+    for a way down.
   - *Refused, with `std::invalid_argument` naming both options:* `qp_mode` other than `kWalk`;
     `advanced.elastic_rung_engine = kTier`; the
     experimental `qp.` keys; and a value other than the default of `qp.primal_regularization`,

@@ -331,7 +331,7 @@ TEST_F(KernelRestoration, RestorationSubproblemsAreKernelsAndCountTheirWork) {
 }
 
 // The limit is the number of the problem's own variables: a phase, which has the slacks beside
-// them, is not refused.
+// them, still solves on the kernel.
 TEST_F(KernelRestoration, IsTheKernelsWithAQuasiNewtonMatrixAtTheSizeLimit) {
     SqpOptions o = quiet();
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;

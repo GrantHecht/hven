@@ -125,6 +125,58 @@ const QpProblem &QnLiftBridge::lift_of(const QpProblem &qp) {
     return lifted(qp, &L);
 }
 
+const QpProblem &QnLiftBridge::with_scalar_hessian(const QpProblem &qp) {
+    const MixedLiftData &d = qn_->mixed_lift();
+    const Index n = qp.n();
+    const Index nb = n_struct_;
+    if (nb > n) {
+        throw std::invalid_argument(fmt::format(
+            "QnLiftBridge::with_scalar_hessian: qp has {} variables, n_struct = {}", n, nb));
+    }
+    (void)check_mixed_lift_data(d, nb);
+    const bool has_diag = d.diag.size() > 0;
+    const bool has_base = d.base.rows() > 0 || d.base.cols() > 0;
+    std::vector<double> diagonal(static_cast<std::size_t>(nb));
+    for (Index i = 0; i < nb; ++i) {
+        diagonal[static_cast<std::size_t>(i)] = has_diag ? d.diag(i) : d.sigma;
+    }
+    std::vector<Eigen::Triplet<double>> t;
+    t.reserve(static_cast<std::size_t>(nb) +
+              (has_base ? static_cast<std::size_t>(d.base.nonZeros()) : 0u));
+    if (has_base) {
+        for (Index r = 0; r < d.base.outerSize(); ++r) {
+            for (SpMatRM::InnerIterator e(d.base, r); e; ++e) {
+                if (e.row() == e.col()) {
+                    diagonal[static_cast<std::size_t>(e.row())] += e.value();
+                } else if (e.value() != 0.0) {
+                    t.emplace_back(static_cast<int>(e.row()), static_cast<int>(e.col()), e.value());
+                }
+            }
+        }
+    }
+    for (Index i = 0; i < nb; ++i) {
+        const double v = diagonal[static_cast<std::size_t>(i)];
+        if (v != 0.0) {
+            t.emplace_back(static_cast<int>(i), static_cast<int>(i), v);
+        }
+    }
+    matrix_qp_ = qp;
+    matrix_qp_.H = SpMatRM(n, n);
+    matrix_qp_.H.setFromTriplets(t.begin(), t.end());
+    matrix_qp_.H.makeCompressed();
+    return matrix_qp_;
+}
+
+const LowRankHessian *QnLiftBridge::low_rank() {
+    const MixedLiftData &d = qn_->mixed_lift();
+    const bool has_aux = d.u_plus.cols() > 0 || d.v.cols() > 0;
+    if (!has_aux) {
+        return nullptr;
+    }
+    low_rank_ = LowRankHessian{n_struct_, d.u_plus, d.theta_plus, d.v};
+    return &low_rank_;
+}
+
 QnLiftBridge::Tally QnLiftBridge::take_tally() {
     Tally t = tally_;
     t.dimension = qn_->carried_dimension();

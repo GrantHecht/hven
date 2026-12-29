@@ -2594,15 +2594,12 @@ TEST_P(SqpNoWordWithoutTheCheck, APointThatIsNotStationaryGivesNoWord) {
 }
 
 // The same on the solver's own way there, with quasi-Newton second derivatives, in both forms of
-// the matrix on the walk. The kernel takes the whole matrix only and solves its rows exactly: it
-// ends on the second row, where the point is stationary, so it says what a first-order test can.
+// the matrix. The kernel solves its rows exactly: it ends on the second row, where the point is
+// stationary, so it says what a first-order test can.
 TEST_P(SqpNoWordWithoutTheCheck, NorDoesOneReachedUnderQuasiNewton) {
     const double k = 3e-7;
     const FnModel m = held_by_an_inactive_row(0.002, k, 17.0, 100.0, false, -1.0, 1000.0);
     for (const Index full_memory : {Index(400), Index(0)}) {
-        if (GetParam() && full_memory == 0) {
-            continue;
-        }
         SCOPED_TRACE(full_memory);
         SqpOptions o = options(true);
         o.advanced.max_lbfgs_full_memory_dimension = full_memory;

@@ -1,0 +1,385 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The low-rank Hessian's seams on the active-set kernel adapter: the hook on the input, a changed
+// low-rank part that starts warm from the kept labels, and the whole reduced Hessian a damped
+// Hessian asks for. Compiled only into hven_sqp_seam_tests.
+
+#include <algorithm>
+#include <cstddef>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Dense>
+#include <gtest/gtest.h>
+
+#include <hven/detail/linear/fault_injection.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/qp/kernel/feasibility_kernel.h>
+#include <hven/detail/qp/kernel/kernel_problem.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/kernel_qp_adapter_seam.h>
+#include <hven/detail/sqp/ladder_testing.h>
+#include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
+#include <hven/detail/sqp/quasi_newton/mixed_lift.h>
+#include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
+#include <hven/experimental/options.h>
+#include <hven/solver/solve_result.h>
+#include <hven/sqp/sqp_solver.h>
+#include <hven/sqp/sqp_solver_types.h>
+
+#include "model/support/hs_problems.h"
+#include "sqp/support/two_variable_models.h"
+
+namespace {
+
+using namespace hven;
+using namespace hven::detail;
+using Seam = hven::detail::testing::KernelQpAdapterSeam;
+using Ladder = hven::detail::testing::SqpLadderSeam;
+
+constexpr Index kN = 3;
+
+Eigen::MatrixXd S_from(const MixedLiftData &d, Index nb) {
+    Eigen::MatrixXd s = Eigen::MatrixXd::Zero(nb, nb);
+    s.diagonal().setConstant(d.sigma);
+    return s;
+}
+
+LowRankHessian low_rank_of(const MixedLiftData &d, Index nb) {
+    return LowRankHessian{nb, d.u_plus, d.theta_plus, d.v};
+}
+
+void set_hessian(QpProblem &qp, const Eigen::MatrixXd &b) {
+    std::vector<Eigen::Triplet<double>> t;
+    for (Index i = 0; i < b.rows(); ++i) {
+        for (Index j = i; j < b.cols(); ++j) {
+            if (b(i, j) != 0.0) {
+                t.emplace_back(static_cast<int>(i), static_cast<int>(j), b(i, j));
+            }
+        }
+    }
+    qp.H = SpMatRM(qp.n(), qp.n());
+    qp.H.setFromTriplets(t.begin(), t.end());
+    qp.H.makeCompressed();
+}
+
+// Fixed lift data on three variables; the first p columns of u and the first q of v are used.
+MixedLiftData fixed_lift(Index p, Index q) {
+    Eigen::MatrixXd u(kN, 2);
+    u << 0.4, -0.1, 0.3, 0.5, -0.2, 0.2;
+    Eigen::VectorXd theta(2);
+    theta << 2.0, 1.5;
+    Eigen::MatrixXd v(kN, 2);
+    v << 0.15, 0.05, -0.1, 0.1, 0.05, -0.15;
+    MixedLiftData d;
+    d.sigma = 3.0;
+    d.u_plus = u.leftCols(p);
+    d.theta_plus = theta.head(p);
+    d.v = v.leftCols(q);
+    d.kappa_plus.resize(p);
+    for (Index k = 0; k < p; ++k) {
+        d.kappa_plus(k) = 2.0 * d.u_plus.col(k).lpNorm<1>();
+    }
+    d.kappa_v.resize(q);
+    for (Index k = 0; k < q; ++k) {
+        d.kappa_v(k) = 2.0 * d.v.col(k).lpNorm<1>();
+    }
+    return d;
+}
+
+QpProblem base_qp() {
+    QpProblem qp;
+    qp.g = Vec(kN);
+    qp.g << 1.0, -1.5, 0.5;
+    qp.lower = Vec::Constant(kN, -2.0);
+    qp.upper = Vec::Constant(kN, 2.0);
+    qp.Ae = SpMatRM(1, kN);
+    qp.Ae.insert(0, 0) = 1.0;
+    qp.Ae.insert(0, 1) = -1.0;
+    qp.Ae.insert(0, 2) = 0.5;
+    qp.Ae.makeCompressed();
+    qp.be = Vec::Zero(1);
+    qp.Ai = SpMatRM(1, kN);
+    qp.Ai.insert(0, 0) = 1.0;
+    qp.Ai.insert(0, 1) = 1.0;
+    qp.Ai.insert(0, 2) = 1.0;
+    qp.Ai.makeCompressed();
+    qp.bi = Vec::Constant(1, 1.0);
+    return qp;
+}
+
+QpProblem scalar_qp(const MixedLiftData &d) {
+    QpProblem qp = base_qp();
+    set_hessian(qp, S_from(d, kN));
+    return qp;
+}
+
+SqpOptions damped_options(Index full_memory_limit = 0) {
+    SqpOptions o;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.common.max_iterations = 300;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = 10.0;
+    o.advanced.max_lbfgs_full_memory_dimension = full_memory_limit;
+    o.experimental.set<hven::experimental::SqpActiveSetKernel>(true);
+    return o;
+}
+
+SqpOptions exact_options() {
+    SqpOptions o;
+    o.common.max_iterations = 300;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = 10.0;
+    o.experimental.set<hven::experimental::SqpActiveSetKernel>(true);
+    return o;
+}
+
+HVEN_SUPPRESS_DEPRECATED_BEGIN
+
+// A separable box problem whose first hundred variables have an interior optimum and whose
+// remaining variables stay at their lower bound.
+class SeparableBox final : public NlpModel {
+  public:
+    explicit SeparableBox(Index n)
+        : n_(n), lower_(Vec::Constant(n, 0.0)), upper_(Vec::Constant(n, 1.0)) {}
+
+    Index n() const override { return n_; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    bool has_hessian() const override { return false; }
+
+    double eval_f(const Vec &x) const override {
+        double f = 0.0;
+        for (Index i = 0; i < n_; ++i) {
+            const double xi = x(i);
+            const double d = xi - target(i);
+            f += 0.5 * d * d + 0.05 * xi * xi * xi * xi;
+        }
+        return f;
+    }
+
+    Vec eval_grad(const Vec &x) const override {
+        Vec g(n_);
+        for (Index i = 0; i < n_; ++i) {
+            const double xi = x(i);
+            g(i) = xi - target(i) + 0.2 * xi * xi * xi;
+        }
+        return g;
+    }
+
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return SpMatRM(n_, n_);
+    }
+
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, n_);
+    }
+
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, n_);
+    }
+
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Zero(n_); }
+
+  private:
+    static constexpr Index kInterior = 100;
+
+    double target(Index i) const {
+        if (i >= kInterior) {
+            return 0.0;
+        }
+        return 0.2 + 0.6 * static_cast<double>(i) / static_cast<double>(kInterior - 1);
+    }
+
+    Index n_;
+    Vec lower_;
+    Vec upper_;
+};
+
+HVEN_SUPPRESS_DEPRECATED_END
+
+class KernelLowRankSeams : public ::testing::Test {
+  protected:
+    void SetUp() override { reset(); }
+    void TearDown() override { reset(); }
+    static void reset() {
+        Seam::reset();
+        Ladder::reset();
+    }
+};
+
+// A changed low-rank part starts warm from the kept labels, and gives the answer of a fresh
+// adapter.
+TEST_F(KernelLowRankSeams, AChangedLowRankPartStartsWarmAndAgreesWithAFreshAdapter) {
+    const MixedLiftData d1 = fixed_lift(1, 1);
+    const MixedLiftData d2 = fixed_lift(2, 2);
+    const QpProblem qp1 = scalar_qp(d1);
+    const QpProblem qp2 = scalar_qp(d2);
+    const LowRankHessian lr1 = low_rank_of(d1, kN);
+    const LowRankHessian lr2 = low_rank_of(d2, kN);
+
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer first = adapter.solve({.qp = qp1, .low_rank = &lr1});
+    ASSERT_TRUE(first.usable()) << to_string(first.refusal);
+    const Index warm = adapter.counters().warm;
+    const KernelQpAnswer second =
+        adapter.solve({.qp = qp2, .seed = &first.solution, .low_rank = &lr2});
+    ASSERT_TRUE(second.usable()) << to_string(second.refusal);
+    EXPECT_EQ(second.start, kernel::StartKind::kWarm);
+    EXPECT_EQ(adapter.counters().warm, warm + 1);
+
+    KernelQpAdapter fresh{QpOptions{}};
+    const KernelQpAnswer answer = fresh.solve({.qp = qp2, .low_rank = &lr2});
+    ASSERT_TRUE(answer.usable()) << to_string(answer.refusal);
+    ASSERT_EQ(second.solution.x.size(), answer.solution.x.size());
+    ASSERT_EQ(second.solution.x.size(), kN);
+    EXPECT_LE((second.solution.x - answer.solution.x).cwiseAbs().maxCoeff(), 1e-9);
+}
+
+// What goes wrong without the adapter passing the low-rank part: every input would have n columns
+// and no input would carry a low-rank part.
+TEST_F(KernelLowRankSeams, TheKernelGetsTheLowRankPart) {
+    const test_support::HsProblem p = test_support::make_hs(26);
+    const Index n = p.model->n();
+    struct Record {
+        Index columns;
+        Index low_vars;
+        Index low_p;
+        Index low_q;
+    };
+    std::vector<Record> inputs;
+    Seam::on_input = [&](const kernel::KernelInput &in) {
+        const cert::LowRankView &lr = in.hessian.low_rank;
+        inputs.push_back({in.a.cols, lr.vars, lr.p, lr.q});
+    };
+
+    SqpSolver driver(damped_options());
+    const SqpResult sol = driver.solve(detail::problem_ref(*p.model), p.model->start_point());
+    ASSERT_EQ(sol.status, SolveStatus::kOptimal);
+    ASSERT_GT(sol.counters.qn_updates, 0);
+    ASSERT_FALSE(inputs.empty());
+    bool low_seen = false;
+    for (const Record &r : inputs) {
+        EXPECT_EQ(r.columns, n);
+        low_seen = low_seen || r.low_p + r.low_q > 0;
+        EXPECT_GE(r.low_vars, 0);
+        EXPECT_LE(r.low_vars, n);
+    }
+    EXPECT_TRUE(low_seen);
+
+    inputs.clear();
+    SqpSolver full(damped_options(n));
+    const SqpResult full_sol = full.solve(detail::problem_ref(*p.model), p.model->start_point());
+    ASSERT_EQ(full_sol.status, SolveStatus::kOptimal);
+    ASSERT_FALSE(inputs.empty());
+    for (const Record &r : inputs) {
+        EXPECT_EQ(r.columns, n);
+    }
+}
+
+// A quasi-Newton solve of a large separable problem must keep the Hessian sparse and low-rank; a
+// dense Hessian would bring n by n entries through the adapter.
+TEST_F(KernelLowRankSeams, TheQuasiNewtonHessianHasSparseAndLowRankParts) {
+    constexpr Index n = 5000;
+    const SeparableBox model(n);
+    struct Record {
+        Index columns;
+        Index sparse_entries;
+        Index low_vars;
+        Index low_p;
+        Index low_q;
+    };
+    std::vector<Record> inputs;
+    Seam::on_input = [&](const kernel::KernelInput &in) {
+        Index entries = 0;
+        if (in.hessian.outer != nullptr) {
+            for (Index i = 0; i < in.hessian.n; ++i) {
+                entries += in.hessian.outer[i + 1] - in.hessian.outer[i];
+            }
+        }
+        const cert::LowRankView &lr = in.hessian.low_rank;
+        inputs.push_back({in.a.cols, entries, lr.vars, lr.p, lr.q});
+    };
+
+    SqpOptions o;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.common.max_iterations = 10;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = 10.0;
+    o.experimental.set<hven::experimental::SqpActiveSetKernel>(true);
+    SqpSolver driver(o);
+    const SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
+    EXPECT_TRUE(sol.status == SolveStatus::kOptimal || sol.status == SolveStatus::kIterationLimit)
+        << to_string(sol.status);
+    EXPECT_LE(sol.iterations, 10);
+    ASSERT_FALSE(inputs.empty());
+    bool low = false;
+    for (const Record &r : inputs) {
+        EXPECT_EQ(r.columns, n);
+        EXPECT_LE(r.sparse_entries, n);
+        const Index low_entries = r.low_vars * (r.low_p + r.low_q);
+        if (low_entries > 0) {
+            low = true;
+        }
+        EXPECT_LE(low_entries, n * (r.low_p + r.low_q));
+    }
+    EXPECT_TRUE(low);
+}
+
+// What goes wrong without expect_definite following the damped Hessian: the reduced Hessian would
+// not be tried whole at once, and if exact second derivatives asked too their starts_whole would
+// not be 0.
+TEST_F(KernelLowRankSeams, ADampedHessianIsFactoredWhole) {
+    const test_support::HsProblem p = test_support::make_hs(26);
+    Index whole = 0;
+    Index refused = 0;
+    Seam::on_result = [&](int, kernel::KernelResult &r) {
+        whole += r.reduced.starts_whole;
+        refused += r.reduced.starts_whole_refused;
+    };
+    SqpSolver driver(damped_options());
+    const SqpResult damped = driver.solve(detail::problem_ref(*p.model), p.model->start_point());
+    ASSERT_EQ(damped.status, SolveStatus::kOptimal);
+    EXPECT_GT(whole, 0);
+    EXPECT_EQ(refused, 0);
+
+    whole = 0;
+    refused = 0;
+    SqpSolver exact(exact_options());
+    const SqpResult exact_sol = exact.solve(detail::problem_ref(*p.model), p.model->start_point());
+    ASSERT_EQ(exact_sol.status, SolveStatus::kOptimal);
+    EXPECT_EQ(whole, 0);
+}
+
+// common.threads reaches dense_cholesky: each solve hands the reduced factor the count it was
+// configured with.
+TEST_F(KernelLowRankSeams, TheThreadCountReachesTheReducedFactorCall) {
+    using DenseObserver = hven::linear::detail::testing::DenseCholeskyObserver;
+    const test_support::HsProblem p = test_support::make_hs(26);
+    SqpOptions o = damped_options();
+    o.common.threads = 3;
+    DenseObserver::reset();
+    SqpSolver driver(o);
+    const SqpResult sol = driver.solve(detail::problem_ref(*p.model), p.model->start_point());
+    ASSERT_EQ(sol.status, SolveStatus::kOptimal);
+    ASSERT_TRUE(DenseObserver::recorded);
+    EXPECT_EQ(DenseObserver::last_threads, 3);
+
+    o.common.threads = 1;
+    DenseObserver::reset();
+    SqpSolver second(o);
+    const SqpResult second_sol =
+        second.solve(detail::problem_ref(*p.model), p.model->start_point());
+    ASSERT_EQ(second_sol.status, SolveStatus::kOptimal);
+    ASSERT_TRUE(DenseObserver::recorded);
+    EXPECT_EQ(DenseObserver::last_threads, 1);
+}
+
+} // namespace

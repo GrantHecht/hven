@@ -3,11 +3,18 @@
 
 #pragma once
 
+#include <vector>
+
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
 
 namespace hven::detail {
+
+/// Checks @p d against the number of variables it acts on; the scales kappa are not looked at.
+/// @return the rows of u_plus and v that can hold an entry, ascending: the support, or all.
+/// @throws std::invalid_argument on any violation.
+std::vector<Index> check_mixed_lift_data(const MixedLiftData &d, Index n_struct);
 
 // The MIXED LIFT of a quasi-Newton Hessian into a QP the engines already solve.
 //

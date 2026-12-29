@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -72,6 +73,14 @@ struct Shape {
 };
 Shape shape_of(const QpProblem &qp) { return {qp.n(), qp.me(), qp.mi()}; }
 
+cert::LowRankView low_rank_view(const LowRankHessian *low_rank) {
+    if (low_rank == nullptr) {
+        return {};
+    }
+    return {low_rank->vars,      low_rank->u->cols(),     low_rank->v->cols(),
+            low_rank->u->data(), low_rank->theta->data(), low_rank->v->data()};
+}
+
 // The activity of a seed, without the point.
 struct Activity {
     std::vector<BoundState> bound_state;
@@ -124,7 +133,7 @@ struct KernelData {
     }
 
     kernel::KernelInput input(const QpProblem &qp, const QpOptions &options, double radius,
-                              double row_limit) const {
+                              double row_limit, const LowRankHessian *low_rank) const {
         kernel::KernelInput in;
         in.a = {rows, n, col_start, row_index, values};
         in.row_lower = row_lower;
@@ -132,7 +141,7 @@ struct KernelData {
         in.lower = lower;
         in.upper = upper;
         in.cost = view(qp.g);
-        in.hessian = {n, h_outer.data(), h_inner.data(), h_values.data()};
+        in.hessian = {n, h_outer.data(), h_inner.data(), h_values.data(), low_rank_view(low_rank)};
         in.trust_radius = radius;
         in.feasibility_tolerance = row_limit > 0.0 ? row_limit : options.feasibility_tol;
         in.optimality_tolerance = options.optimality_tol;
@@ -274,8 +283,52 @@ double round_up(ExactAccumulator &sum) {
     return sum.sign() == ExactSign::kPositive ? cert::succ(v) : v;
 }
 
+// The smallest double not below |sum|; +inf if the sum is not finite.
+double abs_up(ExactAccumulator &sum) {
+    const ExactSign sign = sum.sign();
+    if (sign == ExactSign::kRefused) {
+        return kInf;
+    }
+    if (sign == ExactSign::kZero) {
+        return 0.0;
+    }
+    const double v = sum.value();
+    if (!is_finite(v)) {
+        return kInf;
+    }
+    sum.add_product({v}, /*negate=*/true);
+    const ExactSign rest = sum.sign();
+    const double mag = std::abs(v);
+    if (rest == ExactSign::kZero || rest != sign) {
+        return mag;
+    }
+    return cert::succ(mag);
+}
+
+// The largest double not above |sum|; NaN if the sum is not finite.
+double abs_down(ExactAccumulator &sum) {
+    const ExactSign sign = sum.sign();
+    if (sign == ExactSign::kRefused) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    if (sign == ExactSign::kZero) {
+        return 0.0;
+    }
+    const double v = sum.value();
+    if (!is_finite(v)) {
+        return std::numeric_limits<double>::max();
+    }
+    sum.add_product({v}, /*negate=*/true);
+    const ExactSign rest = sum.sign();
+    const double mag = std::abs(v);
+    if (rest == ExactSign::kZero || rest == sign) {
+        return mag;
+    }
+    return cert::pred(mag);
+}
+
 // The smallest double that is not below q(x).
-double model_above(const QpProblem &qp, const Vec &x) {
+double model_above(const QpProblem &qp, const Vec &x, const LowRankHessian *low_rank) {
     ExactAccumulator twice; // x'Hx + 2 g'x; refuses what is not finite
     for (Index i = 0; i < qp.n(); ++i) {
         for (SpMatRM::InnerIterator it(qp.H, i); it; ++it) {
@@ -290,6 +343,29 @@ double model_above(const QpProblem &qp, const Vec &x) {
             }
         }
         twice.add_product({2.0, qp.g(i), x(i)});
+    }
+    if (low_rank != nullptr) {
+        const Index nv = low_rank->vars;
+        const Index p = low_rank->u->cols();
+        const Index q = low_rank->v->cols();
+        ExactAccumulator dot;
+        if (p > 0) {
+            const Mat &u = *low_rank->u;
+            const Vec &theta = *low_rank->theta;
+            for (Index k = 0; k < p; ++k) {
+                set_inner_product(dot, u.col(k).data(), x.data(), nv);
+                const double a = abs_up(dot);
+                twice.add_product({theta(k), a, a});
+            }
+        }
+        if (q > 0) {
+            const Mat &v = *low_rank->v;
+            for (Index j = 0; j < q; ++j) {
+                set_inner_product(dot, v.col(j).data(), x.data(), nv);
+                const double b = abs_down(dot);
+                twice.add_product({b, b}, /*negate=*/true);
+            }
+        }
     }
     ExactAccumulator once;
     once.add_product({0.5, round_up(twice)}); // half of a subnormal double can be none
@@ -344,7 +420,8 @@ const char *to_string(KernelQpRefusal r) noexcept {
     return "?";
 }
 
-ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer, double tolerance) {
+ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer, double tolerance,
+                                  const LowRankHessian *low_rank) {
     if (answer.x.size() != qp.n() || answer.lambda_e.size() != qp.me() ||
         answer.lambda_i.size() != qp.mi()) {
         throw std::invalid_argument(fmt::format("read_against_zero: x, lambda_e and lambda_i have "
@@ -355,7 +432,7 @@ ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
     }
     const cert::FpEnvGuard guard;
     ZeroStepReading out;
-    out.value_hi = model_above(qp, answer.x);
+    out.value_hi = model_above(qp, answer.x, low_rank);
     out.read = true;
     for (Index j = 0; j < qp.n(); ++j) {
         out.read = out.read && qp.lower(j) <= 0.0 && 0.0 <= qp.upper(j);
@@ -775,6 +852,11 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     KernelQpAnswer &a = c.answer;
     ++a.solves;
     try {
+#ifdef HVEN_TESTING
+        if (testing::KernelQpAdapterSeam::on_input) {
+            testing::KernelQpAdapterSeam::on_input(c.input);
+        }
+#endif
         r = kernel::minimize(c.input, start, o, *layer, *workspace);
 #ifdef HVEN_TESTING
         if (testing::KernelQpAdapterSeam::on_result) {
@@ -826,7 +908,8 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
 
 void KernelQpAdapter::Impl::compare(Call &c, const QpSolution &s) const {
     c.answer.zero = read_against_zero(
-        c.request.qp, s, std::max(options.feasibility_tol, c.request.nlp_feasibility_tol));
+        c.request.qp, s, std::max(options.feasibility_tol, c.request.nlp_feasibility_tol),
+        c.request.low_rank);
     c.answer.zero.read = c.answer.zero.read && c.request.compare_with_zero;
 }
 
@@ -939,7 +1022,7 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
     QpOptions reading = options;
     reading.hessian_known_convex = c.input.convex_declared;
     s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, reading, kInf,
-                                         -1, second_order, &z);
+                                         -1, second_order, &z, c.request.low_rank);
 #ifdef HVEN_TESTING
     if (testing::KernelQpAdapterSeam::on_reading) {
         testing::KernelQpAdapterSeam::on_reading(!freed.empty(), s.certificate);
@@ -1001,8 +1084,10 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
 
 // The reading `s`, as the answer of the call.
 void KernelQpAdapter::Impl::give(Call &c, const KernelResult &r, QpSolution &&s) {
-    s.second_order = make_second_order_report(qp_convexity_basis(c.request.qp), std::nullopt,
-                                              s.certificate.weakly_active, c.input.convex_declared);
+    const bool whole = c.request.low_rank == nullptr; // else qp.H is only a part of the Hessian
+    s.second_order = make_second_order_report(
+        whole ? qp_convexity_basis(c.request.qp) : std::nullopt, std::nullopt,
+        s.certificate.weakly_active, c.input.convex_declared);
     count.optimal_read_inexact +=
         r.status == KernelStatus::kOptimal && s.status == QpStatus::kInexact ? 1 : 0;
     kept.labels = r.labels;
@@ -1114,8 +1199,12 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
     data.read_price_caps(request);
     box_lower.resize(data.n);
     box_upper.resize(data.n);
-    Call c{request,   data,      data.input(qp, options, request.radius, request.row_limit),
-           box_lower, box_upper, answer};
+    Call c{request,
+           data,
+           data.input(qp, options, request.radius, request.row_limit, request.low_rank),
+           box_lower,
+           box_upper,
+           answer};
     c.input.convex_declared = options.hessian_known_convex && request.use_declaration;
     const bool window = is_finite(request.radius);
     const Vec *centre = window && request.seed != nullptr ? &request.seed->x : nullptr;
@@ -1199,9 +1288,9 @@ bool KernelQpAdapter::Impl::in_box_and_on_rows(const Call &c, const QpSolution &
     QpProblem cut = c.request.qp;
     cut.lower = c.lower;
     cut.upper = c.upper;
-    const TerminalCertificate reading =
-        terminal_certificate(cut, WorkingSet(c.data.n, cut.mi()), s.x, s.lambda_e, s.lambda_i, s.z,
-                             options, kInf, -1, /*inertia_trusted=*/false);
+    const TerminalCertificate reading = terminal_certificate(
+        cut, WorkingSet(c.data.n, cut.mi()), s.x, s.lambda_e, s.lambda_i, s.z, options, kInf, -1,
+        /*inertia_trusted=*/false, nullptr, c.request.low_rank);
     return is_finite(cut.g.dot(s.x) + 0.5 * reading.curvature) &&
            !reading.fails(QpCertificateRefusal::kRowStructural) &&
            !reading.fails(QpCertificateRefusal::kRowGray) &&
@@ -1243,6 +1332,14 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
     }
     request.qp.validate();
     request.qp.validate_values("KernelQpAdapter::solve");
+    if (request.low_rank != nullptr) {
+        (void)check_low_rank_hessian(*request.low_rank);
+        if (request.low_rank->vars > request.qp.n()) {
+            throw std::invalid_argument(
+                fmt::format("KernelQpAdapter::solve: low_rank vars = {} exceeds qp.n() = {}",
+                            request.low_rank->vars, request.qp.n()));
+        }
+    }
     if (request.seed != nullptr) {
         validate_bound_states(request.seed->bound_state, "KernelQpAdapter::solve: the seed");
     }

@@ -1714,8 +1714,9 @@ class SqpSolverImpl {
     ///        subproblem, which has the same matrices and radius. Where the correction is not taken
     ///        those labels are put back, and the next subproblem starts from the labels it would
     ///        have had without it. And so are the subproblems, rungs and corrections of a
-    ///        restoration phase (A PHASE ON THE KERNEL). A quasi-Newton Hessian has to be one that
-    ///        is kept as a matrix (refuse_lifted_hessian_on_kernel).
+    ///        restoration phase (A PHASE ON THE KERNEL). A quasi-Newton Hessian above
+    ///        advanced.max_lbfgs_full_memory_dimension is solved with the Hessian as a sparse and
+    ///        a low-rank part.
     ///        AFTER A REFUSAL, in this order: the kernel's last point as a trial; a smaller radius
     ///        or a cold start, each at most once until it answers, where the kernel is asked again;
     ///        at an iterate off its rows the elastic ladder; the end as a failed subproblem. A
@@ -1736,13 +1737,6 @@ class SqpSolverImpl {
     /// (SqpAdvancedOptions::restoration_stall_factorizations) counts the kernel's minor iterations
     /// (restoration_work).
     void use_active_set_kernel(bool on);
-    /// @brief The kernel does not take the lifted form of a quasi-Newton Hessian, which a problem
-    ///        of more than max_lbfgs_full_memory_dimension variables has: such a solve is refused
-    ///        before it starts. It counts every variable, also with lbfgs_nonlinear_only. A
-    ///        restoration phase needs no check: its matrix acts on its solve's variables alone.
-    /// @throws std::invalid_argument for a problem of @p n variables that would have the lifted
-    ///         form, with the key experimental.sqp.active_set_kernel.
-    void refuse_lifted_hessian_on_kernel(Index n) const;
     /// @brief What the kernel did in the last solve; all 0 if it was not asked.
     const MainKernelCounts &kernel_counts() const noexcept { return kernel_counts_; }
     /// @brief The same for the rungs of the elastic ladders; all 0 where the walk solves them.

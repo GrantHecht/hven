@@ -91,6 +91,7 @@ target_sources(hven PRIVATE
     qp/kernel/basis_factor.cpp   # detail/qp/kernel/basis_factor.h: ordinary flags (estimates only)
     qp/kernel/basis_layer.cpp    # detail/qp/kernel/basis_layer.h: ordinary flags (partition, repair)
     qp/kernel/farkas_verifier.cpp # detail/qp/kernel/farkas_verifier.h: ordinary flags (bit-level only)
+    qp/low_rank_hessian.cpp      # detail/qp/low_rank_hessian.h: the check and its products
     qp/qp_dump_writer.cpp        # detail/qp/qp_dump_writer.h
     qp/qp_problem.cpp            # detail/qp/qp_problem.h: QpProblem::validate_values
     qp/second_order_report.cpp   # detail/qp/second_order_report.h: the QP second-order report
@@ -368,9 +369,10 @@ endif()
 # row limit of a kernel QP added sqp/qp_row_limit.cpp, OUT of the PCH on the same footing: one pass
 # over the rows per QP of a scaled solve; the whole reduced Hessian's Cholesky added
 # linear/dense_cholesky.cpp, OUT of the PCH on the same footing: one LAPACK call at a factor that is
-# formed at once. Every source since the 29th has stayed OUT of the PCH on the unmeasured-default
-# footing; the per-source history is in docs/build.md, "History: the source count".
-set(_hven_expected_source_count 103)
+# formed at once; the low-rank Hessian check and products added qp/low_rank_hessian.cpp, likewise.
+# Every source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the
+# per-source history is in docs/build.md, "History: the source count".
+set(_hven_expected_source_count 104)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

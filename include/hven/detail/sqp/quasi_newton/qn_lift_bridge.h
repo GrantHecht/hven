@@ -8,8 +8,11 @@
 #include <memory>
 #include <optional>
 
+#include <Eigen/Core>
+
 #include <hven/core/types.h>
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
+#include <hven/detail/qp/low_rank_hessian.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
 #include <hven/detail/qp/ssn/ssn_engine.h>
@@ -60,6 +63,16 @@ class QnLiftBridge {
 
     /// The lifted problem the engines see for `qp` (cached as above).
     const QpProblem &lift_of(const QpProblem &qp);
+
+    /// The caller's problem with H = S (n x n, upper triangle, only the entries of S on the first
+    /// n_struct variables; zeros past n_struct). The reference is to storage this object keeps,
+    /// rebuilt on every call.
+    const QpProblem &with_scalar_hessian(const QpProblem &qp);
+
+    /// The LowRankHessian view for KernelQpRequest where the Hessian has at least one auxiliary
+    /// column (u or v), else null: the kernel then receives the problem as without the low-rank
+    /// part.
+    const LowRankHessian *low_rank();
 
     /// -(g^T p + 1/2 p^T B p), B acting on p's leading n_struct entries (trailing columns carry
     /// no curvature) -- `predicted_decrease`'s QN form.
@@ -122,6 +135,8 @@ class QnLiftBridge {
     std::array<Slot, 2> slots_;
     std::uint64_t clock_ = 0;
     Tally tally_;
+    QpProblem matrix_qp_;
+    LowRankHessian low_rank_;
 };
 
 } // namespace hven::detail

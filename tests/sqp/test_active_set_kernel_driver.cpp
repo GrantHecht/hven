@@ -463,58 +463,22 @@ TEST(ActiveSetKernelDriver, WithoutSecondDerivativesTheSubproblemsAreTheKernels)
     EXPECT_EQ(r.counters.factorizations, r.kernel.factorizations);
 }
 
-TEST(ActiveSetKernelDriver, ALiftedQuasiNewtonHessianIsRefusedBeforeAnythingIsEvaluated) {
+TEST(ActiveSetKernelDriver, ALowRankQuasiNewtonHessianIsSolvedByTheKernel) {
     const NoSecondDerivatives m;
-    SqpSolver s(keyed_quasi_newton());
-    const Solved first = solve_with(s, hven::detail::problem_ref(m), m.start_point());
-    ASSERT_EQ(first.status, SolveStatus::kOptimal) << first.message;
-    s.set_options(keyed_quasi_newton(/*limit=*/2));
-
-    const auto refused = [&](const auto &...warm) {
-        const Index before = m.evaluations;
-        try {
-            (void)s.solve(hven::detail::problem_ref(m), m.start_point(), warm...);
-            ADD_FAILURE() << "accepted";
-        } catch (const std::invalid_argument &e) {
-            const std::string what = e.what();
-            for (const char *named :
-                 {"experimental.sqp.active_set_kernel", "hessian_mode",
-                  "advanced.max_lbfgs_full_memory_dimension = 2 variables", "has 3"}) {
-                EXPECT_NE(what.find(named), std::string::npos) << what;
-            }
-        }
-        const SqpResult &last = s.last_result();
-        EXPECT_EQ(last.status, SolveStatus::kInterrupted);
-        EXPECT_EQ(last.stop_reason, StopReason::kException);
-        EXPECT_EQ(last.x, m.start_point());
-        EXPECT_NE(last.message.find("active_set_kernel"), std::string::npos) << last.message;
-        EXPECT_EQ(m.evaluations, before);
-    };
-    {
-        SCOPED_TRACE("cold");
-        refused();
-    }
-    {
-        SCOPED_TRACE("warm start");
-        refused(first.warm_start);
-    }
-    {
-        SCOPED_TRACE("the SQP's own warm start");
-        refused(first.sqp_warm_start);
-    }
-
-    const QpAsNlpModel two = line(1.0, 10.0, 0.0);
-    const Solved after = solve_with(s, hven::detail::problem_ref(two), two.start_point());
-    EXPECT_EQ(after.status, SolveStatus::kOptimal) << after.message;
-    EXPECT_GE(after.kernel.asked, 1);
-
-    // Without the key the same problem and limit are the walk's.
-    SqpOptions off = keyed_quasi_newton(/*limit=*/2);
-    off.experimental.set<experimental::SqpActiveSetKernel>(false);
-    s.set_options(off);
-    const Solved walked = solve_with(s, hven::detail::problem_ref(m), m.start_point());
-    EXPECT_EQ(walked.status, SolveStatus::kOptimal) << walked.message;
-    EXPECT_EQ(walked.kernel.asked, 0);
+    SqpOptions o = keyed_quasi_newton(/*limit=*/0);
+    SqpSolver s(o);
+    const Solved by_kernel = solve_with(s, hven::detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(by_kernel.status, SolveStatus::kOptimal) << by_kernel.message;
+    EXPECT_GE(by_kernel.kernel.asked, 1);
+    EXPECT_EQ(by_kernel.kernel.optimal, by_kernel.kernel.asked);
+    EXPECT_EQ(by_kernel.counters.qp_minor_iters, by_kernel.kernel.iterations);
+    EXPECT_EQ(by_kernel.counters.factorizations, by_kernel.kernel.factorizations);
+    o.experimental.set<experimental::SqpActiveSetKernel>(false);
+    SqpSolver walk_solver(o);
+    const Solved by_walk = solve_with(walk_solver, hven::detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(by_walk.status, SolveStatus::kOptimal) << by_walk.message;
+    ASSERT_EQ(by_kernel.x.size(), by_walk.x.size());
+    EXPECT_LE((by_kernel.x - by_walk.x).lpNorm<Eigen::Infinity>(), 1e-6);
 }
 
 TEST(ActiveSetKernelDriver, ARefusedCallShowsNothingOfTheSolveBefore) {
@@ -525,17 +489,13 @@ TEST(ActiveSetKernelDriver, ARefusedCallShowsNothingOfTheSolveBefore) {
     const SqpResult first = s.solve(problem, x0);
     ASSERT_EQ(first.status, SolveStatus::kOptimal) << first.message;
     ASSERT_GT(first.work.objective_evals, 0);
-    s.set_options(keyed_quasi_newton(/*limit=*/2));
+    s.set_options(SqpOptions{});
     try {
         (void)s.solve(problem, x0);
         ADD_FAILURE() << "accepted";
     } catch (const std::invalid_argument &e) {
         const std::string what = e.what();
-        for (const char *named :
-             {"experimental.sqp.active_set_kernel", "hessian_mode",
-              "advanced.max_lbfgs_full_memory_dimension = 2 variables", "has 3"}) {
-            EXPECT_NE(what.find(named), std::string::npos) << what;
-        }
+        EXPECT_NE(what.find("has_hessian"), std::string::npos) << what;
     }
     const SqpResult &last = s.last_result();
     EXPECT_EQ(last.status, SolveStatus::kInterrupted);
@@ -546,7 +506,7 @@ TEST(ActiveSetKernelDriver, ARefusedCallShowsNothingOfTheSolveBefore) {
     EXPECT_EQ(last.work.jacobian_evals, 0);
     EXPECT_EQ(last.work.hessian_evals, 0);
     EXPECT_EQ(last.work.factorizations, 0);
-    EXPECT_NE(last.message.find("active_set_kernel"), std::string::npos) << last.message;
+    EXPECT_NE(last.message.find("has_hessian"), std::string::npos) << last.message;
     EXPECT_EQ(last.message.find(first.message), std::string::npos) << last.message;
     EXPECT_EQ(last.message.find("converged"), std::string::npos) << last.message;
 }
