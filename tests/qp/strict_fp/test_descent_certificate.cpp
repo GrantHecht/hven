@@ -1591,6 +1591,44 @@ TEST(DescentCertFixture, OverflowIsRefused) {
     EXPECT_FALSE(r.lm.valid);
 }
 
+// A partial sum of H x overflows, though starting at g keeps the signed sum finite; the
+// magnitude sum overflows too, so the gradient is refused.
+TEST(DescentCertFixture, PartialSumOverflowIsRefused) {
+    const double big = pow2(1023);
+    const Csr h = matrix(3, {0, 3, 3, 3}, {0, 1, 2}, {big, big, big});
+    const std::vector<double> g{-big, 0.0, 0.0};
+    const std::vector<double> x{1.0, 1.0, -1.0};
+    std::vector<double> g_hat(3), eps_g(3);
+    EXPECT_FALSE(hc::gradient_with_bound(h.view(), g, x, g_hat, eps_g));
+}
+
+// Near the largest double: products M - 15 U and seven copies of U/2, with M = DBL_MAX and
+// U = 2^971. The plain sums stay finite and the error bounds hold against the exact sum. A row
+// whose plain sum of magnitudes overflows is refused by both readers.
+TEST(DescentCertFixture, NearLargestProductBoundsHold) {
+    const double U = pow2(971);
+    const double near_max = kMax - 15.0 * U;
+    const double half_u = 0.5 * U;
+    const std::vector<double> values = {near_max, half_u, half_u, half_u,
+                                        half_u,   half_u, half_u, half_u};
+    const Csr h = matrix(8, {0, 8, 8, 8, 8, 8, 8, 8, 8}, {0, 1, 2, 3, 4, 5, 6, 7}, values);
+    const std::vector<double> g(8, 0.0), x(8, 1.0);
+    std::vector<double> g_hat(8), eps_g(8), h_d(8), eps_h(8);
+    ASSERT_TRUE(hc::gradient_with_bound(h.view(), g, x, g_hat, eps_g));
+    ASSERT_TRUE(hc::hessian_product_with_bound(h.view(), x, h_d, eps_h));
+    ASSERT_TRUE(std::isfinite(eps_g[0]));
+    ASSERT_TRUE(std::isfinite(eps_h[0]));
+    const Dyadic exact = h_times(h, x)[0];
+    EXPECT_TRUE(within(dy(g_hat[0]), exact, eps_g[0]));
+    EXPECT_TRUE(within(dy(h_d[0]), exact, eps_h[0]));
+
+    const Csr big = matrix(2, {0, 2, 2}, {0, 1}, {kMax, -kMax});
+    const std::vector<double> ones(2, 1.0), zeros(2, 0.0);
+    std::vector<double> g_hat2(2), eps_g2(2), h_d2(2), eps_h2(2);
+    EXPECT_FALSE(hc::gradient_with_bound(big.view(), zeros, ones, g_hat2, eps_g2));
+    EXPECT_FALSE(hc::hessian_product_with_bound(big.view(), ones, h_d2, eps_h2));
+}
+
 // Underflow: steps of a few eta from a subnormal x.
 TEST(DescentCertFixture, SubnormalSteps) {
     Tally t;

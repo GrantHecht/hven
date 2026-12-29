@@ -240,8 +240,10 @@ TEST(BasisCertificate, TheReadingIsTheWrittenSequence) {
         const double third = b.value[2] * w[0];
         const double fourth = b.value[3] * w[1];
         Row r{first + second, third + fourth};
-        Row p{add_up(add_up(0.0, mul_up(2.0, std::fabs(w[0]))), mul_up(4.0, std::fabs(w[1]))),
-              add_up(add_up(0.0, mul_up(3.0, std::fabs(w[0]))), mul_up(5.0, std::fabs(w[1])))};
+        Row p{2.0 * std::fabs(w[0]) + 4.0 * std::fabs(w[1]),
+              3.0 * std::fabs(w[0]) + 5.0 * std::fabs(w[1])}; // plain sum, in stored order
+        p[0] = sum_hi(p[0], 2);
+        p[1] = sum_hi(p[1], 2);
         r[j] = r[j] - 1.0;
         p[j] = add_up(p[j], 1.0);
         const Row e{e_dot(j == 0 ? 3 : 2, p[0]), e_dot(j == 1 ? 3 : 2, p[1])};

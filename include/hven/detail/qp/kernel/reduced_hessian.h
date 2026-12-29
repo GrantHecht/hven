@@ -95,7 +95,7 @@ struct DirectionResiduals {
     std::vector<double> entry_error; ///< of that, the error of h_z included
     std::vector<double> rho;         ///< |B z_B + unit_j a_j|, by row
     std::vector<double> w;           ///< |B'y - (H z)_B| for the exact H z, by position
-    std::vector<double> size;        // work, by row
+    std::vector<double> size;        // work, by row: the sum_hi bound of the products summed
     std::vector<Index> products;     // work, by row
 };
 /// @throws std::invalid_argument if sizes do not fit, a label does not exist, the marks of the

@@ -1533,6 +1533,131 @@ TEST(RankCertPrimitives, Nrm2BracketsTheExactNorm) {
     }
 }
 
+TEST(RankCertPrimitives, SumHiBoundsTheExactSum) {
+    const double kEta = std::numeric_limits<double>::denorm_min();
+    const double kInf = std::numeric_limits<double>::infinity();
+    const double kNaN = std::numeric_limits<double>::quiet_NaN();
+    const auto check = [&](const std::vector<double> &a, const std::vector<double> &b) {
+        const auto n = static_cast<hc::Index>(a.size());
+        orc::Dyadic exact = orc::dy_zero();
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            exact = orc::dy_add(
+                exact, orc::dy_mul(orc::decode(std::fabs(a[i])), orc::decode(std::fabs(b[i]))));
+        }
+        double s_hat = 0.0;
+        double bound = 0.0;
+        orc::Dyadic limit = orc::dy_zero();
+        {
+            const hc::FpEnvGuard guard;
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                s_hat += std::fabs(a[i]) * std::fabs(b[i]);
+            }
+            bound = hc::sum_hi(s_hat, n);
+            // 2 n: the outward operations add a few ulp to gamma_n at n = 1, 2.
+            const orc::Dyadic gamma = orc::decode(hc::gamma_up(2 * n));
+            const orc::Dyadic factor =
+                orc::dy_add(orc::decode(1.0), orc::dy_mul(orc::decode(4.0), gamma));
+            // Underflow lets a product round up by eta/2 (n eta/2); eta_times adds n eta; add_up
+            // steps up by eta on a subnormal result; div_up rounds to nearest (eta/2) and steps
+            // up (eta). The slack (3n/2 + 3) eta covers these. At the counts here the factor
+            // scales the additive terms by far less than eta.
+            const orc::Dyadic n_eta =
+                orc::dy_mul(orc::decode(static_cast<double>(n)), orc::decode(kEta));
+            const orc::Dyadic slack =
+                orc::dy_add(orc::dy_add(n_eta, orc::dy_mul(orc::decode(0.5), n_eta)),
+                            orc::dy_mul(orc::decode(3.0), orc::decode(kEta)));
+            limit = orc::dy_add(orc::dy_mul(factor, exact), slack);
+        }
+        ASSERT_TRUE(std::isfinite(bound));
+        EXPECT_GE(orc::dy_cmp(orc::decode(bound), exact), 0);
+        EXPECT_LE(orc::dy_cmp(orc::decode(bound), limit), 0);
+    };
+    for (int trial = 0; trial < 5; ++trial) {
+        for (const std::size_t n :
+             {std::size_t{1}, std::size_t{2}, std::size_t{7}, std::size_t{1000}}) {
+            SCOPED_TRACE(n);
+            Gen g(case_seed(102, trial * 1000 + static_cast<int>(n)));
+            std::vector<double> a(n), b(n);
+            for (std::size_t i = 0; i < n; ++i) {
+                double x = std::fabs(g.scaled_unit(-400, 400));
+                double y = std::fabs(g.scaled_unit(-400, 400));
+                if (!(x > 0.0)) {
+                    x = 1.0;
+                }
+                if (!(y > 0.0)) {
+                    y = 1.0;
+                }
+                a[i] = x;
+                b[i] = y;
+            }
+            check(a, b);
+        }
+    }
+    // Products that underflow: 0.49 eta rounds to 0 and 0.7 eta to eta; the exact sum is ~595 eta.
+    {
+        const std::size_t n = 1000;
+        std::vector<double> a(n), b(n, pow2(-537));
+        for (std::size_t i = 0; i < n; ++i) {
+            a[i] = (i % 2 == 0 ? 0.49 : 0.7) * pow2(-537);
+        }
+        check(a, b);
+    }
+    // Every product rounds to 0: exact products at eta/2 and below.
+    for (const std::size_t n : {std::size_t{1}, std::size_t{2}, std::size_t{1000}}) {
+        SCOPED_TRACE(n);
+        for (const int below : {0, 1}) {
+            std::vector<double> a(n, pow2(-537));
+            std::vector<double> b(n, pow2(-538 - below));
+            check(a, b);
+        }
+    }
+    // Finite products whose plain sum overflows.
+    {
+        const hc::FpEnvGuard guard;
+        const double kMax = std::numeric_limits<double>::max();
+        const std::vector<double> a{kMax, kMax};
+        const std::vector<double> b{1.0, 1.0};
+        double s_hat = 0.0;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            s_hat += std::fabs(a[i]) * std::fabs(b[i]);
+        }
+        EXPECT_EQ(s_hat, kInf);
+        EXPECT_EQ(hc::sum_hi(s_hat, 2), kInf);
+    }
+    // The supported endpoint n = 2^26, without a loop over the terms. The bound must be
+    // finite and at least (1 + n eta) / (1 - gamma), gamma = n u / (1 - n u).
+    {
+        const hc::Index n = hc::kMaxCertTerms;
+        const hc::FpEnvGuard guard;
+        const double bound = hc::sum_hi(1.0, n);
+        ASSERT_TRUE(std::isfinite(bound));
+        const orc::Dyadic nu =
+            orc::dy_mul(orc::decode(static_cast<double>(n)), orc::decode(hc::kUnitRoundoff));
+        const orc::Dyadic n_eta =
+            orc::dy_mul(orc::decode(static_cast<double>(n)), orc::decode(kEta));
+        // 1 - gamma = (1 - 2 nu) / (1 - nu); cross-multiply.
+        const orc::Dyadic lhs =
+            orc::dy_mul(orc::decode(bound), orc::dy_sub(orc::decode(1.0), orc::dy_add(nu, nu)));
+        const orc::Dyadic rhs =
+            orc::dy_mul(orc::dy_add(orc::decode(1.0), n_eta), orc::dy_sub(orc::decode(1.0), nu));
+        EXPECT_GE(orc::dy_cmp(lhs, rhs), 0);
+    }
+    EXPECT_EQ(hc::sum_hi(kInf, hc::kMaxCertTerms + 1), kInf);
+    // One large term and many small ones: the plain sum keeps only the large one.
+    {
+        const std::size_t n = 1000;
+        std::vector<double> a(n, pow2(-300)), b(n, pow2(-300));
+        a[0] = 1.0;
+        b[0] = 1.0;
+        check(a, b);
+    }
+    EXPECT_GE(hc::sum_hi(0.0, 0), 0.0);
+    EXPECT_LE(hc::sum_hi(0.0, 0), 4 * kEta);
+    EXPECT_TRUE(std::isnan(hc::sum_hi(kNaN, 7)));
+    EXPECT_EQ(hc::sum_hi(kInf, 7), kInf);
+    EXPECT_TRUE(std::isnan(hc::sum_hi(1.0, hc::kMaxCertTerms + 1)));
+}
+
 // ================================================================================================
 // SCALE (R-e).
 // ================================================================================================

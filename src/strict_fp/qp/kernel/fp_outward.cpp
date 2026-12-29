@@ -190,18 +190,19 @@ double eta_times(Index k) noexcept {
     return static_cast<double>(k) * kEtaSubnormal;
 }
 
+double sum_hi(double s_hat, Index n_terms) noexcept {
+    if (s_hat == std::numeric_limits<double>::infinity()) {
+        return s_hat;
+    }
+    return div_up(add_up(s_hat, eta_times(n_terms)), sub_dn(1.0, gamma_up(n_terms)));
+}
+
 double e_dot(Index n_terms, double p_hi) noexcept {
     return add_up(mul_up(gamma_up(n_terms), p_hi), eta_times(n_terms));
 }
 
 double nrm2_hi_from_sumsq(double s_hat, Index n_terms) noexcept {
-    if (std::isnan(s_hat)) {
-        return s_hat;
-    }
-    if (s_hat == std::numeric_limits<double>::infinity()) {
-        return s_hat;
-    }
-    return sqrt_up(div_up(add_up(s_hat, eta_times(n_terms)), sub_dn(1.0, gamma_up(n_terms))));
+    return sqrt_up(sum_hi(s_hat, n_terms));
 }
 
 double nrm2_lo_from_sumsq(double s_hat, Index n_terms) noexcept {

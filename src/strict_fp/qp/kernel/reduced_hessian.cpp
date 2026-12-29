@@ -130,7 +130,7 @@ void check_direction(const ReducedBasis &b, const ReducedDirection &d) {
 double defined_or_inf(double e) { return std::isfinite(e) ? e : kInf; }
 
 // The error of a sum of `terms` products, formed one after the other, whose magnitudes add up to
-// `size`.
+// at most `size`.
 double sum_error(Index terms, double size) {
     return add_up(mul_up(gamma_up(terms), size), eta_times(terms));
 }
@@ -142,15 +142,16 @@ struct Priced {
 };
 Priced price(const SparseColumns &a, Index label, double start, std::span<const double> y) {
     double value = start;
-    double size = std::fabs(start);
+    double size = 0.0;
     const Index first = a.start[at(label)];
     const Index last = a.start[at(label) + 1];
     for (Index t = first; t < last; ++t) {
         const double by = y[at(a.row[at(t)])];
         const double p = a.value[at(t)] * by;
         value = value - p;
-        size = add_up(size, mul_up(std::fabs(a.value[at(t)]), std::fabs(by)));
+        size += std::fabs(a.value[at(t)]) * std::fabs(by);
     }
+    size = add_up(std::fabs(start), sum_hi(size, last - first));
     return {value, sum_error(last - first + 1, size)};
 }
 
@@ -163,7 +164,7 @@ HVEN_CERT_NOINLINE void residuals_body(const ReducedBasis &b, const ReducedDirec
         const auto entry = [&](std::size_t row, double v) {
             const double p = v * by;
             out.rho[row] = out.rho[row] + p;
-            out.size[row] = add_up(out.size[row], mul_up(std::fabs(v), std::fabs(by)));
+            out.size[row] += std::fabs(v) * std::fabs(by);
             ++out.products[row];
         };
         if (label >= n) {
@@ -179,6 +180,7 @@ HVEN_CERT_NOINLINE void residuals_body(const ReducedBasis &b, const ReducedDirec
     }
     add(b.reduced.back());
     for (std::size_t k = 0; k < out.rho.size(); ++k) {
+        out.size[k] = sum_hi(out.size[k], out.products[k]);
         out.rho[k] = add_up(std::fabs(out.rho[k]), sum_error(out.products[k], out.size[k]));
     }
     for (std::size_t k = 0; k < b.basic.size(); ++k) {

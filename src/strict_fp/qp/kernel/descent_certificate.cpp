@@ -182,14 +182,15 @@ HVEN_CERT_NOINLINE bool gradient_body(const SymCsrView &h, std::span<const doubl
         }
         double s = 0.0;
         s = s + g[j];
-        double a = 0.0; // dot_hi(|H_j.|, |x|)
+        double a = 0.0; // plain sum of |H_j.| |x|
         for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
             const double hv = h.values[p];
             const double xv = x[h.inner[p]];
             const double prod = hv * xv;
             s = s + prod;
-            a = add_up(a, mul_up(std::fabs(hv), std::fabs(xv)));
+            a += std::fabs(hv) * std::fabs(xv);
         }
+        a = sum_hi(a, r);
         const double e = add_up(mul_up(gamma_up(r + 1), add_up(std::fabs(g[j]), a)), eta_times(r));
         if (!std::isfinite(s) || !std::isfinite(e)) {
             return false;
@@ -211,14 +212,15 @@ HVEN_CERT_NOINLINE bool product_body(const SymCsrView &h, std::span<const double
             return false;
         }
         double s = 0.0;
-        double a = 0.0; // dot_hi(|H_j.|, |d|)
+        double a = 0.0; // plain sum of |H_j.| |d|
         for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
             const double hv = h.values[p];
             const double dv = d[h.inner[p]];
             const double prod = hv * dv;
             s = s + prod;
-            a = add_up(a, mul_up(std::fabs(hv), std::fabs(dv)));
+            a += std::fabs(hv) * std::fabs(dv);
         }
+        a = sum_hi(a, r);
         const double e = add_up(mul_up(gamma_up(r), a), eta_times(r));
         if (!std::isfinite(s) || !std::isfinite(e)) {
             return false;

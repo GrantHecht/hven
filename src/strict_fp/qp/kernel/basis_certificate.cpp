@@ -64,13 +64,14 @@ HVEN_CERT_NOINLINE bool row_body(const SparseColumns &b, Index j, std::span<cons
     }
     for (Index i = 0; i < k; ++i) {
         double s = 0.0;
-        double p = 0.0; // >= the sum of |B_li z_l|
+        double p = 0.0; // plain sum of |B_li z_l|
         for (Index t = b.start[at(i)]; t < b.start[at(i) + 1]; ++t) {
             const double v = b.value[at(t)];
             const double w = z[at(b.row[at(t)])];
             s += v * w;
-            p = add_up(p, mul_up(std::fabs(v), std::fabs(w)));
+            p += std::fabs(v) * std::fabs(w);
         }
+        p = sum_hi(p, b.start[at(i) + 1] - b.start[at(i)]);
         if (i == j) { // one more term: the subtraction
             s = s - 1.0;
             p = add_up(p, 1.0);

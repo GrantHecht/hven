@@ -84,16 +84,17 @@ void check_csr(const SymCsrView &h);
 
 /// The gradient from scratch at the stored x: g_hat_j = fl(g_j + sum_k H_jk x_k) by the plain loop
 /// (start at g_j, add each rounded product in stored order), with
-///   eps_g_j = (Gamma(r_j + 1) *up (|g_j| +up a_j)) +up r_j eta,  a_j = dot_hi(|H_j.|, |x|),
-/// r_j the number of stored entries of row j, so |g_hat_j - (g + H x)_j| <= eps_g_j. dot_hi is the
-/// up-rounded accumulation s = 0; s = s +up (|a| *up |b|). Returns false on a non-finite input or
-/// output, or n or a row length of 2^26 or more.
+///   eps_g_j = (Gamma(r_j + 1) *up (|g_j| +up a_j)) +up r_j eta,
+///   a_j = sum_hi(plain sum |H_jk| |x_k|, r_j),
+/// r_j the number of stored entries of row j, so |g_hat_j - (g + H x)_j| <= eps_g_j. The plain sum
+/// adds |H_jk| * |x_k| rounded to nearest in stored order; sum_hi bounds it (fp_outward.h).
+/// Returns false on a non-finite input or output, or n or a row length of 2^26 or more.
 [[nodiscard]] bool gradient_with_bound(SymCsrView h, std::span<const double> g,
                                        std::span<const double> x, std::span<double> g_hat,
                                        std::span<double> eps_g);
 
 /// The curvature product h_d = fl(H d) by the plain loop (start at 0), with
-///   eps_h_j = (Gamma(r_j) *up dot_hi(|H_j.|, |d|)) +up r_j eta,
+///   eps_h_j = (Gamma(r_j) *up a_j) +up r_j eta,  a_j = sum_hi(plain sum |H_jk| |d_k|, r_j),
 /// so |h_d_j - (H d)_j| <= eps_h_j. Returns false on a non-finite input or output, or n or a row
 /// length of 2^26 or more.
 [[nodiscard]] bool hessian_product_with_bound(SymCsrView h, std::span<const double> d,

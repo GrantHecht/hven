@@ -94,8 +94,9 @@ double multiplier_rounding(const SparseColumns &a, Index label, double g,
         entries = a.start[at(label) + 1] - a.start[at(label)];
         double sum = 0.0;
         for (Index t = a.start[at(label)]; t < a.start[at(label) + 1]; ++t) {
-            sum = add_up(sum, mul_up(std::fabs(a.value[at(t)]), std::fabs(pi[at(a.row[at(t)])])));
+            sum += std::fabs(a.value[at(t)]) * std::fabs(pi[at(a.row[at(t)])]);
         }
+        sum = sum_hi(sum, entries);
         size = add_up(size, sum);
     }
     return add_up(mul_up(gamma_up(entries + 1), size), eta_times(entries));
@@ -176,7 +177,7 @@ HVEN_CERT_NOINLINE double column_residual_body(const SparseColumns &a, std::span
         entries(basic[k], [by](RowSum &row, double v) {
             const double p = v * by;
             row.residual = row.residual - p;
-            row.size = add_up(row.size, mul_up(std::fabs(v), std::fabs(by)));
+            row.size += std::fabs(v) * std::fabs(by);
             ++row.products;
         });
     }
@@ -184,7 +185,8 @@ HVEN_CERT_NOINLINE double column_residual_body(const SparseColumns &a, std::span
     RunningNorm rounding;
     for (const RowSum &row : rows) {
         residual.add(std::fabs(row.residual));
-        rounding.add(add_up(mul_up(gamma_up(row.products + 1), row.size), eta_times(row.products)));
+        const double size = sum_hi(row.size, row.products + 1);
+        rounding.add(add_up(mul_up(gamma_up(row.products + 1), size), eta_times(row.products)));
     }
     return defined_or_inf(add_up(residual.value(), rounding.value()));
 }

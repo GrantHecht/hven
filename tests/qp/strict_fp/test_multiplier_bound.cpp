@@ -355,9 +355,8 @@ TEST(MultiplierBound, ThePartsOfTheBoundWithTheColumnSolve) {
     {
         const FpEnvGuard guard;
         const auto e = [&](double g, double p, double v, double q, double z) {
-            return add_up(mul_up(gamma_up(3), add_up(std::fabs(g), add_up(mul_up(p, v), //
-                                                                          mul_up(q, z)))),
-                          2 * kEta);
+            const double s = p * v + q * z; // plain sum, in the written order
+            return add_up(mul_up(gamma_up(3), add_up(std::fabs(g), sum_hi(s, 2))), 2 * kEta);
         };
         EXPECT_EQ(rho[0], add_up(add_up(std::fabs(value[0]), e(0.1, 0.1, 0.3, 0.7, 0.9)), 0.01));
         EXPECT_EQ(rho[1],
