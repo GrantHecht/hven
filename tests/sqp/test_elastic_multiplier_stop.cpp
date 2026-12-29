@@ -367,6 +367,89 @@ TEST(ElasticLeastViolation, TheExactProofDecides) {
     EXPECT_EQ(counts.stops, 0);
 }
 
+// The failed end widened to the rung: a missed equality and inequality move their slack into the
+// basis and their row label to its side; a row missed the other way, a row without a slack, a
+// variable at its side and a missed row whose label is not basic are as they were or superbasic.
+TEST(ElasticWidenStart, WidenStartCarriesTheFailedLabelsAndFillsMissedSlacks) {
+    const double kInf = std::numeric_limits<double>::infinity();
+    const Rows eq{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}, {1, 1, 0}};
+    const Rows le{{{0, 0, 0, 1}, {0, 0, 2, 1}}, {-1, -1}};
+    const QpProblem q =
+        make_qp({0, 0, 0, 0}, {0, 0, 0, 0}, eq, le, {0, -10, -10, -10}, {10, 10, 10, 10});
+    const ElasticQp e = build_elastic_subproblem(q, kInf, 1.0, 1e-6);
+    ASSERT_EQ(e.ns, 4);
+    ASSERT_EQ(e.eq_slack[0], 4);
+    ASSERT_EQ(e.eq_slack[1], 5);
+    ASSERT_EQ(e.eq_slack[2], kNoSlack);
+    ASSERT_EQ(e.ineq_slack[0], 6);
+    ASSERT_EQ(e.ineq_slack[1], 7);
+
+    kernel::KernelStart failed;
+    failed.kind = kernel::StartKind::kWarm;
+    failed.x = {0.0, 2.0, 1.0, 0.0};
+    failed.labels.state.assign(9, kernel::LabelState::kBasic);
+    failed.labels.side.assign(9, kernel::NonbasicSide::kLower);
+    failed.labels.state[0] = kernel::LabelState::kNonbasic; // x0 at its lower side
+    failed.labels.state[3] = kernel::LabelState::kSuperbasic;
+    failed.labels.state[6] = kernel::LabelState::kSuperbasic; // E2, no slack
+    failed.labels.state[8] = kernel::LabelState::kSuperbasic; // I1, not basic
+    failed.labels.state[5] = kernel::LabelState::kBasic;      // E1, missed the other way
+    failed.labels.state[7] = kernel::LabelState::kBasic;      // I0
+
+    const kernel::KernelStart start = widen_start(e, q, failed, 1e-9);
+    ASSERT_EQ(start.kind, kernel::StartKind::kWarm);
+    ASSERT_EQ(start.x.size(), 8U);
+    ASSERT_EQ(start.labels.state.size(), 13U);
+    ASSERT_EQ(start.labels.side.size(), 13U);
+    // Variables carry their failed labels, sides and point; x0 stays at its lower side.
+    for (Index j = 0; j < 4; ++j) {
+        const auto u = static_cast<std::size_t>(j);
+        EXPECT_EQ(start.labels.state[u], failed.labels.state[u]);
+        EXPECT_EQ(start.labels.side[u], failed.labels.side[u]);
+        EXPECT_DOUBLE_EQ(start.x[u], failed.x[u]);
+    }
+    // E0: slack x4 = 1, slack basic, row label nonbasic at its lower side; row met exactly.
+    EXPECT_DOUBLE_EQ(start.x[4], 1.0);
+    EXPECT_EQ(start.labels.state[4], kernel::LabelState::kBasic);
+    EXPECT_EQ(start.labels.state[8], kernel::LabelState::kNonbasic);
+    EXPECT_EQ(start.labels.side[8], kernel::NonbasicSide::kLower);
+    // E1: slack x5 = 0, not basic; row label unchanged.
+    EXPECT_DOUBLE_EQ(start.x[5], 0.0);
+    EXPECT_EQ(start.labels.state[5], kernel::LabelState::kNonbasic);
+    EXPECT_EQ(start.labels.state[9], kernel::LabelState::kBasic);
+    // E2 has no slack and is missed: nothing changed.
+    EXPECT_EQ(e.eq_slack[2], kNoSlack);
+    EXPECT_EQ(start.labels.state[10], kernel::LabelState::kSuperbasic);
+    EXPECT_DOUBLE_EQ(start.x[2], 1.0);
+    // I0: slack x6 = 1, slack basic, row label nonbasic at its upper side.
+    EXPECT_DOUBLE_EQ(start.x[6], 1.0);
+    EXPECT_EQ(start.labels.state[6], kernel::LabelState::kBasic);
+    EXPECT_EQ(start.labels.state[11], kernel::LabelState::kNonbasic);
+    EXPECT_EQ(start.labels.side[11], kernel::NonbasicSide::kUpper);
+    // I1: missed, row label not basic: slack x7 = 3 and superbasic, row label unchanged.
+    EXPECT_DOUBLE_EQ(start.x[7], 3.0);
+    EXPECT_EQ(start.labels.state[7], kernel::LabelState::kSuperbasic);
+    EXPECT_EQ(start.labels.state[12], kernel::LabelState::kSuperbasic);
+    // E0, I0 and I1 are met exactly; E1, missed the other way, and E2, with no slack, are not.
+    const Vec x = vec(start.x);
+    const Vec eq_gap = e.qp.Ae * x - e.qp.be;
+    EXPECT_NEAR(eq_gap(0), 0.0, 1e-12);
+    EXPECT_NEAR(eq_gap(1), 1.0, 1e-12);
+    EXPECT_NEAR(eq_gap(2), 1.0, 1e-12);
+    const Vec row_gap = e.qp.Ai * x - e.qp.bi;
+    EXPECT_LE(row_gap.maxCoeff(), 1e-12);
+    EXPECT_NEAR(row_gap(0), 0.0, 1e-12);
+    EXPECT_NEAR(row_gap(1), 0.0, 1e-12);
+
+    // A failed end of another size gives an empty cold start.
+    kernel::KernelStart short_end = failed;
+    short_end.x.pop_back();
+    const kernel::KernelStart empty = widen_start(e, q, short_end, 1e-9);
+    EXPECT_EQ(empty.kind, kernel::StartKind::kCold);
+    EXPECT_TRUE(empty.x.empty());
+    EXPECT_TRUE(empty.labels.state.empty());
+}
+
 // Hock and Schittkowski, problem 19, from its start.
 struct Hs19 : NlpModel {
     Index n() const override { return 2; }

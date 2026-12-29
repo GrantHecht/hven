@@ -1237,6 +1237,9 @@ struct ElasticKernelCounts : SideKernelCounts {
     /// Ladders with a rung that has no answer: ended by the last answered rung, or without one.
     Index ended_by_last_answer = 0;
     Index ended_without_answer = 0;
+    /// Failed ends of the main QP that the adapter took as a rung's start, and those it refused.
+    Index started_from_failed = 0;
+    Index failed_end_refused = 0;
 };
 
 /// @brief The active-set kernel as the engine of a ladder's rungs.
@@ -1246,6 +1249,8 @@ struct ElasticRungKernel {
     ElasticKernelCounts &counts;
     std::optional<std::chrono::steady_clock::time_point> deadline;
     double row_limit = 0.0; ///< of the rungs of this entry; 0: the option (qp_row_limit.h)
+    /// The failed end of the main QP for the first rung, or null. Read only on the first rung.
+    const kernel::KernelStart *failed_end = nullptr;
 };
 
 // Preconditions are documented, not validated: every arm of `seed` degrades to
@@ -1296,11 +1301,12 @@ struct ElasticRungKernel {
 ///               did: an open rung whose violation is proved least ends the ladder, with
 ///               weight_exhausted true. NULL -- the default -- is the ladder without it, unchanged.
 /// @param kernel Non-null, with @p tier and @p qn null, hands every rung to the active-set kernel
-///               (ElasticRungKernel); the walk is not asked. The first rung gets the walk's seed,
-///               the next ones go on from the last rung's point, and every row that misses the
-///               reference point by more than qp.feasibility_tol is relaxed. A rung without an
-///               answer ends the ladder with the last answered one, or as a failed rung if there is
-///               none. NULL -- the default -- is the walk, unchanged.
+///               (ElasticRungKernel); the walk is not asked. The first rung starts from the main
+///               QP's failed end if there is one, else from the walk's seed; the next ones go on
+///               from the last rung's point, and every row that misses the reference point by more
+///               than qp.feasibility_tol is relaxed. A rung without an answer ends the ladder with
+///               the last answered one, or as a failed rung if there is none. NULL -- the default
+///               -- is the walk, unchanged.
 ElasticLadderReport run_elastic_ladder(
     QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
     const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override = std::nullopt,

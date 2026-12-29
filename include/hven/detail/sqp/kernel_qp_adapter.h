@@ -252,6 +252,11 @@ struct KernelQpRequest {
     /// inexact->caller_units, else units.obj * (units.cols ? (*units.cols)(j) : 1). Units of the
     /// wrong length are refused, read or not.
     bool cap_prices = false;
+    /// Labels and point to start from, in place of what `seed` says; `seed` stays the fallback.
+    /// A start is a matter of the path. Neither "optimal" nor "infeasible" rests on anything
+    /// handed over here; a wrong one costs iterations, and with a limit of them
+    /// perhaps the answer.
+    const kernel::KernelStart *start = nullptr;
 };
 
 /// What an answer promises against x = 0.
@@ -338,6 +343,11 @@ struct KernelQpAnswer {
     /// 0 and x_stands_in is set. It is no answer, and nothing about it has been proved.
     std::optional<QpSolution> last_point;
 
+    /// With kInfeasible and an accepted proof: the last point and the last labels of the kernel,
+    /// kind kWarm, for KernelQpRequest::start of a relaxed problem. None with crossed bounds, and
+    /// for a point that is not finite.
+    std::optional<kernel::KernelStart> infeasible_end;
+
     // What the kernel said in its last solve, also without an answer. For reports: no decision is
     // to be made with it.
     int solves = 0; ///< 0: it was not asked, and the rest says nothing. 2: the second is from 0
@@ -359,6 +369,9 @@ struct KernelQpAnswer {
     /// is free, in tr_active, and its z is 0.
     std::optional<QpSolution> left_end;
     kernel::StartKind start = kernel::StartKind::kCold;
+    /// KernelQpRequest::start was given and did not fit; it was ignored and `seed` used as
+    /// without it.
+    bool start_refused = false;
     Index basic_structurals = 0;
     Index superbasics = 0;
     // The work of both solves, also without an answer.

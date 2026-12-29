@@ -2705,6 +2705,7 @@ struct SideAnswer {
     QpSolution solution;
     detail::KernelQpRefusal refusal = detail::KernelQpRefusal::kNone;
     bool taken_refused = false; // KernelQpAnswer::taken_refused
+    bool start_refused = false; // KernelQpAnswer::start_refused
 };
 
 // A subproblem beside the main one -- a rung, a correction -- on the active-set kernel. Without an
@@ -2735,7 +2736,7 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
         a.solution.counters.minor_iters = a.iterations;
         a.solution.counters.factorizations = a.factorizations;
     }
-    return {std::move(a.solution), a.refusal, taken_refused};
+    return {std::move(a.solution), a.refusal, taken_refused, a.start_refused};
 }
 
 // One rung. One that is called infeasible, which it cannot be, is a failed one
@@ -2745,7 +2746,8 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
 QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpProblem &qp,
                                         const QpSolution &seed, const SqpOptions &opts,
                                         const detail::DualSignUnits *units,
-                                        detail::InnerFailures *failures, bool &taken_refused) {
+                                        detail::InnerFailures *failures, bool &taken_refused,
+                                        const detail::kernel::KernelStart *start) {
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
     SideAnswer a = solve_side_on_kernel(detail::InnerPlace::kElasticKernel, kernel.adapter,
                                         {.qp = qp,
@@ -2757,8 +2759,12 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                                          .nlp_feasibility_tol = opts.common.feasibility_tol,
                                          .take_lower_step = true,
                                          .leave_points = false,
-                                         .row_limit = kernel.row_limit},
+                                         .row_limit = kernel.row_limit,
+                                         .start = start},
                                         kernel.counts, /*infeasible_is_failure=*/true, failures);
+    if (start != nullptr) {
+        ++(a.start_refused ? kernel.counts.failed_end_refused : kernel.counts.started_from_failed);
+    }
     taken_refused = a.taken_refused;
     kernel.counts.taken_refused += taken_refused ? 1 : 0;
     return std::move(a.solution);
@@ -2911,8 +2917,13 @@ ElasticLadderReport detail::run_elastic_ladder(
             qs_e = screened_subproblem_failure(elastic.qp);
 #if defined(HVEN_HAS_QP_KERNEL) // nobody hands one over elsewhere
         } else if (kernel != nullptr) {
+            std::optional<detail::kernel::KernelStart> start;
+            if (!has_prev_rung && kernel->failed_end != nullptr) {
+                start = detail::widen_start(elastic, qp, *kernel->failed_end, kernel_limit);
+            }
             qs_e = solve_elastic_rung_on_kernel(*kernel, elastic.qp, seed_elastic, opts,
-                                                dual_sign_units, failures, taken);
+                                                dual_sign_units, failures, taken,
+                                                start ? &*start : nullptr);
             (void)admit_qp_answer(engine, elastic.qp, qs_e);
             if (taken && qs_e.status == QpStatus::kInexact) {
                 detail::take_refused_qp_inexact(qs_e, detail::QpInexactSite::kElastic, out);
@@ -6937,6 +6948,8 @@ struct SqpSolverImpl::MajorState {
     // The kernel's point was reached along negative curvature (KernelQpAnswer::fall_since_left).
     std::optional<double> fall_since_left;
     std::optional<QpSolution> left_end; // KernelQpAnswer's; see take_left_end
+    // The failed end of this major's main QP with a proof; for the first rung of its ladder.
+    std::optional<detail::kernel::KernelStart> infeasible_end;
     // x has passed the first-order test, and the subproblem is asked first
     // (SolveState::way_down_here). `converged` is false meanwhile. Where this major gives no step
     // and does not go on, whatever the reason, the solve ends optimal at x (solve_impl's loop).
@@ -8603,6 +8616,7 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     mj.fall_since_left =
         a.usable() || !walk_behind_kernel_ ? a.fall_since_left : std::optional<double>{};
     mj.left_end = mj.fall_since_left ? std::move(a.left_end) : std::nullopt;
+    mj.infeasible_end = std::move(a.infeasible_end);
     if (!a.usable() && (!walk_behind_kernel_ || deadline_passed(st.kernel_deadline))) {
         // A failed subproblem. Without a last point (an exception, a call that did not begin) the
         // zero step stands in, as for a walk that threw.
@@ -13814,6 +13828,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 detail::qp_row_limit({st.qp, st.x, window, st.solve_scaling,
                                       opts_.common.feasibility_tol, opts_.qp.feasibility_tol,
                                       /*rung=*/true});
+            if (mj.qs.status == QpStatus::kInfeasible && mj.infeasible_end) {
+                rung_kernel->failed_end = &*mj.infeasible_end;
+            }
         }
         const detail::CallerRowUnits row_units = detail::caller_row_units(
             st.solve_scaling, st.eqb.basis.reduces() ? &st.eqb.basis.retained() : nullptr);

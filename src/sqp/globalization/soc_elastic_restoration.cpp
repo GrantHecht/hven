@@ -15,6 +15,7 @@
 // include-what-you-use run: clang-format sorts `detail/sqp/globalization/...`
 // ahead of `detail/sqp/sqp_solver_impl.h`, which would put the three headers BEFORE the
 // definition they depend on and fail to compile.
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -442,6 +443,55 @@ bool LeastViolationTest::proves_least(const Vec &x, const Vec &lambda_e, const V
         }
     }
     return false;
+}
+
+kernel::KernelStart detail::widen_start(const ElasticQp &e, const QpProblem &qp,
+                                        const kernel::KernelStart &failed, double row_limit) {
+    const auto n = static_cast<std::size_t>(e.n_orig);
+    const auto ns = static_cast<std::size_t>(e.ns);
+    const auto me = static_cast<std::size_t>(qp.me());
+    kernel::KernelStart out = failed;
+    auto &[state, side] = out.labels;
+    if (failed.x.size() != n || state.size() != n + me + e.ineq_slack.size() ||
+        side.size() != state.size()) {
+        return {};
+    }
+    const auto after = static_cast<std::ptrdiff_t>(n);
+    out.x.resize(n + ns, 0.0);
+    state.insert(state.begin() + after, ns, kernel::LabelState::kNonbasic);
+    side.insert(side.begin() + after, ns, kernel::NonbasicSide::kLower);
+    // `label` is that of the row, `missing` b - a'x, `entry` the slack's in the row.
+    const auto place = [&](std::size_t label, Index col, double missing, double entry,
+                           kernel::NonbasicSide at) {
+        const auto slack = static_cast<std::size_t>(col);
+        if (!(std::abs(missing) > row_limit) || !(missing / entry > 0.0)) {
+            return;
+        }
+        out.x[slack] = std::min(missing / entry, e.qp.upper(col));
+        const bool basic = state[label] == kernel::LabelState::kBasic;
+        state[slack] = basic ? kernel::LabelState::kBasic : kernel::LabelState::kSuperbasic;
+        if (basic) {
+            state[label] = kernel::LabelState::kNonbasic;
+            side[label] = at;
+        }
+    };
+    const Eigen::Map<const Vec> x(failed.x.data(), e.n_orig);
+    const Vec eq = qp.be - qp.Ae * x;
+    const Vec ineq = qp.bi - qp.Ai * x;
+    for (std::size_t k = 0; k < me; ++k) {
+        const auto row = static_cast<Index>(k);
+        if (const Index col = e.eq_slack[k]; col != kNoSlack) {
+            place(n + ns + k, col, eq(row), e.qp.Ae.coeff(row, col), kernel::NonbasicSide::kLower);
+        }
+    }
+    for (std::size_t k = 0; k < e.ineq_slack.size(); ++k) {
+        const auto row = static_cast<Index>(k);
+        if (const Index col = e.ineq_slack[k]; col != kNoSlack) {
+            place(n + ns + me + k, col, ineq(row), e.qp.Ai.coeff(row, col),
+                  kernel::NonbasicSide::kUpper);
+        }
+    }
+    return out;
 }
 
 QpSolution detail::elastic_seed(const ElasticQp &e, const QpSolution &failed) {

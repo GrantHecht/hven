@@ -25,6 +25,7 @@
 
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/detail/sqp/globalization/elastic.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 
 #include "qp/support/fp_mode.h"
@@ -1615,6 +1616,154 @@ TEST(KernelQpAdapter, AWarmStartGoesOnWithAnotherWindow) {
     const KernelQpAnswer a = solve_in(1.0); // both sides of the window now, and the row is loose
     expect_answer(p.qp, a, {1.0, 1.0}, {}, {0.0}, {0.0, 0.0}, 1.0);
     EXPECT_EQ(a.start, kernel::StartKind::kWarm);
+}
+
+// A first rung of an infeasible QP with 22 rows: the chain sum x = 11 and sum x = 12 on [0, 1]^22
+// leaves a linear objective to fill the first eleven variables. Without a start the rung must find
+// that vertex; from the failed end's point and labels it is already there (or one variable away).
+TEST(KernelQpAdapter, AFirstRungStartedFromTheFailedEndTakesFewerIterations) {
+    const Index n = 22;
+    Doubles g(n, 1.0);
+    for (Index j = 0; j < 11; ++j) {
+        g[static_cast<std::size_t>(j)] = 0.0;
+    }
+    Problem p(g, Doubles(n, 0.0), Doubles(n, 1.0));
+    const Rows eq(2, Doubles(n, 1.0));
+    p.equalities(eq, {11.0, 12.0});
+    Rows le(20, Doubles(n, 0.0));
+    for (Index j = 0; j < 20; ++j) {
+        le[static_cast<std::size_t>(j)][static_cast<std::size_t>(j)] = 1.0;
+    }
+    p.inequalities(le, Doubles(20, 2.0));
+    ASSERT_GE(p.qp.me() + p.qp.mi(), 20);
+
+    KernelQpAdapter main{QpOptions{}};
+    const KernelQpAnswer failed = main.solve({.qp = p.qp});
+    ASSERT_TRUE(failed.usable()) << to_string(failed.refusal);
+    ASSERT_EQ(failed.solution.status, QpStatus::kInfeasible);
+    ASSERT_TRUE(failed.infeasible_end.has_value());
+    EXPECT_EQ(failed.infeasible_end->kind, kernel::StartKind::kWarm);
+
+    const ElasticQp e = build_elastic_subproblem(p.qp, kInf, kElasticRhoInit, 1e-6);
+    ASSERT_EQ(e.ns, 2);
+    const kernel::KernelStart start = widen_start(e, p.qp, *failed.infeasible_end, 1e-9);
+    ASSERT_EQ(start.x.size(), static_cast<std::size_t>(e.qp.n()));
+
+    const auto solve_rung = [&](const kernel::KernelStart *s) {
+        KernelQpAdapter adapter{QpOptions{}};
+        return adapter.solve({.qp = e.qp, .start = s});
+    };
+    const KernelQpAnswer without = solve_rung(nullptr);
+    const KernelQpAnswer with = solve_rung(&start);
+    ASSERT_TRUE(without.usable()) << to_string(without.refusal);
+    ASSERT_TRUE(with.usable()) << to_string(with.refusal);
+    EXPECT_FALSE(without.start_refused);
+    EXPECT_FALSE(with.start_refused);
+    EXPECT_EQ(with.solution.status, without.solution.status);
+    EXPECT_EQ(with.solution.status, QpStatus::kOptimal);
+    ASSERT_EQ(with.solution.x.size(), without.solution.x.size());
+    EXPECT_LE((with.solution.x - without.solution.x).lpNorm<Eigen::Infinity>(), 1e-8);
+    const double v_without = e.slack_violations(without.solution.x).lpNorm<1>();
+    const double v_with = e.slack_violations(with.solution.x).lpNorm<1>();
+    EXPECT_NEAR(v_with, v_without, 1e-8);
+    EXPECT_LT(with.iterations, without.iterations);
+}
+
+// A start that does not fit is ignored as if it were not there: the answer is the answer without
+// one, bit for bit, and start_refused says so.
+TEST(KernelQpAdapter, AStartThatDoesNotFitIsRefusedLikeNone) {
+    Problem p({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
+    p.equalities({{1.0, 1.0}}, {4.0});
+    p.inequalities({{1.0, 0.0}}, {3.0});
+    const auto fresh = [&] {
+        KernelQpAdapter adapter{QpOptions{}};
+        return adapter.solve({.qp = p.qp});
+    };
+    const KernelQpAnswer base = fresh();
+    ASSERT_TRUE(base.usable()) << to_string(base.refusal);
+    EXPECT_FALSE(base.start_refused);
+
+    kernel::KernelStart good;
+    good.kind = kernel::StartKind::kWarm;
+    good.x.assign(2, 0.0);
+    good.labels.state.assign(4, kernel::LabelState::kNonbasic);
+    good.labels.side.assign(4, kernel::NonbasicSide::kLower);
+    std::vector<kernel::KernelStart> bad;
+    kernel::KernelStart wrong_length = good;
+    wrong_length.x.push_back(0.0);
+    bad.push_back(wrong_length);
+    kernel::KernelStart short_labels = good;
+    short_labels.labels.state.pop_back();
+    bad.push_back(short_labels);
+    kernel::KernelStart nan_start = good;
+    nan_start.x[0] = std::numeric_limits<double>::quiet_NaN();
+    bad.push_back(nan_start);
+    kernel::KernelStart too_many_basic = good;
+    too_many_basic.labels.state[0] = kernel::LabelState::kBasic;
+    too_many_basic.labels.state[1] = kernel::LabelState::kBasic;
+    too_many_basic.labels.state[2] = kernel::LabelState::kBasic;
+    bad.push_back(too_many_basic);
+
+    for (const kernel::KernelStart &start : bad) {
+        KernelQpAdapter adapter{QpOptions{}};
+        const KernelQpAnswer a = adapter.solve({.qp = p.qp, .start = &start});
+        EXPECT_TRUE(a.start_refused);
+        EXPECT_EQ(a.start, base.start);
+        EXPECT_EQ(a.status, base.status);
+        EXPECT_EQ(a.iterations, base.iterations);
+        EXPECT_EQ(a.solution.x, base.solution.x);
+        EXPECT_EQ(a.solution.lambda_e, base.solution.lambda_e);
+        EXPECT_EQ(a.solution.lambda_i, base.solution.lambda_i);
+    }
+}
+
+// On a convex QP, a planted label is a matter of the path only: a wrong side on each variable in
+// turn, or every row held, still gives the same optimal point.
+TEST(KernelQpAdapter, APlantedWrongLabelOnAConvexQpChangesNoAnswer) {
+    Problem p({-2.0, -2.0, -2.0}, {0.0, 0.0, 0.0}, {10.0, 10.0, 10.0});
+    p.hessian({{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    p.equalities({{1.0, 1.0, 1.0}}, {3.0});
+    p.inequalities({{1.0, 0.0, 0.0}}, {2.0});
+    KernelQpAdapter base_adapter{QpOptions{}};
+    const KernelQpAnswer base = base_adapter.solve({.qp = p.qp});
+    ASSERT_TRUE(base.usable()) << to_string(base.refusal);
+    ASSERT_EQ(base.solution.status, QpStatus::kOptimal);
+    const Vec target = base.solution.x;
+    const kernel::StartingLabels *labels = base_adapter.warm_labels(base.solution);
+    ASSERT_NE(labels, nullptr);
+
+    kernel::KernelStart good;
+    good.kind = kernel::StartKind::kWarm;
+    good.x.assign(target.data(), target.data() + target.size());
+    good.labels = *labels;
+    const auto expect_optimal = [&](const kernel::KernelStart &start) {
+        KernelQpAdapter adapter{QpOptions{}};
+        const KernelQpAnswer a = adapter.solve({.qp = p.qp, .start = &start});
+        ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+        EXPECT_FALSE(a.start_refused);
+        EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+        ASSERT_EQ(a.solution.x.size(), target.size());
+        EXPECT_LE((a.solution.x - target).lpNorm<Eigen::Infinity>(), 1e-8);
+    };
+    for (Index j = 0; j < 3; ++j) {
+        SCOPED_TRACE(j);
+        kernel::KernelStart wrong = good;
+        const auto u = static_cast<std::size_t>(j);
+        const kernel::NonbasicSide side = target(j) == p.qp.lower(j) ? kernel::NonbasicSide::kUpper
+                                                                     : kernel::NonbasicSide::kLower;
+        wrong.labels.state[u] = kernel::LabelState::kNonbasic;
+        wrong.labels.side[u] = side;
+        wrong.x[u] = side == kernel::NonbasicSide::kLower ? p.qp.lower(j) : p.qp.upper(j);
+        expect_optimal(wrong);
+    }
+    kernel::KernelStart all_rows_held = good;
+    for (Index i = 0; i < p.qp.me() + p.qp.mi(); ++i) {
+        const auto u = static_cast<std::size_t>(3 + i);
+        all_rows_held.labels.state[u] = kernel::LabelState::kNonbasic;
+        all_rows_held.labels.side[u] =
+            i < p.qp.me() ? kernel::NonbasicSide::kLower : kernel::NonbasicSide::kUpper;
+    }
+    expect_optimal(all_rows_held);
 }
 
 // ---- many small problems ---------------------------------------------------------------------

@@ -798,6 +798,23 @@ bool puts_point_in_doubt(Refusal why) {
     return false;
 }
 
+// With a proof of infeasibility, the end that it is about: the point and the labels, moved out
+// before the workspace takes the result back. A point that is not finite or has a wrong size
+// gives none.
+void move_infeasible_end(const KernelData &d, KernelResult &r, std::optional<KernelStart> &out) {
+    const std::size_t labels = at(d.n + d.rows);
+    if (r.x.size() != at(d.n) || r.labels.state.size() != labels ||
+        r.labels.side.size() != labels || !all_finite(r.x.data(), r.x.size())) {
+        return;
+    }
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = std::move(r.x);
+    start.labels.state = std::move(r.labels.state);
+    start.labels.side = std::move(r.labels.side);
+    out = std::move(start);
+}
+
 // From x = 0, with the equality rows and those sides that held `r` and are 0 themselves.
 KernelStart start_from_zero(const KernelData &d, const KernelResult &r) {
     KernelStart start;
@@ -822,11 +839,25 @@ void KernelQpAdapter::Impl::first_start(const Call &c) {
     start.x.clear();
     start.labels.state.clear();
     start.labels.side.clear();
+    const KernelData &d = c.data;
+    if (const KernelStart *offered = c.request.start; offered != nullptr) {
+        const std::size_t labels = at(d.n + d.rows);
+        const auto basic = static_cast<Index>(std::count(
+            offered->labels.state.begin(), offered->labels.state.end(), LabelState::kBasic));
+        if (offered->x.size() == at(d.n) && offered->labels.state.size() == labels &&
+            offered->labels.side.size() == labels &&
+            all_finite(offered->x.data(), offered->x.size()) && basic <= d.rows) {
+            start.kind = StartKind::kWarm;
+            start.x = offered->x;
+            start.labels = offered->labels;
+            return;
+        }
+        c.answer.start_refused = true;
+    }
     const QpSolution *seed = c.request.seed;
     if (seed == nullptr) {
         return;
     }
-    const KernelData &d = c.data;
     if (seed->x.size() == d.n) {
         start.x.assign(seed->x.data(), seed->x.data() + d.n);
     }
@@ -1262,6 +1293,9 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
     if (why == Refusal::kNone) {
         if (r.status == KernelStatus::kInfeasible) {
             why = prove(c, r, s);
+            if (why == Refusal::kNone) {
+                move_infeasible_end(c.data, r, answer.infeasible_end);
+            }
         } else {
             compare(c, s);
             count.zero_read += answer.zero.read ? 1 : 0;

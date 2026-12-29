@@ -1067,18 +1067,25 @@ void expect_same_answer(const KernelQpAnswer &a, const KernelQpAnswer &b) {
     const auto plain = [](const KernelQpAnswer &o) {
         const auto &[refusal, solution, proof_e, proof_i, window_cuts, without_window, sides_let_go,
                      let_go, against_zero, taken_refused, zero, zero_first_excess, last_point,
-                     solves, status, reason, basis_reason, report, columns_aside, search, searched,
-                     fall_since_left, left_end, start, basic_structurals, superbasics, iterations,
-                     factorizations] = o;
+                     infeasible_end, solves, status, reason, basis_reason, report, columns_aside,
+                     search, searched, fall_since_left, left_end, start, start_refused,
+                     basic_structurals, superbasics, iterations, factorizations] = o;
         return std::tie(refusal, proof_e, proof_i, window_cuts, without_window, sides_let_go,
                         against_zero, taken_refused, zero_first_excess, solves, status, reason,
                         basis_reason, report, columns_aside, search, fall_since_left, start,
-                        basic_structurals, superbasics, iterations, factorizations);
+                        start_refused, basic_structurals, superbasics, iterations, factorizations);
     };
     test_support::expect_same_members(plain(a), plain(b), "KernelQpAnswer, its plain members");
     expect_same_solution(a.solution, b.solution);
     expect_same_solution(a.last_point, b.last_point);
     expect_same_solution(a.left_end, b.left_end);
+    EXPECT_EQ(a.infeasible_end.has_value(), b.infeasible_end.has_value());
+    if (a.infeasible_end && b.infeasible_end) {
+        EXPECT_EQ(a.infeasible_end->kind, b.infeasible_end->kind);
+        EXPECT_EQ(a.infeasible_end->x, b.infeasible_end->x);
+        EXPECT_EQ(a.infeasible_end->labels.state, b.infeasible_end->labels.state);
+        EXPECT_EQ(a.infeasible_end->labels.side, b.infeasible_end->labels.side);
+    }
     const auto let_go = [](const LetGoMeasure &o) {
         const auto &[multiplier, relative, gain, decrease] = o;
         return std::tie(multiplier, relative, gain, decrease);

@@ -31,6 +31,10 @@
 
 namespace hven::detail {
 
+namespace kernel {
+struct KernelStart;
+}
+
 // The penalty ladder: rho STARTS at kElasticRhoInit, or -- when infeasibility evidence prices the
 // violation higher -- at that norm CAPPED at kElasticRhoMax, and is multiplied by kElasticRhoFactor
 // until the relaxation closes or rho reaches it: six escalations from the floor, SEVEN solves.
@@ -370,6 +374,16 @@ class LeastViolationTest {
 /// ignores a wrongly-sized seed block silently, and the seed is an optimization,
 /// never a correctness input.
 QpSolution elastic_seed(const ElasticQp &e, const QpSolution &failed);
+
+/// @brief The start of the first rung from the end of the QP that was proved infeasible: its point
+/// and its labels, with the slacks at 0. Where the point misses a relaxed row by more than
+/// `row_limit`, to the side on which the slack helps, the slack takes up the miss, up to its
+/// ceiling, and the place of the row's label in the basis; its column is a multiple of that
+/// label's, so the basis stays regular. If the row's label is not basic the slack is superbasic.
+/// Every other missed row is left to the kernel. A matter of the path alone, as every start. Empty
+/// (kCold) if the sizes do not fit.
+kernel::KernelStart widen_start(const ElasticQp &e, const QpProblem &qp,
+                                const kernel::KernelStart &failed, double row_limit);
 
 /// @brief THE WITNESS START (`SqpOptions::elastic_witness_start`): moves `seed.x`
 /// to the witness (p_ref, |r_j| / sigma_j), which satisfies the bounds and, to the construction's

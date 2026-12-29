@@ -789,6 +789,53 @@ TEST_F(KernelElasticRungs, TheFallBackToATakenRungKeepsItsMark) {
     EXPECT_FALSE(l.report.weight_exhausted);
 }
 
+// min -5000 x  s.t.  x + 2 <= 0, |x| <= 1. The first QP is infeasible. At the
+// weight 100 the first rung uses all of its slack and stops at x = 0; the ladder climbs on.
+struct SteepPoint final : NlpModel {
+    Vec lo = Vec::Constant(1, -1.0);
+    Vec up = Vec::Constant(1, 1.0);
+    Index n() const override { return 1; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override { return -5000.0 * x(0); }
+    Vec eval_grad(const Vec &) const override { return Vec::Constant(1, -5000.0); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, x(0) + 2.0); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return SpMatRM(1, 1);
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &) const override {
+        SpMatRM j(1, 1);
+        j.insert(0, 0) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    const Vec &lower() const override { return lo; }
+    const Vec &upper() const override { return up; }
+    Vec start_point() const override { return Vec::Zero(1); }
+};
+
+TEST_F(KernelElasticRungs, FirstRungsStartFromFailedEndOncePerLadder) {
+    SqpOptions o = quiet(10.0);
+    o.common.max_iterations = 1;
+    const Solved r = solve(SteepPoint(), o);
+    ASSERT_GE(r.ladders(), 1);
+    EXPECT_GE(r.counters.diagnostics.elastic_escalations, 1);
+    EXPECT_GT(r.rungs.asked, r.ladders());
+    EXPECT_EQ(r.rungs.started_from_failed, r.ladders());
+    EXPECT_EQ(r.rungs.failed_end_refused, 0);
+}
+
+TEST_F(KernelElasticRungs, AMainQpRefusedWithoutAProofLeavesNoFailedEnd) {
+    refuse_the_main_calls([](int, KernelResult &r) { put_off_the_rows(r); });
+    const Solved r = solve(far_line(), quiet(0.5));
+    ASSERT_GE(r.ladders(), 1);
+    EXPECT_EQ(r.kernel.infeasible, 0);
+    EXPECT_EQ(r.rungs.started_from_failed, 0);
+    EXPECT_EQ(r.rungs.failed_end_refused, 0);
+}
+
 // min x0  s.t.  1 <= 0, |x| <= 1.
 struct NoPoint final : NlpModel {
     Vec lo = Vec::Constant(1, -1.0);
