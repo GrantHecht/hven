@@ -762,6 +762,110 @@ QpProblem constant_row() {
     return qp;
 }
 
+// The rung closes the rows and is taken although the rule refuses its answer: its step is the
+// ladder's, its prices are not verified and the project zeroes them.
+TEST_F(KernelElasticRungs, ATakenRungThatClosesTheRowsKeepsOnlyItsStep) {
+    read_as_far_from_a_minimizer(0);
+    const QpProblem qp = one_row(-1.0, 0.5);
+    const Ladder l = climb(qp);
+    ASSERT_EQ(l.report.qp_status, QpStatus::kOptimal);
+    EXPECT_GE(l.rungs.taken_refused, 1);
+    EXPECT_EQ(l.rungs.optimal, 0);
+    EXPECT_TRUE(l.report.closed);
+    EXPECT_FALSE(l.report.prices_verified);
+    ASSERT_EQ(l.report.qs_e.x.size(), 1);
+    EXPECT_NEAR(l.report.qs_e.x(0), 0.5, 1e-12);
+    ASSERT_EQ(l.report.qs_e.lambda_i.size(), 1);
+    EXPECT_NEAR(l.report.qs_e.lambda_i(0), 1.0, 1e-6);
+    const QpSolution step =
+        elastic_project(l.report.elastic, qp, l.report.qs_e, l.report.prices_verified);
+    EXPECT_NEAR(step.x(0), 0.5, 1e-12);
+    EXPECT_TRUE(step.lambda_i.isZero(0.0));
+    EXPECT_TRUE(step.z.isZero(0.0));
+    EXPECT_EQ(step.ineq_active, l.report.qs_e.ineq_active);
+    // The old carry, on the same rung, would have passed the refused price through.
+    const QpSolution carried =
+        elastic_project(l.report.elastic, qp, l.report.qs_e, l.report.closed);
+    EXPECT_NEAR(carried.lambda_i(0), l.report.qs_e.lambda_i(0), 0.0);
+}
+
+// A closed rung the rule accepts hands its multipliers over as before.
+TEST_F(KernelElasticRungs, AClosedAcceptedRungHandsItsMultipliersOver) {
+    const QpProblem qp = one_row(-1.0, 0.5);
+    const Ladder l = climb(qp);
+    ASSERT_EQ(l.report.qp_status, QpStatus::kOptimal);
+    EXPECT_EQ(l.rungs.taken_refused, 0);
+    EXPECT_TRUE(l.report.closed);
+    EXPECT_TRUE(l.report.prices_verified);
+    ASSERT_EQ(l.report.qs_e.lambda_i.size(), 1);
+    EXPECT_NEAR(l.report.qs_e.lambda_i(0), 1.0, 1e-6);
+    const QpSolution step =
+        elastic_project(l.report.elastic, qp, l.report.qs_e, l.report.prices_verified);
+    EXPECT_NEAR(step.x(0), 0.5, 1e-12);
+    EXPECT_TRUE((step.lambda_i.array() == l.report.qs_e.lambda_i.array()).all());
+    EXPECT_GT(std::abs(step.lambda_i(0)), 0.5);
+}
+
+// A taken rung whose step neither closes the rows nor lowers the violation is dropped; the
+// accepted rung before it is handed back with taken false, so its prices are the verified ones.
+TEST_F(KernelElasticRungs, ADroppedTakenRungHandsBackTheAcceptedOnesMultipliers) {
+    struct LadderSeamGuard {
+        LadderSeamGuard() { detail::testing::SqpLadderSeam::reset(); }
+        ~LadderSeamGuard() { detail::testing::SqpLadderSeam::reset(); }
+    } const ladder_guard;
+    const QpProblem qp = constant_row();
+    const double start_rho = 1e7;
+    const auto run = [&](double rho_0) {
+        const SqpOptions opts;
+        QpEngine engine(opts.qp, 0, linear::DensePolicy::kNever, QpExperimental{});
+        KernelQpAdapter adapter(opts.qp);
+        Ladder l;
+        ElasticRungKernel kernel{adapter, nullptr, l.rungs};
+        l.report = run_elastic_ladder(engine, qp, ElasticSeedSource{}, 10.0, opts, l.counters,
+                                      std::optional<double>(rho_0), nullptr, nullptr, nullptr, kInf,
+                                      -1, nullptr, nullptr, &l.stop, &kernel);
+        return l;
+    };
+
+    // Control: the second rung has no answer, so the ladder's own fallback hands the first back.
+    detail::testing::SqpLadderSeam::off_rows_inloop_rungs = 1;
+    detail::testing::SqpLadderSeam::report_reads_slacks_only = true;
+    Seam::on_result = [call = 0](int solve, KernelResult &r) mutable {
+        call += solve == 1 ? 1 : 0;
+        if (call == 2) {
+            refuse(r);
+        }
+    };
+    const Ladder control = run(start_rho);
+    ASSERT_EQ(control.report.qp_status, QpStatus::kOptimal);
+    ASSERT_EQ(control.rungs.taken_refused, 0);
+    EXPECT_TRUE(control.report.closed);
+    EXPECT_TRUE(control.report.prices_verified);
+    ASSERT_EQ(control.report.qs_e.lambda_i.size(), 1);
+    ASSERT_GT(std::abs(control.report.qs_e.lambda_i(0)), 0.0);
+    const QpSolution control_step = elastic_project(control.report.elastic, qp, control.report.qs_e,
+                                                    control.report.prices_verified);
+    ASSERT_GT(std::abs(control_step.lambda_i(0)), 0.0);
+
+    // The second rung is refused as inexact, taken for its step and dropped at the end.
+    Seam::reset();
+    detail::testing::SqpLadderSeam::off_rows_inloop_rungs = 1;
+    detail::testing::SqpLadderSeam::report_reads_slacks_only = true;
+    read_as_far_from_a_minimizer(2);
+    const Ladder l = run(start_rho);
+    ASSERT_EQ(l.report.qp_status, QpStatus::kOptimal);
+    EXPECT_EQ(l.rungs.taken_refused, 1);
+    EXPECT_TRUE(l.report.closed);
+    EXPECT_TRUE(l.report.prices_verified);
+    EXPECT_EQ(l.report.qs_e.x, control.report.qs_e.x);
+    ASSERT_EQ(l.report.qs_e.lambda_i.size(), 1);
+    EXPECT_EQ(l.report.qs_e.lambda_i, control.report.qs_e.lambda_i);
+    const QpSolution step =
+        elastic_project(l.report.elastic, qp, l.report.qs_e, l.report.prices_verified);
+    EXPECT_TRUE((step.lambda_i.array() == control_step.lambda_i.array()).all());
+    EXPECT_GT(std::abs(step.lambda_i(0)), 0.0);
+}
+
 // A step that only lowers the objective is good for climbing on and is not handed back: a taken
 // rung that keeps that mark is what the ladder falls back to when the next one has no answer.
 TEST_F(KernelElasticRungs, TheFallBackToATakenRungKeepsItsMark) {

@@ -1728,8 +1728,7 @@ TEST(Rf1RetryLadderSeam, ARepeatedSubproblemFailureStillPropagates) {
                     static_cast<long>(sol.counters.elastic_activations), sol.message.c_str());
         EXPECT_EQ(sol.status, SolveStatus::kNumericalError);
         EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
-        EXPECT_EQ(sol.message,
-                  "numerical error: the QP subproblem failed and its retry budget was spent");
+        EXPECT_EQ(sol.message, "numerical error: the QP subproblem failed and no retry was left");
         // 12b-2: the stepless start record, the routed failure's record (same point) and the
         // TERMINAL record of the failure that ended the solve (same point again).
         ASSERT_EQ(sol.history.size(), 3u);
@@ -1836,8 +1835,7 @@ TEST(Rf1RetryLadderSeam, ARowScaledExitInsideTheTierOnlyInEngineUnitsKeepsItsFai
     EXPECT_GT(sol.stationarity, tier);
     EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
     EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
-    EXPECT_EQ(sol.message,
-              "numerical error: the QP subproblem failed and its retry budget was spent");
+    EXPECT_EQ(sol.message, "numerical error: the QP subproblem failed and no retry was left");
     EXPECT_EQ(sol.x(0), 0.0);
     EXPECT_EQ(sol.x(1), 2.0);
 

@@ -11331,8 +11331,9 @@ TEST(SqpSolverCertifiedFallback, P2bOpenButReducedSlacksReturnKOptimalWithMultip
     EXPECT_TRUE(run.report->reduced);
     EXPECT_GT(run.report->slack_l1, SqpOptions{}.common.feasibility_tol);
     EXPECT_EQ(run.qs.status, QpStatus::kOptimal);
-    // ZEROED, NOT CARRIED: `carry_multipliers` is `closed`, and a body that used `usable` here
-    // would feed lambda_e forced to rho by stationarity in s_j straight into eval_hess.
+    // ZEROED, NOT CARRIED: `carry_multipliers` is `prices_verified` (closed and not taken), and
+    // a body that used `usable` here would feed lambda_e forced to rho by stationarity in s_j
+    // straight into eval_hess.
     ASSERT_GT(run.qs.lambda_e.size(), 0);
     EXPECT_TRUE(run.qs.lambda_e.isZero(0.0)) << run.qs.lambda_e.transpose();
     EXPECT_TRUE(run.qs.z.isZero(0.0)) << run.qs.z.transpose();

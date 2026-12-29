@@ -683,8 +683,8 @@ TEST(Rf1MinorCapExit, TheCappedExitIsStalledBesideItsOwnStopReason) {
     ASSERT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
     EXPECT_EQ(out.status, SolveStatus::kStalled);
     EXPECT_EQ(out.stop_reason, StopReason::kSubproblemIterationLimit);
-    EXPECT_EQ(out.message, "stalled: the QP subproblem reached its minor-iteration cap and its "
-                           "retry budget was spent");
+    EXPECT_EQ(out.message, "stalled: the QP subproblem reached its minor-iteration cap and no "
+                           "retry was left");
     EXPECT_TRUE(out.best_iterate.has_value()) << "a kStalled exit keeps its best iterate";
 }
 

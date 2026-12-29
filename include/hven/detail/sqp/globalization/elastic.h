@@ -420,8 +420,10 @@ void place_elastic_seed_at_witness(const ElasticQp &e, const QpProblem &qp, QpSo
 /// parameters wearing the shape of prices; feeding them to eval_hess would
 /// build the next Hessian out of rho. They are zeroed instead, exactly as the
 /// engine zeroes multipliers on its own kInfeasible/kNumericalError exits and
-/// for the identical reason. When the relaxation CLOSED (every slack at 0)
-/// there is no contamination: the elastic solution then satisfies every
+/// for the identical reason. It is also false for a rung taken for its step
+/// although the rule refuses its answer: its stationarity was not verified.
+/// When the relaxation CLOSED (every slack at 0) and the rung was accepted, there
+/// is no contamination: the elastic solution then satisfies every
 /// original row, solves the UNRELAXED subproblem, and its multipliers are that
 /// subproblem's.
 QpSolution elastic_project(const ElasticQp &e, const QpProblem &qp, const QpSolution &aug,

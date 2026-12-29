@@ -1132,6 +1132,11 @@ struct ElasticLadderReport {
     /// kOptimal, and slack_l1 + rung_residual_l1 within feas_tol, read in the caller's units where
     /// a row is scaled: shut.
     bool closed = false;
+    /// The rung handed back closed its rows and was not taken although the rule refuses its
+    /// answer: its row and bound multipliers are the unrelaxed subproblem's own. `closed` alone
+    /// is not enough, because a rung of the active-set kernel can be taken for its step while
+    /// its stationarity was refused.
+    bool prices_verified = false;
     /// closed as read in the solver's units alone, where `closed` also reads the caller's; a merit,
     /// read only where the radius may widen.
     bool closed_in_solver_units = false;

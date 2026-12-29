@@ -691,6 +691,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   iterations and a limit of 100 without a word on the difference. The message now reads
   `iteration limit reached (max_iterations = 100: 38 main iterations and 62 in restoration)`. A
   solve without restoration iterations keeps the old text.
+- **Changed: the messages of a failed QP subproblem and of a QP subproblem stopped at its
+  minor-iteration cap say "no retry was left".** They read "the QP subproblem failed and its retry
+  budget was spent" and "the QP subproblem reached its minor-iteration cap and its retry budget was
+  spent", also where retries were left in number but none applied. Only the text changes.
 - **Changed: the console line for an elastic ladder that gives no usable step.** It read `elastic
   ladder exhausted after 6 rungs` and now reads `elastic ladder without a usable step, 6 rungs above
   the first`. The number always was that of the rungs above the first, and the line never said

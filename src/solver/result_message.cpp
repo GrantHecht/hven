@@ -227,8 +227,8 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         return linearized_infeasibility_message(result, detail, proved_distance);
     case SolveStatus::kStalled:
         if (reason == StopReason::kSubproblemIterationLimit) {
-            return "stalled: the QP subproblem reached its minor-iteration cap and its retry "
-                   "budget was spent";
+            return "stalled: the QP subproblem reached its minor-iteration cap and no retry "
+                   "was left";
         }
         if (reason == StopReason::kRestorationStalled) {
             return "stalled: the restoration phase made no progress over its stall window and "
@@ -258,7 +258,7 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         case StopReason::kSubproblemFailure:
             // The detail: a subproblem that could not be built, which has no retry.
             return detail.empty()
-                       ? "numerical error: the QP subproblem failed and its retry budget was spent"
+                       ? "numerical error: the QP subproblem failed and no retry was left"
                        : with_detail("numerical error: the QP subproblem failed", detail);
         case StopReason::kRestorationRefused:
             return "numerical error: feasibility restoration was requested and could not be "

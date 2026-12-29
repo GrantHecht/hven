@@ -2186,11 +2186,11 @@ SsnStart detail::ssn_start_from_qp_seed(const QpSolution *seed, const QpProblem 
     return start;
 }
 
-// THE DISPROVED ENTRY'S SEED -- rung A's certified solution, in the
+// THE DISPROVED ENTRY'S SEED -- rung A's solution, in the
 // tier's own currency. `certified` is `certified_feasibility_fallback`'s return on
-// the DISPROVED arm, i.e. `elastic_project(..., carry_multipliers=true)`: already
-// projected out of the elastic space (the `ns` slack columns dropped) and carrying
-// the original subproblem's multipliers.
+// the DISPROVED arm, i.e. `elastic_project(..., carry_multipliers=report.prices_verified)`:
+// already projected out of the elastic space (the `ns` slack columns dropped), and
+// carrying the original subproblem's multipliers where the rung's prices were verified.
 //
 // THE DUAL BLOCKS ONLY (the same rule the engine's
 // cross-major carry obeys at the seed selection below): a new major is a new
@@ -3117,6 +3117,7 @@ ElasticLadderReport detail::run_elastic_ladder(
             exhausted_exit = false;
             if (has_prev_rung && !prev_taken) {
                 qs_e = std::move(qs_e_prev);
+                taken = prev_taken;
             } else {
                 qs_e.status = QpStatus::kNumericalError;
             }
@@ -3215,6 +3216,7 @@ ElasticLadderReport detail::run_elastic_ladder(
     report.rung_residual_l1 = rung_residual_l1;
     report.p_elastic = p_elastic;
     report.closed = closed;
+    report.prices_verified = closed && !taken;
     report.closed_in_solver_units =
         qs_e.status == QpStatus::kOptimal && step_violation_bound <= opts.common.feasibility_tol;
     report.reduced = reduced;
@@ -3339,8 +3341,8 @@ QpSolution detail::certified_feasibility_fallback(
     }
     // RUNG A OWNS THE ANSWER, whichever verdict it carries: the three arms below are the
     // rung-A-owned side of the ENTRY partition, whose fourth arm is the rung-B return above.
-    QpSolution qs =
-        elastic_project(report.elastic, qp, report.qs_e, /*carry_multipliers=*/report.closed);
+    QpSolution qs = elastic_project(report.elastic, qp, report.qs_e,
+                                    /*carry_multipliers=*/report.prices_verified);
     if (!report.usable) {
         // THE EXHAUSTION CERTIFICATE, and the only kInfeasible this function SYNTHESIZES (rung
         // B's own passes through verbatim): the relaxation is still open at the ladder's
@@ -8315,8 +8317,8 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         emit_trace_fallback_verdict(fallback_verdict);
         // --- 5b. THE DISPROVED ENTRY'S RECOVERABLE STATE ---
         // The escape above dropped the carry; a DISPROVAL then says the relaxation
-        // shut, so `qs` is a certified solution of THIS subproblem with carried
-        // multipliers. Offered to the next entry through the SAME staged-seed slot
+        // shut, so `qs` is a solution of THIS subproblem with its verified prices.
+        // Offered to the next entry through the SAME staged-seed slot
         // the warm currency uses -- no second entry point -- and subject to the same
         // size gate there ("degrade cold" when a block does not match).
         // The two other verdicts keep today's cold path: neither exhaustion nor a
@@ -13757,7 +13759,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
 #endif
         if (ladder_usable && !mj.off_rows(mj.row.violation_l1, opts_.common.feasibility_tol)) {
             elastic_answer = elastic_project(report.elastic, st.qp, report.qs_e,
-                                             /*carry_multipliers=*/report.closed);
+                                             /*carry_multipliers=*/report.prices_verified);
 #ifdef HVEN_TESTING
             replace_elastic_step(*elastic_answer);
 #endif
@@ -13917,7 +13919,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
 
         mj.qs = elastic_answer ? std::move(*elastic_answer)
                                : elastic_project(report.elastic, st.qp, report.qs_e,
-                                                 /*carry_multipliers=*/report.closed);
+                                                 /*carry_multipliers=*/report.prices_verified);
 #ifdef HVEN_TESTING
         if (mj.row.violation_l1 > opts_.common.feasibility_tol) {
             replace_elastic_step(mj.qs);

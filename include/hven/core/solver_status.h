@@ -321,8 +321,8 @@ enum class StopReason {
     /// feasibility_tol (at a point within it the verdict is kStalled, kStageStalled).
     /// Verdict kInfeasible, uncertified (`infeasibility_certified` false). Interior-point.
     kRestorationLocallyInfeasible = 8,
-    /// The QP subproblem failed (`QpStatus::kNumericalError`) and its retry budget
-    /// was spent, or an exception ended the building of its quasi-Newton form, which
+    /// The QP subproblem failed (`QpStatus::kNumericalError`) and no retry was left,
+    /// or an exception ended the building of its quasi-Newton form, which
     /// is not retried. Verdict kNumericalError (kAcceptable at an acceptable point). A QP stopped
     /// by its minor-iteration cap is kSubproblemIterationLimit instead. SQP.
     kSubproblemFailure = 9,
@@ -344,7 +344,7 @@ enum class StopReason {
     /// kNumericalError (kAcceptable at an acceptable point). SQP.
     kRestorationFailed = 13,
     /// The last QP subproblem ended at its minor-iteration cap
-    /// (`QpStatus::kIterationLimit`) and its retry budget was spent: the solve could
+    /// (`QpStatus::kIterationLimit`) and no retry was left: the solve could
     /// not make progress, but nothing failed arithmetically. Verdict kStalled
     /// (kAcceptable at an acceptable point). SQP.
     kSubproblemIterationLimit = 14,
