@@ -64,6 +64,16 @@ inline void InputChecksum::add(const detail::kernel::KernelInput &in,
     if (in.hessian.outer != nullptr) {
         matrix(in.hessian.outer, in.hessian.inner, in.hessian.values, in.lower.size());
     }
+    const detail::cert::LowRankView &low = in.hessian.low_rank;
+    if (low.p + low.q > 0) {
+        add(static_cast<std::uint64_t>(low.vars));
+        add(static_cast<std::uint64_t>(low.p));
+        add(static_cast<std::uint64_t>(low.q));
+        const auto vars = static_cast<std::size_t>(low.vars);
+        add(std::span<const double>(low.u, vars * static_cast<std::size_t>(low.p)));
+        add(std::span<const double>(low.theta, static_cast<std::size_t>(low.p)));
+        add(std::span<const double>(low.v, vars * static_cast<std::size_t>(low.q)));
+    }
     for (const double v :
          {in.trust_radius, in.feasibility_tolerance, in.optimality_tolerance, in.infinite_bound}) {
         add(v);

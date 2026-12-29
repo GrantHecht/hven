@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,12 +28,22 @@
 namespace {
 
 using namespace hven::detail::kernel;
+using cert_oracle::BigInt;
+using cert_oracle::dy_cmp;
+using cert_oracle::Dyadic;
+using cert_oracle::IntMatrix;
 using hven::detail::basis::LabelState;
 using hven::detail::basis::NonbasicSide;
+using hven::kernel_test::in_no_term;
 using hven::kernel_test::Index;
 using hven::kernel_test::judge_optimal;
 using hven::kernel_test::kInf;
 using hven::kernel_test::OptimalReading;
+using hven::kernel_test::exact_optimal::is_diagonal_and_convex;
+using hven::kernel_test::exact_optimal::lost_bits;
+using hven::kernel_test::exact_terminal::gradient;
+using hven::kernel_test::exact_terminal::positive_definite;
+using hven::kernel_test::exact_terminal::reduced_hessian;
 using Report = hven::detail::cert::SecondOrder;
 using Reduced = OptimalReading::Reduced;
 using Dense = hven::known_answers::Dense;
@@ -49,6 +60,19 @@ constexpr NonbasicSide kUp = NonbasicSide::kUpper;
 constexpr double kTol = 0x1p-30;       // of optimality: products with it are exact
 constexpr double kLimit = 10.0 * kTol; // of a slope where |g_j| <= 1
 
+struct LowRank {
+    hven::detail::cert::Index vars = 0;
+    hven::detail::cert::Index p = 0;
+    hven::detail::cert::Index q = 0;
+    Values u;
+    Values theta;
+    Values v;
+
+    [[nodiscard]] hven::detail::cert::LowRankView view() const {
+        return {vars, p, q, u.data(), theta.data(), v.data()};
+    }
+};
+
 struct Claim {
     hven::known_answers::Problem q; // h empty: H = 0
     Values x;
@@ -60,6 +84,7 @@ struct Claim {
     bool declared = false;
     double radius = kInf;
     double tolerance = kTol;
+    LowRank low_rank{};
 
     template <class F> auto with_input(F &&f) const {
         const hven::known_answers::Stored stored(q);
@@ -67,6 +92,9 @@ struct Claim {
         in.optimality_tolerance = tolerance;
         in.convex_declared = declared;
         in.trust_radius = radius;
+        if (low_rank.p + low_rank.q > 0) {
+            in.hessian.low_rank = low_rank.view();
+        }
         return f(in);
     }
     [[nodiscard]] std::vector<NonbasicSide> sides() const {
@@ -114,6 +142,98 @@ hven::known_answers::Problem problem(Dense h, Values cost,
 }
 
 double above(double v) { return std::nextafter(v, kInf); }
+
+TEST(ExactOptimal, TheWholeHessianIsReadExactly) {
+    std::mt19937_64 rng(0x6a09e667f3bcc909ULL);
+    const auto number = [&rng] {
+        return static_cast<double>(static_cast<int>(rng() % 17) - 8) / 4.0;
+    };
+    for (std::size_t trial = 0; trial < 200; ++trial) {
+        SCOPED_TRACE(testing::Message() << "case " << trial);
+        const std::size_t n = 2 + rng() % 5;
+        const std::size_t p = rng() % 3;
+        const std::size_t q = rng() % 3;
+        const std::size_t vars = 1 + rng() % n;
+        Values cost(n), x(n), u(vars * p), theta(p), v(vars * q);
+        for (double &value : cost) {
+            value = number();
+        }
+        for (double &value : x) {
+            value = number();
+        }
+        for (double &value : u) {
+            value = number();
+        }
+        for (double &value : v) {
+            value = number();
+        }
+        for (double &value : theta) {
+            value = Values{1.0, 0.5, 2.0}[rng() % 3];
+        }
+        Dense s(n, Values(n));
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = 0; j <= i; ++j) {
+                s[i][j] = s[j][i] = number();
+            }
+        }
+        Dense whole = s;
+        for (std::size_t i = 0; i < vars; ++i) {
+            for (std::size_t j = 0; j < vars; ++j) {
+                for (std::size_t k = 0; k < p; ++k) {
+                    whole[i][j] += u[k * vars + i] * theta[k] * u[k * vars + j];
+                }
+                for (std::size_t k = 0; k < q; ++k) {
+                    whole[i][j] -= v[k * vars + i] * v[k * vars + j];
+                }
+            }
+        }
+        const auto box = std::vector<hven::known_answers::Sides>(n, {-2.0, 2.0});
+        const hven::known_answers::Stored full_stored(problem(whole, cost, box));
+        const hven::known_answers::Stored split_stored(problem(s, cost, box));
+        const KernelInput full = full_stored.input();
+        KernelInput split = split_stored.input();
+        const LowRank part{static_cast<hven::detail::cert::Index>(vars),
+                           static_cast<hven::detail::cert::Index>(p),
+                           static_cast<hven::detail::cert::Index>(q),
+                           u,
+                           theta,
+                           v};
+        split.hessian.low_rank = part.view();
+
+        const std::vector<Dyadic> full_gradient = gradient(full, x);
+        const std::vector<Dyadic> split_gradient = gradient(split, x);
+        for (std::size_t j = 0; j < n; ++j) {
+            EXPECT_EQ(dy_cmp(full_gradient[j], split_gradient[j]), 0);
+        }
+        IntMatrix z(n, std::vector<BigInt>(n));
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = 0; j < n; ++j) {
+                const int value = i == j ? 2 : static_cast<int>((i + 2 * j + trial) % 3) - 1;
+                z[i][j] = BigInt(value);
+            }
+        }
+        const IntMatrix full_reduced = reduced_hessian(full.hessian, n, z);
+        const IntMatrix split_reduced = reduced_hessian(split.hessian, n, z);
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = 0; j < n; ++j) {
+                EXPECT_EQ(full_reduced[i][j].sign(), split_reduced[i][j].sign());
+            }
+        }
+        EXPECT_EQ(positive_definite(full_reduced), positive_definite(split_reduced));
+        EXPECT_EQ(is_diagonal_and_convex(full.hessian, n),
+                  is_diagonal_and_convex(split.hessian, n));
+        for (std::size_t kind = 0; kind < 3; ++kind) {
+            std::vector<BigInt> d(n);
+            for (std::size_t j = 0; j < n; ++j) {
+                const int value = kind == 0   ? (j == 0 ? 1 : 0)
+                                  : kind == 1 ? (j % 2 == 0 ? 1 : -1)
+                                              : static_cast<int>((j + trial) % 5) - 2;
+                d[j] = BigInt(value);
+            }
+            EXPECT_EQ(lost_bits(full.hessian, d), lost_bits(split.hessian, d));
+        }
+    }
+}
 
 // ---- the first-order part -----------------------------------------------------------------------
 
@@ -277,6 +397,42 @@ TEST(ExactOptimal, AnUnknownStateOrSideIsRefused) {
     EXPECT_EQ(c.judged(List{0}).false_word, "no such state or side: label 0");
 }
 
+TEST(ExactOptimal, ALowRankSlopeCanRefuseAWordThatTheSparsePartAllows) {
+    Claim c{problem({}, {0.0}, {{-1.0, 1.0}}), {1.0}, {}, {0.0}, {kS}};
+    c.low_rank = {1, 1, 0, {0.5}, {1.0}, {}};
+    EXPECT_EQ(c.judged(List{}).false_word, "beyond the limit of its column: variable 0");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(List{}).false_word, "");
+}
+
+TEST(ExactOptimal, ALowRankSlopeCanAllowAWordThatTheSparsePartRefuses) {
+    Claim c{problem({}, {-0.25}, {{-1.0, 1.0}}), {1.0}, {}, {0.0}, {kS}};
+    c.low_rank = {1, 1, 0, {0.5}, {1.0}, {}};
+    EXPECT_EQ(c.judged(List{}).false_word, "");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(List{}).false_word, "beyond the limit of its column: variable 0");
+}
+
+TEST(ExactOptimal, ALowRankPartCanGiveANonbasicSlopeTheWrongSign) {
+    Claim c{problem({{1.0}}, {0.0}, {{1.0, 2.0}}), {1.0}, {}, {1.0}, {kN}};
+    c.low_rank = {1, 0, 1, {}, {}, {2.0}};
+    EXPECT_EQ(c.judged(List{}).false_word, "beyond the limit of its column: variable 0");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(List{}).false_word, "");
+}
+
+TEST(ExactOptimal, AVariableInLowRankDataIsInATerm) {
+    Claim c{problem({}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 0.0}})};
+    c.low_rank = {1, 1, 0, {0.5}, {1.0}, {}};
+    EXPECT_FALSE(c.with_input([](const KernelInput &in) { return in_no_term(in, 0); }));
+    EXPECT_TRUE(c.with_input([](const KernelInput &in) { return in_no_term(in, 1); }));
+    c.low_rank = {1, 1, 1, {1.0}, {1.0}, {1.0}};
+    EXPECT_FALSE(c.with_input([](const KernelInput &in) { return in_no_term(in, 0); }));
+}
+
 // ---- what the word rests on ---------------------------------------------------------------------
 
 TEST(ExactOptimal, TheGroundOfTheWordIsThere) {
@@ -301,6 +457,30 @@ TEST(ExactOptimal, TheGroundOfTheWordIsThere) {
     // A list that is given is read on every ground.
     EXPECT_EQ(c.judged(Report::kDeclared, List{0}).false_word,
               "weakly held and not in the list: label 1");
+}
+
+TEST(ExactOptimal, ConvexByEntriesIncludesTheLowRankPart) {
+    Claim c{problem({{1.0, 0.0}, {0.0, 1.0}}, {0.0, 0.0}, {{0.0, 1.0}, {0.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {0.0, 0.0},
+            {kN, kN}};
+    c.low_rank = {2, 1, 0, {0.5, 0.5}, {1.0}, {}};
+    EXPECT_EQ(c.judged(Report::kConvex, std::nullopt).false_word,
+              "H is not diagonal without a negative entry");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(Report::kConvex, std::nullopt).false_word, "");
+}
+
+TEST(ExactOptimal, ConvexByEntriesUsesTheNumberOfVariables) {
+    Claim c{problem({}, {0.0}, {{-1.0, 1.0}}), {0.0}, {}, {0.0}, {kS}};
+    c.low_rank = {1, 0, 1, {}, {}, {1.0}};
+    EXPECT_EQ(c.judged(Report::kConvex, std::nullopt).false_word,
+              "H is not diagonal without a negative entry");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(Report::kConvex, std::nullopt).false_word, "");
 }
 
 TEST(ExactOptimal, ACertificateIsJudgedByItsOwnSentence) {
@@ -447,7 +627,44 @@ TEST(ExactOptimal, ATemporaryLabelIsAlwaysWeak) {
     EXPECT_EQ(c.judged(List{}).false_word, "weakly held and not in the list: label 0");
 }
 
+TEST(ExactOptimal, AWeakLabelInLowRankDataMustBeInTheList) {
+    Claim c{problem({}, {0.0}, {{0.0, 1.0}}), {0.0}, {}, {0.0}, {kN}};
+    c.low_rank = {1, 0, 1, {}, {}, {1.0}};
+    EXPECT_EQ(c.judged(List{}).false_word, "weakly held and not in the list: label 0");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    const OptimalReading out = sparse.judged(List{});
+    EXPECT_EQ(out.false_word, "");
+    EXPECT_EQ(out.weak, List{});
+}
+
 // ---- misses -------------------------------------------------------------------------------------
+
+TEST(ExactOptimal, ALowRankPartCanTakeAwayPositiveDefiniteness) {
+    Claim c{problem({{1.0, 0.0}, {0.0, 1.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {0.0, 0.0},
+            {kS, kS}};
+    c.low_rank = {2, 0, 1, {}, {}, {1.0, 1.0}};
+    EXPECT_EQ(c.judged(List{}).reduced, Reduced::kMiss);
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(List{}).reduced, Reduced::kPositiveDefinite);
+}
+
+TEST(ExactOptimal, ALowRankPartCanMakeAReducedHessianFlat) {
+    Claim c{problem({{1.0}}, {0.0}, {{-1.0, 1.0}}), {0.0}, {}, {0.0}, {kS}};
+    c.low_rank = {1, 0, 1, {}, {}, {1.0}};
+    const OptimalReading out = c.judged(List{});
+    EXPECT_EQ(out.reduced, Reduced::kMiss);
+    EXPECT_EQ(out.lost_bits, std::nullopt);
+    EXPECT_EQ(c.judged(Report::kCertified, List{}).false_word,
+              "a reduced Hessian that is not positive definite");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(List{}).reduced, Reduced::kPositiveDefinite);
+}
 
 TEST(ExactOptimal, AMissIsNoFalseWordAndSaysHowMuchCancels) {
     const auto free = [](Dense h) {

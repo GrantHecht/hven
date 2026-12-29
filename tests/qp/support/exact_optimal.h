@@ -180,10 +180,11 @@ inline std::string list_defect(const detail::kernel::KernelResult &r,
 }
 
 /// Whether no entry off the diagonal is other than 0 and none on it is below 0.
-inline bool is_diagonal_and_convex(const detail::cert::SymCsrView &h) {
-    for (Index i = 0; h.outer != nullptr && i < h.n; ++i) {
-        for (auto t = h.outer[i]; t < h.outer[i + 1]; ++t) {
-            if (h.inner[t] == i ? !(h.values[t] >= 0.0) : h.values[t] != 0.0) {
+inline bool is_diagonal_and_convex(const detail::cert::SymCsrView &h, std::size_t n) {
+    const auto rows = exact_hessian(h, n);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        for (const auto &[j, value] : rows[i]) {
+            if (j == i ? cert_oracle::dy_sign(value) < 0 : cert_oracle::dy_sign(value) != 0) {
                 return false;
             }
         }
@@ -195,12 +196,12 @@ inline bool is_diagonal_and_convex(const detail::cert::SymCsrView &h) {
 inline std::optional<std::int64_t> lost_bits(const detail::cert::SymCsrView &h,
                                              const std::vector<BigInt> &d) {
     using namespace cert_oracle;
+    const auto rows = exact_hessian(h, d.size());
     Dyadic sum = dy_zero();
     Dyadic size = dy_zero();
-    for (std::size_t i = 0; h.outer != nullptr && i < d.size(); ++i) {
-        for (auto t = h.outer[i]; t < h.outer[i + 1]; ++t) {
-            const Dyadic term = dy_mul(decode(h.values[t]),
-                                       Dyadic{d[i] * d[static_cast<std::size_t>(h.inner[t])], 0});
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        for (const auto &[j, value] : rows[i]) {
+            const Dyadic term = dy_mul(value, Dyadic{d[i] * d[j], 0});
             sum = dy_add(sum, term);
             size = dy_add(size, dy_abs(term));
         }
@@ -305,8 +306,9 @@ inline OptimalReading judge_optimal(const detail::kernel::KernelInput &in,
     }
     switch (report) {
     case SecondOrder::kConvex:
-        out.false_word =
-            is_diagonal_and_convex(in.hessian) ? "" : "H is not diagonal without a negative entry";
+        out.false_word = is_diagonal_and_convex(in.hessian, n)
+                             ? ""
+                             : "H is not diagonal without a negative entry";
         return out;
     case SecondOrder::kDeclared:
         out.false_word = in.convex_declared ? "" : "nothing was declared";

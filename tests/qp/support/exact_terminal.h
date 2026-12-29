@@ -25,6 +25,57 @@ namespace exact_terminal {
 
 using cert_oracle::Dyadic;
 
+/// The entries of the sparse part plus the low-rank part, exactly. Without a low-rank part the
+/// stored entries are kept as they are. With one, exact zeros are left out.
+inline std::vector<std::vector<std::pair<std::size_t, cert_oracle::Dyadic>>>
+exact_hessian(const detail::cert::SymCsrView &h, std::size_t n) {
+    using namespace cert_oracle;
+    std::vector<std::vector<std::pair<std::size_t, Dyadic>>> out(n);
+    const detail::cert::LowRankView &low = h.low_rank;
+    if (low.p == 0 && low.q == 0) {
+        for (std::size_t i = 0; i < n; ++i) {
+            if (h.outer != nullptr) {
+                for (Index t = h.outer[i]; t < h.outer[i + 1]; ++t) {
+                    out[i].emplace_back(static_cast<std::size_t>(h.inner[t]), decode(h.values[t]));
+                }
+            }
+        }
+        return out;
+    }
+    const auto vars = static_cast<std::size_t>(low.vars);
+    for (std::size_t i = 0; i < n; ++i) {
+        std::size_t t = h.outer == nullptr ? 0 : static_cast<std::size_t>(h.outer[i]);
+        const std::size_t end = h.outer == nullptr ? 0 : static_cast<std::size_t>(h.outer[i + 1]);
+        for (std::size_t j = 0; j < n; ++j) {
+            Dyadic value = dy_zero();
+            const bool stored = t < end && static_cast<std::size_t>(h.inner[t]) == j;
+            if (stored) {
+                value = decode(h.values[t]);
+                ++t;
+            }
+            if (i >= vars || j >= vars) {
+                if (stored) {
+                    out[i].emplace_back(j, std::move(value));
+                }
+                continue;
+            }
+            for (std::size_t k = 0; k < static_cast<std::size_t>(low.p); ++k) {
+                const std::size_t column = k * vars;
+                const Dyadic weighted = dy_mul(decode(low.u[column + i]), decode(low.theta[k]));
+                value = dy_add(value, dy_mul(weighted, decode(low.u[column + j])));
+            }
+            for (std::size_t k = 0; k < static_cast<std::size_t>(low.q); ++k) {
+                const std::size_t column = k * vars;
+                value = dy_sub(value, dy_mul(decode(low.v[column + i]), decode(low.v[column + j])));
+            }
+            if (dy_sign(value) != 0) {
+                out[i].emplace_back(j, std::move(value));
+            }
+        }
+    }
+    return out;
+}
+
 inline bool is_finite(double v) { return v > -kInf && v < kInf; }
 
 /// The two sides of a label as the kernel holds them.
@@ -186,15 +237,12 @@ inline std::optional<IntMatrix> solve_with_basis(const detail::kernel::KernelInp
 inline std::vector<Dyadic> gradient(const detail::kernel::KernelInput &in,
                                     const std::vector<double> &x) {
     using namespace cert_oracle;
+    const auto rows = exact_hessian(in.hessian, x.size());
     std::vector<Dyadic> g(x.size());
     for (std::size_t j = 0; j < x.size(); ++j) {
         g[j] = decode(in.cost[j]);
-        if (in.hessian.outer != nullptr) {
-            for (auto t = in.hessian.outer[j]; t < in.hessian.outer[j + 1]; ++t) {
-                g[j] =
-                    dy_add(g[j], dy_mul(decode(in.hessian.values[t]),
-                                        decode(x[static_cast<std::size_t>(in.hessian.inner[t])])));
-            }
+        for (const auto &[k, value] : rows[j]) {
+            g[j] = dy_add(g[j], dy_mul(value, decode(x[k])));
         }
     }
     return g;
@@ -239,18 +287,34 @@ inline IntMatrix free_directions(std::size_t n, const IntMatrix &a,
 inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t n,
                                  const IntMatrix &z) {
     IntMatrix out(z.size(), std::vector<BigInt>(z.size()));
-    if (h.outer == nullptr) {
+    if (z.empty()) {
         return out;
     }
-    const auto count = static_cast<std::size_t>(h.outer[n]);
-    const std::vector<BigInt> values =
-        cert_oracle::to_common_scale(std::vector<double>(h.values, h.values + count)).ints;
+    const auto rows = exact_hessian(h, n);
+    std::int64_t e0 = 0;
+    bool any = false;
+    for (const auto &row : rows) {
+        for (const auto &entry : row) {
+            const Dyadic &value = entry.second;
+            if (value.mant.sign() != 0) {
+                e0 = any ? std::min(e0, value.exp) : value.exp;
+                any = true;
+            }
+        }
+    }
+    using ScaledRows = std::vector<std::vector<std::pair<std::size_t, BigInt>>>;
+    ScaledRows scaled(n);
+    for (std::size_t j = 0; j < n; ++j) {
+        for (const auto &[k, value] : rows[j]) {
+            const BigInt integer = value.mant.is_zero() ? BigInt() : value.mant.shl(value.exp - e0);
+            scaled[j].emplace_back(k, integer);
+        }
+    }
     for (std::size_t c = 0; c < out.size(); ++c) {
         std::vector<BigInt> product(n);
         for (std::size_t j = 0; j < n; ++j) {
-            for (auto t = static_cast<std::size_t>(h.outer[j]);
-                 t < static_cast<std::size_t>(h.outer[j + 1]); ++t) {
-                product[j] = product[j] + values[t] * z[c][static_cast<std::size_t>(h.inner[t])];
+            for (const auto &[k, value] : scaled[j]) {
+                product[j] = product[j] + value * z[c][k];
             }
         }
         for (std::size_t i = 0; i < out.size(); ++i) {
@@ -436,7 +500,25 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
 inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
     const auto zero = [](double v) { return v == 0.0; };
     const double *h = in.hessian.values;
-    return in.cost[j] == 0.0 &&
+    const auto in_low_rank = [&] {
+        const detail::cert::LowRankView &low = in.hessian.low_rank;
+        const auto vars = static_cast<std::size_t>(low.vars);
+        if (j >= vars) {
+            return false;
+        }
+        for (std::size_t k = 0; k < static_cast<std::size_t>(low.p); ++k) {
+            if (low.u[k * vars + j] != 0.0) {
+                return true;
+            }
+        }
+        for (std::size_t k = 0; k < static_cast<std::size_t>(low.q); ++k) {
+            if (low.v[k * vars + j] != 0.0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    return in.cost[j] == 0.0 && !in_low_rank() &&
            (in.hessian.outer == nullptr ||
             std::all_of(h + in.hessian.outer[j], h + in.hessian.outer[j + 1], zero)) &&
            std::all_of(in.a.values.begin() + in.a.col_start[j],
