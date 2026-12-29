@@ -7,12 +7,15 @@
 // otherwise. A side that no input reaches, a column that repairs have barred, comes in through
 // OptimalityPhaseSeam.
 
+#include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/optimality_phase.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h>
 
@@ -25,6 +28,7 @@ using hven::kernel_test::events;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 using Phase = hven::detail::testing::OptimalityPhaseSeam;
+using Seam = hven::detail::testing::BasisFactorSeam;
 using Report = hven::detail::cert::SecondOrder;
 using S = LabelState;
 namespace hc = hven::detail::cert;
@@ -34,8 +38,14 @@ constexpr Qp::Sides kFree{-kInf, kInf};
 
 class LabelChange : public ::testing::Test {
   protected:
-    void SetUp() override { Phase::reset(); }
-    void TearDown() override { Phase::reset(); }
+    void SetUp() override {
+        Phase::reset();
+        Seam::reset();
+    }
+    void TearDown() override {
+        Phase::reset();
+        Seam::reset();
+    }
     // From 0, with these labels, each nonbasic one at its lower side.
     void begin(const std::vector<S> &states, std::size_t structurals) {
         start.kind = StartKind::kWarm;
@@ -72,10 +82,10 @@ class LabelChange : public ::testing::Test {
         EXPECT_EQ(r.finished->report, report);
         expect_point(r, x);
     }
-    static void expect_point(const KernelResult &r, const Point &x) {
+    static void expect_point(const KernelResult &r, const Point &x, double error = 1e-13) {
         ASSERT_EQ(r.x.size(), x.size());
         for (std::size_t k = 0; k < x.size(); ++k) {
-            EXPECT_NEAR(r.x[k], x[k], 1e-13) << k;
+            EXPECT_NEAR(r.x[k], x[k], error) << k;
         }
     }
     // The label at whose side each step ends, or -1, and its length.
@@ -91,6 +101,69 @@ class LabelChange : public ::testing::Test {
             EXPECT_NEAR(found[k].value, expected[k].length, 1e-13) << "step " << k;
         }
     }
+    KernelResult solve_carried_exchange() {
+        // The second row lets a repair replace a basic label while x1 stays basic.
+        Qp q{{{0.25, 1.0, -1.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0, 1.0}},
+             {{0.0, 0.0}, {0.0, 0.0}},
+             {kFree, {0.0, 10.0}, {-10.0, 1.0}, kFree, kFree}};
+        q.cost = {0.0, -2.0, 0.0, 0.0, 0.0};
+        begin({S::kSuperbasic, S::kNonbasic, S::kBasic, S::kSuperbasic, S::kBasic, S::kNonbasic,
+               S::kNonbasic},
+              5);
+        return solve(q, {{1.0, 0.0, 0.0, 0.0, 0.0},
+                         {0.0, 1.0, 0.0, 0.0, 0.0},
+                         {0.0, 0.0, 0.5, 0.0, 0.0},
+                         {0.0, 0.0, 0.0, 1.0, 0.0},
+                         {0.0, 0.0, 0.0, 0.0, 4.0}});
+    }
+
+    static void spoil_carried_solve(int &bad_solves) {
+        Phase::on_entering = [&](EnteringColumn &c) {
+            if (c.carried && c.label == 1 && c.entry != 0.0 && bad_solves == 0) {
+                Seam::on_solve = [&](Seam::Solve side, std::span<double> out) {
+                    if (side == Seam::Solve::kForward && bad_solves < 2) {
+                        // One bad answer alone can be fixed by refinement.
+                        out[0] += 0x1p-10;
+                        ++bad_solves;
+                    }
+                };
+            }
+        };
+    }
+
+    static void expect_labels(std::span<const Index> found, const std::vector<Index> &expected) {
+        std::vector<Index> sorted(found.begin(), found.end());
+        std::ranges::sort(sorted);
+        EXPECT_EQ(sorted, expected);
+    }
+
+    static void expect_reduced_matrix(const hc::ReducedFactor &f, const std::vector<Index> &labels,
+                                      const Point &diagonal) {
+        expect_labels(f.labels(), labels);
+        ASSERT_TRUE(f.stands());
+        EXPECT_FALSE(f.updated());
+        for (std::size_t l = 0; l < labels.size(); ++l) {
+            const Index j = f.position(labels[l]);
+            ASSERT_GE(j, 0) << labels[l];
+            for (Index i = 0; i <= j; ++i) {
+                double value = 0.0;
+                for (Index k = 0; k <= i; ++k) {
+                    value += f.entry(k, i) * f.entry(k, j);
+                }
+                EXPECT_NEAR(value, i == j ? diagonal[l] : 0.0, 1e-13)
+                    << "labels " << f.labels()[static_cast<std::size_t>(i)] << ", " << labels[l];
+            }
+        }
+    }
+
+    static void expect_carried_end(const KernelResult &r, double error = 1e-13) {
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.reason, KernelReason::kNone) << to_string(r.basis_reason);
+        ASSERT_TRUE(r.finished.has_value());
+        EXPECT_EQ(r.finished->report, Report::kConvex);
+        expect_point(r, {-4.0 / 17.0, 18.0 / 17.0, 1.0, 0.0, 0.0}, error);
+    }
+
     KernelStart start;
     KernelOptions options;
     double tolerance = 1e-9;
@@ -225,6 +298,143 @@ TEST_F(LabelChange, TheReleasedLabelEntersWithTheFactorKept) {
             EXPECT_NEAR(value, first_objective, 1e-12);
         }
     }
+}
+
+TEST_F(LabelChange, ACarriedColumnIsNotUsedWhenItsSolveFactorizesTheBasis) {
+    int bad_solves = 0;
+    spoil_carried_solve(bad_solves);
+    int before_exchange = 0;
+    Seam::on_factorize = [&](const Seam::Request &r) -> std::optional<Seam::FactorAnswer> {
+        if (bad_solves == 2 && r.object == Seam::Object::kWorking &&
+            events(trace, TraceKind::kExchange).empty()) {
+            ++before_exchange;
+        }
+        return std::nullopt;
+    };
+
+    bool saw_lost = false;
+    bool saw_rebuilt = false;
+    Phase::on_factor = [&](const hc::ReducedFactor &f, std::span<const Index> basic) {
+        if (events(trace, TraceKind::kExchange).empty() || saw_rebuilt) {
+            return;
+        }
+        expect_labels(basic, {1, 4});
+        if (!saw_lost) {
+            saw_lost = true;
+            EXPECT_FALSE(f.stands());
+            expect_labels(f.labels(), {0, 3});
+        } else if (f.stands()) {
+            saw_rebuilt = true;
+            // z0 has entries 1 at x0 and -1/4 at x1.
+            expect_reduced_matrix(f, {0, 3}, {17.0 / 16.0, 1.0});
+        }
+    };
+
+    const KernelResult r = solve_carried_exchange();
+    EXPECT_EQ(bad_solves, 2);
+    EXPECT_EQ(before_exchange, 1);
+    EXPECT_TRUE(saw_lost);
+    EXPECT_TRUE(saw_rebuilt);
+    EXPECT_TRUE(events(trace, TraceKind::kRepair).empty());
+    EXPECT_EQ(r.reduced.exchanges_carried, 1);
+    EXPECT_EQ(r.reduced.exchanges_carried_kept, 0);
+    expect_carried_end(r);
+}
+
+TEST_F(LabelChange, ARepairInTheCarriedColumnStopsTheExchange) {
+    int bad_solves = 0;
+    spoil_carried_solve(bad_solves);
+    bool forced = false;
+    Seam::on_factorize = [&](const Seam::Request &r) -> std::optional<Seam::FactorAnswer> {
+        if (bad_solves == 2 && !forced && r.object == Seam::Object::kWorking &&
+            events(trace, TraceKind::kExchange).empty()) {
+            forced = true;
+            return Seam::FactorAnswer{Seam::Status::kSingular, {{2, 0}}};
+        }
+        return std::nullopt;
+    };
+
+    bool checked = false;
+    Phase::on_factor = [&](const hc::ReducedFactor &f, std::span<const Index> basic) {
+        if (!checked && !events(trace, TraceKind::kRepair).empty()) {
+            checked = true;
+            expect_labels(basic, {4, 5});
+            // x2 is free of the old basis, so its curvature is now 1/2.
+            expect_reduced_matrix(f, {0, 1, 2, 3}, {1.0, 1.0, 0.5, 1.0});
+        }
+    };
+
+    const KernelResult r = solve_carried_exchange();
+    EXPECT_EQ(bad_solves, 2);
+    EXPECT_TRUE(forced);
+    EXPECT_TRUE(checked);
+    const std::vector<TraceEvent> repairs = events(trace, TraceKind::kRepair);
+    ASSERT_EQ(repairs.size(), 1);
+    EXPECT_EQ(repairs.front().label, 2);
+    EXPECT_EQ(repairs.front().value, 0.0);
+    for (const TraceEvent &e : events(trace, TraceKind::kExchange)) {
+        EXPECT_GT(e.iteration, repairs.front().iteration);
+    }
+    // Returning to the repaired side uses the working tolerance.
+    expect_carried_end(r, 1e-10);
+}
+
+TEST_F(LabelChange, ARepairInTheExchangeOfTheCarriedLabelClearsTheFactor) {
+    bool armed = false;
+    int column_solves = 0;
+    bool singular_update = false;
+    bool forced = false;
+    Phase::on_entering = [&](EnteringColumn &c) {
+        if (c.carried && c.label == 1 && c.entry != 0.0 && !singular_update) {
+            armed = true;
+        }
+    };
+    Seam::on_solve = [&](Seam::Solve side, std::span<double>) {
+        if (armed && side == Seam::Solve::kForward && events(trace, TraceKind::kExchange).empty()) {
+            ++column_solves;
+        }
+    };
+    Seam::on_update = [&](Seam::Update &u) {
+        if (armed) {
+            armed = false;
+            singular_update = true;
+            EXPECT_EQ(u.outcome, hven::detail::basis::UpdateOutcome::kOk);
+            u.outcome = hven::detail::basis::UpdateOutcome::kSingular;
+        }
+    };
+    Seam::on_factorize = [&](const Seam::Request &r) -> std::optional<Seam::FactorAnswer> {
+        if (singular_update && !forced && r.object == Seam::Object::kRank) {
+            forced = true;
+            // Repair the other basic column so x1 must leave the reduced factor.
+            return Seam::FactorAnswer{Seam::Status::kSingular, {{4, 1}}};
+        }
+        return std::nullopt;
+    };
+
+    bool checked = false;
+    Phase::on_factor = [&](const hc::ReducedFactor &f, std::span<const Index> basic) {
+        if (!checked && !events(trace, TraceKind::kRepair).empty()) {
+            checked = true;
+            expect_labels(basic, {1, 6});
+            // The new factor takes x4 and uses x1 in z0.
+            expect_reduced_matrix(f, {0, 3, 4}, {17.0 / 16.0, 1.0, 4.0});
+        }
+    };
+
+    const KernelResult r = solve_carried_exchange();
+    EXPECT_EQ(column_solves, 1);
+    EXPECT_TRUE(singular_update);
+    EXPECT_TRUE(forced);
+    EXPECT_TRUE(checked);
+    const std::vector<TraceEvent> repairs = events(trace, TraceKind::kRepair);
+    ASSERT_EQ(repairs.size(), 1);
+    EXPECT_EQ(repairs.front().label, 4);
+    EXPECT_EQ(repairs.front().value, 1.0);
+    const std::vector<TraceEvent> exchanges = events(trace, TraceKind::kExchange);
+    ASSERT_EQ(exchanges.size(), 1);
+    EXPECT_EQ(exchanges.front().label, 2);
+    EXPECT_EQ(exchanges.front().iteration, repairs.front().iteration);
+    expect_carried_end(r);
 }
 
 // x2 = e x0 + e x1 / 2 <= e / 2 with e = 2^-33, and x3 in no row. H over x0 and x3 is (1, b; b,

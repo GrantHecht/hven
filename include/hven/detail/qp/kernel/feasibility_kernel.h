@@ -602,8 +602,9 @@ struct ReducedCounters {
     // The units of the reduced Hessian in a proof (ReducedRun), over its columns.
     Index unit_columns = 0;      ///< columns whose unit is not 1
     Index unit_exponent_max = 0; ///< the largest magnitude of the exponent of a unit
-    /// Of all columns above, those with a solve or a product with H made for them. The others were
-    /// there while the factors of the basis stayed (reduced_reuse.h).
+    /// Of all columns the phase forms, those with a solve or a product with H made for them. The
+    /// others were there while the factors of the basis stayed (reduced_reuse.h). The column of a
+    /// carried label appended before its exchange is counted here too.
     Index columns_formed = 0;
     /// Of exchanges_carried, those that kept the factor: the carried label was appended before the
     /// exchange and taken out after, and the factor stood then.

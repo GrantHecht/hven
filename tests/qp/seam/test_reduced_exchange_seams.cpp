@@ -208,7 +208,8 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
     Index entered = 0;
     Index carried = 0;
     Index kept = 0;
-    for (int seed = 0; seed < 600; ++seed) {
+    int twice = 0; // runs with two kept exchanges on the same factor
+    for (int seed = 0; seed < 3000; ++seed) {
         SCOPED_TRACE(seed);
         const Made made = make(seed);
         const Beside beside(made);
@@ -217,13 +218,23 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
         start = made.start;
         std::size_t exchanges = 0;
         bool was_updated = false;
+        std::vector<Index> fresh_labels;
+        std::size_t fresh_exchanges = 0;
+        bool twice_kept = false;
         Phase::on_factor = [&](const hc::ReducedFactor &f, std::span<const Index> basis) {
             const std::size_t now = events(trace, TraceKind::kExchange).size();
             renewed += was_updated && !f.stands() && exchanges == now ? 1 : 0;
             exchanges = now;
             was_updated = f.updated();
             if (!f.updated()) {
+                fresh_labels.assign(f.labels().begin(), f.labels().end());
+                fresh_exchanges = now;
                 return;
+            }
+            if (!twice_kept && now >= fresh_exchanges + 2 &&
+                std::equal(f.labels().begin(), f.labels().end(), fresh_labels.begin(),
+                           fresh_labels.end())) {
+                twice_kept = true;
             }
             const Eigen::MatrixXd m = beside.matrix(basis, f.labels());
             if (m.size() == 0) {
@@ -244,6 +255,7 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
         entered += r.reduced.exchanges_reduced;
         carried += r.reduced.exchanges_carried;
         kept += r.reduced.exchanges_carried_kept;
+        twice += twice_kept && r.reduced.exchanges_carried_kept >= 2 ? 1 : 0;
     }
     EXPECT_LT(worst, 1e-10);
     // That the sets reach what is asked here.
@@ -251,10 +263,12 @@ TEST_F(ReducedExchange, TheFactorIsThatOfThePresentMatrix) {
     EXPECT_GT(entered, 300);
     EXPECT_GT(carried, 50);
     EXPECT_GT(kept, 0);
+    EXPECT_GT(twice, 0);
     EXPECT_GT(renewed, 50);
-    std::printf("[ exchange ] updated %d renewed %d entered %ld carried %ld kept %ld worst %.3g\n",
+    std::printf("[ exchange ] updated %d renewed %d entered %ld carried %ld kept %ld twice %d "
+                "worst %.3g\n",
                 updated, renewed, static_cast<long>(entered), static_cast<long>(carried),
-                static_cast<long>(kept), worst);
+                static_cast<long>(kept), twice, worst);
 }
 
 // ---- answers that do not rest on it ------------------------------------------------------------

@@ -380,6 +380,7 @@ Solve::Work Solve::append_carried(Index q, bool &kept) {
     labels.push_back(q);
     LayerSolver solver(layer_, point(), superbasic_limit());
     ReducedEntries column = reduced_entries(columns(), hessian_, labels, solver, &two_.reuse);
+    out_.reduced.columns_formed += column.formed ? 1 : 0;
     const LayerOutcome &o = solver.outcome();
     if (o.event == LayerEvent::kStatus && solve_failed(o.reason) && o.repaired.empty() &&
         layer_.factor().usable()) {
