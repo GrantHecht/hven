@@ -1009,7 +1009,12 @@ TEST_F(OptimalityPhase, RandomProblems) {
             ASSERT_TRUE(best.exists);
             EXPECT_NEAR(static_cast<double>(objective - best.value), 0.0, 1e-7);
         } else {
-            ASSERT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+            EXPECT_TRUE(r.reason == KernelReason::kUnbounded ||
+                        r.reason == KernelReason::kUnboundedUncertified)
+                << to_string(r.reason);
+            EXPECT_EQ(r.reason, r.optimality.ray_exact == 1 ? KernelReason::kUnbounded
+                                                            : KernelReason::kUnboundedUncertified)
+                << to_string(r.reason);
             ++unbounded;
             KernelInput boxed = q.input();
             double last = static_cast<double>(objective);
@@ -1199,8 +1204,16 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
             beyond += accepts(in, r.x) ? 0 : 1;
             EXPECT_LT(r.row_violation_abs, 1e-7);
         } else {
-            unbounded += r.reason == KernelReason::kUnbounded ? 1 : 0;
-            others += r.reason == KernelReason::kUnbounded ? 0 : 1;
+            const bool says_unbounded = r.reason == KernelReason::kUnbounded ||
+                                        r.reason == KernelReason::kUnboundedUncertified;
+            unbounded += says_unbounded ? 1 : 0;
+            others += says_unbounded ? 0 : 1;
+            if (says_unbounded) {
+                EXPECT_EQ(r.reason, r.optimality.ray_exact == 1
+                                        ? KernelReason::kUnbounded
+                                        : KernelReason::kUnboundedUncertified)
+                    << to_string(r.reason);
+            }
         }
     }
     EXPECT_GT(terminal, 2000);

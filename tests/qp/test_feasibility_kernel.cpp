@@ -1444,6 +1444,7 @@ TEST(FeasibilityKernel, ReasonsHaveNames) {
     EXPECT_EQ(to_string(KernelReason::kInfeasibleUncertified), "infeasible_uncertified");
     EXPECT_EQ(to_string(KernelReason::kFeasibilityUncertified), "feasibility_uncertified");
     EXPECT_EQ(to_string(KernelReason::kFpEnvironmentUnsupported), "fp_environment_unsupported");
+    EXPECT_EQ(to_string(KernelReason::kUnboundedUncertified), "unbounded_uncertified");
 }
 
 // ---- random problems -------------------------------------------------------------------------

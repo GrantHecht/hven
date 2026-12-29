@@ -168,6 +168,7 @@ TEST_F(KernelLastPoint, SomeRefusalsPutThePointInDoubt) {
         {St::kIterationLimit, Re::kPhase1Budget, KernelQpRefusal::kIterationLimit, true},
         {St::kSizeLimit, Re::kSuperbasicLimit, KernelQpRefusal::kSuperbasicLimit, true},
         {St::kNumericalError, Re::kUnbounded, KernelQpRefusal::kUnbounded, false},
+        {St::kNumericalError, Re::kUnboundedUncertified, KernelQpRefusal::kUnbounded, false},
         {St::kNumericalError, Re::kBoxContractViolation, KernelQpRefusal::kKernelDefect, false},
         {St::kIterationLimit, Re::kStopRequested, KernelQpRefusal::kStopped, false},
         {St::kIterationLimit, Re::kTimeLimit, KernelQpRefusal::kTimeLimit, false}};

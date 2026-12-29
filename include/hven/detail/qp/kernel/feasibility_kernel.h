@@ -299,11 +299,8 @@ enum class KernelReason : std::uint8_t {
     kBasis,                    ///< `basis_reason`
     // The optimality phase.
     kUnbounded,       ///< the objective falls along a direction towards which no real side was
-                      ///< found. NO PROOF without OptimalityCounters::ray_exact == 1: a side that
-                      ///< is approached as slowly as the rounding of the direction explains was
-                      ///< taken for none, and the problem can have a minimizer. The other way
-                      ///< round, a convex quadratic problem without a minimizer often ends without
-                      ///< this reason and without any claim; with a trust radius it has a minimizer
+                      ///< found, and OptimalityCounters::ray_exact == 1 proves that if any point
+                      ///< meets all bounds and rows, the objective has no lower limit
     kSuperbasicLimit, ///< of kSizeLimit: a label needed a place among those that move together,
                       ///< a second time, and KernelOptions::superbasic_limit of them have one
     // Of kInexact: the first test that does not hold; finished->caps.failed has all of them.
@@ -322,6 +319,9 @@ enum class KernelReason : std::uint8_t {
                             ///< the answer in KernelOptions::trace and
                             ///< OptimalityCounters::exit_refactorized_end
     kTimeLimit,             ///< KernelOptions::deadline was reached
+    kUnboundedUncertified,  ///< the optimality phase ended along a direction with no side, but
+                            ///< OptimalityCounters::ray_exact != 1: no proof, since a side may
+                            ///< have been taken for none by the rounding of the direction
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
 [[nodiscard]] std::string_view to_string(KernelReason reason);
@@ -529,7 +529,7 @@ struct OptimalityCounters {
            ///< does not stand: the curvature is above 0 in exact sums, or x
            ///< misses a row (row_violation_abs), the curvature is 0 and H d
            ///< is not, so that the slope can come from that violation alone
-    // Of kUnbounded, at x and along the direction found.
+    // Of kUnbounded and kUnboundedUncertified, at x and along the direction found.
     int ray_exact = -1; ///< 1: if any point meets all bounds and rows, the objective has no lower
                         ///< limit. 0: not proved. -1: another end
     double ray_length = 0.0; ///< so far the variable that moves most can go with every bound met

@@ -112,8 +112,8 @@
 /// the basis, the direction ends at that side. The direction also ends if it does not lead to such
 /// a side, if nothing is decided, or if none is real but the ray does not stand
 /// (OptimalityCounters::unbounded_withheld): the other labels have their turn then. Else the solve
-/// ends with kUnbounded, and OptimalityCounters::ray_exact, ray_length and ray_fall say what is
-/// proved.
+/// ends with kUnbounded, or kUnboundedUncertified when there is no proof, and
+/// OptimalityCounters::ray_exact, ray_length and ray_fall say what is proved.
 ///
 /// Missing:
 ///   - a proof of the rank of the basis where the sign of a multiplier fails for want of one,

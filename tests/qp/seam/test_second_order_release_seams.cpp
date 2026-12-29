@@ -600,7 +600,7 @@ TEST_F(ARayAfterTheRelease, WithoutAProofTheKeptEndIsReturned) {
     EXPECT_EQ(r.optimality.ray_exact, 0);
     expect_left(r, {0.0, 0.0, 0.0}, Search::kGivenBack);
     ASSERT_TRUE(r.replaced.has_value());
-    EXPECT_EQ(r.replaced->reason, KernelReason::kUnbounded);
+    EXPECT_EQ(r.replaced->reason, KernelReason::kUnboundedUncertified);
 }
 
 // A defect is never hidden behind an end that was found before it. Here it is one of the exchange

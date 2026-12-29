@@ -194,6 +194,7 @@ TEST_F(ReducedSpace, LimitationAConvexProblemWithoutAMinimizerIsNotCalledUnbound
     EXPECT_NE(r.status, KernelStatus::kOptimal);
     EXPECT_NE(r.status, KernelStatus::kInfeasible);
     EXPECT_NE(r.reason, KernelReason::kUnbounded);
+    EXPECT_NE(r.reason, KernelReason::kUnboundedUncertified);
     KernelInput in = q.input();
     in.hessian = h.view();
     in.trust_radius = 1e4;

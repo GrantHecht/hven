@@ -181,7 +181,7 @@ TEST(KernelStep, ARayWithoutCurvatureIsFound) {
     options.max_iterations = kLimit;
     const KernelResult r = minimize(stored.input(), {}, options);
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kUnboundedUncertified) << to_string(r.reason);
 }
 
 // Here too the rounding is in the direction: an entry of about 1e-16 where the ray has none. Read

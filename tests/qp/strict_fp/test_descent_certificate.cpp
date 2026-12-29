@@ -1717,6 +1717,17 @@ TEST(DescentCertFixture, NonFiniteInputsAreReported) {
             hc::CheckedHessian(hc::SymCsrView{1, outer_bad.data(), inner_bad.data(), vals.data()}),
             hm),
         std::invalid_argument);
+    EXPECT_THROW((void)hc::CheckedHessian(hc::SymCsrView{-1, nullptr, nullptr, nullptr}),
+                 std::invalid_argument);
+    EXPECT_THROW((void)hc::CheckedHessian(hc::SymCsrView{1, nullptr, nullptr, nullptr}),
+                 std::invalid_argument);
+    const std::vector<Index> outer_decreasing = {0, 1, 0};
+    const std::vector<Index> inner_zero = {0};
+    EXPECT_THROW((void)hc::CheckedHessian(
+                     hc::SymCsrView{2, outer_decreasing.data(), inner_zero.data(), vals.data()}),
+                 std::invalid_argument);
+    EXPECT_THROW((void)hc::CheckedHessian(hc::SymCsrView{1, outer.data(), nullptr, vals.data()}),
+                 std::invalid_argument);
 }
 
 // H must be the matrix of a quadratic model: symmetric, finite, no duplicate entries.

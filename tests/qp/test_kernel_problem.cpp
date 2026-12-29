@@ -32,11 +32,13 @@ Qp two_by_two() {
 
 // The Hessian [[2, 1], [1, 3]].
 struct Hessian {
+    hven::detail::cert::Index order = 2;
     std::vector<hven::detail::cert::Index> outer{0, 2, 4};
     std::vector<hven::detail::cert::Index> inner{0, 1, 0, 1};
     std::vector<double> values{2.0, 1.0, 1.0, 3.0};
+    bool no_inner = false;
     hven::detail::cert::SymCsrView view() const {
-        return {2, outer.data(), inner.data(), values.data()};
+        return {order, outer.data(), no_inner ? nullptr : inner.data(), values.data()};
     }
 };
 
@@ -82,6 +84,14 @@ TEST(KernelProblem, RefusesInvalidDataAndNamesIt) {
         {"row 0 of H is not sorted",
          [](Qp &, Hessian &h, KernelInput &) { std::swap(h.inner[0], h.inner[1]); }},
         {"row 1 of H is not sorted", [](Qp &, Hessian &h, KernelInput &) { h.inner[3] = 0; }},
+        {"H is of order 3, expected 2", [](Qp &, Hessian &h, KernelInput &) { h.order = 3; }},
+        {"the first row of H starts at 1", [](Qp &, Hessian &h, KernelInput &) { h.outer[0] = 1; }},
+        {"row 0 of H ends before it starts",
+         [](Qp &, Hessian &h, KernelInput &) { h.outer[1] = -1; }},
+        {"H has 4 entries but no index or value array",
+         [](Qp &, Hessian &h, KernelInput &) { h.no_inner = true; }},
+        {"row 0 of H has an entry in column 2 of 2",
+         [](Qp &, Hessian &h, KernelInput &) { h.inner[1] = 2; }},
         {"symmetric in row 0, column 1", // one triangle
          [](Qp &, Hessian &h, KernelInput &) {
              h.outer = {0, 2, 3};

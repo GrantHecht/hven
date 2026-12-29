@@ -253,6 +253,7 @@ Refusal refusal_of(const KernelResult &r) {
     case KernelReason::kInfeasibleUncertified:
         return Refusal::kInfeasibleUnproved;
     case KernelReason::kUnbounded:
+    case KernelReason::kUnboundedUncertified:
         return Refusal::kUnbounded;
     case KernelReason::kBasis:
         return Refusal::kBasis;
@@ -313,7 +314,7 @@ const char *to_string(KernelQpRefusal r) noexcept {
     case Refusal::kInfeasibleUnproved:
         return "infeasible_unproved";
     case Refusal::kUnbounded:
-        return "unbounded";
+        return "unbounded_or_uncertified";
     case Refusal::kBasis:
         return "basis";
     case Refusal::kKernelDefect:

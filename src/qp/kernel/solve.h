@@ -314,6 +314,11 @@ class Solve : private SolveVectors {
         out_.status = status;
         out_.reason = reason;
     }
+    void end_unbounded() {
+        end(KernelStatus::kNumericalError, out_.optimality.ray_exact == 1
+                                               ? KernelReason::kUnbounded
+                                               : KernelReason::kUnboundedUncertified);
+    }
     void end(BasisReason reason) {
         end(KernelStatus::kNumericalError, KernelReason::kBasis);
         out_.basis_reason = reason;
@@ -497,7 +502,8 @@ class Solve : private SolveVectors {
     [[nodiscard]] std::int64_t first_to_release(std::span<const cert::WeightedAmount> list) const;
     void report_ledger();
     // The solve ends, or the choice is made again: a label released without a step gets its old
-    // state back. Not at the end kUnbounded: the label whose direction that is stays superbasic.
+    // state back. Not at the ends kUnbounded and kUnboundedUncertified: the label whose direction
+    // that is stays superbasic.
     void undo_release();
     // An end is about to be taken. kGoOn: it stands. Otherwise the factors were not fresh, or the
     // direction was not formed with them, and now they are: kAgain, the work of this iteration

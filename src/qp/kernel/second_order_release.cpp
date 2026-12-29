@@ -48,6 +48,8 @@ bool stands_beside_a_kept_end(const KernelResult &r) {
     switch (r.reason) {
     case KernelReason::kUnbounded:
         return r.optimality.ray_exact == 1;
+    case KernelReason::kUnboundedUncertified:
+        return false;
     case KernelReason::kFpEnvironmentUnsupported:
     case KernelReason::kBoxContractViolation:
         return true;
@@ -358,8 +360,9 @@ Solve::Work Solve::step_down(Index q, bool known, const cert::LineModel &model,
     return add_side(stop, true);
 }
 
-// No side stops the direction. kEnd with kUnbounded: that is proved. kAgain: `two_.far` has sides
-// that it does meet, or the factors are others. kTerminal: neither.
+// No side stops the direction. kEnd with kUnbounded or kUnboundedUncertified, as the ray report
+// decides. kAgain: `two_.far` has sides that it does meet, or the factors are others. kTerminal:
+// neither.
 Solve::Work Solve::go_without_side(Index q) {
     two_.newton = false;
     const Work work = read_far_sides();
@@ -370,7 +373,7 @@ Solve::Work Solve::go_without_side(Index q) {
         const Index withheld = out_.optimality.unbounded_withheld;
         if (report_unbounded()) {
             if (relabel(q, LabelState::kSuperbasic)) { // the label whose direction it is
-                end(KernelStatus::kNumericalError, KernelReason::kUnbounded);
+                end_unbounded();
             }
             return Work::kEnd;
         }

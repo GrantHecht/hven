@@ -86,7 +86,8 @@ enum class KernelQpRefusal : std::uint8_t {
     kSuperbasicLimit,
     kFeasibilityUncertified,
     kInfeasibleUnproved, ///< no feasible point found and no proof
-    kUnbounded,          ///< cannot be true with a finite radius
+    kUnbounded,          ///< the objective falls along a direction with no side; proved only where
+                         ///< ray_exact == 1
     kBasis,              ///< the factorization of the basis
     /// A broken contract of the kernel, or no floating-point environment. Also an end that this
     /// file does not know, and a crossed pair of ROW sides, which a QpProblem cannot have.

@@ -2006,6 +2006,8 @@ std::string_view to_string(KernelReason reason) {
         return "terminal_untested";
     case KernelReason::kTimeLimit:
         return "time_limit";
+    case KernelReason::kUnboundedUncertified:
+        return "unbounded_uncertified";
     }
     return "none";
 }

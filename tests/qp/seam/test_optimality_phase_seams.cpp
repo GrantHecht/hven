@@ -404,7 +404,7 @@ TEST_F(OptimalityPhaseSeams, ADirectionThatIsFarOffDecidesNothing) {
     // A small error is corrected, and no side is left.
     entry = 0.5 + 0x1p-20;
     r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kUnboundedUncertified) << to_string(r.reason);
     EXPECT_EQ(r.optimality.ray_exact, 0);
 
     // No solve for the correction passes its check.
@@ -435,7 +435,7 @@ TEST_F(OptimalityPhaseSeams, ALargeErrorOfADirectionIsCorrected) {
     start.labels.side.assign(4, NonbasicSide::kLower);
     Phase::on_direction = [](std::span<double> d, bool) { d[0] = 1.0 / 3.0 + 0x1p-12; };
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kUnboundedUncertified) << to_string(r.reason);
     EXPECT_EQ(r.optimality.far_corrections, 3);
     EXPECT_EQ(r.optimality.far_sides, 0);
     EXPECT_EQ(r.optimality.far_undecided, 0);
@@ -470,7 +470,8 @@ TEST_F(OptimalityPhaseSeams, ACorrectionBesideAFactorAddsItsMultipliers) {
     KernelInput in = q.input();
     in.hessian = {3, outer.data(), inner.data(), values.data()};
     const KernelResult r = minimize(in, start, options);
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kUnboundedUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.ray_exact, 0);
     EXPECT_EQ(r.reduced.start_taken, 1);
     EXPECT_EQ(r.optimality.far_corrections, 3);
     EXPECT_EQ(r.optimality.far_sides, 0);

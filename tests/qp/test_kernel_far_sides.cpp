@@ -179,7 +179,7 @@ TEST(KernelFarSides, EachDirectionHasItsOwnCorrections) {
     const KernelResult r = solve_from(q, {S::kBasic, S::kNonbasic, S::kSuperbasic, S::kBasic,
                                           S::kBasic, S::kSuperbasic, S::kBasic, S::kNonbasic,
                                           S::kNonbasic, S::kNonbasic, S::kBasic});
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kUnboundedUncertified) << to_string(r.reason);
     EXPECT_EQ(r.x[0], 1.0);
     EXPECT_EQ(r.labels.state[0], S::kNonbasic);
     EXPECT_EQ(r.optimality.far_sides, 1);
@@ -199,6 +199,22 @@ TEST(KernelFarSides, ALowerBoundOfABasicVariableStopsTheStep) {
     EXPECT_EQ(r.optimality.far_sides, 1);
 }
 
+// e x - z = 0 and z - e x <= 1: no side for the direction in which z grows. 1/2 is a number and 1/3
+// is not, so that only with e = 2 the rates are exactly 0 and the ray is proved.
+TEST(KernelFarSides, OnlyARayWithoutRoundingIsProved) {
+    for (const double e : {2.0, 3.0}) {
+        SCOPED_TRACE(e);
+        Qp q{{{e, -1.0}, {-e, 1.0}}, {{0.0, 0.0}, {-kInf, 1.0}}, {kFree, kFree}};
+        q.cost = {0.0, -1.0};
+        const KernelResult r = solve_from(q, {S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic});
+        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason,
+                  e == 2.0 ? KernelReason::kUnbounded : KernelReason::kUnboundedUncertified)
+            << to_string(r.reason);
+        EXPECT_EQ(r.optimality.ray_exact, e == 2.0 ? 1 : 0);
+    }
+}
+
 // 3x - z = 0 and z - 3x <= limit: the second row is approached by the rounding of 1/3 alone.
 TEST(KernelFarSides, NoiseTowardsARowIsNoSide) {
     for (const double limit : {0.0, 1.0}) {
@@ -207,7 +223,7 @@ TEST(KernelFarSides, NoiseTowardsARowIsNoSide) {
         q.cost = {0.0, -1.0};
         const KernelResult r = solve_from(q, {S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic});
         EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-        EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+        EXPECT_EQ(r.reason, KernelReason::kUnboundedUncertified) << to_string(r.reason);
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
         EXPECT_EQ(r.optimality.ray_exact, 0);
         EXPECT_NEAR(r.optimality.ray_length, 0x1p54 * kTolerance, 1e-3);
@@ -224,7 +240,7 @@ TEST(KernelFarSides, TheRateOfAReleasedSlackBelongsToItsRow) {
     Qp q{{{0.0, 1.0}, {3.0, -1.0}}, {{0.0, kInf}, {0.0, 0.0}}, {kFree, kFree}};
     q.cost = {0.0, -1.0};
     const KernelResult r = solve_from(q, {S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic});
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kUnboundedUncertified) << to_string(r.reason);
     EXPECT_EQ(r.optimality.far_undecided, 0);
     EXPECT_EQ(r.optimality.ray_exact, 0);
     EXPECT_NEAR(r.optimality.ray_length, 0x1p54 * kTolerance, 1e-3);
@@ -236,7 +252,7 @@ TEST(KernelFarSides, TheReportReadsTheCallersCrossedSides) {
     Qp q{{{3.0, -1.0}, {-3.0, 1.0}}, {{-kInf, 0.0}, {0x1p-31, 0.0}}, {kFree, kFree}};
     q.cost = {0.0, -1.0};
     const KernelResult r = solve_from(q, {S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic});
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kUnboundedUncertified) << to_string(r.reason);
     EXPECT_EQ(r.x, (Point{0.0, 0.0}));
     EXPECT_EQ(r.row_violation_abs, 0x1p-31);
     EXPECT_EQ(r.optimality.ray_exact, 0);
@@ -332,6 +348,7 @@ TEST(KernelFarSides, ABoundedProblemOnABadlyConditionedBasisIsNotUnbounded) {
         start.labels.side.assign(7, NonbasicSide::kLower);
         const KernelResult r = minimize(q.input(), start);
         EXPECT_NE(r.reason, KernelReason::kUnbounded);
+        EXPECT_NE(r.reason, KernelReason::kUnboundedUncertified);
         EXPECT_LE(r.optimality.far_corrections, 8);
         read += r.optimality.far_corrections > 0 ? 1 : 0;
     }
@@ -361,6 +378,7 @@ TEST(KernelFarSides, ABoundWithASmallRateOnTwoNearlyEqualRowsIsNotOverlooked) {
             EXPECT_EQ(r.optimality.far_undecided, 0);
         } else {
             EXPECT_NE(r.reason, KernelReason::kUnbounded);
+            EXPECT_NE(r.reason, KernelReason::kUnboundedUncertified);
             EXPECT_LE(r.optimality.far_undecided, 1); // 1: the bound is real
         }
     }

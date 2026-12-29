@@ -490,7 +490,7 @@ Solve::Next Solve::optimality_iteration() {
             default:
                 break;
             }
-            end(KernelStatus::kNumericalError, KernelReason::kUnbounded);
+            end_unbounded();
         } else {
             const bool missing = newton_step_is_missing();
             const Work judged = judge_finished_point();
