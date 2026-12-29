@@ -117,15 +117,19 @@ void finish_interrupted_result(SqpSolverImpl &engine, const Problem &problem,
 template <class Entry>
 SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
                    const SolveBudget &budget, Entry &&entry) {
-    // Before any state is touched, and outside the try: a refused call leaves the
-    // running solve, its problem's tallies and last_result() as they were.
+    // The in-flight guard first, outside the try: a refused second solve leaves the
+    // running solve as it was. last_result() is this call's from here on.
     const detail::PublicSolveScope in_flight = engine.enter_public_solve();
     engine.set_last_result(SqpResult{});
     try {
+        engine.clear_call_records();
+        // Reset before the refusals so one reports no tally of the solve before.
+        detail::ProblemAccess::reset_work(problem);
         // Ahead of everything below: laying a model's bridge can evaluate its derivatives.
         engine.refuse_lifted_hessian_on_kernel(problem.num_variables());
         const detail::SqpTarget target = detail::ProblemAccess::sqp_target(
             problem, reads_exact_hessian(engine.options()), engine.options().common.infinite_bound);
+        // Kept after sqp_target(): what laying the bridge evaluates is not counted today.
         detail::ProblemAccess::reset_work(problem);
         const detail::CallbackRowsScope rows(engine, problem);
         const detail::FeasiblePointScope judged(engine, problem);

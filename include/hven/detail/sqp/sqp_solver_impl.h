@@ -1876,6 +1876,10 @@ class SqpSolverImpl {
     /// @throws std::logic_error if a public solve is running on this driver.
     void refuse_public_solve_in_flight() const;
 
+    /// @brief Clears the engine records a finished solve reads, so a call refused
+    ///        before solve_impl shows nothing of the solve before.
+    void clear_call_records();
+
     // --- The shared per-iteration callback ---
     /// @brief Installs the per-iteration callback both engines take.
     ///

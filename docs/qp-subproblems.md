@@ -222,7 +222,8 @@ proofs: proofs/lean (QpKernelProofs), merged separately.)
   the kept-tight bound sides) when the final read was clean; an answer whose certificate was
   downgraded carries the basis alone, so `unverified` on a nonconvex QP.
 - **Active-set kernel** (`sqp.active_set_kernel`). `unverified`; no inertia read is made. With
-  `sqp.certify_second_order` a proof found shows in the result's message and not in this label.
+  `sqp.certify_second_order`, a proof found at the check of an optimal end only removes the remark
+  that nothing is proved; this label does not change.
 
 `QpInertiaCounts::perturbed_pivots` is absent where the backend reports no perturbed-pivot count
 (Apple Accelerate): absent means unknown, never zero.

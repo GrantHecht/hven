@@ -4580,6 +4580,22 @@ PublicSolveScope SqpSolverImpl::enter_public_solve() {
     return PublicSolveScope(public_solve_in_flight_);
 }
 
+void SqpSolverImpl::clear_call_records() {
+    last_stop_reason_ = StopReason::kNone;
+    stop_detail_.clear();
+    unmeasured_reason_.clear();
+    inner_failures_ = {};
+    interrupted_ready_ = false;
+    interrupted_result_ = SqpResult{};
+    finish_absolute_at_cut_ = true;
+    proved_distance_.clear();
+    kernel_counts_ = {};
+    elastic_kernel_counts_ = {};
+    correction_kernel_counts_ = {};
+    restoration_kernel_counts_.clear();
+    elastic_stop_counts_ = {};
+}
+
 void SqpSolverImpl::refuse_public_solve_in_flight() const {
     if (public_solve_in_flight_) {
         throw std::logic_error("SqpSolver::solve: a solve is in flight on this driver; another may "
@@ -5671,12 +5687,8 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
         explicit SolveInFlightGuard(bool &f) : flag_(f) { flag_ = true; }
         ~SolveInFlightGuard() { flag_ = false; }
     } solve_guard(solve_in_flight_);
-    // THE STOP REASON AND THE INTERRUPTED RESULT ARE THIS CALL'S.
-    last_stop_reason_ = StopReason::kNone;
-    stop_detail_.clear();
-    unmeasured_reason_.clear();
-    inner_failures_ = {};
-    interrupted_ready_ = false;
+    // THE RECORDS A FINISHED SOLVE READS ARE THIS CALL'S.
+    clear_call_records();
     caller_guard_acceptable_ = false;
     validate(budget);
 
@@ -5875,14 +5887,12 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
         });
     }
     finish_exported_feasibility_price_ = false;
-    finish_absolute_at_cut_ = true;
     finish_cleared_prices_ = false;
     columns_finished_ = false;
     missing_at_return_ = MissingValues{};
     before_label_.reset();
     withheld_best_.reset();
     returned_rows_.reset();
-    proved_distance_.clear();
     struct SubDriverAbortGuard {
         TraceSink *sink;
         ~SubDriverAbortGuard() {
@@ -7224,11 +7234,6 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // The experimental counters this solve's configuration owns (restoration's sub-driver solves
     // through the same body, so its store is activated by its own configuration).
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
-    kernel_counts_ = {};
-    elastic_kernel_counts_ = {};
-    correction_kernel_counts_ = {};
-    restoration_kernel_counts_.clear();
-    elastic_stop_counts_ = {};
 #if defined(HVEN_HAS_QP_KERNEL)
     // The kernel's labels and basis layer go from major to major and not from solve to solve: a
     // second solve on this driver does what the first one did.

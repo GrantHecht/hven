@@ -129,13 +129,13 @@
       "\n"                                                                                         \
       "It is for a Hessian that is convex by construction although its rounded entries can miss\n" \
       "that, as a quasi-Newton approximation can. The SQP solver sets it by itself with\n"         \
-      "hessian_mode = kLbfgsDamped. With exact second derivatives you do not need it: a diagonal\n"\
-      "H with nonnegative entries is seen to be convex without it, and an end that the SQP\n"      \
-      "solver checks for a way down by negative curvature is checked all the same. The solver\n"   \
-      "may leave out its search for such a direction inside a QP. If H has more negative\n"        \
-      "curvature than rounding explains, a QP can therefore end at a saddle point of its own. The\n"\
-      "second-order report does not credit the assertion; it records it as the diagnostic\n"       \
-      "hessian_declared_convex.")
+      "hessian_mode = kLbfgsDamped on its QP engines, but not on the active-set kernel. With exact"\
+      " second derivatives you do not need it: a diagonal H with nonnegative entries is seen to be"\
+      " convex without it, and an end that the SQP solver checks for a way down by negative "      \
+      "curvature is checked all the same. The solver may leave out its search for such a direction"\
+      " inside a QP. If H has more negative curvature than rounding explains, a QP can therefore"  \
+      " end at a saddle point of its own. The second-order report does not credit the assertion;"  \
+      " it records it as the diagnostic hessian_declared_convex.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \
