@@ -26,7 +26,7 @@
 ///
 /// It decides nothing about steps, shifts or phases. What it needs of the iterate is passed with
 /// every call that can factorize (KernelPoint), and its tests read only the basics it computes from
-/// that, never the stored ones. Nothing in the shipped engines calls this module yet.
+/// that, never the stored ones. The two phases of the kernel use it (feasibility_kernel.h).
 
 namespace hven::detail::basis {
 

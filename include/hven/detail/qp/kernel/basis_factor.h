@@ -32,7 +32,7 @@
 /// always structural.
 ///
 /// Nothing here repairs a basis or knows the partition: an outcome kRepair names the columns to
-/// remove, and the caller acts on it. Nothing in the shipped engines calls this module yet.
+/// remove, and the caller, BasisLayer, acts on it.
 ///
 /// Everything computed here is an estimate or an indication, with one exception: certified_bound(),
 /// a proved lower bound on the smallest singular value of the basis. The slack basis has one

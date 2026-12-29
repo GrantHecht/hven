@@ -15,7 +15,7 @@
 // follow each other for long. A circle never gets below a milestone twice, so from some release on
 // it is read; it releases a label in every lap, because nothing else takes a label off its side,
 // and then finds its line. So the releases of a solve are bounded in number, whatever the order of
-// the choices and whatever happens between them.
+// the choices and whatever happens between them, as long as the ledger has room (kMostLines).
 //
 // To count from the last fall instead would not do: a reset can lift the value and a step lower it
 // again, and the count would begin anew in every lap.

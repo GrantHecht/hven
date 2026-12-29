@@ -91,7 +91,8 @@
 /// refused or the empty ledger is used, and only after the certificate was asked.
 ///
 /// Limits of this version. The drift of the working rows is left uncorrected between resets.
-/// Nothing in the shipped engines calls this module yet.
+/// The SQP engine calls the kernel through KernelQpAdapter, and only where the kernel has been
+/// chosen for its subproblems; by default it has not.
 
 namespace hven::detail::kernel {
 
