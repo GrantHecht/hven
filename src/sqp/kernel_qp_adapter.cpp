@@ -384,7 +384,9 @@ ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
 }
 
 struct KernelQpAdapter::Impl {
-    Impl(const QpOptions &o, bool certify) : options(o), certifies(certify) {}
+    Impl(const QpOptions &o, KernelQpAdapterOptions kernel)
+        : options(o), certifies(kernel.certify), expect_definite(kernel.expect_definite),
+          threads(kernel.threads) {}
 
     // What the next start can go on from.
     struct Kept {
@@ -405,7 +407,9 @@ struct KernelQpAdapter::Impl {
     };
 
     QpOptions options;
-    bool certifies; // KernelOptions::certify_second_order
+    bool certifies;       // KernelOptions::certify_second_order
+    bool expect_definite; // KernelOptions::expect_definite
+    int threads;          // KernelOptions::threads
     KernelQpCounters count;
     Shape shape;
     std::optional<basis::BasisLayer> layer;
@@ -756,6 +760,8 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     // No trace: the kernel would call it in the mode of this file, not in that of the caller.
     o.leave_points = c.request.leave_points;
     o.certify_second_order = certifies;
+    o.expect_definite = expect_definite;
+    o.threads = threads;
     if (!layer.has_value()) {
         layer.emplace(o.basis);
         factorizations = 0;
@@ -1202,7 +1208,7 @@ bool KernelQpAdapter::Impl::in_box_and_on_rows(const Call &c, const QpSolution &
            !reading.fails(QpCertificateRefusal::kBound);
 }
 
-KernelQpAdapter::KernelQpAdapter(const QpOptions &options, bool certify) {
+KernelQpAdapter::KernelQpAdapter(const QpOptions &options, KernelQpAdapterOptions kernel) {
     const auto positive = [](double v) { return is_finite(v) && v > 0.0; };
     if (!positive(options.feasibility_tol) || !positive(options.optimality_tol)) {
         throw std::invalid_argument(
@@ -1213,7 +1219,7 @@ KernelQpAdapter::KernelQpAdapter(const QpOptions &options, bool certify) {
         throw std::invalid_argument(fmt::format(
             "KernelQpAdapter: max_iterations must be >= 1, got {}", *options.max_iterations));
     }
-    impl_ = std::make_unique<Impl>(options, certify);
+    impl_ = std::make_unique<Impl>(options, kernel);
 }
 KernelQpAdapter::~KernelQpAdapter() = default;
 KernelQpAdapter::KernelQpAdapter(KernelQpAdapter &&) noexcept = default;

@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/kernel/optimality_phase.h>
+#include <hven/detail/qp/kernel/reduced_start.h>
 
 #include "qp/support/basis_test_support.h"
 #include "qp/support/exact_terminal.h"
@@ -351,6 +352,20 @@ TEST_F(ReducedSpace, ADirectionThatOverflowsEndsTheSolve) {
     EXPECT_EQ(r.reduced.runs, 1);
 }
 
+// The factor that form_reduced() forms is counted beside the first one when both are whole.
+TEST_F(ReducedSpace, AWholeStartInFormReducedIsCounted) {
+    Qp q{{}, {}, {kFree}};
+    q.cost = {0x1p1023};
+    options.expect_definite = true;
+    const KernelResult r = solve(q, Hessian({{0.25}}));
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.runs, 1);
+    EXPECT_EQ(r.reduced.starts, 1);
+    EXPECT_EQ(r.reduced.starts_whole, 2);
+    EXPECT_EQ(r.reduced.starts_whole_refused, 0);
+}
+
 // ---- what is not asked for ---------------------------------------------------------------------
 
 // Without curvature no label joins and nothing is formed.
@@ -372,6 +387,66 @@ TEST_F(ReducedSpace, NoSideAndNoCurvatureAlongAConjugateDirection) {
     EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
     EXPECT_EQ(r.optimality.ray_exact, 1);
     EXPECT_EQ(r.reduced.start_taken, 1);
+}
+
+// A whole start that is refused is counted, and the choice of labels makes the same solve.
+TEST_F(ReducedSpace, ARefusedWholeStartIsCounted) {
+    const Index n = 101;
+    const std::size_t un = static_cast<std::size_t>(n);
+    const std::vector<Qp::Sides> box(un, kFree);
+    Qp q{{}, {}, box};
+    q.cost.assign(un, -1.0);
+    std::vector<Point> rows(un, Point(un, 0.0));
+    for (Index j = 0; j < n; ++j) {
+        rows[static_cast<std::size_t>(j)][static_cast<std::size_t>(j)] = j + 1 == n ? -1.0 : 2.0;
+    }
+    const Hessian h(rows);
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    options.expect_definite = false;
+    const KernelResult plain = minimize(in, start, options);
+    options.expect_definite = true;
+    const KernelResult whole = minimize(in, start, options);
+    EXPECT_EQ(whole.status, plain.status);
+    EXPECT_EQ(whole.reason, plain.reason);
+    EXPECT_EQ(whole.x, plain.x);
+    EXPECT_EQ(whole.labels.state, plain.labels.state);
+    EXPECT_EQ(plain.reduced.starts_whole, 0);
+    EXPECT_EQ(plain.reduced.starts_whole_refused, 0);
+    EXPECT_EQ(whole.reduced.starts_whole, 0);
+    EXPECT_GE(whole.reduced.starts_whole_refused, 1);
+}
+
+// With 150 free directions and a positive definite reduced Hessian, the first factor is formed at
+// once when the caller expects it.
+TEST_F(ReducedSpace, APositiveDefiniteWholeStartIsUsed) {
+    const Index n = 150;
+    const std::size_t un = static_cast<std::size_t>(n);
+    const std::vector<Qp::Sides> box(un, kFree);
+    Qp q{{}, {}, box};
+    q.cost.assign(un, -1.0);
+    std::vector<Point> rows(un, Point(un, 0.0));
+    for (std::size_t j = 0; j < un; ++j) {
+        rows[j][j] = 2.0;
+    }
+    const Hessian h(rows);
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    options.expect_definite = false;
+    const KernelResult plain = minimize(in, start, options);
+    options.expect_definite = true;
+    const KernelResult whole = minimize(in, start, options);
+    EXPECT_EQ(whole.status, plain.status);
+    EXPECT_EQ(whole.reason, plain.reason);
+    ASSERT_EQ(whole.x.size(), plain.x.size());
+    for (std::size_t j = 0; j < un; ++j) {
+        EXPECT_NEAR(whole.x[j], plain.x[j], 1e-9);
+    }
+    EXPECT_EQ(plain.reduced.starts_whole, 0);
+    EXPECT_GE(whole.reduced.starts_whole, 1);
+    EXPECT_EQ(whole.reduced.starts_whole_refused, 0);
 }
 
 } // namespace

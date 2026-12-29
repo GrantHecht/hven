@@ -139,6 +139,14 @@ class ReducedFactor {
     /// @throws std::invalid_argument if a candidate has no label, two that are taken have the same,
     /// or more are taken than fit.
     void start(const PartialCholesky &p, std::span<const Index> label);
+    /// The factor whole, as a Cholesky factorization left it. `r` is the upper factor, n x n,
+    /// column-major, of which the upper triangle is read; `diagonal` is M_jj by label. Every pivot
+    /// r_jj^2 is tested as append() tests one and every entry of the upper triangle has to be
+    /// finite. The labels come in increasing order, each once. False: nothing has changed.
+    /// @throws std::invalid_argument if a size or the room does not fit, or the labels are not
+    /// strictly increasing.
+    [[nodiscard]] bool start_whole(std::span<const double> r, std::span<const double> diagonal,
+                                   std::span<const Index> label);
     /// A label joins at the end if its pivot passes the test above. `column` has its entries of M:
     /// with the labels here in order, and last with itself, as DirectionResiduals::entry has them.
     /// The pivot is formed and tested before anything changes. False: it failed, or the factor does

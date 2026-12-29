@@ -63,13 +63,16 @@ void Solve::reduced_has_changed() {
 Solve::Work Solve::start_factor(std::span<const Index> labels, Index &count) {
     LayerSolver solver(layer_, point(), superbasic_limit());
     const ReducedStart start =
-        start_reduced_factor(columns(), hessian_, labels, solver, two_.reduced, &two_.reuse);
+        start_reduced_factor(columns(), hessian_, labels, solver, two_.reduced, &two_.reuse,
+                             std::nullopt, options_.expect_definite, options_.threads);
     const Work work = settle(solver);
     if (work == Work::kEnd || work == Work::kDone) {
         return work;
     }
     count += start.columns;
     out_.reduced.columns_formed += start.formed;
+    out_.reduced.starts_whole += start.whole ? 1 : 0;
+    out_.reduced.starts_whole_refused += start.whole_refused ? 1 : 0;
     if (start.stop == cert::PartialCholesky::Stop::kLimit) {
         for (const Index l : labels) {
             if (two_.reduced.position(l) < 0) {

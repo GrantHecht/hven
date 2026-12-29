@@ -35,11 +35,18 @@ struct ReducedStart {
     ReducedReason reason = ReducedReason::kNone;
     Index label = -1;
     cert::PartialCholesky::Stop stop = cert::PartialCholesky::Stop::kNotYet; ///< of kNone
-    Index columns = 0; ///< needed: one for each candidate and one more for each one named
-    Index formed = 0;  ///< of these, those that `kept` did not have
+    Index columns = 0;  ///< needed: one for each candidate and one more for each one named
+    Index formed = 0;   ///< of these, those that `kept` did not have
+    bool whole = false; ///< kNone, and the factor was formed at once
+    /// formed at once was refused, and it was formed anew the other way
+    bool whole_refused = false;
 };
 /// `candidates` are labels that are not basic, in increasing order; at most factor.capacity() are
 /// taken.
+/// With `expect_definite`, no `condition`, H with an entry, at least one candidate and no more
+/// than factor.capacity(), the reduced Hessian is formed at once and factorized by Cholesky with
+/// `threads` if it is positive definite; if that is refused, the way below is taken from its
+/// beginning. The option only chooses how a factor is formed; no answer rests on it.
 /// With `condition`, an estimate of that of the basis, a pivot has to exceed the estimated rounding
 /// error of its diagonal entry z'Hz too: 10 u condition (sum_ij |H_ij| + sum_k theta_k
 /// (sum_{i: z_i != 0} |u_ik|)^2 + sum_j (sum_{i: z_i != 0} |v_ij|)^2) max_i z_i^2, u = 2^-53
@@ -52,12 +59,10 @@ struct ReducedStart {
 /// After it the caller looks at the solver as after a run: a solve can have factorized again.
 /// @throws std::invalid_argument if the view of `a` is malformed, sizes do not fit, the candidates
 /// are not in increasing order, or one does not exist or is basic.
-[[nodiscard]] ReducedStart start_reduced_factor(const cert::SparseColumns &a,
-                                                const cert::CheckedHessian &h,
-                                                std::span<const Index> candidates,
-                                                BasisSolver &solver, cert::ReducedFactor &factor,
-                                                ReducedReuse *kept = nullptr,
-                                                std::optional<double> condition = {});
+[[nodiscard]] ReducedStart start_reduced_factor(
+    const cert::SparseColumns &a, const cert::CheckedHessian &h, std::span<const Index> candidates,
+    BasisSolver &solver, cert::ReducedFactor &factor, ReducedReuse *kept = nullptr,
+    std::optional<double> condition = {}, bool expect_definite = false, int threads = 1);
 
 /// The column of M for the last of `labels`, in their order: what ReducedFactor::append() takes.
 struct ReducedEntries {

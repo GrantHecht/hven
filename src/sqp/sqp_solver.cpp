@@ -8665,10 +8665,20 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)
+std::shared_ptr<detail::KernelQpAdapter> SqpSolverImpl::make_kernel_adapter() const {
+    QpOptions qp = opts_.qp;
+    qp.hessian_known_convex = qp.hessian_known_convex && !is_restoration_sub_driver_ &&
+                              opts_.hessian_mode == SqpHessianMode::kExact;
+    const detail::KernelQpAdapterOptions adapter{.certify = experimental_.certify_second_order,
+                                                 .expect_definite = opts_.hessian_mode ==
+                                                                    SqpHessianMode::kLbfgsDamped,
+                                                 .threads = opts_.common.threads};
+    return std::make_shared<detail::KernelQpAdapter>(qp, adapter);
+}
+
 detail::KernelQpAdapter &SqpSolverImpl::main_kernel() {
     if (kernel_engine_ == nullptr) {
-        kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(
-            kernel_options(), experimental_.certify_second_order);
+        kernel_engine_ = make_kernel_adapter();
     }
     return *kernel_engine_;
 }
@@ -15652,8 +15662,7 @@ SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
 #if defined(HVEN_HAS_QP_KERNEL)
     if (kernel_alone()) {
         if (kernel_rung_engine_ == nullptr) {
-            kernel_rung_engine_ = std::make_shared<detail::KernelQpAdapter>(
-                kernel_options(), experimental_.certify_second_order);
+            kernel_rung_engine_ = make_kernel_adapter();
         }
         return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_,
                                          st.kernel_deadline};

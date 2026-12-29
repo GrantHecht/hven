@@ -2818,13 +2818,9 @@ class SqpSolverImpl {
     /// The options of a kernel: opts_.qp and not those of `engine_`, whose word on convexity can be
     /// that of a quasi-Newton form. The caller's is kept where H is the Hessian that it speaks of:
     /// not in a restoration phase, whose H is the curvature of the rows with multipliers of either
-    /// sign, and not with a quasi-Newton Hessian, which is judged by its own entries.
-    QpOptions kernel_options() const {
-        QpOptions q = opts_.qp;
-        q.hessian_known_convex = q.hessian_known_convex && !is_restoration_sub_driver_ &&
-                                 opts_.hessian_mode == SqpHessianMode::kExact;
-        return q;
-    }
+    /// sign, and not with a quasi-Newton Hessian, which is judged by its own entries. A damped
+    /// quasi-Newton Hessian is expected to be positive definite.
+    std::shared_ptr<detail::KernelQpAdapter> make_kernel_adapter() const;
     /// The caller's units for the dual-sign reading on a SCALED
     /// solve (row layer or column layer on), read off the solve's seam and its current engine
     /// evaluation; null on an unscaled solve, whose engine units ARE the caller's (that path is

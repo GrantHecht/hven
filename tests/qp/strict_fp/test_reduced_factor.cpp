@@ -750,6 +750,42 @@ TEST_F(ReducedFactorTest, WrongCallsAreRefused) {
     EXPECT_EQ(labels(f), (Labels{3, 5}));
 }
 
+// The whole factor is taken over only if every upper entry is finite and every pivot passes its
+// test; a refusal leaves what was there.
+TEST_F(ReducedFactorTest, StartWholeRefusesWhatFailsTheTests) {
+    const Matrix m{{4.0, 2.0}, {2.0, 10.0}}; // R = (2, 1; 0, 3)
+    ReducedFactor f = made(m, {0, 1});
+    const ReducedFactor before = f;
+    const Values d{4.0, 10.0};
+    const Values good{2.0, 0.0, 1.0, 3.0};
+    const Labels l01{0, 1};
+    ReducedFactor taken(2);
+    ASSERT_TRUE(taken.start_whole(good, d, l01));
+    EXPECT_EQ(labels(taken), l01);
+    EXPECT_EQ(taken.entry(0, 0), 2.0);
+    EXPECT_EQ(taken.entry(0, 1), 1.0);
+    EXPECT_EQ(taken.entry(1, 1), 3.0);
+
+    // A pivot below its limit: 0, and a tiny positive one beside a diagonal entry of 1.
+    EXPECT_FALSE(f.start_whole(Values{0.0}, Values{1.0}, Labels{0}));
+    EXPECT_FALSE(f.start_whole(Values{1e-8}, Values{1.0}, Labels{0}));
+    EXPECT_FALSE(f.start_whole(Values{2.0, 0.0, 1.0, 1e-8}, d, l01));
+    // A NaN and an infinity above the diagonal.
+    for (const double bad : {kNaN, kInf, -kInf}) {
+        EXPECT_FALSE(f.start_whole(Values{2.0, 0.0, bad, 3.0}, d, l01));
+        EXPECT_FALSE(f.start_whole(Values{2.0, 0.0, 1.0, bad}, d, l01));
+    }
+    expect_same(f, before);
+
+    EXPECT_THROW((void)f.start_whole(good, d, Labels{1, 0}), std::invalid_argument);
+    EXPECT_THROW((void)f.start_whole(good, d, Labels{0, 0}), std::invalid_argument);
+    EXPECT_THROW((void)f.start_whole(Values{2.0, 0.0, 1.0}, d, l01), std::invalid_argument);
+    EXPECT_THROW((void)f.start_whole(good, Values{4.0}, l01), std::invalid_argument);
+    ReducedFactor little(1);
+    EXPECT_THROW((void)little.start_whole(good, d, l01), std::invalid_argument);
+    expect_same(f, before);
+}
+
 // ---- the start --------------------------------------------------------------------------------
 
 TEST_F(ReducedFactorTest, TheStartTakesTheLargestPivotFirst) {

@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/linear/dense_cholesky.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/reduced_start.h>
 
@@ -49,6 +50,35 @@ class ReducedStartTest : public ::testing::Test {
 };
 
 Labels labels(const ReducedFactor &f) { return {f.labels().begin(), f.labels().end()}; }
+
+// The ordinary dense solve of m u = b, by Gaussian elimination with partial pivoting.
+Values solve_dense(Dense m, Values b) {
+    const std::size_t n = m.size();
+    for (std::size_t k = 0; k < n; ++k) {
+        std::size_t p = k;
+        for (std::size_t i = k + 1; i < n; ++i) {
+            if (std::abs(m[i][k]) > std::abs(m[p][k])) {
+                p = i;
+            }
+        }
+        std::swap(m[k], m[p]);
+        std::swap(b[k], b[p]);
+        for (std::size_t i = k + 1; i < n; ++i) {
+            const double f = m[i][k] / m[k][k];
+            for (std::size_t j = k; j < n; ++j) {
+                m[i][j] -= f * m[k][j];
+            }
+            b[i] -= f * b[k];
+        }
+    }
+    for (std::size_t k = n; k-- > 0;) {
+        for (std::size_t j = k + 1; j < n; ++j) {
+            b[k] -= m[k][j] * b[j];
+        }
+        b[k] /= m[k][k];
+    }
+    return b;
+}
 
 // For problems without rows: any use of it ends the test.
 class Never final : public BasisSolver {
@@ -244,6 +274,168 @@ TEST_F(ReducedStartTest, AnEntryWithinItsEstimatedErrorIsNotTaken) {
         EXPECT_EQ(s.reason, ReducedReason::kNone);
         EXPECT_EQ(s.stop, taken ? Stop::kNoCandidate : Stop::kPivot);
         EXPECT_EQ(factor.size(), taken ? 1 : 0);
+    }
+}
+
+// The reduced Hessian whole, from its Cholesky factor, and by the choice of labels: the same
+// numbers.
+TEST_F(ReducedStartTest, StartWholeAfterTheCholesky) {
+    Draw draw(20261229);
+    for (const Index n : {5, 40, 150}) {
+        SCOPED_TRACE(n);
+        const std::size_t un = at(n);
+        Dense g(un, Values(un));
+        for (Values &row : g) {
+            for (double &v : row) {
+                v = static_cast<double>(draw.below(7) - 3) * 0.25;
+            }
+        }
+        hven::Mat m = hven::Mat::Zero(n, n);
+        for (Index j = 0; j < n; ++j) {
+            for (Index i = 0; i < n; ++i) {
+                double s = i == j ? 1.0 : 0.0;
+                for (std::size_t k = 0; k < un; ++k) {
+                    s += g[k][at(i)] * g[k][at(j)];
+                }
+                m(i, j) = s;
+            }
+        }
+        hven::Mat chol = m;
+        ASSERT_EQ(hven::linear::dense_cholesky(chol, 0), 0);
+        Values diagonal(un);
+        Labels all(un);
+        for (std::size_t j = 0; j < un; ++j) {
+            diagonal[j] = m(at(j), at(j));
+            all[j] = static_cast<Index>(j);
+        }
+        const Values r(chol.data(), chol.data() + un * un);
+        ReducedFactor whole(n);
+        ASSERT_TRUE(whole.start_whole(r, diagonal, all));
+        const Values flat(m.data(), m.data() + un * un);
+        PartialCholesky p(diagonal, n);
+        while (p.next() >= 0) {
+            const std::size_t c = at(p.next());
+            (void)p.take(std::span<const double>(flat).subspan(c * un, un));
+        }
+        ASSERT_EQ(p.stop(), Stop::kNoCandidate);
+        ReducedFactor today(n);
+        today.start(p, all);
+        const auto check = [&](const ReducedFactor &f) {
+            const Labels labs(f.labels().begin(), f.labels().end());
+            double worst = 0.0;
+            for (Index j = 0; j < f.size(); ++j) {
+                for (Index i = 0; i <= j; ++i) {
+                    double sum = 0.0;
+                    for (Index t = 0; t <= i; ++t) {
+                        sum += f.entry(t, i) * f.entry(t, j);
+                    }
+                    const double mij = m(labs[at(i)], labs[at(j)]);
+                    const double scale =
+                        std::sqrt(m(labs[at(i)], labs[at(i)]) * m(labs[at(j)], labs[at(j)]));
+                    worst = std::max(worst, std::abs(sum - mij) / scale);
+                }
+            }
+            EXPECT_LE(worst, 1e-12);
+        };
+        check(whole);
+        check(today);
+        Values b(un);
+        for (double &v : b) {
+            v = static_cast<double>(draw.below(9) - 4);
+        }
+        Values u_whole = b;
+        whole.solve(u_whole);
+        Values u_today(un);
+        {
+            Values rhs(un);
+            const Labels labs(today.labels().begin(), today.labels().end());
+            for (std::size_t k = 0; k < un; ++k) {
+                rhs[k] = b[at(labs[k])];
+            }
+            today.solve(rhs);
+            for (std::size_t k = 0; k < un; ++k) {
+                u_today[at(labs[k])] = rhs[k];
+            }
+        }
+        for (std::size_t k = 0; k < un; ++k) {
+            EXPECT_NEAR(u_whole[k], u_today[k], 1e-9);
+        }
+    }
+}
+
+// A reduced Hessian that is not diagonal and has distinct labels: the whole factor gives it back
+// when multiplied by itself, and solves a system as the ordinary way does.
+TEST_F(ReducedStartTest, AWholeStartIsTheReducedHessianAndSolvesIt) {
+    OneRow c;
+    c.h = Hessian(
+        {{1.0, 0.0, 0.0, 0.0}, {0.0, 4.0, 0.0, 0.0}, {0.0, 0.0, 9.0, 0.0}, {0.0, 0.0, 0.0, 16.0}});
+    ReducedFactor factor(3);
+    const Labels candidates{1, 2, 3};
+    const CheckedHessian checked(c.h.view());
+    const ReducedStart s =
+        start_reduced_factor({c.t.p.m, c.t.p.start, c.t.p.row, c.t.p.value}, checked, candidates,
+                             *c.solver, factor, nullptr, std::nullopt, true);
+    ASSERT_EQ(s.reason, ReducedReason::kNone);
+    ASSERT_TRUE(s.whole);
+    EXPECT_FALSE(s.whole_refused);
+    ASSERT_TRUE(factor.stands());
+    ASSERT_EQ(labels(factor), candidates);
+    const Dense m{{5.0, 1.0, 1.0}, {1.0, 10.0, 1.0}, {1.0, 1.0, 17.0}};
+    double worst = 0.0;
+    for (Index j = 0; j < factor.size(); ++j) {
+        for (Index i = 0; i <= j; ++i) {
+            double sum = 0.0;
+            for (Index t = 0; t <= i; ++t) {
+                sum += factor.entry(t, i) * factor.entry(t, j);
+            }
+            worst = std::max(worst, std::abs(sum - m[at(i)][at(j)]));
+        }
+    }
+    EXPECT_LE(worst, 1e-12);
+    const Values b{1.0, -2.0, 0.5};
+    const Values ordinary = solve_dense(m, b);
+    Values by_factor = b;
+    factor.solve(by_factor);
+    for (std::size_t k = 0; k < by_factor.size(); ++k) {
+        EXPECT_NEAR(by_factor[k], ordinary[k], 1e-12);
+    }
+}
+
+// An indefinite reduced Hessian: the way formed at once is refused, and the choice of labels gives
+// the same factor, bit for bit.
+TEST_F(ReducedStartTest, AWholeStartThatIsRefusedGivesTheSameFactor) {
+    const Index n = 101;
+    const std::size_t un = at(n);
+    Dense dense(un, Values(un, 0.0));
+    for (Index j = 0; j < n; ++j) {
+        dense[at(j)][at(j)] = j + 1 == n ? -1.0 : 2.0;
+    }
+    Labels all(un);
+    for (std::size_t j = 0; j < un; ++j) {
+        all[j] = static_cast<Index>(j);
+    }
+    const Labels starts(un + 1, 0);
+    Never solver;
+    const Hessian h(dense);
+    const CheckedHessian checked(h.view());
+    ReducedFactor plain(n);
+    const ReducedStart without =
+        start_reduced_factor({0, starts, {}, {}}, checked, all, solver, plain);
+    ReducedFactor whole(n);
+    const ReducedStart with = start_reduced_factor({0, starts, {}, {}}, checked, all, solver, whole,
+                                                   nullptr, std::nullopt, true);
+    EXPECT_EQ(with.reason, without.reason);
+    EXPECT_EQ(with.label, without.label);
+    EXPECT_EQ(with.stop, without.stop);
+    EXPECT_FALSE(without.whole);
+    EXPECT_FALSE(without.whole_refused);
+    EXPECT_FALSE(with.whole);
+    EXPECT_TRUE(with.whole_refused);
+    EXPECT_EQ(labels(whole), labels(plain));
+    for (Index j = 0; j < plain.size(); ++j) {
+        for (Index i = 0; i <= j; ++i) {
+            EXPECT_EQ(whole.entry(i, j), plain.entry(i, j));
+        }
     }
 }
 

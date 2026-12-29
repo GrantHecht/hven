@@ -357,6 +357,14 @@ struct KernelQpAnswer {
     Index factorizations = 0; ///< of the basis, those for its rank included
 };
 
+/// The kernel's options that come from the driver: whether to certify the second order, whether
+/// the reduced Hessian is expected positive definite, and the threads of its dense factorization.
+struct KernelQpAdapterOptions {
+    bool certify = false;
+    bool expect_definite = false;
+    int threads = 1;
+};
+
 /// Keeps a basis layer and the labels of its last answer for the next problem of the same shape.
 class KernelQpAdapter {
   public:
@@ -365,8 +373,7 @@ class KernelQpAdapter {
     /// but without hessian_known_convex where the request does not let it count.
     /// @throws std::invalid_argument for a tolerance that is not finite and positive, or
     /// max_iterations below 1.
-    /// `certify`: KernelOptions::certify_second_order.
-    explicit KernelQpAdapter(const QpOptions &options, bool certify = false);
+    explicit KernelQpAdapter(const QpOptions &options, KernelQpAdapterOptions kernel = {});
     ~KernelQpAdapter();
     KernelQpAdapter(KernelQpAdapter &&) noexcept;
     KernelQpAdapter &operator=(KernelQpAdapter &&) noexcept;

@@ -925,7 +925,7 @@ TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
     EXPECT_EQ(solve(p.qp).solution.second_order.value, QpSecondOrder::kConvex);
     p.hessian({{-1.0}}); // a strict minimizer at 0, which the kernel can prove if it is asked to
     for (const bool certify : {false, true}) {
-        KernelQpAdapter one{QpOptions{}, certify};
+        KernelQpAdapter one{QpOptions{}, {.certify = certify}};
         const KernelQpAnswer a = one.solve({.qp = p.qp});
         ASSERT_TRUE(a.usable());
         EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
@@ -1045,7 +1045,7 @@ TEST(KernelQpAdapter, ASaddleOnAnUnstableChainIsNotCalledOptimal) {
                 SCOPED_TRACE(seed);
                 SCOPED_TRACE(sign);
                 SCOPED_TRACE(certify);
-                KernelQpAdapter adapter{QpOptions{}, certify};
+                KernelQpAdapter adapter{QpOptions{}, {.certify = certify}};
                 const KernelQpAnswer a = adapter.solve({.qp = p.qp, .radius = 1.0});
                 if (a.usable() && a.solution.status == QpStatus::kOptimal) {
                     EXPECT_EQ(std::abs(a.solution.x(kRows)), 1.0); // on a side

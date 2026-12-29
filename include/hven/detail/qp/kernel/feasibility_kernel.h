@@ -188,6 +188,12 @@ struct KernelOptions {
     /// At an end whose second order is not verified, look for a label along which the objective
     /// falls by its curvature, and go on from there (DescentSearch).
     bool leave_points = true;
+    /// The caller expects the reduced Hessian to be positive definite. It only chooses how a factor
+    /// is formed: at once, with today's way behind it. No answer rests on it.
+    bool expect_definite = false;
+    /// Threads for the library's dense factorization, 0 for the library's own choice. Nothing else
+    /// in the kernel uses threads.
+    int threads = 1;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
@@ -612,6 +618,10 @@ struct ReducedCounters {
     /// Of exchanges_carried, those that kept the factor: the carried label was appended before the
     /// exchange and taken out after, and the factor stood then.
     Index exchanges_carried_kept = 0;
+    /// The factors formed at once, where the caller expected the reduced Hessian positive definite.
+    Index starts_whole = 0;
+    /// Of those, refused and formed anew the other way.
+    Index starts_whole_refused = 0;
 };
 
 /// The search for a way down where only the second order is not verified (DescentSearch).

@@ -529,6 +529,31 @@ struct ThreadCountObserver {
     static inline int last_config_num_threads = -1;
 };
 
+// NOT a fault injector either -- a read-only OBSERVER (both backends), taken at
+// the helper's own boundary in dense_cholesky.cpp, immediately before the
+// LAPACK call; it records the count dense_cholesky() was handed.
+//
+// READ THE NAME LITERALLY. What is recorded is the `threads` argument passed to
+// dense_cholesky(), not a measurement of what LAPACK then ran at. This observer
+// would report the same values if the scope inside dense_cholesky were deleted
+// outright; it is not, and cannot be, evidence that the scope engages.
+//
+// It exists so a test can ask that a configured thread count reaches the dense
+// Cholesky call.
+struct DenseCholeskyObserver {
+    static void reset() {
+        recorded = false;
+        last_threads = -1;
+    }
+
+    // -1 rather than 0 as the unset value: 0 is a REAL count here (it means
+    // "leave the backend's own default alone"), so a zero-initialized field
+    // would be indistinguishable from an observation of it.
+    static inline bool recorded = false;
+
+    static inline int last_threads = -1;
+};
+
 } // namespace hven::linear::detail::testing
 
 #endif // HVEN_TESTING

@@ -40,6 +40,7 @@ target_sources(hven PRIVATE
 # independent.
 target_sources(hven PRIVATE
     linear/analysis_tally.cpp
+    linear/dense_cholesky.cpp
     linear/dense_session.cpp
     linear/dense_spectral.cpp
     linear/dense_symmetric_factor.cpp
@@ -365,10 +366,11 @@ endif()
 # a restoration phase. Moving the witness of feasible points out of soc_elastic_restoration.cpp added
 # the file that is now model/feasible_point.cpp, OUT of the PCH on the unmeasured-default footing; the
 # row limit of a kernel QP added sqp/qp_row_limit.cpp, OUT of the PCH on the same footing: one pass
-# over the rows per QP of a scaled solve. Every source since the 29th has stayed OUT of the PCH on the
-# unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
-# count".
-set(_hven_expected_source_count 102)
+# over the rows per QP of a scaled solve; the whole reduced Hessian's Cholesky added
+# linear/dense_cholesky.cpp, OUT of the PCH on the same footing: one LAPACK call at a factor that is
+# formed at once. Every source since the 29th has stayed OUT of the PCH on the unmeasured-default
+# footing; the per-source history is in docs/build.md, "History: the source count".
+set(_hven_expected_source_count 103)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

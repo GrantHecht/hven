@@ -381,6 +381,53 @@ void ReducedFactor::start(const PartialCholesky &p, std::span<const Index> label
     }
 }
 
+bool ReducedFactor::start_whole(std::span<const double> r, std::span<const double> diagonal,
+                                std::span<const Index> label) {
+    const std::size_t n = label.size();
+    check_size(r.size(), n * n, "the factor");
+    check_size(diagonal.size(), n, "the diagonal");
+    if (n > at(capacity_)) {
+        throw std::invalid_argument(
+            fmt::format("reduced factor: {} labels, room for {}", n, capacity_));
+    }
+    // The candidates come in increasing order: strictly increasing labels cannot repeat one, and a
+    // repeat would be adjacent.
+    for (std::size_t j = 1; j < n; ++j) {
+        if (label[j - 1] >= label[j]) {
+            throw std::invalid_argument(
+                fmt::format("reduced factor: label {} follows {}", label[j], label[j - 1]));
+        }
+    }
+    bool good = true;
+    {
+        const FpEnvGuard guard;
+        for (std::size_t j = 0; j < n && good; ++j) {
+            for (std::size_t i = 0; i <= j; ++i) {
+                if (!std::isfinite(r[i + j * n])) {
+                    good = false;
+                    break;
+                }
+            }
+            if (good) {
+                const double pivot = r[j + j * n] * r[j + j * n];
+                good = good_pivot(pivot) && pivot > pivot_limit(j + 1, diagonal[j]);
+            }
+        }
+    }
+    if (!good) {
+        return false;
+    }
+    r_.resize(packed(n));
+    clear();
+    for (std::size_t j = 0; j < n; ++j) {
+        labels_.push_back(label[j]);
+        for (std::size_t i = 0; i <= j; ++i) {
+            r_[packed(j) + i] = r[i + j * n];
+        }
+    }
+    return true;
+}
+
 bool ReducedFactor::append(Index label, std::span<const double> column) {
     const std::size_t n = labels_.size();
     check_size(column.size(), n + 1, "the new column");

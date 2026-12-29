@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include <hven/detail/linear/dense_cholesky.h>
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/low_rank.h>
@@ -95,7 +96,8 @@ ReducedEntries reduced_entries(const cert::SparseColumns &a, const cert::Checked
 ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                                   std::span<const Index> candidates, BasisSolver &solver,
                                   cert::ReducedFactor &factor, ReducedReuse *kept,
-                                  std::optional<double> condition) {
+                                  std::optional<double> condition, bool expect_definite,
+                                  int threads) {
 #ifdef HVEN_TESTING
     if (testing::ReducedReuseSeam::off) {
         kept = nullptr;
@@ -143,6 +145,64 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
         (view.n > 0 && view.outer[view.n] > 0) || view.low_rank.p + view.low_rank.q > 0;
     std::vector<double> diagonal(count, 0.0);
     std::vector<double> error(condition ? count : 0, 0.0); // of these
+    // Tried when the reduced Hessian is expected definite and every candidate fits: the whole
+    // matrix is formed and factored at once. True: `out` is the answer, also where a solve with
+    // the basis failed. False: it was refused, and the way below begins with the first candidate.
+    const auto try_whole_factor = [&]() -> bool {
+        std::vector<double> local_matrix;
+        std::span<double> matrix;
+        if (kept != nullptr) {
+            matrix = kept->whole(static_cast<Index>(count));
+        } else {
+            local_matrix.resize(count * count);
+            matrix = std::span<double>(local_matrix);
+        }
+        std::vector<double> whole_diagonal(count);
+        bool usable = true;
+        for (std::size_t k = 0; k < count; ++k) {
+            bool finite = false;
+            if (!form(k, finite)) {
+                return true;
+            }
+            if (!finite) {
+                usable = false;
+                break;
+            }
+            ColumnCost cost;
+            const ReducedReason why = finish_kept_column(basis(candidates.first(k + 1)), began,
+                                                         solver, kept, column, cost, false);
+            if (why != ReducedReason::kNone) {
+                if (why == ReducedReason::kNotFinite) {
+                    usable = false;
+                    break;
+                }
+                out.reason = why;
+                out.label = candidates[k];
+                return true;
+            }
+            const std::vector<double> &found = column.residuals.entry;
+            for (std::size_t i = 0; i <= k; ++i) {
+                matrix[i + k * count] = found[i];
+            }
+            whole_diagonal[k] = found[k];
+        }
+        if (usable) {
+            Eigen::Map<hven::Mat> dense(matrix.data(), static_cast<Index>(count),
+                                        static_cast<Index>(count));
+            const int info = hven::linear::dense_cholesky(dense, threads);
+            if (info == 0 && factor.start_whole(matrix, whole_diagonal, candidates)) {
+                out.stop = cert::PartialCholesky::Stop::kNoCandidate;
+                out.whole = true;
+                return true;
+            }
+        }
+        out.whole_refused = true;
+        return false;
+    };
+    if (expect_definite && !condition && has_entry && count >= 1 &&
+        at(count) <= at(factor.capacity()) && try_whole_factor()) {
+        return out;
+    }
     if (has_entry) {
         double sparse_unit = 0.0;
         if (condition) {
