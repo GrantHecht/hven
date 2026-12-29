@@ -18,10 +18,10 @@
 // a certificate. stops ends the loop at a chosen place as if a sign were open,
 // on_factor sees the factor of the reduced Hessian, holds_back keeps labels out of its first one
 // and leaves_out out of one that is formed anew, and on_joining may alter the column with which a
-// label asks to join it. loses gives it up before a Newton step, and is_late says that three such
-// steps were made. repeats makes a part of an iteration do nothing but ask for another one. ledger,
-// refuses, ledger_lines and free_releases change the ledger of releases. Everything that follows is
-// the production code.
+// label asks to join it. loses gives it up before a Newton step, and is_late says that enough full
+// ones were made to judge this one. repeats makes a part of an iteration do nothing but ask for
+// another one. ledger, refuses, ledger_lines and free_releases change the ledger of releases.
+// Everything that follows is the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -109,9 +109,10 @@ struct OptimalityPhaseSeam {
     /// Asked before the labels of the factor make a Newton step, with whether a label that was put
     /// back has asked for it: true loses the factor.
     static inline thread_local std::function<bool(bool)> loses{};
-    /// Asked in the same place: true, and the steps before this one count as three.
+    /// Asked in the same place: true, and the count of full steps is set to kFullNewtonSteps,
+    /// with `late_size` as the largest multiplier before the last of them.
     static inline thread_local std::function<bool()> is_late{};
-    /// The largest multiplier that the step before this one is said to have had then.
+    /// The largest multiplier, in units of its limit, before that last full step.
     static inline thread_local double late_size = std::numeric_limits<double>::infinity();
 
     /// Asked before each part of an iteration: true makes this one do nothing but ask for another.

@@ -338,16 +338,15 @@ TEST_F(SpoiledFactor, AnEndAsksForAFormedOne) {
 }
 
 // With the quotient 12/5 the factor stands for (13/5)^2 in place of 5/4. Then a step to the
-// minimizer along the direction leaves up to 11/16 of the multipliers, and does so for these costs.
-// The count begins anew once, because x is read anew after five iterations. After three more steps
-// the bound is asked for. Its run brings the matrix too, which replaces the factor, and the steps
-// that the old one has made do not count: one more ends at the minimizer.
+// minimizer along the direction leaves about 11/16 of the multipliers, and does so for these costs.
+// The first two steps after the exchange do not halve them, so the changed factor is formed anew,
+// and one more step ends at the minimizer.
 TEST_F(SpoiledFactor, AFactorThatIsReplacedBeginsTheCountAnew) {
     spoil(2.4);
     const KernelResult r = solve_with(4.6, 1.0);
     expect_optimal(r, 4.6, 1.0);
     EXPECT_EQ(r.reduced.newton_not_halved, 0);
-    EXPECT_EQ(r.reduced.newton_directions, 1 + 3 + 3 + 1);
+    EXPECT_EQ(r.reduced.newton_directions, 1 + 2 + 1);
 }
 
 // The step over x1 is refused as above, and there is nothing to be gained by it. "Stationary" is

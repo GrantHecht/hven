@@ -1892,8 +1892,9 @@ ledger of releases, `feasibility_kernel.cpp` of `src/qp/kernel`, hven's own Apac
 * `stops(iteration, carried)` is asked before each part of an iteration and may end the loop there, as if a
   multiplier had no certified sign. `carries()` may name a held label that is from now on the released one, as if it
   had moved to where it stands.
-* `is_late()` says that three Newton steps were made before this one, so that from here on each has to halve what is
-  left, and `late_size` how large the largest multiplier was before the step in front of it.
+* `is_late()` says that `kFullNewtonSteps` full Newton steps were made before this one, so that the last
+  of them is judged by whether it halved the largest multiplier in units of its limit; `late_size` is how
+  large that multiplier was before that last step.
 * `on_factor(factor, basis)` is told before each part of an iteration the factor of the reduced Hessian and the labels
   of the basis that it stands beside. `loses(asked)` is asked before a Newton step and may take that factor away, so
   that it is formed anew.

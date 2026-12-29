@@ -169,6 +169,8 @@ class ReducedFactor {
     bool enter_from_outside(std::span<const double> entry);
     /// The factor stands, and the basis was changed since it was started.
     [[nodiscard]] bool updated() const { return updated_ && stands_ && !labels_.empty(); }
+    /// The factor stands, and an exchange has changed entries since it was started.
+    [[nodiscard]] bool turned() const { return turned_ && stands_ && !labels_.empty(); }
 
     /// The labels stay, the factor does not stand any more. To be called when M changes in another
     /// way than above.
@@ -189,6 +191,7 @@ class ReducedFactor {
     Index capacity_ = 0;
     bool stands_ = true;
     bool updated_ = false; // an exchange since the factor was last started, or none left
+    bool turned_ = false;  // an exchange of entries since the factor was last started, or none left
 };
 
 } // namespace hven::detail::cert

@@ -27,15 +27,16 @@ namespace hven::detail::kernel {
 // Bits of OptimalityState::no_room.
 inline constexpr std::uint8_t kPassedOver = 1;  // it found the factor full
 inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer along its line
-// In exact arithmetic one full Newton step ends at the minimizer over the labels of the factor; the
-// other two are room for rounding. With a factor of rounding noise such steps can go on without
-// end, so that from then on each has to have been worth making.
-inline constexpr int kFullNewtonSteps = 3;
-
-// In exact arithmetic the multipliers of these labels are 0 after one full step. If after several
-// the largest is not even down to this part of what it was at the last one, only rounding is left.
-// A largest one of 0 or beyond the range of numbers is not down either.
+// From the second full step on, another is taken only if the largest reduced multiplier, in units
+// of its limit, is down to this part of what it was before the last step. In exact arithmetic the
+// multipliers are 0 after one step. A previous largest of 0 or beyond the range of numbers is not
+// halved by anything.
 inline constexpr double kNewtonGain = 0.5;
+
+// Full Newton steps before one is judged by its gain. The first brings the terms, and with them
+// the limits of the multipliers, to their size at the minimizer; in those units the second is
+// judged, and each later one too.
+inline constexpr int kFullNewtonSteps = 2;
 
 struct OptimalityState {
     bool on = false; // the phase is running, or has ended the solve

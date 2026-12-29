@@ -520,6 +520,7 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
         two_.stationary = false; // x can have moved, and the multipliers with it
         two_.aside = false;
         two_.newton_steps = 0;
+        two_.newton_size = 0.0;
         return read_gradient() ? Next::kGoOn : Next::kEnd;
     }
     if (m_ == 0) { // phase 1 moves x only for the sake of the rows

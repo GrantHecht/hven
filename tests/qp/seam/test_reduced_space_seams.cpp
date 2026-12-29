@@ -801,15 +801,16 @@ class SlowNewton : public ReducedSpaceSeams {
     int followed = 0;
 };
 
-// The largest component of the gradient is 4, 2.4, 1.44 and 0.864, which is more than half of 1.44:
-// after three steps the point is left to its tests. It is less than half of the first one.
+// The largest component of the gradient is 4, then 2.4, then 1.44: above 1, so the limit of each
+// multiplier is still its tolerance times the gradient, and neither full step halves the largest
+// in those units. The point is left to its tests. A step that reaches the minimizer does halve it.
 TEST_F(SlowNewton, StepsThatGainTooLittleEnd) {
     KernelResult r = solve_slowly(1.0, 4.0, 4.0);
     expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
-    EXPECT_NEAR(r.x[0], 3.136, 1e-13);
-    EXPECT_NEAR(r.x[1], 1.216, 1e-13);
-    EXPECT_EQ(followed, 3);
-    EXPECT_EQ(r.reduced.newton_directions, 3);
+    EXPECT_NEAR(r.x[0], 2.56, 1e-13);
+    EXPECT_NEAR(r.x[1], 0.64, 1e-13);
+    EXPECT_EQ(followed, 2);
+    EXPECT_EQ(r.reduced.newton_directions, 2);
     EXPECT_EQ(r.reduced.newton_not_halved, 1);
     EXPECT_EQ(r.reduced.stationary_kept, 0);
     followed = 0;
@@ -820,7 +821,8 @@ TEST_F(SlowNewton, StepsThatGainTooLittleEnd) {
     EXPECT_EQ(r.reduced.newton_not_halved, 0);
 }
 
-// Each step divides both components, 2 at the start, by 3. The tolerance is 1e-9: 20 steps.
+// Each step divides both components, 2 at the start, by 3. The first is not judged; from the
+// second on the largest in units of its limit is divided by 3. The tolerance is 1e-9: 20 steps.
 TEST_F(SlowNewton, StepsThatGainEnoughGoOn) {
     const KernelResult r = solve_slowly(1.0, 2.0, 2.0);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
@@ -828,9 +830,9 @@ TEST_F(SlowNewton, StepsThatGainEnoughGoOn) {
     EXPECT_EQ(r.reduced.newton_not_halved, 0);
 }
 
-// Beside them three variables that go from one bound to the other. Three Newton steps, and the
-// point is left to the others; after five iterations a sequence ends, x is read anew, and three
-// more steps may be made. The next sequence is longer.
+// Beside them three variables that go from one bound to the other. Two Newton steps do not halve
+// the multipliers, and the point is left to the others; after five iterations a sequence ends, x
+// is read anew, and two more steps may be made. The next sequence is longer.
 TEST_F(SlowNewton, AResetStartsTheCountAnew) {
     Phase::on_direction = [](std::span<double> d, bool) { d[1] *= 4.0; };
     Qp p{{}, {}, {kFree, kFree, {0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
@@ -841,11 +843,11 @@ TEST_F(SlowNewton, AResetStartsTheCountAnew) {
     const KernelResult r = solve(p, h);
     expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
     EXPECT_EQ(r.counters.resets_a, 1);
-    EXPECT_EQ(r.reduced.newton_directions, 6);
+    EXPECT_EQ(r.reduced.newton_directions, 4);
     EXPECT_EQ(r.optimality.released, 3);
 }
 
-// Beside them x2 with the minimizer 1. It joins after three steps, and the labels are others now.
+// Beside them x2 with the minimizer 1. It joins after two steps, and the labels are others now.
 TEST_F(SlowNewton, ALabelThatJoinsStartsTheCountAnew) {
     Phase::on_direction = [](std::span<double> d, bool) { d[1] *= 4.0; };
     Qp p{{}, {}, {kFree, kFree, {0.0, 4.0}}};
@@ -855,7 +857,7 @@ TEST_F(SlowNewton, ALabelThatJoinsStartsTheCountAnew) {
     EXPECT_EQ(r.reason, KernelReason::kIterationCap) << to_string(r.reason);
     EXPECT_EQ(r.reduced.joined, 1);
     EXPECT_EQ(r.reduced.newton_directions, 4);
-    EXPECT_EQ(r.reduced.newton_not_halved, 1); // the fourth iteration, in which x2 moved
+    EXPECT_EQ(r.reduced.newton_not_halved, 1); // after the second step
 }
 
 // With a row that nothing reaches, and new factors in a solve for the fourth direction, one solve

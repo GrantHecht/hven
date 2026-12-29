@@ -331,6 +331,34 @@ TEST_F(ReducedFactorTest, ALabelEntersTheBasisByHand) {
     EXPECT_FALSE(f.updated());
 }
 
+// An exchange that works on the entries is marked apart from one that only changes labels.
+TEST_F(ReducedFactorTest, ATurnedFactorIsMarkedOnlyByAChangeOfEntries) {
+    const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
+    PartialCholesky p(m.diagonal(), 3);
+    EXPECT_EQ(run(p, m), 3);
+    ReducedFactor f(3);
+    f.start(p, label_order(3));
+    EXPECT_FALSE(f.turned());
+
+    // Zeros change no column of Z: updated, not turned.
+    ReducedFactor zeros = made(m, {0, 1, 2});
+    EXPECT_TRUE(zeros.enter_from_outside(Values{0.0, -0.0, 0.0}));
+    EXPECT_TRUE(zeros.updated());
+    EXPECT_FALSE(zeros.turned());
+
+    // Two labels: the exchange works on the entries.
+    ReducedFactor two = made(Matrix{{9.0, 9.0}, {9.0, 25.0}}, {0, 1});
+    ASSERT_TRUE(two.enter_basis(0, Values{1.0, 2.0}));
+    EXPECT_TRUE(two.updated());
+    EXPECT_TRUE(two.turned());
+
+    // One label: there are no entries left for an exchange to change.
+    ReducedFactor one(1);
+    ASSERT_TRUE(one.append(0, Values{4.0}));
+    EXPECT_TRUE(one.enter_basis(0, Values{1.0}));
+    EXPECT_FALSE(one.turned());
+}
+
 // The carried label is appended while the old basis stands, enters the basis and is taken out
 // again: the factor is that of M - v m' - m v' + mu v v' formed anew, v_j = entry_j / entry_k.
 TEST_F(ReducedFactorTest, TheLastLabelLeavesTheFactorAfterTheExchange) {

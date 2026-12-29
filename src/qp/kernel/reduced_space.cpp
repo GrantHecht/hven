@@ -55,6 +55,7 @@ void Solve::labels_have_changed() {
 
 void Solve::reduced_has_changed() {
     two_.newton_steps = 0;
+    two_.newton_size = 0.0;
     two_.stationary = false;
     two_.aside = false;
 }
@@ -253,7 +254,7 @@ Solve::Work Solve::move_reduced() {
     if (two_.newton_steps >= kFullNewtonSteps &&
         !(is_finite(two_.newton_size) &&
           largest_reduced_multiplier() < kNewtonGain * two_.newton_size)) {
-        if (renew_reduced()) {
+        if (two_.reduced.turned() && renew_reduced()) {
             return Work::kAgain;
         }
         ++out_.reduced.newton_not_halved; // the other labels have their turn, then the tests

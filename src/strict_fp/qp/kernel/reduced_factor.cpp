@@ -351,6 +351,7 @@ void ReducedFactor::clear() {
     labels_.clear();
     stands_ = FpEnvGuard::supported();
     updated_ = false;
+    turned_ = false;
 }
 
 void ReducedFactor::start(const PartialCholesky &p, std::span<const Index> label) {
@@ -430,6 +431,7 @@ bool ReducedFactor::enter_basis(Index k, std::span<const double> entry) {
     if (stands_ && n > 1) {
         const FpEnvGuard guard;
         stands_ = enter_body(r_, n, at(k), entry, work_);
+        turned_ = true;
     }
     labels_.erase(labels_.begin() + static_cast<std::ptrdiff_t>(k));
     updated_ = true;
