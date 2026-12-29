@@ -18,9 +18,9 @@
 
 namespace hven::kernel_sets {
 
-/// What the end says about the problem. kUnbounded is no proof (KernelReason::kUnbounded) and is
-/// judged all the same: a wrong one makes the program fail unless its option --list-unbounded is
-/// given.
+/// What the end says about the problem. kUnbounded is a proof (KernelReason::kUnbounded;
+/// kUnboundedUncertified is no proof and claims nothing) and is judged all the same: a wrong one
+/// makes the program fail unless its option --list-unbounded is given.
 inline known_answers::Claim claim_of(const detail::kernel::KernelResult &r) {
     using detail::kernel::KernelReason;
     using detail::kernel::KernelStatus;

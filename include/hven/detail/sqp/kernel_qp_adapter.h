@@ -193,6 +193,7 @@ struct KernelQpRequest {
     const QpSolution *seed = nullptr;
     /// A point to start from in place of the seed's x, without changing the labels or the centre.
     /// Null: the seed's x, as before. A correction passes the end of the step it corrects.
+    /// Requires a seed and not request.start.
     const Vec *start_x = nullptr;
     double radius = std::numeric_limits<double>::infinity();
     /// Read once per iteration of the kernel.
@@ -378,8 +379,8 @@ class KernelQpAdapter {
     /// read.
     /// @throws std::invalid_argument for a problem that QpProblem::validate or validate_values
     /// refuses, a bound state that is none, a radius that is NaN or negative, a start_x of another
-    /// size or not finite, or an nlp_feasibility_tol or a row_limit that is not finite and >= 0.
-    /// For nothing that the kernel finds.
+    /// size or not finite, or without a seed or with request.start, or an nlp_feasibility_tol or
+    /// a row_limit that is not finite and >= 0. For nothing that the kernel finds.
     [[nodiscard]] KernelQpAnswer solve(const KernelQpRequest &request);
 
     /// Keeps the labels of the last answer aside, or that there are none, and put_back_labels()

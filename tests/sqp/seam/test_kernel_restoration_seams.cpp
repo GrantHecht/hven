@@ -293,7 +293,7 @@ void second_order_unverified_in_phase(int k, int times, const Change &also = nul
 
 // ---------------------------------------------------------------- whose subproblems they are
 
-TEST_F(KernelRestoration, IsTheKernelsWithoutTheWalkBehindIt) {
+TEST_F(KernelRestoration, RestorationSubproblemsAreKernelsAndCountTheirWork) {
     SqpSolver s = solver(with_corrections());
     int of_the_main = 0;
     int of_the_phase = 0;

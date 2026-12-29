@@ -1580,11 +1580,22 @@ TEST(KernelQpAdapter, WithoutAStartPointTheSeedPointStartsAsBefore) {
 TEST(KernelQpAdapter, AStartPointOfAnotherSizeOrNotFiniteIsRefused) {
     const Problem p({1.0}, {0.0}, {2.0});
     KernelQpAdapter adapter{QpOptions{}};
+    QpSolution seed;
+    seed.x = Vec::Zero(1);
+    seed.bound_state = {B::kFree};
+    const Vec valid = Vec::Zero(1);
     const Vec wrong_size = Vec::Zero(2);
     Vec not_finite = Vec::Zero(1);
     not_finite(0) = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .start_x = &wrong_size}), std::invalid_argument);
-    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .start_x = &not_finite}), std::invalid_argument);
+    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .start_x = &valid}), std::invalid_argument);
+    kernel::KernelStart start;
+    EXPECT_THROW(
+        (void)adapter.solve({.qp = p.qp, .seed = &seed, .start_x = &valid, .start = &start}),
+        std::invalid_argument);
+    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .seed = &seed, .start_x = &wrong_size}),
+                 std::invalid_argument);
+    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .seed = &seed, .start_x = &not_finite}),
+                 std::invalid_argument);
     EXPECT_EQ(adapter.counters().asked, 0);
 }
 

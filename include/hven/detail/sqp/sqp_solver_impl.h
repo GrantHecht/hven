@@ -1171,6 +1171,9 @@ struct ElasticLadderReport {
     /// is not enough, because a rung of the active-set kernel can be taken for its step while
     /// its stationarity was refused.
     bool prices_verified = false;
+    /// The rung handed back was taken only for its step: its answer was refused. Its history row
+    /// reports kInexact although `qp_status` stays as the driver decided it.
+    bool taken_for_step = false;
     /// closed as read in the solver's units alone, where `closed` also reads the caller's; a merit,
     /// read only where the radius may widen.
     bool closed_in_solver_units = false;
@@ -1232,6 +1235,11 @@ struct ElasticLadderReport {
     Index total_minor_iters = 0;
     Index total_factorizations = 0;
 };
+
+/// @brief The history and trace row of one elastic ladder.
+[[nodiscard]] SqpElasticLadderRow make_elastic_ladder_row(const ElasticLadderReport &report,
+                                                          SqpElasticEntry entry,
+                                                          QpStatus main_status, bool usable);
 
 /// @brief Where `run_elastic_ladder` takes its FIRST rung's seed from -- a SOURCE, not a mapped
 /// point, because the mapping needs the `ElasticQp` the ladder builds inside itself. At most one

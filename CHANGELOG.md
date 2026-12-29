@@ -1168,7 +1168,8 @@ Code that uses the typed tag of a removed key, such as
   subproblem are the same with it and without.
 - **Added: experimental key `sqp.relative_optimality_test` (id 29, bool, default false).** Set, the
   SQP calls a point optimal when its stationarity and complementarity are within `optimality_tol`
-  times the largest multiplier (if that is above 1), at most 1 and 1e-4. This can end a solve
+  times the largest multiplier (if that is above 1), at most 1 and 1e-4, and never less than
+  `optimality_tol`. This can end a solve
   whose multipliers are large and whose residuals rounding keeps above an absolute tolerance. It is
   a weaker statement, and `docs/statuses.md` says how. Feasibility is tested as before, the
   residuals are reported as before, and the message says so where `stationarity` or

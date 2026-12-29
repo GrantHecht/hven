@@ -1235,9 +1235,18 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
     if (request.seed != nullptr) {
         validate_bound_states(request.seed->bound_state, "KernelQpAdapter::solve: the seed");
     }
-    if (request.start_x != nullptr &&
-        (request.start_x->size() != request.qp.n() || !all_finite(*request.start_x))) {
-        throw std::invalid_argument("KernelQpAdapter::solve: start_x must have n finite entries");
+    if (request.start_x != nullptr) {
+        if (request.seed == nullptr) {
+            throw std::invalid_argument("KernelQpAdapter::solve: start_x requires a seed");
+        }
+        if (request.start != nullptr) {
+            throw std::invalid_argument(
+                "KernelQpAdapter::solve: start_x cannot be combined with request.start");
+        }
+        if (request.start_x->size() != request.qp.n() || !all_finite(*request.start_x)) {
+            throw std::invalid_argument(
+                "KernelQpAdapter::solve: start_x must have n finite entries");
+        }
     }
 
     KernelQpAnswer answer;

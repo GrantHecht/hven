@@ -315,7 +315,7 @@ TEST_F(KernelElasticRungs, ADeadlineInARungEndsTheSolve) {
     EXPECT_EQ(r.counters.restoration_entries, 0);
 }
 
-TEST_F(KernelElasticRungs, AreTheKernelsWithoutTheWalkBehindIt) {
+TEST_F(KernelElasticRungs, RungsUseTheKernelStopAndCountTheirWork) {
     SqpSolver s(quiet(0.5));
     SqpSolverAccess::impl(s).use_active_set_kernel(true);
     Index iterations = 0;
@@ -773,6 +773,10 @@ TEST_F(KernelElasticRungs, ATakenRungThatClosesTheRowsKeepsOnlyItsStep) {
     EXPECT_EQ(l.rungs.optimal, 0);
     EXPECT_TRUE(l.report.closed);
     EXPECT_FALSE(l.report.prices_verified);
+    EXPECT_TRUE(l.report.taken_for_step);
+    const SqpElasticLadderRow row = make_elastic_ladder_row(
+        l.report, SqpElasticEntry::kVerifiedInfeasible, QpStatus::kOptimal, l.report.usable);
+    EXPECT_EQ(row.rung_status, QpStatus::kInexact);
     ASSERT_EQ(l.report.qs_e.x.size(), 1);
     EXPECT_NEAR(l.report.qs_e.x(0), 0.5, 1e-12);
     ASSERT_EQ(l.report.qs_e.lambda_i.size(), 1);

@@ -99,7 +99,8 @@
       "EXPERIMENTAL -- no default is planned. True: a point is called optimal when its "           \
       "stationarity and complementarity are within common.optimality_tol times "                   \
       "max(1, the largest multiplier of a row or a bound), in your units, and never above 1 and "  \
-      "1e-4. Feasibility is tested as before, the result reports the same residuals, and the "     \
+      "1e-4, and never less than optimality_tol. Feasibility is tested as before, the result "    \
+      "reports the same residuals, and the "                                                     \
       "message says so where stationarity or convergence.complementarity is above "               \
       "optimality_tol. It is a weaker statement: an "                                              \
       "equality given twice lets the multipliers grow without limit, and with them what the "      \

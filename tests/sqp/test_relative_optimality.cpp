@@ -345,7 +345,7 @@ TEST_P(RelativeOptimality, AFailingStationarityNamesTheRelativeLimit) {
 /// min 1.11114 u + 100 v with u, v >= 0 and the row u <= 9e-7: at u = 9e-7, v = 0 the bound
 /// price of u is 1.11114 and its product with the distance 9e-7 is 1.00003e-6.
 struct BoundProductAfterCut final : Nlp {
-    NlpDimensions dimensions() const override { return {2, 0, 1, 2}; }
+    NlpDimensions dimensions() const override { return {2, 1, 1, 2}; }
     void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
         xl.setZero();
         xu.setConstant(kInf);

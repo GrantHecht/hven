@@ -2858,6 +2858,26 @@ void corrupt_optimal_answer(QpSolution &qs) {
 #endif
 } // namespace
 
+SqpElasticLadderRow detail::make_elastic_ladder_row(const ElasticLadderReport &report,
+                                                    SqpElasticEntry entry, QpStatus main_status,
+                                                    bool usable) {
+    SqpElasticLadderRow lr;
+    lr.entry = entry;
+    lr.main_status = main_status;
+    lr.rung_status = report.taken_for_step ? QpStatus::kInexact : report.qp_status;
+    lr.rho = report.rho_final;
+    lr.rungs = report.rungs_climbed;
+    lr.closed = report.closed;
+    lr.reduced = report.reduced;
+    lr.promises_f = report.promises_f;
+    lr.slack_l1 = report.slack_l1;
+    lr.exhausted = !usable;
+    lr.rho_0 = report.rho_0;
+    lr.minor_iterations = report.total_minor_iters;
+    lr.factorizations = report.total_factorizations;
+    return lr;
+}
+
 ElasticLadderReport detail::run_elastic_ladder(
     QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
     const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override, TraceSink *sink,
@@ -3176,6 +3196,7 @@ ElasticLadderReport detail::run_elastic_ladder(
                 taken = prev_taken;
             } else {
                 qs_e.status = QpStatus::kNumericalError;
+                taken = false;
             }
         }
     }
@@ -3273,6 +3294,7 @@ ElasticLadderReport detail::run_elastic_ladder(
     report.p_elastic = p_elastic;
     report.closed = closed;
     report.prices_verified = closed && !taken;
+    report.taken_for_step = taken;
     report.closed_in_solver_units =
         qs_e.status == QpStatus::kOptimal && step_violation_bound <= opts.common.feasibility_tol;
     report.reduced = reduced;
@@ -13514,21 +13536,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // `fallback_main_status`; the kInfeasible the fallback synthesizes on exhaustion is not it.
     const auto make_ladder_row = [](const ElasticLadderReport &report, SqpElasticEntry entry,
                                     QpStatus main_status, bool usable) {
-        SqpElasticLadderRow lr;
-        lr.entry = entry;
-        lr.main_status = main_status;
-        lr.rung_status = report.qp_status;
-        lr.rho = report.rho_final;
-        lr.rungs = report.rungs_climbed;
-        lr.closed = report.closed;
-        lr.reduced = report.reduced;
-        lr.promises_f = report.promises_f;
-        lr.slack_l1 = report.slack_l1;
-        lr.exhausted = !usable;
-        lr.rho_0 = report.rho_0;
-        lr.minor_iterations = report.total_minor_iters;
-        lr.factorizations = report.total_factorizations;
-        return lr;
+        return detail::make_elastic_ladder_row(report, entry, main_status, usable);
     };
     // THE FAILED-SUBPROBLEM ACCOUNTING, ONE SPELLING: `map_status` folds
     // kIterationLimit and kNumericalError into one SolveStatus, so each failed subproblem that

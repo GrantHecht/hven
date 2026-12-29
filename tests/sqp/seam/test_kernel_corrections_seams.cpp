@@ -176,7 +176,7 @@ Index refused(const SideKernelCounts &c) {
     return std::accumulate(c.refused.begin(), c.refused.end(), Index{0});
 }
 
-TEST_F(KernelCorrections, AreTheKernelsWithoutTheWalkBehindIt) {
+TEST_F(KernelCorrections, CorrectionsAreKernelsAndCountInTheWork) {
     const Solved r = solve(CircleProblem());
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
     ASSERT_GE(r.counters.soc_steps, 1) << "no correction";

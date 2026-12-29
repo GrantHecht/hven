@@ -40,9 +40,10 @@ struct SqpElasticLadderRow {
     /// The main QP's status, before the ladder; under kIpqpFallback the interior-point tier's
     /// status at its escape.
     QpStatus main_status = QpStatus::kOptimal;
-    QpStatus rung_status = QpStatus::kOptimal; ///< The final rung's status.
-    double rho = 0.0;                          ///< The final rung's penalty.
-    Index rungs = 0;                           ///< Rungs climbed above the first.
+    /// The final rung's status; kInexact where its answer was taken only for its step.
+    QpStatus rung_status = QpStatus::kOptimal;
+    double rho = 0.0; ///< The final rung's penalty.
+    Index rungs = 0;  ///< Rungs climbed above the first.
     bool closed = false;
     bool reduced = false;
     bool promises_f = false;

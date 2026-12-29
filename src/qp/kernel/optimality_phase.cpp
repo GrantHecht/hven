@@ -433,7 +433,7 @@ Solve::Next Solve::optimality_iteration() {
             break;
         }
         const Index made = out_.optimality.exit_refactorized;
-        switch (before_end(work == Work::kUnbounded ? KernelReason::kUnbounded
+        switch (before_end(work == Work::kUnbounded ? KernelReason::kUnboundedUncertified
                                                     : KernelReason::kTerminalUntested,
                            EndOf::kAnswer)) {
         case Work::kAgain:
