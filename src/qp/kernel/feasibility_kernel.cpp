@@ -1543,13 +1543,16 @@ Solve::Next Solve::iterate() {
         case Answer::kFeasible:
             return hand_over();
         case Answer::kBarred:
-            end(layer_.end_barred().reason);
-            return Next::kEnd;
         case Answer::kOptimum:
             break;
         }
+        // Also with a barred label: the proof does not need an optimum.
         if (certify_infeasible()) {
             end(KernelStatus::kInfeasible, KernelReason::kFarkasCertificate);
+            return Next::kEnd;
+        }
+        if (answer == Answer::kBarred) {
+            end(layer_.end_barred().reason);
             return Next::kEnd;
         }
         // Before the opening: with a label passed over this need not be an optimum.

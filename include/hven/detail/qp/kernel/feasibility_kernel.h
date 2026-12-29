@@ -83,11 +83,12 @@
 /// writes the working sides and its label into a ledger with that sum, and the same line is not
 /// used again unless that sum is lower, but for one time after a reset that moved x. So the phase
 /// does not go round in a circle of labels as long as the ledger has room, 2^20 lines; when it is
-/// full, only the iteration limit ends a circle. If every label is passed over, the certificate is
-/// asked. Without one the phase goes on where something is left to try: once in a solve an empty
-/// ledger, then an opening, a reset, the point with its variables clamped, a move of the row sides.
-/// If nothing is left the end is kInfeasibleUncertified. A barred label ends the phase at once only
-/// if no label was refused or the empty ledger is used.
+/// full, only the iteration limit ends a circle. An iteration writes one line here, so only a limit
+/// above 2^20 lets it fill up. If every label is passed over, the certificate is asked. Without one
+/// the phase goes on where something is left to try: once in a solve an empty ledger, then an
+/// opening, a reset, the point with its variables clamped, a move of the row sides. If nothing is
+/// left the end is kInfeasibleUncertified. A barred label ends the phase only if no label was
+/// refused or the empty ledger is used, and only after the certificate was asked.
 ///
 /// Limits of this version. The drift of the working rows is left uncorrected between resets.
 /// Nothing in the shipped engines calls this module yet.

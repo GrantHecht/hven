@@ -6,6 +6,7 @@
 // happens. Then the ledger of releases without its rule, or with room for a few lines only.
 // Scripted through OptimalityPhaseSeam.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <span>
@@ -1032,7 +1033,7 @@ TEST_F(SecondChanceOfPhaseOne, IsNotTakenForARefusalOfAnEarlierChoice) {
 // label is refused beside it.
 class SecondChanceBesideABarredLabel : public SecondChanceOfPhaseOne {
   protected:
-    static KernelResult solve(double side) {
+    static KernelResult solve(double side, const KernelOptions &options = {}) {
         const Qp q{{{1.0, 2.0, 3.0, 4.0}}, {{side, kInf}}, std::vector<Qp::Sides>(4, kUnitBox)};
         Feasibility::bars = [](Index l) { return l == 3; };
         KernelStart start;
@@ -1040,7 +1041,7 @@ class SecondChanceBesideABarredLabel : public SecondChanceOfPhaseOne {
         start.labels.state.assign(5, LabelState::kNonbasic);
         start.labels.state[4] = LabelState::kBasic;
         start.labels.side.assign(5, NonbasicSide::kLower);
-        return find_feasible_point(q.input(), start, {});
+        return find_feasible_point(q.input(), start, options);
     }
 };
 
@@ -1073,6 +1074,38 @@ TEST_F(SecondChanceBesideABarredLabel, AProofIsStillAProof) {
     EXPECT_EQ(r.status, KernelStatus::kInfeasible);
     EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate) << to_string(r.reason);
     EXPECT_EQ(r.optimality.second_ledgers, 0);
+}
+
+// No label is refused, and x3 alone could still lower the violation. The row is out of reach with
+// x3 = 1 too, so the proof stands although the phase is not at its optimum.
+TEST_F(SecondChanceBesideABarredLabel, AProofComesBeforeTheBar) {
+    const KernelResult r = solve(10.5);
+    EXPECT_EQ(r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, BasisReason::kNone);
+    EXPECT_EQ(r.x, (Point{1.0, 1.0, 1.0, 0.0}));
+}
+
+// With x3 the row could be met. The proof is asked for once and refused, and nothing is tried after
+// that.
+TEST_F(SecondChanceBesideABarredLabel, WithoutAProofTheBarEndsTheSolve) {
+    std::vector<TraceEvent> events;
+    KernelOptions options;
+    options.trace = [&](const TraceEvent &e) { events.push_back(e); };
+    const KernelResult r = solve(6.5, options);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+    const auto asked = [](const TraceEvent &e) { return e.kind == TraceKind::kVerifier; };
+    ASSERT_EQ(std::count_if(events.begin(), events.end(), asked), 1);
+    const auto proof = std::find_if(events.begin(), events.end(), asked);
+    EXPECT_EQ(proof->value, 0.0);
+    EXPECT_EQ(std::count_if(proof, events.end(),
+                            [](const TraceEvent &e) {
+                                return e.kind == TraceKind::kIteration ||
+                                       e.kind == TraceKind::kEnter || e.kind == TraceKind::kStep;
+                            }),
+              0);
 }
 
 // Before the opening of a pair, which is not needed here.
