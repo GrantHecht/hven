@@ -105,9 +105,6 @@
       "non-finite value; `validate()` refuses a value > 0 with `hessian_mode == kLbfgsDamped` "   \
       "(the exact zeta D^2 term has no quasi-Newton split). Not a curvature source "              \
       "(docs/counters.md): the `zeta D^2` block is the term's own exact second derivative.")     \
-    X(6, row_scaling_power_of_two, false, false, r_any(), "0.2.0",                                \
-      "Round each row factor to the nearest power of two after the clamp. Read when the row "     \
-      "layer runs.")                                                                               \
     X(22, trust_region_shrink_to_step, false, false, r_any(), "0.2.1",                             \
       "EXPERIMENTAL -- the default is pending a decision on the evidence. True: a rejected trial " \
       "shrinks the trust-region radius to half of min(Delta, ||d||inf), d the subproblem step "    \
@@ -409,6 +406,8 @@
       "solve reads it (an unset key under kClassicMerit included) it is refused: without that "    \
       "key every step accepted above theta_min already augments the filter.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X)                                                       \
+    X(6, SqpRowScalingPowerOfTwo, "sqp.row_scaling_power_of_two", kRemoved, "0.2.3",               \
+      "a row factor is used as computed, not rounded")                                             \
     X(19, SqpTrustRegionReset, "sqp.trust_region_reset", kRemoved, "0.2.3",                        \
       "an accepted step carries its radius on, and a warm-started radius is not raised")
 

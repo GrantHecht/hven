@@ -1003,11 +1003,8 @@ TEST(Options, SqpValidateRefusesTheTuningLeversOutOfRange) {
             "mu max", [&](SqpOptions &o) { o.advanced.adaptive_dual_regularization_max = ok; });
     }
 
-    // The two bools have no refusable value.
-    expect_sqp_accepted("bools", [](SqpOptions &o) {
-        o.experimental.set<hven::experimental::SqpRowScalingPowerOfTwo>(true);
-        o.advanced.restoration_elastic_seed = false;
-    });
+    // The bool has no refusable value.
+    expect_sqp_accepted("bool", [](SqpOptions &o) { o.advanced.restoration_elastic_seed = false; });
 }
 
 TEST(Options, SqpTheTuningLeversDefaultToTheirOldConstants) {
@@ -1020,7 +1017,6 @@ TEST(Options, SqpTheTuningLeversDefaultToTheirOldConstants) {
     EXPECT_TRUE(o.advanced.restoration_elastic_seed);
     EXPECT_EQ(o.advanced.elastic_rho_initial_headroom_rungs, 1);
     EXPECT_EQ(o.advanced.adaptive_dual_regularization_max, kAdaptiveMuMax);
-    EXPECT_FALSE(o.experimental.get<hven::experimental::SqpRowScalingPowerOfTwo>());
     // The SsnOptions defaults the SQP engine forwards onto agree with the same constants.
     const SsnOptions s;
     EXPECT_EQ(s.farkas_residual_tol, o.advanced.ssn_farkas_residual_tol);

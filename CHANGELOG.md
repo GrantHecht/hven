@@ -198,6 +198,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   on, as with the key off, which was the default. Our test runs showed no gain from the key, and the
   convergence proof does not need it: a carried radius never falls below `trust_region_min`. Setting
   the key throws and names it as removed.
+- **Removed: experimental key `sqp.row_scaling_power_of_two` (id 6).** Row factors are used as they
+  are computed, as with the key off, which was the default. Setting the key throws and names it as
+  removed.
 
 #### SQP warm start
 

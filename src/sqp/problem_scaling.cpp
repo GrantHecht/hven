@@ -118,9 +118,6 @@ ProblemScaling compute_problem_scaling_from_norms(double grad_norm, const Vec &e
         out.resize(norms.size());
         for (Index i = 0; i < norms.size(); ++i) {
             out(i) = factor_for(norms(i), rule, /*two_sided=*/false);
-            if (rule.power_of_two_rows) {
-                out(i) = power_of_two_factor(out(i), rule.factor_limit);
-            }
         }
     };
     rows(eq_row_norms, s.eq_rows);
