@@ -151,13 +151,4 @@ struct ObjectiveRange {
                                               std::span<const double> eps_g,
                                               std::span<const double> x);
 
-/// tolerance <= tau max(1, |c|, |H x|), the norms being largest magnitudes: the size a multiplier
-/// may have, in the caller's units, and still count as 0 at this x. Each |(H x)_j| is replaced by a
-/// lower bound (the plain loop's value less its error bound, as in hessian_product_with_bound) and
-/// the product is rounded down: a product with tau that overflows is the largest double, which is
-/// below it. Returns false on a non-finite value of H, c or x, if the sums of H x overflow, or if n
-/// or a row length is 2^26 or more.
-[[nodiscard]] bool scaled_tolerance(SymCsrView h, std::span<const double> c,
-                                    std::span<const double> x, double tau, double &tolerance);
-
 } // namespace hven::detail::cert

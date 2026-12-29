@@ -282,7 +282,7 @@ TEST_F(StrictAllocation, TheRoundedStep) {
     EXPECT_EQ(n.guarded, 0);
 }
 
-TEST_F(StrictAllocation, TheLineModelAndTheToleranceAtAPoint) {
+TEST_F(StrictAllocation, TheLineModelAtAPoint) {
     const std::array<Index, 3> outer{0, 2, 4};
     const std::array<Index, 4> inner{0, 1, 0, 1};
     const std::array<double, 4> values{2.0, 1.0, 1.0, 2.0};
@@ -294,19 +294,16 @@ TEST_F(StrictAllocation, TheLineModelAndTheToleranceAtAPoint) {
     std::array<double, 2> eps_g{};
     std::array<double, 2> h_d{};
     std::array<double, 2> eps_h{};
-    double tolerance = 0.0;
     LineModel exact{};
     ObjectiveChange change{};
     ObjectiveRange range{};
     const Count n = run([&] {
-        (void)scaled_tolerance(h, c, x, 1e-8, tolerance);
         (void)gradient_with_bound(h, c, x, g, eps_g);
         (void)hessian_product_with_bound(h, d, h_d, eps_h);
         range = objective_bounds(c, g, eps_g, x);
         exact = exact_line_model(h, c, x, d);
         change = exact_change(h, c, x, d);
     });
-    EXPECT_GT(tolerance, 0.0);
     EXPECT_EQ(exact.kappa_hat, 2.0);
     EXPECT_EQ(change.hi, -0.25);
     EXPECT_LT(range.lo, range.hi);

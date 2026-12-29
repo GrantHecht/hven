@@ -149,7 +149,6 @@ class Solve : private SolveVectors {
         : p_(problem), options_(options), out_(result), count_(result.counters), layer_(layer),
           guard_(guard), n_(problem.cols), m_(problem.rows),
           threshold_(kSlopeFactor * problem.optimality_tolerance),
-          dual_tolerance_(kCertificateStationarityFactor * problem.optimality_tolerance),
           delta_min_(problem.smallest_tolerance()),
           nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed),
           solves_before_(layer.factor().counters().solves), memory_(kept) {
@@ -700,8 +699,7 @@ class Solve : private SolveVectors {
     cert::SolveFpGuard &guard_;
     Index n_;
     Index m_;
-    double threshold_;      // of a reduced cost and of the slope of phase 1
-    double dual_tolerance_; // for read_gradient() alone
+    double threshold_; // of a reduced cost and of the slope of phase 1
     double delta_min_;
     Index nonfinite_removed_; // the layer's count before this solve
     Index solves_before_;     // likewise
