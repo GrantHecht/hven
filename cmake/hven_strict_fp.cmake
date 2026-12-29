@@ -21,10 +21,10 @@
 #   hven_add_strict_fp_library(<name> LIKE <target> DIRECTORY <absolute dir>)
 #       An OBJECT library of every .cpp under <dir>, compiled as <target>'s own sources are
 #       (include directories, definitions, compile features, options and link libraries are read
-#       from <target>, the link libraries as they stand at the call) with the strict group appended to its options, so it overrides any
-#       fast-math flag given earlier: clang's -fno-fast-math resets every fast-math sub-flag set
-#       before it. The caller absorbs $<TARGET_OBJECTS:<name>>; the library is never linked, so
-#       it appears in no export set.
+#       from <target>, the link libraries as they stand at the call, without Eigen) with the strict
+#       group appended to its options, so it overrides any fast-math flag given earlier: clang's
+#       -fno-fast-math resets every fast-math sub-flag set before it. The caller absorbs
+#       $<TARGET_OBJECTS:<name>>; the library is never linked, so it appears in no export set.
 #
 #   hven_strict_fp_target(<target>)
 #       Compile every source of <target> strict (a vendored library), and register it.
@@ -89,10 +89,15 @@ function(hven_add_strict_fp_library name)
     list(SORT _srcs)
     hven_strict_fp_options(_strict)
     add_library(${name} OBJECT ${_srcs})
-    target_include_directories(${name} PRIVATE $<TARGET_PROPERTY:${A_LIKE},INCLUDE_DIRECTORIES>)
+    # Eigen is left out here and below, so a strict file that includes it does not compile. Its
+    # functions are inline: the linker may keep the copy another file, or a consumer, compiled
+    # with fast-math.
+    target_include_directories(${name} PRIVATE
+        "$<FILTER:$<TARGET_PROPERTY:${A_LIKE},INCLUDE_DIRECTORIES>,EXCLUDE,/dep/eigen$>")
     target_compile_definitions(${name} PRIVATE $<TARGET_PROPERTY:${A_LIKE},COMPILE_DEFINITIONS>)
     target_compile_features(${name} PRIVATE $<TARGET_PROPERTY:${A_LIKE},COMPILE_FEATURES>)
     _hven_strict_fp_link_libraries(_libs ${A_LIKE})
+    list(REMOVE_ITEM _libs Eigen3::Eigen hven_dep_eigen)
     target_link_libraries(${name} PRIVATE ${_libs})
     # Last: the strict group must end the option list.
     target_compile_options(${name} PRIVATE
