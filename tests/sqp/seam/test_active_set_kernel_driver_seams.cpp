@@ -1139,16 +1139,15 @@ class WorseWhereTheSumIsLeast final : public NlpModel {
     Vec up_ = Vec::Constant(1, 10.0);
 };
 
-// Which point is returned hangs on the first-order test at the restored point, and that too is not
-// the kernel's. It refuses here, because the restoration ends at a stationary point of the
-// violation plus its proximity term, and the point where it was entered is put back: the better
-// one, of which nothing is claimed.
+// Which point is returned hangs on the test of the restored point at the exit, and that too is not
+// the kernel's. Here it refuses (forced), and the point where the restoration was entered is put
+// back: the better one, of which nothing is claimed.
 TEST_F(ActiveSetKernelDriverSeams, TheFirstOrderTestOfTheRestorationIsNotTheKernels) {
     const WorseWhereTheSumIsLeast m;
     Options o = options(false);
     o.trust_region_initial = 1.0;
     ASSERT_NEAR(solve(m, o).x(0), 0.1, 1e-5) << "the premise: the restored point is returned";
-    o.experimental.set("sqp.restoration_proximity", "0.01");
+    WalkSeam::refuse_restored_point = true;
     const Solved walk = solve(m, o);
     ASSERT_EQ(walk.status, SolveStatus::kNumericalError) << walk.message;
     ASSERT_GT(walk.x(0), 0.4) << "the premise: the entry point is back";
@@ -1156,6 +1155,7 @@ TEST_F(ActiveSetKernelDriverSeams, TheFirstOrderTestOfTheRestorationIsNotTheKern
     for (const bool refused : {true, false}) {
         SCOPED_TRACE(refused ? "without a proof" : "with a proof of the subproblem");
         reset();
+        WalkSeam::refuse_restored_point = true;
         if (refused) {
             refuse_all();
         }

@@ -168,9 +168,9 @@ enum class QpInexactDisposition {
 /// {0}, a first-order fact) or kLimited (the check could not decide, or ran under differenced
 /// second derivatives on a cone of dimension > 0 and found nothing: whether the point is a local
 /// minimizer of h is then not known, a point of lower violation can be close by, certified or not,
-/// and the message opens with this). With sqp.restoration_proximity > 0 the slope of h alone can be
-/// above the tolerance, or be within it while the bound multipliers found do not fit it; the solve
-/// then ends kNumericalError with kRestorationNoClaim. So it does where the second-order check
+/// and the message opens with this). Where the slope of h, in the caller's units, is above the
+/// tolerance, or is within it while the bound multipliers found do not fit it, the solve ends
+/// kNumericalError with kRestorationNoClaim. So it does where the second-order check
 /// finds neither a lower violation nor, over the constraints violated or active to feasibility_tol,
 /// a slope within that thousandth at the multipliers found. Where the second-order check found a
 /// lower-violation point (exact second derivatives: a lower violation found by evaluation along a

@@ -75,22 +75,6 @@
       "the walk prices at the regularized point. Owns no counter (the re-solves count in "        \
       "terminal_mu_refines / terminal_mu_refine_rescues).")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
-    X(5, restoration_proximity, 0.0, 0.0, r_ge(0.0), "0.2.0",                                     \
-      "EXPERIMENTAL — no calibrated value with a win. "                                            \
-      "Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. The "           \
-      "coefficient on the `1/2 zeta ||D (x - x_k)||^2` term in the restoration phase's "          \
-      "feasibility wrapper objective, `D = diag(d_i)`, `d_i = min(1, 1/|x_{k,i}|)`, `x_k` the "   \
-      "requesting iterate. It prices distance from the point that asked for the phase, which "    \
-      "the violation-only objective does not. Default 0 = off. At 0 the term is branched out "    \
-      "of `eval_f`, `eval_grad` and `eval_hess` (not added as zeros), so the objective, the "     \
-      "gradient and the Hessian's sparsity pattern are the violation-only ones. At `zeta > 0` "   \
-      "the phase's own convergence no longer says that the slope of the violation is small: "     \
-      "it is computed explicitly, and only where "                                                \
-      "`||J^T lambda - z_sub||_inf <= common.optimality_tol` does the second-order check run. "   \
-      "Uncalibrated: no value is recommended. `set` refuses a negative, NaN or "                  \
-      "non-finite value; `validate()` refuses a value > 0 with `hessian_mode == kLbfgsDamped` "   \
-      "(the exact zeta D^2 term has no quasi-Newton split). Not a curvature source "              \
-      "(docs/counters.md): the `zeta D^2` block is the term's own exact second derivative.")     \
     X(22, trust_region_shrink_to_step, false, false, r_any(), "0.2.1",                             \
       "EXPERIMENTAL -- the default is pending a decision on the evidence. True: a rejected trial " \
       "shrinks the trust-region radius to half of min(Delta, ||d||inf), d the subproblem step "    \
@@ -394,6 +378,8 @@
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X)                                                       \
     X(4, SqpRestorationSlackReset, "sqp.restoration_slack_reset", kRemoved, "0.2.3",               \
       "a trial that the phase funnel refuses for its ceiling is not judged again")                 \
+    X(5, SqpRestorationProximity, "sqp.restoration_proximity", kRemoved, "0.2.3",                  \
+      "the restoration phase minimizes the violation alone")                                       \
     X(6, SqpRowScalingPowerOfTwo, "sqp.row_scaling_power_of_two", kRemoved, "0.2.3",               \
       "a row factor is used as computed, not rounded")                                             \
     X(19, SqpTrustRegionReset, "sqp.trust_region_reset", kRemoved, "0.2.3",                        \

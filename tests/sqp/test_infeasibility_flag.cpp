@@ -329,21 +329,17 @@ Model worse_where_the_sum_is_least(double bound, double t, double s = 0.0) {
     return m;
 }
 
-/// The proximity term moves the phase's answer a little, so that the first-order test refuses it.
-SqpOptions with_proximity(double weight = 1e-2) {
-    SqpOptions opts;
-    opts.experimental.set<experimental::SqpRestorationProximity>(weight);
-    return opts;
-}
-
 TEST(InfeasibilityFlag, AnUnprovedExitStillReturnsTheRestoredPoint) {
     // Free, and all four rows have weight 1: a proof needs slopes that add up to exactly 0, and the
     // last one, near 1.5e-3, has bits far below those of the others.
     const Model m = worse_where_the_sum_is_least(kInf, 1e-3);
-    const SqpResult entry = solve(m, with_proximity());
     const SqpResult r = solve(m);
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     ASSERT_FALSE(r.infeasibility_certified) << "the premise: no proof";
+    SqpOptions no_phase;
+    no_phase.advanced.max_restoration_entries = 0; // ends where the phase would have been entered
+    const SqpResult entry = solve(m, no_phase);
+    ASSERT_EQ(entry.status, SolveStatus::kNumericalError) << entry.message;
     ASSERT_LT(entry.feasibility, r.feasibility) << "the premise: the entry point is the better one";
     // A point that passed the first-order test is returned all the same, proved or not. For
     // t = 1e-3 it is x = 0.0987 / 1.002 = 0.098503, and 3 - 3x = 2.704491 there.
@@ -354,73 +350,11 @@ TEST(InfeasibilityFlag, AnUnprovedExitStillReturnsTheRestoredPoint) {
     EXPECT_TRUE(says(r, kStillOpen)) << r.message;
 }
 
-TEST(InfeasibilityFlag, NothingIsClaimedWhenTheEntryPointIsPutBack) {
-    const Model m = worse_where_the_sum_is_least(10.0, 0.0);
-    const SqpResult plain = solve(m);
-    ASSERT_EQ(plain.status, SolveStatus::kInfeasible);
-    EXPECT_NEAR(plain.x(0), 0.1, 1e-5);
-    EXPECT_TRUE(plain.infeasibility_certified) << plain.message;
-
-    // The first-order test refuses the phase's answer, and the no-worse rule returns the entry
-    // point. The flag speaks only of a point that the phase reached.
-    SqpSolver solver(with_proximity());
-    const Model first = small_slope(); // leaves a distance behind in the solver object
-    const SqpResult before = solver.solve(detail::problem_ref(first), first.start_point());
-    ASSERT_TRUE(says(before, "moves at least one variable")) << before.message;
-    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
-    ASSERT_EQ(r.status, SolveStatus::kNumericalError);
-    ASSERT_GT(r.x(0), 0.4) << "the premise: the entry point is back";
-    ASSERT_LT(r.feasibility, plain.feasibility) << "the premise: it is the better one";
-    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
-    EXPECT_FALSE(r.infeasibility_certified);
-    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
-    EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
-    EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
-}
-
-TEST(InfeasibilityFlag, TheRowsOfTheRestoredPointProveNothingAboutTheEntryPoint) {
-    // As above with s = 1 and 0 <= x <= 1: each of the first three linearized rows is at least 0.99
-    // in the whole box, so any positive weight on one of them would be a proof, taken from rows
-    // that do not belong to the returned point.
-    Model m = worse_where_the_sum_is_least(1.0, 0.0, 1.0);
-    m.lo.setZero();
-    const SqpResult plain = solve(m);
-    ASSERT_EQ(plain.status, SolveStatus::kInfeasible);
-    EXPECT_NEAR(plain.x(0), 0.1, 1e-5);
-    EXPECT_TRUE(plain.infeasibility_certified) << plain.message;
-    // Entered at k, the phase with the proximity weight w = 0.01 stops at (0.1 + w k) / (1 + w):
-    // not above 0.11 / 1.01 < 0.109 for any k in [0, 1]. A point beyond that is the entry point.
-    const SqpResult r = solve(m, with_proximity(0.01));
-    // The end test refuses the phase's point, whose slope is that of the proximity term. The phase
-    // then goes on until it gives up or its subproblem comes up again. Both end it as converged.
-    ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
-    ASSERT_EQ(r.stop_reason, StopReason::kRestorationNoClaim) << r.message;
-    ASSERT_GT(r.x(0), 0.12) << "the premise: the entry point is back";
-    ASSERT_LT(r.feasibility, plain.feasibility) << "the premise: it is the better one";
-    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
-    EXPECT_FALSE(r.infeasibility_certified) << r.message;
-}
-
-TEST(InfeasibilityFlag, ARestoredPointThatFailsTheFirstOrderTestIsNoVerdict) {
-    // x^2 + 1 <= 0 with the proximity term w/2 (d (x - k))^2, k the point where restoration is
-    // entered and d = min(1, 1/|k|). The phase stops at x = w d^2 k / (2 + w d^2), between 0 and k,
-    // so x is the better point and is returned. For w = 0.1 its slope 2|x| is at most
-    // 0.2 / 2.1 < 0.0953 (at |k| = 1), and above 1e-5, ten times the tolerance, from |k| = 1.1e-4
-    // on. Within |z| <= 5 the constraint linearized there has no solution, but the proof is tried
-    // only behind the verdict.
-    for (const double bound : {5.0, kInf}) {
-        SCOPED_TRACE(bound);
-        const SqpResult r = solve(square_plus_one(0.3, bound), with_proximity(0.1));
-        EXPECT_EQ(r.status, SolveStatus::kNumericalError);
-        EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
-        const double x = std::abs(r.x(0));
-        ASSERT_GT(2.0 * x, 1e-5) << "the premise: not a stationary point";
-        ASSERT_LT(2.0 * x, 0.1);
-        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
-        EXPECT_FALSE(r.infeasibility_certified) << r.message;
-        EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
-        EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
-    }
+TEST(InfeasibilityFlag, TheRestoredPointIsReportedWithItsProof) {
+    const SqpResult r = solve(worse_where_the_sum_is_least(10.0, 0.0));
+    ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    EXPECT_NEAR(r.x(0), 0.1, 1e-5);
+    EXPECT_TRUE(r.infeasibility_certified) << r.message;
 }
 
 TEST(InfeasibilityFlag, ARefutedPointIsNotCertifiedAlthoughItsLinearizationIsInfeasible) {
@@ -690,18 +624,30 @@ TEST(InfeasibleExit, IsRefusedAtAPointThatOnlyTheRetainedRowsMakeStationary) {
     EXPECT_GT(refused, 0) << "the premise: a limit that ends the solve at that point";
 }
 
-/// (1000 + 1e-4) x + 100 <= 0 and 100 - 1000 x <= 0 from 0.5, which contradict each other; x >= 0
-/// if bounded. The slope of the total violation is 1e-4 between -0.1 and 0.1, small against the 200
-/// that is left.
-Model nearly_cancelling_slopes(bool bounded) {
-    Model m(Vec::Constant(1, 0.5));
-    if (bounded) {
-        m.lo.setZero();
-    }
+/// 1 - 2e-6 x <= 0 holds from 5e5 on, and its slope is twice the tolerance. The second row makes
+/// the column scaling act: in the scaled variable the slope is far below the tolerance.
+Model slope_of_twice_the_tolerance() {
+    Model m(Vec::Zero(1));
     m.rows_i = 2;
-    m.iq = [](const Vec &x) { return Vec{{(1e3 + 1e-4) * x(0) + 100.0, -1e3 * x(0) + 100.0}}; };
-    m.iq_jac = [](const Vec &) { return Mat{{1e3 + 1e-4}, {-1e3}}; };
+    m.iq = [](const Vec &x) { return Vec{{1.0 - 2e-6 * x(0), 1e3 * (x(0) - 1e9)}}; };
+    m.iq_jac = [](const Vec &) { return Mat{{-2e-6}, {1e3}}; };
     return m;
+}
+
+TEST(InfeasibleExit, ARefusalDoesNotRepeatTheDistanceOfAnEarlierSolve) {
+    SqpSolver solver(SqpOptions{});
+    const Model first = small_slope();
+    const SqpResult before = solver.solve(detail::problem_ref(first), first.start_point());
+    ASSERT_TRUE(says(before, "moves at least one variable")) << before.message;
+    SqpOptions scaled;
+    scaled.column_scaling = SqpColumnScaling::kAlways;
+    solver.set_options(scaled);
+    const Model second = slope_of_twice_the_tolerance();
+    const SqpResult r = solver.solve(detail::problem_ref(second), second.start_point());
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+    EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
+    EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
 }
 
 TEST(InfeasibleExit, OnlyTheIterationLimitIsNamedAsTheIterationLimit) {
@@ -727,11 +673,15 @@ TEST(InfeasibleExit, OnlyTheIterationLimitIsNamedAsTheIterationLimit) {
     EXPECT_GT(stopped, 0) << "the premise: a stop on that row";
     // And a slope that is not zero stays the reason where the limit is spent as well.
     int spent = 0;
-    for (int cap = 1; cap <= 12; ++cap) {
+    SqpOptions scaled;
+    scaled.column_scaling = SqpColumnScaling::kAlways;
+    const SqpResult whole = solve(slope_of_twice_the_tolerance(), scaled);
+    const int rows = static_cast<int>(whole.counters.restoration_iters + whole.iterations);
+    for (int cap = std::max(1, rows - 2); cap <= rows + 2; ++cap) {
         SCOPED_TRACE(cap);
-        SqpOptions opts = with_proximity(1.0);
+        SqpOptions opts = scaled;
         opts.common.max_iterations = cap;
-        const SqpResult r = solve(nearly_cancelling_slopes(false), opts);
+        const SqpResult r = solve(slope_of_twice_the_tolerance(), opts);
         if (r.stop_reason == StopReason::kRestorationNoClaim) {
             EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
             spent += r.counters.restoration_iters + r.iterations + 1 >= cap ? 1 : 0;
@@ -779,12 +729,7 @@ TEST(InfeasibleExit, ADroppedRowBringsItsWeightToTheProof) {
 }
 
 TEST(InfeasibleExit, TheSlopeOfAScaledSolveIsReadInTheCallersUnits) {
-    // 1 - 2e-6 x <= 0 holds from 5e5 on, and its slope is twice the tolerance. The second row makes
-    // the column scaling act: in the scaled variable the slope is far below the tolerance.
-    Model m(Vec::Zero(1));
-    m.rows_i = 2;
-    m.iq = [](const Vec &x) { return Vec{{1.0 - 2e-6 * x(0), 1e3 * (x(0) - 1e9)}}; };
-    m.iq_jac = [](const Vec &) { return Mat{{-2e-6}, {1e3}}; };
+    const Model m = slope_of_twice_the_tolerance();
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAlways;
     const SqpResult r = solve(m, opts);
@@ -792,36 +737,6 @@ TEST(InfeasibleExit, TheSlopeOfAScaledSolveIsReadInTheCallersUnits) {
     EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
     EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
-}
-
-TEST(InfeasibleExit, TheMessageTellsBoundMultipliersThatDoNotFitFromASlope) {
-    // A proximity term balances the slope 1e-4 at an interior point. On the bound 0, where the
-    // violation is least, it takes its part of the bound multiplier, which is then not 1e-4. The
-    // row scaling allows for the sizes of the two slopes, and the first-order test with a proximity
-    // term does not.
-    for (const bool bounded : {false, true}) {
-        for (const bool scaled : {false, true}) {
-            SCOPED_TRACE(::testing::Message() << bounded << " " << scaled);
-            const Model m = nearly_cancelling_slopes(bounded);
-            SqpOptions opts = with_proximity(bounded ? 2e-4 : 1.0);
-            opts.row_scaling = scaled;
-            const SqpResult r = solve(m, opts);
-            EXPECT_EQ(r.scaling.active, scaled) << "the premise";
-            ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
-            EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
-            EXPECT_NEAR(r.lambda(0), 1.0, 1e-6);
-            EXPECT_NEAR(r.lambda(1), 1.0, 1e-6);
-            EXPECT_EQ(r.x(0) == 0.0, bounded) << "the premise: on the bound";
-            EXPECT_GT(std::abs(1e-4 - r.z(0)), 1e-5) << "the premise: the multiplier is not";
-            EXPECT_EQ(says(r, "the bound multipliers found do not fit the slope of the total "
-                              "violation"),
-                      bounded)
-                << r.message;
-            EXPECT_EQ(says(r, "the slope of the total violation is not zero to optimality_tol"),
-                      !bounded)
-                << r.message;
-        }
-    }
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)

@@ -9295,18 +9295,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             mj.row.restoration_seed_used = true;
         }
     }
-    // THE WRAPPER, AND THE PROXIMITY TERM'S CENTRE. The term is
-    // built at `sqp.restoration_proximity` -- 0 at the shipped default, where
-    // this is the three-argument wrapper that has always shipped -- and it is
-    // centred on `st.x`, THE REQUESTING ITERATE, which is not always
-    // `*x_start`: the seed guard above may have pointed the wrapper's
-    // construction point at an offered candidate. The excursion the term prices
-    // is the CALLER's iterate's, the same one the excursion record's entry half was taken at a
-    // few statements above, so those two read one point. The certificate's
-    // residual is NOT a third reading of it: that is evaluated at the RESTORED
-    // point, and `st.x` enters it only through this displacement. See
-    // restoration.h's class note for what the centre costs when the guard does
-    // fire.
     // UNDER A REDUCED EQUALITY BASIS the phase restores the retained rows only, so its pinned
     // end-game cannot re-create the dependence the split removed.
     const NlpModel &phase_model = bridge.model();
@@ -9329,9 +9317,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         opts_.advanced.restoration_curvature == SqpRestorationCurvature::kModelThenRegularized &&
         opts_.hessian_mode == SqpHessianMode::kExact;
     // The wrapper reads the model's box under the bridge's threshold: its
-    // centre and start clamps see what the engine sees.
-    const RestorationModel feasibility(resto_base, *x_start, resto_ev, st.x,
-                                       experimental_.restoration_proximity, false,
+    // start clamp sees what the engine sees.
+    const RestorationModel feasibility(resto_base, *x_start, resto_ev, false,
                                        bridge.infinite_bound());
     SqpOptions ropts = opts_;
     // THE PHASE READS ITS WRAPPER'S BOX UNDER THIS SOLVE'S BRIDGE THRESHOLD:
@@ -9946,8 +9933,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             }
             ++st.out.counters.evals_full;
             if (ev_switch.all_finite && jacobian_values_finite(ev_switch)) {
-                regularized_restart.emplace(resto_base, x_switch, ev_switch, st.x,
-                                            experimental_.restoration_proximity, true,
+                regularized_restart.emplace(resto_base, x_switch, ev_switch, true,
                                             bridge.infinite_bound());
                 rs = run_phase(*regularized_restart, left, false);
                 fold_phase(rs, *regularized_restart);
@@ -10059,9 +10045,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // with StopReason::kNone says that the point is STATIONARY for the violation h, to the
     // tolerance, and that this check did not refute it; never that h has a local minimum there. The
     // first-order gate alone also passes saddles and maxima of h (FLETCHER, LOOTSMA, HS88, HS92
-    // ended at such points). ORDER: the existing first-order certificate gate runs FIRST -- the
-    // certificate-claim test and `feasibility_subsolve_certifies` -- and the check runs only at a
-    // point that passes it, so never at a point stationary only for h + the proximity term.
+    // ended at such points). ORDER: the certificate-claim test runs FIRST, and the check runs only
+    // at a point that passes it.
     // Its outcomes: PASSED (exact second derivatives, exhaustive, to the stated tolerance; or a
     // critical cone {0} in either mode, a first-order fact) keeps the verdict; REFUTED (exact: a
     // lower h found by evaluation along a straight line or a curved path; differenced: a
@@ -10080,15 +10065,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // counter or evaluation. Asked before the verdict's other tests, the slope against the
     // violation left among them: at a point which those refuse, a lower one found here still leads
     // on.
-    const auto passes_first_order_gate = [&](const PhaseReading &r) {
-        return feasibility_subsolve_certifies(
-            experimental_.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
-            detail::engine_rows(rs).lambda_i, phase_wrapper->original_x(rs.z), [&r, &seam] {
-                NlpEval certificate_ev = r.ev;
-                seam.to_caller_scale(certificate_ev);
-                return certificate_ev;
-            });
-    };
     bool model_unevaluated = false; // a test of the word could not evaluate the model
     bool not_stationary = false;    // the last second-order check: the multipliers are not
     // relative_end_test.h at a restored point, in the caller's row units.
@@ -10130,15 +10106,18 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // The infeasible exit's own test at a restored point (detail::infeasible_exit_fault). The phase
     // ran on the caller's rows, so the prices are in their units; its x-block is the solve's.
     // It is the only test between a sub-solve that ran in scaled columns and the word.
-    // solve_columns: the slope in the solve's own columns, on a column-scaled solve too.
     const auto exit_fault = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
-                                const Vec &lambda_i, const Vec &z, bool solve_columns = false) {
+                                const Vec &lambda_i, const Vec &z) {
+#ifdef HVEN_TESTING
+        if (detail::testing::SqpLadderSeam::refuse_restored_point) {
+            return detail::InfeasibleExitFault::kSlope;
+        }
+#endif
         NlpEval rows = ev;
         seam.to_caller_scale(rows);
         Vec ones;
-        const Vec *factors = !solve_columns && caller_units_differ(st)
-                                 ? &column_factors_or_ones(column_units_, st.n, ones)
-                                 : nullptr;
+        const Vec *factors =
+            caller_units_differ(st) ? &column_factors_or_ones(column_units_, st.n, ones) : nullptr;
         return detail::infeasible_exit_fault(std::move(rows), x, seam.lower(), seam.upper(),
                                              lambda_e, lambda_i, z, opts_.common.feasibility_tol,
                                              opts_.common.optimality_tol, factors, column_units_);
@@ -10182,8 +10161,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     while (rs.status == SolveStatus::kOptimal && reading.x.allFinite() && reading.kkt.finite &&
            !gates_at(reading.x, reading.ev, reading.kkt).within(opts_.common.feasibility_tol) &&
            priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
-               kCertificateViolationMargin * opts_.common.feasibility_tol &&
-           passes_first_order_gate(reading)) {
+               kCertificateViolationMargin * opts_.common.feasibility_tol) {
         SqpCounters &c = st.out.counters;
         const double dropped = worst_dropped_row(reading.ev);
         if (dropped > kCertificateViolationMargin * opts_.common.feasibility_tol) {
@@ -10415,8 +10393,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // Read first: phase_wrapper may point to the object that reset() ends.
         const bool regularized = phase_wrapper->regularized_curvature();
         escape_restart.reset();
-        escape_restart.emplace(resto_base, so.x_escape, ev_escape, st.x,
-                               experimental_.restoration_proximity, regularized,
+        escape_restart.emplace(resto_base, so.x_escape, ev_escape, regularized,
                                bridge.infinite_bound());
         phase_wrapper = &*escape_restart;
         ropts.trust_region_initial = std::min(phase_radius, escape_radius(so.x_escape));
@@ -10804,19 +10781,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // sits on a bound -- MEASURED: the box-blocked equality
     // fixture reports z = 0 and a residual of 1 where the
     // certificate calls for z = -1 and 0.
-    //
-    // AND THIS SUBSTITUTION IS UNCHANGED AT A POSITIVE PROXIMITY
-    // WEIGHT, which is the opposite of what the
-    // design page's first draft proposed and is the point of its
-    // section 3.4. `rs.z` is the price of the SAME box in the
-    // sub-problem whatever that sub-problem's objective is, so it
-    // is still a valid normal-cone element; what the added
-    // x-block costs is the CLAIM that a wrapper-stationary point
-    // is stationary for h, and that is taken out at the
-    // certificate's gate below rather than by correcting `z`
-    // here. Correcting it -- subtracting grad P -- would make the
-    // residual identically zero at every wrapper-stationary
-    // point, certifying everything and testing nothing.
     st.resto.kkt.z = phase_wrapper->original_x(rs.z);
     st.resto.f = ev_r.f;
     // THE SHARED DECLARED DIAGNOSTICS AT THE RESTORED POINT, taken HERE because
@@ -10838,21 +10802,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // detection. A FIRST-ORDER TEST TO A TOLERANCE, not a proof. The public flag
         // `infeasibility_certified` is not set here; prove_returned_infeasibility
         // decides it from the result, once, at the end of solve_impl.
-        //
-        // AND AT A POSITIVE PROXIMITY WEIGHT THE SUB-SOLVE'S OWN
-        // kOptimal IS NO LONGER SUFFICIENT.
-        // The wrapper's objective is then
-        // `h + P`, so what its KKT test certified is stationarity
-        // of `h + P`, and a verdict of INFEASIBILITY may not
-        // be read off it: the substitution above -- z from the
-        // restoration problem -- stays exactly as it is, and what
-        // moves is THIS TEST. The residual re-checked there is the
-        // UNCORRECTED one; correcting z by subtracting grad P
-        // would make the residual identically zero at every
-        // wrapper-stationary point and test nothing. A point that
-        // it refuses is not reported infeasible: no claim. At
-        // `sqp.restoration_proximity == 0` it returns true without
-        // reading a bundle.
         //
         // AND THE CLAIM IS STATED IN THE CONVERGENCE TEST'S OWN FEASIBILITY
         // MEASURE: a point that test calls feasible is no
@@ -10887,21 +10836,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             // multipliers that are returned, whatever run produced them.
             detail::InfeasibleExitFault fault =
                 exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z);
-            // On a column-scaled solve the gate can refuse alone: it reads the slope in the
-            // solve's columns. The words then come from the same reading.
-            if (fault == detail::InfeasibleExitFault::kNone &&
-                !feasibility_subsolve_certifies(
-                    experimental_.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
-                    detail::engine_rows(rs).lambda_i, st.resto.kkt.z, [&ev_r, &seam] {
-                        NlpEval certificate_ev = ev_r;
-                        seam.to_caller_scale(certificate_ev);
-                        return certificate_ev;
-                    })) {
-                fault = exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z, true) ==
-                                detail::InfeasibleExitFault::kSlope
-                            ? detail::InfeasibleExitFault::kSlope
-                            : detail::InfeasibleExitFault::kBoundPrices;
-            }
             // Where a feasible point was evaluated, the exit below says more.
             if (fault == detail::InfeasibleExitFault::kNone && not_stationary &&
                 !feasible_point_held()) {
@@ -11039,12 +10973,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         break;
     }
     // The least point in place of the last. Not on an infeasible verdict: it speaks of the point
-    // the phase ended at. And not where a phase with a proximity term has converged: it has weighed
-    // the violation against the distance, and its end is the answer.
-    const bool weighed =
-        experimental_.restoration_proximity > 0.0 && rs.status == SolveStatus::kOptimal;
+    // the phase ended at.
     // Nor in a stopped phase, which returns the point it was entered from.
-    const bool reports_least = st.resto.status != SolveStatus::kInfeasible && !weighed &&
+    const bool reports_least = st.resto.status != SolveStatus::kInfeasible &&
                                !stopped_in_recovery && report_least(gates_r.reported());
     // THE NO-WORSE EXIT. A restoration that ends here has failed to restore, and
     // the point it reports must be no worse, in the feasibility that the solve reports (the

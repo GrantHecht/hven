@@ -112,8 +112,8 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   `ipm.gradient_scaling` (21), `ipm.published_multiplier_estimate` (23), `ipm.step_residual_test`
   (25) and `ipm.filter_augment_above_theta_min` (27), all with `since` `"0.2.1"`; id 24 was never
   assigned. 0.2.3 adds one SQP-scope key, `sqp.certify_second_order` (id 28). 0.2.3 removes
-  `sqp.restoration_slack_reset` (id 4), `sqp.row_scaling_power_of_two` (id 6) and
-  `sqp.trust_region_reset` (id 19). The test
+  `sqp.restoration_slack_reset` (id 4), `sqp.restoration_proximity` (id 5),
+  `sqp.row_scaling_power_of_two` (id 6) and `sqp.trust_region_reset` (id 19). The test
   `ExperimentalOptions.TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys`
   (`tests/solver/test_experimental_options.cpp`) checks these exact lists.
 

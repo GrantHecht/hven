@@ -360,8 +360,8 @@ void hven::validate(const IpmOptions &o) {
             "advanced.never_monotone "
             "= true to explicitly accept adaptive-only operation",
             EnumTraits<IpmAcceptanceMode>::name(adv.acceptance_mode)));
-    // The experimental key `ipm.line_search_alpha_min`'s cross-field rule (written by hand here,
-    // as sqp.restoration_proximity's is in the SQP's validate()): it changes the generic ladder
+    // The experimental key `ipm.line_search_alpha_min`'s cross-field rule (written by hand
+    // here): it changes the generic ladder
     // only, so under the classic path it would be set and do nothing.
     if (adv.acceptance_mode == IpmAcceptanceMode::kClassicMerit &&
         detail::resolve_ipm_experimental(o).line_search_alpha_min)

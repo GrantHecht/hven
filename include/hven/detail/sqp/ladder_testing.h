@@ -120,6 +120,11 @@ struct SqpLadderSeam {
     /// How many elastic answers were replaced (read by the test).
     static inline int replaced_elastic_answers = 0;
 
+    /// The test of a restored point at the exit finds that the slope of the violation is not zero,
+    /// whatever it is. It drives what follows, where nothing is claimed and the best of the phase's
+    /// end, its earlier points and the point it was entered from is reported.
+    static inline bool refuse_restored_point = false;
+
     /// THE OPTIMAL-ANSWER GUARD's injector (v0.2.1): break the next `corrupt_optimal_qps` kOptimal
     /// answers of the TOP-LEVEL driver's main subproblem (whichever kernel answered; not the
     /// certified fallback's), the next `corrupt_soc_qps` kOptimal SOC re-solves of the top-level
@@ -254,6 +259,7 @@ struct SqpLadderSeam {
 
   public:
     static void reset() {
+        refuse_restored_point = false;
         corrupt_optimal_qps = 0;
         corrupt_soc_qps = 0;
         corrupt_elastic_rungs = 0;

@@ -2510,16 +2510,16 @@ TEST(Rf1RestorationSeam, B1AnUncertifiedRefutedExitIsNeverWorseThanItsEntry) {
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
 }
 
-// B1, the other uncertified route: the certificate gate refuses (restoration_proximity
-// > 0 certified stationarity of h + P, not of h) on a convex pair whose restored point is worse in
-// the inf-norm than the entry.
-TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
+// B1, the other uncertified route: the test at the exit refuses the restored point (forced), on a
+// convex pair whose restored point is worse in the inf-norm than the entry. The entry point is put
+// back, and nothing is claimed of it.
+TEST(Rf1RestorationSeam, B1ARefusalAtTheExitIsNeverWorseThanItsEntry) {
     const SeamReset guard;
     Seam::off_rows_rungs = 1000;
     TwoRowsOneVariableModel model;
     SqpOptions o = quiet();
     o.advanced.equality_basis = false;
-    o.experimental.set<hven::experimental::SqpRestorationProximity>(1.0);
+    Seam::refuse_restored_point = true;
     o.common.max_iterations = 200;
     o.trust_region_initial = 1.0;
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
@@ -2527,7 +2527,10 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
     ASSERT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
     ASSERT_EQ(sol.stop_reason, StopReason::kRestorationNoClaim);
     ASSERT_FALSE(sol.infeasibility_certified);
-    ASSERT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun) << "the gate refused";
+    EXPECT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_NE(sol.message.find("the slope of the total violation is not zero"), std::string::npos)
+        << sol.message;
+    EXPECT_EQ(sol.message.find("moves at least one variable"), std::string::npos) << sol.message;
     ASSERT_GT(sol.counters.diagnostics.restoration_feas_out, 10.0 + 1e-9)
         << "the phase's point is worse";
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";

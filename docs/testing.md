@@ -1455,6 +1455,15 @@ wherever the walk stopped, the injected one is the solved optimum, so a fixture
 reading the iterate after a forced failure reads a better point than the engine
 would hand back. Fixtures: `tests/sqp/seam/test_sqp_ladder_seams.cpp`
 (`SqpLadderSeam.*`), compiled into `hven_sqp_seam_tests` beside the fifth seam's (the two sources of that executable since RS-6a).
+One more member, `refuse_restored_point`, makes the test of a restored point at the exit
+(`exit_fault` in `src/sqp/sqp_solver.cpp`) find that the slope of the violation is not zero: the
+tests that use it have no problem whose converged phase ends at such a point in the caller's units.
+Faithful for what follows, where nothing is claimed and the best of the phase's end, its earlier
+points and the point it was entered from is reported; it says nothing about the test itself, which
+`tests/sqp/test_infeasibility_flag.cpp` holds on inputs of its own.
+Fixtures: `Rf1RestorationSeam.B1ARefusalAtTheExitIsNeverWorseThanItsEntry`,
+`ActiveSetKernelDriverSeams.TheFirstOrderTestOfTheRestorationIsNotTheKernels`.
+
 Five more members serve the optimal-answer guard (v0.2.1): `corrupt_optimal_qps`,
 `corrupt_soc_qps` and `corrupt_elastic_rungs` break that many kOptimal answers of, respectively, the
 top-level driver's main subproblem (any kernel or tier, not the certified fallback's), its

@@ -307,12 +307,6 @@ void validate(const SqpOptions &opts) {
     // THE FAILED SUBPROBLEM'S OWN STEP: `qp_failure_step` is a BOOL
     // on the same terms -- no refusable value, no companion it can contradict.
 
-    // THE RESTORATION PROXIMITY WEIGHT is the experimental key
-    // `sqp.restoration_proximity`: its range (finite, >= 0; `!(w >= 0.0)` refuses NaN) is the
-    // registry's, checked at `set` and again by validate_experimental above. An infinite weight
-    // is not "the term, very heavy": it makes the wrapper's objective +inf at every point but
-    // the centre. 0.0 is the term's OFF state and the default.
-
     // THE SUFFICIENT-REDUCTION RESUME: a fraction of the entry's
     // violation, so [0, 1); 0 is OFF. `!(k >= 0) || !(k < 1)` refuses NaN too.
     if (!(opts.advanced.restoration_resume_reduction >= 0.0) ||
@@ -329,28 +323,13 @@ void validate(const SqpOptions &opts) {
                         opts.advanced.restoration_stall_factorizations));
     }
 
-    // THE CURVATURE SOURCE: the mode must be one of the two; the
-    // window must hold a pair; and the restoration wrapper's exact zeta D^2 term has
-    // no QN split shipped, so the combination is refused.
+    // THE CURVATURE SOURCE: the mode must be one of the two, and
+    // the window must hold a pair.
     enum_in_range(opts.hessian_mode, SqpHessianMode::kLbfgsDamped, "hessian_mode");
     if (!(opts.lbfgs_memory >= 1)) {
         throw std::invalid_argument(
             fmt::format("SqpSolver: lbfgs_memory ({}) must be >= 1 (the L-BFGS window length)",
                         opts.lbfgs_memory));
-    }
-    // The experimental key `sqp.restoration_proximity`'s cross-field rule (written by
-    // hand in the engine's validate()); its range was checked by validate_experimental above.
-    if (opts.hessian_mode == SqpHessianMode::kLbfgsDamped) {
-        const double zeta =
-            detail::resolve_sqp_experimental(opts.experimental).restoration_proximity;
-        if (zeta > 0.0) {
-            throw std::invalid_argument(fmt::format(
-                "SqpSolver: hessian_mode == kLbfgsDamped with experimental option "
-                "'sqp.restoration_proximity' ({}) > 0 is not supported: the restoration wrapper's "
-                "exact zeta D^2 term has no quasi-Newton split; leave sqp.restoration_proximity at "
-                "0",
-                zeta));
-        }
     }
     if (!(opts.advanced.max_lbfgs_full_memory_dimension >= 0)) {
         throw std::invalid_argument(

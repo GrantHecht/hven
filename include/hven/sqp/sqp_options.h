@@ -515,9 +515,8 @@ struct SqpAdvancedOptions {
     ///
     /// The regularized curvature is B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a
     /// Levenberg-Marquardt parameter proportional to the residual norm; Yamashita
-    /// & Fukushima 2001; Fan & Yuan 2005), with D the proximity term's scaling
-    /// when `sqp.restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the
-    /// wrapper's construction point. Every restoration QP is then convex. Only the
+    /// & Fukushima 2001; Fan & Yuan 2005), with D = diag(min(1, 1/|x_i|)) at the
+    /// phase's start point (inside the bounds). Every restoration QP is then convex. Only the
     /// model changes: the wrapper's objective, constraints, gradients and the
     /// infeasibility certificate are the same, and the sub-solve runs the
     /// exact-Hessian path whatever `hessian_mode` is. Alone it converges only
@@ -933,8 +932,6 @@ struct SqpOptions {
     /// kLbfgsDamped the model's eval_hess is never called
     /// (`SqpCounters::diagnostics.eval_hess_calls == 0`), `predicted_decrease` reads B, and every
     /// second-order reading an engine takes certifies the model B, not the NLP.
-    /// `validate()` refuses kLbfgsDamped with
-    /// `sqp.restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).
     SqpHessianMode hessian_mode = SqpHessianMode::kExact;
 
     /// EXPERIMENTAL — not yet swept inside the quasi-Newton program.
@@ -983,14 +980,12 @@ struct SqpOptions {
 ///         NaN `trust_region_initial`, a `trust_region_max` below `trust_region_initial` (a +inf
 ///         `trust_region_initial` is exempt), a `trust_region_min` that is non-positive or above
 ///         either end of the range it floors, an ill-formed scaling or IPQP field (validated at
-///         every `qp_mode`), a negative, NaN or infinite `sqp.restoration_proximity`, a
-///         `restoration_resume_reduction` outside [0, 1) or NaN, a `lbfgs_memory`
-///         below 1, a negative `max_lbfgs_full_memory_dimension`, `kLbfgsDamped` with
-///         `sqp.restoration_proximity > 0`, a `max_restoration_entries` below 0, a
-///         `max_consecutive_qp_failures` below 1, a reserved dense-arm value, a `qp` regularization
-///         or tolerance that is NaN, infinite or out of its range, a
-///         `qp.max_schur_border_dimension` below 0, a `qp.trust_region_radius` that is negative or
-///         NaN, or an out-of-range `advanced` lever (`trust_region_growth`,
+///         every `qp_mode`), a `restoration_resume_reduction` outside [0, 1) or NaN, a
+///         `lbfgs_memory` below 1, a negative `max_lbfgs_full_memory_dimension`, a
+///         `max_restoration_entries` below 0, a `max_consecutive_qp_failures` below 1, a reserved
+///         dense-arm value, a `qp` regularization or tolerance that is NaN, infinite or out of its
+///         range, a `qp.max_schur_border_dimension` below 0, a `qp.trust_region_radius` that is
+///         negative or NaN, or an out-of-range `advanced` lever (`trust_region_growth`,
 ///         `ssn_farkas_residual_tol`, `ssn_uncertain_tol`, `ssn_levenberg_marquardt_scale`,
 ///         `ssn_levenberg_marquardt_exponent`, `elastic_rho_initial_headroom_rungs`,
 ///         `adaptive_dual_regularization_max`).

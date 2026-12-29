@@ -235,12 +235,6 @@ TEST(SqpQnOptions, ValidationRefusesTheIllFormedSettings) {
     EXPECT_THROW(validate(o), std::invalid_argument);
     o.advanced.max_lbfgs_full_memory_dimension = 0; // never
     EXPECT_NO_THROW(validate(o));
-    o = qn_options();
-    o.experimental.set<hven::experimental::SqpRestorationProximity>(
-        1e-3); // the exact zeta D^2 split is not shipped under QN
-    EXPECT_THROW(validate(o), std::invalid_argument);
-    o.hessian_mode = SqpHessianMode::kExact; // ... and is fine under the exact mode
-    EXPECT_NO_THROW(validate(o));
     EXPECT_THROW(SqpSolver(SqpOptions{qn_options()}).set_options([] {
         SqpOptions b = qn_options();
         b.lbfgs_memory = 0;

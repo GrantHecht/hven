@@ -452,9 +452,8 @@
       "\n"                                                                                         \
       "The regularized curvature is B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a\n"          \
       "Levenberg-Marquardt parameter proportional to the residual norm; Yamashita\n"               \
-      "& Fukushima 2001; Fan & Yuan 2005), with D the proximity term's scaling\n"                  \
-      "when `sqp.restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the\n"                      \
-      "wrapper's construction point. Every restoration QP is then convex. Only the\n"              \
+      "& Fukushima 2001; Fan & Yuan 2005), with D = diag(min(1, 1/|x_i|)) at the\n"                    \
+      "phase's start point (inside the bounds). Every restoration QP is then convex. Only the\n"  \
       "model changes: the wrapper's objective, constraints, gradients and the\n"                   \
       "infeasibility certificate are the same, and the sub-solve runs the\n"                       \
       "exact-Hessian path whatever `hessian_mode` is. Alone it converges only\n"                   \
@@ -768,9 +767,7 @@
       "The curvature source; see SqpHessianMode. Under\n"                                          \
       "kLbfgsDamped the model's eval_hess is never called\n"                                       \
       "(`SqpCounters::diagnostics.eval_hess_calls == 0`), `predicted_decrease` reads B, and every\n"           \
-      "second-order reading an engine takes certifies the model B, not the NLP.\n"                 \
-      "`validate()` refuses kLbfgsDamped with\n"                                                   \
-      "`sqp.restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).")               \
+      "second-order reading an engine takes certifies the model B, not the NLP.")               \
     X(lbfgs_memory, r_ge(1.0),                                                                     \
       "EXPERIMENTAL — not yet swept inside the quasi-Newton program.\n"                            \
       "The L-BFGS window length m under kLbfgsDamped.\n"                                           \

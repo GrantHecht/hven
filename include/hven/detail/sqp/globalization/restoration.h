@@ -182,8 +182,7 @@ inline bool restoration_entry_admissible(long long entries, long long max_entrie
 /// violation. This is sufficient decrease of the constraint violation in the restoration phase:
 /// Kiessling, Leyffer and Vanaret, "A unified funnel restoration SQP algorithm", Math. Program.
 /// 217 (2026), Algorithm 2, whose restoration phase "simply enforces the Armijo condition on the
-/// constraint violation"; their solver Uno uses an l1 merit function there. (With the experimental
-/// proximity term, RestorationModel's objective is h plus that term, and so are both sides.)
+/// constraint violation"; their solver Uno uses an l1 merit function there.
 ///
 /// THE END. Such a phase ends as converged at the first iterate with h(x) <= feasibility_tol
 /// (restoration_phase_restored). The phase's rows are the caller's, unscaled, so the tolerance is
@@ -235,45 +234,6 @@ inline bool restoration_phase_restored(double violation_l1, double feasibility_t
 /// or a small Jacobian row would shrink the column entry and inflate the slack
 /// variable, trading this conditioning problem for its mirror image.
 ///
-/// THE PROXIMITY TERM, PRESENT ONLY AT zeta > 0. With
-/// `sqp.restoration_proximity = zeta > 0` the objective above gains
-///
-///     + (zeta/2) * ||D (x - x_k)||^2,   D = diag(d_i), d_i = min(1, 1/|x_{k,i}|)
-///
-/// over the ORIGINAL x-block only (every slack's coefficient is 0), with `x_k`
-/// the REQUESTING ITERATE handed in beside `x_entry`. `D` is computed ONCE at
-/// construction from data already in hand -- O(n), no model query -- and the
-/// term is the interior-point engine's, transcribed: see
-/// detail/ipm/globalization/l1_restoration.h, whose nested-l1 restoration carries
-/// `rho*sum(n+p) + (eta(mu)/2)*|D_R (x - x_R)|^2`. What it buys is the one
-/// piece of information the feasibility problem is missing -- that `x` should
-/// stay near the point that asked for the phase.
-///
-/// WHY `x_k` AND NOT THE WRAPPER'S OWN CONSTRUCTION POINT. The phase's seed
-/// guard may build the wrapper at an offered candidate (`x_entry != x_k`), and
-/// the excursion this term prices is the CALLER'S iterate's -- the same point
-/// the restoration excursion record's entry half is taken at (core/solver_counters.h).
-/// (The certificate's residual is a different reading: it is evaluated at the
-/// RESTORED point `x_r`, and `x_k` enters it only through this displacement.)
-/// Centring on the construction point instead would make the term measure a
-/// displacement
-/// from a point the caller never asked about. The two coincide whenever the
-/// seed guard does not fire, which is every cell measured in
-/// docs/notes/data/2026-09-m7-w2-m2-restoration/. ONE CONSEQUENCE, STATED HERE
-/// BECAUSE IT IS A REAL ONE: at zeta > 0 AND a fired seed guard the wrapper's
-/// objective at its own start point is h(x_entry) + P(x_entry) rather than
-/// h(x_entry) -- the exactness of the l1 reformulation is untouched (the term is
-/// part of the objective being minimized, not of the violation being measured),
-/// but the "objective at the start point IS h" identity holds only at zeta = 0
-/// or an unfired guard.
-///
-/// AT zeta == 0 THE TERM IS BRANCHED OUT, NOT ADDED AS ZERO, in all three of
-/// `eval_f`, `eval_grad` and `eval_hess`. A zero triplet would still enter the
-/// Hessian's pattern and move the sub-solve's symbolic analysis, so the OFF
-/// state is a CODE SHAPE and not merely an arithmetic identity -- that is what
-/// makes `sqp.restoration_proximity = 0` the wrapper that shipped
-/// before the field existed.
-///
 /// LIFETIME: holds a REFERENCE to the wrapped model, which must outlive it; the
 /// driver constructs one on the stack for the duration of one restoration.
 class RestorationModel final : public NlpModel {
@@ -284,18 +244,7 @@ class RestorationModel final : public NlpModel {
     /// x-block is x_entry CLAMPED into the model's box; only
     /// when that moves a component are the rows re-evaluated, once, at the
     /// clamped point (`start_clamps()` counts the moved components).
-    ///
-    /// THE zeta = 0 WRAPPER, i.e. the one that ships: it delegates to the
-    /// constructor below with the centre set to `x_entry`, which that overload
-    /// then never reads.
     RestorationModel(const NlpModel &model, const Vec &x_entry, const NlpEval &ev);
-
-    /// @param x_centre The REQUESTING ITERATE `x_k` the proximity term is
-    /// centred on (class note); read only at `proximity > 0`, and must have
-    /// model.n() entries.
-    /// @param proximity `zeta >= 0`; 0 is OFF and is the shipped value.
-    RestorationModel(const NlpModel &model, const Vec &x_entry, const NlpEval &ev,
-                     const Vec &x_centre, double proximity);
 
     /// @param regularized_curvature THE REGULARIZED CURVATURE
     /// (the restart of SqpOptions::restoration_curvature == kModelThenRegularized). False is
@@ -303,12 +252,12 @@ class RestorationModel final : public NlpModel {
     /// to the byte. True replaces the constraint curvature `eval_hess` returns with
     /// the Levenberg-Marquardt model of the class note's REGULARIZED CURVATURE.
     /// @param infinite_bound The absent-bound threshold the model's box is read
-    /// under for the centre and start clamps (the parent bridge's,
+    /// under for the start clamp (the parent bridge's,
     /// NlpModelAssembly::infinite_bound(); > 0): a bound at or beyond it is the
     /// infinity of its sign there, as to the engine, and clamps nothing. The
     /// wrapper's own box repeats the model's as declared.
     RestorationModel(const NlpModel &model, const Vec &x_entry, const NlpEval &ev,
-                     const Vec &x_centre, double proximity, bool regularized_curvature,
+                     bool regularized_curvature,
                      double infinite_bound = detail::kDefaultInfiniteBound);
 
     Index n() const override;
@@ -332,7 +281,7 @@ class RestorationModel final : public NlpModel {
     /// start point. @p ce and @p ci are the WRAPPER's own row values at @p y (no model call is
     /// made: the parent rows are read back out as in `original_violation_l1`). At the result the
     /// wrapper's equality rows are zero and its inequality rows non-positive up to rounding, and
-    /// `eval_f` is h(x) at zeta = 0; for fixed x these are the smallest slacks that satisfy the
+    /// `eval_f` is h(x); for fixed x these are the smallest slacks that satisfy the
     /// rows. The x-block is not touched. Prior art: IPOPT's restoration-within-restoration sets p
     /// and n to their closed form for the current x (IpRestoRestoPhase.cpp); filterSQP, SNOPT's
     /// elastic mode and penalty SQP keep the elastic variables in the subproblem, so the merit is
@@ -354,9 +303,6 @@ class RestorationModel final : public NlpModel {
     /// driver hands this to its restoration sub-driver's convergence measurement.
     Vec bound_activity_tolerance(double tol) const;
 
-    /// The proximity weight `zeta` this wrapper was built with; 0 == OFF.
-    double proximity() const;
-
     /// True iff `eval_hess` returns the REGULARIZED CURVATURE (class note).
     bool regularized_curvature() const;
 
@@ -369,28 +315,21 @@ class RestorationModel final : public NlpModel {
     /// Components of `x_entry` strictly outside the box, clamped into it for
     /// the start point. 0 on an in-box entry, and 0 when the model throws
     /// EvaluationError or returns a non-finite row at the clamped point, where the
-    /// start stays the entry (the centre, at zeta > 0, is clamped regardless).
+    /// start stays the entry.
     Index start_clamps() const;
 
     double eval_f(const Vec &y) const override;
 
-    /// CONSTANT gradient AT zeta == 0, and that is the shipped state: the
-    /// objective is then LINEAR with no x-block at all, and that zero x-block is
+    /// CONSTANT: the objective is LINEAR with no x-block at all, and that zero x-block is
     /// what makes a stationary point of this problem a stationary point of h
-    /// rather than of some trade-off against f. At zeta > 0 the x-block is
-    /// `zeta D^2 (x - x_k)` and the stationarity claim changes with it -- what a
-    /// stationary point of the wrapper is then stationary for is `h + P`, which
-    /// is why the driver computes `||J^T lambda - z_sub||_inf` EXPLICITLY for its
-    /// first-order test (feasibility_subsolve_certifies), rather than reading it off
-    /// the sub-solve's own kOptimal. The argument is named
-    /// at both weights because the vector depends on it at one of them.
+    /// rather than of some trade-off against f.
     Vec eval_grad(const Vec &y) const override;
 
     Vec eval_ce(const Vec &y) const override;
 
     Vec eval_ci(const Vec &y) const override;
 
-    /// obj_scale IS DELIBERATELY IGNORED AT zeta == 0, and that is exact rather
+    /// obj_scale IS DELIBERATELY IGNORED, and that is exact rather
     /// than a shortcut: hess = obj_scale*hess(f) + sum lambda*hess(c), and
     /// hess(f) is IDENTICALLY ZERO for a linear objective. What remains is the
     /// wrapped model's own constraint Hessian -- model_.eval_hess(x, 0.0, .),
@@ -400,23 +339,12 @@ class RestorationModel final : public NlpModel {
     /// elastic tier's H-extension, satisfying QpProblem::validate's upper-
     /// triangle rule for the same reason (no entry moves).
     ///
-    /// AT zeta > 0 BOTH HALVES OF THAT PARAGRAPH CHANGE. `hess(f)`
-    /// is `zeta D^2`, a positive diagonal on the x-block, so `obj_scale` is
-    /// named and APPLIED to it -- nlp_model.h's contract is
-    /// `obj_scale*hess(f) + sum lambda*hess(c)`, and this term is part of
-    /// `f` -- and the augmented Hessian gains up to `nx_` diagonal entries,
-    /// which is a change to the sub-solve's SPARSITY PATTERN and hence to its
-    /// symbolic analysis. Those entries are emitted UNCONDITIONALLY at
-    /// zeta > 0, for every original coordinate, whatever `obj_scale` or the
-    /// multipliers are: nlp_model.h's STRUCTURAL PATTERN INVARIANCE precondition
-    /// forbids a pattern that depends on the arguments a model is called with.
-    ///
     /// THE REGULARIZED CURVATURE, PRESENT ONLY WHEN THE WRAPPER IS BUILT
     /// WITH IT. Then `lambda_e`, `lambda_i` and the wrapped model's Hessian are not
-    /// read: the x-block is the diagonal `(mu(x) + obj_scale * zeta) * d_i^2` and
+    /// read: the x-block is the diagonal `mu(x) * d_i^2` and
     /// every slack entry is zero, with `mu(x) = min(1, h(x))`, `h` the wrapped
-    /// model's l1 violation at the original variables and `d` the proximity term's
-    /// own scaling (taken at the start point when zeta == 0). It is a MODEL of the
+    /// model's l1 violation at the original variables and `d_i = min(1, 1/|x_i|)` at
+    /// the start point. It is a MODEL of the
     /// feasibility problem's curvature, as a quasi-Newton B is: positive semidefinite
     /// by construction, so every restoration QP is convex, and it supplies what the
     /// l1 selectors' curvature cannot -- a Hessian that vanishes as the violation
@@ -455,7 +383,7 @@ class RestorationModel final : public NlpModel {
   private:
     /// The augmented matrices, built from the wrapped model's own: the one body of each
     /// evaluation and of augment_patterns.
-    SpMatRM augment_hess(const SpMatRM &inner, double obj_scale) const;
+    SpMatRM augment_hess(const SpMatRM &inner) const;
     SpMatRM regularized_hess(double weight) const;
     SpMatRM augment_jac_e(const SpMatRM &inner) const;
     SpMatRM augment_jac_i(const SpMatRM &inner) const;
@@ -465,14 +393,7 @@ class RestorationModel final : public NlpModel {
     Vec sigma_e_, sigma_i_;
     Vec lower_, upper_, start_;
     Index start_clamps_ = 0;
-    /// THE PROXIMITY TERM'S THREE PIECES, all empty/zero at the shipped OFF.
-    /// `d_` is the d_i of the class note, squared nowhere: the squares are taken
-    /// where they are used, so the one stored vector is the one the class note
-    /// names. `centre_` is a COPY of `x_k`, not a reference: the driver's own
-    /// `st.x` is moved from on the resume arm while this wrapper is still alive.
-    double zeta_ = 0.0;
-    Vec centre_, d_;
-    /// THE REGULARIZED CURVATURE'S STATE, untouched when it is off.
+    /// THE REGULARIZED CURVATURE'S STATE, untouched when it is off. `d_` is its scaling.
     /// `memo_e_`/`memo_i_` keep the l1 violation of the LAST TWO points this
     /// wrapper's `eval_ce`/`eval_ci` evaluated -- the iterate and a trial -- so
     /// `eval_hess` reads h at a point already evaluated without a model query.
@@ -484,58 +405,11 @@ class RestorationModel final : public NlpModel {
         bool valid = false;
     };
     bool regularized_ = false;
+    Vec d_;
     mutable ViolationMemo memo_e_[2], memo_i_[2];
     mutable int memo_e_next_ = 0, memo_i_next_ = 0;
     mutable Index curvature_evals_ = 0;
     double curvature_violation(const Vec &x) const;
 };
-
-/// @brief The infeasibility certificate's residual at a restored point,
-/// `||Je^T lambda_e + Ji^T lambda_i - z||_inf`.
-///
-/// A subgradient of `h`, not of the Lagrangian: there is NO `grad f` term --
-/// that absence is what makes it a first-order statement about the violation -- and `z` is
-/// the restoration sub-problem's own bound price, UNCORRECTED. Subtracting
-/// `grad P` from it would make this identically zero at every
-/// wrapper-stationary point, i.e. certify everything.
-///
-/// `ev` must be in the units `lambda_e`, `lambda_i` and `z` price. Cost:
-/// O(nnz(J)) on a bundle the caller already holds -- no model query, so no
-/// eval counter moves.
-double subgradient_certificate_residual_inf(const NlpEval &ev, const Vec &lambda_e,
-                                            const Vec &lambda_i, const Vec &z);
-
-/// @brief The first-order test at a kOptimal feasibility sub-solve: may that
-/// sub-solve's verdict be read as stationarity of `h`, to the tolerance? It is not a
-/// proof of infeasibility and does not set SolveResult::infeasibility_certified.
-///
-/// AT `proximity == 0` THE ANSWER IS YES WITHOUT READING ANYTHING, and that is
-/// the point of this function's shape rather than an optimization. The
-/// wrapper's objective is then the violation alone, so the sub-solve's own KKT
-/// test -- taken in the raw frame it ran in -- IS
-/// `||J^T lambda - z||_inf <= kkt_tol`. Re-deriving that number here would put
-/// a scale round-trip and a fresh summation order between the shipped default
-/// and its answer, and at the tolerance boundary two roundings of one quantity
-/// need not agree. `make_caller_scale_bundle` is therefore NOT CALLED at the
-/// shipped weight; tests/sqp/test_sqp_restoration.cpp pins that by handing this
-/// a bundle it must not touch.
-///
-/// AT `proximity > 0` (EXPERIMENTAL) the sub-solve certified stationarity of
-/// `h + P`, which is not the claim, so the residual is recomputed from the
-/// bundle the callable returns. That bundle is the engine-scale one mapped back
-/// to the caller's frame, which agrees with the raw frame TO ROUNDING and not
-/// bit for bit; a raw re-evaluation is deliberately not taken, because it would
-/// move eval counters on an exit path for an ulp-level gain on an option that
-/// carries no calibrated value.
-template <typename MakeCallerScaleBundle>
-bool feasibility_subsolve_certifies(double proximity, double kkt_tol, const Vec &lambda_e,
-                                    const Vec &lambda_i, const Vec &z,
-                                    MakeCallerScaleBundle &&make_caller_scale_bundle) {
-    if (proximity == 0.0) {
-        return true;
-    }
-    const NlpEval ev = make_caller_scale_bundle();
-    return subgradient_certificate_residual_inf(ev, lambda_e, lambda_i, z) <= kkt_tol;
-}
 
 } // namespace hven::detail

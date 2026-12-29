@@ -206,6 +206,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   the default. The internal active-set kernel's restoration phase, which no option selects, measures
   every trial at its closed-form slacks and has no use for the key. Setting the key throws and names
   it as removed.
+- **Removed: experimental key `sqp.restoration_proximity` (id 5).** The restoration phase minimizes
+  the violation alone, as at the key's default 0, and is not held near the point it was entered
+  from. No weight showed a gain. With it goes the refusal of the key together with `kLbfgsDamped`.
+  Setting the key throws and names it as removed.
 
 #### SQP warm start
 

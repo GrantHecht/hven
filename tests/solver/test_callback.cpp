@@ -1494,17 +1494,16 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowOfAResumingPhaseReturnsTheRes
 // on a mid-phase row whose point already passes the resume test (feasible within
 // feasibility_tol, the phase not yet converged) must still end the solve at the
 // point restoration was entered from: the phase was stopped, so it hands nothing
-// back, however feasible its point looks. With the proximal term on, the phase
-// reaches feasibility a row before its own convergence on this fixture. Both stop
+// back, however feasible its point looks. Both stop
 // routes: a callback kStop, and a requested token.
 TEST(Callback, SqpStopOnAMidPhaseRowWhosePointIsAlreadyFeasibleNeverResumes) {
     StalledValleyModel model;
     SqpOptions opts = quiet_sqp();
     opts.trust_region_initial = 8.0;
+    opts.common.feasibility_tol = 0.1; // met one row before the phase has converged
     opts.common.max_iterations = 60;
-    opts.experimental.set<hven::experimental::SqpRestorationProximity>(1.0);
     Vec x0 = model.start_point();
-    x0(0) = 0.01;
+    x0(0) += 0.5;
 
     SqpSolver reference_driver(opts);
     std::vector<Seen> ref_seen;

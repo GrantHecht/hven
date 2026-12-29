@@ -605,15 +605,13 @@ TEST(RestorationModel, ItsPatternsFollowFromTheWrappedModelsOwn) {
         const NlpEval ev = eval_nlp(*m, x);
         const SpMatRM inner_hess = m->eval_hess(x, 1.0, Vec::Ones(m->me()), Vec::Ones(m->mi()));
         for (const bool regularized : {false, true}) {
-            for (const double zeta : {0.0, 1e-3}) {
-                const RestorationModel r(*m, x, ev, x, zeta, regularized);
-                const Vec y = r.start_point();
-                SpMatRM hess, jac_e, jac_i;
-                r.augment_patterns(inner_hess, ev.Je, ev.Ji, hess, jac_e, jac_i);
-                same_pattern(hess, r.eval_hess(y, 1.0, Vec::Ones(r.me()), Vec::Ones(r.mi())));
-                same_pattern(jac_e, r.eval_jac_e(y));
-                same_pattern(jac_i, r.eval_jac_i(y));
-            }
+            const RestorationModel r(*m, x, ev, regularized);
+            const Vec y = r.start_point();
+            SpMatRM hess, jac_e, jac_i;
+            r.augment_patterns(inner_hess, ev.Je, ev.Ji, hess, jac_e, jac_i);
+            same_pattern(hess, r.eval_hess(y, 1.0, Vec::Ones(r.me()), Vec::Ones(r.mi())));
+            same_pattern(jac_e, r.eval_jac_e(y));
+            same_pattern(jac_i, r.eval_jac_i(y));
         }
     }
 
@@ -950,310 +948,6 @@ TEST(RestorationModel, BoundActivityToleranceReachesEverySlackSlotWithBothRowKin
 }
 
 // =========================================================================
-// THE PROXIMITY TERM -- the wrapper's half.
-//
-// experimental key `sqp.restoration_proximity = zeta` puts
-// `(zeta/2) ||D (x - x_k)||^2` on the feasibility wrapper's OBJECTIVE, with
-// `d_i = min(1, 1/|x_{k,i}|)` and `x_k` the requesting iterate. The design page
-// is docs/notes/2026-09-m7-w2-m2-restoration-design.md section 3; the three
-// tests below are its test plan's items 1 and 2.
-// =========================================================================
-
-// ITEM 1 -- THE TERM IN ISOLATION, against hand-computed values, with d_i
-// exercised at all three of the IPM engine's branches (|x_k,i| == 0, < 1, > 1)
-// and at zeta == 0.
-TEST(RestorationModelProximity, IsTheHandComputedTermAtEveryScalingBranch) {
-    CircleInequalityModel model; // n = 2, me = 0, mi = 1
-    Vec x_entry(2);
-    x_entry << 2.0, 2.0;
-    const NlpEval ev = eval_nlp(model, x_entry);
-
-    // THE THREE BRANCHES ON ONE CENTRE IS IMPOSSIBLE AT n = 2, so the branches
-    // are read one pair at a time and the |x| == 0 branch gets its own centre.
-    {
-        Vec centre(2);
-        centre << 0.0, 0.5; // branch 1 (|x| == 0, no division) and branch 2 (< 1)
-        const RestorationModel r(model, x_entry, ev, centre, 3.0);
-        EXPECT_DOUBLE_EQ(r.proximity(), 3.0);
-        // d = (1, 1) -- min(1, 1/|x|) is 1 below 1 and AT the zero, where the
-        // first branch is what keeps 1/0 out of the arithmetic.
-        Vec y = r.start_point();
-        y(0) = 1.0; // x - centre = (1.0, -0.5) at d = (1, 1)
-        y(1) = 0.0;
-        // READ AS A DIFFERENCE between two points sharing a slack block, so the
-        // slack sum cancels and what is asserted is the TERM. P is NOT zero at
-        // the start point here: the centre is not the construction point, which
-        // is the fired-seed-guard case the sibling test below pins.
-        const double p_start = 0.5 * 3.0 * ((2.0 - 0.0) * (2.0 - 0.0) + (2.0 - 0.5) * (2.0 - 0.5));
-        const double p_y = 0.5 * 3.0 * (1.0 * 1.0 + 0.5 * 0.5);
-        EXPECT_DOUBLE_EQ(r.eval_f(y) - r.eval_f(r.start_point()), p_y - p_start);
-        EXPECT_DOUBLE_EQ(r.eval_f(r.start_point()), constraint_violation_l1(ev) + p_start);
-
-        const Vec g = r.eval_grad(y);
-        EXPECT_DOUBLE_EQ(g(0), 3.0 * 1.0 * 1.0 * (1.0 - 0.0));
-        EXPECT_DOUBLE_EQ(g(1), 3.0 * 1.0 * 1.0 * (0.0 - 0.5));
-        EXPECT_DOUBLE_EQ(g(2), r.slack_scale_i()(0)) << "the slack block is untouched by the term";
-    }
-    {
-        Vec centre(2);
-        // branch 3, twice: d = (0.4, 0.5). INSIDE the box [-3, 3]: the wrapper
-        // clamps its centre, so an outside centre would be
-        // read at the box (RestorationModelClampedStart pins that).
-        centre << 2.5, 2.0;
-        const RestorationModel r(model, x_entry, ev, centre, 2.0);
-        Vec y = r.start_point();
-        y(0) = 0.0; // x - centre = (-2.5, -2)
-        y(1) = 0.0;
-        const double d0 = 0.4, d1 = 0.5;
-        const double p_y = 0.5 * 2.0 * ((d0 * -2.5) * (d0 * -2.5) + (d1 * -2.0) * (d1 * -2.0));
-        const double p_start = 0.5 * 2.0 * ((d0 * (2.0 - 2.5)) * (d0 * (2.0 - 2.5)) + 0.0 * 0.0);
-        EXPECT_DOUBLE_EQ(r.eval_f(y) - r.eval_f(r.start_point()), p_y - p_start);
-        const Vec g = r.eval_grad(y);
-        EXPECT_DOUBLE_EQ(g(0), 2.0 * d0 * d0 * (-2.5));
-        EXPECT_DOUBLE_EQ(g(1), 2.0 * d1 * d1 * (-2.0));
-
-        // THE CURVATURE IS THE TERM'S OWN SECOND DERIVATIVE, zeta*d_i^2 on the
-        // x-block diagonal and nothing anywhere else -- and it is the one thing
-        // on this wrapper `obj_scale` reaches.
-        const Vec lambda_i = Vec::Zero(1);
-        const Vec lambda_e = Vec::Zero(0);
-        const Eigen::MatrixXd H = Eigen::MatrixXd(r.eval_hess(y, 1.0, lambda_e, lambda_i));
-        EXPECT_DOUBLE_EQ(H(0, 0), 2.0 * d0 * d0);
-        EXPECT_DOUBLE_EQ(H(1, 1), 2.0 * d1 * d1);
-        EXPECT_DOUBLE_EQ(H(0, 1), 0.0);
-        for (Index i = 2; i < r.n(); ++i) {
-            EXPECT_DOUBLE_EQ(H(i, i), 0.0) << "no slack carries curvature";
-        }
-        const Eigen::MatrixXd H_half = Eigen::MatrixXd(r.eval_hess(y, 0.5, lambda_e, lambda_i));
-        EXPECT_DOUBLE_EQ(H_half(0, 0), 0.5 * 2.0 * d0 * d0)
-            << "obj_scale multiplies hess(f), and the proximity term IS part of f";
-    }
-    { // zeta == 0: the term is not there at all, whatever the centre says
-        Vec centre(2);
-        centre << 4.0, 2.0;
-        const RestorationModel r(model, x_entry, ev, centre, 0.0);
-        EXPECT_DOUBLE_EQ(r.proximity(), 0.0);
-        Vec y = r.start_point();
-        y(0) = 0.0;
-        y(1) = 0.0;
-        EXPECT_DOUBLE_EQ(r.eval_f(y), r.eval_f(r.start_point()));
-        EXPECT_DOUBLE_EQ(r.eval_grad(y)(0), 0.0);
-        EXPECT_DOUBLE_EQ(r.eval_grad(y)(1), 0.0);
-    }
-    // THE BOUNDARY REFUSES WHAT SqpOptions::validate REFUSES, at the wrapper's
-    // own door: this class is constructible by anyone holding an NlpModel.
-    Vec centre(2);
-    centre << 1.0, 1.0;
-    EXPECT_THROW(RestorationModel(model, x_entry, ev, centre, -1.0), std::invalid_argument);
-    EXPECT_THROW(
-        RestorationModel(model, x_entry, ev, centre, std::numeric_limits<double>::quiet_NaN()),
-        std::invalid_argument);
-    EXPECT_THROW(
-        RestorationModel(model, x_entry, ev, centre, std::numeric_limits<double>::infinity()),
-        std::invalid_argument);
-    EXPECT_THROW(RestorationModel(model, x_entry, ev, Vec::Ones(3), 1.0), std::invalid_argument);
-    // ...and a WRONG-SIZED centre at the OFF state is not an error, because the
-    // vector is never read there. Stated as a test so the asymmetry is
-    // deliberate rather than discovered.
-    EXPECT_NO_THROW(RestorationModel(model, x_entry, ev, Vec::Ones(3), 0.0));
-}
-
-// ITEM 2 -- THE OFF PROOF IN CODE, NOT ONLY IN ARITHMETIC. At zeta == 0 the
-// three evaluators must return today's values AND today's sparsity pattern: a
-// zero triplet would still enter the pattern and move the sub-solve's symbolic
-// analysis, so the OFF state has to be a BRANCH rather than an added zero. The
-// pattern is compared entry by entry, and the zeta > 0 arm shows what the
-// branch is hiding -- exactly nx_ new diagonal entries.
-TEST(RestorationModelProximity, AtZeroItIsTheWrapperThatShips) {
-    InfeasibleCircleLineModel model; // n = 2, me = 2, mi = 0: an inner Hessian with
-    Vec x_entry(2);                  // a diagonal the term would otherwise hide in
-    x_entry << 2.0, 2.0;
-    const NlpEval ev = eval_nlp(model, x_entry);
-    Vec centre(2);
-    centre << -3.0, 7.0; // DELIBERATELY far from x_entry: at OFF it must not matter
-
-    const RestorationModel ships(model, x_entry, ev);            // the 3-argument wrapper
-    const RestorationModel off(model, x_entry, ev, centre, 0.0); // the same thing, spelled long
-    const RestorationModel on(model, x_entry, ev, centre, 0.5);
-
-    Vec y = ships.start_point();
-    y(0) = 0.25;
-    y(1) = -1.5;
-    const Vec lambda_e = Vec::Constant(2, 0.5);
-    const Vec lambda_i = Vec(0);
-
-    EXPECT_DOUBLE_EQ(off.eval_f(y), ships.eval_f(y));
-    const Vec g_off = off.eval_grad(y);
-    const Vec g_ships = ships.eval_grad(y);
-    ASSERT_EQ(g_off.size(), g_ships.size());
-    for (Index i = 0; i < g_ships.size(); ++i) {
-        EXPECT_DOUBLE_EQ(g_off(i), g_ships(i)) << "gradient entry " << i;
-    }
-
-    const SpMatRM H_ships = ships.eval_hess(y, 1.0, lambda_e, lambda_i);
-    const SpMatRM H_off = off.eval_hess(y, 1.0, lambda_e, lambda_i);
-    const SpMatRM H_on = on.eval_hess(y, 1.0, lambda_e, lambda_i);
-
-    ASSERT_EQ(H_off.nonZeros(), H_ships.nonZeros());
-    for (Index k = 0; k < H_ships.nonZeros(); ++k) {
-        EXPECT_EQ(H_off.innerIndexPtr()[k], H_ships.innerIndexPtr()[k]) << "pattern entry " << k;
-        EXPECT_DOUBLE_EQ(H_off.valuePtr()[k], H_ships.valuePtr()[k]) << "value entry " << k;
-    }
-    for (Index r = 0; r <= H_ships.rows(); ++r) {
-        EXPECT_EQ(H_off.outerIndexPtr()[r], H_ships.outerIndexPtr()[r]) << "row pointer " << r;
-    }
-
-    // AND THE ON ARM IS WHAT THE BRANCH IS KEEPING OUT. This model's inner
-    // Hessian already carries both diagonal entries, so the term ADDS to them
-    // rather than extending the pattern -- setFromTriplets sums duplicates --
-    // which is the harder of the two cases to get right.
-    EXPECT_EQ(H_on.nonZeros(), H_ships.nonZeros())
-        << "the pattern is unchanged HERE because the inner diagonal already exists; the "
-           "sibling test below is the case where it grows";
-    const Eigen::MatrixXd D_on = Eigen::MatrixXd(H_on);
-    const Eigen::MatrixXd D_ships = Eigen::MatrixXd(H_ships);
-    const double d0 = 1.0 / 3.0; // min(1, 1/|-3|)
-    const double d1 = 1.0 / 7.0; // min(1, 1/|7|)
-    // Written as a SUM rather than as a difference: the term is three orders
-    // below the inner entry here, and `(a + x) - a` is not `x` in floating
-    // point at that ratio -- so the assertion is built the way the code builds
-    // the value (setFromTriplets sums the duplicate) and is exact.
-    EXPECT_DOUBLE_EQ(D_on(0, 0), D_ships(0, 0) + 0.5 * d0 * d0);
-    EXPECT_DOUBLE_EQ(D_on(1, 1), D_ships(1, 1) + 0.5 * d1 * d1);
-}
-
-// AND THE PATTERN REALLY DOES GROW when the inner Hessian has none of its own:
-// the same claim on a LINEAR model, whose Lagrangian Hessian is structurally
-// empty, where every one of the nx_ diagonal entries is new. That growth is a
-// change to the sub-solve's symbolic analysis and is the reason the OFF state
-// had to be a branch.
-namespace {
-// n = 2, one LINEAR equality, a linear objective: eval_hess is empty at every
-// argument, which is what makes it the right instrument here.
-class LinearPairModel final : public NlpModel {
-  public:
-    Index n() const override { return 2; }
-    Index me() const override { return 1; }
-    Index mi() const override { return 0; }
-    double eval_f(const Vec &x) const override { return x(0) + x(1); }
-    Vec eval_grad(const Vec &) const override { return Vec::Ones(2); }
-    Vec eval_ce(const Vec &x) const override {
-        Vec c(1);
-        c << x(0) + x(1) - 2.0;
-        return c;
-    }
-    Vec eval_ci(const Vec &) const override { return Vec(0); }
-    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
-        SpMatRM h(2, 2);
-        h.makeCompressed();
-        return h;
-    }
-    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &) const override {
-        Eigen::SparseMatrix<double, Eigen::RowMajor> j(1, 2);
-        j.insert(0, 0) = 1.0;
-        j.insert(0, 1) = 1.0;
-        j.makeCompressed();
-        return j;
-    }
-    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
-        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, 2);
-    }
-    const Vec &lower() const override {
-        static const Vec l = Vec::Constant(2, -kInfBound);
-        return l;
-    }
-    const Vec &upper() const override {
-        static const Vec u = Vec::Constant(2, kInfBound);
-        return u;
-    }
-    Vec start_point() const override { return Vec::Constant(2, 3.0); }
-};
-} // namespace
-
-TEST(RestorationModelProximity, AtAPositiveWeightThePatternGainsTheDiagonal) {
-    LinearPairModel model;
-    Vec x_entry(2);
-    x_entry << 3.0, 3.0;
-    const NlpEval ev = eval_nlp(model, x_entry);
-    Vec centre(2);
-    centre << 2.0, 0.5; // d = (0.5, 1): one of each branch
-
-    const RestorationModel off(model, x_entry, ev);
-    const RestorationModel on(model, x_entry, ev, centre, 0.25);
-    const Vec y = off.start_point();
-    const Vec lambda_e = Vec::Constant(1, 0.7);
-    const Vec lambda_i = Vec(0);
-
-    const SpMatRM H_off = off.eval_hess(y, 1.0, lambda_e, lambda_i);
-    const SpMatRM H_on = on.eval_hess(y, 1.0, lambda_e, lambda_i);
-    EXPECT_EQ(H_off.nonZeros(), 0)
-        << "the model is linear: the OFF wrapper has no curvature at all";
-    EXPECT_EQ(H_on.nonZeros() - H_off.nonZeros(), 2)
-        << "one new diagonal entry per ORIGINAL variable, and none on the slacks";
-    const Eigen::MatrixXd D_on = Eigen::MatrixXd(H_on);
-    EXPECT_DOUBLE_EQ(D_on(0, 0), 0.25 * 0.5 * 0.5);
-    EXPECT_DOUBLE_EQ(D_on(1, 1), 0.25 * 1.0 * 1.0);
-
-    // THE ENTRIES ARE STRUCTURAL, not value-dependent: nlp_model.h's PATTERN
-    // INVARIANCE precondition forbids a pattern that moves with the arguments,
-    // so obj_scale = 0 must emit the same nonZeros as obj_scale = 1.
-    const SpMatRM H_zero_scale = on.eval_hess(y, 0.0, lambda_e, lambda_i);
-    EXPECT_EQ(H_zero_scale.nonZeros(), H_on.nonZeros());
-    EXPECT_DOUBLE_EQ(Eigen::MatrixXd(H_zero_scale)(0, 0), 0.0);
-}
-
-// THE SMOOTH-l1 IDENTITY'S zeta > 0 SIBLING (the brief's fixture list; the
-// design page's section 7 pin). The wrapper's objective at its own start point
-// is h(x_entry) at zeta = 0 AND at zeta > 0 whenever the centre is the
-// construction point -- which is every solve whose seed guard did not fire. When
-// the guard DOES fire the two differ by P(x_entry) exactly, and that is the
-// price of centring the term on the REQUESTING ITERATE (restoration.h's class
-// note, and the restoration-proximity design page).
-TEST(RestorationModel, IsTheSmoothL1FeasibilityProblemAtAPositiveProximity) {
-    InfeasibleCircleLineModel eq;
-    Vec x_entry(2);
-    x_entry << 2.0, 2.0;
-    const NlpEval ev = eval_nlp(eq, x_entry);
-    const double zeta = 4.0;
-
-    { // THE UNFIRED GUARD: centre == construction point, and the identity holds
-        const RestorationModel r(eq, x_entry, ev, x_entry, zeta);
-        const Vec y0 = r.start_point();
-        EXPECT_DOUBLE_EQ(constraint_violation_l1(ev), 9.0);
-        EXPECT_DOUBLE_EQ(r.eval_f(y0), 9.0) << "P(x_entry) = 0 when the centre IS x_entry";
-        // The wrapper is still FEASIBLE at its start point -- the term is on the
-        // objective and touches no constraint.
-        EXPECT_LT(r.eval_ce(y0).lpNorm<Eigen::Infinity>(), 1e-12);
-        // ...and the x-block of the gradient is now zero for a REASON -- y0's
-        // x-block is the centre -- rather than structurally.
-        EXPECT_DOUBLE_EQ(r.eval_grad(y0)(0), 0.0);
-        EXPECT_DOUBLE_EQ(r.eval_grad(y0)(1), 0.0);
-    }
-    { // THE FIRED GUARD: centre = the requesting iterate, construction at a seed
-        Vec x_k(2);
-        x_k << 3.0, 1.0;
-        const RestorationModel r(eq, x_entry, ev, x_k, zeta);
-        const Vec y0 = r.start_point();
-        const double d0 = 1.0 / 3.0, d1 = 1.0;
-        const double p0 =
-            0.5 * zeta *
-            ((d0 * (2.0 - 3.0)) * (d0 * (2.0 - 3.0)) + (d1 * (2.0 - 1.0)) * (d1 * (2.0 - 1.0)));
-        EXPECT_DOUBLE_EQ(r.eval_f(y0), 9.0 + p0)
-            << "the identity is a zeta = 0 fact, or an unfired-guard fact -- and this is the "
-               "exact, declared, amount by which it fails otherwise";
-        EXPECT_GT(p0, 0.0);
-        // WHAT DOES NOT MOVE: the reformulation's EXACTNESS. The term is part of
-        // the objective being minimized, not of the violation being measured, so
-        // the wrapper's constraints and its slack scaling are untouched.
-        EXPECT_LT(r.eval_ce(y0).lpNorm<Eigen::Infinity>(), 1e-12);
-        const RestorationModel ships(eq, x_entry, ev);
-        EXPECT_TRUE(
-            Eigen::MatrixXd(r.eval_jac_e(y0)).isApprox(Eigen::MatrixXd(ships.eval_jac_e(y0))));
-        EXPECT_TRUE(r.start_point().isApprox(ships.start_point()));
-    }
-}
-
-// =========================================================================
 // SqpSolverRestoration -- the phase.
 // =========================================================================
 
@@ -1360,88 +1054,6 @@ TEST(SqpSolverRestoration, InfeasibleNlpCertifies) {
                         c.stationarity, hven::detail::engine_rows(sol).lambda_e(0),
                         hven::detail::engine_rows(sol).lambda_e(1), sol.counters.major_iters,
                         sol.counters.restoration_iters));
-    }
-}
-
-// THE CERTIFICATE GATE AT A POSITIVE PROXIMITY WEIGHT (the design
-// page's sections 3.4 and 11 question 1). Three arms on the fixture directly
-// above, which is the project's certified exit:
-//
-//   zeta = 0        -- the gate is `0.0 <= kkt_tol` and the certified exit is
-//                      the one that ships, asserted here at the field's OFF
-//                      value written EXPLICITLY, so the OFF half of the gate is
-//                      pinned rather than inherited;
-//   zeta tiny       -- the phase moves, the residual stays under kkt_tol, and
-//                      the point still PASSES. This arm is what makes the
-//                      gate a test of the RESIDUAL: a mutant reading
-//                      `passed = (zeta == 0)` passes the other two and dies
-//                      here;
-//   zeta = 1e-2     -- the residual is above kkt_tol and the point is REFUSED:
-//                      the solve ends kNumericalError with kRestorationNoClaim,
-//                      because the CLAIM of a stationary point is what
-//                      kInfeasible with kNone says.
-//
-// The quantity is the UNCORRECTED residual `||J^T lambda - z_sub||_inf`, which
-// `check_certificate` already computes and which needs NO change for any of
-// this -- that helper is byte-identical across the three arms, and the
-// correction the design page's first draft proposed (subtracting grad P from z)
-// would have made it identically zero at every wrapper-stationary point, i.e.
-// certified everything.
-TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidual) {
-    struct Arm {
-        double zeta;
-        bool certified;
-        const char *what;
-    };
-    for (const Arm arm : {Arm{0.0, true, "OFF -- the exit that ships"},
-                          Arm{1e-12, true, "on, but not doing any work at the returned point"},
-                          Arm{1e-2, false, "on and doing work -- the claim is withheld"}}) {
-        SCOPED_TRACE(fmt::format("zeta={:g} ({})", arm.zeta, arm.what));
-        InfeasibleCircleLineModel model;
-        SqpOptions opts;
-        opts.common.max_iterations = 200;
-        opts.experimental.set<hven::experimental::SqpRestorationProximity>(arm.zeta);
-        SqpSolver driver(opts);
-        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-
-        EXPECT_EQ(sol.status,
-                  arm.certified ? SolveStatus::kInfeasible : SolveStatus::kNumericalError);
-        EXPECT_EQ(sol.stop_reason,
-                  arm.certified ? StopReason::kNone : StopReason::kRestorationNoClaim);
-        EXPECT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
-        // The rows of this fixture are not proved inconsistent on any arm (no bounds; the slopes do
-        // not cancel exactly); what the term withholds is the first-order test's own verdict.
-        EXPECT_FALSE(sol.infeasibility_certified);
-        EXPECT_EQ(static_cast<bool>(hven::test_support::stationary_and_unproved(sol)),
-                  arm.certified)
-            << sol.message;
-        EXPECT_EQ(sol.infeasibility_second_order == SecondOrderCheckState::kNotRun, !arm.certified);
-        EXPECT_NE(sol.message.find(arm.certified
-                                       ? "(uncertified: restoration reached a stationary point"
-                                       : "without a claim (the slope of the total violation is "
-                                         "not zero to optimality_tol)"),
-                  std::string::npos)
-            << sol.message;
-
-        // AND THE GATE'S OWN QUANTITY, recomputed from the model by the same
-        // helper the certified exit has always been checked with.
-        const SubgradientCertificate c = check_certificate(model, sol, opts.common.feasibility_tol);
-        EXPECT_GT(c.h, opts.common.feasibility_tol)
-            << "a certificate at a FEASIBLE point would be a "
-               "contradiction -- the h half is unmoved by the term";
-        if (arm.certified) {
-            EXPECT_LE(c.stationarity, opts.common.optimality_tol)
-                << "0 is a subgradient of h at the returned point";
-        } else {
-            EXPECT_GT(c.stationarity, opts.common.optimality_tol)
-                << "the returned point is stationary for h + P and NOT for h, and that gap is "
-                   "exactly what the driver refused to certify";
-        }
-        ::testing::Test::RecordProperty(
-            fmt::format("zeta_{:g}", arm.zeta),
-            fmt::format("certified={} stat={:.6g} h={:.6g} x=({:.8g},{:.8g}) majors={}+{}",
-                        sol.infeasibility_certified, c.stationarity, c.h, sol.x(0), sol.x(1),
-                        sol.counters.major_iters, sol.counters.restoration_iters));
     }
 }
 
@@ -2480,7 +2092,6 @@ const char *seed_mode_name(QpMode m) {
 //   TheSeedsEvaluationIsCountedExactlyOnce  (name unchanged: counts re-derived)
 //   AJacobianPoisonedCandidateIsRefusedNotTaken (name unchanged: still true, and
 //     now at the h screen rather than at the Jacobian one)
-//   SqpSolverRestorationProximity.TheSeedGuardFiresAndTheStartObjectiveIsHPlusP
 //
 // THE ROUTE WRITTEN OUT. On this model the walk fails on the way to the
 // request (kIterationLimit / kNumericalError), and the failed-subproblem step (on by default)
@@ -3738,53 +3349,6 @@ TEST(SqpSolverRestorationExcursion, TheSubStatusDiscriminatesAtOneParentStatusDe
                                                           "dense");
 }
 
-// ---------------------------------------------------------------------------
-// THE OPTION ITSELF: validation and the dump line.
-// ---------------------------------------------------------------------------
-
-TEST(RestorationProximityOption, RefusesANegativeNanOrInfiniteWeightByNameAndValue) {
-    SqpOptions o;
-    try {
-        // The experimental key's range refuses at `set` (step 9d).
-        o.experimental.set<hven::experimental::SqpRestorationProximity>(-1.0);
-        SqpSolver driver(o);
-        FAIL() << "a negative proximity weight was accepted";
-    } catch (const std::invalid_argument &e) {
-        const std::string what = e.what();
-        EXPECT_NE(what.find("restoration_proximity"), std::string::npos) << what;
-        EXPECT_NE(what.find("-1"), std::string::npos) << what;
-    }
-    // The experimental key's range refuses at `set` (step 9d), so nothing ill-formed is stored.
-    EXPECT_THROW(o.experimental.set<hven::experimental::SqpRestorationProximity>(
-                     std::numeric_limits<double>::quiet_NaN()),
-                 std::invalid_argument)
-        << "the !(w >= 0) form is what catches the NaN";
-    EXPECT_THROW(o.experimental.set<hven::experimental::SqpRestorationProximity>(
-                     std::numeric_limits<double>::infinity()),
-                 std::invalid_argument)
-        << "+inf is not 'very heavy': it is +inf everywhere but the centre";
-    // AND 0 IS ACCEPTED -- it is the term's OFF state and the shipped value,
-    // not an ill-formed one.
-    o.experimental.set<hven::experimental::SqpRestorationProximity>(0.0);
-    EXPECT_NO_THROW(SqpSolver{o});
-    o.experimental.set<hven::experimental::SqpRestorationProximity>(1e-3);
-    EXPECT_NO_THROW(SqpSolver{o});
-}
-
-TEST(RestorationProximityOption, ShipsAtZeroAndCarriesADumpLineInDeclarationPosition) {
-    EXPECT_DOUBLE_EQ(SqpOptions{}.experimental.get<hven::experimental::SqpRestorationProximity>(),
-                     0.0)
-        << "NO DEFAULT MOVES at M7 W2 M2b: the term lands OFF and its weight is uncalibrated";
-    SqpOptions o;
-    o.experimental.set<hven::experimental::SqpRestorationProximity>(0.25);
-    std::ostringstream os;
-    dump_options(o, os);
-    const std::string text = os.str();
-    // An experimental key's line follows every stable line (the field became the key
-    // `sqp.restoration_proximity`): the only set key is the dump's last line.
-    EXPECT_TRUE(text.ends_with("\nexperimental.sqp.restoration_proximity = 0.25\n")) << text;
-}
-
 // The sufficient-reduction resume's boundary and its certificate guard.
 TEST(RestorationResumeReductionOption, RefusesAFractionOutsideTheUnitIntervalByNameAndValue) {
     SqpOptions o;
@@ -3827,510 +3391,15 @@ TEST(RestorationResumeReductionOption, ACertifyingSubSolveKeepsItsCertificate) {
     EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
 }
 
-// =========================================================================
-// REVIEW FIXES TO THE PROXIMITY TERM -- the certificate's finite-tolerance boundary, the
-// seed guard driven end to end, and the refusals' message content.
-// =========================================================================
-namespace {
-
-// The fixture model, WATCHING every point its values are asked for -- which is
-// how the requesting iterate and the seed the phase actually started from are
-// recovered from outside the driver. Only `eval_f`/`eval_ce` are hooked: those
-// two are what every values-or-full query on this model goes through, and the
-// derivative-only refresh the seed guard's MEASURED arm takes is deliberately
-// not counted as a new point.
-class WatchedCircleLineModel final : public InfeasibleCircleLineModel {
-  public:
-    explicit WatchedCircleLineModel(double s0 = 2.0, double s1 = 2.0)
-        : InfeasibleCircleLineModel(s0, s1) {}
-
-    double eval_f(const Vec &x) const override {
-        points.push_back(x);
-        return InfeasibleCircleLineModel::eval_f(x);
-    }
-    Vec eval_ce(const Vec &x) const override {
-        points.push_back(x);
-        return InfeasibleCircleLineModel::eval_ce(x);
-    }
-
-    mutable std::vector<Vec> points;
-};
-
-// THE PROXIMITY TERM'S OWN GRADIENT NORM, `zeta ||D^2 (x - x_k)||_inf`, lives
-// HERE and no longer in the wrapper: a review fix removed
-// `RestorationModel::proximity_residual_inf`, because the driver must not have
-// a cheap almost-right quantity within reach of the certificate. The test keeps
-// it, because the fixture below has to ASSERT that this is the quantity the old
-// gate would have passed.
-double proximity_gradient_inf(double zeta, const Vec &x, const Vec &x_k) {
-    double r = 0.0;
-    for (Index i = 0; i < x.size(); ++i) {
-        const double a = std::abs(x_k(i));
-        const double d = a > 1.0 ? 1.0 / a : 1.0;
-        r = std::max(r, std::abs(zeta * d * d * (x(i) - x_k(i))));
-    }
-    return r;
-}
-
-// The REQUESTING ITERATE `x_k`, recovered from the excursion record: it is
-// the watched point whose h AND f both equal the record's entry half
-// (core/solver_counters.h -- `restoration_h_in`/`restoration_f_in` are taken at
-// the requesting iterate, before the seed guard can move the start). Searched
-// from the back so that the match nearest the request wins. Re-evaluated
-// through an UNWATCHED model so the search does not extend the list it walks.
-const Vec *recover_requesting_iterate(const std::vector<Vec> &pts, double h_in, double f_in,
-                                      double s0, double s1) {
-    const InfeasibleCircleLineModel plain(s0, s1);
-    for (std::size_t k = pts.size(); k-- > 0;) {
-        const NlpEval ev = eval_nlp(plain, pts[k]);
-        const double h = constraint_violation_l1(ev);
-        if (std::abs(h - h_in) <= 1e-12 * std::max(1.0, std::abs(h_in)) &&
-            std::abs(ev.f - f_in) <= 1e-12 * std::max(1.0, std::abs(f_in))) {
-            return &pts[k];
-        }
-    }
-    return nullptr;
-}
-
-// THE CANCELLATION FIXTURE. It needs a phase that ends where the proxy `||grad P||_inf` is BELOW
-// `kkt_tol` while the exact residual `||J^T lambda - z_sub||_inf` is ABOVE it. What separates the
-// two is the residual the sub-solve ends with, so that residual must not be negligible, and it must
-// not be left to the last digits of a solve. This model fixes it:
-//
-// - One row, 10 + x^2 / 2 = 0, which no point satisfies. It is violated least at 0, by 10, and its
-//   slope is x. The 10 is there for the test of the slope against the violation left
-//   (relative_end_test.h): a slope of 1e-6 is small against it, so that test does not send the
-//   phase on until the residual has gone.
-// - The curvature is returned a quarter too large. The phase then converges linearly, every step
-//   leaving a fifth of the residual, from the side it comes from. Its last residual is between a
-//   fifth of the tolerance and the tolerance, on every backend.
-// - The objective has a value at the start point only. The main iteration cannot leave it, and the
-//   phase, which reads no objective, is centred there: grad P is known, zeta / x0 at the end.
-class LinearTailModel final : public NlpModel {
-  public:
-    Index n() const override { return 1; }
-    Index me() const override { return 1; }
-    Index mi() const override { return 0; }
-
-    double eval_f(const Vec &x) const override {
-        return x == start_ ? 0.0 : std::numeric_limits<double>::quiet_NaN();
-    }
-    Vec eval_grad(const Vec &) const override { return Vec::Zero(1); }
-    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, 10.0 + 0.5 * x(0) * x(0)); }
-    Vec eval_ci(const Vec &) const override { return Vec(0); }
-    SpMatRM eval_hess(const Vec &, double, const Vec &lambda_e, const Vec &) const override {
-        SpMatRM h(1, 1);
-        h.insert(0, 0) = 1.25 * lambda_e(0);
-        h.makeCompressed();
-        return h;
-    }
-    SpMatRM eval_jac_e(const Vec &x) const override {
-        SpMatRM j(1, 1);
-        j.insert(0, 0) = x(0);
-        j.makeCompressed();
-        return j;
-    }
-    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
-    const Vec &lower() const override {
-        static const Vec l = Vec::Constant(1, -kInfBound);
-        return l;
-    }
-    const Vec &upper() const override {
-        static const Vec u = Vec::Constant(1, kInfBound);
-        return u;
-    }
-    Vec start_point() const override { return start_; }
-
-  private:
-    Vec start_ = Vec::Constant(1, 2.0);
-};
-
-// The tolerance of the test lies between the two numbers. They are MEASURED first, by a solve at
-// kMeasuringKktTol, and the solve under test runs at their midpoint (cancellation_midpoint()). It
-// ends at the same iterate: with e the residual there, 2.2e-7 < e <= 1.1e-6, the exact residual is
-// 7.5e-7 + e, the midpoint 7.5e-7 + e / 2, and that is above e and below 5 e, the residual before.
-constexpr double kCancellationZeta = 1.5e-6;
-constexpr double kMeasuringKktTol = 1.1e-6;
-
-} // namespace
-
-// THE FINITE-TOLERANCE CANCELLATION FIXTURE (a review's critical
-// finding). The first implementation gated `infeasibility_certified` on
-// `||grad P||_inf <= kkt_tol`, on the identity that at an EXACTLY stationary
-// point of the wrapper that norm IS `||J^T lambda - z_sub||_inf`. A sub-solve
-// returns kOptimal at a FINITE tolerance, so what it delivers is
-//
-//     e = grad P + J^T lambda - z_sub,   ||e||_inf <= kkt_tol,
-//
-// and the certificate needs `||e - grad P||_inf`, which the proxy bounds only
-// by `2*kkt_tol`. This fixture is a point where the two really do separate: the
-// proxy is BELOW kkt_tol and the exact residual is ABOVE it, so the old
-// expression certifies a point that is not a certified infeasible stationary
-// point of `h`. It FAILS on the pre-fix code (measured once) and passes on the exact rule.
-//
-// WHY A MODEL OF ITS OWN. With `e` negligible the proxy and the exact residual coincide and no
-// separation exists at ANY weight. The circle and the line that stood here before gave a real
-// residual only as long as a phase could end at the first iterate within `kkt_tol`; the test of the
-// slope against the violation left sends that phase on, and it then ends with a residual of 1e-16.
-
-static SqpOptions cancellation_options(hven::linear::DensePolicy policy, double kkt_tol) {
-    SqpOptions opts;
-    opts.linear.dense_policy = policy;
-    opts.common.optimality_tol = kkt_tol;
-    opts.experimental.set<hven::experimental::SqpRestorationProximity>(kCancellationZeta);
-    return opts;
-}
-
-// The midpoint of the proxy and the exact residual, read from a solve at kMeasuringKktTol.
-static double cancellation_midpoint(hven::linear::DensePolicy policy) {
-    const LinearTailModel model;
-    const SqpOptions opts = cancellation_options(policy, kMeasuringKktTol);
-    SqpSolver driver(opts);
-    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-    const double proxy = proximity_gradient_inf(kCancellationZeta, sol.x, model.start_point());
-    const double exact = check_certificate(model, sol, opts.common.feasibility_tol).stationarity;
-    return 0.5 * (proxy + exact);
-}
-
-static void
-run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy policy) {
-    const LinearTailModel model;
-    const SqpOptions opts = cancellation_options(policy, cancellation_midpoint(policy));
-    SqpSolver driver(opts);
-    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-
-    ASSERT_EQ(SolveStatus::kNumericalError, sol.status);
-    ASSERT_EQ(StopReason::kRestorationNoClaim, sol.stop_reason);
-    ASSERT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
-    ASSERT_EQ(1, sol.counters.restoration_entries) << "one phase, centred at the start point";
-
-    // THE FIXTURE'S PREMISES, MEASURED HERE rather than assumed, so that a
-    // drift out of the window fails this test instead of hollowing it out.
-    const double proxy = proximity_gradient_inf(kCancellationZeta, sol.x, model.start_point());
-    const SubgradientCertificate c = check_certificate(model, sol, opts.common.feasibility_tol);
-    EXPECT_LE(proxy, opts.common.optimality_tol)
-        << "premise 1: the OLD proxy passes here (" << proxy << " vs " << opts.common.optimality_tol
-        << ")";
-    EXPECT_GT(c.stationarity, opts.common.optimality_tol)
-        << "premise 2: the EXACT residual does not (" << c.stationarity << ")";
-    EXPECT_GT(c.stationarity, 1.2 * proxy) << "premise 3: apart by more than rounding";
-    EXPECT_GT(c.h, opts.common.feasibility_tol) << "and the point is genuinely infeasible";
-
-    // THE VERDICT. The old expression accepts the point; the exact rule refuses. A point that the
-    // first-order test accepts goes on to the second-order check, so no check counted is that
-    // test's refusal. The returned state and the status alone would not show it: the test at the
-    // exit reads the exact residual once more and withdraws the claim. Nor would the flag: without
-    // bounds it is false here on either rule.
-    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_checks, 0);
-    EXPECT_FALSE(sol.infeasibility_certified);
-    EXPECT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun)
-        << "the returned point is NOT an infeasible stationary point of h: its exact "
-           "subgradient residual is "
-        << c.stationarity << " against a kkt_tol of " << opts.common.optimality_tol;
-
-    ::testing::Test::RecordProperty(
-        "cancellation", fmt::format("zeta={:g} proxy={:.6g} exact={:.6g} kkt_tol={:g} certified={}",
-                                    kCancellationZeta, proxy, c.stationarity,
-                                    opts.common.optimality_tol, sol.infeasibility_certified));
-}
-
-TEST(SqpSolverRestorationProximity, TheProxyWouldCertifyWhereTheExactResidualRefuses) {
-    run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy::kNever);
-}
-
-// DENSE-ARM TWIN of
-// SqpSolverRestorationProximity.TheProxyWouldCertifyWhereTheExactResidualRefuses: the same fixture
-// and the same assertions on the default (kAuto, the dense arm), at that arm's own midpoint.
-TEST(SqpSolverRestorationProximity, TheProxyWouldCertifyWhereTheExactResidualRefusesDenseArm) {
-    run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy::kAuto);
-}
-
-// THE SEED GUARD, DRIVEN END TO END AT zeta > 0 (a review fix; the review's
-// "that test constructs the two points directly"). The sibling fixture
-// `RestorationModel.IsTheSmoothL1FeasibilityProblemAtAPositiveProximity` pins
-// the `h + P` start objective on HAND-MADE points. This one makes the driver's
-// own guard fire, recovers the requesting iterate from the excursion record and the
-// candidates the guard could have taken from the watched points, and pins the
-// identity on those.
-//
-// WHAT IT ASSERTS, and why it quantifies rather than guesses. The guard takes
-// an offered candidate iff h there is below h at the entry; which candidate was
-// offered is a property of the route (elastic ladder vs radius floor) and is
-// build-arithmetic-dependent on this knife-edge fixture, so the test asserts
-// the identity over EVERY watched point that the guard's own test admits. For
-// any such point the wrapper's start objective is h + P with P > 0 -- never h
-// -- and that is the declared price of centring on `x_k`
-// (detail/sqp/globalization/restoration.h's class note).
-static void
-run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::DensePolicy policy) {
-    const Index want_seeded = policy == hven::linear::DensePolicy::kAuto ? 1 : 0;
-    (void)want_seeded; // read on the reference build only
-    WatchedCircleLineModel model(2.0, 1.999999);
-    SqpOptions opts;
-    opts.linear.dense_policy = policy;
-    // The taken candidate belongs to the walk without the independent working set (Release
-    // takes none with it on).
-    opts.qp.independent_working_set = false;
-    opts.common.max_iterations = 200;
-    opts.experimental.set<hven::experimental::SqpRestorationProximity>(0.25);
-    opts.advanced.qp_failure_step =
-        false; // the route before the failed-subproblem step (see the seed family's note)
-    SqpSolver driver(opts);
-    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-
-    // END TO END: the REAL guard fired, on the row that raised the request.
-    // RE-PREMISED after the QP-answer polish (see the seed family's note
-    // above): 1 -> 0. The offered candidate no longer measures better than the
-    // requesting iterate, so the guard refuses it and the phase starts where the
-    // request was raised. THE CLAIM THIS FIXTURE IS NAMED FOR IS UNCHANGED and is
-    // asserted below: the restoration objective the phase minimizes is h PLUS the
-    // proximity term P, centred on the REQUESTING iterate -- which is the same
-    // point either way, and is in fact easier to read now that the guard has not
-    // moved the start.
-    // The take (a margin comparison, macOS read 1) and that the phase ran are the route:
-    // reference-only. Off the reference build the test continues when the phase ran, and records
-    // the route and ends when it did not (there is no requesting iterate to recover).
-#if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_EQ(want_seeded, seeded_rows(sol))
-        << "the candidate measures better again: the guard took it";
-    EXPECT_EQ(want_seeded == 0, seeded_row(sol) == nullptr);
-    ASSERT_GE(sol.counters.restoration_iters, 1) << "the phase RAN from the requesting iterate";
-    ASSERT_EQ(1, sol.counters.restoration_entries);
-#else
-    // The identity below holds for every watched point the guard's own test admits, whether or
-    // not the guard took one, so a taken seed does not end the test; no phase does.
-    hven::test_support::record_off_reference_route(
-        "seed_guard_proximity",
-        fmt::format("seeded_rows={} restoration_iters={} restoration_entries={}", seeded_rows(sol),
-                    sol.counters.restoration_iters, sol.counters.restoration_entries));
-    if (sol.counters.restoration_iters < 1 || sol.counters.restoration_entries != 1) {
-        return;
-    }
-#endif
-
-    const Vec *x_k =
-        recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
-                                   sol.counters.diagnostics.restoration_f_in, 2.0, 1.999999);
-#if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_NE(nullptr, x_k);
-#else
-    if (x_k == nullptr) {
-        return; // the requesting iterate is not among the watched points on this route
-    }
-#endif
-
-    const InfeasibleCircleLineModel plain(2.0, 1.999999);
-    const double h_in = sol.counters.diagnostics.restoration_h_in;
-    Index candidates = 0;
-    for (const Vec &x_entry : model.points) {
-        const NlpEval ev = eval_nlp(plain, x_entry);
-        const double h_entry = constraint_violation_l1(ev);
-        if (!(h_entry < h_in)) {
-            continue; // not a point the guard's own test would have taken
-        }
-        ++candidates;
-        // THE SHIPPED (zeta = 0) WRAPPER: the objective at its own start point
-        // IS h(x_entry) -- the smooth-l1 identity, unconditional.
-        const RestorationModel off(plain, x_entry, ev);
-        EXPECT_DOUBLE_EQ(off.eval_f(off.start_point()), h_entry);
-
-        // THE zeta > 0 WRAPPER THE DRIVER BUILDS, centred on the REQUESTING
-        // iterate: the same objective plus exactly P(x_entry).
-        const RestorationModel on(
-            plain, x_entry, ev, *x_k,
-            opts.experimental.get<hven::experimental::SqpRestorationProximity>());
-        double p = 0.0;
-        for (Index i = 0; i < x_entry.size(); ++i) {
-            const double a = std::abs((*x_k)(i));
-            const double d = a > 1.0 ? 1.0 / a : 1.0;
-            const double t = d * (x_entry(i) - (*x_k)(i));
-            p += t * t;
-        }
-        p *= 0.5 * opts.experimental.get<hven::experimental::SqpRestorationProximity>();
-        EXPECT_GT(p, 0.0) << "a candidate the guard took is not the requesting iterate";
-        EXPECT_DOUBLE_EQ(on.eval_f(on.start_point()), h_entry + p)
-            << "the start-objective identity is a zeta = 0 fact, or an unfired-guard fact";
-        // AND THE EXACTNESS OF THE REFORMULATION IS UNTOUCHED: the term is on
-        // the objective being minimized, not on the violation being measured.
-        EXPECT_LT(on.eval_ce(on.start_point()).lpNorm<Eigen::Infinity>(), 1e-12);
-    }
-#if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_GE(candidates, 1) << "the guard fired, so at least one better-measuring point exists";
-#endif
-}
-
-TEST(SqpSolverRestorationProximity, TheSeedGuardFiresAndTheStartObjectiveIsHPlusP) {
-    run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::DensePolicy::kNever);
-}
-
-// DENSE-ARM TWIN of
-// SqpSolverRestorationProximity.TheSeedGuardFiresAndTheStartObjectiveIsHPlusP. The kNever test
-// above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm)
-// with that arm's own readings: the guard TAKES the offered candidate (seeded_rows 1, both
-// configs). Exact readings are pinned on the reference build only (Linux/MKL, per Release/Debug);
-// elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded and only status-level
-// contracts are asserted.
-TEST(SqpSolverRestorationProximity, TheSeedGuardFiresAndTheStartObjectiveIsHPlusPDenseArm) {
-    run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::DensePolicy::kAuto);
-}
-
-// THE REFUSALS' MESSAGE CONTENT. CLAUDE.md section 4 requires a
-// library refusal to fold the diagnostic into the exception it throws; a test
-// that only checks the TYPE cannot tell a useful message from an empty one.
-// Both boundaries are checked: the options door (the experimental key's `set`) and the
-// wrapper's own.
-TEST(SqpSolverRestorationProximity, TheRefusalsNameTheFieldTheValueAndTheRemedy) {
-    auto message_of = [](const std::function<void()> &f) -> std::string {
-        try {
-            f();
-        } catch (const std::invalid_argument &e) {
-            return e.what();
-        } catch (const std::exception &e) {
-            return std::string("<wrong exception type: ") + e.what() + ">";
-        }
-        return "<no exception>";
-    };
-    auto says = [](const std::string &msg, const char *needle) {
-        EXPECT_NE(std::string::npos, msg.find(needle))
-            << "the message does not mention '" << needle << "':\n"
-            << msg;
-    };
-
-    for (const double bad : {-1.0, std::numeric_limits<double>::quiet_NaN(),
-                             std::numeric_limits<double>::infinity()}) {
-        SCOPED_TRACE(fmt::format("options, zeta={}", bad));
-        const std::string msg = message_of([bad] {
-            SqpOptions opts;
-            opts.experimental.set<hven::experimental::SqpRestorationProximity>(bad);
-            SqpSolver driver(opts);
-        });
-        says(msg, "restoration_proximity"); // the FIELD
-        says(msg, "finite");                // what is wrong
-        says(msg, ">= 0");                  // the admissible set
-        // (step 9d: the registry's range refusal at `set` names the key, the value and the
-        // admissible set; the field's own "0 is OFF" remedy sentence did not move with it)
-    }
-    { // and the value itself is in the message, not just the rule it broke
-        const std::string msg = message_of([] {
-            SqpOptions opts;
-            opts.experimental.set<hven::experimental::SqpRestorationProximity>(-2.5);
-            SqpSolver driver(opts);
-        });
-        says(msg, "-2.5");
-    }
-
-    CircleInequalityModel model;
-    Vec x_entry(2);
-    x_entry << 2.0, 2.0;
-    const NlpEval ev = eval_nlp(model, x_entry);
-    Vec centre(2);
-    centre << 1.0, 1.0;
-    for (const double bad : {-1.0, std::numeric_limits<double>::quiet_NaN(),
-                             std::numeric_limits<double>::infinity()}) {
-        SCOPED_TRACE(fmt::format("wrapper, zeta={}", bad));
-        const std::string msg = message_of(
-            [&] { static_cast<void>(RestorationModel(model, x_entry, ev, centre, bad)); });
-        says(msg, "RestorationModel");
-        says(msg, "proximity");
-        says(msg, ">= 0");
-        says(msg, "0 = OFF");
-    }
-    { // the WRONG-SIZED CENTRE says both sizes and what the centre is for
-        const std::string msg = message_of(
-            [&] { static_cast<void>(RestorationModel(model, x_entry, ev, Vec::Ones(3), 1.0)); });
-        says(msg, "x_centre");
-        says(msg, "size 3");
-        says(msg, "expected 2");
-        says(msg, "requesting iterate");
-    }
-}
-
-// =========================================================================
-// SECOND REVIEW FIXES TO THE PROXIMITY TERM -- the OFF path made unchanged BY CONSTRUCTION,
-// and the production centre falsified rather than restated.
-// =========================================================================
-
-// THE OFF PATH TAKES NO FLOPS AND READS NO BUNDLE (a second-review finding). The first
-// version of the gate computed the certificate's residual
-// unconditionally, from a COPY of the engine-scale bundle divided back through
-// the row factors. That conversion is dimensionally right but is NOT floating-
-// point identity, so on a SCALED solve the recomputed number can differ in its
-// last bits from the raw one the sub-solve actually tested -- and at zeta = 0,
-// where the pre-M2b code certified on the sub-solve's own kOptimal alone, a
-// last-bit difference at the tolerance boundary could REFUSE a certificate that
-// used to be issued. Margin in the measured evidence is not a proof of that
-// boundary.
-//
-// So the OFF path no longer recomputes anything: `feasibility_subsolve_certifies`
-// returns true at zeta == 0 without touching the bundle. This test is the
-// STRUCTURAL guarantee of that, and it does not read like a comment: the bundle
-// handed to the gate is POISONED with NaN, so any route through
-// `subgradient_certificate_residual_inf` yields NaN, and `NaN <= kkt_tol` is
-// false. A gate that reads the bundle at zeta == 0 fails the first arm; a gate
-// that stops reading it at zeta > 0 fails the second.
-TEST(SqpSolverRestorationProximity, TheZeroWeightGateNeverReadsTheBundle) {
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    const double kkt_tol = 1e-8;
-
-    Vec lambda_e(1), lambda_i, z(2);
-    lambda_e << 3.0;
-    z << 6.0, 0.0;
-
-    // Je = [2 0], so J^T lambda = (6, 0) and the CLEAN bundle's residual is
-    // exactly 0 -- the one number that makes the third arm's `true` mean "the
-    // residual was computed and passed" rather than "nothing was checked".
-    NlpEval clean;
-    clean.Je.resize(1, 2);
-    clean.Je.insert(0, 0) = 2.0;
-    clean.Je.makeCompressed();
-
-    NlpEval poisoned = clean;
-    poisoned.Je.coeffRef(0, 0) = nan;
-
-    Index reads = 0;
-    const auto poisoned_bundle = [&reads, &poisoned]() {
-        ++reads;
-        return poisoned;
-    };
-    const auto clean_bundle = [&reads, &clean]() {
-        ++reads;
-        return clean;
-    };
-
-    EXPECT_TRUE(
-        feasibility_subsolve_certifies(0.0, kkt_tol, lambda_e, lambda_i, z, poisoned_bundle))
-        << "at the shipped weight the sub-solve's own kOptimal IS the certificate";
-    EXPECT_EQ(0, reads) << "the OFF path must not read, copy or rescale the bundle at all -- a "
-                           "gate that routes zeta = 0 through the residual would have read it "
-                           "here, and would then have refused on the NaN";
-
-    EXPECT_FALSE(
-        feasibility_subsolve_certifies(1e-30, kkt_tol, lambda_e, lambda_i, z, poisoned_bundle))
-        << "at ANY positive weight the residual is what decides, and a NaN residual is not "
-           "<= kkt_tol";
-    EXPECT_EQ(1, reads) << "the ON path reads the bundle exactly once";
-
-    EXPECT_TRUE(feasibility_subsolve_certifies(1e-30, kkt_tol, lambda_e, lambda_i, z, clean_bundle))
-        << "and the ON path is the RESIDUAL, not a blanket refusal: this bundle's is 0";
-    EXPECT_EQ(2, reads);
-}
-
-// AND THE PIN THAT GOES WITH IT: a SCALED solve whose certified exit is
-// asserted at an EXPLICIT zeta = 0. The structural test above
-// proves the gate's dispatch; this proves the shipped configuration the
-// dispatch protects -- non-trivial row factors, two orders apart, on the
-// fixture whose whole point is that the engine and caller scales order its
-// offers oppositely. If the OFF path ever routes through the rescaled copy
-// again, this is where a boundary refusal on a real scaled solve shows up.
-TEST(SqpSolverRestorationProximity, TheZeroWeightCertifiesOnAScaledSolve) {
+// THE CERTIFIED EXIT ON A SCALED SOLVE, with non-trivial row factors, two orders apart, on the
+// fixture whose whole point is that the engine and caller scales order its offers oppositely.
+TEST(SqpSolverRestoration, CertifiesOnAScaledSolve) {
     BoxWatchingSpreadModel model;
     SqpOptions opts;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     opts.advanced.equality_basis = false;
     opts.common.max_iterations = 60;
     opts.row_scaling = true;
-    opts.experimental.set<hven::experimental::SqpRestorationProximity>(
-        0.0); // EXPLICIT: this is the field's OFF value
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -4342,295 +3411,9 @@ TEST(SqpSolverRestorationProximity, TheZeroWeightCertifiesOnAScaledSolve) {
 
     ASSERT_EQ(SolveStatus::kInfeasible, sol.status);
     ASSERT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
-    EXPECT_TRUE(sol.infeasibility_certified)
-        << "a scaled OFF solve certifies exactly as it did before the proximity term existed";
+    EXPECT_TRUE(sol.infeasibility_certified);
     EXPECT_NEAR(sol.x(0), 1.0, 1e-9);
     EXPECT_NEAR(sol.x(1), 0.0, 1e-9);
-}
-
-// THE PRODUCTION CENTRE, FALSIFIED (a second-review finding; the fixture was rebuilt
-// after it). The sibling fixture above drives the real
-// seed guard and then checks the `h + P` identity on a wrapper the TEST
-// constructs with `x_k`; that restates the wiring rather than observing it, so
-// a production regression to centring on `*x_start` -- the candidate the guard
-// moved the start to -- would not fail it.
-//
-// THIS ONE READS THE CENTRE OUT OF WHAT PRODUCTION RETURNED, with no seam and
-// no private access. A kOptimal sub-solve leaves its own x-block stationarity
-// residual
-//
-//     e(c) = grad P_c(x_r) + J(x_r)^T lambda - z,    ||e(c)||_inf <= kkt_tol
-//
-// where `c` is the centre the wrapper was built with. `x_r`, `lambda` and `z`
-// are all REPORTED fields, so `e(c)` is computable from outside for any
-// candidate centre -- and only the true centre makes it small. The verdict is
-// therefore two-sided: `e(x_k)` at tolerance, and `e` at every point the guard
-// could have started from instead an order of magnitude ABOVE it. `*x_start` is
-// one of those points, so a regression to it fails here.
-//
-// WHY THE FIXTURE IS PURPOSE-BUILT, AND NOT ONE OF THIS FILE'S CIRCLE/LINE
-// STARTS. `e(c) - e(x_k)` is `zeta * D^2 * (x_k - c)` componentwise, so the
-// verdict discriminates only in proportion to the SEPARATION between the
-// requesting iterate and the candidate centres. On a seeded circle/line start
-// that separation is whatever a knife-edge route happens to offer: restoration
-// is requested there only once the solve has stalled at an infeasible
-// stationary point, where every offer -- and every later point of the
-// restoration phase itself -- sits within microns of `x_k`. An earlier version of this fixture
-// chose its start by SCANNING for one that separated, measured the scan in Debug, and
-// the scan then found nothing in Release (the circle/line route is a known
-// Debug/Release bifurcation), so the premise failed and the test could render
-// no verdict at all. The separation is now O(1) BY CONSTRUCTION:
-//
-//   * THE REQUEST IS AT MAJOR 0, at the start point, so `x_k` is known at
-//     design time and is asserted against the excursion record rather than recovered
-//     by search.
-//   * THE OFFER IS THE REJECTED TRIAL AT THE FULL RADIUS. `trust_region_min` is raised to
-//     5 against a `trust_region_initial` of 8, so the FIRST rejection crosses the floor
-//     (8 * kTrShrinkFactor = 4 < 5) and the radius never collapses: the
-//     candidate the guard is handed is the major-0 trial, `trust_region_initial` away from
-//     `x_k` in x1 and 2.06 away in x0.
-//   * THE TRIAL MEASURES BETTER AND IS STILL REFUSED, which is what makes the
-//     guard fire on it. `h` falls (1.65 -> 0.425, so the guard takes it) while
-//     `f` rises by 4088 against a predicted decrease of 8, so Eq. (11)'s Armijo
-//     test refuses the step -- an f-TYPE rejection, since `pred_df = 8` clears
-//     `kFunnelDelta * h_old^2 = 2.72`.
-//   * AND THE RESTORATION PHASE STAYS AWAY. The proximity weight is 0.2 against
-//     an h-slope of 0.8 at `x_k`, so the wrapper's minimizer is at x0 = -1,
-//     TWO away from `x_k`, and the phase runs from the seed to it without
-//     coming back: every point it evaluates keeps |x0 - 1| >= 1.93.
-//
-// MEASURED IN BOTH CONFIGURATIONS (Debug and Release, clang++, MKL; every run
-// records them as a test property, and the fix-round-2b transcripts carry them):
-// the ten evaluated points are the SAME ten in both, so
-//
-//     nearest admissible candidate   1.9375        (both)
-//     smallest wrong-centre residual 3.8750e-01    (both)
-//     right-centre residual          1.1102e-16 Debug / 1.6653e-16 Release
-//
-// The wrong-centre side clears its own `10 * kkt_tol` bar by 3.875e+04, and the
-// 100x margin below is ASSERTED rather than merely observed. The two configs
-// agreeing point-for-point is the property that earlier version lacked: its start was
-// chosen by a Debug-only scan of a route that bifurcates.
-namespace {
-constexpr double kCentreZeta = 0.2;
-// The separation premise, asserted rather than scanned: the fixture's own
-// construction puts the nearest admissible candidate at 1.9375.
-constexpr double kCentreMinSeparation = 1.0;
-// And the wrong-centre verdict's margin over the bar it is asserted against.
-constexpr double kCentreWrongCentreMargin = 100.0;
-
-// THE FIXTURE ITSELF.
-//
-//     min  x1 + x1^4   s.t.  cE(x) = 0.1 (x0 + 3)^2 + 0.05 = 0,   x_start = (1, 0)
-//
-// cE is bounded below by 0.05, so the NLP is INFEASIBLE and the solve ends in
-// restoration; h(x) = cE(x) depends on x0 alone, with h(x_start) = 1.65.
-//
-// MAJOR 0, HAND-DERIVED (every number above comes from here).
-//   J = (0.2 (x0 + 3), 0) = (0.8, 0) at the start, so the linearized equality
-//   forces p0 = -1.65/0.8 = -2.0625 and leaves p1 to the objective. The
-//   Lagrangian Hessian is sigma * diag(0, 12 x1^2) + lambda * diag(0.2, 0),
-//   which is ZERO at the start (x1 = 0, lambda = 0), so the subproblem is an LP
-//   in p1 and p1 saturates the radius at -8.
-//     trial      x = (-1.0625, -8),  h = 0.42539  (< 1.65: the guard TAKES it)
-//     pred_df    = -g^T p = 8        (>= 0.999 * 1.65^2 = 2.7198: f-TYPE)
-//     actual_df  = 0 - 4088 = -4088  (< 1e-4 * 8: Eq. (11) REFUSES)
-//   so the verdict is kReject, rejections_at_iterate becomes 1, and
-//   shrink_hits_floor(8) is true because 8 * 0.5 = 4 < trust_region_min = 5. The floor
-//   site raises the request and offers the trial it just refused.
-//
-// THE RESTORATION PHASE, hand-derived the same way. The wrapper minimizes
-// cE(x) + (zeta/2) ||D (x - x_k)||^2 with D = I (both components of x_k are <= 1
-// in modulus), i.e. 0.1 (x0+3)^2 + 0.05 + 0.1 [(x0-1)^2 + x1^2], whose minimizer
-// is x* = ((zeta - 6a)/(2a + zeta), 0) = (-1, 0) at a = 0.1, zeta = 0.2 -- two
-// away from `x_k`, where h = 0.45 is still far above feas_tol. The phase reaches
-// it in three majors through (-0.9375, 0), so the closest it ever comes to `x_k`
-// is 1.9375, and the solve exits kInfeasible UNCERTIFIED: at a displacement of
-// two the uncorrected residual is `zeta * 2 = 0.4`, which is what M2b's gate
-// refuses (see the EXPECT_FALSE below).
-class SeparatedRestorationModel : public NlpModel {
-  public:
-    Index n() const override { return 2; }
-    Index me() const override { return 1; }
-    Index mi() const override { return 0; }
-
-    double eval_f(const Vec &x) const override {
-        const double t = x(1);
-        return t + t * t * t * t;
-    }
-    Vec eval_grad(const Vec &x) const override {
-        Vec g(2);
-        g << 0.0, 1.0 + 4.0 * x(1) * x(1) * x(1);
-        return g;
-    }
-    Vec eval_ce(const Vec &x) const override {
-        Vec c(1);
-        c << kSepA * (x(0) + kSepShift) * (x(0) + kSepShift) + kSepFloor;
-        return c;
-    }
-    Vec eval_ci(const Vec &) const override { return Vec(0); }
-    SpMatRM eval_hess(const Vec &x, double obj_scale, const Vec &lambda_e,
-                      const Vec &) const override {
-        SpMatRM h(2, 2);
-        h.insert(0, 0) = 2.0 * kSepA * lambda_e(0);
-        h.insert(1, 1) = obj_scale * 12.0 * x(1) * x(1);
-        h.makeCompressed();
-        return h;
-    }
-    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &x) const override {
-        Eigen::SparseMatrix<double, Eigen::RowMajor> j(1, 2);
-        j.insert(0, 0) = 2.0 * kSepA * (x(0) + kSepShift);
-        j.insert(0, 1) = 0.0;
-        j.makeCompressed();
-        return j;
-    }
-    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
-        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, 2);
-    }
-    const Vec &lower() const override {
-        static const Vec l = Vec::Constant(2, -kInfBound);
-        return l;
-    }
-    const Vec &upper() const override {
-        static const Vec u = Vec::Constant(2, kInfBound);
-        return u;
-    }
-    Vec start_point() const override {
-        Vec x(2);
-        x << 1.0, 0.0;
-        return x;
-    }
-
-    static constexpr double kSepA = 0.1;
-    static constexpr double kSepShift = 3.0;
-    static constexpr double kSepFloor = 0.05;
-};
-
-// The same model, WATCHING: `eval_f` and `eval_ce` are what every values-or-full
-// query goes through, so the recorded list contains every point the solve --
-// the restoration phase included -- ever measured. Recovered from outside the
-// driver exactly as WatchedCircleLineModel's list is.
-class WatchedSeparatedRestorationModel final : public SeparatedRestorationModel {
-  public:
-    double eval_f(const Vec &x) const override {
-        points.push_back(x);
-        return SeparatedRestorationModel::eval_f(x);
-    }
-    Vec eval_ce(const Vec &x) const override {
-        points.push_back(x);
-        return SeparatedRestorationModel::eval_ce(x);
-    }
-
-    mutable std::vector<Vec> points;
-};
-} // namespace
-
-TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNotTheSeed) {
-    WatchedSeparatedRestorationModel model;
-    SqpOptions opts;
-    opts.common.max_iterations = 200;
-    // THE FLOOR, RAISED: this is what makes the offered candidate O(1) from the
-    // requesting iterate instead of a collapsed radius away from it.
-    opts.trust_region_initial = 8.0;
-    opts.trust_region_min = 5.0;
-    opts.experimental.set<hven::experimental::SqpRestorationProximity>(kCentreZeta);
-    SqpSolver driver(opts);
-    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-
-    // THE PREMISE THAT MAKES THE TWO CENTRES DISTINGUISHABLE AT ALL: the guard
-    // FIRED, so the wrapper's construction point is NOT the requesting iterate,
-    // and the phase ran once from it.
-    ASSERT_EQ(1, seeded_rows(sol)) << "the fixture's premise: the guard took the offered trial";
-    ASSERT_EQ(1, sol.counters.restoration_entries);
-    ASSERT_GE(sol.counters.restoration_iters, 1);
-    const IterationRecord *row = seeded_row(sol);
-    ASSERT_NE(nullptr, row);
-    EXPECT_EQ(StepVerdict::kReject, row->sqp->verdict.value_or(hven::StepVerdict::kReject))
-        << "kReject on the REQUESTING row is the radius floor's own signature";
-    EXPECT_EQ(SolveStatus::kNumericalError, sol.status);
-    EXPECT_EQ(StopReason::kRestorationNoClaim, sol.stop_reason);
-    // AND THE CLAIM IS WITHHELD, which is this separation's own corollary and a
-    // second reading of it: what the sub-solve's kOptimal certifies is
-    // stationarity of `h + P`, and `||grad P||_inf = zeta * 2 = 0.4` here
-    // against a `kkt_tol` of 1e-6, so the M2b gate refuses the point, and the
-    // solve does not end kInfeasible. A fixture whose two centres genuinely separate
-    // CANNOT also pass, and this line says so rather than leaving the reader to
-    // wonder. The refusal is read off the second-order check, which runs only at
-    // a point that passed; `infeasibility_certified` is false here in any case
-    // (no bounds).
-    EXPECT_FALSE(sol.infeasibility_certified);
-    EXPECT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun)
-        << "at an O(1) proximity displacement the UNCORRECTED residual is zeta * 2, so the "
-           "M2b gate refuses the claim -- the separation and the refusal are one fact";
-
-    // AND `x_k` IS THE START POINT, because the request is at major 0 -- pinned
-    // against the excursion record's entry half rather than recovered by search.
-    const SeparatedRestorationModel plain;
-    const Vec x_k = plain.start_point();
-    const NlpEval ev_k = eval_nlp(plain, x_k);
-    ASSERT_NEAR(constraint_violation_l1(ev_k), sol.counters.diagnostics.restoration_h_in, 1e-12)
-        << "the excursion record's entry half is h at the START point: the request is major 0's";
-    ASSERT_NEAR(ev_k.f, sol.counters.diagnostics.restoration_f_in, 1e-12);
-
-    // `s = J^T lambda - z` at the RETURNED point, from the driver's own reported
-    // multipliers and bound price: the certificate's own vector, before any
-    // proximity gradient is added back to it.
-    Vec s = -sol.z;
-    s += Eigen::MatrixXd(plain.eval_jac_e(sol.x)).transpose() *
-         hven::detail::engine_rows(sol).lambda_e;
-    const auto wrapper_residual = [&](const Vec &centre) {
-        double r = 0.0;
-        for (Index i = 0; i < sol.x.size(); ++i) {
-            const double a = std::abs(centre(i));
-            const double d = a > 1.0 ? 1.0 / a : 1.0;
-            r = std::max(r, std::abs(s(i) + kCentreZeta * d * d * (sol.x(i) - centre(i))));
-        }
-        return r;
-    };
-
-    Index rivals = 0;
-    double closest_rival = std::numeric_limits<double>::infinity();
-    double nearest_candidate = std::numeric_limits<double>::infinity();
-    for (const Vec &x_c : model.points) {
-        const double dist = (x_c - x_k).lpNorm<Eigen::Infinity>();
-        if (dist <= 0.0) {
-            continue; // the requesting iterate itself is not a rival centre
-        }
-        const NlpEval ev = eval_nlp(plain, x_c);
-        if (!(constraint_violation_l1(ev) < sol.counters.diagnostics.restoration_h_in)) {
-            continue; // not a point the guard's own test would have started from
-        }
-        ++rivals;
-        closest_rival = std::min(closest_rival, wrapper_residual(x_c));
-        nearest_candidate = std::min(nearest_candidate, dist);
-    }
-
-    // THE SEPARATION PREMISE, ASSERTED. The earlier version SKIPPED a start that failed
-    // this and moved on; the fixture is now built so that failing it is a
-    // regression in the fixture, which must be re-derived and declared.
-    ASSERT_GE(rivals, 1);
-    ASSERT_GE(nearest_candidate, kCentreMinSeparation)
-        << "the fixture's construction puts every admissible candidate O(1) from the requesting "
-           "iterate; a nearer one means the phase or the floor moved";
-
-    // THE VERDICT, two-sided.
-    const double at_x_k = wrapper_residual(x_k);
-    EXPECT_LE(at_x_k, opts.common.optimality_tol)
-        << "the returned point IS stationary for the wrapper centred on the REQUESTING "
-           "iterate -- which is what a kOptimal sub-solve on that wrapper means, and is the "
-           "half a regression to `*x_start` would break";
-    EXPECT_GT(closest_rival, 10.0 * opts.common.optimality_tol)
-        << "and it is NOT stationary for a wrapper centred on any candidate the guard could "
-           "have started from -- `*x_start` among them";
-    // AND THE MARGIN IS THE ASSERTION, not an observation left in a comment: a
-    // fixture that drifts to where the two centres barely differ fails HERE.
-    EXPECT_GE(closest_rival, kCentreWrongCentreMargin * 10.0 * opts.common.optimality_tol)
-        << "the wrong-centre side must clear its bar by " << kCentreWrongCentreMargin << "x";
-    ::testing::Test::RecordProperty(
-        "centre", fmt::format("zeta={:g} at_x_k={:.4e} closest_rival={:.4e} "
-                              "nearest_candidate={:.4e} rivals={} kkt_tol={:g}",
-                              kCentreZeta, at_x_k, closest_rival, nearest_candidate, rivals,
-                              opts.common.optimality_tol));
 }
 
 // =========================================================================
@@ -4706,12 +3489,6 @@ TEST(RestorationModelClampedStart, AnOutOfBoxEntryStartsClampedWithItsRowsReadTh
     EXPECT_LE(r.eval_ci(y)(0), 0.0);
     // Its objective is h at the CLAMPED point, not at the entry.
     EXPECT_DOUBLE_EQ(r.eval_f(y), 4.0);
-    // At zeta > 0 the centre is clamped too: the proximity gradient vanishes there.
-    const RestorationModel rp(model, x_entry, ev, x_entry, 2.0);
-    EXPECT_EQ(rp.start_clamps(), 2);
-    const Vec g = rp.eval_grad(rp.start_point());
-    EXPECT_EQ(g(0), 0.0);
-    EXPECT_EQ(g(1), 0.0);
 }
 
 // A model that cannot be evaluated AT its own bound keeps the entry: the sub-solve
@@ -4774,7 +3551,7 @@ TEST(RestorationModelRegularized, IsTheResidualScaledDiagonalWithNoConstraintCur
     Vec x_entry(2);
     x_entry << 2.0, 0.5; // d = (1/2, 1): one coordinate of each branch
     const NlpEval ev = eval_nlp(model, x_entry);
-    const RestorationModel reg(model, x_entry, ev, x_entry, 0.0, true);
+    const RestorationModel reg(model, x_entry, ev, true);
     ASSERT_TRUE(reg.regularized_curvature());
     const Vec y = reg.start_point();
     (void)reg.eval_ce(y); // the driver evaluates the rows before the Hessian
@@ -4804,7 +3581,7 @@ TEST(RestorationModelRegularized, MuIsTheViolationBelowOneAndVanishesWithIt) {
     Vec x(2);
     x << t, t;
     const NlpEval ev = eval_nlp(model, x);
-    const RestorationModel reg(model, x, ev, x, 0.0, true);
+    const RestorationModel reg(model, x, ev, true);
     const Vec y = reg.start_point();
     (void)reg.eval_ce(y);
     const double h = std::abs(ev.ce(0)) + std::abs(ev.ce(1));
@@ -4820,7 +3597,7 @@ TEST(RestorationModelRegularized, MuIsTheViolationBelowOneAndVanishesWithIt) {
     xf << 0.0, 0.0;
     const NlpEval evf = eval_nlp(valley, xf);
     ASSERT_EQ(evf.ce(0), 0.0);
-    const RestorationModel regf(valley, xf, evf, xf, 0.0, true);
+    const RestorationModel regf(valley, xf, evf, true);
     const Vec yf = regf.start_point();
     (void)regf.eval_ce(yf);
     const SpMatRM Hf = regf.eval_hess(yf, 1.0, Vec::Constant(1, 5.0), Vec(0));
@@ -4833,7 +3610,7 @@ TEST(RestorationModelRegularized, ReadsHFromTheLastTwoEvaluatedPointsAndCountsEv
     Vec x_entry(2);
     x_entry << 0.5, 0.25;
     const NlpEval ev = eval_nlp(model, x_entry);
-    const RestorationModel reg(model, x_entry, ev, x_entry, 0.0, true);
+    const RestorationModel reg(model, x_entry, ev, true);
     Vec y1 = reg.start_point(), y2 = y1, y3 = y1;
     y2(0) = 0.4;
     y3(0) = 0.3;
@@ -4851,7 +3628,7 @@ TEST(RestorationModelRegularized, ReadsHFromTheLastTwoEvaluatedPointsAndCountsEv
     (void)reg.eval_hess(y1, 1.0, Vec::Zero(2), Vec(0));
     EXPECT_EQ(reg.curvature_residual_evals(), 2);
     // And the memo's value is the model's: the same Hessian either way.
-    const RestorationModel fresh(model, x_entry, ev, x_entry, 0.0, true);
+    const RestorationModel fresh(model, x_entry, ev, true);
     EXPECT_EQ(dense(fresh.eval_hess(y3, 1.0, Vec::Zero(2), Vec(0))),
               dense(reg.eval_hess(y3, 1.0, Vec::Zero(2), Vec(0))));
 }
@@ -4863,7 +3640,7 @@ TEST(RestorationModelRegularized, ChargesOneValuesQueryPerPointWhateverBlocksItR
     MixedScaleRowsModel model;
     Vec x_entry(2);
     x_entry << 0.0, 0.0;
-    const RestorationModel reg(model, x_entry, eval_nlp(model, x_entry), x_entry, 0.0, true);
+    const RestorationModel reg(model, x_entry, eval_nlp(model, x_entry), true);
     ASSERT_EQ(reg.me(), 1);
     ASSERT_EQ(reg.mi(), 1);
     Vec y1 = reg.start_point(), y2 = y1;
@@ -4879,30 +3656,13 @@ TEST(RestorationModelRegularized, ChargesOneValuesQueryPerPointWhateverBlocksItR
     EXPECT_EQ(reg.curvature_residual_evals(), 2) << "both blocks in hand, no query";
 }
 
-TEST(RestorationModelRegularized, SumsTheProximityTermsOwnCurvatureOnItsScaling) {
-    LinearPairModel model;
-    Vec x_entry(2);
-    x_entry << 3.0, 3.0; // h = |6 - 2| = 4, so mu = 1
-    const NlpEval ev = eval_nlp(model, x_entry);
-    Vec centre(2);
-    centre << 2.0, 0.5; // the proximity term's d = (0.5, 1)
-    const RestorationModel reg(model, x_entry, ev, centre, 0.25, true);
-    const Vec y = reg.start_point();
-    (void)reg.eval_ce(y);
-    const SpMatRM H = reg.eval_hess(y, 1.0, Vec::Constant(1, 0.7), Vec(0));
-    EXPECT_DOUBLE_EQ(dense(H)(0, 0), (1.0 + 0.25) * 0.25);
-    EXPECT_DOUBLE_EQ(dense(H)(1, 1), (1.0 + 0.25) * 1.0);
-    const SpMatRM H0 = reg.eval_hess(y, 0.0, Vec::Constant(1, 0.7), Vec(0));
-    EXPECT_DOUBLE_EQ(dense(H0)(0, 0), 1.0 * 0.25) << "obj_scale reaches the term, not mu";
-}
-
 TEST(RestorationModelRegularized, OffIsTheWrapperThatShips) {
     InfeasibleCircleLineModel model;
     Vec x_entry(2);
     x_entry << 2.0, 0.5;
     const NlpEval ev = eval_nlp(model, x_entry);
     const RestorationModel shipped(model, x_entry, ev);
-    const RestorationModel off(model, x_entry, ev, x_entry, 0.0, false);
+    const RestorationModel off(model, x_entry, ev, false);
     const Vec y = shipped.start_point();
     Vec lambda(2);
     lambda << 0.7, -1.0;
@@ -5171,32 +3931,6 @@ TEST(SqpSolverRestorationExcursion, AWorkLimitBindingInsideTheSubSolvePropagates
                                                        fmt::format("total={}", total));
     }
 #endif
-}
-
-// THE CERTIFICATE'S RESIDUAL IS NaN-STICKY: a NaN at a non-first index of J'lambda - z reads NaN,
-// so the certificate gate cannot certify on it (inf_norm.h). Sizes 9 and 17 put the last index in
-// the scalar tail of every packet width.
-TEST(SqpRestorationNanGate, TheSubgradientCertificateRefusesANonFirstNaN) {
-    for (const Index n : {Index{9}, Index{17}}) {
-        hven::detail::NlpEval ev;
-        ev.Je.resize(0, n);
-        ev.Ji.resize(0, n);
-        const Vec none(0);
-        const auto bundle = [&] { return ev; };
-        Vec z = Vec::Constant(n, 1e-9);
-        ASSERT_EQ(hven::detail::subgradient_certificate_residual_inf(ev, none, none, z), 1e-9);
-        ASSERT_TRUE(hven::detail::feasibility_subsolve_certifies(0.5, 1e-6, none, none, z, bundle));
-        for (const Index j : {Index{1}, n / 2, n - 1}) {
-            Vec zj = z;
-            zj(j) = std::numeric_limits<double>::quiet_NaN();
-            EXPECT_TRUE(
-                std::isnan(hven::detail::subgradient_certificate_residual_inf(ev, none, none, zj)))
-                << n << " " << j;
-            EXPECT_FALSE(
-                hven::detail::feasibility_subsolve_certifies(0.5, 1e-6, none, none, zj, bundle))
-                << n << " " << j;
-        }
-    }
 }
 
 // DENSE-ARM TWIN of SqpSolverRestoration.AlgebraModeDivergenceIsANonUniqueSubproblemOptimum.

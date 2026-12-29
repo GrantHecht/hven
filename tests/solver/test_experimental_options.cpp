@@ -136,7 +136,6 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
     EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
                                                  "experimental.qp.converged_refinement",
                                                  "experimental.qp.strict_row_certificate",
-                                                 "experimental.sqp.restoration_proximity",
                                                  "experimental.sqp.trust_region_shrink_to_step",
                                                  "experimental.qp.restore_face_before_pricing",
                                                  "experimental.sqp.certify_second_order"}));
@@ -153,53 +152,17 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
         }
     }
     EXPECT_EQ(removed, (std::vector<std::string>{"4 sqp.restoration_slack_reset removed 0.2.3",
+                                                 "5 sqp.restoration_proximity removed 0.2.3",
                                                  "6 sqp.row_scaling_power_of_two removed 0.2.3",
                                                  "19 sqp.trust_region_reset removed 0.2.3"}));
     EXPECT_TRUE(hven::removed_experimental_counters().empty());
 }
 
-// Step 9d: the SQP-layer key of the former SqpAdvancedOptions::restoration_proximity defaults to
-// the field's old value, refuses an out-of-range value at `set` (typed and by name), is SQP-scoped,
-// and keeps its cross-field rule against kLbfgsDamped in validate().
-TEST(ExperimentalOptions, TheSqpKeysDefaultOffRefuseOutOfRangeAndAreSqpScoped) {
-    using hven::experimental::SqpRestorationProximity;
-    hven::SqpOptions o;
-    EXPECT_EQ(o.experimental.get<SqpRestorationProximity>(), 0.0);
-    for (const double bad : {-1.0, std::numeric_limits<double>::quiet_NaN(),
-                             std::numeric_limits<double>::infinity()}) {
-        try {
-            o.experimental.set<SqpRestorationProximity>(bad);
-            ADD_FAILURE() << "set accepted " << bad;
-        } catch (const std::invalid_argument &e) {
-            const std::string what = e.what();
-            EXPECT_NE(what.find("experimental option 'sqp.restoration_proximity'"),
-                      std::string::npos)
-                << what;
-            EXPECT_NE(what.find("must be finite, >= 0"), std::string::npos) << what;
-        }
-    }
-    EXPECT_THROW(o.experimental.set("sqp.restoration_proximity", "-0.5"), std::invalid_argument);
-    EXPECT_FALSE(o.experimental.is_set<SqpRestorationProximity>()) << "nothing ill-formed stored";
-    o.experimental.set<SqpRestorationProximity>(0.25);
-    EXPECT_NO_THROW(hven::validate(o));
-    // The cross-field rule: a positive weight under the quasi-Newton curvature source refuses.
-    o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
-    try {
-        hven::validate(o);
-        ADD_FAILURE() << "kLbfgsDamped with sqp.restoration_proximity > 0 was accepted";
-    } catch (const std::invalid_argument &e) {
-        EXPECT_NE(std::string(e.what()).find("'sqp.restoration_proximity' (0.25) > 0"),
-                  std::string::npos)
-            << e.what();
-    }
-    o.experimental.set<SqpRestorationProximity>(0.0);
-    EXPECT_NO_THROW(hven::validate(o)) << "0 is the term's OFF state";
+TEST(ExperimentalOptions, AnSqpKeyRefusesInTheInteriorPointOptions) {
     // SQP-scoped: each key refuses in an IpmOptions at validate().
-    for (const char *name : {"sqp.restoration_proximity", "sqp.trust_region_shrink_to_step"}) {
+    for (const char *name : {"sqp.trust_region_shrink_to_step", "sqp.certify_second_order"}) {
         hven::IpmOptions ipm;
-        ipm.experimental.set(
-            name,
-            std::string_view(std::string(name) == "sqp.restoration_proximity" ? "0.5" : "true"));
+        ipm.experimental.set(name, "true");
         try {
             hven::validate(ipm);
             ADD_FAILURE() << name << " was accepted by IpmOptions";

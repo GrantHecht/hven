@@ -375,15 +375,12 @@ TEST(DeclaredPatterns, TheWrappersForwardAndTransformTheDeclaredPatterns) {
     }
     struct Case {
         const char *what;
-        double proximity;
         bool regularized;
     };
-    for (const Case &c :
-         {Case{"restoration", 0.0, false}, Case{"restoration with a proximity term", 0.5, false},
-          Case{"regularized restoration", 0.0, true}}) {
+    for (const Case &c : {Case{"restoration", false}, Case{"regularized restoration", true}}) {
         SCOPED_TRACE(c.what);
         const hven::detail::NlpEval at_x = hven::detail::eval_nlp(model, x);
-        const hven::detail::RestorationModel phase(model, x, at_x, x, c.proximity, c.regularized);
+        const hven::detail::RestorationModel phase(model, x, at_x, c.regularized);
         expect_layout_evaluates_nothing(phase, *nlp);
         EXPECT_EQ(phase.curvature_residual_evals(), 0);
         expect_declared_is_evaluated(phase, phase.start_point());
