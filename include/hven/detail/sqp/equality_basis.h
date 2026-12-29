@@ -80,6 +80,10 @@
 
 namespace hven::detail {
 
+/// @brief A deterministic uniform value in [-1, 1] of (i, j): splitmix64, identical on every
+///        platform and standard library.
+double hash_uniform(std::uint64_t i, std::uint64_t j);
+
 /// @brief Acceptance thresholds of an EqualityBasis split.
 struct EqualityBasisTolerances {
     /// tau_lo = pivot_factor * (|F| + me) * eps and t_lo = max(pivot_factor * m * eps,

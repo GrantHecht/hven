@@ -20,6 +20,7 @@
 
 #include <hven/core/errors.h>
 #include <hven/detail/linear/dense_spectral.h>
+#include <hven/detail/sqp/equality_basis.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
 #include <hven/linear/symmetric_factor.h>
 
@@ -59,15 +60,6 @@ constexpr double kEscapeCapRel = 1e2;
 /// fraction of the largest curvature is none; the step lengths tried, each half the one before.
 constexpr double kArcRemainderRel = 1e-9;
 constexpr int kArcHalvings = 60;
-
-// splitmix64, as equality_basis.cpp: a deterministic uniform value in [-1, 1] of (i, j).
-double hash_uniform(std::uint64_t i, std::uint64_t j) {
-    std::uint64_t z = i * 0x9E3779B97F4A7C15ULL + j + 0x632BE59BD9B4E019ULL;
-    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
-    z ^= z >> 31;
-    return static_cast<double>(z >> 11) * (2.0 / 9007199254740992.0) - 1.0;
-}
 
 // Internal unwinding: a limit, a failed evaluation, a failed decomposition.
 struct LimitHit {
