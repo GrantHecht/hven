@@ -249,10 +249,10 @@ struct ReducedColumn {
                                                  ReducedColumn &column);
 /// After both, for the same last label: `residuals`. The entries are in the order of
 /// `basis.reduced`; the labels before the last one can be others than in the first call. Returns
-/// kNone, or kNotFinite for an entry of M.
+/// kNone, or kNotFinite for an entry of M. With `bounds` false only the entries are returned.
 /// @throws as cert::direction_residuals.
 [[nodiscard]] ReducedReason finish_reduced_column(const cert::ReducedBasis &basis,
-                                                  ReducedColumn &column);
+                                                  ReducedColumn &column, bool bounds = true);
 
 /// The run. `a` and `h` are the stored matrix that the solver's basis belongs to and the checked
 /// stored Hessian (n rows, also if H = 0; both triangles). No column of `a` stores a row twice,

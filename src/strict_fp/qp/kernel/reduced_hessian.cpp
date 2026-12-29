@@ -140,6 +140,7 @@ struct Priced {
     double value;
     double error; // of the sum
 };
+template <bool Bounds = true>
 Priced price(const SparseColumns &a, Index label, double start, std::span<const double> y) {
     double value = start;
     double size = 0.0;
@@ -149,10 +150,35 @@ Priced price(const SparseColumns &a, Index label, double start, std::span<const 
         const double by = y[at(a.row[at(t)])];
         const double p = a.value[at(t)] * by;
         value = value - p;
-        size += std::fabs(a.value[at(t)]) * std::fabs(by);
+        if constexpr (Bounds) {
+            size += std::fabs(a.value[at(t)]) * std::fabs(by);
+        }
     }
-    size = add_up(std::fabs(start), sum_hi(size, last - first));
-    return {value, sum_error(last - first + 1, size)};
+    if constexpr (Bounds) {
+        size = add_up(std::fabs(start), sum_hi(size, last - first));
+        return {value, sum_error(last - first + 1, size)};
+    }
+    return {value, 0.0};
+}
+
+template <bool Bounds>
+HVEN_CERT_NOINLINE void entries_body(const ReducedBasis &b, const ReducedDirection &d,
+                                     std::span<double> entry, std::span<double> error = {}) {
+    const Index n = b.a.cols();
+    for (std::size_t i = 0; i < b.reduced.size(); ++i) {
+        const Index label = b.reduced[i];
+        const double phi = unit(b, i);
+        const bool slack = label >= n;
+        const Priced p = slack ? Priced{d.y[at(label - n)], 0.0}
+                               : price<Bounds>(b.a, label, d.h_z[at(label)], d.y);
+        entry[i] = phi * p.value;
+        if constexpr (Bounds) {
+            const double underflow = phi == 1.0 ? 0.0 : kEtaSubnormal;
+            error[i] =
+                slack ? underflow
+                      : add_up(mul_up(phi, add_up(d.h_z_error[at(label)], p.error)), underflow);
+        }
+    }
 }
 
 HVEN_CERT_NOINLINE void residuals_body(const ReducedBasis &b, const ReducedDirection &d,
@@ -192,20 +218,7 @@ HVEN_CERT_NOINLINE void residuals_body(const ReducedBasis &b, const ReducedDirec
         const Priced p = price(a, label, d.h_z[at(label)], d.y);
         out.w[k] = add_up(add_up(std::fabs(p.value), p.error), d.h_z_error[at(label)]);
     }
-    for (std::size_t i = 0; i < b.reduced.size(); ++i) {
-        const Index label = b.reduced[i];
-        const double phi = unit(b, i);
-        const double underflow = phi == 1.0 ? 0.0 : kEtaSubnormal;
-        if (label >= n) {
-            out.entry[i] = phi * d.y[at(label - n)];
-            out.entry_error[i] = underflow;
-            continue;
-        }
-        const Priced p = price(a, label, d.h_z[at(label)], d.y);
-        out.entry[i] = phi * p.value;
-        out.entry_error[i] =
-            add_up(mul_up(phi, add_up(d.h_z_error[at(label)], p.error)), underflow);
-    }
+    entries_body<true>(b, d, out.entry, out.entry_error);
 }
 
 HVEN_CERT_NOINLINE double unit_body(double diagonal) {
@@ -507,6 +520,17 @@ void direction_residuals(const ReducedBasis &basis, const ReducedDirection &d,
     }
     const FpEnvGuard guard;
     residuals_body(basis, d, out);
+}
+
+void direction_entries(const ReducedBasis &basis, const ReducedDirection &d,
+                       std::vector<double> &entry) {
+    check_basis(basis);
+    check_direction(basis, d);
+    entry.assign(basis.reduced.size(), kInf);
+    if (FpEnvGuard::supported()) {
+        const FpEnvGuard guard;
+        entries_body<false>(basis, d, entry);
+    }
 }
 
 double basic_negative_curvature(const ReducedBasis &basis, SymCsrView h) {

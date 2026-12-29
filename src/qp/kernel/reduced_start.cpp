@@ -63,9 +63,9 @@ void compare_with_solved(const cert::ReducedBasis &basis, const cert::CheckedHes
 // After start_kept_column() for the last label of `basis`, as it.
 ReducedReason finish_kept_column(const cert::ReducedBasis &basis, const BasicLabels &began,
                                  BasisSolver &solver, ReducedReuse *kept, ReducedColumn &column,
-                                 ColumnCost &cost) {
+                                 ColumnCost &cost, bool bounds) {
     const ReducedReason why = solve_kept_column(basis, began, solver, kept, column, cost);
-    return why == ReducedReason::kNone ? finish_reduced_column(basis, column) : why;
+    return why == ReducedReason::kNone ? finish_reduced_column(basis, column, bounds) : why;
 }
 
 } // namespace
@@ -86,7 +86,7 @@ ReducedEntries reduced_entries(const cert::SparseColumns &a, const cert::Checked
     ColumnCost cost;
     ReducedReason why = start_kept_column(basis, h, began, solver, kept, column, cost);
     if (why == ReducedReason::kNone) {
-        why = finish_kept_column(basis, began, solver, kept, column, cost);
+        why = finish_kept_column(basis, began, solver, kept, column, cost, false);
     }
     return {why, cost.made, std::move(column.residuals.entry)};
 }
@@ -185,8 +185,8 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
             std::rotate(labels.begin() + static_cast<std::ptrdiff_t>(k),
                         labels.begin() + static_cast<std::ptrdiff_t>(k) + 1, labels.end());
             ColumnCost cost;
-            const ReducedReason why =
-                finish_kept_column(basis(labels), began, solver, kept, column, cost);
+            const ReducedReason why = finish_kept_column(basis(labels), began, solver, kept, column,
+                                                         cost, condition.has_value());
             if (why != ReducedReason::kNone && why != ReducedReason::kNotFinite) {
                 out.reason = why;
                 out.label = candidates[k];

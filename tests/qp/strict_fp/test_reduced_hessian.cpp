@@ -5,6 +5,7 @@
 // answers of the solves are given and wrong, the inverse of the basis is known exactly.
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -350,6 +351,27 @@ TEST(ReducedColumnBound, ThePassBoundsItsOwnRounding) {
     direction_residuals(p.basis(1), {z, h_z, error, y}, r);
     EXPECT_GE(r.w[0], 0x1p-30);
     EXPECT_GE(r.entry_error[0], 0x1p-20);
+}
+
+TEST(ReducedColumnBound, WorkingEntriesUseTheSameArithmetic) {
+    Problem p(2, {{1.0, 1.0}, {-1.0, 1.0}}, Rows(2, Row(2, 0.0)), {0, 2}, {3, 1});
+    p.unit = {0x1p-20, 0.5};
+    const Row z = p.direction(1, {-0.5, 0.25});
+    const Row h_z{0.0, 1.0};
+    const Row error(2, 0.0);
+    for (const double last : {-0.0, 0.0, 1.0}) {
+        const Row y{-0x1p-54, last};
+        const ReducedDirection direction{z, h_z, error, y};
+        DirectionResiduals residuals;
+        direction_residuals(p.basis(2), direction, residuals);
+        Row entries;
+        direction_entries(p.basis(2), direction, entries);
+        ASSERT_EQ(entries.size(), 2U);
+        for (std::size_t k = 0; k < entries.size(); ++k) {
+            EXPECT_EQ(std::bit_cast<std::uint64_t>(entries[k]),
+                      std::bit_cast<std::uint64_t>(residuals.entry[k]));
+        }
+    }
 }
 
 // Dense solution of B x = b, or of B'x = b, with row interchanges.

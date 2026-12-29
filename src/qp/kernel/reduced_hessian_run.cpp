@@ -339,11 +339,16 @@ ReducedReason solve_reduced_column(const cert::ReducedBasis &basis, const BasicL
                             : ReducedReason::kNone;
 }
 
-ReducedReason finish_reduced_column(const cert::ReducedBasis &basis, ReducedColumn &column) {
+ReducedReason finish_reduced_column(const cert::ReducedBasis &basis, ReducedColumn &column,
+                                    bool bounds) {
     const cert::ReducedDirection d{column.z,
                                    std::span<const double>(column.h_z).first(at(basis.a.cols())),
                                    column.h_z_error, column.y};
-    cert::direction_residuals(basis, d, column.residuals);
+    if (bounds) {
+        cert::direction_residuals(basis, d, column.residuals);
+    } else {
+        cert::direction_entries(basis, d, column.residuals.entry);
+    }
     return all_finite(column.residuals.entry) ? ReducedReason::kNone : ReducedReason::kNotFinite;
 }
 

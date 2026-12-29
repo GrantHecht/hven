@@ -103,6 +103,10 @@ struct DirectionResiduals {
 void direction_residuals(const ReducedBasis &basis, const ReducedDirection &d,
                          DirectionResiduals &out);
 
+/// The same rounded entries for a working factor that needs no residual bounds.
+void direction_entries(const ReducedBasis &basis, const ReducedDirection &d,
+                       std::vector<double> &entry);
+
 /// g >= 0 with H_BB + g I positive semidefinite: over the rows of the basis' part of H, the largest
 /// sum of the magnitudes beside the diagonal less the diagonal entry, rounded up, or 0. So it is 0
 /// where the diagonal outweighs its rows by more than the rounding. +inf if an entry or a
