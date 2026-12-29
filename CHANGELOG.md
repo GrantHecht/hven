@@ -192,6 +192,13 @@ reads the first level-2 heading as the release's version. At the release it beco
     lost none; factorizations were typically 3 % more, and 26 % more in total, spent on solves that
     ended at 100 before.
 
+#### SQP: removed experimental options
+
+- **Removed: experimental key `sqp.trust_region_reset` (id 19).** An accepted step carries its radius
+  on, as with the key off, which was the default. Our test runs showed no gain from the key, and the
+  convergence proof does not need it: a carried radius never falls below `trust_region_min`. Setting
+  the key throws and names it as removed.
+
 #### SQP warm start
 
 - **Changed: a refused warm start says whether the declared dimensions or the bound structure

@@ -108,19 +108,6 @@
     X(6, row_scaling_power_of_two, false, false, r_any(), "0.2.0",                                \
       "Round each row factor to the nearest power of two after the clamp. Read when the row "     \
       "layer runs.")                                                                               \
-    X(19, trust_region_reset, false, false, r_any(), "0.2.1",                                      \
-      "EXPERIMENTAL -- the default is pending a decision on the evidence. True: every major "      \
-      "iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min, "    \
-      "0.1 * trust_region_initial) (+inf read as trust_region_max), the radius a restoration "     \
-      "already resumes at: after an accepted step the radius is max(Delta, Delta0), the growth "   \
-      "rule applied first, and a warm-started radius is raised to Delta0 too. This is the "        \
-      "start-of-iteration reset of Fletcher-Leyffer-Toint 2002 (Fig. 2, 'initialize rho >= "       \
-      "rho0') and of Kiessling-Leyffer-Vanaret (Algorithm 3), on which their convergence proofs "  \
-      "rely (FLT02 Theorem 7). Rejections still shrink the radius within an iteration (below the "  \
-      "rejected step's norm under sqp.trust_region_shrink_to_step), and the "    \
-      "floor still requests restoration. The restoration sub-solve runs under the key too, its "    \
-      "Delta0 read off its own initial radius (the larger of the radius at entry and Delta0). False " \
-      "(the default): an accepted step carries its radius on, however small.")                   \
     X(22, trust_region_shrink_to_step, false, false, r_any(), "0.2.1",                             \
       "EXPERIMENTAL -- the default is pending a decision on the evidence. True: a rejected trial " \
       "shrinks the trust-region radius to half of min(Delta, ||d||inf), d the subproblem step "    \
@@ -421,7 +408,9 @@
       "kFunnel or kMerit (no filter). Set true while ipm.line_search_alpha_min is false as the "   \
       "solve reads it (an unset key under kClassicMerit included) it is refused: without that "    \
       "key every step accepted above theta_min already augments the filter.")
-#define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
+#define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X)                                                       \
+    X(19, SqpTrustRegionReset, "sqp.trust_region_reset", kRemoved, "0.2.3",                        \
+      "an accepted step carries its radius on, and a warm-started radius is not raised")
 
 #if defined(HVEN_TESTING)
 // TEST-ONLY ROWS (docs/testing.md, "the registry probe"): compiled only into the HVEN_TESTING

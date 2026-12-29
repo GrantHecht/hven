@@ -313,7 +313,12 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
                         r.name == "experimental.ipm.step_residual_test" ||
                         r.name == "experimental.ipm.filter_augment_above_theta_min")
                 << r.name;
-    const auto &dead = hven::removed_experimental_options();
+    std::vector<hven::RemovedExperimentalOption> dead; // the test build's own rows
+    for (const hven::RemovedExperimentalOption &r : hven::removed_experimental_options()) {
+        if (r.id >= 4294967000u) {
+            dead.push_back(r);
+        }
+    }
     ASSERT_EQ(dead.size(), 3U);
     EXPECT_EQ(dead[0].id, 4294967281u);
     EXPECT_EQ(dead[0].tag, "ProbeRetyped");

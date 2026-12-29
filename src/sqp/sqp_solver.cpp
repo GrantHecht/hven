@@ -7583,7 +7583,6 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     if (warm_state_ingest && warm.tr_radius >= 0.0) {
         delta = std::clamp(warm.tr_radius, opts_.trust_region_min, opts_.trust_region_initial);
     }
-    delta = start_of_iteration_radius(delta);
     // THE PROXIMAL CARRY, INGESTED. `warm_state_ingest`, NOT `warm_ingest`,
     // and for exactly the reason the radius immediately above uses it: a
     // proximal level is a statement about how hard ONE model's subproblems
@@ -8447,8 +8446,7 @@ void SqpSolverImpl::remember_unjudged_subproblem(SolveState &st, const MajorStat
 // more from an infinite radius. A rejection halves the region too. A zero step, or a cold start
 // after a failed subproblem, keeps it, and nothing here bounds their number: an answer allows the
 // next cold start, and a judged step, also a failed subproblem's own that is refused, empties the
-// list of those asked. Then only a limit of the solve is sure to end the run, as it is with the
-// experimental trust_region_reset, which lets a zero step widen the region.
+// list of those asked. Then only a limit of the solve is sure to end the run.
 bool SqpSolverImpl::take_left_end(SolveState &st, MajorState &mj) {
     if (!mj.left_end || mj.row.elastic_applied) { // the ladder's step is its own
         return false;
@@ -15165,9 +15163,6 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                    mj.row.verdict == StepVerdict::kAcceptFeasibilityStep)) {
                 st.delta = std::min(st.delta * kTrGrowFactor, opts_.trust_region_max);
             }
-            // THE START-OF-ITERATION RESET (sqp.trust_region_reset): the next major's
-            // first subproblem gets at least Delta0, after the growth rule.
-            st.delta = start_of_iteration_radius(st.delta);
             // THE QN PAIR'S OLD HALF, taken before the commit moves the iterate.
             Vec qn_x_old;
             NlpEval qn_ev_old;
@@ -15521,19 +15516,6 @@ double SqpSolverImpl::radius_below_step(double delta, double step_inf) const {
 
 bool SqpSolverImpl::rejection_hits_floor(double delta, double step_inf) const {
     return std::isfinite(delta) && rejected_radius(delta, step_inf) < opts_.trust_region_min;
-}
-
-double SqpSolverImpl::start_of_iteration_radius(double delta) const {
-    // FLT02 Fig. 2 ("initialize rho >= rho0") and KLV Algorithm 3 ("ensure Delta >=
-    // max(Delta0, Delta(k))"), with Delta0 the radius a restoration resumes at, so the
-    // resume and every other outer iteration start from the same constant. FLT02
-    // Theorem 7 does not need the reset: its f-type case needs the accepted radius
-    // bounded below by a positive constant, which the reset gives as min(rho_bar/2,
-    // rho0), and a carried radius already has one, because it never falls below
-    // trust_region_min (a rejection that would cross the floor leaves the inner loop:
-    // see THE RADIUS FLOOR), so the bound is min(rho_bar/2, trust_region_min). Off
-    // the key: no change.
-    return experimental_.trust_region_reset ? std::max(delta, restoration_restart_radius()) : delta;
 }
 
 double SqpSolverImpl::restoration_restart_radius() const {

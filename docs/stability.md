@@ -98,7 +98,7 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   throw `std::invalid_argument` naming the key. A key set on the engine it does not apply to is
   refused by that engine's `validate()` (`include/hven/solver/experimental_options.h`).
 - Key ids are append-only and never reused, and tag names are never reused. A removed key's id
-  moves to the library's tombstone table (`include/hven/experimental/option_list.h`), and
+  moves to the library's tombstone table (`include/hven/detail/core/experimental_registry.h`), and
   `removed_experimental_options()` lists the tombstones (`options_reference.h`).
 - Every live key records the release that added it. In 0.2.0 every key's `since` is `"0.2.0"`,
   and no non-experimental row has one. Those six keys are SQP-scope. 0.2.1 adds three SQP-scope
@@ -112,9 +112,9 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   `ipm.gradient_scaling` (21), `ipm.published_multiplier_estimate` (23),
   `ipm.step_residual_test` (25) and `ipm.filter_augment_above_theta_min` (27), all with `since`
   `"0.2.1"`; id 24 was never assigned. 0.2.3 adds one SQP-scope key, `sqp.certify_second_order`
-  (id 28). No key has been removed yet. The test
-  `ExperimentalOptions.TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists`
-  (`tests/solver/test_experimental_options.cpp`) checks this exact list.
+  (id 28). 0.2.3 removes `sqp.trust_region_reset` (id 19). The test
+  `ExperimentalOptions.TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys`
+  (`tests/solver/test_experimental_options.cpp`) checks these exact lists.
 
 ### Removed enumerator values
 

@@ -34,7 +34,6 @@
     X(IpmSlackResetRule, 16, "ipm.slack_reset_rule", Index)                                \
     X(IpmMonotoneBarrier, 17, "ipm.monotone_barrier", bool)                                \
     X(IpmPublishedInertiaCorrection, 18, "ipm.published_inertia_correction", bool)         \
-    X(SqpTrustRegionReset, 19, "sqp.trust_region_reset", bool)                             \
     X(IpmRelaxInequalityRows, 20, "ipm.relax_inequality_rows", bool)                       \
     X(IpmGradientScaling, 21, "ipm.gradient_scaling", bool)                                \
     X(SqpTrustRegionShrinkToStep, 22, "sqp.trust_region_shrink_to_step", bool)             \

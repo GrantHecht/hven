@@ -101,7 +101,7 @@ TEST(ExperimentalOptions, TheDefaultOptionsDumpPrintsNoExperimentalLine) {
     EXPECT_EQ(sqp.str().find("experimental"), std::string::npos);
 }
 
-TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists) {
+TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys) {
     std::vector<std::string> ipm_exp, sqp_exp;
     for (const auto *rows : {&hven::ipm_option_info(), &hven::sqp_option_info()}) {
         for (const hven::OptionInfo &r : *rows) {
@@ -112,7 +112,6 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
             }
             // 0.2.1 added the interior-point engine's keys and three SQP-scope keys, 0.2.3 one.
             const bool since_021 = r.name.rfind("experimental.ipm.", 0) == 0 ||
-                                   r.name == "experimental.sqp.trust_region_reset" ||
                                    r.name == "experimental.sqp.trust_region_shrink_to_step" ||
                                    r.name == "experimental.qp.restore_face_before_pricing";
             const bool since_023 = r.name == "experimental.sqp.certify_second_order";
@@ -134,16 +133,28 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
             "experimental.ipm.relax_inequality_rows", "experimental.ipm.gradient_scaling",
             "experimental.ipm.published_multiplier_estimate", "experimental.ipm.step_residual_test",
             "experimental.ipm.filter_augment_above_theta_min"}));
-    EXPECT_EQ(
-        sqp_exp,
-        (std::vector<std::string>{
-            "experimental.qp.stationarity_witness_reading", "experimental.qp.converged_refinement",
-            "experimental.qp.strict_row_certificate", "experimental.sqp.restoration_slack_reset",
-            "experimental.sqp.restoration_proximity", "experimental.sqp.row_scaling_power_of_two",
-            "experimental.sqp.trust_region_reset", "experimental.sqp.trust_region_shrink_to_step",
-            "experimental.qp.restore_face_before_pricing",
-            "experimental.sqp.certify_second_order"}));
-    EXPECT_TRUE(hven::removed_experimental_options().empty());
+    EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
+                                                 "experimental.qp.converged_refinement",
+                                                 "experimental.qp.strict_row_certificate",
+                                                 "experimental.sqp.restoration_slack_reset",
+                                                 "experimental.sqp.restoration_proximity",
+                                                 "experimental.sqp.row_scaling_power_of_two",
+                                                 "experimental.sqp.trust_region_shrink_to_step",
+                                                 "experimental.qp.restore_face_before_pricing",
+                                                 "experimental.sqp.certify_second_order"}));
+    std::vector<std::string> removed;
+    for (const hven::RemovedExperimentalOption &r : hven::removed_experimental_options()) {
+        removed.push_back(std::to_string(r.id) + " " + r.name + " " + r.kind + " " + r.removed_in);
+        hven::SqpOptions o;
+        try {
+            o.experimental.set(r.name, "true");
+            ADD_FAILURE() << r.name << " can still be set";
+        } catch (const std::invalid_argument &e) {
+            EXPECT_NE(std::string(e.what()).find(r.name), std::string::npos) << e.what();
+            EXPECT_NE(std::string(e.what()).find(r.replacement), std::string::npos) << e.what();
+        }
+    }
+    EXPECT_EQ(removed, (std::vector<std::string>{"19 sqp.trust_region_reset removed 0.2.3"}));
     EXPECT_TRUE(hven::removed_experimental_counters().empty());
 }
 
@@ -191,8 +202,7 @@ TEST(ExperimentalOptions, TheSqpKeysDefaultOffRefuseOutOfRangeAndAreSqpScoped) {
     EXPECT_NO_THROW(hven::validate(o)) << "0 is the term's OFF state";
     // SQP-scoped: each key refuses in an IpmOptions at validate().
     for (const char *name : {"sqp.restoration_slack_reset", "sqp.restoration_proximity",
-                             "sqp.row_scaling_power_of_two", "sqp.trust_region_reset",
-                             "sqp.trust_region_shrink_to_step"}) {
+                             "sqp.row_scaling_power_of_two", "sqp.trust_region_shrink_to_step"}) {
         hven::IpmOptions ipm;
         ipm.experimental.set(
             name,
