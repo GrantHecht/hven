@@ -4945,7 +4945,7 @@ detail::SqpWarmState SqpSolverImpl::consume_payload(const AssemblyEvalSeam &seam
     ipqp_staged_seed_.reset();
     payload_polish_ignored_ = 0;
 
-    // THE MULTIPLIERS-ONLY SEED, decided once and read four times below.
+    // THE MULTIPLIERS-ONLY SEED, decided once and read below.
     // An EMPTY `primal_` is the seed form: the payload carries prices
     // and no point, and this call's own `x0` is the start. `require_consistent
     // _core` has already refused the half-empty shapes at the hand-over, so an
@@ -5069,25 +5069,6 @@ detail::SqpWarmState SqpSolverImpl::consume_payload(const AssemblyEvalSeam &seam
     // caller's own `x0` is validated by solve_impl -- so the object resolves
     // kSeeded through the ORDINARY seeded gate. Nothing here special-cases the
     // level.
-    if (multipliers_only) {
-        if (find_ipm_polish(data) != nullptr) {
-            ++payload_polish_ignored_;
-        }
-        detail::SqpWarmState warm;
-        warm.x = x0;
-        warm.lambda_e = detail::WarmStartAccess::eq(data);
-        warm.lambda_i = detail::WarmStartAccess::iq(data);
-        // SIZED AND ZERO, not the payload's empty block: `z` is never ingested
-        // by this engine on any route, and a sized zero vector is what every
-        // other producer here hands over for "no bound prices to offer".
-        warm.z = Vec::Zero(seam.n());
-        warm.ineq_active.assign(static_cast<std::size_t>(seam.mi()), 0);
-        warm.bound_active.assign(static_cast<std::size_t>(seam.n()), 0);
-        warm.qp_working_set = WorkingSet(seam.n(), seam.mi());
-        warm.structure_hash = 0;
-        warm.valid = true;
-        return warm;
-    }
 
     // THE CROSSOVER, when the value carries the interior-point engine's own
     // hand-off. to_sqp_warm_start is THE bridge and nothing here duplicates it:
@@ -5097,11 +5078,15 @@ detail::SqpWarmState SqpSolverImpl::consume_payload(const AssemblyEvalSeam &seam
     // fail here; a duplicated tag and a malformed payload were refused at the
     // hand-over.
     if (find_ipm_polish(data) != nullptr) {
-        return detail::to_sqp_warm_state(data, seam.lower(), seam.upper(), live);
+        if (!multipliers_only) {
+            return detail::to_sqp_warm_state(data, seam.lower(), seam.upper(), live);
+        }
+        ++payload_polish_ignored_;
     }
 
     // CORE-ONLY -- the shape every producer that is not this project's
-    // interior-point engine emits. The four blocks go across verbatim; NO
+    // interior-point engine emits, and THE MULTIPLIERS-ONLY SEED, whose point is
+    // x0. All that the payload carries goes across verbatim; NO
     // ACTIVITY IS ATTRIBUTED, because the currency's core carries none and
     // inventing one would hand the first subproblem a working set nothing
     // measured.
@@ -5114,10 +5099,13 @@ detail::SqpWarmState SqpSolverImpl::consume_payload(const AssemblyEvalSeam &seam
     // structure_hash STAYS 0: it fingerprints assembled matrices this value
     // never saw and could not carry, which is what caps the level at kSeeded.
     detail::SqpWarmState warm;
-    warm.x = detail::WarmStartAccess::primal(data);
+    warm.x = multipliers_only ? x0 : detail::WarmStartAccess::primal(data);
     warm.lambda_e = detail::WarmStartAccess::eq(data);
     warm.lambda_i = detail::WarmStartAccess::iq(data);
-    warm.z = detail::WarmStartAccess::bound(data);
+    // SIZED AND ZERO for a seed of multipliers, not the payload's empty block: `z` is never
+    // ingested by this engine on any route, and a sized zero vector is what every other producer
+    // here hands over for "no bound prices to offer".
+    warm.z = multipliers_only ? Vec(Vec::Zero(seam.n())) : detail::WarmStartAccess::bound(data);
     warm.ineq_active.assign(static_cast<std::size_t>(seam.mi()), 0);
     warm.bound_active.assign(static_cast<std::size_t>(seam.n()), 0);
     warm.qp_working_set = WorkingSet(seam.n(), seam.mi());
