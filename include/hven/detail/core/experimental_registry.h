@@ -75,20 +75,6 @@
       "the walk prices at the regularized point. Owns no counter (the re-solves count in "        \
       "terminal_mu_refines / terminal_mu_refine_rescues).")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
-    X(4, restoration_slack_reset, false, false, r_any(), "0.2.0",                                 \
-      "EXPERIMENTAL — the decision on the data in docs/notes/2026-12-restoration-speed.md "        \
-      "section 5 is pending. "                                                                     \
-      "Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at " \
-      "their closed form. The restoration phase's slack reset (2026-12 restoration speed). "      \
-      "True: a trial of the restoration sub-solve that the phase funnel refuses for its "         \
-      "ceiling (Eq. (8): the wrapper's own rows left violated by the linearization error of the " \
-      "rows the step moved) is judged once more with its slack block set to the closed form "     \
-      "for its x (`RestorationModel::reset_slacks`), where those rows hold and the phase "        \
-      "objective is the parent's l1 violation; it is taken only if that violation falls. The "    \
-      "ceiling is an absolute width, so without the reset a phase restoring a violation of "      \
-      "1e4..1e6 is held to steps whose curved rows move under ~100 units. One more values "       \
-      "evaluation per such trial. False (the default, pending a decision on the data in "         \
-      "docs/notes/2026-12-restoration-speed.md section 5): the refusal stands.")                  \
     X(5, restoration_proximity, 0.0, 0.0, r_ge(0.0), "0.2.0",                                     \
       "EXPERIMENTAL — no calibrated value with a win. "                                            \
       "Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. The "           \
@@ -406,6 +392,8 @@
       "solve reads it (an unset key under kClassicMerit included) it is refused: without that "    \
       "key every step accepted above theta_min already augments the filter.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X)                                                       \
+    X(4, SqpRestorationSlackReset, "sqp.restoration_slack_reset", kRemoved, "0.2.3",               \
+      "a trial that the phase funnel refuses for its ceiling is not judged again")                 \
     X(6, SqpRowScalingPowerOfTwo, "sqp.row_scaling_power_of_two", kRemoved, "0.2.3",               \
       "a row factor is used as computed, not rounded")                                             \
     X(19, SqpTrustRegionReset, "sqp.trust_region_reset", kRemoved, "0.2.3",                        \

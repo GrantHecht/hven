@@ -3503,12 +3503,6 @@ class SqpSolverImpl {
     // @p ctx.f_new is read there; where it is accepted @p x and @p ev are replaced by that point.
     StepVerdict judge_trial(SolveState &st, AssemblyEvalSeam &seam, StepContext &ctx, Vec &x,
                             NlpEval &ev);
-    // THE SLACK RESET (sqp.restoration_slack_reset): on the phase's sub-driver,
-    // a measured trial point's slack block is set to its closed form and the point measured
-    // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are
-    // not finite, @p ev is returned unchanged. @p x and @p ev are the trial and its values.
-    void reset_restoration_trial(AssemblyEvalSeam &seam, Vec &x, NlpEval &ev,
-                                 EvaluationErrors &log) const;
     // THE PHASE'S STALL WINDOW, owned by the parent's phase and shared by
     // its runs; null on every other driver. `restoration_stall_offset_` is the phase's
     // factorizations spent before this run, so the window reads the phase's cumulative count.

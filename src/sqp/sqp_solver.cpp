@@ -14593,77 +14593,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
 #endif
     }
 
-    // THE SLACK RESET (sqp.restoration_slack_reset; 2026-12 restoration speed),
-    // on the restoration phase's sub-driver only: a trial the phase funnel refused for its
-    // CEILING (Eq. (8)) -- the wrapper's own rows left violated by the linearization error of
-    // the rows the step moved -- is judged once more with its slacks set to their closed form
-    // for its x, where those rows hold and the objective is the parent's l1 violation. The
-    // ceiling is an absolute width (kFunnelTauBar = 100 in raw row units, the phase's h0 being
-    // 0 by construction), so without this a phase restoring a violation of 1e4..1e6 is held to
-    // steps whose curved rows move under 100 units (LAKES, HS99EXP, NET3). IPOPT's analogue is
-    // its restoration-within-restoration, which resets p and n to their closed form when the
-    // restoration line search fails (IpRestoRestoPhase.cpp). The reset trial is accepted only
-    // if it lowers the parent violation: an h-type acceptance on the width alone that does not
-    // would trade the one measure the phase exists for against an artificial one: the parent's
-    // l1 violation at the reset trial must be strictly below its value at the current phase
-    // iterate (read from the wrapper's rows, not from the wrapper objective). A trial accepted
-    // this way is committed as the ordinary trial (no SOC point is involved).
-    if (verdict == StepVerdict::kReject && reject_cause == detail::RejectCause::kFunnelCeiling &&
-        !mj.soc_applied && is_restoration_sub_driver_ && restoration_wrapper_ != nullptr &&
-        experimental_.restoration_slack_reset && mj.ev_trial.all_finite) {
-        Vec x_reset = mj.x_trial;
-        NlpEval ev_reset = mj.ev_trial;
-        reset_restoration_trial(seam, x_reset, ev_reset, st.out.evaluation_errors);
-        ++st.out.counters.diagnostics.evals_values;
-        if (ev_reset.all_finite) {
-            StepContext reset_ctx = mj.ctx;
-            reset_ctx.f_new = ev_reset.f;
-            reset_ctx.h_new = constraint_violation_l1(ev_reset);
-#ifdef HVEN_TESTING
-            const auto *seam_funnel = dynamic_cast<const FunnelStrategy *>(st.strategy.get());
-            const double seam_width_before = seam_funnel ? seam_funnel->width() : 0.0;
-            if (detail::testing::SqpLadderSeam::reset_judged_h_type) {
-                reset_ctx.pred_df = -1.0;
-            }
-#endif
-            const StepVerdict reset_verdict = st.strategy->judge(reset_ctx);
-            // THE PARENT'S violation, read back out of the wrapper's own rows at the current
-            // phase iterate and at the reset trial: the wrapper objective (`f_new`, `f_old`)
-            // is the slack sum plus the proximal term, which at non-closed-form slacks is not
-            // the parent violation, so it cannot say whether the phase's own purpose advanced.
-            const double parent_h_old =
-                restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci);
-            const double parent_h_reset =
-                restoration_wrapper_->original_violation_l1(x_reset, ev_reset.ce, ev_reset.ci);
-            const bool accepted = reset_verdict == StepVerdict::kAcceptObjectiveStep ||
-                                  reset_verdict == StepVerdict::kAcceptFeasibilityStep;
-            bool admitted = detail::slack_reset_admits(accepted, parent_h_old, parent_h_reset);
-#ifdef HVEN_TESTING
-            if (detail::testing::SqpLadderSeam::refuse_slack_reset) {
-                admitted = false;
-            }
-#endif
-            if (admitted) {
-                verdict = reset_verdict;
-                mj.x_trial = std::move(x_reset);
-                mj.ev_trial = std::move(ev_reset);
-                mj.ctx = reset_ctx;
-            } else if (accepted) {
-                // Refused: the judgement moved the funnel; put it back.
-                if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.strategy.get())) {
-#ifdef HVEN_TESTING
-                    const double seam_width_judged = funnel->width();
-#endif
-                    funnel->retract_last_judgement();
-#ifdef HVEN_TESTING
-                    detail::testing::SqpLadderSeam::reset_refusals.push_back(
-                        {seam_width_before, seam_width_judged, funnel->width()});
-#endif
-                }
-            }
-        }
-    }
-
     // `ev_trial`'s OWN FATE is now decided -- verdict and
     // soc_applied are both final. It is UPGRADED (evals_full, at the
     // direct-accept branch further below) only when this trial is
@@ -17042,25 +16971,6 @@ StepVerdict SqpSolverImpl::judge_trial(SolveState &st, AssemblyEvalSeam &seam, S
         ev = std::move(ev_closed);
     }
     return verdict;
-}
-
-// THE SLACK RESET (sqp.restoration_slack_reset; 2026-12 restoration speed).
-// The phase's QP moves the slacks along their linearization, so at a trial where a curved row
-// has moved away from its linearization the wrapper's own rows are violated by that error and
-// its objective is the QP's slack sum rather than the parent's violation. Resetting the slacks
-// to their closed form for the trial's x makes the wrapper's rows hold and its objective the
-// parent's l1 violation there, so the phase judges the step by the actual violation reduction
-// against the prediction (as an l1 trust-region method does), not by the linearization error
-// against its own funnel's width. ONE MORE VALUES EVALUATION per measured trial: the second
-// measurement is the model's own, so the judged values are never an arithmetic patch.
-void SqpSolverImpl::reset_restoration_trial(AssemblyEvalSeam &seam, Vec &x, NlpEval &ev,
-                                            EvaluationErrors &log) const {
-    if (!is_restoration_sub_driver_ || restoration_wrapper_ == nullptr ||
-        !experimental_.restoration_slack_reset || !ev.all_finite) {
-        return;
-    }
-    restoration_wrapper_->reset_slacks(x, ev.ce, ev.ci);
-    ev = trial_values(seam, x, log);
 }
 
 } // namespace hven

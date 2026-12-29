@@ -19,7 +19,6 @@
     X(QpStationarityWitnessReading, 1, "qp.stationarity_witness_reading", bool)            \
     X(QpConvergedRefinement, 2, "qp.converged_refinement", bool)                          \
     X(QpStrictRowCertificate, 3, "qp.strict_row_certificate", bool)                        \
-    X(SqpRestorationSlackReset, 4, "sqp.restoration_slack_reset", bool)                    \
     X(SqpRestorationProximity, 5, "sqp.restoration_proximity", double)                     \
     X(IpmLineSearchAlphaMin, 7, "ipm.line_search_alpha_min", bool)                         \
     X(IpmAcceptanceResetOnFreeMu, 8, "ipm.acceptance_reset_on_free_mu", bool)              \

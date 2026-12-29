@@ -100,19 +100,20 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
 - Key ids are append-only and never reused, and tag names are never reused. A removed key's id
   moves to the library's tombstone table (`include/hven/detail/core/experimental_registry.h`), and
   `removed_experimental_options()` lists the tombstones (`options_reference.h`).
-- Every live key records the release that added it. In 0.2.0 every key's `since` is `"0.2.0"`,
-  and no non-experimental row has one. Those six keys are SQP-scope. 0.2.1 adds three SQP-scope
-  keys, `sqp.trust_region_reset` (id 19), `sqp.trust_region_shrink_to_step` (id 22) and
+- Every live key records the release that added it. In 0.2.0 every key's `since` is `"0.2.0"`, and
+  no non-experimental row has one. Those six keys are SQP-scope. 0.2.1 adds three SQP-scope keys,
+  `sqp.trust_region_reset` (id 19), `sqp.trust_region_shrink_to_step` (id 22) and
   `qp.restore_face_before_pricing` (id 26), and the interior-point engine's first seventeen,
   `ipm.line_search_alpha_min`, `ipm.acceptance_reset_on_free_mu`,
   `ipm.perturbed_pivot_curvature_test`, `ipm.barrier_model_slope`, `ipm.unit_multiplier_start`,
   `ipm.free_mu_sigma_min`, `ipm.slack_multiplier_clamp`, `ipm.primal_divergence_test`,
   `ipm.undamped_bound_multiplier_step`, `ipm.slack_reset_rule`, `ipm.monotone_barrier`,
   `ipm.published_inertia_correction` (ids 7 to 18), `ipm.relax_inequality_rows` (20),
-  `ipm.gradient_scaling` (21), `ipm.published_multiplier_estimate` (23),
-  `ipm.step_residual_test` (25) and `ipm.filter_augment_above_theta_min` (27), all with `since`
-  `"0.2.1"`; id 24 was never assigned. 0.2.3 adds one SQP-scope key, `sqp.certify_second_order`
-  (id 28). 0.2.3 removes `sqp.row_scaling_power_of_two` (id 6) and `sqp.trust_region_reset` (id 19). The test
+  `ipm.gradient_scaling` (21), `ipm.published_multiplier_estimate` (23), `ipm.step_residual_test`
+  (25) and `ipm.filter_augment_above_theta_min` (27), all with `since` `"0.2.1"`; id 24 was never
+  assigned. 0.2.3 adds one SQP-scope key, `sqp.certify_second_order` (id 28). 0.2.3 removes
+  `sqp.restoration_slack_reset` (id 4), `sqp.row_scaling_power_of_two` (id 6) and
+  `sqp.trust_region_reset` (id 19). The test
   `ExperimentalOptions.TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys`
   (`tests/solver/test_experimental_options.cpp`) checks these exact lists.
 

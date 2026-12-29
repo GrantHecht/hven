@@ -201,6 +201,11 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Removed: experimental key `sqp.row_scaling_power_of_two` (id 6).** Row factors are used as they
   are computed, as with the key off, which was the default. Setting the key throws and names it as
   removed.
+- **Removed: experimental key `sqp.restoration_slack_reset` (id 4).** In a restoration phase judged by
+  the funnel, a trial refused for the funnel's ceiling stays refused, as with the key off, which was
+  the default. The internal active-set kernel's restoration phase, which no option selects, measures
+  every trial at its closed-form slacks and has no use for the key. Setting the key throws and names
+  it as removed.
 
 #### SQP warm start
 

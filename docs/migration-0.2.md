@@ -1315,9 +1315,9 @@ default, which is the removed field's default, so a caller that never set them s
 | a negative, NaN or infinite `restoration_proximity` refused by the solver's `validate()` ("... 0 is OFF") | refused at `set` by the registry's range check ("experimental option 'sqp.restoration_proximity' (v) must be finite, >= 0"), and re-checked by `validate()`; `restoration_proximity > 0` with `QnMode::kLbfgsDamped` is still refused by `validate()`, the message now naming `sqp.restoration_proximity` |
 
 Naming a removed field is a compile error; replace the assignment by the `set` call. An interior-point
-options object refuses the three keys as SQP-only. 0.2.3 removes `sqp.row_scaling_power_of_two`
-again: it throws at `set`, and leaving it out is the solve with it off. Rebuild: `SqpOptions` and `SqpAdvancedOptions`
-change size.
+options object refuses the three keys as SQP-only. 0.2.3 removes `sqp.restoration_slack_reset` and
+`sqp.row_scaling_power_of_two` again: they throw at `set`, and leaving them out is the solve with
+them off. Rebuild: `SqpOptions` and `SqpAdvancedOptions` change size.
 
 ## Why a QP subproblem ended `kInexact` (M8)
 

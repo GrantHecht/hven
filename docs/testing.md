@@ -1455,20 +1455,6 @@ wherever the walk stopped, the injected one is the solved optimum, so a fixture
 reading the iterate after a forced failure reads a better point than the engine
 would hand back. Fixtures: `tests/sqp/seam/test_sqp_ladder_seams.cpp`
 (`SqpLadderSeam.*`), compiled into `hven_sqp_seam_tests` beside the fifth seam's (the two sources of that executable since RS-6a).
-Three more members serve the restoration slack reset (the experimental key `sqp.restoration_slack_reset`, 2026-12),
-all read in the restoration sub-driver's reset block in `src/sqp/sqp_solver.cpp`:
-`refuse_slack_reset` refuses every reset trial the phase funnel judged acceptable, as the
-parent-violation test does for a trial that does not lower the parent's violation;
-`reset_judged_h_type` judges the reset trial with a non-positive predicted decrease, so the
-funnel reads it as an h-type trial and an acceptance moves the width (no small fixture's phase
-step has `pred_df <= 0`: that is a nonconvex phase QP's step); and `reset_refusals` records, per
-refusal, the funnel width before the judgement, right after it, and after the refusal is
-settled. Faithful for one question: a refused reset must put the funnel's judgement back
-(`retract_last_judgement`). Fixture: `SqpLadderSeam.ARefusedSlackResetRestoresThePriorFunnelWidth`
-(forced pass: 15 width-moving refusals, all restored; with the `retract_last_judgement()` call
-removed it fails on every one of them). The seam changes no production code path: `HVEN_TESTING`
-only, and the three members are inert at their defaults.
-
 Five more members serve the optimal-answer guard (v0.2.1): `corrupt_optimal_qps`,
 `corrupt_soc_qps` and `corrupt_elastic_rungs` break that many kOptimal answers of, respectively, the
 top-level driver's main subproblem (any kernel or tier, not the certified fallback's), its
