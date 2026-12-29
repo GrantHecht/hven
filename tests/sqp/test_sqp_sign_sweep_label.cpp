@@ -592,7 +592,7 @@ TEST(SqpSignSweepLabel, AnAcceptableLabelReadsTheBoundProductsAtTheReturnedPrice
         const auto solve_with = [&](double price, double row_price) {
             SqpSolver solver(o);
             if (kernel) {
-                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
             }
             model->price_ = price;
             hven::Problem problem(model);
@@ -653,7 +653,7 @@ TEST(SqpSignSweepLabel, AnAcceptableLabelReadsTheReturnedBoundMultipliers) {
         o.trust_region_initial = 0.11;
         SqpSolver solver(o);
         if (kernel) {
-            hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
         }
         hven::Problem problem(std::make_shared<TwoCurvedRows>());
         Vec start(2);

@@ -388,6 +388,12 @@ class RelativeEndTestSolve : public ::testing::TestWithParam<bool> {
 INSTANTIATE_TEST_SUITE_P(Engines, RelativeEndTestSolve, ::testing::Bool(),
                          [](const auto &i) { return i.param ? "Kernel" : "Walk"; });
 
+// Ways through a phase that are arranged for the walk's. A phase of the kernel is judged by the
+// violation and takes others (test_kernel_restoration_seams.cpp).
+class RelativeEndTestWalkPhase : public RelativeEndTestSolve {};
+INSTANTIATE_TEST_SUITE_P(Engines, RelativeEndTestWalkPhase, ::testing::Values(false),
+                         [](const auto &) { return "Walk"; });
+
 TEST_P(RelativeEndTestSolve, ASquareWrittenOutThatRoundsAboveZeroIsNotCalledInfeasible) {
     // sum q_j (x_j - a_j)^2 <= rest, written out, from x = a: the slope is zero, the exact value is
     // not positive, and the last place of the terms is 1.5e-5.
@@ -536,7 +542,7 @@ Problem failing_phase_with_two_measures() {
     return p;
 }
 
-TEST_P(RelativeEndTestSolve, AFailedPhaseReportsTheLeastViolationItMeasured) {
+TEST_P(RelativeEndTestWalkPhase, AFailedPhaseReportsTheLeastViolationItMeasured) {
     for (const bool two_measures : {false, true}) {
         SCOPED_TRACE(two_measures);
         const Problem p = two_measures ? failing_phase_with_two_measures() : failing_phase();
@@ -690,16 +696,18 @@ TEST_P(RelativeEndTestSolve, AFeasiblePointWithoutAnObjectiveIsNotResumedFrom) {
                          : phase_that_passes_a_feasible_point();
         p.no_objective = [&p](const Vec &x) { return p.largest_miss(x) <= kTol; };
         const SqpResult s = solve(p, 10.0, !only);
-        EXPECT_EQ(s.status, only ? SolveStatus::kStalled : SolveStatus::kNumericalError)
+        // The kernel's phase ends at the only feasible point.
+        const bool stalled = only && !GetParam();
+        EXPECT_EQ(s.status, stalled ? SolveStatus::kStalled : SolveStatus::kNumericalError)
             << s.message;
-        EXPECT_EQ(s.stop_reason, only ? StopReason::kNone : StopReason::kRestorationNonFinite);
+        EXPECT_EQ(s.stop_reason, stalled ? StopReason::kNone : StopReason::kRestorationNonFinite);
         EXPECT_FALSE(s.infeasibility_certified);
         EXPECT_EQ(s.infeasibility_second_order, SecondOrderCheckState::kNotRun);
         EXPECT_GT(p.largest_miss(s.x), kTol) << "not the point without an objective";
     }
 }
 
-TEST_P(RelativeEndTestSolve, AnEntryPointThatIsHandedBackKeepsItsMultipliers) {
+TEST_P(RelativeEndTestWalkPhase, AnEntryPointThatIsHandedBackKeepsItsMultipliers) {
     // -x^2 / 2 - 3 x - 6 = 0 has no solution: it is missed by 3 / 2 + (x + 3)^2 / 2, least at -3.
     // Whether a phase gets there or fails on its way is a matter of the last digits, so the way is
     // closed: within 0.32 of -3 the row has a value at one point only, the first at which it is
@@ -776,11 +784,13 @@ TEST_P(RelativeEndTestSolve, TheSecondOrderCheckIsAskedWhereOnlyTheSlopeTestFail
     p.grad(0) = 1.0;
     const SqpResult s = solve(p, 1.0);
     EXPECT_EQ(s.status, SolveStatus::kOptimal) << s.message;
-    EXPECT_GE(s.counters.diagnostics.restoration_second_order_escapes, 1);
+    if (!GetParam()) { // the kernel's phase does not come to that point
+        EXPECT_GE(s.counters.diagnostics.restoration_second_order_escapes, 1);
+    }
     EXPECT_LE(p.largest_miss(s.x), kTol);
 }
 
-TEST_P(RelativeEndTestSolve, ARefutedPointThatTheSlopeTestRefusesIsNotCalledInfeasible) {
+TEST_P(RelativeEndTestWalkPhase, ARefutedPointThatTheSlopeTestRefusesIsNotCalledInfeasible) {
     // The same problem without an escape to the lower point. The solve gives the slope test's
     // reason, not the second-order check's, and not the one of rounding in the row's values, of
     // which there is none here.
@@ -792,9 +802,6 @@ TEST_P(RelativeEndTestSolve, ARefutedPointThatTheSlopeTestRefusesIsNotCalledInfe
     o.trust_region_initial = 1.0;
     o.advanced.max_restoration_escapes = 0;
     SqpSolver solver(o);
-    if (GetParam()) {
-        detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
-    }
     const SqpResult s = solver.solve(detail::problem_ref(p), p.start_point());
     EXPECT_GE(s.counters.diagnostics.restoration_second_order_refuted_stops, 1) << "premise";
     EXPECT_NE(s.status, SolveStatus::kInfeasible) << s.message;

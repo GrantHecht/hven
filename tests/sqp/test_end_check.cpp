@@ -248,8 +248,6 @@ SqpOptions certifying() {
     return o;
 }
 
-enum class Engine { kKernelAlone, kKernelAndWalk, kWalk };
-
 struct Solved : SqpResult {
     EndCheckCounts end;
 };
@@ -258,10 +256,9 @@ template <class... Args> Solved run(SqpSolver &s, const NlpModel &m, Args &&...a
     r.end = detail::SqpSolverAccess::impl(s).kernel_counts().end;
     return r;
 }
-SqpSolver solver(const SqpOptions &o, Engine e = Engine::kKernelAlone) {
+SqpSolver solver(const SqpOptions &o, bool kernel = true) {
     SqpSolver s(o);
-    detail::SqpSolverAccess::impl(s).use_active_set_kernel(e != Engine::kWalk,
-                                                           e == Engine::kKernelAndWalk);
+    detail::SqpSolverAccess::impl(s).use_active_set_kernel(kernel);
     return s;
 }
 template <class... Args>
@@ -515,17 +512,15 @@ TEST(EndCheck, ASaddleThatPassesTheTestIsSaidToBeUnproved) {
     EXPECT_EQ(asked.end.iterations, r.end.iterations);
 }
 
-// Not with the walk, alone or behind the kernel, and not with a quasi-Newton Hessian.
-TEST(EndCheck, OnlyWithTheKernelAloneAndExactSecondDerivatives) {
+// Not with the walk, and not with a quasi-Newton Hessian.
+TEST(EndCheck, OnlyWithTheKernelAndExactSecondDerivatives) {
     const Model m = saddle();
-    for (const Engine e : {Engine::kWalk, Engine::kKernelAndWalk}) {
-        SqpSolver s = solver(options(), e);
-        const Solved r = run(s, m);
-        EXPECT_EQ(r.status, SolveStatus::kOptimal);
-        EXPECT_EQ(r.f, 0.0);
-        EXPECT_EQ(r.end.word, EndWord::kNotAsked);
-        EXPECT_FALSE(says(r, "second order")) << r.message;
-    }
+    SqpSolver s = solver(options(), false);
+    const Solved walked = run(s, m);
+    EXPECT_EQ(walked.status, SolveStatus::kOptimal);
+    EXPECT_EQ(walked.f, 0.0);
+    EXPECT_EQ(walked.end.word, EndWord::kNotAsked);
+    EXPECT_FALSE(says(walked, "second order")) << walked.message;
     SqpOptions o = options();
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;
     const Solved r = solve(m, o);
@@ -1017,7 +1012,7 @@ TEST(EndCheck, AStartThatPassesStandsWithoutAHessian) {
         EXPECT_EQ(r.counters.diagnostics.eval_hess_calls, 1);
         EXPECT_EQ(r.evaluation_errors.count, raises ? 1 : 0);
         EXPECT_TRUE(says(r, "the Hessian could not be evaluated at the final point")) << r.message;
-        SqpSolver walk = solver(options(), Engine::kWalk);
+        SqpSolver walk = solver(options(), false);
         EXPECT_EQ(run(walk, m).counters.diagnostics.eval_hess_calls, 0);
         if (raises) { // at a start that is no end it is the caller's
             m.start << 1.0, 0.0;
@@ -1579,7 +1574,7 @@ TEST(EndCheck, AfterALeftEndAWarmStartIsNoOtherSolve) {
     const Model m = saddle();
     SqpOptions o = options();
     o.trust_region_initial = 1.0 / 1024.0;
-    SqpSolver walk = solver(o, Engine::kWalk);
+    SqpSolver walk = solver(o, false);
     const Solved at = run(walk, m);
     ASSERT_EQ(at.x, m.start);
     o.advanced.warm_full_step = true;
@@ -1650,7 +1645,7 @@ TEST(EndCheck, AWarmStartIsCheckedLikeAnyOther) {
     for (const bool fails : {false, true}) {
         SCOPED_TRACE(fails);
         const Model m = fails ? parabolas() : saddle();
-        SqpSolver walk = solver(small, Engine::kWalk);
+        SqpSolver walk = solver(small, false);
         const Solved at = fails ? run(walk, m, weight_on_the_second_row(m)) : run(walk, m);
         ASSERT_EQ(at.x, m.start);
         SqpSolver s = solver(o);

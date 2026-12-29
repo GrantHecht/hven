@@ -90,7 +90,7 @@ Mat matrix(double a, double b, double c) {
     return m;
 }
 
-enum class Engine { kWalk, kKernel, kKernelAndWalk };
+enum class Engine { kWalk, kKernel };
 
 SqpResult solve(const NlpModel &model, Engine engine, double radius = 1.0,
                 double subproblem_radius = kInf) {
@@ -101,7 +101,7 @@ SqpResult solve(const NlpModel &model, Engine engine, double radius = 1.0,
     opts.qp.trust_region_radius = subproblem_radius;
     SqpSolver solver(opts);
     if (engine != Engine::kWalk) {
-        SqpSolverAccess::impl(solver).use_active_set_kernel(true, engine == Engine::kKernelAndWalk);
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }
     return solver.solve(problem_ref(model), model.start_point());
 }
@@ -118,7 +118,7 @@ Followed follow(const NlpModel &model, double radius = 1.0) {
     opts.common.max_iterations = 200;
     opts.trust_region_initial = radius;
     SqpSolver solver(opts);
-    SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     Followed out;
     solver.set_iteration_callback(
         [&out](const IterationEvent &e) {
@@ -145,7 +145,6 @@ TEST(KernelRadius, AnOpenStepThatReachesItsShareWidensOnTheKernelOnly) {
     ASSERT_GT(kernel.history.at(1).sqp->violation_l1, 0.0) << "the premise: the step is open";
     EXPECT_EQ(radius_at(kernel, 1), 2.0);
     EXPECT_EQ(radius_at(solve(model, Engine::kWalk), 1), 1.0);
-    EXPECT_EQ(radius_at(solve(model, Engine::kKernelAndWalk), 1), 1.0);
 }
 
 TEST(KernelRadius, AnOpenStepBelowItsShareKeepsTheRadius) {
@@ -276,9 +275,8 @@ TEST(KernelRadius, TheKernelGoesOnAfterARestorationWithThePhaseRadius) {
     const SqpResult kernel = solve(model, Engine::kKernel);
     EXPECT_EQ(kernel.status, SolveStatus::kOptimal);
     EXPECT_EQ(radius_at(kernel, 1), 1.0);
-    // The others restart at a tenth of the initial radius.
+    // The walk restarts at a tenth of the initial radius.
     EXPECT_DOUBLE_EQ(radius_at(solve(model, Engine::kWalk), 1), 0.1);
-    EXPECT_DOUBLE_EQ(radius_at(solve(model, Engine::kKernelAndWalk), 1), 0.1);
 }
 
 TEST(KernelRadius, ARowThatIsFlatAtTheStartIsSolvedOnTheKernel) {

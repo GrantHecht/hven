@@ -2240,7 +2240,7 @@ FnModel parabola(double c) {
 
 void use_engine(SqpSolver &s, bool kernel) {
     if (kernel) {
-        detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     }
 }
 

@@ -934,7 +934,7 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
         SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the walk");
         SqpSolver short_of(o);
         if (kernel) {
-            hven::detail::SqpSolverAccess::impl(short_of).use_active_set_kernel(true, false);
+            hven::detail::SqpSolverAccess::impl(short_of).use_active_set_kernel(true);
         }
         const SqpResult r = short_of.solve(hven::detail::problem_ref(model), (model).start_point());
         EXPECT_EQ(r.counters.restoration_entries, 1) << "the premise";
@@ -973,7 +973,7 @@ TEST(SqpEqualityBasis, APhaseThatLeavesADroppedRowViolatedGoesOnOverEveryRow) {
             };
             SqpSolver solver(o);
             if (kernel) {
-                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
             }
             // The point each run of the phase starts from, and the equality rows of each
             // sub-solve after the solve's own.
@@ -1333,7 +1333,7 @@ TEST(SqpEqualityBasis, APointNotLowerOverEveryRowCountsIfItIsFeasible) {
         o.common.feasibility_tol = 1e-3;
         SqpSolver solver(o);
 #if defined(HVEN_HAS_QP_KERNEL)
-        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(kernel, false);
+        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(kernel);
 #endif
         const SqpResult r = solver.solve(hven::detail::problem_ref(model), model.start_point());
         ASSERT_EQ(r.equality_basis.dropped_rows.size(), 4u) << "the premise";
@@ -1512,8 +1512,7 @@ TEST(SqpEqualityBasis, ADroppedRowThatPullsAVariableOffItsBoundIsPriced) {
                     o.trust_region_initial = radius;
                     SqpSolver solver(o);
                     if (kernel) {
-                        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true,
-                                                                                          false);
+                        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
                     }
                     return solver.solve(hven::detail::problem_ref(m), m.start_point());
                 };
@@ -1822,7 +1821,7 @@ TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
                 std::optional<std::chrono::steady_clock::time_point> first_event;
                 SqpSolver solver(o);
                 if (kernel) {
-                    hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+                    hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
                 }
                 StopSource source;
                 SolveBudget budget;
@@ -1937,7 +1936,7 @@ TEST(SqpEqualityBasis, ARestorationWithoutAVerdictReturnsTheBestIterateOfBothRun
             const auto solver = [&] {
                 auto s = std::make_unique<SqpSolver>(o);
                 if (kernel) {
-                    hven::detail::SqpSolverAccess::impl(*s).use_active_set_kernel(true, false);
+                    hven::detail::SqpSolverAccess::impl(*s).use_active_set_kernel(true);
                 }
                 return s;
             };
@@ -2059,7 +2058,7 @@ TEST(SqpEqualityBasis, ALaterRestorationReturnsNoPointOfAnEarlierOne) {
                                      i, o.common.max_iterations));
             SqpSolver solver(o);
             if (kernel) {
-                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+                hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
             }
             const auto violation = [&](const Vec &x) { return std::abs(m.eval_ce(x)(0)); };
             double first = std::numeric_limits<double>::infinity(), second = first;

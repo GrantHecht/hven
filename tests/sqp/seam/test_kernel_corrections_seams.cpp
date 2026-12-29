@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // The second-order correction on the active-set kernel, which is where
-// SqpSolverImpl::use_active_set_kernel(true, false) puts it, and the labels the next subproblem
+// SqpSolverImpl::use_active_set_kernel(true) puts it, and the labels the next subproblem
 // starts from: those of the correction if it was taken, and else those of the subproblem whose step
 // it was to correct. Refusals come in through KernelQpAdapterSeam (docs/testing.md), which also
 // shows what a call starts from; the solves behind them are real. Compiled only into
@@ -161,10 +161,10 @@ SqpOptions quiet() {
     return o;
 }
 
-Solved solve(const NlpModel &m, bool walk_behind = false, const SqpOptions &o = quiet()) {
+Solved solve(const NlpModel &m, const SqpOptions &o = quiet()) {
     SqpSolver s(o);
     SqpSolverImpl &impl = SqpSolverAccess::impl(s);
-    impl.use_active_set_kernel(true, walk_behind);
+    impl.use_active_set_kernel(true);
     Solved r{s.solve(problem_ref(m), m.start_point()), {}, {}, {}};
     r.kernel = impl.kernel_counts();
     r.corrections = impl.correction_kernel_counts();
@@ -187,14 +187,6 @@ TEST_F(KernelCorrections, AreTheKernelsWithoutTheWalkBehindIt) {
     // The work of both counts towards the limits of the solve.
     EXPECT_EQ(r.counters.qp_minor_iters, r.kernel.iterations + r.corrections.iterations);
     EXPECT_GE(r.counters.factorizations, r.kernel.factorizations + r.corrections.factorizations);
-}
-
-TEST_F(KernelCorrections, StayTheWalksWithTheWalkBehindTheKernel) {
-    const Solved r = solve(CircleProblem(), /*walk_behind=*/true);
-    ASSERT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_GE(r.walks(InnerPlace::kCorrection), 1);
-    EXPECT_EQ(r.walks(InnerPlace::kCorrection), r.counters.soc_steps);
-    EXPECT_EQ(r.corrections.asked, 0);
 }
 
 // The circle problem with an entry beside the diagonal of its Hessian, too small to change a step:
@@ -410,7 +402,7 @@ TEST_F(KernelCorrections, ThatIsTakenForgetsTheWayDownOfTheRejectedStep) {
         SCOPED_TRACE(static_cast<int>(word));
         SqpSolver s(quiet());
         SqpSolverImpl &impl = SqpSolverAccess::impl(s);
-        impl.use_active_set_kernel(true, false);
+        impl.use_active_set_kernel(true);
         const auto said = [&impl] {
             return impl.kernel_counts().descent_left || impl.kernel_counts().descent_blocked;
         };
@@ -520,7 +512,7 @@ TEST_F(KernelCorrections, HasTheRadiusOfTheRejectedStep) {
                 largest.push_back(m);
             }
         };
-        const Solved r = solve(CircleProblem(), /*walk_behind=*/false, o);
+        const Solved r = solve(CircleProblem(), o);
         ASSERT_EQ(r.counters.soc_steps, 1);
         ASSERT_EQ(r.corrections.asked, 1);
         ASSERT_EQ(largest.size(), 3u); // two steps and the correction of the second
@@ -568,7 +560,7 @@ TEST_F(KernelCorrections, HoldsItsRowsToTheRowLimitOfTheRejectedStep) {
                 }
                 largest.push_back(m);
             };
-            const Solved r = solve(model, /*walk_behind=*/false, o);
+            const Solved r = solve(model, o);
             ASSERT_EQ(r.scaling.active, scaled);
             ASSERT_EQ(r.corrections.asked, 1);
             ASSERT_EQ(refused(r.corrections), 0);

@@ -383,7 +383,7 @@ SqpResult solve_dependent(const DependentFarRows &model, bool on_kernel, double 
     opts.trust_region_initial = radius;
     SqpSolver solver(opts);
     if (on_kernel) {
-        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+        hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }
     return solver.solve(hven::detail::problem_ref(model), model.start_point());
 }

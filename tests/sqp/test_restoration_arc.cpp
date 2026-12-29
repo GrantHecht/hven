@@ -495,7 +495,7 @@ void expect_the_solve_to_go_on(bool kernel) {
     o.common.max_iterations = 200;
     SqpSolver s(o);
     if (kernel) {
-        detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     }
     const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
     EXPECT_EQ(r.status, SolveStatus::kOptimal);

@@ -154,11 +154,10 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 
 /// @brief WHICH JUDGE A RESTORATION PHASE HAS. It is said here, and chosen in one place, where
 /// SqpSolverImpl::enter_restoration builds the driver of a phase's sub-solve:
-///  - a phase whose subproblems are the active-set kernel's alone (SqpSolverImpl::kernel_alone) is
+///  - a phase whose subproblems are the active-set kernel's (SqpSolverImpl::kernel_alone) is
 ///    judged by the violation itself, by this strategy. It has no funnel, no width and no
 ///    feasibility step, and the experimental slack reset has nothing left to do in it;
-///  - every other phase (the walk's, and the kernel's with the walk behind it) is judged as the
-///    solve around it is, by the funnel.
+///  - every other phase is judged as the solve around it is, by the funnel.
 ///
 /// THE CLOSED FORM. A phase minimizes, over (x, sp, sm, si),
 ///     sum_i sigmaE_i (sp_i + sm_i) + sum_j sigmaI_j si_j

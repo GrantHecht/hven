@@ -79,16 +79,11 @@ Index refusals(const Solved &r) {
            k.refused_basis + k.refused_inexact + k.refused_worse_than_zero + k.refused_other;
 }
 
-// Every call has one end, and every one without an answer at most one comparison.
+// Every call has one end.
 void expect_sums(const Solved &r) {
     EXPECT_EQ(r.kernel.asked,
               r.kernel.optimal + r.kernel.inexact + r.kernel.infeasible + refusals(r));
     EXPECT_LE(r.kernel.infeasible_in_window, r.kernel.infeasible);
-    EXPECT_LE(r.kernel.walk_step_zero_outside_box + r.kernel.walk_step_zero_misses_within_tol +
-                  r.kernel.walk_step_zero_misses_rows + r.kernel.walk_step_read,
-              refusals(r));
-    EXPECT_LE(r.kernel.walk_step_refused + r.kernel.walk_step_marked + r.kernel.walk_step_converged,
-              r.kernel.walk_step_read);
 }
 
 // min 1/2 |x - (2, 0)|^2 on x0 + x1 = b, |x_j| <= box.
@@ -251,10 +246,6 @@ TEST(ActiveSetKernelDriver, AFlatFeasibleRowWithinWideBoundsIsNotCertified) {
             const Solved r = solve(m, o);
             EXPECT_GE(r.kernel.infeasible_in_window, 1);
             expect_sums(r);
-            // The status is kInfeasible with and without the kernel, which is a known defect of
-            // the restoration's tolerance: compared, not asserted.
-            o.kernel = false;
-            EXPECT_EQ(r.status, solve(m, o).status);
             EXPECT_FALSE(r.infeasibility_certified) << "x = " << r.x(0) << ": " << r.message;
         }
     }
@@ -300,9 +291,10 @@ TEST(ActiveSetKernelDriver, NotWithAQuasiNewtonHessian) {
     EXPECT_EQ(r.kernel.asked, 0);
 }
 
-// A first subproblem that is offered the walk's kept state is the walk's. The rows of the second
-// problem have moved, so there is a subproblem.
-TEST(ActiveSetKernelDriver, NotWithAHotHandle) {
+// The walk's kept state is not used: the first subproblem of a hot start is the kernel's too, and
+// the start counts as a warm one. The rows of the second problem have moved, so there is a
+// subproblem.
+TEST(ActiveSetKernelDriver, AHotHandleIsNotUsed) {
     const QpAsNlpModel first = line(1.0, 10.0, 0.0);
     const QpAsNlpModel moved = line(2.0, 10.0, 0.0);
     Options o = options(false);
@@ -313,9 +305,9 @@ TEST(ActiveSetKernelDriver, NotWithAHotHandle) {
     SqpSolver s = solver(o);
     const Solved hot = solve_with(s, hven::detail::problem_ref(moved), cold.x, cold.sqp_warm_start);
     EXPECT_EQ(hot.status, SolveStatus::kOptimal);
-    ASSERT_EQ(hot.counters.start_level_used, StartLevel::kHot);
+    EXPECT_EQ(hot.counters.start_level_used, StartLevel::kWarm);
     ASSERT_GE(hot.iterations, 1);
-    EXPECT_EQ(hot.kernel.asked, hot.iterations - 1);
+    EXPECT_EQ(hot.kernel.asked, hot.iterations);
 }
 
 // The state that the walk keeps for a hot start is not of a subproblem the kernel answered.
@@ -349,8 +341,8 @@ TEST(ActiveSetKernelDriver, TheHockSchittkowskiProblemsAreSolved) {
         EXPECT_EQ(r.status, walk.status);
         // The walk's end, which is not the best known one for 15, 25 and 33. For 33 it is a point
         // at -4 from which the objective falls along a side with the multiplier 0; the kernel
-        // leaves that side and ends at the minimum.
-        const double end = n == 33 ? std::sqrt(2.0) - 6.0 : walk.f;
+        // leaves that side and ends at the minimum. For 25 the check at the end leaves the start.
+        const double end = n == 33 ? std::sqrt(2.0) - 6.0 : n == 25 ? 0.0 : walk.f;
         EXPECT_NEAR(r.f, end, 1e-6 * (1.0 + std::abs(end)));
     }
     RecordProperty("asked", static_cast<int>(asked));
@@ -364,7 +356,7 @@ TEST(ActiveSetKernelDriver, AWeakSideOfTheSubproblemIsLeftDownhill) {
     const auto p = make_hs(33);
     SqpSolver s(options(true));
     hven::detail::SqpSolverImpl &impl = hven::detail::SqpSolverAccess::impl(s);
-    impl.use_active_set_kernel(true, false);
+    impl.use_active_set_kernel(true);
     const SqpResult r = s.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
     EXPECT_NEAR(r.f, std::sqrt(2.0) - 6.0, 1e-6);

@@ -677,7 +677,7 @@ TEST(SqpAskedSubproblemsKernel, WithoutTheSearchItIsAnotherQuestion) {
     const TurnedByAPrice m;
     SqpSolver s(quiet());
     detail::SqpSolverImpl &im = detail::SqpSolverAccess::impl(s);
-    im.use_active_set_kernel(true, false);
+    im.use_active_set_kernel(true);
     Problem p = detail::problem_from_model(m);
     const SqpResult r =
         s.solve(p, m.start_point(),
@@ -695,7 +695,7 @@ TEST(SqpAskedSubproblemsRungs, TheFurtherSolveDropsTheLabelsOfTheRungs) {
     for (const double g0 : {0.0, 1e-3}) {
         SCOPED_TRACE(g0);
         SqpSolver s(quiet());
-        detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
         const LadderThenStill m(g0);
         const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
         EXPECT_GE(detail::SqpSolverAccess::impl(s).elastic_kernel_counts().asked, 1);

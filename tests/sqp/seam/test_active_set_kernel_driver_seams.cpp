@@ -150,14 +150,10 @@ class ActiveSetKernelDriverSeams : public ::testing::Test {
             r.reason = why;
         };
     }
-    // The first step of the walk is this one instead of its own.
-    static void walk_goes_to(std::vector<double> step) {
-        WalkSeam::replace_optimal_walk_steps = 1;
-        WalkSeam::replacement_step = std::move(step);
-    }
 };
 
-// The experimental key changes the kernel's word alone.
+// The experimental key changes the kernel's word alone, and with it what the message says of the
+// second order.
 TEST_F(ActiveSetKernelDriverSeams, TheKeyForTheCertificateChangesNoStep) {
     using Report = hven::detail::cert::SecondOrder;
     int certified = 0;
@@ -182,59 +178,10 @@ TEST_F(ActiveSetKernelDriverSeams, TheKeyForTheCertificateChangesNoStep) {
         EXPECT_EQ(steps[0], steps[1]);
         EXPECT_EQ(r[0].status, r[1].status);
         EXPECT_EQ(r[0].x, r[1].x);
-        EXPECT_EQ(r[0].message, r[1].message);
         EXPECT_EQ(r[0].kernel.iterations, r[1].kernel.iterations);
         EXPECT_EQ(r[0].kernel.factorizations, r[1].kernel.factorizations);
     }
     EXPECT_GT(certified, 20);
-}
-
-// The walk's answers are those of a solve without the kernel: the kernel leaves nothing behind, nor
-// the multipliers of a point it had left. Only the rule for the walk's step can part the two
-// solves; it does so on few of these problems.
-TEST_F(ActiveSetKernelDriverSeams, WithoutAnAnswerTheSolveIsTheWalks) {
-    KernelSeam::on_result = [](int, KernelResult &r) {
-        r.status = KernelStatus::kNumericalError;
-        r.reason = KernelReason::kInfeasibleUncertified;
-        r.fall_since_left = 1.0;
-        r.left_end = {r.x, r.labels, std::vector<double>(r.row_multipliers.size(), 1e3),
-                      r.bound_multipliers};
-    };
-    Index asked = 0;
-    int parted = 0;
-    for (const int n : kDevelopmentSet) {
-        SCOPED_TRACE(n);
-        const auto p = make_hs(n);
-        const Solved walk = solve(*p.model, options(false));
-        const Solved r = solve(*p.model, options());
-        asked += r.kernel.asked;
-        EXPECT_EQ(r.kernel.refused_unproved, r.kernel.asked);
-        EXPECT_EQ(r.status, walk.status);
-        EXPECT_EQ(r.stop_reason, walk.stop_reason);
-        if (r.kernel.walk_step_refused + r.kernel.walk_step_converged > 0) {
-            ++parted;
-            EXPECT_NEAR(r.f, walk.f, 1e-6 * (1.0 + std::abs(walk.f)));
-            continue;
-        }
-        EXPECT_EQ(r.x, walk.x);
-        EXPECT_EQ(r.lambda, walk.lambda);
-        EXPECT_EQ(r.z, walk.z);
-        EXPECT_EQ(r.counters.qp_minor_iters - r.kernel.iterations, walk.counters.qp_minor_iters);
-        EXPECT_EQ(r.counters.factorizations - r.kernel.factorizations,
-                  walk.counters.factorizations);
-        ASSERT_EQ(r.history.size(), walk.history.size());
-        for (std::size_t i = 0; i < r.history.size(); ++i) {
-            EXPECT_EQ(r.history[i].f, walk.history[i].f);
-            ASSERT_EQ(r.history[i].sqp.has_value(), walk.history[i].sqp.has_value());
-            if (r.history[i].sqp) {
-                EXPECT_EQ(r.history[i].sqp->trust_radius, walk.history[i].sqp->trust_radius);
-                EXPECT_EQ(r.history[i].sqp->regularization_dual,
-                          walk.history[i].sqp->regularization_dual);
-            }
-        }
-    }
-    EXPECT_GT(asked, 0);
-    EXPECT_LE(parted, 5);
 }
 
 // A deadline passed at the start of the main subproblem of a later major is refused by the kernel
@@ -338,7 +285,7 @@ TEST_F(ActiveSetKernelDriverSeams, ADeadlineRefusalInTheEndCheckLeavesTheEnd) {
     o.common.time_limit_seconds = kTimeLimitSeconds;
     int calls = 0;
     SqpSolver s = solver(o);
-    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     std::chrono::steady_clock::time_point start;
     std::vector<KernelReason> reasons;
     KernelSeam::on_start = [&](const hven::detail::kernel::KernelStart &) {
@@ -373,7 +320,7 @@ TEST_F(ActiveSetKernelDriverSeams, ADeadlineRefusalInTheEndCheckLeavesTheEnd) {
     SolveBudget budget;
     budget.stop = source.token();
     SqpSolver s2 = solver(o);
-    hven::detail::SqpSolverAccess::impl(s2).use_active_set_kernel(true, false);
+    hven::detail::SqpSolverAccess::impl(s2).use_active_set_kernel(true);
     const Solved stopped =
         solve_with(s2, hven::detail::problem_ref(model), model.start_point(), budget);
     EXPECT_EQ(calls, 2);
@@ -388,14 +335,12 @@ TEST_F(ActiveSetKernelDriverSeams, ADeadlineRefusalInTheEndCheckLeavesTheEnd) {
     EXPECT_EQ(refused.message, stopped.message);
 }
 
-// What the kernel says of a way down is counted with every answer, taken or not, and the word on
-// the last one is in the message of an optimal end. It changes nothing else.
-TEST_F(ActiveSetKernelDriverSeams, AWayDownThatIsLeftIsCountedAndSaid) {
+// What the kernel says of a way down is counted with every answer, taken or not. It changes nothing
+// else.
+TEST_F(ActiveSetKernelDriverSeams, AWayDownThatIsLeftIsCounted) {
     using Search = hven::detail::kernel::DescentSearch;
-    constexpr const char *kSaid = "can still fall by negative curvature";
     const Solved plain = solve(hill(1.0), options());
     ASSERT_EQ(plain.status, SolveStatus::kOptimal);
-    EXPECT_EQ(plain.message.find(kSaid), std::string::npos);
     const Index asked = plain.kernel.asked;
     ASSERT_GT(asked, 0);
     for (const Search word : {Search::kNoneFound, Search::kBlockedAtZero, Search::kStopped,
@@ -419,7 +364,6 @@ TEST_F(ActiveSetKernelDriverSeams, AWayDownThatIsLeftIsCountedAndSaid) {
         EXPECT_EQ(r.kernel.descents_blocked, blocked ? asked : 0);
         EXPECT_EQ(r.kernel.descent_left, left);
         EXPECT_EQ(r.kernel.descent_blocked, blocked);
-        EXPECT_EQ(r.message.find(kSaid) != std::string::npos, left);
     }
 }
 
@@ -501,12 +445,13 @@ struct CircleOfSolutions final : Smooth {
 TEST_F(ActiveSetKernelDriverSeams, StepsDownhillDoNotGoRoundACircleOfSolutions) {
     Options o = options();
     o.trust_region_initial = 0.0625;
-    o.common.max_iterations = 50;
+    o.common.max_iterations = 200;
     const Solved r = solve(CircleOfSolutions(), o);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-    EXPECT_NEAR(r.f, 1.0, 1e-8);
-    EXPECT_LE(r.iterations, 20);
+    EXPECT_NEAR(r.f, 1.0, 5e-8);
+    EXPECT_LE(r.iterations, 120); // slow along the circle, but not round it
     EXPECT_GE(r.kernel.descents_released, 1);
+    EXPECT_LE(r.kernel.descents_released, 5);
     EXPECT_GE(r.kernel.descents_withheld, 1);
 }
 
@@ -590,7 +535,7 @@ TEST_F(ActiveSetKernelDriverSeams, NoMultiplierIsTakenWithoutTheLift) {
             Throw::throw_this = [] { throw std::invalid_argument("no lift"); };
         }
         SqpSolver s(o);
-        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
         SqpResult r = s.solve(hven::detail::problem_ref(model), model.start_point());
         EXPECT_EQ(Throw::thrown, fails ? 1 : 0);
         Throw::reset();
@@ -640,7 +585,7 @@ TEST_F(ActiveSetKernelDriverSeams, AFailedSubproblemsOwnStepKeepsTheRadius) {
         Options o = options();
         o.trust_region_initial = 1.0;
         SqpSolver s(o);
-        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
         const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
         const auto &step = *r.history.at(1).sqp;
@@ -675,7 +620,7 @@ class AFailedSubproblem : public ActiveSetKernelDriverSeams {
         Options o = options();
         o.trust_region_initial = 1.0;
         SqpSolver s(o);
-        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
         const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
         EXPECT_GE(failed, 1);
         EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, without_motion ? 1 : 0);
@@ -732,7 +677,7 @@ TEST_F(AFailedSubproblem, LeavesNothingWhereTheRegionCannotShrink) {
         o.trust_region_initial = o.trust_region_max = 1.0;
         o.trust_region_min = smallest;
         SqpSolver s(o);
-        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
         const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 1);
@@ -786,7 +731,7 @@ TEST_F(ActiveSetKernelDriverSeams, NoAnswerBeforeTheEndCostsNoEnd) {
         Options o = options();
         o.trust_region_initial = 1.0;
         SqpSolver s(o);
-        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
         const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
         EXPECT_GE(results, 2);
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
@@ -832,7 +777,7 @@ TEST_F(ActiveSetKernelDriverSeams, MultipliersThatPassStay) {
     o.trust_region_initial = 1.0;
     o.common.max_iterations = 2;
     SqpSolver s(o);
-    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/true);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(results, 2);
     EXPECT_EQ(r.counters.rejected_steps, 2);
@@ -879,16 +824,15 @@ TEST_F(ActiveSetKernelDriverSeams, AShortStepBeforeTheEndCostsNoEnd) {
     o.trust_region_min = 0.2;
     o.experimental.set<hven::experimental::SqpTrustRegionShrinkToStep>(true);
     SqpSolver s(o);
-    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/true);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(results, 2);
-    EXPECT_EQ(r.counters.rejected_steps, 2);
+    EXPECT_EQ(r.counters.rejected_steps, 1);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
     EXPECT_EQ(r.counters.diagnostics.trust_region_floor_exits, 0);
     EXPECT_EQ(r.counters.restoration_entries, 0);
     EXPECT_TRUE(r.x.isZero(0.0));
-    EXPECT_NE(r.message.find("no step along it was accepted"), std::string::npos) << r.message;
 }
 
 // The first subproblem fails after it left a point, and its own step is tried and refused: the
@@ -908,7 +852,7 @@ TEST_F(ActiveSetKernelDriverSeams, TheTrialOfAFailedSubproblemLeavesTheRowValues
     Options o = options();
     o.trust_region_initial = 1.0;
     SqpSolver s(o);
-    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/false);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     SolveBudget budget;
     budget.max_iterations = 1;
     const Vec x = Vec::Zero(2);
@@ -960,9 +904,10 @@ TEST_F(ActiveSetKernelDriverSeams, AnEndIsNotRestored) {
     o.trust_region_initial = 1.0;
     o.advanced.make_strategy = verdicts({StepVerdict::kReject, StepVerdict::kRestore});
     SqpSolver s(o);
-    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/true);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
-    EXPECT_EQ(r.counters.rejected_steps, 1);
+    // The check at the end asks in one region after the other, down to the smallest one.
+    EXPECT_EQ(r.counters.rejected_steps, 24);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_EQ(r.counters.restoration_entries, 0);
     EXPECT_TRUE(r.x.isZero(0.0));
@@ -1012,7 +957,7 @@ TEST_F(ActiveSetKernelDriverSeams, ARestorationLeavesTheWayDownBehind) {
         o.trust_region_initial = 4.0;
         o.advanced.make_strategy = verdicts({StepVerdict::kReject, StepVerdict::kRestore});
         SqpSolver s(o);
-        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/true);
+        hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
         const Solved r = solve_with(s, hven::detail::problem_ref(model), model.start_point());
         EXPECT_GE(results, 1) << "the premise";
         EXPECT_EQ(r.kernel.descents_left, seen ? r.kernel.asked : 0) << "the premise";
@@ -1034,27 +979,6 @@ TEST_F(ActiveSetKernelDriverSeams, SoIsOneThatIsTakenBack) {
     EXPECT_NEAR(std::abs(r.x(0)), 0.5, 1e-6);
 }
 
-// The kernel's step is not made where the walk answers, whatever its result says. Nor does the
-// message then tell of the way down that the kernel left.
-TEST_F(ActiveSetKernelDriverSeams, AStepOfTheWalkIsNoStepDownhill) {
-    KernelSeam::on_result = [](int, KernelResult &r) {
-        r.status = KernelStatus::kNumericalError;
-        r.reason = KernelReason::kFeasibilityUncertified;
-        r.fall_since_left = 1e300;
-        if (!r.finished) {
-            r.finished.emplace();
-        }
-        r.finished->search = hven::detail::kernel::DescentSearch::kSeenNotMade;
-    };
-    const Solved r = solve(*make_hs(7).model, options());
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_GT(r.kernel.asked, 1);
-    EXPECT_EQ(r.kernel.descents_withheld, 0);
-    EXPECT_EQ(r.kernel.descents_left, r.kernel.asked);
-    EXPECT_FALSE(r.kernel.descent_left);
-    EXPECT_EQ(r.message.find("negative curvature"), std::string::npos);
-}
-
 // Lower, and by a share of the promise. A promise of 1e-13 has a share that is nothing beside 1.
 TEST_F(ActiveSetKernelDriverSeams, OnlyAFallOfTheObjectiveAllowsTheNextStepDownhill) {
     using hven::detail::LeftIterate;
@@ -1066,103 +990,6 @@ TEST_F(ActiveSetKernelDriverSeams, OnlyAFallOfTheObjectiveAllowsTheNextStepDownh
     EXPECT_FALSE(may_leave_again(below, LeftIterate{1.0, 1.0}));
     EXPECT_TRUE(may_leave_again(1.0 - 2e-4, LeftIterate{1.0, 1.0}));
     EXPECT_FALSE(may_leave_again(std::numeric_limits<double>::quiet_NaN(), LeftIterate{1.0, 0.0}));
-}
-
-// The walk's step is above the zero step, and x is not a solution: no trial is formed, and the
-// next radius is half the step's largest entry.
-TEST_F(ActiveSetKernelDriverSeams, AStepAboveTheZeroStepIsRejectedWithoutATrial) {
-    refuse_all();
-    walk_goes_to({2.0, 0.5});
-    const Solved r = solve(hill(1.0), options());
-    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
-    EXPECT_EQ(r.kernel.walk_step_refused, 1);
-    EXPECT_EQ(r.kernel.walk_step_marked + r.kernel.walk_step_converged, 0);
-    EXPECT_EQ(r.counters.rejected_steps, 1);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.x(0), 0.0);
-    EXPECT_NEAR(r.x(1), 1.0, 1e-9);
-
-    // Without the rule the same step is a trial, which the funnel judges.
-    reset();
-    walk_goes_to({2.0, 0.5});
-    const Solved walk = solve(hill(1.0), options(false));
-    EXPECT_EQ(walk.counters.evals_full + walk.counters.diagnostics.evals_values,
-              r.counters.evals_full + r.counters.diagnostics.evals_values + 1);
-}
-
-// The radius after it, seen in the step of the next major, which the walk takes to the window.
-TEST_F(ActiveSetKernelDriverSeams, TheNextRadiusIsHalfTheStep) {
-    refuse_all();
-    walk_goes_to({1.5, 0.5});
-    const Solved r = solve(hill(4.0), options());
-    ASSERT_EQ(r.kernel.walk_step_refused, 1);
-    std::vector<double> radii;
-    for (const IterationRecord &row : r.history) {
-        if (row.step_norm) {
-            radii.push_back(*row.step_norm);
-        }
-    }
-    ASSERT_FALSE(radii.empty());
-    EXPECT_NE(std::find(radii.begin(), radii.end(), 0.75), radii.end());
-}
-
-// x is a solution with the multipliers of the walk's answer: the solve ends there, and the warm
-// start it gives has the activity of the zero step, not that of the step.
-TEST_F(ActiveSetKernelDriverSeams, AtASolutionTheStepIsReplacedByZero) {
-    refuse_all();
-    walk_goes_to({2.0, 0.0});
-    const Solved r = solve(hill(1.0, true), options());
-    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
-    EXPECT_EQ(r.kernel.walk_step_converged, 1);
-    EXPECT_EQ(r.kernel.walk_step_refused, 0);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.x, Vec(Vec::Zero(2)));
-    EXPECT_EQ(r.counters.rejected_steps, 0);
-    const auto &warm = hven::detail::SqpWarmAccess::state(r.sqp_warm_start);
-    ASSERT_EQ(warm.qp_working_set.bound_state().size(), 2u);
-    EXPECT_EQ(warm.qp_working_set.bound_state()[0], BoundState::kAtLower);
-    ASSERT_FALSE(r.history.empty());
-    ASSERT_TRUE(r.history.back().step_norm.has_value());
-    EXPECT_EQ(*r.history.back().step_norm, 0.0);
-}
-
-// In full-step mode the same step is marked and taken: the mode's path is not changed.
-TEST_F(ActiveSetKernelDriverSeams, FullStepModeTakesTheStep) {
-    const QpAsNlpModel m = hill(0.0, true);
-    const Solved cold = solve(m, options(false));
-    ASSERT_EQ(cold.status, SolveStatus::kOptimal);
-    // The same solution with a multiplier that is not its own: a subproblem has to be solved.
-    hven::detail::SqpWarmState state = hven::detail::SqpWarmAccess::state(cold.sqp_warm_start);
-    ASSERT_EQ(state.lambda_e.size(), 1);
-    state.lambda_e(0) = 1.0;
-    refuse_all();
-    walk_goes_to({2.0, 0.0});
-    const Solved r = solve_new(options(), hven::detail::problem_ref(m), m.start_point(),
-                               hven::detail::SqpWarmAccess::wrap(std::move(state)));
-    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
-    ASSERT_NE(r.counters.start_level_used, StartLevel::kCold);
-    EXPECT_EQ(r.kernel.walk_step_marked, 1);
-    EXPECT_EQ(r.kernel.walk_step_converged + r.kernel.walk_step_refused, 0);
-}
-
-// The elastic ladder's step is not compared: the walk found the subproblem infeasible too.
-TEST_F(ActiveSetKernelDriverSeams, NotAnElasticStep) {
-    QpProblem q;
-    q.H = SpMatRM(2, 2);
-    q.g = Vec::Zero(2);
-    q.Ae = SpMatRM(1, 2);
-    q.Ae.insert(0, 0) = 1.0;
-    q.Ae.insert(0, 1) = 1.0;
-    q.be = Vec::Constant(1, 4.0);
-    q.Ai = SpMatRM(0, 2);
-    q.bi = Vec(0);
-    q.lower = Vec::Constant(2, -1.0);
-    q.upper = Vec::Constant(2, 1.0);
-    refuse_all();
-    const Solved r = solve(QpAsNlpModel(std::move(q), Vec::Zero(2)), options());
-    EXPECT_NE(r.status, SolveStatus::kOptimal);
-    EXPECT_GE(r.kernel.refused_unproved, 1);
-    EXPECT_EQ(r.kernel.walk_step_zero_misses_rows + r.kernel.walk_step_read, 0);
 }
 
 // x0 + x1 = 4 on |x_j| <= box, no objective.
@@ -1219,6 +1046,11 @@ TEST_F(ActiveSetKernelDriverSeams, WhatTheKernelSaysOfASubproblemIsNotTheCertifi
         EXPECT_GE(r.kernel.asked, 1);
         EXPECT_EQ(refused ? r.kernel.refused_unproved : r.kernel.infeasible_in_window,
                   r.kernel.asked);
+        if (refused) {
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+            EXPECT_FALSE(r.infeasibility_certified) << r.message;
+            continue; // nothing is solved, and nothing is claimed
+        }
         EXPECT_GE(r.counters.restoration_entries, 1);
         EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
         EXPECT_EQ(r.stop_reason, StopReason::kNone);
@@ -1250,6 +1082,11 @@ TEST_F(ActiveSetKernelDriverSeams, TheCertificateIsNotTheKernels) {
         SqpSolver s = solver(o);
         const Solved r = solve_with(s, hven::detail::problem_ref(never), never.start_point());
         EXPECT_GE(unanswered(r), 1);
+        if (refused) {
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+            EXPECT_FALSE(r.infeasibility_certified) << r.message;
+            continue; // nothing is solved, and nothing is claimed
+        }
         EXPECT_EQ(r.status, walk.status);
         EXPECT_EQ(r.stop_reason, walk.stop_reason);
         EXPECT_TRUE(r.infeasibility_certified) << r.message;
@@ -1324,6 +1161,11 @@ TEST_F(ActiveSetKernelDriverSeams, TheFirstOrderTestOfTheRestorationIsNotTheKern
         }
         const Solved r = solve(m, o);
         EXPECT_GE(refused ? r.kernel.refused_unproved : r.kernel.infeasible, 1);
+        if (refused) {
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+            EXPECT_FALSE(r.infeasibility_certified) << r.message;
+            continue; // nothing is solved, and nothing is claimed
+        }
         EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
         EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
         EXPECT_EQ(r.message, walk.message);
@@ -1460,52 +1302,19 @@ class OnTheCircle final : public NlpModel {
     Vec upper_ = Vec::Constant(2, 10.0);
 };
 
-TEST_F(ActiveSetKernelDriverSeams, APromotedCorrectionIsNotTheKernels) {
+TEST_F(ActiveSetKernelDriverSeams, APromotedCorrectionIsTheKernels) {
     const Solved r = solve(OnTheCircle(), options());
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
     ASSERT_GE(r.counters.diagnostics.soc_applied, 1) << "no correction was taken";
     ASSERT_EQ(r.kernel.optimal, r.kernel.asked);
-    // A record tells of the attempt that led to its point, the internal row of the one that left
-    // it.
-    std::vector<bool> expected;
-    for (std::size_t i = 1; i < r.history.size(); ++i) {
-        expected.push_back(!r.history[i].soc.value_or(false));
-    }
-    expected.push_back(false);
+    // The internal row tells of the attempt that left its point; the last one has none.
+    std::vector<bool> expected(r.history.size(), true);
+    expected.back() = false;
     EXPECT_EQ(WalkSeam::kernel_steps, expected);
 }
 
-// Each major has one main subproblem and the kernel is called for that one only: not for the
-// ladder's subproblems and not for the correction's. A second solve of the same subproblem, from
-// 0, is no other call.
-TEST_F(ActiveSetKernelDriverSeams, NotForElasticAndCorrectionSubproblems) {
-    Index calls = 0;
-    KernelSeam::on_result = [&](int solve, KernelResult &) { calls += solve == 1 ? 1 : 0; };
-    Index elastic = 0;
-    Index corrections = 0;
-    for (const double radius : {1.0, 10.0}) {
-        for (const int n : kDevelopmentSet) {
-            SCOPED_TRACE(n);
-            const auto p = make_hs(n);
-            Options o = options();
-            o.trust_region_initial = radius;
-            calls = 0;
-            const Solved r = solve(*p.model, o);
-            const auto solved =
-                std::count_if(r.history.begin(), r.history.end(), [](const IterationRecord &row) {
-                    return row.sqp && row.sqp->qp_solved.value_or(false);
-                });
-            EXPECT_EQ(calls, solved);
-            elastic += r.counters.elastic_activations;
-            corrections += r.counters.soc_steps;
-        }
-    }
-    EXPECT_GT(elastic, 0);
-    EXPECT_GT(corrections, 0);
-}
-
 // Only the caller declares a Hessian convex, and that word reaches the kernel through the driver.
-// The entries of this one, [2 1; 1 2], do not show it.
+// The entries of this one, [2 1; 1 2], do not show it. The check at the end does not go by it.
 TEST_F(ActiveSetKernelDriverSeams, TheCallersWordOnConvexityReachesTheKernel) {
     using hven::detail::cert::SecondOrder;
     QpProblem q;
@@ -1532,37 +1341,13 @@ TEST_F(ActiveSetKernelDriverSeams, TheCallersWordOnConvexityReachesTheKernel) {
         Options o = options();
         o.qp.hessian_known_convex = declared;
         ASSERT_EQ(solve(m, o).status, SolveStatus::kOptimal);
-        ASSERT_FALSE(reports.empty());
+        ASSERT_GE(reports.size(), 2u);
+        EXPECT_NE(reports.back(), SecondOrder::kDeclared);
+        reports.pop_back();
         for (const SecondOrder report : reports) {
             EXPECT_EQ(report == SecondOrder::kDeclared, declared);
         }
     }
-}
-
-// With the walk behind the kernel a restoration's own subproblems are the walk's.
-TEST_F(ActiveSetKernelDriverSeams, NotInTheRestoration) {
-    std::ptrdiff_t calls = 0;
-    KernelSeam::on_result = [&](int, KernelResult &) { ++calls; };
-    QpProblem q;
-    q.H = SpMatRM(2, 2);
-    q.H.insert(0, 0) = 1.0;
-    q.H.insert(1, 1) = 1.0;
-    q.g = Vec::Zero(2);
-    q.Ae = SpMatRM(1, 2);
-    q.Ae.insert(0, 0) = 1.0;
-    q.be = Vec::Constant(1, 5.0);
-    q.Ai = SpMatRM(0, 2);
-    q.bi = Vec(0);
-    q.lower = Vec::Zero(2);
-    q.upper = Vec::Ones(2);
-    const Solved r = solve(QpAsNlpModel(std::move(q), Vec::Constant(2, 0.5)), options());
-    ASSERT_GT(r.counters.restoration_iters, 0) << "no restoration";
-    // The history has the rows of the main solve only.
-    const auto solved = std::count_if(r.history.begin(), r.history.end(), [](const auto &row) {
-        return row.sqp && row.sqp->qp_solved.value_or(false);
-    });
-    EXPECT_GE(calls, 1);
-    EXPECT_EQ(calls, solved);
 }
 
 // The stop flag reaches the kernel: set between its two solves, it ends the second. The first is
@@ -1587,7 +1372,7 @@ TEST_F(ActiveSetKernelDriverSeams, TheKernelReadsTheStopFlag) {
 }
 
 // The adapter judges an inexact answer by the driver's bounds: one that the driver would refuse is
-// no answer, and the walk is asked.
+// no answer, and the subproblem has failed.
 TEST_F(ActiveSetKernelDriverSeams, AnInexactAnswerIsJudgedByTheDriversBounds) {
     KernelSeam::on_result = [](int, KernelResult &r) {
         r.status = KernelStatus::kInexact;
@@ -1606,10 +1391,9 @@ TEST_F(ActiveSetKernelDriverSeams, AnInexactAnswerIsJudgedByTheDriversBounds) {
         r.x = {0.0, 0.5}; // half the way: better than 0, with a gradient of 1/2 left
     };
     const Solved bad = solve(hill(1.0), options());
-    EXPECT_EQ(bad.status, SolveStatus::kOptimal);
+    EXPECT_EQ(bad.status, SolveStatus::kOptimal) << bad.message;
     EXPECT_GE(bad.kernel.refused_inexact, 1);
-    EXPECT_EQ(bad.counters.qp_failures_routed, 0);
-    EXPECT_EQ(bad.iterations, good.iterations);
+    EXPECT_GE(bad.counters.diagnostics.qp_failure_steps_judged, 1);
 }
 
 // Every reading of the kernel says: first order met, second order not verified, x'H x < 0.
@@ -1624,9 +1408,9 @@ void read_as_not_verified() {
     };
 }
 
-Solved solve_with_the_kernel(const NlpModel &m, bool walk_behind) {
+Solved solve_with_the_kernel(const NlpModel &m) {
     SqpSolver s = solver(options());
-    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true, walk_behind);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     return solve_with(s, hven::detail::problem_ref(m), m.start_point());
 }
 
@@ -1669,15 +1453,15 @@ TEST_F(ActiveSetKernelDriverSeams, AMissedRowIsNotReportedAsTheSecondOrder) {
     EXPECT_EQ(r.counters.diagnostics.qp_inexact_accepted_second_order_unverified, 0);
 }
 
-// With no walk behind the kernel such an answer to a main subproblem is the step, and its
+// Such an answer to a main subproblem is the step, and its
 // multipliers are those of the next point. The row's price, 1/2, is new with that step.
 TEST_F(ActiveSetKernelDriverSeams, AnAnswerWithoutItsSecondOrderIsTheStepAndItsMultipliers) {
     const QpAsNlpModel model = hill(1.0, true, 0.5);
-    const Solved plain = solve_with_the_kernel(model, false);
+    const Solved plain = solve_with_the_kernel(model);
     ASSERT_EQ(plain.status, SolveStatus::kOptimal) << plain.message;
     ASSERT_NE(plain.lambda(0), 0.0);
     read_as_not_verified();
-    const Solved r = solve_with_the_kernel(model, false);
+    const Solved r = solve_with_the_kernel(model);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_EQ(r.x, plain.x);
     EXPECT_EQ(r.lambda, plain.lambda);
@@ -1685,9 +1469,6 @@ TEST_F(ActiveSetKernelDriverSeams, AnAnswerWithoutItsSecondOrderIsTheStepAndItsM
     EXPECT_GE(r.counters.diagnostics.qp_inexact_accepted_second_order_unverified, 1);
     EXPECT_EQ(r.kernel.refused_inexact, 0);
     EXPECT_EQ(r.counters.diagnostics.qp_failure_steps_judged, 0);
-    // With the walk behind it the kernel gives no such answer, and the walk is asked.
-    const Solved walked = solve_with_the_kernel(model, true);
-    EXPECT_GE(walked.kernel.refused_inexact, 1);
 }
 
 // Such an answer is no word: an end at which the subproblem has only such a one says that the
@@ -1695,12 +1476,12 @@ TEST_F(ActiveSetKernelDriverSeams, AnAnswerWithoutItsSecondOrderIsTheStepAndItsM
 TEST_F(ActiveSetKernelDriverSeams, AnAnswerWithoutItsSecondOrderCertifiesNoEnd) {
     constexpr const char *kSaid = "second order not verified";
     const QpAsNlpModel model = hill(1.0, true, 0.5);
-    const Solved plain = solve_with_the_kernel(model, false);
+    const Solved plain = solve_with_the_kernel(model);
     ASSERT_EQ(plain.status, SolveStatus::kOptimal) << plain.message;
     ASSERT_EQ(plain.message.find(kSaid), std::string::npos);
     ASSERT_GE(plain.kernel.end.asked, 1);
     read_as_not_verified();
-    const Solved r = solve_with_the_kernel(model, false);
+    const Solved r = solve_with_the_kernel(model);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_GE(r.kernel.end.asked, 1);
     EXPECT_EQ(r.kernel.end.passed, 0);
@@ -1726,128 +1507,6 @@ TEST_F(ActiveSetKernelDriverSeams, TheToleranceOfTheNlpReachesTheKernel) {
     EXPECT_EQ(solves[1], 2);
 }
 
-// The first subproblem is the walk's and the others are the kernel's: the internal row tells whose
-// each step is, and the factorization that the walk has kept, of the first, is not handed on.
-TEST_F(ActiveSetKernelDriverSeams, AfterTheWalkTheKernel) {
-    int calls = 0;
-    KernelSeam::on_result = [&](int, KernelResult &r) {
-        if (++calls == 1) {
-            r.status = KernelStatus::kNumericalError;
-            r.reason = KernelReason::kInfeasibleUncertified;
-        }
-    };
-    Options o = options();
-    o.common.start_level = StartLevel::kHot;
-    SqpSolver s = solver(o);
-    const Chain m;
-    const Solved r = solve_with(s, hven::detail::problem_ref(m), m.start_point());
-    ASSERT_EQ(r.status, SolveStatus::kOptimal);
-    ASSERT_GE(calls, 2);
-    // A record tells of the attempt that led to its point, and the internal row of the one that
-    // left it: the first record has none, and the last row.
-    std::vector<bool> expected;
-    int solved = 0;
-    for (std::size_t i = 1; i < r.history.size(); ++i) {
-        const bool qp = r.history[i].sqp && r.history[i].sqp->qp_solved.value_or(false);
-        solved += qp ? 1 : 0;
-        expected.push_back(qp && solved > 1);
-    }
-    expected.push_back(false);
-    EXPECT_EQ(WalkSeam::kernel_steps, expected);
-    EXPECT_EQ(hven::detail::SqpWarmAccess::state(r.sqp_warm_start).hot, nullptr);
-}
-
-// A failed subproblem that is solved again on the other algebra belongs to the walk.
-TEST_F(ActiveSetKernelDriverSeams, NotOnAPendingRetryRung) {
-    int calls = 0;
-    KernelSeam::on_result = [&](int, KernelResult &r) {
-        ++calls;
-        r.status = KernelStatus::kNumericalError;
-        r.reason = KernelReason::kInfeasibleUncertified;
-    };
-    WalkSeam::fail_walk_qps = 1;
-    Options o = options();
-    o.advanced.qp_failure_step = false; // the failed step itself is not tried
-    const Solved r = solve(hill(1.0), o);
-    ASSERT_EQ(WalkSeam::forced, 1);
-    ASSERT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 1);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(calls, r.kernel.asked);
-    EXPECT_EQ(calls, r.iterations - 1);
-}
-
-// Nor is the kernel asked on the rung after it, the same subproblem with more regularization.
-TEST_F(ActiveSetKernelDriverSeams, NotOnTheRungWithMoreRegularization) {
-    int calls = 0;
-    KernelSeam::on_result = [&](int solve, KernelResult &r) {
-        calls += solve == 1 ? 1 : 0;
-        r.status = KernelStatus::kNumericalError;
-        r.reason = KernelReason::kInfeasibleUncertified;
-    };
-    WalkSeam::fail_walk_qps = 3;
-    WalkSeam::as_e2_termination = true; // the failure for which that rung is meant
-    Options o = options();
-    o.advanced.qp_failure_step = false;
-    o.advanced.max_consecutive_qp_failures = 4;
-    const Solved r = solve(hill(1.0), o);
-    ASSERT_EQ(WalkSeam::forced, 3);
-    ASSERT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 1);
-    ASSERT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 1); // an ordinary one: asked again
-    ASSERT_EQ(r.counters.diagnostics.qp_retry_rung_regularization, 1);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(calls, r.kernel.asked);
-    EXPECT_EQ(calls, r.iterations - 2);
-}
-
-// 0 misses a row: there is nothing to compare with, and the step is taken as without the kernel.
-TEST_F(ActiveSetKernelDriverSeams, NotWhereTheZeroStepMissesARow) {
-    refuse_all();
-    walk_goes_to({2.0, 1.0});
-    const Solved far = solve(hill(1.0, true, 1.0), options());
-    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
-    EXPECT_GE(far.kernel.walk_step_zero_misses_rows, 1);
-    EXPECT_EQ(far.kernel.walk_step_zero_misses_within_tol, 0);
-    EXPECT_EQ(far.kernel.walk_step_refused + far.kernel.walk_step_converged, 0);
-
-    reset();
-    refuse_all();
-    walk_goes_to({2.0, 0x1p-34});
-    const Solved near = solve(hill(1.0, true, 0x1p-34), options()); // 5.8e-11 < 1e-9
-    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
-    EXPECT_GE(near.kernel.walk_step_zero_misses_within_tol, 1);
-    EXPECT_EQ(near.kernel.walk_step_zero_misses_rows, 0);
-    EXPECT_EQ(near.kernel.walk_step_refused + near.kernel.walk_step_converged, 0);
-}
-
-// A step without motion is the driver's zero step already, although this one is above 0 by 5e-23.
-TEST_F(ActiveSetKernelDriverSeams, NotAStepWithoutMotion) {
-    refuse_all();
-    walk_goes_to({0x1p-37, 0.0});
-    const Solved r = solve(hill(1.0, true), options());
-    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.iterations, 1);
-    EXPECT_EQ(r.kernel.walk_step_read, 0);
-}
-
-// At the smallest radius the step is taken: the rule ends no solve.
-TEST_F(ActiveSetKernelDriverSeams, NotBelowTheSmallestRadius) {
-    refuse_all();
-    walk_goes_to({2.0, 0.5});
-    Options o = options();
-    o.trust_region_min = 1.5;
-    const Solved r = solve(hill(1.0), o);
-    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
-    EXPECT_EQ(r.kernel.walk_step_marked, 1);
-    EXPECT_EQ(r.kernel.walk_step_refused, 0);
-
-    reset();
-    refuse_all();
-    walk_goes_to({2.0, 0.5});
-    o.trust_region_min = 1.0; // the next radius, and not above it: rejected
-    EXPECT_EQ(solve(hill(1.0), o).kernel.walk_step_refused, 1);
-}
-
 // A stop during the kernel's solve ends the solve as one during the walk's does.
 TEST_F(ActiveSetKernelDriverSeams, AStopDuringTheKernelEndsTheSolve) {
     StopSource source;
@@ -1868,17 +1527,17 @@ TEST_F(ActiveSetKernelDriverSeams, AStopDuringTheKernelEndsTheSolve) {
     EXPECT_EQ(r.stop_reason, StopReason::kStopRequested);
 }
 
-// An input that the kernel does not take goes to the walk, and so does a call that ends in any
+// An input that the kernel does not take is a failed subproblem, and so is a call that ends in any
 // other exception; the message names the latter. What passes the inner boundary leaves the solve.
-TEST_F(ActiveSetKernelDriverSeams, AnInputTheKernelRefusesGoesToTheWalk) {
+TEST_F(ActiveSetKernelDriverSeams, AnInputTheKernelRefusesIsAFailedSubproblem) {
     KernelSeam::on_result = [](int, KernelResult &) { throw std::invalid_argument("test"); };
     const Solved r = solve(hill(1.0), options());
-    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError);
     EXPECT_GE(r.kernel.refused_other, 1);
     EXPECT_EQ(r.kernel.refused_other, r.kernel.asked);
     KernelSeam::on_result = [](int, KernelResult &) { throw std::runtime_error("test"); };
     const Solved converted = solve(hill(1.0), options());
-    EXPECT_EQ(converted.status, SolveStatus::kOptimal);
+    EXPECT_EQ(converted.status, SolveStatus::kNumericalError);
     EXPECT_NE(converted.message.find("ended in an exception"), std::string::npos);
     EXPECT_GE(converted.kernel.refused_other, 1);
     EXPECT_EQ(converted.kernel.refused_other, converted.kernel.asked);
@@ -1998,12 +1657,14 @@ TEST_F(ActiveSetKernelDriverSeams, ALimitTheClockCannotRepresentIsNoDeadline) {
 // A CALL THAT ENDS IN AN EXCEPTION IS AN ORDINARY REFUSAL AND NOTHING ELSE. The same call of the
 // same solve is ended in two ways: by the exception that the adapter itself answers with a refusal
 // (std::invalid_argument, after which it has forgotten its labels and its basis too), and by one
-// that is converted at the inner boundary. Each adds exactly one to `asked` and to
-// `refused_other`, and the two solves agree in all they return and in every line of the trace.
+// that is converted at the inner boundary. The call may be a main subproblem's, a rung's, a
+// correction's or the check's at the end. The two solves agree in what they count, in all they
+// return and in every line of the trace.
 // Left out: the clause of the message that names the converted call, and what the clock says.
 // The kernel's work counts are compared as well: neither end reports work of the call it ends.
 TEST_F(ActiveSetKernelDriverSeams, AConvertedExceptionIsAnOrdinaryRefusal) {
     int compared = 0;
+    int main = 0;
     for (const int number : kDevelopmentSet) {
         const auto m = make_hs(number);
         for (const int at : {0, 1, 2, 5}) {
@@ -2019,9 +1680,9 @@ TEST_F(ActiveSetKernelDriverSeams, AConvertedExceptionIsAnOrdinaryRefusal) {
             const Solved &a = refused.solved;
             const Solved &b = converted.solved;
             EXPECT_EQ(refused.kernel_calls, converted.kernel_calls);
-            EXPECT_EQ(b.kernel.refused_other, 1);
-            EXPECT_EQ(a.kernel.refused_other, 1);
-            EXPECT_EQ(b.kernel.asked, converted.kernel_calls);
+            EXPECT_EQ(a.kernel.refused_other, b.kernel.refused_other);
+            EXPECT_EQ(b.inner.count, 1);
+            main += static_cast<int>(b.kernel.refused_other);
             EXPECT_EQ(a.kernel.asked, b.kernel.asked);
             EXPECT_EQ(a.kernel.iterations, b.kernel.iterations);
             EXPECT_EQ(a.kernel.factorizations, b.kernel.factorizations);
@@ -2036,9 +1697,10 @@ TEST_F(ActiveSetKernelDriverSeams, AConvertedExceptionIsAnOrdinaryRefusal) {
             EXPECT_TRUE(same_bits(a.lambda, b.lambda));
             EXPECT_TRUE(same_bits(a.z, b.z));
             // The clause of the message, there and in the trace's last line, is all that differs.
-            const std::string clause = "; 1 inner solve ended in an exception (the QP subproblem's "
-                                       "active-set kernel solve: converted)";
-            EXPECT_EQ(b.message, a.message + clause);
+            ASSERT_TRUE(b.message.starts_with(a.message)) << b.message;
+            const std::string clause = b.message.substr(a.message.size());
+            EXPECT_TRUE(clause.starts_with("; 1 inner solve ended in an exception (")) << clause;
+            EXPECT_TRUE(clause.ends_with(": converted)")) << clause;
             std::string trace = converted.trace;
             const std::size_t at_clause = trace.find(clause);
             ASSERT_NE(at_clause, std::string::npos);
@@ -2047,6 +1709,7 @@ TEST_F(ActiveSetKernelDriverSeams, AConvertedExceptionIsAnOrdinaryRefusal) {
         }
     }
     EXPECT_GE(compared, 23); // the first call of every problem at least
+    EXPECT_GE(main, 23);
 }
 
 } // namespace

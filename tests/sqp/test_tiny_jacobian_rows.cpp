@@ -281,13 +281,15 @@ TEST(TinyJacobianRows, WithTheKernelATinyOrZeroRowEndsWithAStatus) {
             SqpResult r;
             ASSERT_NO_THROW(r = solve_with_kernel(m, m.start_point(), columns, answers));
             EXPECT_TRUE(r.x.allFinite());
-            if (columns == SqpColumnScaling::kOff) {
+            if (columns == SqpColumnScaling::kOff && t == 0x1p-1074) {
+                // The kernel finds no basis with the smallest subnormal number.
+                EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+            } else if (columns == SqpColumnScaling::kOff) {
                 EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
                 EXPECT_LE((r.x - Vec{{0.0, 1.0, 0.0}}).lpNorm<Eigen::Infinity>(), 1e-6);
             }
         }
     }
-    // At the smallest subnormal number the kernel finds no basis and the walk answers.
     EXPECT_GT(answers, 0);
 }
 #endif

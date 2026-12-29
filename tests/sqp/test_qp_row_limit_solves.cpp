@@ -188,7 +188,7 @@ SqpOptions scaled_options(double radius) {
 SqpResult solve(const NlpModel &model, const SqpOptions &o, bool kernel) {
     SqpSolver solver(o);
     if (kernel) {
-        SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }
     return solver.solve(problem_ref(model), model.start_point());
 }
@@ -504,7 +504,7 @@ TEST(QpRowLimitSolves, ASecondSolveMakesItsOwnLimit) {
     const TwoRows second(1e4, 1e-5, 1e-9, 1.0, 1.01, true, 1.0, 0.01);
     SqpSolver solver(scaled_options(10.0));
 #if defined(HVEN_HAS_QP_KERNEL)
-    SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     const bool kernel = true;
 #else
     const bool kernel = false;

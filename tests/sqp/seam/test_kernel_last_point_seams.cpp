@@ -1,10 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The active-set kernel without the walk behind it (SqpSolverImpl::use_active_set_kernel(true,
-// false)): a refused main subproblem is a failed one, and the kernel's last point can be tried as a
-// step. The refusals come in through KernelQpAdapterSeam (docs/testing.md); the solves behind them
-// are real. Compiled only into hven_sqp_seam_tests.
+// The active-set kernel (SqpSolverImpl::use_active_set_kernel): a refused main subproblem is a
+// failed one, and the kernel's last point can be tried as a step. The refusals come in through
+// KernelQpAdapterSeam (docs/testing.md); the solves behind them are real. Compiled only into
+// hven_sqp_seam_tests.
 
 #include <array>
 #include <functional>
@@ -217,7 +217,7 @@ template <class... Args> Solved solve_with(SqpSolver &s, Args &&...args) {
 
 Solved solve(const NlpModel &m, const SqpOptions &o = quiet()) {
     SqpSolver s(o);
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, /*walk_behind=*/false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     return solve_with(s, hven::detail::problem_ref(m), m.start_point());
 }
 
@@ -249,7 +249,7 @@ Solved with_a_wrong_multiplier(bool full_step_first) {
     SqpOptions o = quiet();
     o.advanced.warm_full_step = full_step_first;
     SqpSolver s(o);
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     const Solved healthy = solve_with(s, hven::detail::problem_ref(m), m.start_point());
     EXPECT_EQ(healthy.status, SolveStatus::kOptimal);
     EXPECT_NEAR(healthy.lambda(0), -0.5, 1e-9);
@@ -425,7 +425,7 @@ TEST_F(KernelLastPoint, AStopEndsTheSolve) {
     budget.stop = source.token();
     const LineProblem m(0.0, 0.0);
     SqpSolver s(quiet());
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     const Solved r = solve_with(s, hven::detail::problem_ref(m), m.start_point(), budget);
     EXPECT_EQ(calls, 1);
     EXPECT_EQ(r.status, SolveStatus::kInterrupted);
@@ -439,7 +439,7 @@ TEST_F(KernelLastPoint, AStepThatIsStoppedIsNotCounted) {
     const SqpOptions o = quiet();
     refuse_from(0, 1);
     SqpSolver s(o);
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     s.set_iteration_callback([&s](const IterationEvent &) {
         return SqpSolverAccess::impl(s).kernel_counts().last_points_accepted > 0
                    ? CallbackAction::kStop
@@ -460,7 +460,7 @@ TEST_F(KernelLastPoint, AHotStartAsksTheKernel) {
     const LineProblem m(0.0, 0.0);
     const SqpResult cold = s.solve(hven::detail::problem_ref(m), m.start_point());
     ASSERT_NE(hven::detail::SqpWarmAccess::state(cold.sqp_warm_start).hot, nullptr);
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     hven::detail::SqpWarmState warm = hven::detail::SqpWarmAccess::state(cold.sqp_warm_start);
     warm.x = m.start_point();
     const Solved r = solve_with(s, hven::detail::problem_ref(m), m.start_point(),
@@ -475,7 +475,7 @@ TEST_F(KernelLastPoint, LeavesNoHotHandle) {
     SqpSolver s(quiet());
     const LineProblem m(0.0, 0.0);
     ASSERT_EQ(s.solve(hven::detail::problem_ref(m), m.start_point()).status, SolveStatus::kOptimal);
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     refuse_from(0, -1);
     const Solved r = solve_with(s, hven::detail::problem_ref(m), m.start_point());
     ASSERT_EQ(r.walks(), 0);
@@ -483,8 +483,8 @@ TEST_F(KernelLastPoint, LeavesNoHotHandle) {
     EXPECT_EQ(hven::detail::SqpWarmAccess::state(r.sqp_warm_start).hot, nullptr);
 }
 
-// The walk's solves by place: none without the walk behind the kernel, in a restoration neither,
-// and what stays with the walk is seen.
+// The walk's solves by place: none with the kernel, in a restoration neither, and those of a solve
+// without it are seen.
 TEST_F(KernelLastPoint, TheWalksSolvesAreCountedByPlace) {
     const Solved circle = solve(CircleProblem());
     ASSERT_EQ(circle.status, SolveStatus::kOptimal);
@@ -499,12 +499,11 @@ TEST_F(KernelLastPoint, TheWalksSolvesAreCountedByPlace) {
     EXPECT_EQ(valley.walks(), 0);
     EXPECT_EQ(valley.walks_in_restoration(), 0);
 
-    SqpSolver both(o);
-    SqpSolverAccess::impl(both).use_active_set_kernel(true, /*walk_behind=*/true);
+    SqpSolver off(o);
     const ValleyProblem v;
-    const Solved behind = solve_with(both, hven::detail::problem_ref(v), v.start_point());
-    ASSERT_GT(behind.counters.restoration_iters, 0);
-    EXPECT_GE(behind.walks_in_restoration(), behind.counters.restoration_iters);
+    const Solved walked = solve_with(off, hven::detail::problem_ref(v), v.start_point());
+    ASSERT_GT(walked.counters.restoration_iters, 0);
+    EXPECT_GE(walked.walks_in_restoration(), walked.counters.restoration_iters);
 
     SqpSolver plain(quiet());
     const LineProblem m(0.0, 0.0);

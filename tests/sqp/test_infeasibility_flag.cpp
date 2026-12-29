@@ -855,7 +855,7 @@ TEST(InfeasibleExit, WithTheKernelADroppedRowIsPartOfTheVerdict) {
     EXPECT_GT(refused, 0) << "the premise: a limit that ends the solve at the point 0";
 }
 
-TEST(InfeasibleExit, WithTheKernelADroppedRowBringsItsMultiplier) {
+TEST(InfeasibleExit, WithTheKernelBothRowsHaveTheirMultipliers) {
     // 3x = 3 and -3x = 1 contradict each other; the third row has a small slope.
     Model m(Vec::Constant(1, -0.75));
     m.weight = 2.0;
@@ -868,7 +868,6 @@ TEST(InfeasibleExit, WithTheKernelADroppedRowBringsItsMultiplier) {
     const SqpResult r = solve_with_kernel(m);
     ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
-    EXPECT_EQ(r.equality_basis.dropped_rows.size(), 1u) << "the premise";
     EXPECT_NEAR(r.lambda(0), -1.0, 1e-6);
     EXPECT_NEAR(r.lambda(1), -1.0, 1e-6);
     EXPECT_TRUE(r.infeasibility_certified) << r.message;
@@ -1098,7 +1097,7 @@ SqpResult solve_on(const detail::NlpModel &m, SqpOptions opts, bool kernel) {
     SqpSolver solver(opts);
     if (kernel) {
 #if defined(HVEN_HAS_QP_KERNEL)
-        detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+        detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
 #else
         ADD_FAILURE() << "built without the kernel";
 #endif
@@ -1538,7 +1537,7 @@ class EvaluatedPoint : public ::testing::TestWithParam<std::tuple<bool, bool>> {
             kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
         if (std::get<0>(GetParam())) {
 #if defined(HVEN_HAS_QP_KERNEL)
-            detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
 #else
             ADD_FAILURE() << "built without the kernel";
 #endif
@@ -1634,7 +1633,7 @@ TEST_P(EvaluatedPoint, APointThatMeetsTheRowsButNotABoundDoesNotCount) {
         SqpSolver solver(o);
         if (std::get<0>(GetParam())) {
 #if defined(HVEN_HAS_QP_KERNEL)
-            detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+            detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
 #endif
         }
         Problem problem = problem_over(m);
@@ -1791,7 +1790,7 @@ TEST(FeasiblePointHeld, APointOnlyTheSecondOrderCheckPassedCounts) {
             SqpSolver solver{SqpOptions{}};
             if (kernel) {
 #if defined(HVEN_HAS_QP_KERNEL)
-                detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+                detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
 #endif
             }
             Problem problem = problem_over(m);
@@ -1987,7 +1986,7 @@ TEST(FeasiblePointHeld, APointCountsWhereItsJacobianFails) {
             SqpSolver solver(opts);
             if (kernel) {
 #if defined(HVEN_HAS_QP_KERNEL)
-                detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+                detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
 #endif
             }
             bool main_at_one = false, phase_at_one = false;

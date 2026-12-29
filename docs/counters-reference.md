@@ -2482,8 +2482,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2508,8 +2507,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2534,8 +2532,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2560,8 +2557,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2586,8 +2582,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2612,8 +2607,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2638,8 +2632,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2667,8 +2660,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2693,8 +2685,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2719,8 +2710,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
@@ -2745,8 +2735,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
-       (not asked of the active-set kernel's main subproblem or correction where no
-       walk stands behind it).
+       (not asked of the active-set kernel's main subproblem or correction).
        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a

@@ -96,8 +96,7 @@ struct Arranged {
     std::vector<InnerPlace> reaches;
     std::vector<InnerPlace> reaches_in_restoration;
     bool warm = false;   // solve once undisturbed first and start from its answer
-    bool kernel = false; // the active-set kernel solves the main subproblems
-    bool alone = false;  // and everything else on this route, with no walk behind it
+    bool kernel = false; // the active-set kernel solves the subproblems
     // The model's solution, given where how the undisturbed solve ends is not asked. A solve that
     // claims a solution must be there.
     std::optional<Vec> solution;
@@ -194,14 +193,12 @@ std::vector<Arranged> setups() {
         Arranged s{"kernel, elastic", line, quiet(), none, {InnerPlace::kElasticKernel}, {}};
         s.options.trust_region_initial = 0.5;
         s.kernel = true;
-        s.alone = true;
         out.push_back(s);
     }
     {
         Arranged s{
             "kernel, correction", circle, quiet(), none, {InnerPlace::kCorrectionKernel}, {}};
         s.kernel = true;
-        s.alone = true;
         out.push_back(s);
     }
 #endif
@@ -290,7 +287,7 @@ std::vector<Arranged> setups() {
         o.advanced.qp_iteration_limit_retry = true;
         out.push_back({"lift, cap retry", line, o, none, {InnerPlace::kQuasiNewtonCapRetry}, {}});
     }
-    // The restoration sub-solve runs the walk, or the kernel where that is alone. It passes the
+    // The restoration sub-solve runs the walk, or the kernel where that is on. It passes the
     // projection and the lift on its way, where no row is set aside.
     {
         SqpOptions o = quiet();
@@ -331,7 +328,6 @@ std::vector<Arranged> setups() {
         o.trust_region_initial = 8.0;
         Arranged s{"kernel, restoration", valley, o, none, {}, {InnerPlace::kKernel}};
         s.kernel = true;
-        s.alone = true;
         out.push_back(s);
         s.name = "kernel, restoration, elastic";
         s.arrange = [] {
@@ -368,7 +364,7 @@ SqpResult solve(const Arranged &s, TwoVariableModel &model, const std::function<
                 TraceSink *sink = nullptr, SqpResult *interrupted = nullptr) {
     SqpSolver solver(s.options);
     if (s.kernel) {
-        SqpSolverAccess::impl(solver).use_active_set_kernel(true, !s.alone);
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }
     SqpResult first;
     if (s.warm) {
@@ -1261,7 +1257,8 @@ TEST(SqpInnerBoundarySeam, AConvertedKernelCallCountsNoneOfItsWork) {
         Throw::times = calls_thrown;
         Throw::throw_this = [] { throw std::invalid_argument("an engine's refusal"); };
         const SqpResult r = solver.solve(problem_ref(model), model.start_point());
-        EXPECT_EQ(r.status, SolveStatus::kOptimal);
+        EXPECT_EQ(r.status,
+                  calls_thrown == 0 ? SolveStatus::kOptimal : SolveStatus::kNumericalError);
         return std::pair{r, SqpSolverAccess::impl(solver).kernel_counts()};
     };
     const auto undisturbed = run(0, false);
@@ -1318,42 +1315,6 @@ TEST(SqpInnerBoundarySeam, UnderTheQuasiNewtonLift) {
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)
-// THE KERNEL AND THEN THE WALK BEHIND IT FAIL ON EVERY SUBPROBLEM: nothing is left to solve with,
-// and the solve ends with a status that claims nothing. The kernel's exception comes from inside
-// the adapter here, the walk's from its own place.
-TEST(SqpInnerBoundarySeam, TheKernelAndTheWalkBehindItBothFail) {
-    using KernelSeam = detail::testing::KernelQpAdapterSeam;
-    Arranged s{"kernel and walk",
-               [] { return std::make_unique<LineProblem>(0.0, 0.0); },
-               quiet(),
-               [] {},
-               {},
-               {}};
-    s.kernel = true;
-    s.options.advanced.qp_failure_step = false;
-    const SeamReset guard;
-    struct KernelReset {
-        ~KernelReset() { KernelSeam::reset(); }
-    } kernel_guard;
-    const std::unique_ptr<TwoVariableModel> model = s.model();
-    SqpResult r;
-    ASSERT_NO_THROW(r = solve(s, *model, [&] {
-                        KernelSeam::on_result = [](int, kernel::KernelResult &) {
-                            throw std::runtime_error("the kernel's exception");
-                        };
-                        Ladder::corrupt_elastic_rungs = 1000;
-                        Throw::place = InnerPlace::kWalk;
-                        Throw::times = -1;
-                        Throw::throw_this = [] { throw std::logic_error("the walk's exception"); };
-                    }));
-    EXPECT_GE(Throw::thrown, 1);
-    EXPECT_GE(kernel_counts.asked, 1);
-    EXPECT_EQ(kernel_counts.refused_other, kernel_counts.asked);
-    expect_kernel_sum(kernel_counts);
-    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
-    EXPECT_NE(r.message.find("the kernel's exception"), std::string::npos) << r.message;
-}
-
 // The labels of the last answer are not kept over a converted exception: the seed that starts the
 // undisturbed kernel warm does not do so afterwards.
 TEST(SqpInnerBoundarySeam, TheKernelStartsAnewAfterAnException) {

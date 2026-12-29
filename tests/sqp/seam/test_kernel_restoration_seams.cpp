@@ -129,14 +129,14 @@ template <class... Args> Solved solve_with(SqpSolver &s, const NlpModel &m, Args
     return r;
 }
 
-SqpSolver solver(const SqpOptions &o = quiet(), bool walk_behind = false) {
+SqpSolver solver(const SqpOptions &o = quiet(), bool kernel = true) {
     SqpSolver s(o);
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, walk_behind);
+    SqpSolverAccess::impl(s).use_active_set_kernel(kernel);
     return s;
 }
 
-Solved solve(const NlpModel &m, const SqpOptions &o = quiet(), bool walk_behind = false) {
-    SqpSolver s = solver(o, walk_behind);
+Solved solve(const NlpModel &m, const SqpOptions &o = quiet()) {
+    SqpSolver s = solver(o);
     return solve_with(s, m);
 }
 
@@ -330,17 +330,15 @@ TEST_F(KernelRestoration, IsTheKernelsWithoutTheWalkBehindIt) {
     EXPECT_EQ(iterations[0], iterations[1]);
 }
 
-TEST_F(KernelRestoration, StaysTheWalksWhereTheWalkIsBehindTheKernelOrTheHessianIsNotExact) {
+TEST_F(KernelRestoration, StaysTheWalksWhereTheHessianIsNotExact) {
     SqpOptions lifted = quiet();
     lifted.hessian_mode = SqpHessianMode::kLbfgsDamped;
     int in_a_phase = 0;
     Seam::on_result = [&](int, KernelResult &) { in_a_phase += in_phase() ? 1 : 0; };
-    for (const Solved &r : {solve(ValleyProblem(), quiet(), /*walk_behind=*/true),
-                            solve(sum_is_four(), lifted, /*walk_behind=*/false)}) {
-        ASSERT_GT(r.counters.restoration_iters, 0) << "no restoration";
-        EXPECT_GE(r.walks_in_restoration(), 1);
-        EXPECT_EQ(r.in_runs(&MainKernelCounts::asked), 0);
-    }
+    const Solved r = solve(sum_is_four(), lifted);
+    ASSERT_GT(r.counters.restoration_iters, 0) << "no restoration";
+    EXPECT_GE(r.walks_in_restoration(), 1);
+    EXPECT_EQ(r.in_runs(&MainKernelCounts::asked), 0);
     EXPECT_EQ(in_a_phase, 0);
 }
 
@@ -720,8 +718,8 @@ struct Followed {
     std::vector<std::vector<double>> paths;
     int refused_for_second_order = 0;
 };
-Followed follow(const NlpModel &m, const SqpOptions &o, bool walk_behind = false) {
-    SqpSolver s = solver(o, walk_behind);
+Followed follow(const NlpModel &m, const SqpOptions &o, bool kernel = true) {
+    SqpSolver s = solver(o, kernel);
     SecondOrderIdentities identities;
     s.attach_trace(&identities);
     Followed out;
@@ -770,19 +768,19 @@ TEST_F(KernelRestoration, NoAcceptedStepRaisesTheViolation) {
         for (const double height : {2.0, 50.0, 90.0, 200.0}) {
             SCOPED_TRACE(::testing::Message() << "height " << height << ", wave " << wave);
             const BentRow m(height, wave);
-            for (const bool walk_behind : {false, true}) {
+            for (const bool kernel : {true, false}) {
                 reset();
                 Ladder::exhaust_main_elastic = 1;
-                const Followed f = follow(m, bent_options(4.0, 60, false), walk_behind);
+                const Followed f = follow(m, bent_options(4.0, 60, false), kernel);
                 ASSERT_FALSE(f.paths.empty()) << "no restoration";
                 for (const std::vector<double> &path : f.paths) {
-                    if (walk_behind) {
+                    if (!kernel) {
                         grew_under_the_funnel += first_rise(path) >= 0 ? 1 : 0;
                     } else {
                         EXPECT_EQ(first_rise(path), -1);
                     }
                 }
-                if (!walk_behind) {
+                if (kernel) {
                     EXPECT_LT(f.paths.front().back(), f.paths.front().front());
                 }
             }

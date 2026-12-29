@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // The rungs of the elastic ladder on the active-set kernel (ElasticRungKernel), which is where
-// SqpSolverImpl::use_active_set_kernel(true, false) puts them, with the multiplier stop. What a
+// SqpSolverImpl::use_active_set_kernel(true) puts them, with the multiplier stop. What a
 // rung without an answer does, and the order in which a refused main subproblem gets to the
 // ladder. The refusals come in through KernelQpAdapterSeam (docs/testing.md); the solves behind
 // them are real. Compiled only into hven_sqp_seam_tests.
@@ -269,9 +269,9 @@ template <class... Args> Solved solve_with(SqpSolver &s, const NlpModel &m, Args
     return r;
 }
 
-Solved solve(const NlpModel &m, const SqpOptions &o = quiet(), bool walk_behind = false) {
+Solved solve(const NlpModel &m, const SqpOptions &o = quiet()) {
     SqpSolver s(o);
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, walk_behind);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     return solve_with(s, m);
 }
 
@@ -317,7 +317,7 @@ TEST_F(KernelElasticRungs, ADeadlineInARungEndsTheSolve) {
 
 TEST_F(KernelElasticRungs, AreTheKernelsWithoutTheWalkBehindIt) {
     SqpSolver s(quiet(0.5));
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     Index iterations = 0;
     // Twice: the counts are of one solve, and the second one starts as the first did.
     for (int i = 0; i < 2; ++i) {
@@ -382,7 +382,7 @@ TEST_F(KernelElasticRungs, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
                     x0(j) += j % 2 == 0 ? shift : -shift;
                 }
                 SqpSolver s(quiet(radius));
-                SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+                SqpSolverAccess::impl(s).use_active_set_kernel(true);
                 const auto once = [&] {
                     const SqpResult r = s.solve(problem_ref(*p.model), x0);
                     return std::pair(r, SqpSolverAccess::impl(s).elastic_kernel_counts());
@@ -407,7 +407,7 @@ TEST_F(KernelElasticRungs, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
 TEST_F(KernelElasticRungs, APhaseJudgedByTheViolationClimbsNoLadder) {
     const auto p = test_support::make_hs(77);
     SqpSolver s(quiet(10.0));
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     (void)s.solve(problem_ref(*p.model), Vec{{0.4, -4.4, 3.6, -0.8, -3.2}});
     const SqpSolverImpl &impl = SqpSolverAccess::impl(s);
     ASSERT_FALSE(impl.restoration_kernel_counts().empty()) << "no restoration";
@@ -418,15 +418,6 @@ TEST_F(KernelElasticRungs, APhaseJudgedByTheViolationClimbsNoLadder) {
     EXPECT_EQ(impl.inner_failures()
                   .walks_in_restoration[static_cast<std::size_t>(InnerPlace::kElasticWalk)],
               0);
-}
-
-TEST_F(KernelElasticRungs, StayTheWalksWithTheWalkBehindTheKernel) {
-    const Solved r = solve(far_line(), quiet(0.5), /*walk_behind=*/true);
-    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-    ASSERT_GE(r.ladders(), 1);
-    EXPECT_EQ(r.rungs.asked, 0);
-    EXPECT_EQ(r.stop.asked, 0);
-    EXPECT_GE(r.walks(InnerPlace::kElasticWalk), r.ladders());
 }
 
 TEST_F(KernelElasticRungs, StayWithTheTierOrTheWalkWhereThoseAreAsked) {
@@ -447,7 +438,7 @@ TEST_F(KernelElasticRungs, FollowSetOptions) {
     SqpOptions one_step = quiet(0.5);
     one_step.qp.max_iterations = 1;
     SqpSolver s(quiet(0.5));
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     ASSERT_EQ(refused(solve_with(s, far_line()).rungs), 0);
     s.set_options(one_step);
     const Solved r = solve_with(s, far_line());
@@ -470,7 +461,7 @@ TEST_F(KernelElasticRungs, AStopEndsTheSolve) {
     SolveBudget budget;
     budget.stop = source.token();
     SqpSolver s(quiet(0.5));
-    SqpSolverAccess::impl(s).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
     const Solved r = solve_with(s, far_line(), budget);
     EXPECT_EQ(in_rungs, 1);
     EXPECT_EQ(r.status, SolveStatus::kInterrupted);

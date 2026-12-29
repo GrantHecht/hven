@@ -1,10 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-/// Relaxed subproblems on a reduced equality basis, in solves on the active-set kernel alone: an
+/// Relaxed subproblems on a reduced equality basis, in solves on the active-set kernel: an
 /// approach is read over every row of the model. The rung is least for the kept rows only, so a
 /// refusal there does not prove that no step approaches all rows; it asks for restoration. The
-/// walk, the kernel with the walk behind it and quasi-Newton solves keep their rule.
+/// walk and quasi-Newton solves keep their rule.
 
 #include <algorithm>
 #include <cstddef>
@@ -90,7 +90,7 @@ LinearRows contradiction() {
 /// 2 x = 0, -x = 3 and 1.8 x = 18 from 6.
 LinearRows three_rows() { return LinearRows({{2.0, 0.0}, {-1.0, -3.0}, {1.8, -18.0}}, 3, 6.0); }
 
-enum class Engine { kWalk, kKernel, kKernelAndWalk };
+enum class Engine { kWalk, kKernel };
 
 SqpResult solve(const NlpModel &model, Engine engine, double radius, bool quasi_newton = false) {
     SqpOptions opts;
@@ -102,7 +102,7 @@ SqpResult solve(const NlpModel &model, Engine engine, double radius, bool quasi_
     }
     SqpSolver solver(opts);
     if (engine != Engine::kWalk) {
-        SqpSolverAccess::impl(solver).use_active_set_kernel(true, engine == Engine::kKernelAndWalk);
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }
     return solver.solve(problem_ref(model), model.start_point());
 }
@@ -196,8 +196,7 @@ TEST(AllRowsApproach, TheShareIsTakenOfTheRadius) {
     EXPECT_NEAR(rows[0].sqp->violation_l1 - rows[1].sqp->violation_l1, 1.2e-5, 1e-9);
 }
 
-// The walk, the kernel with the walk behind it and quasi-Newton solves take the step to h = 3.5 as
-// before.
+// The walk and quasi-Newton solves take the step to h = 3.5 as before.
 TEST(AllRowsApproach, OtherSolvesKeepTheirRule) {
     const LinearRows model = contradiction();
     const auto check = [&](Engine engine, bool quasi_newton) {
@@ -213,10 +212,6 @@ TEST(AllRowsApproach, OtherSolvesKeepTheirRule) {
     {
         SCOPED_TRACE("walk");
         check(Engine::kWalk, false);
-    }
-    {
-        SCOPED_TRACE("kernel with the walk behind it");
-        check(Engine::kKernelAndWalk, false);
     }
     {
         SCOPED_TRACE("quasi-Newton, walk");

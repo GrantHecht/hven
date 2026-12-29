@@ -4419,7 +4419,7 @@ void SqpSolverImpl::set_options(SqpOptions o) {
     opts_ = std::move(o);
 }
 
-void SqpSolverImpl::use_active_set_kernel(bool on, bool walk_behind) {
+void SqpSolverImpl::use_active_set_kernel(bool on) {
     if (solve_in_flight_) {
         throw std::logic_error("SqpSolverImpl::use_active_set_kernel: a solve is in flight");
     }
@@ -4430,7 +4430,6 @@ void SqpSolverImpl::use_active_set_kernel(bool on, bool walk_behind) {
     }
 #endif
     active_set_kernel_ = on;
-    walk_behind_kernel_ = walk_behind;
 }
 
 void SqpSolverImpl::use_elastic_multiplier_stop(bool on) {
@@ -6939,11 +6938,8 @@ struct SqpSolverImpl::MajorState {
     // run at `opts_.qp.dual_regularization`. Every walk subproblem under kIpqp keeps
     // `row.mu`'s adaptive value.
     bool ipqp_chain_owns_the_step = false;
-    // The kernel was asked for this subproblem and gave no answer: the walk's step is compared with
-    // p = 0 before it is a trial.
-    bool kernel_refused = false;
-    // The same without the walk behind the kernel: `qs` is a failed subproblem with the kernel's
-    // last point.
+    // The kernel was asked for this subproblem and gave no answer: `qs` is a failed subproblem with
+    // the kernel's last point.
     bool kernel_failed = false;
     // The kernel's point was reached along negative curvature (KernelQpAnswer::fall_since_left).
     std::optional<double> fall_since_left;
@@ -8533,14 +8529,14 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
         }
         st.last_solve_warm_nonempty = false;
     }
-    // Not where the walk stands in for a tier, and not with a hot handle, a retry rung or the exact
-    // step on the active set: these are the walk's own. The last is counted. Without the walk
-    // behind the kernel a hot handle is not used, and those two rungs are never taken (next_rung).
-    if (active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && qn == nullptr &&
-        (!walk_behind_kernel_ || (!offer_hot && st.pending_rung == RetryRung::kNone))) {
+    // Not where the walk stands in for a tier, and not for the exact step on the active set, which
+    // is the walk's own and is counted. A hot handle is not used, and the retry rungs of the walk
+    // are never taken (next_rung).
+    if (active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && qn == nullptr) {
         if (experimental_.qp.converged_refinement) {
             ++kernel_counts_.not_asked_refinement;
-        } else if (solve_with_kernel(st, mj, start)) {
+        } else {
+            solve_with_kernel(st, mj, start);
             return;
         }
     }
@@ -8588,7 +8584,7 @@ detail::KernelQpAdapter &SqpSolverImpl::main_kernel() {
     return *kernel_engine_;
 }
 
-bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start) {
+void SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start) {
     detail::KernelQpAdapter &kernel = main_kernel();
     const detail::QpInexactBounds bounds = main_kernel_bounds();
     mj.kernel_asked = true;
@@ -8606,18 +8602,16 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
                                  .deadline = st.kernel_deadline,
                                  .inexact = &bounds,
                                  .nlp_feasibility_tol = opts_.common.feasibility_tol,
-                                 .give_last_point = !walk_behind_kernel_,
+                                 .give_last_point = true,
                                  .leave_points = search,
                                  .row_limit = mj.asked_feasibility_limit,
                                  .cap_prices = true});
         });
     count_kernel_call(kernel_counts_, a);
-    // After a refusal the walk's step is no step of the kernel; a last point without it is one.
-    mj.fall_since_left =
-        a.usable() || !walk_behind_kernel_ ? a.fall_since_left : std::optional<double>{};
+    mj.fall_since_left = a.fall_since_left;
     mj.left_end = mj.fall_since_left ? std::move(a.left_end) : std::nullopt;
     mj.infeasible_end = std::move(a.infeasible_end);
-    if (!a.usable() && (!walk_behind_kernel_ || deadline_passed(st.kernel_deadline))) {
+    if (!a.usable()) {
         // A failed subproblem. Without a last point (an exception, a call that did not begin) the
         // zero step stands in, as for a walk that threw.
         if (a.last_point) {
@@ -8634,15 +8628,7 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
         mj.row.kernel_step = true;
         mj.row.mu = 0.0;
         engine_->invalidate_hot_state();
-        return true;
-    }
-    if (!a.usable()) {
-        // The work was done, and the limits on it have to see it. kStopped: the walk reads the same
-        // flag before its first iteration, and the solve ends there as it does today.
-        st.out.counters.qp_minor_iters += a.iterations;
-        st.out.counters.factorizations += a.factorizations;
-        mj.kernel_refused = true;
-        return false;
+        return;
     }
     mj.qs = std::move(a.solution);
     mj.row.kernel_step = true;
@@ -8652,7 +8638,6 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     (void)admit_qp_answer(*engine_, st.qp, mj.qs);
     // The adapter has asked the same rule; here it is counted and the answer marked as accepted.
     detail::resolve_qp_inexact(mj.qs, bounds, detail::QpInexactSite::kMain, st.out.counters);
-    return true;
 }
 
 QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
@@ -8796,48 +8781,6 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     return EndWord::kGoesOn;
 }
 
-SqpSolverImpl::WalkStep SqpSolverImpl::compare_walk_step(SolveState &st, MajorState &mj,
-                                                         const AssemblyEvalSeam &seam) {
-    // A step without motion that the radius does not hold is the zero step of the rule below, with
-    // its multipliers.
-    if (!mj.row.region_limited &&
-        mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
-        return WalkStep::kTake;
-    }
-    detail::MainKernelCounts &count = kernel_counts_;
-    const detail::StepAgainstZero rule = detail::step_against_zero(st.qp, mj.qs);
-    if (rule == detail::StepAgainstZero::kZeroOutsideBox) {
-        ++count.walk_step_zero_outside_box;
-        return WalkStep::kTake;
-    }
-    if (rule == detail::StepAgainstZero::kZeroMissesRow) {
-        ++(detail::row_miss_at_zero(st.qp) <= opts_.qp.feasibility_tol
-               ? count.walk_step_zero_misses_within_tol
-               : count.walk_step_zero_misses_rows);
-        return WalkStep::kTake;
-    }
-    ++count.walk_step_read;
-    if (rule == detail::StepAgainstZero::kNotAbove) {
-        return WalkStep::kTake;
-    }
-    // Full-step mode takes every finite step, and its path is not changed here: it is asked first.
-    if (st.full_step_funnel != nullptr) {
-        ++count.walk_step_marked;
-        return WalkStep::kTake;
-    }
-    // Before a refused step costs radius: x itself can be the answer.
-    if (test_answer(st, seam, mj.qs) == detail::TestReading::kPasses) {
-        ++count.walk_step_converged;
-        return WalkStep::kZeroStep;
-    }
-    // The rule can cost radius and never ends a solve: at the smallest radius the step is taken.
-    if (radius_below_step(st.delta, mj.row.step_norm) < opts_.trust_region_min) {
-        ++count.walk_step_marked;
-        return WalkStep::kTake;
-    }
-    ++count.walk_step_refused;
-    return WalkStep::kReject;
-}
 #endif // HVEN_HAS_QP_KERNEL
 
 // SqpOptions::caller_step_limit, folded into the subproblem's variable box (a step p, so the box
@@ -9738,9 +9681,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         sub.phase_judged_by_violation_ = by_violation;
         sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
         sub.elastic_stop_on_ = elastic_stop_applies();
-        // With the walk behind the kernel the phase is the walk's (use_active_set_kernel).
         sub.active_set_kernel_ = kernel_alone(st);
-        sub.walk_behind_kernel_ = !sub.active_set_kernel_;
         sub.restoration_wrapper_ = &wrapper;
         sub.restoration_rows_ = resto_rows ? &*resto_rows : nullptr;
         sub.least_point_ = &least_point;
@@ -13782,12 +13723,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         return false;
     };
-    // THE ORDER AFTER A REFUSAL OF THE KERNEL with no walk behind it (use_active_set_kernel): its
-    // last point as a trial, at every refusal; then a smaller radius or a cold start, each once
-    // until an answer (next_rung), where the kernel is asked again; then, off the rows, the elastic
-    // ladder; then the end. So where no rung is left the point is offered here, ahead of the
-    // ladder: it stands on rows that the ladder would relax. Not taken, it leaves this major to the
-    // ladder. A subproblem that is proved infeasible has no such point and goes there at once.
+    // THE ORDER AFTER A REFUSAL OF THE KERNEL (use_active_set_kernel): its last point as a trial,
+    // at every refusal that left one, unless SqpOptions::qp_failure_step forbids it; then a smaller
+    // radius or a cold start, each once until an answer (next_rung), where the kernel is asked
+    // again; then, off the rows, the elastic ladder; then the end. So where no rung is left the
+    // point is offered here, ahead of the ladder: it stands on rows that the ladder would relax.
+    // Not taken, it leaves this major to the ladder. A subproblem that is proved infeasible has no
+    // such point and goes there at once.
     if (mj.kernel_failed && rungs_exhausted_to_elastic) {
         const SqpMajorRow untold = mj.row;
         describe_answer();
@@ -14328,43 +14270,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             elastic_zero_passes = true;
         }
     }
-#if defined(HVEN_HAS_QP_KERNEL)
-    // The kernel gave no answer, and the walk's step is above the model's value at p = 0, which
-    // meets every linearized row, by more than its own errors cost: no trial is formed from
-    // such a step. It is an ordinary rejection, with the radius below the step, and not a failed
-    // subproblem.
-    if (mj.kernel_refused && !elastic_applied) {
-        switch (compare_walk_step(st, mj, seam)) {
-        case WalkStep::kTake:
-            break;
-        case WalkStep::kZeroStep:
-            // The step is thrown away, and with it its activity: the seed and the exported warm
-            // start have that of 0.
-            detail::make_zero_step(st.qp, mj.qs);
-            mj.x_trial = st.x;
-            mj.row.step_norm = 0.0;
-            mj.row.region_limited = false;
-            mj.row.radius_binding = false;
-            mj.row.cap_binding = false;
-            break;
-        case WalkStep::kReject: {
-            mj.row.verdict = StepVerdict::kReject;
-            ++st.rejections_at_iterate;
-            ++st.counted_run_at_iterate;
-            ++st.out.counters.rejected_steps;
-            count_rejection(st.out.counters, detail::RejectCause::kUnclassified,
-                            st.counted_run_at_iterate);
-            push_history(mj.row);
-            st.delta = radius_below_step(st.delta, mj.row.step_norm);
-            remember_unjudged_subproblem(st, mj);
-            st.seed = std::move(mj.qs);
-            st.seed.x.setZero(); // never re-center the radius
-            st.have_seed = true;
-            return MajorOutcome::kContinue;
-        }
-        }
-    }
-#endif
     mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);
 
     mj.ctx.f_old = st.ev.f;
@@ -15775,8 +15680,8 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
 
 bool SqpSolverImpl::kernel_alone([[maybe_unused]] const SolveState &st) const noexcept {
 #if defined(HVEN_HAS_QP_KERNEL)
-    return active_set_kernel_ && !walk_behind_kernel_ && opts_.qp_mode == QpMode::kWalk &&
-           !st.qn_bridge && !experimental_.qp.converged_refinement;
+    return active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && !st.qn_bridge &&
+           !experimental_.qp.converged_refinement;
 #else
     return false;
 #endif

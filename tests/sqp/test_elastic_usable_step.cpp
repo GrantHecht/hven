@@ -168,15 +168,14 @@ struct ProductIsOne final : CurvedModel {
     }
 };
 
-/// The walk, or the active-set kernel with or without the walk behind it.
-enum class Engine { kWalk, kKernel, kKernelAndWalk };
+enum class Engine { kWalk, kKernel };
 
 SqpResult solve(const NlpModel &model, Engine engine, SqpOptions opts = {},
                 const std::optional<Vec> &x0 = std::nullopt) {
     opts.common.verbosity = Verbosity::kSilent;
     SqpSolver solver(opts);
     if (engine != Engine::kWalk) {
-        SqpSolverAccess::impl(solver).use_active_set_kernel(true, engine == Engine::kKernelAndWalk);
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }
     return solver.solve(problem_ref(model), x0.value_or(model.start_point()));
 }
@@ -238,16 +237,12 @@ TEST(ElasticUsableStep, TheFallbacksLadderTakesEveryPromise) {
 
 #if defined(HVEN_HAS_QP_KERNEL)
 
-// Under a quasi-Newton Hessian, and with the walk behind the kernel, the walk solves subproblems of
-// the run: the former rule, though the kernel is switched on.
+// Under a quasi-Newton Hessian the walk solves the subproblems of the run: the former rule, though
+// the kernel is switched on.
 TEST(ElasticUsableStep, AQuasiNewtonRunTakesEveryPromise) {
     SqpOptions opts;
     opts.hessian_mode = SqpHessianMode::kLbfgsDamped;
     expect_every_promise_is_taken(Engine::kKernel, opts);
-}
-
-TEST(ElasticUsableStep, TheWalkBehindTheKernelTakesEveryPromise) {
-    expect_every_promise_is_taken(Engine::kKernelAndWalk, {});
 }
 
 // The semismooth mode too, though the kernel is switched on: it solves none of the subproblems.
@@ -298,22 +293,21 @@ struct PhaseRows final : TraceSink {
     }
 };
 
-// The phase of a run that is not the kernel's alone keeps the former rule: a step that approaches
+// The phase of a run that is not the kernel's keeps the former rule: a step that approaches
 // its rows by less than the (here loose) tolerance and promises no fall of its objective is none.
 // The phase ends there, begins once more from that point, ends in the same way, and the solve with
-// it, without a claim. A phase of the kernel alone climbs no ladder here at all.
+// it, without a claim. A phase of the kernel climbs no ladder here at all.
 TEST(ElasticUsableStep, ThePhaseOfAnyOtherRunKeepsTheFormerRule) {
     const RowThatJumps model;
     SqpOptions opts;
     opts.common.verbosity = Verbosity::kSilent;
     opts.common.feasibility_tol = 0.1;
     opts.trust_region_initial = RowThatJumps::kRadius;
-    for (const Engine engine : {Engine::kWalk, Engine::kKernelAndWalk, Engine::kKernel}) {
+    for (const Engine engine : {Engine::kWalk, Engine::kKernel}) {
         SCOPED_TRACE(static_cast<int>(engine));
         SqpSolver solver(opts);
         if (engine != Engine::kWalk) {
-            SqpSolverAccess::impl(solver).use_active_set_kernel(true,
-                                                                engine == Engine::kKernelAndWalk);
+            SqpSolverAccess::impl(solver).use_active_set_kernel(true);
         }
         PhaseRows phase;
         solver.attach_trace(&phase);

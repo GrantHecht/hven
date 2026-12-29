@@ -55,13 +55,12 @@
 /// back: the stationarity there contains the multipliers that were dropped, and dual_sign does not.
 /// Nothing of this applies to an answer of the walk, or without `inexact`.
 ///
-/// THE FLOATING-POINT MODE. KernelQpAdapter::solve and the three functions on a step below switch
-/// flushing of subnormal numbers off for their time, whatever the mode of the caller is, and put
-/// the caller's control word back, also if they throw. The constructor does not: its tests of the
-/// options run in the caller's mode. A floating-point exception that is raised in
-/// KernelQpAdapter::solve or make_zero_step is not reported; row_miss_at_zero and step_against_zero
-/// can leave its flag set (on AArch64). The adapter does not test the mode again: if code that is
-/// called from here changes it, an allocation function for instance, only the kernel notices.
+/// THE FLOATING-POINT MODE. KernelQpAdapter::solve switches flushing of subnormal numbers off for
+/// its time, whatever the mode of the caller is, and puts the caller's control word back, also if
+/// it throws. The constructor does not: its tests of the options run in the caller's mode. A
+/// floating-point exception that is raised in KernelQpAdapter::solve is not reported. The adapter
+/// does not test the mode again: if code that is called from here changes it, an allocation
+/// function for instance, only the kernel notices.
 /// Nothing of this is about the data: what was flushed before the call stays lost.
 /// KernelQpAdapter::solve does not set the rounding mode: the kernel gives no answer to a caller
 /// who does not round to nearest.
@@ -74,8 +73,7 @@ namespace hven::detail {
 /// alone, at a point that the nonlinear problem's absolute test does not accept.
 inline constexpr double kLetGoShare = 0.1;
 
-/// Why the kernel gave no answer that can be used. The caller then solves the problem with the
-/// walk.
+/// Why the kernel gave no answer that can be used. The subproblem has then failed.
 enum class KernelQpRefusal : std::uint8_t {
     kNone, ///< there is an answer
     kStopped,
@@ -187,31 +185,6 @@ struct ZeroStepReading {
 /// @throws std::invalid_argument if one of the three does not have the size of the problem.
 [[nodiscard]] ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
                                                 double tolerance);
-
-/// The step p = answer.x of any engine against the model's value 0 at x = 0.
-enum class StepAgainstZero : std::uint8_t {
-    kZeroOutsideBox, ///< 0 is no reference
-    kZeroMissesRow,  ///< nor here, however small the miss
-    kNotAbove,       ///< and for data that are not finite
-    kAbove,          ///< by more than the step's own errors at first order explain
-};
-/// The largest amount by which x = 0 misses a row, exactly.
-[[nodiscard]] double row_miss_at_zero(const QpProblem &qp);
-
-/// Let lambda be the multipliers of the answer, with 0 for a negative one of a row of Ai, and
-/// w = g + H p + A'lambda. Decided is the exact sign of
-///   q(p) - ( sum_j max(0, w_j p_j) + sum over Ae of max(0, -lambda (Ae p - be))
-///            + sum over Ai of lambda max(0, bi - Ai p) );
-/// nothing is rounded. kAbove implies p'Hp < 0 and q(p) > 0: no step of a problem that is convex
-/// along p is above.
-/// @throws std::invalid_argument if x or a multiplier does not have the size of the problem.
-[[nodiscard]] StepAgainstZero step_against_zero(const QpProblem &qp, const QpSolution &answer);
-
-/// Makes the step 0 of the answer and keeps its row multipliers. The activity becomes that of 0,
-/// which has to be in the box: a variable is at a side if that side is 0, a row of Ai is active if
-/// bi = 0 and its multiplier is positive, the window holds nothing. z is g + A'lambda at a side and
-/// 0 elsewhere. The sizes have to be those of the problem.
-void make_zero_step(const QpProblem &qp, QpSolution &answer);
 
 struct KernelQpRequest {
     const QpProblem &qp;

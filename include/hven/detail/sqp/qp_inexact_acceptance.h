@@ -109,8 +109,8 @@ struct QpInexactBounds {
     DualSignUnits units;
     /// The answer is a step to try, with its multipliers, and no word by itself: its second order
     /// is not asked (x'Hx < 0 is no refusal). The first-order readings are asked all the same. Set
-    /// for the active-set kernel with no walk behind it, in its main subproblems, second-order
-    /// corrections and the check at an optimal end.
+    /// for the active-set kernel in its main subproblems, second-order corrections and the check at
+    /// an optimal end.
     /// Not for an elastic rung. A refused rung is used only if its step really lowers the elastic
     /// model, and it is marked (KernelQpAnswer::taken_refused): it does not count as evidence that
     /// a larger weight gains nothing, which can only request restoration, and its step is handed on

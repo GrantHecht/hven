@@ -48,9 +48,9 @@ struct Solved : SqpResult {
     MainKernelCounts kernel;
 };
 
-Solved solve(const NlpModel &model, const SqpOptions &o = options(), bool walk_behind = false) {
+Solved solve(const NlpModel &model, const SqpOptions &o = options()) {
     SqpSolver solver(o);
-    SqpSolverAccess::impl(solver).use_active_set_kernel(true, walk_behind);
+    SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     Solved r{solver.solve(problem_ref(model), model.start_point()), {}};
     r.kernel = SqpSolverAccess::impl(solver).kernel_counts();
     return r;
@@ -241,12 +241,10 @@ struct Saddle : NlpModel {
     const Vec &upper() const override { return free_up; }
     Vec start_point() const override { return Vec::Zero(2); }
 };
-// The kernel answers every subproblem here, so the walk behind it does nothing.
-Solved solve_with_walk_behind(const NlpModel &model, const SqpOptions &o = options(),
-                              const SolveBudget &budget = {},
-                              const IterationCallback &callback = {}) {
+Solved solve_within(const NlpModel &model, const SqpOptions &o = options(),
+                    const SolveBudget &budget = {}, const IterationCallback &callback = {}) {
     SqpSolver solver(o);
-    SqpSolverAccess::impl(solver).use_active_set_kernel(true, /*walk_behind=*/true);
+    SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     if (callback) {
         solver.set_iteration_callback(callback);
     }
@@ -264,39 +262,37 @@ TEST(KernelLeftEnd, AWayDownIsAskedForBeforeTheSolveEnds) {
         SCOPED_TRACE(c);
         Saddle model;
         model.c = c;
-        for (const bool walk_behind : {false, true}) {
-            const Solved r = solve(model, options(), walk_behind);
-            EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-            EXPECT_NEAR(r.f, -1.0 / (16.0 * c), 1e-10);
-            // On the kernel alone the check at the end asks, and it begins at the first radius
-            // again.
-            EXPECT_EQ(r.counters.rejected_steps, (c == 1.0 ? 1 : 3) + (walk_behind ? 0 : 1));
-            EXPECT_FALSE(says(r, "negative curvature")) << r.message;
-        }
+        const Solved r = solve(model, options());
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.f, -1.0 / (16.0 * c), 1e-10);
+        // The check at the end asks, and it begins at the first radius
+        // again.
+        EXPECT_EQ(r.counters.rejected_steps, c == 1.0 ? 2 : 4);
+        EXPECT_FALSE(says(r, "negative curvature")) << r.message;
     }
 }
 
 // The step is accepted, and the first-order test passes where it ends. The way down was at the
 // point before: nothing is asked here.
 TEST(KernelLeftEnd, TheWayDownStaysWithItsPoint) {
-    const Solved r = solve_with_walk_behind(Saddle());
+    const Solved r = solve_within(Saddle());
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_NEAR(std::abs(r.x(0)), 0.5, 1e-12);
-    EXPECT_EQ(r.counters.major_iters, 2);
-    EXPECT_EQ(r.counters.diagnostics.eval_hess_calls, 2); // at 0, with two multipliers
+    EXPECT_EQ(r.counters.major_iters, 3);                 // the last is the check at the end
+    EXPECT_EQ(r.counters.diagnostics.eval_hess_calls, 3); // at 0, with two multipliers, and there
 }
 
 // The point of an accepted step has no finite gradient, and the solve goes back to 0. There the
-// test passes again, and the way down is still known: a smaller region is asked, and has a lower
-// point.
+// test passes again. The way down is not taken a second time, but it is still known, and said.
 TEST(KernelLeftEnd, AStepThatIsTakenBackLeavesTheWayDown) {
     Saddle model;
     model.c = 6.25;
     model.wall = 0.22;
-    const Solved r = solve_with_walk_behind(model);
+    const Solved r = solve_within(model);
     EXPECT_GE(r.counters.nonfinite_step_rollbacks, 1) << "the premise";
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-    EXPECT_NEAR(r.f, -0.01, 1e-10);
+    EXPECT_TRUE(r.x.isZero(0.0));
+    EXPECT_TRUE(says(r, "can still fall by negative curvature")) << r.message;
 }
 
 // No region has a better point: the solve ends optimal where the region can shrink no further,
@@ -315,27 +311,28 @@ TEST(KernelLeftEnd, WithoutABetterPointTheEndStandsAndIsSaid) {
         EXPECT_EQ(r.counters.rejected_steps, rejected);
         EXPECT_EQ(r.counters.restoration_entries, 0);
         EXPECT_EQ(r.counters.diagnostics.eval_hess_calls, rejected == 1 ? 1 : 2);
-        EXPECT_TRUE(says(r, kNoStep)) << r.message;
+        EXPECT_TRUE(says(r, "negative curvature")) << r.message;
     };
     SqpOptions o = options(1.0);
     o.trust_region_min = 1e-3;
-    const Solved whole = solve_with_walk_behind(model, o);
-    check(whole, 9); // from 1 to 1/256; the region 1/512 can shrink no further and is not asked
-    for (std::size_t k = 1; k < whole.history.size(); ++k) {
-        EXPECT_EQ(whole.history[k].sqp->trust_radius, std::ldexp(1.0, -static_cast<int>(k)));
+    const Solved whole = solve_within(model, o);
+    // Once in the first region, and with the check at the end from there to the smallest one.
+    check(whole, 11);
+    for (std::size_t k = 2; k + 1 < whole.history.size(); ++k) {
+        EXPECT_EQ(whole.history[k].sqp->trust_radius, std::ldexp(1.0, 1 - static_cast<int>(k)));
     }
     for (const Index limit : {1, 2, 5}) {
         SCOPED_TRACE(limit);
         o.common.max_iterations = limit;
-        check(solve_with_walk_behind(model, o), limit);
+        check(solve_within(model, o), limit);
     }
     o.common.max_iterations = 200;
     o.common.max_factorizations = 1;
-    check(solve_with_walk_behind(model, o), 1);
+    check(solve_within(model, o), 1);
     o.common.max_factorizations.reset();
     SolveBudget budget;
     budget.max_minor_iterations = 1;
-    check(solve_with_walk_behind(model, o, budget), 1);
+    check(solve_within(model, o, budget), 1);
     { // the first trial takes longer than the solve may
         SqpOptions in_time = o;
         in_time.common.time_limit_seconds = 1.0;
@@ -343,7 +340,7 @@ TEST(KernelLeftEnd, WithoutABetterPointTheEndStandsAndIsSaid) {
         slow.on_trial = [start = std::chrono::steady_clock::now()] {
             std::this_thread::sleep_until(start + std::chrono::milliseconds(1500));
         };
-        check(solve_with_walk_behind(slow, in_time), 1);
+        check(solve_within(slow, in_time), 1);
     }
     for (const Index at : {1, 4}) {
         for (const bool by_token : {false, true}) {
@@ -352,17 +349,17 @@ TEST(KernelLeftEnd, WithoutABetterPointTheEndStandsAndIsSaid) {
             budget = {};
             budget.stop = stop.token();
             Index seen = 0;
-            check(solve_with_walk_behind(model, o, budget,
-                                         [&](const IterationEvent &) {
-                                             if (++seen < at) {
-                                                 return CallbackAction::kContinue;
-                                             }
-                                             if (!by_token) {
-                                                 return CallbackAction::kStop;
-                                             }
-                                             stop.request_stop();
-                                             return CallbackAction::kContinue;
-                                         }),
+            check(solve_within(model, o, budget,
+                               [&](const IterationEvent &) {
+                                   if (++seen < at) {
+                                       return CallbackAction::kContinue;
+                                   }
+                                   if (!by_token) {
+                                       return CallbackAction::kStop;
+                                   }
+                                   stop.request_stop();
+                                   return CallbackAction::kContinue;
+                               }),
                   at);
         }
     }
@@ -372,15 +369,15 @@ TEST(KernelLeftEnd, WithoutABetterPointTheEndStandsAndIsSaid) {
 // not made, and 0, which had passed the test, is the answer.
 TEST(KernelLeftEnd, AStopBeforeTheStepCostsNoEnd) {
     Index seen = 0;
-    const Solved r = solve_with_walk_behind(Saddle(), options(), {}, [&](const IterationEvent &) {
+    const Solved r = solve_within(Saddle(), options(), {}, [&](const IterationEvent &) {
         return ++seen >= 2 ? CallbackAction::kStop : CallbackAction::kContinue;
     });
     ASSERT_EQ(r.history.back().sqp->verdict, StepVerdict::kReject) << "the premise: of the first";
-    EXPECT_EQ(r.counters.rejected_steps, 1);
+    EXPECT_EQ(r.counters.rejected_steps, 2);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
     EXPECT_TRUE(r.x.isZero(0.0));
-    EXPECT_TRUE(says(r, kNoStep)) << r.message;
+    EXPECT_TRUE(says(r, "negative curvature")) << r.message;
 }
 
 // The question costs a Hessian at the new multiplier. If it has none, 0 is still the answer, also
@@ -395,7 +392,7 @@ TEST(KernelLeftEnd, WithoutAHessianForTheQuestionTheEndStands) {
             }
             return false;
         };
-        const Solved r = solve_with_walk_behind(model);
+        const Solved r = solve_within(model);
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_EQ(r.stop_reason, StopReason::kNone);
         EXPECT_TRUE(r.x.isZero(0.0));
@@ -405,7 +402,7 @@ TEST(KernelLeftEnd, WithoutAHessianForTheQuestionTheEndStands) {
         EXPECT_TRUE(says(r, kNoStep)) << r.message;
     }
     model.on_priced = []() -> bool { throw std::logic_error("another one"); };
-    EXPECT_THROW((void)solve_with_walk_behind(model), std::logic_error);
+    EXPECT_THROW((void)solve_within(model), std::logic_error);
 }
 
 // The same saddle with -x^2/2 + x^4 replaced by -x^2/2 and the row by y = 1024 x^2. The Hessian
@@ -417,13 +414,13 @@ TEST(KernelLeftEnd, ASubproblemWithoutAStepEndsTheSolve) {
     row(0, 0) = -2048.0;
     const QuadraticRows model(bend, Vec{{0.0, 3.0}}, Vec::Zero(2), {{row, Vec{{0.0, 1.0}}, 0.0}},
                               1);
-    const Solved r = solve_with_walk_behind(model);
+    const Solved r = solve_within(model);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_TRUE(r.x.isZero(0.0));
     EXPECT_NEAR(r.lambda(0), -3.0, 1e-12);
     EXPECT_EQ(r.counters.rejected_steps, 1);
     EXPECT_EQ(r.counters.steps_accepted, 0);
-    EXPECT_EQ(r.counters.major_iters, 2);
+    EXPECT_EQ(r.counters.major_iters, 1);
     EXPECT_FALSE(says(r, "negative curvature")) << r.message;
 }
 
@@ -476,7 +473,7 @@ TEST(KernelLeftEnd, TheNoteOfAMoveBelongsToItsPoint) {
         SCOPED_TRACE(turns);
         SaddleBesideABound model;
         model.turns = turns;
-        const Solved r = solve_with_walk_behind(model);
+        const Solved r = solve_within(model);
         EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_LE(r.f, -0.0625 + 1e-10);
         EXPECT_EQ(r.x(2) > 1e-7, turns);
@@ -484,7 +481,7 @@ TEST(KernelLeftEnd, TheNoteOfAMoveBelongsToItsPoint) {
     }
     Index seen = 0;
     const Solved stopped =
-        solve_with_walk_behind(SaddleBesideABound(), options(), {}, [&](const IterationEvent &) {
+        solve_within(SaddleBesideABound(), options(), {}, [&](const IterationEvent &) {
             return ++seen >= 2 ? CallbackAction::kStop : CallbackAction::kContinue;
         });
     EXPECT_EQ(stopped.status, SolveStatus::kOptimal) << stopped.message;
@@ -495,12 +492,12 @@ TEST(KernelLeftEnd, TheNoteOfAMoveBelongsToItsPoint) {
     taken_back.wall = 0.0;
     SqpOptions o = options();
     o.common.max_iterations = 3;
-    const Solved back = solve_with_walk_behind(taken_back, o);
+    const Solved back = solve_within(taken_back, o);
     EXPECT_GE(back.counters.nonfinite_step_rollbacks, 1);
     EXPECT_EQ(back.status, SolveStatus::kOptimal) << back.message;
     EXPECT_TRUE(back.x.isZero(0.0));
     EXPECT_TRUE(says(back, kMoved)) << back.message;
-    EXPECT_TRUE(says(back, kNoStep)) << back.message;
+    EXPECT_TRUE(says(back, "negative curvature")) << back.message;
 }
 
 // The start does not pass with the price 4, with which the Lagrangian falls along x. The step is
@@ -509,34 +506,30 @@ TEST(KernelLeftEnd, TheNoteOfAMoveBelongsToItsPoint) {
 // end is asked once more, is at a limit, or is at a stop after a step that would be accepted.
 TEST(KernelLeftEnd, AnEndAfterARejectedStepHasTheProblemsOwnRowValues) {
     enum { kAsked, kLimit, kStop };
-    for (const bool walk_behind : {false, true}) {
-        for (const int how : {kAsked, kLimit, kStop}) {
-            SCOPED_TRACE(testing::Message() << walk_behind << " " << how);
-            const auto nlp = std::make_shared<BowlWithADistantBound>();
-            nlp->saddle = how == kStop;
-            Problem problem(nlp);
-            SqpSolver solver(options());
-            SqpSolverAccess::impl(solver).use_active_set_kernel(true, walk_behind);
-            Index seen = 0;
-            solver.set_iteration_callback([&](const IterationEvent &) {
-                return ++seen >= 2 && how == kStop ? CallbackAction::kStop
-                                                   : CallbackAction::kContinue;
-            });
-            SolveBudget budget;
-            budget.max_iterations = how == kLimit ? 1 : 100;
-            const Vec x = Vec::Zero(2);
-            const SqpResult r = solver.solve(
-                problem, x, WarmStart::seed(problem, x, Vec::Constant(1, -4.0), Vec::Zero(2)),
-                budget);
-            EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-            ASSERT_GE(r.counters.rejected_steps, 1);
-            if (how != kAsked) {
-                ASSERT_NE(nlp->last_x, 0.0) << "the premise";
-            }
-            EXPECT_TRUE(r.x.isZero(0.0));
-            ASSERT_EQ(r.g.size(), 1);
-            EXPECT_EQ(r.g[0], 0x1p-21);
+    for (const int how : {kAsked, kLimit, kStop}) {
+        SCOPED_TRACE(how);
+        const auto nlp = std::make_shared<BowlWithADistantBound>();
+        nlp->saddle = how == kStop;
+        Problem problem(nlp);
+        SqpSolver solver(options());
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+        Index seen = 0;
+        solver.set_iteration_callback([&](const IterationEvent &) {
+            return ++seen >= 2 && how == kStop ? CallbackAction::kStop : CallbackAction::kContinue;
+        });
+        SolveBudget budget;
+        budget.max_iterations = how == kLimit ? 1 : 100;
+        const Vec x = Vec::Zero(2);
+        const SqpResult r = solver.solve(
+            problem, x, WarmStart::seed(problem, x, Vec::Constant(1, -4.0), Vec::Zero(2)), budget);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        ASSERT_GE(r.counters.rejected_steps, 1);
+        if (how != kAsked) {
+            ASSERT_NE(nlp->last_x, 0.0) << "the premise";
         }
+        EXPECT_TRUE(r.x.isZero(0.0));
+        ASSERT_EQ(r.g.size(), 1);
+        EXPECT_EQ(r.g[0], 0x1p-21);
     }
 }
 
@@ -582,25 +575,22 @@ struct BowlBesideABound final : Nlp {
 // The same where a step was accepted and is taken back, since its point has no Hessian: with the
 // iterate its own evaluation comes back.
 TEST(KernelLeftEnd, AStepThatIsTakenBackLeavesTheRowValues) {
-    for (const bool walk_behind : {false, true}) {
-        SCOPED_TRACE(walk_behind);
-        const auto nlp = std::make_shared<BowlWithADistantBound>();
-        nlp->saddle = nlp->only_at_zero = true;
-        Problem problem(nlp);
-        SqpOptions o = options(0.75);
-        o.trust_region_min = 1e-3; // a step near the tolerance would pass itself
-        SqpSolver solver(o);
-        SqpSolverAccess::impl(solver).use_active_set_kernel(true, walk_behind);
-        const Vec x = Vec::Zero(2);
-        const SqpResult r = solver.solve(
-            problem, x, WarmStart::seed(problem, x, Vec::Constant(1, -4.0), Vec::Zero(2)));
-        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-        ASSERT_GE(r.counters.nonfinite_step_rollbacks, 1) << "the premise";
-        ASSERT_NE(nlp->last_x, 0.0) << "the premise";
-        EXPECT_TRUE(r.x.isZero(0.0));
-        ASSERT_EQ(r.g.size(), 1);
-        EXPECT_EQ(r.g[0], 0x1p-21);
-    }
+    const auto nlp = std::make_shared<BowlWithADistantBound>();
+    nlp->saddle = nlp->only_at_zero = true;
+    Problem problem(nlp);
+    SqpOptions o = options(0.75);
+    o.trust_region_min = 1e-3; // a step near the tolerance would pass itself
+    SqpSolver solver(o);
+    SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+    const Vec x = Vec::Zero(2);
+    const SqpResult r =
+        solver.solve(problem, x, WarmStart::seed(problem, x, Vec::Constant(1, -4.0), Vec::Zero(2)));
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    ASSERT_GE(r.counters.nonfinite_step_rollbacks, 1) << "the premise";
+    ASSERT_NE(nlp->last_x, 0.0) << "the premise";
+    EXPECT_TRUE(r.x.isZero(0.0));
+    ASSERT_EQ(r.g.size(), 1);
+    EXPECT_EQ(r.g[0], 0x1p-21);
 }
 
 // The same where another point than a trial was evaluated first. With the price 4 of the start only
@@ -612,7 +602,7 @@ TEST(KernelLeftEnd, ADroppedMoveLeavesTheRowValues) {
     const auto nlp = std::make_shared<BowlBesideABound>();
     Problem problem(nlp);
     SqpSolver solver(options());
-    SqpSolverAccess::impl(solver).use_active_set_kernel(true, false);
+    SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     const Vec x = Vec{{0.0, 0.0, BowlBesideABound::kT}};
     SolveBudget budget;
     budget.max_iterations = 1;
