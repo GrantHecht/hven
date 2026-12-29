@@ -682,7 +682,9 @@ TerminalCaps read_all(const TerminalPoint &p, const CheckedHessian &h, std::span
     {
         const FpEnvGuard guard;
         read_rows_body(rows, p.rows.exponent, out.rows);
-        objective_body(p, out);
+        if (p.form_model) {
+            objective_body(p, out);
+        }
     }
     {
         const FpEnvGuard guard;

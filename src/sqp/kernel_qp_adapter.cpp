@@ -279,6 +279,11 @@ double model_above(const QpProblem &qp, const Vec &x) {
     ExactAccumulator twice; // x'Hx + 2 g'x; refuses what is not finite
     for (Index i = 0; i < qp.n(); ++i) {
         for (SpMatRM::InnerIterator it(qp.H, i); it; ++it) {
+            const double both = 2.0 * it.value(); // the entry and its mirror image; exact
+            if (it.col() != i && std::isfinite(both)) {
+                twice.add_product({x(i), both, x(it.col())});
+                continue;
+            }
             twice.add_product({x(i), it.value(), x(it.col())});
             if (it.col() != i) {
                 twice.add_product({x(i), it.value(), x(it.col())});

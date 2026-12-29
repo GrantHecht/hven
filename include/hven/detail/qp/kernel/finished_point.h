@@ -63,8 +63,10 @@ enum class DescentSearch : std::uint8_t {
 /// The reading of a point at which nothing was left to release, or at which the optimality phase
 /// could not decide how to go on.
 struct FinishedPoint {
-    /// The tests: every reading, the set of those that fail, the objective and x'Hx enclosed at the
-    /// returned x for the caller's c and H, and the wrong-signed parts of the returned multipliers.
+    /// The tests: every reading, the set of those that fail, and with
+    /// KernelOptions::certify_second_order the objective and x'Hx enclosed at the returned x for
+    /// the caller's c and H (otherwise both at their defaults, infinite), and the wrong-signed
+    /// parts of the returned multipliers.
     /// `outcome` says whether they were read. By column `by_column` says how near the point is to
     /// the limits of its columns; the limits in the readings of the tests 2 to 4 are NaN.
     cert::TerminalCaps caps;

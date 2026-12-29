@@ -72,6 +72,10 @@ struct TerminalPoint {
     double optimality_tolerance = 0.0; ///< of the tests: the tolerance of dual_limits.h
     /// By column: a cap on m_j of the column tests; empty: none.
     std::span<const double> price_cap;
+    /// Whether `objective` and `curvature` are formed: false leaves both at their defaults
+    /// (infinite). The kernel sets this from KernelOptions::certify_second_order; a direct
+    /// reading forms them.
+    bool form_model = true;
 };
 
 enum class CapsOutcome : std::uint8_t {
@@ -219,7 +223,8 @@ struct TerminalCaps {
     CapReading complementarity;       ///< 4
     ColumnTests by_column;
 
-    /// q(x) and x'Hx for the caller's c and H. The terms are summed exactly and rounded outward
+    /// q(x) and x'Hx for the caller's c and H, when TerminalPoint::form_model is set; otherwise
+    /// both are at their defaults, infinite. The terms are summed exactly and rounded outward
     /// once. q(0) = 0, so objective.hi < 0 proves that x is better than 0.
     Enclosed objective;
     Enclosed curvature;
@@ -313,9 +318,9 @@ struct CapsWork {
 ///
 /// y and z receive the pair that tests 3 and 4 have read, with kPassed and kFailed; with every
 /// other outcome both are all 0, because a part of a multiplier vector says nothing. With
-/// kNonfiniteMultiplier the readings that need x only are there: test 1, q(x) and x'Hx. Both
-/// are set to 0 before the point is read: they must not overlap anything in it, `price` least of
-/// all.
+/// kNonfiniteMultiplier the readings that need x only are there: test 1, and, when
+/// TerminalPoint::form_model is set, q(x) and x'Hx. Both are set to 0 before the point is read:
+/// they must not overlap anything in it, `price` least of all.
 /// @throws std::invalid_argument if the sizes differ, or if the starts of H, `rows` or `columns` do
 /// not begin at 0 or decrease, or an index in `rows` or `columns` does not exist
 ///

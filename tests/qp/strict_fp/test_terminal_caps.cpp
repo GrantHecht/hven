@@ -232,6 +232,15 @@ Reading read(const End &p) {
         weakly_held(in, out.y, out.z, work, out.weak);
     }
     expect_same_with_kept_work(in, out);
+    // Without the values of the model every other reading is the same.
+    in.form_model = false;
+    Reading rest{{}, Values(m, kNaN), Values(n, kNaN)};
+    rest.caps = read_terminal_caps(in, rest.y, rest.z);
+    EXPECT_FALSE(std::isfinite(rest.caps.objective.lo) || std::isfinite(rest.caps.objective.hi));
+    EXPECT_FALSE(std::isfinite(rest.caps.curvature.lo) || std::isfinite(rest.caps.curvature.hi));
+    rest.caps.objective = out.caps.objective;
+    rest.caps.curvature = out.caps.curvature;
+    EXPECT_EQ(all_of(out), all_of(rest));
     return out;
 }
 
