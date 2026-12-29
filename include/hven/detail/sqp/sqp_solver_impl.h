@@ -1665,7 +1665,7 @@ class SqpSolverImpl {
     ///        the kernel's last point: it can be tried as the step of a failed walk is
     ///        (SqpOptions::qp_failure_step), and the retries ask the kernel again. It is asked on
     ///        the first subproblem of a hot start, too. The rungs of the elastic ladders are the
-    ///        kernel's as well, with the multiplier stop (use_elastic_multiplier_stop); not with
+    ///        kernel's as well, with the multiplier stop (elastic_stop_counts); not with
     ///        SqpOptions::elastic_rung_engine = kTier. So are the second-order corrections: they
     ///        start from the labels of the rejected step's subproblem, which has the same matrices
     ///        and radius. Where the correction is not taken those labels are put back, and the next
@@ -1707,19 +1707,16 @@ class SqpSolverImpl {
         return restoration_kernel_counts_;
     }
 
-    /// @brief THE MULTIPLIER STOP OF THE ELASTIC LADDER: ends a ladder at the first rung whose
-    ///        linearized violation is proved least by its multipliers (LeastViolationTest), and not
-    ///        only at the last weight. Off by default; internal, as the kernel's switch above.
+    /// @brief What THE MULTIPLIER STOP OF THE ELASTIC LADDER did in the last solve; all 0 where it
+    ///        was off. It is on with the active-set kernel's switch (use_active_set_kernel), for
+    ///        the solve's restoration phases too: a ladder ends at the first rung whose linearized
+    ///        violation is proved least by its multipliers (LeastViolationTest), and not only at
+    ///        the last weight.
     ///
-    /// It holds for the solve's restoration phases too. The step is then that of a lower weight: a
-    /// higher one has at most the test's e less violation, and, where the rung is a global
-    /// minimizer (a convex model), no better model value. And
-    /// ElasticLadderReport::weight_exhausted is true at such a weight, so that
+    /// The step is then that of a lower weight: a higher one has at most the test's e less
+    /// violation, and, where the rung is a global minimizer (a convex model), no better model
+    /// value. And ElasticLadderReport::weight_exhausted is true at such a weight, so that
     /// elastic_step_requests_restoration can act there.
-    /// @throws std::logic_error if a solve is in flight.
-    /// Always on with the active-set kernel (use_active_set_kernel).
-    void use_elastic_multiplier_stop(bool on);
-    /// @brief What the stop did in the last solve; all 0 where it was off.
     const ElasticStopCounts &elastic_stop_counts() const noexcept { return elastic_stop_counts_; }
 
     /// @brief Why the most recent solve ended, beside its status; see
@@ -3230,11 +3227,12 @@ class SqpSolverImpl {
     /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
     std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
     // What a ladder of this solve is given for its multiplier stop: null is off.
-    bool elastic_stop_applies() const noexcept { return elastic_stop_on_ || active_set_kernel_; }
     ElasticStopCounts *elastic_stop() noexcept {
-        return elastic_stop_applies() ? &elastic_stop_counts_ : nullptr;
+        return elastic_stop_on_ ? &elastic_stop_counts_ : nullptr;
     }
-    bool elastic_stop_on_ = false;          // use_elastic_multiplier_stop
+    // Set with active_set_kernel_. A restoration phase takes this one from its solve even where its
+    // own subproblems are not the kernel's.
+    bool elastic_stop_on_ = false;
     ElasticStopCounts elastic_stop_counts_; // as kernel_counts_
     void fold_elastic_stop_counts(const SqpSolverImpl &phase) noexcept {
         elastic_stop_counts_.asked += phase.elastic_stop_counts_.asked;

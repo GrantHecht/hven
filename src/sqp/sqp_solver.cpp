@@ -4430,12 +4430,6 @@ void SqpSolverImpl::use_active_set_kernel(bool on) {
     }
 #endif
     active_set_kernel_ = on;
-}
-
-void SqpSolverImpl::use_elastic_multiplier_stop(bool on) {
-    if (solve_in_flight_) {
-        throw std::logic_error("SqpSolverImpl::use_elastic_multiplier_stop: a solve is in flight");
-    }
     elastic_stop_on_ = on;
 }
 
@@ -9665,7 +9659,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         SqpSolverImpl sub(phase_opts, SqpSolverImpl::RestorationSubDriverTag{});
         sub.phase_judged_by_violation_ = by_violation;
         sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
-        sub.elastic_stop_on_ = elastic_stop_applies();
+        sub.elastic_stop_on_ = elastic_stop_on_;
         sub.active_set_kernel_ = kernel_alone(st);
         sub.restoration_wrapper_ = &wrapper;
         sub.restoration_rows_ = resto_rows ? &*resto_rows : nullptr;

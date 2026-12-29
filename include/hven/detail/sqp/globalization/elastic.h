@@ -38,7 +38,7 @@ struct KernelStart;
 // The penalty ladder: rho STARTS at kElasticRhoInit, or -- when infeasibility evidence prices the
 // violation higher -- at that norm CAPPED at kElasticRhoMax, and is multiplied by kElasticRhoFactor
 // until the relaxation closes or rho reaches it: six escalations from the floor, SEVEN solves.
-// The multiplier stop (LeastViolationTest, off by default) can end it earlier.
+// With the active-set kernel the multiplier stop (LeastViolationTest) can end it earlier.
 //
 // WHY A LADDER AT ALL, and why these endpoints. The elastic subproblem is an
 // l1 EXACT PENALTY reformulation, and the exact-penalty threshold is the

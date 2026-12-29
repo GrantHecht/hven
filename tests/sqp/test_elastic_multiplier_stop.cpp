@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // THE MULTIPLIER STOP OF THE ELASTIC LADDER (detail/sqp/globalization/elastic.h,
-// LeastViolationTest; the internal switch SqpSolverImpl::use_elastic_multiplier_stop): a ladder
+// LeastViolationTest; on with SqpSolverImpl::use_active_set_kernel): a ladder
 // ends at the first rung whose linearized violation its multipliers prove least, and at no other.
 
 #include <cmath>
@@ -516,7 +516,7 @@ TEST(ElasticMultiplierStop, AWholeSolveTakesTheStepOfTheLastRungThatHelps) {
     const Hs19 m;
     SqpSolver s(silent());
     SqpSolverImpl &impl = SqpSolverAccess::impl(s);
-    impl.use_elastic_multiplier_stop(true);
+    impl.use_active_set_kernel(true);
     // Twice: the counts are of one solve.
     for (int i = 0; i < 2; ++i) {
         const SqpResult r = s.solve(problem_ref(m), m.start_point());
@@ -532,7 +532,7 @@ TEST(ElasticMultiplierStop, AWholeSolveTakesTheStepOfTheLastRungThatHelps) {
     }
 }
 
-TEST(ElasticMultiplierStop, TheSwitchIsOffUnlessItIsSet) {
+TEST(ElasticMultiplierStop, TheWalksLadderDoesNotHaveIt) {
     const Hs19 m;
     SqpSolver s(silent());
     const std::vector<SqpElasticLadderRow> ladders =
@@ -547,13 +547,13 @@ TEST(ElasticMultiplierStop, ASolveInFlightKeepsItsSwitch) {
     struct Meddling : Hs19 {
         SqpSolverImpl *solver = nullptr;
         double eval_f(const Vec &x) const override {
-            EXPECT_THROW(solver->use_elastic_multiplier_stop(false), std::logic_error);
+            EXPECT_THROW(solver->use_active_set_kernel(false), std::logic_error);
             return Hs19::eval_f(x);
         }
     } m;
     SqpSolver s(silent());
     m.solver = &SqpSolverAccess::impl(s);
-    m.solver->use_elastic_multiplier_stop(true);
+    m.solver->use_active_set_kernel(true);
     (void)s.solve(problem_ref(m), m.start_point());
     EXPECT_EQ(m.solver->elastic_stop_counts().stops, 2);
 }
