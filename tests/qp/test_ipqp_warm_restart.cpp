@@ -600,6 +600,28 @@ TEST(IpqpWarmRestart, TheBoxClampCountsAsARepair) {
     EXPECT_EQ(t.counters.ipqp_restart_repairs, 0);
 }
 
+// The window of a solve is centred at clamp(0, l, u), and QpEngine::refine_on_face gates against
+// that one: a warm iterate lives inside the box and does not move its centre. The SQP driver hands
+// the tier's answer to the refinement on the strength of this.
+TEST(IpqpWarmRestart, AWarmIterateDoesNotMoveTheWindow) {
+    const QpProblem qp = stale_qp();
+    IpqpSeed seed = seed_for(qp);
+    seed.x = vec({-2.0, 3.0});
+    for (const double radius : {0.75, std::numeric_limits<double>::infinity()}) {
+        SCOPED_TRACE(radius);
+        QpSolveOverrides overrides;
+        overrides.trust_region_radius = radius;
+        const IpqpBox box = make_ipqp_box(qp, radius);
+        ASSERT_NE(box.centre, seed.x) << "the seed must lie away from the centre";
+        IpqpEngine tier(tight_opts());
+        const IpqpResult r = tier.solve(qp, &seed, IpqpOptions{}, overrides);
+        EXPECT_EQ(r.box.radius, box.radius);
+        EXPECT_EQ(r.box.centre, box.centre);
+        EXPECT_EQ(r.box.lo_eff, box.lo_eff);
+        EXPECT_EQ(r.box.up_eff, box.up_eff);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Determinism (restated for the warm path)
 // ---------------------------------------------------------------------------

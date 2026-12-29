@@ -846,14 +846,23 @@ TEST(IpqpDispatch, AUsableSsnWarmGradeExitIsRefinedOnItsOwnFace) {
            "accepted/refused -- the kSsn arm's own discipline, applied to the same kernel reached "
            "through the kIpm chain (settler ruling, fix round 1)";
     EXPECT_GT(ssn.ssn_iters, 0) << "and the SSN tier really did the work";
-    // THE GRADE IS (x, lambda) IN THE TIER'S WINDOW:
-    // `assert_ssn_warm_grade_window` THROWS unless the start carries the tier's
-    // iterate AND its clamp-centred box centre. `SsnStart::box_center`: ssn tests.
-    EXPECT_EQ(s.status, SolveStatus::kOptimal)
-        << "the warm-grade window guard did not fire on any of this fixture's hand-offs";
     // `ssn_refine_factorizations` is NOT asserted positive: `refine_on_face` refuses
     // an empty or rank-deficient face on its PRE-SCREEN, before anything is
     // factorized, and all three of this fixture's refusals are that kind.
+    EXPECT_EQ(s.status, SolveStatus::kOptimal);
+}
+
+// The SSN warm grade starts from the tier's own iterate, not only from its multipliers. On HS45
+// that iterate already meets the SSN engine's test in both hand-offs, so it takes no iteration;
+// from a cold primal it takes three.
+TEST(IpqpDispatch, TheSsnWarmGradeStartsAtTheTiersIterate) {
+    auto p = make_hs(45);
+    SqpSolver driver(ipm_options());
+    const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
+
+    ASSERT_GT(s.counters.diagnostics.ipqp.ipqp_to_ssn, 0)
+        << "the fixture must reach the SSN warm grade, or nothing is tested";
+    EXPECT_EQ(s.counters.diagnostics.ssn.ssn_iters, 0);
     EXPECT_EQ(s.status, SolveStatus::kOptimal);
 }
 

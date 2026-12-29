@@ -2421,77 +2421,6 @@ bool detail::ipqp_exit_is_a_usable_step(const IpqpResult &res, const QpOptions &
     return res.lambda_e.allFinite() && res.lambda_i.allFinite() && res.z.allFinite();
 }
 
-// THE TWO HAND-OFF GUARDS HAVE INTERNAL LINKAGE, and the reason is a defect this block
-// carried silently until a sweep found it.
-// Both had EXTERNAL linkage and NO declaration anywhere in the tree -- the header names
-// `assert_ssn_warm_grade_window` only in a comment -- and nothing warned, because this project
-// enables neither `-Wmissing-prototypes` nor `-Wmissing-declarations`. Each has exactly ONE
-// caller, and both callers are in this TU.
-//
-// The rule cut (d) settles them under is ONE OWNING TU -> INTERNAL LINKAGE; A NECESSARY
-// CROSS-TU DEPENDENCY -> A PRIVATE DECLARATION. These two are the first case, so they stay
-// here and stop exporting a name no one may link against. They are deliberately NOT moved:
-// cut (d) moves the elastic ladder and the certified fallback, and neither of these guards is
-// reachable from either.
-//
-// This block lands as its OWN commit, ahead of the TU split, because the split's claim is that
-// exactly ONE symbol changes linkage. Folding these two into it would make that claim false and
-// would put a second linkage variable inside a veto-grade measurement.
-namespace {
-
-// THE SECOND HAND-OFF GUARD, AND THE ONE THAT CAN ACTUALLY FAIL: the SSN warm grade must
-// run in the TIER'S window, and dropping `SsnStart::box_center` would silently recentre it
-// on `start.x`. The radius is compared through the tier's own resolution, not the sentinel.
-void assert_ssn_warm_grade_window(const IpqpResult &res, const SsnStart &start,
-                                  const QpSolveOverrides &overrides, const QpOptions &opts) {
-    const double radius = ipqp_effective_tr_radius(opts, overrides);
-    const bool centre_held = start.box_center.has_value() &&
-                             start.box_center->size() == res.box.centre.size() &&
-                             (start.box_center->array() == res.box.centre.array()).all();
-    if (!centre_held || radius != res.box.radius) {
-        throw std::invalid_argument(fmt::format(
-            "SqpSolver: the SSN warm grade would run in a different window than the IPQP tier "
-            "did (centre supplied: {}, radius {} vs the tier's {}) -- section 2.3 item 4 grades "
-            "SSN from the tier's (x, lambda) IN THE TIER'S OWN WINDOW, which is the clamp-centred "
-            "one QpEngine::refine_on_face also gates against; without SsnStart::box_center the "
-            "window would silently recentre on the iterate",
-            start.box_center.has_value(), radius, res.box.radius));
-    }
-    // The tier's iterate, or a cold primal when that iterate is not finite (the SSN engine
-    // refuses a non-finite start block; route_through_ssn_warm_grade leaves it empty then).
-    const bool cold_for_nonfinite = start.x.size() == 0 && !res.x.allFinite();
-    if (!cold_for_nonfinite &&
-        (start.x.size() != res.x.size() || !(start.x.array() == res.x.array()).all())) {
-        throw std::invalid_argument(
-            "SqpSolver: the SSN warm grade's start is not the tier's iterate -- section 2.3 item "
-            "4 grades SSN from (x, lambda), and the primal half is the acquisition the tier just "
-            "paid for");
-    }
-}
-
-// THE HAND-OFF ASSERTION: the tier's window must be the one
-// `refine_on_face` gates against -- a warm iterate lives INSIDE `IpqpBox` and never redefines
-// its centre. Inert while `out.box` is not seed-aware.
-void assert_ipqp_hand_off_window(const IpqpBox &driver_box, const IpqpResult &res) {
-    const bool same_shape = res.box.centre.size() == driver_box.centre.size() &&
-                            res.box.lo_eff.size() == driver_box.lo_eff.size() &&
-                            res.box.up_eff.size() == driver_box.up_eff.size();
-    const bool same_window = same_shape && res.box.radius == driver_box.radius &&
-                             (res.box.centre.array() == driver_box.centre.array()).all() &&
-                             (res.box.lo_eff.array() == driver_box.lo_eff.array()).all() &&
-                             (res.box.up_eff.array() == driver_box.up_eff.array()).all();
-    if (!same_window) {
-        throw std::invalid_argument(fmt::format(
-            "SqpSolver: the IPQP tier's window is not the one refine_on_face will gate against "
-            "(radius {} vs {}, centre length {} vs {}) -- IpqpBox's centre is clamp(0, l, u) and "
-            "a warm iterate lives INSIDE that box, so IpqpSeed::x may never redefine it (see "
-            "IpqpBox's contract and QpEngine::refine_on_face's public-API precondition)",
-            res.box.radius, driver_box.radius, res.box.centre.size(), driver_box.centre.size()));
-    }
-}
-
-} // namespace
-
 // `ssn_result_to_qp_solution`'s counterpart, field for field. `status` IS FORCED TO kOptimal
 // as the SSN mapping forces it: the caller has already judged the exit usable, and the
 // routing reads `IpqpResult::certificate_downgraded`, never the tier's own `status`.
@@ -8315,8 +8244,6 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         // Its accepted-path inertia gate (n_f, m_f, 0) is ALSO a
         // certificate, which is why a downgraded tier certificate routes here.
         QpSolution face = ipqp_result_to_qp_solution(ires, experimental_.qp);
-        // THE HAND-OFF ASSERTION.
-        assert_ipqp_hand_off_window(ipqp_box, ires);
         // THE REFINEMENT IS A ROUTING DESTINATION, and counting it is what closes the
         // partition -- see `ipqp_to_refine`'s own doc comment.
         ++out.counters.diagnostics.ipqp.ipqp_to_refine;
@@ -15985,7 +15912,6 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     // ssn_start_from_qp_seed leaves a non-finite dual block: the engine refuses non-finite data.
     start.x = ires.x.allFinite() ? ires.x : Vec();
     start.box_center = ires.box.centre;
-    assert_ssn_warm_grade_window(ires, start, ssn_overrides, opts_.qp);
     SsnResult sres;
     // THE GRADE'S `qp.mode` line is written below, once its usability verdict is in.
     HVEN_SQP_SEAM_ROUTE(kSsn);
