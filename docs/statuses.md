@@ -470,7 +470,8 @@ Exactly one label is reported, the first that applies, in the order `certified` 
 
 The active-set kernel labels an answer `convex` or `unverified` only, also with
 `sqp.certify_second_order`: a proof found with that key shows in the result's message and not in
-this label.
+this label. With a quasi-Newton Hessian the key does nothing: the Hessian is declared convex, so no
+proof is asked for.
 
 Read the label with the status: `convex` and `indicated` can appear on an answer whose raw
 status was `kInexact`. Who produces each label, what `indicated` does not mean, and where each
@@ -560,7 +561,9 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   test in double precision, not proved`: the check found no way down, but one can be hidden, by
   rounding, above all with several free variables, or by a price just above the size that counts as
   0. The experimental key `sqp.certify_second_order` asks for a proof of the statement below. Where
-  one is found, or with `qp.hessian_known_convex`, this second remark is left out.
+  one is found, or with `qp.hessian_known_convex`, this second remark is left out. With a
+  quasi-Newton Hessian the key does nothing: the Hessian is declared convex, so no proof is asked
+  for.
 
   If the solve goes on, the earlier point is kept. A later optimal point is returned instead of it
   if its objective is lower, or, where the check has passed or was not needed there, if it is higher

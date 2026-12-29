@@ -80,6 +80,9 @@ struct SqpLadderSeam {
     static inline int restoration_captures = 0;
     /// How many restoration sub-driver exits were forced (read by the test).
     static inline int forced_restoration = 0;
+    /// QnLiftBridge::declares_convex_hessian(): 0 reads the model, > 0 forces true and < 0 forces
+    /// false. For a test whose quasi-Newton model does not read positive definite.
+    static inline int force_hessian_declared = 0;
     /// WALK CAP: how many elastic ladders (any caller, either rung engine) have their
     /// FINAL kOptimal rung replaced by the shape the uncapped footprint excuse produced --
     /// the original block at the rung's p_ref (a zero step), every slack 0, status kOptimal,
@@ -285,6 +288,7 @@ struct SqpLadderSeam {
         as_iteration_limit = false;
         exhaust_main_elastic = 0;
         forced = 0;
+        force_hessian_declared = 0;
         fail_restoration_walk_qps = 0;
         pass_restoration_walk_qps = 0;
         exhaust_restoration_elastic = 0;

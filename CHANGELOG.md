@@ -1207,7 +1207,8 @@ Code that uses the typed tag of a removed key, such as
   is about a problem that differs from the one given within the tolerances, and about a
   neighbourhood that can be very small: the point 0 in the example above is certified too. The key
   is read by that kernel alone (`sqp.active_set_kernel`). The step, the multipliers and every later
-  subproblem are the same with it and without.
+  subproblem are the same with it and without. With a quasi-Newton Hessian it does nothing: the
+  Hessian is declared convex, so no proof is asked for.
 - **Added: experimental key `sqp.relative_optimality_test` (id 29, bool, default false).** Set, the
   SQP calls a point optimal when its stationarity and complementarity are within `optimality_tol`
   times the largest multiplier (if that is above 1), at most 1 and 1e-4, and never less than

@@ -2837,6 +2837,7 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                               .nlp_feasibility_tol = opts.common.feasibility_tol,
                               .take_lower_step = true,
                               .leave_points = false,
+                              .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
                               .row_limit = kernel.row_limit,
                               .start = start,
                               .low_rank = low_rank_of(qn)},
@@ -8664,11 +8665,11 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
 #if defined(HVEN_HAS_QP_KERNEL)
 std::shared_ptr<detail::KernelQpAdapter> SqpSolverImpl::make_kernel_adapter() const {
     QpOptions qp = opts_.qp;
-    qp.hessian_known_convex = qp.hessian_known_convex && !is_restoration_sub_driver_ &&
-                              opts_.hessian_mode == SqpHessianMode::kExact;
+    const bool damped = opts_.hessian_mode == SqpHessianMode::kLbfgsDamped;
+    qp.hessian_known_convex = damped || (opts_.hessian_mode == SqpHessianMode::kExact &&
+                                         qp.hessian_known_convex && !is_restoration_sub_driver_);
     const detail::KernelQpAdapterOptions adapter{.certify = experimental_.certify_second_order,
-                                                 .expect_definite = opts_.hessian_mode ==
-                                                                    SqpHessianMode::kLbfgsDamped,
+                                                 .expect_definite = damped,
                                                  .threads = opts_.common.threads};
     return std::make_shared<detail::KernelQpAdapter>(qp, adapter);
 }
@@ -8701,6 +8702,7 @@ void SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
                                  .nlp_feasibility_tol = opts_.common.feasibility_tol,
                                  .give_last_point = true,
                                  .leave_points = search,
+                                 .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
                                  .row_limit = mj.asked_feasibility_limit,
                                  .cap_prices = true,
                                  .low_rank = low_rank_of(qn)});
@@ -8760,6 +8762,7 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
          .compare_with_zero = false,
          .nlp_feasibility_tol = opts_.common.feasibility_tol,
          .leave_points = false,
+         .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
          .row_limit = detail::qp_row_limit(
              {qp, st.x, std::min(st.delta, opts_.qp.trust_region_radius), st.solve_scaling,
               opts_.common.feasibility_tol, opts_.qp.feasibility_tol}),

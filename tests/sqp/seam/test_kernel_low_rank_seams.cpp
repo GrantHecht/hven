@@ -358,6 +358,68 @@ TEST_F(KernelLowRankSeams, ADampedHessianIsFactoredWhole) {
     EXPECT_EQ(whole, 0);
 }
 
+// The bridge answers the model's own verdict, and the hook can force it false for a solve whose
+// model does not read positive definite.
+TEST_F(KernelLowRankSeams, TheDeclarationFollowsTheModelAndTheHookCanForceItFalse) {
+    LbfgsDamped qn(4, 1e-8);
+    Eigen::VectorXd e1 = Eigen::VectorXd::Zero(4);
+    Eigen::VectorXd e2 = Eigen::VectorXd::Zero(4);
+    Eigen::VectorXd e3 = Eigen::VectorXd::Zero(4);
+    Eigen::VectorXd e4 = Eigen::VectorXd::Zero(4);
+    e1(0) = 1.0;
+    e2(1) = 1.0;
+    e3(2) = 1.0;
+    e4(3) = 1.0;
+    ASSERT_EQ(qn.update(e1, 1e-8 * (e1 + e3), 1.0), UpdateOutcome::kUpdated);
+    ASSERT_EQ(qn.update(e2, 4e7 * (e2 + e4), 1.0), UpdateOutcome::kUpdated);
+    QnLiftBridge bridge(qn, 4);
+    EXPECT_EQ(bridge.declares_convex_hessian(), qn.positive_definite());
+    Ladder::force_hessian_declared = -1;
+    EXPECT_FALSE(bridge.declares_convex_hessian());
+    Ladder::force_hessian_declared = 0;
+    EXPECT_EQ(bridge.declares_convex_hessian(), qn.positive_definite());
+}
+
+// With the function forced false, main steps, the correction and the rungs all give inputs with
+// convex_declared false; without it they are all true.
+TEST_F(KernelLowRankSeams, OnlyADefiniteModelDeclaresItsQuasiNewtonHessianConvex) {
+    const test_support::HsProblem p = test_support::make_hs(26);
+    const test_support::LineProblem line(0.0, 0.0);
+    SqpOptions hs = damped_options(400);
+    hs.trust_region_initial = 1.0;
+    SqpOptions rung = damped_options(400);
+    rung.trust_region_initial = 0.5;
+    const auto run = [&](const NlpModel &model, const Vec &x0, const SqpOptions &o, int force) {
+        Ladder::force_hessian_declared = force;
+        std::vector<bool> declared;
+        Seam::on_input = [&](const kernel::KernelInput &in) {
+            declared.push_back(in.convex_declared);
+        };
+        SqpSolver driver(o);
+        SqpResult result = driver.solve(detail::problem_ref(model), x0);
+        Ladder::force_hessian_declared = 0;
+        EXPECT_FALSE(declared.empty());
+        for (const bool value : declared) {
+            EXPECT_EQ(value, force >= 0);
+        }
+        return std::pair(std::move(result), std::move(declared));
+    };
+    for (const int force : {0, -1}) {
+        SCOPED_TRACE(force);
+        const auto out = run(*p.model, p.model->start_point(), hs, force);
+        ASSERT_EQ(out.first.status, SolveStatus::kOptimal);
+        EXPECT_GE(out.first.counters.major_iters, 1);
+        EXPECT_GE(out.first.counters.soc_steps, 1);
+    }
+    for (const int force : {0, -1}) {
+        SCOPED_TRACE(force);
+        const auto out = run(line, line.start_point(), rung, force);
+        ASSERT_EQ(out.first.status, SolveStatus::kOptimal);
+        EXPECT_GE(out.first.counters.major_iters, 1);
+        EXPECT_GE(out.first.counters.elastic_activations, 1);
+    }
+}
+
 // common.threads reaches dense_cholesky: each solve hands the reduced factor the count it was
 // configured with.
 TEST_F(KernelLowRankSeams, TheThreadCountReachesTheReducedFactorCall) {

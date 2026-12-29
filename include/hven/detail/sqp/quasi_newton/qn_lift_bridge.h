@@ -57,6 +57,9 @@ class QnLiftBridge {
 
     const QnModel &model() const { return *qn_; }
     Index n_struct() const { return n_struct_; }
+    /// Whether the Hessian may be declared convex: the model's own verdict
+    /// (QnModel::positive_definite()), false where rounding has taken it below positive definite.
+    bool declares_convex_hessian() const;
 
     /// Drop the cached lifts: B has moved.
     void invalidate();

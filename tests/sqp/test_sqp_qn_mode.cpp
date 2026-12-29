@@ -666,10 +666,14 @@ struct KernelRun {
     std::vector<detail::RestorationRunKernelCounts> runs;
 };
 
-KernelRun run_on(const NlpModel &model, const SqpOptions &o, bool kernel) {
+KernelRun run_on(const NlpModel &model, const SqpOptions &o, bool kernel,
+                 TraceSink *trace = nullptr) {
     SqpSolver s(o);
     detail::SqpSolverImpl &impl = detail::SqpSolverAccess::impl(s);
     impl.use_active_set_kernel(kernel);
+    if (trace != nullptr) {
+        s.attach_trace(trace);
+    }
     KernelRun out;
     out.r = s.solve(detail::problem_ref(model), model.start_point());
     out.main = impl.kernel_counts();
@@ -712,7 +716,7 @@ TEST(SqpQnKernel, TakesTheMatrixUpToTheSizeLimit) {
         o.advanced.lbfgs_nonlinear_only = nonlinear_only;
         o.advanced.max_lbfgs_full_memory_dimension = n;
         o.trust_region_initial = 10.0;
-        o.qp.hessian_known_convex = true; // about the caller's Hessian, and not about this matrix
+        o.qp.hessian_known_convex = true; // the quasi-Newton declaration reaches the answer
         const KernelRun at = run_on(*p.model, o, true);
         expect_the_same_way(at, run_on(*p.model, o, false).r);
         EXPECT_EQ(at.r.status, SolveStatus::kOptimal);
@@ -721,7 +725,7 @@ TEST(SqpQnKernel, TakesTheMatrixUpToTheSizeLimit) {
             if (row.sqp->qp_second_order) {
                 const auto &d = *row.diagnostics.sqp->qp_second_order_diagnostics;
                 EXPECT_EQ(d.formulation, QpFormulation::kQuasiNewtonMixedLift);
-                EXPECT_FALSE(d.hessian_declared_convex);
+                EXPECT_TRUE(d.hessian_declared_convex);
             }
         }
 
@@ -750,7 +754,7 @@ TEST(SqpQnKernel, TheLimitReadsTheQuasiNewtonDimension) {
     EXPECT_EQ(one.r.status, SolveStatus::kOptimal);
     EXPECT_NEAR(one.r.f, p.f_star, 1e-5);
     EXPECT_EQ(run_on(model, o, false).r.counters.diagnostics.qn_dimension, 1);
-    // Here the masked matrix has a zero line for x2: semidefinite, and not declared to be.
+    // Here the masked matrix has a zero line for x2: semidefinite, and declared to be.
     o.advanced.max_lbfgs_full_memory_dimension = 2;
     const KernelRun two = run_on(model, o, true);
     EXPECT_EQ(two.r.counters.diagnostics.qn_dimension, 1);
@@ -800,7 +804,7 @@ TEST(SqpQnKernel, ARungHasTheMatrix) {
         }
         const QpSecondOrderDiagnostics &d = *row.diagnostics.sqp->qp_second_order_diagnostics;
         EXPECT_EQ(d.formulation, QpFormulation::kQuasiNewtonMixedLift);
-        EXPECT_FALSE(d.hessian_declared_convex);
+        EXPECT_TRUE(d.hessian_declared_convex);
         if (*row.sqp->qp_second_order == QpSecondOrder::kConvex) {
             EXPECT_EQ(d.convexity_basis, std::optional(QpConvexityBasis::kStructural));
             convex_rung = true;
@@ -823,6 +827,100 @@ TEST(SqpQnKernel, APhaseIsTheKernelsToo) {
     const double t = 1.0 / std::sqrt(2.0);
     EXPECT_NEAR(k.r.x(0), t, 1e-5);
     EXPECT_NEAR(k.r.x(1), t, 1e-5);
+}
+
+struct RestorationSecondOrderRows final : TraceSink {
+    std::vector<IterationRecord> rows;
+    void on_iter(const IterTraceEvent &e) override {
+        if (e.record.sqp && e.record.sqp->depth > 0 && e.record.sqp->qp_second_order) {
+            rows.push_back(e.record);
+        }
+    }
+};
+
+// A quasi-Newton answer on the kernel is declared convex and still labelled unverified: the
+// declaration is not a proof, and its entries do not show it.
+TEST(SqpQnKernel, QuasiNewtonAnswersAreDeclaredAndUnverified) {
+    test_support::HsProblem p = make_hs(26);
+    const Index n = p.model->n();
+    for (const Index limit : {Index{0}, n}) {
+        SCOPED_TRACE(limit);
+        SqpOptions o = qn_options();
+        o.advanced.max_lbfgs_full_memory_dimension = limit;
+        const KernelRun k = run_on(*p.model, o, true);
+        EXPECT_EQ(k.r.status, SolveStatus::kOptimal);
+        EXPECT_GT(k.main.asked, 0);
+        Index reported = 0;
+        Index unverified = 0;
+        for (const IterationRecord &row : k.r.history) {
+            if (!row.sqp || !row.sqp->qp_second_order) {
+                continue;
+            }
+            ++reported;
+            const auto &d = *row.diagnostics.sqp->qp_second_order_diagnostics;
+            EXPECT_TRUE(d.hessian_declared_convex);
+            // A diagonal matrix without a negative entry is structurally convex at the start or
+            // after a reset; one with off-diagonal entries has no structural basis and is
+            // unverified. The declaration is separate and is true in both cases.
+            switch (*row.sqp->qp_second_order) {
+            case QpSecondOrder::kUnverified:
+                ++unverified;
+                break;
+            case QpSecondOrder::kConvex:
+                ASSERT_TRUE(d.convexity_basis.has_value());
+                EXPECT_EQ(*d.convexity_basis, QpConvexityBasis::kStructural);
+                break;
+            case QpSecondOrder::kIndicated:
+            case QpSecondOrder::kCertified:
+                ADD_FAILURE() << "a declaration cannot indicate or certify convexity";
+                break;
+            }
+        }
+        EXPECT_GT(reported, 0);
+        EXPECT_GT(unverified, 0);
+    }
+}
+
+// Exact second derivatives keep the caller's word out of the kernel's declaration: without the
+// word, and in a restoration phase even with it.
+TEST(SqpQnKernel, ExactAnswersAreNotDeclared) {
+    test_support::HsProblem p = make_hs(10);
+    SqpOptions plain;
+    plain.trust_region_initial = 10.0;
+    const KernelRun exact = run_on(*p.model, plain, true);
+    EXPECT_EQ(exact.r.status, SolveStatus::kOptimal);
+    Index reported = 0;
+    for (const IterationRecord &row : exact.r.history) {
+        if (!row.sqp || !row.sqp->qp_second_order) {
+            continue;
+        }
+        ++reported;
+        EXPECT_FALSE(row.diagnostics.sqp->qp_second_order_diagnostics->hessian_declared_convex);
+    }
+    EXPECT_GT(reported, 0);
+
+    InfeasibleCircleLineModel model;
+    SqpOptions declared;
+    declared.hessian_mode = SqpHessianMode::kExact;
+    declared.qp.hessian_known_convex = true;
+    declared.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
+    RestorationSecondOrderRows phase_rows;
+    const KernelRun phase = run_on(model, declared, true, &phase_rows);
+    EXPECT_EQ(phase.r.status, SolveStatus::kInfeasible);
+    ASSERT_FALSE(phase.runs.empty());
+    Index outer_reports = 0;
+    for (const IterationRecord &row : phase.r.history) {
+        if (!row.sqp || !row.sqp->qp_second_order) {
+            continue;
+        }
+        ++outer_reports;
+        EXPECT_TRUE(row.diagnostics.sqp->qp_second_order_diagnostics->hessian_declared_convex);
+    }
+    EXPECT_GT(outer_reports, 0);
+    ASSERT_FALSE(phase_rows.rows.empty());
+    for (const IterationRecord &row : phase_rows.rows) {
+        EXPECT_FALSE(row.diagnostics.sqp->qp_second_order_diagnostics->hessian_declared_convex);
+    }
 }
 
 #endif // HVEN_HAS_QP_KERNEL

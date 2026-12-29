@@ -1023,6 +1023,25 @@ TEST(KernelQpAdapter, AnIndefiniteMatrixWithoutTheWordIsNotTakenForConvex) {
                  a.solution.x.lpNorm<Eigen::Infinity>() < 0.5);
 }
 
+// With the caller's word the kernel does not search for a way down from a point whose reduced
+// Hessian it has not judged, and the answer is the ordinary optimal one.
+TEST(KernelQpAdapter, WithTheDeclarationNoWayDownIsSearchedAndTheAnswerIsOptimal) {
+    QpOptions options;
+    options.hessian_known_convex = true;
+    Problem p({-1.0, -2.0}, {-5.0, -5.0}, {5.0, 5.0});
+    p.hessian({{2.0, 1.0}, {0.0, 2.0}});
+    KernelQpAdapter adapter{options};
+    const KernelQpAnswer a = adapter.solve({.qp = p.qp});
+    ASSERT_TRUE(a.usable());
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(a.report, cert::SecondOrder::kDeclared);
+    EXPECT_EQ(a.search, kernel::DescentSearch::kNotAsked);
+    EXPECT_TRUE(a.solution.second_order.diagnostics.hessian_declared_convex);
+    EXPECT_EQ(a.solution.second_order.value, QpSecondOrder::kUnverified);
+    EXPECT_NEAR(a.solution.x(0), 0.0, 1e-12);
+    EXPECT_NEAR(a.solution.x(1), 1.0, 1e-12);
+}
+
 // The saddle at 0 of an unstable chain (unstable_chain.h) as the subproblem of an SQP step. The
 // kernel may leave it; its answer is then a point of lower value.
 TEST(KernelQpAdapter, ASaddleOnAnUnstableChainIsNotCalledOptimal) {

@@ -129,7 +129,7 @@
       "\n"                                                                                         \
       "It is for a Hessian that is convex by construction although its rounded entries can miss\n" \
       "that, as a quasi-Newton approximation can. The SQP solver sets it by itself with\n"         \
-      "hessian_mode = kLbfgsDamped on its QP engines, but not on the active-set kernel. With exact"\
+      "hessian_mode = kLbfgsDamped on its QP engines, the active-set kernel included. With exact"  \
       " second derivatives you do not need it: a diagonal H with nonnegative entries is seen to be"\
       " convex without it, and an end that the SQP solver checks for a way down by negative "      \
       "curvature is checked all the same. The solver may leave out its search for such a direction"\

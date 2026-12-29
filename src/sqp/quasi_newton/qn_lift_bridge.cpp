@@ -167,6 +167,15 @@ const QpProblem &QnLiftBridge::with_scalar_hessian(const QpProblem &qp) {
     return matrix_qp_;
 }
 
+bool QnLiftBridge::declares_convex_hessian() const {
+#ifdef HVEN_TESTING
+    if (testing::SqpLadderSeam::force_hessian_declared != 0) {
+        return testing::SqpLadderSeam::force_hessian_declared > 0;
+    }
+#endif
+    return qn_->positive_definite();
+}
+
 const LowRankHessian *QnLiftBridge::low_rank() {
     const MixedLiftData &d = qn_->mixed_lift();
     const bool has_aux = d.u_plus.cols() > 0 || d.v.cols() > 0;
