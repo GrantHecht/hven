@@ -2306,7 +2306,7 @@ class SqpSolverImpl {
   private:
     // The ledger-recording tail every public solve() overload shares: record
     // exactly one SqpSolveRecord if a ledger is attached, and return the result
-    // unchanged. `wall_seconds` is measured by each caller around solve_impl.
+    // unchanged. `wall_seconds` is measured by solve_at_entry around solve_impl.
     SqpResult record_solve(SqpResult out, double wall_seconds);
 
     // refuse_two_warm_sources() is gone with staging: a call's
@@ -2742,6 +2742,12 @@ class SqpSolverImpl {
     SqpResult solve_from_entry(NlpModelAssembly &bridge, const Vec &x0, const WarmStart &warm,
                                SolveBudget budget,
                                std::optional<std::chrono::steady_clock::time_point> outer_entry);
+    // What the three have in common, from the clock's start on. make_warm(seam) gives the warm
+    // state once the seam is laid.
+    template <class MakeWarm>
+    SqpResult solve_at_entry(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget,
+                             std::optional<std::chrono::steady_clock::time_point> outer_entry,
+                             const MakeWarm &make_warm);
 
     // Reached only after the one-shot retry has been spent, and never with
     // kInfeasible (the elastic tier consumes that status upstream). Never

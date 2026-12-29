@@ -4716,58 +4716,58 @@ void SqpSolverImpl::adopt_bridge_threshold(const NlpModelAssembly &bridge) {
     solve_absent_bounds_ = bridge.absent_bounds() + bridge.model().absent_bounds();
 }
 
+template <class MakeWarm>
 SqpResult
-SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget,
-                                std::optional<std::chrono::steady_clock::time_point> outer_entry) {
-    // THE SHARED CLOCK'S START: the FIRST statement of the public entry, this overload having no
-    // argument refusal of its own -- the bridge validated its box when it laid
-    // its structures. An earlier placement started it AFTER the seam lay below, which left the
-    // one piece of setup this entry does outside the boundary the field
-    // claims. It brackets everything this call takes on -- the seam lay, the
-    // warm ingest, solve_impl, the ledger record and the export snapshot --
-    // and is a DIFFERENT boundary from `t0` below, which is this engine's
-    // older measurement and survives as timing.engine_seconds.
+SqpSolverImpl::solve_at_entry(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget,
+                              std::optional<std::chrono::steady_clock::time_point> outer_entry,
+                              const MakeWarm &make_warm) {
+    // THE SHARED CLOCK'S START: after the entry's own argument refusals, and before the seam lay,
+    // so that everything this call takes on is inside -- the seam lay, the warm ingest, solve_impl,
+    // the ledger record and the export snapshot. It is a DIFFERENT boundary from `t0` below, which
+    // is this engine's older measurement and survives as timing.engine_seconds.
     //
-    // OR THE OUTER ENTRY'S OWN STAMP, when a model-taking
-    // overload delegated here: that call's boundary opened before its bridge
-    // lay, and one public call has one boundary.
+    // OR THE OUTER ENTRY'S OWN STAMP, when a model-taking overload delegated here: that call's
+    // boundary opened before its bridge lay, and one public call has one boundary.
     const auto entry = outer_entry.value_or(std::chrono::steady_clock::now());
-    // THE SAME INSTANT, for IterationEvent::elapsed_seconds: one
-    // stamp serves the shared wall clock and the per-iteration clock alike.
+    // THE SAME INSTANT, for IterationEvent::elapsed_seconds: one stamp serves the shared wall
+    // clock and the per-iteration clock alike.
     entry_time_ = entry;
     event_count_ = 0;
-    // A DEFERRAL LEFT STANDING BY A CALLBACK THAT THREW is applied here, before
-    // anything reads the callable -- and so is one parked by
-    // a SINK method during the previous solve.
+    // A DEFERRAL LEFT STANDING BY A CALLBACK THAT THREW is applied here, before anything reads the
+    // callable -- and so is one parked by a SINK method during the previous solve.
     apply_pending_iteration_callback(/*at_solve_entry=*/true);
-    // The seam is laid ONCE per solve, for the same reason the bridge is: it
-    // is setup, not iteration. The seam binds the claim-stream interface the
-    // bridge derives from; the bridge itself stays in this frame and rides
-    // into solve_impl for the restoration phase's one Level 1 read.
+    // The seam is laid ONCE per solve, for the same reason the bridge is: it is setup, not
+    // iteration. The seam binds the claim-stream interface the bridge derives from; the bridge
+    // itself stays in the caller's frame and rides into solve_impl for the restoration phase's one
+    // Level 1 read.
     adopt_bridge_threshold(bridge);
     AssemblyEvalSeam seam{bridge};
-    // A COLD SOLVE, unconditionally: staging is gone, so this
-    // entry has no warm-start source to consult and runs the same solve it
-    // always ran when nothing was staged -- a default-constructed SqpWarmState.
-    // The tier seed is still cleared, for the reason the native overload below
-    // states.
-    ipqp_staged_seed_.reset();
-    payload_polish_ignored_ = 0;
-    const detail::SqpWarmState warm{};
-    // Timed around solve_impl ALONE -- never around model construction,
-    // x0/warm setup above, or record_solve's own ledger bookkeeping
-    // below -- per ledger.h's SqpSolveRecord::wall_seconds note
-    // (informational, never asserted).
+    const detail::SqpWarmState &warm = make_warm(seam);
+    // Timed around solve_impl ALONE -- never around model construction, x0/warm setup above, or
+    // record_solve's own ledger bookkeeping below -- per ledger.h's SqpSolveRecord::wall_seconds
+    // note (informational, never asserted).
     const auto t0 = std::chrono::steady_clock::now();
     SqpResult out = solve_column_scaled(seam, bridge, x0, warm, budget);
     const auto t1 = std::chrono::steady_clock::now();
     SqpResult done = record_solve(std::move(out), std::chrono::duration<double>(t1 - t0).count());
-    // THE EXPORT'S ONE CAPTURE, last: "completed" is a public solve() that
-    // returned, and everything that could still throw has run.
+    // THE EXPORT'S ONE CAPTURE, last: "completed" is a public solve() that returned, and everything
+    // that could still throw has run.
     capture_completed_warm_start(done, seam, bridge);
     done.wall_seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
     return done;
+}
+
+SqpResult
+SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget,
+                                std::optional<std::chrono::steady_clock::time_point> outer_entry) {
+    // A COLD SOLVE: this entry has no warm-start source to consult. The tier seed is still cleared,
+    // for the reason the native overload below states.
+    return solve_at_entry(bridge, x0, budget, outer_entry, [&](const AssemblyEvalSeam &) {
+        ipqp_staged_seed_.reset();
+        payload_polish_ignored_ = 0;
+        return detail::SqpWarmState{};
+    });
 }
 
 SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0,
@@ -4779,37 +4779,14 @@ SqpResult
 SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0,
                                 const detail::SqpWarmState &warm, SolveBudget budget,
                                 std::optional<std::chrono::steady_clock::time_point> outer_entry) {
-    // THE NATIVE ROUTE BUILDS NO TIER SEED, so it must still CLEAR one: a
-    // previous solve that armed one and never entered the tier would otherwise
-    // seed this solve's first subproblem. Same reason the
-    // payload route's own consume clears it first.
+    // THE NATIVE ROUTE BUILDS NO TIER SEED, so it must still CLEAR one: a previous solve that armed
+    // one and never entered the tier would otherwise seed this solve's first subproblem. Same
+    // reason the payload route's own consume clears it first.
     ipqp_staged_seed_.reset();
     payload_polish_ignored_ = 0;
-    // The shared clock, on the same boundary as the budgeted bridge overload
-    // above: after this entry's own refusal, and BEFORE the seam lay -- or the
-    // model-taking caller's own stamp, carried down.
-    const auto entry = outer_entry.value_or(std::chrono::steady_clock::now());
-    // THE SAME INSTANT, for IterationEvent::elapsed_seconds.
-    entry_time_ = entry;
-    event_count_ = 0;
-    // Both parked kinds, as at the entry above.
-    apply_pending_iteration_callback(/*at_solve_entry=*/true);
-    adopt_bridge_threshold(bridge);
-    AssemblyEvalSeam seam{bridge};
-    // Same timing scope as the 2-arg overload above.
-    const auto t0 = std::chrono::steady_clock::now();
-    SqpResult out = solve_column_scaled(seam, bridge, x0, warm, budget);
-    const auto t1 = std::chrono::steady_clock::now();
-    SqpResult done = record_solve(std::move(out), std::chrono::duration<double>(t1 - t0).count());
-    capture_completed_warm_start(done, seam, bridge);
-    // THE SHARED CLOCK, a DIFFERENT boundary from the one above:
-    // it runs from this public entry -- after the argument refusals -- to the
-    // return, so the seam lay, the warm ingest, the ledger record and the
-    // export snapshot are all inside it. The older measurement survives
-    // unchanged as SqpResult::timing.engine_seconds.
-    done.wall_seconds =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
-    return done;
+    return solve_at_entry(
+        bridge, x0, budget, outer_entry,
+        [&](const AssemblyEvalSeam &) -> const detail::SqpWarmState & { return warm; });
 }
 
 // --- THE PAYLOAD OVERLOADS: the shared protocol ---------------
@@ -4858,28 +4835,11 @@ SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0, const W
     require_finite_core(warm);
     validate_staged_polish(warm);
 
-    // The shared clock, after this entry's own refusals and before the seam
-    // lay -- or the model-taking caller's own stamp, carried down.
-    const auto entry = outer_entry.value_or(std::chrono::steady_clock::now());
-    // THE SAME INSTANT, for IterationEvent::elapsed_seconds.
-    entry_time_ = entry;
-    event_count_ = 0;
-    // Both parked kinds, as at the entry above.
-    apply_pending_iteration_callback(/*at_solve_entry=*/true);
-    adopt_bridge_threshold(bridge);
-    AssemblyEvalSeam seam{bridge};
-    // THE PAYLOAD'S ONE INGEST, after the lay so the dimensions and the key are
-    // this solve's. It also owns the tier-seed reset and the polish-ignored
-    // count for this call.
-    const detail::SqpWarmState native = consume_payload(seam, bridge, x0, warm);
-    const auto t0 = std::chrono::steady_clock::now();
-    SqpResult out = solve_column_scaled(seam, bridge, x0, native, budget);
-    const auto t1 = std::chrono::steady_clock::now();
-    SqpResult done = record_solve(std::move(out), std::chrono::duration<double>(t1 - t0).count());
-    capture_completed_warm_start(done, seam, bridge);
-    done.wall_seconds =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
-    return done;
+    // THE PAYLOAD'S ONE INGEST, after the lay so the dimensions and the key are this solve's. It
+    // also owns the tier-seed reset and the polish-ignored count for this call.
+    return solve_at_entry(bridge, x0, budget, outer_entry, [&](const AssemblyEvalSeam &seam) {
+        return consume_payload(seam, bridge, x0, warm);
+    });
 }
 
 SqpResult SqpSolverImpl::record_solve(SqpResult out, double wall_seconds) {
