@@ -435,8 +435,9 @@ class Solve : private SolveVectors {
     [[nodiscard]] cert::EndPoint end_point_here() const;
     [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
     // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j,
-    // 10 m_j + F_j or 10 m_j - 3 F_j.
-    enum class Reach { kWork, kNewton, kKept };
+    // 10 m_j + F_j. kWeak is the last without the caller's cap: whether a side holds its label, and
+    // how much slope the curvature along a label must make.
+    enum class Reach { kWork, kNewton, kKept, kWeak };
     [[nodiscard]] double limit_of_column(Index j, Reach reach) const;
     // Of a label, for its multiplier in stored units. A slack has the smallest one over the columns
     // of its row that are tested: the limit of each, shared among the rows that lose their
@@ -575,7 +576,7 @@ class Solve : private SolveVectors {
     Work go_without_side(Index q);
     // A variable along which the objective and the rows are constant (cert::empty_column).
     [[nodiscard]] bool is_empty_column(Index l) const;
-    // The limit of the multiplier of l in stored units.
+    // The limit of the multiplier of l in stored units, below which its side is weak.
     [[nodiscard]] double stored_limit(Index l, Share share) const;
     // An upper bound of how far the label can go along two_.direction before it meets its own other
     // side, in the length of the direction, and a lower bound of its rate. False: unknown.

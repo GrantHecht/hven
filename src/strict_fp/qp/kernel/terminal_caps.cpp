@@ -62,6 +62,9 @@ CheckedHessian check_point(const TerminalPoint &p, std::span<double> y, std::spa
     check_size(p.upper.size(), n, "the upper bounds");
     check_size(p.standing.size(), n + m, "the standing");
     check_size(p.price.size(), m, "pi");
+    if (!p.price_cap.empty()) {
+        check_size(p.price_cap.size(), n, "the price caps");
+    }
     check_size(p.side_lower.size(), m, "the lower sides of the multipliers");
     check_size(p.side_upper.size(), m, "the upper sides of the multipliers");
     check_size(at(p.columns.rows), m, "a column");
@@ -394,9 +397,11 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         const Standing s = p.standing[j];
         const bool fixed = p.lower[j] == p.upper[j];
         const auto label = static_cast<Index>(j);
-        const ColumnLimit l = column_limit_at_end(a, label, gradient[j], gradient_error[j], y,
-                                                  p.optimality_tolerance);
+        const ColumnLimit open = column_limit_at_end(a, label, gradient[j], gradient_error[j], y,
+                                                     p.optimality_tolerance);
+        const ColumnLimit l = p.price_cap.empty() ? open : capped(open, p.price_cap[j]);
         const double limit = end_limit(l);
+        const double side_limit = end_limit(open); // of the weak sides: without the cap
         // The bound of the rounding counts against the point. Exact also without a limit.
         // A z_j that is returned is wrong by no more than m_j, or it is the nearest double.
         const bool returned = working(s) || fixed;
@@ -412,11 +417,11 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
             bad = label;
         }
         see(out.wrong_signed.bounds, out.wrong_signed.column, wrong_part(s, fixed, z[j]), label);
-        out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= limit ? 1 : 0;
+        out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= side_limit ? 1 : 0;
         for (Index t = a.start[j]; t < a.start[j + 1]; ++t) {
             const std::size_t i = at(a.row[at(t)]);
             const double entry = std::fabs(a.value[at(t)]);
-            if (!(mul_up(entry, std::fabs(y[i])) <= limit)) {
+            if (!(mul_up(entry, std::fabs(y[i])) <= side_limit)) {
                 weak[i] = 0;
             }
         }

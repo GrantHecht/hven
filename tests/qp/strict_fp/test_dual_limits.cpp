@@ -106,6 +106,88 @@ TEST_F(DualLimits, TheUnitIsThatOfTheColumnsOwnGradient) {
     }
 }
 
+// 10 cap <= tolerance min(1, obj col) exactly, and less than it by a few roundings only.
+TEST_F(DualLimits, ThePriceCapIsATenthOfWhatTheCallerAsks) {
+    const Dyadic one = decode(1.0);
+    for (const double tol : {1e-6, 0x1p-20, 3e-9}) {
+        for (const double obj : {1.0, 0.1, 1e-7, 3e5}) {
+            for (const double col : {1.0, 0.1, 7.0, 0x1p-17}) {
+                SCOPED_TRACE(::testing::Message() << tol << ' ' << obj << ' ' << col);
+                const Dyadic unit = dy_mul(decode(obj), decode(col));
+                const Dyadic asked = dy_mul(decode(tol), dy_cmp(unit, one) < 0 ? unit : one);
+                const double cap = price_cap(tol, obj, col);
+                const Dyadic ten = decode(10.0);
+                EXPECT_LE(dy_cmp(dy_mul(ten, decode(cap)), asked), 0);
+                EXPECT_GT(dy_cmp(dy_mul(ten, decode(cap * (1.0 + 0x1p-49))), asked), 0);
+            }
+        }
+    }
+    // The product of the units overflows: they ask for nothing more than the tolerance.
+    EXPECT_EQ(price_cap(1e-6, 1e200, 1e200), price_cap(1e-6, 2.0, 1.0));
+    // No normal double is small enough.
+    EXPECT_EQ(price_cap(1e-6, 1e-200, 1e-200), std::numeric_limits<double>::min());
+    EXPECT_EQ(price_cap(1e-6, 1e-303, 1.0), std::numeric_limits<double>::min());
+    for (const double bad : {0.0, -1.0, kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
+        SCOPED_TRACE(bad);
+        EXPECT_TRUE(std::isnan(price_cap(bad, 1.0, 1.0)));
+        EXPECT_TRUE(std::isnan(price_cap(1e-6, bad, 1.0)));
+        EXPECT_TRUE(std::isnan(price_cap(1e-6, 1.0, bad)));
+    }
+}
+
+TEST_F(DualLimits, ACapCutsTheUnit) {
+    const Columns a({{2.0, -3.0}});
+    const Row y{5.0, -7.0};
+    const double g = 40.0;
+    const double e = 0.5;
+    const ColumnLimit plain = column_limit(a.view(), 0, g, 0.0, y, kTol);
+    const ColumnLimit plain_end = column_limit_at_end(a.view(), 0, g, e, y, kTol);
+    ASSERT_TRUE(plain.formed && plain_end.formed);
+    const auto limits = [](const ColumnLimit &l) {
+        return Row{l.unit, l.rounding, work_limit(l), newton_limit(l), kept_limit(l), end_limit(l)};
+    };
+    const double below = 0x1p-30;
+    ASSERT_LT(below, plain.unit);
+    ASSERT_LT(below, plain_end.unit);
+    const double above = 2.0 * (plain.unit > plain_end.unit ? plain.unit : plain_end.unit);
+
+    const Row expected = limits(plain);
+    const Row expected_end = limits(plain_end);
+    EXPECT_EQ(limits(capped(column_limit(a.view(), 0, g, 0.0, y, kTol), above)), expected);
+    EXPECT_EQ(limits(capped(column_limit(a.view(), 0, g, 0.0, y, kTol), kInf)), expected);
+    EXPECT_EQ(limits(capped(column_limit_at_end(a.view(), 0, g, e, y, kTol), above)), expected_end);
+    EXPECT_EQ(limits(capped(column_limit_at_end(a.view(), 0, g, e, y, kTol), kInf)), expected_end);
+
+    for (const bool at_end : {false, true}) {
+        SCOPED_TRACE(at_end);
+        const ColumnLimit &base = at_end ? plain_end : plain;
+        const ColumnLimit cut = at_end
+                                    ? capped(column_limit_at_end(a.view(), 0, g, e, y, kTol), below)
+                                    : capped(column_limit(a.view(), 0, g, 0.0, y, kTol), below);
+        EXPECT_TRUE(cut.formed);
+        EXPECT_EQ(cut.unit, below);
+        EXPECT_EQ(cut.rounding, base.rounding);
+        EXPECT_EQ(work_limit(cut), below);
+        EXPECT_LT(newton_limit(cut), newton_limit(base));
+        EXPECT_LT(kept_limit(cut), kept_limit(base));
+        EXPECT_LT(end_limit(cut), end_limit(base));
+    }
+
+    for (const bool at_end : {false, true}) {
+        SCOPED_TRACE(at_end);
+        const ColumnLimit unformed =
+            at_end ? capped(column_limit_at_end(a.view(), 0, g, e, y, kTol), kNaN)
+                   : capped(column_limit(a.view(), 0, g, 0.0, y, kTol), kNaN);
+        EXPECT_FALSE(unformed.formed);
+        EXPECT_TRUE(std::isnan(unformed.unit));
+        EXPECT_EQ(unformed.rounding, kInf);
+        for (const double limit : {work_limit(unformed), newton_limit(unformed),
+                                   kept_limit(unformed), end_limit(unformed)}) {
+            EXPECT_EQ(limit, -1.0);
+        }
+    }
+}
+
 TEST_F(DualLimits, TheRoundingIsThatOfTheMultiplier) {
     const Columns a({{0.7, -0.3}, {1.1, 0.0}});
     const Row y{0.3, 1e7};

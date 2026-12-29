@@ -257,8 +257,10 @@ enum class KernelStatus : std::uint8_t {
     /// multipliers of the rows, each 0 or of the right sign for a side that x is within
     /// feasibility_tolerance of, for which the reduced gradient of each variable has the right
     /// sign for the bound it stands on, or is 0
-    /// where no bound holds it, up to 10 optimality_tolerance times the larger of 1 and its own
-    /// entry of c + H x. So x satisfies the first-order conditions exactly, and for a convex
+    /// where no bound holds it, up to 10 m_j, where m_j is optimality_tolerance times the larger of
+    /// 1 and the size of its own entry of c + H x, cut off by the column's price cap if there is
+    /// one. So x
+    /// satisfies the first-order conditions exactly, and for a convex
     /// problem is the exact minimizer, of a problem in which only the costs and the sides of the
     /// rows are changed: the costs by at most that amount, the sides by at most
     /// feasibility_tolerance. Rounding is not on top of either: a bound of it counts against the

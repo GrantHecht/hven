@@ -202,6 +202,70 @@ TEST_F(OptimalityPhase, TheOrderOfThreeColumns) {
     EXPECT_EQ(r.iterations, 6);
 }
 
+// x in [0, 1], y free, x + y = 0, and costs -1e4 and -1e4 + 5e-6. With y basic the row
+// multiplier is c_y, so the price of x at its lower bound is c_x - c_y = -5e-6, while |g_x| = 1e4.
+// At tau = 1e-9 the unit is 1e-5 and x stays at 0; a price cap of 1e-7 cuts it and x moves to 1.
+TEST_F(OptimalityPhase, APriceCapMakesTheKernelLeaveASide) {
+    Qp q{{{1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 1.0}, {-kInf, kInf}}};
+    q.cost = {-1e4, -9999.999995};
+    KernelInput in = q.input();
+    in.optimality_tolerance = 1e-9;
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kBasic, S::kNonbasic};
+    start.labels.side = {NonbasicSide::kLower, NonbasicSide::kLower, NonbasicSide::kLower};
+    KernelResult r = solve(in, start);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x[0], 0.0);
+
+    const std::vector<double> cap{1e-7, 1e-7};
+    in.price_cap = cap;
+    r = solve(in, start);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x[0], 1.0);
+    EXPECT_EQ(r.x[1], -1.0);
+}
+
+// min x with 3 x = 0: the row takes the cost but for the rounding of 1/3, 2^-54. The loop cannot do
+// better, and a cap far below that is not met: the end does not claim it.
+TEST_F(OptimalityPhase, APriceCapBelowTheRoundingIsNotClaimed) {
+    Qp q{{{3.0}}, {{0.0, 0.0}}, {{-kInf, kInf}}};
+    q.cost = {1.0};
+    KernelInput in = q.input();
+    EXPECT_EQ(solve(in).status, KernelStatus::kOptimal);
+    const std::vector<double> cap{0x1p-60};
+    in.price_cap = cap;
+    const KernelResult r = solve(in);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
+}
+
+// As above, but the price of x at its lower bound is 0, and the objective falls along x by its
+// curvature: 5e-6 up to x = 1. That is within 1e-4, the limit of a weakly held label, and beyond
+// ten times the cap. The cap has no part in this question: the label is left with it too.
+TEST_F(OptimalityPhase, APriceCapDoesNotMoveTheLimitOfAWeakLabel) {
+    Qp q{{{1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 1.0}, {-kInf, kInf}}};
+    q.cost = {-1e4, -1e4};
+    const Hessian h({{-1e-5, 0.0}, {0.0, 0.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kBasic, S::kNonbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const std::vector<double> cap(2, 1e-7);
+    for (const bool capped : {false, true}) {
+        SCOPED_TRACE(capped);
+        in.price_cap = capped ? std::span<const double>(cap) : std::span<const double>();
+        const KernelResult r = solve(in, start);
+        EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
+        EXPECT_EQ(r.x[0], 0.0);
+        EXPECT_EQ(r.search.too_small, 1);
+    }
+}
+
 // A common factor of the stored rows changes nothing in the order by weights. The factor comes from
 // a fixed variable whose entry is that much larger than the others; it is never released.
 TEST_F(OptimalityPhase, ACommonFactorOfTheRowsDoesNotChangeTheOrder) {

@@ -107,11 +107,14 @@ class SqpScaledVerdicts : public ::testing::TestWithParam<bool> {
         o.common.verbosity = Verbosity::kSilent;
         SqpSolver s(o);
         use_engine(s);
-        return s.solve(detail::problem_ref(m), m.start_point());
+        SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+        kernel_ = detail::SqpSolverAccess::impl(s).kernel_counts();
+        return r;
     }
     void use_engine(SqpSolver &s) const {
         detail::SqpSolverAccess::impl(s).use_active_set_kernel(GetParam());
     }
+    mutable detail::MainKernelCounts kernel_; // of the last solve through solve()
 };
 
 INSTANTIATE_TEST_SUITE_P(Engines, SqpScaledVerdicts, ::testing::Bool(),
@@ -146,7 +149,8 @@ TEST_P(SqpScaledVerdicts, ASmallSlopeOfLargeTermsIsFollowedUnderRowScaling) {
 
 // min 1e10 y + 1e3 (1 + 2e-5) z - 1e3 u with z = u and y >= 0, in a box of 1e6: along z = u the
 // objective falls with slope 0.02, 1e-5 of the terms, down to -2e4. The objective factor hides that
-// slope from the iteration, which stays at 0: a stall, not an acceptable point.
+// slope from the walk, which stays at 0: a stall, not an acceptable point. The kernel is held to
+// the slope that this test asks for, and goes to the box.
 TEST_P(SqpScaledVerdicts, ASmallSlopeOfLargeTermsIsNotAcceptable) {
     SqpOptions o;
     o.row_scaling = true;
@@ -163,6 +167,15 @@ TEST_P(SqpScaledVerdicts, ASmallSlopeOfLargeTermsIsNotAcceptable) {
     qp.upper = Vec::Constant(3, 1e6);
     const SqpResult r = solve(QpAsNlpModel(std::move(qp), Vec::Zero(3)), o);
     ASSERT_TRUE(r.scaling.active);
+    if (GetParam()) {
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.f, -2e4, 1e-2);
+        // The walk stands behind the kernel, and none of the steps is the walk's.
+        EXPECT_GT(kernel_.asked, 0);
+        EXPECT_EQ(kernel_.optimal + kernel_.inexact, kernel_.asked);
+        EXPECT_LE(r.stationarity, 1e-5);
+        return;
+    }
     EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kCallerStationarityStalled);
     EXPECT_GE(r.stationarity, 5e-3);
@@ -270,13 +283,22 @@ TEST_P(SqpScaledVerdicts, AColumnScaledSolveThatConvergesKeepsItsWord) {
 // A cold solve of collided_lp, which has a unit row in place of the two small ones, with a second
 // slope, 5e-5 in one term, which the test in your units does see: it refuses `optimal` until the
 // solve stalls, and the point was then labelled acceptable on a slope of 0 for z and u, where yours
-// is 2.4e-4. The stall stands.
+// is 2.4e-4. The stall stands. The kernel is held to the second slope and goes to its bound; what
+// is left is the slope that the scaled problem does not have, as in ACancelledSlopeIsNotOptimal.
 TEST_P(SqpScaledVerdicts, ACancelledSlopeIsNotAcceptable) {
     for (const auto columns : {SqpColumnScaling::kOff, SqpColumnScaling::kAlways}) {
         const SqpResult r = solve(collided_lp(2e12, 5e-5), collided_options(2e12, columns));
         ASSERT_TRUE(r.scaling.active);
         ASSERT_GT(r.stationarity, SqpOptions{}.termination.acceptable_stationarity_tol);
         EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+        if (GetParam()) {
+            EXPECT_EQ(r.x(3), -1.0);
+            EXPECT_EQ(r.counters.scaled_convergence_refusals, 0);
+            EXPECT_EQ(r.stop_reason, StopReason::kNone);
+            EXPECT_NE(r.message.find("convergence tolerances in your units"), std::string::npos)
+                << r.message;
+            continue;
+        }
         EXPECT_EQ(r.stop_reason, StopReason::kCallerStationarityStalled);
         EXPECT_NE(r.message.find("acceptable tolerances in your units"), std::string::npos)
             << r.message;

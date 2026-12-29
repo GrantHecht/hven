@@ -245,6 +245,13 @@ struct KernelQpRequest {
     /// The row limit of this call, the kernel's feasibility tolerance in place of
     /// QpOptions::feasibility_tol; 0: the option (qp_row_limit.h).
     double row_limit = 0.0;
+    /// Whether the kernel's prices are held to what the SQP's own test asks, down to the smallest
+    /// normal double. With `inexact`, the
+    /// cap of column j is inexact->dual_sign * min(1, u_j) / 10, rounded down (cert::price_cap),
+    /// where u_j = 1 without
+    /// inexact->caller_units, else units.obj * (units.cols ? (*units.cols)(j) : 1). Units of the
+    /// wrong length are refused, read or not.
+    bool cap_prices = false;
 };
 
 /// What an answer promises against x = 0.

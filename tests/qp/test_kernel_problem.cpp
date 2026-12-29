@@ -115,6 +115,35 @@ TEST(KernelProblem, RefusesInvalidDataAndNamesIt) {
     EXPECT_EQ(read_problem(in).crossed, -1);
 }
 
+TEST(KernelProblem, PriceCapsAreCheckedAndCopied) {
+    Qp q = two_by_two();
+    KernelInput in = q.input();
+    const std::vector<double> caps{kInf, 2.0};
+    in.price_cap = caps;
+    ProblemReading reading;
+    ProblemBuffers work;
+    read_problem(in, false, reading, work);
+    EXPECT_EQ(reading.problem.price_cap, caps);
+    const std::vector<double> none;
+    in.price_cap = none;
+    read_problem(in, false, reading, work);
+    EXPECT_TRUE(reading.problem.price_cap.empty());
+
+    const std::vector<std::pair<std::vector<double>, std::string>> bad{
+        {{1.0}, "expected 2"},     {{1.0, kNan}, "column 1"}, {{1.0, 0.0}, "column 1"},
+        {{1.0, -0.5}, "column 1"}, {{-1.0, 1.0}, "column 0"},
+    };
+    for (const auto &[cap, part] : bad) {
+        in.price_cap = cap;
+        try {
+            (void)read_problem(in);
+            ADD_FAILURE() << part << " was accepted";
+        } catch (const std::invalid_argument &error) {
+            EXPECT_NE(std::string(error.what()).find(part), std::string::npos) << error.what();
+        }
+    }
+}
+
 TEST(KernelProblem, SidesBeyondTheInfiniteBoundDoNotExist) {
     Qp q = two_by_two();
     q.lower[0] = -1e20;

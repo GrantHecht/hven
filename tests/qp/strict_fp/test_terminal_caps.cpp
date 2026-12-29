@@ -79,7 +79,8 @@ struct End {
     std::vector<int> exponent;
     double feasibility_tolerance = 1e-9;
     double dual_tolerance = kTau;
-    bool stores_zeros = false; // of the rows
+    std::vector<double> price_cap; ///< TerminalPoint::price_cap
+    bool stores_zeros = false;     // of the rows
 
     // Without a row, H = 0, every variable free and at 0.
     explicit End(Values cost) : c(std::move(cost)) {
@@ -222,6 +223,7 @@ Reading read(const End &p) {
     in.price = scaled[4];
     in.feasibility_tolerance = p.feasibility_tolerance;
     in.optimality_tolerance = 0.1 * p.dual_tolerance;
+    in.price_cap = p.price_cap;
     Reading out{{}, Values(m, kNaN), Values(n, kNaN)};
     out.caps = read_terminal_caps(in, out.y, out.z);
     if (out.caps.outcome == CapsOutcome::kPassed || out.caps.outcome == CapsOutcome::kFailed) {
@@ -946,6 +948,39 @@ TEST_F(TerminalCapsTest, ByColumnTheLimitIsThatOfTheColumn) {
         }
         EXPECT_EQ(r.y, p.y);
     }
+}
+
+// A cap of the caller holds its own column to 10 times the cap, exactly or in double, and leaves
+// the other column and the count of the weak sides as they are.
+TEST_F(TerminalCapsTest, ByColumnACapHoldsItsColumn) {
+    const std::vector<double> cap{1e-5, kInf};
+    for (const auto &[rest, expected] : {std::pair{0.9e-4, 0}, {1.1e-4, 3}, {-1.1e-4, 3}}) {
+        SCOPED_TRACE(rest);
+        End p = two_sizes(1e6, rest, 0.9e-8);
+        EXPECT_EQ(failed(by_column(p).caps), 0);
+        p.price_cap = cap;
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), expected);
+        EXPECT_EQ(r.caps.by_column.failed, expected == 0 ? 0 : 1);
+    }
+    // The second column by its own cap: 0.9e-8 is within 10 m_j, and beyond ten times the cap.
+    End second = two_sizes(1e6, 0.0, 0.9e-8);
+    for (const auto &[caps, expected] :
+         {std::pair{std::vector<double>{kInf, 5e-10}, 3}, {std::vector<double>{5e-10, kInf}, 0}}) {
+        second.price_cap = caps;
+        EXPECT_EQ(failed(by_column(second).caps), expected) << caps[0];
+    }
+    End side({1e6 + 1e-3}); // x at its lower bound with the price 1e-3: weak at 1e6, and right
+    side.lower[0] = 0.0;
+    side.standing[0] = S::kAtLower;
+    side.row({1.0}, 0.0, 0.0, S::kAtLower, 1e6);
+    const Reading open = by_column(side);
+    side.price_cap = {1e-5};
+    const Reading capped = by_column(side);
+    EXPECT_EQ(failed(open.caps), 0);
+    EXPECT_EQ(failed(capped.caps), 0);
+    EXPECT_EQ(open.caps.weak_sides, 1);
+    EXPECT_EQ(capped.caps.weak_sides, 1);
 }
 
 // The limit is 10 m_j and not more. |g_j| < 1, so it is 1e-8 with two roundings down. Two rows with

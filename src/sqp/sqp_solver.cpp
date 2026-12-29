@@ -8720,7 +8720,8 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
                                  .nlp_feasibility_tol = opts_.common.feasibility_tol,
                                  .give_last_point = !walk_behind_kernel_,
                                  .leave_points = search,
-                                 .row_limit = mj.asked_feasibility_limit});
+                                 .row_limit = mj.asked_feasibility_limit,
+                                 .cap_prices = true});
         });
     count_kernel_call(kernel_counts_, a);
     // After a refusal the walk's step is no step of the kernel; a last point without it is one.
@@ -8831,7 +8832,8 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
                  .use_declaration = false,
                  .row_limit = detail::qp_row_limit(
                      {st.qp, st.x, std::min(radius, opts_.qp.trust_region_radius), st.solve_scaling,
-                      opts_.common.feasibility_tol, opts_.qp.feasibility_tol})});
+                      opts_.common.feasibility_tol, opts_.qp.feasibility_tol}),
+                 .cap_prices = true});
         });
     ++count.asked;
     count.iterations += a.iterations;

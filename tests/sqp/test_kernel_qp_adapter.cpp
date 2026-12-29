@@ -810,6 +810,98 @@ TEST(KernelQpAdapter, AnInexactAnswerIsGivenOrRefusedByTheRuleOfTheSolver) {
     expect_sums(adapter.counters());
 }
 
+// x in [0, 1], y free, x + y = 0, and costs -1e4 and -1e4 + 5e-6: the price of x at its lower
+// bound is -5e-6 while |g_x| = 1e4. The kernel's unit at 1e-9 is 1e-5, so without a cap x stays
+// at 0; with cap_prices the SQP's optimality_tol 1e-6 gives a cap of 1e-7 and x moves to 1.
+TEST(KernelQpAdapter, CapPricesHoldsTheKernelToTheSqpsTest) {
+    Problem p({-1e4, -9999.999995}, {0.0, -kInf}, {1.0, kInf});
+    p.equalities({{1.0, 1.0}}, {0.0});
+    QpSolution seed;
+    seed.x = vec({0.0, 0.0});
+    seed.bound_state = {B::kAtLower, B::kFree};
+    seed.ineq_active = {};
+    QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
+    KernelQpRequest request{.qp = p.qp, .seed = &seed, .inexact = &bounds};
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer plain = adapter.solve(request);
+    ASSERT_TRUE(plain.usable()) << to_string(plain.refusal);
+    EXPECT_EQ(plain.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(plain.solution.x(0), 0.0);
+
+    request.cap_prices = true;
+    adapter.forget();
+    const KernelQpAnswer capped = adapter.solve(request);
+    ASSERT_TRUE(capped.usable()) << to_string(capped.refusal);
+    EXPECT_EQ(capped.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(capped.solution.x(0), 1.0);
+    EXPECT_EQ(capped.solution.x(1), -1.0);
+
+    // With obj = 0.01 the cap is a hundred times smaller: at dual_sign 1e-4 it falls from 1e-5,
+    // above the price, to 1e-7, below it.
+    bounds.caller_units = true;
+    bounds.units.obj = 1.0;
+    bounds.dual_sign = 1e-4;
+    adapter.forget();
+    const KernelQpAnswer whole = adapter.solve(request);
+    ASSERT_TRUE(whole.usable()) << to_string(whole.refusal);
+    EXPECT_EQ(whole.solution.x(0), 0.0);
+    bounds.units.obj = 0.01;
+    adapter.forget();
+    const KernelQpAnswer scaled = adapter.solve(request);
+    ASSERT_TRUE(scaled.usable()) << to_string(scaled.refusal);
+    EXPECT_EQ(scaled.solution.x(0), 1.0);
+
+    // The column units have to match the problem.
+    Vec cols = Vec::Constant(3, 1.0);
+    bounds.units.cols = &cols;
+    EXPECT_THROW((void)adapter.solve(request), std::invalid_argument);
+}
+
+// The same with a price of -d. The SQP asks T = 1e-6 min(1, obj col) of it, and the kernel's cap is
+// T / 10: x leaves its bound from there on.
+TEST(KernelQpAdapter, ThePriceCapIsATenthOfWhatTheSqpAsksByColumn) {
+    std::size_t at = 0; // the place of x among the two variables
+    const auto leaves = [&at](double d, double obj, double col_x, double col_y) {
+        const auto place = [&at](auto x, auto y) {
+            return at == 0 ? std::vector{x, y} : std::vector{y, x};
+        };
+        Problem p(place(-1e4, -1e4 + d), place(0.0, -kInf), place(1.0, kInf));
+        p.equalities({{1.0, 1.0}}, {0.0});
+        QpSolution seed;
+        seed.x = vec({0.0, 0.0});
+        seed.bound_state = place(B::kAtLower, B::kFree);
+        const Vec cols = vec(place(col_x, col_y));
+        QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
+        bounds.caller_units = true;
+        bounds.units.obj = obj;
+        bounds.units.cols = &cols;
+        KernelQpAdapter adapter{QpOptions{}};
+        const KernelQpAnswer a =
+            adapter.solve({.qp = p.qp, .seed = &seed, .inexact = &bounds, .cap_prices = true});
+        EXPECT_TRUE(a.usable()) << to_string(a.refusal);
+        return a.usable() && a.solution.x(static_cast<Index>(at)) == 1.0;
+    };
+    for (; at < 2; ++at) {
+        SCOPED_TRACE(at);
+        // Between T / 10 and T.
+        EXPECT_TRUE(leaves(5e-7, 1.0, 1.0, 1.0));
+        EXPECT_FALSE(leaves(5e-8, 1.0, 1.0, 1.0));
+        // The objective's factor, and the column's own one and not the other's.
+        EXPECT_TRUE(leaves(5e-8, 0.1, 1.0, 1.0));
+        EXPECT_TRUE(leaves(5e-8, 1.0, 0.1, 1.0));
+        EXPECT_FALSE(leaves(5e-8, 1.0, 1.0, 0.1));
+        EXPECT_FALSE(leaves(5e-8, 0.1, 10.0, 1.0));
+        // Units above 1 ask for no more.
+        EXPECT_FALSE(leaves(5e-8, 100.0, 100.0, 1.0));
+        EXPECT_TRUE(leaves(5e-7, 100.0, 100.0, 1.0));
+    }
+    at = 0;
+    for (const double bad : {0.0, -1.0, kInf, std::numeric_limits<double>::quiet_NaN()}) {
+        EXPECT_THROW((void)leaves(5e-8, bad, 1.0, 1.0), std::invalid_argument) << bad;
+        EXPECT_THROW((void)leaves(5e-8, 1.0, 1.0, bad), std::invalid_argument) << bad;
+    }
+}
+
 // x0 - e x2 = 1 and x1 - e x2 = 1 with e = 2^-53 and all costs 1, so both rows have the price 1.
 // The multiplier of x2 at its lower bound is 1 + e + e. The kernel adds from the left, and each sum
 // is rounded to 1; the reading adds the rows first and has 1 + 2 e. Given is what the kernel

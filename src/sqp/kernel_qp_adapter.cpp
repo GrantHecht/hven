@@ -15,6 +15,8 @@
 
 #include <hven/detail/core/finite_screen.h>
 #include <hven/detail/model/absent_bound.h>
+#include <hven/detail/qp/dual_factors.h>
+#include <hven/detail/qp/kernel/dual_limits.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
@@ -98,6 +100,30 @@ struct KernelData {
         }
     }
 
+    void read_price_caps(const KernelQpRequest &request) {
+        price_cap.clear();
+        if (!request.cap_prices || request.inexact == nullptr) {
+            return;
+        }
+        const QpInexactBounds &b = *request.inexact;
+        if (b.units.cols != nullptr && static_cast<Index>(b.units.cols->size()) != n) {
+            throw std::invalid_argument(
+                fmt::format("KernelQpAdapter::solve: the column units have {} entries, expected {}",
+                            b.units.cols->size(), n));
+        }
+        price_cap.resize(at(n));
+        for (Index j = 0; j < n; ++j) {
+            const double obj = b.caller_units ? b.units.obj : 1.0;
+            const double col = b.caller_units && b.units.cols != nullptr ? (*b.units.cols)(j) : 1.0;
+            price_cap[at(j)] = cert::price_cap(b.dual_sign, obj, col);
+            if (!(price_cap[at(j)] > 0.0)) {
+                throw std::invalid_argument(fmt::format("KernelQpAdapter::solve: column {} has the "
+                                                        "tolerance {} and the units {} and {}",
+                                                        j, b.dual_sign, obj, col));
+            }
+        }
+    }
+
     kernel::KernelInput input(const QpProblem &qp, const QpOptions &options, double radius,
                               double row_limit) const {
         kernel::KernelInput in;
@@ -111,6 +137,7 @@ struct KernelData {
         in.trust_radius = radius;
         in.feasibility_tolerance = row_limit > 0.0 ? row_limit : options.feasibility_tol;
         in.optimality_tolerance = options.optimality_tol;
+        in.price_cap = price_cap;
         // The absent bounds are infinite by now. The sides of the rows are finite, and
         // QpProblem::infinite_bound does not speak of them.
         in.infinite_bound = kInf;
@@ -133,7 +160,8 @@ struct KernelData {
     std::vector<double> row_upper;
     std::vector<double> lower;
     std::vector<double> upper;
-    std::vector<KIndex> h_outer; // both triangles
+    std::vector<double> price_cap; // by column; empty: none
+    std::vector<KIndex> h_outer;   // both triangles
     std::vector<KIndex> h_inner;
     std::vector<double> h_values;
 
@@ -639,9 +667,10 @@ QpSolution solution_of(const KernelData &d, const Vec &lower, const Vec &upper, 
     return s;
 }
 
-// The kernel's kInexact in the reading: the tests that failed there have failed here too, and the
-// reason is again the first of all in the order in which a certificate names one. Its numbers stay
-// what the reading formed.
+// The kernel's kInexact in the reading: what failed there is marked as failed here too, although
+// the reading itself may have passed it, because the kernel's limits can be the tighter ones (a
+// price cap). The reason is again the first of all in the order in which a certificate names one.
+// The numbers stay what the reading formed.
 void lower_to(const KernelResult &r, TerminalCertificate &c) {
     using Failed = QpCertificateRefusal;
     const auto mark = [&c](Failed why) { c.failed |= 1U << static_cast<unsigned>(why); };
@@ -1194,6 +1223,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
     }
 
     data.read(qp);
+    data.read_price_caps(request);
     box_lower.resize(data.n);
     box_upper.resize(data.n);
     Call c{request,   data,      data.input(qp, options, request.radius, request.row_limit),

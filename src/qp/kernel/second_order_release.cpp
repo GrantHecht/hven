@@ -74,7 +74,7 @@ std::vector<Index> Solve::labels_to_ask(std::span<const Index> weak, bool &skipp
     return out;
 }
 
-double Solve::stored_limit(Index l, Share share) const { return limit_of(l, Reach::kKept, share); }
+double Solve::stored_limit(Index l, Share share) const { return limit_of(l, Reach::kWeak, share); }
 
 bool Solve::own_way(Index l, double &way, double &rate) const {
     const bool up = two_.direction[at(l)] > 0.0;

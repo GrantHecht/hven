@@ -70,6 +70,8 @@ struct TerminalPoint {
     std::span<const double> price;      ///< pi, by row
     double feasibility_tolerance = 0.0;
     double optimality_tolerance = 0.0; ///< of the tests: the tolerance of dual_limits.h
+    /// By column: a cap on m_j of the column tests; empty: none.
+    std::span<const double> price_cap;
 };
 
 enum class CapsOutcome : std::uint8_t {
@@ -224,7 +226,8 @@ struct TerminalCaps {
     WrongSigned wrong_signed;
 
     Index exact_columns = 0; ///< columns whose w_j was summed exactly
-    /// Working sides with two different sides, weak at 10 m_j (a row's product in each column).
+    /// Working sides with two different sides, weak at 10 m_j without a price cap (a row's product
+    /// in each column).
     Index weak_sides = 0;
 
     [[nodiscard]] bool passed() const { return outcome == CapsOutcome::kPassed; }
@@ -253,7 +256,7 @@ struct CapsWork {
 /// (rows_within_tolerance()).
 ///
 /// In place of the other tests there is one test of every column, with m_j, F_j and the limits of
-/// dual_limits.h for `optimality_tolerance`. First, in this order:
+/// dual_limits.h for `optimality_tolerance` and `price_cap`. First, in this order:
 ///   (a) y_i = 2^exponent_i price_i, in one operation, for the slack of a row whose sides differ:
 ///       its y_i is 0 where it is not working, and also if it has the wrong sign there, whatever
 ///       its size. That of a row with equal sides is 0 only with a basic slack.
@@ -263,9 +266,9 @@ struct CapsWork {
 /// exact w_j that no multiplier of a bound can take: |w_j| if the column is basic, superbasic or
 /// temporary, and the part below 0 at its lower or above 0 at its upper side:
 ///   it passes if rho_j in double and F_j together are at most 10 m_j, and otherwise if the exact
-///   rho_j is at most 10 m_j. m_j is `optimality_tolerance` max(1, |g_j| - e_j) here, rounded down,
-///   e_j the error bound of the computed g_j, so that it is no larger than for the exact g_j
-///   (column_limit_at_end()).
+///   rho_j is at most 10 m_j. m_j is min(`optimality_tolerance` max(1, |g_j| - e_j), price_cap_j)
+///   here, rounded down, e_j the error bound of the computed g_j, so that it is no larger than for
+///   the exact g_j (column_limit_at_end()).
 /// A column has a multiplier z_j where it stands at a side or has lower = upper: it is w_j in
 /// double where F_j is at most m_j and the double rho_j with F_j is within 10 m_j; otherwise the
 /// exact w_j rounded to nearest (where F_j is above m_j, or the exact sum was needed for the
@@ -303,7 +306,7 @@ struct CapsWork {
 ///     or, after the second reading, within that and its rounding;
 ///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.
 /// The working side of a row is weak if |a_ij y_i| <= 10 m_j in every column, that of a column
-/// if |z_j| <= 10 m_j.
+/// if |z_j| <= 10 m_j, with m_j here as without `price_cap`.
 /// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
 /// changed by at most 10 m_j, the sides by at most feasibility_tolerance. That is a backward error;
 /// it says nothing about the distance to a minimizer of the given problem.
@@ -323,15 +326,16 @@ struct CapsWork {
                                               std::span<double> z);
 
 /// The labels that first order does not hold: every temporary label, every variable at a side
-/// unless z_j has the sign of that side and is beyond 10 m_j, and every row at a side unless y_i
-/// has the sign of that side and |a_ij y_i| is beyond 10 m_j in every column j that is not fixed
-/// and has an entry in the row. In a column where it is not, x_j can leave the row at a slope that
-/// counts as 0. A multiplier at the limit is not beyond it. The objective can fall along such a
-/// label by its curvature. Left out are the labels whose two sides are equal, the rows at a side
-/// whose columns are all fixed, and the variables in no term (empty_column()).
+/// unless z_j has the sign of that side and is beyond the limit below, and every row at a side
+/// unless y_i has the sign of that side and |a_ij y_i| is beyond that limit in every column j that
+/// is not fixed and has an entry in the row. In a column where it is not, x_j can leave the row at
+/// a slope that counts as 0. A multiplier at the limit is not beyond it. The objective can fall
+/// along such a label by its curvature. Left out are the labels whose two sides are equal, the
+/// rows at a side whose columns are all fixed, and the variables in no term (empty_column()).
 ///
-/// 10 m_j is weak_limit(), rounded up, and the products are rounded down: no label that belongs to
-/// the list in exact arithmetic is missing. One that is nearly beyond its limit can be too many.
+/// The limit is weak_limit() (10 `optimality_tolerance` max(1, |g_j| + gradient_error), rounded up,
+/// without `price_cap`), and the products are rounded down: no label that belongs to the list in
+/// exact arithmetic is missing. One that is nearly beyond its limit can be too many.
 /// `labels` receives them in increasing order, each once. y and z are those that
 /// read_terminal_caps() has returned for `point`, with kPassed or kFailed.
 void weakly_held(const TerminalPoint &point, std::span<const double> y, std::span<const double> z,
@@ -400,15 +404,15 @@ struct SecondOrderEvidence {
 /// holds, take from its cost its slope: its entry of c + Hx less its column times the returned
 /// multipliers. Move onto x every held side that x misses, every other side that x oversteps, and
 /// both sides of a pair that crosses (lower above upper, within the tolerance). Each cost then
-/// changes by at most 10 times the optimality tolerance times max(1, |its entry of c + Hx|), each
-/// side by at most the feasibility tolerance times max(1, |side|), and nothing else is changed.
-/// Then x is a strict local minimizer of this QP, among the variables that occur in it. That can
-/// hold in a very small neighbourhood only: min y^2/2 - 20 x y + 2e-8 x with 0 <= x <= 1 and
-/// |y| <= 1 is certified at 0 and falls from about x = 1e-10 on.
-/// The solver screens the prices of selected inequalities. Converting a very small row price back
-/// to the subproblem's units can put it below the screening threshold. In the problem as it was
-/// given the objective can still fall from x, along slopes below the tolerance. Variables in no
-/// term are left aside (columns_aside): along them the objective is constant.
+/// changes by at most 10 m_j, the optimality tolerance times max(1, |its entry of c + Hx|) or the
+/// price cap of the column if that is less, times 10, each side by at most the feasibility
+/// tolerance times max(1, |side|), and nothing else is changed. Then x is a strict local minimizer
+/// of this QP, among the variables that occur in it. That can hold in a very small neighbourhood
+/// only: min y^2/2 - 20 x y + 2e-8 x with 0 <= x <= 1 and |y| <= 1 is certified at 0 and falls from
+/// about x = 1e-10 on. The solver screens the prices of selected inequalities. Converting a very
+/// small row price back to the subproblem's units can put it below the screening threshold. In the
+/// problem as it was given the objective can still fall from x, along slopes below the tolerance.
+/// Variables in no term are left aside (columns_aside): along them the objective is constant.
 ///
 /// kDeclared: the caller's word, not tested. It says something only at a point that has passed the
 /// four tests. If H is positive semidefinite, no feasible point is then better by more than the

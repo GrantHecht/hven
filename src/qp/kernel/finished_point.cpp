@@ -90,6 +90,7 @@ Solve::Work Solve::judge_finished_point() {
     point.price = pi_;
     point.feasibility_tolerance = p_.feasibility_tolerance;
     point.optimality_tolerance = p_.optimality_tolerance;
+    point.price_cap = p_.price_cap;
     std::vector<double> &y = tested_y_;
     std::vector<double> &z = tested_z_;
     y.assign(at(m_), 0.0);

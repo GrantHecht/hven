@@ -80,6 +80,17 @@ HVEN_CERT_NOINLINE double weak_body(double gradient, double error, double tolera
     return mul_up(kCertificateStationarityFactor, mul_up(tolerance, std::max(1.0, size)));
 }
 
+HVEN_CERT_NOINLINE double cap_body(double tolerance, double objective_unit, double column_unit) {
+    for (const double v : {tolerance, objective_unit, column_unit}) {
+        if (!(v > 0.0 && std::isfinite(v))) {
+            return kNaN;
+        }
+    }
+    const double unit = std::min(1.0, mul_dn(objective_unit, column_unit));
+    const double cap = div_dn(mul_dn(tolerance, unit), kCertificateStationarityFactor);
+    return std::max(cap, std::numeric_limits<double>::min());
+}
+
 // F_j. It is +inf without a guard for this environment.
 double rounding_of(const SparseColumns &a, Index column, double gradient, double gradient_error,
                    std::span<const double> y) {
@@ -106,6 +117,13 @@ ColumnLimit column_limit_at_end(const SparseColumns &a, Index column, double gra
     return limit_body(least_size_body(gradient, gradient_error), rounding, tolerance);
 }
 
+ColumnLimit capped(const ColumnLimit &l, double cap) {
+    if (!l.formed || !(cap > 0.0)) {
+        return {kNaN, kInf, false};
+    }
+    return {std::min(l.unit, cap), l.rounding, true};
+}
+
 double work_limit(const ColumnLimit &l) {
     const FpEnvGuard guard;
     return unit_body(l, kDualWork);
@@ -125,6 +143,10 @@ double end_limit(const ColumnLimit &l) {
 double weak_limit(double gradient, double gradient_error, double tolerance) {
     const FpEnvGuard guard;
     return weak_body(gradient, gradient_error, tolerance);
+}
+double price_cap(double tolerance, double objective_unit, double column_unit) {
+    const FpEnvGuard guard;
+    return cap_body(tolerance, objective_unit, column_unit);
 }
 
 } // namespace hven::detail::cert

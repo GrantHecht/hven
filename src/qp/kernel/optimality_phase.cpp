@@ -68,12 +68,16 @@ double Solve::size_in_callers_units(Index l, double multiplier) const {
 }
 
 double Solve::limit_of_column(Index j, Reach reach) const {
-    const cert::ColumnLimit &c = two_.limit[at(j)];
+    const cert::ColumnLimit &open = two_.limit[at(j)];
+    const cert::ColumnLimit c =
+        p_.price_cap.empty() ? open : cert::capped(open, p_.price_cap[at(j)]);
     switch (reach) {
     case Reach::kWork:
         return cert::work_limit(c);
     case Reach::kNewton:
         return cert::newton_limit(c);
+    case Reach::kWeak:
+        return cert::kept_limit(open);
     case Reach::kKept:
         break;
     }

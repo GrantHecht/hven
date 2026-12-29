@@ -241,7 +241,7 @@ ProblemReading emptied(ProblemReading &&old) {
          &P::exponent, &P::off_scale, &P::caller_lower, &P::caller_upper, &P::verifier_lower,
          &P::verifier_upper, &P::verifier_row_lower, &P::verifier_row_upper, &P::cost,
          &P::hessian_start, &P::hessian_index, &P::hessian_values, &P::snapped,
-         &P::trust_region_pins);
+         &P::trust_region_pins, &P::price_cap);
     return out;
 }
 
@@ -313,6 +313,15 @@ void read_problem(const KernelInput &in, bool crossed_rows_as_two, ProblemReadin
     check_length(in.lower.size(), n, "the lower bounds");
     check_length(in.upper.size(), n, "the upper bounds");
     check_length(in.cost.size(), n, "the cost");
+    if (!in.price_cap.empty()) {
+        check_length(in.price_cap.size(), n, "the price caps");
+        for (Index j = 0; j < n; ++j) {
+            const double cap = in.price_cap[at(j)];
+            if (nan(cap) || !(cap > 0.0)) {
+                refuse("the price cap of column {} is {}", j, cap);
+            }
+        }
+    }
     check_scalars(in);
     for (Index j = 0; j < n; ++j) {
         if (!is_finite(in.cost[at(j)])) {
@@ -344,6 +353,7 @@ void read_problem(const KernelInput &in, bool crossed_rows_as_two, ProblemReadin
     p.convex_declared = in.convex_declared;
     p.crossed_rows_as_two = crossed_rows_as_two;
     p.cost.assign(in.cost.begin(), in.cost.end());
+    p.price_cap.assign(in.price_cap.begin(), in.price_cap.end());
     if (in.hessian.outer == nullptr) {
         p.hessian_start.assign(at(n + 1), 0);
     } else {

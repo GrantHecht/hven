@@ -40,6 +40,8 @@ struct KernelInput {
     double trust_radius = std::numeric_limits<double>::infinity();
     double feasibility_tolerance = 1e-9;
     double optimality_tolerance = 1e-9;
+    /// By column: a cap on m_j, +inf allowed; empty: none.
+    std::span<const double> price_cap;
     /// A lower side at or below its negative, or an upper side at or above it, does not exist; a
     /// lower side at or above it, or an upper side at or below its negative, is invalid.
     double infinite_bound = 1e20;
@@ -85,6 +87,8 @@ struct KernelProblem {
     /// Structurals without the trust region.
     std::vector<double> bound_lower;
     std::vector<double> bound_upper;
+    /// By column: the caller's cap on m_j; empty: none.
+    std::vector<double> price_cap;
     /// Feasibility tolerance of each row side in the scaled rows; 0 for a side that does not exist.
     std::vector<double> delta_lower;
     std::vector<double> delta_upper;
@@ -161,8 +165,8 @@ struct ProblemReading {
 /// repeated matrix entry, a value of A, c or H that is not finite, a NaN bound, a lower side at or
 /// above infinite_bound or an upper side at or below its negative (so two equal sides beyond it,
 /// too), an H that is not exactly symmetric with both triangles stored and sorted, a trust radius
-/// that is NaN or negative, or a tolerance or infinite_bound that is not positive (a tolerance:
-/// finite too).
+/// that is NaN or negative, a price cap that is not positive (a NaN too), or a tolerance or
+/// infinite_bound that is not positive (a tolerance: finite too).
 [[nodiscard]] ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two = false);
 
 /// Work space of read_problem.
