@@ -190,6 +190,9 @@ struct KernelQpRequest {
     const QpProblem &qp;
     /// The activity and x that a walk would start from, or null. x may be empty: 0.
     const QpSolution *seed = nullptr;
+    /// A point to start from in place of the seed's x, without changing the labels or the centre.
+    /// Null: the seed's x, as before. A correction passes the end of the step it corrects.
+    const Vec *start_x = nullptr;
     double radius = std::numeric_limits<double>::infinity();
     /// Read once per iteration of the kernel.
     const std::atomic<bool> *stop = nullptr;
@@ -373,9 +376,9 @@ class KernelQpAdapter {
     /// limit. As in the walk, a part of the seed of the wrong size is not
     /// read.
     /// @throws std::invalid_argument for a problem that QpProblem::validate or validate_values
-    /// refuses, a bound state that is none, a radius that is NaN or negative, or an
-    /// nlp_feasibility_tol or a row_limit that is not finite and >= 0. For nothing that the kernel
-    /// finds.
+    /// refuses, a bound state that is none, a radius that is NaN or negative, a start_x of another
+    /// size or not finite, or an nlp_feasibility_tol or a row_limit that is not finite and >= 0.
+    /// For nothing that the kernel finds.
     [[nodiscard]] KernelQpAnswer solve(const KernelQpRequest &request);
 
     /// Keeps the labels of the last answer aside, or that there are none, and put_back_labels()

@@ -347,6 +347,35 @@ TEST_F(KernelCorrections, StartWarmAndAreStartedFrom) {
     EXPECT_EQ(r.kernel.warm, r.kernel.asked - 1);
 }
 
+// The correction starts from the point where the rejected step of its subproblem ended.
+TEST_F(KernelCorrections, StartsFromTheEndOfTheStepItCorrects) {
+    const int first = first_taken_correction();
+    ASSERT_GT(first, 0) << "no correction was taken";
+    int call = 0;
+    std::vector<double> ended;
+    bool checked = false;
+    Seam::on_start = [&](const KernelStart &s) {
+        ++call;
+        if (call != first) {
+            return;
+        }
+        checked = true;
+        ASSERT_EQ(s.x.size(), ended.size());
+        for (std::size_t i = 0; i < s.x.size(); ++i) {
+            EXPECT_EQ(s.x[i], ended[i]);
+        }
+    };
+    Seam::on_result = [&](int, KernelResult &r) {
+        if (call == first - 1) {
+            ended = r.x;
+        }
+    };
+    const Solved r = solve(CircleProblem());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_TRUE(checked);
+    EXPECT_FALSE(ended.empty());
+}
+
 // Changes the side of the first basic label, which says nothing. Returns how many it changed.
 std::size_t mark_a_basic_label(KernelResult &r) {
     for (std::size_t k = 0; k < r.labels.state.size(); ++k) {

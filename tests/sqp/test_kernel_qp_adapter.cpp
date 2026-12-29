@@ -1491,6 +1491,103 @@ TEST(KernelQpAdapter, AStartThatDoesNotFitIsRefusedLikeNone) {
     }
 }
 
+// A start point in place of the seed's x, with the labels and the window around 0 unchanged.
+TEST(KernelQpAdapter, ShiftedRowsFromTheEndGiveTheSameAnswerInNoMoreIterations) {
+    Problem base({0.0, 0.0}, {-10.0, -10.0}, {10.0, 10.0});
+    base.hessian({{2.0, 0.0}, {0.0, 2.0}});
+    base.equalities({{1.0, 1.0}}, {4.0});
+    base.inequalities({{1.0, 0.0}}, {3.0});
+    Problem shifted = base;
+    shifted.equalities({{1.0, 1.0}}, {5.0});
+    shifted.inequalities({{1.0, 0.0}}, {4.0});
+    const auto solve_shifted = [&](bool from_end) {
+        KernelQpAdapter adapter{QpOptions{}};
+        const KernelQpAnswer end = adapter.solve({.qp = base.qp});
+        EXPECT_TRUE(end.usable());
+        EXPECT_EQ(end.solution.status, QpStatus::kOptimal);
+        QpSolution seed = end.solution;
+        seed.x.setZero();
+        KernelQpRequest request{.qp = shifted.qp, .seed = &seed, .compare_with_zero = false};
+        if (from_end) {
+            request.start_x = &end.solution.x;
+        }
+        return adapter.solve(request);
+    };
+    const KernelQpAnswer from_zero = solve_shifted(false);
+    const KernelQpAnswer from_end = solve_shifted(true);
+    ASSERT_TRUE(from_zero.usable()) << to_string(from_zero.refusal);
+    ASSERT_TRUE(from_end.usable()) << to_string(from_end.refusal);
+    EXPECT_EQ(from_end.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(from_zero.solution.status, QpStatus::kOptimal);
+    ASSERT_EQ(from_end.solution.x.size(), from_zero.solution.x.size());
+    EXPECT_LE((from_end.solution.x - from_zero.solution.x).lpNorm<Eigen::Infinity>(), 1e-8);
+    EXPECT_LE(from_end.iterations, from_zero.iterations);
+}
+
+// The radius still bounds x around 0: with start 1 and radius 2 an answer at 3, inside a window
+// around 1, is beyond the window around 0 and is not returned.
+TEST(KernelQpAdapter, TrustRegionStaysCentredAtZeroWithAStartPoint) {
+    Problem p({-3.0}, {-10.0}, {10.0});
+    p.hessian({{1.0}});
+    QpSolution seed;
+    seed.x = vec({0.0});
+    seed.bound_state = {B::kFree};
+    seed.ineq_active = {};
+    const Vec start = vec({1.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer a = adapter.solve(
+        {.qp = p.qp, .seed = &seed, .start_x = &start, .radius = 2.0, .compare_with_zero = false});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    EXPECT_NEAR(a.solution.x(0), 2.0, 1e-12);
+    EXPECT_TRUE(a.solution.tr_active[0]);
+}
+
+// Without the new field the seed's x is still the start, and the counters are those of the same
+// point given through the field.
+TEST(KernelQpAdapter, WithoutAStartPointTheSeedPointStartsAsBefore) {
+    Problem p({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
+    p.inequalities({{1.0, 1.0}}, {4.0});
+    QpSolution seed;
+    seed.x = vec({1.0, 0.5});
+    seed.bound_state = {B::kFree, B::kFree};
+    seed.ineq_active = {false};
+    KernelQpAdapter legacy_adapter{QpOptions{}}, field_adapter{QpOptions{}};
+    QpSolution legacy_seed = seed;
+    const KernelQpAnswer legacy =
+        legacy_adapter.solve({.qp = p.qp, .seed = &legacy_seed, .compare_with_zero = false});
+    QpSolution zeroed = seed;
+    zeroed.x.setZero();
+    const KernelQpAnswer field = field_adapter.solve(
+        {.qp = p.qp, .seed = &zeroed, .start_x = &seed.x, .compare_with_zero = false});
+    ASSERT_TRUE(legacy.usable()) << to_string(legacy.refusal);
+    ASSERT_TRUE(field.usable()) << to_string(field.refusal);
+    EXPECT_EQ(legacy.solution.x, field.solution.x);
+    EXPECT_EQ(legacy.iterations, field.iterations);
+    EXPECT_EQ(legacy.factorizations, field.factorizations);
+    const KernelQpCounters &cl = legacy_adapter.counters();
+    const KernelQpCounters &cf = field_adapter.counters();
+    EXPECT_EQ(cl.asked, cf.asked);
+    EXPECT_EQ(cl.taken(), cf.taken());
+    EXPECT_EQ(cl.cold, cf.cold);
+    EXPECT_EQ(cl.seeded, cf.seeded);
+    EXPECT_EQ(cl.warm, cf.warm);
+    EXPECT_EQ(cl.zero_read, cf.zero_read);
+    EXPECT_EQ(cl.zero_failed, cf.zero_failed);
+    EXPECT_EQ(cl.refused, cf.refused);
+}
+
+TEST(KernelQpAdapter, AStartPointOfAnotherSizeOrNotFiniteIsRefused) {
+    const Problem p({1.0}, {0.0}, {2.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    const Vec wrong_size = Vec::Zero(2);
+    Vec not_finite = Vec::Zero(1);
+    not_finite(0) = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .start_x = &wrong_size}), std::invalid_argument);
+    EXPECT_THROW((void)adapter.solve({.qp = p.qp, .start_x = &not_finite}), std::invalid_argument);
+    EXPECT_EQ(adapter.counters().asked, 0);
+}
+
 // On a convex QP, a planted label is a matter of the path only: a wrong side on each variable in
 // turn, or every row held, still gives the same optimal point.
 TEST(KernelQpAdapter, APlantedWrongLabelOnAConvexQpChangesNoAnswer) {

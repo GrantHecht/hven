@@ -703,6 +703,9 @@ void KernelQpAdapter::Impl::first_start(const Call &c) {
     if (seed->x.size() == d.n) {
         start.x.assign(seed->x.data(), seed->x.data() + d.n);
     }
+    if (c.request.start_x != nullptr) {
+        start.x.assign(c.request.start_x->data(), c.request.start_x->data() + d.n);
+    }
     const bool bounds = static_cast<Index>(seed->bound_state.size()) == d.n;
     const bool rows = static_cast<Index>(seed->ineq_active.size()) == d.rows - d.me;
     if (!bounds && !rows) {
@@ -1230,6 +1233,10 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
     request.qp.validate_values("KernelQpAdapter::solve");
     if (request.seed != nullptr) {
         validate_bound_states(request.seed->bound_state, "KernelQpAdapter::solve: the seed");
+    }
+    if (request.start_x != nullptr &&
+        (request.start_x->size() != request.qp.n() || !all_finite(*request.start_x))) {
+        throw std::invalid_argument("KernelQpAdapter::solve: start_x must have n finite entries");
     }
 
     KernelQpAnswer answer;

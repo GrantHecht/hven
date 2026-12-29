@@ -8641,7 +8641,7 @@ void SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
 }
 
 QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
-                                                     const QpSolution &seed) {
+                                                     const QpSolution &seed, const Vec &start_x) {
     const detail::QpInexactBounds bounds = main_kernel_bounds();
     // The value of the model at 0 is no reference: the correction has other sides than the
     // subproblem whose step it corrects, and 0 misses them. No stop flag, as for the walk's.
@@ -8651,6 +8651,7 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
         detail::InnerPlace::kCorrectionKernel, main_kernel(),
         {.qp = qp,
          .seed = &seed,
+         .start_x = &start_x,
          .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
          .deadline = st.kernel_deadline,
          .inexact = &bounds,
@@ -14481,7 +14482,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // differs from that subproblem in its sides alone, and its labels say nothing about
             // the next one.
             main_kernel().set_labels_aside();
-            mj.qs_soc = solve_correction_on_kernel(st, soc_qp, seed_soc);
+            mj.qs_soc = solve_correction_on_kernel(st, soc_qp, seed_soc, mj.qs.x);
 #endif
         } else {
             // The SOC re-solve is not a safe point (G4); the flag is restored on every exit.

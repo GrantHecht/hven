@@ -145,6 +145,19 @@ TEST_F(KernelQpAdapterSeams, AReadingThatHoldsDoesNotRaiseWhatTheKernelSays) {
     expect_sums();
 }
 
+// Without the new field the start is still the seed's x, as before.
+TEST_F(KernelQpAdapterSeams, WithoutAStartPointTheSeedPointStarts) {
+    p.seed.x = Vec(2);
+    p.seed.x << 0.25, -0.5;
+    std::vector<double> started;
+    Seam::on_start = [&](const kernel::KernelStart &s) { started = s.x; };
+    const KernelQpAnswer a = adapter.solve({.qp = p.qp, .seed = &p.seed});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    ASSERT_EQ(started.size(), 2U);
+    EXPECT_DOUBLE_EQ(started[0], 0.25);
+    EXPECT_DOUBLE_EQ(started[1], -0.5);
+}
+
 TEST_F(KernelQpAdapterSeams, AStepTwiceWorseThanNoneIsRefused) {
     KernelResult first;
     Seam::on_result = [&](int solve, KernelResult &r) {

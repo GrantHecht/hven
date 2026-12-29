@@ -3229,7 +3229,7 @@ class SqpSolverImpl {
     /// The second-order correction on the kernel of the main subproblem, whose shape it has.
     /// `qs_soc` as a correction of the walk leaves it, but not yet judged as an inexact one.
     QpSolution solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
-                                          const QpSolution &seed);
+                                          const QpSolution &seed, const Vec &start_x);
     /// Whether this solve's subproblems and rungs are the kernel's.
     bool kernel_alone(const SolveState &st) const noexcept;
     /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
