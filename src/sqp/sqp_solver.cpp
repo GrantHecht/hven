@@ -5617,8 +5617,7 @@ void SqpSolverImpl::hold_word_in_caller_units(SqpResult &out) {
 void SqpSolverImpl::prove_returned_infeasibility(const AssemblyEvalSeam &caller_seam,
                                                  SqpResult &out) {
     const std::optional<detail::LinearizedRows> rows = std::exchange(returned_rows_, std::nullopt);
-    if (out.status != SolveStatus::kInfeasible || last_stop_reason_ != StopReason::kNone ||
-        !finish_exported_feasibility_price_ || !rows) {
+    if (out.status != SolveStatus::kInfeasible || !rows) {
         return;
     }
     // The weights are the feasibility problem's prices. Any other source of weights can be tried in
@@ -9171,8 +9170,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // SPELLED kNumericalError, NEVER kInfeasible:
         // nothing was measured about the model, and the point may well be
         // feasible (DALLASM at h = 3.6e-13, SAWPATH at h = 0).
-        // kInfeasible is the certified arm's alone. kStalled is not used:
-        // the SQP engine reports it on no exit (solver_status.h).
+        // kInfeasible is the certified arm's alone. kStalled is not used: a refusal is a
+        // failed restoration (kRestorationRefused), not a stall.
         st.resto.status = SolveStatus::kNumericalError;
         st.resto.reason = StopReason::kRestorationRefused;
         st.resto.detail.clear();
@@ -10235,7 +10234,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     };
     double lower_radius = std::numeric_limits<double>::infinity();
     while (rs.status == SolveStatus::kOptimal && reading.x.allFinite() && reading.kkt.finite &&
-           !gates_at(reading.x, reading.ev, reading.kkt).within(opts_.common.feasibility_tol) &&
            priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
                kCertificateViolationMargin * opts_.common.feasibility_tol) {
         SqpCounters &c = st.out.counters;
@@ -10985,15 +10983,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             returned_rows_ = detail::linearized_rows(x_r, ev_r);
         }
         break;
-    case SolveStatus::kInfeasible:
-        // No sub-solve exit spells this since the restoration ladder change (its refused nested
-        // request is kNumericalError); kept for exhaustiveness. The
-        // feasibility problem is stuck and NO CLAIM is made about the
-        // model, so it is never passed on as kInfeasible.
-        st.resto.status = SolveStatus::kNumericalError;
-        st.resto.reason = StopReason::kRestorationNoClaim;
-        st.resto.detail.clear();
-        break;
     case SolveStatus::kIterationLimit:
         st.resto.status = SolveStatus::kIterationLimit;
         st.resto.reason = StopReason::kNone;
@@ -11038,9 +11027,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             break;
         }
         [[fallthrough]];
+    case SolveStatus::kInfeasible:
     case SolveStatus::kNumericalError:
     // A SUB-SOLVE THAT STALLED (its trust-region floor exit) failed to restore as one that
-    // ended kNumericalError does; the sub-driver never labels kAcceptable and never diverges.
+    // ended kNumericalError does; the sub-driver never labels kAcceptable, never diverges, and
+    // never returns kInfeasible.
     case SolveStatus::kAcceptable:
     case SolveStatus::kDiverging:
         st.resto.status = SolveStatus::kNumericalError;
@@ -12351,8 +12342,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // solve iterating (it ends kOptimal at a point that passes both, or at the cap).
     // Stationarity and complementarity are held to it below.
     // Unscaled solves never enter: the identity is untouched.
-    if (mj.converged && (st.solve_scaling.active || column_units_ != nullptr) &&
-        !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
+    if (mj.converged && !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
         mj.converged = false;
         mj.refused_by_row = true;
         ++st.out.counters.scaled_convergence_refusals;
@@ -15386,18 +15376,10 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
     }
 }
 
-SolveStatus SqpSolverImpl::map_status(QpStatus qp_status) {
-    switch (qp_status) {
+SolveStatus SqpSolverImpl::map_status(QpStatus) {
     // Not the word "infeasible": that is said of a point which passed the tests of the infeasible
     // exit (enter_restoration), and a subproblem's answer is not asked them. No solve gets here
     // with it: the elastic tier takes every infeasible subproblem.
-    case QpStatus::kInfeasible:
-    case QpStatus::kOptimal:
-    case QpStatus::kIterationLimit:
-    case QpStatus::kNumericalError:
-    case QpStatus::kInexact:
-        break;
-    }
     return SolveStatus::kNumericalError;
 }
 
