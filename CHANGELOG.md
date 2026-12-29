@@ -210,6 +210,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   the violation alone, as at the key's default 0, and is not held near the point it was entered
   from. No weight showed a gain. With it goes the refusal of the key together with `kLbfgsDamped`.
   Setting the key throws and names it as removed.
+- **Corrected: what the savings of `sqp.trust_region_shrink_to_step` rest on.** The totals given for
+  the key under 0.2.1 should not be read as typical. Most of the quasi-Newton saving comes from one
+  problem: iterations fall by 13.8 % with it and by 5.7 % without it. The typical saving in
+  factorizations is about 5 %. The key and its default (off) are unchanged.
 
 #### SQP warm start
 
