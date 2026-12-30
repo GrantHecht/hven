@@ -162,18 +162,20 @@ ProblemPtr returning_problem() {
     return p;
 }
 
-// A feasibility phase that stalls, enters restoration at iteration 57 and returns at 59.
+// One row, 0.3 x0 + 0.7 x1 + 0.1 x0^2 - 0.6 x1^2 = 1.5, in the box [0.5, 2.1] x [0.2, 1.6]:
+// no point of the box meets it (the nearest miss it by 0.22), so a feasibility phase stalls and
+// needs restoration. From (-0.3, -2.5) it enters at iteration 56 and returns at 70.
 ProblemPtr stalling_problem() {
     auto p = std::make_shared<QuadraticNlp>();
     p->offset = 3.0;
     p->q = Vec{{1.0, 2.0}};
     p->c = Vec{{-1.0, 1.0}};
-    p->a = Mat{{-0.6504030453090579, 0.21984812028635409}};
-    p->d = Mat{{0.43592883783182051 / 2, 0.50140792479042795 / 2}};
-    p->b = Vec{{-0.36686095928690254}};
-    p->x0 = Vec{{-0.56114560613031483, 2.4528423972549014}};
-    p->xl = Vec{{0.58800838014257617, -1.5531646706370859}};
-    p->xu = Vec{{2.40754724360818, -1.2296220674108551}};
+    p->a = Mat{{0.3, 0.7}};
+    p->d = Mat{{0.1, -0.6}};
+    p->b = Vec{{1.5}};
+    p->x0 = Vec{{-0.3, -2.5}};
+    p->xl = Vec{{0.5, 0.2}};
+    p->xu = Vec{{2.1, 1.6}};
     return p;
 }
 
