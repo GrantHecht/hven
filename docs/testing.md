@@ -1739,7 +1739,9 @@ removal refusals by id and by name. Like the probe it is a use
 of the convention, not a session-file deviation; the two sanctioned deviations are unchanged.
 The release-time half is outside ctest: `scripts/check_patch_compat.sh` compiles a base tag's
 frozen `tests/compat/consumer.cpp` against the tag's installed headers and links it to a candidate
-`libhven.a`; ctest runs the same consumer against its own build (`PatchCompat.*`).
+`libhven.a`, and to the candidate's `libhven_lusol.a` where the build has one; the base is built
+with the MKL files the candidate's CMake cache names. ctest runs the same consumer against its
+own build (`PatchCompat.*`).
 
 ## A twelfth seam, on the inertia evidence (0.2.1, `ipm.perturbed_pivot_curvature_test`)
 

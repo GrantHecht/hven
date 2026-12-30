@@ -38,7 +38,8 @@ hven is 0.x, a major release from 1.0.0.
   `scripts/check_patch_compat.sh` accepts the earlier release's consumer failing only on exactly
   the declared defaults (the library's new value against the old one compiled into the object);
   every other check of that consumer, the layout and the symbols must still pass. An object compiled against an earlier
-  patch's installed headers must link against the later `libhven.a` and behave as the later
+  patch's installed headers must link against the later `libhven.a` (which from 0.2.3 on needs
+  `libhven_lusol.a` after it; the CMake package names it) and behave as the later
   release documents (`scripts/check_patch_compat.sh`, which runs `tests/compat/consumer.cpp`).
   The ABI manifest (`scripts/abi_manifest.sh`, `tests/compat/abi_layout.cpp`) records the size and
   alignment of the stable types, the offset of every `IpmOptions` and `SqpOptions` field, and the
