@@ -474,6 +474,15 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     first gradient no larger than the first radius (a start near a minimizer), where the start value
     is 1. *Today:* scale such a problem.
 
+45. **Some results do not say that their multipliers are restoration's.** On an SQP limit exit
+    (iterations, work or time) reached inside feasibility restoration, `lambda` and `z` can be the
+    restoration problem's while `g` and the residuals are filled as usual.
+    `history.back().tier == IterationTier::kRestoration` says that restoration ran last or just
+    before, not whose multipliers came back. After an exception, the interior-point `last_result()`
+    has an empty `g` and NaN residuals wherever the solve was
+    ([statuses.md](statuses.md#exits-with-restorations-multipliers)). *Today:* after such an exit,
+    do not take the multipliers or the warm start as your problem's without checking them.
+
 ## The QP engine
 
 *Planned theme: the active-set walk's degeneracy handling (work in progress, partly behind
@@ -500,9 +509,10 @@ experimental options).*
       problem with 118 buses, among hven's tests
       (`QpE2Fix9StandstillRetreat.Acopr118Qp4Border`), ends this way since hven is built without
       fast-math (0.2.3, Linux, Release), with its rows missed by 9e-5; Debug, and the build with
-      fast-math, solve it. *Today:* `kRefactorize` solves it. In an SQP solve such a subproblem is a
-      failure that the solve tries to get past, with a smaller region, a cold start or the other
-      algebra.
+      fast-math, solve it. On macOS arm64 with Apple Accelerate it ends the same way in Release and
+      in Debug, its rows missed by 7e-4. *Today:* `kRefactorize` solves it. In an SQP solve such a
+      subproblem is a failure that the solve tries to get past, with a smaller region, a cold start
+      or the other algebra.
 
 27. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
     `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No QP engine
@@ -520,7 +530,8 @@ experimental options).*
     A single weak member can be missed. After a kept release the walk may have to restart, and the
     restart can put the released bound back at the same point. The bound is then not probed again,
     and the walk can return `kOptimal` at the point where the probe had just found negative
-    curvature. Observed on macOS arm64 with Apple Accelerate; not checked on Linux or Windows.
+    curvature. Observed on macOS arm64 with Apple Accelerate and on Linux x86-64 with MKL; not
+    checked on Windows.
 
     A weak member can go unnoticed. The walk probes a member only where its computed multiplier is
     at most `qp.optimality_tol` in size. `weak_working_members` counts it up to a larger limit: 10
@@ -530,7 +541,8 @@ experimental options).*
     coefficients shrink. A member above the first limit is not probed, and one above both is not
     counted either. The walk can then return `kOptimal`, labelled `indicated` and with a count of
     0, at a point where the objective still falls once that member is released. Observed on macOS
-    arm64 with Apple Accelerate; not checked on Linux or Windows.
+    arm64 with Apple Accelerate. The same made problems did not show it on Linux x86-64 with MKL;
+    not checked on Windows.
 
     Two weak members can hide a direction together. Releasing one member at a time cannot
     see a direction of negative curvature that needs two members released together. Lean proves

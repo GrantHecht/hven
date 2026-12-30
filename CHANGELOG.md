@@ -16,13 +16,16 @@ reads the first level-2 heading as the release's version. At the release it beco
   hven with `-DHVEN_FP_MODE=SAFER_FAST` for the old floating-point mode.
 
 **Options gone or new**
-- Four experimental keys are gone. All were off by default. Setting one now throws
-  `std::invalid_argument`, which names it as removed:
+- Four experimental keys are gone. All were off by default. Setting one by name now
+  throws `std::invalid_argument`, which names it as removed, and the typed form, such as
+  `set<experimental::SqpTrustRegionReset>(...)`, no longer compiles:
   - `sqp.trust_region_reset`: an accepted step carries its trust radius on.
   - `sqp.row_scaling_power_of_two`: row factors are used as computed.
   - `sqp.restoration_slack_reset`: a trial step refused in restoration stays refused.
   - `sqp.restoration_proximity`: restoration minimizes the constraint violation alone.
-- `HVEN_FP_MODE=FAST` is gone. A solve could end with a false `optimal` in such a build.
+- `HVEN_FP_MODE=FAST` is gone. A solve could end with a false `optimal` in such a build. A
+  parent project that sets `HVEN_FP_MODE` itself before `add_subdirectory` keeps its mode, and
+  `FAST` there now stops the configure.
 - Three experimental keys are new, all off by default:
   - `sqp.active_set_kernel`: another solver for the QP subproblems.
   - `sqp.certify_second_order`: that solver also tries a second-order proof.
@@ -90,6 +93,8 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
 - If the last phase that ran was an `IpmPhase::kSolve` phase, `optimal` and `acceptable` say only
   that the constraints hold. Use `kOptimize` where you need optimality.
 - Remove the four keys above. Configure an old build directory afresh, or it keeps its old mode.
+- Check your compile flags against the rules on `-ffinite-math-only`, and on fast-math in
+  `add_compile_options`, under "Build and platforms" below.
 - Do not read `infeasibility_certified` false as "feasible": read the status and the stop reason.
   Stop reason `kRestorationSecondOrderRefuted` now comes with `numerical_error`, not `infeasible`.
 - Do not call `solve()` on a solver that is running, nor `set_options` or `attach_trace` before
@@ -209,12 +214,16 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
 **A solve could be lost**
 - Both engines (0.2.0 to 0.2.2) evaluated your derivatives at a point you never gave, zero moved
   onto the bounds, to learn where the nonzeros are. An `EvaluationError` there ended the solve. The
-  positions now come from `jacobian_structure` and `hessian_structure` alone.
+  positions now come from `jacobian_structure` and `hessian_structure` alone. On a small
+  problem, the counters and the model's own calls now show one Jacobian and one Hessian evaluation
+  fewer: on the interior-point engine in a solver's first solve, on the SQP engine in every solve.
 - Interior point (0.2.0 to 0.2.2): after your model had thrown at the start point of a first solve,
   or of the first with other fixed variables, later solves on that solver threw `std::logic_error`.
 - An `EvaluationError` could leave `solve()` (0.2.0 to 0.2.2) around a restoration in both engines
   (interior point 0.2.0: only with restoration on), and in the interior-point engine also at a
-  returned point or a second evaluation of the start point. The solve now returns with a status.
+  returned point or a second evaluation of the start point. The solve now returns with a status. It
+  still leaves `solve()` from the first evaluation of the start point, on the interior-point engine
+  up to and including the first iteration's.
 - SQP, scaled (0.2.0 to 0.2.2): if the last measurement of the returned point failed, the error left
   `solve()`, or the solve ended `optimal` with NaN residuals. The result now keeps the point
   reached, and `optimal` becomes `numerical_error`, as does `infeasible` if the constraints failed.
