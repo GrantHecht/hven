@@ -46,6 +46,8 @@
 /// cancel inside a function. And where |x| is large, the slope that the grid of doubles allows may
 /// exceed theta M / |x|; then the test fails at a true least violation.
 
+#include <cmath>
+
 #include <hven/core/types.h>
 
 namespace hven::detail {
@@ -61,8 +63,10 @@ inline constexpr int kRelativeEndTestRefusals = 10;
 struct RelativeEndTest {
     double miss = 0.0; ///< M
     double fall = 0.0; ///< F
-    /// False for a NaN on either side.
-    bool passes() const noexcept { return miss > 0.0 && fall <= kRelativeEndTestShare * miss; }
+    /// False for a NaN on either side, and for an M that overflowed: it would allow every F.
+    bool passes() const noexcept {
+        return miss > 0.0 && std::isfinite(miss) && fall <= kRelativeEndTestShare * miss;
+    }
 };
 
 /// @param je, ji        Jacobians at @p x: rows in the caller's units, columns in the solve's.

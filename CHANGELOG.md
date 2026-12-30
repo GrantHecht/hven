@@ -185,6 +185,16 @@ reads the first level-2 heading as the release's version. At the release it beco
     `numerical_error` with `restoration_no_claim`, and the message names only that. Under a small
     `max_factorizations` the longer search can use the limit up, and the solve then ends
     `work_limit`.
+- **Fixed: `infeasibility_second_order` could be `kPassed` at a maximum of the violation where second
+  derivatives of the constraints are above about 1e154.** A fault of released versions, 0.2.0 to
+  0.2.2, up to 105 variables: the size of the matrix of second derivatives overflowed, and with it the
+  curvature that the check counts as rounding, so every curvature passed. Such a check now ends
+  `kLimited`. Status and `infeasibility_certified` do not change.
+- **Fixed: `infeasible`, also certified, although an equality constraint set aside as dependent was
+  violated by more than `2 * feasibility_tol` and no check had counted it.** A fault of released
+  versions, 0.2.0 to 0.2.2: the second-order check did not see that constraint and could report
+  `kPassed`. Restoration now goes on over every constraint, and where no iteration is left for that
+  the solve ends `numerical_error` with stop reason `restoration_no_claim`.
 - **Changed: the message of an `infeasible` whose second-order check could not decide opens with
   that.** It began with "locally infeasible (certified to first order: ...". A
   point of lower violation, also a feasible one, can be close to such an end, and

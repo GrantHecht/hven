@@ -385,6 +385,36 @@ TEST(AggregateEvalSeamIdentity, TheConstraintsThenTheObjectiveAreEvalNlp) {
     }
 }
 
+// The constraint values of a scaled bundle come back as the caller's functions gave them, to the
+// last digit: a factor taken on and off again would leave some of them one unit away.
+TEST(AggregateEvalSeamIdentity, TheConstraintValuesComeBackUnchangedFromAScaledBundle) {
+    int moved = 0;
+    for (const SeamFixture &fixture : fixtures()) {
+        NlpModelAssembly aggregate(fixture.model_);
+        AssemblyEvalSeam seam(aggregate);
+        for (const double factor : {100.0 / 108.0, 100.0 / 114.0, 1.0 / 3.0}) {
+            hven::detail::ProblemScaling s;
+            s.active = true;
+            s.eq_rows = Vec::Constant(seam.me(), factor);
+            s.ineq_rows = Vec::Constant(seam.mi(), factor);
+            seam.install_scaling(s);
+            for (const Vec &x : fixture.points_) {
+                SCOPED_TRACE(fixture.name_ + " at " + std::to_string(x[0]));
+                NlpEval ev = seam.eval_constraints(x);
+                const NlpEval own = eval_nlp(*fixture.model_, x);
+                moved += (ev.ce / factor - own.ce).cwiseAbs().sum() > 0.0;
+                moved += (ev.ci / factor - own.ci).cwiseAbs().sum() > 0.0;
+                expect_same_vector(ev.ce, Vec(own.ce * factor), "scaled ce");
+                expect_same_vector(ev.ci, Vec(own.ci * factor), "scaled ci");
+                seam.to_caller_scale(ev);
+                expect_same_vector(ev.ce, own.ce, "ce");
+                expect_same_vector(ev.ci, own.ci, "ci");
+            }
+        }
+    }
+    EXPECT_GT(moved, 0) << "the premise: a value that the round trip moves";
+}
+
 TEST(AggregateEvalSeamIdentity, EvalNlpReproducesTheFreeFunction) {
     for (const SeamFixture &fixture : fixtures()) {
         NlpModelAssembly aggregate(fixture.model_);

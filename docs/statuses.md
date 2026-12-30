@@ -196,11 +196,12 @@ take seconds with millions of nonzeros.
   in your units, also of equality constraints that the solver set aside as dependent
   (`result.equality_basis.dropped_rows`). Restoration first works without those, and goes on over
   every constraint where one of them is then violated by more than `feasibility_tol`; where no
-  iteration is left for that, the same tests decide at the point reached. In the verdict's own test a
-  constraint violated by at most `2 * feasibility_tol` counts as satisfied; the second-order check,
-  and with it the second sentence above, counts it as violated from `feasibility_tol` on. With row or
-  column scaling the slope is judged by the same rule as for `kOptimal`. The flag then says whether
-  the proof above succeeded.
+  iteration is left for that, the same tests decide at the point reached, and the solve does not end
+  `kInfeasible` where such a constraint is violated by more than `2 * feasibility_tol`. In the
+  verdict's own test a constraint violated by at most `2 * feasibility_tol` counts as satisfied; the
+  second-order check, and with it the second sentence above, counts it as violated from
+  `feasibility_tol` on. With row or column scaling the slope is judged by the same rule as for
+  `kOptimal`. The flag then says whether the proof above succeeded.
   `result.infeasibility_second_order` says what the second-order check established; it has no part
   in the proof:
   - `kPassed`: over the constraints of the second sentence the slope is zero to `optimality_tol`,
@@ -223,13 +224,14 @@ take seconds with millions of nonzeros.
 
 No solve ends `kInfeasible` here without this check. A factorization limit, a deadline, a stop
 request or a callback's stop that is in force when the check is due, or that arrives inside it,
-ends the solve with that limit or stop (`kWorkLimit`, `kTimeLimit` or `kInterrupted`). Where the
-check needs second derivatives that your model cannot give (an `EvaluationError`) or that are not
-finite, the solve ends `kNumericalError` with stop reason `kEvaluationFailure`, at a point that
-violates the constraints, with no statement about them. Under quasi-Newton second derivatives the
-same holds for the constraint Jacobian at the points the check differences. So it does where the
-check cannot decide because your constraints have no finite value at a point near the returned one
-that it tried.
+ends the solve with that limit or stop (`kWorkLimit`, `kTimeLimit` or `kInterrupted`). A check that
+has just finished counts: a deadline or a stop that arrives during its last operation does not take
+its result back. Where the check needs second derivatives that your model cannot give (an
+`EvaluationError`) or that are not finite, the solve ends `kNumericalError` with stop reason
+`kEvaluationFailure`, at a point that violates the constraints, with no statement about them. Under
+quasi-Newton second derivatives the same holds for the constraint Jacobian at the points the check
+differences. So it does where the check cannot decide because your constraints have no finite value
+at a point near the returned one that it tried.
 
 The check also reads the slope again, over the constraints that are violated or active at the point
 to `feasibility_tol`. The restoration phase can end with a multiplier on an inequality that is

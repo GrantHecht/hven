@@ -884,6 +884,8 @@ enum class InfeasibleExitFault {
                      ///< from infeasible_exit_fault: the second-order check finds it.
     kRounding,       ///< All of that holds, but the violation may be the rows' own rounding. Never
                      ///< from infeasible_exit_fault: it needs second derivatives.
+    kNotChecked,     ///< All of that holds, but the second-order check has not run there. Never
+                     ///< from infeasible_exit_fault, which reads the point alone.
 };
 
 /// @brief THE INFEASIBLE EXIT'S STATEMENT, tested at one point: x is a stationary point of the sum

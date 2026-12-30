@@ -46,6 +46,7 @@
 #include <hven/core/errors.h>
 #include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/funnel.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -1624,6 +1625,99 @@ INSTANTIATE_TEST_SUITE_P(ExactAndDifferenced, SecondOrderCheck, ::testing::Bool(
                              return p.param ? std::string("Exact") : std::string("Differenced");
                          });
 
+// AN ALLOWANCE THAT IS NOT FINITE LETS NOTHING PASS. 1 - a x^2 <= 0 at 0, where the violation has
+// its maximum: the second derivative -2a is finite, its square is not.
+FnModel steep_maximum(double a) {
+    FnModel m(1, 0, 1);
+    m.ci = [a](const Vec &x) { return Vec{{1.0 - a * x(0) * x(0)}}; };
+    m.ji = [a](const Vec &x) { return Mat{{-2.0 * a * x(0)}}; };
+    m.hess = [a](const Vec &, double, const Vec &, const Vec &li) {
+        return Mat{{-2.0 * a * li(0)}};
+    };
+    return m;
+}
+
+TEST(SecondOrderAllowance, ACurvatureWhoseNormOverflowsIsNotPassed) {
+    for (const double a : {1e160, 1e300}) {
+        SCOPED_TRACE(a);
+        const FnModel m = steep_maximum(a);
+        const SecondOrderCheckResult r = check_restoration_second_order(
+            input_at(m, Vec::Zero(1), Vec(0), Vec{{1.0}}, /*exact=*/true));
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kNumerical);
+    }
+    // The control: an ordinary curvature is refuted.
+    const FnModel m = steep_maximum(1.0);
+    EXPECT_EQ(check_restoration_second_order(
+                  input_at(m, Vec::Zero(1), Vec(0), Vec{{1.0}}, /*exact=*/true))
+                  .outcome,
+              SecondOrderOutcome::kRefuted);
+}
+
+// The large tier divides by the largest second derivative: 1/1e-310 is not finite.
+TEST(SecondOrderAllowance, ACurvatureThatCannotBeScaledIsNotPassed) {
+    FnModel m(kShiftN, 1, 0);
+    m.ce = [](const Vec &x) { return Vec{{1.0 - 0.5e-310 * x(0) * x(0)}}; };
+    m.je = [](const Vec &x) {
+        Mat J = Mat::Zero(1, kShiftN);
+        J(0, 0) = -1e-310 * x(0);
+        return J;
+    };
+    m.hess = [](const Vec &, double, const Vec &le, const Vec &) {
+        Mat H = Mat::Zero(kShiftN, kShiftN);
+        H(0, 0) = -1e-310 * le(0);
+        return H;
+    };
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(kShiftN), Vec{{1.0}}, Vec(0), /*exact=*/true));
+    EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+}
+
+// Three violated rows whose slopes 1.2e308, -1.2e308 and 1e308 sum to 1e308: the sum of their sizes
+// overflows, and with it the limit of a slope that is not gross.
+TEST(SecondOrderAllowance, ASlopeAgainstTermsWhoseSumOverflowsIsGross) {
+    const Mat J{{1.2e308}, {-1.2e308}, {1e308}};
+    FnModel m(1, 3, 0);
+    m.ce = [J](const Vec &x) { return Vec(J * x + Vec::Ones(3)); };
+    m.je = [J](const Vec &) { return J; };
+    m.hess = [](const Vec &, double, const Vec &, const Vec &) { return Mat(Mat::Zero(1, 1)); };
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(1), Vec::Ones(3), Vec(0), /*exact=*/true));
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kMultiplierInconsistent);
+}
+
+// The check reads the caller's own row values on a scaled solve. 108 x - 0.000010000000000000003
+// <= 0 at 0 is satisfied by more than the tolerance 1e-5, so its price may not hold the slope of
+// 1 - x/100 <= 0. Its value times the factor 100/108 and divided by it again is -1e-5: active.
+TEST(SecondOrderCheckInCallerUnits, ARowSatisfiedByMoreThanTheToleranceIsNotActive) {
+    FnModel m(1, 0, 2);
+    m.ci = [](const Vec &x) {
+        return Vec{{1.0 - 0.01 * x(0), 108.0 * x(0) - 0.000010000000000000003}};
+    };
+    m.ji = [](const Vec &) { return Mat{{-0.01}, {108.0}}; };
+    m.hess = [](const Vec &, double, const Vec &, const Vec &) { return Mat(Mat::Zero(1, 1)); };
+    const Vec x = Vec::Zero(1);
+    detail::NlpModelAssembly bridge{std::shared_ptr<const NlpModel>(std::shared_ptr<void>(), &m)};
+    detail::AssemblyEvalSeam seam{bridge};
+    detail::ProblemScaling scaling;
+    scaling.active = true;
+    scaling.eq_rows = Vec(0);
+    scaling.ineq_rows = Vec{{1.0, 100.0 / 108.0}};
+    seam.install_scaling(scaling);
+    detail::NlpEval at_x = seam.eval_constraints(x);
+    ASSERT_EQ(at_x.ci(1) / scaling.ineq_rows(1), -1e-5) << "the premise";
+    seam.to_caller_scale(at_x);
+    SecondOrderCheckInput in = input_at(m, x, Vec(0), Vec{{1.0, 0.01 / 108.0}}, /*exact=*/true);
+    in.feas_tol = 1e-5;
+    in.stationarity_tol = 1e-6;
+    in.at_x = &at_x;
+    const SecondOrderCheckResult r = check_restoration_second_order(in);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kMultiplierInconsistent);
+}
+
 // ---------------------------------------------------------------------------------------------
 // The driver.
 // ---------------------------------------------------------------------------------------------
@@ -2995,6 +3089,99 @@ TEST_P(SqpNoWordWithoutTheCheck, ARowEqualToABoundAboveTheDenseBoundIsDecided) {
     const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_LT(m.ce(r.x).lpNorm<1>() + m.ci(r.x).cwiseMax(0.0).sum(), 1e-6) << r.message;
+}
+
+// 1 - 1e160 x^2 <= 0 from 0, where the violation has its maximum: whatever the solve ends with, no
+// check of that curvature has passed there.
+TEST_P(SqpNoWordWithoutTheCheck, ACurvatureWhoseNormOverflowsHasNotPassed) {
+    const FnModel m = steep_maximum(1e160);
+    SqpOptions o = options(false);
+    o.row_scaling = false;
+    SqpSolver s(o);
+    use_engine(s, GetParam());
+    const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+    EXPECT_GE(r.counters.diagnostics.restoration_second_order_checks, 1) << r.message;
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed, 0) << r.message;
+    EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
+}
+
+// 2x = 0 and 2x + 10 (x - 1)^2 = 0 have one value and one slope at x = 1, so the second is set
+// aside; 3 + 2x^2 <= 0 has no solution. Restoration of the others ends at 0, where the second is
+// violated by 10 and falls. With optimality_tol = 1 every test of the multipliers passes there, but
+// no check has run: no word, whether the limit or a stop on the phase's last row keeps the phase
+// from going on over every row.
+TEST_P(SqpNoWordWithoutTheCheck, ADroppedRowThatNoCheckHasSeenGivesNoWord) {
+    FnModel m(1, 2, 1);
+    m.x0_(0) = 1.0;
+    m.ce = [](const Vec &x) {
+        return Vec{{2.0 * x(0), 2.0 * x(0) + 10.0 * (x(0) - 1.0) * (x(0) - 1.0)}};
+    };
+    m.je = [](const Vec &x) { return Mat{{2.0}, {2.0 + 20.0 * (x(0) - 1.0)}}; };
+    m.ci = [](const Vec &x) { return Vec{{3.0 + 2.0 * x(0) * x(0)}}; };
+    m.ji = [](const Vec &x) { return Mat{{4.0 * x(0)}}; };
+    m.hess = [](const Vec &, double, const Vec &le, const Vec &li) {
+        return Mat{{20.0 * le(1) + 4.0 * li(0)}};
+    };
+    const auto run = [&](int cap, int stop_at) {
+        SqpOptions o = options(false);
+        o.common.max_iterations = cap;
+        o.common.optimality_tol = 1.0;
+        o.row_scaling = false;
+        o.advanced.make_strategy = [] { return std::make_unique<RestoresFirst>(); };
+        SqpSolver s(o);
+        use_engine(s, GetParam());
+        int rows = 0;
+        s.set_iteration_callback(
+            [&](const IterationEvent &e) {
+                return e.sqp->depth > 0 && ++rows == stop_at ? CallbackAction::kStop
+                                                             : CallbackAction::kContinue;
+            },
+            kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+        return s.solve(detail::problem_ref(m), m.start_point());
+    };
+    for (const bool stopped : {false, true}) {
+        const std::string why = stopped
+                                    ? "the second-order check of the point was due and did not run"
+                                    : "no iterations were left to go on over all constraints";
+        int cut_short = 0;
+        for (int at = 1; at <= 12; ++at) {
+            SCOPED_TRACE(fmt::format("stopped {}, at {}", stopped, at));
+            const SqpResult r = stopped ? run(200, at) : run(at, 0);
+            EXPECT_FALSE(r.status == SolveStatus::kInfeasible &&
+                         r.infeasibility_second_order == SecondOrderCheckState::kNotRun)
+                << r.message;
+            if (r.message.find(why) == std::string::npos) {
+                continue;
+            }
+            ++cut_short;
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError);
+            EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+            EXPECT_FALSE(r.infeasibility_certified);
+            EXPECT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+        }
+        EXPECT_GE(cut_short, 1) << "the premise: an end at that point, stopped " << stopped;
+    }
+}
+
+// The limit of a violation is the caller's own value against it. x = 0 is fixed; 114 x + 2e-5 <= 0
+// is violated by 2 * feasibility_tol exactly, and with the row's factor 100/114 taken on and off
+// again by one unit in the last place more.
+TEST_P(SqpNoWordWithoutTheCheck, AViolationAtItsLimitIsNotAboveItOnAScaledSolve) {
+    FnModel m(1, 0, 1);
+    m.lo_ = m.up_ = Vec::Zero(1);
+    m.ci = [](const Vec &x) { return Vec{{114.0 * x(0) + 2e-5}}; };
+    m.ji = [](const Vec &) { return Mat{{114.0}}; };
+    m.hess = [](const Vec &, double, const Vec &, const Vec &) { return Mat(Mat::Zero(1, 1)); };
+    SqpOptions o = options(false);
+    o.common.feasibility_tol = 1e-5;
+    o.row_scaling = true;
+    o.column_scaling = SqpColumnScaling::kOff;
+    SqpSolver s(o);
+    use_engine(s, GetParam());
+    const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+    ASSERT_TRUE(r.scaling.active) << "the premise";
+    EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
 }
 
 INSTANTIATE_TEST_SUITE_P(DefaultAndKernel, SqpNoWordWithoutTheCheck, ::testing::Bool(),

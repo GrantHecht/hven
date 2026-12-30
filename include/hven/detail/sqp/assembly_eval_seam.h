@@ -284,7 +284,8 @@ class AssemblyEvalSeam {
     ///
     /// The inverse of what every evaluation moment applies: `f`, `grad`, and
     /// the two residual/Jacobian row blocks are divided by the factors that
-    /// multiplied them. A no-op when the scaling is inactive.
+    /// multiplied them. A no-op when the scaling is inactive. The residuals of
+    /// a bundle of eval_constraints come back exactly (NlpEval::own_ce).
     ///
     /// It exists for ONE caller -- the restoration phase, which builds a
     /// `RestorationModel` around the RAW model but reads the entry bundle for

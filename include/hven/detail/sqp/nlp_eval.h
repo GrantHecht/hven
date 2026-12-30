@@ -29,6 +29,10 @@ struct NlpEval {
     ///        another kind of problem. Read with the values (AssemblyEvalSeam), so that an end at
     ///        this point has them whatever was evaluated later (SolveResult::g).
     Vec rows;
+    /// @brief cE and cI as the caller's functions gave them, where `ce` and `ci` carry row factors
+    ///        and AssemblyEvalSeam::eval_constraints made the bundle; else empty. A factor taken
+    ///        on and off again can move a value by one unit in the last place, across a limit.
+    Vec own_ce, own_ci;
     /// @brief Equality and inequality constraint Jacobians; me() x n() and mi() x n().
     Eigen::SparseMatrix<double, Eigen::RowMajor> Je, Ji;
 

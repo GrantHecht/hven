@@ -64,6 +64,10 @@ TEST(EndCheck, AnEndWithNothingFoundMayBeALittleHigher) {
     EXPECT_TRUE(new_end_is_returned(1.5, true, 9.0, 1.0, 0.5));
     EXPECT_FALSE(new_end_is_returned(1.5, true, 0.25, 1.0, 9.0));
     EXPECT_FALSE(new_end_is_returned(1.5, true, 9.0, 1.0, 0.25));
+    // An allowance that is not finite allows nothing.
+    const double inf = std::numeric_limits<double>::infinity();
+    EXPECT_FALSE(new_end_is_returned(1.5, true, inf, 1.0, inf));
+    EXPECT_TRUE(new_end_is_returned(0.5, true, inf, 1.0, inf));
 }
 
 TEST(EndCheck, WhatIsNotKnownIsSaid) {

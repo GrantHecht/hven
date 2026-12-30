@@ -80,6 +80,15 @@ TEST(RelativeEndTest, ASmallUnitIsNotASmallSlope) {
     EXPECT_TRUE(r.test().passes());
 }
 
+TEST(RelativeEndTest, AnInfiniteViolationAllowsNoSlope) {
+    Rows r(1, 2, 0); // two values of 1.5e308 and a slope of 2
+    r.A << 1.0, 1.0;
+    r.b << 1.5e308, 1.5e308;
+    EXPECT_EQ(r.test().miss, kInf);
+    EXPECT_EQ(r.test().fall, 2.0 + 4.0 * 0x1p-53 * 2.0);
+    EXPECT_FALSE(r.test().passes());
+}
+
 TEST(RelativeEndTest, TheLengthIsCutOnlyWhereTheViolationFalls) {
     Rows r = small_unit();
     r.x(0) = 0.25; // it falls upwards

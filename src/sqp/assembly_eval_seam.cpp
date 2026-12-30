@@ -658,18 +658,18 @@ void AssemblyEvalSeam::to_caller_scale(NlpEval &ev) const {
     // CLAUDE.md section 4 puts the check here rather than trusting Eigen's,
     // which are compiled out under NDEBUG.
     this->require_bundle_matches_layout(ev, "to_caller_scale");
-    // The exact inverse of the two functions above, and it is exact rather than
-    // approximate because every factor is finite and strictly positive by
-    // construction (problem_scaling.h) -- there is no divide-by-zero arm to
-    // guard and no branch on magnitude.
+    // The inverse of the two functions above, to rounding. Every factor is finite and strictly
+    // positive by construction (problem_scaling.h): there is no divide-by-zero arm to guard and no
+    // branch on magnitude. The constraint values of a bundle that holds the caller's own come back
+    // exactly.
     ev.f /= scaling_.obj;
     ev.grad /= scaling_.obj;
     if (equality_rows_ > 0) {
-        ev.ce.array() /= scaling_.eq_rows.array();
+        ev.ce = ev.own_ce.size() > 0 ? ev.own_ce : Vec(ev.ce.cwiseQuotient(scaling_.eq_rows));
         scale_jacobian_rows(scaling_.eq_rows.cwiseInverse(), ev.Je);
     }
     if (inequality_rows_ > 0) {
-        ev.ci.array() /= scaling_.ineq_rows.array();
+        ev.ci = ev.own_ci.size() > 0 ? ev.own_ci : Vec(ev.ci.cwiseQuotient(scaling_.ineq_rows));
         scale_jacobian_rows(scaling_.ineq_rows.cwiseInverse(), ev.Ji);
     }
 }
@@ -792,6 +792,8 @@ NlpEval AssemblyEvalSeam::eval_constraints(const Vec &x) {
     this->publish_matrix(equality_jacobian_, equality_pattern_, ev.Je);
     this->publish_matrix(inequality_jacobian_, inequality_pattern_, ev.Ji);
 
+    ev.own_ce = scaling_.active ? ev.ce : Vec();
+    ev.own_ci = scaling_.active ? ev.ci : Vec();
     this->finish_values(ev, x);
     this->scale_derivatives(ev, /*include_gradient=*/false);
     ev.all_finite = false;

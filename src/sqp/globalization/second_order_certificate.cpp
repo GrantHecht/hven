@@ -568,7 +568,9 @@ void Checker::classify() {
         const double slope = std::max(at_up ? 0.0 : -g(i), at_lo ? 0.0 : g(i));
         const double slope_tol =
             in_.stationarity_tol * (in_.column_units != nullptr ? (*in_.column_units)(i) : 1.0);
-        const bool gross = slope > kSecondOrderMultiplierGross * zscale(i) + slope_tol;
+        // AN ALLOWANCE THAT IS NOT FINITE ALLOWS NOTHING, here and below.
+        const double allowed = kSecondOrderMultiplierGross * zscale(i) + slope_tol;
+        const bool gross = !(slope <= allowed) || !std::isfinite(allowed);
         inconsistent_ = inconsistent_ || gross;
         stationary_ = stationary_ && slope <= slope_tol;
         if (!at_lo && !at_up) {
@@ -987,6 +989,9 @@ void Checker::run_dense() {
     }
     const double scale = H.norm();
     const double eps_gen = std::max(64.0 * static_cast<double>(n_) * kEpsD * scale, asym);
+    if (!std::isfinite(eps_gen)) { // finite entries whose squares overflow
+        throw NumericalFailure{};
+    }
 
     const Mat H0 = Z0.transpose() * H * Z0;
     const Mat W = dense_rows(weak_, n_);
@@ -1139,8 +1144,9 @@ bool clean_factor(const linear::SymmetricFactor &f, const linear::FactorizeOutco
     for (Index k = 0; k < K.nonZeros(); ++k) {
         knorm = std::max(knorm, std::abs(K.valuePtr()[k]));
     }
-    return r.lpNorm<Eigen::Infinity>() <=
-           kResidualVerifyTol * (knorm * s.lpNorm<Eigen::Infinity>() + b.lpNorm<Eigen::Infinity>());
+    const double allowed =
+        kResidualVerifyTol * (knorm * s.lpNorm<Eigen::Infinity>() + b.lpNorm<Eigen::Infinity>());
+    return std::isfinite(allowed) && r.lpNorm<Eigen::Infinity>() <= allowed;
 }
 
 /// Factorizes K; its negative count when the factorization is clean (clean_factor).

@@ -976,7 +976,8 @@ bool may_leave_again(double f, const LeftIterate &left) {
 
 bool new_end_is_returned(double f, bool found_nothing, double moves, double kept_f,
                          double kept_moves) {
-    return f < kept_f || (found_nothing && f - kept_f <= std::min(moves, kept_moves));
+    const double allowed = std::min(moves, kept_moves); // one that is not finite allows nothing
+    return f < kept_f || (found_nothing && std::isfinite(allowed) && f - kept_f <= allowed);
 }
 
 std::string end_clause(const EndCheckCounts &end, SolveStatus status) {
@@ -1120,7 +1121,8 @@ CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const Nlp
         }
         // obj * d_j maps a caller-unit residual to this component.
         const double unit = obj * d(j);
-        if (!(unit > 0.0)) {
+        // Nor is a component read against an allowance that is not finite.
+        if (!(unit > 0.0) || !std::isfinite(tol * unit) || !std::isfinite(act)) {
             out.measure = std::numeric_limits<double>::quiet_NaN();
             out.worst = j;
             out.accepted = false;
@@ -1445,6 +1447,8 @@ const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
                "leave one out that is violated by one to two times feasibility_tol";
     case InfeasibleExitFault::kBoundPrices:
         return "the bound multipliers found do not fit the slope of the total violation";
+    case InfeasibleExitFault::kNotChecked:
+        return "the second-order check of the point was due and did not run";
     case InfeasibleExitFault::kRounding:
         return "the slope of the total violation is small, but too little violation is left beyond "
                "feasibility_tol and beyond what rounding in the values of the constraints can "
@@ -10998,10 +11002,14 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             // multipliers that are returned, whatever run produced them.
             detail::InfeasibleExitFault fault =
                 exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z);
-            // Where a feasible point was evaluated, the exit below says more.
-            if (fault == detail::InfeasibleExitFault::kNone && not_stationary &&
+            // NO WORD WITHOUT THE CHECK, whatever kept it from running; the linearized proof, made
+            // later, is no substitute. Where a feasible point was evaluated, the exit below says
+            // more.
+            const bool unchecked = second_order_state == SecondOrderCheckState::kNotRun;
+            if (fault == detail::InfeasibleExitFault::kNone && (not_stationary || unchecked) &&
                 !feasible_point_held()) {
-                fault = detail::InfeasibleExitFault::kSlopeOfActive;
+                fault = unchecked ? detail::InfeasibleExitFault::kNotChecked
+                                  : detail::InfeasibleExitFault::kSlopeOfActive;
             }
             if (fault == detail::InfeasibleExitFault::kNone &&
                 may_be_rounding(x_r, ev_r, st.lambda_e, st.lambda_i)) {

@@ -1150,6 +1150,30 @@ TEST(CallerStationarityGuard, AnInvalidInputFailsClosed) {
         run(1e-6, 1e-9, Vec(), one, zero, Vec::Constant(1, -inf), Vec::Constant(1, inf), x));
 }
 
+// AN ALLOWANCE THAT IS NOT FINITE LETS NOTHING PASS, whatever finite factors make it so.
+TEST(CallerStationarityGuard, AnAllowanceThatOverflowsIsRefused) {
+    const double inf = std::numeric_limits<double>::infinity();
+    detail::NlpEval ev;
+    ev.grad = Vec::Constant(1, 5.0);
+    ev.ce = Vec(0);
+    ev.ci = Vec(0);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = SpMatRM(0, 1);
+    const Vec lo = Vec::Constant(1, -inf), up = Vec::Constant(1, inf), x = Vec::Zero(1);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(1, 0, 0, lo, up, ev, x, Vec(0), Vec(0), 1e-9);
+    ASSERT_TRUE(kkt.finite);
+    const auto run = [&](double obj, double d, double bound_tol) {
+        return detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), x, lo, up, bound_tol,
+                                                 Vec(), obj, Vec::Constant(1, d), 1e-6)
+            .accepted;
+    };
+    EXPECT_FALSE(run(1.0, 1.0, 1e-9)) << "the control: a slope of 5";
+    EXPECT_FALSE(run(1e200, 1e200, 1e-9)) << "optimality_tol * obj * d is infinite";
+    EXPECT_FALSE(run(1e300, 1e-300, 1e10))
+        << "bound_tol / d is infinite: a variable without bounds would be on both";
+}
+
 TEST(CallerStationarityGuard, ANonFiniteOrMisSizedMeasurementIsRefused) {
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const auto v = guard_at(nan, 0.0, 0.0, 1.0, 1.0);
