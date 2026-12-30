@@ -19,7 +19,8 @@ enum class IpmPhase {
     /// The optimality phase.
     kOptimize = 0,
     /// The feasibility ("solve the equations") phase, run in
-    /// `IpmAdvancedOptions::solve_phase_mode`.
+    /// `IpmAdvancedOptions::solve_phase_mode`. It promises a feasible point to the tolerance
+    /// and no distance from the variable bounds.
     kSolve = 1,
 };
 

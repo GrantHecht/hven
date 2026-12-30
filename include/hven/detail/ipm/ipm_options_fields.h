@@ -142,7 +142,8 @@
       "\n"                                                                                         \
       "Divergence thresholds, one per measure. Default 1e15 each."                                 \
       "\nUnder the experimental `ipm.primal_divergence_test` (on by default since 0.2.1) it\n"     \
-      "ends a solve only when set below its default.")                                             \
+      "ends a solve only when set below its default. It does not act in a feasibility\n"           \
+      "phase (`IpmPhase::kSolve`) outside restoration, where no stationarity is measured.")        \
     X(divergence_equality_tol, r_gt(0.0),                                                          \
       "Divergence threshold on the equality residual.\n"                                           \
       "\n"                                                                                         \
@@ -380,7 +381,9 @@
       "phase that ran, a `kOptimal` solve is a feasible point, and its multipliers\n"              \
       "are not the problem's. It also runs after a `kOptimize` that ended `kAcceptable`: the solve\n"\
       "then ends with its status, which can become `kOptimal`, and at its point, which can be\n"   \
-      "further from optimal than the one the `kOptimize` had reached.")                            \
+      "further from optimal than the one the `kOptimize` had reached.\n"                           \
+      "A `kSolve` phase promises a feasible point to the tolerance and no distance from\n"         \
+      "the variable bounds: `bound_push` moves the start at solve entry only.")                    \
     G(termination, ipm_termination, false)                                                         \
     X(barrier_initial, r_gt(0.0),                                                                  \
       "Initial barrier parameter. Must lie in [barrier_min, barrier_max].\n"                       \

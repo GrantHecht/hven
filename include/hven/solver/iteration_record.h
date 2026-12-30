@@ -292,7 +292,8 @@ struct IterationRecord {
     /// the declared variable bounds with `feasibility_tol`, which no member here holds, and on a
     /// scaled solve (`objective_scale` other than 1, or `ipm.gradient_scaling`) the measures in
     /// the caller's units with fixed bounds: stationarity 1, constraint violation 1e-4,
-    /// complementarity 1e-4.
+    /// complementarity 1e-4. `stationarity` is 0 on a feasibility phase's row outside
+    /// restoration: it is not measured there.
     double stationarity = 0.0;
     double feasibility = 0.0;
     double complementarity = 0.0;

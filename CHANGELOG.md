@@ -47,6 +47,9 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
 - *Interior point, restoration.* Some solves ended `optimal` or `acceptable` on entering
   restoration. They now go on. An `infeasible` at a point that meets your constraints and bounds is
   now `stalled`.
+- *Interior point, feasibility phases* (`IpmPhase::kSolve`) with variable bounds. Such a phase can
+  end sooner, at another point and nearer to a bound, or end `optimal` or `acceptable` where it ran
+  to the limit. A `kOptimize` phase after it in the same solve starts from that point.
 - *Interior point, `common.return_best`.* More points are compared, so another one can be returned.
   With several phases, the next phase starts at the returned point and can end otherwise.
 - *SQP with variable bounds.* `optimal` now also limits a bound's multiplier times the distance to
@@ -110,8 +113,10 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
 **A feasibility phase could run to its iteration limit near a variable bound**
 - Since 0.2.0, the interior-point test for finishing a feasibility phase (`IpmPhase::kSolve`)
   could mistake a large bound multiplier for an error even when the point met the constraints.
-  The default barrier rule introduced in 0.2.1 could also stop reducing the barrier parameter
-  for the same reason.
+  The default barrier rules of 0.2.0 (in its fixed mode) and of 0.2.1 and later could also stop
+  reducing the barrier parameter for the same reason. From 0.2.1 on, at the default tolerances,
+  a variable closer than about 0.1 to one of its bounds was enough to keep the phase from ending
+  `optimal`.
 
 **A solve could end `optimal` or `acceptable` where it was not**
 - *Interior point, bounds* (0.2.0 to 0.2.2, default options). The solver moves your variable bounds

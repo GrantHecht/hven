@@ -187,7 +187,8 @@ struct IpmTerminationOptions {
     ///
     /// Divergence thresholds, one per measure. Default 1e15 each.
     /// Under the experimental `ipm.primal_divergence_test` (on by default since 0.2.1) it
-    /// ends a solve only when set below its default.
+    /// ends a solve only when set below its default. It does not act in a feasibility
+    /// phase (`IpmPhase::kSolve`) outside restoration, where no stationarity is measured.
     double divergence_stationarity_tol = 1.0e15;
     /// Divergence threshold on the equality residual.
     ///
@@ -443,6 +444,8 @@ struct IpmOptions {
     /// are not the problem's. It also runs after a `kOptimize` that ended `kAcceptable`: the solve
     /// then ends with its status, which can become `kOptimal`, and at its point, which can be
     /// further from optimal than the one the `kOptimize` had reached.
+    /// A `kSolve` phase promises a feasible point to the tolerance and no distance from
+    /// the variable bounds: `bound_push` moves the start at solve entry only.
     std::vector<IpmPhase> phases{IpmPhase::kOptimize};
 
     /// The acceptable and divergence tiers and the complementarity override.

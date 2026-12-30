@@ -115,6 +115,43 @@ struct BetweenTwoRows final : hven::Nlp {
     std::string name() const override { return "BetweenTwoRows"; }
 };
 
+// sign(x1) |x1|^0.49 + 0.001 (x2 - 1e4) = 0 from (1, 1e4), with bounds far from every point the
+// solve visits. The least step to the linearized row is in x1 and overshoots, so a feasibility
+// phase's violation grows until it enters restoration.
+struct OvershootingRow final : hven::Nlp {
+    static constexpr double kShift = 1e4;
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
+        xl << -1e3, 0.0;
+        xu.setConstant(hven::kInfinity);
+        gl[0] = gu[0] = 0.0;
+    }
+    double eval_f(ConstVecRef x) const override {
+        return 0.5 * (x[0] - 1.0) * (x[0] - 1.0) + 0.5 * (x[1] - kShift) * (x[1] - kShift);
+    }
+    void eval_grad_f(ConstVecRef x, VecRef out) const override { out << x[0] - 1.0, x[1] - kShift; }
+    void eval_g(ConstVecRef x, VecRef out) const override {
+        out[0] = std::copysign(std::pow(std::abs(x[0]), 0.49), x[0]) + 1e-3 * (x[1] - kShift);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(ConstVecRef x, VecRef out) const override {
+        out << 0.49 * std::pow(std::abs(x[0]), -0.51), 1e-3;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(ConstVecRef x, double obj_factor, ConstVecRef lambda,
+                      VecRef out) const override {
+        const double curvature = 0.49 * -0.51 * std::pow(std::abs(x[0]), -1.51);
+        out << obj_factor + lambda[0] * std::copysign(curvature, x[0]), obj_factor;
+    }
+    std::string name() const override { return "OvershootingRow"; }
+};
+
 struct Exits : hven::TraceSink {
     std::vector<hven::IpmIterate> rows;
     void on_ipm_phase_exit(const hven::IpmPhaseExitTraceEvent &e) override {
@@ -178,8 +215,8 @@ TEST(IpmFeasibilityPhaseEnd, AConvergedFeasibilityPhaseClaimsFeasibilityAlone) {
     EXPECT_NEAR(r.f, r.x.squaredNorm(), 1e-12 * (1.0 + r.x.squaredNorm()));
 }
 
-TEST(IpmFeasibilityPhaseEnd, MonotoneBarrierAndConvergenceNearABound) {
-    hven::IpmOptions o;
+// A feasibility phase with x = 0.001 above its bound ends, and its barrier parameter goes on down.
+void expect_an_end_near_the_bound(hven::IpmOptions o) {
     o.phases = {IpmPhase::kSolve};
     o.bound_relax_factor = 0.0;
     o.common.max_iterations = 20;
@@ -195,7 +232,44 @@ TEST(IpmFeasibilityPhaseEnd, MonotoneBarrierAndConvergenceNearABound) {
     EXPECT_TRUE(std::isnan(r.convergence.stationarity));
     ASSERT_FALSE(r.history.empty());
     ASSERT_TRUE(r.history.back().ipm.has_value());
-    EXPECT_LT(r.history.back().ipm->mu, o.barrier_initial);
+    // With the old test mu could not get far below 0.02 here.
+    EXPECT_LT(r.history.back().ipm->mu, 1e-6);
+}
+
+TEST(IpmFeasibilityPhaseEnd, MonotoneBarrierAndConvergenceNearABound) {
+    expect_an_end_near_the_bound(hven::IpmOptions{});
+}
+
+TEST(IpmFeasibilityPhaseEnd, MonitoredBarrierAndConvergenceNearABound) {
+    hven::IpmOptions o;
+    o.experimental.set("ipm.monotone_barrier", "false");
+    ASSERT_EQ(o.advanced.barrier_governor_mode, hven::IpmBarrierGovernorMode::kMonitored);
+    expect_an_end_near_the_bound(o);
+}
+
+// A restoration inside a feasibility phase solves a problem that has a stationarity, and its rows
+// show it. The phase's own rows show none.
+TEST(IpmFeasibilityPhaseEnd, ARestorationInsideThePhaseMeasuresItsStationarity) {
+    hven::IpmOptions o;
+    o.phases = {IpmPhase::kSolve};
+    const hven::IpmResult r =
+        solve(o, std::make_shared<OvershootingRow>(), Vec{{1.0, OvershootingRow::kShift}}).result;
+
+    int restoration_rows = 0, nonzero_rows = 0, phase_rows = 0;
+    for (const hven::IterationRecord &row : r.history) {
+        if (row.tier == hven::IterationTier::kRestoration) {
+            ++restoration_rows;
+            EXPECT_TRUE(std::isfinite(row.stationarity_caller)) << row.stationarity_caller;
+            nonzero_rows += row.stationarity != 0.0;
+        } else {
+            ++phase_rows;
+            EXPECT_EQ(row.stationarity, 0.0);
+            EXPECT_TRUE(std::isnan(row.stationarity_caller)) << row.stationarity_caller;
+        }
+    }
+    ASSERT_GT(restoration_rows, 0) << "premise: the phase enters restoration; " << r.message;
+    EXPECT_GT(nonzero_rows, 0);
+    EXPECT_GT(phase_rows, 0);
 }
 
 TEST(IpmFeasibilityPhaseEnd, FeasibleStartNearABoundCanEndOnItsFirstRow) {
@@ -203,6 +277,7 @@ TEST(IpmFeasibilityPhaseEnd, FeasibleStartNearABoundCanEndOnItsFirstRow) {
     o.phases = {IpmPhase::kSolve};
     o.bound_relax_factor = 0.0;
     o.common.max_iterations = 1;
+    o.bound_push = kNearBound; // the push at entry leaves the start where it is
     // The default unit multiplier already meets this complementarity tolerance at x = 0.001.
     o.termination.complementarity_tol = 2e-3;
     const hven::IpmResult r =
