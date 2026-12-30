@@ -1450,6 +1450,24 @@ TEST(RayReport, ALowRankProductIsProvedOnlyWhereItsInnerProductsVanish) {
     EXPECT_FALSE(coupled.stands);
 }
 
+// A nonzero inner product with the negative low-rank column also prevents the zero-product proof.
+TEST(RayReport, ANegativeLowRankColumnCanPreventAZeroProductProof) {
+    Problem p({{0.0, 0.0, 1.0}}, 3, {}, {}, Rows(3, Row(3, 0.0)));
+    p.sides(0, 0.0, kInf);
+    p.has_low_rank = true;
+    p.lr_vars = 1;
+    p.lr_p = 0;
+    p.lr_q = 1;
+    p.lr_v = {1.0};
+    const Row missed{0.0, 0.0, -1.0};
+    const Row outside{0.0, 0.0, 1.0};
+    const RayReport clear = report(p, missed, outside, -1.0, 0.0, 1e-9);
+    EXPECT_TRUE(clear.stands);
+    const Row on_it{1.0, 0.0, 1.0};
+    const RayReport coupled = report(p, missed, on_it, -1.0, 0.0, 1e-9);
+    EXPECT_FALSE(coupled.stands);
+}
+
 // The low-rank product u theta u' - v v' can vanish with nonzero inner products: that is not
 // necessary for H d = 0, and the report does not claim it.
 TEST(RayReport, AZeroLowRankProductWithNonzeroInnerProductsIsNotProved) {

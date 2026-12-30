@@ -503,6 +503,52 @@ TEST_F(TerminalCapsTest, ALowRankModelMatchesTheFullMatrix) {
     EXPECT_EQ(a.weak, b.weak);
 }
 
+// At x = 1 the exact column price is -v (v'x) = -4, as for the full matrix with entry -4.
+TEST_F(TerminalCapsTest, AnExactColumnPriceIncludesTheLowRankPart) {
+    End low({0.0});
+    low.column(0, 1.0, 2.0, 1.0, S::kAtLower);
+    low.price_cap = {0x1p-30};
+    low.has_low_rank = true;
+    low.lr_vars = 1;
+    low.lr_p = 0;
+    low.lr_q = 1;
+    low.lr_v = {2.0};
+    End full = low;
+    full.has_low_rank = false;
+    full.h = {{-4.0}};
+    const Reading a = read(low);
+    const Reading b = read(full);
+    EXPECT_EQ(a.caps.outcome, b.caps.outcome);
+    const int a_failed = failed(a.caps);
+    const int b_failed = failed(b.caps);
+    EXPECT_EQ(a_failed, b_failed);
+    EXPECT_EQ(a_failed, 3);
+    const StationarityReading &as = a.caps.stationarity;
+    const StationarityReading &bs = b.caps.stationarity;
+    EXPECT_EQ(as.holds, bs.holds);
+    EXPECT_EQ(as.formed, bs.formed);
+    EXPECT_EQ(as.largest, bs.largest);
+    EXPECT_EQ(as.relative, bs.relative);
+    EXPECT_EQ(as.label, bs.label);
+    EXPECT_EQ(as.rho, bs.rho);
+    EXPECT_EQ(as.exact, bs.exact);
+    const ColumnTests &ac = a.caps.by_column;
+    const ColumnTests &bc = b.caps.by_column;
+    EXPECT_EQ(ac.failed, bc.failed);
+    EXPECT_EQ(ac.beyond_exact_limit, bc.beyond_exact_limit);
+    EXPECT_EQ(ac.largest_quotient, bc.largest_quotient);
+    EXPECT_EQ(ac.quotient_column, bc.quotient_column);
+    EXPECT_EQ(a.caps.wrong_signed.bounds, b.caps.wrong_signed.bounds);
+    EXPECT_EQ(a.caps.wrong_signed.column, b.caps.wrong_signed.column);
+    EXPECT_EQ(a.caps.exact_columns, b.caps.exact_columns);
+    EXPECT_EQ(a.caps.weak_sides, b.caps.weak_sides);
+    EXPECT_EQ(a.z, b.z);
+    EXPECT_EQ(a.weak, b.weak);
+    EXPECT_EQ(a.caps.exact_columns, 1);
+    EXPECT_EQ(as.rho, 4.0);
+    EXPECT_EQ(a.z, (Values{-4.0}));
+}
+
 // A low-rank part has no entry that shows positivity, and its row is an entry of its column.
 TEST_F(TerminalCapsTest, AColumnOrConvexityWithALowRankPart) {
     const Hessian h(Dense(2, Values(2, 0.0)));

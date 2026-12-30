@@ -1869,6 +1869,40 @@ TEST(DescentCertLowRank, SmallMultiplesOfAQuarterMatchTheFullMatrix) {
     EXPECT_EQ(h_full, exact_max);
 }
 
+// Every low-rank array is scanned: non-finite entries and non-positive theta are refused.
+TEST(DescentCertLowRank, NonFiniteEntriesAndNonPositiveWeightsAreRefused) {
+    const Csr s = matrix(2, {0, 1, 2}, {0, 1}, {1.0, 1.0});
+    LowRank lr;
+    lr.vars = 2;
+    lr.p = 1;
+    lr.q = 1;
+    lr.u = {0.5, -0.25};
+    lr.theta = {1.0};
+    lr.v = {0.25, 0.75};
+    const auto accepted = [&s](const LowRank &part) {
+        return hc::CheckedHessian(with_low_rank(s, part)).values_finite();
+    };
+    ASSERT_TRUE(accepted(lr));
+    for (const double bad : {kNaN, kInf, -kInf}) {
+        for (std::size_t i = 0; i < 2; ++i) {
+            LowRank changed = lr;
+            changed.v[i] = bad;
+            EXPECT_FALSE(accepted(changed)) << "v[" << i << "] = " << bad;
+            changed = lr;
+            changed.u[i] = bad;
+            EXPECT_FALSE(accepted(changed)) << "u[" << i << "] = " << bad;
+        }
+        LowRank changed = lr;
+        changed.theta[0] = bad;
+        EXPECT_FALSE(accepted(changed)) << "theta = " << bad;
+    }
+    for (const double bad : {0.0, -1.0}) {
+        LowRank changed = lr;
+        changed.theta[0] = bad;
+        EXPECT_FALSE(accepted(changed)) << "theta = " << bad;
+    }
+}
+
 TEST(DescentCertLowRank, ZerosInTheDirectionMatchTheFullMatrix) {
     const Index n = 4;
     const Csr s = matrix(n, {0, 2, 4, 6, 8}, {0, 1, 0, 2, 1, 3, 2, 3},

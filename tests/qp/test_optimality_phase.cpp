@@ -1400,4 +1400,131 @@ TEST_F(OptimalityPhase, AnIndefiniteLowRankVDoesNotSayConvex) {
     EXPECT_EQ(a.status, b.status) << to_string(a.reason) << " / " << to_string(b.reason);
 }
 
+// (a) H = e0 e0' and c = (0, 0, -1): along e2, Hd = 0 and c'd = -1, so the objective falls without
+// limit. (b) H = -e2 e2' and the same cost: along e2 the curvature is -1. (c) H = e2 e2' and the
+// same cost: the minimum is x2 = 1, where Hx + c = 0.
+TEST_F(OptimalityPhase, AnUnboundedLowRankHessian) {
+    const Qp q{{}, {}, {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+    const std::vector<double> cost{0.0, 0.0, -1.0};
+    const std::vector<double> u0{1.0, 0.0, 0.0};
+    const std::vector<double> u2{0.0, 0.0, 1.0};
+    const std::vector<double> v2{0.0, 0.0, 1.0};
+    const std::vector<double> theta{1.0};
+
+    KernelInput low = q.input();
+    low.cost = cost;
+    low.hessian = {3, nullptr, nullptr, nullptr, {3, 1, 0, u0.data(), theta.data(), nullptr}};
+    const Hessian full({{1.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}});
+    KernelInput dense = low;
+    dense.hessian = full.view();
+    KernelResult r = solve(low);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    KernelResult s = solve(dense);
+    EXPECT_EQ(r.status, s.status);
+    EXPECT_EQ(r.reason, s.reason);
+
+    low.hessian = {3, nullptr, nullptr, nullptr, {3, 0, 1, nullptr, nullptr, v2.data()}};
+    const Hessian negative({{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, -1.0}});
+    dense.hessian = negative.view();
+    r = solve(low);
+    s = solve(dense);
+    EXPECT_NE(r.status, KernelStatus::kOptimal);
+    EXPECT_TRUE(r.reason == KernelReason::kUnbounded ||
+                r.reason == KernelReason::kUnboundedUncertified)
+        << to_string(r.reason);
+    EXPECT_TRUE(s.reason == KernelReason::kUnbounded ||
+                s.reason == KernelReason::kUnboundedUncertified)
+        << to_string(s.reason);
+    EXPECT_EQ(r.status, s.status);
+
+    low.hessian = {3, nullptr, nullptr, nullptr, {3, 1, 0, u2.data(), theta.data(), nullptr}};
+    const Hessian positive({{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}});
+    dense.hessian = positive.view();
+    r = solve(low);
+    s = solve(dense);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kNone);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0, 1.0}));
+    EXPECT_EQ(s.status, r.status);
+    EXPECT_EQ(s.x, r.x);
+}
+
+// With S = I and u = (1, 1, 1, 1), theta = 1, H = I + u u' and c = (-4, -4, -4, -4): the minimizer
+// is the interior point x = (4/5, 4/5, 4/5, 4/5), where H x + c = 0. Room for two superbasics is
+// too little and ends with kSizeLimit; the default limit is optimal there.
+TEST_F(OptimalityPhase, ALowRankProblemReachesTheSuperbasicLimit) {
+    constexpr Index n = 4;
+    Qp q({}, {}, std::vector<Qp::Sides>(static_cast<std::size_t>(n), {-10.0, 10.0}));
+    q.cost.assign(n, -4.0);
+    const std::vector<Index> outer{0, 1, 2, 3, 4};
+    const std::vector<Index> inner{0, 1, 2, 3};
+    const std::vector<double> values{1.0, 1.0, 1.0, 1.0};
+    const std::vector<double> u{1.0, 1.0, 1.0, 1.0};
+    const std::vector<double> theta{1.0};
+    KernelInput in = q.input();
+    in.hessian = {
+        n, outer.data(), inner.data(), values.data(), {n, 1, 0, u.data(), theta.data(), nullptr}};
+    options.superbasic_limit = 2;
+    KernelResult r = solve(in);
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit) << to_string(r.reason);
+    options.superbasic_limit = 1000;
+    r = solve(in);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    for (const double x : r.x) {
+        EXPECT_NEAR(x, 0.8, 1e-9);
+    }
+}
+
+// With H = u u', u = (1, 0), theta = 1, the row x0 + x1 = 0 and x0 in [0, 1], x1 free, the price
+// of x0 at 0 is c0 - c1 = -5e-6 while |g0| = 1e4: without a cap the unit 1e-5 holds x0 at 0; with
+// a cap of 1e-7 x0 moves to the minimizer 5e-6. The low-rank and full H end alike, with the same
+// x, multipliers and weakly held labels.
+TEST_F(OptimalityPhase, APriceCapDecidesWithALowRankHessian) {
+    Qp q{{{1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 1.0}, {-kInf, kInf}}};
+    q.cost = {-1e4, -9999.999995};
+    const std::vector<double> u{1.0, 0.0};
+    const std::vector<double> theta{1.0};
+    KernelInput low = q.input();
+    low.optimality_tolerance = 1e-9;
+    low.hessian = {2, nullptr, nullptr, nullptr, {2, 1, 0, u.data(), theta.data(), nullptr}};
+    const Hessian h({{1.0, 0.0}, {0.0, 0.0}});
+    KernelInput full = low;
+    full.hessian = h.view();
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kBasic, S::kNonbasic};
+    start.labels.side = {NonbasicSide::kLower, NonbasicSide::kLower, NonbasicSide::kLower};
+
+    const KernelResult uncapped = solve(low, start);
+    EXPECT_EQ(uncapped.status, KernelStatus::kOptimal) << to_string(uncapped.reason);
+    EXPECT_EQ(uncapped.x[0], 0.0);
+
+    const std::vector<double> cap{1e-7, 1e-7};
+    low.price_cap = cap;
+    full.price_cap = cap;
+    const KernelResult a = solve(low, start);
+    const KernelResult b = solve(full, start);
+    EXPECT_EQ(a.status, KernelStatus::kOptimal) << to_string(a.reason);
+    EXPECT_EQ(a.status, b.status);
+    EXPECT_EQ(a.reason, b.reason);
+    ASSERT_EQ(a.x.size(), 2U);
+    EXPECT_NEAR(a.x[0], 5e-6, 1e-12);
+    EXPECT_NEAR(a.x[1], -5e-6, 1e-12);
+    for (std::size_t k = 0; k < a.x.size(); ++k) {
+        EXPECT_NEAR(a.x[k], b.x[k], 1e-14);
+    }
+    ASSERT_EQ(a.row_multipliers.size(), b.row_multipliers.size());
+    for (std::size_t k = 0; k < a.row_multipliers.size(); ++k) {
+        EXPECT_NEAR(a.row_multipliers[k], b.row_multipliers[k], 1e-9);
+    }
+    ASSERT_EQ(a.bound_multipliers.size(), b.bound_multipliers.size());
+    for (std::size_t k = 0; k < a.bound_multipliers.size(); ++k) {
+        EXPECT_NEAR(a.bound_multipliers[k], b.bound_multipliers[k], 1e-9);
+    }
+    ASSERT_TRUE(a.finished.has_value());
+    ASSERT_TRUE(b.finished.has_value());
+    EXPECT_EQ(a.finished->weakly_held, b.finished->weakly_held);
+}
+
 } // namespace
