@@ -248,7 +248,8 @@ enum class KernelStatus : std::uint8_t {
     /// not be the only minimizer. Or a Cholesky factorization of the reduced Hessian, over all
     /// superbasic labels and all of finished->weakly_held together, on factors of the basis made
     /// anew, gave every pivot above a rounding of its diagonal entry and above the estimated error
-    /// of that entry, which grows with the condition of the basis (cert::SecondOrder has both).
+    /// of that entry, which grows with the condition of the basis, or was found definite beyond its
+    /// margin (cert::SecondOrder has both).
     ///
     /// THE FACTORIZATION IS NO PROOF. It is a computation in double precision: through rounding it
     /// can pass at a point that is no minimizer, even at a maximizer. Where it did pass, and
@@ -623,8 +624,8 @@ struct ReducedCounters {
     /// Of exchanges_carried, those that kept the factor: the carried label was appended before the
     /// exchange and taken out after, and the factor stood then.
     Index exchanges_carried_kept = 0;
-    /// The factors formed at once. None is any more in a solve where one was refused or gave a
-    /// direction that is not finite.
+    /// The factors formed at once. None is any more in a solve once one was refused, or once a
+    /// factor without an exchange since it was formed gave a direction that is not finite.
     Index starts_whole = 0;
     /// At most one in a solve: the factor formed at once was refused, and is formed anew the other
     /// way; later factors are formed the other way alone.
