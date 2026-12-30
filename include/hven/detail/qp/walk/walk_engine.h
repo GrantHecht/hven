@@ -2595,6 +2595,10 @@ class QpEngine {
     // the tag set before it; every solve resets the tag's site. The tag is per-call state of a
     // logically const solve, like the hot-start cache.
     void set_dump(QpDumpConfig cfg) { dump_ = std::move(cfg); }
+    // The dump of a solve that another engine has made (the SQP's active-set kernel), if this
+    // engine's configuration asks for one, under its tag. The caller sets `qp`, `overrides`,
+    // `seed`, `status`, `counters`, `x_final` and `certificate`; the rest is filled in here.
+    void dump_foreign_solve(QpDumpSolve s) const;
     bool dump_enabled() const noexcept { return dump_.enabled(); }
     void set_dump_tag(QpDumpTag tag) const { dump_tag_ = std::move(tag); }
     void set_dump_site(std::string site) const { dump_tag_.site = std::move(site); }

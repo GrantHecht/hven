@@ -130,7 +130,6 @@ void refuse_with_active_set_kernel(const SqpOptions &o) {
                   advanced.adaptive_dual_regularization_max,
               "advanced.adaptive_dual_regularization_max");
     refuse_if(o.advanced.qp_iteration_limit_retry, "advanced.qp_iteration_limit_retry");
-    refuse_if(o.advanced.qp_dump_policy != QpDumpPolicy::kOff, "advanced.qp_dump_policy");
 
     // Every experimental key of the QP layer is the walk's.
 #define HVEN_DETAIL_REFUSE_QP_KEY(i, m, ...) refuse_if(x.qp.m, "experimental.qp." #m);

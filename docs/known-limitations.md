@@ -585,7 +585,8 @@ experimental options).*
     ([options-reference.md](options-reference.md#sqp-engine-experimental-options-experimental)).
     A hot start's factorization is not used: such a solve reports `start_level_used` `kWarm`. An
     attached ledger gets no record of the kernel's subproblems and the trace no `qp.mode` line for
-    them, and no public record says which engine made a step: `mode` reads `kWalk`.
+    them, and no public record says which engine made a step: `mode` reads `kWalk`. A subproblem
+    with a low-rank part is not written to a QP dump.
 43. **The kernel lets at most 3000 variables and rows that are strictly between their sides move
     together.** Where the Hessian couples the variables and more than 3000 have to move, a
     subproblem can end without an answer. The limit bounds memory: the matrices of the reduced

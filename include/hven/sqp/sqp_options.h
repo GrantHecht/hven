@@ -263,19 +263,22 @@ struct SqpAdvancedOptions {
     /// `SqpSolver::ipqp_options`.
     IpqpOptions ipqp;
 
-    /// Directory the walk's QP dump files are written to. Empty is off.
+    /// Directory the QP dump files are written to. Empty is off.
     ///
-    /// Directory the walk's QP dump files are written to; empty is off, and so is
-    /// `qp_dump_policy == kOff`. Each qualifying walk solve -- the major's QP, its SOC re-solve,
-    /// its cap retry, the certified fallback's walks and each elastic-ladder rung, restoration's
-    /// included -- writes one new file; format and file names in docs/qp-dump-format.md. kSsn and
-    /// kIpqp solves are not written. The directory is created; a path that cannot be created or
-    /// written, or a file name that already exists, throws std::runtime_error out of solve().
+    /// Directory the QP dump files are written to; empty is off, and so is
+    /// `qp_dump_policy == kOff`. Each qualifying solve of the walk or, with
+    /// experimental.sqp.active_set_kernel, of the kernel -- the major's QP, its SOC re-solve,
+    /// the walk's cap retry and certified fallback, each elastic-ladder rung and the kernel's
+    /// check of an optimal end, restoration's included -- writes one new file; format and file
+    /// names in docs/qp-dump-format.md. kSsn and kIpqp solves are not written, nor is a
+    /// subproblem of the kernel with a low-rank quasi-Newton part. The directory is created;
+    /// a path that cannot be created or written, or a file name that already exists, throws
+    /// std::runtime_error out of solve().
     std::string qp_dump_directory;
 
-    /// Which walk solves are dumped.
+    /// Which QP solves are dumped.
     ///
-    /// Which walk solves are dumped; default `kOff`.
+    /// Which QP solves are dumped; default `kOff`.
     QpDumpPolicy qp_dump_policy = QpDumpPolicy::kOff;
 
     /// EXPERIMENTAL — not validated: no benchmark comparison has confirmed it yet.

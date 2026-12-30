@@ -31,7 +31,7 @@ enum class QpMode {
     kIpqp,
 };
 
-/// @brief Which walk solves a QP dump directory receives (SqpAdvancedOptions::qp_dump_policy).
+/// @brief Which QP solves a QP dump directory receives (SqpAdvancedOptions::qp_dump_policy).
 ///
 /// `kFailed` writes the solves that end in any status but optimal.
 enum class QpDumpPolicy { kOff, kFailed, kAll };

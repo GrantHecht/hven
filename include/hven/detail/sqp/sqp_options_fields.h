@@ -204,22 +204,21 @@
     G(ipqp, ipqp, true)                                                                            \
     X(qp_dump_directory,                                                                           \
       r_text("empty (off) or a directory path; required when qp_dump_policy is on"),               \
-      "Directory the walk's QP dump files are written to. Empty is off.\n"                         \
+      "Directory the QP dump files are written to. Empty is off.\n"                                \
       "\n"                                                                                         \
-      "Directory the walk's QP dump files are written to; empty is off, and so is\n"               \
-      "`qp_dump_policy == kOff`. Each qualifying walk solve -- the major's QP, its SOC "           \
-      "re-solve,\n"                                                                                \
-      "its cap retry, the certified fallback's walks and each elastic-ladder rung, "               \
-      "restoration's\n"                                                                            \
-      "included -- writes one new file; format and file names in docs/qp-dump-format.md. kSsn "    \
-      "and\n"                                                                                      \
-      "kIpqp solves are not written. The directory is created; a path that cannot be created "     \
-      "or\n"                                                                                       \
-      "written, or a file name that already exists, throws std::runtime_error out of solve().")    \
+      "Directory the QP dump files are written to; empty is off, and so is\n"                      \
+      "`qp_dump_policy == kOff`. Each qualifying solve of the walk or, with\n"                     \
+      "experimental.sqp.active_set_kernel, of the kernel -- the major's QP, its SOC re-solve,\n"   \
+      "the walk's cap retry and certified fallback, each elastic-ladder rung and the kernel's\n"   \
+      "check of an optimal end, restoration's included -- writes one new file; format and file\n"  \
+      "names in docs/qp-dump-format.md. kSsn and kIpqp solves are not written, nor is a\n"         \
+      "subproblem of the kernel with a low-rank quasi-Newton part. The directory is created;\n"    \
+      "a path that cannot be created or written, or a file name that already exists, throws\n"     \
+      "std::runtime_error out of solve().")                                                        \
     X(qp_dump_policy, r_any(),                                                                     \
-      "Which walk solves are dumped.\n"                                                            \
+      "Which QP solves are dumped.\n"                                                              \
       "\n"                                                                                         \
-      "Which walk solves are dumped; default `kOff`.")                                             \
+      "Which QP solves are dumped; default `kOff`.")                                               \
     X(ssn_proximal_carry, r_any(),                                                                 \
       "EXPERIMENTAL — not validated: no benchmark comparison has confirmed it yet.\n"              \
       "Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem.\n"       \

@@ -56,7 +56,9 @@ reads the first level-2 heading as the release's version. At the release it beco
     `qp.dual_regularization`, `qp.max_schur_border_dimension`, `qp.schur_condition_max`,
     `qp.working_set_algebra`, `qp.independent_working_set`,
     `advanced.adaptive_dual_regularization`, `advanced.adaptive_dual_regularization_max`,
-    `advanced.qp_iteration_limit_retry` or `advanced.qp_dump_policy`.
+    `advanced.qp_iteration_limit_retry`.
+  - *QP dumps:* `advanced.qp_dump_policy` writes the kernel's subproblems too, except one whose
+    quasi-Newton Hessian has a low-rank part (`docs/qp-dump-format.md`).
   - *Not there with it:* the second order of an answer is not proved
     (`sqp.certify_second_order` asks for a proof); a hot start's factorization is not used; an
     attached ledger gets no record of a subproblem, and the trace no `qp.mode` line. More in

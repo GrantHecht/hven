@@ -2765,18 +2765,46 @@ struct SideAnswer {
     bool start_refused = false; // KernelQpAnswer::start_refused
 };
 
+// The kernel's answer to `r`, and the QP dump of the subproblem if one is asked for, in the walk's
+// format; `engine` holds where it goes and under which name. The format has no place for a low-rank
+// part: a subproblem with one is not written.
+detail::KernelQpAnswer solve_and_dump(detail::KernelQpAdapter &kernel, const QpEngine &engine,
+                                      const detail::KernelQpRequest &r) {
+    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts(),
+    // elastic_kernel_counts() and correction_kernel_counts() have its calls and ends.
+    detail::KernelQpAnswer a = kernel.solve(r);
+    if (engine.dump_enabled() && r.low_rank == nullptr) [[unlikely]] {
+        QpSolveOverrides overrides;
+        overrides.trust_region_radius = r.radius;
+        QpCounters counters;
+        counters.minor_iters = a.iterations;
+        counters.factorizations = a.factorizations;
+        // Without an answer the point is the kernel's last one, or 0.
+        const Vec x = a.usable()     ? a.solution.x
+                      : a.last_point ? a.last_point->x
+                                     : Vec(Vec::Zero(r.qp.n()));
+        engine.dump_foreign_solve({.qp = &r.qp,
+                                   .overrides = &overrides,
+                                   .seed = r.seed,
+                                   .status = a.solution.status,
+                                   .counters = &counters,
+                                   .x_final = &x,
+                                   .certificate = &a.solution.certificate});
+    }
+    return a;
+}
+
 // A subproblem beside the main one -- a rung, a correction -- on the active-set kernel. Without an
 // answer it is a failed one, whatever the reason, and x is the zero step. The request is built
 // inside the boundary, so an exception out of the bridge is a failed answer too.
 template <class MakeRequest>
 SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapter &adapter,
-                                const QpProblem &qp, detail::SideKernelCounts &count,
-                                bool infeasible_is_failure, detail::InnerFailures *failures,
-                                detail::QnLiftBridge *qn, MakeRequest &&make_request) {
-    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; `count` has its calls and
-    // ends (elastic_kernel_counts(), correction_kernel_counts()).
-    detail::KernelQpAnswer a = detail::inner_kernel(place, failures, adapter,
-                                                    [&] { return adapter.solve(make_request()); });
+                                const QpEngine &engine, const QpProblem &qp,
+                                detail::SideKernelCounts &count, bool infeasible_is_failure,
+                                detail::InnerFailures *failures, detail::QnLiftBridge *qn,
+                                MakeRequest &&make_request) {
+    detail::KernelQpAnswer a = detail::inner_kernel(
+        place, failures, adapter, [&] { return solve_and_dump(adapter, engine, make_request()); });
     ++count.asked;
     count.warm += started_warm(a) ? 1 : 0;
     count.iterations += a.iterations;
@@ -2820,15 +2848,15 @@ const detail::LowRankHessian *low_rank_of(detail::QnLiftBridge *qn) {
 // (ElasticKernelCounts). The value of the model at 0 is no reference here: 0 misses the relaxed
 // rows. A rung does not look for a way down where its second order is not verified: measured, that
 // wins nothing.
-QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpProblem &qp,
-                                        const QpSolution &seed, const SqpOptions &opts,
-                                        const detail::DualSignUnits *units,
+QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpEngine &engine,
+                                        const QpProblem &qp, const QpSolution &seed,
+                                        const SqpOptions &opts, const detail::DualSignUnits *units,
                                         detail::InnerFailures *failures, bool &taken_refused,
                                         const detail::kernel::KernelStart *start,
                                         detail::QnLiftBridge *qn) {
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
     SideAnswer a = solve_side_on_kernel(
-        detail::InnerPlace::kElasticKernel, kernel.adapter, qp, kernel.counts,
+        detail::InnerPlace::kElasticKernel, kernel.adapter, engine, qp, kernel.counts,
         /*infeasible_is_failure=*/true, failures, qn, [&] {
             return detail::KernelQpRequest{.qp = with_hessian(qp, qn),
                                            .seed = &seed,
@@ -3024,7 +3052,7 @@ ElasticLadderReport detail::run_elastic_ladder(
             if (!has_prev_rung && kernel->failed_end != nullptr) {
                 start = detail::widen_start(elastic, qp, *kernel->failed_end, kernel_limit);
             }
-            qs_e = solve_elastic_rung_on_kernel(*kernel, elastic.qp, seed_elastic, opts,
+            qs_e = solve_elastic_rung_on_kernel(*kernel, engine, elastic.qp, seed_elastic, opts,
                                                 dual_sign_units, failures, taken,
                                                 start ? &*start : nullptr, qn);
             (void)admit_qp_answer(engine, elastic.qp, qs_e);
@@ -3496,7 +3524,7 @@ QpDumpConfig qp_dump_config(const SqpOptions &o, std::uint64_t solver_id) {
     return cfg;
 }
 
-// The file-name tag of the next walk solve on `engine`; free when dumping is off.
+// The file-name tag of the next QP solve dumped through `engine`; free when dumping is off.
 void tag_qp_dump(const QpEngine &engine, bool sub_driver, Index major, const char *site) {
     if (!engine.dump_enabled()) {
         return;
@@ -8700,24 +8728,24 @@ void SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     mj.kernel_asked = true;
     const bool search = st.looks_for_descent();
     kernel_counts_.descents_withheld += search ? 0 : 1;
-    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts() has its
-    // calls and ends.
     detail::KernelQpAnswer a =
         detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, kernel, [&] {
-            return kernel.solve({.qp = with_hessian(st.qp, qn),
-                                 .seed = start,
-                                 // as the walk resolves it
-                                 .radius = std::min(st.delta, opts_.qp.trust_region_radius),
-                                 .stop = qp_stop_,
-                                 .deadline = st.kernel_deadline,
-                                 .inexact = &bounds,
-                                 .nlp_feasibility_tol = opts_.common.feasibility_tol,
-                                 .give_last_point = true,
-                                 .leave_points = search,
-                                 .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
-                                 .row_limit = mj.asked_feasibility_limit,
-                                 .cap_prices = true,
-                                 .low_rank = low_rank_of(qn)});
+            return solve_and_dump(
+                kernel, *engine_,
+                {.qp = with_hessian(st.qp, qn),
+                 .seed = start,
+                 // as the walk resolves it
+                 .radius = std::min(st.delta, opts_.qp.trust_region_radius),
+                 .stop = qp_stop_,
+                 .deadline = st.kernel_deadline,
+                 .inexact = &bounds,
+                 .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                 .give_last_point = true,
+                 .leave_points = search,
+                 .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
+                 .row_limit = mj.asked_feasibility_limit,
+                 .cap_prices = true,
+                 .low_rank = low_rank_of(qn)});
         });
     count_kernel_call(kernel_counts_, a);
     if (qn != nullptr) {
@@ -8763,8 +8791,10 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
     // subproblem whose step it corrects, and 0 misses them. No stop flag, as for the walk's.
     // Only the main subproblem looks for a way down where its second order is not verified
     // (SolveState::looks_for_descent), so a correction does not.
+    engine_->set_dump_site("soc"); // beside the main subproblem of this major
     SideAnswer a = solve_side_on_kernel(
-        detail::InnerPlace::kCorrectionKernel, main_kernel(), qp, correction_kernel_counts_,
+        detail::InnerPlace::kCorrectionKernel, main_kernel(), *engine_, qp,
+        correction_kernel_counts_,
         /*infeasible_is_failure=*/false, &inner_failures_, qn, [&] {
             return detail::KernelQpRequest{
                 .qp = with_hessian(qp, qn),
@@ -8814,11 +8844,11 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     const double radius = st.end.open ? st.delta : opts_.trust_region_initial;
     // Without a seed: the activity of the last answer can hide the way down. And without the
     // caller's declaration that H is convex, which would answer the question unasked.
-    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts().end has the
-    // check's calls and work.
+    tag_qp_dump(*engine_, is_restoration_sub_driver_, mj.row.trial, "end");
     detail::KernelQpAnswer a =
         detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, kernel, [&] {
-            return kernel.solve(
+            return solve_and_dump(
+                kernel, *engine_,
                 {.qp = st.qp,
                  .radius = std::min(radius, opts_.qp.trust_region_radius),
                  .stop = qp_stop_,

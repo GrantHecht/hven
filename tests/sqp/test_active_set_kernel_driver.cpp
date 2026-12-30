@@ -190,11 +190,6 @@ TEST(ActiveSetKernelDriver, WhatTheKernelDoesNotDoIsRefusedByName) {
          [](SqpOptions &o) { o.advanced.adaptive_dual_regularization_max = 1e-6; }},
         {"advanced.qp_iteration_limit_retry",
          [](SqpOptions &o) { o.advanced.qp_iteration_limit_retry = true; }},
-        {"advanced.qp_dump_policy",
-         [](SqpOptions &o) {
-             o.advanced.qp_dump_policy = QpDumpPolicy::kFailed;
-             o.advanced.qp_dump_directory = "unused";
-         }},
         {"experimental.qp.stationarity_witness_reading", key("qp.stationarity_witness_reading")},
         {"experimental.qp.converged_refinement", key("qp.converged_refinement")},
         {"experimental.qp.strict_row_certificate", key("qp.strict_row_certificate")},

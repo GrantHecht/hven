@@ -4484,6 +4484,18 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     return out;
 }
 
+void QpEngine::dump_foreign_solve(QpDumpSolve s) const {
+    if (!qp_dump_wanted(dump_, s.status)) {
+        return;
+    }
+    s.opts = &opts_;
+    s.experimental = &experimental_;
+    s.threads = threads_;
+    s.warm = s.seed != nullptr;
+    s.max_iter = detail::effective_qp_max_iter(*s.qp, opts_.max_iterations);
+    write_qp_dump(dump_, dump_tag_, s);
+}
+
 void QpEngine::discard_state() const {
     border_valid_ = false;
     dump_tag_.site = QpDumpTag{}.site;

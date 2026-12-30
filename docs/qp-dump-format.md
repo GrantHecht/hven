@@ -18,6 +18,13 @@ certified fallback's walks and each elastic-ladder rung, the restoration phase's
 writes the solves that end in any status but optimal. kSsn and kIpqp solves are not walk solves and
 are not written.
 
+With `experimental.sqp.active_set_kernel` the subproblems of the active-set kernel are written in the
+same format: the major's QP, its SOC re-solve, each elastic-ladder rung, the check of an optimal end
+and the restoration phase's. A subproblem whose quasi-Newton Hessian has a low-rank part is not
+written: the format has no place for that part. `opts`, `experimental` and `threads` are the walk's,
+`max_iter` is the cap the walk would have, and `status`, `minors`, `facts` and `x_final` are the
+kernel's (without an answer, its last point or 0). The kernel's labels are not recorded.
+
 ## File names
 
 ```
@@ -30,7 +37,8 @@ qp_p<pid>_s<solver>_<seq>_d<depth>_m<major>_<site>.txt
 - `depth`: 0 the primary driver, 1 the restoration sub-driver.
 - `major`: the driver's major iteration (`-1` for a solve no site tagged).
 - `site`: `main`, `soc`, `retry`, `fallback` (the certified fallback's cold walks), `rung<k>`
-  (elastic-ladder rung `k`, 0 the first), or `qp` (untagged).
+  (elastic-ladder rung `k`, 0 the first), `end` (the kernel's check of an optimal end), or `qp`
+  (untagged).
 
 Each file is written under a temporary name (`<name>.tmp`) and hard-linked into place, so a reader
 never sees a partial file. A file of the final name that already exists is never replaced: the
