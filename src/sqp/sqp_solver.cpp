@@ -2789,7 +2789,8 @@ detail::KernelQpAnswer solve_and_dump(detail::KernelQpAdapter &kernel, const QpE
                                    .status = a.solution.status,
                                    .counters = &counters,
                                    .x_final = &x,
-                                   .certificate = &a.solution.certificate});
+                                   .certificate = &a.solution.certificate},
+                                  kernel.declares_convex(r));
     }
     return a;
 }
@@ -8791,7 +8792,9 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
     // subproblem whose step it corrects, and 0 misses them. No stop flag, as for the walk's.
     // Only the main subproblem looks for a way down where its second order is not verified
     // (SolveState::looks_for_descent), so a correction does not.
-    engine_->set_dump_site("soc"); // beside the main subproblem of this major
+    if (engine_->dump_enabled()) [[unlikely]] {
+        engine_->set_dump_site("soc"); // beside the main subproblem of this major
+    }
     SideAnswer a = solve_side_on_kernel(
         detail::InnerPlace::kCorrectionKernel, main_kernel(), *engine_, qp,
         correction_kernel_counts_,

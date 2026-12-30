@@ -128,8 +128,8 @@
       "kWalk; every experimental qp. key set to true; and a value other than the default of "      \
       "qp.primal_regularization, qp.dual_regularization, qp.max_schur_border_dimension, "          \
       "qp.schur_condition_max, qp.working_set_algebra, qp.independent_working_set, "               \
-      "advanced.adaptive_dual_regularization, advanced.adaptive_dual_regularization_max, "         \
-      "advanced.qp_iteration_limit_retry. The kernel lets at most 3000 "                             \
+      "advanced.adaptive_dual_regularization, advanced.adaptive_dual_regularization_max or "       \
+      "advanced.qp_iteration_limit_retry. The kernel lets at most 3000 "                           \
       "variables and rows that are between their sides move together; where the Hessian couples "  \
       "the variables and more have to, a subproblem can end without an answer. An attached "       \
       "ledger gets no record of its subproblems, and the trace no qp.mode line. False (the "       \

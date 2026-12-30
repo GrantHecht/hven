@@ -398,6 +398,8 @@ class KernelQpAdapter {
     /// size or not finite, or without a seed or with request.start, or an nlp_feasibility_tol or
     /// a row_limit that is not finite and >= 0. For nothing that the kernel finds.
     [[nodiscard]] KernelQpAnswer solve(const KernelQpRequest &request);
+    /// Whether a solve of @p request is told that H is positive semidefinite.
+    [[nodiscard]] bool declares_convex(const KernelQpRequest &request) const noexcept;
 
     /// Keeps the labels of the last answer aside, or that there are none, and put_back_labels()
     /// makes that the present state again. For a problem that is solved between two others and has

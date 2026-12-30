@@ -465,11 +465,14 @@ TEST(QpDump, EveryWalkSolveRoundTripsThroughTheLoaderToItsStatusAndObjective) {
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)
-// min (x1^2 + x2^2) / 2 - 2 x1 on x1 + x2 = b, |x_j| <= box.
-test_support::QpAsNlpModel line(double b, double box) {
+// min (x1^2 + x2^2) / 2 + cross x1 x2 - 2 x1 on x1 + x2 = b, |x_j| <= box.
+test_support::QpAsNlpModel line(double b, double box, double cross = 0.0) {
     detail::QpProblem q;
     q.H = SpMatRM(2, 2);
     q.H.insert(0, 0) = 1.0;
+    if (cross != 0.0) {
+        q.H.insert(0, 1) = cross;
+    }
     q.H.insert(1, 1) = 1.0;
     q.g = Vec{{-2.0, 0.0}};
     q.Ae = SpMatRM(1, 2);
@@ -555,6 +558,119 @@ TEST(QpDump, TheKernelsCorrectionsAndEndCheckAreWritten) {
     }
     EXPECT_TRUE(correction);
     EXPECT_TRUE(end);
+}
+
+// A rung's window is in its box, so the kernel got no radius: the caller's one must not be in the
+// file, where it would cut the slacks too.
+TEST(QpDump, TheKernelsRungUnderACallersRadiusIsWrittenAsItWasSolved) {
+    TempDir dir("radius");
+    SqpOptions o = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
+    o.qp.trust_region_radius = 0.5;
+    (void)solve_line_on_kernel(line(3.0, 1.0), o);
+    int solved = 0;
+    for (const fs::path &f : dump_files(dir.path)) {
+        const std::string name = f.filename().string();
+        if (name.find("_rung") == std::string::npos) {
+            continue;
+        }
+        SCOPED_TRACE(name);
+        const test_support::QpDump d = test_support::load_qp_dump(f.string());
+        if (dumped_status(d) != static_cast<int>(QpStatus::kOptimal)) {
+            continue;
+        }
+        ++solved;
+        // The kernel's point, inside the file's effective box and on the file's rows.
+        detail::QpSolution point;
+        point.x = d.x_final;
+        point.z = Vec::Zero(d.qp.n());
+        const test_support::QpDumpKkt k = test_support::qp_dump_kkt(d, point);
+        EXPECT_LE(k.box, 1e-9);
+        EXPECT_LE(k.eq, 1e-9);
+        EXPECT_LE(k.ineq, 1e-9);
+        EXPECT_EQ(test_support::solve_qp_dump(d, d.opts).status, QpStatus::kOptimal);
+    }
+    EXPECT_GE(solved, 1);
+}
+
+// The end check asks without the caller's declaration, the major's subproblem with it.
+TEST(QpDump, TheKernelsFileSaysWhetherTheKernelWasToldThatHIsConvex) {
+    TempDir dir("hkc");
+    SqpOptions o = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
+    o.qp.hessian_known_convex = true;
+    ASSERT_EQ(solve_line_on_kernel(line(1.0, 10.0, 0.5), o).status, SolveStatus::kOptimal);
+    int mains = 0;
+    int ends = 0;
+    for (const fs::path &f : dump_files(dir.path)) {
+        const std::string name = f.filename().string();
+        const test_support::QpDump d = test_support::load_qp_dump(f.string());
+        if (name.find("_main.txt") != std::string::npos) {
+            ++mains;
+            EXPECT_TRUE(d.opts.hessian_known_convex) << name;
+        } else if (name.find("_end.txt") != std::string::npos) {
+            ++ends;
+            EXPECT_FALSE(d.opts.hessian_known_convex) << name;
+        }
+    }
+    EXPECT_GE(mains, 1);
+    EXPECT_GE(ends, 1);
+}
+
+// line(3, 1) takes rungs and restoration, HS77 corrections and the end check.
+TEST(QpDump, TheKernelsSolveIsTheSameWithDumpsOnAndOff) {
+    const test_support::QpAsNlpModel none = line(3.0, 1.0);
+    const auto p = test_support::make_hs(77);
+    const auto same = [](const auto &model, const Vec &start) {
+        TempDir dir("same");
+        SqpOptions on = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
+        on.experimental.set("sqp.active_set_kernel", "true");
+        SqpOptions off = on;
+        off.advanced.qp_dump_policy = QpDumpPolicy::kOff;
+        SqpSolver s_off(off);
+        const SqpResult a = s_off.solve(detail::problem_ref(model), start);
+        ASSERT_TRUE(dump_files(dir.path).empty());
+        SqpSolver s_on(on);
+        const SqpResult b = s_on.solve(detail::problem_ref(model), start);
+        ASSERT_FALSE(dump_files(dir.path).empty());
+        EXPECT_EQ(a.status, b.status);
+        EXPECT_EQ(a.x, b.x);
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
+        HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
+    EXPECT_EQ(a.counters.diagnostics.f, b.counters.diagnostics.f) << #f;
+        HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+    };
+    same(none, none.start_point());
+    same(*p.model, p.model->start_point());
+}
+
+TEST(QpDump, AnUnwritableDirectoryThrowsWithTheKernelToo) {
+    TempDir dir("kernel_blocked");
+    fs::create_directories(dir.path);
+    const fs::path blocker = dir.path / "a_file";
+    std::ofstream(blocker) << "x";
+    const SqpOptions o = hs071_dump_options(blocker / "sub", QpDumpPolicy::kAll);
+    EXPECT_THROW((void)solve_line_on_kernel(line(1.0, 10.0), o), std::runtime_error);
+}
+
+// The first subproblem has no pair yet and is written; the later ones have a low-rank part.
+TEST(QpDump, TheKernelsLowRankSubproblemIsNotWrittenAndTheSolveGoesOn) {
+    TempDir dir("low_rank");
+    const auto p = test_support::make_hs(77);
+    SqpOptions o = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
+    o.experimental.set("sqp.active_set_kernel", "true");
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.advanced.max_lbfgs_full_memory_dimension = 0;
+    SqpSolver s(o);
+    const SqpResult r = s.solve(detail::problem_ref(*p.model), p.model->start_point());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    ASSERT_GE(r.counters.major_iters, 3);
+    const std::vector<fs::path> files = dump_files(dir.path);
+    ASSERT_FALSE(files.empty());
+    for (const fs::path &f : files) {
+        EXPECT_NE(f.filename().string().find("_m0_"), std::string::npos) << f;
+    }
 }
 #endif
 

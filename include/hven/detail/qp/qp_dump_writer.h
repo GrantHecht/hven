@@ -5,7 +5,8 @@
 
 // qp_dump_writer.h -- the QP dump writer behind SqpAdvancedOptions::qp_dump_directory.
 //
-// One text file per qualifying walk solve, format and file name in docs/qp-dump-format.md.
+// One text file per qualifying solve of the walk or of the active-set kernel, format and file name
+// in docs/qp-dump-format.md.
 // A file is written to a temporary name and linked into place; an existing file of the final
 // name is never replaced. Library code does not print: a directory that cannot be created or a
 // file that cannot be written or already exists throws QpDumpError naming the path.
@@ -39,12 +40,13 @@ struct QpDumpConfig {
     bool enabled() const noexcept { return !dir.empty() && policy != QpDumpPolicy::kOff; }
 };
 
-/// @brief The file-name tag of the next walk solve; set by the driver before each solve, its
-///        `site` reset to the default after it.
+/// @brief The file-name tag of the next QP solve; set by the driver before each solve. A walk solve
+///        resets `site` to the default after it.
 struct QpDumpTag {
-    Index depth = 0;         ///< 0 the primary driver, 1 the restoration sub-driver.
-    Index major = -1;        ///< The driver's major iteration; -1 untagged.
-    std::string site = "qp"; ///< `main`, `soc`, `retry`, `fallback`, `rung<k>`: [A-Za-z0-9_].
+    Index depth = 0;  ///< 0 the primary driver, 1 the restoration sub-driver.
+    Index major = -1; ///< The driver's major iteration; -1 untagged.
+    std::string site =
+        "qp"; ///< `main`, `soc`, `retry`, `fallback`, `rung<k>`, `end`: [A-Za-z0-9_].
 };
 
 /// @brief One finished solve, as the writer needs it.

@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // qp_dump_writer.cpp -- implements hven/detail/qp/qp_dump_writer.h. Not on any hot path: it runs
-// once per qualifying walk solve and only when a dump directory is configured.
+// once per qualifying QP solve and only when a dump directory is configured.
 
 #include <algorithm>
 #include <atomic>

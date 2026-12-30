@@ -464,6 +464,10 @@ struct KernelQpAdapter::Impl {
     Impl(const QpOptions &o, KernelQpAdapterOptions kernel)
         : options(o), certifies(kernel.certify), threads(kernel.threads) {}
 
+    [[nodiscard]] bool declares_convex(const KernelQpRequest &request) const noexcept {
+        return options.hessian_known_convex && request.use_declaration;
+    }
+
     // What the next start can go on from.
     struct Kept {
         kernel::StartingLabels labels;
@@ -1207,7 +1211,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
            box_lower,
            box_upper,
            answer};
-    c.input.convex_declared = options.hessian_known_convex && request.use_declaration;
+    c.input.convex_declared = declares_convex(request);
     const bool window = is_finite(request.radius);
     const Vec *centre = window && request.seed != nullptr ? &request.seed->x : nullptr;
     for (Index j = 0; j < data.n; ++j) {
@@ -1388,6 +1392,10 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
 KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
     const cert::SolveFpGuard guard;
     return impl_->answer(request);
+}
+
+bool KernelQpAdapter::declares_convex(const KernelQpRequest &request) const noexcept {
+    return impl_->declares_convex(request);
 }
 
 void KernelQpAdapter::set_labels_aside() {

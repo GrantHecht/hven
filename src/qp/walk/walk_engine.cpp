@@ -4484,11 +4484,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     return out;
 }
 
-void QpEngine::dump_foreign_solve(QpDumpSolve s) const {
+void QpEngine::dump_foreign_solve(QpDumpSolve s, bool convex) const {
     if (!qp_dump_wanted(dump_, s.status)) {
         return;
     }
-    s.opts = &opts_;
+    QpOptions opts = opts_;
+    opts.trust_region_radius = s.overrides->trust_region_radius;
+    opts.hessian_known_convex = convex;
+    s.opts = &opts;
     s.experimental = &experimental_;
     s.threads = threads_;
     s.warm = s.seed != nullptr;

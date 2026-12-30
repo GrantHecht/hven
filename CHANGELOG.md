@@ -55,7 +55,7 @@ reads the first level-2 heading as the release's version. At the release it beco
     experimental `qp.` keys; and a value other than the default of `qp.primal_regularization`,
     `qp.dual_regularization`, `qp.max_schur_border_dimension`, `qp.schur_condition_max`,
     `qp.working_set_algebra`, `qp.independent_working_set`,
-    `advanced.adaptive_dual_regularization`, `advanced.adaptive_dual_regularization_max`,
+    `advanced.adaptive_dual_regularization`, `advanced.adaptive_dual_regularization_max` or
     `advanced.qp_iteration_limit_retry`.
   - *QP dumps:* `advanced.qp_dump_policy` writes the kernel's subproblems too, except one whose
     quasi-Newton Hessian has a low-rank part (`docs/qp-dump-format.md`).

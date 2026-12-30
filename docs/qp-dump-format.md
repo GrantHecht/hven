@@ -13,7 +13,7 @@ and the removed arms' tokens refuse). A reader selects the version's parser by t
 refuses any other header.
 
 `SqpAdvancedOptions::qp_dump_directory` with `qp_dump_policy = QpDumpPolicy::kFailed` or `kAll` writes one text
-file per qualifying walk solve of an SQP solve: the major's QP, its SOC re-solve, its cap retry, the
+file per qualifying QP solve of an SQP solve: the major's QP, its SOC re-solve, its cap retry, the
 certified fallback's walks and each elastic-ladder rung, the restoration phase's included. `kFailed`
 writes the solves that end in any status but optimal. kSsn and kIpqp solves are not walk solves and
 are not written.
@@ -22,8 +22,11 @@ With `experimental.sqp.active_set_kernel` the subproblems of the active-set kern
 same format: the major's QP, its SOC re-solve, each elastic-ladder rung, the check of an optimal end
 and the restoration phase's. A subproblem whose quasi-Newton Hessian has a low-rank part is not
 written: the format has no place for that part. `opts`, `experimental` and `threads` are the walk's,
-`max_iter` is the cap the walk would have, and `status`, `minors`, `facts` and `x_final` are the
-kernel's (without an answer, its last point or 0). The kernel's labels are not recorded.
+except that `tr_radius` in `opts` is the radius the kernel got; `max_iter` is the cap the walk would
+have. `hkc` is what the kernel was told, and `status`, `minors`, `facts` and `x_final` are the
+kernel's (without an answer, its last point or 0). Nor are the kernel's labels, its row limit (in
+place of `feas_tol`), a correction's start point, a rung's start from a failed end, the price caps or
+the other switches of the call recorded, so a replay can end with another status.
 
 ## File names
 

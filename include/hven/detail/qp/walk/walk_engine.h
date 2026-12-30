@@ -2592,13 +2592,15 @@ class QpEngine {
     void attach_ledger(Ledger *ledger, std::string label_prefix);
 
     // The QP dump (qp_dump_writer.h), off by default: a qualifying solve writes one file named by
-    // the tag set before it; every solve resets the tag's site. The tag is per-call state of a
+    // the tag set before it; every walk solve resets the tag's site. The tag is per-call state of a
     // logically const solve, like the hot-start cache.
     void set_dump(QpDumpConfig cfg) { dump_ = std::move(cfg); }
     // The dump of a solve that another engine has made (the SQP's active-set kernel), if this
     // engine's configuration asks for one, under its tag. The caller sets `qp`, `overrides`,
-    // `seed`, `status`, `counters`, `x_final` and `certificate`; the rest is filled in here.
-    void dump_foreign_solve(QpDumpSolve s) const;
+    // `seed`, `status`, `counters`, `x_final` and `certificate`; the rest is filled in here. The
+    // options written are this engine's, with the radius of `overrides` and `convex` as
+    // hessian_known_convex: what the other engine had.
+    void dump_foreign_solve(QpDumpSolve s, bool convex) const;
     bool dump_enabled() const noexcept { return dump_.enabled(); }
     void set_dump_tag(QpDumpTag tag) const { dump_tag_ = std::move(tag); }
     void set_dump_site(std::string site) const { dump_tag_.site = std::move(site); }
