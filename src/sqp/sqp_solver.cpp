@@ -8682,7 +8682,6 @@ std::shared_ptr<detail::KernelQpAdapter> SqpSolverImpl::make_kernel_adapter() co
     qp.hessian_known_convex = damped || (opts_.hessian_mode == SqpHessianMode::kExact &&
                                          qp.hessian_known_convex && !is_restoration_sub_driver_);
     const detail::KernelQpAdapterOptions adapter{.certify = experimental_.certify_second_order,
-                                                 .expect_definite = damped,
                                                  .threads = opts_.common.threads};
     return std::make_shared<detail::KernelQpAdapter>(qp, adapter);
 }

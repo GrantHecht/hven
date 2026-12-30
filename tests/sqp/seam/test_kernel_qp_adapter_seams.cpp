@@ -1242,11 +1242,15 @@ TEST_F(KernelQpAdapterSigns, AKeptAdapterAnswersAsANewOne) {
         EXPECT_EQ(a.start, kernel::StartKind::kSeeded);
     };
     asks.push_back(bounds_only);
-    // The minimizer has x8 = 1 and x9 = -1, both with the multiplier 0. One of the two sides is
-    // held, and the kernel factorizes H over it together with the variables that are free.
-    Ask zero_multiplier{.name = "cold, a held side with the multiplier 0", .qp = chain(12, 3, 5)};
+    // The minimizer has x8 = 1 and x9 = -1, both with the multiplier 0. The seed holds x8 at its
+    // upper bound from the start; a label whose multiplier is 0 is not released, so weakly_active
+    // is at least 1. The kernel factorizes H over it together with the variables that are free.
+    const QpProblem q = chain(12, 3, 5);
+    Ask zero_multiplier{
+        .name = "seeded, a held side with the multiplier 0", .qp = q, .seed = activity(q, 8, 4)};
     zero_multiplier.occurred = [usable](const KernelQpAnswer &a) {
         usable(QpStatus::kOptimal)(a);
+        EXPECT_EQ(a.start, kernel::StartKind::kSeeded);
         EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
         EXPECT_EQ(a.search, kernel::DescentSearch::kNotAsked);
         EXPECT_GT(a.solution.certificate.weakly_active, 0);

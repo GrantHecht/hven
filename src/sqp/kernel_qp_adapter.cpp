@@ -462,8 +462,7 @@ ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
 
 struct KernelQpAdapter::Impl {
     Impl(const QpOptions &o, KernelQpAdapterOptions kernel)
-        : options(o), certifies(kernel.certify), expect_definite(kernel.expect_definite),
-          threads(kernel.threads) {}
+        : options(o), certifies(kernel.certify), threads(kernel.threads) {}
 
     // What the next start can go on from.
     struct Kept {
@@ -484,9 +483,8 @@ struct KernelQpAdapter::Impl {
     };
 
     QpOptions options;
-    bool certifies;       // KernelOptions::certify_second_order
-    bool expect_definite; // KernelOptions::expect_definite
-    int threads;          // KernelOptions::threads
+    bool certifies; // KernelOptions::certify_second_order
+    int threads;    // KernelOptions::threads
     KernelQpCounters count;
     Shape shape;
     std::optional<basis::BasisLayer> layer;
@@ -837,7 +835,6 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     // No trace: the kernel would call it in the mode of this file, not in that of the caller.
     o.leave_points = c.request.leave_points;
     o.certify_second_order = certifies;
-    o.expect_definite = expect_definite;
     o.threads = threads;
 #ifdef HVEN_TESTING
     if (testing::KernelQpAdapterSeam::on_options) {

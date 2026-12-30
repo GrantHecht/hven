@@ -112,8 +112,7 @@ Index start_limit(Index capacity, std::size_t candidates) {
 ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                                   std::span<const Index> candidates, BasisSolver &solver,
                                   cert::ReducedFactor &factor, ReducedReuse *kept,
-                                  std::optional<double> condition, bool expect_definite,
-                                  int threads) {
+                                  std::optional<double> condition, bool at_once, int threads) {
 #ifdef HVEN_TESTING
     if (testing::ReducedReuseSeam::off) {
         kept = nullptr;
@@ -161,7 +160,7 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
         (view.n > 0 && view.outer[view.n] > 0) || view.low_rank.p + view.low_rank.q > 0;
     std::vector<double> diagonal(count, 0.0);
     std::vector<double> error(condition ? count : 0, 0.0); // of these
-    // Tried when the reduced Hessian is expected definite and every candidate fits: the whole
+    // Tried when the caller wants the factor at once and every candidate fits: the whole
     // matrix is formed and factored at once. True: `out` is the answer, also where a solve with
     // the basis failed. False: it was refused, and the way below begins with the first candidate.
     const auto try_whole_factor = [&]() -> bool {
@@ -195,6 +194,11 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
             }
             whole_diagonal[k] = found[k];
         }
+#ifdef HVEN_TESTING
+        if (testing::ReducedReuseSeam::refuse_whole) {
+            usable = false;
+        }
+#endif
         if (usable) {
             Eigen::Map<hven::Mat> dense(matrix.data(), static_cast<Index>(count),
                                         static_cast<Index>(count));
@@ -208,8 +212,8 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
         out.whole_refused = true;
         return false;
     };
-    if (expect_definite && !condition && has_entry && count >= 1 &&
-        at(count) <= at(factor.capacity()) && try_whole_factor()) {
+    if (at_once && !condition && has_entry && count >= 1 && at(count) <= at(factor.capacity()) &&
+        try_whole_factor()) {
         return out;
     }
     if (has_entry) {

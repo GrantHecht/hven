@@ -356,7 +356,6 @@ TEST_F(ReducedSpace, ADirectionThatOverflowsEndsTheSolve) {
 TEST_F(ReducedSpace, AWholeStartInFormReducedIsCounted) {
     Qp q{{}, {}, {kFree}};
     q.cost = {0x1p1023};
-    options.expect_definite = true;
     const KernelResult r = solve(q, Hessian({{0.25}}));
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
@@ -389,7 +388,9 @@ TEST_F(ReducedSpace, NoSideAndNoCurvatureAlongAConjugateDirection) {
     EXPECT_EQ(r.reduced.start_taken, 1);
 }
 
-// A whole start that is refused is counted, and the choice of labels makes the same solve.
+// H is 2 on the first 100 diagonals and -1 on the last, cost -1 and all free: the first 100 are
+// minimized at 1/2, and along x_100 the objective falls without end. The whole start is refused,
+// the factor takes the first 100 labels, and the solve ends unbounded at that point.
 TEST_F(ReducedSpace, ARefusedWholeStartIsCounted) {
     const Index n = 101;
     const std::size_t un = static_cast<std::size_t>(n);
@@ -400,22 +401,17 @@ TEST_F(ReducedSpace, ARefusedWholeStartIsCounted) {
     for (Index j = 0; j < n; ++j) {
         rows[static_cast<std::size_t>(j)][static_cast<std::size_t>(j)] = j + 1 == n ? -1.0 : 2.0;
     }
-    const Hessian h(rows);
-    KernelInput in = q.input();
-    in.hessian = h.view();
-    KernelStart start;
-    options.expect_definite = false;
-    const KernelResult plain = minimize(in, start, options);
-    options.expect_definite = true;
-    const KernelResult whole = minimize(in, start, options);
-    EXPECT_EQ(whole.status, plain.status);
-    EXPECT_EQ(whole.reason, plain.reason);
-    EXPECT_EQ(whole.x, plain.x);
-    EXPECT_EQ(whole.labels.state, plain.labels.state);
-    EXPECT_EQ(plain.reduced.starts_whole, 0);
-    EXPECT_EQ(plain.reduced.starts_whole_refused, 0);
-    EXPECT_EQ(whole.reduced.starts_whole, 0);
-    EXPECT_GE(whole.reduced.starts_whole_refused, 1);
+    const KernelResult r = solve(q, Hessian(rows));
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    ASSERT_EQ(r.x.size(), un);
+    for (std::size_t j = 0; j + 1 < un; ++j) {
+        EXPECT_NEAR(r.x[j], 0.5, 1e-13) << j;
+    }
+    EXPECT_EQ(r.x[un - 1], 0.0);
+    EXPECT_EQ(r.labels.state, std::vector<S>(un, S::kSuperbasic));
+    EXPECT_EQ(r.reduced.starts_whole, 0);
+    EXPECT_EQ(r.reduced.starts_whole_refused, 1);
 }
 
 // H = (1/2, 1/4)'(1/2, 1/4), cost 2^1023 on the first free variable and 0 on the second: the
@@ -424,7 +420,6 @@ TEST_F(ReducedSpace, ARefusedWholeStartIsCounted) {
 TEST_F(ReducedSpace, AWholeStartIsNotTriedAgainAfterItsRefusal) {
     Qp q{{}, {}, {kFree, kFree}};
     q.cost = {0x1p1023, 0.0};
-    options.expect_definite = true;
     const KernelResult r = solve(q, Hessian({{0.25, 0.125}, {0.125, 0.0625}}));
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
@@ -435,7 +430,7 @@ TEST_F(ReducedSpace, AWholeStartIsNotTriedAgainAfterItsRefusal) {
 }
 
 // With 150 free directions and a positive definite reduced Hessian, the first factor is formed at
-// once when the caller expects it.
+// once and its Newton step reaches the minimizer 1/2 on each.
 TEST_F(ReducedSpace, APositiveDefiniteWholeStartIsUsed) {
     const Index n = 150;
     const std::size_t un = static_cast<std::size_t>(n);
@@ -446,23 +441,34 @@ TEST_F(ReducedSpace, APositiveDefiniteWholeStartIsUsed) {
     for (std::size_t j = 0; j < un; ++j) {
         rows[j][j] = 2.0;
     }
-    const Hessian h(rows);
-    KernelInput in = q.input();
-    in.hessian = h.view();
-    KernelStart start;
-    options.expect_definite = false;
-    const KernelResult plain = minimize(in, start, options);
-    options.expect_definite = true;
-    const KernelResult whole = minimize(in, start, options);
-    EXPECT_EQ(whole.status, plain.status);
-    EXPECT_EQ(whole.reason, plain.reason);
-    ASSERT_EQ(whole.x.size(), plain.x.size());
+    const KernelResult r = solve(q, Hessian(rows));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal);
+    EXPECT_EQ(r.reason, KernelReason::kNone);
+    ASSERT_EQ(r.x.size(), un);
     for (std::size_t j = 0; j < un; ++j) {
-        EXPECT_NEAR(whole.x[j], plain.x[j], 1e-9);
+        EXPECT_NEAR(r.x[j], 0.5, 1e-9);
     }
-    EXPECT_EQ(plain.reduced.starts_whole, 0);
-    EXPECT_GE(whole.reduced.starts_whole, 1);
-    EXPECT_EQ(whole.reduced.starts_whole_refused, 0);
+    EXPECT_GE(r.reduced.starts_whole, 1);
+    EXPECT_EQ(r.reduced.starts_whole_refused, 0);
+}
+
+// H = (2, 3, 0; 3, 2, 0; 0, 0, 2) and cost (0, 20, 0): the objective
+// x0^2 + 3 x0 x1 + x1^2 + 20 x1 + x2^2 is indefinite in the first two, and its only local
+// minimizer in [-10, 10]^3 is (10, -10, 0), where the gradient is (-10, 30, 0).
+TEST_F(ReducedSpace, AnIndefiniteReducedHessianIsTriedAtOnceOnce) {
+    Qp q{{}, {}, {{-10.0, 10.0}, {-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {0.0, 20.0, 0.0};
+    const KernelResult r = solve(q, Hessian({{2.0, 3.0, 0.0}, {3.0, 2.0, 0.0}, {0.0, 0.0, 2.0}}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal);
+    EXPECT_EQ(r.reason, KernelReason::kNone);
+    EXPECT_EQ(r.reduced.starts_whole, 0);
+    EXPECT_EQ(r.reduced.starts_whole_refused, 1);
+    ASSERT_EQ(r.x.size(), 3U);
+    EXPECT_EQ(r.x, (Point{10.0, -10.0, 0.0}));
+    EXPECT_LE(2.0 * r.x[0] + 3.0 * r.x[1] + q.cost[0], 0.0);
+    EXPECT_GE(3.0 * r.x[0] + 2.0 * r.x[1] + q.cost[1], 0.0);
+    EXPECT_LE(2.0 * r.x[2] + q.cost[2], 0.0);
+    EXPECT_GE(2.0 * r.x[2] + q.cost[2], 0.0);
 }
 
 } // namespace

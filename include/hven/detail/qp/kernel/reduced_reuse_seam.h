@@ -27,12 +27,15 @@ namespace hven::detail::testing {
 
 struct ReducedReuseSeam {
     static inline thread_local bool off = false;
+    static inline thread_local bool refuse_whole = false; ///< a factor formed at once counts as
+                                                          ///< refused
     static inline thread_local bool compares = true;
     static inline thread_local std::int64_t compared = 0; ///< runs, and columns of a first choice
     static inline thread_local std::size_t start_entries = 0; ///< not 0: instead of 13,500,000 in
                                                               ///< start_limit()
     static void reset() {
         off = false;
+        refuse_whole = false;
         compares = true;
         compared = 0;
         start_entries = 0;

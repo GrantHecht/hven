@@ -367,11 +367,10 @@ struct KernelQpAnswer {
     Index factorizations = 0; ///< of the basis, those for its rank included
 };
 
-/// The kernel's options that come from the driver: whether to certify the second order, whether
-/// the reduced Hessian is expected positive definite, and the threads of its dense factorization.
+/// The kernel's options that come from the driver: whether to certify the second order and the
+/// threads of its dense factorization.
 struct KernelQpAdapterOptions {
     bool certify = false;
-    bool expect_definite = false;
     int threads = 1;
 };
 

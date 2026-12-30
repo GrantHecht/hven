@@ -409,10 +409,9 @@ TEST_F(KernelLowRankSeams, MoreThanOneThousandSuperbasicsAreOptimal) {
     EXPECT_EQ(k.asked, k.optimal);
 }
 
-// What goes wrong without expect_definite following the damped Hessian: the reduced Hessian would
-// not be tried whole at once, and if exact second derivatives asked too their starts_whole would
-// not be 0.
-TEST_F(KernelLowRankSeams, ADampedHessianIsFactoredWhole) {
+// Both a damped and an exact Hessian try their reduced Hessian whole at once; with the damped one
+// none is refused.
+TEST_F(KernelLowRankSeams, ADampedAndAnExactHessianAreFactoredWhole) {
     const test_support::HsProblem p = test_support::make_hs(26);
     Index whole = 0;
     Index refused = 0;
@@ -427,11 +426,10 @@ TEST_F(KernelLowRankSeams, ADampedHessianIsFactoredWhole) {
     EXPECT_EQ(refused, 0);
 
     whole = 0;
-    refused = 0;
     SqpSolver exact(exact_options());
     const SqpResult exact_sol = exact.solve(detail::problem_ref(*p.model), p.model->start_point());
     ASSERT_EQ(exact_sol.status, SolveStatus::kOptimal);
-    EXPECT_EQ(whole, 0);
+    EXPECT_GT(whole, 0);
 }
 
 // The bridge answers the model's own verdict, and the hook can force it false for a solve whose
@@ -493,7 +491,7 @@ TEST_F(KernelLowRankSeams, OnlyAPositiveDefiniteByItsMarginModelIsDeclaredConvex
         QnLiftBridge bridge(qn, 3);
         QpOptions qopts;
         qopts.hessian_known_convex = true;
-        KernelQpAdapter adapter{qopts, {.certify = false, .expect_definite = true}};
+        KernelQpAdapter adapter{qopts, {.certify = false}};
         const QpProblem &scalar = bridge.with_scalar_hessian(qp);
         const KernelQpAnswer a = adapter.solve({.qp = scalar,
                                                 .use_declaration = bridge.declares_convex_hessian(),

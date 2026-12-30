@@ -426,7 +426,8 @@ Told solve(KernelQpAdapter &adapter, const QpProblem &q,
 }
 
 // With 24 entries for its rows a start among 8 labels takes 3. The others are held, and each joins
-// where only the triangle grows: the end is that of a start with all 8.
+// where only the triangle grows: the end is that of a start with all 8. A factor formed at once is
+// refused, so the start chooses label by label.
 TEST_F(ReducedReuseSeams, LabelsThatAStartLeavesOutJoinLater) {
     constexpr int n = 8;
     QpProblem q;
@@ -451,6 +452,7 @@ TEST_F(ReducedReuseSeams, LabelsThatAStartLeavesOutJoinLater) {
     q.upper = Vec::Constant(n, inf);
 
     Seam::start_entries = 24;
+    Seam::refuse_whole = true;
     KernelQpAdapter limited{QpOptions{}};
     const Told a = solve(limited, q);
     ASSERT_EQ(a.thrown, "");
@@ -467,6 +469,7 @@ TEST_F(ReducedReuseSeams, LabelsThatAStartLeavesOutJoinLater) {
     EXPECT_EQ(r.reduced.limit_held, 0);
 
     Seam::start_entries = 0;
+    Seam::refuse_whole = true;
     KernelQpAdapter all{QpOptions{}};
     const Told b = solve(all, q);
     ASSERT_EQ(b.thrown, "");
@@ -612,11 +615,11 @@ TEST_F(ReducedReuseSeams, TheSolvesOfALastSubproblem) {
         EXPECT_TRUE(adapter.solve({.qp = q, .radius = 1.0}).usable());
         ASSERT_EQ(results.size(), 1u);
         const KernelResult &r = results[0];
-        EXPECT_EQ(r.reduced.start_columns, 4);
+        EXPECT_EQ(r.reduced.start_columns, 2);
         EXPECT_EQ(r.reduced.judged_columns, 4);
-        EXPECT_EQ(r.reduced.columns_formed, off ? 8 : 2);
-        EXPECT_EQ(r.factor.solves, off ? 23 : 15);
-        EXPECT_EQ(r.factor.solves + r.factor.solves_saved, 23);
+        EXPECT_EQ(r.reduced.columns_formed, off ? 6 : 2);
+        EXPECT_EQ(r.factor.solves, off ? 21 : 15);
+        EXPECT_EQ(r.factor.solves + r.factor.solves_saved, 21);
     }
 }
 
