@@ -111,11 +111,12 @@ struct QpInexactBounds {
     /// is not asked (x'Hx < 0 is no refusal). The first-order readings are asked all the same. Set
     /// for the active-set kernel in its main subproblems, second-order corrections and the check at
     /// an optimal end.
-    /// Not for an elastic rung. A refused rung is used only if its step really lowers the elastic
-    /// model, and it is marked (KernelQpAnswer::taken_refused): it does not count as evidence that
-    /// a larger weight gains nothing, which can only request restoration, and its step is handed on
-    /// only if it meets the rows or lowers their linearized violation. The mark has no part in the
-    /// status kInfeasible or in infeasibility_certified; restoration makes its own tests for those.
+    /// Not for an elastic rung. A refused rung is used only if its step lowers the elastic model by
+    /// an estimate with its own multipliers, and it is marked (KernelQpAnswer::taken_refused): it
+    /// does not count as evidence that a larger weight gains nothing, which can only request
+    /// restoration, and its step is handed on only if it meets the rows or lowers their linearized
+    /// violation. The mark has no part in the status kInfeasible or in infeasibility_certified;
+    /// restoration makes its own tests for those.
     bool step_only = false;
 };
 

@@ -1280,7 +1280,7 @@ struct SideKernelCounts {
 ///        (build_elastic_subproblem), so `infeasible` is a finding there. It is taken for a failed
 ///        rung: it is no statement about the subproblem or the problem.
 struct ElasticKernelCounts : SideKernelCounts {
-    /// Of inexact: those the rule refuses, taken because the step is really lower.
+    /// Of inexact: those the rule refuses, taken because the step is lower by an estimate.
     Index taken_refused = 0;
     /// Ladders with a rung that has no answer: ended by the last answered rung, or without one.
     Index ended_by_last_answer = 0;

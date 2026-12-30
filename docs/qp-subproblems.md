@@ -108,7 +108,9 @@ allowed), only when all four conditions hold, checked in this order:
    - stationarity ≤ max(10 × `qp.optimality_tol`, 0.1 × `common.optimality_tol`);
    - complementarity ≤ max(100 × `qp.feasibility_tol`, 0.1 × `common.optimality_tol`).
 
-   Otherwise: `refused_residual`.
+   Otherwise: `refused_residual`. These readings are relative: a row is divided by
+   max(1, |b|, ‖a‖₁‖x‖∞), stationarity and the wrong-sign reading of condition 1 by
+   s = max(1, ‖g‖∞, ‖Hx‖∞), complementarity by max(1, |objective|), all of the subproblem.
 3. **Curvature.** When the subproblem's Hessian is not known convex and the walk's inertia read
    at the answer was not a clean agreement, the curvature along the answer (dᵀHd for the step d)
    is not negative. Otherwise: `refused_curvature`. This rule is unchanged in 0.2.0; it does not
@@ -119,15 +121,19 @@ allowed), only when all four conditions hold, checked in this order:
 4. A reading that is not a number fails its condition.
 
 At the defaults (`qp` tolerances 1e-9, SQP tolerances 1e-6) the residual bounds are 1e-7 for rows,
-stationarity and complementarity, a decade under the SQP's own tolerances, so an accepted answer
-is invisible to the SQP's convergence tests.
+stationarity and complementarity, a decade under the SQP's own tolerances. Where the scales are
+near 1, an accepted answer is invisible to the SQP's convergence tests. Where they are large its
+defect can be larger by the same factor; the SQP's tests are made again at the new point, in
+absolute terms, so they see it.
 
 A **refused** answer is reported with status `kNumericalError` and its multipliers are discarded.
 It is then handled as any failed subproblem: the retry, the elastic mode, then restoration. A
 refused face refinement leaves the answer it was refining in place.
 
 In the elastic ladder an answer of the active-set kernel that these limits refuse is also used, and
-counted as accepted, if its step really lowers the subproblem's objective.
+counted as accepted, if by an estimate its step lowers the subproblem's objective. The estimate
+prices the rows that the step closes with the answer's own multipliers. Such a step is handed on
+only if it meets the linearized rows or lowers their violation.
 
 The active-set kernel applies the same limits to its own inexact answer before the driver sees it.
 An answer refused there is a failed one of the kernel and moves none of the

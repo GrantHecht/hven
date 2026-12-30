@@ -1112,7 +1112,8 @@ void KernelQpAdapter::Impl::give(Call &c, const KernelResult &r, QpSolution &&s)
 // first order and rounded down (ZeroStepReading::allowance). It is at most what the slacks that
 // close them at x = 0 would cost as long as no multiplier is larger than the weight of the slacks.
 // If one is, the sum can be more than the step has gained, and too few answers are refused here.
-// It is never more than without this test: it can only refuse.
+// For an answer that stands the test can only refuse. A refused rung is taken by it
+// (take_lower_step), and there a multiplier above the weight can show a gain that is none.
 double KernelQpAdapter::Impl::decrease_of(const Call &c) {
     const cert::FpEnvGuard guard;
     const ZeroStepReading &zero = c.answer.zero;
@@ -1129,8 +1130,8 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
         return why;
     }
     why = let_go_and_read(c, r, s, std::move(given));
-    // Without compare_with_zero the slacks are there to be paid for, and a step that is really
-    // lower is of use however far it is from a minimizer.
+    // Without compare_with_zero the slacks are there to be paid for, and a step that is lower by
+    // the estimate of decrease_of is of use however far it is from a minimizer.
     if (why != Refusal::kNone && c.request.take_lower_step && !c.request.compare_with_zero &&
         decrease_of(c) > 0.0) {
         c.answer.taken_refused = true;

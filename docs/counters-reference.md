@@ -2647,7 +2647,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
        In the elastic ladder an answer of the active-set kernel that these limits refuse
-       is also used, and counted as accepted, if its step really lowers the subproblem's
+       is also used, and counted as accepted, if by an estimate its step lowers the subproblem's
        objective.
        An inexact answer of the active-set kernel that its own reading refuses by these
        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
