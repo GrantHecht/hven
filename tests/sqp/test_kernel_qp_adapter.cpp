@@ -1429,8 +1429,7 @@ TEST(KernelQpAdapter, NoColdAnswerDependsOnTheProblemsBefore) {
     }
 }
 
-// The labels hold x at the side of the window, which the activity does not show. With another
-// radius x starts at the new side.
+// The labels do not hold a side of the window; the next call finds it again, with any radius.
 TEST(KernelQpAdapter, AWarmStartGoesOnWithAnotherWindow) {
     Problem p({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
     p.inequalities({{1.0, 1.0}}, {4.0});
@@ -1451,6 +1450,57 @@ TEST(KernelQpAdapter, AWarmStartGoesOnWithAnotherWindow) {
     }
     const KernelQpAnswer a = solve_in(1.0); // both sides of the window now, and the row is loose
     expect_answer(p.qp, a, {1.0, 1.0}, {}, {0.0}, {0.0, 0.0}, 1.0);
+    EXPECT_EQ(a.start, kernel::StartKind::kWarm);
+}
+
+// x1 is on the window only because its price put it there. Without that price it starts free and
+// stays at 0, whatever the new radius is, and also if the seed says nothing of the window. x2 is at
+// its own bound and stays there without a price; x3 follows the equality row.
+TEST(KernelQpAdapter, ASideOfAnEarlierWindowIsNotHeld) {
+    for (const bool told : {true, false}) {
+        for (const double radius : {4.0, 1.0, 0.75}) {
+            Problem p({-1.0, -1.0, -1.0, 0.0}, {-10.0, -10.0, -10.0, -10.0},
+                      {10.0, 10.0, 0.5, 10.0});
+            p.equalities({{1.0, 0.0, 0.0, 2.0}}, {0.0});
+            KernelQpAdapter adapter{QpOptions{}};
+            const KernelQpAnswer first = adapter.solve({.qp = p.qp, .radius = 1.0});
+            expect_answer(p.qp, first, {1.0, 1.0, 0.5, -0.5}, {0.0}, {}, {0.0, 0.0, -1.0, 0.0},
+                          1.0);
+            ASSERT_TRUE(first.solution.tr_active[1]);
+
+            p.qp.g = vec({-1.0, 0.0, 0.0, 0.0});
+            QpSolution seed = first.solution;
+            seed.x.setZero();
+            if (!told) {
+                seed.tr_active.assign(4, false);
+            }
+            const KernelQpAnswer a = adapter.solve({.qp = p.qp, .seed = &seed, .radius = radius});
+            expect_answer(p.qp, a, {radius, 0.0, 0.5, -radius / 2.0}, {0.0}, {},
+                          {0.0, 0.0, 0.0, 0.0}, radius);
+            EXPECT_EQ(a.start, kernel::StartKind::kWarm);
+        }
+    }
+}
+
+// The labels of a start that the caller gives are used as they are, also beside a seed.
+TEST(KernelQpAdapter, AStartOfTheCallKeepsItsSides) {
+    Problem p({-1.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer first = adapter.solve({.qp = p.qp, .radius = 1.0});
+    expect_answer(p.qp, first, {1.0, 1.0}, {}, {}, {0.0, 0.0}, 1.0);
+
+    p.qp.g = vec({-1.0, 0.0});
+    QpSolution seed = first.solution;
+    seed.x.setZero();
+    kernel::KernelStart start;
+    start.kind = kernel::StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state.assign(2, kernel::LabelState::kNonbasic);
+    start.labels.side.assign(2, kernel::NonbasicSide::kUpper);
+    const KernelQpAnswer a =
+        adapter.solve({.qp = p.qp, .seed = &seed, .start = &start, .radius = 1.0});
+    expect_answer(p.qp, a, {1.0, 1.0}, {}, {}, {0.0, 0.0}, 1.0);
+    EXPECT_EQ(a.solution.tr_active, (Bools{true, true}));
     EXPECT_EQ(a.start, kernel::StartKind::kWarm);
 }
 

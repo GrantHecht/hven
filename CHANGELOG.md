@@ -307,6 +307,8 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   - The message of an `optimal` end can say that the second order was not verified, or that it
     passed a test in double precision and is not proved. The status is `optimal` all the same.
   - `common.time_limit_seconds` is also read inside a QP.
+  - Where a QP has many solutions, which one it returns can depend on the QP before it. A variable
+    that only the trust radius held there starts free in the next QP.
   - Results can depend on `common.threads` ([known limitation 36](docs/known-limitations.md)).
 - **What it refuses**, with a `std::invalid_argument` that names both options: a `qp_mode` other
   than `kWalk`; `advanced.elastic_rung_engine = kTier`; the experimental `qp.` keys that are

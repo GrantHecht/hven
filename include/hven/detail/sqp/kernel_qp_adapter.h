@@ -389,11 +389,9 @@ class KernelQpAdapter {
     KernelQpAdapter &operator=(KernelQpAdapter &&) noexcept;
 
     /// Starts from the kept labels if the seed is the activity of the last answer, else from the
-    /// activity of the seed, else cold. The kept labels hold a side of the last window too, which
-    /// the activity does not show: such a variable starts at the side of the new one. That is a
-    /// matter of the path and not of the answer. Each of the two solves has the whole iteration
-    /// limit. As in the walk, a part of the seed of the wrong size is not
-    /// read.
+    /// activity of the seed, else cold. The kept labels hold no side of the last window: such a
+    /// variable starts free. Each of the two solves has the whole iteration limit. As in the walk,
+    /// a part of the seed of the wrong size is not read.
     /// @throws std::invalid_argument for a problem that QpProblem::validate or validate_values
     /// refuses, a bound state that is none, a radius that is NaN or negative, a start_x of another
     /// size or not finite, or without a seed or with request.start, or an nlp_feasibility_tol or

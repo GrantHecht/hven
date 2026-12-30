@@ -1097,6 +1097,13 @@ void KernelQpAdapter::Impl::give(Call &c, const KernelResult &r, QpSolution &&s)
     count.optimal_read_inexact +=
         r.status == KernelStatus::kOptimal && s.status == QpStatus::kInexact ? 1 : 0;
     kept.labels = r.labels;
+    // A side of the window is no bound: such a variable starts free in the next call.
+    for (Index j = 0; j < c.data.n; ++j) {
+        LabelState &state = kept.labels.state[at(j)];
+        if (s.tr_active[at(j)] && state == LabelState::kNonbasic) {
+            state = LabelState::kSuperbasic;
+        }
+    }
     kept.activity.bound_state = s.bound_state;
     kept.activity.ineq_active = s.ineq_active;
     has_kept = true;
