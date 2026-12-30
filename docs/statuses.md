@@ -201,7 +201,9 @@ take seconds with millions of nonzeros.
   verdict's own test a constraint violated by at most `2 * feasibility_tol` counts as satisfied; the
   second-order check, and with it the second sentence above, counts it as violated from
   `feasibility_tol` on. With row or column scaling the slope is judged by the same rule as for
-  `kOptimal`. The flag then says whether the proof above succeeded.
+  `kOptimal`. All these tests are made in double precision: a value that differs from its limit by
+  no more than rounding can fall on either side. The flag then says whether the proof above
+  succeeded.
   `result.infeasibility_second_order` says what the second-order check established; it has no part
   in the proof:
   - `kPassed`: over the constraints of the second sentence the slope is zero to `optimality_tol`,
