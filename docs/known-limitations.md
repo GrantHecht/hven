@@ -652,9 +652,9 @@ experimental options).*
       Repeated runs of one program on one QP did not all end with the same status; with one thread
       they did.
     - *Linux and Windows, Intel MKL:* the same is possible in principle; not measured for this entry.
-    - With `sqp.active_set_kernel` and a quasi-Newton Hessian the kernel factors the reduced
-      Hessian with the library's dense Cholesky at `common.threads`, so its results can depend on
-      that count as well.
+    - With `sqp.active_set_kernel` the kernel factors the reduced Hessian, exact or quasi-Newton,
+      with the library's dense Cholesky at `common.threads`, so its results can depend on that count
+      as well.
 
     *Today:* use one thread where runs must agree.
     - With MKL, set `common.threads = 1`. The default is 8 for the interior-point engine; for the

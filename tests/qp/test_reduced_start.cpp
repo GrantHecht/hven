@@ -538,8 +538,9 @@ TEST_F(ReducedStartTest, RandomProblems) {
     EXPECT_LE(fewer, 15);
 }
 
-// Where the whole matrix is definite beyond its margin, every pivot passes with the same condition.
-TEST_F(ReducedStartTest, DefiniteAtOnceMeansThatEveryPivotPasses) {
+// Without rows both halves of M are equal bit by bit: where the whole matrix is definite beyond
+// its margin, every pivot passes with the same condition.
+TEST_F(ReducedStartTest, WithoutRowsEveryPivotPassesWhereItIsDefinite) {
     constexpr std::size_t n = 8;
     const Labels all{0, 1, 2, 3, 4, 5, 6, 7};
     const Labels starts(n + 1, 0);
@@ -584,6 +585,67 @@ TEST_F(ReducedStartTest, DefiniteAtOnceMeansThatEveryPivotPasses) {
     }
     EXPECT_GE(definite, 50);
     EXPECT_GE(not_definite, 50);
+}
+
+// The whole matrix has M11 = 496 u, M22 = 220 u, M12 = 0 and errors 494.8 u, 219.9 u.
+// The other way reads M21 = -8 u: after label 1, the pivot of label 2 is 219.87 u, below its
+// error. Rounding makes the two halves of M different.
+TEST_F(ReducedStartTest, ThePivotsCanMissWhatTheWholeMatrixShows) {
+    const Scene t{Problem::from_rows({{1.0, 1.5, 1.0 + 0x1p-52, 0.0}})};
+    BasisLayer layer;
+    std::vector<S> seed(5, S::kNonbasic);
+    seed[0] = S::kBasic;
+    ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+    LayerSolver solver(layer, t.point());
+    const hven::detail::cert::SparseColumns a{t.p.m, t.p.start, t.p.row, t.p.value};
+    const Labels candidates{1, 2};
+    const Hessian h(Dense{{3.0, 0.0, 0.0, 0.0},
+                          {0.0, -6.75 + 496 * 0x1p-53, -(4.5 + 16 * 0x1p-53), 0.0},
+                          {0.0, -(4.5 + 16 * 0x1p-53), -3.0 + 204 * 0x1p-53, 0.0},
+                          {0.0, 0.0, 0.0, 0.24}});
+    const CheckedHessian checked(h.view());
+    const ReducedDefinite whole =
+        reduced_definite_at_once(a, checked, candidates, solver, nullptr, 1.0);
+    EXPECT_EQ(whole.reason, ReducedReason::kNone);
+    EXPECT_TRUE(whole.definite);
+
+    ReducedFactor factor(2);
+    const ReducedStart s =
+        start_reduced_factor(a, checked, candidates, solver, factor, nullptr, 1.0);
+    EXPECT_EQ(s.reason, ReducedReason::kNone);
+    EXPECT_EQ(s.stop, Stop::kPivot);
+    EXPECT_EQ(factor.size(), 1);
+    EXPECT_EQ(labels(factor), Labels{1});
+}
+
+// With z = (2, 2, 2, 1), the fma sum of z'Hz in variable order overflows at 1.6e308 +
+// 1.6e308. The column entry, summed over the rows, is 1.6e308 - 1.6e308 + 1.6e308.
+TEST_F(ReducedStartTest, AnInfiniteDiagonalSumIsNotDefinite) {
+    const Scene t{
+        Problem::from_rows({{1.0, 0.0, 0.0, -2.0}, {0.0, 0.0, 1.0, -2.0}, {0.0, 1.0, 0.0, -2.0}})};
+    BasisLayer layer;
+    std::vector<S> seed(7, S::kNonbasic);
+    std::fill_n(seed.begin(), 3, S::kBasic);
+    ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+    LayerSolver solver(layer, t.point());
+    const hven::detail::cert::SparseColumns a{t.p.m, t.p.start, t.p.row, t.p.value};
+    const Labels candidates{3};
+    const Hessian h(Dense{{4e307, 0.0, 0.0, 0.0},
+                          {0.0, 4e307, 0.0, 0.0},
+                          {0.0, 0.0, -4e307, 0.0},
+                          {0.0, 0.0, 0.0, 1.0}});
+    const CheckedHessian checked(h.view());
+    const ReducedDefinite whole =
+        reduced_definite_at_once(a, checked, candidates, solver, nullptr, 1.0);
+    EXPECT_EQ(whole.reason, ReducedReason::kNone);
+    EXPECT_FALSE(whole.definite);
+
+    ReducedFactor factor(1);
+    const ReducedStart s =
+        start_reduced_factor(a, checked, candidates, solver, factor, nullptr, 1.0);
+    EXPECT_EQ(s.reason, ReducedReason::kNone);
+    EXPECT_EQ(s.stop, Stop::kNoCandidate); // it is not offered
+    EXPECT_EQ(factor.size(), 0);
 }
 
 // One row x0 + x1 = 0, x0 basic, H = 1: z = (-1, 1), M = 2, and

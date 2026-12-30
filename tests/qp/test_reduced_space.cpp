@@ -352,8 +352,8 @@ TEST_F(ReducedSpace, ADirectionThatOverflowsEndsTheSolve) {
     EXPECT_EQ(r.reduced.runs, 1);
 }
 
-// The factor that form_reduced() forms is counted beside the first one when both are whole.
-TEST_F(ReducedSpace, AWholeStartInFormReducedIsCounted) {
+// A whole factor whose Newton direction is not finite is not formed at once a second time.
+TEST_F(ReducedSpace, AWholeFactorWithoutAFiniteDirectionIsNotFormedAtOnceAgain) {
     Qp q{{}, {}, {kFree}};
     q.cost = {0x1p1023};
     const KernelResult r = solve(q, Hessian({{0.25}}));
@@ -361,8 +361,46 @@ TEST_F(ReducedSpace, AWholeStartInFormReducedIsCounted) {
     EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
     EXPECT_EQ(r.reduced.runs, 1);
     EXPECT_EQ(r.reduced.starts, 1);
-    EXPECT_EQ(r.reduced.starts_whole, 2);
+    EXPECT_EQ(r.reduced.starts_whole, 1);
     EXPECT_EQ(r.reduced.starts_whole_refused, 0);
+}
+
+// H = R'R with R unit upper triangular and -1 above its diagonal. Every pivot in the given order
+// is 1, so the whole factor stands although its Newton direction is not finite.
+TEST_F(ReducedSpace, ADirectionThatOverflowsIsAvoidedByThePivots) {
+    const Index n = 600;
+    const std::size_t un = static_cast<std::size_t>(n);
+    const std::vector<Qp::Sides> box(un, {-1.0, 1.0});
+    Qp q{{}, {}, box};
+    q.cost.assign(un, -1.0);
+    std::vector<Point> rows(un, Point(un, 0.0));
+    for (std::size_t i = 0; i < un; ++i) {
+        for (std::size_t j = i; j < un; ++j) {
+            const double value = i == j ? static_cast<double>(i + 1) : static_cast<double>(i) - 1.0;
+            rows[i][j] = value;
+            rows[j][i] = value;
+        }
+    }
+    const KernelResult r = solve(q, Hessian(rows));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.starts_whole, 1);
+    EXPECT_EQ(r.reduced.starts_whole_refused, 0);
+    EXPECT_GE(r.reduced.runs, 1);
+    ASSERT_EQ(r.x.size(), un);
+    for (std::size_t i = 0; i < un; ++i) {
+        SCOPED_TRACE(i);
+        double gradient = -1.0;
+        for (std::size_t j = 0; j < un; ++j) {
+            gradient += rows[i][j] * r.x[j];
+        }
+        if (r.x[i] == -1.0) {
+            EXPECT_GE(gradient, -1e-6);
+        } else if (r.x[i] == 1.0) {
+            EXPECT_LE(gradient, 1e-6);
+        } else {
+            EXPECT_NEAR(gradient, 0.0, 1e-6);
+        }
+    }
 }
 
 // ---- what is not asked for ---------------------------------------------------------------------

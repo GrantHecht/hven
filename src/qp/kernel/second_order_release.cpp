@@ -38,7 +38,8 @@ namespace hven::detail::kernel {
 namespace {
 
 // The solves of all searches together: a part of the others, and an allowance for short solves. A
-// choice, not derived.
+// choice, not derived. The others include those of a reduced Hessian that was formed at once at the
+// finished point and not found definite.
 constexpr double kSearchShare = 0.25;
 constexpr double kSearchAllowance = 200.0;
 

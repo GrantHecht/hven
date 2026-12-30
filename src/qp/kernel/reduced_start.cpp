@@ -178,7 +178,7 @@ struct ColumnFormer {
             double entry = found[k];
             if (condition) {
                 const double sum = diagonal_entry(column);
-                entry = std::isnan(entry) || std::isnan(sum) ? kNaN : std::min(entry, sum);
+                entry = std::isfinite(entry) && std::isfinite(sum) ? std::min(entry, sum) : kNaN;
             }
             matrix[k + k * count] = entry;
             diagonal[k] = entry;

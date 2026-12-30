@@ -379,9 +379,10 @@ struct SecondOrderEvidence {
     bool declared = false; ///< the caller says that it is
     /// The factorization of the reduced Hessian over all superbasic labels and all weakly held ones
     /// (weakly_held()) together: how many labels that is, 0 at a corner that is held by every side,
-    /// and how many pivots have passed their test, or all of them where one factorization shows it
-    /// for every order. -1 if none was made: H is convex or declared so, there are more labels than
-    /// the limit of superbasics, the factors of the basis are updated ones, or a solve has failed.
+    /// and how many pivots have passed their test, or all of them where one factorization found it
+    /// definite beyond its margin. -1 if none was made: H is convex or declared so, there are more
+    /// labels than the limit of superbasics, the factors of the basis are updated ones, or a solve
+    /// has failed.
     Index joint_labels = -1;
     Index joint_pivots = 0;
     Index columns_aside = 0; ///< empty_column() at a side or temporary: they are not asked
@@ -438,16 +439,18 @@ struct SecondOrderEvidence {
 /// k-th pivot, and 10 u M sum_ij |H_ij| max_i z_i^2 (with a low-rank part of H more,
 /// start_reduced_factor()), the estimated rounding error of that entry, which is z'Hz. M is the
 /// estimated condition of the basis, 1 without rows; where the estimate is not finite no pivot is
-/// above. Or one factorization of S - t I showed it for every order by the usual error bound
-/// (scaled_definite_beyond()). It is no proof: the word can stand at a point that is no minimizer,
-/// even at a maximizer. Through rounding, with one label, that takes an M far below the
-/// condition. With several it can happen with a right M too: a later pivot carries the error of
-/// the earlier ones, divided by them, and its limit counts that of its own diagonal entry only. A
-/// small price is a cause of its own, at any condition: above its limit it counts as holding its
-/// side, and a movement off that side can still have a slope that counts as 0, as in the example
-/// at kCertified with - 9e-10 y besides, where 0 is no minimizer. The limit of a pivot is one of
-/// the whole of H and of z, so the units of the variables count: a curvature of 1e-16 in one
-/// variable, beside one of 1 in another, is not verified even where both are exact.
+/// above. Or one factorization showed by the usual error bound that the reduced Hessian as
+/// computed, scaled to a unit diagonal, has no eigenvalue at or below the largest of these limits,
+/// each over its diagonal entry (reduced_definite_at_once()); by rounding a pivot can miss its
+/// limit even so. It is no proof: the word can stand at a point that is no minimizer, even at a
+/// maximizer. Through rounding, with one label, that takes an M far below the condition. With
+/// several it can happen with a right M too: a later pivot carries the error of the earlier ones,
+/// divided by them, and its limit counts that of its own diagonal entry only. A small price is a
+/// cause of its own, at any condition: above its limit it counts as holding its side, and a
+/// movement off that side can still have a slope that counts as 0, as in the example at kCertified
+/// with - 9e-10 y besides, where 0 is no minimizer. The limit of a pivot is one of the whole of H
+/// and of z, so the units of the variables count: a curvature of 1e-16 in one variable, beside one
+/// of 1 in another, is not verified even where both are exact.
 enum class SecondOrder : std::uint8_t {
     kConvex,
     kDeclared,
@@ -457,7 +460,7 @@ enum class SecondOrder : std::uint8_t {
 };
 /// The first that applies. kCertified needs a certified basis with sigma_certified >=
 /// kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no weakly active
-/// side, reduced_positive_definite and no temporary. kIndicated needs a pivot for each of the
+/// side, reduced_positive_definite and no temporary. kIndicated needs joint_pivots to be
 /// joint_labels.
 ///
 /// A basis is certified by a reading, which has a work limit (basis::BasisOptions). With the

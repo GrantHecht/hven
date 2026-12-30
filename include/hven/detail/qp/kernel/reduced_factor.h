@@ -32,8 +32,9 @@
 /// u = 2^-53. Below that it can be the rounding of the elimination. The units of the labels change
 /// nothing in it but by rounding. It is written so that a NaN fails it.
 ///
-/// Compiled strict and run under FpEnvGuard, so the factor is the same bit by bit on every
-/// platform; no hypot() of a library is called. Work arrays are sized before the guard. Without
+/// Compiled strict and run under FpEnvGuard, so what is computed here is the same bit by bit on
+/// every platform; the factor that start_whole() takes over comes from a library and need not be.
+/// No hypot() of a library is called. Work arrays are sized before the guard. Without
 /// support for the guard no factor ever stands.
 
 namespace hven::detail::cert {

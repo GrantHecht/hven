@@ -623,7 +623,8 @@ struct ReducedCounters {
     /// Of exchanges_carried, those that kept the factor: the carried label was appended before the
     /// exchange and taken out after, and the factor stood then.
     Index exchanges_carried_kept = 0;
-    /// The factors formed at once, where none had been refused yet in the solve.
+    /// The factors formed at once. None is any more in a solve where one was refused or gave a
+    /// direction that is not finite.
     Index starts_whole = 0;
     /// At most one in a solve: the factor formed at once was refused, and is formed anew the other
     /// way; later factors are formed the other way alone.

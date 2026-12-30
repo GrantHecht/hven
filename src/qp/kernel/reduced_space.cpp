@@ -151,6 +151,7 @@ bool Solve::restart_reduced() {
             return false;
         }
         two_.restarted = true;
+        two_.whole_refused = true; // the choice by pivots can leave a label out
         two_.reduced.lose();
         reduced_has_changed();
     }
