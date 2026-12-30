@@ -48,6 +48,45 @@ KernelReason reason_of(cert::Cap cap) {
     }
 }
 
+// What the tests read. The rows are tested at the caller's sides. The multipliers belong to
+// `row_lower` and `row_upper`, which are sides that phase 1 has not moved.
+cert::TerminalPoint terminal_point(const KernelProblem &p, std::span<const double> row_lower,
+                                   std::span<const double> row_upper, std::span<const double> x,
+                                   std::span<const cert::Standing> standing,
+                                   std::span<const double> price) {
+    cert::TerminalPoint point;
+    point.hessian = p.hessian();
+    point.cost = p.cost;
+    point.rows = {p.row_start,    p.col_index,    p.row_values,
+                  p.caller_lower, p.caller_upper, p.exponent};
+    point.columns = {p.rows, p.col_start, p.row_index, p.values};
+    point.side_lower = row_lower;
+    point.side_upper = row_upper;
+    point.lower = std::span<const double>(p.lower).first(x.size());
+    point.upper = std::span<const double>(p.upper).first(x.size());
+    point.x = x;
+    point.standing = standing;
+    point.price = price;
+    point.feasibility_tolerance = p.feasibility_tolerance;
+    point.optimality_tolerance = p.optimality_tolerance;
+    point.price_cap = p.price_cap;
+    return point;
+}
+
+// What holds a nonbasic variable: `lower` and `upper` are its bounds without the window, and z is
+// its multiplier, 0 without one that can be read.
+HeldBy holder(const KernelProblem &p, Index j, NonbasicSide side, double lower, double upper,
+              double z) {
+    const bool callers_lower = p.lower[at(j)] == lower;
+    const bool callers_upper = p.upper[at(j)] == upper;
+    bool at_lower = side == NonbasicSide::kLower;
+    if (p.fixed(j)) {
+        at_lower = z != 0.0 ? z > 0.0 : callers_lower || !callers_upper;
+    }
+    return at_lower ? (callers_lower ? HeldBy::kLowerBound : HeldBy::kWindowLower)
+                    : (callers_upper ? HeldBy::kUpperBound : HeldBy::kWindowUpper);
+}
+
 // The statuses that no answer survives.
 bool ends_every_solve(BasisReason reason) {
     return reason == BasisReason::kLuContractViolation || reason == BasisReason::kLuOutOfStorage ||
@@ -72,25 +111,9 @@ Solve::Work Solve::judge_finished_point() {
     const std::size_t n = at(n_);
     read_standing(before_);
     const std::span<const cert::Standing> before = before_;
-    // Neither may be the sides that phase 1 has moved, which p_.lower and p_.upper then are: the
-    // rows are tested at the caller's, and the multipliers belong to those before the move.
+    // Not those of p_.lower and p_.upper, which phase 1 may have moved.
     const cert::ScaledRows sides = rows();
-
-    cert::TerminalPoint point;
-    point.hessian = p_.hessian();
-    point.cost = p_.cost;
-    point.rows = caller_rows();
-    point.columns = {p_.rows, p_.col_start, p_.row_index, p_.values};
-    point.side_lower = sides.lower;
-    point.side_upper = sides.upper;
-    point.lower = std::span<const double>(p_.lower).first(n);
-    point.upper = std::span<const double>(p_.upper).first(n);
-    point.x = x_;
-    point.standing = before;
-    point.price = pi_;
-    point.feasibility_tolerance = p_.feasibility_tolerance;
-    point.optimality_tolerance = p_.optimality_tolerance;
-    point.price_cap = p_.price_cap;
+    cert::TerminalPoint point = terminal_point(p_, sides.lower, sides.upper, x_, before, pi_);
     point.form_model = options_.certify_second_order;
     std::vector<double> &y = tested_y_;
     std::vector<double> &z = tested_z_;
@@ -363,16 +386,8 @@ void Solve::report_holders() {
         if (out_.labels.state[at(j)] != LabelState::kNonbasic) {
             continue;
         }
-        const bool callers_lower = p_.lower[at(j)] == lower[at(j)];
-        const bool callers_upper = p_.upper[at(j)] == upper[at(j)];
-        bool at_lower = out_.labels.side[at(j)] == NonbasicSide::kLower;
-        if (p_.fixed(j)) {
-            const double z = signs ? out_.bound_multipliers[at(j)] : 0.0;
-            at_lower = z != 0.0 ? z > 0.0 : callers_lower || !callers_upper;
-        }
-        out_.held_by[at(j)] = at_lower
-                                  ? (callers_lower ? HeldBy::kLowerBound : HeldBy::kWindowLower)
-                                  : (callers_upper ? HeldBy::kUpperBound : HeldBy::kWindowUpper);
+        const double z = signs ? out_.bound_multipliers[at(j)] : 0.0;
+        out_.held_by[at(j)] = holder(p_, j, out_.labels.side[at(j)], lower[at(j)], upper[at(j)], z);
     }
 }
 
