@@ -75,6 +75,8 @@ Which engine to try first, and the measurements behind that advice, are in
 
 - A C++20 compiler. The project is developed and tested with clang (clang-cl on
   Windows).
+- On macOS: 13.3 or newer, with Apple's clang or LLVM clang. GCC cannot read Apple's
+  Accelerate headers. hven is built for 13.3 and tested on macOS 26 and 27.
 - CMake 3.24 or newer.
 - A sparse linear algebra backend: **Intel MKL** on Linux and Windows, found
   through `MKLROOT` or `ONEAPI_ROOT`; **Apple Accelerate** on macOS.

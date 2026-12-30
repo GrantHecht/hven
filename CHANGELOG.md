@@ -285,6 +285,11 @@ Code that uses the typed tag of a removed key, such as
 
 #### Build and dependencies
 
+- **Fixed: hven compiles for macOS before 26** (affected: 0.2.0 to 0.2.2). The library read a
+  double from text with a function that Apple's C++ library has only from macOS 26 on, so the
+  build stopped with an error on an older system, or with an older `CMAKE_OSX_DEPLOYMENT_TARGET`.
+  hven needs macOS 13.3 or newer, because Accelerate's LAPACK interface starts there; CMake now
+  refuses an older target with a message that says so.
 - **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag
   v0.3.2, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
   privately, installed as `libhven_lusol.a` beside `libhven.a` and exported with hven's targets, so

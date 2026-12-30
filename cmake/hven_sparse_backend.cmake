@@ -53,6 +53,9 @@
 macro(hven_resolve_sparse_backend)
 
 if(APPLE)
+  if(CMAKE_OSX_DEPLOYMENT_TARGET AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 13.3)
+    message(FATAL_ERROR "hven needs macOS 13.3 or newer (Accelerate's LAPACK interface); CMAKE_OSX_DEPLOYMENT_TARGET is ${CMAKE_OSX_DEPLOYMENT_TARGET}.")
+  endif()
   find_package(AccelerateSparse REQUIRED)
   # ACCELERATE_NEW_LAPACK selects Apple's non-deprecated, const-correct f77
   # LAPACK declarations. Defined globally (not per-header) so
