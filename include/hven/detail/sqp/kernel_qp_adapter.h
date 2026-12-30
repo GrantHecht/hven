@@ -130,10 +130,6 @@ struct KernelQpCounters {
     Index zero_repeat_no_point = 0;   ///< the second solve ended without a point
     Index zero_repeat_infeasible = 0; ///< kRepeatInfeasible
     Index zero_repeat_refused = 0;    ///< a second point that was refused for another reason
-    /// Of zero_failed: H convex by its entries or declared so, and the largest amount by which it
-    /// failed there. For such a problem the slack of the kernel's tests alone can explain it.
-    Index zero_failed_convex = 0;
-    double zero_excess_convex = 0.0;
 
     // Where the kernel's status and the reading of its point differ. The answer is kInexact in
     // both.

@@ -1489,7 +1489,6 @@ TEST_F(KernelQpAdapterModeSeams, AValueAboveZeroByTheSmallestNumberIsAbove) {
         EXPECT_EQ(a.zero_first_excess, kEta);
         EXPECT_EQ(c.zero_failed, 1);
         EXPECT_EQ(c.zero_repaired, 1);
-        EXPECT_EQ(c.zero_excess_convex, kEta);
     });
 }
 

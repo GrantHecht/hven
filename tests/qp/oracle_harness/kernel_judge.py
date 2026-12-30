@@ -137,8 +137,8 @@ WHOLE = ('feasibility', 'sign', 'complementarity', 'stationarity')
 TAU = ('stationarity above tau s', 'stationarity above 2 tau s')
 FACTORS = ('up to 100', 'up to 1000', 'more')
 OWN = ('stationarity', 'sign', 'complementarity', 'rows', 'bounds')
-ZERO = ('zero_read', 'zero_failed', 'zero_failed_convex', 'zero_repaired', 'zero_given_unproved',
-        'zero_failed_again', 'zero_repeat_no_point', 'zero_repeat_infeasible', 'zero_repeat_refused')
+ZERO = ('zero_read', 'zero_failed', 'zero_repaired', 'zero_given_unproved', 'zero_failed_again',
+        'zero_repeat_no_point', 'zero_repeat_infeasible', 'zero_repeat_refused')
 
 
 class Exact:
@@ -714,7 +714,7 @@ def judge(args):
                 _, missed = p.zero()
                 for name in ZERO:
                     zero.add(name, column, int(k.get(name, 0)))
-                    if name != 'zero_failed_convex' and k.get(name, 0):
+                    if k.get(name, 0):
                         zero.add(f'{name}, {size_class(missed)}', column)
                 if k.get('zero_failed', 0):
                     first = k['zero_first_excess']

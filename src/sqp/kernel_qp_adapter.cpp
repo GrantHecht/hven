@@ -923,11 +923,6 @@ void KernelQpAdapter::Impl::compare(Call &c, const QpSolution &s) const {
 Refusal KernelQpAdapter::Impl::repeat(Call &c, KernelResult &r, QpSolution &s) {
     ++count.zero_failed;
     c.answer.zero_first_excess = c.answer.zero.excess();
-    if (c.answer.report == cert::SecondOrder::kConvex ||
-        c.answer.report == cert::SecondOrder::kDeclared) {
-        ++count.zero_failed_convex;
-        count.zero_excess_convex = std::max(count.zero_excess_convex, c.answer.zero.excess());
-    }
     c.answer.zero = {};
     const KernelStart start = start_from_zero(c.data, r);
     Refusal why = run(c, start, r, s);

@@ -518,7 +518,6 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
     HVEN_QPH_KERNEL_PUT(zero_repeat_no_point)
     HVEN_QPH_KERNEL_PUT(zero_repeat_infeasible)
     HVEN_QPH_KERNEL_PUT(zero_repeat_refused)
-    HVEN_QPH_KERNEL_PUT(zero_failed_convex)
     HVEN_QPH_KERNEL_PUT(optimal_read_inexact)
     HVEN_QPH_KERNEL_PUT(inexact_read_optimal)
     HVEN_QPH_KERNEL_PUT(signs_freed)

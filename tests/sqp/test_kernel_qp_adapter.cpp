@@ -106,7 +106,6 @@ void expect_sums(const KernelQpCounters &c) {
                                  c.zero_repeat_no_point + c.zero_repeat_infeasible +
                                  c.zero_repeat_refused);
     EXPECT_LE(c.zero_failed, c.zero_read);
-    EXPECT_LE(c.zero_failed_convex, c.zero_failed);
 }
 
 KernelQpAnswer solve(const QpProblem &qp, double radius = kInf) {
@@ -661,7 +660,6 @@ TEST(KernelQpAdapter, AStepWorseThanNoneIsSolvedAgainFromZero) {
         EXPECT_EQ(c.zero_read - first.zero_read, 1);
         EXPECT_EQ(c.zero_failed, 1);
         EXPECT_EQ(c.zero_repaired, 1);
-        EXPECT_EQ(c.zero_failed_convex, 0);
         expect_sums(c);
 
         // Without the comparison the first end is an answer: a strict minimizer.
@@ -710,8 +708,8 @@ TEST(KernelQpAdapter, AConvexProblemCanFailByTheToleranceOfTheSigns) {
     ASSERT_TRUE(a.usable()) << to_string(a.refusal);
     EXPECT_EQ(a.solves, 2);
     EXPECT_EQ(a.solution.x(0), 0.0);
-    EXPECT_EQ(adapter.counters().zero_failed_convex, 1);
-    EXPECT_EQ(adapter.counters().zero_excess_convex, 0x1p-34);
+    EXPECT_EQ(adapter.counters().zero_failed, 1);
+    EXPECT_EQ(a.zero_first_excess, 0x1p-34);
     expect_sums(adapter.counters());
 }
 
@@ -1177,7 +1175,7 @@ TEST(KernelQpAdapterMode, TheReadingAgainstZeroIsAskedUnderTheGuardOnly) {
         EXPECT_EQ(line.find("impl_->solve("), std::string::npos);
         before = line;
     }
-    EXPECT_EQ(asked, 5);
+    EXPECT_EQ(asked, 4);
     EXPECT_EQ(entered, 1);
 }
 
