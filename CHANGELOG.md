@@ -311,6 +311,8 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
     curvature, at the cost of a Hessian and usually a QP. If a step that way is accepted, the solve
     goes on, and returns the first point if it finds no better one. After a better one, a limit or
     failure is the status. Without a lower limit such a solve can run to the iteration limit.
+  - A cold start can take about one QP iteration for each equality constraint in its first QP. A
+    warm start and the check at the end do not: they hold these constraints from the start.
   - The message of an `optimal` end can say that the second order was not verified, or that it
     passed a test in double precision and is not proved. The status is `optimal` all the same.
   - `common.time_limit_seconds` is also read inside a QP. The two work limits count the selected

@@ -840,6 +840,87 @@ TEST(EndCheck, TheLastActiveSetIsNotAskedAgain) {
     EXPECT_EQ(r.f, 0.0);
 }
 
+// Two states x and y on one control u over 40 steps, both ends of both states given:
+//   x_(k+1) = x_k + (u_k + u_(k+1)) / 2,  y_(k+1) = y_k + (1 + k / 40) (u_k + u_(k+1)) / 2,
+// and |u|^2 / 2 + sum x_k y_k / 1000. No column has a single entry, so the triangular crash of a
+// start without a seed reaches none of the 84 equality rows.
+hven::test_support::QuadraticRows two_states_on_a_chain(double y_end) {
+    constexpr Index kSteps = 40, kN = 3 * (kSteps + 1);
+    const auto x = [](Index k) { return 3 * k; };
+    const auto y = [](Index k) { return 3 * k + 1; };
+    const auto u = [](Index k) { return 3 * k + 2; };
+    const Mat none = Mat::Zero(kN, kN);
+    Mat h = none;
+    std::vector<hven::test_support::QuadraticRows::Row> rows{
+        {none, Vec::Unit(kN, x(0)), 0.0},
+        {none, Vec::Unit(kN, y(0)), 0.0},
+        {none, Vec::Unit(kN, x(kSteps)), -1.0},
+        {none, Vec::Unit(kN, y(kSteps)), -y_end}};
+    for (Index k = 0; k <= kSteps; ++k) {
+        h(u(k), u(k)) = 1.0;
+        h(x(k), y(k)) = h(y(k), x(k)) = 0.001;
+        if (k == kSteps) {
+            break;
+        }
+        const Vec both = 0.5 * (Vec::Unit(kN, u(k)) + Vec::Unit(kN, u(k + 1)));
+        const double rate = 1.0 + static_cast<double>(k) / static_cast<double>(kSteps);
+        rows.push_back({none, Vec::Unit(kN, x(k + 1)) - Vec::Unit(kN, x(k)) - both, 0.0});
+        rows.push_back({none, Vec::Unit(kN, y(k + 1)) - Vec::Unit(kN, y(k)) - rate * both, 0.0});
+    }
+    const auto me = static_cast<Index>(rows.size());
+    return {h, Vec::Zero(kN), Vec::Zero(kN), std::move(rows), me};
+}
+
+// The check holds the equality rows from its start, and does not add them one at a time. So does
+// the first subproblem from a warm start that names no side, because none is in force.
+TEST(EndCheck, OnAChainTheRowsAreNotAddedOneByOne) {
+    constexpr Index kFew = 10;
+    const auto chain = two_states_on_a_chain(1.5), moved = two_states_on_a_chain(1.51);
+    ASSERT_EQ(chain.me(), 84);
+    const Solved cold = solve(chain);
+    ASSERT_EQ(cold.status, SolveStatus::kOptimal) << cold.message;
+    EXPECT_EQ(cold.end.word, EndWord::kQpPassed);
+    EXPECT_LE(cold.end.iterations, kFew);
+    const Solved again = solve(chain, options(), cold.warm_start);
+    EXPECT_EQ(again.status, SolveStatus::kOptimal) << again.message;
+    EXPECT_EQ(again.iterations, 0);
+    EXPECT_EQ(again.end.word, EndWord::kQpPassed);
+    EXPECT_EQ(again.counters.qp_minor_iters, again.end.iterations);
+    EXPECT_LE(again.end.iterations, kFew);
+    const Solved warm = solve(moved, options(), cold.warm_start);
+    EXPECT_EQ(warm.status, SolveStatus::kOptimal) << warm.message;
+    EXPECT_EQ(warm.counters.start_level_used, StartLevel::kSeeded);
+    EXPECT_EQ(warm.counters.diagnostics.ip_activity_inferred, 0) << "premise: no side is named";
+    EXPECT_GE(warm.iterations, 1);
+    EXPECT_EQ(warm.end.word, EndWord::kQpPassed);
+    EXPECT_LE(warm.end.iterations, kFew);
+    EXPECT_LE(warm.counters.qp_minor_iters - warm.end.iterations, kFew);
+}
+
+// The states x_(k+1) = x_k + u_k of a chain from x_0 = 0, |u_k| <= 1, and the objective
+// (|u|^2 + |x|^2 - 40 x_20^2) / 2. At 0 no single side is in the way: the way down moves the
+// controls together, along the rows. The equality rows, held from the start, do not hide it.
+TEST(EndCheck, AWayDownAlongAChainOfRowsIsFound) {
+    using hven::test_support::QuadraticRows;
+    constexpr Index kSteps = 20, kN = 2 * kSteps + 1; // x_0 .. x_20, then u_0 .. u_19
+    Mat h = Mat::Identity(kN, kN);
+    h(kSteps, kSteps) = -39.0;
+    std::vector<QuadraticRows::Row> rows{{Mat::Zero(kN, kN), Vec::Unit(kN, 0), 0.0}};
+    for (Index k = 0; k < kSteps; ++k) {
+        rows.push_back({Mat::Zero(kN, kN),
+                        Vec::Unit(kN, k + 1) - Vec::Unit(kN, k) - Vec::Unit(kN, kSteps + 1 + k),
+                        0.0});
+    }
+    QuadraticRows m(h, Vec::Zero(kN), Vec::Zero(kN), std::move(rows), kSteps + 1);
+    m.lo.tail(kSteps).setConstant(-1.0);
+    m.up.tail(kSteps).setConstant(1.0);
+    const Solved r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_GE(r.end.left, 1);
+    // All controls at one side: x_k = k, so (20 + 2870 - 40 * 400) / 2.
+    EXPECT_NEAR(r.f, -6555.0, 1e-6);
+}
+
 // x^2/2 + y^2/2 - 2 x y + (x^2 + y^2)^2/4 over x, y >= 0: the way down from 0 needs both variables,
 // and along each alone the objective rises. The kernel does not see it and proves nothing.
 TEST(EndCheck, AWayDownThatNeedsTwoSidesIsNotSeen) {

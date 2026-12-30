@@ -2534,8 +2534,9 @@ class SqpSolverImpl {
     ///        derivatives, and not the restoration phase.
     bool end_is_checked() const noexcept;
     /// @brief THE CHECK AT AN OPTIMAL END. The first-order test has passed at `st.x`, and `st.qp`
-    ///        is the subproblem there, with the multipliers of the test. The kernel solves it in a
-    ///        fresh region, or in the smaller one after a rejected step. "Optimal" claims the first
+    ///        is the subproblem there, with the multipliers of the test. The kernel solves it from
+    ///        the zero step with the equality rows held and no other row or bound named, in a fresh
+    ///        region, or in the smaller one after a rejected step. "Optimal" claims the first
     ///        order, and no answer takes it back. Only a feasible point with a lower objective,
     ///        once reached, is more than the end, and then the status is that of the rest of the
     ///        solve.

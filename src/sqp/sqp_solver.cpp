@@ -8635,8 +8635,11 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
 #if defined(HVEN_HAS_QP_KERNEL) // elsewhere the kernel is never selected
     // A phase on the kernel always has a start (use_active_set_kernel): without a seed the activity
     // of the iterate, within the tolerance of the subproblem's rows, so that a held side hardly
-    // moves the start off them. The cold rung after it would be the same solve again.
-    if (is_restoration_sub_driver_ && kernel_alone() && !offer_hot && !have_seed) {
+    // moves the start off them. The cold rung after it would be the same solve again. So has the
+    // first subproblem from a warm start that names no activity: also where none is found, the
+    // equality rows are held from the start, which the kernel would else add one at a time.
+    const bool unhinted = mj.row.trial == 0 && st.resolved_level != StartLevel::kCold;
+    if ((is_restoration_sub_driver_ || unhinted) && kernel_alone() && !offer_hot && !have_seed) {
         if (start == nullptr) {
             Index rows = 0;
             Index bounds = 0;
@@ -8823,14 +8826,21 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     detail::KernelQpAdapter &kernel = main_kernel();
     const detail::QpInexactBounds bounds = main_kernel_bounds(); // the kernel alone, here
     const double radius = st.end.open ? st.delta : opts_.trust_region_initial;
-    // Without a seed: the activity of the last answer can hide the way down. And without the
-    // caller's declaration that H is convex, which would answer the question unasked.
+    // The activity of the last answer can hide the way down, so the start names no inequality row
+    // and no bound. The kernel holds the equality rows from any seed; without one it adds them one
+    // at a time. And without the caller's declaration that H is convex, which would answer the
+    // question unasked.
+    QpSolution no_side;
+    no_side.x = Vec::Zero(st.n);
+    no_side.bound_state.assign(static_cast<std::size_t>(st.n), BoundState::kFree);
+    no_side.ineq_active.assign(static_cast<std::size_t>(st.qp.mi()), false);
     tag_qp_dump(*engine_, is_restoration_sub_driver_, mj.row.trial, "end");
     detail::KernelQpAnswer a =
         detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, kernel, [&] {
             return solve_and_dump(
                 kernel, *engine_,
                 {.qp = st.qp,
+                 .seed = &no_side,
                  .radius = std::min(radius, opts_.qp.trust_region_radius),
                  .stop = qp_stop_,
                  .deadline = st.kernel_deadline,
