@@ -70,7 +70,7 @@ HVEN_CERT_NOINLINE void refuse_nonfinite(std::span<const double> pivot,
 
 // What a pivot has to exceed as the last of `order` labels: a part of its diagonal entry.
 double pivot_limit(std::size_t order, double diagonal) {
-    return std::max(kPivotTolerance, (static_cast<double>(order) + 1.0) * 0x1p-53) * diagonal;
+    return least_pivot_part(static_cast<Index>(order)) * diagonal;
 }
 
 // The same for candidate k where the rounding errors of the diagonal are given.
@@ -291,6 +291,10 @@ HVEN_CERT_NOINLINE void solve_body(std::span<const double> r, std::span<double> 
 }
 
 } // namespace
+
+double least_pivot_part(Index order) {
+    return std::max(kPivotTolerance, (static_cast<double>(order) + 1.0) * 0x1p-53);
+}
 
 PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit,
                                  std::span<const double> error, EqualParts equal)

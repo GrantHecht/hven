@@ -181,23 +181,36 @@ Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, Bas
     const auto count = static_cast<Index>(labels.size());
     // Without the refactorization before an end the factors can be updated ones.
     if (!e.convex && !e.declared && count <= options_.superbasic_limit && !factors_are_updated()) {
-        cert::ReducedFactor factor(count);
         LayerSolver solver(layer_, point(), superbasic_limit());
-        const ReducedStart made =
-            start_reduced_factor(columns(), hessian_, labels, solver, factor, &two_.reuse,
-                                 m_ > 0 ? estimated_condition(layer_.factor()) : 1.0);
+        const double condition = m_ > 0 ? estimated_condition(layer_.factor()) : 1.0;
         ++out_.reduced.judged_runs;
-        out_.reduced.judged_columns += made.columns;
-        out_.reduced.columns_formed += made.formed;
+        ReducedDefinite whole;
+        if (count > 0) {
+            whole = reduced_definite_at_once(columns(), hessian_, labels, solver, &two_.reuse,
+                                             condition, options_.threads);
+        }
+        out_.reduced.judged_columns += whole.columns;
+        out_.reduced.columns_formed += whole.formed;
+        ReducedReason reason = whole.reason;
+        Index pivots = count;
+        if (reason == ReducedReason::kNone && !whole.definite) {
+            cert::ReducedFactor factor(count);
+            const ReducedStart made = start_reduced_factor(columns(), hessian_, labels, solver,
+                                                           factor, &two_.reuse, condition);
+            out_.reduced.judged_columns += made.columns;
+            out_.reduced.columns_formed += made.formed;
+            reason = made.reason;
+            pivots = factor.size();
+        }
         const LayerOutcome &o = solver.outcome();
         if (o.event == LayerEvent::kStatus && o.repaired.empty() && !ends_every_solve(o.reason)) {
             unread = o.reason; // the tests have passed or failed without it
         } else if (const Work work = settle(solver); work == Work::kDone || work == Work::kEnd) {
             return work;
         }
-        if (made.reason == ReducedReason::kNone) {
+        if (reason == ReducedReason::kNone) {
             e.joint_labels = count;
-            e.joint_pivots = factor.size();
+            e.joint_pivots = pivots;
         }
     }
     f.report = cert::second_order(e);

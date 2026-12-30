@@ -571,8 +571,8 @@ TEST_F(ReducedReuseSeams, NoSolveGoesAnotherWay) {
 }
 
 // The last subproblem of HS79, to six digits: three equations, two superbasic labels. For a label
-// the first choice solves with B and with its transpose, and the proof at the end takes both over.
-// No result shows whether it does: only the number of solves.
+// the whole matrix takes one solve with B and one with its transpose, and the proof at the end
+// takes them over. No result shows whether it does: only the number of solves.
 TEST_F(ReducedReuseSeams, TheSolvesOfALastSubproblem) {
     const auto sparse = [](std::initializer_list<std::initializer_list<double>> rows) {
         SpMatRM m(static_cast<int>(rows.size()), 5);
@@ -616,10 +616,10 @@ TEST_F(ReducedReuseSeams, TheSolvesOfALastSubproblem) {
         ASSERT_EQ(results.size(), 1u);
         const KernelResult &r = results[0];
         EXPECT_EQ(r.reduced.start_columns, 2);
-        EXPECT_EQ(r.reduced.judged_columns, 4);
-        EXPECT_EQ(r.reduced.columns_formed, off ? 6 : 2);
-        EXPECT_EQ(r.factor.solves, off ? 21 : 15);
-        EXPECT_EQ(r.factor.solves + r.factor.solves_saved, 21);
+        EXPECT_EQ(r.reduced.judged_columns, 2);
+        EXPECT_EQ(r.reduced.columns_formed, off ? 4 : 2);
+        EXPECT_EQ(r.factor.solves, off ? 19 : 15);
+        EXPECT_EQ(r.factor.solves + r.factor.solves_saved, 19);
     }
 }
 

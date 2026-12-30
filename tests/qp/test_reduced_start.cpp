@@ -538,6 +538,142 @@ TEST_F(ReducedStartTest, RandomProblems) {
     EXPECT_LE(fewer, 15);
 }
 
+// Where the whole matrix is definite beyond its margin, every pivot passes with the same condition.
+TEST_F(ReducedStartTest, DefiniteAtOnceMeansThatEveryPivotPasses) {
+    constexpr std::size_t n = 8;
+    const Labels all{0, 1, 2, 3, 4, 5, 6, 7};
+    const Labels starts(n + 1, 0);
+    const hven::detail::cert::SparseColumns a{0, starts, {}, {}};
+    Never solver;
+    Draw draw(20261230);
+    int definite = 0;
+    int not_definite = 0;
+    for (int round = 0; round < 400; ++round) {
+        SCOPED_TRACE(round);
+        Dense dense(n, Values(n, 0.0));
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = i; j < n; ++j) {
+                const double v = static_cast<double>(draw.below(7) - 3);
+                dense[i][j] = v;
+                dense[j][i] = v;
+            }
+        }
+        const double d = static_cast<double>(4 + draw.below(11));
+        for (std::size_t i = 0; i < n; ++i) {
+            dense[i][i] += d;
+        }
+        const Hessian stored(dense);
+        const CheckedHessian checked(stored.view());
+        for (const double condition : {1.0, 1e10, 1e13, 1e14}) {
+            SCOPED_TRACE(condition);
+            const ReducedDefinite whole =
+                reduced_definite_at_once(a, checked, all, solver, nullptr, condition);
+            ASSERT_EQ(whole.reason, ReducedReason::kNone);
+            if (!whole.definite) {
+                ++not_definite;
+                continue;
+            }
+            ++definite;
+            ReducedFactor factor(n);
+            const ReducedStart s =
+                start_reduced_factor(a, checked, all, solver, factor, nullptr, condition);
+            EXPECT_EQ(s.reason, ReducedReason::kNone);
+            EXPECT_EQ(s.stop, Stop::kNoCandidate);
+            EXPECT_EQ(factor.size(), static_cast<Index>(n));
+        }
+    }
+    EXPECT_GE(definite, 50);
+    EXPECT_GE(not_definite, 50);
+}
+
+// One row x0 + x1 = 0, x0 basic, H = 1: z = (-1, 1), M = 2, and
+// error = 10 u condition (1 + 1) 1^2 = 20 u condition; at 2^50 it is 2.5 > M.
+TEST_F(ReducedStartTest, DefiniteAtOnceOfOneLabelFollowsTheCondition) {
+    const Scene t{Problem::from_rows({{1.0, 1.0}})};
+    BasisLayer layer;
+    ASSERT_EQ(layer
+                  .start(t.p.view(), t.box(), std::vector<S>{S::kBasic, S::kNonbasic, S::kNonbasic},
+                         t.point())
+                  .event,
+              LayerEvent::kDone);
+    LayerSolver solver(layer, t.point());
+    const Hessian h(Dense{{1.0, 0.0}, {0.0, 1.0}});
+    const CheckedHessian checked(h.view());
+    const hven::detail::cert::SparseColumns a{t.p.m, t.p.start, t.p.row, t.p.value};
+    const Labels candidates{1};
+    for (const auto &[condition, definite] : {std::pair{1.0, true}, std::pair{0x1p50, false}}) {
+        SCOPED_TRACE(condition);
+        const ReducedDefinite whole =
+            reduced_definite_at_once(a, checked, candidates, solver, nullptr, condition);
+        EXPECT_EQ(whole.reason, ReducedReason::kNone);
+        EXPECT_EQ(whole.definite, definite);
+        EXPECT_EQ(whole.columns, 1);
+        ReducedFactor factor(1);
+        const ReducedStart s =
+            start_reduced_factor(a, checked, candidates, solver, factor, nullptr, condition);
+        EXPECT_EQ(s.reason, ReducedReason::kNone);
+        EXPECT_EQ(s.stop, definite ? Stop::kNoCandidate : Stop::kPivot);
+        EXPECT_EQ(factor.size(), definite ? 1 : 0);
+        EXPECT_EQ(s.columns, definite ? 2 : 1);
+    }
+}
+
+// With x0 basic, z = (1/3, 1): M = 15/9 + h11 and its estimated error is 10 u (15 - h11).
+// At the first h11, the two computed entries of M lie on opposite sides of that error.
+TEST_F(ReducedStartTest, TheSmallerDiagonalEntryDecides) {
+    const Scene t{Problem::from_rows({{3.0, -1.0}})};
+    BasisLayer layer;
+    ASSERT_EQ(layer
+                  .start(t.p.view(), t.box(), std::vector<S>{S::kBasic, S::kNonbasic, S::kNonbasic},
+                         t.point())
+                  .event,
+              LayerEvent::kDone);
+    LayerSolver solver(layer, t.point());
+    const hven::detail::cert::SparseColumns a{t.p.m, t.p.start, t.p.row, t.p.value};
+    const Labels candidates{1};
+    struct Result {
+        ReducedDefinite whole;
+        ReducedStart start;
+        Index size;
+    };
+    const auto run = [&](double last) {
+        const Hessian h(Dense{{15.0, 0.0}, {0.0, last}});
+        const CheckedHessian checked(h.view());
+        const ReducedDefinite whole =
+            reduced_definite_at_once(a, checked, candidates, solver, nullptr, 1.0);
+        ReducedFactor factor(1);
+        const ReducedStart s =
+            start_reduced_factor(a, checked, candidates, solver, factor, nullptr, 1.0);
+        return Result{whole, s, factor.size()};
+    };
+
+    for (const auto &[last, definite] :
+         {std::pair{-1.666666666666648, false}, std::pair{-1.6666666666666, true}}) {
+        SCOPED_TRACE(last);
+        const Result r = run(last);
+        EXPECT_EQ(r.whole.reason, ReducedReason::kNone);
+        EXPECT_EQ(r.start.reason, ReducedReason::kNone);
+        EXPECT_EQ(r.whole.definite, definite);
+        EXPECT_EQ(r.start.stop, definite ? Stop::kNoCandidate : Stop::kPivot);
+        EXPECT_EQ(r.size, definite ? 1 : 0);
+    }
+
+    for (const double toward : {-kInf, kInf}) {
+        double last = -1.666666666666648;
+        for (int step = 0; step < 100; ++step) {
+            last = std::nextafter(last, toward);
+            SCOPED_TRACE(last);
+            const Result r = run(last);
+            ASSERT_EQ(r.whole.reason, ReducedReason::kNone);
+            ASSERT_EQ(r.start.reason, ReducedReason::kNone);
+            if (r.whole.definite) {
+                EXPECT_EQ(r.start.stop, Stop::kNoCandidate);
+                EXPECT_EQ(r.size, 1);
+            }
+        }
+    }
+}
+
 // A low-rank part alone makes H have an entry, and the start forms the same factor as its full
 // matrix.
 TEST_F(ReducedStartTest, ALowRankPartCountsAsAnEntry) {

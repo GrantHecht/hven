@@ -610,7 +610,9 @@ struct ReducedCounters {
                                ///< end, together with what else is left in a column of it
     // The factorizations of the finished points (finished_point.h).
     Index judged_runs = 0;
-    Index judged_columns = 0; ///< each label once for its diagonal entry and once for its pivot
+    /// Each label once for the whole matrix; where that is not found definite, once more for its
+    /// diagonal entry and once for its pivot.
+    Index judged_columns = 0;
     // The units of the reduced Hessian in a proof (ReducedRun), over its columns.
     Index unit_columns = 0;      ///< columns whose unit is not 1
     Index unit_exponent_max = 0; ///< the largest magnitude of the exponent of a unit

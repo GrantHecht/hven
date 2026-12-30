@@ -5,7 +5,10 @@
 // Backend routing as dense_spectral.cpp: MKL's LAPACKE, or the Accelerate shim where
 // HVEN_USE_ACCELERATE_LAPACK is defined.
 
+#include <cmath>
+#include <cstddef>
 #include <stdexcept>
+#include <vector>
 
 #include <fmt/format.h>
 
@@ -47,6 +50,59 @@ int dense_cholesky(MatRef a, int threads) {
     const auto lda = static_cast<lapack_int>(a.outerStride());
     const lapack_int info = LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'U', n, a.data(), lda);
     return static_cast<int>(info);
+}
+
+bool scaled_definite_beyond(MatRef a, double margin, int threads) {
+    if (a.rows() != a.cols() || threads < 0) {
+        (void)dense_cholesky(a, threads); // throws
+    }
+    const Index n = a.rows();
+    if (!(std::isfinite(margin) && margin >= 0.0)) {
+        return false;
+    }
+    if (n == 0) {
+        return true;
+    }
+    const double size = static_cast<double>(n);
+    const double shift = margin + size * (size + 5.0) * 0x1p-53;
+    if (!(shift < 1.0)) {
+        return false;
+    }
+    for (Index k = 0; k < n; ++k) {
+        const double diagonal = a(k, k);
+        if (!(std::isfinite(diagonal) && diagonal > 0.0)) {
+            return false;
+        }
+    }
+    std::vector<double> scale(static_cast<std::size_t>(n));
+    for (Index k = 0; k < n; ++k) {
+        scale[static_cast<std::size_t>(k)] = 1.0 / std::sqrt(a(k, k));
+    }
+    for (Index j = 0; j < n; ++j) {
+        const double sj = scale[static_cast<std::size_t>(j)];
+        bool inside = true;
+        for (Index i = 0; i < j; ++i) {
+            const double entry = (a(i, j) * scale[static_cast<std::size_t>(i)]) * sj;
+            a(i, j) = entry;
+            if (!(std::fabs(entry) < 1.0)) {
+                inside = false;
+            }
+        }
+        if (!inside) {
+            return false;
+        }
+        a(j, j) = 1.0 - shift;
+    }
+    if (dense_cholesky(a, threads) != 0) {
+        return false;
+    }
+    for (Index k = 0; k < n; ++k) {
+        const double diagonal = a(k, k);
+        if (!(std::isfinite(diagonal) && diagonal > 0.0)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace hven::linear

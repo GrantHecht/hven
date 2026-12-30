@@ -121,9 +121,11 @@ class ReducedSpaceSeams : public ::testing::Test {
 
 // ---- the solves of the judgement ---------------------------------------------------------------
 
-// min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 with x0 + x1 = 2: (1, 1), one superbasic label. The judgement
-// solves three times: once for the diagonal entry of the label and twice for its column, if that
-// takes nothing over from the loop. The answers of these solves are what is altered here.
+// min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 with x0 + x1 = 2: (1, 1), one superbasic label. The
+// judgement forms the whole matrix: one solve with B for its direction and one with its transpose
+// for its column, if that takes nothing over from the loop. Where the whole matrix is refused, the
+// way by pivots forms it once more and solves for it twice. The answers of these solves are what
+// is altered here.
 class JudgedSolves : public ReducedSpaceSeams {
   protected:
     void SetUp() override { reset(); }
@@ -131,7 +133,40 @@ class JudgedSolves : public ReducedSpaceSeams {
         ReducedSpaceSeams::reset();
         Reuse::off = true;
     }
-    enum Which { kDiagonal, kColumn, kSecondSolution };
+    // The solves in order within a judgement, the whole matrix first where it is refused.
+    enum Which {
+        kDiagonal,      // whole matrix: B solve for the direction
+        kColumn,        // whole matrix: B' solve for the column
+        kPivotDiagonal, // refused whole: B solve for the diagonal
+        kPivotColumn,   // refused whole: B solve for the column
+        kPivotSecond,   // refused whole: B' solve for the column
+    };
+    struct Case {
+        Which which;
+        bool refuse_whole;
+    };
+    // Every solve of the judgement now, and every one of the way by pivots.
+    static std::vector<Case> cases() {
+        return {{kDiagonal, false},
+                {kColumn, false},
+                {kPivotDiagonal, true},
+                {kPivotColumn, true},
+                {kPivotSecond, true}};
+    }
+    // Columns formed at the judgement when the solve at `which` fails.
+    static Index failed_columns(Which which) {
+        switch (which) {
+        case kDiagonal:
+        case kColumn:
+            return 1;
+        case kPivotDiagonal:
+            return 2;
+        case kPivotColumn:
+        case kPivotSecond:
+            return 3;
+        }
+        return 0;
+    }
     // The answer of one solve in the first `judgements` judgements, `times` times in a row. One
     // wrong solution is still repaired by its refinement, two are not.
     static void spoil(Which which, Fault fault, int judgements = 1, int times = 1) {
@@ -165,9 +200,8 @@ TEST_F(JudgedSolves, WithoutASurprise) {
     EXPECT_NEAR(r.x[1], 1.0, 1e-13);
     EXPECT_EQ(r.counters.exit_answer_discarded, 0);
     EXPECT_EQ(r.reduced.judged_runs, 1);
-    EXPECT_EQ(r.reduced.judged_columns, 2);
-    EXPECT_EQ(solves, (std::vector<Lu::Solve>{Lu::Solve::kForward, Lu::Solve::kForward,
-                                              Lu::Solve::kTranspose}));
+    EXPECT_EQ(r.reduced.judged_columns, 1);
+    EXPECT_EQ(solves, (std::vector<Lu::Solve>{Lu::Solve::kForward, Lu::Solve::kTranspose}));
     // With what the loop has kept nothing is left to solve, and the end is the same.
     Lu::on_solve = nullptr;
     solves.clear();
@@ -175,15 +209,17 @@ TEST_F(JudgedSolves, WithoutASurprise) {
     const KernelResult kept = solve(q, h);
     expect_end(kept, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
     EXPECT_EQ(kept.x, r.x);
-    EXPECT_EQ(kept.reduced.judged_columns, 2);
+    EXPECT_EQ(kept.reduced.judged_columns, 1);
     EXPECT_TRUE(solves.empty());
 }
 
 TEST_F(JudgedSolves, ARepairDiscardsTheAnswer) {
     const KernelResult plain = solve(q, h);
-    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
-        SCOPED_TRACE(which);
+    for (const Case &c : cases()) {
+        const Which which = c.which;
+        SCOPED_TRACE(static_cast<int>(which));
         reset();
+        Reuse::refuse_whole = c.refuse_whole;
         spoil(which, Fault::kDependent);
         KernelResult r = solve(q, h);
         expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
@@ -194,6 +230,7 @@ TEST_F(JudgedSolves, ARepairDiscardsTheAnswer) {
         EXPECT_GT(r.iterations, plain.iterations);
         // The same with no iteration left after the discarded answer.
         reset();
+        Reuse::refuse_whole = c.refuse_whole;
         spoil(which, Fault::kDependent);
         options.max_iterations = plain.iterations;
         r = solve(q, h);
@@ -205,6 +242,7 @@ TEST_F(JudgedSolves, ARepairDiscardsTheAnswer) {
         EXPECT_NE(r.multiplier_state, MultiplierState::kTested);
         EXPECT_EQ(r.superbasics, 2);
     }
+    Reuse::refuse_whole = false;
 }
 
 // The mode is lost at the event of the repair: the tests of the point were of other labels.
@@ -244,6 +282,21 @@ TEST_F(ReducedSpaceSeams, AHeldLabelNeedsRoomInTheFactorizationToo) {
     EXPECT_EQ(r.finished->evidence.joint_labels, 2);
 }
 
+// Two labels at an end. The whole matrix costs one column for each; refused, it is formed once for
+// the matrix and twice more for the pivots: three for each.
+TEST_F(ReducedSpaceSeams, TheCostOfTheJudgementWithAndWithoutTheWholeMatrix) {
+    const Qp two{{}, {}, {kFree, kFree}};
+    const std::vector<Point> h{{1.0, 0.5}, {0.5, 0.75}};
+    const KernelResult off = solve(two, h);
+    expect_end(off, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
+    EXPECT_EQ(off.reduced.judged_columns, 2);
+    Reuse::refuse_whole = true;
+    const KernelResult on = solve(two, h);
+    Reuse::refuse_whole = false;
+    expect_end(on, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
+    EXPECT_EQ(on.reduced.judged_columns, 6);
+}
+
 // The same where the loop had stopped before it was done: the stop is void with its answer.
 TEST_F(JudgedSolves, ARepairDiscardsAStop) {
     spoil(kColumn, Fault::kDependent);
@@ -259,10 +312,11 @@ TEST_F(JudgedSolves, ARepairCanLeaveTooManyLabels) {
     options.superbasic_limit = 1;
     const KernelResult plain = solve(q, h);
     expect_end(plain, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
-    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
-        SCOPED_TRACE(which);
+    for (const Case &c : cases()) {
+        SCOPED_TRACE(static_cast<int>(c.which));
         reset();
-        spoil(which, Fault::kDependent);
+        Reuse::refuse_whole = c.refuse_whole;
+        spoil(c.which, Fault::kDependent);
         const KernelResult r = solve(q, h);
         EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
         EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
@@ -272,6 +326,7 @@ TEST_F(JudgedSolves, ARepairCanLeaveTooManyLabels) {
         EXPECT_EQ(r.row_multipliers, Point{0.0});
         EXPECT_EQ(r.bound_multipliers, (Point{0.0, 0.0}));
     }
+    Reuse::refuse_whole = false;
 }
 
 // The same at a stop. The factor has gone with the repair, and the end is not counted as one that
@@ -290,10 +345,11 @@ TEST_F(JudgedSolves, AStopThatEndsAtARepairHasNoFactorToSpeakOf) {
 // then x1, and after that no column may take the place of the slack.
 TEST_F(JudgedSolves, ARepairAtEveryJudgementComesToAnEnd) {
     options.max_iterations = 1000;
-    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
-        SCOPED_TRACE(which);
+    for (const Case &c : cases()) {
+        SCOPED_TRACE(static_cast<int>(c.which));
         reset();
-        spoil(which, Fault::kDependent, 1000);
+        Reuse::refuse_whole = c.refuse_whole;
+        spoil(c.which, Fault::kDependent, 1000);
         const KernelResult r = solve(q, h);
         EXPECT_LT(r.iterations, 100);
         EXPECT_EQ(r.status, KernelStatus::kInexact);
@@ -301,18 +357,21 @@ TEST_F(JudgedSolves, ARepairAtEveryJudgementComesToAnEnd) {
         EXPECT_EQ(r.counters.exit_answer_discarded, 4);
         EXPECT_EQ(r.optimality.repaired_columns, 4);
     }
+    Reuse::refuse_whole = false;
 }
 
 // A solve that fails with every factorization that the layer tries costs the statement only.
 TEST_F(JudgedSolves, AStatusCostsTheStatementOnly) {
     const KernelResult plain = solve(q, h);
-    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
+    for (const Case &c : cases()) {
         for (const auto &[fault, reason] :
              {std::pair{Fault::kNotFinite, BasisReason::kNonfiniteSolve},
               std::pair{Fault::kWrong, BasisReason::kSolveResidual}}) {
-            SCOPED_TRACE(testing::Message() << which << " " << static_cast<int>(fault));
+            SCOPED_TRACE(testing::Message()
+                         << static_cast<int>(c.which) << " " << static_cast<int>(fault));
             reset();
-            spoil(which, fault, 1, 1000);
+            Reuse::refuse_whole = c.refuse_whole;
+            spoil(c.which, fault, 1, 1000);
             const KernelResult r = solve(q, h);
             expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                        Report::kUnverified);
@@ -320,10 +379,11 @@ TEST_F(JudgedSolves, AStatusCostsTheStatementOnly) {
             EXPECT_TRUE(r.finished->caps.passed());
             expect_the_same(r, plain);
             EXPECT_EQ(r.counters.exit_answer_discarded, 0);
-            EXPECT_EQ(r.reduced.judged_columns, which == kDiagonal ? 1 : 2);
+            EXPECT_EQ(r.reduced.judged_columns, failed_columns(c.which));
             EXPECT_EQ(r.finished->evidence.joint_labels, -1);
         }
     }
+    Reuse::refuse_whole = false;
 }
 
 // Where no factorization is left the search has nothing to solve with. The bound of x2 is weakly
@@ -373,10 +433,11 @@ TEST_F(JudgedSolves, FreshFactorsOfTheSameBasisChangeNothing) {
     Lu::on_factorize = count;
     const KernelResult plain = solve(q, h);
     const int before = made;
-    for (const Which which : {kDiagonal, kColumn, kSecondSolution}) {
-        SCOPED_TRACE(which);
+    for (const Case &c : cases()) {
+        SCOPED_TRACE(static_cast<int>(c.which));
         reset();
-        spoil(which, Fault::kWrong, 1, 2);
+        Reuse::refuse_whole = c.refuse_whole;
+        spoil(c.which, Fault::kWrong, 1, 2);
         Lu::on_factorize = count;
         made = 0;
         const KernelResult r = solve(q, h);
@@ -384,8 +445,9 @@ TEST_F(JudgedSolves, FreshFactorsOfTheSameBasisChangeNothing) {
         expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kIndicated);
         expect_the_same(r, plain);
         EXPECT_EQ(r.counters.exit_answer_discarded, 0);
-        EXPECT_EQ(r.reduced.judged_columns, 2);
+        EXPECT_EQ(r.reduced.judged_columns, c.refuse_whole ? 3 : 1);
     }
+    Reuse::refuse_whole = false;
 }
 
 // Where the answer is known without them nothing is solved.

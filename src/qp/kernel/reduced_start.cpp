@@ -71,6 +71,125 @@ ReducedReason finish_kept_column(const cert::ReducedBasis &basis, const BasicLab
     return why == ReducedReason::kNone ? finish_reduced_column(basis, column, bounds) : why;
 }
 
+// The diagonal entry z'Hz of `column`, summed by fma in order.
+double diagonal_entry(const ReducedColumn &column) {
+    double entry = 0.0;
+    for (std::size_t j = 0; j < column.z.size(); ++j) {
+        entry = std::fma(column.z[j], column.h_z[j], entry);
+    }
+    return entry;
+}
+
+// The estimated rounding error of the diagonal entry z'Hz of `column`, with `condition`.
+double diagonal_error(const cert::SymCsrView &view, double sparse_unit, const ReducedColumn &column,
+                      double condition) {
+    double largest = 0.0;
+    for (const double v : column.z) {
+        largest = std::max(largest, std::fabs(v));
+    }
+    double unit = sparse_unit; // for a z with the largest entry 1
+    if (!cert::low_rank_empty(view.low_rank)) {
+        unit += cert::low_rank_active_entries(view.low_rank, column.z);
+    }
+    unit *= kEntryRounding * condition;
+    return unit * largest * largest;
+}
+
+// Forms the columns of the reduced Hessian over `candidates`, one after the other in `column`.
+struct ColumnFormer {
+    const cert::SparseColumns &a;
+    const cert::CheckedHessian &h;
+    std::span<const Index> candidates;
+    BasisSolver &solver;
+    ReducedReuse *kept;
+    BasicLabels began;
+    ReducedColumn column;
+
+    ColumnFormer(const cert::SparseColumns &a_, const cert::CheckedHessian &h_,
+                 std::span<const Index> candidates_, BasisSolver &solver_, ReducedReuse *kept_)
+        : a(a_), h(h_), candidates(candidates_), solver(solver_), kept(kept_),
+          began(basic_labels(a_, candidates_, solver_)) {}
+
+    [[nodiscard]] cert::ReducedBasis basis(std::span<const Index> labels) const {
+        return {a, began.labels, std::span(began.marks).first(at(a.cols())), labels, {}};
+    }
+
+    // Candidate k: its direction and H z. True: go on, `finite` says whether they can be used.
+    template <typename Out> bool form(Out &out, std::size_t k, bool &finite) {
+        ++out.columns;
+        ColumnCost cost;
+        const ReducedReason why = start_kept_column(basis(candidates.subspan(k, 1)), h, began,
+                                                    solver, kept, column, cost);
+        out.formed += cost.made ? 1 : 0;
+#ifdef HVEN_TESTING
+        if (!cost.made) {
+            compare_with_solved(basis(candidates.subspan(k, 1)), h, began, solver, column);
+        }
+#endif
+        finite = why == ReducedReason::kNone;
+        if (finite || why == ReducedReason::kNotFinite) {
+            return true;
+        }
+        out.reason = why;
+        out.label = candidates[k];
+        return false;
+    }
+
+    // The last of the first k + 1 candidates in the basis.
+    ReducedReason finish_whole(std::size_t k) {
+        ColumnCost cost;
+        return finish_kept_column(basis(candidates.first(k + 1)), began, solver, kept, column, cost,
+                                  false);
+    }
+
+    // Forms the whole matrix, its diagonal and its errors. True: a solve failed, as in out.
+    template <typename Out>
+    bool whole_matrix(Out &out, std::vector<double> &matrix, std::vector<double> &diagonal,
+                      std::vector<double> &error, const cert::SymCsrView &view,
+                      const std::optional<double> &condition, double sparse_unit, bool &usable) {
+        const std::size_t count = candidates.size();
+        matrix.assign(count * count, 0.0);
+        diagonal.assign(count, 0.0);
+        error.assign(condition ? count : 0, 0.0);
+        usable = true;
+        for (std::size_t k = 0; k < count; ++k) {
+            bool finite = false;
+            if (!form(out, k, finite)) {
+                return true;
+            }
+            if (!finite) {
+                usable = false;
+                break;
+            }
+            const ReducedReason why = finish_whole(k);
+            if (why != ReducedReason::kNone) {
+                if (why == ReducedReason::kNotFinite) {
+                    usable = false;
+                    break;
+                }
+                out.reason = why;
+                out.label = candidates[k];
+                return true;
+            }
+            const std::vector<double> &found = column.residuals.entry;
+            for (std::size_t i = 0; i < k; ++i) {
+                matrix[i + k * count] = found[i];
+            }
+            double entry = found[k];
+            if (condition) {
+                const double sum = diagonal_entry(column);
+                entry = std::isnan(entry) || std::isnan(sum) ? kNaN : std::min(entry, sum);
+            }
+            matrix[k + k * count] = entry;
+            diagonal[k] = entry;
+            if (condition) {
+                error[k] = diagonal_error(view, sparse_unit, column, *condition);
+            }
+        }
+        return false;
+    }
+};
+
 } // namespace
 
 ReducedEntries reduced_entries(const cert::SparseColumns &a, const cert::CheckedHessian &h,
@@ -128,33 +247,7 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
         return out;
     }
     const std::size_t count = candidates.size();
-    const BasicLabels began = basic_labels(a, candidates, solver);
-    const auto basis = [&](std::span<const Index> labels) {
-        return cert::ReducedBasis{
-            a, began.labels, std::span(began.marks).first(at(a.cols())), labels, {}};
-    };
-    ReducedColumn column;
-    // z and H z of candidate k. True: go on, `finite` says whether they can be used.
-    const auto form = [&](std::size_t k, bool &finite) {
-        ++out.columns;
-        ColumnCost cost;
-        const ReducedReason why = start_kept_column(basis(candidates.subspan(k, 1)), h, began,
-                                                    solver, kept, column, cost);
-        out.formed += cost.made ? 1 : 0;
-#ifdef HVEN_TESTING
-        if (!cost.made) {
-            compare_with_solved(basis(candidates.subspan(k, 1)), h, began, solver, column);
-        }
-#endif
-        finite = why == ReducedReason::kNone;
-        if (finite || why == ReducedReason::kNotFinite) {
-            return true;
-        }
-        out.reason = why;
-        out.label = candidates[k];
-        return false;
-    };
-
+    ColumnFormer former{a, h, candidates, solver, kept};
     const cert::SymCsrView view = h.view();
     const bool has_entry =
         (view.n > 0 && view.outer[view.n] > 0) || view.low_rank.p + view.low_rank.q > 0;
@@ -164,35 +257,13 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
     // matrix is formed and factored at once. True: `out` is the answer, also where a solve with
     // the basis failed. False: it was refused, and the way below begins with the first candidate.
     const auto try_whole_factor = [&]() -> bool {
-        std::vector<double> matrix(count * count);
-        std::vector<double> whole_diagonal(count);
-        bool usable = true;
-        for (std::size_t k = 0; k < count; ++k) {
-            bool finite = false;
-            if (!form(k, finite)) {
-                return true;
-            }
-            if (!finite) {
-                usable = false;
-                break;
-            }
-            ColumnCost cost;
-            const ReducedReason why = finish_kept_column(basis(candidates.first(k + 1)), began,
-                                                         solver, kept, column, cost, false);
-            if (why != ReducedReason::kNone) {
-                if (why == ReducedReason::kNotFinite) {
-                    usable = false;
-                    break;
-                }
-                out.reason = why;
-                out.label = candidates[k];
-                return true;
-            }
-            const std::vector<double> &found = column.residuals.entry;
-            for (std::size_t i = 0; i <= k; ++i) {
-                matrix[i + k * count] = found[i];
-            }
-            whole_diagonal[k] = found[k];
+        std::vector<double> matrix;
+        std::vector<double> whole_diagonal;
+        std::vector<double> whole_error;
+        bool usable = false;
+        if (former.whole_matrix(out, matrix, whole_diagonal, whole_error, view, condition, 0.0,
+                                usable)) {
+            return true;
         }
 #ifdef HVEN_TESTING
         if (testing::ReducedReuseSeam::refuse_whole) {
@@ -225,24 +296,12 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
         }
         for (std::size_t k = 0; k < count; ++k) {
             bool finite = false;
-            if (!form(k, finite)) {
+            if (!former.form(out, k, finite)) {
                 return out;
             }
-            for (std::size_t j = 0; finite && j < column.z.size(); ++j) {
-                diagonal[k] = std::fma(column.z[j], column.h_z[j], diagonal[k]);
-            }
-            diagonal[k] = finite ? diagonal[k] : kNaN;
+            diagonal[k] = finite ? diagonal_entry(former.column) : kNaN;
             if (condition) {
-                double largest = 0.0;
-                for (const double v : column.z) {
-                    largest = std::max(largest, std::fabs(v));
-                }
-                double unit = sparse_unit; // of `error`, for a z with the largest entry 1
-                if (!cert::low_rank_empty(view.low_rank)) {
-                    unit += cert::low_rank_active_entries(view.low_rank, column.z);
-                }
-                unit *= kEntryRounding * *condition;
-                error[k] = unit * largest * largest;
+                error[k] = diagonal_error(view, sparse_unit, former.column, *condition);
             }
         }
     }
@@ -262,7 +321,7 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
     while (choice.next() >= 0) {
         const std::size_t k = at(choice.next());
         bool finite = false;
-        if (!form(k, finite)) {
+        if (!former.form(out, k, finite)) {
             return out;
         }
         std::fill(entries.begin(), entries.end(), kNaN); // refused, if it is not finite
@@ -271,14 +330,15 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
             std::rotate(labels.begin() + static_cast<std::ptrdiff_t>(k),
                         labels.begin() + static_cast<std::ptrdiff_t>(k) + 1, labels.end());
             ColumnCost cost;
-            const ReducedReason why = finish_kept_column(basis(labels), began, solver, kept, column,
-                                                         cost, condition.has_value());
+            const ReducedReason why =
+                finish_kept_column(former.basis(labels), former.began, solver, kept, former.column,
+                                   cost, condition.has_value());
             if (why != ReducedReason::kNone && why != ReducedReason::kNotFinite) {
                 out.reason = why;
                 out.label = candidates[k];
                 return out;
             }
-            const std::vector<double> &found = column.residuals.entry;
+            const std::vector<double> &found = former.column.residuals.entry;
             std::copy(found.begin(), found.end(), entries.begin());
             std::rotate(entries.begin() + static_cast<std::ptrdiff_t>(k), entries.end() - 1,
                         entries.end());
@@ -287,6 +347,66 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
     }
     out.stop = choice.stop();
     factor.start(choice, candidates);
+    return out;
+}
+
+ReducedDefinite reduced_definite_at_once(const cert::SparseColumns &a,
+                                         const cert::CheckedHessian &h,
+                                         std::span<const Index> candidates, BasisSolver &solver,
+                                         ReducedReuse *kept, std::optional<double> condition,
+                                         int threads) {
+#ifdef HVEN_TESTING
+    if (testing::ReducedReuseSeam::off) {
+        kept = nullptr;
+    }
+#endif
+    check_reduced_input(a, h, candidates);
+    if (!std::is_sorted(candidates.begin(), candidates.end())) {
+        throw std::invalid_argument("reduced factor: the candidates are not in order");
+    }
+    ReducedDefinite out;
+    if (!cert::FpEnvGuard::supported()) {
+        out.reason = ReducedReason::kUnsupported;
+        return out;
+    }
+    const std::size_t count = candidates.size();
+    ColumnFormer former{a, h, candidates, solver, kept};
+    const cert::SymCsrView view = h.view();
+    const bool has_entry =
+        (view.n > 0 && view.outer[view.n] > 0) || view.low_rank.p + view.low_rank.q > 0;
+    if (count == 0 || !has_entry) {
+        return out;
+    }
+    double sparse_unit = 0.0;
+    for (Index t = 0; t < view.outer[view.n]; ++t) {
+        sparse_unit += std::fabs(view.values[t]);
+    }
+    std::vector<double> matrix;
+    std::vector<double> diagonal;
+    std::vector<double> error;
+    bool usable = false;
+    if (former.whole_matrix(out, matrix, diagonal, error, view, condition, sparse_unit, usable)) {
+        return out;
+    }
+#ifdef HVEN_TESTING
+    if (testing::ReducedReuseSeam::refuse_whole) {
+        usable = false;
+    }
+#endif
+    if (!usable) {
+        return out;
+    }
+    double margin = cert::least_pivot_part(static_cast<Index>(count));
+    for (std::size_t k = 0; k < error.size(); ++k) {
+        const double part = error[k] / diagonal[k];
+        if (std::isnan(part)) {
+            return out;
+        }
+        margin = std::max(margin, part);
+    }
+    Eigen::Map<hven::Mat> dense(matrix.data(), static_cast<Index>(count),
+                                static_cast<Index>(count));
+    out.definite = hven::linear::scaled_definite_beyond(dense, margin, threads);
     return out;
 }
 

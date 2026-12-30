@@ -38,6 +38,9 @@
 
 namespace hven::detail::cert {
 
+/// The part max(100, order + 1) u of the limit of a pivot, u = 2^-53.
+[[nodiscard]] double least_pivot_part(Index order);
+
 /// Which superbasic labels a factor can take in, from the entries of M: a partial Cholesky
 /// factorization with diagonal interchanges.
 ///

@@ -72,6 +72,32 @@ start_reduced_factor(const cert::SparseColumns &a, const cert::CheckedHessian &h
                      cert::ReducedFactor &factor, ReducedReuse *kept = nullptr,
                      std::optional<double> condition = {}, bool at_once = false, int threads = 1);
 
+/// Whether every pivot of start_reduced_factor() with this `condition` would pass its limit, in any
+/// order, from one factorization. M is formed for all candidates with the estimated error of each
+/// diagonal entry as there. M_kk is the smaller of the two values that the pivots use.
+/// S = D^(-1/2) M D^(-1/2), D = diag M, is asked for a smallest eigenvalue
+/// above `margin`, the largest of error[k] / M_kk and of max(100, n + 1) u, u = 2^-53
+/// (scaled_definite_beyond()): a pivot of any order is at least that eigenvalue times its M_kk. So
+/// `definite` says of each pivot that it is beyond its own error, as there, and not that M is
+/// positive definite whatever the errors of its entries do together. It is an estimate, no proof.
+struct ReducedDefinite {
+    ReducedReason reason = ReducedReason::kNone; ///< as ReducedStart
+    Index label = -1;                            ///< as ReducedStart
+    bool definite = false;
+    Index columns = 0; ///< needed: one for each candidate
+    Index formed = 0;  ///< of these, those that `kept` did not have
+};
+/// `candidates`, `kept` and `condition` as in start_reduced_factor(); `threads` as in
+/// dense_cholesky(). Not definite for no candidates, for H without an entry, for a column that is
+/// not finite and for a NaN in the errors. A solve that fails gives its reason and label as in
+/// ReducedStart.
+/// @throws std::invalid_argument as start_reduced_factor().
+[[nodiscard]] ReducedDefinite
+reduced_definite_at_once(const cert::SparseColumns &a, const cert::CheckedHessian &h,
+                         std::span<const Index> candidates, BasisSolver &solver,
+                         ReducedReuse *kept = nullptr, std::optional<double> condition = {},
+                         int threads = 1);
+
 /// The column of M for the last of `labels`, in their order: what ReducedFactor::append() takes.
 struct ReducedEntries {
     ReducedReason reason; ///< not kNone: `entry` is of no use

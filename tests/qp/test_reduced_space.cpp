@@ -216,7 +216,7 @@ class ReducedSpaceOfTwo : public ReducedSpace {
         EXPECT_EQ(r.x[0], 0.0);
         EXPECT_NEAR(r.bound_multipliers[0], 0.5, 1e-13);
         EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kSuperbasic}));
-        EXPECT_EQ(r.reduced.judged_columns, 2);
+        EXPECT_EQ(r.reduced.judged_columns, 1);
     }
     Qp q{{}, {}, {{0.0, 5.0}, {0.0, 5.0}}};
     const Hessian h{{{5.0, 2.0}, {2.0, 1.0}}};
@@ -266,7 +266,7 @@ TEST_F(ReducedSpace, ASlackIsJudgedWithTheOthers) {
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertified, {1.0, -1.0});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kSuperbasic, S::kSuperbasic}));
     EXPECT_EQ(r.reduced.judged_runs, 1);
-    EXPECT_EQ(r.reduced.judged_columns, 4);
+    EXPECT_EQ(r.reduced.judged_columns, 2);
     EXPECT_EQ(r.finished->evidence.joint_pivots, 2);
     EXPECT_NEAR(r.row_multipliers.at(0), 0.0, 1e-13);
     EXPECT_EQ(hven::kernel_test::strict_defect(in, r), "");

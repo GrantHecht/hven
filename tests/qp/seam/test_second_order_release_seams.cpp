@@ -836,10 +836,11 @@ TEST_F(SecondOrderRelease, NoSearchAtAnEndThatIsVerified) {
     EXPECT_EQ(r.search.searches, 0);
 }
 
-// Each of 300 variables is blocked by the row. The search is a part of the solve and not all of it:
-// 200 solves and a quarter of the others, which are 300 for the factorization and a few more.
+// Each of 1000 variables is blocked by the row. The search is a part of the solve and not all of
+// it: 200 solves and a quarter of the others, which are about 2900 for the factorization and a
+// few more.
 TEST_F(SecondOrderRelease, TheSearchHasABudget) {
-    constexpr std::size_t kMany = 300;
+    constexpr std::size_t kMany = 1000;
     Qp q{{Point(kMany, 1.0)}, {{-kInf, 0.0}}, std::vector<Qp::Sides>(kMany, {0.0, 1.0})};
     q.cost.assign(kMany, 0.0);
     std::vector<S> state(kMany + 1, S::kNonbasic);
@@ -848,8 +849,8 @@ TEST_F(SecondOrderRelease, TheSearchHasABudget) {
     const KernelResult r = solve(q, Point(kMany, -1.0));
     expect_left(r, Point(kMany, 0.0), Search::kStopped);
     EXPECT_GT(r.search.labels, 10);
-    EXPECT_LT(r.search.labels, 300);
-    EXPECT_LE(r.search.solves, 280);
+    EXPECT_LT(r.search.labels, static_cast<hc::Index>(kMany));
+    EXPECT_LE(r.search.solves, 990);
     EXPECT_EQ(r.search.blocked_at_zero, r.search.labels);
 }
 
