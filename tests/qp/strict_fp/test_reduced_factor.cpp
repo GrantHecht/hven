@@ -840,6 +840,34 @@ TEST_F(ReducedFactorTest, AnEntryThatOverflowsLosesTheFactor) {
     EXPECT_FALSE(f.stands());
 }
 
+// The same in every column of those taken at once. The first exchange leaves 0.6 * most in one row
+// of two columns; the second turns that row, by 45 degrees, with one of 0.95 * most above it.
+TEST_F(ReducedFactorTest, AnEntryThatOverflowsAmongThoseTakenAtOnce) {
+    constexpr std::size_t n = 34;
+    const double most = std::numeric_limits<double>::max();
+    Matrix identity(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        identity(i, i) = 1.0;
+    }
+    const ReducedFactor first = made(identity, label_order(n));
+    for (std::size_t j = 3; j < n; ++j) {
+        SCOPED_TRACE(j);
+        Values entry(n, 0.0);
+        entry[0] = 1.0;
+        entry[2] = entry[j] = -0.6 * most;
+        ReducedFactor f = first;
+        ASSERT_TRUE(f.enter_basis(0, entry));
+        Values next(n - 1, 0.0);
+        next[0] = 1.0;
+        next[1] = -0.6 * most;
+        ReducedFactor alone = f;
+        ASSERT_TRUE(alone.enter_basis(0, next));
+        next[j - 1] = -0.95 * most;
+        EXPECT_FALSE(f.enter_basis(0, next));
+        EXPECT_FALSE(f.stands());
+    }
+}
+
 // A label from elsewhere enters the basis: where no column changes the factor stays, and where one
 // does, however little, it is lost.
 TEST_F(ReducedFactorTest, ALabelFromOutsideEntersTheBasis) {
