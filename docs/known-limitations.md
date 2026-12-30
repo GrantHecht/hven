@@ -191,7 +191,7 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    - with quasi-Newton second derivatives, where the way down is curved: a constraint is nearly flat
      at the point and bends towards feasibility farther away, and the check looks along straight
      lines only;
-   - with exact second derivatives, where more than about 100 constraints are active: it
+   - with exact second derivatives, where more than about 105 constraints are active: it
      evaluates the second derivatives of each, up to a bound.
 
    Two of these are open above 105 variables. In both a way down can stay unfound. The check then

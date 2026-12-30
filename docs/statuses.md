@@ -76,7 +76,7 @@ With `hessian_mode` `kLbfgsDamped`, each accepted step offers one update to the 
 refused where the step is too short to measure, the values are not finite, or the curvature or
 conditioning test fails. After 5 refused updates in a row the matrix is reset. Where it carries at
 most `advanced.max_lbfgs_full_memory_dimension` variables (400 by default) and has taken an update
-since the last reset, this reset keeps its diagonal (each entry at least `1e-8` and at most `1e8`
+since the last reset, this reset keeps its diagonal (each entry at least `1e-8`, and at most `1e8`
 times the start value), and the next update does not rescale the matrix. Otherwise it is set back to
 its start value, a multiple of the identity. A diagonal is kept at most once until a full reset:
 where the last reset kept it, this one sets the matrix back too. The start value is the largest

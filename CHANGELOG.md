@@ -238,6 +238,9 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
 - Matrices with a NaN or infinite entry (0.2.0 to 0.2.2) went to the linear solver, whose behaviour
   is then undefined. They can arise from finite data, for example with `qp_mode = kIpqp` and bounds
   closer together than about 1e-155. They are now refused.
+- Interior point (0.2.0 to 0.2.2, default options): a step that passed the line search but was then
+  given up, because the matrix could not be factored, left its entry in the filter. The entry could
+  refuse later steps. It is now taken back. No wrong result is known.
 - Interior point, `restoration_mode = kProximalSwitch` (0.2.1 and 0.2.2): in an `IpmPhase::kSolve`
   phase with a line search, two tiny steps could stop the solve as restoration began.
 
