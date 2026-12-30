@@ -350,6 +350,7 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   `STRICT` now means `/fp:precise`, not `/fp:strict`.
 - Some files of hven must be compiled without any fast-math flag and without contraction, and CMake
   checks this. `-ffast-math` or `-ffp-contract=fast` in `add_compile_options` stops it.
+- hven's strict files are never compiled with link-time optimization.
 - `-ffinite-math-only` is not supported in any file of a program that links hven, not even in one
   that does not include hven. Add `-fno-finite-math-only` after `-ffast-math`
   ([known limitation 37](docs/known-limitations.md)).

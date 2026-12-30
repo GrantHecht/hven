@@ -263,9 +263,13 @@ to an **install**. The evidence is `docs/notes/data/2026-09-m6-w6-lto/`
 (`README.md` sections 5 and 7 (b)-(d); `install-smoke.txt`, whose section (iii)
 tables the options below).
 
-**The constraint.** With `HVEN_LINK_TIME_OPT=ON`, CMake emits `-flto=thin` for
-this clang, and the members of the installed `libhven.a` are **LLVM IR
-bitcode** where an ordinary build's are ELF relocatables. On the reference box a
+hven always compiles the vendored `lusol` target and the sources under
+`src/strict_fp/` and `tests/qp/strict_fp/` without LTO, even when hven or its
+parent enables LTO. With `HVEN_LINK_TIME_OPT=ON` on Linux with Clang, the installed
+`libhven.a` contains LLVM bitcode for its ordinary sources and native objects
+for its strict sources.
+
+**The constraint.** On the reference box a
 **clang 22.1.8** consumer that does **not** enable LTO for itself then fails to
 link the installed package, because `clang++` drives `/usr/bin/ld.bfd`
 (GNU ld 2.46.1) with no LLVM plugin loaded and BFD ld cannot read a bitcode

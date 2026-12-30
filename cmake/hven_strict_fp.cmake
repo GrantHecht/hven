@@ -13,7 +13,8 @@
 #
 #   hven_strict_fp_options(<out-var>)
 #       The strict options as one SHELL: group: /fp:strict under an MSVC-style frontend,
-#       -fno-fast-math -ffp-contract=off otherwise. A group is kept whole and in place:
+#       -fno-fast-math -ffp-contract=off otherwise, followed by the frontend's no-LTO
+#       option. A group is kept whole and in place:
 #       CMake's de-duplication would otherwise drop a repeated single option keeping the FIRST
 #       copy (lusol-cpp sets -ffp-contract=off itself), leaving -fno-fast-math last, whose
 #       effect on the contraction setting has differed between clang versions.
@@ -32,6 +33,7 @@
 #   hven_check_strict_fp()
 #       The postcondition, run DEFERRED at the end of the project's top directory (after
 #       tests/ has been added). It fails the configure if
+#         - a strict target has lost its IPO override or its no-LTO option;
 #         - a strict library's COMPILE_OPTIONS do not END with the strict group (held once), one
 #           of its sources carries a forbidden flag, or a library <target> links contributes a
 #           forbidden one;
@@ -56,14 +58,43 @@ set(_hven_strict_fp_vendored_targets lusol)
 # properties is refused anyway, because it states an intent the exception forbids.
 set(_hven_strict_fp_forbidden_regex
     "(^|[ ;:])(-ffast-math|-Ofast|-ffp-contract=(fast|on|fast-honor-pragmas)|-funsafe-math-optimizations|-fassociative-math|-freciprocal-math|-fno-signed-zeros|-ffinite-math-only|-fapprox-func|-ffp-model=(fast|aggressive|precise)|-fno-honor-nans|-fno-honor-infinities|[/-]fp:(fast|precise|contract|except-))($|[ ;>])")
+set(_hven_strict_fp_lto_regex "(^|[ \t;:\"])(-flto(=[^ \t;>\"]+)?|[/-][Gg][Ll])($|[ \t;>\"])")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        set(_hven_strict_fp_no_lto /clang:-fno-lto)
+    else()
+        set(_hven_strict_fp_no_lto -fno-lto)
+    endif()
+endif()
 
 function(hven_strict_fp_options out)
-    if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
+    if(MSVC OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
         set(_opts "/fp:strict")
     else()
         set(_opts "-fno-fast-math -ffp-contract=off")
     endif()
+    if(_hven_strict_fp_no_lto)
+        string(APPEND _opts " ${_hven_strict_fp_no_lto}")
+    endif()
     set(${out} "SHELL:${_opts}" PARENT_SCOPE)
+endfunction()
+
+set(_hven_strict_fp_ipo_properties INTERPROCEDURAL_OPTIMIZATION)
+foreach(_config IN LISTS CMAKE_CONFIGURATION_TYPES CMAKE_BUILD_TYPE)
+    string(TOUPPER "${_config}" _config)
+    list(APPEND _hven_strict_fp_ipo_properties INTERPROCEDURAL_OPTIMIZATION_${_config})
+endforeach()
+
+function(_hven_strict_fp_disable_lto target)
+    foreach(_prop IN LISTS _hven_strict_fp_ipo_properties)
+        set_property(TARGET ${target} PROPERTY ${_prop} OFF)
+    endforeach()
+    if(_hven_strict_fp_no_lto)
+        # Transitive interface options follow the target's options. Source options follow both.
+        _hven_strict_fp_target_sources(_srcs ${target})
+        set_property(SOURCE ${_srcs} TARGET_DIRECTORY ${target} APPEND
+            PROPERTY COMPILE_OPTIONS ${_hven_strict_fp_no_lto})
+    endif()
 endfunction()
 
 # <target>'s link libraries as plain names and paths, any $<BUILD_INTERFACE:...> wrapper removed
@@ -102,12 +133,14 @@ function(hven_add_strict_fp_library name)
     # Last: the strict group must end the option list.
     target_compile_options(${name} PRIVATE
         $<TARGET_PROPERTY:${A_LIKE},COMPILE_OPTIONS> ${_strict})
+    _hven_strict_fp_disable_lto(${name})
     set_property(GLOBAL APPEND PROPERTY HVEN_STRICT_FP_LIBRARIES "${name}|${A_LIKE}")
 endfunction()
 
 function(hven_strict_fp_target target)
     hven_strict_fp_options(_opts)
     target_compile_options(${target} PRIVATE ${_opts})
+    _hven_strict_fp_disable_lto(${target})
     set_property(GLOBAL APPEND PROPERTY HVEN_STRICT_FP_TARGETS "${target}")
 endfunction()
 
@@ -153,6 +186,9 @@ function(_hven_strict_fp_require_no_forbidden what flags)
             "hven: ${what} is strict floating-point (CLAUDE.md section 7) but carries "
             "a forbidden flag ('${CMAKE_MATCH_2}'): '${flags}'.")
     endif()
+    if("${flags}" MATCHES "${_hven_strict_fp_lto_regex}")
+        message(FATAL_ERROR "hven: ${what} adds an LTO flag after the strict options: '${flags}'.")
+    endif()
 endfunction()
 
 # The absolute paths of <target>'s compiled sources (object-library entries left out).
@@ -182,7 +218,28 @@ function(_hven_strict_fp_require_clean_sources target)
                 _hven_strict_fp_require_no_forbidden("${_s} (target ${target})" "${_v}")
             endif()
         endforeach()
+        if(_hven_strict_fp_no_lto)
+            get_source_file_property(_opts "${_s}" TARGET_DIRECTORY ${target} COMPILE_OPTIONS)
+            if(NOT "${_opts}" MATCHES "(^|;)${_hven_strict_fp_no_lto}$")
+                message(FATAL_ERROR "hven: strict floating-point source ${_s} in ${target} "
+                    "requires ${_hven_strict_fp_no_lto} after interface options.")
+            endif()
+        endif()
     endforeach()
+endfunction()
+
+function(_hven_strict_fp_require_no_lto target opts)
+    foreach(_prop IN LISTS _hven_strict_fp_ipo_properties)
+        get_target_property(_ipo ${target} ${_prop})
+        if(NOT _ipo STREQUAL "OFF")
+            message(FATAL_ERROR "hven: strict floating-point target ${target} requires ${_prop}=OFF.")
+        endif()
+    endforeach()
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND
+       (NOT _hven_strict_fp_no_lto OR NOT "${opts}" MATCHES " ${_hven_strict_fp_no_lto}$"))
+        message(FATAL_ERROR "hven: strict floating-point target ${target} must end its "
+            "strict options with -fno-lto.")
+    endif()
 endfunction()
 
 # <target> is an ordinary one: it compiles nothing from a strict directory and gives none of its
@@ -221,6 +278,7 @@ function(hven_check_strict_fp)
         list(APPEND _ordinary "${_like}")
         get_target_property(_opts ${_lib} COMPILE_OPTIONS)
         _hven_strict_fp_require_tail("target ${_lib}" "${_opts}" "${_group}")
+        _hven_strict_fp_require_no_lto(${_lib} "${_opts}")
         _hven_strict_fp_require_clean_sources(${_lib})
         # A dependency's interface options land after the target's own, the strict group
         # included.
@@ -273,6 +331,7 @@ function(hven_check_strict_fp)
     foreach(_tgt IN LISTS _targets)
         get_target_property(_opts ${_tgt} COMPILE_OPTIONS)
         _hven_strict_fp_require_tail("target ${_tgt}" "${_opts}" "${_group}")
+        _hven_strict_fp_require_no_lto(${_tgt} "${_opts}")
         get_target_property(_libs ${_tgt} LINK_LIBRARIES)
         if(_libs)
             foreach(_l IN LISTS _libs)
