@@ -1313,3 +1313,4 @@
 'QpKernelProofs.FPModelR.product_lowRank_err' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModelR.gradient_plain_err' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModelR.product_plain_err' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.FPModelR.innerHat_err' depends on axioms: [propext, Classical.choice, Quot.sound]

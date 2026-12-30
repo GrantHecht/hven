@@ -20,8 +20,9 @@ errors of the inner products are added from left to right in one group.
 * `outerG_err`, `outerH_err`: a row against the EXACT inner products: the row bound and
   `Σ_k |U_jk| err_k + Σ_k |V_jk| err_k`.
 * `gradient_lowRank_err`, `product_lowRank_err`: the two rows `j < vars` against `g + H x` and
-  `H d`, `H = S + U Θ Uᵀ − V Vᵀ`, with every inner product formed as the code forms it where it
-  has at least one term (see the end of this comment).
+  `H d`, `H = S + U Θ Uᵀ − V Vᵀ`, with every inner product formed as the code forms it.
+* `innerHat_err`: `inner_err` with the bound that the code takes: 0 where nothing is added, because
+  `x` (or `d`) is 0 on every variable `i < vars`.
 * `gradient_plain_err`, `product_plain_err`: the rows `j ≥ vars`, in which `U` and `V` have no
   entry. There the code adds no second sum and no error of an inner product.
 
@@ -32,10 +33,6 @@ Conditions, as the code has them: every number of terms is at most `2²⁶`, wit
 (`CheckedHessian`: a row length plus `p + q` is below `2²⁶`, and so is the number of variables).
 `vars` in `gradient_lowRank_err` and `product_lowRank_err` is any number that the lists of the inner
 products do not exceed; the code takes the number of terms that it adds.
-
-NOT COVERED: an `x` (or `d`) that is `0` on every variable `i < vars`. The code then adds no term
-and sets the inner product and its error to `0`, while `innerErr` of an empty list is not `0`, so
-the right side of these two theorems can exceed the code's bound.
 -/
 
 namespace QpKernelProofs
@@ -1177,9 +1174,18 @@ theorem outerH_err (L : List (ℝ × ℝ)) (U V : List (ℝ × ℝ × ℝ × ℝ
 /-- The computed inner product with a column; `L` holds the pairs that are added. -/
 noncomputable def innerHat (L : List (ℝ × ℝ)) : ℝ := M.flSumFrom 0 (M.prods L)
 
-/-- Its error bound, `n` at least the number of terms. -/
-noncomputable def innerErr (L : List (ℝ × ℝ)) (n : ℕ) : ℝ :=
-  M.epsH n (M.sumHi (M.flSumFrom 0 (M.absProds L)) n)
+/-- Its error bound, `n` at least the number of terms. Where nothing is added, the code sets the
+inner product and its bound to 0. -/
+noncomputable def innerErr : List (ℝ × ℝ) → ℕ → ℝ
+  | [], _ => 0
+  | e :: L, n => M.epsH n (M.sumHi (M.flSumFrom 0 (M.absProds (e :: L))) n)
+
+/-- `inner_err` with the bound that the code takes, also where nothing is added. -/
+theorem innerHat_err (L : List (ℝ × ℝ)) {n : ℕ} (hn : L.length ≤ n) (h26 : n ≤ 2 ^ 26) :
+    |M.innerHat L - (L.map fun p => p.1 * p.2).sum| ≤ M.innerErr L n := by
+  cases L with
+  | nil => simp [innerHat, innerErr, prods]
+  | cons e L => exact M.inner_err (e :: L) hn h26
 
 /-- The error bound of `theta * s`, where `e` bounds the error of `s`. -/
 noncomputable def weightErr (θk s e : ℝ) : ℝ :=
@@ -1226,10 +1232,10 @@ theorem gradient_lowRank_err {n p q : ℕ} (S : Matrix (Fin n) (Fin n) ℝ)
     intro e he
     simp only [entriesU, List.mem_map] at he
     obtain ⟨k, hk, rfl⟩ := he
-    have hinner := M.inner_err (Lu k) (hu k) hvars
+    have hinner := M.innerHat_err (Lu k) (hu k) hvars
     have hinner' : |M.innerHat (Lu k) - ∑ i, U i k * x i| ≤
         M.innerErr (Lu k) vars := by
-      simpa [innerHat, innerErr, hLu k] using hinner
+      simpa [hLu k] using hinner
     have hw := M.weighted_err (θk := Θ k) (s := M.innerHat (Lu k))
       (S := ∑ i, U i k * x i) (e := M.innerErr (Lu k) vars)
       (hΘ k) hinner'
@@ -1239,8 +1245,8 @@ theorem gradient_lowRank_err {n p q : ℕ} (S : Matrix (Fin n) (Fin n) ℝ)
     intro e he
     simp only [entriesV, List.mem_map] at he
     obtain ⟨k, hk, rfl⟩ := he
-    have h := M.inner_err (Lv k) (hv k) hvars
-    simpa [innerHat, innerErr, hLv k] using h
+    have h := M.innerHat_err (Lv k) (hv k) hvars
+    simpa [hLv k] using h
   have hlenU : (M.entriesU U Θ x Lu vars j).length = p := by simp [entriesU]
   have hlenV : (M.entriesV V x Lv vars j).length = q := by simp [entriesV]
   have hr' : L.length + ((M.entriesU U Θ x Lu vars j).length +
@@ -1292,10 +1298,10 @@ theorem product_lowRank_err {n p q : ℕ} (S : Matrix (Fin n) (Fin n) ℝ)
     intro e he
     simp only [entriesU, List.mem_map] at he
     obtain ⟨k, hk, rfl⟩ := he
-    have hinner := M.inner_err (Lu k) (hu k) hvars
+    have hinner := M.innerHat_err (Lu k) (hu k) hvars
     have hinner' : |M.innerHat (Lu k) - ∑ i, U i k * d i| ≤
         M.innerErr (Lu k) vars := by
-      simpa [innerHat, innerErr, hLu k] using hinner
+      simpa [hLu k] using hinner
     have hw := M.weighted_err (θk := Θ k) (s := M.innerHat (Lu k))
       (S := ∑ i, U i k * d i) (e := M.innerErr (Lu k) vars)
       (hΘ k) hinner'
@@ -1305,8 +1311,8 @@ theorem product_lowRank_err {n p q : ℕ} (S : Matrix (Fin n) (Fin n) ℝ)
     intro e he
     simp only [entriesV, List.mem_map] at he
     obtain ⟨k, hk, rfl⟩ := he
-    have h := M.inner_err (Lv k) (hv k) hvars
-    simpa [innerHat, innerErr, hLv k] using h
+    have h := M.innerHat_err (Lv k) (hv k) hvars
+    simpa [hLv k] using h
   have hlenU : (M.entriesU U Θ d Lu vars j).length = p := by simp [entriesU]
   have hlenV : (M.entriesV V d Lv vars j).length = q := by simp [entriesV]
   have hr' : L.length + ((M.entriesU U Θ d Lu vars j).length +

@@ -19,13 +19,11 @@
 /// overflow: proofs/lean/QpKernelProofs/DescentFp.lean (rowGHat_err, rowHHat_err), and with a
 /// low-rank part LowRankFp.lean: gradient_plain_err and product_plain_err for the rows that it has
 /// no entry in (j >= vars, or all rows without such a part), gradient_lowRank_err and
-/// product_lowRank_err for the rows j < vars whose inner products have at least one term (x, or d,
-/// has a nonzero entry among the first vars). With none, the inner products, their errors and the
-/// row's low-rank terms are 0 in the code (the bound of a product with theta keeps its underflow
-/// term); that case is not proved. Overflow is handled by the outward-rounded operations
-/// themselves (fp_outward.h: the bounds hold for overflowing
-/// results too): minus the largest finite number is still an upper bound of a result that
-/// overflowed to minus infinity. A routine reports failure when an input is not finite and when a
+/// product_lowRank_err for the rows j < vars. If x (or d) is 0 in the first vars entries, no inner
+/// product has a term, and it and its error are 0; that case is covered too. Overflow is handled by
+/// the outward-rounded operations themselves (fp_outward.h: the bounds hold for overflowing results
+/// too): minus the largest finite number is still an upper bound of a result that overflowed to
+/// minus infinity. A routine reports failure when an input is not finite and when a
 /// value it would rely on is not finite after rounding. Rounding-error bounds follow Higham,
 /// Accuracy and Stability of Numerical Algorithms (2nd ed., 2002), section 3.1 (gamma_n) with an
 /// explicit absolute term for underflow.

@@ -1409,3 +1409,4 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModelR.product_lowRank_err
 #print axioms QpKernelProofs.FPModelR.gradient_plain_err
 #print axioms QpKernelProofs.FPModelR.product_plain_err
+#print axioms QpKernelProofs.FPModelR.innerHat_err
