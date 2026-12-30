@@ -27,10 +27,10 @@ using cert_oracle::Dyadic;
 
 /// The entries of the sparse part plus the low-rank part, exactly. Without a low-rank part the
 /// stored entries are kept as they are. With one, exact zeros are left out.
-inline std::vector<std::vector<std::pair<std::size_t, cert_oracle::Dyadic>>>
-exact_hessian(const detail::cert::SymCsrView &h, std::size_t n) {
+using ExactHessian = std::vector<std::vector<std::pair<std::size_t, cert_oracle::Dyadic>>>;
+inline ExactHessian exact_hessian(const detail::cert::SymCsrView &h, std::size_t n) {
     using namespace cert_oracle;
-    std::vector<std::vector<std::pair<std::size_t, Dyadic>>> out(n);
+    ExactHessian out(n);
     const detail::cert::LowRankView &low = h.low_rank;
     if (low.p == 0 && low.q == 0) {
         for (std::size_t i = 0; i < n; ++i) {
@@ -235,9 +235,8 @@ inline std::optional<IntMatrix> solve_with_basis(const detail::kernel::KernelInp
 
 /// c + H x.
 inline std::vector<Dyadic> gradient(const detail::kernel::KernelInput &in,
-                                    const std::vector<double> &x) {
+                                    const std::vector<double> &x, const ExactHessian &rows) {
     using namespace cert_oracle;
-    const auto rows = exact_hessian(in.hessian, x.size());
     std::vector<Dyadic> g(x.size());
     for (std::size_t j = 0; j < x.size(); ++j) {
         g[j] = decode(in.cost[j]);
@@ -247,17 +246,29 @@ inline std::vector<Dyadic> gradient(const detail::kernel::KernelInput &in,
     }
     return g;
 }
+inline std::vector<Dyadic> gradient(const detail::kernel::KernelInput &in,
+                                    const std::vector<double> &x) {
+    return gradient(in, x, exact_hessian(in.hessian, x.size()));
+}
 
-/// `factor` optimality_tolerance max(1, |g_j|), by column; with 10 it is the limit of a slope.
+/// `factor` min(optimality_tolerance max(1, |g_j|), price_cap), by column; with 10 it is the
+/// limit of a slope. Without a cap where `capped` is false, as for weakly held labels.
 inline std::vector<Dyadic> column_limits(const detail::kernel::KernelInput &in,
-                                         const std::vector<Dyadic> &g, double factor = 10.0) {
+                                         const std::vector<Dyadic> &g, double factor = 10.0,
+                                         bool capped = true) {
     using namespace cert_oracle;
     const Dyadic one = decode(1.0);
-    const Dyadic unit = dy_mul(decode(factor), decode(in.optimality_tolerance));
+    const Dyadic tolerance = decode(in.optimality_tolerance);
+    const Dyadic multiple = decode(factor);
     std::vector<Dyadic> limit;
-    for (const Dyadic &v : g) {
-        const Dyadic size = dy_abs(v);
-        limit.push_back(dy_mul(unit, dy_cmp(size, one) > 0 ? size : one));
+    for (std::size_t j = 0; j < g.size(); ++j) {
+        const Dyadic size = dy_abs(g[j]);
+        Dyadic unit = dy_mul(tolerance, dy_cmp(size, one) > 0 ? size : one);
+        if (capped && !in.price_cap.empty()) {
+            const Dyadic cap = decode(in.price_cap[j]);
+            unit = dy_cmp(unit, cap) <= 0 ? unit : cap;
+        }
+        limit.push_back(dy_mul(multiple, unit));
     }
     return limit;
 }
@@ -284,13 +295,11 @@ inline IntMatrix free_directions(std::size_t n, const IntMatrix &a,
 }
 
 /// D^2 Z'HZ but for a power of 2, z from free_directions().
-inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t n,
-                                 const IntMatrix &z) {
+inline IntMatrix reduced_hessian(const ExactHessian &rows, std::size_t n, const IntMatrix &z) {
     IntMatrix out(z.size(), std::vector<BigInt>(z.size()));
     if (z.empty()) {
         return out;
     }
-    const auto rows = exact_hessian(h, n);
     std::int64_t e0 = 0;
     bool any = false;
     for (const auto &row : rows) {
@@ -324,6 +333,10 @@ inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t 
         }
     }
     return out;
+}
+inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t n,
+                                 const IntMatrix &z) {
+    return reduced_hessian(exact_hessian(h, n), n, z);
 }
 
 /// Whether a variable has a multiplier z: a nonbasic one, and a basic one with two equal sides
@@ -438,7 +451,8 @@ inline std::string point_defect(const detail::kernel::KernelInput &in,
 
 /// The first thing that is wrong with r as an optimal end, whatever its status says; empty if
 /// nothing is: point_defect(), and with g = c + H x, w = g - A'y and
-/// m_j = optimality_tolerance max(1, |g_j|), every column by itself and the sums exact:
+/// m_j = min(optimality_tolerance max(1, |g_j|), price_cap_j), every column by itself and the sums
+/// exact:
 ///
 /// - z_j is 0 for a variable without a multiplier (has_multiplier()); for one with, it is w_j
 ///   rounded to nearest or within m_j;
@@ -447,7 +461,8 @@ inline std::string point_defect(const detail::kernel::KernelInput &in,
 ///
 /// It says nothing about curvature: strict_defect() does.
 inline std::string terminal_defect(const detail::kernel::KernelInput &in,
-                                   const detail::kernel::KernelResult &r) {
+                                   const detail::kernel::KernelResult &r,
+                                   const exact_terminal::ExactHessian &rows) {
     using namespace cert_oracle;
     using namespace exact_terminal;
     using detail::basis::NonbasicSide;
@@ -460,7 +475,7 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
     };
     const std::vector<double> &y = r.row_multipliers;
     const std::vector<double> &z = r.bound_multipliers;
-    std::vector<Dyadic> w = gradient(in, r.x);
+    std::vector<Dyadic> w = gradient(in, r.x, rows);
     const std::vector<Dyadic> limit = column_limits(in, w);
     const std::vector<Dyadic> unit = column_limits(in, w, 1.0);
     for (std::size_t j = 0; j < n; ++j) {
@@ -493,6 +508,10 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         }
     }
     return {};
+}
+inline std::string terminal_defect(const detail::kernel::KernelInput &in,
+                                   const detail::kernel::KernelResult &r) {
+    return terminal_defect(in, r, exact_terminal::exact_hessian(in.hessian, r.x.size()));
 }
 
 /// Whether variable j is in no term of the problem: no cost and no nonzero entry of H or of the
@@ -533,7 +552,7 @@ inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
 ///   the tolerance). Each cost then changes by at most 10 times the optimality tolerance times
 ///   max(1, |its entry of c + Hx|), each side by at most the feasibility tolerance times max(1,
 ///   |side|), and nothing else is changed. Then x is a strict local minimizer of this QP, among the
-///   variables that occur in it.
+///   variables that occur in it. A price cap cuts the change allowed in a cost.
 ///
 /// The solver screens the prices of selected inequalities. Converting a very small row price back
 /// to the subproblem's units can put it below the screening threshold. So the size of these prices
@@ -570,7 +589,8 @@ inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
 /// 3 for every unit of x1.
 ///
 inline std::string strict_defect(const detail::kernel::KernelInput &in,
-                                 const detail::kernel::KernelResult &r) {
+                                 const detail::kernel::KernelResult &r,
+                                 const exact_terminal::ExactHessian &hessian) {
     using namespace exact_terminal;
     using namespace cert_oracle;
     using detail::basis::LabelState;
@@ -627,7 +647,7 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     IntMatrix &solved = *all;
 
     // 2. The slopes, with y counted as said above.
-    std::vector<Dyadic> slope = gradient(in, r.x);
+    std::vector<Dyadic> slope = gradient(in, r.x, hessian);
     const std::vector<Dyadic> limit = column_limits(in, slope);
     slope.resize(n + m, dy_zero());
     std::vector<std::uint8_t> above(n + m);
@@ -680,10 +700,13 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     if (r.finished && r.finished->evidence.columns_aside != aside) {
         return "another number of variables in no term";
     }
-    return positive_definite(
-               reduced_hessian(in.hessian, n, free_directions(n, solved, basic, free)))
+    return positive_definite(reduced_hessian(hessian, n, free_directions(n, solved, basic, free)))
                ? ""
                : "a reduced Hessian that is not positive definite";
+}
+inline std::string strict_defect(const detail::kernel::KernelInput &in,
+                                 const detail::kernel::KernelResult &r) {
+    return strict_defect(in, r, exact_terminal::exact_hessian(in.hessian, r.x.size()));
 }
 
 } // namespace hven::kernel_test

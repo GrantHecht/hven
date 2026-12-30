@@ -60,6 +60,9 @@ inline void InputChecksum::add(const detail::kernel::KernelInput &in,
          {in.row_lower, in.row_upper, in.lower, in.upper, in.cost}) {
         add(v);
     }
+    if (!in.price_cap.empty()) {
+        add(in.price_cap);
+    }
     add(static_cast<std::uint64_t>(in.hessian.outer != nullptr));
     if (in.hessian.outer != nullptr) {
         matrix(in.hessian.outer, in.hessian.inner, in.hessian.values, in.lower.size());

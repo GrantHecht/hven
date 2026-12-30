@@ -22,6 +22,7 @@
 
 #include "qp/kernel_sets/ends.h"
 #include "qp/support/exact_optimal.h"
+#include "qp/support/input_checksum.h"
 #include "qp/support/known_answers.h"
 #include "qp/support/unstable_chain.h"
 
@@ -39,13 +40,18 @@ using hven::kernel_test::Index;
 using hven::kernel_test::judge_optimal;
 using hven::kernel_test::kInf;
 using hven::kernel_test::OptimalReading;
+using hven::kernel_test::strict_defect;
+using hven::kernel_test::terminal_defect;
 using hven::kernel_test::exact_optimal::is_diagonal_and_convex;
 using hven::kernel_test::exact_optimal::lost_bits;
+using hven::kernel_test::exact_terminal::column_limits;
+using hven::kernel_test::exact_terminal::exact_hessian;
 using hven::kernel_test::exact_terminal::gradient;
 using hven::kernel_test::exact_terminal::positive_definite;
 using hven::kernel_test::exact_terminal::reduced_hessian;
 using Report = hven::detail::cert::SecondOrder;
 using Reduced = OptimalReading::Reduced;
+using Declared = OptimalReading::Declared;
 using Dense = hven::known_answers::Dense;
 using List = std::vector<Index>;
 using Values = std::vector<double>;
@@ -85,6 +91,7 @@ struct Claim {
     double radius = kInf;
     double tolerance = kTol;
     LowRank low_rank{};
+    Values price_cap{};
 
     template <class F> auto with_input(F &&f) const {
         const hven::known_answers::Stored stored(q);
@@ -92,6 +99,7 @@ struct Claim {
         in.optimality_tolerance = tolerance;
         in.convex_declared = declared;
         in.trust_radius = radius;
+        in.price_cap = price_cap;
         if (low_rank.p + low_rank.q > 0) {
             in.hessian.low_rank = low_rank.view();
         }
@@ -100,7 +108,7 @@ struct Claim {
     [[nodiscard]] std::vector<NonbasicSide> sides() const {
         return side.empty() ? std::vector<NonbasicSide>(state.size(), kLo) : side;
     }
-    [[nodiscard]] OptimalReading judged(Report report, const std::optional<List> &list) const {
+    [[nodiscard]] KernelResult result() const {
         KernelResult r;
         r.x = x;
         r.row_multipliers = y;
@@ -108,6 +116,10 @@ struct Claim {
         r.labels.state = state;
         r.labels.side = sides();
         r.snapped = snapped;
+        return r;
+    }
+    [[nodiscard]] OptimalReading judged(Report report, const std::optional<List> &list) const {
+        const KernelResult r = result();
         return with_input([&](const KernelInput &in) {
             return judge_optimal(in, r, report, list ? &*list : nullptr);
         });
@@ -230,7 +242,8 @@ TEST(ExactOptimal, TheWholeHessianIsReadExactly) {
                                               : static_cast<int>((j + trial) % 5) - 2;
                 d[j] = BigInt(value);
             }
-            EXPECT_EQ(lost_bits(full.hessian, d), lost_bits(split.hessian, d));
+            EXPECT_EQ(lost_bits(full.hessian, d).has_value(),
+                      lost_bits(split.hessian, d).has_value());
         }
     }
 }
@@ -433,6 +446,115 @@ TEST(ExactOptimal, AVariableInLowRankDataIsInATerm) {
     EXPECT_FALSE(c.with_input([](const KernelInput &in) { return in_no_term(in, 0); }));
 }
 
+TEST(ExactOptimal, LowRankTermsChangeTerminalAndStrictDefects) {
+    // At x = 1 the sparse gradient is 0, but u u' = 4 adds 4; both reduced Hessians are definite.
+    Claim c{problem({{1.0}}, {-1.0}, {{-2.0, 2.0}}), {1.0}, {}, {0.0}, {kS}};
+    c.low_rank = {1, 1, 0, {2.0}, {1.0}, {}};
+    const KernelResult r = c.result();
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return terminal_defect(in, r); }),
+              "a reduced gradient that is not 0: variable 0");
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return strict_defect(in, r); }),
+              "a free slope above the tolerance: label 0");
+    const Dyadic limit = c.with_input(
+        [&](const KernelInput &in) { return column_limits(in, gradient(in, c.x))[0]; });
+    EXPECT_EQ(dy_cmp(limit, cert_oracle::decode(40.0 * kTol)), 0);
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.with_input([&](const KernelInput &in) { return terminal_defect(in, r); }), "");
+    EXPECT_EQ(sparse.with_input([&](const KernelInput &in) { return strict_defect(in, r); }), "");
+}
+
+TEST(ExactOptimal, StrictDefectCountsLowRankVariablesAsTerms) {
+    // With u = (0, 1/2), neither variable is aside; without it x1 is the one variable aside.
+    Claim c{problem({{1.0, 0.0}, {0.0, 0.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {0.0, 0.0},
+            {kS, kS}};
+    c.low_rank = {2, 1, 0, {0.0, 0.5}, {1.0}, {}};
+    KernelResult r = c.result();
+    r.finished.emplace();
+    r.finished->evidence.columns_aside = 1;
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return strict_defect(in, r); }),
+              "another number of variables in no term");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.with_input([&](const KernelInput &in) { return strict_defect(in, r); }), "");
+}
+
+TEST(ExactOptimal, ExactHessianUsesThetaAndOnlyItsFirstVariables) {
+    // S = diag(1, 3), vars = 1, u = 2 and theta = 1/2 give H = diag(3, 3).
+    Claim c{problem({{1.0, 0.0}, {0.0, 3.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {0.0, 0.0},
+            {kS, kS}};
+    c.low_rank = {1, 1, 0, {2.0}, {0.5}, {}};
+    const auto rows =
+        c.with_input([](const KernelInput &in) { return exact_hessian(in.hessian, 2); });
+    ASSERT_EQ(rows.size(), 2U);
+    ASSERT_EQ(rows[0].size(), 1U);
+    ASSERT_EQ(rows[1].size(), 1U);
+    EXPECT_EQ(rows[0][0].first, 0U);
+    EXPECT_EQ(rows[1][0].first, 1U);
+    EXPECT_EQ(dy_cmp(rows[0][0].second, cert_oracle::decode(3.0)), 0);
+    EXPECT_EQ(dy_cmp(rows[1][0].second, cert_oracle::decode(3.0)), 0);
+}
+
+TEST(ExactOptimal, ReducedHessianUsesLowRankTermsAlongARow) {
+    // Along x0 = -x1 the sparse curvature is 1 - 1 = 0; u = (1, 0) adds 1.
+    Claim c{problem({{1.0, 0.0}, {0.0, -1.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}, {{1.0, 1.0}},
+                    {{0.0, 0.0}}),
+            {0.0, 0.0},
+            {0.0},
+            {0.0, 0.0},
+            {kB, kS, kN}};
+    c.low_rank = {2, 1, 0, {1.0, 0.0}, {1.0}, {}};
+    const IntMatrix z{{BigInt(-1), BigInt(1)}};
+    const BigInt reduced = c.with_input(
+        [&](const KernelInput &in) { return reduced_hessian(in.hessian, 2, z)[0][0]; });
+    EXPECT_EQ(reduced.sign(), 1);
+    EXPECT_EQ(c.judged(Report::kCertified, List{}).false_word, "");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(List{}).reduced, Reduced::kMiss);
+    EXPECT_EQ(sparse.judged(Report::kCertified, List{}).false_word,
+              "a reduced Hessian that is not positive definite");
+}
+
+TEST(ExactOptimal, LostBitsCountSparseAndFactorTermsBeforeTheyCancel) {
+    const std::vector<BigInt> d{BigInt(1)};
+    Claim c{problem({{1.0}}, {0.0}, {{-1.0, 1.0}}), {0.0}, {}, {0.0}, {kS}};
+    c.low_rank = {1, 0, 1, {}, {}, {2.0}};
+    // d'Hd = -3, while |S| + |V|^2 = 5: floor(log2 5) - floor(log2 3) = 1.
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return lost_bits(in.hessian, d); }), 1);
+    c.low_rank.v = {1.0 + 0x1p-52};
+    // d'Hd = -2^-51 - 2^-104 and the magnitude is 2 + 2^-51 + 2^-104: 52 bits.
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return lost_bits(in.hessian, d); }), 52);
+}
+
+TEST(ExactOptimal, InputChecksumReadsThetaCapsAndBothFactorArrays) {
+    Claim c{problem({{1.0}}, {0.0}, {{-1.0, 1.0}}), {0.0}, {}, {0.0}, {kS}};
+    c.low_rank = {1, 1, 1, {2.0}, {3.0}, {5.0}};
+    const auto hash = [](const Claim &claim) {
+        return claim.with_input([](const KernelInput &in) {
+            hven::kernel_test::InputChecksum bits;
+            bits.add(in, KernelStart{});
+            return bits.value();
+        });
+    };
+    const std::uint64_t before = hash(c);
+    Claim changed = c;
+    changed.low_rank.theta = {4.0};
+    EXPECT_NE(hash(changed), before);
+    changed = c;
+    changed.price_cap = {0.25};
+    EXPECT_NE(hash(changed), before);
+    changed = c;
+    std::swap(changed.low_rank.u, changed.low_rank.v);
+    EXPECT_NE(hash(changed), before);
+}
+
 // ---- what the word rests on ---------------------------------------------------------------------
 
 TEST(ExactOptimal, TheGroundOfTheWordIsThere) {
@@ -449,7 +571,9 @@ TEST(ExactOptimal, TheGroundOfTheWordIsThere) {
     EXPECT_EQ(convex(), "H is not diagonal without a negative entry");
     EXPECT_EQ(c.judged(Report::kDeclared, std::nullopt).false_word, "nothing was declared");
     c.declared = true;
-    EXPECT_EQ(c.judged(Report::kDeclared, std::nullopt).false_word, "");
+    const OptimalReading declared = c.judged(Report::kDeclared, std::nullopt);
+    EXPECT_EQ(declared.false_word, "");
+    EXPECT_EQ(declared.declared, Declared::kSemidefinite);
     EXPECT_EQ(c.judged(Report::kUnverified, List{0, 1}).false_word,
               "optimal without a statement of the second order");
     EXPECT_EQ(c.judged(std::nullopt).false_word, "no list");
@@ -457,6 +581,26 @@ TEST(ExactOptimal, TheGroundOfTheWordIsThere) {
     // A list that is given is read on every ground.
     EXPECT_EQ(c.judged(Report::kDeclared, List{0}).false_word,
               "weakly held and not in the list: label 1");
+}
+
+TEST(ExactOptimal, DeclaredConvexityIsCheckedWithAViolationSize) {
+    Claim c{problem({{1.0}}, {0.0}, {{-1.0, 1.0}}), {0.0}, {}, {0.0}, {kS}};
+    c.declared = true;
+    c.low_rank = {1, 0, 1, {}, {}, {2.0}};
+    OptimalReading out = c.judged(Report::kDeclared, List{});
+    EXPECT_EQ(out.false_word, "declared convex and is not");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+    EXPECT_EQ(out.declared_k, std::nullopt);
+    c.low_rank.v = {1.0 + 0x1p-52};
+    out = c.judged(Report::kDeclared, List{});
+    EXPECT_EQ(out.false_word, "");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+    EXPECT_EQ(out.declared_k, 50);
+    c.low_rank.v = {1.0};
+    out = c.judged(Report::kDeclared, List{});
+    EXPECT_EQ(out.false_word, "");
+    EXPECT_EQ(out.declared, Declared::kSemidefinite);
+    EXPECT_EQ(out.declared_k, std::nullopt);
 }
 
 TEST(ExactOptimal, ConvexByEntriesIncludesTheLowRankPart) {
@@ -471,6 +615,23 @@ TEST(ExactOptimal, ConvexByEntriesIncludesTheLowRankPart) {
     Claim sparse = c;
     sparse.low_rank = {};
     EXPECT_EQ(sparse.judged(Report::kConvex, std::nullopt).false_word, "");
+}
+
+TEST(ExactOptimal, ConvexByEntriesAcceptsOffDiagonalCancellation) {
+    // S = (2, 1; 1, 2) minus (1, 1)'(1, 1) is the identity.
+    Claim c{problem({{2.0, 1.0}, {1.0, 2.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {0.0, 0.0},
+            {kS, kS}};
+    c.low_rank = {2, 0, 1, {}, {}, {1.0, 1.0}};
+    EXPECT_TRUE(
+        c.with_input([](const KernelInput &in) { return is_diagonal_and_convex(in.hessian, 2); }));
+    EXPECT_EQ(c.judged(Report::kConvex, std::nullopt).false_word, "");
+    Claim sparse = c;
+    sparse.low_rank = {};
+    EXPECT_EQ(sparse.judged(Report::kConvex, std::nullopt).false_word,
+              "H is not diagonal without a negative entry");
 }
 
 TEST(ExactOptimal, ConvexByEntriesUsesTheNumberOfVariables) {
@@ -752,6 +913,10 @@ TEST(ExactOptimal, ASingularBasisAndALargeProblemAreCountedApart) {
         }
         const Reduced expected = n == 64 ? Reduced::kPositiveDefinite : Reduced::kNotLooked;
         EXPECT_EQ(large.judged(List{}).reduced, expected);
+        large.declared = true;
+        const OptimalReading declared = large.judged(Report::kDeclared, List{});
+        EXPECT_EQ(declared.false_word, "");
+        EXPECT_EQ(declared.declared, n == 64 ? Declared::kSemidefinite : Declared::kNotLooked);
         // The same for the rows alone: every variable is basic in its own.
         large.q.a = large.q.h;
         large.q.sides.assign(n, {0.0, 0.0});
@@ -875,6 +1040,35 @@ KernelResult solve(const Claim &c, const KernelOptions &options) {
     start.labels.state = c.state;
     start.labels.side = c.sides();
     return c.with_input([&](const KernelInput &in) { return minimize(in, start, options); });
+}
+
+TEST(ExactOptimal, PriceCapLimitsTheSlopeButNotTheWeakSide) {
+    Claim c{
+        problem({}, {-1e4, -9999.999995}, {{0.0, 1.0}, {-kInf, kInf}}, {{1.0, 1.0}}, {{0.0, 0.0}}),
+        {0.0, 0.0},
+        {},
+        {0.0, 0.0},
+        {kN, kB, kN}};
+    c.tolerance = 1e-9;
+    c.low_rank = {2, 1, 0, {1.0, 0.0}, {1.0}, {}};
+    const KernelResult r = solve(c, {});
+    ASSERT_EQ(r.status, KernelStatus::kOptimal);
+    ASSERT_EQ(r.x, c.x);
+    ASSERT_TRUE(r.finished.has_value());
+    const auto judge = [&](const Claim &input) {
+        return input.with_input([&](const KernelInput &in) {
+            return judge_optimal(in, r, r.finished->report, &r.finished->weakly_held);
+        });
+    };
+    // w0 = -5e-6: the open slope limit is 1e-4, and the capped one is 1e-6.
+    const OptimalReading open = judge(c);
+    EXPECT_EQ(open.false_word, "");
+    EXPECT_EQ(open.weak, List{0});
+    Claim capped = c;
+    capped.price_cap = {1e-7, 1e-7};
+    const OptimalReading closed = judge(capped);
+    EXPECT_EQ(closed.false_word, "beyond the limit of its column: variable 0");
+    EXPECT_EQ(closed.weak, List{0});
 }
 
 // The kernel, started at the point: it may leave it or say less, but not call it optimal. Without

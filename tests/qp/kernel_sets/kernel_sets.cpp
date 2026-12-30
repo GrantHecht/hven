@@ -35,6 +35,10 @@
 // (support/exact_optimal.h). It is counted and listed with the leading bits that cancel, and is no
 // failure: the word says itself that it is no proof. Few bits are no rounding.
 //
+// DECLARED CONVEXITY counts exact semidefinite, indefinite and unexamined declarations. For an
+// indefinite one k is the largest in [20, 60] with H + 2^-k s I semidefinite; the table takes the
+// smallest. A violation above 2^-46 s is a false word; one within it is only counted.
+//
 // "input" is a hash of the bits of a problem, and for a set of its problems in their order. The
 // problems are the same in every build with HVEN_FP_MODE=STRICT; the ends need not be, because the
 // kernel's ordinary files leave contraction to the compiler.
@@ -224,6 +228,7 @@ struct Row {
     int strict_slack = 0;       // of these, one that is a slack
     int checked = 0;
     int refused = 0; // by the exact checker
+    hven::kernel_sets::DeclaredCounts declared;
     long long iterations = 0;
     std::map<std::string, int> ends;
     // With a radius.
@@ -313,6 +318,9 @@ void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
     const std::optional<hven::kernel_test::OptimalReading> read =
         hven::kernel_sets::check_end(in, r);
     row.checked += read ? 1 : 0;
+    if (read) {
+        row.declared.add(*read);
+    }
     row.factorized += read && r.finished->evidence.joint_labels >= 0 ? 1 : 0;
     const bool miss = read && read->reduced == Reduced::kMiss;
     if (miss) {
@@ -398,6 +406,14 @@ void print_tables(const Table &table) {
                    row.beyond_rows, row.checked == 0 ? "none" : std::to_string(row.checked),
                    row.refused, row.threw, row.iterations, row.strict, row.strict_superbasic,
                    row.strict_slack);
+    }
+    fmt::print("\nDECLARED CONVEXITY (ordinary mode)\n{:<24} {:>10} {:>13} {:>11} {:>11} "
+               "{:>10}\n",
+               "", "not_asked", "semidefinite", "indefinite", "not_looked", "smallest_k");
+    for (const auto &[name, row] : table) {
+        fmt::print("{:<24} {:>10} {:>13} {:>11} {:>11} {:>10}\n", name, row.declared.readings[0],
+                   row.declared.readings[1], row.declared.readings[2], row.declared.readings[3],
+                   row.declared.smallest_k ? std::to_string(*row.declared.smallest_k) : "none");
     }
 }
 

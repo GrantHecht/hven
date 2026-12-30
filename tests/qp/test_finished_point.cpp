@@ -57,27 +57,28 @@ struct Hessian {
 };
 
 // An end that is called optimal is checked in exact arithmetic, whatever the test asks besides.
-void check(const KernelInput &in, const KernelResult &r) {
+// `word` is what the exact check says of it.
+void check(const KernelInput &in, const KernelResult &r, const char *word = "") {
     EXPECT_EQ(r.optimality.releases_unpaid, 0);
     EXPECT_EQ(r.reason == KernelReason::kNone, r.status == KernelStatus::kOptimal);
     const auto read = hven::kernel_sets::check_end(in, r);
     EXPECT_EQ(read.has_value(), r.status == KernelStatus::kOptimal);
     if (read) {
-        EXPECT_EQ(read->false_word, "");
+        EXPECT_EQ(read->false_word, word);
         EXPECT_NE(read->reduced, hven::kernel_test::OptimalReading::Reduced::kMiss);
     }
 }
 
 // The certificate is asked for here, so kIndicated means that it was refused. Without it everything
 // is the same but the word: kIndicated in place of kCertified.
-KernelResult solve(const KernelInput &in, const KernelStart &start = {},
-                   KernelOptions options = {}) {
+KernelResult solve(const KernelInput &in, const KernelStart &start = {}, KernelOptions options = {},
+                   const char *word = "") {
     options.certify_second_order = true;
     KernelResult r = minimize(in, start, options);
-    check(in, r);
+    check(in, r, word);
     options.certify_second_order = false;
     const KernelResult without = minimize(in, start, options);
-    check(in, without);
+    check(in, without, word);
     EXPECT_EQ(without.status, r.status);
     EXPECT_EQ(without.reason, r.reason);
     EXPECT_EQ(without.iterations, r.iterations);
@@ -147,7 +148,7 @@ class FinishedPointAtACorner : public ::testing::Test {
         KernelInput in = q.input();
         in.hessian = h.view();
         in.convex_declared = declared;
-        KernelResult r = solve(in);
+        KernelResult r = solve(in, {}, {}, declared ? "declared convex and is not" : "");
         EXPECT_EQ(r.x, Point{0.0});
         EXPECT_EQ(r.held_by, std::vector<HeldBy>{HeldBy::kLowerBound});
         return r;
@@ -426,7 +427,8 @@ TEST(FinishedPoint, ASmallSlopeOfAFreeVariableAndOfABound) {
     }
 }
 
-// The word is not checked. Here it is false, and 0 is the maximum.
+// The kernel does not check the word. Here it is false, and 0 is the maximum: the exact check says
+// so.
 TEST_F(FinishedPointAtACorner, TheWordOfTheCallerIsEnough) {
     const KernelResult r = solve_with(0.0, 1.0, true);
     expect_optimal(r, Report::kDeclared);

@@ -21,12 +21,14 @@ namespace hven::kernel_test {
 /// The sentence that is judged:
 ///
 ///   The returned x, y and z pass the first-order tests of a finished point, column by column, and
-///   H is diagonal without a negative entry, or the caller declared it convex, or a Cholesky
-///   factorization in double precision of the reduced Hessian over all free labels and over the
-///   list J together gave every pivot above its rounding. The first-order part is exact; the
-///   factorization is no proof.
+///   H is diagonal without a negative entry, or the caller declared it convex and its whole H is
+///   semidefinite apart from a violation of at most 2^-46 times the largest diagonal entry of S,
+///   or a Cholesky factorization in double precision of the reduced Hessian over all free labels
+///   and over the list J together gave every pivot above its rounding. The first-order part and
+///   the declared curvature are exact; the factorization is no proof.
 ///
-/// With the limit 10 optimality_tolerance max(1, |g_j|) of column j, g = c + H x, J holds
+/// With g = c + H x, the limit of a slope is 10 min(optimality_tolerance max(1, |g_j|),
+/// price_cap_j), and the limit of a weak side is the same without the cap. J holds
 ///   every temporary label,
 ///   every nonbasic variable, unless z_j has the sign of its side and |z_j| is above the limit, and
 ///   every nonbasic row i with a column j that is not fixed and has an entry in it, unless y_i has
@@ -45,7 +47,8 @@ namespace hven::kernel_test {
 ///   - what the word rests on is not there: H has another entry, or nothing was declared;
 ///   - the list of the kernel has a label twice, or one that cannot be in J, or lacks one of J. The
 ///     kernel may name more than J, because it rounds its limit up: that only asks for more;
-///   - "certified", if strict_defect() refuses it.
+///   - "certified", if strict_defect() refuses it;
+///   - declared convex where the exact H has a violation above that bound.
 ///
 /// A MISS is not one, and is counted apart: the reduced Hessian over the superbasic labels and the
 /// list is not positive definite. A factorization in double can pass all the same.
@@ -53,8 +56,9 @@ namespace hven::kernel_test {
 /// WHAT THIS CANNOT SEE: whether the factorization was made, over which labels, and what its pivots
 /// were. A kernel that never factorizes gives misses here and no false word. `lost_bits` tells the
 /// two apart as far as that is possible: how many leading bits of the terms cancel along a
-/// direction d != 0 with d'Hd <= 0. Where few do, no rounding of d'Hd explains the word; only a
-/// direction that is itself wrong can, from a basis that is nearly singular. Nor is it seen that
+/// direction d != 0 with d'Hd <= 0. Sparse and low-rank magnitudes are summed before they cancel.
+/// Where few do, no rounding of d'Hd explains the word; only a direction that is itself wrong can,
+/// from a basis that is nearly singular. Nor is it seen that
 /// the pivots of a positive definite matrix can be too small for the test of the kernel.
 ///
 /// NOT BUILT OUT, because the kernel makes no such end: a basic variable with two equal sides has
@@ -67,16 +71,27 @@ struct OptimalReading {
         kNoBasis,   ///< the basis is singular: there is no reduced Hessian to look at
         kNotLooked, ///< larger than kMostWork
     };
+    enum class Declared : std::uint8_t {
+        kNotAsked, ///< no accepted declaration is behind the word
+        kSemidefinite,
+        kIndefinite,
+        kNotLooked, ///< more than kMostDeclaredVariables with an entry
+    };
     std::string false_word; ///< empty: none
     Reduced reduced = Reduced::kNotAsked;
     /// Of a miss; no value if d'Hd = 0. The least over the directions that were tried.
     std::optional<std::int64_t> lost_bits;
+    Declared declared = Declared::kNotAsked;
+    /// Of an indefinite declaration: the largest k in [20, 60] with H + 2^-k s I PSD, s the
+    /// largest diagonal entry of S in absolute value; none if no such k exists.
+    std::optional<int> declared_k;
     std::vector<Index> weak; ///< J, ascending
 };
 
 /// The rows squared times the rows and free labels, and the cube of the free labels: the products
 /// of the two eliminations. A double: no product of sizes wraps. strict_defect() has no limit.
 inline constexpr double kMostWork = 0x1p18;
+inline constexpr std::size_t kMostDeclaredVariables = 64;
 inline bool too_large(double rows, double free) {
     return rows * rows * (rows + free) > kMostWork || free * free * free > kMostWork;
 }
@@ -93,12 +108,13 @@ struct Weak {
     std::string defect;
 };
 inline Weak weakly_held(const detail::kernel::KernelInput &in,
-                        const detail::kernel::KernelResult &r) {
+                        const detail::kernel::KernelResult &r, const ExactHessian &rows) {
     using namespace cert_oracle;
     const auto n = static_cast<std::size_t>(in.a.cols);
     const auto m = static_cast<std::size_t>(in.a.rows);
-    const std::vector<Dyadic> g = gradient(in, r.x);
+    const std::vector<Dyadic> g = gradient(in, r.x, rows);
     const std::vector<Dyadic> limit = column_limits(in, g);
+    const std::vector<Dyadic> side_limit = column_limits(in, g, 10.0, false);
     const std::vector<Dyadic> rounding = column_limits(in, g, 1.0);
     std::vector<std::uint8_t> fixed(n + m);
     std::vector<std::uint8_t> priced(n + m); // of variables: has_multiplier()
@@ -115,14 +131,16 @@ inline Weak weakly_held(const detail::kernel::KernelInput &in,
     std::vector<std::uint8_t> weak(n + m);
     std::vector<Dyadic> w = g;
     for (std::size_t j = 0; j < n; ++j) {
-        weak[j] = dy_cmp(dy_neg(wrong(decode(r.bound_multipliers[j]), j)), limit[j]) > 0 ? 0 : 1;
+        weak[j] =
+            dy_cmp(dy_neg(wrong(decode(r.bound_multipliers[j]), j)), side_limit[j]) > 0 ? 0 : 1;
         for (Index t = in.a.col_start[j]; t < in.a.col_start[j + 1]; ++t) {
             const auto k = static_cast<std::size_t>(t);
             const auto i = static_cast<std::size_t>(in.a.row_index[k]);
             const Dyadic y = decode(r.row_multipliers[i]);
             const Dyadic part = dy_mul(decode(in.a.values[k]), y);
             w[j] = dy_sub(w[j], part);
-            const bool holds = dy_sign(wrong(y, n + i)) < 0 && dy_cmp(dy_abs(part), limit[j]) > 0;
+            const bool holds =
+                dy_sign(wrong(y, n + i)) < 0 && dy_cmp(dy_abs(part), side_limit[j]) > 0;
             if (fixed[j] == 0 && in.a.values[k] != 0.0 && !holds) {
                 weak[n + i] = 1;
             }
@@ -180,8 +198,7 @@ inline std::string list_defect(const detail::kernel::KernelResult &r,
 }
 
 /// Whether no entry off the diagonal is other than 0 and none on it is below 0.
-inline bool is_diagonal_and_convex(const detail::cert::SymCsrView &h, std::size_t n) {
-    const auto rows = exact_hessian(h, n);
+inline bool is_diagonal_and_convex(const ExactHessian &rows) {
     for (std::size_t i = 0; i < rows.size(); ++i) {
         for (const auto &[j, value] : rows[i]) {
             if (j == i ? cert_oracle::dy_sign(value) < 0 : cert_oracle::dy_sign(value) != 0) {
@@ -191,32 +208,156 @@ inline bool is_diagonal_and_convex(const detail::cert::SymCsrView &h, std::size_
     }
     return true;
 }
+inline bool is_diagonal_and_convex(const detail::cert::SymCsrView &h, std::size_t n) {
+    return is_diagonal_and_convex(exact_hessian(h, n));
+}
 
-/// The leading bits of the terms of d'Hd that cancel in it; none if it is 0.
+/// The leading bits that cancel between the sparse and low-rank terms of d'Hd; none if it is 0.
 inline std::optional<std::int64_t> lost_bits(const detail::cert::SymCsrView &h,
+                                             const ExactHessian &rows,
                                              const std::vector<BigInt> &d) {
     using namespace cert_oracle;
-    const auto rows = exact_hessian(h, d.size());
     Dyadic sum = dy_zero();
     Dyadic size = dy_zero();
     for (std::size_t i = 0; i < rows.size(); ++i) {
         for (const auto &[j, value] : rows[i]) {
-            const Dyadic term = dy_mul(value, Dyadic{d[i] * d[j], 0});
-            sum = dy_add(sum, term);
-            size = dy_add(size, dy_abs(term));
+            sum = dy_add(sum, dy_mul(value, Dyadic{d[i] * d[j], 0}));
         }
+    }
+    if (h.outer != nullptr) {
+        for (std::size_t i = 0; i < d.size(); ++i) {
+            for (Index t = h.outer[i]; t < h.outer[i + 1]; ++t) {
+                const auto j = static_cast<std::size_t>(h.inner[t]);
+                const Dyadic term = dy_mul(decode(h.values[t]), Dyadic{d[i] * d[j], 0});
+                size = dy_add(size, dy_abs(term));
+            }
+        }
+    }
+    const detail::cert::LowRankView &low = h.low_rank;
+    const auto vars = static_cast<std::size_t>(low.vars);
+    for (std::size_t k = 0; k < static_cast<std::size_t>(low.p); ++k) {
+        Dyadic projection = dy_zero();
+        for (std::size_t i = 0; i < vars; ++i) {
+            const Dyadic term = dy_mul(dy_abs(decode(low.u[k * vars + i])), Dyadic{d[i].abs(), 0});
+            projection = dy_add(projection, term);
+        }
+        const Dyadic square = dy_mul(projection, projection);
+        size = dy_add(size, dy_mul(decode(low.theta[k]), square));
+    }
+    for (std::size_t k = 0; k < static_cast<std::size_t>(low.q); ++k) {
+        Dyadic projection = dy_zero();
+        for (std::size_t i = 0; i < vars; ++i) {
+            const Dyadic term = dy_mul(dy_abs(decode(low.v[k * vars + i])), Dyadic{d[i].abs(), 0});
+            projection = dy_add(projection, term);
+        }
+        size = dy_add(size, dy_mul(projection, projection));
     }
     if (dy_sign(sum) == 0) {
         return std::nullopt;
     }
     return dy_log2_floor(size) - dy_log2_floor(dy_abs(sum));
 }
+inline std::optional<std::int64_t> lost_bits(const detail::cert::SymCsrView &h,
+                                             const std::vector<BigInt> &d) {
+    return lost_bits(h, exact_hessian(h, d.size()), d);
+}
+
+/// H on its nonempty rows, at one integer scale, with 2^-k s on the diagonal if k is given.
+inline IntMatrix integer_hessian(const ExactHessian &rows, const std::vector<std::size_t> &active,
+                                 const Dyadic &s, std::optional<int> k) {
+    using namespace cert_oracle;
+    const std::size_t n = active.size();
+    std::vector<std::size_t> at(rows.size(), n);
+    for (std::size_t i = 0; i < n; ++i) {
+        at[active[i]] = i;
+    }
+    Dyadic shift = s;
+    if (k) {
+        shift.exp -= *k;
+    }
+    std::int64_t e0 = 0;
+    bool any = false;
+    const auto include = [&](const Dyadic &v) {
+        if (!v.mant.is_zero()) {
+            e0 = any ? std::min(e0, v.exp) : v.exp;
+            any = true;
+        }
+    };
+    for (const std::size_t i : active) {
+        for (const auto &[j, value] : rows[i]) {
+            (void)j;
+            include(value);
+        }
+    }
+    if (k) {
+        include(shift);
+    }
+    IntMatrix out(n, std::vector<BigInt>(n));
+    const auto integer = [&](const Dyadic &v) {
+        return v.mant.is_zero() ? BigInt() : v.mant.shl(v.exp - e0);
+    };
+    for (std::size_t i = 0; i < n; ++i) {
+        for (const auto &[j, value] : rows[active[i]]) {
+            if (at[j] < n) {
+                out[i][at[j]] = out[i][at[j]] + integer(value);
+            }
+        }
+        if (k) {
+            out[i][i] = out[i][i] + integer(shift);
+        }
+    }
+    return out;
+}
+
+/// The exact curvature behind a declaration, and a violation small enough to be only counted.
+inline void read_declared(const detail::cert::SymCsrView &h, const ExactHessian &rows,
+                          OptimalReading &out) {
+    using namespace cert_oracle;
+    using Declared = OptimalReading::Declared;
+    std::vector<std::size_t> active;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (!rows[i].empty()) {
+            active.push_back(i);
+        }
+    }
+    if (active.size() > kMostDeclaredVariables) {
+        out.declared = Declared::kNotLooked;
+        return;
+    }
+    Dyadic s = dy_zero();
+    if (h.outer != nullptr) {
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            for (Index t = h.outer[i]; t < h.outer[i + 1]; ++t) {
+                if (static_cast<std::size_t>(h.inner[t]) == i) {
+                    const Dyadic diagonal = dy_abs(decode(h.values[t]));
+                    if (dy_cmp(diagonal, s) > 0) {
+                        s = diagonal;
+                    }
+                }
+            }
+        }
+    }
+    if (is_psd(integer_hessian(rows, active, s, std::nullopt))) {
+        out.declared = Declared::kSemidefinite;
+        return;
+    }
+    out.declared = Declared::kIndefinite;
+    for (int k = 60; k >= 20; --k) {
+        if (is_psd(integer_hessian(rows, active, s, k))) {
+            out.declared_k = k;
+            break;
+        }
+    }
+    if (!out.declared_k || *out.declared_k < 46) {
+        out.false_word = "declared convex and is not";
+    }
+}
 
 /// Reads M = D^2 Z'HZ. If it is not positive definite: the directions tried are each free label
 /// alone, each pair of them with a negative minor, and the one of the first leading minor that is
 /// not above 0.
-inline void read_reduced(const detail::cert::SymCsrView &h, const IntMatrix &z,
-                         const IntMatrix &reduced, OptimalReading &out) {
+inline void read_reduced(const detail::cert::SymCsrView &h, const ExactHessian &rows,
+                         const IntMatrix &z, const IntMatrix &reduced, OptimalReading &out) {
     using Reduced = OptimalReading::Reduced;
     if (positive_definite(reduced)) {
         out.reduced = Reduced::kPositiveDefinite;
@@ -230,7 +371,7 @@ inline void read_reduced(const detail::cert::SymCsrView &h, const IntMatrix &z,
                 d[j] = d[j] + v[c] * z[c][j];
             }
         }
-        const std::optional<std::int64_t> lost = lost_bits(h, d);
+        const std::optional<std::int64_t> lost = lost_bits(h, rows, d);
         if (lost && (!out.lost_bits || *lost < *out.lost_bits)) {
             out.lost_bits = lost;
         }
@@ -295,7 +436,8 @@ inline OptimalReading judge_optimal(const detail::kernel::KernelInput &in,
     if (!out.false_word.empty()) {
         return out;
     }
-    Weak weak = weakly_held(in, r);
+    const ExactHessian rows = exact_hessian(in.hessian, n);
+    Weak weak = weakly_held(in, r, rows);
     out.weak = std::move(weak.labels);
     out.false_word = std::move(weak.defect);
     if (out.false_word.empty() && list != nullptr) {
@@ -306,15 +448,18 @@ inline OptimalReading judge_optimal(const detail::kernel::KernelInput &in,
     }
     switch (report) {
     case SecondOrder::kConvex:
-        out.false_word = is_diagonal_and_convex(in.hessian, n)
-                             ? ""
-                             : "H is not diagonal without a negative entry";
+        out.false_word =
+            is_diagonal_and_convex(rows) ? "" : "H is not diagonal without a negative entry";
         return out;
     case SecondOrder::kDeclared:
-        out.false_word = in.convex_declared ? "" : "nothing was declared";
+        if (!in.convex_declared) {
+            out.false_word = "nothing was declared";
+        } else {
+            read_declared(in.hessian, rows, out);
+        }
         return out;
     case SecondOrder::kCertified:
-        out.false_word = list == nullptr ? "no list" : strict_defect(in, r);
+        out.false_word = list == nullptr ? "no list" : strict_defect(in, r, rows);
         return out;
     case SecondOrder::kIndicated:
         out.false_word = list == nullptr ? "no list" : "";
@@ -350,7 +495,7 @@ inline OptimalReading judge_optimal(const detail::kernel::KernelInput &in,
         return out;
     }
     const IntMatrix z = free_directions(n, *solved, basic, free);
-    read_reduced(in.hessian, z, reduced_hessian(in.hessian, n, z), out);
+    read_reduced(in.hessian, rows, z, reduced_hessian(rows, n, z), out);
     return out;
 }
 

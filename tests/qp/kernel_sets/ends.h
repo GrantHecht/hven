@@ -7,6 +7,7 @@
 // A change of the result type is followed here and nowhere else in the program.
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -85,6 +86,18 @@ inline bool unexplained_miss(const kernel_test::OptimalReading &read) {
     return read.reduced == kernel_test::OptimalReading::Reduced::kMiss && read.lost_bits &&
            *read.lost_bits < 40;
 }
+
+/// Counts of the four exact readings of a declaration, and the least violation size found.
+struct DeclaredCounts {
+    std::array<int, 4> readings{};
+    std::optional<int> smallest_k;
+    void add(const kernel_test::OptimalReading &read) {
+        ++readings[static_cast<std::size_t>(read.declared)];
+        if (read.declared_k && (!smallest_k || *read.declared_k < *smallest_k)) {
+            smallest_k = read.declared_k;
+        }
+    }
+};
 
 /// The exact check of an end that is called optimal, on the caller's data and what was returned
 /// (support/exact_optimal.h), and one thing that it cannot see: that every label that is free or
