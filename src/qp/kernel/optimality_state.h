@@ -25,8 +25,9 @@
 namespace hven::detail::kernel {
 
 // Bits of OptimalityState::no_room.
-inline constexpr std::uint8_t kPassedOver = 1;  // it found the factor full
-inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer along its line
+// It found no place: the factor was full, or a start took no more labels (start_limit()).
+inline constexpr std::uint8_t kPassedOver = 1;
+inline constexpr std::uint8_t kRefusedOnce = 2; // the factor was full at the minimizer on its line
 // From the second full step on, another is taken only if the largest reduced multiplier, in units
 // of its limit, is down to this part of what it was before the last step. In exact arithmetic the
 // multipliers are 0 after one step. A previous largest of 0 or beyond the range of numbers is not

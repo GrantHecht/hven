@@ -362,6 +362,14 @@ void ReducedFactor::clear() {
     turned_ = false;
 }
 
+void ReducedFactor::make_room(std::size_t entries) {
+    if (r_.capacity() < entries) {
+        std::vector<double>().swap(r_);
+        r_.reserve(entries);
+    }
+    r_.resize(entries);
+}
+
 void ReducedFactor::start(const PartialCholesky &p, std::span<const Index> label) {
     const std::size_t candidates = p.pivot_.size();
     check_size(label.size(), candidates, "the labels of the candidates");
@@ -378,7 +386,7 @@ void ReducedFactor::start(const PartialCholesky &p, std::span<const Index> label
             }
         }
     }
-    r_.resize(packed(n));
+    make_room(packed(n));
     clear();
     for (std::size_t j = 0; j < n; ++j) {
         const std::size_t k = at(p.taken_[j]);
@@ -425,7 +433,7 @@ bool ReducedFactor::start_whole(std::span<const double> r, std::span<const doubl
     if (!good) {
         return false;
     }
-    r_.resize(packed(n));
+    make_room(packed(n));
     clear();
     for (std::size_t j = 0; j < n; ++j) {
         labels_.push_back(label[j]);

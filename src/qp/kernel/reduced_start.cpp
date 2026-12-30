@@ -98,7 +98,14 @@ Index start_limit(Index capacity, std::size_t candidates) {
     if (candidates == 0 || capacity <= 0) {
         return capacity;
     }
-    const std::size_t room = kMostStartEntries / candidates;
+    const std::size_t entries =
+#ifdef HVEN_TESTING
+        testing::ReducedReuseSeam::start_entries != 0 ? testing::ReducedReuseSeam::start_entries
+                                                      : kMostStartEntries;
+#else
+        kMostStartEntries;
+#endif
+    const std::size_t room = entries / candidates;
     return room < at(capacity) ? static_cast<Index>(room) : capacity;
 }
 
@@ -239,8 +246,10 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
     // small one of two nearly dependent labels to fail it. The first can be either.
     using Equal = cert::PartialCholesky::EqualParts;
     // Labels the limit leaves out are held as if there were no room and can join one by one later,
-    // where only the triangle grows.
-    cert::PartialCholesky choice(diagonal, start_limit(factor.capacity(), count), error,
+    // where only the triangle grows. With a condition a point is judged, and a part of the labels
+    // would say nothing about it.
+    const Index most = condition ? factor.capacity() : start_limit(factor.capacity(), count);
+    cert::PartialCholesky choice(diagonal, most, error,
                                  condition ? Equal::kFirst : Equal::kLargestPivot);
     std::vector<Index> labels; // the candidates, the one of the column last
     std::vector<double> entries(count);

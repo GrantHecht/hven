@@ -197,6 +197,9 @@ class ReducedFactor {
     [[nodiscard]] std::size_t room() const { return r_.capacity(); }
 
   private:
+    /// r_ with `entries` for new numbers: it grows to just that, without the old ones beside it.
+    void make_room(std::size_t entries);
+
     std::vector<double> r_; // by columns, packed: R_ij at i + j (j + 1) / 2
     std::vector<double> work_;
     std::vector<Index> labels_;

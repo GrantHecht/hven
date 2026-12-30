@@ -391,6 +391,64 @@ Told solve(KernelQpAdapter &adapter, const QpProblem &q) {
     return out;
 }
 
+// With 24 entries for its rows a start among 8 labels takes 3. The others are held, and each joins
+// where only the triangle grows: the end is that of a start with all 8.
+TEST_F(ReducedReuseSeams, LabelsThatAStartLeavesOutJoinLater) {
+    constexpr int n = 8;
+    QpProblem q;
+    q.H = SpMatRM(n, n);
+    for (int i = 0; i < n; ++i) {
+        q.H.coeffRef(i, i) = 2.0;
+        if (i + 1 < n) {
+            q.H.coeffRef(i, i + 1) = -0.5;
+        }
+    }
+    q.H.makeCompressed();
+    q.g = Vec(n);
+    for (int i = 0; i < n; ++i) {
+        q.g(i) = i == 0 || i == n - 1 ? -1.5 : -1.0;
+    }
+    q.Ae = SpMatRM(0, n);
+    q.be = Vec(0);
+    q.Ai = SpMatRM(0, n);
+    q.bi = Vec(0);
+    const double inf = std::numeric_limits<double>::infinity();
+    q.lower = Vec::Constant(n, -inf);
+    q.upper = Vec::Constant(n, inf);
+
+    Seam::start_entries = 24;
+    KernelQpAdapter limited{QpOptions{}};
+    const Told a = solve(limited, q);
+    ASSERT_EQ(a.thrown, "");
+    ASSERT_EQ(a.results.size(), 1u);
+    const KernelResult &r = a.results[0];
+    EXPECT_EQ(r.status, KernelStatus::kOptimal);
+    ASSERT_EQ(r.x.size(), static_cast<std::size_t>(n));
+    for (int j = 0; j < n; ++j) {
+        EXPECT_NEAR(r.x[static_cast<std::size_t>(j)], 1.0, 1e-9);
+    }
+    EXPECT_EQ(r.reduced.start_taken, 3);
+    EXPECT_EQ(r.reduced.start_no_room, 5);
+    EXPECT_EQ(r.reduced.joined, 5);
+    EXPECT_EQ(r.reduced.limit_held, 0);
+
+    Seam::start_entries = 0;
+    KernelQpAdapter all{QpOptions{}};
+    const Told b = solve(all, q);
+    ASSERT_EQ(b.thrown, "");
+    ASSERT_EQ(b.results.size(), 1u);
+    const KernelResult &s = b.results[0];
+    EXPECT_EQ(s.status, KernelStatus::kOptimal);
+    ASSERT_EQ(s.x.size(), static_cast<std::size_t>(n));
+    for (int j = 0; j < n; ++j) {
+        EXPECT_NEAR(s.x[static_cast<std::size_t>(j)], 1.0, 1e-9);
+        EXPECT_NEAR(s.x[static_cast<std::size_t>(j)], r.x[static_cast<std::size_t>(j)], 1e-9);
+    }
+    EXPECT_EQ(s.reduced.start_taken, 8);
+    EXPECT_EQ(s.reduced.start_no_room, 0);
+    EXPECT_EQ(s.reduced.limit_held, 0);
+}
+
 // With and without what is kept, QP after QP through one adapter each, the first choice of labels
 // on and off: every number of the way is the same, and columns are saved.
 TEST_F(ReducedReuseSeams, NoSolveGoesAnotherWay) {

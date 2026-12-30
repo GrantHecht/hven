@@ -205,11 +205,11 @@ TEST_F(ReducedFactorTest, WithoutALabel) {
 }
 
 // A diagonal M of 4s has R = 2 I. Room for the packed triangle grows in steps of labels:
-// 65, 130, 195, 260 and 300 at the labels 1, 66, 131, 196 and 261, never beyond the bound, and
-// packed(300) = 45150 at the end.
+// 65, 130, 195, 260, 325, 390, 455, 520, 586, 660 and 700 at the labels 1, 66, 131, 196, 261,
+// 326, 391, 456, 521, 587 and 661, never beyond the bound, and packed(700) = 245350 at the end.
 TEST_F(ReducedFactorTest, TheRoomOfTheTriangleGrowsInStepsOfLabels) {
-    constexpr Index kCapacity = 300;
-    constexpr std::size_t kEnd = 45150; // packed(300)
+    constexpr Index kCapacity = 700;
+    constexpr std::size_t kEnd = 245350; // packed(700)
     ReducedFactor f(kCapacity);
     std::vector<std::size_t> grown;
     for (Index k = 1; k <= kCapacity; ++k) {
@@ -226,7 +226,8 @@ TEST_F(ReducedFactorTest, TheRoomOfTheTriangleGrowsInStepsOfLabels) {
             grown.push_back(f.room());
         }
     }
-    EXPECT_EQ(grown, (std::vector<std::size_t>{2145, 8515, 19110, 33930, kEnd}));
+    EXPECT_EQ(grown, (std::vector<std::size_t>{2145, 8515, 19110, 33930, 52975, 76245, 103740,
+                                               135460, 171991, 218130, kEnd}));
     EXPECT_EQ(f.room(), kEnd);
     ASSERT_EQ(f.size(), kCapacity);
     for (Index j = 0; j < kCapacity; ++j) {
@@ -234,6 +235,52 @@ TEST_F(ReducedFactorTest, TheRoomOfTheTriangleGrowsInStepsOfLabels) {
             EXPECT_EQ(f.entry(i, j), i == j ? 2.0 : 0.0) << i << ' ' << j;
         }
     }
+}
+
+// A start needs none of the numbers before it: where the room is too small it is given back first,
+// and the new one is exact.
+TEST_F(ReducedFactorTest, TheRoomOfAStartIsExact) {
+    ReducedFactor grown(100);
+    for (Index k = 1; k <= 66; ++k) {
+        Values column(static_cast<std::size_t>(k), 0.0);
+        column.back() = 4.0;
+        ASSERT_TRUE(grown.append(k - 1, column));
+    }
+    ASSERT_EQ(grown.size(), 66);
+    EXPECT_EQ(grown.room(), 5050); // packed(100)
+
+    const auto start_over = [&](ReducedFactor &f, std::size_t n) {
+        Matrix m(n);
+        for (std::size_t j = 0; j < n; ++j) {
+            m(j, j) = 4.0;
+        }
+        PartialCholesky p(m.diagonal(), static_cast<Index>(n));
+        EXPECT_EQ(run(p, m), static_cast<int>(n));
+        f.start(p, label_order(n));
+    };
+    ReducedFactor f(200);
+    start_over(f, 10);
+    EXPECT_EQ(f.room(), 55); // packed(10)
+    start_over(f, 12);
+    EXPECT_EQ(f.room(), 78); // packed(12), not the doubled 110
+    start_over(f, 5);
+    EXPECT_EQ(f.room(), 78); // kept
+
+    const auto start_whole_over = [&](ReducedFactor &f, std::size_t n) {
+        Values r(n * n, 0.0);
+        Values d(n, 4.0);
+        for (std::size_t j = 0; j < n; ++j) {
+            r[j + j * n] = 2.0;
+        }
+        ASSERT_TRUE(f.start_whole(r, d, label_order(n)));
+    };
+    ReducedFactor whole(200);
+    start_whole_over(whole, 10);
+    EXPECT_EQ(whole.room(), 55); // packed(10)
+    start_whole_over(whole, 12);
+    EXPECT_EQ(whole.room(), 78); // packed(12), not the doubled 110
+    start_whole_over(whole, 5);
+    EXPECT_EQ(whole.room(), 78); // kept
 }
 
 // Label by label it is the factor that start() gives for the same order, bit by bit. So it is on

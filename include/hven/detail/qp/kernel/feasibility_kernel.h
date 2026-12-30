@@ -180,8 +180,10 @@ struct KernelOptions {
     bool move_row_sides = true;
     /// The most superbasics that move together in the optimality phase, each with a column of the
     /// reduced Hessian. The limit bounds the memory for it, which is taken as it is needed: at most
-    /// 144 MB at 3000 (2 k^2 doubles for k of them). With a smaller limit a start among many
-    /// candidates can take more than 2 k^2, but no more than 108 MB for its rows (start_limit()).
+    /// 144 MB at 3000 (2 k^2 doubles for k of them). These are the matrices of the reduced
+    /// Hessian and its factors; vectors with one entry for each variable or row are not in it.
+    /// With a smaller limit a start among many candidates can take more than 2 k^2, but no more
+    /// than 108 MB for its rows (start_limit()).
     /// One that finds no place is held at its value and the solve goes on; the second time the same
     /// one needs a place, the solve ends with kSizeLimit, but not for a label that is refused for
     /// its pivot or its column, because room is not what it lacks, and not for one that does not
@@ -578,7 +580,7 @@ struct ReducedCounters {
     Index starts = 0;
     Index start_columns = 0; ///< needed: one for a candidate, one more for one that is named
     Index start_taken = 0;
-    Index start_no_room = 0; ///< labels held because the limit was reached
+    Index start_no_room = 0; ///< labels that a start left out (start_limit()); they are held
     // The same later on, over the labels that the factor had, where it was given up.
     Index runs = 0;
     Index run_columns = 0;
@@ -600,7 +602,7 @@ struct ReducedCounters {
     Index carried_to_temporary = 0; ///< released labels that were held where they had moved to
     Index directions_cancelled = 0; ///< that went past a side and lost more than 20 bits on the way
     Index limit_passed = 0;         ///< labels that found no place, each counted once
-    Index limit_held = 0;           ///< of these, those that are temporaries at the end
+    Index limit_held = 0;           ///< of these and of start_no_room, the temporaries at the end
     // Ends at which the point was judged as it stood, by cause. The end can be kOptimal: its tests
     // and its proof are its own.
     Index stops_no_sign = 0; ///< a multiplier beyond the tolerance is within its error bound

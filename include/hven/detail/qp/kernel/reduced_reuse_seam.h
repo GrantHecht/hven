@@ -16,9 +16,11 @@
 //
 // It compiles to nothing without HVEN_TESTING. While a test gives the solves other answers
 // (BasisFactorSeam::on_solve) nothing is compared: the second time would have others again.
+// `start_entries`, when not 0, stands in start_limit() for its 13,500,000 entries.
 
 #ifdef HVEN_TESTING
 
+#include <cstddef>
 #include <cstdint>
 
 namespace hven::detail::testing {
@@ -27,10 +29,13 @@ struct ReducedReuseSeam {
     static inline thread_local bool off = false;
     static inline thread_local bool compares = true;
     static inline thread_local std::int64_t compared = 0; ///< runs, and columns of a first choice
+    static inline thread_local std::size_t start_entries = 0; ///< not 0: instead of 13,500,000 in
+                                                              ///< start_limit()
     static void reset() {
         off = false;
         compares = true;
         compared = 0;
+        start_entries = 0;
     }
 };
 
