@@ -90,10 +90,11 @@
       "EXPERIMENTAL -- read by the active-set QP kernel alone (sqp.active_set_kernel): without "   \
       "that key it changes nothing. True: a subproblem answer whose "                              \
       "second order rests on a Cholesky factorization in double precision is read once more with " \
-      "an error bound for every number, on a basis factorization of its own, and is reported as "  \
-      "certified where that proves a strict local minimizer; the message of an optimal end then "  \
-      "does not say that nothing is proved. The step, the multipliers, the "                       \
-      "working set and every later subproblem are the same; the time is not, and the proof can "   \
+      "an error bound for every number, on a basis factorization of its own, and counts as "       \
+      "proved where that shows a strict local minimizer: the message of an optimal end then does " \
+      "not say that nothing is proved, and the second-order label of the answer stays "             \
+      "unverified. The step, the multipliers, the working set and every later subproblem are "      \
+      "the same; the time is not, and the proof can "                                               \
       "cost more than the solve. With a quasi-Newton Hessian the key does nothing where the "      \
       "model reads positive definite (the Hessian is then declared convex, so no proof is asked " \
       "for), and acts as usual where it does not. False (the default): no such proof is tried.")  \
@@ -199,8 +200,9 @@
       "condition of Chiang & Zavala 2016, Eq. (28): d'(W + Sigma + delta_w I) d + "                \
       "max((lambda+)'(J d), 0) >= 1e-12 d'd over the primal and slack step (J d read from the "    \
       "KKT rows: the paper's -c equals J d only without the dual shift delta_c). On failure "      \
-      "the inertia-correction ladder raises delta_w and the step is re-solved, at most "           \
-      "advanced.max_inertia_correction_attempts times; past that the step is refused as after "    \
+      "the inertia-correction ladder raises delta_w and the step is re-solved, until "             \
+      "delta_w passes 1e20 (with ipm.published_inertia_correction false: at most "                  \
+      "advanced.max_inertia_correction_attempts times); past that the step is refused as after "    \
       "an exhausted ladder. A factorization reporting no perturbed pivot is not touched. "         \
       "Counted by ipm.curvature_tests, ipm.curvature_test_failures and "                           \
       "ipm.curvature_tests_unknown_pivots. False: the inertia count alone decides.")               \

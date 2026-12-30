@@ -249,7 +249,8 @@ inline constexpr std::uint8_t kCounterLayerOnUse = 16;
       "ipm.perturbed_pivot_curvature_test: written only when it is set.") \
     X(43u, 42, 9u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
       "Interior-point KKT: curvature tests failed (each raised delta_w through the inertia " \
-      "ladder and re-solved, or, past advanced.max_inertia_correction_attempts, refused the " \
+      "ladder and re-solved until delta_w passes 1e20; with ipm.published_inertia_correction " \
+      "false: at most advanced.max_inertia_correction_attempts times; past that refused the " \
       "step). Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.") \
     X(44u, 43, 9u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
       "Interior-point KKT: the curvature tests of ipm.curvature_tests that ran because the " \

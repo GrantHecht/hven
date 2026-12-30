@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the known gaps in hven 0.2.2: places where the code does less than a reader might
+These are the known gaps in hven 0.2.3: places where the code does less than a reader might
 assume, or less than the method's theory asks for. Each entry says what is true today and, where
 an option, status or counter helps, what you can do about it. Each group is tagged with the theme
 of the planned work that addresses it; no dates are promised.
@@ -505,8 +505,8 @@ experimental options).*
       algebra.
 
 27. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
-    `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
-    kernel returns `certified`. `convex` rests on a structural test of `H` alone (finite, zero off
+    `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No QP engine
+    returns `certified`. `convex` rests on a structural test of `H` alone (finite, zero off
     the diagonal, nonnegative on it); a positive semidefinite `H` with off-diagonal entries reads
     `indicated` or `unverified`, and a caller's `qp.hessian_known_convex` is never credited.
     `indicated` carries no mathematical guarantee: it is one factorization's inertia, read on a
@@ -538,8 +538,8 @@ experimental options).*
     zero, that releasing either bound alone exposes no negative curvature (in the second example
     each single release shows strictly positive curvature), and that neither point is a local
     minimizer. The two points are examples L1 and L2 of
-    [qp-subproblems.md](qp-subproblems.md#what-indicated-does-not-mean) (proofs/lean
-    (QpKernelProofs), merged separately). What the shipped walk does on them, as observed:
+    [qp-subproblems.md](qp-subproblems.md#what-indicated-does-not-mean) (proofs/lean,
+    QpKernelProofs). What the shipped walk does on them, as observed:
     - *Linux x86-64, MKL, clang, Release, reference route, both working-set algebras, started at
       the origin with both lower bounds in the working set:* the walk returns `kOptimal` at the
       origin with both bounds weakly active (two weak working members), its inertia read

@@ -6382,7 +6382,7 @@ Interior-point KKT: curvature tests run (Chiang & Zavala 2016 Eq. (28)) on a dir
 
 Tier: experimental | Since: 0.2.1 | Owner: `ipm.perturbed_pivot_curvature_test` | Written only when `ipm.perturbed_pivot_curvature_test` is true
 
-Interior-point KKT: curvature tests failed (each raised delta_w through the inertia ladder and re-solved, or, past advanced.max_inertia_correction_attempts, refused the step). Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.
+Interior-point KKT: curvature tests failed (each raised delta_w through the inertia ladder and re-solved until delta_w passes 1e20; with ipm.published_inertia_correction false: at most advanced.max_inertia_correction_attempts times; past that refused the step). Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.
 
 ### `diagnostics.experimental.ipm.curvature_tests_unknown_pivots`
 

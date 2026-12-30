@@ -59,8 +59,8 @@ than `feasibility_tol`, or a Farkas certificate's value has been verified in exa
 infeasibility margin, so the verdict is a proof about the data as given. Lean proves (statement reviewed) that when
 the exact recheck accepts a certificate with a non-negative threshold, the QP it was given has no
 real solution of its equality, inequality and box constraints; the recheck refuses a threshold
-that is not non-negative. The tolerance-relaxed form is not proved (proofs/lean
-(QpKernelProofs), merged separately). This does not hold for
+that is not non-negative. The tolerance-relaxed form is not proved (proofs/lean,
+QpKernelProofs). This does not hold for
 the semismooth-Newton kernel (`kSsn`): its `kInfeasible` is not put through the exact reading, and
 its infeasible-suspect escape reports `kInfeasible` as a diagnosis from behaviour, never a
 certificate. Under a caller-enabled flush-to-zero / denormals-are-zero mode the engines'
@@ -71,11 +71,12 @@ so a walk `kInfeasible` remains sound.
 failed subproblem: it retries the QP, then tries the elastic mode, then restoration.
 
 **`kInexact`.** The QP solver stopped at its own answer (finite, inside the bounds, with
-multipliers), but the answer fails the QP's optimality test after the solver's bounded repairs.
-`QpInexactReason` says which condition failed first. Only the active-set walk (the default
-`qp_mode`), its face refinement and the active-set kernel return `kInexact`; the other QP kernels
-report a failure instead. Inside the SQP engine a `kInexact` answer never stays `kInexact`: it is
-decided at once by the rule below, and reported as `kOptimal` (accepted) or `kNumericalError` (refused).
+multipliers), but the answer fails the QP's optimality test (for the walk, after its bounded
+repairs). `QpInexactReason` says which condition failed first. Only the active-set walk (the
+default `qp_mode`), its face refinement and the active-set kernel return `kInexact`; the other QP
+kernels report a failure instead. Inside the SQP engine a `kInexact` answer never stays
+`kInexact`: it is decided at once by the rule below, and reported as `kOptimal` (accepted) or
+`kNumericalError` (refused).
 
 ## `kInexact` and its five reasons
 
@@ -85,7 +86,7 @@ answer fails.
 | `QpInexactReason` | spelling | what it means for the step |
 |---|---|---|
 | `kRowFeasibility` | `row_feasibility` | A constraint row is violated past the QP's feasibility tolerance, but by less than the solver's structural margin. The step is nearly feasible for the linearized constraints; it is usable when the violation is small against the SQP's own feasibility tolerance. |
-| `kMultiplierSign` | `multiplier_sign` | A multiplier has the wrong sign past the QP's tolerance: the set of constraints the answer holds active is not the optimal one. The multipliers are not a usable estimate, and the SQP engine always refuses such an answer. |
+| `kMultiplierSign` | `multiplier_sign` | A multiplier has the wrong sign past the QP's tolerance: the set of constraints the answer holds active is not the optimal one. The multipliers are not a usable estimate, and the SQP engine refuses such an answer, except on an elastic rung of the active-set kernel (below). |
 | `kStationarity` | `stationarity` | The QP's stationarity residual exceeds its tolerance: the step is feasible and correctly signed but not quite optimal for the subproblem. Usable when the residual is small against the SQP's own optimality tolerance. |
 | `kComplementarity` | `complementarity` | The complementarity gap exceeds its tolerance: a multiplier prices a constraint the answer does not sit on. Usable when the gap is small. |
 | `kSecondOrderUnverified` | `second_order_unverified` | Every first-order condition holds, but the QP's Hessian is not known convex and the inertia read at the answer was not a clean agreement (perturbed pivots, unavailable evidence, or a count that does not sum), so nothing is known about its second order. Usable when the curvature along the step is not negative (one exception: condition 3 below). |
@@ -113,8 +114,8 @@ allowed), only when all four conditions hold, checked in this order:
    s = max(1, ‖g‖∞, ‖Hx‖∞), complementarity by max(1, |objective|), all of the subproblem.
 3. **Curvature.** When the subproblem's Hessian is not known convex and the walk's inertia read
    at the answer was not a clean agreement, the curvature along the answer (dᵀHd for the step d)
-   is not negative. Otherwise: `refused_curvature`. This rule is unchanged in 0.2.0; it does not
-   read the second-order label, and it is scheduled for replacement. It is not asked of the
+   is not negative. Otherwise: `refused_curvature`. This rule does not read the second-order
+   label, and it is scheduled for replacement. It is not asked of the
    active-set kernel's main subproblem, second-order correction or check at an optimal end: the
    answer is then a step to try, with its multipliers, and says nothing about the second order by
    itself.
@@ -131,9 +132,10 @@ It is then handled as any failed subproblem: the retry, the elastic mode, then r
 refused face refinement leaves the answer it was refining in place.
 
 In the elastic ladder an answer of the active-set kernel that these limits refuse is also used, and
-counted as accepted, if by an estimate its step lowers the subproblem's objective. The estimate
-prices the rows that the step closes with the answer's own multipliers. Such a step is handed on
-only if it meets the linearized rows or lowers their violation.
+counted as accepted (one with a wrong sign is not counted), if by an estimate its step lowers the
+subproblem's objective. The estimate prices the rows that the step closes with the answer's own
+multipliers. Such a step is handed on only if it meets the linearized rows or lowers their
+violation.
 
 The active-set kernel applies the same limits to its own inexact answer before the driver sees it.
 An answer refused there is a failed one of the kernel and moves none of the
@@ -194,20 +196,20 @@ so neither implies first-order optimality: read the label together with the stat
 
 | `QpSecondOrder` | spelling | what it means |
 | --- | --- | --- |
-| `kCertified` | `certified` | A proof, checked in outward-rounded or exact arithmetic, that the returned point is a local minimizer of the QP as perturbed by the reported tolerances. **No 0.2.0 QP kernel returns it.** The value exists so that a later release can produce it without breaking exhaustive switches. |
-| `kConvex` | `convex` | The QP's Hessian was established positive semidefinite on ℝⁿ by the stated `QpConvexityBasis`. 0.2.0 has one basis, `kStructural`: every stored entry of `H` is finite, exactly `0.0` off the diagonal and `>= 0` on it (exact comparisons, no tolerance, no factorization). A first-order point of such a QP is a global minimizer. A caller's or the SQP engine's assertion of convexity is not a basis (below). |
+| `kCertified` | `certified` | A proof, checked in outward-rounded or exact arithmetic, that the returned point is a local minimizer of the QP as perturbed by the reported tolerances. **No QP engine returns it.** The value exists so that a later release can produce it without breaking exhaustive switches. |
+| `kConvex` | `convex` | The QP's Hessian was established positive semidefinite on ℝⁿ by the stated `QpConvexityBasis`. There is one basis, `kStructural`: every stored entry of `H` is finite, exactly `0.0` off the diagonal and `>= 0` on it (exact comparisons, no tolerance, no factorization). A first-order point of such a QP is a global minimizer. A caller's or the SQP engine's assertion of convexity is not a basis (below). |
 | `kIndicated` | `indicated` | The inertia read from the factorization of one matrix (`QpIndication`) agreed with the count a positive definite reduced Hessian gives. Floating-point evidence about a *regularized* matrix: not a proof, and with weakly active constraints not even the right condition (below). On a working face with no free variable and no row the agreement is vacuous: nothing is factorized there. |
 | `kUnverified` | `unverified` | None of the above. The default. |
 
-A Lean model of the 0.2.0 labeller (precedence kCertified > kConvex > kIndicated > kUnverified)
+A Lean model of the labeller (precedence kCertified > kConvex > kIndicated > kUnverified)
 proves that `kConvex` with basis `kStructural` — every stored off-diagonal Hessian entry exactly
 zero and every diagonal entry nonnegative, for finite entries — implies the Hessian is positive
 semidefinite on ℝⁿ, so every exact first-order (KKT) point of that QP is a global minimizer;
 `kConvex` does not by itself assert that the returned point is first-order optimal. `kIndicated`
 carries no mathematical guarantee: Lean exhibits first-order points labelled `kIndicated` that are
 not local minimizers, even when the inertia read is idealized as exact. In the model, the caller's
-convexity declaration never changes the label. No 0.2.0 code path produces `kCertified`. (The
-proofs: proofs/lean (QpKernelProofs), merged separately.)
+convexity declaration never changes the label. No code path produces `kCertified`.
+(proofs/lean, QpKernelProofs).
 
 **Who produces which label.** `convex` whenever `H` passes the structural test; otherwise:
 
@@ -312,7 +314,8 @@ not finish cleanly. Two levers:
   the larger of a multiple of these and a tenth of the SQP's own tolerances, so loosening the QP
   tolerances toward a tenth of the SQP's admits more answers as accepted; tightening them makes the
   QP solver work harder before it stops.
-- **The QP kernel** (`qp_mode`). Of these, only the active-set walk returns `kInexact`. Another one
-  reports a failure where the walk would report an inexact answer, so switching kernels changes the
-  route rather than removing the difficulty; the walk still solves the elastic rungs by default and
-  the interior-point kernel's fallback in the other modes.
+- **The QP kernel** (`qp_mode`). Of these, only `kWalk` returns `kInexact` (the active-set walk,
+  or the active-set kernel in its place). Another one reports a failure where the walk would
+  report an inexact answer, so switching kernels changes the route rather than removing the
+  difficulty; the walk still solves the elastic rungs by default and the interior-point kernel's
+  fallback in the other modes.
