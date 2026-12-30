@@ -367,8 +367,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     stop reason none ([statuses.md](statuses.md)). What it does not end: a run
     of zero steps that keeps changing the multipliers, the radius or the last bits of `x` without
     repeating exactly runs to the iteration cap; and the non-default QP modes (`kSsn`, `kIpqp`)
-    have no such rule. *Today:* bound the solve with `common.max_iterations` or
-    `common.max_factorizations`.
+    have no such rule. With a quasi-Newton Hessian, steps too short to measure (no variable moves
+    by more than `1e-12 max(1, |x|)`) give the matrix no update, and its reset after 5 refused
+    updates does not end the solve: it can run to its iteration limit.
+    *Today:* bound the solve with `common.max_iterations` or `common.max_factorizations`.
 19. **QP `kOptimal` is certified only from the active-set walk and the active-set kernel.** An SSN
     answer without the walk's refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
@@ -465,6 +467,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     or `numerical_error` although a point meets every row. *Today:*
     `result.equality_basis.lift_refusals` counts the refusals; write rows that depend on one another
     in similar sizes.
+
+44. **SQP quasi-Newton: the curvature limits of an update follow the first gradient.** They are
+    `1e8` times the start value of the matrix, and a problem whose curvature is above `1e8` times
+    the start value still has its updates refused: for example with an infinite trust radius, or a
+    first gradient no larger than the first radius (a start near a minimizer), where the start value
+    is 1. *Today:* scale such a problem.
 
 ## The QP engine
 

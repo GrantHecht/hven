@@ -5,6 +5,31 @@
 Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
 reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
 
+#### SQP: the reset and the curvature limits of the quasi-Newton matrix
+
+- **Changed (`hessian_mode = kLbfgsDamped`): every refused update counts towards the reset of the
+  matrix, also one of a step too short to measure.** Before, such an update did not count, so a
+  solve whose steps had become very short kept its matrix. The reset comes after 5 refused updates
+  in a row.
+- **Changed: that reset keeps the diagonal of the matrix** where an update was taken since the last
+  reset, and the next update does not rescale it. Before, the matrix became a multiple of the
+  identity and the next update set its scale anew, so one stiff variable could make every
+  direction stiff. A diagonal is kept at most once until a full reset: the next reset for refused
+  updates goes to the start value. Only where the matrix carries at most
+  `advanced.max_lbfgs_full_memory_dimension` variables; above that, and on every other reset,
+  nothing changes.
+- **Changed: the two upper limits on the curvature of an update, on the scale of the matrix and in
+  the conditioning test, are `1e8` times its start value**, not `1e8` outright. Before, a problem
+  whose curvature is above `1e8` everywhere had nearly every update refused and crawled. The start
+  value follows the first gradient ([statuses.md](docs/statuses.md)); where it is 1 the limits are
+  as before.
+- **Fixed (`hessian_mode = kLbfgsDamped`): a finite first gradient whose quotient with the first
+  trust radius overflows no longer throws `std::invalid_argument`.** The start value was infinite;
+  it is now the largest double.
+- *For you:* quasi-Newton solves that never had 5 refused updates in a row, those of short steps
+  included, and that reached neither of the old `1e8` limits are unchanged. Exact second
+  derivatives are not affected.
+
 #### SQP: the active-set QP kernel can be chosen
 
 - **Added: experimental key `sqp.active_set_kernel` (id 30, bool, default false).** Set, the SQP's

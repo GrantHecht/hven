@@ -101,7 +101,7 @@ UpdateOutcome offer_pair_with_skip_reset(QnModel &qn, Index &skip_streak, const 
     const UpdateOutcome o = qn.update(Vec(s.head(ns)), Vec(y.head(ns)), x_inf);
     if (o == UpdateOutcome::kUpdated) {
         skip_streak = 0;
-    } else if (o != UpdateOutcome::kSkippedZeroStep && ++skip_streak >= kQnSkipResetStreak) {
+    } else if (++skip_streak >= kQnSkipResetStreak) {
         qn.reset(ResetReason::kConsecutiveSkips);
         skip_streak = 0;
     }

@@ -39,7 +39,8 @@ enum class SkipReason : int {
     kNonFinite = 0, ///< s, y or the iterate norm is not finite
     kZeroStep,      ///< ||s||_inf <= zero_step_scale * max(1, ||x||_inf)
     kCurvature,     ///< s^T B s <= eps_mach * ||s||^2 * sigma
-    kConditioning,  ///< after damping: s^T r < 1e-8 ||s||^2 or ||r||^2 / s^T r > 1e8
+    kConditioning,  ///< after damping: s^T r < curvature_floor ||s||^2 or
+                    ///< ||r||^2 / s^T r > conditioning_cap
 };
 inline constexpr std::size_t kSkipReasonCount = 4;
 
@@ -67,13 +68,13 @@ struct LbfgsDampedOptions {
     int memory = 10;                // window length m (>= 1)
     double zero_step_scale = 1e-12; // the driver passes kZeroStepScale
     double sigma_min = 1e-8;        // sigma clamp
-    double sigma_max = 1e8;
-    double truncation_tol = 1e-6; // tau': drop eigen-columns with |theta| <= tau'*sigma
-    double rank_tol = 1e-10;      // |R_ii| of the column-normalised W below this = rank loss
-    double powell_fraction = 0.2; // damping threshold
+    double sigma_max = 1e8;         // the driver passes this times its sigma0
+    double truncation_tol = 1e-6;   // tau': drop eigen-columns with |theta| <= tau'*sigma
+    double rank_tol = 1e-10;        // |R_ii| of the column-normalised W below this = rank loss
+    double powell_fraction = 0.2;   // damping threshold
     double powell_target = 0.8;
     double curvature_floor = 1e-8; // s^T r >= floor*||s||^2
-    double conditioning_cap = 1e8; // ||r||^2 / s^T r <= cap
+    double conditioning_cap = 1e8; // ||r||^2 / s^T r <= cap; the driver passes this times sigma0
     // DenseDampedBfgs only: Oren-Luenberger self-scaling, restricted to scaling DOWN -- before
     // each update after the first, B <- tau B with tau = s^T y / s^T B s when 0 < tau < 1
     // (tau floored at sigma_min * d / trace(B); see DenseDampedBfgs).

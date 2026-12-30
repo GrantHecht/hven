@@ -9,7 +9,6 @@
 #include <array>
 #include <cmath>
 #include <functional>
-#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -20,8 +19,6 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/experimental/options.h>
-#include <hven/model/nlp.h>
-#include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs_problems.h"
@@ -414,36 +411,6 @@ class NoSecondDerivatives final : public NlpModel {
     Vec up_ = Vec::Constant(3, 10.0);
 };
 
-// A public Nlp whose first solve evaluates and leaves a tally the refused second call must not
-// show.
-class CountedQuadratic final : public Nlp {
-  public:
-    NlpDimensions dimensions() const override { return {3, 1, 3, 0}; }
-    void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
-        xl.setConstant(-10.0);
-        xu.setConstant(10.0);
-        gl << 3.0;
-        gu << 3.0;
-    }
-    double eval_f(ConstVecRef x) const override {
-        const double dx = x[0] - 1.0;
-        const double dy = x[1] - 2.0;
-        const double dz = x[2] - 3.0;
-        return 0.5 * (dx * dx + dy * dy + dz * dz);
-    }
-    void eval_grad_f(ConstVecRef x, VecRef grad) const override {
-        grad << x[0] - 1.0, x[1] - 2.0, x[2] - 3.0;
-    }
-    void eval_g(ConstVecRef x, VecRef g) const override { g[0] = x[0] + x[1] + x[2] - 3.0; }
-    void jacobian_structure(IndexVecRef rows, IndexVecRef cols) const override {
-        rows << 0, 0, 0;
-        cols << 0, 1, 2;
-    }
-    void eval_jacobian(ConstVecRef, VecRef values) const override { values << 1.0, 1.0, 1.0; }
-    bool has_hessian() const override { return false; }
-    std::string name() const override { return "CountedQuadratic"; }
-};
-
 SqpOptions keyed_quasi_newton(Index limit = 400) {
     SqpOptions o = keyed();
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;
@@ -479,36 +446,6 @@ TEST(ActiveSetKernelDriver, ALowRankQuasiNewtonHessianIsSolvedByTheKernel) {
     ASSERT_EQ(by_walk.status, SolveStatus::kOptimal) << by_walk.message;
     ASSERT_EQ(by_kernel.x.size(), by_walk.x.size());
     EXPECT_LE((by_kernel.x - by_walk.x).lpNorm<Eigen::Infinity>(), 1e-6);
-}
-
-TEST(ActiveSetKernelDriver, ARefusedCallShowsNothingOfTheSolveBefore) {
-    const auto nlp = std::make_shared<CountedQuadratic>();
-    Problem problem(nlp);
-    const Vec x0 = Vec::Zero(3);
-    SqpSolver s(keyed_quasi_newton());
-    const SqpResult first = s.solve(problem, x0);
-    ASSERT_EQ(first.status, SolveStatus::kOptimal) << first.message;
-    ASSERT_GT(first.work.objective_evals, 0);
-    s.set_options(SqpOptions{});
-    try {
-        (void)s.solve(problem, x0);
-        ADD_FAILURE() << "accepted";
-    } catch (const std::invalid_argument &e) {
-        const std::string what = e.what();
-        EXPECT_NE(what.find("has_hessian"), std::string::npos) << what;
-    }
-    const SqpResult &last = s.last_result();
-    EXPECT_EQ(last.status, SolveStatus::kInterrupted);
-    EXPECT_EQ(last.stop_reason, StopReason::kException);
-    EXPECT_EQ(last.work.objective_evals, 0);
-    EXPECT_EQ(last.work.gradient_evals, 0);
-    EXPECT_EQ(last.work.constraint_evals, 0);
-    EXPECT_EQ(last.work.jacobian_evals, 0);
-    EXPECT_EQ(last.work.hessian_evals, 0);
-    EXPECT_EQ(last.work.factorizations, 0);
-    EXPECT_NE(last.message.find("has_hessian"), std::string::npos) << last.message;
-    EXPECT_EQ(last.message.find(first.message), std::string::npos) << last.message;
-    EXPECT_EQ(last.message.find("converged"), std::string::npos) << last.message;
 }
 
 // The walk's kept state is not used: the first subproblem of a hot start is the kernel's too, and

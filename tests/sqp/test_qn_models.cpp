@@ -18,6 +18,7 @@
 
 #include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
 #include <hven/detail/sqp/quasi_newton/mixed_lift.h>
+#include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
 #include <hven/detail/sqp/quasi_newton/qn_models.h>
 
 using namespace hven::detail;
@@ -339,6 +340,102 @@ TEST(DenseDampedBfgs, ResetRestoresSigma0IdentityAndCounts) {
     EXPECT_EQ(q.pairs(), 0);
     EXPECT_EQ(q.sigma(), 2.5);
     EXPECT_EQ(q.counters().resets[static_cast<std::size_t>(ResetReason::kRadiusFloor)], 1);
+}
+
+// A reset for skipped pairs after an update keeps the diagonal, clamped to the band, and the next
+// pair is applied to it without a re-base. Without an update since the last reset it is sigma0 I.
+TEST(DenseDampedBfgs, AResetForSkipsKeepsTheDiagonalAfterAnUpdate) {
+    std::mt19937 g(46);
+    DenseDampedBfgs q(4, 2.5);
+    const MatrixXd H = random_symmetric(g, 4, 1.0, 3.0);
+    for (int k = 0; k < 3; ++k) {
+        const VectorXd s = random_vec(g, 4);
+        ASSERT_EQ(q.update(s, H * s, 1.0), UpdateOutcome::kUpdated);
+    }
+    const MatrixXd diagonal = dense_of(q).diagonal().asDiagonal();
+    q.reset(ResetReason::kConsecutiveSkips);
+    EXPECT_EQ(dense_of(q), diagonal);
+    EXPECT_EQ(q.pairs(), 0);
+    EXPECT_EQ(q.sigma(), diagonal.diagonal().maxCoeff());
+    EXPECT_TRUE(q.positive_definite());
+
+    // The next pair: a damped BFGS update of the diagonal itself.
+    const VectorXd s = random_vec(g, 4);
+    const VectorXd y = H * s;
+    FullReference ref(4, 1.0);
+    ref.b = diagonal;
+    ref.first = false;
+    ref.update(s, y);
+    ASSERT_EQ(q.update(s, y, 1.0), UpdateOutcome::kUpdated);
+    EXPECT_LE((dense_of(q) - ref.b).norm(), 1e-12 * ref.b.norm());
+
+    // Another reason forgets the diagonal, and then a reset for skips has none to keep.
+    q.reset(ResetReason::kRadiusFloor);
+    q.reset(ResetReason::kConsecutiveSkips);
+    EXPECT_EQ(dense_of(q), MatrixXd(2.5 * MatrixXd::Identity(4, 4)));
+    ASSERT_EQ(q.update(s, y, 1.0), UpdateOutcome::kUpdated);
+    FullReference fresh(4, 2.5);
+    fresh.update(s, y);
+    EXPECT_LE((dense_of(q) - fresh.b).norm(), 1e-12 * fresh.b.norm()) << "re-based again";
+
+    LbfgsDampedOptions narrow;
+    narrow.sigma_max = 2.0;
+    DenseDampedBfgs clamped(2, 1.0, narrow);
+    const VectorXd e = VectorXd::Unit(2, 0);
+    ASSERT_EQ(clamped.update(e, 5.0 * e, 1.0), UpdateOutcome::kUpdated);
+    ASSERT_EQ(dense_of(clamped)(0, 0), 5.0);
+    clamped.reset(ResetReason::kConsecutiveSkips);
+    EXPECT_EQ(dense_of(clamped)(0, 0), 2.0);
+    EXPECT_EQ(dense_of(clamped)(1, 1), 2.0);
+}
+
+// The diagonal is kept at most once until a full reset: an update taken between two runs of five
+// refusals does not keep it a second time.
+TEST(DenseDampedBfgs, AKeptDiagonalIsNotKeptASecondTime) {
+    DenseDampedBfgs q(2, 2.5);
+    Index streak = 0;
+    const VectorXd e1 = VectorXd::Unit(2, 0);
+    const VectorXd e2 = VectorXd::Unit(2, 1);
+    const auto refuse_five = [&] {
+        for (int k = 0; k < kQnSkipResetStreak; ++k) {
+            ASSERT_EQ(offer_pair_with_skip_reset(q, streak, 1e-30 * e1, e1, 1.0),
+                      UpdateOutcome::kSkippedZeroStep);
+        }
+    };
+    const MatrixXd start = 2.5 * MatrixXd::Identity(2, 2);
+    ASSERT_EQ(q.update(e1, 1e7 * e1, 1.0), UpdateOutcome::kUpdated);
+    refuse_five();
+    ASSERT_EQ(dense_of(q)(0, 0), 1e7) << "kept";
+    ASSERT_EQ(q.update(e2, e2, 1.0), UpdateOutcome::kUpdated);
+    refuse_five();
+    EXPECT_EQ(dense_of(q), start);
+    EXPECT_EQ(q.sigma(), 2.5);
+    // After the full reset a diagonal is kept again.
+    ASSERT_EQ(q.update(e1, 1e7 * e1, 1.0), UpdateOutcome::kUpdated);
+    refuse_five();
+    EXPECT_EQ(dense_of(q)(0, 0), 1e7);
+}
+
+// The curvature skip is measured against the scale of the matrix that is there: after a kept
+// diagonal, not the scale of the first pair.
+TEST(DenseDampedBfgs, AKeptDiagonalBringsItsOwnScale) {
+    DenseDampedBfgs q(2, 1.0);
+    const auto offer = [&](int axis, double curvature) {
+        const VectorXd s = VectorXd::Unit(2, axis);
+        return q.update(s, curvature * s, 1.0);
+    };
+    ASSERT_EQ(offer(0, 1e8), UpdateOutcome::kUpdated);
+    ASSERT_EQ(q.sigma(), 1e8);
+    // Damped updates bring one axis down by a factor of five each, to below eps * 1e8.
+    for (int axis = 0; axis < 2; ++axis) {
+        for (int k = 0; k < 40 && dense_of(q)(axis, axis) > 1.6e-8; ++k) {
+            ASSERT_EQ(offer(axis, 1.5e-8), UpdateOutcome::kUpdated);
+        }
+        ASSERT_LT(dense_of(q)(axis, axis), 1.6e-8);
+    }
+    q.reset(ResetReason::kConsecutiveSkips);
+    EXPECT_LT(q.sigma(), 1.6e-8);
+    EXPECT_EQ(offer(0, 1.2e-8), UpdateOutcome::kUpdated) << "eps * 1e8 would refuse it";
 }
 
 TEST(DenseDampedBfgs, LiftDataIsTheUpperTriangleWithAStablePattern) {

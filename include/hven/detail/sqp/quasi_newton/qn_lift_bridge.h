@@ -22,13 +22,12 @@
 
 namespace hven::detail {
 
-/// Consecutive non-zero-step skips that reset the window (design m7-qn-design.md section 3). A
-/// zero-step skip neither advances nor clears the streak: near a solution every step is zero,
-/// and those skips say nothing about the pairs (design m7-qn-design.md section 3, the skip rule).
+/// Refused updates in a row, whatever the reason, that reset the matrix. Five is a choice, not a
+/// derived value.
 inline constexpr Index kQnSkipResetStreak = 5;
 
-/// Offers (s, y) on the leading qn.dimension() entries; the kQnSkipResetStreak-th consecutive
-/// non-zero-step skip resets the window (ResetReason::kConsecutiveSkips) and clears the streak.
+/// Offers (s, y) on the leading qn.dimension() entries; the kQnSkipResetStreak-th refusal in a
+/// row resets the matrix (ResetReason::kConsecutiveSkips) and clears the streak.
 UpdateOutcome offer_pair_with_skip_reset(QnModel &qn, Index &skip_streak, const Vec &s,
                                          const Vec &y, double x_inf);
 

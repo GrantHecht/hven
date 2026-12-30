@@ -1571,7 +1571,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 <a id="sqp-diagnostics.qn_resets_consecutive_skips"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
-@brief Window resets, by reason: consecutive non-zero-step skips, the radius
+@brief Window resets, by reason: 5 refused updates in a row, the radius
        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
 
 ### `diagnostics.qn_resets_radius_floor`
@@ -1579,7 +1579,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 <a id="sqp-diagnostics.qn_resets_radius_floor"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
-@brief Window resets, by reason: consecutive non-zero-step skips, the radius
+@brief Window resets, by reason: 5 refused updates in a row, the radius
        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
 
 ### `diagnostics.qn_resets_restoration_resume`
@@ -1587,7 +1587,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 <a id="sqp-diagnostics.qn_resets_restoration_resume"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
-@brief Window resets, by reason: consecutive non-zero-step skips, the radius
+@brief Window resets, by reason: 5 refused updates in a row, the radius
        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
 
 ### `diagnostics.qn_pairs_peak`

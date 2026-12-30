@@ -6996,7 +6996,7 @@ struct SqpSolverImpl::SolveState {
 
     // ---- SqpOptions::hessian_mode == kLbfgsDamped -------------
     // Both engaged at the first subproblem build and never under kExact; `qn_bridge`
-    // borrows `qn`. `qn_skip_streak` counts consecutive non-zero-step skips.
+    // borrows `qn`. `qn_skip_streak` counts refused updates in a row, whatever the reason.
     std::unique_ptr<detail::QnModel> qn;
     std::optional<detail::QnLiftBridge> qn_bridge;
     Index qn_skip_streak = 0;
@@ -9029,12 +9029,20 @@ QpProblem SqpSolverImpl::build_qn_subproblem(SolveState &st, const SqpKkt &kkt,
         // sigma_0 in the space the solve runs in (design section 3): the gradient scale over
         // the first radius, never below 1. A +inf radius gives 1.
         const double g_inf = kkt.grad_lag.head(ns).lpNorm<Eigen::Infinity>();
-        const double sigma0 = std::isfinite(st.delta) && st.delta > 0.0 && std::isfinite(g_inf)
-                                  ? std::max(1.0, g_inf / st.delta)
-                                  : 1.0;
+        // Kept finite: the quotient overflows under a very large gradient and a radius below 1.
+        const double sigma0 =
+            std::isfinite(st.delta) && st.delta > 0.0 && std::isfinite(g_inf)
+                ? std::clamp(g_inf / st.delta, 1.0, std::numeric_limits<double>::max())
+                : 1.0;
         detail::LbfgsDampedOptions qo;
         qo.memory = static_cast<int>(opts_.lbfgs_memory);
         qo.zero_step_scale = kZeroStepScale;
+        // The two curvature limits of an update are measured from the start value: as absolute
+        // limits they refuse nearly every pair of a problem whose curvature is above them
+        // everywhere. Both are kept finite; the constructors require it of sigma_max.
+        qo.sigma_max = std::min(qo.sigma_max * sigma0, std::numeric_limits<double>::max());
+        qo.conditioning_cap =
+            std::min(qo.conditioning_cap * sigma0, std::numeric_limits<double>::max());
         // THE MODEL. The variables B acts on: every structural one, or under
         // lbfgs_nonlinear_only those the laid Hessian pattern touches (the rest carry zero
         // curvature, as in every Lagrangian Hessian). The carrier: a full-memory damped BFGS

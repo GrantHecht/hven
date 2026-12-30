@@ -4359,13 +4359,13 @@ struct SqpDiagnosticCounters {
     Index qn_skipped_conditioning = 0;
     /// @brief Pairs evicted early by the window's rank test. FOLDED.
     Index qn_rank_dropped = 0;
-    /// @brief Window resets, by reason: consecutive non-zero-step skips, the radius
+    /// @brief Window resets, by reason: 5 refused updates in a row, the radius
     ///        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
     Index qn_resets_consecutive_skips = 0;
-    /// @brief Window resets, by reason: consecutive non-zero-step skips, the radius
+    /// @brief Window resets, by reason: 5 refused updates in a row, the radius
     ///        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
     Index qn_resets_radius_floor = 0;
-    /// @brief Window resets, by reason: consecutive non-zero-step skips, the radius
+    /// @brief Window resets, by reason: 5 refused updates in a row, the radius
     ///        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
     Index qn_resets_restoration_resume = 0;
     /// @brief PEAKS, folded with max: the most pairs the window held, and the
@@ -8116,13 +8116,13 @@ struct SqpCounters {
     X(qn_rank_dropped, counter_never_absent,                                                       \
       "@brief Pairs evicted early by the window's rank test. FOLDED.")                             \
     X(qn_resets_consecutive_skips, counter_never_absent,                                           \
-      "@brief Window resets, by reason: consecutive non-zero-step skips, the radius\n"             \
+      "@brief Window resets, by reason: 5 refused updates in a row, the radius\n"                  \
       "       floor (a shrink below trust_region_min), a restoration resume. FOLDED.")             \
     X(qn_resets_radius_floor, counter_never_absent,                                                \
-      "@brief Window resets, by reason: consecutive non-zero-step skips, the radius\n"             \
+      "@brief Window resets, by reason: 5 refused updates in a row, the radius\n"                  \
       "       floor (a shrink below trust_region_min), a restoration resume. FOLDED.")             \
     X(qn_resets_restoration_resume, counter_never_absent,                                          \
-      "@brief Window resets, by reason: consecutive non-zero-step skips, the radius\n"             \
+      "@brief Window resets, by reason: 5 refused updates in a row, the radius\n"                  \
       "       floor (a shrink below trust_region_min), a restoration resume. FOLDED.")             \
     X(qn_pairs_peak, counter_never_absent,                                                         \
       "@brief PEAKS, folded with max: the most pairs the window held, and the\n"                   \

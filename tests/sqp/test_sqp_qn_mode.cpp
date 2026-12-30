@@ -10,12 +10,14 @@
 // SOC-promoted step included); the update-on-reject ablation offers more; the restoration
 // phase runs its own instance and the main window resets at its resume; the warm-start probe
 // makes no Hessian call and its hash matches the QN solve's own; the consecutive-skip reset and
-// its zero-step rate limit; every QP mode; the scaled solve; and the bridge's own contracts
-// (lift_variant is a fresh lift byte for byte, predicted_decrease reads B).
+// what a reset of the matrix leaves; the curvature limits of an update; every QP mode; the scaled
+// solve; and the bridge's own contracts (lift_variant is a fresh lift byte for byte,
+// predicted_decrease reads B).
 
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <random>
@@ -574,8 +576,8 @@ TEST(SqpQnPairs, UpdateOnRejectOffersTheRejectedTrials) {
     EXPECT_EQ(abl.counters.diagnostics.eval_hess_calls, 0);
 }
 
-// THE CONSECUTIVE-SKIP RESET and its zero-step rate limit, on the policy itself.
-TEST(SqpQnPairs, FiveNonZeroStepSkipsResetAndZeroStepSkipsDoNotCount) {
+// THE CONSECUTIVE-SKIP RESET, on the policy itself: a skip counts whatever its reason.
+TEST(SqpQnPairs, FiveSkipsOfAnyKindResetTheMatrix) {
     detail::LbfgsDamped qn(3, 1.0);
     Index streak = 0;
     const Vec s = (Vec(3) << 1.0, -0.5, 0.25).finished();
@@ -586,17 +588,17 @@ TEST(SqpQnPairs, FiveNonZeroStepSkipsResetAndZeroStepSkipsDoNotCount) {
     Vec nan_y = y;
     nan_y(1) = std::numeric_limits<double>::quiet_NaN();
     const Vec zero_s = Vec::Constant(3, 1e-30);
-    for (int k = 0; k < 4; ++k) {
+    for (int k = 0; k < 2; ++k) {
         EXPECT_EQ(detail::offer_pair_with_skip_reset(qn, streak, s, nan_y, 1.0),
                   detail::UpdateOutcome::kSkippedNonFinite);
         EXPECT_EQ(detail::offer_pair_with_skip_reset(qn, streak, zero_s, y, 1.0),
                   detail::UpdateOutcome::kSkippedZeroStep);
     }
-    EXPECT_EQ(streak, 4) << "zero-step skips neither advance nor clear the streak";
-    EXPECT_EQ(qn.pairs(), 1);
     const auto reset_index = static_cast<std::size_t>(detail::ResetReason::kConsecutiveSkips);
+    EXPECT_EQ(streak, 4);
+    EXPECT_EQ(qn.pairs(), 1);
     EXPECT_EQ(qn.counters().resets[reset_index], 0);
-    (void)detail::offer_pair_with_skip_reset(qn, streak, s, nan_y, 1.0);
+    (void)detail::offer_pair_with_skip_reset(qn, streak, zero_s, y, 1.0);
     EXPECT_EQ(qn.counters().resets[reset_index], 1);
     EXPECT_EQ(qn.pairs(), 0);
     EXPECT_EQ(streak, 0);
@@ -605,6 +607,144 @@ TEST(SqpQnPairs, FiveNonZeroStepSkipsResetAndZeroStepSkipsDoNotCount) {
     EXPECT_EQ(streak, 1);
     (void)detail::offer_pair_with_skip_reset(qn, streak, s, y, 1.0);
     EXPECT_EQ(streak, 0);
+}
+
+// ===========================================================================
+// Solves whose matrix refuses updates
+// ===========================================================================
+
+// An unconstrained problem given by its value and gradient.
+class SmoothModel : public NlpModel {
+  public:
+    SmoothModel(Vec x0, std::function<double(const Vec &)> f, std::function<Vec(const Vec &)> g)
+        : x0_(std::move(x0)), l_(Vec::Constant(x0_.size(), -kInfBound)),
+          u_(Vec::Constant(x0_.size(), kInfBound)), f_(std::move(f)), g_(std::move(g)) {}
+    Index n() const override { return x0_.size(); }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return f_(x); }
+    Vec eval_grad(const Vec &x) const override { return g_(x); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return SpMatRM(n(), n());
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, n());
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, n());
+    }
+    const Vec &lower() const override { return l_; }
+    const Vec &upper() const override { return u_; }
+    Vec start_point() const override { return x0_; }
+
+  private:
+    Vec x0_, l_, u_;
+    std::function<double(const Vec &)> f_;
+    std::function<Vec(const Vec &)> g_;
+};
+
+SqpResult solve_qn(const SmoothModel &model) {
+    SqpOptions o;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    return SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// ---------------------------------------------------------------------------
+// The curvature limits of an update are measured from the matrix's start value
+// ---------------------------------------------------------------------------
+
+// Curvatures 1e10, 3e10 and 5e9, from (1, 1, 1): the start value is 3e10. Under limits of 1e8
+// outright every pair is refused, and the solve ends stalled far from tolerance.
+TEST(SqpQnLimits, AProblemStiffInEveryVariableTakesItsUpdates) {
+    const Vec k = (Vec(3) << 1e10, 3e10, 5e9).finished();
+    const SmoothModel model(
+        Vec::Ones(3), [k](const Vec &x) { return 0.5 * x.dot(k.cwiseProduct(x)); },
+        [k](const Vec &x) { return Vec(k.cwiseProduct(x)); });
+    const SqpResult sol = solve_qn(model);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_GE(sol.counters.qn_updates, 3);
+    EXPECT_EQ(sol.counters.diagnostics.qn_skipped_conditioning, 0);
+    EXPECT_LT(sol.counters.major_iters, 40);
+}
+
+// A start value of 1e302: 1e8 times it is beyond the largest double, and the limits stay finite,
+// which the matrix requires. For both forms.
+TEST(SqpQnLimits, AVeryLargeFirstGradientIsTaken) {
+    const SmoothModel model(
+        Vec::Constant(1, 2.0), [](const Vec &x) { return 0.5e302 * (x(0) - 1) * (x(0) - 1); },
+        [](const Vec &x) { return Vec(Vec::Constant(1, 1e302 * (x(0) - 1))); });
+    for (const Index full_memory : {Index(400), Index(0)}) {
+        SqpOptions o;
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.advanced.max_lbfgs_full_memory_dimension = full_memory;
+        SqpResult sol;
+        ASSERT_NO_THROW(
+            sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point()));
+        EXPECT_NEAR(sol.x(0), 1.0, 1e-9) << sol.message;
+    }
+}
+
+// A gradient of 1.5e308 over a radius of 0.5 is beyond the largest double: the start value is
+// kept finite too. Only that nothing is thrown is asked of such a problem, for both forms.
+TEST(SqpQnLimits, AStartValueBeyondTheLargestDoubleIsNotThrown) {
+    const SmoothModel model(
+        Vec::Constant(1, 2.0), [](const Vec &x) { return 0.75e308 * (x(0) - 1) * (x(0) - 1); },
+        [](const Vec &x) { return Vec(Vec::Constant(1, 1.5e308 * (x(0) - 1))); });
+    for (const Index full_memory : {Index(400), Index(0)}) {
+        SCOPED_TRACE(full_memory);
+        SqpOptions o;
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.advanced.max_lbfgs_full_memory_dimension = full_memory;
+        o.trust_region_initial = 0.5;
+        SqpResult sol;
+        ASSERT_NO_THROW(
+            sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point()));
+        EXPECT_TRUE(sol.x.allFinite()) << sol.message;
+    }
+}
+
+// The diagonal that a reset keeps may hold a curvature that is no longer there. One variable,
+// u = x - 1000: the first two steps cross a stretch of curvature 1e7 and end where the curvature
+// is 1 and the gradient 1e-3, so that the steps of the matrix are 1e-10, too short to measure. It
+// is reset to its diagonal, which changes nothing, and then to sigma0 I, whose step converges.
+// f falls at every call, so that the two long steps are accepted.
+TEST(SqpQnResets, AStiffDiagonalIsSetBackAtTheSecondReset) {
+    int calls = 0;
+    const SmoothModel model(
+        Vec::Constant(1, 1000.0), [&calls](const Vec &) { return -1e8 * ++calls; },
+        [](const Vec &x) {
+            const double u = x(0) - 1000.0;
+            return Vec(Vec::Constant(1, u == 0.0 ? -0.5 : u > 0.25 ? 1e7 * u - 0.5 : u - 1e-3));
+        });
+    const SqpResult sol = solve_qn(model);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_NEAR(sol.x(0) - 1000.0, 1e-3, 1e-6);
+    EXPECT_GE(sol.counters.diagnostics.qn_resets_consecutive_skips, 2);
+    EXPECT_GE(sol.counters.diagnostics.qn_skipped_zero_step, 2 * detail::kQnSkipResetStreak);
+}
+
+// A refused update of a rejected trial (lbfgs_update_on_reject) counts too. f = 500 s^2 - 1e-5 s,
+// s = x - 1e6: from the radius 5e-7 five trials are rejected, all too short to measure at that x.
+TEST(SqpQnResets, RefusedUpdatesOfRejectedTrialsCount) {
+    const auto s = [](const Vec &x) { return x(0) - 1e6; };
+    const SmoothModel model(
+        Vec::Constant(1, 1e6), [s](const Vec &x) { return 500.0 * s(x) * s(x) - 1e-5 * s(x); },
+        [s](const Vec &x) { return Vec(Vec::Constant(1, 1000.0 * s(x) - 1e-5)); });
+    SqpOptions o;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.advanced.lbfgs_update_on_reject = true;
+    o.trust_region_initial = 5e-7;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    // The first five majors alone: five rejected trials, whose offers reset the matrix.
+    o.common.max_iterations = detail::kQnSkipResetStreak;
+    const SqpResult five =
+        SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(five.counters.steps_accepted, 0);
+    EXPECT_EQ(five.counters.rejected_steps, detail::kQnSkipResetStreak);
+    EXPECT_EQ(five.counters.diagnostics.qn_resets_consecutive_skips, 1);
 }
 
 // ===========================================================================

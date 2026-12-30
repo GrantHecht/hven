@@ -66,6 +66,21 @@ quasi-Newton Hessian there is none. Where the exact second derivatives that the 
 be evaluated or are not finite, no verdict of infeasibility is given: the solve ends
 `kNumericalError` with `kEvaluationFailure`.
 
+### SQP: the reset of the quasi-Newton matrix
+
+With `hessian_mode` `kLbfgsDamped`, each accepted step offers one update to the quasi-Newton matrix
+(with `advanced.lbfgs_update_on_reject`, each rejected trial with finite values too). An update is
+refused where the step is too short to measure, the values are not finite, or the curvature or
+conditioning test fails. After 5 refused updates in a row the matrix is reset. Where it carries at
+most `advanced.max_lbfgs_full_memory_dimension` variables (400 by default) and has taken an update
+since the last reset, this reset keeps its diagonal (each entry at least `1e-8` and at most `1e8`
+times the start value), and the next update does not rescale the matrix. Otherwise it is set back to
+its start value, a multiple of the identity. A diagonal is kept at most once until a full reset:
+where the last reset kept it, this one sets the matrix back too. The start value is the largest
+absolute entry of the first gradient of the Lagrangian over the first trust radius, and at least 1;
+with an infinite radius it is 1. The upper limits of an update, on the scale of the matrix and in the
+conditioning test, are `1e8` times it.
+
 ### `kInfeasible`: certified or not
 
 `kInfeasible` means that the solve stopped at a point that still violates the constraints. It does

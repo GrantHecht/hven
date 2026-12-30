@@ -36,6 +36,7 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/experimental/options.h>
+#include <hven/model/nlp.h>
 #include <hven/model/problem.h>
 #include <hven/solver/solve_result.h>
 #include <hven/sqp/sqp_solver_types.h>
@@ -555,6 +556,75 @@ TEST_F(ActiveSetKernelDriverSeams, NoMultiplierIsTakenWithoutTheLift) {
     EXPECT_NEAR(kept.lambda(0) + 2.0 * kept.lambda(1), 0.5, 1e-9);
     EXPECT_EQ(kept.equality_basis.lift_refusals, 1);
     EXPECT_EQ(kept.equality_basis.lift_refusal_sites.commit_lift, 1);
+}
+
+// min 1/2 |x - (1, 2, 3)|^2 s.t. x0 + x1 + x2 = 3 as a public Nlp without second derivatives.
+class CountedQuadratic final : public Nlp {
+  public:
+    NlpDimensions dimensions() const override { return {3, 1, 3, 0}; }
+    void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
+        xl.setConstant(-10.0);
+        xu.setConstant(10.0);
+        gl << 3.0;
+        gu << 3.0;
+    }
+    double eval_f(ConstVecRef x) const override {
+        const double dx = x[0] - 1.0;
+        const double dy = x[1] - 2.0;
+        const double dz = x[2] - 3.0;
+        return 0.5 * (dx * dx + dy * dy + dz * dz);
+    }
+    void eval_grad_f(ConstVecRef x, VecRef grad) const override {
+        grad << x[0] - 1.0, x[1] - 2.0, x[2] - 3.0;
+    }
+    void eval_g(ConstVecRef x, VecRef g) const override { g[0] = x[0] + x[1] + x[2] - 3.0; }
+    void jacobian_structure(IndexVecRef rows, IndexVecRef cols) const override {
+        rows << 0, 0, 0;
+        cols << 0, 1, 2;
+    }
+    void eval_jacobian(ConstVecRef, VecRef values) const override { values << 1.0, 1.0, 1.0; }
+    bool has_hessian() const override { return false; }
+    std::string name() const override { return "CountedQuadratic"; }
+};
+
+// A refused call's record holds nothing of the solve before it: neither its tally nor the words of
+// an inner failure that it caught.
+TEST_F(ActiveSetKernelDriverSeams, ARefusedCallShowsNothingOfTheSolveBefore) {
+    using Throw = hven::detail::testing::InnerThrowSeam;
+    Problem problem(std::make_shared<CountedQuadratic>());
+    const Vec x0 = Vec::Zero(3);
+    const auto keyed_quasi_newton = [](Index limit) {
+        SqpOptions o = options(false);
+        o.experimental.set<hven::experimental::SqpActiveSetKernel>(true);
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.advanced.max_lbfgs_full_memory_dimension = limit;
+        return o;
+    };
+    SqpSolver s(keyed_quasi_newton(400));
+    Throw::reset();
+    Throw::place = hven::detail::InnerPlace::kKernel;
+    Throw::throw_this = [] { throw std::invalid_argument("an engine's refusal"); };
+    const SqpResult first = s.solve(problem, x0);
+    ASSERT_EQ(Throw::thrown, 1);
+    Throw::reset();
+    ASSERT_EQ(first.status, SolveStatus::kOptimal) << first.message;
+    ASSERT_GT(first.work.objective_evals, 0);
+    ASSERT_NE(first.message.find("ended in an exception"), std::string::npos) << first.message;
+
+    s.set_options(keyed_quasi_newton(2));
+    EXPECT_THROW((void)s.solve(problem, x0), std::invalid_argument);
+    const SqpResult &last = s.last_result();
+    EXPECT_EQ(last.status, SolveStatus::kInterrupted);
+    EXPECT_EQ(last.stop_reason, StopReason::kException);
+    EXPECT_EQ(last.work.objective_evals, 0);
+    EXPECT_EQ(last.work.gradient_evals, 0);
+    EXPECT_EQ(last.work.constraint_evals, 0);
+    EXPECT_EQ(last.work.jacobian_evals, 0);
+    EXPECT_EQ(last.work.hessian_evals, 0);
+    EXPECT_EQ(last.work.factorizations, 0);
+    EXPECT_NE(last.message.find("active_set_kernel"), std::string::npos) << last.message;
+    EXPECT_EQ(last.message.find("ended in an exception"), std::string::npos) << last.message;
+    EXPECT_EQ(last.message.find("converged"), std::string::npos) << last.message;
 }
 
 // min -x with the row y = 1/2 from 0: the first step is on the region of radius 1, which it
