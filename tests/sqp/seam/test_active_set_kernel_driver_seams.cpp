@@ -593,14 +593,10 @@ TEST_F(ActiveSetKernelDriverSeams, ARefusedCallShowsNothingOfTheSolveBefore) {
     using Throw = hven::detail::testing::InnerThrowSeam;
     Problem problem(std::make_shared<CountedQuadratic>());
     const Vec x0 = Vec::Zero(3);
-    const auto keyed_quasi_newton = [](Index limit) {
-        SqpOptions o = options(false);
-        o.experimental.set<hven::experimental::SqpActiveSetKernel>(true);
-        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
-        o.advanced.max_lbfgs_full_memory_dimension = limit;
-        return o;
-    };
-    SqpSolver s(keyed_quasi_newton(400));
+    SqpOptions quasi_newton = options(false);
+    quasi_newton.experimental.set<hven::experimental::SqpActiveSetKernel>(true);
+    quasi_newton.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    SqpSolver s(quasi_newton);
     Throw::reset();
     Throw::place = hven::detail::InnerPlace::kKernel;
     Throw::throw_this = [] { throw std::invalid_argument("an engine's refusal"); };
@@ -611,7 +607,8 @@ TEST_F(ActiveSetKernelDriverSeams, ARefusedCallShowsNothingOfTheSolveBefore) {
     ASSERT_GT(first.work.objective_evals, 0);
     ASSERT_NE(first.message.find("ended in an exception"), std::string::npos) << first.message;
 
-    s.set_options(keyed_quasi_newton(2));
+    // Exact second derivatives, which the model does not have.
+    s.set_options(options(false));
     EXPECT_THROW((void)s.solve(problem, x0), std::invalid_argument);
     const SqpResult &last = s.last_result();
     EXPECT_EQ(last.status, SolveStatus::kInterrupted);
@@ -622,7 +619,7 @@ TEST_F(ActiveSetKernelDriverSeams, ARefusedCallShowsNothingOfTheSolveBefore) {
     EXPECT_EQ(last.work.jacobian_evals, 0);
     EXPECT_EQ(last.work.hessian_evals, 0);
     EXPECT_EQ(last.work.factorizations, 0);
-    EXPECT_NE(last.message.find("active_set_kernel"), std::string::npos) << last.message;
+    EXPECT_NE(last.message.find("has_hessian"), std::string::npos) << last.message;
     EXPECT_EQ(last.message.find("ended in an exception"), std::string::npos) << last.message;
     EXPECT_EQ(last.message.find("converged"), std::string::npos) << last.message;
 }
