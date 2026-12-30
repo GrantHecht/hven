@@ -296,6 +296,8 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   second solver for them, used instead of the default one, also in restoration. It is experimental
   and off by default, and without the key nothing changes. It promises no better result: some solves
   end `optimal` that did not before, and some no longer do.
+  On a nonconvex problem with exact second derivatives it can also end at a worse local solution
+  than the default solver: compare with another start point or with the key off.
 - **How to switch it on.** On your `SqpOptions`:
   `experimental.set("sqp.active_set_kernel", "true")`.
 - **What you will notice.**

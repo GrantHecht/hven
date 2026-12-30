@@ -416,7 +416,11 @@
       "\n"                                                                                         \
       "Absolute interior push of a bounded variable at solve entry:\n"                             \
       "`bound_push * max(1, |bound|)`; also the floor on an inequality row's\n"                    \
-      "initial slack. Default 1e-3. Must be finite and > 0.")                                      \
+      "initial slack. Default 1e-3. Must be finite and > 0.\n"                                     \
+      "\n"                                                                                         \
+      "Near zero the push is absolute: a variable of size 1e-4 with its bound at 0 starts 1e-3\n" \
+      "from it (with two bounds, at most `bound_interval_push * (upper - lower)`). Give very\n"   \
+      "small variables a unit that fits them.")                                                    \
     X(bound_interval_push, r_open(0.0, 0.5),                                                       \
       "Relative push of a two-sided variable, capped at bound_interval_push * (upper - "           \
       "lower).\n"                                                                                  \

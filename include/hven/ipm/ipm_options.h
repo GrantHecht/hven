@@ -483,6 +483,10 @@ struct IpmOptions {
     /// Absolute interior push of a bounded variable at solve entry:
     /// `bound_push * max(1, |bound|)`; also the floor on an inequality row's
     /// initial slack. Default 1e-3. Must be finite and > 0.
+    ///
+    /// Near zero the push is absolute: a variable of size 1e-4 with its bound at 0 starts 1e-3
+    /// from it (with two bounds, at most `bound_interval_push * (upper - lower)`). Give very
+    /// small variables a unit that fits them.
     double bound_push = 1.0e-3;
     /// Relative push of a two-sided variable, capped at bound_interval_push * (upper - lower).
     ///

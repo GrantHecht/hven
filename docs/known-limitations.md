@@ -605,6 +605,11 @@ experimental options).*
     attached ledger gets no record of the kernel's subproblems and the trace no `qp.mode` line for
     them, and no public record says which engine made a step: `mode` reads `kWalk`. A subproblem
     with a low-rank part is not written to a QP dump.
+    On a nonconvex problem with exact second derivatives the kernel can end at a worse local
+    solution than the default engine. Measured on 80 starts of medium size: the default engine
+    reached the lowest known value 48 times and the kernel 32 times, although the kernel solved
+    more of the starts (57 against 52). *Today:* compare with another start point or with the
+    default engine.
 43. **The kernel lets at most 3000 variables and rows that are strictly between their sides move
     together.** Where the Hessian couples the variables and more than 3000 have to move, a
     subproblem can end without an answer. The limit bounds memory: the matrices of the reduced

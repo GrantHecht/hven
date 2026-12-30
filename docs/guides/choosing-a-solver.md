@@ -113,6 +113,11 @@ The ceiling on how much of an offered warm start a solve trusts is
 | `kWorkLimit`, `kTimeLimit` | You set `common.max_factorizations` or `common.time_limit_seconds` | Those are your own ceilings; the time limit is wall-clock and not reproducible |
 | `kInterrupted` | A callback or a stop token ended the solve | `result.stop_reason` says which; the result is the iterate at that point |
 
+With the interior-point engine, give each variable the bounds that follow from the physics, even
+generous ones: under the default filter search, an objective that keeps improving where constraints
+are violated can carry the iterates far away. The preset `ipm_preset("classic")` is a second way to
+try.
+
 The status vocabulary, the stop-reason vocabulary and what each engine can
 report are in `include/hven/core/solver_status.h`; the trace's exit line prints
 the same facts (`docs/getting-started.md`, section 5).

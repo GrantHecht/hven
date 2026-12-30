@@ -125,6 +125,8 @@
       "variables strictly between their bounds a subproblem can end without an answer, and the "  \
       "solve can fail (entry 43 of docs/known-limitations.md). An optimal end of a quasi-Newton "  \
       "solve is not checked for a way down. "                                                     \
+      "On a nonconvex problem with exact second derivatives it can end at a worse local "          \
+      "solution than the default engine: compare with another start point or with the key off. "  \
       "Refused together with: qp_mode other than kWalk; advanced.elastic_rung_engine other than "  \
       "kWalk; every experimental qp. key set to true; and a value other than the default of "      \
       "qp.primal_regularization, qp.dual_regularization, qp.max_schur_border_dimension, "          \
