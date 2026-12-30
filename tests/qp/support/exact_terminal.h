@@ -252,7 +252,8 @@ inline std::vector<Dyadic> gradient(const detail::kernel::KernelInput &in,
 }
 
 /// `factor` min(optimality_tolerance max(1, |g_j|), price_cap), by column; with 10 it is the
-/// limit of a slope. Without a cap where `capped` is false, as for weakly held labels.
+/// limit of a slope. Without a cap where `capped` is false, as for weakly held labels. A cap of
+/// +inf is no cap.
 inline std::vector<Dyadic> column_limits(const detail::kernel::KernelInput &in,
                                          const std::vector<Dyadic> &g, double factor = 10.0,
                                          bool capped = true) {
@@ -264,7 +265,7 @@ inline std::vector<Dyadic> column_limits(const detail::kernel::KernelInput &in,
     for (std::size_t j = 0; j < g.size(); ++j) {
         const Dyadic size = dy_abs(g[j]);
         Dyadic unit = dy_mul(tolerance, dy_cmp(size, one) > 0 ? size : one);
-        if (capped && !in.price_cap.empty()) {
+        if (capped && !in.price_cap.empty() && in.price_cap[j] != kInf) {
             const Dyadic cap = decode(in.price_cap[j]);
             unit = dy_cmp(unit, cap) <= 0 ? unit : cap;
         }
@@ -511,7 +512,7 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
 }
 inline std::string terminal_defect(const detail::kernel::KernelInput &in,
                                    const detail::kernel::KernelResult &r) {
-    return terminal_defect(in, r, exact_terminal::exact_hessian(in.hessian, r.x.size()));
+    return terminal_defect(in, r, exact_terminal::exact_hessian(in.hessian, in.a.cols));
 }
 
 /// Whether variable j is in no term of the problem: no cost and no nonzero entry of H or of the
@@ -571,7 +572,8 @@ inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
 ///   1. x misses no side by more than the feasibility tolerance itself, whatever the size of the
 ///      side, nor is it farther from the side of a nonbasic label;
 ///   2. a slope above the limit, w_j or y_i, is that of a nonbasic label and has the sign of its
-///      side. That label is held, a fixed one is too, and every other one is free;
+///      side. That label is held if the slope is above the limit without a price cap too. A fixed
+///      one is held, and every other one is free;
 ///   3. H is positive definite on the steps that keep every held label. The basis serves for these
 ///      steps only.
 ///
@@ -581,7 +583,9 @@ inline bool in_no_term(const detail::kernel::KernelInput &in, std::size_t j) {
 ///   sum over the held labels of |slope| |step of the label| + v'Hv / 2,
 /// because g'v = sum_j w_j v_j + sum_i y_i (A v)_i for every y, and a fixed label has no step. By 3
 /// v'Hv is at least a |v|^2 less b |v| |held part of v|, a > 0. For a small v != 0 the sum is
-/// larger than what is lost by b. Sides that were not named only take points away.
+/// larger than what is lost by b. Sides that were not named only take points away. A slope that
+/// only a price cap puts above the limit has the sign of its side, so its label adds nothing below
+/// 0.
 ///
 /// WHAT IT DOES NOT PROMISE: the word is about the changed problem. With a small coefficient the
 /// objective of the given one can still fall from x: for 2^-30 x0 + x1 = 0 with x1 >= 0 and the
@@ -596,6 +600,9 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     using detail::basis::LabelState;
     const auto n = static_cast<std::size_t>(in.a.cols);
     const auto m = static_cast<std::size_t>(in.a.rows);
+    if (r.x.size() != n) {
+        return point_defect(in, r);
+    }
     const auto named = [](const char *what, std::size_t l) {
         return std::string(what) + ": label " + std::to_string(l);
     };
@@ -649,18 +656,23 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     // 2. The slopes, with y counted as said above.
     std::vector<Dyadic> slope = gradient(in, r.x, hessian);
     const std::vector<Dyadic> limit = column_limits(in, slope);
+    const std::vector<Dyadic> side_limit = column_limits(in, slope, 10.0, false);
     slope.resize(n + m, dy_zero());
     std::vector<std::uint8_t> above(n + m);
+    std::vector<std::uint8_t> capped_above(n + m);
     for (std::size_t i = 0; i < m; ++i) {
         const std::size_t l = n + i;
         const Dyadic y = decode(r.row_multipliers[i]);
         for (std::size_t j = 0; j < n; ++j) {
             if (a[i * n + j] != 0.0 && fixed[j] == 0) {
-                above[l] |= dy_cmp(dy_abs(dy_mul(decode(a[i * n + j]), y)), limit[j]) > 0 ? 1 : 0;
+                const Dyadic part = dy_abs(dy_mul(decode(a[i * n + j]), y));
+                above[l] |= dy_cmp(part, side_limit[j]) > 0 ? 1 : 0;
+                capped_above[l] |= dy_cmp(part, limit[j]) > 0 ? 1 : 0;
             }
         }
         above[l] &= r.labels.state[l] == LabelState::kNonbasic ? 1 : 0;
-        if (fixed[l] == 0 && above[l] == 0) {
+        capped_above[l] &= r.labels.state[l] == LabelState::kNonbasic ? 1 : 0;
+        if (fixed[l] == 0 && capped_above[l] == 0) {
             continue;
         }
         slope[l] = y;
@@ -670,9 +682,10 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     }
     for (std::size_t l = 0; l < n + m; ++l) {
         if (l < n) {
-            above[l] = dy_cmp(dy_abs(slope[l]), limit[l]) > 0 ? 1 : 0;
+            above[l] = dy_cmp(dy_abs(slope[l]), side_limit[l]) > 0 ? 1 : 0;
+            capped_above[l] = dy_cmp(dy_abs(slope[l]), limit[l]) > 0 ? 1 : 0;
         }
-        if (fixed[l] != 0 || above[l] == 0) {
+        if (fixed[l] != 0 || capped_above[l] == 0) {
             continue;
         }
         if (r.labels.state[l] != LabelState::kNonbasic) {
@@ -706,7 +719,7 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
 }
 inline std::string strict_defect(const detail::kernel::KernelInput &in,
                                  const detail::kernel::KernelResult &r) {
-    return strict_defect(in, r, exact_terminal::exact_hessian(in.hessian, r.x.size()));
+    return strict_defect(in, r, exact_terminal::exact_hessian(in.hessian, in.a.cols));
 }
 
 } // namespace hven::kernel_test

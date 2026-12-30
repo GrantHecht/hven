@@ -6,6 +6,7 @@
 // be called optimal, with the kernel itself.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -446,6 +447,15 @@ TEST(ExactOptimal, AVariableInLowRankDataIsInATerm) {
     EXPECT_FALSE(c.with_input([](const KernelInput &in) { return in_no_term(in, 0); }));
 }
 
+TEST(ExactOptimal, AWrongPointSizeIsNamedBeforeTheHessianIsRead) {
+    Claim c{problem({{1.0}}, {0.0}, {{-1.0, 1.0}}), {0.0, 0.0}, {}, {0.0}, {kS}};
+    const KernelResult r = c.result();
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return terminal_defect(in, r); }),
+              "a size that does not fit the problem");
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return strict_defect(in, r); }),
+              "a size that does not fit the problem");
+}
+
 TEST(ExactOptimal, LowRankTermsChangeTerminalAndStrictDefects) {
     // At x = 1 the sparse gradient is 0, but u u' = 4 adds 4; both reduced Hessians are definite.
     Claim c{problem({{1.0}}, {-1.0}, {{-2.0, 2.0}}), {1.0}, {}, {0.0}, {kS}};
@@ -531,6 +541,18 @@ TEST(ExactOptimal, LostBitsCountSparseAndFactorTermsBeforeTheyCancel) {
     c.low_rank.v = {1.0 + 0x1p-52};
     // d'Hd = -2^-51 - 2^-104 and the magnitude is 2 + 2^-51 + 2^-104: 52 bits.
     EXPECT_EQ(c.with_input([&](const KernelInput &in) { return lost_bits(in.hessian, d); }), 52);
+
+    // Along (-1, 1), u'd = v'd = 0, H = -I, and only its two sparse terms have magnitude.
+    Claim orthogonal{problem({{-1.0, 0.0}, {0.0, -1.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}),
+                     {0.0, 0.0},
+                     {},
+                     {0.0, 0.0},
+                     {kS, kS}};
+    orthogonal.low_rank = {2, 1, 1, {0x1p20, 0x1p20}, {1.0}, {0x1p20, 0x1p20}};
+    const std::vector<BigInt> across{BigInt(-1), BigInt(1)};
+    EXPECT_EQ(
+        orthogonal.with_input([&](const KernelInput &in) { return lost_bits(in.hessian, across); }),
+        0);
 }
 
 TEST(ExactOptimal, InputChecksumReadsThetaCapsAndBothFactorArrays) {
@@ -603,6 +625,96 @@ TEST(ExactOptimal, DeclaredConvexityIsCheckedWithAViolationSize) {
     EXPECT_EQ(out.declared_k, std::nullopt);
 }
 
+TEST(ExactOptimal, DeclaredConvexityUsesPositiveDiagonalsAndNonzeroRows) {
+    Claim c{problem({{1.0, 0.0}, {0.0, 0.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}),
+            {0.0, 0.0},
+            {},
+            {0.0, 0.0},
+            {kS, kS}};
+    c.declared = true;
+    c.low_rank = {2, 0, 1, {}, {}, {0.0, 0x1p-23}};
+    OptimalReading out = c.judged(Report::kDeclared, List{});
+    // H = diag(1, -2^-46): s = 1 and the shift at k = 46 makes it semidefinite.
+    EXPECT_EQ(out.false_word, "");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+    EXPECT_EQ(out.declared_k, 46);
+
+    c.low_rank.v[1] = 0x1p-23 * (1.0 + 0x1p-52);
+    out = c.judged(Report::kDeclared, List{});
+    // The negative entry is 2^-46 (1 + 2^-51 + 2^-104): k = 45 is the largest sufficient shift.
+    EXPECT_EQ(out.false_word, "declared convex and is not");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+    EXPECT_EQ(out.declared_k, 45);
+
+    Claim flat{problem({}, {0.0}, {{-1.0, 1.0}}), {0.0}, {}, {0.0}, {kS}};
+    flat.declared = true;
+    flat.low_rank = {1, 0, 1, {}, {}, {1.0}};
+    out = flat.judged(Report::kDeclared, List{});
+    // S = 0 gives s = 0, so no shift repairs H = [-1].
+    EXPECT_EQ(out.false_word, "declared convex and is not");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+    EXPECT_EQ(out.declared_k, std::nullopt);
+
+    Claim negative{problem({{-2.0, 0.0}, {0.0, 1.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}),
+                   {0.0, 0.0},
+                   {},
+                   {0.0, 0.0},
+                   {kS, kS}};
+    negative.declared = true;
+    negative.low_rank = {2, 1, 0, {1.0, 0.0}, {2.0 - 0x1p-45}, {}};
+    out = negative.judged(Report::kDeclared, List{});
+    // H = diag(-2^-45, 1): s = 1, not 2, and k = 45 is below the allowed violation.
+    EXPECT_EQ(out.false_word, "declared convex and is not");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+    EXPECT_EQ(out.declared_k, 45);
+
+    constexpr std::size_t n = 65;
+    Claim large{problem({}, Values(n), std::vector<hven::known_answers::Sides>(n, {-1.0, 1.0})),
+                Values(n),
+                {},
+                Values(n),
+                std::vector<LabelState>(n, kS)};
+    large.declared = true;
+    std::vector<hven::detail::cert::Index> outer(n + 1), inner(n);
+    Values diagonal(n);
+    diagonal[0] = -1.0;
+    for (std::size_t j = 0; j < n; ++j) {
+        outer[j + 1] = static_cast<hven::detail::cert::Index>(j + 1);
+        inner[j] = static_cast<hven::detail::cert::Index>(j);
+    }
+    const KernelResult r = large.result();
+    out = large.with_input([&](const KernelInput &in) {
+        KernelInput stored = in;
+        stored.hessian = {static_cast<hven::detail::cert::Index>(n), outer.data(), inner.data(),
+                          diagonal.data()};
+        return judge_optimal(stored, r, Report::kDeclared, nullptr);
+    });
+    // Only H00 = -1 is nonzero; the 64 stored zeros do not put the reading beyond its size limit.
+    EXPECT_EQ(out.false_word, "declared convex and is not");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+    EXPECT_EQ(out.declared_k, std::nullopt);
+}
+
+TEST(ExactOptimal, DeclaredCountsExcludeOtherReportsAndCountMissingK) {
+    hven::kernel_sets::DeclaredCounts counts;
+    OptimalReading read;
+    read.declared = Declared::kIndefinite;
+    read.declared_k = 50;
+    counts.add(read, Report::kIndicated);
+    EXPECT_EQ(counts.readings, (std::array<int, 4>{}));
+    EXPECT_EQ(counts.smallest_k, std::nullopt);
+    EXPECT_EQ(counts.no_k, 0);
+    counts.add(read, Report::kDeclared);
+    EXPECT_EQ(counts.readings[2], 1);
+    EXPECT_EQ(counts.smallest_k, 50);
+    EXPECT_EQ(counts.no_k, 0);
+    read.declared_k.reset();
+    counts.add(read, Report::kDeclared);
+    EXPECT_EQ(counts.readings[2], 2);
+    EXPECT_EQ(counts.smallest_k, 50);
+    EXPECT_EQ(counts.no_k, 1);
+}
+
 TEST(ExactOptimal, ConvexByEntriesIncludesTheLowRankPart) {
     Claim c{problem({{1.0, 0.0}, {0.0, 1.0}}, {0.0, 0.0}, {{0.0, 1.0}, {0.0, 1.0}}),
             {0.0, 0.0},
@@ -650,6 +762,34 @@ TEST(ExactOptimal, ACertificateIsJudgedByItsOwnSentence) {
     c.q.cost[0] = c.z[0] = 0.0;
     EXPECT_EQ(c.judged(Report::kCertified, List{0}).false_word,
               "a reduced Hessian that is not positive definite");
+}
+
+TEST(ExactOptimal, StrictDefectUsesTheUncappedLimitToHoldALabel) {
+    Claim c{problem({{-1.0}}, {0x1p-8}, {{0.0, 1.0}}), {0.0}, {}, {0x1p-8}, {kN}};
+    c.tolerance = 0x1p-8;
+    c.price_cap = {0x1p-12};
+    // The slope 2^-8 is above the capped limit but below the uncapped one, so the label is free.
+    EXPECT_EQ(c.weak(), List{0});
+    const std::string flat = "a reduced Hessian that is not positive definite";
+    EXPECT_EQ(c.judged(Report::kCertified, List{0}).false_word, flat);
+    KernelResult r = c.result();
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return strict_defect(in, r); }), flat);
+    c.q.h = {{1.0}};
+    EXPECT_EQ(c.judged(Report::kCertified, List{0}).false_word, "");
+    r = c.result();
+    EXPECT_EQ(c.with_input([&](const KernelInput &in) { return strict_defect(in, r); }), "");
+}
+
+TEST(ExactOptimal, AnInfinitePriceCapIsNoCap) {
+    Claim c{problem({}, {1.0}, {{0.0, 1.0}}), {1.0}, {}, {1.0}, {kN}};
+    c.side = {kUp};
+    const Claim open = c;
+    c.price_cap = {kInf};
+    // At the upper side the positive slope 1 is beyond the same limit with or without the cap.
+    EXPECT_EQ(c.judged(Report::kConvex, std::nullopt).false_word,
+              open.judged(Report::kConvex, std::nullopt).false_word);
+    EXPECT_EQ(c.judged(Report::kConvex, std::nullopt).false_word,
+              "beyond the limit of its column: variable 0");
 }
 
 // ---- the list -----------------------------------------------------------------------------------

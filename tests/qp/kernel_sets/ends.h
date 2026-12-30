@@ -91,10 +91,18 @@ inline bool unexplained_miss(const kernel_test::OptimalReading &read) {
 struct DeclaredCounts {
     std::array<int, 4> readings{};
     std::optional<int> smallest_k;
-    void add(const kernel_test::OptimalReading &read) {
+    int no_k = 0;
+    void add(const kernel_test::OptimalReading &read, detail::cert::SecondOrder report) {
+        if (report != detail::cert::SecondOrder::kDeclared) {
+            return;
+        }
         ++readings[static_cast<std::size_t>(read.declared)];
         if (read.declared_k && (!smallest_k || *read.declared_k < *smallest_k)) {
             smallest_k = read.declared_k;
+        }
+        if (read.declared == kernel_test::OptimalReading::Declared::kIndefinite &&
+            !read.declared_k) {
+            ++no_k;
         }
     }
 };

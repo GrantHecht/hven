@@ -318,8 +318,8 @@ void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
     const std::optional<hven::kernel_test::OptimalReading> read =
         hven::kernel_sets::check_end(in, r);
     row.checked += read ? 1 : 0;
-    if (read) {
-        row.declared.add(*read);
+    if (read && r.finished) {
+        row.declared.add(*read, r.finished->report);
     }
     row.factorized += read && r.finished->evidence.joint_labels >= 0 ? 1 : 0;
     const bool miss = read && read->reduced == Reduced::kMiss;
@@ -408,12 +408,14 @@ void print_tables(const Table &table) {
                    row.strict_slack);
     }
     fmt::print("\nDECLARED CONVEXITY (ordinary mode)\n{:<24} {:>10} {:>13} {:>11} {:>11} "
-               "{:>10}\n",
-               "", "not_asked", "semidefinite", "indefinite", "not_looked", "smallest_k");
+               "{:>10} {:>10}\n",
+               "", "not_asked", "semidefinite", "indefinite", "not_looked", "smallest_k", "no_k");
     for (const auto &[name, row] : table) {
-        fmt::print("{:<24} {:>10} {:>13} {:>11} {:>11} {:>10}\n", name, row.declared.readings[0],
-                   row.declared.readings[1], row.declared.readings[2], row.declared.readings[3],
-                   row.declared.smallest_k ? std::to_string(*row.declared.smallest_k) : "none");
+        fmt::print("{:<24} {:>10} {:>13} {:>11} {:>11} {:>10} {:>10}\n", name,
+                   row.declared.readings[0], row.declared.readings[1], row.declared.readings[2],
+                   row.declared.readings[3],
+                   row.declared.smallest_k ? std::to_string(*row.declared.smallest_k) : "none",
+                   row.declared.no_k);
     }
 }
 

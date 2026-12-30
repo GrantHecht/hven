@@ -83,7 +83,7 @@ struct OptimalReading {
     std::optional<std::int64_t> lost_bits;
     Declared declared = Declared::kNotAsked;
     /// Of an indefinite declaration: the largest k in [20, 60] with H + 2^-k s I PSD, s the
-    /// largest diagonal entry of S in absolute value; none if no such k exists.
+    /// largest diagonal entry of S; none if no such k exists.
     std::optional<int> declared_k;
     std::vector<Index> weak; ///< J, ascending
 };
@@ -213,6 +213,7 @@ inline bool is_diagonal_and_convex(const detail::cert::SymCsrView &h, std::size_
 }
 
 /// The leading bits that cancel between the sparse and low-rank terms of d'Hd; none if it is 0.
+/// A factor term has magnitude theta_k |u_k'd| (|u_k|'|d|), or |v_k'd| (|v_k|'|d|).
 inline std::optional<std::int64_t> lost_bits(const detail::cert::SymCsrView &h,
                                              const ExactHessian &rows,
                                              const std::vector<BigInt> &d) {
@@ -237,20 +238,24 @@ inline std::optional<std::int64_t> lost_bits(const detail::cert::SymCsrView &h,
     const auto vars = static_cast<std::size_t>(low.vars);
     for (std::size_t k = 0; k < static_cast<std::size_t>(low.p); ++k) {
         Dyadic projection = dy_zero();
+        Dyadic absolute = dy_zero();
         for (std::size_t i = 0; i < vars; ++i) {
-            const Dyadic term = dy_mul(dy_abs(decode(low.u[k * vars + i])), Dyadic{d[i].abs(), 0});
-            projection = dy_add(projection, term);
+            const Dyadic u = decode(low.u[k * vars + i]);
+            projection = dy_add(projection, dy_mul(u, Dyadic{d[i], 0}));
+            absolute = dy_add(absolute, dy_mul(dy_abs(u), Dyadic{d[i].abs(), 0}));
         }
-        const Dyadic square = dy_mul(projection, projection);
-        size = dy_add(size, dy_mul(decode(low.theta[k]), square));
+        const Dyadic term = dy_mul(dy_abs(projection), absolute);
+        size = dy_add(size, dy_mul(decode(low.theta[k]), term));
     }
     for (std::size_t k = 0; k < static_cast<std::size_t>(low.q); ++k) {
         Dyadic projection = dy_zero();
+        Dyadic absolute = dy_zero();
         for (std::size_t i = 0; i < vars; ++i) {
-            const Dyadic term = dy_mul(dy_abs(decode(low.v[k * vars + i])), Dyadic{d[i].abs(), 0});
-            projection = dy_add(projection, term);
+            const Dyadic v = decode(low.v[k * vars + i]);
+            projection = dy_add(projection, dy_mul(v, Dyadic{d[i], 0}));
+            absolute = dy_add(absolute, dy_mul(dy_abs(v), Dyadic{d[i].abs(), 0}));
         }
-        size = dy_add(size, dy_mul(projection, projection));
+        size = dy_add(size, dy_mul(dy_abs(projection), absolute));
     }
     if (dy_sign(sum) == 0) {
         return std::nullopt;
@@ -316,7 +321,8 @@ inline void read_declared(const detail::cert::SymCsrView &h, const ExactHessian 
     using Declared = OptimalReading::Declared;
     std::vector<std::size_t> active;
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        if (!rows[i].empty()) {
+        const auto nonzero = [](const auto &entry) { return dy_sign(entry.second) != 0; };
+        if (std::any_of(rows[i].begin(), rows[i].end(), nonzero)) {
             active.push_back(i);
         }
     }
@@ -329,7 +335,7 @@ inline void read_declared(const detail::cert::SymCsrView &h, const ExactHessian 
         for (std::size_t i = 0; i < rows.size(); ++i) {
             for (Index t = h.outer[i]; t < h.outer[i + 1]; ++t) {
                 if (static_cast<std::size_t>(h.inner[t]) == i) {
-                    const Dyadic diagonal = dy_abs(decode(h.values[t]));
+                    const Dyadic diagonal = decode(h.values[t]);
                     if (dy_cmp(diagonal, s) > 0) {
                         s = diagonal;
                     }
