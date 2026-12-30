@@ -300,6 +300,30 @@ TEST(BasisFactor, AResidualThatOverflowsFailsItsTest) {
     EXPECT_EQ(f.counters().refinements, 0); // there is no residual to refine with
 }
 
+TEST(BasisFactor, ASolveOfSubnormalNumbersPasses) {
+    // b is 20240225 times the smallest subnormal number: the relative bound would round to 0.
+    const Problem p = Problem::from_rows({{3.0}});
+    const Data d(p);
+    BasisFactor f;
+    f.reset(p.view(), Labels{0});
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    // The recomputations of the stability test have such numbers too.
+    Data small(p);
+    small.rhs[0] = 1e-316;
+    small.cost.assign(small.cost.size(), 1e-316);
+    BasisFactor g;
+    g.reset(p.view(), Labels{0});
+    EXPECT_EQ(g.factorize(small.view()).event, BasisEvent::kAccepted);
+    const double b = 1e-316;
+    const double dmin = std::numeric_limits<double>::denorm_min();
+    std::vector<double> x(1);
+    ASSERT_EQ(f.solve(d.view(), std::vector<double>{b}, x).event, BasisEvent::kAccepted);
+    EXPECT_LE(std::abs(3.0 * x[0] - b), 2.0 * dmin);
+    std::vector<double> y(1);
+    ASSERT_EQ(f.solve_transpose(d.view(), std::vector<double>{b}, y).event, BasisEvent::kAccepted);
+    EXPECT_LE(std::abs(3.0 * y[0] - b), 2.0 * dmin);
+}
+
 TEST(BasisFactor, AnUpdateLowersTheEstimateAndNeverRaisesIt) {
     const Problem p = Problem::from_rows({{1.0, 0.0, 0.01}, {0.0, 1.0, 0.0}});
     const Data d(p);

@@ -54,15 +54,17 @@ double norm_one(std::span<const double> v) {
     return sum;
 }
 
-// ||r|| <= tol (||B|| ||x|| + ||b||). A non-finite residual fails. A norm of B that overflowed
-// makes the right side infinite and the test vacuous.
+// ||r|| <= max(tol (||B|| ||x|| + ||b||), smallest normal double). The floor keeps a bound that
+// underflowed to 0 from refusing a solution as good as the number format allows. A non-finite
+// residual fails. A norm of B that overflowed makes the right side infinite and the test vacuous.
 bool residual_passes(std::span<const double> r, double tol, double norm_b, double norm_x,
                      double norm_rhs) {
     if (!all_finite(r)) {
         return false;
     }
     const double scale = (norm_x == 0.0 ? 0.0 : norm_b * norm_x) + norm_rhs;
-    return norm_inf(r) <= tol * scale;
+    const double bound = std::max(tol * scale, std::numeric_limits<double>::min());
+    return norm_inf(r) <= bound;
 }
 
 // A kernel defect: stops a Debug build; a Release build goes on to report it as a status.

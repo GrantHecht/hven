@@ -546,6 +546,21 @@ TEST_F(BasisFactorSeams, ASolveNoLadderEntryCanRepairIsAStatus) {
     EXPECT_GT(solves, kLadderEntries);
 }
 
+// The residual bound is relative to the right-hand side: far above the floor, a corrupted solve
+// of ordinary numbers is still refused.
+TEST_F(BasisFactorSeams, ASmallWrongSolveOfNormalSizeIsStillRefused) {
+    start();
+    accept();
+    corrupt(Seam::Solve::kForward, 0, 1000, 1e-296);
+    const std::vector<double> b{1e-290, 1e-290, 1e-290};
+    std::vector<double> x(3);
+    const BasisOutcome out = f.solve(d.view(), b, x);
+    ASSERT_EQ(out.event, BasisEvent::kStatus);
+    EXPECT_EQ(out.reason, BasisReason::kSolveResidual);
+    EXPECT_EQ(f.counters().solve_residual, 1);
+    EXPECT_FALSE(f.usable());
+}
+
 TEST_F(BasisFactorSeams, ANonFiniteSolve) {
     const std::vector<double> b{5.0, 1.5, 5.0};
     std::vector<double> x(3);
