@@ -327,7 +327,7 @@ double abs_down(ExactAccumulator &sum) {
     return cert::pred(mag);
 }
 
-// The smallest double that is not below q(x).
+// With a low-rank part an upper bound of q(x); without one the smallest double not below it.
 double model_above(const QpProblem &qp, const Vec &x, const LowRankHessian *low_rank) {
     ExactAccumulator twice; // x'Hx + 2 g'x; refuses what is not finite
     for (Index i = 0; i < qp.n(); ++i) {

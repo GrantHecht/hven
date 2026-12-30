@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <type_traits>
+
 #include <hven/core/types.h>
 
 namespace hven::detail {
@@ -18,6 +20,10 @@ struct LowRankHessian {
     LowRankHessian() = default;
     LowRankHessian(Index vars_, const Mat &u_, const Vec &theta_, const Mat &v_)
         : vars(vars_), u(&u_), theta(&theta_), v(&v_) {}
+    template <class U, class T, class V>
+        requires(std::is_rvalue_reference_v<U &&> || std::is_rvalue_reference_v<T &&> ||
+                 std::is_rvalue_reference_v<V &&>)
+    LowRankHessian(Index, U &&, T &&, V &&) = delete;
 };
 
 /// Checks @p h against the number of variables it acts on.

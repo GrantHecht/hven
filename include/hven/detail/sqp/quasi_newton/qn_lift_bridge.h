@@ -58,7 +58,8 @@ class QnLiftBridge {
     const QnModel &model() const { return *qn_; }
     Index n_struct() const { return n_struct_; }
     /// Whether the Hessian may be declared convex: the model's own verdict
-    /// (QnModel::positive_definite()), false where rounding has taken it below positive definite.
+    /// (QnModel::positive_definite()), false where the model does not read positive definite by
+    /// its margin.
     bool declares_convex_hessian() const;
 
     /// Drop the cached lifts: B has moved.
@@ -69,8 +70,12 @@ class QnLiftBridge {
 
     /// The caller's problem with H = S (n x n, upper triangle, only the entries of S on the first
     /// n_struct variables; zeros past n_struct). The reference is to storage this object keeps,
-    /// rebuilt on every call.
+    /// rebuilt on every call. Called once for each kernel solve; the tally counts the subproblem.
     const QpProblem &with_scalar_hessian(const QpProblem &qp);
+
+    /// Whether the model's own Hessian data (sigma, diag, base, U, theta, V) are finite, read
+    /// without building a lift.
+    bool hessian_data_finite() const;
 
     /// The LowRankHessian view for KernelQpRequest where the Hessian has at least one auxiliary
     /// column (u or v), else null: the kernel then receives the problem as without the low-rank
@@ -104,11 +109,13 @@ class QnLiftBridge {
     /// lambda_i exactly mi either way.
     bool ipqp_seed_usable(const IpqpSeed &seed, const QpProblem &qp) const;
 
-    /// What the lifted solves reported since the last take_tally(): the widest lift built
-    /// (r+ + r-), the solves whose engine reported a wrong-inertia reading, and the lifts built
-    /// while the model did not read positive definite (QnModel::positive_definite(): rounding
-    /// can push the eigen form's smallest eigenvalue to or below zero) -- both bug flags; and the
-    /// number of variables the model carries (QnModel::carried_dimension(), set by take_tally()).
+    /// What the solved subproblems reported since the last take_tally(): the most columns of U and
+    /// V together that any subproblem's Hessian had (lift_rank_peak; counted in lifted() and in
+    /// with_scalar_hessian(), once for each kernel solve), the solves whose engine reported a
+    /// wrong-inertia reading (kwrong_seen), and the model's reads that did not read positive
+    /// definite by its margin (nonpd_seen, QnModel::positive_definite(); counted in the same two
+    /// places) -- both bug flags; and the number of variables the model carries
+    /// (QnModel::carried_dimension(), set by take_tally()).
     struct Tally {
         Index lift_rank_peak = 0;
         Index kwrong_seen = 0;

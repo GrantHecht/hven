@@ -60,8 +60,9 @@ enum class QpConvexityBasis {
 ///        caller lifted the problem).
 enum class QpFormulation {
     kAsPosed = 0,
-    /// The lifted QP of the quasi-Newton bridge: the matrix and the convexity test are the
-    /// LIFTED problem's; the answer is un-lifted.
+    /// The quasi-Newton Hessian of the bridge: on the active-set kernel the matrix and the
+    /// convexity test are the scalar matrix S and its two factors; on the other engines they are
+    /// the lifted problem's; the answer is un-lifted.
     kQuasiNewtonMixedLift = 1,
 };
 

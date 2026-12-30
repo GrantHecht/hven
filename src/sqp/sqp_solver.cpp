@@ -2512,7 +2512,8 @@ namespace {
 // at its entry, checked on the problem the kernel is actually handed, and the failed answer a
 // refused problem takes instead of a kernel call.
 bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
-                           detail::InnerPlace lift_place, detail::InnerFailures *failures);
+                           detail::InnerPlace lift_place, detail::InnerFailures *failures,
+                           bool kernel_solves);
 QpSolution screened_subproblem_failure(const QpProblem &qp);
 
 // THE EVIDENCE-PLACED FIRST RUNG, WITH TWO CAPS: the FIRED block's multiplier norm places the
@@ -2765,15 +2766,17 @@ struct SideAnswer {
 };
 
 // A subproblem beside the main one -- a rung, a correction -- on the active-set kernel. Without an
-// answer it is a failed one, whatever the reason, and x is the zero step.
+// answer it is a failed one, whatever the reason, and x is the zero step. The request is built
+// inside the boundary, so an exception out of the bridge is a failed answer too.
+template <class MakeRequest>
 SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapter &adapter,
-                                const detail::KernelQpRequest &request,
-                                detail::SideKernelCounts &count, bool infeasible_is_failure,
-                                detail::InnerFailures *failures, detail::QnLiftBridge *qn) {
+                                const QpProblem &qp, detail::SideKernelCounts &count,
+                                bool infeasible_is_failure, detail::InnerFailures *failures,
+                                detail::QnLiftBridge *qn, MakeRequest &&make_request) {
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; `count` has its calls and
     // ends (elastic_kernel_counts(), correction_kernel_counts()).
-    detail::KernelQpAnswer a =
-        detail::inner_kernel(place, failures, adapter, [&] { return adapter.solve(request); });
+    detail::KernelQpAnswer a = detail::inner_kernel(place, failures, adapter,
+                                                    [&] { return adapter.solve(make_request()); });
     ++count.asked;
     count.warm += started_warm(a) ? 1 : 0;
     count.iterations += a.iterations;
@@ -2786,9 +2789,8 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
                                          : count.inexact);
     if (!a.usable() || (infeasible_is_failure && status == QpStatus::kInfeasible)) {
         a.solution = {};
-        detail::refuse_broken_qp_answer(a.solution, request.qp.n(), request.qp.me(),
-                                        request.qp.mi());
-        a.solution.x = Vec::Zero(request.qp.n());
+        detail::refuse_broken_qp_answer(a.solution, qp.n(), qp.me(), qp.mi());
+        a.solution.x = Vec::Zero(qp.n());
         a.solution.counters.minor_iters = a.iterations;
         a.solution.counters.factorizations = a.factorizations;
     }
@@ -2798,15 +2800,14 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
     return {std::move(a.solution), a.refusal, taken_refused, a.start_refused};
 }
 
-// The subproblem as the kernel is given it: with the scalar part S of a quasi-Newton Hessian,
-// which the subproblem itself does not carry. Where the low-rank part has auxiliary columns the
-// bridge builds H = S here, into storage it keeps, and can throw on inconsistent Hessian data;
-// otherwise the problem comes from its cache.
+// The subproblem as the kernel is given it: with the scalar part S of a quasi-Newton Hessian (the
+// whole Hessian when it has no low-rank part), which the subproblem itself does not carry. The
+// bridge builds H = S here, into storage it keeps, and can throw on inconsistent Hessian data.
 const QpProblem &with_hessian(const QpProblem &qp, detail::QnLiftBridge *qn) {
     if (qn == nullptr) {
         return qp;
     }
-    return qn->low_rank() != nullptr ? qn->with_scalar_hessian(qp) : qn->lift_of(qp);
+    return qn->with_scalar_hessian(qp);
 }
 
 // The low-rank part of the quasi-Newton Hessian the kernel solves with, where the Hessian has
@@ -2826,22 +2827,24 @@ QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const
                                         const detail::kernel::KernelStart *start,
                                         detail::QnLiftBridge *qn) {
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
-    SideAnswer a =
-        solve_side_on_kernel(detail::InnerPlace::kElasticKernel, kernel.adapter,
-                             {.qp = with_hessian(qp, qn),
-                              .seed = &seed,
-                              .stop = kernel.stop,
-                              .deadline = kernel.deadline,
-                              .inexact = &bounds,
-                              .compare_with_zero = false,
-                              .nlp_feasibility_tol = opts.common.feasibility_tol,
-                              .take_lower_step = true,
-                              .leave_points = false,
-                              .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
-                              .row_limit = kernel.row_limit,
-                              .start = start,
-                              .low_rank = low_rank_of(qn)},
-                             kernel.counts, /*infeasible_is_failure=*/true, failures, qn);
+    SideAnswer a = solve_side_on_kernel(
+        detail::InnerPlace::kElasticKernel, kernel.adapter, qp, kernel.counts,
+        /*infeasible_is_failure=*/true, failures, qn, [&] {
+            return detail::KernelQpRequest{.qp = with_hessian(qp, qn),
+                                           .seed = &seed,
+                                           .stop = kernel.stop,
+                                           .deadline = kernel.deadline,
+                                           .inexact = &bounds,
+                                           .compare_with_zero = false,
+                                           .nlp_feasibility_tol = opts.common.feasibility_tol,
+                                           .take_lower_step = true,
+                                           .leave_points = false,
+                                           .use_declaration =
+                                               qn == nullptr || qn->declares_convex_hessian(),
+                                           .row_limit = kernel.row_limit,
+                                           .start = start,
+                                           .low_rank = low_rank_of(qn)};
+        });
     if (start != nullptr) {
         ++(a.start_refused ? kernel.counts.failed_end_refused : kernel.counts.started_from_failed);
     }
@@ -3013,7 +3016,7 @@ ElasticLadderReport detail::run_elastic_ladder(
         // ends the ladder below.
         taken = false;
         if (!subproblem_admissible(elastic.qp, qn, detail::InnerPlace::kQuasiNewtonElastic,
-                                   failures)) {
+                                   failures, kernel != nullptr)) {
             qs_e = screened_subproblem_failure(elastic.qp);
 #if defined(HVEN_HAS_QP_KERNEL) // nobody hands one over elsewhere
         } else if (kernel != nullptr) {
@@ -4258,18 +4261,28 @@ bool subproblem_box_legal(const QpProblem &qp) {
 }
 
 // THE SCREEN ON THE PROBLEM A KERNEL IS HANDED: its data and its box, and under the
-// quasi-Newton lift (qn non-null) the lifted problem the bridge passes on, whose added terms
-// come from the quasi-Newton model and are not the subproblem's own data. The lift is the
-// bridge's cached one, so the solve that follows reuses it: no second lift is built. It is built
-// here, ahead of the engine's call, so an exception out of it is answered here (inner_boundary.h):
-// a problem that cannot be lifted is not admissible.
+// quasi-Newton model (qn non-null) the model's own Hessian data when the active-set kernel
+// solves it (kernel_solves: it is given S and the two factors, so no lift is built), else the
+// lifted problem the bridge passes on, whose added terms come from the quasi-Newton model and are
+// not the subproblem's own data. The lift is the bridge's cached one, so the solve that follows
+// reuses it: no second lift is built. It is built ahead of the engine's call, so an exception out
+// of it is answered here (inner_boundary.h): a problem that cannot be lifted is not admissible.
 bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
-                           detail::InnerPlace lift_place, detail::InnerFailures *failures) {
+                           detail::InnerPlace lift_place, detail::InnerFailures *failures,
+                           bool kernel_solves) {
     if (!subproblem_data_finite(qp) || !subproblem_box_legal(qp)) {
         return false;
     }
     if (qn == nullptr) {
         return true;
+    }
+    if (kernel_solves) {
+        bool finite = false;
+        if (detail::inner_call(lift_place, failures, nullptr,
+                               [&] { finite = qn->hessian_data_finite(); })) {
+            return false;
+        }
+        return finite;
     }
     const QpProblem *const lifted = detail::inner_lift_of(lift_place, failures, *qn, qp);
     return lifted != nullptr && subproblem_data_finite(*lifted) && subproblem_box_legal(*lifted);
@@ -8752,22 +8765,25 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
     // Only the main subproblem looks for a way down where its second order is not verified
     // (SolveState::looks_for_descent), so a correction does not.
     SideAnswer a = solve_side_on_kernel(
-        detail::InnerPlace::kCorrectionKernel, main_kernel(),
-        {.qp = with_hessian(qp, qn),
-         .seed = &seed,
-         .start_x = &start_x,
-         .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
-         .deadline = st.kernel_deadline,
-         .inexact = &bounds,
-         .compare_with_zero = false,
-         .nlp_feasibility_tol = opts_.common.feasibility_tol,
-         .leave_points = false,
-         .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
-         .row_limit = detail::qp_row_limit(
-             {qp, st.x, std::min(st.delta, opts_.qp.trust_region_radius), st.solve_scaling,
-              opts_.common.feasibility_tol, opts_.qp.feasibility_tol}),
-         .low_rank = low_rank_of(qn)},
-        correction_kernel_counts_, /*infeasible_is_failure=*/false, &inner_failures_, qn);
+        detail::InnerPlace::kCorrectionKernel, main_kernel(), qp, correction_kernel_counts_,
+        /*infeasible_is_failure=*/false, &inner_failures_, qn, [&] {
+            return detail::KernelQpRequest{
+                .qp = with_hessian(qp, qn),
+                .seed = &seed,
+                .start_x = &start_x,
+                // as the walk resolves it
+                .radius = std::min(st.delta, opts_.qp.trust_region_radius),
+                .deadline = st.kernel_deadline,
+                .inexact = &bounds,
+                .compare_with_zero = false,
+                .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                .leave_points = false,
+                .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
+                .row_limit = detail::qp_row_limit(
+                    {qp, st.x, std::min(st.delta, opts_.qp.trust_region_radius), st.solve_scaling,
+                     opts_.common.feasibility_tol, opts_.qp.feasibility_tol}),
+                .low_rank = low_rank_of(qn)};
+        });
     if (a.refusal == detail::KernelQpRefusal::kIterationLimit) {
         // Still a failed correction; soc_qp_iteration_limits reads the status.
         a.solution.status = QpStatus::kIterationLimit;
@@ -12728,7 +12744,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // the solve there, and neither another point nor other multipliers are looked for.
     if (mj.passed_before_asking &&
         !subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr,
-                               detail::InnerPlace::kQuasiNewton, &inner_failures_)) {
+                               detail::InnerPlace::kQuasiNewton, &inner_failures_,
+                               kernel_alone())) {
         if (!st.derivative_failure.empty()) {
             note_evaluation_error(st.out.evaluation_errors,
                                   st.derivative_failure + " at the final point");
@@ -12740,7 +12757,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // AT AN END the Hessian that is not finite, or that raised an EvaluationError, ends the check
     // and not the solve: neither another point nor other multipliers are looked for.
     if (mj.end_check && !subproblem_admissible(st.qp, nullptr, detail::InnerPlace::kQuasiNewton,
-                                               &inner_failures_)) {
+                                               &inner_failures_, false)) {
         if (!st.derivative_failure.empty()) {
             note_evaluation_error(st.out.evaluation_errors,
                                   st.derivative_failure + " at the final point");
@@ -12807,16 +12824,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // own subproblem was finite, is restored at a shrunk radius (see
     // roll_back_nonfinite_step). The exit below is what is left when it cannot be.
     //
-    // THE SAME SCREEN COVERS THE BOX AND THE LIFT (subproblem_admissible): an illegal box, and
-    // under the quasi-Newton lift a lifted problem whose model terms are not finite, take this
-    // exit too.
+    // THE SAME SCREEN COVERS THE BOX AND THE QUASI-NEWTON MODEL (subproblem_admissible): an
+    // illegal box, and model data or a lifted problem whose terms are not finite, take this exit
+    // too.
     //
     // SO DOES A POINT MOVED ONTO ITS BOUNDS that cannot be measured there: finite data whose
     // Lagrangian gradient overflows (anywhere else the iterate measurement above has caught it).
     const Index failures_before_screen = inner_failures_.count;
-    if (!mj.kkt.finite ||
-        !subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr,
-                               detail::InnerPlace::kQuasiNewton, &inner_failures_)) {
+    if (!mj.kkt.finite || !subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr,
+                                                 detail::InnerPlace::kQuasiNewton, &inner_failures_,
+                                                 kernel_alone())) {
         // THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES (qp-degen D2). Only the Hessian is not
         // finite here (a |t|^p term, 1 < p < 2, at t = 0; or eval_hess threw) while f, c, the
         // gradient and the Jacobian are: the iterate may already be a KKT point whose prices
@@ -14484,7 +14501,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         detail::QnLiftBridge *const soc_qn = st.qn_bridge ? &*st.qn_bridge : nullptr;
         bool soc_on_kernel = false;
         if (!subproblem_admissible(soc_qp, soc_qn, detail::InnerPlace::kQuasiNewtonCorrection,
-                                   &inner_failures_)) {
+                                   &inner_failures_, kernel_alone())) {
             mj.qs_soc = screened_subproblem_failure(soc_qp);
 #if defined(HVEN_HAS_QP_KERNEL)
         } else if (kernel_alone()) {

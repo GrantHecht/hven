@@ -156,7 +156,8 @@ struct KernelQpCounters {
 
 /// Whether an answer is no worse than x = 0, where the model has the value 0. For the step of the
 /// main subproblem only: a correction or an elastic problem has no such reference. It is read if 0
-/// is in the box exactly and misses no row by more than a tolerance. Then, if holds(),
+/// is in the box exactly and misses no row by more than a tolerance. With value_hi an upper bound
+/// of q(x) with a low-rank part and the smallest double not below it without one, if holds(),
 ///   q(x) <= value_hi <= allowance <= sum_i max(0, -lambda_e_i be_i)
 ///                                  + sum_i max(0, lambda_i_i) max(0, -bi_i),
 /// so that q(x) <= 0 if 0 misses no row. An inequality row that 0 meets gives no allowance,
@@ -173,7 +174,8 @@ struct ZeroStepReading {
     bool read = false;
     /// The largest amount by which 0 misses a row, exactly. 0: it meets all of them.
     double missed = 0.0;
-    double value_hi = std::numeric_limits<double>::infinity(); ///< the smallest double >= q(x)
+    /// With a low-rank part an upper bound of q(x); without one the smallest double not below it.
+    double value_hi = std::numeric_limits<double>::infinity();
     double allowance = 0.0;
     // Both compute in the floating-point mode of the calling thread. holds() is the exact
     // comparison only where subnormal numbers are not flushed; under flushing it can hold, and
@@ -183,7 +185,8 @@ struct ZeroStepReading {
     [[nodiscard]] double excess() const { return value_hi - allowance; }
 };
 /// Reads x, lambda_e and lambda_i of an answer of any engine. value_hi is formed in any case; it is
-/// +inf if x is not finite. With low_rank, qp.H is S and the bound adds the low-rank part.
+/// +inf if x is not finite. With low_rank, qp.H is S, the bound adds the low-rank part and is an
+/// upper bound of q(x).
 /// @throws std::invalid_argument if one of the three does not have the size of the problem.
 [[nodiscard]] ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
                                                 double tolerance,

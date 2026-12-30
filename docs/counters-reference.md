@@ -1596,7 +1596,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
 @brief PEAKS, folded with max: the most pairs the window held, and the
-       widest mixed lift (r+ + r- auxiliaries) any subproblem carried.
+       most columns of U and V together that a subproblem's Hessian had,
+       handed to the active-set kernel as they are and to the other engines as
+       auxiliary variables.
 
 ### `diagnostics.qn_lift_rank_peak`
 
@@ -1604,7 +1606,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
 @brief PEAKS, folded with max: the most pairs the window held, and the
-       widest mixed lift (r+ + r- auxiliaries) any subproblem carried.
+       most columns of U and V together that a subproblem's Hessian had,
+       handed to the active-set kernel as they are and to the other engines as
+       auxiliary variables.
 
 ### `diagnostics.qn_kwrong_seen`
 

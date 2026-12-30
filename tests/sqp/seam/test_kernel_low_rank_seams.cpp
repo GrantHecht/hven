@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <span>
 #include <utility>
 #include <vector>
@@ -136,14 +137,46 @@ SqpOptions exact_options() {
     return o;
 }
 
+// A quasi-Newton model whose mixed-lift data the test edits directly.
+class LiftDataModel final : public QnModel {
+  public:
+    LiftDataModel() {
+        data_.sigma = 1.0;
+        data_.u_plus = Eigen::MatrixXd::Zero(kN, 1);
+        data_.u_plus(0, 0) = 1.0;
+        data_.theta_plus = Vec::Constant(1, 1.0);
+        data_.v = Eigen::MatrixXd::Zero(kN, 1);
+        data_.v(0, 0) = 0.5;
+    }
+
+    int dimension() const override { return kN; }
+    int pairs() const override { return 1; }
+    double sigma() const override { return data_.sigma; }
+    const LbfgsDampedCounters &counters() const override { return counters_; }
+    UpdateOutcome update(const Eigen::VectorXd &, const Eigen::VectorXd &, double) override {
+        return UpdateOutcome::kUpdated;
+    }
+    Eigen::VectorXd apply(const Eigen::VectorXd &v) const override { return v; }
+    void reset(ResetReason) override {}
+    bool positive_definite() const override { return true; }
+    const MixedLiftData &mixed_lift() const override { return data_; }
+    MixedLiftData &data() { return data_; }
+
+  private:
+    MixedLiftData data_;
+    LbfgsDampedCounters counters_;
+};
+
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
-// A separable box problem whose first hundred variables have an interior optimum and whose
-// remaining variables stay at their lower bound.
+// A separable strictly convex quadratic whose minimizer is known: variables below `interior`
+// are strictly between the bounds at target(i), the rest at target 0. Weights alternate so a
+// first pair is not parallel to its step.
 class SeparableBox final : public NlpModel {
   public:
-    explicit SeparableBox(Index n)
-        : n_(n), lower_(Vec::Constant(n, 0.0)), upper_(Vec::Constant(n, 1.0)) {}
+    SeparableBox(Index n, Index interior, double lower, double upper)
+        : n_(n), interior_(interior), lower_(Vec::Constant(n, lower)),
+          upper_(Vec::Constant(n, upper)) {}
 
     Index n() const override { return n_; }
     Index me() const override { return 0; }
@@ -153,9 +186,8 @@ class SeparableBox final : public NlpModel {
     double eval_f(const Vec &x) const override {
         double f = 0.0;
         for (Index i = 0; i < n_; ++i) {
-            const double xi = x(i);
-            const double d = xi - target(i);
-            f += 0.5 * d * d + 0.05 * xi * xi * xi * xi;
+            const double d = x(i) - target(i);
+            f += 0.5 * weight(i) * d * d;
         }
         return f;
     }
@@ -163,8 +195,7 @@ class SeparableBox final : public NlpModel {
     Vec eval_grad(const Vec &x) const override {
         Vec g(n_);
         for (Index i = 0; i < n_; ++i) {
-            const double xi = x(i);
-            g(i) = xi - target(i) + 0.2 * xi * xi * xi;
+            g(i) = weight(i) * (x(i) - target(i));
         }
         return g;
     }
@@ -188,17 +219,24 @@ class SeparableBox final : public NlpModel {
     const Vec &upper() const override { return upper_; }
     Vec start_point() const override { return Vec::Zero(n_); }
 
-  private:
-    static constexpr Index kInterior = 100;
-
-    double target(Index i) const {
-        if (i >= kInterior) {
-            return 0.0;
+    Vec solution() const {
+        Vec x = Vec::Zero(n_);
+        for (Index i = 0; i < interior_; ++i) {
+            x(i) = target(i);
         }
-        return 0.2 + 0.6 * static_cast<double>(i) / static_cast<double>(kInterior - 1);
+        return x;
     }
 
+  private:
+    double target(Index i) const {
+        return i < interior_
+                   ? 0.1 + 0.1 * static_cast<double>(i + 1) / static_cast<double>(interior_)
+                   : 0.0;
+    }
+    double weight(Index i) const { return i % 2 == 0 ? 1.0 : 2.0; }
+
     Index n_;
+    Index interior_;
     Vec lower_;
     Vec upper_;
 };
@@ -288,7 +326,7 @@ TEST_F(KernelLowRankSeams, TheKernelGetsTheLowRankPart) {
 // dense Hessian would bring n by n entries through the adapter.
 TEST_F(KernelLowRankSeams, TheQuasiNewtonHessianHasSparseAndLowRankParts) {
     constexpr Index n = 5000;
-    const SeparableBox model(n);
+    const SeparableBox model(n, 2, 0.0, 1.0);
     struct Record {
         Index columns;
         Index sparse_entries;
@@ -310,15 +348,16 @@ TEST_F(KernelLowRankSeams, TheQuasiNewtonHessianHasSparseAndLowRankParts) {
 
     SqpOptions o;
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;
-    o.common.max_iterations = 10;
+    o.common.max_iterations = 50;
     o.common.verbosity = Verbosity::kSilent;
     o.trust_region_initial = 10.0;
     o.experimental.set<hven::experimental::SqpActiveSetKernel>(true);
     SqpSolver driver(o);
     const SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
-    EXPECT_TRUE(sol.status == SolveStatus::kOptimal || sol.status == SolveStatus::kIterationLimit)
-        << to_string(sol.status);
-    EXPECT_LE(sol.iterations, 10);
+    ASSERT_EQ(sol.status, SolveStatus::kOptimal) << to_string(sol.status);
+    EXPECT_LE(sol.iterations, 20);
+    ASSERT_EQ(sol.x.size(), n);
+    EXPECT_LE((sol.x - model.solution()).lpNorm<Eigen::Infinity>(), 1e-6);
     ASSERT_FALSE(inputs.empty());
     bool low = false;
     for (const Record &r : inputs) {
@@ -331,6 +370,26 @@ TEST_F(KernelLowRankSeams, TheQuasiNewtonHessianHasSparseAndLowRankParts) {
         EXPECT_LE(low_entries, n * (r.low_p + r.low_q));
     }
     EXPECT_TRUE(low);
+}
+
+// 1100 variables strictly between their bounds at the solution: more superbasics than
+// KernelOptions::superbasic_limit (1000). The kernel ends kSizeLimit, and the SQP solve reports
+// numerical_error without calling the point optimal. Its failed-subproblem step is off.
+TEST_F(KernelLowRankSeams, MoreThanOneThousandSuperbasicsAreNotOptimal) {
+    constexpr Index n = 1100;
+    const SeparableBox model(n, n, -10.0, 10.0);
+    SqpOptions o;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.common.max_iterations = 10;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = 10.0;
+    o.advanced.qp_failure_step = false;
+    o.experimental.set<hven::experimental::SqpActiveSetKernel>(true);
+    SqpSolver driver(o);
+    const SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << to_string(sol.status);
+    EXPECT_NE(sol.status, SolveStatus::kOptimal);
+    EXPECT_LE(sol.iterations, 10);
 }
 
 // What goes wrong without expect_definite following the damped Hessian: the reduced Hessian would
@@ -378,6 +437,90 @@ TEST_F(KernelLowRankSeams, TheDeclarationFollowsTheModelAndTheHookCanForceItFals
     EXPECT_FALSE(bridge.declares_convex_hessian());
     Ladder::force_hessian_declared = 0;
     EXPECT_EQ(bridge.declares_convex_hessian(), qn.positive_definite());
+}
+
+// A model whose smallest eigenvalue stays positive but at most 2^-46 sigma is not declared convex;
+// a well-conditioned model is. The kernel's end reads the declaration it was given.
+TEST_F(KernelLowRankSeams, OnlyAPositiveDefiniteByItsMarginModelIsDeclaredConvex) {
+    LbfgsDamped ill(3, 0x1p-26);
+    Eigen::VectorXd s = Eigen::VectorXd::Zero(3);
+    Eigen::VectorXd y = Eigen::VectorXd::Zero(3);
+    s(0) = 1.0;
+    y(0) = 0x1p-26;
+    y(1) = 0x1p-3;
+    ASSERT_EQ(ill.update(s, y, 1.0), UpdateOutcome::kUpdated);
+    ASSERT_FALSE(ill.positive_definite());
+
+    LbfgsDamped good(3, 1.0);
+    s.setZero();
+    y.setZero();
+    s(0) = 1.0;
+    y(0) = 1.0;
+    y(1) = 1.0;
+    ASSERT_EQ(good.update(s, y, 1.0), UpdateOutcome::kUpdated);
+    ASSERT_TRUE(good.positive_definite());
+
+    QpProblem qp;
+    qp.g = Vec::Zero(3);
+    qp.g(2) = -1.0;
+    qp.lower = Vec(3);
+    qp.lower << 0.0, 0.0, -1.0;
+    qp.upper = Vec(3);
+    qp.upper << 0.0, 0.0, 1.0;
+    qp.Ae = SpMatRM(0, 3);
+    qp.be.resize(0);
+    qp.Ai = SpMatRM(0, 3);
+    qp.bi.resize(0);
+
+    const auto report = [&](LbfgsDamped &qn) {
+        QnLiftBridge bridge(qn, 3);
+        QpOptions qopts;
+        qopts.hessian_known_convex = true;
+        KernelQpAdapter adapter{qopts, {.certify = false, .expect_definite = true}};
+        const QpProblem &scalar = bridge.with_scalar_hessian(qp);
+        const KernelQpAnswer a = adapter.solve({.qp = scalar,
+                                                .use_declaration = bridge.declares_convex_hessian(),
+                                                .low_rank = bridge.low_rank()});
+        EXPECT_TRUE(a.usable()) << to_string(a.refusal);
+        return a.report;
+    };
+    EXPECT_NE(report(ill), cert::SecondOrder::kDeclared);
+    EXPECT_EQ(report(good), cert::SecondOrder::kDeclared);
+}
+
+TEST_F(KernelLowRankSeams, AKernelQuasiNewtonSolveBuildsNoLiftAndStillTalliesItsRank) {
+    const test_support::HsProblem p = test_support::make_hs(26);
+    SqpSolver driver(damped_options());
+    const SqpResult sol = driver.solve(detail::problem_ref(*p.model), p.model->start_point());
+    ASSERT_EQ(sol.status, SolveStatus::kOptimal);
+    EXPECT_EQ(Ladder::lift_builds, 0);
+    EXPECT_GT(sol.counters.diagnostics.qn_lift_rank_peak, 0);
+}
+
+TEST_F(KernelLowRankSeams, AModelWithANonFiniteNumberIsRefusedByTheScreen) {
+    LiftDataModel model;
+    {
+        QnLiftBridge bridge(model, kN);
+        EXPECT_TRUE(bridge.hessian_data_finite());
+    }
+    const auto refused = [](auto poison) {
+        LiftDataModel bad;
+        poison(bad.data());
+        QnLiftBridge bridge(bad, kN);
+        EXPECT_FALSE(bridge.hessian_data_finite());
+    };
+    refused([](MixedLiftData &d) { d.sigma = std::numeric_limits<double>::quiet_NaN(); });
+    refused([](MixedLiftData &d) {
+        d.diag = Vec::Constant(kN, std::numeric_limits<double>::infinity());
+    });
+    refused([](MixedLiftData &d) {
+        d.base = SpMatRM(kN, kN);
+        d.base.insert(0, 0) = std::numeric_limits<double>::infinity();
+        d.base.makeCompressed();
+    });
+    refused([](MixedLiftData &d) { d.u_plus(0, 0) = std::numeric_limits<double>::quiet_NaN(); });
+    refused([](MixedLiftData &d) { d.theta_plus(0) = std::numeric_limits<double>::infinity(); });
+    refused([](MixedLiftData &d) { d.v(0, 0) = std::numeric_limits<double>::quiet_NaN(); });
 }
 
 // With the function forced false, main steps, the correction and the rungs all give inputs with

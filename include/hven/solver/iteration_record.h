@@ -254,8 +254,9 @@ struct SqpIterationDiagnostics {
     /// informational, never asserted. A depth-1 row counts from the nested solve's own entry.
     double elapsed_seconds = 0.0;
     /// The provenance of `SqpIterationInfo::qp_second_order` on the same record; present iff it
-    /// is. Its `formulation` is kQuasiNewtonMixedLift when the attempt's QP was the quasi-Newton
-    /// lift's.
+    /// is. Its `formulation` is kQuasiNewtonMixedLift when the attempt's QP carried the
+    /// quasi-Newton Hessian: the lifted problem on the other engines, S and the two factors on
+    /// the active-set kernel.
     std::optional<QpSecondOrderDiagnostics> qp_second_order_diagnostics;
 };
 

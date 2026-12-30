@@ -263,8 +263,9 @@ modified on the critical cone.
    says nothing about whether there are any. Where the walk's face refinement has replaced such an
    answer, the count is the refinement's; it releases no weak member, and 0 is no assurance there
    either.
-4. With `formulation` `quasi_newton_mixed_lift` the matrix is the lifted problem's (quasi-Newton
-   mode), not the QP the SQP engine posed.
+4. With `formulation` `quasi_newton_mixed_lift` the matrix is the quasi-Newton Hessian (quasi-Newton
+   mode), not the QP the SQP engine posed: the active-set kernel is given the scalar matrix S and
+   the two factors, the other engines the lifted problem.
 
 ### Declared convexity
 
@@ -284,11 +285,13 @@ ground is the assertion reads `indicated` or `unverified`, with `hessian_declare
   terminal record when that attempt ends the solve; an attempt no record follows is never
   exposed. Both are present exactly when the record's QP answer is `kOptimal` or its raw status
   was `kInexact` (a refused inexact answer keeps its report). `formulation` reads
-  `quasi_newton_mixed_lift` when the attempt's QP was the quasi-Newton lift's.
+  `quasi_newton_mixed_lift` when the attempt's QP carried the quasi-Newton Hessian: the lifted
+  problem on the other engines, S and the two factors on the active-set kernel.
 - **The ledger.** `SolveRecord::second_order` (STABLE) and `SolveRecord::second_order_diagnostics`
   (DIAGNOSTIC), present exactly when the record's raw `status` is `kOptimal` or `kInexact`. A
   ledger record describes the QP handed to the engine; in quasi-Newton mode that is the lifted QP,
-  and its `formulation` still reads `as_posed` (the engine cannot know it was handed a lift).
+  or on the active-set kernel the QP with the scalar matrix S and the two factors, and its
+  `formulation` still reads `as_posed` (the engine cannot know it was handed a lift).
 - **The diagnostics counters** of an SQP result: `qp_second_order_certified`, `_convex`,
   `_indicated`, `_unverified` (DIAGNOSTIC) count the public iteration records carrying each
   label, counted when the record is pushed, a restoration phase's records folded in.

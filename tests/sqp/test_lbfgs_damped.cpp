@@ -382,6 +382,22 @@ TEST(LbfgsDamped, SmallEigenColumnsAreTruncated) {
     EXPECT_LE(d.operatorNorm(), 1e-6 * cut.sigma());
 }
 
+TEST(LbfgsDamped, AModelThatReadsAtMostTheDefiniteMarginIsNotPositiveDefinite) {
+    // One pair s = e1, y = 2^-26 e1 + 2^-3 e2: sigma = 2^20 + 2^-26, the smallest eigenvalue is
+    // near 2^-27, at most 2^-46 sigma = 2^-26, and stays positive.
+    LbfgsDamped q(3, 0x1p-26);
+    VectorXd s = VectorXd::Zero(3);
+    VectorXd y = VectorXd::Zero(3);
+    s(0) = 1.0;
+    y(0) = 0x1p-26;
+    y(1) = 0x1p-3;
+    ASSERT_EQ(q.update(s, y, 1.0), UpdateOutcome::kUpdated);
+    ASSERT_EQ(q.pairs(), 1);
+    EXPECT_GT(q.min_eigenvalue(), 0.0);
+    EXPECT_LE(q.min_eigenvalue(), 0x1p-46 * q.sigma());
+    EXPECT_FALSE(q.positive_definite());
+}
+
 TEST(LbfgsDamped, ResetClearsTheWindowAndCountsByReason) {
     std::mt19937 g(37);
     const int n = 9;

@@ -344,6 +344,29 @@ TEST_F(KernelRestoration, IsTheKernelsWithAQuasiNewtonMatrixAtTheSizeLimit) {
     EXPECT_GE(r.in_runs(&MainKernelCounts::asked), 1);
     EXPECT_GE(in_a_phase, 1);
 }
+
+// A restoration phase of a quasi-Newton solve gives the kernel the low-rank part of its own
+// model once a step has updated it.
+TEST_F(KernelRestoration, AQuasiNewtonRestorationGivesTheKernelALowRankPart) {
+    SqpOptions o = quiet(4.0);
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.advanced.max_lbfgs_full_memory_dimension = 0;
+    o.common.max_iterations = 60;
+    Ladder::exhaust_main_elastic = 1;
+    bool phase_input = false;
+    bool low = false;
+    Seam::on_input = [&](const hven::detail::kernel::KernelInput &in) {
+        if (!in_phase()) {
+            return;
+        }
+        phase_input = true;
+        low = low || in.hessian.low_rank.p + in.hessian.low_rank.q > 0;
+    };
+    const Solved r = solve(BentRow(2.0), o);
+    ASSERT_FALSE(r.runs.empty()) << "no restoration";
+    ASSERT_TRUE(phase_input);
+    EXPECT_TRUE(low);
+}
 // ValleyProblem(0.0005) from a radius of 4: the phase rejects many steps, and corrects them.
 TEST_F(KernelRestoration, ItsCorrectionsAreTheKernelsToo) {
     SqpOptions o = with_corrections();

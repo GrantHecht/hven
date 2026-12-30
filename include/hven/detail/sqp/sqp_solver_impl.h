@@ -2811,9 +2811,10 @@ class SqpSolverImpl {
     }
     /// The options of a kernel: opts_.qp and not those of `engine_`. With a damped quasi-Newton
     /// Hessian the matrix is positive definite in exact arithmetic (with lbfgs_nonlinear_only:
-    /// positive semidefinite, zero on the other variables); rounding can break it, and the model
-    /// says so, so a request declares it convex only where QnLiftBridge::declares_convex_hessian()
-    /// agrees, in a restoration phase too: the phase has a damped matrix of its own. With exact
+    /// positive semidefinite, zero on the other variables); rounding can take its eigen form to
+    /// the boundary, so the model reads positive definite only by a margin, and a request
+    /// declares it convex only where QnLiftBridge::declares_convex_hessian() agrees, in a
+    /// restoration phase too: the phase has a damped matrix of its own. With exact
     /// second derivatives the caller's word is kept where H is the Hessian it speaks of, and not in
     /// a restoration phase, whose H is the curvature of the rows with multipliers of either sign.
     std::shared_ptr<detail::KernelQpAdapter> make_kernel_adapter() const;

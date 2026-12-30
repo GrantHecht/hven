@@ -5,6 +5,7 @@
 // qn_lift_bridge.h; the lift itself is mixed_lift.h's.
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 #include <utility>
@@ -164,7 +165,26 @@ const QpProblem &QnLiftBridge::with_scalar_hessian(const QpProblem &qp) {
     matrix_qp_.H = SpMatRM(n, n);
     matrix_qp_.H.setFromTriplets(t.begin(), t.end());
     matrix_qp_.H.makeCompressed();
+    tally_.nonpd_seen += qn_->positive_definite() ? 0 : 1;
+    tally_.lift_rank_peak =
+        std::max(tally_.lift_rank_peak, static_cast<Index>(d.u_plus.cols() + d.v.cols()));
     return matrix_qp_;
+}
+
+bool QnLiftBridge::hessian_data_finite() const {
+    const MixedLiftData &d = qn_->mixed_lift();
+    if (!std::isfinite(d.sigma) || !d.diag.allFinite() || !d.u_plus.allFinite() ||
+        !d.theta_plus.allFinite() || !d.v.allFinite()) {
+        return false;
+    }
+    for (Index r = 0; r < d.base.outerSize(); ++r) {
+        for (SpMatRM::InnerIterator e(d.base, r); e; ++e) {
+            if (!std::isfinite(e.value())) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 bool QnLiftBridge::declares_convex_hessian() const {
@@ -229,6 +249,9 @@ const QpProblem &QnLiftBridge::lifted(const QpProblem &qp, const MixedLift **lif
     Slot &s = slots_[0].used <= slots_[1].used ? slots_[0] : slots_[1];
     s = Slot{};
     s.lift.emplace(qp, n_struct_, qn_->mixed_lift());
+#ifdef HVEN_TESTING
+    ++testing::SqpLadderSeam::lift_builds;
+#endif
     tally_.nonpd_seen += qn_->positive_definite() ? 0 : 1;
     s.source = qp;
     s.source.H = SpMatRM();

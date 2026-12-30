@@ -94,8 +94,9 @@
       "certified where that proves a strict local minimizer; the message of an optimal end then "  \
       "does not say that nothing is proved. The step, the multipliers, the "                       \
       "working set and every later subproblem are the same; the time is not, and the proof can "   \
-      "cost more than the solve. With a quasi-Newton Hessian it does nothing: the Hessian is "     \
-      "declared convex, so no proof is asked for. False (the default): no such proof is tried.")   \
+      "cost more than the solve. With a quasi-Newton Hessian the key does nothing where the "      \
+      "model reads positive definite (the Hessian is then declared convex, so no proof is asked " \
+      "for), and acts as usual where it does not. False (the default): no such proof is tried.")  \
     X(29, relative_optimality_test, false, false, r_any(), "0.2.3",                                \
       "EXPERIMENTAL -- no default is planned. True: a point is called optimal when its "           \
       "stationarity and complementarity are within common.optimality_tol times "                   \

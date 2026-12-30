@@ -4369,10 +4369,14 @@ struct SqpDiagnosticCounters {
     ///        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
     Index qn_resets_restoration_resume = 0;
     /// @brief PEAKS, folded with max: the most pairs the window held, and the
-    ///        widest mixed lift (r+ + r- auxiliaries) any subproblem carried.
+    ///        most columns of U and V together that a subproblem's Hessian had,
+    ///        handed to the active-set kernel as they are and to the other engines as
+    ///        auxiliary variables.
     Index qn_pairs_peak = 0;
     /// @brief PEAKS, folded with max: the most pairs the window held, and the
-    ///        widest mixed lift (r+ + r- auxiliaries) any subproblem carried.
+    ///        most columns of U and V together that a subproblem's Hessian had,
+    ///        handed to the active-set kernel as they are and to the other engines as
+    ///        auxiliary variables.
     Index qn_lift_rank_peak = 0;
     /// @brief Lifted subproblem solves whose engine reported a wrong-inertia reading
     ///        (walk: a re-read, convex certificate or saddle exit; IPQP: an inertia
@@ -8122,10 +8126,14 @@ struct SqpCounters {
       "       floor (a shrink below trust_region_min), a restoration resume. FOLDED.")             \
     X(qn_pairs_peak, counter_never_absent,                                                         \
       "@brief PEAKS, folded with max: the most pairs the window held, and the\n"                   \
-      "       widest mixed lift (r+ + r- auxiliaries) any subproblem carried.")                    \
+      "       most columns of U and V together that a subproblem's Hessian had,\n"                 \
+      "       handed to the active-set kernel as they are and to the other engines as\n"           \
+      "       auxiliary variables.")                                                               \
     X(qn_lift_rank_peak, counter_never_absent,                                                     \
       "@brief PEAKS, folded with max: the most pairs the window held, and the\n"                   \
-      "       widest mixed lift (r+ + r- auxiliaries) any subproblem carried.")                    \
+      "       most columns of U and V together that a subproblem's Hessian had,\n"                 \
+      "       handed to the active-set kernel as they are and to the other engines as\n"           \
+      "       auxiliary variables.")                                                               \
     X(qn_kwrong_seen, counter_never_absent,                                                        \
       "@brief Lifted subproblem solves whose engine reported a wrong-inertia reading\n"            \
       "       (walk: a re-read, convex certificate or saddle exit; IPQP: an inertia\n"             \
