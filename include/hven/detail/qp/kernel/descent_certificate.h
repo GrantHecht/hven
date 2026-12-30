@@ -14,11 +14,10 @@
 /// objective, and the exact change of the objective between two stored points.
 ///
 /// The step itself carries no claim: whether the objective falls along it is not tested here. An
-/// enclosure holds for the stored doubles that it was formed from. For H without a low-rank part
-/// the bounds of the gradient and of H d are machine-checked
-/// (proofs/lean/QpKernelProofs/DescentFp.lean: rowGHat_err, rowHHat_err) in a model of binary64
-/// round-to-nearest with gradual underflow and no overflow. Those of the low-rank rows are derived
-/// in the comment of low_rank.cpp and are not machine-checked. Overflow is handled
+/// enclosure holds for the stored doubles that it was formed from. The bounds of the gradient and
+/// of H d are machine-checked in a model of binary64 round-to-nearest with gradual underflow and no
+/// overflow: proofs/lean/QpKernelProofs/DescentFp.lean (rowGHat_err, rowHHat_err), and with a
+/// low-rank part LowRankFp.lean (gradient_lowRank_err, product_lowRank_err). Overflow is handled
 /// by the outward-rounded operations themselves (fp_outward.h: the bounds hold for overflowing
 /// results too): minus the largest finite number is still an upper bound of a result that
 /// overflowed to minus infinity. A routine reports failure when an input is not finite and when a

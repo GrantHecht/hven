@@ -1395,3 +1395,17 @@ import QpKernelProofs
 #print axioms QpKernelProofs.ExactAcc.wv_three
 #print axioms QpKernelProofs.ExactAcc.wv_neg_one
 #print axioms QpKernelProofs.ExactAcc.derived_example
+-- LowRankFp: rows of a Hessian with a low-rank part
+#print axioms QpKernelProofs.FPModelR.twoGroup_abs
+#print axioms QpKernelProofs.FPModelR.sumHi_twoGroup_ge
+#print axioms QpKernelProofs.FPModelR.sumHi_ge
+#print axioms QpKernelProofs.FPModelR.rowTwoG_err
+#print axioms QpKernelProofs.FPModelR.rowTwoH_err
+#print axioms QpKernelProofs.FPModelR.inner_err
+#print axioms QpKernelProofs.FPModelR.weighted_err
+#print axioms QpKernelProofs.FPModelR.outerG_err
+#print axioms QpKernelProofs.FPModelR.outerH_err
+#print axioms QpKernelProofs.FPModelR.gradient_lowRank_err
+#print axioms QpKernelProofs.FPModelR.product_lowRank_err
+#print axioms QpKernelProofs.FPModelR.gradient_plain_err
+#print axioms QpKernelProofs.FPModelR.product_plain_err

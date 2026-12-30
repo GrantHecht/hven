@@ -37,6 +37,7 @@ import QpKernelProofs.CopFp
 import QpKernelProofs.BLemmaFp
 import QpKernelProofs.CongFp
 import QpKernelProofs.DescentFp
+import QpKernelProofs.LowRankFp
 import QpKernelProofs.G16Models
 import QpKernelProofs.PhaseOneArith
 import QpKernelProofs.Phase1RT
@@ -146,6 +147,9 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   (on binary64 values, overflow included) and dense end-to-end (no overflow), with the `α ×dn α`
   endpoint proved sound (group 15c); the computed step-rule inputs admissible, with `α_s` as written
   REFUTED and guarded by a clamp at 0 (group 15d).
+* `QpKernelProofs.LowRankFp` — the rows of `g + H x` and `H d` with `H = S + U Θ Uᵀ − V Vᵀ`: their
+  bounds with inner products that are rounded themselves (code `low_rank.cpp`,
+  `descent_certificate.cpp`), over matrices.
 * `QpKernelProofs.G16Models` — group 16c (the G16 review fix round): consistency models for the
   group-16 headline theorems (PO-L2a guarded, CONG constructed) in `trivialModel`, and the
   logical-model witness that the UNGUARDED PO-L2a conversion can return a negative `σ_lo`.
