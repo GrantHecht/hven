@@ -337,13 +337,19 @@ struct SolveResult {
     ///        Ipopt's sign convention (L = f + lambda^T g - z^T x); for a pieces
     ///        problem [equality rows | inequality rows], with L = f +
     ///        lambda^T [c_E; c_I] - z^T x. Empty when unmeasured.
+    ///        Interior-point engine at kInfeasible: lambda, z and warm_start are those of the
+    ///        restoration problem, g is empty and the three diagnostics below are NaN. Do not
+    ///        seed the next solve with that export.
     Vec lambda;
     /// @brief Bound multipliers at @ref x: z = z_lower - z_upper, so an entry is
     ///        >= 0 at an active lower bound and <= 0 at an active upper bound.
     ///        DECLARED width -- an eliminated coordinate has an entry here (0
     ///        under MakeParameter, -lambda_fix under MakeConstraint).
-    ///        Interior-point engine: an inactive bound's entry is small but not
-    ///        zero (of the order of the final barrier parameter divided by the
+    ///        Interior-point engine with fixed_variable_treatment = kMakeParameter, the default: a
+    ///        variable with equal bounds is eliminated, its z is 0 and not its multiplier
+    ///        (grad f + J' lambda)_j, and stationarity leaves its component out; kMakeConstraint
+    ///        and kRelaxBounds return it in z. Interior-point engine: an inactive bound's entry is
+    ///        small but not zero (of the order of the final barrier parameter divided by the
     ///        distance to the bound). It is the value the engine computed and is
     ///        reported as such, never zeroed.
     Vec z;
@@ -393,8 +399,15 @@ struct SolveResult {
     // bound is passed within the feasibility tolerance while its multiplier is large, or where a
     // small price meets a long distance. A kOptimal solve does not by itself bound it by
     // optimality_tol.
+    //
+    // KNOWN DIFFERENCE (interior point): its test multiplies a bound's multiplier by the distance
+    // to the bound as bound_relax_factor moved it. Where x is inside your bound, that product is
+    // not smaller than the one at your bound. Where x is outside it (by at most
+    // common.feasibility_tol, beyond rounding), the product at your bound can be large while the
+    // test passes, so `complementarity` here can be far above the tolerance.
     /// @brief inf-norm dual residual over the measured declared coordinates; on the SQP
-    ///        engine it includes the dual-sign violations described under BOUNDS above.
+    ///        engine it includes the dual-sign violations described under BOUNDS above. On the
+    ///        interior-point engine it leaves out a variable that kMakeParameter eliminated.
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     /// @brief max(inf-norm equality residual, inf-norm inequality and bound
     ///        violation (positive part)); NaN if either part is unmeasured.

@@ -277,6 +277,10 @@ std::uint64_t declaration_identity_digest(const AssemblyDeclaration &declaration
 ///         materialize_variable_bounds' out-of-range index, NaN bound or empty
 ///         intersection -- so a key can never be taken over a declaration that
 ///         does not describe a problem.
+///
+/// It takes a finite bound at or beyond `infinite_bound` as given, while a Problem counts that
+/// side as absent, so the two keys can then differ: compare with the key of an export or of
+/// WarmStart::seed(problem, ...).
 DeclarationKey declaration_key(const AssemblyDeclaration &declaration);
 
 /// @brief How many times the structures behind an aggregate have been laid.

@@ -23,8 +23,8 @@ spellings, never integers: the numbers of retired values are not reused.
 | `kTimeLimit` | yes | yes | `common.time_limit_seconds` was reached. This is wall-clock, so it is not reproducible. |
 
 Limits and stops are read at iteration boundaries. On the SQP engine a stop token, and with
-`sqp.active_set_kernel` the time limit too, is also read inside a subproblem, and both are read
-inside the second-order check of a restoration. The point returned is the iterate the solve was on,
+`sqp.active_set_kernel` the time limit too, is also read inside a subproblem (not by the walk's
+second-order correction or its retry after an iteration cap), and both are read inside the second-order check of a restoration. The point returned is the iterate the solve was on,
 except with `common.return_best` and where a restoration was running
 ([below](#the-point-that-a-failed-restoration-returns)).
 
@@ -178,7 +178,9 @@ take seconds with millions of nonzeros.
   constraints or variable bounds is above `feasibility_tol`. At a point within the tolerance the
   solve ends `kStalled` (`kStageStalled`) instead, also when the problem is infeasible by less than
   the tolerance. This engine does not keep track of feasible points that it evaluated earlier
-  ([known limitation 38](known-limitations.md)).
+  ([known limitation 38](known-limitations.md)). `lambda`, `z` and `warm_start` are then those of
+  the restoration problem, `g` is empty, and `stationarity`, `feasibility` and `complementarity`
+  are NaN. Do not seed the next solve with that export.
 - **SQP, stop reason `kNone`, certified or not:** the restoration phase converged at a point whose
   largest violation exceeds `2 * feasibility_tol`, and the second-order check did not refute the
   point. The point is stationary for the total violation in this sense:
@@ -326,6 +328,23 @@ one such point. Where the solve cannot go on from it, for instance because your 
 finite there, the rule on feasible points still holds: the solve does not end `kInfeasible`
 ([above](#kinfeasible-certified-or-not)).
 
+### Exits with restoration's multipliers
+
+`lambda`, `z` and `warm_start` can be those of the restoration problem on the exits below, except
+on the last one. Such multipliers are not prices of your objective: do not seed the next solve with
+them.
+
+| Exit | Multipliers | How to tell |
+| --- | --- | --- |
+| `kInfeasible`, interior-point | restoration's | The status. `g` is empty, the residuals are NaN. |
+| Interior point: a limit, `kStalled`, `kDiverging` or `kNumericalError` inside restoration | restoration's (as reset on entry, where restoration began in the last iteration), or cleared | With constraints: `g` is empty, the residuals are NaN. |
+| SQP `kInfeasible` with stop reason `kNone` | restoration's | The status and stop reason. |
+| SQP stop reason `kRestorationNoClaim`, `kRestorationSecondOrderRefuted`, `kEvaluationFailure`, `kRestorationFailed`, `kRestorationStalled` or `kRestorationNonFinite` | restoration's, or those held on entry where that point is returned; none where cleared | The stop reason. |
+| SQP `kStalled` with stop reason `kNone` where restoration would have ended `kInfeasible` | restoration's | The message. |
+| SQP limit inside restoration (stop reason `kNone`) | restoration's, or those held on entry | Cannot be told ([known limitation 45](known-limitations.md)). |
+| Interior-point `kException` | restoration's, if it was running | Cannot be told ([known limitation 45](known-limitations.md)). |
+| A stop (callback or token) inside restoration | those held on entry | `returned_pre_restoration_point`. |
+
 ## `StopReason`: which exit
 
 `kNone` means the status names the cause: `kOptimal`, `kAcceptable`, `kIterationLimit`,
@@ -340,7 +359,7 @@ two groups the message says more.
 | `kCallbackStop` | both | `kInterrupted` | The iteration callback returned `kStop`. A converged verdict at the same point outranks it; on the SQP an acceptable one never does. |
 | `kStopRequested` | both | `kInterrupted` | The `SolveBudget::stop` token was triggered. A converged verdict at the same point outranks it; on the SQP an acceptable one never does. |
 | `kException` | both | `kInterrupted` | An exception escaped the solve. The partial result is `last_result()`. |
-| `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. |
+| `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. An `EvaluationError` there leaves `solve()` instead. |
 | `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back; on the interior-point engine also at the start point evaluated again after an iteration that took no step, or in a later phase. That iterate is returned with its multipliers cleared. SQP, scaled solve: also when only the final measurement of the returned point fails; then the last accepted iterate is returned with its multipliers, and the values that could not be measured are NaN. A `kInfeasible` stays when only the objective or its gradient fails there. |
 | `kEvaluationFailure` | both | `kNumericalError` | Interior-point: every trial evaluation of an iteration failed, and restoration could not take over. SQP: the second-order check of a restoration, or the rounding test after it, could not evaluate the model where it needed it. |
 | `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; also restoration converging at a point within `feasibility_tol` from which the solve cannot resume; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
@@ -630,6 +649,10 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   only slightly off the minimizer of the face that they form; a price can then be well above the
   tolerance at the point and 0 at that minimizer. Missing a side by less than the tolerance can
   change the prices as much.
+- **`z` of a fixed variable, interior point.** With `fixed_variable_treatment = kMakeParameter`,
+  the default, a variable with equal bounds is eliminated: its `z` is 0 and not its multiplier, and
+  `stationarity` leaves its component out. The multiplier is `(grad f + J' lambda)_j`.
+  `kMakeConstraint` and `kRelaxBounds` return it in `z`.
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine

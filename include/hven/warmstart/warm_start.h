@@ -56,9 +56,10 @@ struct WarmExtension {
 /// problem -- its dimensions, with the fixed-variable treatment's own rows
 /// subtracted, and its declared bound STRUCTURE -- computed from the
 /// AssemblyDeclaration both engines consume (model/structure_identity.h's
-/// declaration_key). It is therefore ENGINE-INDEPENDENT and
-/// TREATMENT-INDEPENDENT, which is what makes one value mean the same thing at
-/// both ends of a hand-off.
+/// declaration_key). For a bound at or beyond `infinite_bound` that function of your own
+/// declaration can give another value: compare with the key of an export or of seed(). The stamp
+/// is ENGINE-INDEPENDENT and TREATMENT-INDEPENDENT, which is what makes one value
+/// mean the same thing at both ends of a hand-off.
 ///
 /// WHAT THE STAMP DOES NOT COVER, stated here because a consumer builds safety
 /// arguments on this field: the pieces' ROW STRUCTURE is not hashed, and bound
