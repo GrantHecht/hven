@@ -9050,12 +9050,11 @@ struct SqpCounters {
       "phase.\n"                                                                                   \
       "       In the elastic ladder an answer of the active-set kernel that these limits "         \
       "refuse\n"                                                                                   \
-      "       is also used, and counted as accepted, if by an estimate its step lowers the "       \
-      "subproblem's\n"                                                                             \
-      "       objective.\n"                                                                        \
-      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
-      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
-      "counter.\n"                                                                                 \
+      "       is also used, and counted as accepted, if by an estimate its step lowers the\n"      \
+      "       subproblem's objective. An inexact answer of the active-set kernel that its own\n"   \
+      "       reading refuses by these limits (main subproblem, elastic rung or correction) "      \
+      "moves\n"                                                                                    \
+      "       no `_refused_` counter.\n"                                                           \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
