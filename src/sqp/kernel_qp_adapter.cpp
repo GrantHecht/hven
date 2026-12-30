@@ -839,6 +839,11 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     o.certify_second_order = certifies;
     o.expect_definite = expect_definite;
     o.threads = threads;
+#ifdef HVEN_TESTING
+    if (testing::KernelQpAdapterSeam::on_options) {
+        testing::KernelQpAdapterSeam::on_options(o);
+    }
+#endif
     if (!layer.has_value()) {
         layer.emplace(o.basis);
         factorizations = 0;

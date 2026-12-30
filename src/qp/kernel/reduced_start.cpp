@@ -29,7 +29,8 @@ namespace hven::detail::kernel {
 namespace {
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-constexpr double kEntryRounding = 10.0 * 0x1p-53; // reduced_start.h
+constexpr double kEntryRounding = 10.0 * 0x1p-53;     // reduced_start.h
+constexpr std::size_t kMostStartEntries = 13'500'000; // 108 MB: 3 k^2 / 2 doubles for k = 3000
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
@@ -93,6 +94,14 @@ ReducedEntries reduced_entries(const cert::SparseColumns &a, const cert::Checked
     return {why, cost.made, std::move(column.residuals.entry)};
 }
 
+Index start_limit(Index capacity, std::size_t candidates) {
+    if (candidates == 0 || capacity <= 0) {
+        return capacity;
+    }
+    const std::size_t room = kMostStartEntries / candidates;
+    return room < at(capacity) ? static_cast<Index>(room) : capacity;
+}
+
 ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::CheckedHessian &h,
                                   std::span<const Index> candidates, BasisSolver &solver,
                                   cert::ReducedFactor &factor, ReducedReuse *kept,
@@ -149,14 +158,7 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
     // matrix is formed and factored at once. True: `out` is the answer, also where a solve with
     // the basis failed. False: it was refused, and the way below begins with the first candidate.
     const auto try_whole_factor = [&]() -> bool {
-        std::vector<double> local_matrix;
-        std::span<double> matrix;
-        if (kept != nullptr) {
-            matrix = kept->whole(static_cast<Index>(count));
-        } else {
-            local_matrix.resize(count * count);
-            matrix = std::span<double>(local_matrix);
-        }
+        std::vector<double> matrix(count * count);
         std::vector<double> whole_diagonal(count);
         bool usable = true;
         for (std::size_t k = 0; k < count; ++k) {
@@ -236,7 +238,9 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
     // `error` does not shrink with the diagonal entry: the largest first would always leave the
     // small one of two nearly dependent labels to fail it. The first can be either.
     using Equal = cert::PartialCholesky::EqualParts;
-    cert::PartialCholesky choice(diagonal, factor.capacity(), error,
+    // Labels the limit leaves out are held as if there were no room and can join one by one later,
+    // where only the triangle grows.
+    cert::PartialCholesky choice(diagonal, start_limit(factor.capacity(), count), error,
                                  condition ? Equal::kFirst : Equal::kLargestPivot);
     std::vector<Index> labels; // the candidates, the one of the column last
     std::vector<double> entries(count);

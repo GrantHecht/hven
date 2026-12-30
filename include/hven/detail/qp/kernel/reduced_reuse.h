@@ -49,11 +49,6 @@ class ReducedReuse {
                     const Mark &before, Index solves, const ReducedColumn &column);
     void keep_finish(const cert::SparseColumns &a, Index label, const BasisSolver &solver,
                      Index solves, const ReducedColumn &column);
-    /// Room for a whole reduced Hessian formed at once: n x n, column-major. Nothing else uses it.
-    std::span<double> whole(Index n) {
-        whole_.resize(static_cast<std::size_t>(n) * static_cast<std::size_t>(n));
-        return {whole_.data(), whole_.size()};
-    }
 
   private:
     struct Kept {
@@ -70,7 +65,6 @@ class ReducedReuse {
     FactorState at_;
     std::vector<Kept> kept_;
     std::vector<double> numbers_; // of each: z, H z by structural, its error, y
-    std::vector<double> whole_;   // a whole Hessian formed at once (whole())
 };
 
 /// What the solutions of a column have cost.

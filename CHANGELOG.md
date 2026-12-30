@@ -45,7 +45,7 @@ reads the first level-2 heading as the release's version. At the release it beco
     more than `advanced.max_lbfgs_full_memory_dimension` variables, the kernel solves the
     subproblem itself, with the Hessian as a sparse and a low-rank part. It can be slower than the
     default engine where many variables are strictly between their bounds at the solution; with more
-    than 1000 variables strictly between their bounds a subproblem can end without an answer, and
+    than 3000 variables strictly between their bounds a subproblem can end without an answer, and
     the solve can fail (`docs/known-limitations.md` entry 43). The kernel factors the reduced
     Hessian with the
     library's dense Cholesky at `common.threads`, so its results can depend on the thread count

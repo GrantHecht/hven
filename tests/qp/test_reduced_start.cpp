@@ -106,6 +106,17 @@ ReducedStart start_free(const Dense &h, ReducedFactor &factor) {
     return start_reduced_factor({0, starts, {}, {}}, checked, all, solver, factor);
 }
 
+// The labels a start may take: 13'500'000 / candidates, where that is less than the room.
+TEST_F(ReducedStartTest, TheLimitOfTheStart) {
+    EXPECT_EQ(hven::detail::kernel::start_limit(3000, 1), 3000);
+    EXPECT_EQ(hven::detail::kernel::start_limit(3000, 4500), 3000);
+    EXPECT_EQ(hven::detail::kernel::start_limit(3000, 6000), 2250);
+    EXPECT_EQ(hven::detail::kernel::start_limit(3000, 20000), 675);
+    EXPECT_EQ(hven::detail::kernel::start_limit(2, 5), 2);
+    EXPECT_EQ(hven::detail::kernel::start_limit(0, 5), 0);
+    EXPECT_EQ(hven::detail::kernel::start_limit(3000, 0), 3000);
+}
+
 // 100 u = 2^-46.4 is the limit beside an entry of 1.
 TEST_F(ReducedStartTest, WhereItStops) {
     const auto two = [](double first, double second) {

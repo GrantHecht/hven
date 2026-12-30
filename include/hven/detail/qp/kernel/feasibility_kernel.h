@@ -179,12 +179,15 @@ struct KernelOptions {
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = true;
     /// The most superbasics that move together in the optimality phase, each with a column of the
-    /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
-    /// and the solve goes on; the second time the same one needs a place, the solve ends with
-    /// kSizeLimit, but not for a label that is refused for its pivot or its column, because room is
-    /// not what it lacks, and not for one that does not count against an end.
+    /// reduced Hessian. The limit bounds the memory for it, which is taken as it is needed: at most
+    /// 144 MB at 3000 (2 k^2 doubles for k of them). With a smaller limit a start among many
+    /// candidates can take more than 2 k^2, but no more than 108 MB for its rows (start_limit()).
+    /// One that finds no place is held at its value and the solve goes on; the second time the same
+    /// one needs a place, the solve ends with kSizeLimit, but not for a label that is refused for
+    /// its pivot or its column, because room is not what it lacks, and not for one that does not
+    /// count against an end.
     /// So it does if a repair leaves more superbasics than this.
-    Index superbasic_limit = 1000;
+    Index superbasic_limit = 3000;
     /// At an end whose second order is not verified, look for a label along which the objective
     /// falls by its curvature, and go on from there (DescentSearch).
     bool leave_points = true;

@@ -25,6 +25,7 @@
 #include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
 #include <hven/detail/sqp/quasi_newton/mixed_lift.h>
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/experimental/options.h>
 #include <hven/solver/solve_result.h>
 #include <hven/sqp/sqp_solver.h>
@@ -372,12 +373,13 @@ TEST_F(KernelLowRankSeams, TheQuasiNewtonHessianHasSparseAndLowRankParts) {
     EXPECT_TRUE(low);
 }
 
-// 1100 variables strictly between their bounds at the solution: more superbasics than
-// KernelOptions::superbasic_limit (1000). The kernel ends kSizeLimit, and the SQP solve reports
+// 50 variables strictly between their bounds at the solution with a superbasic limit of 40: more
+// superbasics than the limit. The kernel ends kSizeLimit, and the SQP solve reports
 // numerical_error without calling the point optimal. Its failed-subproblem step is off.
-TEST_F(KernelLowRankSeams, MoreThanOneThousandSuperbasicsAreNotOptimal) {
-    constexpr Index n = 1100;
+TEST_F(KernelLowRankSeams, MoreSuperbasicsThanTheLimitAreNotOptimal) {
+    constexpr Index n = 50;
     const SeparableBox model(n, n, -10.0, 10.0);
+    Seam::on_options = [](kernel::KernelOptions &o) { o.superbasic_limit = 40; };
     SqpOptions o;
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;
     o.common.max_iterations = 10;
@@ -390,6 +392,21 @@ TEST_F(KernelLowRankSeams, MoreThanOneThousandSuperbasicsAreNotOptimal) {
     EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << to_string(sol.status);
     EXPECT_NE(sol.status, SolveStatus::kOptimal);
     EXPECT_LE(sol.iterations, 10);
+}
+
+// 1100 variables strictly between their bounds at the solution, with the default superbasic limit
+// (3000): kOptimal at the known solution, and every subproblem asked got an answer.
+TEST_F(KernelLowRankSeams, MoreThanOneThousandSuperbasicsAreOptimal) {
+    constexpr Index n = 1100;
+    const SeparableBox model(n, n, -10.0, 10.0);
+    SqpSolver driver(damped_options());
+    const SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(sol.status, SolveStatus::kOptimal) << to_string(sol.status);
+    ASSERT_EQ(sol.x.size(), n);
+    EXPECT_LE((sol.x - model.solution()).lpNorm<Eigen::Infinity>(), 1e-6);
+    const MainKernelCounts &k = SqpSolverAccess::impl(driver).kernel_counts();
+    EXPECT_GT(k.asked, 0);
+    EXPECT_EQ(k.asked, k.optimal);
 }
 
 // What goes wrong without expect_definite following the damped Hessian: the reduced Hessian would

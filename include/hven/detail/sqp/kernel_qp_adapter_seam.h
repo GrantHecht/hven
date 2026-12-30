@@ -10,8 +10,8 @@
 // of, before anything has been read from it. It may change the result, or throw in the kernel's
 // place. A second one sees each reading of an answer, with whether sides were let go for it, and
 // may change it. A third sees what a call starts its first solve from, before the solve, and only
-// reads it. A fourth sees each input before the kernel is asked. Everything that follows is the
-// production code.
+// reads it. A fourth sees each input before the kernel is asked. A fifth sees the options of each
+// solve before they are used, and may change them. Everything that follows is the production code.
 //
 // WHY. No input is known for which the kernel, started from a feasible 0, ends above the value at
 // 0, gives a proof that does not hold, a point far off its rows or a number that is not finite,
@@ -40,11 +40,15 @@ struct KernelQpAdapterSeam {
     // Before every solve of the kernel, with the input it is given.
     static inline thread_local std::function<void(const kernel::KernelInput &)> on_input{};
 
+    // Before every solve of the kernel, with the options it is given; it may change them.
+    static inline thread_local std::function<void(kernel::KernelOptions &)> on_options{};
+
     static void reset() {
         on_result = nullptr;
         on_reading = nullptr;
         on_start = nullptr;
         on_input = nullptr;
+        on_options = nullptr;
     }
 };
 

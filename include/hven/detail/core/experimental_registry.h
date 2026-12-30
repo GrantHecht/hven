@@ -120,7 +120,7 @@
       "and a Hessian that covers more than advanced.max_lbfgs_full_memory_dimension variables, "   \
       "the kernel solves the subproblem itself, with the Hessian as a sparse and a low-rank "      \
       "part. It can be slower than the default engine where "                                      \
-      "many variables are strictly between their bounds at the solution; with more than 1000 "    \
+      "many variables are strictly between their bounds at the solution; with more than 3000 "    \
       "variables strictly between their bounds a subproblem can end without an answer, and the "  \
       "solve can fail (entry 43 of docs/known-limitations.md). An optimal end of a quasi-Newton "  \
       "solve is not checked for a way down. "                                                     \
@@ -129,7 +129,7 @@
       "qp.primal_regularization, qp.dual_regularization, qp.max_schur_border_dimension, "          \
       "qp.schur_condition_max, qp.working_set_algebra, qp.independent_working_set, "               \
       "advanced.adaptive_dual_regularization, advanced.adaptive_dual_regularization_max, "         \
-      "advanced.qp_iteration_limit_retry or advanced.qp_dump_policy. The kernel lets at most 1000 " \
+      "advanced.qp_iteration_limit_retry or advanced.qp_dump_policy. The kernel lets at most 3000 "\
       "variables and rows that are between their sides move together; where the Hessian couples "  \
       "the variables and more have to, a subproblem can end without an answer. An attached "       \
       "ledger gets no record of its subproblems, and the trace no qp.mode line. False (the "       \

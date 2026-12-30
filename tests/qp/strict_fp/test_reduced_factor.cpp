@@ -204,6 +204,38 @@ TEST_F(ReducedFactorTest, WithoutALabel) {
     EXPECT_TRUE(f.stands());
 }
 
+// A diagonal M of 4s has R = 2 I. Room for the packed triangle grows in steps of labels:
+// 65, 130, 195, 260 and 300 at the labels 1, 66, 131, 196 and 261, never beyond the bound, and
+// packed(300) = 45150 at the end.
+TEST_F(ReducedFactorTest, TheRoomOfTheTriangleGrowsInStepsOfLabels) {
+    constexpr Index kCapacity = 300;
+    constexpr std::size_t kEnd = 45150; // packed(300)
+    ReducedFactor f(kCapacity);
+    std::vector<std::size_t> grown;
+    for (Index k = 1; k <= kCapacity; ++k) {
+        const std::size_t before = f.room();
+        Values column(static_cast<std::size_t>(k), 0.0);
+        column.back() = 4.0;
+        ASSERT_TRUE(f.append(k - 1, column));
+        const Index labels = std::min(kCapacity, k + std::max(Index{64}, k / 8));
+        const std::size_t limit =
+            static_cast<std::size_t>(labels) * static_cast<std::size_t>(labels + 1) / 2;
+        EXPECT_LE(f.room(), limit) << k;
+        if (f.room() != before) {
+            EXPECT_EQ(f.room(), limit) << k;
+            grown.push_back(f.room());
+        }
+    }
+    EXPECT_EQ(grown, (std::vector<std::size_t>{2145, 8515, 19110, 33930, kEnd}));
+    EXPECT_EQ(f.room(), kEnd);
+    ASSERT_EQ(f.size(), kCapacity);
+    for (Index j = 0; j < kCapacity; ++j) {
+        for (Index i = 0; i <= j; ++i) {
+            EXPECT_EQ(f.entry(i, j), i == j ? 2.0 : 0.0) << i << ' ' << j;
+        }
+    }
+}
+
 // Label by label it is the factor that start() gives for the same order, bit by bit. So it is on
 // the storage of the factors before, which are left in whatever state.
 TEST_F(ReducedFactorTest, AppendGivesTheFactorOfTheStart) {

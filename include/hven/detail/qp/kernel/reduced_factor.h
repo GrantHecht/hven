@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -191,6 +192,9 @@ class ReducedFactor {
 
     /// R_ij for i <= j, for tests and reports. Only if the factor stands.
     [[nodiscard]] double entry(Index i, Index j) const;
+
+    /// The doubles that r_ has room for, for tests and reports.
+    [[nodiscard]] std::size_t room() const { return r_.capacity(); }
 
   private:
     std::vector<double> r_; // by columns, packed: R_ij at i + j (j + 1) / 2

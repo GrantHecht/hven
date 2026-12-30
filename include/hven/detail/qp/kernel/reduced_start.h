@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <span>
 #include <vector>
@@ -29,6 +30,10 @@
 
 namespace hven::detail::kernel {
 
+/// The most labels that a start takes: `capacity`, or less where a row over all candidates for each
+/// of them would need more than 13,500,000 doubles (108 MB). Without candidates, capacity.
+[[nodiscard]] Index start_limit(Index capacity, std::size_t candidates);
+
 struct ReducedStart {
     /// kNone: the factor holds the labels taken, also if that is none, and stands. Otherwise it is
     /// what it was: kSolveFailed or kBasisChanged at `label`, or kUnsupported.
@@ -41,8 +46,8 @@ struct ReducedStart {
     /// formed at once was refused, and it was formed anew the other way
     bool whole_refused = false;
 };
-/// `candidates` are labels that are not basic, in increasing order; at most factor.capacity() are
-/// taken.
+/// `candidates` are labels that are not basic, in increasing order; at most the smaller of
+/// factor.capacity() and start_limit(factor.capacity(), candidates.size()) are taken.
 /// With `expect_definite`, no `condition`, H with an entry, at least one candidate and no more
 /// than factor.capacity(), the reduced Hessian is formed at once and factorized by Cholesky with
 /// `threads` if it is positive definite; if that is refused, the way below is taken from its

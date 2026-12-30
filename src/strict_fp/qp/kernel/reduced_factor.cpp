@@ -43,6 +43,10 @@ constexpr std::uint8_t kRefused = 2;
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 std::size_t packed(std::size_t columns) { return columns * (columns + 1) / 2; }
+// r_ grows by a step of labels, at least 64 and an eighth of them. Doubled, the old and the new
+// triangle together could need more than the bound of KernelOptions::superbasic_limit.
+constexpr std::size_t kGrowFloor = 64;
+constexpr std::size_t kGrowDivisor = 8;
 
 void check_size(std::size_t size, std::size_t expected, const char *what) {
     if (size != expected) {
@@ -311,6 +315,10 @@ bool PartialCholesky::take(std::span<const double> column) {
         throw std::invalid_argument("reduced factor: no candidate was named");
     }
     const std::size_t k = at(next_);
+    if (row_.empty()) {
+        // Never doubled. Room that is not written to takes no memory.
+        row_.reserve(std::min(at(limit_), pivot_.size()) * pivot_.size());
+    }
     row_.resize((taken_.size() + 1) * pivot_.size());
     taken_.reserve(taken_.size() + 1);
     bool good = false;
@@ -446,6 +454,11 @@ bool ReducedFactor::append(Index label, std::span<const double> column) {
         }
     }
     r_.resize(packed(n));
+    if (r_.capacity() < packed(n + 1)) {
+        const std::size_t labels =
+            std::min(at(capacity_), n + 1 + std::max(kGrowFloor, (n + 1) / kGrowDivisor));
+        r_.reserve(packed(labels));
+    }
     r_.insert(r_.end(), work_.begin(), work_.end());
     labels_.push_back(label);
     return true;

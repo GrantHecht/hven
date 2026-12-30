@@ -577,7 +577,7 @@ experimental options).*
     (`hessian_mode` `kLbfgsDamped`), where the Hessian covers more than
     `advanced.max_lbfgs_full_memory_dimension` variables, the kernel solves the subproblem itself,
     with the Hessian as a sparse and a low-rank part. It can be slower than the default engine where
-    many variables are strictly between their bounds at the solution; with more than 1000 variables
+    many variables are strictly between their bounds at the solution; with more than 3000 variables
     strictly between their bounds a subproblem can end without an answer, and the solve can fail
     (entry 43). An optimal end of a quasi-Newton solve is not checked for a way down. It takes
     `qp_mode` `kWalk` only, and the options that
@@ -586,14 +586,15 @@ experimental options).*
     A hot start's factorization is not used: such a solve reports `start_level_used` `kWarm`. An
     attached ledger gets no record of the kernel's subproblems and the trace no `qp.mode` line for
     them, and no public record says which engine made a step: `mode` reads `kWalk`.
-43. **The kernel lets at most 1000 variables and rows that are strictly between their sides move
-    together.** Where the Hessian couples the variables and more have to move, a subproblem can end
-    without an answer. The solve treats that as a failed subproblem, so it can fail or take more
-    iterations than with the walk. *Seen:* `min x'Hx/2 - sum x` in a box of half-width 10 with a
-    tridiagonal `H` (2 on the diagonal, -0.5 beside it) from 0: with 1500 variables the walk takes
-    1 iteration and the kernel 6, none of whose subproblems gets an answer (the steps are its last
-    points). With a diagonal `H` the same size is solved in 1. *Today:* leave the key off for a
-    large problem with many free variables and a coupled Hessian.
+43. **The kernel lets at most 3000 variables and rows that are strictly between their sides move
+    together.** Where the Hessian couples the variables and more than 3000 have to move, a
+    subproblem can end without an answer. The limit bounds memory: the reduced Hessian of 3000
+    takes at most 144 MB (2 k^2 doubles). The solve treats that as a failed subproblem, so it can
+    fail or take more iterations than with the walk. *Seen:* `min x'Hx/2 - sum x` in a box of
+    half-width 10 with a tridiagonal `H` (2 on the diagonal, -0.5 beside it) from 0: with 3500
+    variables the walk takes 1 iteration and the kernel 3, none of whose subproblems gets an
+    answer (the steps are its last points). With a diagonal `H` the same size is solved in 1.
+    *Today:* leave the key off for a large problem with many free variables and a coupled Hessian.
 
 ## Options and interface
 
