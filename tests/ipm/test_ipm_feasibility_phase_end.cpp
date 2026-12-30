@@ -54,6 +54,31 @@ struct Projection final : hven::Nlp {
     std::string name() const override { return "Projection"; }
 };
 
+constexpr double kNearBound = 1e-3;
+
+// x = 0.001 with a lower bound of zero. At a fixed mu its bound multiplier tends to mu / x.
+struct NearBoundEquality final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 1}; }
+    void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
+        xl[0] = 0.0;
+        xu[0] = hven::kInfinity;
+        gl[0] = gu[0] = kNearBound;
+    }
+    double eval_f(ConstVecRef x) const override { return x.squaredNorm(); }
+    void eval_grad_f(ConstVecRef x, VecRef out) const override { out[0] = 2.0 * x[0]; }
+    void eval_g(ConstVecRef x, VecRef out) const override { out[0] = x[0]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r[0] = c[0] = 0;
+    }
+    void eval_jacobian(ConstVecRef, VecRef out) const override { out[0] = 1.0; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r[0] = c[0] = 0;
+    }
+    void eval_hessian(ConstVecRef, double obj_factor, ConstVecRef, VecRef out) const override {
+        out[0] = 2.0 * obj_factor;
+    }
+};
+
 // min x1^2 / 2 + 2 x2^2 + 3 x1 - x2  s.t.  x1^2 <= x2,  x1 + x2 >= 1, from (3, -2).
 struct BetweenTwoRows final : hven::Nlp {
     hven::NlpDimensions dimensions() const override { return {2, 2, 4, 2}; }
@@ -151,6 +176,44 @@ TEST(IpmFeasibilityPhaseEnd, AConvergedFeasibilityPhaseClaimsFeasibilityAlone) {
     EXPECT_TRUE(std::isfinite(r.complementarity));
     EXPECT_LE(r.convergence.feasibility, o.common.feasibility_tol);
     EXPECT_NEAR(r.f, r.x.squaredNorm(), 1e-12 * (1.0 + r.x.squaredNorm()));
+}
+
+TEST(IpmFeasibilityPhaseEnd, MonotoneBarrierAndConvergenceNearABound) {
+    hven::IpmOptions o;
+    o.phases = {IpmPhase::kSolve};
+    o.bound_relax_factor = 0.0;
+    o.common.max_iterations = 20;
+    const hven::IpmResult r = solve(o, std::make_shared<NearBoundEquality>(), Vec{{0.01}}).result;
+
+    ASSERT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_LT(r.iterations, o.common.max_iterations);
+    EXPECT_NEAR(r.x[0], kNearBound, o.common.feasibility_tol);
+    EXPECT_GT(r.x[0], 0.0);
+    EXPECT_LT(r.convergence.complementarity, hven::effective_complementarity_tol(o));
+    // At the barrier floor z is still larger than the old stationarity gate allowed.
+    EXPECT_GT(r.z[0], o.common.optimality_tol);
+    EXPECT_TRUE(std::isnan(r.convergence.stationarity));
+    ASSERT_FALSE(r.history.empty());
+    ASSERT_TRUE(r.history.back().ipm.has_value());
+    EXPECT_LT(r.history.back().ipm->mu, o.barrier_initial);
+}
+
+TEST(IpmFeasibilityPhaseEnd, FeasibleStartNearABoundCanEndOnItsFirstRow) {
+    hven::IpmOptions o;
+    o.phases = {IpmPhase::kSolve};
+    o.bound_relax_factor = 0.0;
+    o.common.max_iterations = 1;
+    // The default unit multiplier already meets this complementarity tolerance at x = 0.001.
+    o.termination.complementarity_tol = 2e-3;
+    const hven::IpmResult r =
+        solve(o, std::make_shared<NearBoundEquality>(), Vec{{kNearBound}}).result;
+
+    ASSERT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_DOUBLE_EQ(r.x[0], kNearBound);
+    EXPECT_DOUBLE_EQ(r.convergence.feasibility, 0.0);
+    EXPECT_GT(r.z[0], o.common.optimality_tol);
+    ASSERT_EQ(r.history.size(), 1u);
+    EXPECT_FALSE(r.history.front().step_norm.has_value());
 }
 
 // The same through the acceptable tier.

@@ -1446,7 +1446,8 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
 // iteration (RHS's prim_grad()/eq_cons()/iq_cons()/all_cons() blocks and XSL's
 // slacks()/iq_lmults()/eq_lmults() are not written again until `XSL += alpha*DXSL`,
 // which only executes strictly after this iteration's earliest possible break).
-void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &rhs, double pobj,
+void hven::detail::IpmSolverImpl::fill_residual_info(AlgorithmMode algmode, KktVector &xsl,
+                                                     KktVector &rhs, double pobj,
                                                      IpmIterate &iter) const {
 
     iter.prim_obj = pobj;
@@ -1454,9 +1455,15 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
     // is the prim_grad() norm it always was; with bounds it additionally carries
     // -z_L + z_U, which the RHS block itself deliberately does not (that block
     // has to serve as the condensed Newton right-hand side, in the mu-form).
-    // Both call sites of this function run OUTSIDE alg_impl's Newton bracket, so
-    // prim_grad() is the base block here.
+    // The callers run outside alg_impl's Newton bracket, so prim_grad() is the base block here.
     iter.kkt_inf = this->dual_infeasibility_inf(rhs.prim_grad());
+    // Solve-equations mode has no primal stationarity equation. Its WB06 (5) error uses the
+    // constraint rows and centered complementarity. Give the absent term zero weight in the
+    // barrier and termination tests and retain the non-finite check on the bound terms.
+    // Restoration measures the stationarity of its own problem.
+    if (algmode == AlgorithmMode::kSoe && !this->cur_eval_prov_.restoration_active &&
+        std::isfinite(iter.kkt_inf))
+        iter.kkt_inf = 0.0;
 
     double avgcomp = 0;
     double mincomp = 0;
@@ -1663,9 +1670,8 @@ void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, Solve
                                       measure, value, bound);
         };
         const double scale = std::abs(this->solve_obj_scale_);
-        // A feasibility phase's column holds the bound multipliers alone.
-        test(optimality_phase ? "stationarity" : "the bound multipliers' measure",
-             it.kkt_inf / scale, bounds.stationarity);
+        if (optimality_phase || it.recovering)
+            test("stationarity", it.kkt_inf / scale, bounds.stationarity);
         test("the violation of an equality row", m->eq_viol, bounds.equality);
         test("the violation of an inequality row", m->iq_viol, bounds.inequality);
         if (!box_refused)
@@ -2399,13 +2405,14 @@ bool hven::detail::IpmSolverImpl::try_recenter_elastics(double mu) {
     return true;
 }
 
-// Primal-dual system error at μ: the ∞-norm of the full KKT residual. See the
+// Primal-dual system error at μ: the ∞-norm of the phase's residual. See the
 // declaration in ipm_solver.h for the Ipopt mapping. Dead on the default path.
 double hven::detail::IpmSolverImpl::primal_dual_error(KktVector &xsl, KktVector &rhs,
                                                       ConstEigenRef<Eigen::VectorXd> prim_base,
-                                                      double mu) const {
+                                                      double mu, bool solve_equations,
+                                                      const BoundDualState *z) const {
     double err = 0.0;
-    if (this->primal_vars_ > 0)
+    if (!solve_equations && this->primal_vars_ > 0)
         err = std::max(err, this->dual_infeasibility_inf(prim_base));
     if (this->equal_cons_ > 0)
         err = std::max(err, rhs.eq_cons().template lpNorm<Eigen::Infinity>());
@@ -2417,6 +2424,12 @@ double hven::detail::IpmSolverImpl::primal_dual_error(KktVector &xsl, KktVector 
             (xsl.slacks().cwiseProduct(xsl.iq_lmults()).array() - mu).abs().maxCoeff();
         err = std::max(err, comp);
     }
+    if (solve_equations && this->bounds_ && z != nullptr) {
+        double avgcomp = 0.0, mincomp = 0.0, maxcomp = 0.0;
+        detail::augment_bound_complementarity(xsl.primals(), *this->bounds_, *z, 0, avgcomp,
+                                              mincomp, maxcomp);
+        err = detail::nan_sticky_max(err, std::max(maxcomp - mu, mu - mincomp));
+    }
     return err;
 }
 
@@ -2424,9 +2437,10 @@ double hven::detail::IpmSolverImpl::primal_dual_error(KktVector &xsl, KktVector 
 // the sums (a NaN sum fails the caller's reduction test).
 double hven::detail::IpmSolverImpl::primal_dual_error_l1(KktVector &xsl, KktVector &rhs,
                                                          ConstEigenRef<Eigen::VectorXd> prim_base,
-                                                         const BoundDualState *z, double mu) const {
+                                                         const BoundDualState *z, double mu,
+                                                         bool solve_equations) const {
     double err = 0.0;
-    if (this->primal_vars_ > 0) {
+    if (!solve_equations && this->primal_vars_ > 0) {
         this->bound_resid_scratch_ = prim_base;
         if (this->bounds_ && z != nullptr)
             detail::accumulate_bound_dual_terms(*this->bounds_, *z, this->bound_resid_scratch_);
@@ -2463,6 +2477,7 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // DXSL once whatever the step rule scaled it with (apply_soft_step_length). The commit reads
     // alphap, alphad (the bound multipliers), both set to beta.
     const bool paper = this->experimental_.line_search_alpha_min;
+    const bool solve_equations = algmode == AlgorithmMode::kSoe;
     if (paper) [[unlikely]] {
         KktVector v_dxsl = kkt_view(DXSL);
         const double beta = detail::apply_soft_step_length(
@@ -2470,9 +2485,8 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
         alphap = beta;
         alphad = beta;
     }
-    // Current point: the live RHS already carries the full stationarity (the
-    // main loop added the objective/barrier gradient before this point) and the
-    // constraint residuals, so no re-evaluation is needed.
+    // The live RHS already carries the current constraint residuals and, in an optimality
+    // phase, the stationarity block, so no re-evaluation is needed.
     //
     // Its primal block is staged in the mu-form, though -- this call sits inside
     // alg_impl's Newton bracket -- so the BASE block comes from the snapshot the
@@ -2487,8 +2501,10 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // Both errors, the current point's and the trial's, are taken at the one @p mu the caller
     // chose (alg_impl's soft_mu); off the nested path nothing else here reads a barrier parameter.
     const double curr_pd =
-        paper ? this->primal_dual_error_l1(v_xsl, v_rhs, curr_base, &this->bound_duals_, mu)
-              : this->primal_dual_error(v_xsl, v_rhs, curr_base, mu);
+        paper ? this->primal_dual_error_l1(v_xsl, v_rhs, curr_base, &this->bound_duals_, mu,
+                                           solve_equations)
+              : this->primal_dual_error(v_xsl, v_rhs, curr_base, mu, solve_equations,
+                                        &this->bound_duals_);
     // Already at the KKT point for this μ: trivially reduced, the trial unevaluated. Under the
     // experimental `ipm.line_search_alpha_min` the trial is evaluated and tested like any other
     // (R-3 then asks for an exactly zero trial error): a never-evaluated point is never committed.
@@ -2538,22 +2554,20 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // The trial RHS was just built by the eval above and never staged, so its
     // primal block IS the base block -- the same form the current point is
     // measured in above.
-    double trial_pd = 0.0;
-    if (paper) [[unlikely]] {
+    const BoundDualState *z = nullptr;
+    if ((paper || solve_equations) && this->bounds_) {
         // The trial's variable-bound multipliers are the ones the commit sets, z + beta dz (WB06
         // R-3 tests (x, lambda, z) + beta d; the commit's kappa_sigma correction (16) follows
         // acceptance, as in Ipopt).
-        const BoundDualState *z = nullptr;
-        if (this->bounds_) {
-            this->soft_trial_bound_duals_ = this->bound_duals_;
-            this->soft_trial_bound_duals_.z_lower_ += alphad * this->bound_duals_.dz_lower_;
-            this->soft_trial_bound_duals_.z_upper_ += alphad * this->bound_duals_.dz_upper_;
-            z = &this->soft_trial_bound_duals_;
-        }
-        trial_pd = this->primal_dual_error_l1(v_xsl2, v_rhs2, v_rhs2.prim_grad(), z, mu);
-    } else {
-        trial_pd = this->primal_dual_error(v_xsl2, v_rhs2, v_rhs2.prim_grad(), mu);
+        this->soft_trial_bound_duals_ = this->bound_duals_;
+        this->soft_trial_bound_duals_.z_lower_ += alphad * this->bound_duals_.dz_lower_;
+        this->soft_trial_bound_duals_.z_upper_ += alphad * this->bound_duals_.dz_upper_;
+        z = &this->soft_trial_bound_duals_;
     }
+    const double trial_pd =
+        paper
+            ? this->primal_dual_error_l1(v_xsl2, v_rhs2, v_rhs2.prim_grad(), z, mu, solve_equations)
+            : this->primal_dual_error(v_xsl2, v_rhs2, v_rhs2.prim_grad(), mu, solve_equations, z);
 
     return trial_pd <= kSoftRestoPdErrorReductionFactor * curr_pd;
 }
@@ -3747,7 +3761,7 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r, const Ip
     } else if (r.objective_bearing) {
         rec.f = r.prim_obj / scale;
     }
-    // Without an objective gradient the column is the bound multipliers', no stationarity.
+    // Stationarity is unmeasured outside restoration in a solve-equations phase.
     rec.stationarity_caller = recovering || r.objective_bearing
                                   ? r.kkt_inf / scale
                                   : std::numeric_limits<double>::quiet_NaN();
@@ -4413,7 +4427,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 }
             }
             Funtimer.stop();
-            this->fill_residual_info(v_xsl, v_rhs, prim_obj, Citer);
+            this->fill_residual_info(algmode, v_xsl, v_rhs, prim_obj, Citer);
             if (evaluation_threw) {
                 // A nested phase measures its rows from its own copy, which is of the last point.
                 if (this->equal_cons_ > 0)
@@ -4605,7 +4619,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // factor+solve+line-search that a CONVERGED/ACCEPTABLE/DIVERGING iterate
         // never needed (that work only ever feeds `XSL += alpha*DXSL`, which those
         // three exit codes never reach).
-        this->fill_residual_info(v_xsl, v_rhs, prim_obj, Citer);
+        this->fill_residual_info(algmode, v_xsl, v_rhs, prim_obj, Citer);
         if (this->experimental_.primal_divergence_test) [[unlikely]]
             this->primal_amax_ =
                 this->primal_vars_ > 0 ? v_xsl.primals().template lpNorm<Eigen::Infinity>() : 0.0;
@@ -6574,9 +6588,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // kSwitchToFeasibility case runs, so the acceptance-strategy
                 // feasibility notification is issued exactly once, at that entry,
                 // and never during the pre-stage. The soft step is an ordinary
-                // optimality-phase step (restoration is not active yet), so it is
-                // evaluated under the current algmode/obj_scale (the barrier
-                // parameter of its error measure: soft_mu below). Only
+                // step of the outer phase, evaluated under the current algmode/obj_scale
+                // and the barrier parameter soft_mu below. Only
                 // FeasibilitySwitchRecovery produces this Action, and only for a
                 // nested strategy that is inactive and, off the key
                 // `ipm.line_search_alpha_min`, entry-permitted (on the key the
@@ -7117,13 +7130,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             row.mu_at_point = mu;
             row.factorizations = this->lifetime_factorize_count() - this->factorizations_at_entry_;
             row.factorizations_at_point = row.factorizations;
-            this->fill_residual_info(v_xsl, v_rhs, return_f, row);
+            this->fill_residual_info(algmode, v_xsl, v_rhs, return_f, row);
             const bool improves = last_point_improves(row);
             // The order needs no gradient; the point does, where it is the one returned.
             if (algmode == AlgorithmMode::kOpt && (improves || !return_best || !best_recorded)) {
                 this->cur_eval_prov_.objective_bearing =
                     this->measure_returned_gradient(obj_scale, XSL, v_rhs.prim_grad());
-                this->fill_residual_info(v_xsl, v_rhs, return_f, row);
+                this->fill_residual_info(algmode, v_xsl, v_rhs, return_f, row);
             }
             this->stamp_row(row);
             last_point_row = row;
@@ -7387,7 +7400,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         last_point_row.factorizations =
             this->lifetime_factorize_count() - this->factorizations_at_entry_;
         last_point_row.factorizations_at_point = last_point_row.factorizations;
-        this->fill_residual_info(v_xsl, v_rhs, this->result_.f, last_point_row);
+        this->fill_residual_info(algmode, v_xsl, v_rhs, this->result_.f, last_point_row);
         this->stamp_row(last_point_row);
     }
     // THE ROW THE RESULT DESCRIBES: the restoration-entry stash's when a token
@@ -7406,8 +7419,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // SolveResult's field note.
     this->result_.returned_best_iterate = return_best_applied;
     this->result_.returned_pre_restoration_point = stash_exit;
-    // A feasibility phase has no objective gradient: its column holds the bound multipliers alone,
-    // which its convergence test reads and which is no stationarity.
+    // A solve-equations phase has no stationarity to report outside restoration.
     const bool stationarity_unmeasured = algmode != AlgorithmMode::kOpt && !ret_row.recovering;
     this->result_.convergence.stationarity =
         stationarity_unmeasured ? std::numeric_limits<double>::quiet_NaN() : ret_row.kkt_inf;

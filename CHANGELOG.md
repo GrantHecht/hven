@@ -107,6 +107,12 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
 
 #### Faults of released versions
 
+**A feasibility phase could run to its iteration limit near a variable bound**
+- Since 0.2.0, the interior-point test for finishing a feasibility phase (`IpmPhase::kSolve`)
+  could mistake a large bound multiplier for an error even when the point met the constraints.
+  The default barrier rule introduced in 0.2.1 could also stop reducing the barrier parameter
+  for the same reason.
+
 **A solve could end `optimal` or `acceptable` where it was not**
 - *Interior point, bounds* (0.2.0 to 0.2.2, default options). The solver moves your variable bounds
   outward a little and did not measure how far the point was outside the bounds you gave. With an

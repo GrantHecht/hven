@@ -2398,26 +2398,27 @@ class IpmSolverImpl {
     bool try_recenter_elastics(double mu);
 
     // Primal-dual system error at barrier parameter `mu`: the infinity norm of the
-    // full KKT residual -- primal stationarity, primal infeasibility (equality and
-    // slack-completed inequality), and the complementarity deviation max|s*z - mu|
-    // -- as one scalar. Read-only; the caller passes vectors populated the way the
-    // main loop populates the current iterate's RHS. Used only by the nested soft
-    // feasibility pre-stage.
+    // residual -- primal stationarity, primal infeasibility (equality and slack-completed
+    // inequality), and the complementarity deviation max|s*z - mu|. Solve-equations mode has
+    // no stationarity term and also measures native bound complementarity against @p z.
+    // Used only by the nested soft feasibility pre-stage.
     //
     // The stationarity term is the z-FORM dual infeasibility, and `prim_base`
     // carries the measured point's BASE primal block for the same reason
     // dual_infeasibility_inf takes one: the comparison this feeds comes from two
     // points, and both must be measured in the same form.
     double primal_dual_error(KktVector &xsl, KktVector &rhs,
-                             ConstEigenRef<Eigen::VectorXd> prim_base, double mu) const;
+                             ConstEigenRef<Eigen::VectorXd> prim_base, double mu,
+                             bool solve_equations, const BoundDualState *z) const;
 
     // Under the experimental `ipm.line_search_alpha_min`: WB06 Sec. 3.3.2 R-3's ||F_mu||_1, the
     // 1-norm of the primal-dual equations (4) -- z-form stationarity with the variable-bound
     // multipliers @p z, equality and slack-completed inequality residuals, and every
-    // complementarity pair's deviation from mu (slack and variable bound).
+    // complementarity pair's deviation from mu (slack and variable bound). Solve-equations
+    // mode omits the stationarity term.
     double primal_dual_error_l1(KktVector &xsl, KktVector &rhs,
                                 ConstEigenRef<Eigen::VectorXd> prim_base, const BoundDualState *z,
-                                double mu) const;
+                                double mu, bool solve_equations) const;
 
     // Nested soft feasibility pre-stage trial. Forms the full
     // fraction-to-boundary trial point XSL + DXSL, evaluates the original problem
@@ -2442,7 +2443,8 @@ class IpmSolverImpl {
     // only once the barrier update runs) or p_pivots_ (only real once this
     // iteration's factorization has run). fill_iter_info() adds barr_obj_ and
     // p_pivots_ after the line search and takes no residual again.
-    void fill_residual_info(KktVector &xsl, KktVector &rhs, double pobj, IpmIterate &iter) const;
+    void fill_residual_info(AlgorithmMode algmode, KktVector &xsl, KktVector &rhs, double pobj,
+                            IpmIterate &iter) const;
     void fill_iter_info(double bobj, IpmIterate &iter) const;
     SolveStatus converge_check(std::vector<IpmIterate> &iters);
 
