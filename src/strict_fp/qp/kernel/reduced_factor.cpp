@@ -8,6 +8,7 @@
 // entries with rotations instead, and what it gives is not promised to be that.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -47,6 +48,13 @@ std::size_t packed(std::size_t columns) { return columns * (columns + 1) / 2; }
 // triangle together could need more than the bound of KernelOptions::superbasic_limit.
 constexpr std::size_t kGrowFloor = 64;
 constexpr std::size_t kGrowDivisor = 8;
+// enter_body() and the first half of solve_body() take kWide columns at once where there are that
+// many, so that the processor does not wait for one operation after the other: the loops over w
+// become vector instructions. Each number keeps its operations and their order.
+constexpr std::size_t kWide = 8;
+// Below this order enter_body() takes one column at a time: measured on x86-64 and arm64, the
+// copies and what each column of a block has alone cost about as much as the blocks save.
+constexpr std::size_t kWideFrom = 24;
 
 void check_size(std::size_t size, std::size_t expected, const char *what) {
     if (size != expected) {
@@ -200,22 +208,105 @@ HVEN_CERT_NOINLINE bool remove_body(std::span<double> r, std::size_t n, std::siz
     return true;
 }
 
+// enter_body() for the columns j..j+W-1, all before column k or all after it. v[i W + w]: row i of
+// column j + w. False if one of them is lost.
+template <std::size_t W>
+bool enter_columns(std::span<double> r, std::size_t j, std::size_t k, std::span<const double> entry,
+                   double top, std::span<const double> up, std::span<double> down,
+                   std::span<double> v) {
+    const std::size_t m = j < k ? j : j - 1; // where the first of them goes
+    const auto turn = [&v](std::size_t i, std::size_t w, std::span<const double> by) {
+        const double a = v[i * W + w];
+        const double b = v[(i + 1) * W + w];
+        v[i * W + w] = by[2 * i] * a + by[2 * i + 1] * b;
+        v[(i + 1) * W + w] = by[2 * i] * b - by[2 * i + 1] * a;
+    };
+    // f(i, w) for the rows i < rows + w of each column w, row by row where all have the row, so
+    // that v is passed in order.
+    const auto by_rows = [](std::size_t rows, auto f) {
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t w = 0; w < W; ++w) {
+                f(i, w);
+            }
+        }
+        for (std::size_t w = 0; w < W; ++w) {
+            for (std::size_t i = rows; i < rows + w; ++i) {
+                f(i, w);
+            }
+        }
+    };
+    by_rows(j + 1, [&](std::size_t i, std::size_t w) { v[i * W + w] = r[packed(j + w) + i]; });
+    // The sweep up: first what a column has below the rows that all of them have, then those.
+    const std::size_t shared = std::min(k, j + 1);
+    std::array<double, W> carry{}; // the row that the next rotation turns again
+    for (std::size_t w = 0; w < W; ++w) {
+        v[(j + w + 1) * W + w] = 0.0;
+        for (std::size_t i = std::min(k, j + w + 1); i-- > shared;) {
+            turn(i, w, up);
+        }
+        carry[w] = v[shared * W + w];
+    }
+    for (std::size_t i = shared; i-- > 0;) {
+        const double c = up[2 * i]; // read once: v could alias them
+        const double d = up[2 * i + 1];
+        for (std::size_t w = 0; w < W; ++w) {
+            const double a = v[i * W + w];
+            v[(i + 1) * W + w] = c * carry[w] - d * a;
+            carry[w] = c * a + d * carry[w];
+        }
+    }
+    for (std::size_t w = 0; w < W; ++w) {
+        carry[w] = carry[w] - top * (entry[j + w] / entry[k]); // row 0
+    }
+    // The sweep down with the rotations of the columns before these.
+    std::array<double, W> zero{}; // stays 0 while the rows that are done are finite
+    for (std::size_t i = 0; i < m; ++i) {
+        const double c = down[2 * i];
+        const double d = down[2 * i + 1];
+        for (std::size_t w = 0; w < W; ++w) {
+            const double b = v[(i + 1) * W + w];
+            const double done = c * carry[w] + d * b;
+            v[i * W + w] = done;
+            zero[w] = zero[w] + (done - done);
+            carry[w] = c * b - d * carry[w];
+        }
+    }
+    std::copy_n(carry.begin(), W, v.begin() + static_cast<std::ptrdiff_t>(m * W));
+    // What each has alone: the rotations of the columns of the block before it, and its own.
+    for (std::size_t w = 0; w < W; ++w) {
+        const std::size_t p = m + w;
+        for (std::size_t i = m; i < p; ++i) {
+            turn(i, w, down);
+        }
+        const double a = v[p * W + w];
+        const double b = v[(p + 1) * W + w];
+        const double size = length(a, b);
+        // The rows above the pivot are rotated without a test, and one can have overflowed.
+        bool finite = zero[w] == 0.0;
+        for (std::size_t i = m; i < p; ++i) {
+            finite = finite && std::isfinite(v[i * W + w]);
+        }
+        if (!good_pivot(size) || !finite) {
+            return false;
+        }
+        down[2 * p] = a / size;
+        down[2 * p + 1] = b / size;
+        v[p * W + w] = size;
+    }
+    by_rows(m + 1, [&](std::size_t i, std::size_t w) { r[packed(m + w) + i] = v[i * W + w]; });
+    return true;
+}
+
 // M becomes T'MT, T the identity without its column k and with t_j = -entry_j / entry_k in the row
 // k. R T is R without its column k, plus that column times t'. Rotations of two rows from the
 // bottom up leave of the column its first entry alone, so that t' is added to one row; a sweep down
 // makes the matrix triangular again (R. Fletcher, Stable reduced Hessian updates for indefinite
-// quadratic programming, 2000). One column after the other. `work`: 5 n entries.
+// quadratic programming, 2000). `work`: (kWide + 4) n + kWide entries.
 HVEN_CERT_NOINLINE bool enter_body(std::span<double> r, std::size_t n, std::size_t k,
                                    std::span<const double> entry, std::span<double> work) {
     const std::span<double> up = work.subspan(0, 2 * k);
     const std::span<double> down = work.subspan(2 * k, 2 * (n - 1));
-    const std::span<double> v = work.subspan(2 * k + 2 * (n - 1), n + 1);
-    const auto turn = [&v](std::size_t i, std::span<const double> by) {
-        const double a = v[i];
-        const double b = v[i + 1];
-        v[i] = by[2 * i] * a + by[2 * i + 1] * b;
-        v[i + 1] = by[2 * i] * b - by[2 * i + 1] * a;
-    };
+    const std::span<double> v = work.subspan(2 * k + 2 * (n - 1), kWide * (n + 1));
     double top = r[packed(k) + k];
     for (std::size_t i = k; i-- > 0;) {
         const double a = r[packed(k) + i];
@@ -227,32 +318,43 @@ HVEN_CERT_NOINLINE bool enter_body(std::span<double> r, std::size_t n, std::size
         up[2 * i + 1] = top / size;
         top = size;
     }
-    for (std::size_t j = 0, m = 0; j < n; ++j) {
+    bool good = true;
+    for (std::size_t j = 0; j < n && good;) {
         if (j == k) {
-            continue;
+            ++j;
+        } else if (n >= kWideFrom && (j < k ? k : n) - j >= kWide) {
+            good = enter_columns<kWide>(r, j, k, entry, top, up, down, v);
+            j += kWide;
+        } else {
+            good = enter_columns<1>(r, j, k, entry, top, up, down, v);
+            ++j;
         }
-        std::copy_n(r.begin() + static_cast<std::ptrdiff_t>(packed(j)), j + 1, v.begin());
-        v[j + 1] = 0.0;
-        for (std::size_t i = std::min(k, j + 1); i-- > 0;) {
-            turn(i, up);
-        }
-        v[0] = v[0] - top * (entry[j] / entry[k]);
-        for (std::size_t i = 0; i < m; ++i) {
-            turn(i, down);
-        }
-        const double size = length(v[m], v[m + 1]);
-        // The rows above the pivot are rotated without a test, and one can have overflowed.
-        if (!good_pivot(size) || !std::all_of(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m),
-                                              [](double x) { return std::isfinite(x); })) {
-            return false;
-        }
-        down[2 * m] = v[m] / size;
-        down[2 * m + 1] = v[m + 1] / size;
-        v[m] = size;
-        std::copy_n(v.begin(), m + 1, r.begin() + static_cast<std::ptrdiff_t>(packed(m)));
-        ++m;
     }
-    return true;
+    return good;
+}
+
+// The entries j..j+W-1 of y in R'y = b, those from `first` to j done: the W sums side by side.
+template <std::size_t W>
+void forward_columns(std::span<const double> r, std::span<double> b, std::size_t first,
+                     std::size_t j) {
+    std::array<std::size_t, W> column{};
+    std::array<double, W> s{};
+    for (std::size_t w = 0; w < W; ++w) {
+        column[w] = packed(j + w);
+        s[w] = b[j + w];
+    }
+    for (std::size_t t = first; t < j; ++t) {
+        const double y = b[t];
+        for (std::size_t w = 0; w < W; ++w) {
+            s[w] = s[w] - r[column[w] + t] * y;
+        }
+    }
+    for (std::size_t w = 0; w < W; ++w) {
+        for (std::size_t t = j; t < j + w; ++t) {
+            s[w] = s[w] - r[column[w] + t] * b[t];
+        }
+        b[j + w] = s[w] / r[column[w] + j + w];
+    }
 }
 
 // A product with a zero of b is left out. That is exact: every entry of a factor that stands is
@@ -269,15 +371,14 @@ HVEN_CERT_NOINLINE void solve_body(std::span<const double> r, std::span<double> 
     if (first == n) {
         return;
     }
-    for (std::size_t j = first; j < n; ++j) {
-        const std::span<const double> column = r.subspan(packed(j), j + 1);
-        double s = b[j];
-        for (std::size_t t = first; t < j; ++t) {
-            s = s - column[t] * b[t];
-        }
-        b[j] = s / column[j];
+    std::size_t j = first;
+    for (; j + kWide <= n; j += kWide) {
+        forward_columns<kWide>(r, b, first, j);
     }
-    for (std::size_t j = n; j-- > 0;) {
+    for (; j < n; ++j) {
+        forward_columns<1>(r, b, first, j);
+    }
+    for (j = n; j-- > 0;) {
         if (b[j] == 0.0) {
             continue;
         }
@@ -518,7 +619,7 @@ bool ReducedFactor::enter_basis(Index k, std::span<const double> entry) {
         throw std::invalid_argument(fmt::format("reduced factor: position {} of {}", k, n));
     }
     check_size(entry.size(), n, "the row of the basis label that leaves");
-    work_.resize(5 * n);
+    work_.resize((kWide + 4) * n + kWide);
     if (stands_ && n > 1) {
         const FpEnvGuard guard;
         stands_ = enter_body(r_, n, at(k), entry, work_);

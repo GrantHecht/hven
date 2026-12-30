@@ -675,6 +675,95 @@ TEST_F(ReducedFactorTest, LabelsEnterTheBasisOneAfterTheOther) {
     EXPECT_GT(inside, 200);
 }
 
+// The exchange and the first half of a solve take several columns at once where there are enough,
+// and the others one by one. Orders and positions around the width, against the matrix of the new
+// columns.
+TEST_F(ReducedFactorTest, ExchangesAndSolvesInBlocksOfColumnsAgainstTheMatrix) {
+    Draw draw(11);
+    double worst = 0.0;
+    double residual = 0.0;
+    for (const std::size_t n : std::array<std::size_t, 7>{23, 24, 25, 32, 33, 41, 50}) {
+        const Matrix start = random_matrix(draw, n, n);
+        const ReducedFactor first = made(start, label_order(n));
+        for (std::size_t k = 0; k < n; ++k) {
+            SCOPED_TRACE(testing::Message() << n << ' ' << k);
+            Values of_all(n);
+            for (double &v : of_all) {
+                v = static_cast<double>(draw.below(5) - 2);
+            }
+            of_all[k] = draw.below(2) == 0 ? 2.0 : -1.0;
+            Values size = start.diagonal();
+            for (std::size_t j = 0; j < n; ++j) {
+                const double t = of_all[j] / of_all[k];
+                size[j] += t * t * size[k];
+            }
+            const Matrix m = after_entering(start, k, of_all);
+            ReducedFactor f = first;
+            ASSERT_TRUE(f.enter_basis(static_cast<Index>(k), of_all));
+            const Labels here = labels(f);
+            for (std::size_t j = 0; j < here.size(); ++j) {
+                for (std::size_t i = 0; i <= j; ++i) {
+                    double sum = -m(at(here[i]), at(here[j]));
+                    for (std::size_t t = 0; t <= i; ++t) {
+                        sum += f.entry(static_cast<Index>(t), static_cast<Index>(i)) *
+                               f.entry(static_cast<Index>(t), static_cast<Index>(j));
+                    }
+                    worst = std::max(worst, std::abs(sum) /
+                                                std::sqrt(size[at(here[i])] * size[at(here[j])]));
+                }
+            }
+            // A right side with zeros at both ends and here and there: M u = b.
+            Values b(here.size(), 0.0);
+            for (std::size_t i = k % 3; i + k % 2 < b.size(); ++i) {
+                b[i] = draw.below(8) == 0 ? 0.0 : static_cast<double>(draw.below(9) - 4);
+            }
+            Values u = b;
+            f.solve(u);
+            double weight = 0.0;
+            for (std::size_t j = 0; j < here.size(); ++j) {
+                weight += std::sqrt(size[at(here[j])]) * std::abs(u[j]);
+            }
+            for (std::size_t i = 0; i < here.size(); ++i) {
+                double sum = -b[i];
+                for (std::size_t j = 0; j < here.size(); ++j) {
+                    sum += m(at(here[i]), at(here[j])) * u[j];
+                }
+                if (weight > 0.0) {
+                    residual =
+                        std::max(residual, std::abs(sum) / (std::sqrt(size[at(here[i])]) * weight));
+                }
+            }
+        }
+    }
+    EXPECT_LT(worst, 100.0 * kU);
+    EXPECT_LT(residual, 100.0 * kU);
+}
+
+// A column that is lost loses the factor, wherever it stands among those taken at once.
+TEST_F(ReducedFactorTest, ALostColumnAmongThoseTakenAtOnce) {
+    constexpr std::size_t n = 40;
+    Matrix identity(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        identity(i, i) = 1.0;
+    }
+    const ReducedFactor first = made(identity, label_order(n));
+    for (const std::size_t k : std::array<std::size_t, 3>{0, 19, n - 1}) {
+        for (std::size_t j = 0; j < n; ++j) {
+            if (j == k) {
+                continue;
+            }
+            SCOPED_TRACE(testing::Message() << k << ' ' << j);
+            // entry_j / entry_k overflows.
+            Values entry(n, 0.0);
+            entry[k] = 0x1p-600;
+            entry[j] = 0x1p600;
+            ReducedFactor f = first;
+            EXPECT_FALSE(f.enter_basis(static_cast<Index>(k), entry));
+            EXPECT_FALSE(f.stands());
+        }
+    }
+}
+
 // What ends the mark of an update, and what does not.
 TEST_F(ReducedFactorTest, AnUpdatedFactorIsMarkedUntilItIsStartedAnew) {
     const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
