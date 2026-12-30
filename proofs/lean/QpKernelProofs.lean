@@ -73,6 +73,9 @@ import QpKernelProofs.TermQpRepeat
 import QpKernelProofs.TermQpPhaseOne
 import QpKernelProofs.TermQpFront
 import QpKernelProofs.RebasisStart
+import QpKernelProofs.DualLimits
+import QpKernelProofs.ReleaseLedger
+import QpKernelProofs.DescentSearch
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -227,6 +230,11 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.RebasisStart` — a re-basis attempt at the start of a solve: what a rejected attempt
   restores, how far the estimate can fall over several attempts, when the trigger fires, and the
   factorizations of such a start.
+* `QpKernelProofs.DualLimits` — what the dual test of the kernel says of a point that passes it, and
+  when the labels that the loop leaves pass the test at the end.
+* `QpKernelProofs.ReleaseLedger` — the ledger of releases: a phase releases finitely many labels.
+* `QpKernelProofs.DescentSearch` — the search for a way down by the second order at a finished
+  point: the step, what "none found" says of one label, and the end that is returned.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
