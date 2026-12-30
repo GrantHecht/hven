@@ -153,26 +153,29 @@ SqpOptions quasi_newton() {
 }
 
 // The quasi-Newton model takes no pair from a step that leaves x, so its matrix stands too and the
-// QP comes up again. min 2^22 (x - 2^14 - 2^-39)^2: the minimizer lies halfway between two doubles,
-// all differences are exact, and the gradient at both is 2^-16. The first step is judged and gives
-// the matrix the curvature 2^23; the next, 2^-39, leaves x = 2^14. Its QP comes up again, is solved
-// once more with nothing kept, and comes up again. Without the rule: the iteration
-// limit. For both forms of the matrix, the whole one and the window of pairs.
+// QP comes up again. With c = 2^17 the gradient is 2^23 at c + 1, 2^21 at c and 2^-18 at c - 1/3.
+// Two steps are judged: the first is one trust radius long and gives the matrix the curvature
+// 3 x 2^21, the second, 1/3, lies inside the radius. The next step is less than 2^-40, far below
+// the spacing 2^-36 of the doubles there, and leaves x. Its QP comes up again, is solved once more
+// with nothing kept, and comes up again: two judged steps and two that leave x. Without the rule:
+// the iteration limit. For both forms of the matrix, the whole one and the window of pairs.
 TEST_P(SqpAskedSubproblems, TheQuasiNewtonModeEndsToo) {
-    const auto off = [](double x) { return (x - 0x1p14) - 0x1p-39; };
-    const OneVariable m(
-        0x1p14 + 1.0, 0x1p23, [off](double x) { return 0x1p23 * off(x); },
-        [off](double x) { return 0x1p22 * off(x) * off(x); });
+    const auto by_place = [](double at_start, double near_c, double beyond) {
+        return [=](double x) {
+            return x > 0x1p17 + 0.5 ? at_start : x > 0x1p17 - 0.125 ? near_c : beyond;
+        };
+    };
+    const OneVariable m(0x1p17 + 1.0, 1.0, by_place(0x1p23, 0x1p21, 0x1p-18),
+                        by_place(0x1p23, 0x1p18, 0.0));
     for (const Index full_memory : {Index(400), Index(0)}) {
         SqpOptions o = quasi_newton();
         o.advanced.max_lbfgs_full_memory_dimension = full_memory;
         const SqpResult r = solve(m, o);
         EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
         EXPECT_EQ(counter(r, "sqp.repeated_qp_ends"), 1);
-        // The kernel takes one more of the steps that leave x, to the same end and message.
-        EXPECT_EQ(r.counters.major_iters, GetParam() ? 4 : 3);
-        EXPECT_EQ(r.x(0), 0x1p14);
-        EXPECT_EQ(r.counters.qn_updates, 1);
+        EXPECT_EQ(r.counters.major_iters, 4);
+        EXPECT_NEAR(r.x(0), 0x1p17 - 1.0 / 3.0, 1e-3);
+        EXPECT_EQ(r.counters.qn_updates, 2);
     }
 }
 

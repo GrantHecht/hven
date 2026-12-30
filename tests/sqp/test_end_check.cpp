@@ -403,28 +403,27 @@ TEST(EndCheck, NoRemarkIsNoClaimAtAMaximumOfFourthOrder) {
     EXPECT_LT(m.eval_f(Vec{{0x1p-10, 0.0}}), r.f);
 }
 
-// min (u - v)^2 / 2 - (u - v) with two curved rows from (0, 1). The solve ends at (1.5, 0.5), where
-// the row through it has a computed multiplier of about 1e-10 that would be 0. Its curvature is in
-// the Hessian all the same and is the only one along (1, 1): the subproblem is certified, and the
-// objective is constant from there to (1.25, 0.25), which is feasible.
+// min u^2 / 2 - u with the row u v + 10 v^2 <= 3 + 1e-7, from its end (1, 1/2), where the row has a
+// slack of 1e-7 and its multiplier would be 0. A warm start gives it as 5e-9, within the tolerance,
+// as a solve that comes from elsewhere can compute it. The row's curvature is in the Hessian all
+// the same and is the only one along v: the subproblem is certified, and the objective is constant
+// from there to (1, 1/4), which is feasible.
 TEST(EndCheck, NoRemarkIsNoClaimWhereAMultiplierMakesTheCurvature) {
     using hven::test_support::QuadraticRows;
-    const auto diagonal = [](double u, double v) { return Mat(Vec{{u, v}}.asDiagonal()); };
-    QuadraticRows m(Mat{{1.0, -1.0}, {-1.0, 1.0}}, Vec{{-1.0, 1.0}}, Vec{{0.0, 1.0}},
-                    {{diagonal(0.0, 20.0), Vec{{-1.0, -2.0}}, 0.0},
-                     {diagonal(-20.0, -10.0), Vec{{1.0, 0.0}}, 0.0}},
-                    0);
-    m.lo = Vec::Constant(2, -3.0);
-    m.up = Vec::Constant(2, 3.0);
-    const Solved r = solve(m, certifying());
+    const QuadraticRows m(Mat{{1.0, 0.0}, {0.0, 0.0}}, Vec{{-1.0, 0.0}}, Vec{{1.0, 0.5}},
+                          {{Mat{{0.0, 1.0}, {1.0, 20.0}}, Vec{{0.0, 0.0}}, -3.0000001}}, 0);
+    SqpWarmStart warm = solve(m, certifying()).sqp_warm_start;
+    detail::SqpWarmAccess::mutable_state(warm).lambda_i(0) = 5e-9;
+    const Solved r = solve(m, certifying(), warm);
+    ASSERT_EQ(r.counters.start_level_used, StartLevel::kWarm);
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_NEAR(r.x(0), 1.5, 1e-6);
+    EXPECT_NEAR(r.x(0), 1.0, 1e-6);
     EXPECT_NEAR(r.x(1), 0.5, 1e-6);
     EXPECT_GT(r.lambda(0), 0.0);
     EXPECT_LT(r.lambda(0), 1e-8);
     EXPECT_EQ(r.end.word, EndWord::kQpPassed);
     EXPECT_FALSE(says(r, "second order")) << r.message;
-    const Vec beside{{1.25, 0.25}};
+    const Vec beside{{1.0, 0.25}};
     EXPECT_EQ(m.eval_f(beside), -0.5);
     EXPECT_GE(r.f, -0.5 - 1e-12);
     EXPECT_LE(m.eval_ci(beside).maxCoeff(), 0.0);

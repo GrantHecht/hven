@@ -106,11 +106,13 @@ SqpResult solve(const NlpModel &model, Engine engine, double radius = 1.0,
     return solver.solve(problem_ref(model), model.start_point());
 }
 
-/// A solve of the kernel alone, with the feasibility steps and the widest radius of its phases.
+/// A solve of the kernel alone, with the feasibility steps, the widest and the last radius of its
+/// phases.
 struct Followed {
     SqpResult result;
     int feasibility_steps = 0;
     double widest = 0.0;
+    double last = 0.0;
 };
 Followed follow(const NlpModel &model, double radius = 1.0) {
     SqpOptions opts;
@@ -126,6 +128,7 @@ Followed follow(const NlpModel &model, double radius = 1.0) {
                 out.feasibility_steps +=
                     e.sqp->verdict == StepVerdict::kAcceptFeasibilityStep ? 1 : 0;
                 out.widest = std::max(out.widest, e.sqp->trust_radius);
+                out.last = e.sqp->trust_radius;
             }
             return CallbackAction::kContinue;
         },
@@ -240,19 +243,31 @@ TEST(KernelRadius, APhaseOfAKernelSolveHasNoFeasibilityStepAndHandsItsRadiusBack
     EXPECT_EQ(radius_at(kernel.result, 1), 1.0);
 }
 
-TEST(KernelRadius, APhaseAfterCorrectionsHasNoFeasibilityStepEither) {
-    // The main loop corrects steps before it enters the phase. Under the funnel the phase widened
-    // to 819.2 by its feasibility steps; judged by the violation it has none, and ends at 3.2.
-    const QuadraticRows model(
-        matrix(1.0, 0.0, 1.0), Vec{{0.0, 0.5}}, Vec{{-0.5, 1.0}},
-        {{matrix(-1.5, 0.0, 2.0), Vec{{0.0, -1.5}}, 0.0}, {Mat::Zero(2, 2), Vec{{0.0, 1.0}}, 3.0}},
-        1);
-    const Followed kernel = follow(model, 0.5);
+TEST(KernelRadius, APhaseWithACorrectedStepHasNoFeasibilityStepEither) {
+    // The phase takes a second-order correction. Under the funnel it would have feasibility steps
+    // here; judged by the violation it has none, and the main loop resumes with its last radius.
+    const QuadraticRows model(matrix(1.0, 0.0, 1.0), Vec{{-0.5, -0.5}}, Vec{{1.5, 2.0}},
+                              {{matrix(-2.0, 0.0, -1.0), Vec{{-1.0, -0.5}}, 0.0},
+                               {matrix(0.0, 0.0, -1.5), Vec{{0.0, 1.0}}, 2.5}},
+                              1);
+    const Followed kernel = follow(model);
     EXPECT_EQ(kernel.result.status, SolveStatus::kOptimal);
-    EXPECT_GE(kernel.result.counters.diagnostics.soc_applied, 1);
-    ASSERT_EQ(kernel.result.history.at(7).sqp->verdict, StepVerdict::kRestore);
+    ASSERT_EQ(kernel.result.counters.restoration_entries, 1) << "the premise";
+    std::size_t restored = 0;
+    Index corrected_outside = 0;
+    for (std::size_t row = 0; row < kernel.result.history.size(); ++row) {
+        const IterationRecord &r = kernel.result.history[row];
+        corrected_outside += r.soc == std::optional<bool>(true) ? 1 : 0;
+        if (r.sqp->verdict == StepVerdict::kRestore) {
+            restored = row;
+        }
+    }
+    ASSERT_GT(restored, 0u) << "the premise";
+    ASSERT_GT(kernel.result.counters.diagnostics.soc_applied, corrected_outside)
+        << "the premise: a corrected step inside the phase";
     EXPECT_EQ(kernel.feasibility_steps, 0);
-    EXPECT_EQ(radius_at(kernel.result, 7), 3.2);
+    EXPECT_EQ(radius_at(kernel.result, restored), kernel.last);
+    EXPECT_NE(radius_at(kernel.result, restored - 1), kernel.last) << "the main loop's own";
 }
 
 TEST(KernelRadius, TheRadiusHandedBackIsThatOfThePhasesLastSolve) {

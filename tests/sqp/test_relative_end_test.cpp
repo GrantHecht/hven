@@ -633,11 +633,36 @@ TEST_P(RelativeEndTestWalkPhase, AFailedPhaseReportsTheLeastViolationItMeasured)
     }
 }
 
+// x2 = 1/2, 3 - 3 x1 <= 0 and 16 + 4 x1 + 352 (x2 - 1/2)^2 <= 0. The first step goes from (1, 3/4)
+// to (1, 1/2), where all rows linearized at the start hold. There the last row is 20, and no
+// linearized step meets it and the one before. The phase goes along x1 to -4, where the sum of the
+// two is least: one rises by 3 on the way and the other falls by 4. So the largest violation falls
+// from 20 to 8.6 at x1 = -13/7 and rises to 15 again. With kShortRadius the phase has iterates
+// in between.
+constexpr double kShortRadius = 0.3;
+Problem phase_that_passes_its_least_violation() {
+    Rows r(2, 1, 2);
+    r.A << 0, 1, -3, 0, 4, -352;
+    r.b << -0.5, 3, 104;
+    r.q(2, 1) = 352;
+    r.x << 1, 0.75;
+    Problem p(r);
+    p.hess(1, 1) = 1;
+    p.grad << 1, -2.5;
+    return p;
+}
+
 TEST_P(RelativeEndTestSolve, APhaseThatEndsWhereTheRowsAreNaNReportsTheLeastViolationItHolds) {
-    Problem p = failing_phase();
+    Problem p = phase_that_passes_its_least_violation();
     int rows = 0;
-    (void)solve(p, 1e3, false, [&](const Vec &) { ++rows; });
-    ASSERT_GT(rows, 1) << "premise: a phase of several iterations";
+    double least = kInf;
+    double last = kInf;
+    (void)solve(p, kShortRadius, false, [&](const Vec &x) {
+        ++rows;
+        last = p.largest_miss(x.head(p.n()));
+        least = std::min(least, last);
+    });
+    ASSERT_LT(least + 1.0, last) << "premise: a better point than the one the phase ends at";
     // The first reading after the phase's last row is the solve's own, at the point the phase
     // ended at. From then on that point has no values.
     int seen = 0;
@@ -648,12 +673,12 @@ TEST_P(RelativeEndTestSolve, APhaseThatEndsWhereTheRowsAreNaNReportsTheLeastViol
         }
         return end && x == *end;
     };
-    const SqpResult s = solve(p, 1e3, false, [&](const Vec &) { ++seen; });
+    const SqpResult s = solve(p, kShortRadius, false, [&](const Vec &) { ++seen; });
     ASSERT_TRUE(end) << "premise";
     EXPECT_EQ(s.status, SolveStatus::kNumericalError);
     EXPECT_EQ(s.stop_reason, StopReason::kRestorationNonFinite);
     EXPECT_NE(s.x, *end);
-    EXPECT_LE(p.largest_miss(s.x), 7.0) << "not the point restoration began at";
+    EXPECT_NEAR(p.largest_miss(s.x), least, 1e-9) << "the best point that it held";
     EXPECT_NEAR(s.feasibility, p.largest_miss(s.x), 1e-9);
     EXPECT_TRUE(std::isfinite(s.stationarity)) << "with the multipliers held there";
 }
@@ -661,10 +686,10 @@ TEST_P(RelativeEndTestSolve, APhaseThatEndsWhereTheRowsAreNaNReportsTheLeastViol
 TEST_P(RelativeEndTestSolve, AStoppedPhaseReturnsThePointItWasEnteredFrom) {
     // As documented (SolveResult::returned_pre_restoration_point), whatever the phase has measured.
     // The better point that the phase has measured is not evaluated again for this.
-    Problem p = failing_phase();
+    Problem p = phase_that_passes_its_least_violation();
     int rows = 0;
     Vec began; // the phase's first point is the one it was entered from
-    (void)solve(p, 1e3, false, [&](const Vec &x) {
+    (void)solve(p, kShortRadius, false, [&](const Vec &x) {
         if (++rows == 1) {
             began = x.head(p.n());
         }
@@ -673,14 +698,16 @@ TEST_P(RelativeEndTestSolve, AStoppedPhaseReturnsThePointItWasEnteredFrom) {
     // The same iterate, reached under an iteration limit: with the multipliers held there.
     std::optional<SqpResult> held;
     for (int cap = 1; cap < 20 && !held; ++cap) {
-        SqpResult s = solve(p, 1e3, false, {}, {}, cap);
-        if (s.status == SolveStatus::kIterationLimit && s.x == began && s.lambda.norm() > 0.0) {
+        SqpResult s = solve(p, kShortRadius, false, {}, {}, cap);
+        if (s.status == SolveStatus::kIterationLimit &&
+            (s.x - began).lpNorm<Eigen::Infinity>() <= 1e-12 && s.lambda.norm() > 0.0) {
             held = std::move(s);
         }
     }
     ASSERT_TRUE(held) << "premise";
+    began = held->x; // the phase can begin a last digit beside it
     bool better = false;
-    for (int stop_at = 1; stop_at < rows - 1; ++stop_at) {
+    for (int stop_at = 1; stop_at < rows; ++stop_at) {
         SCOPED_TRACE(stop_at);
         StopSource stop;
         int seen = 0;
@@ -693,7 +720,7 @@ TEST_P(RelativeEndTestSolve, AStoppedPhaseReturnsThePointItWasEnteredFrom) {
             return false;
         };
         const SqpResult s = solve(
-            p, 1e3, false,
+            p, kShortRadius, false,
             [&](const Vec &x) {
                 ++seen;
                 if (seen > stop_at) {

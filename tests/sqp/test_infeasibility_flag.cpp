@@ -883,22 +883,6 @@ Quadratic feasible_at_three_only() {
     return m;
 }
 
-/// Three variables and one inequality.
-Quadratic one_row_in_a_box() {
-    Quadratic m;
-    m.rows_i = 1;
-    m.hessian = symmetric(3, {2, 0, 0, 0, 0, 0, 0, 0, 1});
-    m.gradient = Vec{{-2.0, -1.0, -1.0}};
-    m.shift = Vec::Constant(1, 0.5);
-    m.lo = Vec{{-kInf, -kInf, 0.0}};
-    m.up = Vec{{-1.0, kInf, 2.0}};
-    m.start = Vec{{-0.75, 2.25, -2.75}};
-    m.linear = {Vec{{-0x1.3333333333334p-2, 0.0, -0x1.3333333333334p-2}}};
-    const double q = 0x1.999999999999ap-4;
-    m.square = {symmetric(3, {-q, q, 0, q, q, 0, 0, 0, 2 * q})};
-    return m;
-}
-
 /// Three variables, one equality and one inequality.
 Quadratic two_rows_in_a_box() {
     Quadratic m;
@@ -928,6 +912,26 @@ Model feasible_at_the_start_only() {
     m.iq_jac = [](const Vec &x) { return Mat{{0.5 * x(0) * (x(0) - 1.5) * (x(0) - 4.0)}}; };
     m.curvature = [](const Vec &x, const Vec &, const Vec &li) {
         return Mat{{li(0) * 0.5 * (3.0 * x(0) * x(0) - 11.0 * x(0) + 6.0)}};
+    };
+    return m;
+}
+
+/// A row c(x) <= 0 on -1.5 <= x <= 10, from 2, where c = 2 with the slope -1: the first step goes
+/// to 4, where c = -1 with the slope 0. Nothing holds the solve there, and the next step goes to 0,
+/// where the objective x^2/2 is least. There c = 1 with the slope 1/2, and the linearized row has
+/// no solution within the bounds. The violation has a strict local minimum 1/2 at -1.
+Model feasible_after_the_first_step_only() {
+    const auto c = [](double x) {
+        return test_support::curve_through(
+            {{-1.0, 0.5, 0.0, 1.0}, {0.0, 1.0, 0.5}, {2.0, 2.0, -1.0}, {4.0, -1.0, 0.0}}, x);
+    };
+    Model m(Vec::Constant(1, 2.0), 10.0);
+    m.lo(0) = -1.5;
+    m.rows_i = 1;
+    m.iq = [=](const Vec &x) { return Vec{{c(x(0)).value}}; };
+    m.iq_jac = [=](const Vec &x) { return Mat{{c(x(0)).slope}}; };
+    m.curvature = [=](const Vec &x, const Vec &, const Vec &li) {
+        return Mat{{li(0) * c(x(0)).curvature}};
     };
     return m;
 }
@@ -2093,15 +2097,18 @@ TEST(FeasiblePointHeld, WithTheKernelAPhaseThatEndsWithoutAnObjectiveClaimsNothi
 }
 
 TEST(FeasiblePointHeld, WithTheKernelAnAcceptedIterateCounts) {
-    const Quadratic m = one_row_in_a_box();
+    const Model m = feasible_after_the_first_step_only();
     SqpOptions opts;
-    opts.trust_region_initial = 0.5;
+    opts.trust_region_initial = 10.0;
     const SqpResult r = solve_on(m, opts, true);
+    ASSERT_GE(r.history.size(), 3u) << "the premise";
+    ASSERT_GT(r.history[0].feasibility, 0.5) << "the premise: not the start point";
+    ASSERT_EQ(r.history[1].feasibility, 0.0) << "the premise: the iterate after the first step";
+    ASSERT_GT(r.history[2].feasibility, 0.5) << "the premise";
+    ASSERT_EQ(r.counters.restoration_entries, 1) << "the premise";
     expect_no_claim(r);
-    EXPECT_NEAR(r.feasibility, 0.475, 1e-6);
-    EXPECT_NEAR(r.x(0), -1.0, 1e-6);
-    EXPECT_NEAR(r.x(1), 1.0, 1e-6);
-    EXPECT_NEAR(r.x(2), 1.5, 1e-6);
+    EXPECT_NEAR(r.x(0), -1.0, 1e-5);
+    EXPECT_NEAR(r.feasibility, 0.5, 1e-5);
 }
 
 TEST(FeasiblePointHeld, WithTheKernelAnIterateOfAScaledSolveCounts) {
