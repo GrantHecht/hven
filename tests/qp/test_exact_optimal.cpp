@@ -625,6 +625,52 @@ TEST(ExactOptimal, DeclaredConvexityIsCheckedWithAViolationSize) {
     EXPECT_EQ(out.declared_k, std::nullopt);
 }
 
+TEST(ExactOptimal, DeclaredConvexityAboveTheSizeLimitReadsOnlyTheDiagonal) {
+    constexpr std::size_t n = 65;
+    Claim large{problem(Dense(n, Values(n)), Values(n),
+                        std::vector<hven::known_answers::Sides>(n, {-1.0, 1.0})),
+                Values(n),
+                {},
+                Values(n),
+                std::vector<LabelState>(n, kS)};
+    large.declared = true;
+    for (std::size_t j = 0; j < n; ++j) {
+        large.q.h[j][j] = 1.0;
+    }
+    const auto read = [&] { return large.judged(Report::kDeclared, List{}); };
+
+    large.low_rank = {1, 0, 1, {}, {}, {2.0}};
+    OptimalReading out = read();
+    // H00 = 1 - 2^2 = -3, beyond the shift 2^-46.
+    EXPECT_EQ(out.false_word, "declared convex and is not");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+
+    large.low_rank.v = {1.0 + 0x1p-52};
+    out = read();
+    // H00 = -(2^-51 + 2^-104), so H00 + 2^-46 > 0.
+    EXPECT_EQ(out.false_word, "");
+    EXPECT_EQ(out.declared, Declared::kNotLooked);
+
+    large.low_rank.v = {1.0 + 0x1p-46};
+    out = read();
+    // H00 = -(2^-45 + 2^-92), so H00 + 2^-46 < 0.
+    EXPECT_EQ(out.false_word, "declared convex and is not");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+
+    large.low_rank = {};
+    large.q.h[n - 1][n - 1] = -1.0;
+    out = read();
+    EXPECT_EQ(out.false_word, "declared convex and is not");
+    EXPECT_EQ(out.declared, Declared::kIndefinite);
+
+    large.q.h[n - 1][n - 1] = 1.0;
+    large.low_rank = {2, 0, 1, {}, {}, {1.0, 1.0}};
+    out = read();
+    // H00 = H11 = 0 and H01 = -1: indefinite, but with no negative diagonal entry.
+    EXPECT_EQ(out.false_word, "");
+    EXPECT_EQ(out.declared, Declared::kNotLooked);
+}
+
 TEST(ExactOptimal, DeclaredConvexityUsesPositiveDiagonalsAndNonzeroRows) {
     Claim c{problem({{1.0, 0.0}, {0.0, 0.0}}, {0.0, 0.0}, {{-1.0, 1.0}, {-1.0, 1.0}}),
             {0.0, 0.0},

@@ -21,9 +21,10 @@ namespace hven::kernel_test {
 /// The sentence that is judged:
 ///
 ///   The returned x, y and z pass the first-order tests of a finished point, column by column, and
-///   H is diagonal without a negative entry, or the caller declared it convex and its whole H is
-///   semidefinite apart from a violation of at most 2^-46 times the largest diagonal entry of S,
-///   or a Cholesky factorization in double precision of the reduced Hessian over all free labels
+///   H is diagonal without a negative entry, or the caller declared it convex and its whole H, or
+///   above kMostDeclaredVariables nonempty rows only its diagonal, is semidefinite apart from a
+///   violation of at most 2^-46 times the largest diagonal entry of S, or a Cholesky factorization
+///   in double precision of the reduced Hessian over all free labels
 ///   and over the list J together gave every pivot above its rounding. The first-order part and
 ///   the declared curvature are exact; the factorization is no proof.
 ///
@@ -48,7 +49,8 @@ namespace hven::kernel_test {
 ///   - the list of the kernel has a label twice, or one that cannot be in J, or lacks one of J. The
 ///     kernel may name more than J, because it rounds its limit up: that only asks for more;
 ///   - "certified", if strict_defect() refuses it;
-///   - declared convex where the exact H has a violation above that bound.
+///   - declared convex where the exact H has a violation above that bound; above the size only a
+///     diagonal violation is seen.
 ///
 /// A MISS is not one, and is counted apart: the reduced Hessian over the superbasic labels and the
 /// list is not positive definite. A factorization in double can pass all the same.
@@ -76,7 +78,7 @@ struct OptimalReading {
         kNotAsked, ///< no accepted declaration is behind the word
         kSemidefinite,
         kIndefinite,
-        kNotLooked, ///< more than kMostDeclaredVariables with an entry
+        kNotLooked, ///< above kMostDeclaredVariables with an entry; no diagonal violation found
     };
     std::string false_word; ///< empty: none
     Reduced reduced = Reduced::kNotAsked;
@@ -92,6 +94,7 @@ struct OptimalReading {
 /// The rows squared times the rows and free labels, and the cube of the free labels: the products
 /// of the two eliminations. A double: no product of sizes wraps. strict_defect() has no limit.
 inline constexpr double kMostWork = 0x1p18;
+/// Above this many nonempty rows only the diagonal is read; other indefiniteness is not seen.
 inline constexpr std::size_t kMostDeclaredVariables = 64;
 inline bool too_large(double rows, double free) {
     return rows * rows * (rows + free) > kMostWork || free * free * free > kMostWork;
@@ -327,10 +330,6 @@ inline void read_declared(const detail::cert::SymCsrView &h, const ExactHessian 
             active.push_back(i);
         }
     }
-    if (active.size() > kMostDeclaredVariables) {
-        out.declared = Declared::kNotLooked;
-        return;
-    }
     Dyadic s = dy_zero();
     if (h.outer != nullptr) {
         for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -343,6 +342,25 @@ inline void read_declared(const detail::cert::SymCsrView &h, const ExactHessian 
                 }
             }
         }
+    }
+    if (active.size() > kMostDeclaredVariables) {
+        Dyadic shift = s;
+        shift.exp -= 46;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            Dyadic diagonal = dy_zero();
+            for (const auto &[j, value] : rows[i]) {
+                if (j == i) {
+                    diagonal = dy_add(diagonal, value);
+                }
+            }
+            if (dy_sign(dy_add(diagonal, shift)) < 0) {
+                out.declared = Declared::kIndefinite;
+                out.false_word = "declared convex and is not";
+                return;
+            }
+        }
+        out.declared = Declared::kNotLooked;
+        return;
     }
     if (is_psd(integer_hessian(rows, active, s, std::nullopt))) {
         out.declared = Declared::kSemidefinite;
