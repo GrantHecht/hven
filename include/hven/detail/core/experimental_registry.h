@@ -434,6 +434,7 @@
     X(ProbeDefault,   4294967280u, "test.probe_default",  bool)                                    \
     X(ProbeRetypedV2, 4294967282u, "test.probe_retyped",  double)                                  \
     X(ProbeInteger,   4294967284u, "test.probe_integer",  Index)                                   \
+    X(ProbeDouble,    4294967285u, "test.probe_double",   double)                                  \
     X(QpProbe,        4294967286u, "qp.test_probe",       bool)                                    \
     X(QpProbeCounting, 4294967288u, "qp.test_probe_counting", bool)
 // The QP-layer probe: a QP-dump-recorded key whose default (true) differs from its absent value
@@ -451,7 +452,9 @@
       "A key whose default a later release flipped to true (tests only).")                         \
     X(4294967282u, probe_retyped, 0.0, kNoAbsent, r_ge(0.0), "0.2.1",                              \
       "The double successor of a retyped bool key (tests only).")                                  \
-    X(4294967284u, probe_integer, 1, 1, r_ge(1.0), "0.2.1", "An integer key (tests only).")
+    X(4294967284u, probe_integer, 1, 1, r_ge(1.0), "0.2.1", "An integer key (tests only).")        \
+    X(4294967285u, probe_double, 0.0, kNoAbsent, r_any(), "0.2.1",                                 \
+      "An unbounded double key (tests only).")
 #define HVEN_DETAIL_EXPERIMENTAL_TEST_REMOVED(X)                                                   \
     X(4294967281u, ProbeRetyped, "test.probe_retyped", kRetyped, "0.2.1", "double (id 4294967282)") \
     X(4294967283u, ProbeRemoved, "test.probe_removed", kRemoved, "0.2.1",                          \

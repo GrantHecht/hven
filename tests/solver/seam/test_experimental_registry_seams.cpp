@@ -10,9 +10,11 @@
 //
 // The rows describe a LATER release: `test.probe_default` (bool, default true),
 // `test.probe_retyped` retyped bool -> double (old id tombstoned kRetyped), `test.probe_removed`
-// tombstoned kRemoved, `test.probe_integer` (Index, >= 1), and `test.probe` (bool). The tags below
-// are declared with the production tag macro, as an old or a new consumer's header would.
+// tombstoned kRemoved, `test.probe_integer` (Index, >= 1), `test.probe_double` (unbounded double),
+// and `test.probe` (bool). The tags below are declared with the production tag macro, as an old or
+// a new consumer's header would.
 
+#include <cmath>
 #include <fstream>
 #include <functional>
 #include <sstream>
@@ -45,6 +47,7 @@ HVEN_DETAIL_EXPERIMENTAL_TAG(TestProbe, 4294967295u, "test.probe", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeDefault, 4294967280u, "test.probe_default", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRetypedV2, 4294967282u, "test.probe_retyped", double)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeInteger, 4294967284u, "test.probe_integer", hven::Index)
+HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeDouble, 4294967285u, "test.probe_double", double)
 HVEN_DETAIL_EXPERIMENTAL_TAG(QpProbeCounting, 4294967288u, "qp.test_probe_counting", bool)
 // The "old header": keys the library has since retyped or removed.
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRetyped, 4294967281u, "test.probe_retyped", bool)
@@ -124,6 +127,52 @@ TEST(ExperimentalRegistrySeam, ByNameRoundTripsInDumpSpelling) {
     EXPECT_EQ(replay, o);
     // The key's range (finite, >= 0) refuses inf.
     EXPECT_THROW(o.set("test.probe_retyped", "inf"), std::invalid_argument);
+}
+
+TEST(ExperimentalRegistrySeam, DoublesAreReadAsStdFromCharsReadsThem) {
+    ExperimentalOptions o;
+    const std::pair<std::string, double> accepted[] = {
+        {"0.5", 0.5},
+        {"-0.25", -0.25},
+        {"1e-3", 1e-3},
+        {"1E3", 1E3},
+        {".5", .5},
+        {"5.", 5.},
+        {"4.9406564584124654e-324", 4.9406564584124654e-324},
+        {"1e-310", 1e-310},
+        {"1.7976931348623157e308", 1.7976931348623157e308},
+    };
+    for (const auto &[text, expected] : accepted) {
+        o.set("test.probe_double", text);
+        EXPECT_EQ(o.get<probe::ProbeDouble>(), expected) << text;
+    }
+    for (const char *text : {"inf", "INF", "infinity", "-inf"}) {
+        o.set("test.probe_double", text);
+        EXPECT_TRUE(std::isinf(o.get<probe::ProbeDouble>())) << text;
+        EXPECT_EQ(std::signbit(o.get<probe::ProbeDouble>()), text[0] == '-') << text;
+    }
+
+    const std::string refused[] = {
+        "",
+        " 1",
+        "1 ",
+        "+1",
+        "0x1p3",
+        "-0x1",
+        "1,5",
+        "1e",
+        "1e400",
+        "1e-400",
+        "1.0f",
+        std::string("1"
+                    "\0"
+                    "2",
+                    3),
+        "--1",
+        "- 1",
+    };
+    for (const std::string &text : refused)
+        EXPECT_THROW(o.set("test.probe_double", text), std::invalid_argument) << text;
 }
 
 TEST(ExperimentalRegistrySeam, ByNameTypedValueConversionRules) {

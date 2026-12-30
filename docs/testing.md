@@ -1689,10 +1689,10 @@ Cost to production: none; the injector and its reads compile only under `HVEN_TE
 (`HVEN_DETAIL_EXPERIMENTAL_TEST_KEYS`, `_TEST_OPTIONS`, `_TEST_REMOVED`): a live `test.probe`
 (bool), and rows describing a LATER release than the one built (`test.probe_default` whose
 default is true, `test.probe_retyped` retyped from bool to double with its old id tombstoned,
-`test.probe_removed` tombstoned, `test.probe_integer`). They exist because the production
-registry is empty when the interface lands, so without them only the unknown-name refusal is
-reachable; with them every refusal of `ExperimentalOptions` (removed, retyped, wrong type, out of
-range, wrong engine) has a test that fails when the refusal is deleted
+`test.probe_removed` tombstoned, `test.probe_integer`, `test.probe_double`). They exist because
+the production registry is empty when the interface lands, so without them only the unknown-name
+refusal is reachable; with them every refusal of `ExperimentalOptions` (removed, retyped, wrong
+type, out of range, wrong engine) has a test that fails when the refusal is deleted
 (`tests/solver/seam/test_experimental_registry_seams.cpp`, in `hven_solver_seam_tests`, which
 takes the whole library from `hven_testing_library`). The same executable proves that an
 ADDITION to the registry moves nothing stable: with the probe rows present the option sizes equal
