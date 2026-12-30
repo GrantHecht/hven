@@ -406,27 +406,33 @@ FailingNlp::Rule at_repeated_objective_call(int which) {
     };
 }
 
-// undefined_strip whose objective is also missing, IMPURE again, at every return of the proximal
-// phase. The calls are read off the solve itself: whether the phase, once refused, takes another
-// step, and so returns from another x, is decided by the last bits of the projection.
-ProblemPtr undefined_strip_without_returns(Failure how) {
-    const FailingNlp::Rule strip = undefined_strip()->fails;
+// @p make's problem whose objective is also missing, IMPURE again, at every return of the first
+// restoration. The calls are read off the solve itself: whether the phase, once refused, takes
+// another step, and so returns from another x, is decided by the last bits of the projection. A
+// phase refused every time ends by its own convergence; @p refusals bounds the search.
+ProblemPtr without_returns(ProblemPtr (*make)(), const hven::IpmOptions &options, Failure how,
+                           std::size_t refusals) {
+    const FailingNlp::Rule own = make()->fails;
     std::vector<int> returns;
     for (;;) {
-        const ProblemPtr p = undefined_strip();
+        const ProblemPtr p = make();
         p->how = how;
-        p->fails = [strip, returns](Callback c, ConstVecRef x, int call, int repeat) {
-            return strip(c, x, call, repeat) ||
+        p->fails = [own, returns](Callback c, ConstVecRef x, int call, int repeat) {
+            return (own && own(c, x, call, repeat)) ||
                    (c == Callback::kF && repeat > 0 &&
                     std::find(returns.begin(), returns.end(), repeat) != returns.end());
         };
         const FailingNlp fresh = *p;
-        const SolveRun r = solve(p, proximal_options());
-        // The phase tightens its tolerances once, so two refusals end it.
-        if (r.exits.empty() || r.exits.front() != "resumed" || returns.size() > 2)
+        const SolveRun r = solve(p, options);
+        if (r.exits.empty() || r.exits.front() != "resumed" || returns.size() > refusals)
             return std::make_shared<FailingNlp>(fresh);
         returns.push_back(r.repeats_at_exit.front());
     }
+}
+
+// The proximal phase tightens its tolerances once, so two refusals end it.
+ProblemPtr undefined_strip_without_returns(Failure how) {
+    return without_returns(undefined_strip, proximal_options(), how, 2);
 }
 
 bool converged(SolveStatus s) {
@@ -487,7 +493,10 @@ TEST(IpmEvaluationContainment, AFeasibilityPhaseEndingWhereTheObjectiveIsUndefin
             ASSERT_EQ(r.result.x.size(), 2);
             EXPECT_LT(r.result.x[1], 0.05);
             EXPECT_LE(r.result.feasibility, 1e-6);
-            EXPECT_EQ(r.result.lambda.size(), 1);
+            EXPECT_EQ(r.result.g.size(), 1);
+            EXPECT_TRUE(std::isnan(r.result.stationarity));
+            ASSERT_EQ(r.result.lambda.size(), 1);
+            EXPECT_NE(r.result.lambda[0], 0.0);
             EXPECT_EQ(p->failures, 1);
             EXPECT_EQ(p->asked_again, 0);
         }
@@ -849,6 +858,45 @@ TEST(IpmEvaluationContainment, AProximalPhaseConvergedWhereTheObjectiveFails) {
         // Each failed trial of the strip, and the exit.
         EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
     }
+}
+
+// WHAT THAT EXIT RETURNS, in both restorations: only the objective is missing, so nothing is
+// cleared. lambda, z and the warm start are the restoration problem's, for which no row, residual
+// or extension is reported, and return_best replaces nothing.
+TEST(IpmEvaluationContainment, ARestorationThatCannotReturnKeepsItsMultipliers) {
+    for (const bool proximal : {false, true})
+        for (const bool return_best : {false, true})
+            for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+                SCOPED_TRACE(testing::Message() << (proximal ? "proximal" : "nested")
+                                                << (return_best ? ", return_best, " : ", ")
+                                                << (how == Failure::kNaN ? "NaN" : "throw"));
+                hven::IpmOptions o = proximal ? proximal_options() : quiet_options();
+                if (return_best)
+                    o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
+                const ProblemPtr p = without_returns(blocked_descent, o, how, 100);
+                hven::IpmSolver solver(o);
+                hven::Problem problem(p);
+                const hven::IpmResult r = solver.solve(problem, p->x0);
+                ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+                ASSERT_EQ(r.stop_reason, StopReason::kNonFiniteIterate) << r.message;
+                EXPECT_EQ(r.evaluation_errors.count, p->failures);
+                EXPECT_NEAR(std::abs(r.x[0]), 1.0, 1e-6);
+                EXPECT_EQ(p->failed_x, r.x);
+                EXPECT_FALSE(r.returned_best_iterate);
+                ASSERT_EQ(r.lambda.size(), 1);
+                EXPECT_NE(r.lambda[0], 0.0);
+                ASSERT_EQ(r.z.size(), 2);
+                EXPECT_LT(r.z[1], 0.0);
+                EXPECT_EQ(r.warm_start.x(), r.x);
+                EXPECT_EQ(r.warm_start.lambda(problem), r.lambda);
+                EXPECT_EQ(r.warm_start.z(), r.z);
+                EXPECT_TRUE(r.warm_start.extensions().empty());
+                EXPECT_TRUE(std::isnan(r.f));
+                EXPECT_EQ(r.g.size(), 0);
+                EXPECT_TRUE(std::isnan(r.stationarity));
+                EXPECT_TRUE(std::isnan(r.feasibility));
+                EXPECT_TRUE(std::isnan(r.complementarity));
+            }
 }
 
 // IMPURE (at_repeated_objective_call is not enough here: a feasibility phase asks for the

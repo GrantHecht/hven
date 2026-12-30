@@ -190,8 +190,10 @@ enum class QpInexactDisposition {
 /// iterate in full on that exit (returned_best_iterate set) when it recorded
 /// one, and otherwise the failed point with its multipliers cleared
 /// (returned_best_iterate false). Exception: when only the final measurement of
-/// the returned point fails (StopReason::kNonFiniteIterate), the last accepted
-/// iterate is returned with its multipliers, whatever return_best says.
+/// the returned point fails (SQP), or only its objective's value is missing after a
+/// feasibility phase or a restoration (interior-point; both
+/// StopReason::kNonFiniteIterate), the last accepted iterate is returned with its
+/// multipliers, whatever return_best says.
 enum class SolveStatus {
     kOptimal = 0,
     kAcceptable = 1,
@@ -296,6 +298,13 @@ enum class StopReason {
     /// whose evaluation failed -- with its multipliers cleared; the residual
     /// fields report what its evaluation measured, NaN where it measured
     /// nothing. Both engines.
+    /// Interior-point exception: where only the objective's value is missing, the
+    /// iterate keeps its multipliers and CommonOptions::return_best substitutes
+    /// nothing. That is so at the end of a feasibility phase that the optimality
+    /// phase would start from (that phase's multipliers; the rows are measured, the
+    /// stationarity is NaN), and where restoration cannot return to the original
+    /// problem (the restoration problem's multipliers, also in the warm start; g is
+    /// empty and the residual fields are NaN).
     /// Also, on the SQP engine, a scaled solve that would have ended kOptimal or
     /// kInfeasible, when the final measurement of its point in the caller's units
     /// fails in a quantity this status rests on. The iterate had been evaluated

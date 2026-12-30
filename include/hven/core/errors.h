@@ -43,11 +43,12 @@
 //     where it cannot, the solve ends kNumericalError (kNonFiniteIterate).
 //     Unless CommonOptions::return_best substitutes the best iterate, either
 //     exit returns the point whose evaluation failed with its multipliers
-//     cleared (solver_status.h states which exits roll back). A solve whose
-//     final measurement at its last accepted iterate fails returns that iterate
-//     with its multipliers; only the values that could not be measured read NaN,
-//     the objective value included. (The SQP engine takes such a measurement on a
-//     scaled solve, after the iterate was evaluated with success.)
+//     cleared (solver_status.h states which exits roll back, and where the
+//     interior-point engine keeps the multipliers because only the objective's
+//     value is missing). A solve whose final measurement at its last accepted iterate fails
+//     returns that iterate with its multipliers; only the values that could not be
+//     measured read NaN, the objective value included. (The SQP engine takes such a
+//     measurement on a scaled solve, after the iterate was evaluated with success.)
 //     ONE EXCEPTION, SQP engine: when the Lagrangian Hessian is the only
 //     non-finite quantity at a point (start point included; an EvaluationError
 //     from eval_hess past the start point counts too), the first-order test is

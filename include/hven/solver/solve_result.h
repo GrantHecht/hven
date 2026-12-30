@@ -240,9 +240,10 @@ struct SolveResult {
     /// and every residual column -- with this set, when one was recorded; when none was (a
     /// non-finite start, a phase's first iterate, a failed initial factorization) it returns
     /// the failed point with its multipliers cleared and this false. Exception: when only the
-    /// final measurement of the returned point fails (StopReason::kNonFiniteIterate), nothing is
-    /// substituted: the last accepted iterate is returned with its multipliers, and this keeps
-    /// the value it had. The interior-point engine
+    /// final measurement of the returned point fails (SQP, StopReason::kNonFiniteIterate), or
+    /// only its objective's value is missing after a feasibility phase or a restoration
+    /// (interior-point, on a limit exit too), nothing is substituted: the last accepted iterate
+    /// is returned with its multipliers, and this keeps the value it had. The interior-point engine
     /// substitutes in the last phase that ran, also when the last allowed iteration is the one
     /// that leaves feasibility restoration. The message gains "; returned the best iterate"
     /// whenever it is set. Also set, on both engines, by a callback's
