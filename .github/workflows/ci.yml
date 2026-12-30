@@ -586,8 +586,14 @@ jobs:
       # HVEN_SIMD_ARCH=apple-m1 (-mcpu=apple-m1, the wheel path's own Apple
       # baseline) pins this lane's ISA — same uniform-flag CI posture as the Linux
       # lane's Configure step; see docs/notes/2026-08-16-m3-u0-design.md §2.
+      #
+      # CMAKE_OSX_DEPLOYMENT_TARGET is the oldest macOS the README promises: without
+      # it the build targets the runner's own system, and a call that older systems
+      # do not have compiles here unseen.
       - name: Configure
-        run: cmake --preset macos-clang-release -DHVEN_SIMD_ARCH=apple-m1
+        run: >-
+          cmake --preset macos-clang-release -DHVEN_SIMD_ARCH=apple-m1
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
 
       # `id` so the post-Test steps below can condition on THIS step rather
       # than on the default "nothing has failed yet": every one of them needs a
