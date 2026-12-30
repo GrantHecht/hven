@@ -1975,9 +1975,10 @@ It sits in
 * `on_input(input)` is called before every solve of the kernel, with the input it is given, and only
   reads it.
 
-**Why it is needed.** The adapter refuses a step that is twice above the value at 0 where 0 meets every row, a
-proof that does not hold on the problem as given, a point far off its rows, a number that is not finite, and
-"infeasible" after a point has been found, and it restores its counters and drops the factors when the kernel throws.
+**Why it is needed.** The adapter refuses a step that is twice above the value at 0 where 0 meets every row and
+is itself no answer, a proof that does not hold on the problem as given, a point far off its rows, a number
+that is not finite, and "infeasible" after a point has been found, and it restores its counters and drops the
+factors when the kernel throws.
 No input is known that has the kernel do any of this, and none whose reading fails and then holds after a side was
 let go, which the adapter refuses. **What it is not faithful for:** the state behind a changed
 result, the basis layer's above all, is that of the solve as it was. So a test may read what the adapter

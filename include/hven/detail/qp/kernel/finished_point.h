@@ -10,11 +10,15 @@
 
 /// @file
 /// @brief What the kernel's result says about the point it ends at, beside status and reason: the
-/// tests of a finished point, how the multipliers are to be read, and what holds each variable.
+/// tests of a finished point, how the multipliers are to be read, and what holds each variable. And
+/// the point 0 in place of an end that is next to it.
 ///
 /// Signs: c + H x = A'y + z, so a multiplier of a lower side is >= 0.
 
 namespace hven::detail::kernel {
+
+struct KernelInput;
+struct KernelResult;
 
 /// How KernelResult::row_multipliers and bound_multipliers are to be read. Not derived from their
 /// values: a tested vector can be 0.
@@ -96,5 +100,26 @@ struct FinishedPoint {
     /// Whether the objective can still fall from here.
     DescentSearch search = DescentSearch::kNotAsked;
 };
+
+/// Moves a kOptimal end of minimize() for `in` to x = 0 with its labels, if everything that makes a
+/// point kOptimal has been found to hold there. For a caller to whom 0 is a point of its own, as
+/// the present iterate is to one that solves for a step: a solve that starts at a minimizer can
+/// end beside it by a rounding, with an objective above that at 0.
+///
+/// True: every side that a label is held at is 0, exactly; 0 passes the tests of a finished point
+/// (cert::read_terminal_caps()) with the multipliers of the rows of `r`; and the word on the second
+/// order holds at 0. kConvex and kDeclared speak of H alone. kIndicated and kCertified speak of
+/// the labels too, and hold only if every label that is weakly held at 0 was so at the end of the
+/// solve; the word is then kIndicated. Everything in `r` that speaks of the point is that of 0
+/// then. The labels and the evidence for the second order stay as they are, and so do the counters
+/// and what they say of the way of the solve.
+///
+/// False: `r` is as it was. Also with pairs of sides that cross, and for an end with
+/// KernelResult::fall_since_left, which is measured to the end of the solve.
+///
+/// It reads `in` anew and nothing that a solve has kept. For a thread that does not flush subnormal
+/// numbers, as read_problem().
+/// @throws std::invalid_argument as read_problem(), for an `in` that minimize() refuses
+[[nodiscard]] bool move_end_to_zero(const KernelInput &in, KernelResult &r);
 
 } // namespace hven::detail::kernel

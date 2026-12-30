@@ -23,6 +23,7 @@
 
 #include "model/support/hs_problems.h"
 #include "qp/support/qp_as_nlp_model.h"
+#include "sqp/support/ends_above_zero.h"
 #include "support/sqp_walk.h"
 
 using namespace hven;
@@ -608,6 +609,26 @@ TEST(ActiveSetKernelDriver, ARungAtTheIterationLimitSaysSo) {
         }
     }
     EXPECT_GE(at_the_limit, 1);
+}
+
+// The start is the solution, and only its multipliers are missing. The answer of the kernel is the
+// step 0 with them: it is taken, and the next test finds the solution.
+TEST(ActiveSetKernelDriver, AStartAtTheSolutionIsFoundOptimal) {
+    for (const bool convex : {false, true}) {
+        SCOPED_TRACE(convex);
+        const QpAsNlpModel m(convex ? hven::test_support::convex_solved_at_zero()
+                                    : hven::test_support::indefinite_solved_at_zero(),
+                             Vec::Zero(convex ? 11 : 7));
+        const Solved r = solve(m, options(true));
+        EXPECT_EQ(r.status, hven::SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.x, m.start_point());
+        EXPECT_EQ(r.kernel.asked, 1);
+        EXPECT_EQ(r.kernel.optimal, 1);
+        EXPECT_EQ(r.counters.steps_accepted, 1);
+        EXPECT_EQ(r.counters.rejected_steps, 0);
+        EXPECT_EQ(r.counters.restoration_entries, 0);
+        expect_sums(r);
+    }
 }
 
 // set_options drops the kernel with the options it was built from, and takes the new key.

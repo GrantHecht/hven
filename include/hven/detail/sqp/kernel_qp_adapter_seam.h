@@ -13,11 +13,12 @@
 // reads it. A fourth sees each input before the kernel is asked. A fifth sees the options of each
 // solve before they are used, and may change them. Everything that follows is the production code.
 //
-// WHY. No input is known for which the kernel, started from a feasible 0, ends above the value at
-// 0, gives a proof that does not hold, a point far off its rows or a number that is not finite,
-// calls a problem infeasible after it has found a point of it, or throws. The adapter has an answer
-// to each. Nor is one known whose reading fails, and holds after a side was let go. And which
-// labels a call starts from can leave no trace in its answer: two answers can have one activity.
+// WHY. No input is known for which the kernel, started from a feasible 0, ends above the value at 0
+// by more than a rounding, gives a proof that does not hold, a point far off its rows or a number
+// that is not finite, calls a problem infeasible after it has found a point of it, or throws. The
+// adapter has an answer to each. Nor is one known whose reading fails, and holds after a side was
+// let go. And which labels a call starts from can leave no trace in its answer: two answers can
+// have one activity.
 //
 // It compiles to nothing without HVEN_TESTING.
 

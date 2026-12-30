@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <tuple>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -15,6 +16,7 @@
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/kernel_sets/ends.h"
+#include "qp/support/kernel_repeat_support.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace {
@@ -1122,6 +1124,154 @@ TEST(FinishedPoint, ASlopeThatRestsOnAMissedRowIsNotCalledUnbounded) {
         EXPECT_EQ(r.optimality.unbounded_withheld, 0);
         EXPECT_EQ(r.optimality.ray_exact, 1);
     }
+}
+
+// ---- the point 0 in place of the end ------------------------------------------------------------
+
+namespace repeat = hven::kernel_test::repeat;
+
+// x0^2 / 2 + coupling x0 x1 + x1 + 3 x2 with x1 >= 0, 1000 x2 >= 0 and x0 + x1 <= 2^-32 from
+// (2^-31, 0, 0). The gradient there is within its tolerance and the last row is missed within its
+// own, so this is the end. The value is 2^-63.
+struct BesideZero {
+    explicit BesideZero(double coupling, double cost = 1.0)
+        : h(3, {{0, 0, 1.0}, {1, 0, coupling}}) {
+        q.cost = {0.0, cost, 3.0};
+        in = q.input();
+        in.hessian = h.view();
+    }
+    [[nodiscard]] KernelResult end(bool certify = false) const {
+        KernelOptions options;
+        options.certify_second_order = certify;
+        KernelStart start =
+            warm({S::kSuperbasic, S::kNonbasic, S::kBasic, S::kNonbasic, S::kBasic}, first);
+        KernelResult r = minimize(in, start, options);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.x, first);
+        return r;
+    }
+    Point first{0x1p-31, 0.0, 0.0};
+    Qp q{{{0.0, 0.0, 1000.0}, {1.0, 1.0, 0.0}},
+         {{0.0, kInf}, {-kInf, 0x1p-32}},
+         {{-4.0, 4.0}, {0.0, 1.0}, {-4.0, 4.0}}};
+    Hessian h;
+    KernelInput in;
+};
+
+void expect_refused(const KernelInput &in, const KernelResult &end) {
+    KernelResult r = end;
+    EXPECT_FALSE(move_end_to_zero(in, r));
+    repeat::expect_same({{}, r}, {{}, end});
+    if (end.finished) {
+        EXPECT_EQ(r.finished->caps.stationarity.largest, end.finished->caps.stationarity.largest);
+        EXPECT_EQ(r.finished->caps.rows.violation_absolute,
+                  end.finished->caps.rows.violation_absolute);
+    }
+}
+
+// Everything that speaks of the point is that of 0, and the exact check says so. A certificate was
+// one for the prices of the end.
+TEST(FinishedPoint, AnEndBesideZeroIsMovedToIt) {
+    for (const auto &[coupling, certify, report] :
+         {std::tuple{0.0, false, Report::kConvex}, std::tuple{1.0, false, Report::kIndicated},
+          std::tuple{1.0, true, Report::kCertified}}) {
+        SCOPED_TRACE(static_cast<int>(report));
+        const BesideZero p(coupling);
+        const KernelResult end = p.end(certify);
+        ASSERT_TRUE(end.finished.has_value());
+        EXPECT_EQ(end.finished->report, report);
+        EXPECT_EQ(end.row_violation_abs, 0x1p-32);
+        EXPECT_EQ(end.row_violation_row, 1);
+        EXPECT_NEAR(end.bound_multipliers[1], 1.0 + coupling * 0x1p-31, 1e-15);
+        KernelResult r = end;
+        ASSERT_TRUE(move_end_to_zero(p.in, r));
+        check(p.in, r);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
+        EXPECT_EQ(r.bound_multipliers, (Point{0.0, 1.0, 0.0}));
+        EXPECT_EQ(r.row_multipliers.size(), 2U);
+        EXPECT_NEAR(r.row_multipliers[0], 0.003, 1e-17);
+        EXPECT_EQ(r.row_multipliers[1], 0.0);
+        EXPECT_EQ(r.row_violation_abs, 0.0);
+        EXPECT_EQ(r.row_violation_row, -1);
+        EXPECT_EQ(r.endpoint_passed, 1);
+        // The value is formed only where a certificate was asked for (KernelOptions).
+        EXPECT_EQ(r.finished->caps.objective.formed(), certify);
+        if (certify) {
+            EXPECT_EQ(end.finished->caps.objective.hi, 0x1p-63);
+            EXPECT_EQ(r.finished->caps.objective.lo, 0.0);
+            EXPECT_EQ(r.finished->caps.objective.hi, 0.0);
+        }
+        EXPECT_EQ(r.finished->report,
+                  report == Report::kConvex ? Report::kConvex : Report::kIndicated);
+        EXPECT_TRUE(r.finished->weakly_held.empty());
+        EXPECT_EQ(r.held_by, end.held_by);
+        EXPECT_EQ(r.labels.state, end.labels.state);
+        EXPECT_EQ(r.iterations, end.iterations);
+    }
+}
+
+// The price of x1 is 9.9e-9 at 0 and above 1e-8, where it begins to count, at the end. A
+// declaration does not speak of the labels, and the list is that of 0.
+TEST(FinishedPoint, AnEndIsNotMovedWhereASideBecomesWeak) {
+    const BesideZero p(4.0, 9.9e-9);
+    const KernelResult end = p.end();
+    ASSERT_TRUE(end.finished.has_value());
+    EXPECT_TRUE(end.finished->weakly_held.empty());
+    expect_refused(p.in, end);
+
+    KernelResult certified = end;
+    certified.finished->report = Report::kCertified;
+    expect_refused(p.in, certified);
+
+    KernelResult declared = end;
+    declared.finished->report = Report::kDeclared;
+    ASSERT_TRUE(move_end_to_zero(p.in, declared));
+    EXPECT_EQ(declared.finished->report, Report::kDeclared);
+    EXPECT_EQ(declared.finished->weakly_held, std::vector<hc::Index>{1});
+
+    KernelResult asked = end; // as if it had been asked for
+    asked.finished->weakly_held = {1};
+    ASSERT_TRUE(move_end_to_zero(p.in, asked));
+    EXPECT_EQ(asked.finished->report, Report::kIndicated);
+}
+
+TEST(FinishedPoint, AnEndThatIsNoneOrNotBesideZeroIsNotMoved) {
+    const BesideZero p(1.0);
+    const KernelResult end = p.end();
+    KernelResult r = end;
+    r.status = KernelStatus::kInexact;
+    expect_refused(p.in, r);
+    r = end;
+    r.finished.reset();
+    expect_refused(p.in, r);
+    r = end;
+    r.fall_since_left.emplace();
+    expect_refused(p.in, r);
+
+    KernelInput in = p.in; // sides that cross within the tolerance, and meet at 0
+    const Point lower{-4.0, 0x1p-40, -4.0};
+    const Point upper{4.0, -0x1p-40, 4.0};
+    in.lower = lower;
+    in.upper = upper;
+    expect_refused(in, end);
+    const Point below{4.0, -1.0, 4.0}; // and by more
+    in.lower = p.in.lower;
+    in.upper = below;
+    expect_refused(in, end);
+
+    in = p.in; // a bound, and then a row, that is held beside 0
+    const Point beside{-4.0, -0x1p-40, -4.0};
+    in.lower = beside;
+    expect_refused(in, end);
+    in = p.in;
+    const Point row_beside{-0x1p-40, -kInf};
+    in.row_lower = row_beside;
+    expect_refused(in, end);
+
+    in = p.in; // 0 is not stationary
+    const Point cost{-0x1p-20, 1.0, 3.0};
+    in.cost = cost;
+    expect_refused(in, end);
 }
 
 } // namespace

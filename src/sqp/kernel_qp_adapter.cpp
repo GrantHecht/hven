@@ -920,12 +920,27 @@ void KernelQpAdapter::Impl::compare(Call &c, const QpSolution &s) const {
 }
 
 // The first point failed against 0. Each way out has its counter.
+//
+// Where 0 meets every row it is tried itself first, with the labels and the multipliers of that
+// point. The value is 0 there, exactly, and everything else is asked of it that is asked of an
+// answer: the tests of the kernel, the word on the second order and the reading, with the bounds of
+// the caller where that makes it inexact. If one of them refuses it, the problem is solved again
+// from 0, as it is where 0 misses a row.
 Refusal KernelQpAdapter::Impl::repeat(Call &c, KernelResult &r, QpSolution &s) {
     ++count.zero_failed;
     c.answer.zero_first_excess = c.answer.zero.excess();
+    if (c.answer.zero.missed == 0.0 && kernel::move_end_to_zero(c.input, r)) {
+        c.answer.report = r.finished->report;
+        s = solution_of(c.data, c.lower, c.upper, r);
+        compare(c, s);
+        if (read_once(c, r, s, {}) == Refusal::kNone) {
+            ++count.zero_repaired;
+            return Refusal::kNone;
+        }
+        c.answer.solution = {}; // the certificate of a refused reading
+    }
     c.answer.zero = {};
-    const KernelStart start = start_from_zero(c.data, r);
-    Refusal why = run(c, start, r, s);
+    Refusal why = run(c, start_from_zero(c.data, r), r, s);
     if (why == Refusal::kNone && r.status == KernelStatus::kInfeasible) {
         ++count.zero_repeat_infeasible;
         return Refusal::kRepeatInfeasible;

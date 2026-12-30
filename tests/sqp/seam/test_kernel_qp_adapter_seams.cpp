@@ -1473,23 +1473,92 @@ class KernelQpAdapterModeSeams : public KernelQpAdapterSigns {
     }
 };
 
-// min x on [0, 1], and the first end is said to be at eta: the value there is above that at 0.
+// min x on [0, 1], and the first end is said to be at eta: the value there is above that at 0. If
+// it is said to have fallen since a point that it left, 0 is not given in its place, and the
+// problem is solved again.
 TEST_F(KernelQpAdapterModeSeams, AValueAboveZeroByTheSmallestNumberIsAbove) {
+    const QpProblem q = one(1.0, 0.0, 1.0);
+    for (const bool left : {false, true}) {
+        SCOPED_TRACE(left);
+        Seam::on_result = [left](int solve, KernelResult &r) {
+            if (solve == 1) {
+                r.x[0] = kEta;
+                if (left) {
+                    r.fall_since_left.emplace();
+                }
+            }
+        };
+        in_both({.qp = q}, [left](const KernelQpAnswer &a, const KernelQpCounters &c) {
+            ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+            EXPECT_EQ(a.solves, left ? 2 : 1);
+            EXPECT_EQ(a.solution.x(0), 0.0);
+            EXPECT_EQ(a.against_zero, ZeroComparison::kHolds);
+            EXPECT_EQ(a.zero_first_excess, kEta);
+            EXPECT_EQ(c.zero_failed, 1);
+            EXPECT_EQ(c.zero_repaired, 1);
+        });
+    }
+}
+
+// The same, and the reading of 0 is said to fail. 0 is then judged as any other answer: it
+// is refused for a reason that no answer survives, and by the bounds of the caller, and the problem
+// is solved again. Without bounds it is given and called inexact.
+TEST_F(KernelQpAdapterModeSeams, AZeroThatTheReadingRefusesIsNotTheAnswer) {
     const QpProblem q = one(1.0, 0.0, 1.0);
     Seam::on_result = [](int solve, KernelResult &r) {
         if (solve == 1) {
             r.x[0] = kEta;
         }
     };
-    in_both({.qp = q}, [](const KernelQpAnswer &a, const KernelQpCounters &c) {
+    const QpInexactBounds bounds{};
+    using Reason = QpCertificateRefusal;
+    for (const auto &[reason, judged] :
+         {std::pair{Reason::kBound, false}, std::pair{Reason::kSign, true},
+          std::pair{Reason::kSign, false}}) {
+        SCOPED_TRACE(static_cast<int>(reason) + (judged ? 100 : 0));
+        const bool given = reason == Reason::kSign && !judged;
+        int readings = 0;
+        Seam::on_reading = [&readings, reason](bool, TerminalCertificate &c) {
+            if (++readings == 1) {
+                c.holds = false;
+                c.reason = reason;
+                c.sign = 1.0;
+                c.dual_sign = 1.0;
+            }
+        };
+        KernelQpAdapter asked{QpOptions{}};
+        const KernelQpAnswer a = asked.solve({.qp = q, .inexact = judged ? &bounds : nullptr});
         ASSERT_TRUE(a.usable()) << to_string(a.refusal);
-        EXPECT_EQ(a.solves, 2);
+        EXPECT_EQ(a.solves, given ? 1 : 2);
+        EXPECT_EQ(readings, given ? 1 : 2);
+        EXPECT_EQ(a.solution.status, given ? QpStatus::kInexact : QpStatus::kOptimal);
+        EXPECT_EQ(a.solution.certificate.holds, !given);
         EXPECT_EQ(a.solution.x(0), 0.0);
-        EXPECT_EQ(a.against_zero, ZeroComparison::kHolds);
-        EXPECT_EQ(a.zero_first_excess, kEta);
-        EXPECT_EQ(c.zero_failed, 1);
-        EXPECT_EQ(c.zero_repaired, 1);
-    });
+        EXPECT_EQ(asked.counters().zero_repaired, 1);
+        EXPECT_EQ(asked.counters().optimal_read_inexact, given ? 1 : 0);
+        if (given) {
+            continue;
+        }
+        // The second solve ends without a point: nothing of the reading of 0 is handed on.
+        Seam::on_result = [](int solve, KernelResult &r) {
+            r.x[0] = kEta;
+            if (solve == 2) {
+                r.status = KernelStatus::kIterationLimit;
+                r.reason = KernelReason::kIterationCap;
+            }
+        };
+        readings = 0;
+        const KernelQpAnswer none = asked.solve({.qp = q, .inexact = judged ? &bounds : nullptr});
+        EXPECT_EQ(none.refusal, Refusal::kIterationLimit);
+        EXPECT_EQ(readings, 1);
+        EXPECT_FALSE(none.solution.certificate.read);
+        EXPECT_FALSE(none.zero.read);
+        Seam::on_result = [](int solve, KernelResult &r) {
+            if (solve == 1) {
+                r.x[0] = kEta;
+            }
+        };
+    }
 }
 
 // 0 misses the row by eta: no reference that refuses an answer, and no promise about it either.

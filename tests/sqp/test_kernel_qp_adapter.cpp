@@ -32,6 +32,7 @@
 
 #include "qp/support/fp_mode.h"
 #include "qp/support/unstable_chain.h"
+#include "sqp/support/ends_above_zero.h"
 
 namespace {
 
@@ -711,6 +712,141 @@ TEST(KernelQpAdapter, AConvexProblemCanFailByTheToleranceOfTheSigns) {
     EXPECT_EQ(adapter.counters().zero_failed, 1);
     EXPECT_EQ(a.zero_first_excess, 0x1p-34);
     expect_sums(adapter.counters());
+}
+
+// The kernel ends beside 0 by a rounding, with a value above 0, and would do so again from 0. The
+// answer is 0, with the multipliers of that end, and the problem is not solved again.
+TEST(KernelQpAdapter, ZeroIsTheAnswerWhereTheEndIsAboveItByRounding) {
+    for (const bool convex : {false, true}) {
+        SCOPED_TRACE(convex);
+        const QpProblem qp = convex ? test_support::convex_solved_at_zero()
+                                    : test_support::indefinite_solved_at_zero();
+        KernelQpAdapter adapter{QpOptions{}};
+        const KernelQpAnswer a = adapter.solve({.qp = qp});
+        ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+        EXPECT_GT(a.zero_first_excess, 0.0); // else the problem has lost its point
+        EXPECT_LT(a.zero_first_excess, 1e-18);
+        EXPECT_EQ(a.solves, 1);
+        EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+        EXPECT_TRUE(a.solution.certificate.holds);
+        EXPECT_EQ(list(a.solution.x), Doubles(static_cast<std::size_t>(qp.n())));
+        EXPECT_EQ(a.against_zero, ZeroComparison::kHolds);
+        EXPECT_EQ(a.zero.value_hi, 0.0);
+        EXPECT_EQ(a.zero.missed, 0.0);
+        EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
+        expect_first_order(qp, a.solution, kInf, 1e-8);
+        const KernelQpCounters &c = adapter.counters();
+        EXPECT_EQ(c.zero_failed, 1);
+        EXPECT_EQ(c.zero_repaired, 1);
+        expect_sums(c);
+    }
+}
+
+// A call that starts at a point of its own, beside 0, and ends there: every price is within its
+// tolerance. The value is above 0.
+struct BesideZero {
+    BesideZero(Problem problem, const Doubles &at, std::vector<B> bounds, Bools rows = {})
+        : p(std::move(problem)), start(vec(at)) {
+        seed.x = start;
+        seed.bound_state = std::move(bounds);
+        seed.ineq_active = std::move(rows);
+    }
+    KernelQpAnswer solve() {
+        KernelQpAnswer a = adapter.solve({.qp = p.qp, .seed = &seed, .start_x = &start});
+        EXPECT_GT(a.zero_first_excess, 0.0); // else the call has ended elsewhere
+        EXPECT_EQ(adapter.counters().zero_failed, 1);
+        EXPECT_EQ(adapter.counters().zero_repaired, 1);
+        expect_sums(adapter.counters());
+        return a;
+    }
+    Problem p;
+    Vec start;
+    QpSolution seed;
+    KernelQpAdapter adapter{QpOptions{}, {.certify = true}};
+};
+
+// x^2 / 2 from 2^-31, where the gradient is within 1e-9.
+TEST(KernelQpAdapter, ZeroIsTheAnswerBesideAMinimizer) {
+    Problem p({0.0}, {-1.0}, {1.0});
+    p.hessian({{1.0}});
+    BesideZero call(p, {0x1p-31}, {B::kFree});
+    const KernelQpAnswer a = call.solve();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.zero_first_excess, 0x1p-63);
+    EXPECT_EQ(a.solves, 1);
+    EXPECT_EQ(a.solution.x(0), 0.0);
+    EXPECT_EQ(a.report, cert::SecondOrder::kConvex);
+}
+
+// x0^2 / 2 + x0 x1 + x1 with x1 >= 0 from (2^-31, 0). The certificate of that end is for its prices
+// and none for 0.
+TEST(KernelQpAdapter, ZeroIsNotCertifiedByTheEndBesideIt) {
+    Problem p({0.0, 1.0}, {-4.0, 0.0}, {4.0, 1.0});
+    p.hessian({{1.0, 1.0}});
+    BesideZero call(p, {0x1p-31, 0.0}, {B::kFree, B::kAtLower});
+    const KernelQpAnswer a = call.solve();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solves, 1);
+    EXPECT_EQ(list(a.solution.x), (Doubles{0.0, 0.0}));
+    EXPECT_EQ(list(a.solution.z), (Doubles{0.0, 1.0}));
+    EXPECT_EQ(a.report, cert::SecondOrder::kIndicated);
+}
+
+// x0^2 / 2 + x0 x1 + 9.9e-9 x1 with x1 >= 0. At (2^-31, 0) the price of x1 is above 1e-8, where it
+// begins to count, so nobody has asked for the curvature along x1. At 0 it is 9.9e-9 and does not
+// count, and (-1, 1) leads down: 0 is not given, and the solve from 0 finds the way.
+TEST(KernelQpAdapter, ZeroIsNotGivenWhereASideHasBecomeWeak) {
+    Problem p({0.0, 9.9e-9}, {-4.0, 0.0}, {4.0, 1.0});
+    p.hessian({{1.0, 1.0}});
+    BesideZero call(p, {0x1p-31, 0.0}, {B::kFree, B::kAtLower});
+    const KernelQpAnswer a = call.solve();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.zero_first_excess, 0x1p-63);
+    EXPECT_EQ(a.solves, 2);
+    EXPECT_NEAR(a.solution.x(0), -1.0, 1e-8);
+    EXPECT_EQ(a.solution.x(1), 1.0);
+    EXPECT_LT(a.zero.value_hi, -0.4);
+}
+
+// 2^-34 x with x <= 2^-40 as a row that is held. 0 meets it, and with the same multiplier every
+// test of the first order would pass there, but the row does not hold 0.
+TEST(KernelQpAdapter, ZeroIsNotGivenBesideAHeldSide) {
+    Problem p({0x1p-34}, {-1.0}, {1.0});
+    p.inequalities({{1.0}}, {0x1p-40});
+    BesideZero call(p, {0x1p-40}, {B::kFree}, {true});
+    const KernelQpAnswer a = call.solve();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.zero_first_excess, 0x1p-74);
+    EXPECT_EQ(a.solves, 2);
+    EXPECT_LE(a.solution.x(0), 0.0);
+    EXPECT_FALSE(a.solution.ineq_active[0]);
+}
+
+// x^2 / 2 with x >= 2^-40 as a row, from 2^-31. 0 misses the row by less than its tolerance and
+// would pass every test. But it is no reference and no answer then.
+TEST(KernelQpAdapter, ZeroIsNotGivenWhereItMissesARow) {
+    Problem p({0.0}, {-1.0}, {1.0});
+    p.hessian({{1.0}});
+    p.inequalities({{-1.0}}, {-0x1p-40});
+    BesideZero call(p, {0x1p-31}, {B::kFree}, {false});
+    const KernelQpAnswer a = call.solve();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.zero_first_excess, 0x1p-63);
+    EXPECT_EQ(a.solves, 2);
+    EXPECT_EQ(a.zero.missed, 0x1p-40);
+}
+
+// 2^-30 x0 + 2^-41 x0^2 - 2^-20 x1 + x1^2 / 2 from (1, 2^-20), its minimizer in x1. At 0 the
+// gradient in x1 is 2^-20.
+TEST(KernelQpAdapter, ZeroIsNotGivenWhereItIsNotStationary) {
+    Problem p({0x1p-30, -0x1p-20}, {-4.0, -4.0}, {4.0, 4.0});
+    p.hessian({{0x1p-40, 0.0}, {0.0, 1.0}});
+    BesideZero call(p, {1.0, 0x1p-20}, {B::kFree, B::kFree});
+    const KernelQpAnswer a = call.solve();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solves, 2);
+    EXPECT_NEAR(a.solution.x(1), 0x1p-20, 1e-9);
+    EXPECT_LT(a.zero.value_hi, 0.0);
 }
 
 // min x - 1/2 x^2 on x = 2^-23. The only point that meets the row fails both times: it is above the

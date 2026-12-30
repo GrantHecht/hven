@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // finished_point.cpp -- detail/qp/kernel/finished_point.h: the end of a solve that has nothing left
-// to release, and what its result says about the point besides (solve.h).
+// to release, what its result says about the point besides (solve.h), and the point 0 in its place.
 
 #include <algorithm>
 #include <cmath>
@@ -389,6 +389,80 @@ void Solve::report_holders() {
         const double z = signs ? out_.bound_multipliers[at(j)] : 0.0;
         out_.held_by[at(j)] = holder(p_, j, out_.labels.side[at(j)], lower[at(j)], upper[at(j)], z);
     }
+}
+
+// The point is moved, not solved for: what the solve has found of the reduced Hessian speaks of H
+// and of the labels, and is used at 0 as far as the labels to ask are the same.
+bool move_end_to_zero(const KernelInput &in, KernelResult &r) {
+    if (r.status != KernelStatus::kOptimal || !r.finished || r.fall_since_left) {
+        return false;
+    }
+    const ProblemReading reading = read_problem(in);
+    const KernelProblem &p = reading.problem;
+    if (reading.crossed >= 0 || !p.snapped.empty()) {
+        return false;
+    }
+    std::vector<cert::Standing> standing;
+    for (std::size_t l = 0; l < p.lower.size(); ++l) {
+        const LabelState state = r.labels.state[l];
+        const NonbasicSide side = r.labels.side[l];
+        if (state == LabelState::kNonbasic &&
+            (side == NonbasicSide::kLower ? p.lower : p.upper)[l] != 0.0) {
+            return false;
+        }
+        standing.push_back(standing_of(state, side));
+    }
+    std::vector<double> x(at(p.cols), 0.0);
+    std::vector<double> price = r.row_multipliers;
+    for (std::size_t i = 0; i < price.size(); ++i) {
+        price[i] = std::ldexp(price[i], -p.exponent[i]);
+    }
+    const std::span<const double> lower = p.lower;
+    const std::span<const double> upper = p.upper;
+    cert::TerminalPoint point =
+        terminal_point(p, lower.subspan(x.size()), upper.subspan(x.size()), x, standing, price);
+    point.form_model = r.finished->caps.objective.formed();
+    FinishedPoint f = *r.finished;
+    std::vector<double> y(price.size());
+    std::vector<double> z(x.size());
+    cert::CapsWork work;
+    f.caps = cert::read_terminal_caps(point, y, z, work);
+    if (!f.caps.passed()) {
+        return false;
+    }
+    cert::weakly_held(point, y, z, work, f.weakly_held);
+    // THE WEAK SIDES ARE READ AGAIN. The price of a held bound contains its part of H x, which is
+    // gone at 0, and the limit of a price, also of one of a row, moves with the gradient. So a side
+    // can be strong at the end of the solve and weak at 0. The factorization behind the word on the
+    // second order was made over the weak labels of that end, without this one, and says nothing of
+    // a direction that leaves it. Then 0 is refused, and the caller goes on as before: it solves
+    // the problem a second time, from 0. A label that is weak no more does no harm: the matrix
+    // without it is a part of the one that was found definite. A certificate was for the prices of
+    // that end, and is none here.
+    if (f.report == cert::SecondOrder::kIndicated || f.report == cert::SecondOrder::kCertified) {
+        const std::vector<Index> &asked = r.finished->weakly_held;
+        if (!std::includes(asked.begin(), asked.end(), f.weakly_held.begin(),
+                           f.weakly_held.end())) {
+            return false;
+        }
+        f.report = cert::SecondOrder::kIndicated;
+    }
+    for (Index j = 0; j < p.cols; ++j) {
+        if (r.labels.state[at(j)] == LabelState::kNonbasic) {
+            r.held_by[at(j)] = holder(p, j, r.labels.side[at(j)], p.bound_lower[at(j)],
+                                      p.bound_upper[at(j)], z[at(j)]);
+        }
+    }
+    const bool missed = f.caps.rows.violation_absolute > 0.0; // within the tolerance
+    r.row_violation_abs = missed ? f.caps.rows.violation_absolute : 0.0;
+    r.row_violation_row = missed ? static_cast<Index>(f.caps.rows.row) : -1;
+    r.endpoint_passed = 1; // all rows are met within the tolerance, exactly
+    r.shift.assign(r.shift.size(), 0.0);
+    r.finished = std::move(f);
+    r.x = std::move(x);
+    r.row_multipliers = std::move(y);
+    r.bound_multipliers = std::move(z);
+    return true;
 }
 
 } // namespace hven::detail::kernel

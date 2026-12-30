@@ -31,7 +31,8 @@
 /// So lambda = -y and z = z. A PROOF OF INFEASIBILITY HAS SIGNS OF ITS OWN: its y is taken as it
 /// is, with y >= 0 on the rows of Ai.
 ///
-/// WHAT DECIDES. An answer is kOptimal if the kernel has called it so, whose tests are strict, AND
+/// WHAT DECIDES. An answer is kOptimal if the kernel has called it so, whose tests are strict, or
+/// has found the same tests to hold at 0 in its place (kernel::move_end_to_zero), AND
 /// detail::terminal_certificate, which is rounded, holds for it in the data of the QpProblem, as
 /// for an answer of the walk. Neither alone makes an answer optimal. "Infeasible" is given only
 /// with crossed bounds or with a y that cert::verify_farkas_exact has accepted once more, on the
@@ -99,7 +100,7 @@ enum class KernelQpRefusal : std::uint8_t {
     kInexactRefused, ///< qp_inexact_verdict with KernelQpRequest::inexact refuses the answer
     kNotFinite,
     /// 0 meets every row exactly, and the model is above its value there: twice, the second time
-    /// from 0.
+    /// from 0. And 0 itself has not passed the tests of an answer.
     kWorseThanZero,
     kRepeatInfeasible, ///< the first solve gave a point, and the one from 0 "infeasible"
     kTimeLimit,
@@ -119,12 +120,14 @@ struct KernelQpCounters {
     Index seeded = 0;
     Index warm = 0;
 
-    // The test against x = 0 (ZeroStepReading). Where it fails for the first answer, the problem is
-    // solved again from 0: zero_failed = zero_repaired + zero_given_unproved + zero_failed_again +
-    // zero_repeat_no_point + zero_repeat_infeasible + zero_repeat_refused.
+    // The test against x = 0 (ZeroStepReading). Where it fails for the first answer, 0 itself is
+    // the answer if it meets every row and passes all tests of one (kernel::move_end_to_zero, and
+    // the reading). Otherwise the problem is solved again from 0. So zero_failed = zero_repaired +
+    // zero_given_unproved + zero_failed_again + zero_repeat_no_point + zero_repeat_infeasible +
+    // zero_repeat_refused.
     Index zero_read = 0;
     Index zero_failed = 0;
-    Index zero_repaired = 0;          ///< the second answer passed it and was given
+    Index zero_repaired = 0;          ///< 0 itself, or a second answer that passed it, was given
     Index zero_given_unproved = 0;    ///< it failed too and was given: KernelQpAnswer::zero_holds
     Index zero_failed_again = 0;      ///< kWorseThanZero
     Index zero_repeat_no_point = 0;   ///< the second solve ended without a point
@@ -163,9 +166,11 @@ struct KernelQpCounters {
 /// instance.
 ///
 /// It can fail for a right answer. For a convex problem it does so by no more than the tolerances
-/// of the tests explain, and 0 is then as good an answer within them. If 0 misses a row, it is no
-/// feasible point, and the allowance prices the closing of the row to first order only: where the
-/// model curves downwards along the step, even the only feasible point can fail.
+/// of the tests explain, and at any minimizer next to 0 by a rounding of the step. 0 can be as good
+/// an answer then, and is given if it passes the tests itself (KernelQpCounters::zero_repaired). If
+/// 0 misses a row, it is no feasible point, and the allowance prices the closing of the row to
+/// first order only: where the model curves downwards along the step, even the only feasible point
+/// can fail.
 struct ZeroStepReading {
     bool read = false;
     /// The largest amount by which 0 misses a row, exactly. 0: it meets all of them.
@@ -318,7 +323,7 @@ struct KernelQpAnswer {
     /// The numbers of the last point: that of `solution`, with its multipliers, if there is an
     /// answer. Where 0 meets every row, no answer is given that is above the value at 0.
     ZeroStepReading zero;
-    /// With two solves: the amount by which the first point failed; it can be +inf.
+    /// The amount by which the point of the first solve failed, if it did; it can be +inf.
     double zero_first_excess = 0.0;
 
     /// Without an answer, with KernelQpRequest::give_last_point, and if the kernel has made a
@@ -336,7 +341,9 @@ struct KernelQpAnswer {
 
     // What the kernel said in its last solve, also without an answer. For reports: no decision is
     // to be made with it.
-    int solves = 0; ///< 0: it was not asked, and the rest says nothing. 2: the second is from 0
+    /// 0: it was not asked, and the rest says nothing. 2: the second is from 0. With 1 the answer
+    /// can be 0 in place of the end of that solve: then zero_first_excess is above 0.
+    int solves = 0;
     kernel::KernelStatus status = kernel::KernelStatus::kNumericalError;
     kernel::KernelReason reason = kernel::KernelReason::kNone;
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
