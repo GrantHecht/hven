@@ -316,7 +316,7 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   `qp.dual_regularization`, `qp.max_schur_border_dimension`, `qp.schur_condition_max`,
   `qp.working_set_algebra`, `qp.independent_working_set`, `advanced.adaptive_dual_regularization`,
   `advanced.adaptive_dual_regularization_max` or `advanced.qp_iteration_limit_retry`.
-- **What it cannot do** (entries 42 and 43 of [known-limitations.md](docs/known-limitations.md)).
+- **What it cannot do** (entries 42, 43 and 46 of [known-limitations.md](docs/known-limitations.md)).
   - If the Hessian couples the variables and more than 3000 variables and constraints strictly
     between their limits must move at once, a QP can end without an answer, and the solve can fail.
     Leave the key off for such problems.

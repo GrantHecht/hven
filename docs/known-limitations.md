@@ -611,6 +611,16 @@ experimental options).*
     3500 variables the walk takes 1 iteration and the kernel 3, none of whose subproblems gets an
     answer (the steps are its last points). With a diagonal `H` the same size is solved in 1.
     *Today:* leave the key off for a large problem with many free variables and a coupled Hessian.
+46. **With exact second derivatives an `optimal` point can still be left by a combined move.** The
+    check at the end looks for a way down by negative curvature. It asks each bound and each row
+    that holds with a multiplier of zero alone. It does not look for a step that needs two or more
+    of them to move together, so the solve can stop at a first-order point that such a step would
+    improve. Problems where many variables can end at the same bound are the likely ones. The
+    message then says `second order not verified` ([statuses.md](statuses.md)). *Example:* minimize
+    -x y with x and y in [0, 1], started at (0, 0). The solve ends there: the objective does not
+    change if x or y moves alone, and falls if both do. *Today:* solve from another start point.
+    Quasi-Newton second derivatives (`hessian_mode` `kLbfgsDamped`) can take a path that avoids
+    such points, but a solve that starts at one ends there too, and its message has no remark.
 
 ## Options and interface
 
