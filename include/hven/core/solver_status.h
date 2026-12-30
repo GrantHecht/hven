@@ -327,8 +327,9 @@ enum class StopReason {
     /// by its minor-iteration cap is kSubproblemIterationLimit instead. SQP.
     kSubproblemFailure = 9,
     /// Feasibility restoration was requested and could not be serviced: the
-    /// request came from inside a restoration sub-solve, or the per-solve entry
-    /// cap was spent. Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
+    /// request came from inside a restoration sub-solve, the per-solve entry
+    /// cap was spent, or no step had been accepted since the last restoration.
+    /// Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
     kRestorationRefused = 10,
     /// Restoration ended at a point where the model is not finite. Verdict
     /// kNumericalError. SQP. (An infeasible verdict stays kInfeasible when only

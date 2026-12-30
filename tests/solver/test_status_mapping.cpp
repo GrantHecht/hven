@@ -446,6 +446,10 @@ TEST(StatusMapping, SqpNumericalErrorWordsEachRestorationCauseDistinctly) {
     };
     EXPECT_TRUE(has(causes[0], "QP subproblem failed"));
     EXPECT_TRUE(has(causes[1], "could not be serviced"));
+    // All three causes: the stop reason alone does not tell them apart.
+    EXPECT_TRUE(has(causes[1], "from inside restoration"));
+    EXPECT_TRUE(has(causes[1], "entry cap spent"));
+    EXPECT_TRUE(has(causes[1], "no step accepted since the last restoration"));
     EXPECT_TRUE(has(causes[2], "not finite"));
     EXPECT_TRUE(has(causes[3], "without a claim"));
     EXPECT_TRUE(has(

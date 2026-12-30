@@ -262,7 +262,8 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                        : with_detail("numerical error: the QP subproblem failed", detail);
         case StopReason::kRestorationRefused:
             return "numerical error: feasibility restoration was requested and could not be "
-                   "serviced (a request from inside restoration, or the entry cap spent)";
+                   "serviced (a request from inside restoration, the entry cap spent, or no step "
+                   "accepted since the last restoration)";
         case StopReason::kRestorationNonFinite:
             return "numerical error: feasibility restoration ended where the model is not finite";
         case StopReason::kRestorationNoClaim:
