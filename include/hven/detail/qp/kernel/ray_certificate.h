@@ -33,9 +33,9 @@
 /// an entry for every label. The rate towards a side of a slack is always the sum over its row,
 /// never the entry of the slack. Rows are the stored ones, scaled, unless it says otherwise.
 ///
-/// Free functions of a strict-FP translation unit under FpEnvGuard; no solver state, no allocation.
-/// Every sum on which something is decided is formed without rounding
-/// (hven::detail::ExactAccumulator).
+/// Free functions of a strict-FP translation unit under FpEnvGuard; no solver state. Storage for a
+/// low-rank part is prepared before the guard. Every sum on which something is decided is formed
+/// without rounding (hven::detail::ExactAccumulator).
 
 namespace hven::detail::cert {
 
@@ -160,9 +160,9 @@ struct SideReading {
 
 /// What is proved about the points x + t d, t >= 0, as real numbers.
 struct RayReport {
-    /// The curvature is negative, or every component of H d is 0, or x misses no side of a row, all
-    /// exactly. Otherwise the slope can come from the rows that x misses: it can be another one, or
-    /// none, at the points that meet them.
+    /// The curvature is negative, or S d = 0 and every inner product of d with a column of U and V
+    /// is 0, or x misses no side of a row, all exactly. Otherwise the slope can come from the rows
+    /// that x misses: it can be another one, or none, at the points that meet them.
     bool stands = false;
     /// The same, and no finite side is approached. Then: if any point meets all bounds and rows,
     /// the objective has no lower limit.

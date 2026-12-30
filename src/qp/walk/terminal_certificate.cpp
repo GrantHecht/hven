@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -14,6 +15,7 @@
 
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/kkt/kkt_factor.h>
+#include <hven/detail/qp/kernel/low_rank.h>
 #include <hven/detail/qp/low_rank_hessian.h>
 #include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
@@ -54,36 +56,22 @@ struct ColumnTerms {
     SpMatCM h;
     SpMatCM ae;
     SpMatCM ai;
-    const LowRankHessian *low_rank = nullptr;
-    std::vector<std::vector<double>> u_parts;
-    std::vector<std::vector<double>> v_parts;
+    cert::LowRankView low_rank{};
+    cert::LowRankParts parts;
     bool parts_exact = true;
 
     explicit ColumnTerms(const QpProblem &qp, const LowRankHessian *lr = nullptr,
                          const Vec *x = nullptr)
-        : ae(qp.Ae), ai(qp.Ai), low_rank(lr) {
+        : ae(qp.Ae), ai(qp.Ai) {
         h = qp.H.selfadjointView<Eigen::Upper>();
-        if (low_rank == nullptr || x == nullptr) {
+        if (lr == nullptr || x == nullptr) {
             return;
         }
-        const Index nv = low_rank->vars;
-        const Index p = low_rank->u->cols();
-        const Index q = low_rank->v->cols();
-        u_parts.assign(static_cast<std::size_t>(p), std::vector<double>{});
-        v_parts.assign(static_cast<std::size_t>(q), std::vector<double>{});
-        ExactAccumulator acc;
-        for (Index k = 0; k < p; ++k) {
-            set_inner_product(acc, low_rank->u->col(k).data(), x->data(), nv);
-            if (!exact_parts(acc, u_parts[static_cast<std::size_t>(k)])) {
-                parts_exact = false;
-            }
-        }
-        for (Index j = 0; j < q; ++j) {
-            set_inner_product(acc, low_rank->v->col(j).data(), x->data(), nv);
-            if (!exact_parts(acc, v_parts[static_cast<std::size_t>(j)])) {
-                parts_exact = false;
-            }
-        }
+        const Index nv = lr->vars;
+        low_rank = {nv,           lr->u->cols(), lr->v->cols(), lr->u->data(), lr->theta->data(),
+                    lr->v->data()};
+        parts_exact = cert::low_rank_exact_parts(
+            low_rank, std::span<const double>(x->data(), static_cast<std::size_t>(nv)), parts);
     }
     // Loads (Hx + g + Ae'le + Ai'li)_i into @p acc EXACTLY (cleared first).
     void load(const QpProblem &qp, const Vec &x, const Vec &le, const Vec &li, Index i,
@@ -99,37 +87,14 @@ struct ColumnTerms {
         for (SpMatCM::InnerIterator it(ai, i); it; ++it) {
             acc.add_product({it.value(), li(it.row())});
         }
-        if (low_rank == nullptr) {
+        if (cert::low_rank_empty(low_rank)) {
             return;
         }
         if (!parts_exact) {
             acc.add_product({std::numeric_limits<double>::quiet_NaN()});
             return;
         }
-        if (i >= low_rank->vars) {
-            return;
-        }
-        const Mat &u = *low_rank->u;
-        const Vec &theta = *low_rank->theta;
-        for (Index k = 0; k < u.cols(); ++k) {
-            const double uk = u(i, k);
-            if (uk == 0.0) {
-                continue;
-            }
-            for (const double part : u_parts[static_cast<std::size_t>(k)]) {
-                acc.add_product({uk, theta(k), part});
-            }
-        }
-        const Mat &v = *low_rank->v;
-        for (Index j = 0; j < v.cols(); ++j) {
-            const double vj = v(i, j);
-            if (vj == 0.0) {
-                continue;
-            }
-            for (const double part : v_parts[static_cast<std::size_t>(j)]) {
-                acc.add_product({vj, part}, /*negate=*/true);
-            }
-        }
+        cert::low_rank_add_entry(acc, low_rank, i, parts);
     }
 };
 

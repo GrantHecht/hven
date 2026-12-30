@@ -68,6 +68,11 @@ HVEN_CERT_NOINLINE bool column_inner_product(const double *column, Index vars,
                                              std::span<const Index> nonzero, bool every, double &s,
                                              double &e) {
     s = 0.0;
+    const Index terms = every ? vars : static_cast<Index>(nonzero.size());
+    if (terms == 0) {
+        e = 0.0;
+        return true;
+    }
     double a = 0.0;
     if (every) {
         for (Index i = 0; i < vars; ++i) {
@@ -82,8 +87,8 @@ HVEN_CERT_NOINLINE bool column_inner_product(const double *column, Index vars,
             a += std::fabs(column[i]) * std::fabs(d[at(i)]);
         }
     }
-    a = sum_hi(a, vars);
-    e = add_up(mul_up(gamma_up(vars), a), eta_times(vars));
+    a = sum_hi(a, terms);
+    e = add_up(mul_up(gamma_up(terms), a), eta_times(terms));
     return std::isfinite(s) && std::isfinite(e);
 }
 
@@ -239,6 +244,7 @@ bool low_rank_product(const LowRankView &view, std::span<const double> d, LowRan
 }
 
 bool low_rank_exact_parts(const LowRankView &view, std::span<const double> x, LowRankParts &parts) {
+    parts.short_of_zero = false;
     if (!valid_view(view)) {
         return false;
     }
@@ -250,19 +256,28 @@ bool low_rank_exact_parts(const LowRankView &view, std::span<const double> x, Lo
         parts.prepare(view);
     }
     const Index vars = view.vars;
+    bool any_short = false;
     for (Index k = 0; k < view.p; ++k) {
         ExactAccumulator sum;
         set_inner_product(sum, vars > 0 ? view.u + k * vars : nullptr, x.data(), vars);
-        if (!exact_parts(sum, parts.u[at(k)])) {
+        const ExactPartsResult result = exact_parts(sum, parts.u[at(k)]);
+        if (result == ExactPartsResult::kRefused) {
             return false;
         }
+        any_short = any_short || result == ExactPartsResult::kShort;
     }
     for (Index j = 0; j < view.q; ++j) {
         ExactAccumulator sum;
         set_inner_product(sum, vars > 0 ? view.v + j * vars : nullptr, x.data(), vars);
-        if (!exact_parts(sum, parts.v[at(j)])) {
+        const ExactPartsResult result = exact_parts(sum, parts.v[at(j)]);
+        if (result == ExactPartsResult::kRefused) {
             return false;
         }
+        any_short = any_short || result == ExactPartsResult::kShort;
+    }
+    if (any_short) {
+        parts.short_of_zero = true;
+        return false;
     }
     return true;
 }

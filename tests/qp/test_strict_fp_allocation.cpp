@@ -570,6 +570,23 @@ TEST_F(StrictAllocation, TheLowRankPartOfTheHessian) {
     const std::array<double, 2> g{-1.0, 0.5};
     const std::array<double, 2> x{0.5, -0.25};
     const std::array<double, 2> d{1.0, 0.5};
+    const std::array<std::int64_t, 1> no_rows{0};
+    const std::array<std::int64_t, 0> no_columns{};
+    const std::array<double, 0> no_values{};
+    const std::array<double, 0> no_bounds{};
+    const std::array<int, 0> no_exponent{};
+    const std::array<double, 2> lower{-1.0, -1.0};
+    const std::array<double, 2> upper{1.0, 1.0};
+    const std::array<Index, 3> a_start{0, 0, 0};
+    const std::array<Index, 0> a_row{};
+    const std::array<double, 0> a_value{};
+    const std::array<RayLabel, 2> role{RayLabel::kReduced, RayLabel::kReduced};
+    const std::array<Index, 0> basic{};
+    const std::array<Index, 2> reduced{0, 1};
+    const std::array<double, 2> ray_d{1.0, 0.5};
+    const std::array<double, 2> ray_hi{0.25, 0.0};
+    const std::array<double, 2> ray_lo{0.125, 0.0};
+    std::array<double, 2> omega{};
     std::array<double, 2> g_hat{};
     std::array<double, 2> eps_g{};
     std::array<double, 2> h_d{};
@@ -578,6 +595,7 @@ TEST_F(StrictAllocation, TheLowRankPartOfTheHessian) {
     LineModel line{};
     ObjectiveChange change{};
     ObjectiveRange range{};
+    RayResidual found = RayResidual::kInvalid;
     bool ok = false;
     const Count n = run([&] {
         const SymCsrView h{2,
@@ -586,6 +604,11 @@ TEST_F(StrictAllocation, TheLowRankPartOfTheHessian) {
                            values.data(),
                            {2, 2, 2, u.data(), theta.data(), v.data()}};
         const CheckedHessian checked(h);
+        const ScaledRows rows{no_rows, no_columns, no_values, no_bounds, no_bounds, no_exponent};
+        const RaySystem s{rows, lower, upper, {0, a_start, a_row, a_value},
+                          h,    role,  basic, reduced};
+        found = ray_residuals(s, ray_d, {ray_hi, ray_lo}, {}, {},
+                              {std::span<double>(), std::span<double>(), omega});
         ok = gradient_with_bound(checked, g, x, g_hat, eps_g) &&
              hessian_product_with_bound(checked, d, h_d, eps_h) &&
              hessian_entry_bound(checked, h_max);
@@ -593,6 +616,7 @@ TEST_F(StrictAllocation, TheLowRankPartOfTheHessian) {
         line = exact_line_model(checked, g, x, d);
         change = exact_change(checked, g, x, d);
     });
+    EXPECT_EQ(found, RayResidual::kNonzero);
     EXPECT_TRUE(ok);
     EXPECT_TRUE(line.valid);
     EXPECT_TRUE(change.valid);

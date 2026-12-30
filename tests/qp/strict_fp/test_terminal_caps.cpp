@@ -549,6 +549,93 @@ TEST_F(TerminalCapsTest, AnExactColumnPriceIncludesTheLowRankPart) {
     EXPECT_EQ(a.z, (Values{-4.0}));
 }
 
+// x_0 = 1e-300 with u_0 = 0.3 has bits of its inner product below 2^-1074: every column is read
+// from the parts, within share of w_j, the column with u_2 = 0 and the one beyond vars exactly.
+// All tests pass as with H stored in full and every z matches.
+TEST_F(TerminalCapsTest, AnInexactInnerProductStillReadsTheLowRankColumn) {
+    constexpr double kTiny = 1e-300;
+    End low({1.0, 0.0, 0.0, 0.0});
+    for (std::size_t j = 0; j < 4; ++j) {
+        low.h[j][j] = 1.0;
+    }
+    low.x = {kTiny, 1.0, 0.5, 0.25};
+    low.column(0, kTiny, kInf, kTiny, S::kAtLower);
+    low.column(1, 1.0, 1.0, 1.0, S::kAtLower);
+    low.column(2, 0.5, 0.5, 0.5, S::kAtLower);
+    low.column(3, 0.25, 0.25, 0.25, S::kAtLower);
+    low.dual_tolerance = 1e-17;
+    low.has_low_rank = true;
+    low.lr_vars = 3;
+    low.lr_p = 1;
+    low.lr_u = {0.3, 1.0, 0.0};
+    low.lr_theta = {1.0};
+    End full = low;
+    full.has_low_rank = false;
+    full.h.assign(4, Values(4, 0.0));
+    for (std::size_t j = 0; j < 4; ++j) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            full.h[j][i] = low.h[j][i];
+            if (j < 3 && i < 3) {
+                full.h[j][i] += low.lr_theta[0] * low.lr_u[j] * low.lr_u[i];
+            }
+        }
+    }
+    const Reading a = read(low);
+    const Reading b = read(full);
+    EXPECT_EQ(a.caps.outcome, b.caps.outcome);
+    EXPECT_EQ(a.caps.outcome, CapsOutcome::kPassed);
+    EXPECT_EQ(failed(a.caps), failed(b.caps));
+    EXPECT_EQ(failed(a.caps), 0);
+    EXPECT_EQ(a.caps.exact_columns, b.caps.exact_columns);
+    EXPECT_EQ(a.caps.exact_columns, 4);
+    for (std::size_t j = 0; j < a.z.size(); ++j) {
+        EXPECT_EQ(a.z[j], b.z[j]) << j;
+    }
+}
+
+// x_0 = 1e-300 with v_0 = 0.3 has bits of its inner product below 2^-1074: every column is read
+// from the parts, within share of w_j, the column with v_2 = 0 and the one beyond vars exactly.
+// All tests pass as with H stored in full and every z matches.
+TEST_F(TerminalCapsTest, AnInexactInnerProductStillReadsTheLowRankColumnOfV) {
+    constexpr double kTiny = 1e-300;
+    End low({1.0, 0.0, 0.0, 0.0});
+    for (std::size_t j = 0; j < 4; ++j) {
+        low.h[j][j] = 1.0;
+    }
+    low.x = {kTiny, 1.0, 0.5, 0.25};
+    low.column(0, kTiny, kInf, kTiny, S::kAtLower);
+    low.column(1, 1.0, 1.0, 1.0, S::kAtLower);
+    low.column(2, 0.5, 0.5, 0.5, S::kAtLower);
+    low.column(3, 0.25, 0.25, 0.25, S::kAtLower);
+    low.dual_tolerance = 1e-17;
+    low.has_low_rank = true;
+    low.lr_vars = 3;
+    low.lr_p = 0;
+    low.lr_q = 1;
+    low.lr_v = {0.3, 1.0, 0.0};
+    End full = low;
+    full.has_low_rank = false;
+    full.h.assign(4, Values(4, 0.0));
+    for (std::size_t j = 0; j < 4; ++j) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            full.h[j][i] = low.h[j][i];
+            if (j < 3 && i < 3) {
+                full.h[j][i] -= low.lr_v[j] * low.lr_v[i];
+            }
+        }
+    }
+    const Reading a = read(low);
+    const Reading b = read(full);
+    EXPECT_EQ(a.caps.outcome, b.caps.outcome);
+    EXPECT_EQ(a.caps.outcome, CapsOutcome::kPassed);
+    EXPECT_EQ(failed(a.caps), failed(b.caps));
+    EXPECT_EQ(failed(a.caps), 0);
+    EXPECT_EQ(a.caps.exact_columns, 4);
+    for (std::size_t j = 0; j < a.z.size(); ++j) {
+        EXPECT_EQ(a.z[j], b.z[j]) << j;
+    }
+}
+
 // A low-rank part has no entry that shows positivity, and its row is an entry of its column.
 TEST_F(TerminalCapsTest, AColumnOrConvexityWithALowRankPart) {
     const Hessian h(Dense(2, Values(2, 0.0)));

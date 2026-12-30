@@ -215,8 +215,9 @@ HVEN_CERT_NOINLINE bool gradient_body(const SymCsrView &h, std::span<const doubl
             s = s + prod;
             a += std::fabs(hv) * std::fabs(xv);
         }
-        // The low-rank terms enter in the same plain sum, at the computed inner products; their
-        // inner-product errors are added to the row bound upward (triangle inequality).
+        // The low-rank terms form a sum of their own (low_rank_rows), added last to the plain sum;
+        // its rounding and the inner-product errors are added to the row bound upward (triangle
+        // inequality).
         double low_error = 0.0;
         if (has_low && j < lr.vars) {
             const auto row = static_cast<std::size_t>(j);

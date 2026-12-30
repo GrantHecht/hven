@@ -50,6 +50,7 @@
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/low_rank.h>
 
 #include "qp/support/cert_exact_oracle.h"
 
@@ -1869,6 +1870,26 @@ TEST(DescentCertLowRank, SmallMultiplesOfAQuarterMatchTheFullMatrix) {
     EXPECT_EQ(h_full, exact_max);
 }
 
+// A column of v with two terms of d: the bound counts two terms. With v all 0 and d with two
+// nonzero entries, s = 0 and e = 4 eta; with d = 0, s = 0 and e = 0.
+TEST(DescentCertLowRank, TheInnerProductBoundCountsTheTermsAdded) {
+    LowRank lr;
+    lr.vars = 1000;
+    lr.q = 1;
+    lr.v = std::vector<double>(1000, 0.0);
+    hc::LowRankWork work;
+    work.prepare(lr.view());
+    std::vector<double> d(1000, 0.0);
+    ASSERT_TRUE(hc::low_rank_product(lr.view(), d, work));
+    EXPECT_EQ(work.t_v[0], 0.0);
+    EXPECT_EQ(work.e_v[0], 0.0);
+    d[0] = 1.0;
+    d[1] = 1.0;
+    ASSERT_TRUE(hc::low_rank_product(lr.view(), d, work));
+    EXPECT_EQ(work.t_v[0], 0.0);
+    EXPECT_EQ(work.e_v[0], 4.0 * std::numeric_limits<double>::denorm_min());
+}
+
 // Every low-rank array is scanned: non-finite entries and non-positive theta are refused.
 TEST(DescentCertLowRank, NonFiniteEntriesAndNonPositiveWeightsAreRefused) {
     const Csr s = matrix(2, {0, 1, 2}, {0, 1}, {1.0, 1.0});
@@ -2109,4 +2130,42 @@ TEST(DescentCertLowRank, TheVInnerProductErrorIsInTheProductBound) {
     }
     EXPECT_EQ(h_d[0], 0.0);
     EXPECT_GE(eps[0], 0.5);
+}
+
+// u = 2^-600, theta = 1, x = d = 2^-600: the exact product is 2^-1800, below the range of
+// a double, and the enclosure still holds it.
+TEST(DescentCertLowRank, ProductsBelowTheRangeStayEnclosed) {
+    LowRank lr;
+    lr.vars = 1;
+    lr.p = 1;
+    lr.u = {0x1p-600};
+    lr.theta = {1.0};
+    const Csr sparse = linear(1);
+    const hc::CheckedHessian low(with_low_rank(sparse, lr));
+    const std::vector<double> g{0.0};
+    const std::vector<double> x{0x1p-600};
+    std::vector<double> g_hat(1), eps_g(1), h_d(1), eps_h(1);
+    ASSERT_TRUE(hc::gradient_with_bound(low, g, x, g_hat, eps_g));
+    ASSERT_TRUE(hc::hessian_product_with_bound(low, x, h_d, eps_h));
+    const orc::Dyadic u = dy(0x1p-600);
+    const orc::Dyadic exact = orc::dy_mul(u, orc::dy_mul(dy(1.0), orc::dy_mul(u, dy(0x1p-600))));
+    ASSERT_NE(orc::dy_sign(exact), 0);
+    EXPECT_TRUE(within(dy(g_hat[0]), exact, eps_g[0]));
+    EXPECT_TRUE(within(dy(h_d[0]), exact, eps_h[0]));
+}
+
+// u = 2^1000, theta = 1, d = 2^20: u'd = 2^1020 and H d = 2^2020, no double: both are refused.
+TEST(DescentCertLowRank, AnOverflowingProductIsRefused) {
+    LowRank lr;
+    lr.vars = 1;
+    lr.p = 1;
+    lr.u = {0x1p1000};
+    lr.theta = {1.0};
+    const Csr sparse = linear(1);
+    const hc::CheckedHessian low(with_low_rank(sparse, lr));
+    const std::vector<double> d{0x1p20};
+    const std::vector<double> g{0.0};
+    std::vector<double> h_d(1), eps_h(1), g_hat(1), eps_g(1);
+    EXPECT_FALSE(hc::hessian_product_with_bound(low, d, h_d, eps_h));
+    EXPECT_FALSE(hc::gradient_with_bound(low, g, d, g_hat, eps_g));
 }

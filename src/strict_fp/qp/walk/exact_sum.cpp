@@ -323,4 +323,26 @@ double ExactAccumulator::value() {
     return neg ? -v : v;
 }
 
+ExactPartsResult exact_parts(ExactAccumulator &sum, std::vector<double> &parts) {
+    parts.clear();
+    for (;;) {
+        const ExactSign sign = sum.sign();
+        if (sign == ExactSign::kRefused) {
+            return ExactPartsResult::kRefused;
+        }
+        if (sign == ExactSign::kZero) {
+            return ExactPartsResult::kExact;
+        }
+        const double v = sum.value();
+        if (!std::isfinite(v)) {
+            return ExactPartsResult::kRefused;
+        }
+        if (v == 0.0) {
+            return ExactPartsResult::kShort;
+        }
+        parts.push_back(v);
+        sum.add_product({v}, /*negate=*/true);
+    }
+}
+
 } // namespace hven::detail

@@ -12,6 +12,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/qp/kernel/low_rank.h>
 #include <hven/detail/qp/kernel/ray_certificate.h>
 #include <hven/detail/qp/walk/exact_sum.h>
 
@@ -193,10 +194,25 @@ HVEN_CERT_NOINLINE void add_body(std::span<double> hi, std::span<double> lo,
 
 HVEN_CERT_NOINLINE RayResidual residuals_body(const RaySystem &s, std::span<const double> d,
                                               const TwoPartVector &e, std::span<const double> y,
-                                              const TwoPartVector &dy, const RayResiduals &out) {
+                                              const TwoPartVector &dy, const RayResiduals &out,
+                                              LowRankParts &parts_d, LowRankParts &parts_hi,
+                                              LowRankParts &parts_lo) {
     const std::size_t n = s.lower.size();
     RayResidual found = RayResidual::kZero;
     ExactAccumulator sum;
+    const LowRankView &lr = s.h.low_rank;
+    const bool has_low = !low_rank_empty(lr);
+    bool parts_exact = true;
+    if (has_low && !s.reduced.empty()) {
+        parts_exact = low_rank_exact_parts(lr, d, parts_d);
+        if (parts_exact && !e.hi.empty()) {
+            parts_exact = low_rank_exact_parts(lr, e.hi, parts_hi) &&
+                          low_rank_exact_parts(lr, e.lo, parts_lo);
+        }
+    }
+    if (!parts_exact) {
+        found = RayResidual::kInvalid;
+    }
     for (std::size_t i = 0; i < out.rows.size(); ++i) {
         out.rows[i] = 0.0;
         if (s.role[n + i] == RayLabel::kBasic) {
@@ -220,11 +236,22 @@ HVEN_CERT_NOINLINE RayResidual residuals_body(const RaySystem &s, std::span<cons
             add_entry(sum, dy, l - n, 1.0, false);
             return take(sum, found);
         }
-        // The sparse part only; product_is_zero() decides whether the low-rank part vanishes too.
+        // The sparse and low-rank parts of H (d + e).
         for (Index p = s.h.n > 0 ? s.h.outer[l] : 0; s.h.n > 0 && p < s.h.outer[l + 1]; ++p) {
             const std::size_t k = at(s.h.inner[p]);
             sum.add_product({s.h.values[p], d[k]});
             add_entry(sum, e, k, s.h.values[p], false);
+        }
+        if (has_low) {
+            if (!parts_exact) {
+                sum.add_product({std::numeric_limits<double>::quiet_NaN()});
+            } else {
+                low_rank_add_entry(sum, lr, static_cast<Index>(l), parts_d);
+                if (!e.hi.empty()) {
+                    low_rank_add_entry(sum, lr, static_cast<Index>(l), parts_hi);
+                    low_rank_add_entry(sum, lr, static_cast<Index>(l), parts_lo);
+                }
+            }
         }
         for (Index t = s.a.start[l]; t < s.a.start[l + 1]; ++t) {
             const std::size_t i = at(s.a.row[at(t)]);
@@ -367,19 +394,15 @@ bool product_is_zero(const SymCsrView &h, std::span<const double> d) {
     }
     const LowRankView &lr = h.low_rank;
     for (Index k = 0; k < lr.p; ++k) {
-        sum.clear();
-        for (Index i = 0; i < lr.vars; ++i) {
-            sum.add_product({lr.u[at(i + k * lr.vars)], d[at(i)]});
-        }
+        const double *column = lr.vars > 0 ? lr.u + k * lr.vars : nullptr;
+        set_inner_product(sum, column, d.data(), lr.vars);
         if (sum.sign() != ExactSign::kZero) {
             return false;
         }
     }
     for (Index j = 0; j < lr.q; ++j) {
-        sum.clear();
-        for (Index i = 0; i < lr.vars; ++i) {
-            sum.add_product({lr.v[at(i + j * lr.vars)], d[at(i)]});
-        }
+        const double *column = lr.vars > 0 ? lr.v + j * lr.vars : nullptr;
+        set_inner_product(sum, column, d.data(), lr.vars);
         if (sum.sign() != ExactSign::kZero) {
             return false;
         }
@@ -522,8 +545,18 @@ RayResidual ray_residuals(const RaySystem &s, std::span<const double> d, const T
     if (!FpEnvGuard::supported()) {
         return RayResidual::kInvalid;
     }
+    LowRankParts parts_d;
+    LowRankParts parts_hi;
+    LowRankParts parts_lo;
+    if (!s.reduced.empty() && !low_rank_empty(s.h.low_rank)) {
+        parts_d.prepare(s.h.low_rank);
+        if (!e.hi.empty()) {
+            parts_hi.prepare(s.h.low_rank);
+            parts_lo.prepare(s.h.low_rank);
+        }
+    }
     const FpEnvGuard guard;
-    return residuals_body(s, d, e, y, dy, out);
+    return residuals_body(s, d, e, y, dy, out, parts_d, parts_hi, parts_lo);
 }
 
 CorrectionJudgement judge_correction(std::span<const double> d, std::span<const double> correction,

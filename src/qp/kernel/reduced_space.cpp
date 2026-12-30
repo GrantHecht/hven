@@ -62,9 +62,12 @@ void Solve::reduced_has_changed() {
 
 Solve::Work Solve::start_factor(std::span<const Index> labels, Index &count) {
     LayerSolver solver(layer_, point(), superbasic_limit());
-    const ReducedStart start =
-        start_reduced_factor(columns(), hessian_, labels, solver, two_.reduced, &two_.reuse,
-                             std::nullopt, options_.expect_definite, options_.threads);
+    const ReducedStart start = start_reduced_factor(
+        columns(), hessian_, labels, solver, two_.reduced, &two_.reuse, std::nullopt,
+        options_.expect_definite && !two_.whole_refused, options_.threads);
+    if (start.whole_refused) {
+        two_.whole_refused = true;
+    }
     const Work work = settle(solver);
     if (work == Work::kEnd || work == Work::kDone) {
         return work;

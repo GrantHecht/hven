@@ -280,8 +280,11 @@ struct CapsWork {
 /// double where F_j is at most m_j and the double rho_j with F_j is within 10 m_j; otherwise the
 /// exact w_j rounded to nearest (where F_j is above m_j, or the exact sum was needed for the
 /// test): z_j differs from the exact w_j of the returned y by at most m_j, or it is the double
-/// nearest to it. Every other column has 0. (The kernel keeps no variable with equal sides in the
-/// basis, fit_start_labels, so it never asks for the basic case there.)
+/// nearest to it. Where an inner product of x with a column of U or V has bits below 2^-1074
+/// (LowRankParts::short_of_zero) it is the double nearest to a sum that is within
+/// (sum_k theta_k |u_jk| + sum_k |v_jk|) 2^-1074 of the exact w_j. Every other column has 0. (The
+/// kernel keeps no variable with equal sides in the basis, fit_start_labels, so it never asks for
+/// the basic case there.)
 /// `feasibility_tolerance` and `optimality_tolerance` must be finite and > 0; that is not tested
 /// here.
 /// The worst column is the one with the largest rho_j / m_j, among those that fail if there are

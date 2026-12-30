@@ -49,6 +49,7 @@ struct OptimalityState {
     // do not tell two problems apart.
     ReducedReuse reuse;
     bool start_reduced = false; // the first factor is to be chosen
+    bool whole_refused = false; // a factor formed at once was refused in this solve
     int newton_steps = 0;       // full ones since the labels of the factor, the basis or, by a
                                 // reset, x changed
     double newton_size = 0.0;   // largest multiplier of these labels before the last of them

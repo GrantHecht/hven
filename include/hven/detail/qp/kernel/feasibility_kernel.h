@@ -189,7 +189,9 @@ struct KernelOptions {
     /// falls by its curvature, and go on from there (DescentSearch).
     bool leave_points = true;
     /// The caller expects the reduced Hessian to be positive definite. It only chooses how a factor
-    /// is formed: at once, with today's way behind it. No answer rests on it.
+    /// is formed: at once, or one label after the other, by pivots. After the first factor formed
+    /// at once is refused in a solve, later factors are formed the other way. No answer rests on
+    /// it.
     bool expect_definite = false;
     /// Threads for the library's dense factorization, 0 for the library's own choice. Nothing else
     /// in the kernel uses threads.
@@ -618,9 +620,11 @@ struct ReducedCounters {
     /// Of exchanges_carried, those that kept the factor: the carried label was appended before the
     /// exchange and taken out after, and the factor stood then.
     Index exchanges_carried_kept = 0;
-    /// The factors formed at once, where the caller expected the reduced Hessian positive definite.
+    /// The factors formed at once, where the caller expected the reduced Hessian positive definite
+    /// and none had been refused yet in the solve.
     Index starts_whole = 0;
-    /// Of those, refused and formed anew the other way.
+    /// At most one in a solve: the factor formed at once was refused, and is formed anew the other
+    /// way; later factors are formed the other way alone.
     Index starts_whole_refused = 0;
 };
 

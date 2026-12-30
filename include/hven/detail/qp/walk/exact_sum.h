@@ -109,26 +109,17 @@ inline void set_inner_product(ExactAccumulator &sum, const double *a, const doub
     }
 }
 
+/// The outcome of exact_parts().
+enum class ExactPartsResult {
+    kExact,   ///< the parts add up to the sum exactly
+    kShort,   ///< a nonzero remainder is at most 2^-1075 and rounds to 0
+    kRefused, ///< a value is not finite
+};
+
 /// Writes the exact sum of @p sum as doubles whose exact sum is that value: value(), subtracted
-/// from @p sum, again, until the sum is zero. @p parts is cleared first. False when a value is
-/// not finite, or when a nonzero remainder rounds to 0.
-[[nodiscard]] inline bool exact_parts(ExactAccumulator &sum, std::vector<double> &parts) {
-    parts.clear();
-    for (;;) {
-        const ExactSign sign = sum.sign();
-        if (sign == ExactSign::kRefused) {
-            return false;
-        }
-        if (sign == ExactSign::kZero) {
-            return true;
-        }
-        const double v = sum.value();
-        if (!std::isfinite(v) || v == 0.0) {
-            return false;
-        }
-        parts.push_back(v);
-        sum.add_product({v}, /*negate=*/true);
-    }
-}
+/// from @p sum, again, until the sum is zero. @p parts is cleared first. Returns kRefused when a
+/// value is not finite, kShort when a nonzero remainder rounds to 0 (it is at most 2^-1075, and
+/// @p parts holds the rest), and kExact otherwise.
+[[nodiscard]] ExactPartsResult exact_parts(ExactAccumulator &sum, std::vector<double> &parts);
 
 } // namespace hven::detail

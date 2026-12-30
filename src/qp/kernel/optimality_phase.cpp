@@ -269,6 +269,7 @@ bool Solve::start_optimality() {
         two_.set_aside.assign(at(total()), 0);
         two_.stays_held.assign(at(total()), 0);
         two_.bars_lifted = false;
+        two_.whole_refused = false;
         two_.went_back_at.assign(at(total()), -1);
         two_.no_room.assign(at(total()), 0);
         prepare_multipliers();

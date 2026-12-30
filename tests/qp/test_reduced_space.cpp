@@ -418,6 +418,22 @@ TEST_F(ReducedSpace, ARefusedWholeStartIsCounted) {
     EXPECT_GE(whole.reduced.starts_whole_refused, 1);
 }
 
+// H = (1/2, 1/4)'(1/2, 1/4), cost 2^1023 on the first free variable and 0 on the second: the
+// whole Cholesky of the singular matrix is refused, the way by pivots takes the first label, and
+// the overflowing Newton step forms that factor once more. The refusal is counted once.
+TEST_F(ReducedSpace, AWholeStartIsNotTriedAgainAfterItsRefusal) {
+    Qp q{{}, {}, {kFree, kFree}};
+    q.cost = {0x1p1023, 0.0};
+    options.expect_definite = true;
+    const KernelResult r = solve(q, Hessian({{0.25, 0.125}, {0.125, 0.0625}}));
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.runs, 1);
+    EXPECT_EQ(r.reduced.starts, 1);
+    EXPECT_EQ(r.reduced.starts_whole_refused, 1);
+    EXPECT_EQ(r.reduced.starts_whole, 0);
+}
+
 // With 150 free directions and a positive definite reduced Hessian, the first factor is formed at
 // once when the caller expects it.
 TEST_F(ReducedSpace, APositiveDefiniteWholeStartIsUsed) {

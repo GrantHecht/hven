@@ -36,6 +36,9 @@ inline constexpr std::size_t kLowRankPartCapacity = 256;
 struct LowRankParts {
     std::vector<std::vector<double>> u; ///< p columns
     std::vector<std::vector<double>> v; ///< q columns
+    /// True on a false return of low_rank_exact_parts() when every inner product is finite and
+    /// its parts differ from it by less than 2^-1074, and at least one is not exact.
+    bool short_of_zero = false;
     /// Sizes and reserves the columns; does nothing for an empty part.
     void prepare(const LowRankView &view);
 };
@@ -68,16 +71,20 @@ void low_rank_rows(const LowRankView &view, LowRankWork &work);
 [[nodiscard]] double low_rank_active_entries(const LowRankView &view, std::span<const double> x);
 
 /// t_v[j] = fl(v_j'd) with bound e_v[j], and t_u[k] = fl(theta_k fl(u_k'd)) with bound f_u[k]. The
-/// inner-product bounds are those of one row of product_body() with r = vars; the bound of the
-/// weighted product is theta_k e + Gamma(1) theta_k (|a| + e) + eta, every operation upward, where
+/// inner-product bounds are those of one inner product over the r terms that are added: the
+/// nonzero entries of d, or vars where every entry of d is not 0; the bound of the weighted
+/// product is theta_k e + Gamma(1) theta_k (|a| + e) + eta, every operation upward, where
 /// a = fl(u_k'd) and e is its bound. Also fills the row arrays of work (low_rank_rows), skipping
-/// the zeros of d in the inner products. d has at least vars entries. Returns false on a non-finite
-/// value or bound. Throws std::invalid_argument if a size does not fit.
+/// the zeros of d in the inner products. The row arrays of work are not checked for being finite;
+/// the callers check them. d has at least vars entries. Returns false on a non-finite value or
+/// bound. Throws std::invalid_argument if a size does not fit.
 [[nodiscard]] bool low_rank_product(const LowRankView &view, std::span<const double> d,
                                     LowRankWork &work);
 
 /// Fills parts with the exact sums of u_k'x and v_j'x as doubles that add up to each. Returns false
-/// if one of them is not exact, or if a value is not finite. parts is prepared() as needed.
+/// if one of them is not exact, or if a value is not finite; on false short_of_zero tells whether
+/// every inner product is finite and within 2^-1074 of its parts, with at least one not exact.
+/// parts is prepared() as needed.
 [[nodiscard]] bool low_rank_exact_parts(const LowRankView &view, std::span<const double> x,
                                         LowRankParts &parts);
 

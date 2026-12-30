@@ -842,6 +842,27 @@ TEST_F(SearchDirection, ALineWithALowRankPart) {
     EXPECT_EQ(low.curvature, 1.4375);
 }
 
+// H = u u' with u = (1, ..., 1) on 1000 variables and d = (1, -(1 - 2^-45), 0, ...): u'd = 2^-45,
+// d'Hd = 2^-90. Two terms are added, whose noise is about 5 u 2 2^-45, below 2^-90; with all
+// 1000 variables it would be above it.
+TEST_F(SearchDirection, ACurvatureOfTwoTermsIsNotLostInTheTermsOfAllVariables) {
+    const Index vars = 1000;
+    const auto n = static_cast<std::size_t>(vars);
+    const std::vector<Index> outer(n + 1, 0);
+    const std::vector<Index> inner;
+    const std::vector<double> values;
+    const std::vector<double> u(n, 1.0);
+    const double theta = 1.0;
+    const hven::detail::cert::SymCsrView view{
+        vars, outer.data(), inner.data(), values.data(), {vars, 1, 0, u.data(), &theta, nullptr}};
+    const double eps = 0x1p-45;
+    Values d(n, 0.0);
+    d[0] = 1.0;
+    d[1] = eps - 1.0;
+    const LineRates line = line_rates(view, Values(n, 0.0), d);
+    EXPECT_EQ(line.curvature, 0x1p-90);
+}
+
 TEST_F(SearchDirection, TheWayToTheMinimizer) {
     EXPECT_EQ(way_to_minimizer({-3.0, 2.0}), 1.5);
     EXPECT_EQ(way_to_minimizer({0.0, 2.0}), 0.0);

@@ -402,7 +402,8 @@ LineRates line_rates(cert::SymCsrView h, std::span<const double> gradient,
     // from solves with the factors of the basis, and the condition of the basis, with which their
     // error grows, is not known here. An entry that is 0 is taken for exact.
     const double share =
-        static_cast<double>(has_low ? longest + rows + lr.vars + lr.p + lr.q : longest + rows) *
+        static_cast<double>(has_low ? longest + rows + work.nonzero_count + lr.p + lr.q
+                                    : longest + rows) *
         cert::kUnitRoundoff;
     const double error = share * largest;
     const double rounding = share * size + error * error * entries;

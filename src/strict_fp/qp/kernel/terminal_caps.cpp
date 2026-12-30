@@ -274,24 +274,64 @@ HVEN_CERT_NOINLINE void objective_body(const TerminalPoint &p, TerminalCaps &out
         finite_ends(2.0 * lo > twice.lo ? pred(lo) : lo, 2.0 * hi < twice.hi ? succ(hi) : hi);
 }
 
-Enclosure exact_price(const TerminalPoint &p, const SparseColumns &a, std::span<const double> y,
-                      std::size_t j, ExactAccumulator &sum, const LowRankParts &parts_x,
-                      bool parts_exact) {
-    if (!parts_exact) {
-        return {kNaN, kNaN, kNaN};
+// Whether row j of U or V has an entry other than 0.
+bool low_rank_row_used(const LowRankView &lr, Index j) {
+    if (j >= lr.vars) {
+        return false;
     }
+    for (Index k = 0; k < lr.p; ++k) {
+        if (lr.u[at(j + k * lr.vars)] != 0.0) {
+            return true;
+        }
+    }
+    for (Index k = 0; k < lr.q; ++k) {
+        if (lr.v[at(j + k * lr.vars)] != 0.0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+Enclosure exact_price(const TerminalPoint &p, const SparseColumns &a, std::span<const double> y,
+                      std::size_t j, ExactAccumulator &sum, const LowRankParts &parts_x) {
+    const LowRankView &lr = p.hessian.low_rank;
     sum.clear();
     sum.add_product({p.cost[j]});
     for (Index t = p.hessian.outer[j]; t < p.hessian.outer[j + 1]; ++t) {
         sum.add_product({p.hessian.values[t], p.x[at(p.hessian.inner[t])]});
     }
-    if (!low_rank_empty(p.hessian.low_rank)) {
-        low_rank_add_entry(sum, p.hessian.low_rank, static_cast<Index>(j), parts_x);
+    if (!low_rank_empty(lr)) {
+        low_rank_add_entry(sum, lr, static_cast<Index>(j), parts_x);
     }
     for (Index t = a.start[j]; t < a.start[j + 1]; ++t) {
         sum.add_product({a.value[at(t)], y[at(a.row[at(t)])]}, true);
     }
-    return enclose(sum);
+    Enclosure e = enclose(sum);
+    if (parts_x.short_of_zero && low_rank_row_used(lr, static_cast<Index>(j))) {
+        // Each inner product is off by less than eta.
+        const double eta = eta_times(1);
+        double share = 0.0;
+        for (Index k = 0; k < lr.p; ++k) {
+            const double entry = lr.u[at(j + k * lr.vars)];
+            if (entry != 0.0) {
+                share = add_up(share, mul_up(lr.theta[k], mul_up(std::fabs(entry), eta)));
+            }
+        }
+        for (Index k = 0; k < lr.q; ++k) {
+            const double entry = lr.v[at(j + k * lr.vars)];
+            if (entry != 0.0) {
+                share = add_up(share, mul_up(std::fabs(entry), eta));
+            }
+        }
+        if (!std::isfinite(share)) {
+            return {kNaN, kNaN, kNaN};
+        }
+        if (std::isfinite(e.value)) {
+            e.lo = sub_dn(e.lo, share);
+            e.hi = add_up(e.hi, share);
+        }
+    }
+    return e;
 }
 
 // The part of w that no multiplier of a bound can take, for w in [lo, hi]: an upper bound.
@@ -422,14 +462,19 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         const double limit = end_limit(l);
         const double side_limit = end_limit(open); // of the weak sides: without the cap
         // The bound of the rounding counts against the point. Exact also without a limit.
-        // A z_j that is returned is wrong by no more than m_j, or it is the nearest double.
+        // A z_j that is returned is wrong by no more than m_j, or it is the nearest double, or
+        // nearly so where the parts are short (terminal_caps.h).
         const bool returned = working(s) || fixed;
         const bool exact = !(add_up(left_over(s, fixed, w[j], w[j]), l.rounding) <= limit) ||
                            (returned && !(l.rounding <= l.unit));
         Enclosure e{w[j], w[j], w[j]};
         if (exact) {
-            e = exact_price(p, a, y, j, sum, parts_x, parts_exact);
-            ++out.exact_columns;
+            if (parts_exact || parts_x.short_of_zero || !low_rank_row_used(lr, label)) {
+                e = exact_price(p, a, y, j, sum, parts_x);
+                ++out.exact_columns;
+            } else {
+                e = {kNaN, kNaN, kNaN};
+            }
         }
         z[j] = returned ? e.value : 0.0;
         if (!std::isfinite(z[j]) && bad < 0) {
@@ -726,18 +771,8 @@ bool empty_column(const SymCsrView &hessian, std::span<const double> cost, const
     if (cost[at(j)] != 0.0) {
         return false;
     }
-    const LowRankView &lr = hessian.low_rank;
-    if (!low_rank_empty(lr) && j < lr.vars) {
-        for (Index k = 0; k < lr.p; ++k) {
-            if (lr.u[at(j + k * lr.vars)] != 0.0) {
-                return false;
-            }
-        }
-        for (Index k = 0; k < lr.q; ++k) {
-            if (lr.v[at(j + k * lr.vars)] != 0.0) {
-                return false;
-            }
-        }
+    if (low_rank_row_used(hessian.low_rank, j)) {
+        return false;
     }
     for (Index t = hessian.outer[j]; t < hessian.outer[j + 1]; ++t) {
         if (hessian.values[t] != 0.0) {

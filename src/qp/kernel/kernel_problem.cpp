@@ -20,6 +20,7 @@
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
 #include <hven/detail/qp/kernel/kernel_workspace.h>
+#include <hven/detail/qp/kernel/low_rank.h>
 
 #include "build_mode.h"
 
@@ -91,7 +92,7 @@ void check_hessian(const cert::SymCsrView &h, Index n) {
     if (lr.vars > n) {
         refuse("H low-rank part acts on {} variables, more than the {} columns", lr.vars, n);
     }
-    if (n >= cert::kMaxCertTerms) {
+    if (!cert::low_rank_empty(lr) && n >= cert::kMaxCertTerms) {
         refuse("H is of order {} (the limit is {})", n, cert::kMaxCertTerms);
     }
     if (lr.vars >= cert::kMaxCertTerms || lr.p >= cert::kMaxCertTerms ||

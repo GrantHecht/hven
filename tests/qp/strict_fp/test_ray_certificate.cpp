@@ -696,6 +696,53 @@ TEST(RayCertificate, TheSecondPartsOfTheCorrectionsCount) {
     EXPECT_EQ(reduced, Row{kLow});
 }
 
+// S = 2 I, V = (1, 1)', H = S - V V' = (1, -1; -1, 1), d = (1, 1): H d = 0.
+TEST(RayCertificate, TheLowRankPartIsInTheResiduals) {
+    Problem p({}, 2, {}, {0, 1}, {{2.0, 0.0}, {0.0, 2.0}});
+    p.has_low_rank = true;
+    p.lr_vars = 2;
+    p.lr_q = 1;
+    p.lr_v = {1.0, 1.0};
+    Row rho;
+    Row reduced(2);
+    EXPECT_EQ(ray_residuals(p.system(), Row{1.0, 1.0}, {}, {}, {}, {rho, {}, reduced}),
+              RayResidual::kZero);
+    EXPECT_EQ(reduced, (Row{0.0, 0.0}));
+}
+
+// S = 0, U = (1, 1)', theta = 1, d = (1, 0): H d = (1, 1).
+TEST(RayCertificate, APositiveLowRankColumnIsInTheResiduals) {
+    Problem p({}, 2, {}, {0, 1}, Rows(2, Row(2, 0.0)));
+    p.has_low_rank = true;
+    p.lr_vars = 2;
+    p.lr_p = 1;
+    p.lr_u = {1.0, 1.0};
+    p.lr_theta = {1.0};
+    Row rho;
+    Row reduced(2);
+    EXPECT_EQ(ray_residuals(p.system(), Row{1.0, 0.0}, {}, {}, {}, {rho, {}, reduced}),
+              RayResidual::kNonzero);
+    EXPECT_EQ(reduced, (Row{1.0, 1.0}));
+}
+
+// S = 2 I, U = (1, 1)', theta = 1 on the first two variables; d + e = (1, 3/8, 1):
+// H (d + e) = (27/8, 17/8, 2).
+TEST(RayCertificate, TheLowRankPartReadsBothPartsOfTheCorrection) {
+    Problem p({}, 3, {}, {0, 1, 2}, {{2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}, {0.0, 0.0, 2.0}});
+    p.has_low_rank = true;
+    p.lr_vars = 2;
+    p.lr_p = 1;
+    p.lr_u = {1.0, 1.0};
+    p.lr_theta = {1.0};
+    const Row hi{0.0, 0.25, 0.0};
+    const Row lo{0.0, 0.125, 0.0};
+    Row rho;
+    Row reduced(3);
+    EXPECT_EQ(ray_residuals(p.system(), Row{1.0, 0.0, 1.0}, {hi, lo}, {}, {}, {rho, {}, reduced}),
+              RayResidual::kNonzero);
+    EXPECT_EQ(reduced, (Row{3.375, 2.125, 2.0}));
+}
+
 // d = (1, -4) and a slack whose entry is not looked at.
 TEST(RayCertificate, WhatFollowsFromACorrection) {
     using V = CorrectionVerdict;
