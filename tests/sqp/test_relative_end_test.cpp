@@ -396,6 +396,69 @@ class RelativeEndTestWalkPhase : public RelativeEndTestSolve {};
 INSTANTIATE_TEST_SUITE_P(Engines, RelativeEndTestWalkPhase, ::testing::Values(false),
                          [](const auto &) { return "Walk"; });
 
+// The same facts on the kernel's own phase, which takes other ways than the walk's.
+class RelativeEndTestKernelPhase : public RelativeEndTestSolve {};
+INSTANTIATE_TEST_SUITE_P(Engines, RelativeEndTestKernelPhase, ::testing::Values(true),
+                         [](const auto &) { return "Kernel"; });
+
+TEST_P(RelativeEndTestKernelPhase, AnEntryPointThatIsHandedBackKeepsItsMultipliersOfBothKinds) {
+    // x2 = 0.5, then 3 - 3 x1 <= 0 and twice 1.45 x1 + x1^2 / 4 <= 0. The sum of the violations is
+    // least at x1 = 0.1, the largest single one at x1 = 1. From x1 = -5 the first inequality is met
+    // at 1, where the objective x1 + (x2 - 2.5)^2 / 2 prices it with 1/3 and the equation with 2.
+    // No linearized solution is left there. The phase lowers the sum, so the largest violation
+    // grows with every step, and near 0.1 the rows have no value: it fails, and the solve hands
+    // back the point it was entered from.
+    Rows r(2, 1, 3);
+    r.A << 0.0, 1.0, -3.0, 0.0, 1.45, 0.0, 1.45, 0.0;
+    r.q(2, 0) = 0.25;
+    r.q(3, 0) = 0.25;
+    r.b << -0.5, 3.0, 0.0, 0.0;
+    r.lo << -10.0, -10.0;
+    r.up << 10.0, 10.0;
+    r.x << -5.0, 0.5;
+    Problem p(r);
+    p.grad << 1.0, -2.5;
+    p.hess.diagonal() << 0.0, 1.0;
+    p.unmeasurable = [](const Vec &x) { return std::abs(x(0) - 0.1) < 0.05; };
+    double lowest = kInf;
+    const SqpResult s =
+        solve(p, 3.0, false, [&](const Vec &x) { lowest = std::min(lowest, x(0)); });
+    ASSERT_LT(lowest, 0.9) << "premise: a phase that has moved";
+    EXPECT_EQ(s.status, SolveStatus::kNumericalError) << s.message;
+    EXPECT_EQ(s.stop_reason, StopReason::kRestorationFailed) << s.message;
+    EXPECT_NEAR(s.x(0), 1.0, 1e-9);
+    EXPECT_NEAR(s.x(1), 0.5, 1e-9);
+    ASSERT_EQ(s.lambda.size(), 4);
+    EXPECT_NEAR(s.lambda(0), 2.0, 1e-6) << "the equation's price at the entry point";
+    EXPECT_NEAR(s.lambda(1), 1.0 / 3.0, 1e-6) << "the inequality's price at the entry point";
+    EXPECT_NEAR(s.lambda(2), 0.0, 1e-9);
+    EXPECT_NEAR(s.lambda(3), 0.0, 1e-9);
+}
+
+TEST_P(RelativeEndTestKernelPhase, APointThatTheSecondOrderCheckRefutedIsNeverCalledInfeasible) {
+    // 1 - x1 - x2^2 <= 0 and x1 + 1 <= 0, which (-1, 2) satisfies. Where x2 = 0 the sum of the
+    // violations is 2 whatever x1 is, the slopes cancel exactly, and along x2 it falls to either
+    // side: a saddle that only the second order shows.
+    Rows r(2, 0, 2);
+    r.A << -1.0, 0.0, 1.0, 0.0;
+    r.q(0, 1) = -1.0;
+    r.b << 1.0, 1.0;
+    Problem p(r);
+    p.hess.diagonal() << 1.0, 1.0;
+    ASSERT_LE(p.largest_miss(Vec{{-1.0, 2.0}}), 0.0) << "premise: the problem has a solution";
+    // Without a restart the solve ends there, with the check's word.
+    const SqpResult stopped = solve(p, 1.0, false, {}, {}, 200, /*escapes=*/0);
+    EXPECT_EQ(stopped.counters.diagnostics.restoration_second_order_refuted_stops, 1) << "premise";
+    EXPECT_EQ(stopped.status, SolveStatus::kNumericalError) << stopped.message;
+    EXPECT_EQ(stopped.stop_reason, StopReason::kRestorationSecondOrderRefuted) << stopped.message;
+    EXPECT_FALSE(stopped.infeasibility_certified) << stopped.message;
+    // With one the solve goes on from the lower point.
+    const SqpResult on = solve(p, 1.0, false);
+    EXPECT_GE(on.counters.diagnostics.restoration_second_order_escapes, 1) << "premise";
+    EXPECT_EQ(on.status, SolveStatus::kOptimal) << on.message;
+    EXPECT_LE(p.largest_miss(on.x), kTol);
+}
+
 TEST_P(RelativeEndTestSolve, ASquareWrittenOutThatRoundsAboveZeroIsNotCalledInfeasible) {
     // sum q_j (x_j - a_j)^2 <= rest, written out, from x = a: the slope is zero, the exact value is
     // not positive, and the last place of the terms is 1.5e-5.
