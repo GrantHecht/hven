@@ -84,7 +84,9 @@ void low_rank_rows(const LowRankView &view, LowRankWork &work);
 /// Fills parts with the exact sums of u_k'x and v_j'x as doubles that add up to each. Returns false
 /// if one of them is not exact, or if a value is not finite; on false short_of_zero tells whether
 /// every inner product is finite and within 2^-1074 of its parts, with at least one not exact.
-/// parts is prepared() as needed.
+/// parts is prepared() as needed. Only the column test of terminal_caps.cpp uses short parts (it
+/// widens). exact_line_model(), exact_change(), the objective reading of terminal_caps.cpp,
+/// ray_residuals() and terminal_certificate() refuse them: that answer is then lost, not wrong.
 [[nodiscard]] bool low_rank_exact_parts(const LowRankView &view, std::span<const double> x,
                                         LowRankParts &parts);
 

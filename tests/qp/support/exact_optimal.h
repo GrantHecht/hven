@@ -57,9 +57,10 @@ namespace hven::kernel_test {
 /// were. A kernel that never factorizes gives misses here and no false word. `lost_bits` tells the
 /// two apart as far as that is possible: how many leading bits of the terms cancel along a
 /// direction d != 0 with d'Hd <= 0. Sparse and low-rank magnitudes are summed before they cancel.
-/// Where few do, no rounding of d'Hd explains the word; only a direction that is itself wrong can,
-/// from a basis that is nearly singular. Nor is it seen that
-/// the pivots of a positive definite matrix can be too small for the test of the kernel.
+/// Where few do, rounding of d'Hd alone does not explain the word. That is no proof of a fault: the
+/// kernel rounds the entries of Z'HZ before the labels are combined, which this size does not see,
+/// and a nearly singular basis gives a wrong direction. Such a case is to be read. Nor is it seen
+/// that the pivots of a positive definite matrix can be too small for the test of the kernel.
 ///
 /// NOT BUILT OUT, because the kernel makes no such end: a basic variable with two equal sides has
 /// its multiplier read, but the reduced Hessian still moves it.

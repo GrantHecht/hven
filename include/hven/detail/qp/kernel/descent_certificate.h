@@ -17,8 +17,13 @@
 /// enclosure holds for the stored doubles that it was formed from. The bounds of the gradient and
 /// of H d are machine-checked in a model of binary64 round-to-nearest with gradual underflow and no
 /// overflow: proofs/lean/QpKernelProofs/DescentFp.lean (rowGHat_err, rowHHat_err), and with a
-/// low-rank part LowRankFp.lean (gradient_lowRank_err, product_lowRank_err). Overflow is handled
-/// by the outward-rounded operations themselves (fp_outward.h: the bounds hold for overflowing
+/// low-rank part LowRankFp.lean: gradient_plain_err and product_plain_err for the rows that it has
+/// no entry in (j >= vars, or all rows without such a part), gradient_lowRank_err and
+/// product_lowRank_err for the rows j < vars whose inner products have at least one term (x, or d,
+/// has a nonzero entry among the first vars). With none, the inner products, their errors and the
+/// row's low-rank terms are 0 in the code (the bound of a product with theta keeps its underflow
+/// term); that case is not proved. Overflow is handled by the outward-rounded operations
+/// themselves (fp_outward.h: the bounds hold for overflowing
 /// results too): minus the largest finite number is still an upper bound of a result that
 /// overflowed to minus infinity. A routine reports failure when an input is not finite and when a
 /// value it would rely on is not finite after rounding. Rounding-error bounds follow Higham,
@@ -125,9 +130,10 @@ void check_csr(const SymCsrView &h);
 ///   a_j = sum_hi(plain sum |H_jk| |x_k|, r_j),
 /// r_j the number of stored entries of row j, plus p + q for a row j < vars of a low-rank part, so
 /// |g_hat_j - (g + H x)_j| <= eps_g_j. The plain sum adds |H_jk| * |x_k| rounded to nearest in
-/// stored order; sum_hi bounds it (fp_outward.h). A row j < vars also adds u_jk t_u[k] and then
-/// -v_jk t_v[k] to the sum and their magnitudes to a_j, and adds upward the error of the computed
-/// inner products, sum_k |u_jk| f_u[k] + sum_k |v_jk| e_v[k] (low_rank.h).
+/// stored order; sum_hi bounds it (fp_outward.h). A row j < vars also sums u_jk t_u[k] and then
+/// -v_jk t_v[k] on their own and adds that sum last, their magnitudes likewise to a_j, and adds
+/// upward the error of the computed inner products, sum_k |u_jk| f_u[k] + sum_k |v_jk| e_v[k]
+/// (low_rank.h).
 /// Returns false on a non-finite input or output, or n or a row length of 2^26 or more.
 [[nodiscard]] bool gradient_with_bound(const CheckedHessian &h, std::span<const double> g,
                                        std::span<const double> x, std::span<double> g_hat,

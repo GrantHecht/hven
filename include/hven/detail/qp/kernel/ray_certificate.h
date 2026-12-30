@@ -96,7 +96,7 @@ struct RayResiduals {
 enum class RayResidual : std::uint8_t {
     kZero,    ///< every residual is exactly 0: there is nothing to correct
     kNonzero, ///< also if each of them is too small for a double
-    kInvalid, ///< something is not finite
+    kInvalid, ///< something is not finite, or a low-rank inner product is not exact
 };
 /// @throws std::invalid_argument if sizes do not fit, a label does not exist, or a given entry is
 /// corrected.

@@ -599,6 +599,7 @@ Linux implementations.
 | `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); `e_y` constructed from `ν_Sβρ_π` and an upward ℓ1 aggregation of BK-DOT errors (group 16b); the errata-G20 `fl(ŷ_q + 1)` enclosure for `z_hi` (group 16c) — a CONDITIONAL SCHEMA, requiring the external `λ_lo ≥ 0` guard; no C++ CONG implementation is proved |
 | `G16Models.lean` | PROCESS rules 4–5 | consistency models for the group-16 headline theorems; the unguarded PO-L2a conversion's negative `σ_lo` (LOGICAL COUNTERMODEL) (group 16c) |
 | `DescentFp.lean` | dense design §5.5, approved transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP, no-overflow and on binary64 values with overflow (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
+| `LowRankFp.lean` | code `low_rank.cpp`, the rows of `descent_certificate.cpp` | rounding bounds of the rows of `g + H x` and `H d`, `H = S + U Θ Uᵀ − V Vᵀ`, no overflow; a row below `vars` only where the inner products have at least one term |
 | `PhaseOneArith.lean` | two-phase kernel rules | counting bounds, tolerance headroom, a 1-norm lower bound on `σ_min`, round-to-nearest lemmas (group 17) |
 | `Phase1RT.lean` | two-phase kernel rules | one phase-1 iteration: the ratio test, the breakpoint search, the per-call box (group 17) |
 | `SnapBox.lean` | two-phase kernel rules | a crossed pair within tolerance is snapped to one point; the window around the centre is ordered (group 17) |

@@ -111,9 +111,9 @@ class QnLiftBridge {
     /// What the solved subproblems reported since the last take_tally(): the most columns of U and
     /// V together that any subproblem's Hessian had (lift_rank_peak; counted in lifted() and in
     /// with_scalar_hessian(), once for each kernel solve), the solves whose engine reported a
-    /// wrong-inertia reading (kwrong_seen), and the model's reads that did not read positive
-    /// definite by its margin (nonpd_seen, QnModel::positive_definite(); counted in the same two
-    /// places) -- both bug flags; and the number of variables the model carries
+    /// wrong-inertia reading (kwrong_seen, a bug flag), and the kernel solves and lifts whose model
+    /// did not read positive definite by the margin (nonpd_seen, QnModel::positive_definite();
+    /// counted in the same two places); and the number of variables the model carries
     /// (QnModel::carried_dimension(), set by take_tally()).
     struct Tally {
         Index lift_rank_peak = 0;

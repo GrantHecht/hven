@@ -290,8 +290,8 @@ ground is the assertion reads `indicated` or `unverified`, with `hessian_declare
 - **The ledger.** `SolveRecord::second_order` (STABLE) and `SolveRecord::second_order_diagnostics`
   (DIAGNOSTIC), present exactly when the record's raw `status` is `kOptimal` or `kInexact`. A
   ledger record describes the QP handed to the engine; in quasi-Newton mode that is the lifted QP,
-  or on the active-set kernel the QP with the scalar matrix S and the two factors, and its
-  `formulation` still reads `as_posed` (the engine cannot know it was handed a lift).
+  and its `formulation` still reads `as_posed` (the engine cannot know it was handed a lift). The
+  active-set kernel writes no ledger record.
 - **The diagnostics counters** of an SQP result: `qp_second_order_certified`, `_convex`,
   `_indicated`, `_unverified` (DIAGNOSTIC) count the public iteration records carrying each
   label, counted when the record is pushed, a restoration phase's records folded in.

@@ -1625,9 +1625,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 <a id="sqp-diagnostics.qn_nonpd_seen"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
-@brief Lifts built while the quasi-Newton model did not read positive definite
-       (rounding can push the eigen form's smallest eigenvalue to or below zero).
-       The second bug flag beside qn_kwrong_seen: counted, never acted on. FOLDED.
+@brief Kernel solves and lifts whose quasi-Newton model did not read positive definite
+       by the margin (compact form: smallest eigenvalue at most max(128, 4 q)
+       2^-53 sigma, q its low-rank columns; full matrix: a failed Cholesky). The
+       Hessian is then not declared convex. A legal update can do this: not a bug
+       flag. FOLDED.
 
 ### `diagnostics.qn_dimension`
 

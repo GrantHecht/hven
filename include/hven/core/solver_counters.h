@@ -4383,9 +4383,11 @@ struct SqpDiagnosticCounters {
     ///        retry; SSN: an indefinite escape). A PD B makes these a bug flag: counted,
     ///        never acted on (no reset on kWrong). FOLDED.
     Index qn_kwrong_seen = 0;
-    /// @brief Lifts built while the quasi-Newton model did not read positive definite
-    ///        (rounding can push the eigen form's smallest eigenvalue to or below zero).
-    ///        The second bug flag beside qn_kwrong_seen: counted, never acted on. FOLDED.
+    /// @brief Kernel solves and lifts whose quasi-Newton model did not read positive definite
+    ///        by the margin (compact form: smallest eigenvalue at most max(128, 4 q)
+    ///        2^-53 sigma, q its low-rank columns; full matrix: a failed Cholesky). The
+    ///        Hessian is then not declared convex. A legal update can do this: not a bug
+    ///        flag. FOLDED.
     Index qn_nonpd_seen = 0;
     /// @brief The number of variables the quasi-Newton model carries curvature for: the
     ///        structural count, or the nonlinear variables only under
@@ -8140,9 +8142,11 @@ struct SqpCounters {
       "       retry; SSN: an indefinite escape). A PD B makes these a bug flag: counted,\n"        \
       "       never acted on (no reset on kWrong). FOLDED.")                                       \
     X(qn_nonpd_seen, counter_never_absent,                                                         \
-      "@brief Lifts built while the quasi-Newton model did not read positive definite\n"           \
-      "       (rounding can push the eigen form's smallest eigenvalue to or below zero).\n"        \
-      "       The second bug flag beside qn_kwrong_seen: counted, never acted on. FOLDED.")        \
+      "@brief Kernel solves and lifts whose quasi-Newton model did not read positive definite\n"   \
+      "       by the margin (compact form: smallest eigenvalue at most max(128, 4 q)\n"            \
+      "       2^-53 sigma, q its low-rank columns; full matrix: a failed Cholesky). The\n"         \
+      "       Hessian is then not declared convex. A legal update can do this: not a bug\n"        \
+      "       flag. FOLDED.")                                                                      \
     X(qn_dimension, counter_never_absent,                                                          \
       "@brief The number of variables the quasi-Newton model carries curvature for: the\n"         \
       "       structural count, or the nonlinear variables only under\n"                           \

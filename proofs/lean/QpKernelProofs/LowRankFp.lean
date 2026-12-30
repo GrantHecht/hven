@@ -20,7 +20,8 @@ errors of the inner products are added from left to right in one group.
 * `outerG_err`, `outerH_err`: a row against the EXACT inner products: the row bound and
   `Σ_k |U_jk| err_k + Σ_k |V_jk| err_k`.
 * `gradient_lowRank_err`, `product_lowRank_err`: the two rows `j < vars` against `g + H x` and
-  `H d`, `H = S + U Θ Uᵀ − V Vᵀ`, with every inner product formed as the code forms it.
+  `H d`, `H = S + U Θ Uᵀ − V Vᵀ`, with every inner product formed as the code forms it where it
+  has at least one term (see the end of this comment).
 * `gradient_plain_err`, `product_plain_err`: the rows `j ≥ vars`, in which `U` and `V` have no
   entry. There the code adds no second sum and no error of an inner product.
 
@@ -31,6 +32,10 @@ Conditions, as the code has them: every number of terms is at most `2²⁶`, wit
 (`CheckedHessian`: a row length plus `p + q` is below `2²⁶`, and so is the number of variables).
 `vars` in `gradient_lowRank_err` and `product_lowRank_err` is any number that the lists of the inner
 products do not exceed; the code takes the number of terms that it adds.
+
+NOT COVERED: an `x` (or `d`) that is `0` on every variable `i < vars`. The code then adds no term
+and sets the inner product and its error to `0`, while `innerErr` of an empty list is not `0`, so
+the right side of these two theorems can exceed the code's bound.
 -/
 
 namespace QpKernelProofs

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <vector>
@@ -106,15 +107,16 @@ struct MixedLiftData {
     Eigen::VectorXd kappa_v;           // q, 2*||v_i||_1
 };
 
-// 128 units of rounding of sigma(): only sigma I and V V' can take curvature away, |theta_i| <
-// sigma there, and the square root, the product and the columns' length are each off by a few
-// units.
+// LbfgsDamped reads positive definite above max(128, 4 q) units of 2^-53 sigma(), q the columns of
+// its low-rank part (this constant is the 128): below the smallest eigenvalue the stored factors
+// lose at most about (|U'U - I| + 4 sqrt(q) u) sigma, u = 2^-53, because |theta_i| < sigma where
+// V V' takes curvature away and each column of V is off by about 2 u of its length.
 inline constexpr double kDefiniteMargin = 0x1p-46;
 
 /// The quasi-Newton model the driver and the lift bridge read: the damped
 /// compact L-BFGS below, the full-memory damped BFGS and the nonlinear-variables-only
 /// restriction (qn_models.h). Every model reads positive definite on the variables it acts on
-/// (LbfgsDamped by kDefiniteMargin * sigma()).
+/// (LbfgsDamped by a margin, kDefiniteMargin).
 class QnModel {
   public:
     virtual ~QnModel() = default;
@@ -129,7 +131,7 @@ class QnModel {
                                  double x_inf) = 0;
     virtual Eigen::VectorXd apply(const Eigen::VectorXd &v) const = 0;
     virtual void reset(ResetReason reason) = 0;
-    /// Whether the model reads positive definite, as last computed (a bug flag when false).
+    /// Whether the model reads positive definite, as last computed.
     virtual bool positive_definite() const = 0;
     virtual const MixedLiftData &mixed_lift() const = 0;
 };
@@ -163,9 +165,12 @@ class LbfgsDamped final : public QnModel {
     /// Smallest / largest eigenvalue of B, read from Theta (sigma on the complement of U).
     double min_eigenvalue() const;
     double max_eigenvalue() const;
-    /// min_eigenvalue() > kDefiniteMargin * sigma(): the rounded factors can be slightly
-    /// indefinite while the model reads positive definite.
-    bool positive_definite() const override { return min_eigenvalue() > kDefiniteMargin * sigma(); }
+    /// min_eigenvalue() > max(128, 4 q) 2^-53 sigma(), q = eigenvalues().size() (kDefiniteMargin):
+    /// the rounded factors can be slightly indefinite while the model's eigenvalues are positive.
+    bool positive_definite() const override {
+        const double q = static_cast<double>(theta_.size());
+        return min_eigenvalue() > std::max(kDefiniteMargin, 0x1p-51 * q) * sigma();
+    }
     const MixedLiftData &mixed_lift() const override { return lift_; }
 
     /// Stored pairs, oldest first (the damped r, not y).

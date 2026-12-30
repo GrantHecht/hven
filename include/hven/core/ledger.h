@@ -33,8 +33,8 @@ struct SolveRecord {
     /// @brief STABLE. The second-order evidence behind the engine's answer (QpSecondOrder;
     ///        docs/qp-subproblems.md, "Second-order evidence"): present iff `status` (the
     ///        engine's raw status) is kOptimal or kInexact. It describes the QP handed to the
-    ///        engine: in quasi-Newton mode that is the lifted QP, or on the active-set kernel the
-    ///        QP with the scalar matrix S and its two factors. Reporting only.
+    ///        engine: in quasi-Newton mode that is the lifted QP. The active-set kernel writes no
+    ///        ledger record. Reporting only.
     std::optional<QpSecondOrder> second_order;
     /// @brief DIAGNOSTIC (may change at any breaking release, never in a patch release). The
     ///        provenance of `second_order`, present iff it is. Its `formulation` always reads
