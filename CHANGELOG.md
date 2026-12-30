@@ -69,6 +69,9 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   can now say false, also for an infeasible problem, above all where variables have no bounds.
 - *SQP, failed restoration.* The solve now returns the point of smallest violation in the whole
   restoration, or the point it began at if none is better. It can therefore end `acceptable`.
+  Only one point is kept: if your objective or its gradient is not finite there, the point
+  restoration began at is returned, also where another one was better
+  ([known limitation 47](docs/known-limitations.md)).
 - *SQP, linearly dependent equality constraints.* Restoration can begin earlier and take another
   path, and the solve can end with another status.
 - *SQP, steps too small to matter.* With the default `qp_mode`, a solve that keeps asking the same

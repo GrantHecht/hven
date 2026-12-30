@@ -320,8 +320,11 @@ If no point is better than the one restoration began at, that one is returned, u
 is just as good. The same holds when restoration ends where the model is not finite. A point is
 passed over if your objective or its gradient is not finite there, except where the ending is a
 statement about the constraints alone: `kInfeasible`, `kRestorationNoClaim` and
-`kRestorationSecondOrderRefuted`. If you stop the solve inside restoration, the point restoration
-began at is returned (`result.returned_pre_restoration_point`).
+`kRestorationSecondOrderRefuted`. Restoration keeps one point only, the one with the least
+violation. If that one is passed over, the point restoration began at is returned, also where
+another iterate was better ([known-limitations.md](known-limitations.md), entry 47). If you stop
+the solve inside restoration, the point restoration began at is returned
+(`result.returned_pre_restoration_point`).
 
 If the best point satisfies the constraints, the solve goes on from it instead. Restoration keeps
 one such point. Where the solve cannot go on from it, for instance because your objective is not
@@ -367,7 +370,7 @@ two groups the message says more.
 | `kRestorationLocallyInfeasible` | interior-point | `kInfeasible` (uncertified) | Restoration converged to a point that is still infeasible. |
 | `kSubproblemFailure` | SQP | `kNumericalError` or `kAcceptable` | The QP subproblem failed and its retries were spent, or its quasi-Newton form could not be built. |
 | `kRestorationRefused` | SQP | `kNumericalError` or `kAcceptable` | Restoration was requested but could not run: the request came from inside restoration, or the entry cap was spent, or no step had been accepted since the last restoration. |
-| `kRestorationNonFinite` | SQP | `kNumericalError` | Restoration ended where the model is not finite. An infeasible verdict stays `kInfeasible` when only the objective or its gradient is not finite there. |
+| `kRestorationNonFinite` | SQP | `kNumericalError` | Restoration ended where the model is not finite. The best point that restoration kept is returned with its multipliers, or, where there is none, the point restoration began at with its multipliers cleared ([above](#the-point-that-a-failed-restoration-returns)). An infeasible verdict stays `kInfeasible` when only the objective or its gradient is not finite there. |
 | `kRestorationNoClaim` | SQP | `kNumericalError` or `kAcceptable` | Restoration converged at a point neither feasible enough to resume from nor infeasible enough to certify, or at one that was not confirmed as a stationary point of the total violation of all constraints. In the second case the message says what was missing. |
 | `kRestorationFailed` | SQP | `kNumericalError` or `kAcceptable` | The restoration sub-solve itself ended `kNumericalError`, or stalled with a stop reason. |
 | `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. |

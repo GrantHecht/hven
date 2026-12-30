@@ -473,7 +473,6 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     the start value still has its updates refused: for example with an infinite trust radius, or a
     first gradient no larger than the first radius (a start near a minimizer), where the start value
     is 1. *Today:* scale such a problem.
-
 45. **Some results do not say that their multipliers are restoration's.** On an SQP limit exit
     (iterations, work or time) reached inside feasibility restoration, `lambda` and `z` can be the
     restoration problem's while `g` and the residuals are filled as usual.
@@ -482,6 +481,13 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     has an empty `g` and NaN residuals wherever the solve was
     ([statuses.md](statuses.md#exits-with-restorations-multipliers)). *Today:* after such an exit,
     do not take the multipliers or the warm start as your problem's without checking them.
+47. **A failed SQP restoration can return a worse point than the best one it saw.** While it
+    looks for a feasible point, restoration keeps one point only: the one with the least violation
+    of the constraints. It does not evaluate your objective there. If the objective or its gradient
+    turns out not to be finite at that point, the solve returns the point restoration began at,
+    even if another point with finite values violated the constraints less. No `optimal` and no
+    `infeasible` status comes from this. *Today:* give an objective that is defined on the whole
+    box of the bounds, or bounds inside which it is defined; or solve from another start point.
 
 ## The QP engine
 
