@@ -247,8 +247,10 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, const cert::Chec
     using Equal = cert::PartialCholesky::EqualParts;
     // Labels the limit leaves out are held as if there were no room and can join one by one later,
     // where only the triangle grows. With a condition a point is judged, and a part of the labels
-    // would say nothing about it.
-    const Index most = condition ? factor.capacity() : start_limit(factor.capacity(), count);
+    // would say nothing about it. start_limit() is for the first choice of labels; a factor formed
+    // anew still has its labels, and keeps them all: the limit is at least size().
+    const Index most = condition ? factor.capacity()
+                                 : std::max(start_limit(factor.capacity(), count), factor.size());
     cert::PartialCholesky choice(diagonal, most, error,
                                  condition ? Equal::kFirst : Equal::kLargestPivot);
     std::vector<Index> labels; // the candidates, the one of the column last

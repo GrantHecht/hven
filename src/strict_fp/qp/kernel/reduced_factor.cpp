@@ -316,7 +316,7 @@ bool PartialCholesky::take(std::span<const double> column) {
     }
     const std::size_t k = at(next_);
     if (row_.empty()) {
-        // Never doubled. Room that is not written to takes no memory.
+        // Never doubled.
         row_.reserve(std::min(at(limit_), pivot_.size()) * pivot_.size());
     }
     row_.resize((taken_.size() + 1) * pivot_.size());
@@ -386,8 +386,8 @@ void ReducedFactor::start(const PartialCholesky &p, std::span<const Index> label
             }
         }
     }
-    make_room(packed(n));
     clear();
+    make_room(packed(n));
     for (std::size_t j = 0; j < n; ++j) {
         const std::size_t k = at(p.taken_[j]);
         labels_.push_back(label[k]);
@@ -433,8 +433,8 @@ bool ReducedFactor::start_whole(std::span<const double> r, std::span<const doubl
     if (!good) {
         return false;
     }
-    make_room(packed(n));
     clear();
+    make_room(packed(n));
     for (std::size_t j = 0; j < n; ++j) {
         labels_.push_back(label[j]);
         for (std::size_t i = 0; i <= j; ++i) {

@@ -283,6 +283,80 @@ TEST_F(ReducedFactorTest, TheRoomOfAStartIsExact) {
     EXPECT_EQ(whole.room(), 78); // kept
 }
 
+// Dense numbers survive a start onto storage that is larger and onto storage that is smaller.
+TEST_F(ReducedFactorTest, TheEntriesOfAStartOnOtherStorage) {
+    Draw draw(7);
+    const auto dense = [&](std::size_t n) {
+        Matrix m = random_matrix(draw, n, n);
+        double largest = 0.0;
+        for (std::size_t j = 0; j < n; ++j) {
+            largest = std::max(largest, m(j, j));
+        }
+        for (std::size_t j = 0; j < n; ++j) {
+            m(j, j) += largest;
+        }
+        return m;
+    };
+    constexpr std::size_t kSmall = 12;
+    constexpr std::size_t kLarge = 40;
+    const Matrix m40 = dense(kLarge);
+    const Matrix m12 = dense(kSmall);
+    const Labels l40 = label_order(kLarge);
+    Labels l12(kSmall);
+    for (std::size_t j = 0; j < kSmall; ++j) {
+        l12[j] = static_cast<Index>(100 + j);
+    }
+    const auto start_from = [&](ReducedFactor &f, const Matrix &m, const Labels &label) {
+        PartialCholesky p(m.diagonal(), static_cast<Index>(m.n));
+        EXPECT_EQ(run(p, m), static_cast<int>(m.n));
+        f.start(p, label);
+        ASSERT_TRUE(f.stands());
+    };
+    // R has 2 on the diagonal and i + 1 beside it in the row i: (2 1 1 ...; 0 2 2 ...; 0 0 2 3
+    // ...).
+    const auto whole_from = [&](ReducedFactor &f, std::size_t n, const Labels &label) {
+        Values r(n * n, 0.0);
+        Values d(n, 0.0);
+        for (std::size_t j = 0; j < n; ++j) {
+            double sum = 0.0;
+            for (std::size_t i = 0; i <= j; ++i) {
+                const double value = i == j ? 2.0 : static_cast<double>(i) + 1.0;
+                r[i + j * n] = value;
+                sum += value * value;
+            }
+            d[j] = sum;
+        }
+        ASSERT_TRUE(f.start_whole(r, d, label));
+    };
+    ReducedFactor held_large(static_cast<Index>(kLarge));
+    start_from(held_large, m40, l40);
+    start_from(held_large, m12, l12);
+    ReducedFactor fresh12(static_cast<Index>(kSmall));
+    start_from(fresh12, m12, l12);
+    expect_same(fresh12, held_large);
+
+    ReducedFactor held_small(static_cast<Index>(kLarge));
+    start_from(held_small, m12, l12);
+    start_from(held_small, m40, l40);
+    ReducedFactor fresh40(static_cast<Index>(kLarge));
+    start_from(fresh40, m40, l40);
+    expect_same(fresh40, held_small);
+
+    ReducedFactor whole_large(static_cast<Index>(kLarge));
+    whole_from(whole_large, kLarge, l40);
+    whole_from(whole_large, kSmall, l12);
+    ReducedFactor whole_fresh12(static_cast<Index>(kSmall));
+    whole_from(whole_fresh12, kSmall, l12);
+    expect_same(whole_fresh12, whole_large);
+
+    ReducedFactor whole_small(static_cast<Index>(kLarge));
+    whole_from(whole_small, kSmall, l12);
+    whole_from(whole_small, kLarge, l40);
+    ReducedFactor whole_fresh40(static_cast<Index>(kLarge));
+    whole_from(whole_fresh40, kLarge, l40);
+    expect_same(whole_fresh40, whole_small);
+}
+
 // Label by label it is the factor that start() gives for the same order, bit by bit. So it is on
 // the storage of the factors before, which are left in whatever state.
 TEST_F(ReducedFactorTest, AppendGivesTheFactorOfTheStart) {
@@ -394,6 +468,59 @@ Matrix after_entering(const Matrix &m, std::size_t k, const Values &entry) {
         }
     }
     return out;
+}
+
+// Growth of the triangle keeps every entry of a dense matrix, bit for bit, against a fresh factor.
+TEST_F(ReducedFactorTest, GrowthKeepsTheNumbersOfADenseFactor) {
+    constexpr std::size_t n = 150;
+    Draw draw(6);
+    Matrix m = random_matrix(draw, n, n);
+    double largest = 0.0;
+    for (std::size_t j = 0; j < n; ++j) {
+        largest = std::max(largest, m(j, j));
+    }
+    for (std::size_t j = 0; j < n; ++j) {
+        m(j, j) += largest;
+    }
+    PartialCholesky whole(m.diagonal(), static_cast<Index>(n));
+    (void)run(whole, m);
+    const Labels order = taken(whole);
+    ASSERT_EQ(order.size(), n);
+    const Matrix here = m.of(order);
+    ReducedFactor grown(static_cast<Index>(n));
+    const std::array<std::size_t, 7> checks{65, 66, 67, 130, 131, 132, 150};
+    for (std::size_t j = 0; j < n; ++j) {
+        ASSERT_TRUE(grown.append(order[j], here.column(j, j + 1)));
+        const std::size_t count = j + 1;
+        if (std::find(checks.begin(), checks.end(), count) == checks.end()) {
+            continue;
+        }
+        SCOPED_TRACE(count);
+        ASSERT_EQ(grown.size(), static_cast<Index>(count));
+        PartialCholesky p(m.diagonal(), static_cast<Index>(count));
+        (void)run(p, m);
+        ASSERT_EQ(taken(p).size(), count);
+        ReducedFactor fresh(static_cast<Index>(n));
+        fresh.start(p, label_order(n));
+        expect_same(fresh, grown);
+    }
+    ASSERT_TRUE(grown.remove(75));
+    EXPECT_LE(defect(grown, m), 40.0 * static_cast<double>(n) * kU);
+
+    const std::size_t k = 60;
+    const Index gone = grown.labels()[k];
+    Values of_all(n);
+    for (std::size_t j = 0; j < n; ++j) {
+        of_all[j] = static_cast<double>(j % 3) - 1.0;
+    }
+    of_all[at(gone)] = 2.0;
+    Values entry;
+    for (const Index l : grown.labels()) {
+        entry.push_back(of_all[at(l)]);
+    }
+    const Matrix changed = after_entering(m, at(gone), of_all);
+    ASSERT_TRUE(grown.enter_basis(static_cast<Index>(k), entry));
+    EXPECT_LE(defect(grown, changed), 100.0 * static_cast<double>(n) * kU);
 }
 
 // By hand: R = (3 3; 0 4), and the first label enters with the entry 1 beside the 2 of the second:

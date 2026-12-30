@@ -179,9 +179,10 @@ struct KernelOptions {
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = true;
     /// The most superbasics that move together in the optimality phase, each with a column of the
-    /// reduced Hessian. The limit bounds the memory for it, which is taken as it is needed: at most
-    /// 144 MB at 3000 (2 k^2 doubles for k of them). These are the matrices of the reduced
-    /// Hessian and its factors; vectors with one entry for each variable or row are not in it.
+    /// reduced Hessian. The limit bounds the memory for it, which is taken as it is needed: in one
+    /// solve of the kernel at most 144 MB at 3000 (2 k^2 doubles for k of them), 180 MB with
+    /// `certify_second_order`; a kernel that is kept for later solves can hold 36 MB of it between
+    /// them; vectors, the factors of the basis and the copies of H are not in it.
     /// With a smaller limit a start among many candidates can take more than 2 k^2, but no more
     /// than 108 MB for its rows (start_limit()).
     /// One that finds no place is held at its value and the solve goes on; the second time the same

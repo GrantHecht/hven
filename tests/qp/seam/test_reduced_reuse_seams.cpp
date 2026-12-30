@@ -289,6 +289,39 @@ TEST_F(ReducedReuseSeams, TheFirstChoiceSolvesOnceForEachLabel) {
     EXPECT_EQ(solver.made - calls, 1);
 }
 
+// With 24 entries for eight candidates a new factor takes 3. A factor that had 8 labels and was
+// lost keeps all 8 when it is started again.
+TEST_F(ReducedReuseSeams, AReformedFactorTakesAllItsLabels) {
+    const Problem eight = Problem::from_rows({{1.0, 0.3, -0.7, 1.1, 0.0, 0.9, -0.2, 0.4}});
+    Dense h(8, Values(8, 0.1));
+    for (std::size_t j = 0; j < 8; ++j) {
+        h[j][j] = std::ldexp(3.0, static_cast<int>(j) - 2);
+    }
+    h[2][5] = h[5][2] = 0.0;
+    const Hessian dense(h);
+    const cert::SparseColumns a{eight.m, eight.start, eight.row, eight.value};
+    const cert::CheckedHessian checked(dense.view());
+    const Labels candidates{1, 2, 3, 4, 5, 6, 7, 8};
+
+    Seam::start_entries = 24;
+    cert::ReducedFactor fresh(8);
+    const ReducedStart cut = start_reduced_factor(a, checked, candidates, solver, fresh);
+    EXPECT_EQ(cut.reason, ReducedReason::kNone);
+    EXPECT_EQ(fresh.size(), 3);
+
+    Seam::start_entries = 0;
+    cert::ReducedFactor lost(8);
+    const ReducedStart whole = start_reduced_factor(a, checked, candidates, solver, lost);
+    EXPECT_EQ(whole.reason, ReducedReason::kNone);
+    EXPECT_EQ(lost.size(), 8);
+    lost.lose();
+
+    Seam::start_entries = 24;
+    const ReducedStart again = start_reduced_factor(a, checked, candidates, solver, lost);
+    EXPECT_EQ(again.reason, ReducedReason::kNone);
+    EXPECT_EQ(lost.size(), 8);
+}
+
 // The comparison that the other seam tests rest on finds a number that belongs to other factors.
 TEST_F(ReducedReuseSeams, TheComparisonFindsAnotherNumber) {
     (void)run({1, 2, 3, 4}, &kept);
@@ -379,11 +412,12 @@ void expect_equal(const Told &a, const Told &b) {
         EXPECT_EQ(r.factor.solves + r.factor.solves_saved, s.factor.solves + s.factor.solves_saved);
     }
 }
-Told solve(KernelQpAdapter &adapter, const QpProblem &q) {
+Told solve(KernelQpAdapter &adapter, const QpProblem &q,
+           const hven::detail::kernel::KernelStart *start = nullptr) {
     Told out;
     Results::on_result = [&](int, KernelResult &r) { out.results.push_back(r); };
     try {
-        (void)adapter.solve({.qp = q});
+        (void)adapter.solve({.qp = q, .start = start});
     } catch (const std::exception &e) {
         out.thrown = e.what();
     }
@@ -447,6 +481,58 @@ TEST_F(ReducedReuseSeams, LabelsThatAStartLeavesOutJoinLater) {
     EXPECT_EQ(s.reduced.start_taken, 8);
     EXPECT_EQ(s.reduced.start_no_room, 0);
     EXPECT_EQ(s.reduced.limit_held, 0);
+}
+
+// H is 4 on 0 to 5 and (1, 2; 2, 1) on 6 and 7, with no cost: the curvature along (1, -1) is -2.
+// With 24 entries and 8 candidates the start takes 3, the largest pivots, and leaves out 6 and 7.
+TEST_F(ReducedReuseSeams, ACutStartHidesNoNegativeCurvature) {
+    constexpr int n = 8;
+    QpProblem q;
+    q.H = SpMatRM(n, n);
+    for (int i = 0; i < 6; ++i) {
+        q.H.coeffRef(i, i) = 4.0;
+    }
+    q.H.coeffRef(6, 6) = 1.0;
+    q.H.coeffRef(6, 7) = 2.0;
+    q.H.coeffRef(7, 7) = 1.0;
+    q.H.makeCompressed();
+    q.g = Vec::Zero(n);
+    q.Ae = SpMatRM(0, n);
+    q.be = Vec(0);
+    q.Ai = SpMatRM(0, n);
+    q.bi = Vec(0);
+    const double inf = std::numeric_limits<double>::infinity();
+    q.lower = Vec::Constant(n, -inf);
+    q.upper = Vec::Constant(n, inf);
+
+    Seam::start_entries = 24;
+    KernelQpAdapter limited{QpOptions{}};
+    const Told cut = solve(limited, q);
+    ASSERT_EQ(cut.thrown, "");
+    ASSERT_EQ(cut.results.size(), 1u);
+    const KernelResult &r = cut.results[0];
+    EXPECT_NE(r.status, KernelStatus::kOptimal);
+    EXPECT_EQ(r.reduced.start_taken, 3);
+    EXPECT_EQ(r.reduced.start_no_room, 5);
+
+    q.lower = Vec::Constant(n, -1.0);
+    q.upper = Vec::Constant(n, 1.0);
+    hven::detail::kernel::KernelStart start;
+    start.kind = hven::detail::kernel::StartKind::kWarm;
+    start.x.assign(n, 0.0);
+    start.labels.state.assign(n, hven::detail::kernel::LabelState::kSuperbasic);
+    start.labels.side.assign(n, hven::detail::kernel::NonbasicSide::kLower);
+    KernelQpAdapter bounded{QpOptions{}};
+    const Told warm = solve(bounded, q, &start);
+    ASSERT_EQ(warm.thrown, "");
+    ASSERT_FALSE(warm.results.empty());
+    for (const KernelResult &w : warm.results) {
+        if (w.status == KernelStatus::kOptimal) {
+            ASSERT_EQ(w.x.size(), static_cast<std::size_t>(n));
+            EXPECT_NE(w.x[6], 0.0);
+            EXPECT_NE(w.x[7], 0.0);
+        }
+    }
 }
 
 // With and without what is kept, QP after QP through one adapter each, the first choice of labels

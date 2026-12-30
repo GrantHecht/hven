@@ -588,11 +588,14 @@ experimental options).*
     them, and no public record says which engine made a step: `mode` reads `kWalk`.
 43. **The kernel lets at most 3000 variables and rows that are strictly between their sides move
     together.** Where the Hessian couples the variables and more than 3000 have to move, a
-    subproblem can end without an answer. The limit bounds memory: the reduced Hessian of 3000
-    takes at most 144 MB (2 k^2 doubles). The solve treats that as a failed subproblem, so it can
-    fail or take more iterations than with the walk. *Seen:* `min x'Hx/2 - sum x` in a box of
-    half-width 10 with a tridiagonal `H` (2 on the diagonal, -0.5 beside it) from 0: with 3500
-    variables the walk takes 1 iteration and the kernel 3, none of whose subproblems gets an
+    subproblem can end without an answer. The limit bounds memory: the matrices of the reduced
+    Hessian take at most 144 MB in one subproblem (2 k^2 doubles for k = 3000), 180 MB with
+    `experimental.sqp.certify_second_order`; every other kernel that the solve keeps (elastic
+    subproblems, restoration) can hold 36 MB more. Vectors, the factors of the basis and the copies
+    of your Hessian are not counted. The solve treats a subproblem without an answer as a failed
+    one, so it can fail or take more iterations than with the walk. *Seen:* `min x'Hx/2 - sum x` in
+    a box of half-width 10 with a tridiagonal `H` (2 on the diagonal, -0.5 beside it) from 0: with
+    3500 variables the walk takes 1 iteration and the kernel 3, none of whose subproblems gets an
     answer (the steps are its last points). With a diagonal `H` the same size is solved in 1.
     *Today:* leave the key off for a large problem with many free variables and a coupled Hessian.
 

@@ -48,7 +48,8 @@ struct ReducedStart {
 };
 /// `candidates` are labels that are not basic, in increasing order; at most factor.capacity() are
 /// taken. A factor that is formed label by label without a `condition` takes no more than
-/// start_limit(factor.capacity(), candidates.size()).
+/// max(start_limit(factor.capacity(), candidates.size()), factor.size()): start_limit() is for a
+/// first choice of labels, and a factor formed anew still has its labels and can keep them all.
 /// With `expect_definite`, no `condition`, H with an entry, at least one candidate and no more
 /// than factor.capacity(), the reduced Hessian is formed at once and factorized by Cholesky with
 /// `threads` if it is positive definite; if that is refused, the way below is taken from its
