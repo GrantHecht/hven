@@ -823,6 +823,18 @@ TEST_F(ReducedFactorTest, RemoveByHand) {
     EXPECT_EQ(labels(f), (Labels{1}));
 }
 
+// R = (1 1 1.5e308; 0 1 1.5e308; 0 0 1). Removing its first label rotates rows 0 and 1 by
+// c = s = 1/sqrt(2): the last column becomes 1.5e308 * sqrt(2), which overflows. The factor is
+// lost.
+TEST_F(ReducedFactorTest, RemoveThatOverflowsLosesTheFactor) {
+    const double large = 1.5e308;
+    const Values r{1.0, 0.0, 0.0, 1.0, 1.0, 0.0, large, large, 1.0};
+    ReducedFactor f(3);
+    ASSERT_TRUE(f.start_whole(r, Values{1.0, 1.0, 1.0}, Labels{0, 1, 2}));
+    EXPECT_FALSE(f.remove(0));
+    EXPECT_FALSE(f.stands());
+}
+
 // Entries whose squares are no doubles: nothing overflows and nothing is lost.
 TEST_F(ReducedFactorTest, RemoveWithLargeAndSmallEntries) {
     for (const int e : {500, -500}) {
@@ -879,6 +891,84 @@ TEST_F(ReducedFactorTest, SolveAgainstTheMatrix) {
             }
             ASSERT_LE(std::abs(sum.value()), 10.0 * static_cast<double>(n) * kU * size) << i;
         }
+    }
+}
+
+// Against the unspecialized loops, the solve leaves out products with zeros of b and gives the
+// same numbers, but for the sign of a zero.
+TEST_F(ReducedFactorTest, SolvePassesOverZeros) {
+    Draw draw(8);
+    constexpr std::size_t n = 40;
+    Matrix m = random_matrix(draw, n, n);
+    double largest = 0.0;
+    for (std::size_t j = 0; j < n; ++j) {
+        largest = std::max(largest, m(j, j));
+    }
+    for (std::size_t j = 0; j < n; ++j) {
+        m(j, j) += largest;
+    }
+    const Labels order = label_order(n);
+    ReducedFactor f = made(m, order);
+    ASSERT_TRUE(f.stands());
+
+    const auto plain = [&](const Values &rhs) {
+        Values u = rhs;
+        for (std::size_t j = 0; j < n; ++j) {
+            double s = u[j];
+            for (std::size_t t = 0; t < j; ++t) {
+                s = s - f.entry(static_cast<Index>(t), static_cast<Index>(j)) * u[t];
+            }
+            u[j] = s / f.entry(static_cast<Index>(j), static_cast<Index>(j));
+        }
+        for (std::size_t j = n; j-- > 0;) {
+            const double uj = u[j] / f.entry(static_cast<Index>(j), static_cast<Index>(j));
+            u[j] = uj;
+            for (std::size_t t = 0; t < j; ++t) {
+                u[t] = u[t] - f.entry(static_cast<Index>(t), static_cast<Index>(j)) * uj;
+            }
+        }
+        return u;
+    };
+
+    Values dense_first(n, 0.0);
+    for (std::size_t i = 20; i < n; ++i) {
+        dense_first[i] = static_cast<double>(i) + 1.0;
+    }
+    Values dense_sparse(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        dense_sparse[i] = i % 5 == 2 ? 0.0 : static_cast<double>(i % 7) + 1.0;
+    }
+    Values e0(n, 0.0);
+    Values e17(n, 0.0);
+    Values e39(n, 0.0);
+    e0[0] = 1.0;
+    e17[17] = 1.0;
+    e39[39] = 1.0;
+    const std::vector<Values> sides{Values(n, 0.0), e0, e17, e39, dense_first, dense_sparse};
+    for (const Values &rhs : sides) {
+        const Values want = plain(rhs);
+        Values got = rhs;
+        f.solve(got);
+        for (std::size_t i = 0; i < n; ++i) {
+            EXPECT_EQ(got[i], want[i]) << i;
+        }
+    }
+
+    // 4 I has R = 2 I. A zero right side stays zero; a NaN or an infinity is not skipped.
+    Matrix four(3);
+    for (std::size_t i = 0; i < 3; ++i) {
+        four(i, i) = 4.0;
+    }
+    const ReducedFactor scaled = made(four, {0, 1, 2});
+    Values zero(3, 0.0);
+    scaled.solve(zero);
+    EXPECT_EQ(zero, (Values{0.0, 0.0, 0.0}));
+    for (const double v : {kNaN, kInf}) {
+        Values b{0.0, v, 0.0};
+        scaled.solve(b);
+        EXPECT_TRUE(std::isnan(b[0])) << v;
+        EXPECT_TRUE(std::isnan(b[1])) << v;
+        EXPECT_TRUE(std::isnan(b[2])) << v;
     }
 }
 

@@ -183,6 +183,10 @@ HVEN_CERT_NOINLINE bool remove_body(std::span<double> r, std::size_t n, std::siz
             const double c = rotation[2 * t];
             const double s = rotation[2 * t + 1];
             to[t] = c * a + s * b;
+            // A turned entry can overflow; then the factor is lost.
+            if (!std::isfinite(to[t])) {
+                return false;
+            }
             a = c * b - s * a;
         }
         const double size = length(a, from[j]);
@@ -251,17 +255,32 @@ HVEN_CERT_NOINLINE bool enter_body(std::span<double> r, std::size_t n, std::size
     return true;
 }
 
+// A product with a zero of b is left out. That is exact: every entry of a factor that stands is
+// finite. start_whole() tests every entry; factor_column() by its pivot (a v[i] that is not
+// finite makes m_j - sum v_i^2 not finite or negative); PartialCholesky by refuse_nonfinite() on
+// the updated pivots; enter_body() and remove_body() test their entries. Only the sign of a zero
+// in the result can differ, and nothing in the kernel looks at it.
 HVEN_CERT_NOINLINE void solve_body(std::span<const double> r, std::span<double> b) {
     const std::size_t n = b.size();
-    for (std::size_t j = 0; j < n; ++j) {
+    std::size_t first = 0;
+    while (first < n && b[first] == 0.0) {
+        ++first;
+    }
+    if (first == n) {
+        return;
+    }
+    for (std::size_t j = first; j < n; ++j) {
         const std::span<const double> column = r.subspan(packed(j), j + 1);
         double s = b[j];
-        for (std::size_t t = 0; t < j; ++t) {
+        for (std::size_t t = first; t < j; ++t) {
             s = s - column[t] * b[t];
         }
         b[j] = s / column[j];
     }
     for (std::size_t j = n; j-- > 0;) {
+        if (b[j] == 0.0) {
+            continue;
+        }
         const std::span<const double> column = r.subspan(packed(j), j + 1);
         const double u = b[j] / column[j];
         b[j] = u;
