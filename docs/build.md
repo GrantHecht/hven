@@ -544,7 +544,7 @@ target_sources(hven PRIVATE
     trace/console_trace_sink.cpp
     sqp/equality_basis.cpp
     sqp/problem_scaling.cpp
-    sqp/sqp_solver.cpp
+    sqp/driver/sqp_solver.cpp
     sqp/sqp_solver_handle.cpp
     sqp/sqp_options.cpp
     sqp/sqp_print.cpp

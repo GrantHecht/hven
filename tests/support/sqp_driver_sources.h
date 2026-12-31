@@ -16,7 +16,7 @@ namespace hven::test_support {
 
 /// The SQP driver's files, names relative to src/sqp.
 inline std::vector<std::string> sqp_driver_file_names() {
-    return {"sqp_solver.cpp", "sqp_solver_state.h"};
+    return {"driver/sqp_solver.cpp", "driver/sqp_solver_state.h"};
 }
 
 struct SqpDriverFile {
@@ -50,12 +50,13 @@ inline bool belongs_to_sqp_driver(const std::string &text) {
            text.find("\"sqp_solver_state.h\"") != std::string::npos;
 }
 
-/// Direct .cpp and .h files in src_root / "sqp" that belong to the driver and are not listed.
+/// .cpp and .h files under src_root / "sqp" that are not listed and either stand in driver/ or
+/// belong to the driver.
 inline std::vector<std::string> unlisted_sqp_driver_files(const std::filesystem::path &src_root) {
     const std::filesystem::path dir = src_root / "sqp";
     const std::vector<std::string> listed = sqp_driver_file_names();
     std::vector<std::string> out;
-    for (const auto &entry : std::filesystem::directory_iterator(dir)) {
+    for (const auto &entry : std::filesystem::recursive_directory_iterator(dir)) {
         if (!entry.is_regular_file()) {
             continue;
         }
@@ -63,7 +64,7 @@ inline std::vector<std::string> unlisted_sqp_driver_files(const std::filesystem:
         if (ext != ".cpp" && ext != ".h") {
             continue;
         }
-        const std::string name = entry.path().filename().string();
+        const std::string name = entry.path().lexically_relative(dir).generic_string();
         if (std::find(listed.begin(), listed.end(), name) != listed.end()) {
             continue;
         }
@@ -73,7 +74,7 @@ inline std::vector<std::string> unlisted_sqp_driver_files(const std::filesystem:
         }
         std::ostringstream body;
         body << in.rdbuf();
-        if (belongs_to_sqp_driver(body.str())) {
+        if (name.starts_with("driver/") || belongs_to_sqp_driver(body.str())) {
             out.push_back(name);
         }
     }

@@ -182,6 +182,7 @@ target_sources(hven PRIVATE
     sqp/assembly_eval_seam.cpp
     sqp/continuation.cpp
     sqp/curvature_excess.cpp  # what a fall owes to negative curvature, in exact sums
+    sqp/driver/sqp_solver.cpp
     sqp/equality_basis.cpp
     sqp/globalization/funnel.cpp
     sqp/globalization/linearized_infeasibility.cpp  # the exact check behind an infeasibility claim
@@ -199,7 +200,6 @@ target_sources(hven PRIVATE
     sqp/sqp_option_enum_names.cpp  # detail/sqp/sqp_option_enum_names.h
     sqp/sqp_options.cpp          # NaN-rejection premise: see the file's banner
     sqp/sqp_print.cpp
-    sqp/sqp_solver.cpp
     sqp/sqp_solver_handle.cpp
 )
 
