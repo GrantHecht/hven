@@ -26,6 +26,7 @@
 // new, unexplained behavior change, not because its reach has been measured.
 
 #include <cstdlib>
+#include <optional>
 #include <string>
 
 #include <Accelerate/Accelerate.h>
@@ -127,3 +128,36 @@ inline void accelerate_set_num_threads(int num_threads) {
 #endif
     setenv("VECLIB_MAXIMUM_THREADS", std::to_string(num_threads).c_str(), 1);
 }
+
+// Sets the thread setting for a scope. On macOS 15+ the calling thread's mode is put back when the
+// scope ends. Before that only the variable is set, and it stays: it is process-wide, without
+// effect after the first BLAS call, and a save and restore in two threads could lose the caller's
+// value.
+class AccelerateThreadScope {
+  public:
+    explicit AccelerateThreadScope(int num_threads) {
+#if defined(HVEN_HAS_BLAS_SET_THREADING)
+        if (__builtin_available(macOS 15.0, *)) {
+            saved_threading_ = static_cast<int>(BLASGetThreading());
+        }
+#endif
+        accelerate_set_num_threads(num_threads);
+    }
+
+    ~AccelerateThreadScope() {
+#if defined(HVEN_HAS_BLAS_SET_THREADING)
+        if (__builtin_available(macOS 15.0, *)) {
+            if (saved_threading_) {
+                BLASSetThreading(static_cast<BLAS_THREADING>(*saved_threading_));
+            }
+        }
+#endif
+    }
+
+    AccelerateThreadScope(const AccelerateThreadScope &) = delete;
+    AccelerateThreadScope &operator=(const AccelerateThreadScope &) = delete;
+
+  private:
+    // A BLAS_THREADING, held as int: the type is declared for macOS 15+ only.
+    [[maybe_unused]] std::optional<int> saved_threading_;
+};

@@ -38,8 +38,8 @@ namespace hven::detail {
 /// afterward (symmetric_factor.h); it is never written to a process global.
 ///
 /// Accelerate stores the count and applies it to nothing -- UNOBSERVED, and
-/// the SQP deliberately does NOT mirror the IPM's process-wide
-/// accelerate_set_num_threads() call, which is not restored on exit.
+/// the SQP deliberately does NOT mirror the IPM's driver-level Accelerate
+/// thread setting, which the IPM restores on exit on macOS 15+.
 ///
 /// `dense` is SqpOptions::linear.dense_policy (M8 DN-1); kNever is the
 /// configuration this factory produced before the dense arm. Neither

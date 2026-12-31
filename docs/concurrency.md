@@ -262,16 +262,16 @@ sites, and startup calls
 (`include/hven/detail/ipm/accelerate_threads.h:99-127`):
 
 - On macOS 15+ the call is `BLASSetThreading`, which is **per calling thread**
-  and a binary toggle, not a count — and it is **never restored**, on that
-  thread or any other.
+  and a binary toggle, not a count.
 - On older systems, and in `ensure_accelerate_initialized` unconditionally, it is
   `setenv("VECLIB_MAXIMUM_THREADS", …)` — **process-wide**, and read by Accelerate
   exactly once at the first BLAS call, so a later write is a no-op.
 
-Either way the promise `MklThreadScope` keeps on MKL — apply for this call, put
-back what was there — is **not kept on Apple**, which is why the SQP engine
-deliberately does not mirror the driver-level call
-(`include/hven/solver/common_options.h:47-54`) and why
+On macOS 15+ the solve puts the calling thread's mode back on every exit. On
+older systems nothing is put back: `VECLIB_MAXIMUM_THREADS` is set and stays set
+in the process, as it does after the first initialisation on every system where
+the caller had not set it. The SQP engine still deliberately does not mirror the driver-level call
+(`include/hven/solver/common_options.h:47-54`), and
 `SymmetricFactor::set_threads` on Accelerate stores a count and applies it to
 nothing.
 

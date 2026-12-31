@@ -13,6 +13,9 @@
 
 #include <gtest/gtest.h>
 
+#ifdef USE_ACCELERATE_SPARSE
+#include <hven/detail/ipm/accelerate_threads.h>
+#endif
 #include <hven/detail/ipm/ipm_phase_status.h>
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/non_linear_program.h>
@@ -2214,3 +2217,34 @@ TEST(IpmSolverEntry, AnInBoxStartPointIsUnchangedByTheSameSolve) {
     EXPECT_EQ(result.status, hven::SolveStatus::kOptimal);
     EXPECT_NEAR(result.f, -2.0 * std::sqrt(3.0), 1e-6);
 }
+
+#ifdef USE_ACCELERATE_SPARSE
+// The calling thread's Accelerate threading mode is after a solve what it was before it, whichever
+// way the solve's own count goes. Before macOS 15 there is no such mode to put back.
+TEST(IpmSolverEntry, ASolveLeavesTheCallersAccelerateThreadingMode) {
+#ifdef HVEN_HAS_BLAS_SET_THREADING
+    if (__builtin_available(macOS 15.0, *)) {
+        const BLAS_THREADING before = BLASGetThreading();
+        for (const int threads : {1, 4}) {
+            SCOPED_TRACE(threads);
+            const BLAS_THREADING mode =
+                threads == 1 ? BLAS_THREADING_MULTI_THREADED : BLAS_THREADING_SINGLE_THREADED;
+            BLASSetThreading(mode);
+            EXPECT_EQ(BLASGetThreading(), mode) << "PREMISE";
+            hven::IpmOptions o;
+            o.common.verbosity = hven::Verbosity::kSilent;
+            o.common.threads = threads;
+            hven::IpmSolver solver(o);
+            hven::Problem problem(std::make_shared<Hs071Problem>());
+            Eigen::VectorXd x0(4);
+            x0 << 1.0, 5.0, 5.0, 1.0;
+            (void)solver.solve(problem, x0);
+            EXPECT_EQ(BLASGetThreading(), mode);
+        }
+        BLASSetThreading(before);
+        return;
+    }
+#endif
+    GTEST_SKIP() << "no per-thread Accelerate threading mode before macOS 15";
+}
+#endif
