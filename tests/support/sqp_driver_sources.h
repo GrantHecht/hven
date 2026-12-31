@@ -15,7 +15,9 @@
 namespace hven::test_support {
 
 /// The SQP driver's files, names relative to src/sqp.
-inline std::vector<std::string> sqp_driver_file_names() { return {"sqp_solver.cpp"}; }
+inline std::vector<std::string> sqp_driver_file_names() {
+    return {"sqp_solver.cpp", "sqp_solver_state.h"};
+}
 
 struct SqpDriverFile {
     std::string name;
