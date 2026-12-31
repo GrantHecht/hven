@@ -298,10 +298,7 @@ void hven::validate(const IpmOptions &o) {
     enum_in_range(lin.solve_parallelism, IpmSolveParallelism::kSequential,
                   "linear.solve_parallelism");
     pos_finite(lin.accelerate_zero_tol, "linear.accelerate_zero_tol");
-    // THE DENSE ARM: kNever, kAlways and kAuto (M8 DN-3: the dense arm iff the KKT
-    // pattern's order is at most the library's threshold, detail::kIpmDenseSelectionThreshold).
-    // The threshold is not a caller's option yet. CNR is a per-session Pardiso guarantee the
-    // dense arm cannot keep.
+    // Validate the requested policy before resolving the automatic choice for a pattern.
     enum_in_range(lin.dense_policy, hven::linear::DensePolicy::kAuto, "linear.dense_policy");
     if (lin.dense_policy != hven::linear::DensePolicy::kNever && lin.conditional_reproducibility)
         throw std::invalid_argument(

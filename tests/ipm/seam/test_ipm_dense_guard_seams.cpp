@@ -995,7 +995,8 @@ void expect_no_platform_factorization(const hven::IpmResult &r) {
 // numerics; restoration is off, so the solve ends kNumericalError at the committed iterate. No
 // throw, and no factorization on the platform session.
 TEST(IpmDenseReportSeam, ALadderOfSingularReportsEndsInAStatusNeverAThrowNorTheSparsePath) {
-    const hven::IpmOptions o = hs071_options(hven::IpmBarrierMode::kLoqo);
+    hven::IpmOptions o = hs071_options(hven::IpmBarrierMode::kLoqo);
+    o.linear.dense_policy = DensePolicy::kAuto;
     RecordedSolve run;
     {
         const Armed armed(1);
@@ -1017,6 +1018,7 @@ TEST(IpmDenseReportSeam, ALadderOfSingularReportsEndsInAStatusNeverAThrowNorTheS
     EXPECT_GE(r.kkt_factor_counters.dense_singular_count,
               o.advanced.max_inertia_correction_attempts);
     expect_no_platform_factorization(r);
+    EXPECT_EQ(r.counters.dense_factorizations, r.work.factorizations);
     expect_x_unmoved(run);
 }
 

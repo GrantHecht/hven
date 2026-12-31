@@ -12,15 +12,15 @@ namespace hven::linear {
 /// @brief When the dense factorization arm is used for a KKT system.
 ///
 /// `SymmetricFactor::Options` implements all three. Both engines accept all
-/// three; under `kAuto` each supplies its own dimension threshold.
+/// three; under `kAuto` each has its own rule, stated at its `linear.dense_policy`.
 enum class DensePolicy {
     /// Always the sparse backend. The factor layer's default
     /// (`SymmetricFactor::Options`); both engines default to `kAuto`.
     kNever,
     /// Always the dense factor.
     kAlways,
-    /// The dense factor at or below a dimension threshold, the sparse backend
-    /// above it.
+    /// The dense factor for small systems, the sparse backend for the others. The
+    /// factor layer and the SQP engine go by a dimension threshold.
     kAuto,
 };
 

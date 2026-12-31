@@ -279,6 +279,26 @@ TEST(SolveAfterThrowIpm, OneThrowBeforeARepeatedAnalysis) {
     }
 }
 
+// Two solvers on one Problem. The factorization refuses the second one's options, which happens
+// after its pattern was laid over the first one's.
+TEST(SolveAfterThrowIpm, ARefusedFactorizationSetupLeavesTheProblemsOtherSolver) {
+    for (const DensePolicy arm : {DensePolicy::kAlways, DensePolicy::kNever, DensePolicy::kAuto}) {
+        SCOPED_TRACE(static_cast<int>(arm));
+        Problem problem(std::make_shared<OnceThrowingHs071>());
+        IpmSolver first(quiet<IpmSolver>(arm));
+        ASSERT_EQ(first.solve(problem, hs071_start()).status, SolveStatus::kOptimal);
+        IpmOptions refused = quiet<IpmSolver>(arm);
+#ifdef USE_ACCELERATE_SPARSE
+        refused.linear.max_refinement_steps = 1;
+#else
+        refused.linear.matrix_scaling = true;
+        refused.linear.weighted_matching = false;
+#endif
+        EXPECT_THROW((void)IpmSolver(refused).solve(problem, hs071_start()), std::invalid_argument);
+        expect_a_new_solvers_solve(first, problem);
+    }
+}
+
 struct AnalysisThrowingSink : hven::TraceSink {
     void on_solve_begin(const hven::SolveBeginTraceEvent &) override {
         if (at_begin) {
