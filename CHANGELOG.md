@@ -408,6 +408,31 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   that does not include hven. Add `-fno-finite-math-only` after `-ffast-math`
   ([known limitation 37](docs/known-limitations.md)).
 
+#### Known regressions
+
+Measured against 0.2.2 as released, whose QP engine is the walk and whose iteration limit is 100,
+built in its default floating-point mode, on 124 small test problems from 19 start points each and
+16 of medium size from 5. "Solved" means `optimal` with all residuals recomputed outside the solver.
+A problem is named when 0.2.2 solves it from at least 3 more start points than 0.2.3 does, and by
+more than moving the start points by 1e-12 changes either count.
+
+- **Exact second derivatives** (the default): no problem is named. 0.2.3 solves 2218 of 2337 small
+  and 56 of 80 medium start points, 0.2.2 solves 2083 and 35. From single start points 0.2.2 still
+  solves what 0.2.3 does not: 7 small and 3 medium ones.
+- **A higher objective** (a worse local solution), by the same rule for the start points at which
+  both solve: BT7 (3 of 19 start points, 360.38 instead of 306.5), HS81 (higher from 10 and lower
+  from 2 of 19, for example 0.439 instead of 0.0539) and the Hock-Schittkowski form of HS40 (3 of
+  19, 0 instead of -0.25). The walk of 0.2.3 reaches the lower value there
+  ([known limitation 42](docs/known-limitations.md)).
+- **`infeasible`:** NET3 with a contradicting constraint added has no feasible point. 0.2.2 says
+  `infeasible` from 3 of 5 start points, the new default from none: it ends `stalled` or
+  `numerical_error`. The walk of 0.2.3 says `infeasible` from 3.
+- **Quasi-Newton second derivatives** (`kLbfgsDamped`): DEMBO7 is solved from 15 of 19 start points
+  (0.2.2: 18; the others end `acceptable` or `stalled`), and BRITGAS from 2 of 5 (0.2.2: 5; the
+  others stop at the limit of 1000 iterations). The walk of 0.2.3 solves them from 18 and 5.
+
+To get the walk, set `options.experimental.set("sqp.active_set_kernel", "false")`.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP
