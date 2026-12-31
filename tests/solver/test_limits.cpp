@@ -156,8 +156,8 @@ TEST(Limits, IpmValidateRefusesTheNewCommonValues) { refuses_the_common_values<I
 TEST(Limits, SqpValidateRefusesTheNewCommonValues) { refuses_the_common_values<SqpOptions>(); }
 
 // One validator serves both engines, so the same bad value reads the same message on both
-// (the engines differ only in the floors: iterations and threads >= 1 on the IPM, >= 0 on
-// the SQP).
+// (the engines differ only in the iteration floor: iterations >= 1 on the IPM, >= 0 on the SQP;
+// both require threads >= 0).
 TEST(Limits, BothEnginesRefuseACommonValueWithTheSameText) {
     const auto same = [](auto edit) {
         IpmOptions i;
@@ -182,8 +182,11 @@ TEST(Limits, BothEnginesRefuseACommonValueWithTheSameText) {
     EXPECT_EQ(refusal_text(q), "");
     i.common.max_iterations = q.common.max_iterations = 1;
     i.common.threads = q.common.threads = 0;
-    EXPECT_NE(refusal_text(i).find("common.threads"), std::string::npos);
+    EXPECT_EQ(refusal_text(i), "");
     EXPECT_EQ(refusal_text(q), "");
+    i.common.threads = q.common.threads = -1;
+    EXPECT_NE(refusal_text(i).find("common.threads"), std::string::npos);
+    EXPECT_EQ(refusal_text(i), refusal_text(q));
 }
 
 TEST(Limits, AnEngagedQpMaxIterBelowOneIsRefused) {

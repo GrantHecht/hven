@@ -823,7 +823,8 @@ TEST(IpmSolverEntry, PartitionCountAndQpThreadCountAreSetIndependently) {
     {
         auto o = solver.options();
         o.common.threads = 0;
-        EXPECT_THROW(solver.set_options(o), std::invalid_argument);
+        EXPECT_NO_THROW(solver.set_options(o));
+        EXPECT_EQ(solver.options().common.threads, 0);
     }
 
     // The worker preset puts the solver on one QP thread; the program's own

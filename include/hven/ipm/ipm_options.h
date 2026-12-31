@@ -39,7 +39,8 @@
 #include <hven/solver/common_options.h>
 #include <hven/solver/experimental_options.h>
 
-/// The interior-point engine's default factorization thread count (`IpmOptions::common.threads`).
+/// The most threads the interior-point solver takes by itself (`IpmOptions::common.threads`): with
+/// `common.threads = 0` it chooses the smaller of this and the physical cores the process may use.
 /// The CMake target sets it (8) as a usage requirement; this fallback serves a consumer that
 /// includes the header without the target.
 #ifndef HVEN_DEFAULT_IPM_THREADS
@@ -89,11 +90,12 @@ struct IpmLinearOptions {
     /// `common.threads`. Pardiso only; requires dense_policy = kNever and ordering =
     /// kNestedDissection.
     ///
-    /// Conditional numerical reproducibility: hands MKL `common.threads` as its CNR thread
-    /// count, so it holds at a fixed `common.threads` and not across thread counts. Read when
-    /// the factorization is configured. Default false. Pardiso only. Requires
-    /// `dense_policy = kNever` (the dense arm's LAPACK has no reproducibility mode) and
-    /// `ordering = kNestedDissection` (the default).
+    /// Conditional numerical reproducibility: hands MKL the resolved `common.threads` (never
+    /// 0, even when `common.threads` is 0) as its CNR thread count, so it holds at a fixed
+    /// thread count and not across thread counts; results repeat across machines only with a
+    /// count that is set. Read when the factorization is configured. Default false. Pardiso
+    /// only. Requires `dense_policy = kNever` (the dense arm's LAPACK has no reproducibility
+    /// mode) and `ordering = kNestedDissection` (the default).
     bool conditional_reproducibility = false;
     /// Force a fresh symbolic analysis on every solve instead of once per
     /// solver. Numeric refactorizations are unaffected. Default false.
@@ -420,8 +422,9 @@ struct IpmAdvancedOptions {
 /// Member comments are generated from `HVEN_IPM_OPTIONS_FIELDS`; edit the table.
 struct IpmOptions {
     /// The shared options, at this engine's defaults: `max_iterations` 1000 (per
-    /// phase) and `threads` HVEN_DEFAULT_IPM_THREADS (must be >= 1).
-    CommonOptions common{.max_iterations = 1000, .threads = HVEN_DEFAULT_IPM_THREADS};
+    /// phase) and `threads` 0 (the solver chooses the smaller of HVEN_DEFAULT_IPM_THREADS and
+    /// the physical cores this process may use).
+    CommonOptions common{.max_iterations = 1000, .threads = 0};
 
     /// The phase sequence, in order. A kSolve after a kOptimize runs only if that phase was not
     /// kOptimal.

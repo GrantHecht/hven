@@ -8,8 +8,8 @@
 ///
 /// Each engine's options struct embeds exactly one `CommonOptions` as `common`.
 /// A setting that means the same thing on both engines is spelled the same way on
-/// both. Where the two engines' defaults differ (the iteration cap and the thread
-/// count), each engine's options struct initializes its own `common`.
+/// both. Where the two engines' defaults differ (the iteration cap), each engine's
+/// options struct initializes its own `common`.
 
 #include <optional>
 
@@ -144,14 +144,16 @@ struct CommonOptions {
     /// on: `options.common.verbosity = Verbosity::kIterations;`.
     Verbosity verbosity = Verbosity::kSilent;
 
-    /// Backend thread count for this solver's factorizations. 0 leaves the backend's own default
-    /// alone (the process-wide MKL_NUM_THREADS then governs). Stored and applied to nothing on
-    /// Apple.
+    /// Backend thread count for this solver's factorizations. Default 0 on both engines.
     ///
-    /// Backend thread count for this solver's factorizations. 0 leaves the
-    /// backend's own default alone (the process-wide MKL_NUM_THREADS then
-    /// governs). The SQP default is 0; `IpmOptions` defaults it to
-    /// HVEN_DEFAULT_IPM_THREADS and requires it >= 1.
+    /// Backend thread count for this solver's factorizations. Default 0 on both
+    /// engines: 0 on the interior-point engine chooses the smaller of
+    /// `HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may
+    /// use (CPU affinity is counted; hyperthreads and a container's CPU quota are not), at least 1;
+    /// 0 on the
+    /// SQP engine leaves the backend's own default alone (the process-wide
+    /// `MKL_NUM_THREADS` then governs). A positive count is used as it is on both
+    /// engines. On small problems fewer threads can be faster.
     ///
     /// The SQP engine applies it at call scope to every factorization path,
     /// nested restoration solves included, and undoes it on every exit; nothing
@@ -159,7 +161,10 @@ struct CommonOptions {
     /// options fingerprint a hot handle is keyed on, so changing it refuses a
     /// handle produced at another count.
     ///
-    /// On Apple the count is stored and applied to nothing (UNOBSERVED).
+    /// On Apple the interior-point engine hands the count to Accelerate
+    /// (BLASSetThreading on macOS 15 and later: one thread for 1, Accelerate's
+    /// own choice above 1; earlier, VECLIB_MAXIMUM_THREADS, effective only
+    /// before the first BLAS call); the SQP engine applies it to nothing.
     ///
     /// This is not the interior-point engine's evaluation-pool thread count (a
     /// separate process-global setting, `detail::set_num_threads`).

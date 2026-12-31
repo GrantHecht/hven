@@ -144,8 +144,12 @@ your program count here, not only those hven was built with. What can go wrong o
 ### Threads
 
 hven's MKL layer is the Intel-threaded one by default. `common.threads` sets the
-backend thread count for one solver's factorizations; `0` leaves the process's
-`MKL_NUM_THREADS` in charge. Concurrency rules are in
+backend thread count for one solver's factorizations. Its default is `0`: the
+interior-point engine then chooses the smaller of `HVEN_DEFAULT_IPM_THREADS` (8)
+and the physical cores the process may use, while the SQP engine leaves the
+process's `MKL_NUM_THREADS` in charge. With MKL a positive count is used as it is.
+On Apple, 1 means one thread for the interior-point engine, and any larger count
+leaves the choice to Accelerate. Concurrency rules are in
 [concurrency.md](concurrency.md).
 
 ### Check the install

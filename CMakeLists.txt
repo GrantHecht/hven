@@ -561,11 +561,12 @@ target_compile_definitions(hven PRIVATE HVEN_VERSION_STRING="${PROJECT_VERSION}"
 
 # The engine's two build-supplied sizing knobs.
 #
-# HVEN_DEFAULT_IPM_THREADS, the interior-point engine's default factorization
-# thread count, is PUBLIC: include/hven/ipm/ipm_options.h reads it in the
-# IpmOptions::common default member initializer (with an #ifndef fallback of the
-# same value for a consumer that includes the header without this target), and
-# src/ipm/solver_init.cpp sizes the Accelerate thread pool from it.
+# HVEN_DEFAULT_IPM_THREADS, the most threads the interior-point solver takes
+# by itself (with common.threads = 0 it chooses the smaller of this and the
+# physical cores the process may use), is PUBLIC:
+# include/hven/ipm/ipm_options.h carries the #ifndef fallback, src/ipm/ipm_solver.cpp
+# resolves common.threads = 0 against it, and src/ipm/solver_init.cpp sizes the
+# Accelerate thread pool from it.
 #
 # HVEN_DEFAULT_ARENA_SIZE is PRIVATE: the only reader is
 # src/util/memory_management.cpp, an hven source, and nothing in

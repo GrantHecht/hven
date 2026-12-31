@@ -9,6 +9,10 @@
   use sparse factorization, and full systems through dimension 220 use dense factorization (before:
   dense through 167, whatever the entries). Such solves can differ in their last digits and
   sometimes in iteration count. `kAlways` and `kNever` are as before, and so is Accelerate.
+- Interior-point engine: `common.threads` is now 0 by default (was 8). 0 chooses the smaller of
+  `HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may use (CPU affinity
+  counted, hyperthreads not), with at least 1; a positive count is used as it is. The constructor
+  no longer lowers a count you set.
 - Interior-point engine: a change through `set_options` of `linear.dense_policy`, or of
   `common.threads` under `linear.conditional_reproducibility` (MKL), now takes effect on the next
   solve of the same program. Before, that solve kept the old factorization setup.

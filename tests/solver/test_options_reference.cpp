@@ -171,7 +171,7 @@ TEST(OptionsReference, TheCommonRangesDifferPerEngineWhereValidateDoes) {
         ADD_FAILURE() << name;
         return OptionInfo{};
     };
-    EXPECT_EQ(find(hven::ipm_option_info(), "common.threads").range, ">= 1");
+    EXPECT_EQ(find(hven::ipm_option_info(), "common.threads").range, ">= 0");
     EXPECT_EQ(find(hven::sqp_option_info(), "common.threads").range, ">= 0");
     EXPECT_EQ(find(hven::ipm_option_info(), "common.max_iterations").range, "[1, 2147483647]");
     EXPECT_EQ(find(hven::sqp_option_info(), "common.max_iterations").range, "[0, 2147483647]");
@@ -423,7 +423,6 @@ const std::map<std::string, std::string> &rider_exceptions() {
         {"CommonOptions.max_iterations",
          "documented per engine (IPM 1000 per phase, SQP 100); the registry's SQP row is the "
          "struct's"},
-        {"CommonOptions.threads", "documented per engine (IPM HVEN_DEFAULT_IPM_THREADS, SQP 0)"},
         {"IpmLinearOptions.accelerate_zero_tol", "stated as a multiple of epsilon"},
     };
     return kExceptions;

@@ -149,10 +149,7 @@ TEST(OptionsDump, SqpDumpsOneLinePerField) {
               table_rows<SqpOptions>());
 }
 
-// The two fields whose defaults differ between the engines, which is what makes
-// them worth reading back: CommonOptions' own defaults are 0 / 3, IpmOptions
-// overrides them to HVEN_DEFAULT_IPM_THREADS / 0, and the brief pins the SHARED
-// struct's values -- so this is the SqpOptions dump.
+// CommonOptions' own defaults, which both engines carry: threads 0 and silent.
 TEST(OptionsDump, SqpDumpsTheCommonDefaults) {
     const std::string text = dump_to_string(SqpOptions{});
     EXPECT_TRUE(has_line(text, "common.threads = 0")) << text;
@@ -221,9 +218,7 @@ TEST(OptionsDump, IpmDumpHeadIsVerbatim) {
                              "common.max_factorizations = unset\n"
                              "common.time_limit_seconds = unset\n"
                              "common.verbosity = kSilent\n"
-                             "common.threads = " +
-                             std::to_string(HVEN_DEFAULT_IPM_THREADS) +
-                             "\n"
+                             "common.threads = 0\n"
                              "common.start_level = kWarm\n"
                              "common.infinite_bound = 1e+20\n"
                              "common.return_best = kNever\n"
@@ -380,9 +375,7 @@ TEST(OptionsDump, ReadsTheValueItWasGiven) {
 // tests/solver/fixtures/options_dump/ holds the bytes the hand-written printer produced at base
 // 0cecdc6d0, before it was re-implemented over the options tables: IpmOptions{}, each ipm_preset,
 // SqpOptions{}, and one all-fields-perturbed value of each (support/options_perturbed.h). The
-// registry's dump must be byte-identical. The one substitution: the IPM default thread count is
-// the build's HVEN_DEFAULT_IPM_THREADS, which the fixtures carry as captured (8); a build that
-// overrides it compares against that line rewritten.
+// registry's dump must be byte-identical. Both engines default common.threads to 0.
 // ---------------------------------------------------------------------------
 std::string read_fixture(const std::string &name) {
     const std::string path = std::string(HVEN_OPTIONS_FIXTURE_DIR) + "/" + name;
@@ -393,26 +386,15 @@ std::string read_fixture(const std::string &name) {
     return buf.str();
 }
 
-// The captured fixtures carry `common.threads = 8`; the IPM defaults carry the build's value.
-std::string with_build_threads(std::string text) {
-    const std::string captured = "common.threads = 8\n";
-    const std::string build = "common.threads = " + std::to_string(HVEN_DEFAULT_IPM_THREADS) + "\n";
-    const std::size_t at = text.find(captured);
-    if (at != std::string::npos) {
-        text.replace(at, captured.size(), build);
-    }
-    return text;
-}
-
 TEST(OptionsDumpFixtures, IpmDefaultsMatchTheHandWrittenDump) {
-    EXPECT_EQ(dump_to_string(IpmOptions{}), with_build_threads(read_fixture("ipm_default.txt")));
+    EXPECT_EQ(dump_to_string(IpmOptions{}), read_fixture("ipm_default.txt"));
 }
 
 TEST(OptionsDumpFixtures, EveryIpmPresetMatchesTheHandWrittenDump) {
     for (const auto &entry : hven::detail::kInteriorPointSolverPresets) {
         const std::string name(entry.name_);
         EXPECT_EQ(dump_to_string(hven::ipm_preset(name)),
-                  with_build_threads(read_fixture("ipm_preset_" + name + ".txt")))
+                  read_fixture("ipm_preset_" + name + ".txt"))
             << name;
     }
 }

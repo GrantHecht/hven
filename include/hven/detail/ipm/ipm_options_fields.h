@@ -59,11 +59,12 @@
       "`common.threads`. Pardiso only; requires dense_policy = kNever and ordering = "             \
       "kNestedDissection.\n"                                                                       \
       "\n"                                                                                         \
-      "Conditional numerical reproducibility: hands MKL `common.threads` as its CNR thread\n"      \
-      "count, so it holds at a fixed `common.threads` and not across thread counts. Read when\n"   \
-      "the factorization is configured. Default false. Pardiso only. Requires\n"                   \
-      "`dense_policy = kNever` (the dense arm's LAPACK has no reproducibility mode) and\n"         \
-      "`ordering = kNestedDissection` (the default).")                                             \
+      "Conditional numerical reproducibility: hands MKL the resolved `common.threads` (never\n"    \
+      "0, even when `common.threads` is 0) as its CNR thread count, so it holds at a fixed\n"      \
+      "thread count and not across thread counts; results repeat across machines only with a\n"   \
+      "count that is set. Read when the factorization is configured. Default false. Pardiso\n"     \
+      "only. Requires `dense_policy = kNever` (the dense arm's LAPACK has no reproducibility\n"    \
+      "mode) and `ordering = kNestedDissection` (the default).")                                   \
     X(force_analysis, r_any(),                                                                     \
       "Force a fresh symbolic analysis on every solve instead of once per\n"                       \
       "solver. Numeric refactorizations are unaffected. Default false.")                           \

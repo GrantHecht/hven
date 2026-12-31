@@ -255,8 +255,8 @@ neither sets it nor depends on it, and the gate above is what stands in for it.
 ### 3. Accelerate's thread setting — process-global or per-thread, and UNOBSERVED
 
 On Apple only (`USE_ACCELERATE_SPARSE`), the interior-point driver calls
-`accelerate_set_num_threads(opts_.common.threads)` at two sites
-(`src/ipm/ipm_solver.cpp:950` and `:5281`), and startup calls
+`accelerate_set_num_threads()` with the resolved `common.threads` count at two
+sites, and startup calls
 `ensure_accelerate_initialized()` once per process
 (`src/ipm/solver_init.cpp:25`). Read at source
 (`include/hven/detail/ipm/accelerate_threads.h:99-127`):

@@ -137,6 +137,8 @@ struct FeasibilityStallDetector;
 
 /// @brief Forward-declared: only `attach_ledger`'s parameter names it here.
 
+struct IpmSolverAccess;
+
 /// Primal-dual interior-point solver for continuous NLPs, driving a phase
 /// sequence over barrier/line-search modes with pluggable step acceptance, a
 /// barrier governor, a post-rejection recovery chain and optional
@@ -931,6 +933,18 @@ class IpmSolverImpl {
     // tests/ipm/test_nested_restoration_solver.cpp: reads the acceptance strategy, the
     // restoration phase's state and the governor's mode while a solve runs.
     friend struct ::NestedRestorationProbe;
+    // The test access seam in this header reads the live factorization session's count.
+    friend struct IpmSolverAccess;
+
+    /// @brief Resolves a requested `common.threads` value to the count every
+    ///        backend path runs at: a positive count as it is, 0 ->
+    ///        max(1, min(HVEN_DEFAULT_IPM_THREADS, get_core_count())).
+    ///
+    /// THE ONE PLACE THE RULE LIVES. `options()` still reports what the caller
+    /// set, 0 included.
+    static int resolve_threads(int requested) noexcept;
+    /// This solver's resolved thread count (`resolve_threads(opts_.common.threads)`).
+    int resolved_threads() const noexcept { return resolve_threads(opts_.common.threads); }
 
     IpmOptions opts_;
     // The resolved experimental configuration (resolved at construction and set_options(),
@@ -2624,6 +2638,11 @@ class IpmSolverImpl {
 struct IpmSolverAccess {
     static IpmSolverImpl &impl(IpmSolver &solver) { return solver.impl(); }
     static const IpmSolverImpl &impl(const IpmSolver &solver) { return solver.impl(); }
+    /// The live KKT factorization session's thread count, read through
+    /// KktFactorization::session_num_threads() (the same read IpqpEngine::num_threads() makes).
+    static int session_num_threads(const IpmSolver &solver) {
+        return solver.impl().kkt_sol_.session_num_threads();
+    }
 };
 
 } // namespace hven::detail
