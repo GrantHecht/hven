@@ -603,7 +603,8 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   step whose predicted decrease is more than the first-order residuals and rounding can explain;
   such a step still has to pass the usual acceptance tests. Bounds and rows with a multiplier of
   zero are asked one at a time, so a way down that moves two or more of them together is not found
-  ([known-limitations.md](known-limitations.md), entry 46).
+  ([known-limitations.md](known-limitations.md), entry 46). The check costs one evaluation of the
+  Hessian and, where the subproblem is solved, usually one QP solve; no option turns it off.
 
   Two remarks in the message say what is not known of the second order; the status stays `kOptimal`
   with both. `second order not verified`: the check settled nothing, or the budget or the Hessian

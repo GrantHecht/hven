@@ -313,11 +313,13 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   - With exact second derivatives, an `optimal` end is checked once more for a way down by negative
     curvature, at the cost of a Hessian and usually a QP. If a step that way is accepted, the solve
     goes on, and returns the first point if it finds no better one. After a better one, a limit or
-    failure is the status. Without a lower limit such a solve can run to the iteration limit.
+    failure is the status. Without a lower limit such a solve can run to the iteration limit. No
+    option turns the check off.
   - A cold start can take about one QP iteration for each equality constraint in its first QP. A
     warm start and the check at the end do not: they hold these constraints from the start.
-  - The message of an `optimal` end can say that the second order was not verified, or that it
-    passed a test in double precision and is not proved. The status is `optimal` all the same.
+  - The message of an `optimal` end can say that the second order was not verified, that a test in
+    double precision found a way down along which no step was accepted, or that the point passed that
+    test, which is no proof. The status is `optimal` all the same.
   - `common.time_limit_seconds` is also read inside a QP. The two work limits count the selected
     engine's work. `common.max_factorizations` counts factorizations and
     `SolveBudget::max_minor_iterations` counts minor iterations. The restoration stall window

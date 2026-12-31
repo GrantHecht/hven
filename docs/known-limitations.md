@@ -399,7 +399,7 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
 23. **An `optimal` solve is first-order only.** `kOptimal` means the engine's convergence test
     passed: the first-order (KKT) conditions hold to `common.optimality_tol` and
-    `common.feasibility_tol`. Neither engine checks that the returned point is a local minimizer,
+    `common.feasibility_tol`. Neither engine proves that the returned point is a local minimizer,
     so `kOptimal` can be reported at a saddle point, or at a point where the gradient is only
     smaller than the tolerance. Restoration checks its local infeasibility verdict (item 6).
     With the active-set kernel and exact second derivatives, SQP also checks an optimal end
