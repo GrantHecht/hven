@@ -396,8 +396,10 @@ solve handed back a usable iterate (`qp_failure_is_retryable`). At the
 shipped budget of 3 that gate admits up to three failures IN A ROW at one
 iterate and refuses the fourth, and
 `qp_maxiter_exits + qp_numerical_exits - qp_failures_routed` is the
-number of failures that ended a solve or were refused as unusable. At a
-budget of 1 it is the count of first failures.
+number of failures that the gate refused or whose own step was taken
+(`qp_failure_steps_accepted`). An admitted failure can end the solve too, where no
+retry is left at the iterate; the active-set kernel has fewer retries than the walk.
+At a budget of 1 it is the count of first failures.
 
 IT IS A SUBSET OF `rejected_steps`, which is incremented at the same
 site and keeps its meaning unchanged: every routed failure is a major
@@ -1022,8 +1024,8 @@ unusable rung leaves through the restoration seed -- so a capped one of
 either is in NEITHER field.
 
 WHICH KERNEL'S EXIT: whichever kernel answered the major, because the
-routing site is common to all three. At the shipped default
-(`qp_mode == QpMode::kWalk`) every one of them is the walk's; under
+routing site is common to all of them. Under `qp_mode == QpMode::kWalk` every one is
+the active-set kernel's or, where that is not selected, the walk's; under
 `kSsn`/`kIpqp` a tier exit that reaches the same block is counted the same
 way, which is the fold `map_status` already makes.
 

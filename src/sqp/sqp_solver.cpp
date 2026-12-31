@@ -48,6 +48,7 @@
 #include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/callback_rows.h>
+#include <hven/detail/solver/kernel_solve_scope.h>
 #include <hven/detail/solver/return_best.h>
 #include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/column_scaling.h>
@@ -60,10 +61,12 @@
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/qp_row_limit.h>
+#include <hven/detail/sqp/sqp_engine_selection.h>
 #include <hven/detail/warmstart/crossover.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/detail/warmstart/sqp_warm_state.h>
 #include <hven/detail/warmstart/warm_start_access.h>
+#include <hven/experimental/options.h>
 #include <hven/linear/symmetric_factor.h>
 #include <hven/trace/console_trace_sink.h>
 
@@ -4492,8 +4495,7 @@ void SqpSolverImpl::set_options(SqpOptions o) {
 
     // (2) BUILD THE REPLACEMENT INTO A TEMPORARY. A throw here -- QpEngine's
     // constructor allocates a BorderState -- leaves the live engine and the live
-    // options exactly as they were. The experimental configuration is resolved once, here,
-    // right after validate(); nothing reads the container after that.
+    // options exactly as they were. The experimental configuration is resolved here.
     SqpExperimental fresh_experimental = resolve_sqp_experimental(o.experimental);
     auto fresh = std::make_unique<QpEngine>(engine_qp_options(o), o.common.threads,
                                             o.linear.dense_policy, fresh_experimental.qp);
@@ -5752,6 +5754,8 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
             "upper={2}); a fixed variable needs a finite value",
             fixed, seam.lower()(fixed), seam.upper()(fixed)));
     }
+    kernel_selected_ = select_active_set_kernel(opts_, experimental_.qp);
+    const detail::KernelSolveScope names_the_engine(kernel_alone()); // for the console
     // The box is checked at the model boundary, not here. See
     // require_declared_box at the top of this file for why the check sits there:
     // the box this loop reads is `seam.lower()`/`seam.upper()`, materialized from
@@ -8628,7 +8632,7 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
                                          [](BoundState b) { return b != BoundState::kFree; }) ||
                              std::any_of(start->ineq_active.begin(), start->ineq_active.end(),
                                          [](bool b) { return b; }));
-#if defined(HVEN_HAS_QP_KERNEL) // validate() refuses the key elsewhere
+#if defined(HVEN_HAS_QP_KERNEL) // elsewhere the kernel is never selected
     // A phase on the kernel always has a start (use_active_set_kernel): without a seed the activity
     // of the iterate, within the tolerance of the subproblem's rows, so that a held side hardly
     // moves the start off them. The cold rung after it would be the same solve again.
@@ -9460,6 +9464,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const RestorationModel feasibility(resto_base, *x_start, resto_ev, false,
                                        bridge.infinite_bound());
     SqpOptions ropts = opts_;
+    // Carry the parent's choice across the phase's overrides of the QP options.
+    ropts.experimental.set<experimental::SqpActiveSetKernel>(kernel_alone());
     // THE PHASE READS ITS WRAPPER'S BOX UNDER THIS SOLVE'S BRIDGE THRESHOLD:
     // the wrapper repeats `bridge.model()`'s box, which the bridge read under its own
     // threshold -- the solve's common.infinite_bound, or +inf on a column-scaled

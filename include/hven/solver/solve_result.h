@@ -66,8 +66,8 @@ struct SolveBudget {
     /// INTERIOR-POINT: it caps each phase.
     std::optional<Index> max_iterations;
 
-    /// The minor-iteration budget. SQP: the probe budget -- it charges walk
-    /// minors and the SSN and IPQP tiers' work -- checked between majors; a
+    /// The minor-iteration budget. SQP: the probe budget -- it charges the active-set
+    /// engine's minors and the SSN and IPQP tiers' work -- checked between majors; a
     /// solve that exhausts it without converging stops with
     /// `SolveStatus::kWorkLimit` at the current point and counts the stop in
     /// `SqpCounters::diagnostics.probe_budget_stops`. INTERIOR-POINT: ignored; that engine

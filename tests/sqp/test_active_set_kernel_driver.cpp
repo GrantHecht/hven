@@ -122,10 +122,17 @@ Index asked_with(SqpSolver &s) {
     return solve_with(s, hven::detail::problem_ref(m), m.start_point()).kernel.asked;
 }
 
-TEST(ActiveSetKernelDriver, OffByDefault) {
-    const QpAsNlpModel m = line(1.0, 10.0, 0.0);
-    SqpSolver s{SqpOptions(options(true))};
-    EXPECT_EQ(solve_with(s, hven::detail::problem_ref(m), m.start_point()).kernel.asked, 0);
+TEST(ActiveSetKernelDriver, UnsetUsesTheKernelWithEitherHessianMode) {
+    using Key = experimental::SqpActiveSetKernel;
+    for (const auto mode : {SqpHessianMode::kExact, SqpHessianMode::kLbfgsDamped}) {
+        SqpOptions opts = options(false);
+        opts.hessian_mode = mode;
+        ASSERT_FALSE(opts.experimental.is_set<Key>());
+        EXPECT_FALSE(opts.experimental.get<Key>());
+        SqpSolver s(opts);
+        EXPECT_GT(asked_with(s), 0);
+        EXPECT_FALSE(s.options().experimental.is_set<Key>());
+    }
 }
 
 TEST(ActiveSetKernelDriver, TheKeyReachesTheSolverEveryWayOptionsAreSet) {
@@ -144,6 +151,8 @@ TEST(ActiveSetKernelDriver, TheKeyReachesTheSolverEveryWayOptionsAreSet) {
         EXPECT_GE(asked_with(reset), 1);
         reset.set_options(with_sqp_walk(options(false)));
         EXPECT_EQ(asked_with(reset), 0);
+        reset.set_options(options(false)); // the default
+        EXPECT_GE(asked_with(reset), 1);
     }
 }
 
@@ -202,9 +211,27 @@ TEST(ActiveSetKernelDriver, WhatTheKernelDoesNotDoIsRefusedByName) {
         SCOPED_TRACE(c.other);
         SqpOptions off = options(false);
         c.set(off);
-        EXPECT_NO_THROW(hven::validate(off));
+        const QpAsNlpModel m = line(1.0, 10.0, 0.0);
+        SqpSolver unset(off);
+        const Solved selected = solve_with(unset, hven::detail::problem_ref(m), m.start_point());
+        EXPECT_EQ(selected.kernel.asked, 0);
         off.experimental.set<experimental::SqpActiveSetKernel>(false);
-        EXPECT_NO_THROW(hven::validate(off));
+        SqpSolver explicit_walk(off);
+        const Solved previous =
+            solve_with(explicit_walk, hven::detail::problem_ref(m), m.start_point());
+        EXPECT_EQ(selected.status, previous.status);
+        EXPECT_EQ(selected.counters.qp_minor_iters, previous.counters.qp_minor_iters);
+        EXPECT_EQ(selected.counters.diagnostics.ssn.ssn_iters,
+                  previous.counters.diagnostics.ssn.ssn_iters);
+        EXPECT_EQ(selected.counters.diagnostics.ipqp.ipqp_iters,
+                  previous.counters.diagnostics.ipqp.ipqp_iters);
+        if (off.qp_mode == QpMode::kSsn) {
+            EXPECT_GT(selected.counters.diagnostics.ssn.ssn_iters, 0);
+        } else if (off.qp_mode == QpMode::kIpqp) {
+            EXPECT_GT(selected.counters.diagnostics.ipqp.ipqp_iters, 0);
+        } else {
+            EXPECT_GT(selected.counters.qp_minor_iters, 0);
+        }
 
         SqpOptions on = keyed();
         c.set(on);
@@ -243,9 +270,14 @@ TEST(ActiveSetKernelDriver, AnsweredSubproblemsAreCountedAndEndTheSolve) {
     }
 }
 
-TEST(ActiveSetKernelDriver, WithoutTheSwitchNothingIsCounted) {
-    const Solved r = solve(line(1.0, 10.0, 0.0), options(false));
+TEST(ActiveSetKernelDriver, ExplicitFalseUsesTheWalk) {
+    SqpOptions opts = options(false);
+    opts.experimental.set<experimental::SqpActiveSetKernel>(false);
+    SqpSolver s(opts);
+    const QpAsNlpModel m = line(1.0, 10.0, 0.0);
+    const Solved r = solve_with(s, hven::detail::problem_ref(m), m.start_point());
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_GT(r.counters.qp_minor_iters, 0);
     EXPECT_EQ(r.kernel.asked, 0);
     EXPECT_EQ(r.kernel.iterations, 0);
 }

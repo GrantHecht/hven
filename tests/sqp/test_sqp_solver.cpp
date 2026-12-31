@@ -7132,7 +7132,7 @@ TEST(SqpSolverDiagnostics, ConsoleContainsPerIterationRowsAndFinalStatus) {
     for (std::string line; std::getline(lines, line);) {
         if (line.size() > 7 && line[5] == ' ' &&
             std::isdigit(static_cast<unsigned char>(line[4])) &&
-            std::string("IBSWER").find(line[6]) != std::string::npos) {
+            std::string("IBSWERK").find(line[6]) != std::string::npos) {
             ++data_rows;
         }
     }

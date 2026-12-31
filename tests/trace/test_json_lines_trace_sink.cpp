@@ -5829,7 +5829,7 @@ Index count_row_lines(const std::string &text) {
     Index rows = 0;
     for (const std::string &l : split_lines(text)) {
         if (l.size() > 8 && l[5] == ' ' && l[7] == ' ' &&
-            std::string_view("IWSER").find(l[6]) != std::string_view::npos &&
+            std::string_view("IWSERK").find(l[6]) != std::string_view::npos &&
             std::isdigit(static_cast<unsigned char>(l[4])) != 0) {
             ++rows;
         }

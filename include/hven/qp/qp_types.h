@@ -154,6 +154,11 @@ struct QpOptions {
     /// demand. A capped subproblem is an honest failure (QpStatus::kIterationLimit with
     /// minor_iters == the effective cap); raising the cap only stops refusing
     /// subproblems that were going to finish.
+    ///
+    /// The active-set QP kernel (`experimental.sqp.active_set_kernel`) derives the cap
+    /// in the same way. It can solve a subproblem a second time under the same cap, where
+    /// the first answer is worse than no step, and it spends at most half of a cap on the
+    /// search for a feasible point.
     std::optional<Index> max_iterations;
     /// Largest Schur-complement border the walk admits before it refactorizes. 0 refactorizes on
     /// every working-set change. >= 0: the walk refuses a negative value.

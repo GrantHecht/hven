@@ -130,7 +130,7 @@ struct CommonOptions {
     ///
     /// Wall-clock limit in seconds, measured from solve entry. Read at iteration
     /// boundaries; reaching it ends the solve with `SolveStatus::kTimeLimit` at
-    /// the current iterate. The SQP's active-set kernel (experimental.sqp.active_set_kernel) reads
+    /// the current iterate. The SQP's active-set kernel, its default QP engine, reads
     /// it inside a subproblem as well. NOT REPRODUCIBLE: the iteration a timed-out
     /// solve stops at depends on the machine and its load, so a run that must be
     /// repeatable (a benchmark, a regression baseline) leaves this empty and bounds

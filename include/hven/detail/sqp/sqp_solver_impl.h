@@ -1690,7 +1690,7 @@ class SqpSolverImpl {
     // --- THE STOP REASON AND THE INTERRUPTED SOLVE ------------------
 
     /// @brief set_options() with experimental.sqp.active_set_kernel set to @p on, for tests and
-    ///        measurements. With the key the subproblems are the active-set QP kernel's, the walk
+    ///        measurements. On, the subproblems are the active-set QP kernel's, the walk
     ///        solves none of them. What the kernel keeps of a subproblem for the next one it
     ///        forgets at the start of every solve.
     ///
@@ -3146,6 +3146,7 @@ class SqpSolverImpl {
     // The resolved experimental configuration (resolved at construction and set_options(),
     // right after validate(); declared after opts_ and before engine_, which reads it).
     SqpExperimental experimental_;
+    bool kernel_selected_ = false;
     // THE COLUMN LAYER'S HAND-OFF TO THE INNER solve_impl, set by
     // solve_column_scaled for exactly the length of that call (a throw included) and
     // null/false/0 otherwise. `column_units_` is d: the convergence test's
@@ -3287,12 +3288,12 @@ class SqpSolverImpl {
     QpSolution solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
                                           const QpSolution &seed, const Vec &start_x);
     /// Whether the subproblems, rungs, corrections and phases of a solve are the kernel's.
-    bool kernel_alone() const noexcept { return experimental_.active_set_kernel; }
+    bool kernel_alone() const noexcept { return kernel_selected_; }
     /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
     std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
     // What a ladder of this solve is given for its multiplier stop: null is off.
     ElasticStopCounts *elastic_stop() noexcept {
-        return experimental_.active_set_kernel ? &elastic_stop_counts_ : nullptr;
+        return kernel_alone() ? &elastic_stop_counts_ : nullptr;
     }
     ElasticStopCounts elastic_stop_counts_; // as kernel_counts_
     void fold_elastic_stop_counts(const SqpSolverImpl &phase) noexcept {

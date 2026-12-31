@@ -87,8 +87,8 @@
       "answer is no step). False (the default): a rejection halves Delta whether or not the step " \
       "was bound by it.")                                                                          \
     X(28, certify_second_order, false, false, r_any(), "0.2.3",                                    \
-      "EXPERIMENTAL -- read by the active-set QP kernel alone (sqp.active_set_kernel): without "   \
-      "that key it changes nothing. True: a subproblem answer whose "                              \
+      "EXPERIMENTAL -- read by the active-set QP kernel alone (sqp.active_set_kernel): where "     \
+      "another engine solves the subproblems it changes nothing. True: a subproblem answer whose " \
       "second order rests on a Cholesky factorization in double precision is read once more with " \
       "an error bound for every number, on a basis factorization of its own, and counts as "       \
       "proved where that shows a strict local minimizer: the message of an optimal end then does " \
@@ -111,32 +111,20 @@
       "test allows; and with a multiplier of 100 a slope of 1e-4 in a variable passes. False "     \
       "(the default): optimality_tol is an absolute tolerance.")                                   \
     X(30, active_set_kernel, false, false, r_any(), "0.2.3",                                       \
-      "EXPERIMENTAL -- no default is planned. True: the SQP's QP subproblems (each iteration's, "  \
-      "the second-order correction, the elastic rungs, those of feasibility restoration and the "  \
-      "check of an optimal end) are solved by the active-set QP kernel and not by the walk; the "  \
-      "elastic ladder also ends at the first rung whose multipliers prove its linearized "         \
-      "violation least, and an optimal end is checked once more for a way down by negative "       \
-      "curvature. The second order of an answer is not proved unless sqp.certify_second_order "    \
-      "is set, and the message of an optimal end can say so. With hessian_mode = kLbfgsDamped "    \
-      "and a Hessian that covers more than advanced.max_lbfgs_full_memory_dimension variables, "   \
-      "the kernel solves the subproblem itself, with the Hessian as a sparse and a low-rank "      \
-      "part. It can be slower than the default engine where "                                      \
-      "many variables are strictly between their bounds at the solution; with more than 3000 "    \
-      "variables strictly between their bounds a subproblem can end without an answer, and the "  \
-      "solve can fail (entry 43 of docs/known-limitations.md). An optimal end of a quasi-Newton "  \
-      "solve is not checked for a way down. "                                                     \
-      "On a nonconvex problem with exact second derivatives it can end at a worse local "          \
-      "solution than the default engine: compare with another start point or with the key off. "  \
-      "Refused together with: qp_mode other than kWalk; advanced.elastic_rung_engine other than "  \
-      "kWalk; every experimental qp. key set to true; and a value other than the default of "      \
-      "qp.primal_regularization, qp.dual_regularization, qp.max_schur_border_dimension, "          \
-      "qp.schur_condition_max, qp.working_set_algebra, qp.independent_working_set, "               \
-      "advanced.adaptive_dual_regularization, advanced.adaptive_dual_regularization_max or "       \
-      "advanced.qp_iteration_limit_retry. The kernel lets at most 3000 "                           \
-      "variables and rows that are between their sides move together; where the Hessian couples "  \
-      "the variables and more have to, a subproblem can end without an answer. An attached "       \
-      "ledger gets no record of its subproblems, and the trace no qp.mode line. False (the "       \
-      "default): the walk.")
+      "EXPERIMENTAL. Which engine solves the QP subproblems under qp_mode kWalk. Unset: the "       \
+      "active-set kernel, with exact and quasi-Newton Hessians; a solve whose options true would " \
+      "refuse runs as in 0.2.2 instead (the walk, or the engine that qp_mode names). The stored "  \
+      "default, which an unset key reports, is false. False: the walk. True: the kernel, or a "    \
+      "refusal. True requires qp_mode kWalk and "                                                  \
+      "advanced.elastic_rung_engine kWalk. It refuses enabled experimental qp. keys and "          \
+      "nondefault values of qp.primal_regularization, qp.dual_regularization, "                    \
+      "qp.max_schur_border_dimension, qp.schur_condition_max, qp.working_set_algebra, "             \
+      "qp.independent_working_set, advanced.adaptive_dual_regularization, "                        \
+      "advanced.adaptive_dual_regularization_max or advanced.qp_iteration_limit_retry. "           \
+      "The kernel solves the main QPs, corrections, elastic rungs and restoration QPs. With "      \
+      "exact second derivatives it checks an optimal end for a way down. Coupled subproblems "     \
+      "that need more than 3000 variables and rows to move together can fail. See entries 42 "     \
+      "and 43 of docs/known-limitations.md for limits, budgets and diagnostics.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X)                                                           \
     X(7, line_search_alpha_min, true, false, r_any(), "0.2.1",                                     \
       "EXPERIMENTAL -- on by default since 0.2.1 (an unset key is off under acceptance_mode "      \

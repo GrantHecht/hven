@@ -293,6 +293,24 @@ void second_order_unverified_in_phase(int k, int times, const Change &also = nul
 
 // ---------------------------------------------------------------- whose subproblems they are
 
+TEST_F(KernelRestoration, RestorationInheritsTheParentsDefaultChoice) {
+    SqpOptions opts = with_corrections();
+    SqpSolver kernel(opts);
+    const Solved on = solve_with(kernel, ValleyProblem());
+    ASSERT_GT(on.counters.restoration_iters, 0);
+    EXPECT_GT(on.in_runs(&MainKernelCounts::asked), 0);
+
+    // The phase resets this option to kWalk. It must still inherit the parent's engine.
+    opts.advanced.elastic_rung_engine = SqpElasticRungEngine::kTier;
+    SqpSolver walk(opts);
+    Ladder::exhaust_main_elastic = 1;
+    const Solved off = solve_with(walk, sum_is_four());
+    ASSERT_GT(off.counters.restoration_iters, 0);
+    ASSERT_FALSE(off.runs.empty());
+    EXPECT_EQ(off.kernel.asked, 0);
+    EXPECT_EQ(off.in_runs(&MainKernelCounts::asked), 0);
+}
+
 TEST_F(KernelRestoration, RestorationSubproblemsAreKernelsAndCountTheirWork) {
     SqpSolver s = solver(with_corrections());
     int of_the_main = 0;

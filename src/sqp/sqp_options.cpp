@@ -73,7 +73,9 @@
 #include <hven/detail/solver/common_options_validate.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/option_info_builder.h>
+#include <hven/detail/sqp/sqp_engine_selection.h>
 #include <hven/detail/sqp/sqp_options_fields.h>
+#include <hven/experimental/options.h>
 #include <hven/qp/qp_types.h>
 #include <hven/sqp/sqp_options.h>
 
@@ -91,53 +93,49 @@ template <typename E> void enum_in_range(E v, E last, const char *name) {
     }
 }
 
-// The active-set kernel takes the walk's place and does not do all that the walk does. What would
-// be ignored, or would bring in another engine, is refused.
-void refuse_with_active_set_kernel(const SqpOptions &o) {
-    const detail::SqpExperimental x = detail::resolve_sqp_experimental(o.experimental);
-    if (!x.active_set_kernel) {
-        return;
-    }
-    const auto refuse_if = [](bool set, std::string_view other) {
-        if (set) {
-            throw std::invalid_argument(fmt::format(
-                "SqpSolver: experimental.sqp.active_set_kernel cannot be combined with {}: the "
-                "active-set kernel does not support it",
-                other));
-        }
-    };
+// Shared by explicit opt-in validation and the per-solve default.
+const char *active_set_kernel_conflict([[maybe_unused]] const SqpOptions &o,
+                                       [[maybe_unused]] const detail::QpExperimental &x) {
 #if !defined(HVEN_HAS_QP_KERNEL)
-    refuse_if(true, "this build, which does not contain the kernel");
-#endif
-    refuse_if(o.qp_mode != QpMode::kWalk, "a qp_mode other than kWalk");
-    refuse_if(o.advanced.elastic_rung_engine != SqpElasticRungEngine::kWalk,
-              "advanced.elastic_rung_engine = kTier");
+    return "this build, which does not contain the kernel";
+#else
+    if (o.qp_mode != QpMode::kWalk)
+        return "a qp_mode other than kWalk";
+    if (o.advanced.elastic_rung_engine != SqpElasticRungEngine::kWalk)
+        return "advanced.elastic_rung_engine = kTier";
 
-    const QpOptions qp;
-    refuse_if(o.qp.primal_regularization != qp.primal_regularization, "qp.primal_regularization");
-    refuse_if(o.qp.dual_regularization != qp.dual_regularization, "qp.dual_regularization");
-    refuse_if(o.qp.max_schur_border_dimension != qp.max_schur_border_dimension,
-              "qp.max_schur_border_dimension");
-    refuse_if(o.qp.schur_condition_max != qp.schur_condition_max, "qp.schur_condition_max");
-    refuse_if(o.qp.working_set_algebra != qp.working_set_algebra, "qp.working_set_algebra");
-    refuse_if(o.qp.independent_working_set != qp.independent_working_set,
-              "qp.independent_working_set");
-
-    const SqpAdvancedOptions advanced;
-    refuse_if(o.advanced.adaptive_dual_regularization != advanced.adaptive_dual_regularization,
-              "advanced.adaptive_dual_regularization");
-    refuse_if(o.advanced.adaptive_dual_regularization_max !=
-                  advanced.adaptive_dual_regularization_max,
-              "advanced.adaptive_dual_regularization_max");
-    refuse_if(o.advanced.qp_iteration_limit_retry, "advanced.qp_iteration_limit_retry");
+    const SqpOptions defaults;
+#define HVEN_DETAIL_WALK_OPTION(field)                                                             \
+    if (o.field != defaults.field)                                                                 \
+        return #field;
+    HVEN_DETAIL_WALK_OPTION(qp.primal_regularization)
+    HVEN_DETAIL_WALK_OPTION(qp.dual_regularization)
+    HVEN_DETAIL_WALK_OPTION(qp.max_schur_border_dimension)
+    HVEN_DETAIL_WALK_OPTION(qp.schur_condition_max)
+    HVEN_DETAIL_WALK_OPTION(qp.working_set_algebra)
+    HVEN_DETAIL_WALK_OPTION(qp.independent_working_set)
+    HVEN_DETAIL_WALK_OPTION(advanced.adaptive_dual_regularization)
+    HVEN_DETAIL_WALK_OPTION(advanced.adaptive_dual_regularization_max)
+    HVEN_DETAIL_WALK_OPTION(advanced.qp_iteration_limit_retry)
+#undef HVEN_DETAIL_WALK_OPTION
 
     // Every experimental key of the QP layer is the walk's.
-#define HVEN_DETAIL_REFUSE_QP_KEY(i, m, ...) refuse_if(x.qp.m, "experimental.qp." #m);
+#define HVEN_DETAIL_REFUSE_QP_KEY(i, m, ...)                                                       \
+    if (x.m)                                                                                       \
+        return "experimental.qp." #m;
     HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_REFUSE_QP_KEY)
 #undef HVEN_DETAIL_REFUSE_QP_KEY
+    return nullptr;
+#endif
 }
 
 } // namespace
+
+bool detail::select_active_set_kernel(const SqpOptions &opts, const QpExperimental &qp) {
+    using Key = experimental::SqpActiveSetKernel;
+    return opts.experimental.is_set<Key>() ? opts.experimental.get<Key>()
+                                           : active_set_kernel_conflict(opts, qp) == nullptr;
+}
 
 void validate(const SqpOptions &opts) {
     // This engine's floors: no iterations and the backend's own thread default are legal.
@@ -450,7 +448,14 @@ void validate(const SqpOptions &opts) {
                   "linear.dense_policy");
 
     // Last: it reads enums that are checked above.
-    refuse_with_active_set_kernel(opts);
+    if (opts.experimental.get<experimental::SqpActiveSetKernel>()) {
+        const auto x = detail::resolve_sqp_experimental(opts.experimental);
+        if (const char *other = active_set_kernel_conflict(opts, x.qp))
+            throw std::invalid_argument(fmt::format(
+                "SqpSolver: experimental.sqp.active_set_kernel cannot be combined with {}: the "
+                "active-set kernel does not support it",
+                other));
+    }
 }
 
 // The SQP engine's named presets. "default" is the only one until labeled

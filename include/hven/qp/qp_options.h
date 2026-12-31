@@ -18,8 +18,9 @@ namespace hven {
 
 /// @brief Which kernel solves each SQP subproblem.
 ///
-/// kWalk is the primal active-set walk (walk_engine.h): one working-set change per
-/// minor iteration. kSsn is the semismooth-Newton kernel (ssn_engine.h), whose
+/// kWalk is the active-set method: one working-set change per minor iteration. The active-set
+/// kernel runs it, or the walk (walk_engine.h) where the experimental key
+/// `sqp.active_set_kernel` says so. kSsn is the semismooth-Newton kernel (ssn_engine.h), whose
 /// step changes the whole implied active set at once. kIpqp is the interior-point
 /// tier (detail/qp/ipqp/ipqp_engine.h), which acquires the active set from an interior
 /// start and hands a converged iterate to the tier-3 exact face refinement.

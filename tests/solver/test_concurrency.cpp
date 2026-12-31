@@ -292,7 +292,7 @@ CellReading run_cell(int index) {
     case 0:
         return run_sqp_cell(7);
     case 1:
-        return run_sqp_cell(76);
+        return run_sqp_cell(43);
     case 2:
         return run_ipm_cell("hs071@a", hven_model_tests::hs071_start());
     default:

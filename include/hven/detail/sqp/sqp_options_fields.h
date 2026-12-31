@@ -38,7 +38,8 @@
       "QP walk's, the SSN tier's and the IPQP subproblem's KKT factors and the\n"                  \
       "rank repair's Gram factor; the\n"                                                           \
       "warm-start predictor's factor and the equality-basis Gram and\n"                            \
-      "certificate factors stay on the platform session at every value.")
+      "certificate factors stay on the platform session at every value. The active-set QP kernel\n"\
+      "(`experimental.sqp.active_set_kernel`) has no such factor and does not read this option.")
 
 #define HVEN_SQP_TERMINATION_OPTIONS_FIELDS(X)                                                     \
     X(acceptable_stationarity_tol, r_gt(0.0),                                                      \
@@ -207,8 +208,8 @@
       "Directory the QP dump files are written to. Empty is off.\n"                                \
       "\n"                                                                                         \
       "Directory the QP dump files are written to; empty is off, and so is\n"                      \
-      "`qp_dump_policy == kOff`. Each qualifying solve of the walk or, with\n"                     \
-      "experimental.sqp.active_set_kernel, of the kernel -- the major's QP, its SOC re-solve,\n"   \
+      "`qp_dump_policy == kOff`. Each qualifying solve of the active-set kernel or of\n"           \
+      "the walk -- the major's QP, its SOC re-solve,\n"                                            \
       "the walk's cap retry and certified fallback, each elastic-ladder rung and the kernel's\n"   \
       "check of an optimal end, restoration's included -- writes one new file; format and file\n"  \
       "names in docs/qp-dump-format.md. kSsn and kIpqp solves are not written, nor is a\n"         \
@@ -345,7 +346,8 @@
       "ladder at the witness point (p_ref, |r| / sigma), feasible by construction\n"               \
       "(`place_elastic_seed_at_witness`, elastic.h), and keeps rung k's x as rung k+1's\n"         \
       "start (only g moves, so it stays feasible). False starts every rung at (0, 0),\n"           \
-      "off its own relaxed rows. Walk rungs only; the tier rung keeps its own chain.\n"            \
+      "off its own relaxed rows. The tier rung keeps its own chain; the active-set QP kernel\n"    \
+      "takes this start for its first rung alone.\n"                                               \
       "@see docs/counters.md (elastic tier)")                                                      \
     X(elastic_last_optimal_rung, r_any(),                                                          \
       "EXPERIMENTAL — no corpus cell shown to need it.\n"                                          \
@@ -356,7 +358,7 @@
       "rho) instead of the failure; `SqpCounters::diagnostics.elastic_last_rung_fallbacks`.\n"                 \
       "Under the fallback the report's qp_minor_iters / qp_factorizations are the solved\n"        \
       "rung's while the counters also fold the failing rung's cost; the fallback counter\n"        \
-      "reconciles them.")                                                                          \
+      "reconciles them. The active-set QP kernel does this at either value.")                      \
     X(elastic_funnel_restoration, r_any(),                                                         \
       "Request restoration when an elastic step that is the linearized-violation minimizer "       \
       "(the ladder's penalty exhausted) at an infeasible iterate cannot pass the funnel's "        \
@@ -400,8 +402,8 @@
       "means after five passes.\n"                                                                 \
       "\n"                                                                                         \
       "The restoration phase's stall window, in units of work; >= 0, default 5000. A unit is a\n"  \
-      "factorization of the walk; with experimental.sqp.active_set_kernel it\n"\
-      "is a minor iteration, for a subproblem there can need no factorization at all.\n"           \
+      "factorization; on the active-set kernel, the default QP engine, it is a minor\n"            \
+      "iteration, for a subproblem there can need no factorization at all.\n"                      \
       "The phase ends when its best parent violation (over every phase iterate) has not "          \
       "fallen\n"                                                                                   \
       "by at least 10% over the last this-many units, measured against a reference "      \
@@ -595,8 +597,9 @@
     X(qp_mode, r_any(),                                                                            \
       "EXPERIMENTAL — kSsn and kIpqp (kWalk, the default, is not): neither has a corpus cost "     \
       "win (both lost on cost at A4-0), and kSsn has no named robustness niche.\n"                 \
-      "Which QP kernel the driver's subproblems go through. kWalk is the shipped\n"                \
-      "primal active-set walk (walk_engine.h) and is the default; kSsn selects the\n"              \
+      "Which QP engine the driver's subproblems go through. kWalk, the default, is the\n"          \
+      "active-set method: the active-set kernel, or the walk (walk_engine.h) where\n"              \
+      "experimental.sqp.active_set_kernel says so (docs/qp-subproblems.md); kSsn selects the\n"    \
       "semismooth-Newton kernel (ssn_engine.h); kIpqp selects the interior-point\n"                \
       "tier (detail/qp/ipqp/ipqp_engine.h) -- see QpMode::kIpqp's own doc comment above.")         \
     X(row_scaling, r_any(),                                                                        \

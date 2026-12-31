@@ -81,7 +81,12 @@
       "with its constraint count, so any fixed constant is eventually below\n"                     \
       "demand. A capped subproblem is an honest failure (QpStatus::kIterationLimit with\n"         \
       "minor_iters == the effective cap); raising the cap only stops refusing\n"                   \
-      "subproblems that were going to finish.")                                                    \
+      "subproblems that were going to finish.\n"                                                   \
+      "\n"                                                                                         \
+      "The active-set QP kernel (`experimental.sqp.active_set_kernel`) derives the cap\n"          \
+      "in the same way. It can solve a subproblem a second time under the same cap, where\n"       \
+      "the first answer is worse than no step, and it spends at most half of a cap on the\n"       \
+      "search for a feasible point.")                                                              \
     X(max_schur_border_dimension, r_ge(0.0),                                                       \
       "Largest Schur-complement border the walk admits before it refactorizes. 0 refactorizes "    \
       "on every working-set change. >= 0: the walk refuses a negative value.")                     \

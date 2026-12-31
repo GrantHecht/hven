@@ -266,8 +266,8 @@ struct SqpAdvancedOptions {
     /// Directory the QP dump files are written to. Empty is off.
     ///
     /// Directory the QP dump files are written to; empty is off, and so is
-    /// `qp_dump_policy == kOff`. Each qualifying solve of the walk or, with
-    /// experimental.sqp.active_set_kernel, of the kernel -- the major's QP, its SOC re-solve,
+    /// `qp_dump_policy == kOff`. Each qualifying solve of the active-set kernel or of
+    /// the walk -- the major's QP, its SOC re-solve,
     /// the walk's cap retry and certified fallback, each elastic-ladder rung and the kernel's
     /// check of an optimal end, restoration's included -- writes one new file; format and file
     /// names in docs/qp-dump-format.md. kSsn and kIpqp solves are not written, nor is a
@@ -413,7 +413,8 @@ struct SqpAdvancedOptions {
     /// ladder at the witness point (p_ref, |r| / sigma), feasible by construction
     /// (`place_elastic_seed_at_witness`, elastic.h), and keeps rung k's x as rung k+1's
     /// start (only g moves, so it stays feasible). False starts every rung at (0, 0),
-    /// off its own relaxed rows. Walk rungs only; the tier rung keeps its own chain.
+    /// off its own relaxed rows. The tier rung keeps its own chain; the active-set QP kernel
+    /// takes this start for its first rung alone.
     /// @see docs/counters.md (elastic tier)
     bool elastic_witness_start = false;
 
@@ -425,7 +426,7 @@ struct SqpAdvancedOptions {
     /// rho) instead of the failure; `SqpCounters::diagnostics.elastic_last_rung_fallbacks`.
     /// Under the fallback the report's qp_minor_iters / qp_factorizations are the solved
     /// rung's while the counters also fold the failing rung's cost; the fallback counter
-    /// reconciles them.
+    /// reconciles them. The active-set QP kernel does this at either value.
     bool elastic_last_optimal_rung = false;
 
     /// Request restoration when an elastic step that is the linearized-violation minimizer (the
@@ -466,8 +467,8 @@ struct SqpAdvancedOptions {
     /// passes.
     ///
     /// The restoration phase's stall window, in units of work; >= 0, default 5000. A unit is a
-    /// factorization of the walk; with experimental.sqp.active_set_kernel it
-    /// is a minor iteration, for a subproblem there can need no factorization at all.
+    /// factorization; on the active-set kernel, the default QP engine, it is a minor
+    /// iteration, for a subproblem there can need no factorization at all.
     /// The phase ends when its best parent violation (over every phase iterate) has not fallen
     /// by at least 10% over the last this-many units, measured against a reference at
     /// least five passes back: a stall verdict rests on at least six passes of the
@@ -682,7 +683,8 @@ struct SqpLinearOptions {
     /// QP walk's, the SSN tier's and the IPQP subproblem's KKT factors and the
     /// rank repair's Gram factor; the
     /// warm-start predictor's factor and the equality-basis Gram and
-    /// certificate factors stay on the platform session at every value.
+    /// certificate factors stay on the platform session at every value. The active-set QP kernel
+    /// (`experimental.sqp.active_set_kernel`) has no such factor and does not read this option.
     hven::linear::DensePolicy dense_policy = hven::linear::DensePolicy::kAuto;
 };
 
@@ -770,8 +772,9 @@ struct SqpOptions {
 
     /// EXPERIMENTAL — kSsn and kIpqp (kWalk, the default, is not): neither has a corpus cost win
     /// (both lost on cost at A4-0), and kSsn has no named robustness niche.
-    /// Which QP kernel the driver's subproblems go through. kWalk is the shipped
-    /// primal active-set walk (walk_engine.h) and is the default; kSsn selects the
+    /// Which QP engine the driver's subproblems go through. kWalk, the default, is the
+    /// active-set method: the active-set kernel, or the walk (walk_engine.h) where
+    /// experimental.sqp.active_set_kernel says so (docs/qp-subproblems.md); kSsn selects the
     /// semismooth-Newton kernel (ssn_engine.h); kIpqp selects the interior-point
     /// tier (detail/qp/ipqp/ipqp_engine.h) -- see QpMode::kIpqp's own doc comment above.
     QpMode qp_mode = QpMode::kWalk;
