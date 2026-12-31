@@ -70,27 +70,9 @@
 #include <hven/linear/symmetric_factor.h>
 #include <hven/trace/console_trace_sink.h>
 
-#include "sqp_solver_state.h"
+#include "sqp_solver_internal.h"
 
-using namespace hven::detail;
-
-// THE ANSWER GUARD'S SOURCE SEAM (v0.2.1; detail/sqp/ladder_testing.h, docs/testing.md): each
-// kernel call site names its route before the call, and the injector may break the answer between
-// the kernel's return and the source guard. Nothing in a production build.
-#ifdef HVEN_TESTING
-#define HVEN_SQP_SEAM_ROUTE(r)                                                                     \
-    (::hven::detail::testing::SqpLadderSeam::current_route =                                       \
-         ::hven::detail::testing::SqpLadderSeam::Route::r)
-#define HVEN_SQP_SEAM_SOURCE(answer)                                                               \
-    ((void)::hven::detail::testing::SqpLadderSeam::corrupt_at_source(answer, false, -1))
-#else
-#define HVEN_SQP_SEAM_ROUTE(r) ((void)0)
-#define HVEN_SQP_SEAM_SOURCE(answer) ((void)0)
-#endif
-
-namespace hven {
-
-namespace {
+namespace hven::detail {
 
 /// The instant at which a limit of `seconds` from `start` is reached, or none where the clock
 /// cannot represent it.
@@ -207,7 +189,8 @@ Index variable_fixed_at_infinity(const Vec &lower, const Vec &upper) {
 // bound, so it is not a veto; a positive lower or a negative upper bound that overflows would
 // describe no point. A warm-start point is not checked: one that overflows is non-finite after
 // the division and the ingest gate then starts the solve from `x0` rather than throwing.
-bool column_factors_representable(const NlpModelAssembly &bridge, const Vec &x0, const Vec &d) {
+static bool column_factors_representable(const NlpModelAssembly &bridge, const Vec &x0,
+                                         const Vec &d) {
     const Vec &lower = bridge.model().lower();
     const Vec &upper = bridge.model().upper();
     const double threshold = bridge.infinite_bound();
@@ -414,7 +397,7 @@ void record_terminal_kkt(SqpResult &out, const SqpKkt &kkt) {
 // two inside [1/limit, limit] -- the only values the rule produces. A record that is
 // not is ignored and the rule runs, so a hand-edited object can cost a probe and
 // nothing else.
-bool carried_column_factors_usable(const Vec &f, Index n, double limit) {
+static bool carried_column_factors_usable(const Vec &f, Index n, double limit) {
     if (f.size() != n || n == 0) {
         return false;
     }
@@ -431,7 +414,7 @@ bool carried_column_factors_usable(const Vec &f, Index n, double limit) {
 // The carried factors as the rule's own value: active iff any factor is not 1, the
 // extremes and spread read over every variable (the record does not say which
 // columns carried data, so the identity entries are included).
-detail::ColumnScaling carried_column_scaling(const Vec &f) {
+static detail::ColumnScaling carried_column_scaling(const Vec &f) {
     detail::ColumnScaling cs;
     cs.col_min = f.minCoeff();
     cs.col_max = f.maxCoeff();
@@ -497,7 +480,7 @@ void drop_scaled_space_state(detail::SqpWarmState &warm) {
 // solve that scales columns alone.
 CallerScaleRowMeasures caller_scale_row_measures(const Vec &lo, const Vec &up, const NlpEval &ev,
                                                  const Vec &x, const detail::ProblemScaling &sc,
-                                                 const Vec *column_units = nullptr) {
+                                                 const Vec *column_units) {
     CallerScaleRowMeasures m;
     for (Index i = 0; i < ev.ce.size(); ++i) {
         const double r = sc.active ? ev.ce(i) / sc.eq_rows(i) : ev.ce(i);
@@ -572,10 +555,8 @@ Vec reform_bound_prices(const Vec &z, const Vec &grad_lag, const Vec &x, const V
     return out;
 }
 
-} // namespace
-
-std::optional<double> detail::linearized_violation_all_rows(const NlpEval &ev, const Vec &p,
-                                                            const detail::ProblemScaling &sc) {
+std::optional<double> linearized_violation_all_rows(const NlpEval &ev, const Vec &p,
+                                                    const detail::ProblemScaling &sc) {
     if (p.size() != ev.grad.size() || !p.allFinite()) {
         return std::nullopt;
     }
@@ -590,15 +571,17 @@ std::optional<double> detail::linearized_violation_all_rows(const NlpEval &ev, c
     return violation_l1_caller_units(ce, ci, sc);
 }
 
-Vec detail::warm_start_prices(const Vec &z) {
+Vec warm_start_prices(const Vec &z) {
     return z.unaryExpr([](double v) { return detail::is_finite(v) ? v : 0.0; });
 }
 
 // THE SHARED DECLARED DIAGNOSTICS OF ONE POINT. Declared in
 // sqp/sqp_solver.h, defined here with its free-function neighbours.
-DeclaredDiagnosticsStash detail::stash_declared_diagnostics(
-    const NlpEval &ev, const SqpKkt &kkt, const Vec &x, const Vec &lambda_i, const Vec &lo,
-    const Vec &up, bool duals_describe_the_measurement, std::optional<double> bound_activity_tol) {
+DeclaredDiagnosticsStash stash_declared_diagnostics(const NlpEval &ev, const SqpKkt &kkt,
+                                                    const Vec &x, const Vec &lambda_i,
+                                                    const Vec &lo, const Vec &up,
+                                                    bool duals_describe_the_measurement,
+                                                    std::optional<double> bound_activity_tol) {
     DeclaredDiagnosticsStash out;
     if (!kkt.finite) {
         // Nothing was measured at this point, and a zero would read as a
@@ -682,7 +665,7 @@ DeclaredDiagnosticsStash detail::stash_declared_diagnostics(
 //
 // Definition order below follows the header's declaration order.
 
-NlpEval detail::eval_nlp(const NlpModel &model, const Vec &x) {
+NlpEval eval_nlp(const NlpModel &model, const Vec &x) {
     const Index n = model.n();
     if (x.size() != n) {
         throw std::invalid_argument(
@@ -739,7 +722,7 @@ NlpEval detail::eval_nlp(const NlpModel &model, const Vec &x) {
     return ev;
 }
 
-NlpEval detail::eval_nlp_values(const NlpModel &model, const Vec &x) {
+NlpEval eval_nlp_values(const NlpModel &model, const Vec &x) {
     const Index n = model.n();
     if (x.size() != n) {
         throw std::invalid_argument(
@@ -772,7 +755,7 @@ NlpEval detail::eval_nlp_values(const NlpModel &model, const Vec &x) {
     return ev;
 }
 
-void detail::upgrade_to_full(const NlpModel &model, const Vec &x, NlpEval &ev) {
+void upgrade_to_full(const NlpModel &model, const Vec &x, NlpEval &ev) {
     const Index n = model.n();
     model.eval_grad_in_place(x, ev.grad);
     if (ev.grad.size() != n) {
@@ -801,7 +784,7 @@ void detail::upgrade_to_full(const NlpModel &model, const Vec &x, NlpEval &ev) {
     ev.all_finite = ev.all_finite && ev.grad.allFinite();
 }
 
-double detail::constraint_violation_l1(const NlpEval &ev) {
+double constraint_violation_l1(const NlpEval &ev) {
     double h = 0.0;
     for (Index i = 0; i < ev.ce.size(); ++i) {
         h += std::abs(ev.ce(i));
@@ -817,7 +800,7 @@ double detail::constraint_violation_l1(const NlpEval &ev) {
     return h;
 }
 
-double detail::box_violation_l1(const Vec &x, const Vec &lo, const Vec &up) {
+double box_violation_l1(const Vec &x, const Vec &lo, const Vec &up) {
     if (lo.size() != x.size() || up.size() != x.size()) {
         throw std::invalid_argument(
             fmt::format("box_violation_l1: x has size {}, the box {} / {}; all three must agree",
@@ -835,10 +818,6 @@ double detail::box_violation_l1(const Vec &x, const Vec &lo, const Vec &up) {
     return b;
 }
 
-namespace detail {
-
-namespace {
-
 double bound_stationarity(double gradient, bool at_lower, bool at_upper) {
     return at_lower && at_upper ? 0.0
            : at_lower           ? std::max(0.0, -gradient)
@@ -850,9 +829,9 @@ double bound_stationarity(double gradient, bool at_lower, bool at_upper) {
 // tolerance. The scalar overload's lambda returns its argument, so its arithmetic is the
 // scalar-tolerance function's exactly.
 template <typename TolOf>
-SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const Vec &up,
-                              const NlpEval &ev, const Vec &x, const Vec &lambda_e,
-                              const Vec &lambda_i, const TolOf &tol_of) {
+static SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const Vec &up,
+                                     const NlpEval &ev, const Vec &x, const Vec &lambda_e,
+                                     const Vec &lambda_i, const TolOf &tol_of) {
     if (x.size() != n) {
         throw std::invalid_argument(
             fmt::format("evaluate_kkt: x has size {}, expected {} (= model.n())", x.size(), n));
@@ -942,8 +921,6 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
     out.complementarity = std::max(out.row_complementarity, out.bound_complementarity);
     return out;
 }
-
-} // namespace
 
 bool may_leave_again(double f, const LeftIterate &left) {
     return f < left.f && f <= left.f - kFunnelSigma * left.fall;
@@ -1269,7 +1246,6 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
     return std::make_pair(std::move(le), std::move(li));
 }
 
-namespace {
 // The largest |ce| and positive ci; NaN where an entry is NaN (a comparison would pass over it).
 double largest_miss(const Vec &ce, const Vec &ci) {
     double worst = 0.0;
@@ -1281,7 +1257,6 @@ double largest_miss(const Vec &ce, const Vec &ci) {
     }
     return ce.hasNaN() || ci.hasNaN() ? std::numeric_limits<double>::quiet_NaN() : worst;
 }
-} // namespace
 
 InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec &lo, const Vec &up,
                                           const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
@@ -1459,10 +1434,6 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
     return std::nullopt;
 }
 
-} // namespace detail
-
-namespace {
-
 // The model-taking helpers' threshold, validated at their boundary as the
 // options validate common.infinite_bound.
 void require_infinite_bound(double infinite_bound, const char *who) {
@@ -1472,11 +1443,8 @@ void require_infinite_bound(double infinite_bound, const char *who) {
     }
 }
 
-} // namespace
-
-SqpKkt detail::evaluate_kkt(const NlpModel &model, const NlpEval &ev, const Vec &x,
-                            const Vec &lambda_e, const Vec &lambda_i, double bound_tol,
-                            double infinite_bound) {
+SqpKkt evaluate_kkt(const NlpModel &model, const NlpEval &ev, const Vec &x, const Vec &lambda_e,
+                    const Vec &lambda_i, double bound_tol, double infinite_bound) {
     require_infinite_bound(infinite_bound, "evaluate_kkt");
     Vec lower = model.lower();
     Vec upper = model.upper();
@@ -1486,16 +1454,16 @@ SqpKkt detail::evaluate_kkt(const NlpModel &model, const NlpEval &ev, const Vec 
                                      lambda_e, lambda_i, bound_tol);
 }
 
-SqpKkt detail::evaluate_kkt(const NlpModel &model, const Vec &x, const Vec &lambda_e,
-                            const Vec &lambda_i, double bound_tol, double infinite_bound) {
+SqpKkt evaluate_kkt(const NlpModel &model, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
+                    double bound_tol, double infinite_bound) {
     require_infinite_bound(infinite_bound, "evaluate_kkt");
     return evaluate_kkt(model, eval_nlp(model, x), x, lambda_e, lambda_i, bound_tol,
                         infinite_bound);
 }
 
-QpProblem detail::build_subproblem(const NlpModel &model, const NlpEval &ev, const Vec &x,
-                                   const Vec &lambda_e, const Vec &lambda_i, double obj_scale,
-                                   double infinite_bound) {
+QpProblem build_subproblem(const NlpModel &model, const NlpEval &ev, const Vec &x,
+                           const Vec &lambda_e, const Vec &lambda_i, double obj_scale,
+                           double infinite_bound) {
     require_infinite_bound(infinite_bound, "build_subproblem");
     QpProblem qp;
     // H is taken from the provider-laid arena here; the arena is ONE source of the engine's
@@ -1525,14 +1493,14 @@ QpProblem detail::build_subproblem(const NlpModel &model, const NlpEval &ev, con
     return qp;
 }
 
-QpProblem detail::build_subproblem(const NlpModel &model, const Vec &x, const Vec &lambda_e,
-                                   const Vec &lambda_i, double obj_scale, double infinite_bound) {
+QpProblem build_subproblem(const NlpModel &model, const Vec &x, const Vec &lambda_e,
+                           const Vec &lambda_i, double obj_scale, double infinite_bound) {
     require_infinite_bound(infinite_bound, "build_subproblem");
     return build_subproblem(model, eval_nlp(model, x), x, lambda_e, lambda_i, obj_scale,
                             infinite_bound);
 }
 
-double detail::predicted_decrease(const QpProblem &qp, const Vec &p) {
+double predicted_decrease(const QpProblem &qp, const Vec &p) {
     if (p.size() != qp.n()) {
         throw std::invalid_argument(fmt::format(
             "predicted_decrease: p has size {}, expected {} (= qp.n())", p.size(), qp.n()));
@@ -1542,8 +1510,8 @@ double detail::predicted_decrease(const QpProblem &qp, const Vec &p) {
     return -(linear + 0.5 * quadratic);
 }
 
-bool detail::crash_basis_seed(const QpProblem &qp, double feas_tol, QpSolution &seed, Index &rows,
-                              Index &bounds) {
+bool crash_basis_seed(const QpProblem &qp, double feas_tol, QpSolution &seed, Index &rows,
+                      Index &bounds) {
     const Index n = qp.n();
     const Index mi = qp.mi();
     rows = 0;
@@ -1574,8 +1542,8 @@ bool detail::crash_basis_seed(const QpProblem &qp, double feas_tol, QpSolution &
     return rows > 0 || bounds > 0;
 }
 
-SqpKkt detail::evaluate_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
-                            const Vec &lambda_e, const Vec &lambda_i, double bound_tol) {
+SqpKkt evaluate_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
+                    const Vec &lambda_e, const Vec &lambda_i, double bound_tol) {
     return detail::evaluate_kkt_over(seam.n(), seam.me(), seam.mi(), seam.lower(), seam.upper(), ev,
                                      x, lambda_e, lambda_i, bound_tol);
 }
@@ -1628,7 +1596,6 @@ detail::OptimalityLimits SqpSolverImpl::optimality_limits(double largest_price) 
                : detail::OptimalityLimits(opts_.common.optimality_tol);
 }
 
-namespace {
 // The rows' prices from the engine's blocks: SolveResult::lambda is filled after the last check.
 double largest_price(const SqpResult &r) {
     const auto &rows = detail::engine_rows(r);
@@ -1641,7 +1608,6 @@ double largest_price(const SqpResult &r) {
     }
     return largest;
 }
-} // namespace
 
 std::string SqpSolverImpl::relative_test_clause(const SqpResult &result) const {
     const double tol = opts_.common.optimality_tol;
@@ -1655,7 +1621,7 @@ std::string SqpSolverImpl::relative_test_clause(const SqpResult &result) const {
                        largest_price(result));
 }
 
-bool detail::qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol) {
+bool qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol) {
     switch (qs.status) {
     case QpStatus::kNumericalError:
     case QpStatus::kIterationLimit:
@@ -1676,11 +1642,11 @@ bool detail::qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, 
     return true;
 }
 
-double detail::retry_regularization(double primal_regularization) {
+double retry_regularization(double primal_regularization) {
     return std::min(kRetryRegularizationCap, kRetryRegularizationFactor * primal_regularization);
 }
 
-detail::RetryRung detail::choose_retry_rung(const RetryRungInputs &in) {
+detail::RetryRung choose_retry_rung(const RetryRungInputs &in) {
     const auto unused = [&](RetryRung r) { return (in.used & static_cast<std::uint8_t>(r)) == 0; };
     // R1 only when the shrink CUTS the failed walk: its window was active, or its reach exceeds
     // the shrunk radius. Otherwise the retry would replay the failure.
@@ -1707,22 +1673,22 @@ detail::RetryRung detail::choose_retry_rung(const RetryRungInputs &in) {
     return RetryRung::kNone;
 }
 
-bool detail::SqpSolverImpl::feasible_point_held() const noexcept {
+bool SqpSolverImpl::feasible_point_held() const noexcept {
     return judge_ != nullptr && judge_->held();
 }
 
-bool detail::subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible) {
+bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible) {
     return (qp_status == QpStatus::kNumericalError || qp_status == QpStatus::kIterationLimit) &&
            feasible;
 }
 
-bool detail::trust_region_floor_exit_applies(bool feasible, double f, double pred) {
+bool trust_region_floor_exit_applies(bool feasible, double f, double pred) {
     // Negation-safe: a NaN pred refuses the exit (the gates' own comparisons are negation-safe).
     return feasible && pred <= kNoiseFloorFactor * std::numeric_limits<double>::epsilon() *
                                    std::max(1.0, std::abs(f));
 }
 
-bool detail::project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x) {
+bool project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x) {
     bool moved = false;
     for (Index i = 0; i < qp.n(); ++i) {
         double lo = qp.lower(i);
@@ -1745,8 +1711,8 @@ bool detail::project_onto_subproblem_box(const QpProblem &qp, double window, Vec
     return moved;
 }
 
-detail::BoxProjectedStep detail::project_step_onto_box(const Vec &x, const Vec &lo, const Vec &up,
-                                                       Vec &p, Vec &x_trial) {
+detail::BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, const Vec &up, Vec &p,
+                                               Vec &x_trial) {
     const Index n = x.size();
     if (lo.size() != n || up.size() != n || p.size() != n) {
         throw std::invalid_argument(
@@ -1796,15 +1762,13 @@ detail::BoxProjectedStep detail::project_step_onto_box(const Vec &x, const Vec &
     return out;
 }
 
-namespace {
-
 #if defined(HVEN_HAS_QP_KERNEL)
 bool started_warm(const detail::KernelQpAnswer &a) {
     return a.solves > 0 && a.start == detail::kernel::StartKind::kWarm;
 }
 
 // One call of the active-set kernel: asked = optimal + inexact + infeasible + the refusals.
-Index &kernel_refusal(detail::MainKernelCounts &count, detail::KernelQpRefusal why) {
+static Index &kernel_refusal(detail::MainKernelCounts &count, detail::KernelQpRefusal why) {
     using Why = detail::KernelQpRefusal;
     switch (why) {
     case Why::kStopped:
@@ -1897,12 +1861,10 @@ Index &counter_on_use(ExperimentalCounters &xc, std::size_t slot) {
     return detail::exp_slot(xc, slot);
 }
 
-} // namespace
-
 // Under the stationarity: the variable, its residual s_j, the size S_j of the terms summed there,
 // and rho_j = gamma_k S_j + 2u sum_k |H_jk x_k|, what double precision resolves of them (the second
 // term with an exact Hessian only).
-std::string detail::describe_failing_test(const FailingTest &in) {
+std::string describe_failing_test(const FailingTest &in) {
     const SqpKkt &k = in.kkt;
     const ProblemScaling &sc = in.scaling;
     const double objf = sc.active ? sc.obj : 1.0;
@@ -2053,7 +2015,7 @@ std::string detail::describe_failing_test(const FailingTest &in) {
                : fmt::format("the multiplier of {} has the wrong sign, {:.3g}", what, -worst);
 }
 
-bool detail::sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
+bool sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
     if (status == SolveStatus::kNumericalError) {
         return reason == StopReason::kSubproblemFailure ||
                reason == StopReason::kRestorationRefused ||
@@ -2066,7 +2028,7 @@ bool detail::sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
             reason == StopReason::kCallerStationarityStalled);
 }
 
-SqpTerminationOptions detail::effective_acceptable_tolerances(const SqpOptions &opts) {
+SqpTerminationOptions effective_acceptable_tolerances(const SqpOptions &opts) {
     SqpTerminationOptions t = opts.termination;
     t.acceptable_stationarity_tol =
         std::max(t.acceptable_stationarity_tol, opts.common.optimality_tol);
@@ -2078,8 +2040,8 @@ SqpTerminationOptions detail::effective_acceptable_tolerances(const SqpOptions &
     return t;
 }
 
-bool detail::sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, double feasibility_i,
-                                  const SqpTerminationOptions &t) {
+bool sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, double feasibility_i,
+                          const SqpTerminationOptions &t) {
     // Each comparison in the negation-safe form: a NaN reading fails it.
     return kkt.finite && kkt.stationarity <= t.acceptable_stationarity_tol &&
            kkt.complementarity <= t.acceptable_complementarity_tol &&
@@ -2088,7 +2050,7 @@ bool detail::sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, doubl
            feasibility_i <= t.acceptable_inequality_tol;
 }
 
-bool detail::ssn_exit_is_a_usable_step(const SsnResult &res, double fb_tol) {
+bool ssn_exit_is_a_usable_step(const SsnResult &res, double fb_tol) {
     if (res.escape_reason != SsnEscape::kNone || res.status != QpStatus::kOptimal) {
         return false;
     }
@@ -2098,29 +2060,7 @@ bool detail::ssn_exit_is_a_usable_step(const SsnResult &res, double fb_tol) {
     return res.tr_violation <= kSsnTrViolationFactor * fb_tol;
 }
 
-namespace {
-
-// What the SSN and the interior engine report under the same names: the point, its activity, the
-// dense factor's counts. The status and the second-order report are the caller's to set.
-template <class Result> void copy_kernel_answer(const Result &res, QpSolution &qs) {
-    qs.x = res.x;
-    qs.lambda_e = res.lambda_e;
-    qs.lambda_i = res.lambda_i;
-    qs.z = res.z;
-    qs.bound_state = res.bound_state;
-    qs.ineq_active = res.ineq_active;
-    qs.tr_active = res.tr_active;
-    qs.counters.diagnostics.dense_platform_retakes = res.dense_platform_retakes;
-    qs.counters.diagnostics.dense_flagged_factorizations = res.dense_flagged_factorizations;
-    qs.counters.dense_factorizations = res.dense_factorizations;
-    qs.counters.diagnostics.dense_singular_refactors = res.dense_singular_refactors;
-    qs.counters.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
-}
-
-} // namespace
-
-QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res,
-                                             const QpExperimental &experimental) {
+QpSolution ssn_result_to_qp_solution(const SsnResult &res, const QpExperimental &experimental) {
     QpSolution qs;
     // The answer's experimental counters, activated as every QP solve's store is (the SSN tier
     // writes none of them: a written counter reads 0).
@@ -2135,7 +2075,7 @@ QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res,
     return qs;
 }
 
-void detail::sweep_negative_face_prices(Vec &lambda_i, SsnCounters &counters) {
+void sweep_negative_face_prices(Vec &lambda_i, SsnCounters &counters) {
     for (Index j = 0; j < lambda_i.size(); ++j) {
         if (lambda_i(j) < 0.0) {
             counters.ssn_sign_sweep_max = std::max(counters.ssn_sign_sweep_max, -lambda_i(j));
@@ -2145,8 +2085,8 @@ void detail::sweep_negative_face_prices(Vec &lambda_i, SsnCounters &counters) {
     }
 }
 
-Vec detail::project_seeded_bound_prices(const Vec &z, const std::vector<BoundState> &bound_state,
-                                        const QpProblem &qp) {
+Vec project_seeded_bound_prices(const Vec &z, const std::vector<BoundState> &bound_state,
+                                const QpProblem &qp) {
     // A price the downstream contract cannot carry -- wrong-signed for the side the
     // seed reports active, or pricing a side this QP has no row for -- is projected to
     // 0, the dual-feasible value nearest it.
@@ -2177,7 +2117,7 @@ Vec detail::project_seeded_bound_prices(const Vec &z, const std::vector<BoundSta
     return out;
 }
 
-SsnStart detail::ssn_start_from_qp_seed(const QpSolution *seed, const QpProblem &qp) {
+SsnStart ssn_start_from_qp_seed(const QpSolution *seed, const QpProblem &qp) {
     SsnStart start;
     if (seed == nullptr) {
         return start;
@@ -2210,7 +2150,7 @@ SsnStart detail::ssn_start_from_qp_seed(const QpSolution *seed, const QpProblem 
 // kBaseWarm is the grade a signed bound price alone buys -- `build_ipqp_staged_seed`
 // assigns the same grade on the same evidence -- and `mu` is ABSENT (0.0): the walk
 // has no barrier parameter to hand over, so the 5.3 clamp reads the measured floor.
-IpqpSeed detail::build_ipqp_disproval_seed(const QpSolution &certified, const QpProblem &qp) {
+IpqpSeed build_ipqp_disproval_seed(const QpSolution &certified, const QpProblem &qp) {
     const Index n = qp.n();
     const Index me = qp.me();
     const Index mi = qp.mi();
@@ -2244,11 +2184,11 @@ IpqpSeed detail::build_ipqp_disproval_seed(const QpSolution &certified, const Qp
     return seed;
 }
 
-double detail::ssn_fb_tol_for(double kkt_tol, double feas_tol) {
+double ssn_fb_tol_for(double kkt_tol, double feas_tol) {
     return ssn_fb_tol_from_kkt_tol(std::min(kkt_tol, feas_tol));
 }
 
-void detail::charge_ssn_subproblem_cost(SqpCounters &total, const SsnResult &res) {
+void charge_ssn_subproblem_cost(SqpCounters &total, const SsnResult &res) {
     total.factorizations += res.factorizations;
     total.symbolic_analyses += res.symbolic_analyses;
     total.diagnostics.dense_platform_retakes += res.dense_platform_retakes;
@@ -2259,59 +2199,8 @@ void detail::charge_ssn_subproblem_cost(SqpCounters &total, const SsnResult &res
     total.dense_solve_residual_refusals += res.dense_solve_residual_refusals;
 }
 
-namespace {
-
-// THE COST OF ONE refine_on_face CALL, added to the bill of the answer that it refined (QpCounters)
-// or to the solve's (SqpCounters). THE EQP-REFINEMENT COUNTER GROUP (solver_counters.h) is what
-// such a call can spend: the EQP-site residual check's cost and verdict, the unregularized polish's
-// steps. The terminal-polish fields are structurally 0 there -- no walk runs. The face's
-// certificate reading travels with it.
-template <class Total, class Paid> void fold_face_refinement(Total &total, const Paid &paid) {
-    total.factorizations += paid.factorizations;
-    total.dense_factorizations += paid.dense_factorizations;
-    auto &sum = total.diagnostics;
-    const auto &d = paid.diagnostics;
-    sum.eqp_refine_steps += d.eqp_refine_steps;
-    sum.eqp_refine_iters += d.eqp_refine_iters;
-    sum.eqp_residual_refusals += d.eqp_residual_refusals;
-    sum.eqp_row_drift_refusals += d.eqp_row_drift_refusals;
-    sum.optimal_row_gray_exits += d.optimal_row_gray_exits;
-    sum.sparse_scaled_retakes += d.sparse_scaled_retakes;
-    sum.sparse_matched_retakes += d.sparse_matched_retakes;
-    sum.sparse_retake_refusals += d.sparse_retake_refusals;
-    sum.eqp_polish_steps += d.eqp_polish_steps;
-    sum.dense_platform_retakes += d.dense_platform_retakes;
-    sum.dense_flagged_factorizations += d.dense_flagged_factorizations;
-    sum.dense_singular_refactors += d.dense_singular_refactors;
-    sum.dense_shifted_solve_refusals += d.dense_shifted_solve_refusals;
-    detail::accumulate_terminal_certificate_counters(sum.terminal_certificate,
-                                                     d.terminal_certificate);
-}
-
-// The work that every walk solve can spend, under the names that a QP answer (QpCounters) and a
-// restoration sub-solve (SqpCounters) share: a refinement's, and what only a whole solve has.
-template <class Paid> void fold_walk_work(SqpCounters &total, const Paid &paid) {
-    fold_face_refinement(total, paid);
-    total.symbolic_analyses += paid.symbolic_analyses;
-    SqpDiagnosticCounters &sum = total.diagnostics;
-    const auto &d = paid.diagnostics;
-    sum.border_refine_steps += d.border_refine_steps;
-    sum.converged_refinement_arms += d.converged_refinement_arms;
-    sum.dense_shifted_k0_fallbacks += d.dense_shifted_k0_fallbacks;
-    sum.dense_shifted_terminations += d.dense_shifted_terminations;
-    sum.terminal_polish_solves += d.terminal_polish_solves;
-    sum.terminal_polish_rejected += d.terminal_polish_rejected;
-    sum.terminal_polish_adopted += d.terminal_polish_adopted;
-    sum.verdict_refine_steps += d.verdict_refine_steps;
-    sum.suspect_escalations += d.suspect_escalations;
-    sum.inertia_suspect_verdicts += d.inertia_suspect_verdicts;
-    sum.inertia_wrong_verdicts += d.inertia_wrong_verdicts;
-}
-
-} // namespace
-
-void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution &refined,
-                                            Index &ssn_budget_charge) {
+void charge_refused_face_refinement(SqpCounters &total, const QpSolution &refined,
+                                    Index &ssn_budget_charge) {
     fold_face_refinement(total, refined.counters);
     total.diagnostics.ssn.ssn_refine_factorizations += refined.counters.factorizations;
     ++total.diagnostics.ssn.ssn_refine_refused;
@@ -2328,7 +2217,7 @@ void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution
     X(cycle_stops)                                                                                 \
     X(point_memory_holds)
 
-void detail::accumulate_qp_counters(SqpCounters &total, const QpCounters &one) {
+void accumulate_qp_counters(SqpCounters &total, const QpCounters &one) {
     total.qp_minor_iters += one.minor_iters;
     total.dense_solve_residual_refusals += one.diagnostics.dense_solve_residual_refusals;
     fold_walk_work(total, one);
@@ -2336,43 +2225,43 @@ void detail::accumulate_qp_counters(SqpCounters &total, const QpCounters &one) {
     accumulate_cycle_proof_counters(total.diagnostics, one);
 }
 
-void detail::accumulate_cycle_proof_counters(SqpDiagnosticCounters &total, const QpCounters &one) {
+void accumulate_cycle_proof_counters(SqpDiagnosticCounters &total, const QpCounters &one) {
 #define HVEN_CYCLE_PROOF_SUM(f) total.f += one.diagnostics.f;
     HVEN_CYCLE_PROOF_FOLD(HVEN_CYCLE_PROOF_SUM)
 #undef HVEN_CYCLE_PROOF_SUM
 }
 
-void detail::accumulate_cycle_proof_counters(SqpDiagnosticCounters &total,
-                                             const SqpDiagnosticCounters &one) {
+void accumulate_cycle_proof_counters(SqpDiagnosticCounters &total,
+                                     const SqpDiagnosticCounters &one) {
 #define HVEN_CYCLE_PROOF_SUM(f) total.f += one.f;
     HVEN_CYCLE_PROOF_FOLD(HVEN_CYCLE_PROOF_SUM)
 #undef HVEN_CYCLE_PROOF_SUM
 }
 #undef HVEN_CYCLE_PROOF_FOLD
 
-void detail::accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
-                                                      const QpCounters &one) {
+void accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
+                                              const QpCounters &one) {
 #define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent, doc)                                              \
     total.f += one.diagnostics.terminal_certificate.f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
 #undef HVEN_TERMINAL_CERTIFICATE_SUM
 }
 
-void detail::accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
-                                                      const TerminalCertificateCounters &one) {
+void accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
+                                              const TerminalCertificateCounters &one) {
 #define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent, doc) total.f += one.f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
 #undef HVEN_TERMINAL_CERTIFICATE_SUM
 }
 
-void detail::fold_terminal_certificate_counters(QpCounters &dst, const QpCounters &one) {
+void fold_terminal_certificate_counters(QpCounters &dst, const QpCounters &one) {
 #define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent, doc)                                              \
     dst.diagnostics.terminal_certificate.f += one.diagnostics.terminal_certificate.f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
 #undef HVEN_TERMINAL_CERTIFICATE_SUM
 }
 
-void detail::accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one) {
+void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one) {
     total.ssn_iters += one.ssn_iters;
     total.ssn_bulk_flips += one.ssn_bulk_flips;
     total.ssn_backtracks += one.ssn_backtracks;
@@ -2410,8 +2299,8 @@ void detail::accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one)
 // `ssn_exit_is_a_usable_step`'s counterpart. NO TRUST-REGION RE-CHECK: `IpqpBox` is a HARD
 // box no iterate leaves. NEVER READS `status` -- a downgraded certificate reports
 // kNumericalError at `escape_reason == kNone` and is usable (spec section 2.3 item 1).
-bool detail::ipqp_exit_is_a_usable_step(const IpqpResult &res, const QpOptions &opts,
-                                        const IpqpOptions &iopts) {
+bool ipqp_exit_is_a_usable_step(const IpqpResult &res, const QpOptions &opts,
+                                const IpqpOptions &iopts) {
     // A refused exit (the answer guard, admit_ipqp_answer) is no step, whatever it escaped by.
     if (res.declined_pinned || res.answer_refused) {
         return false;
@@ -2434,8 +2323,7 @@ bool detail::ipqp_exit_is_a_usable_step(const IpqpResult &res, const QpOptions &
 // `ssn_result_to_qp_solution`'s counterpart, field for field. `status` IS FORCED TO kOptimal
 // as the SSN mapping forces it: the caller has already judged the exit usable, and the
 // routing reads `IpqpResult::certificate_downgraded`, never the tier's own `status`.
-QpSolution detail::ipqp_result_to_qp_solution(const IpqpResult &res,
-                                              const QpExperimental &experimental) {
+QpSolution ipqp_result_to_qp_solution(const IpqpResult &res, const QpExperimental &experimental) {
     QpSolution qs;
     // As ssn_result_to_qp_solution: activated, never written by the IPQP tier.
     activate_experimental_counters(qs.counters.diagnostics.experimental, experimental);
@@ -2450,7 +2338,7 @@ QpSolution detail::ipqp_result_to_qp_solution(const IpqpResult &res,
 // `charge_ssn_subproblem_cost`'s counterpart, for the path where the tier's own answer is
 // ABANDONED and its costs would reach no accumulation site. On the adopted path the same two
 // fields travel inside `ipqp_result_to_qp_solution`, so this charges once and never doubles.
-void detail::charge_ipqp_subproblem_cost(SqpCounters &total, const IpqpResult &res) {
+void charge_ipqp_subproblem_cost(SqpCounters &total, const IpqpResult &res) {
     total.factorizations += res.counters.ipqp_factorizations;
     total.symbolic_analyses += res.counters.ipqp_symbolic_analyses;
     total.diagnostics.dense_platform_retakes += res.dense_platform_retakes;
@@ -2460,21 +2348,11 @@ void detail::charge_ipqp_subproblem_cost(SqpCounters &total, const IpqpResult &r
     total.dense_solve_residual_refusals += res.dense_solve_residual_refusals;
 }
 
-namespace {
-
-// THE SUBPROBLEM SCREEN (defined beside subproblem_data_finite below): what a QP engine refuses
-// at its entry, checked on the problem the kernel is actually handed, and the failed answer a
-// refused problem takes instead of a kernel call.
-bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
-                           detail::InnerPlace lift_place, detail::InnerFailures *failures,
-                           bool kernel_solves);
-QpSolution screened_subproblem_failure(const QpProblem &qp);
-
 // THE EVIDENCE-PLACED FIRST RUNG, WITH TWO CAPS: the FIRED block's multiplier norm places the
 // first rung, FLOORED at today's start and capped by the escalation headroom and the
 // dual-regularization safety margin -- sqp_solver.h's THE PLACEMENT BOUND has the rule.
-double elastic_initial_rho(const ElasticSeedSource &seed, double dual_mu, Index headroom_rungs,
-                           bool &ceiling_hit) {
+static double elastic_initial_rho(const ElasticSeedSource &seed, double dual_mu,
+                                  Index headroom_rungs, bool &ceiling_hit) {
     ceiling_hit = false;
     if (seed.evidence == nullptr || !seed.evidence->fired ||
         !std::isfinite(seed.evidence->dual_norm_start)) {
@@ -2503,8 +2381,9 @@ double elastic_initial_rho(const ElasticSeedSource &seed, double dual_mu, Index 
 // THE EVIDENCE ARM'S SEED: a WORKING SET, not a point. Which rows and bounds are TIGHT at the
 // least-infeasible iterate by the RATIO rule on that iterate's own duals, and
 // which slack columns start CLOSED because their row is no longer violated there.
-QpSolution elastic_evidence_seed(const ElasticQp &e, const QpProblem &qp,
-                                 const IpqpInfeasibilityEvidence &ev, const SqpOptions &opts) {
+static QpSolution elastic_evidence_seed(const ElasticQp &e, const QpProblem &qp,
+                                        const IpqpInfeasibilityEvidence &ev,
+                                        const SqpOptions &opts) {
     const Index n = e.n_orig;
     const Index me = qp.me();
     const Index mi = qp.mi();
@@ -2636,9 +2515,10 @@ void emit_qp_mode_line(TraceSink *sink, QpTraceMode mode, QpTraceOutcome outcome
 // iteration, the same scale the walk's minors are on. It is a DIFFERENT iteration (an
 // interior-point step, not an active-set exchange), and the budget's question is "is this
 // probe spending iterations without converging?", which both answer.
-QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic,
-                                      const SqpOptions &opts, bool chain_from_carry,
-                                      detail::QnLiftBridge *qn, detail::InnerFailures *failures) {
+static QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic,
+                                             const SqpOptions &opts, bool chain_from_carry,
+                                             detail::QnLiftBridge *qn,
+                                             detail::InnerFailures *failures) {
     // THE OVERRIDE IS LEFT AT ITS SENTINEL AND THE ENGINE CARRIES `tr_radius = +inf`
     // (see SqpSolver::elastic_ipqp_engine): together those make the tier's window INERT
     // for this rung, which is the walk rung's own contract at this call site.
@@ -2677,7 +2557,7 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
 
 // The rung's own row residual: the l1 gap between the augmented point and the rung's rows
 // (the sum of its equality gaps and positive inequality gaps). 0 when the rung meets its rows.
-double elastic_rung_row_residual_l1(const ElasticQp &elastic, const Vec &x_aug) {
+static double elastic_rung_row_residual_l1(const ElasticQp &elastic, const Vec &x_aug) {
     const QpProblem &eq = elastic.qp;
     double r = 0.0;
     if (eq.me() > 0) {
@@ -2689,9 +2569,6 @@ double elastic_rung_row_residual_l1(const ElasticQp &elastic, const Vec &x_aug) 
     return r;
 }
 
-} // namespace
-
-namespace {
 // The acceptance bounds of a subproblem solved inside the two free ladder functions: the
 // driver's, with the caller's dual-sign units on a scaled solve (null on an unscaled one).
 detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
@@ -2712,12 +2589,6 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
 // correction's or the rung's answer.
 
 #if defined(HVEN_HAS_QP_KERNEL)
-struct SideAnswer {
-    QpSolution solution;
-    detail::KernelQpRefusal refusal = detail::KernelQpRefusal::kNone;
-    bool taken_refused = false; // KernelQpAnswer::taken_refused
-    bool start_refused = false; // KernelQpAnswer::start_refused
-};
 
 // The kernel's answer to `r`, and the QP dump of the subproblem if one is asked for, in the walk's
 // format; `engine` holds where it goes and under which name. The format has no place for a low-rank
@@ -2749,42 +2620,6 @@ detail::KernelQpAnswer solve_and_dump(detail::KernelQpAdapter &kernel, const QpE
     return a;
 }
 
-// A subproblem beside the main one -- a rung, a correction -- on the active-set kernel. Without an
-// answer it is a failed one, whatever the reason, and x is the zero step. The request is built
-// inside the boundary, so an exception out of the bridge is a failed answer too.
-template <class MakeRequest>
-SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapter &adapter,
-                                const QpEngine &engine, const QpProblem &qp,
-                                detail::SideKernelCounts &count, bool infeasible_is_failure,
-                                detail::InnerFailures *failures, detail::QnLiftBridge *qn,
-                                MakeRequest &&make_request) {
-    detail::KernelQpAnswer a = detail::inner_kernel(
-        place, failures, adapter, [&] { return solve_and_dump(adapter, engine, make_request()); });
-    ++count.asked;
-    count.warm += started_warm(a) ? 1 : 0;
-    count.iterations += a.iterations;
-    count.factorizations += a.factorizations;
-    const QpStatus status = a.solution.status;
-    const bool taken_refused = a.usable() && a.taken_refused;
-    ++(!a.usable()                       ? count.refused[static_cast<std::size_t>(a.refusal)]
-       : status == QpStatus::kOptimal    ? count.optimal
-       : status == QpStatus::kInfeasible ? count.infeasible
-                                         : count.inexact);
-    if (!a.usable() || (infeasible_is_failure && status == QpStatus::kInfeasible)) {
-        a.solution = {};
-        detail::refuse_broken_qp_answer(a.solution, qp.n(), qp.me(), qp.mi());
-        a.solution.x = Vec::Zero(qp.n());
-        // soc_qp_iteration_limits and the row's rung status read it.
-        a.solution.status = a.usable() ? QpStatus::kNumericalError : status;
-        a.solution.counters.minor_iters = a.iterations;
-        a.solution.counters.factorizations = a.factorizations;
-    }
-    if (qn != nullptr) {
-        a.solution.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;
-    }
-    return {std::move(a.solution), a.refusal, taken_refused, a.start_refused};
-}
-
 // The subproblem as the kernel is given it: with the scalar part S of a quasi-Newton Hessian (the
 // whole Hessian when it has no low-rank part), which the subproblem itself does not carry. The
 // bridge builds H = S here, into storage it keeps, and can throw on inconsistent Hessian data.
@@ -2805,12 +2640,13 @@ const detail::LowRankHessian *low_rank_of(detail::QnLiftBridge *qn) {
 // (ElasticKernelCounts). The value of the model at 0 is no reference here: 0 misses the relaxed
 // rows. A rung does not look for a way down where its second order is not verified: measured, that
 // wins nothing.
-QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpEngine &engine,
-                                        const QpProblem &qp, const QpSolution &seed,
-                                        const SqpOptions &opts, const detail::DualSignUnits *units,
-                                        detail::InnerFailures *failures, bool &taken_refused,
-                                        const detail::kernel::KernelStart *start,
-                                        detail::QnLiftBridge *qn) {
+static QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel,
+                                               const QpEngine &engine, const QpProblem &qp,
+                                               const QpSolution &seed, const SqpOptions &opts,
+                                               const detail::DualSignUnits *units,
+                                               detail::InnerFailures *failures, bool &taken_refused,
+                                               const detail::kernel::KernelStart *start,
+                                               detail::QnLiftBridge *qn) {
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
     SideAnswer a = solve_side_on_kernel(
         detail::InnerPlace::kElasticKernel, kernel.adapter, engine, qp, kernel.counts,
@@ -2868,11 +2704,10 @@ void corrupt_optimal_answer(QpSolution &qs) {
     }
 }
 #endif
-} // namespace
 
-SqpElasticLadderRow detail::make_elastic_ladder_row(const ElasticLadderReport &report,
-                                                    SqpElasticEntry entry, QpStatus main_status,
-                                                    bool usable) {
+SqpElasticLadderRow make_elastic_ladder_row(const ElasticLadderReport &report,
+                                            SqpElasticEntry entry, QpStatus main_status,
+                                            bool usable) {
     SqpElasticLadderRow lr;
     lr.entry = entry;
     lr.main_status = main_status;
@@ -2890,13 +2725,14 @@ SqpElasticLadderRow detail::make_elastic_ladder_row(const ElasticLadderReport &r
     return lr;
 }
 
-ElasticLadderReport detail::run_elastic_ladder(
-    QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
-    const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override, TraceSink *sink,
-    IpqpEngine *tier, detail::QnLiftBridge *qn, double row_accuracy_cap, Index row_accuracy_eq_rows,
-    const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures,
-    detail::ElasticStopCounts *stop, detail::ElasticRungKernel *kernel,
-    const detail::CallerRowUnits *row_units) {
+ElasticLadderReport
+run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed,
+                   double window, const SqpOptions &opts, SqpCounters &out,
+                   std::optional<double> rho_0_override, TraceSink *sink, IpqpEngine *tier,
+                   detail::QnLiftBridge *qn, double row_accuracy_cap, Index row_accuracy_eq_rows,
+                   const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures,
+                   detail::ElasticStopCounts *stop, detail::ElasticRungKernel *kernel,
+                   const detail::CallerRowUnits *row_units) {
     // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
     // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
     if (!(window >= 0.0)) {
@@ -3328,7 +3164,7 @@ ElasticLadderReport detail::run_elastic_ladder(
     return report;
 }
 
-QpSolution detail::certified_feasibility_fallback(
+QpSolution certified_feasibility_fallback(
     QpEngine &engine, const QpProblem &qp, const NlpEval &ev, const QpSolution *seed,
     const IpqpInfeasibilityEvidence &evidence, const QpSolveOverrides &overrides,
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
@@ -3454,15 +3290,6 @@ QpSolution detail::certified_feasibility_fallback(
     fallback_report = std::move(report);
     return qs;
 }
-
-namespace {
-
-// The stop detail of a converged solve whose returned point was moved. It is kept where that
-// verdict is then withdrawn. The distance is the activity test's: feasibility_tol in the solve's
-// units or in the caller's, so in the caller's up to the column factor times it.
-constexpr const char *kMovedOntoBoundsNote =
-    "variables at a bound within the activity tolerance (feasibility_tol, in the solve's units or "
-    "in yours) were moved onto it";
 
 std::string keeping_the_move_note(std::string why, const std::string &held) {
     if (held.find(kMovedOntoBoundsNote) != std::string::npos) {
@@ -3605,7 +3432,7 @@ void count_rejection(SqpCounters &c, detail::RejectCause cause, Index run_positi
 // facts and verdict are shown failed (kRestore: the funnel's request or an exhausted elastic
 // ladder; kReject: the radius floor): the hand-back record (the phase resumed; step_norm spans the
 // whole phase) or the terminal record of a phase that ended the solve (same point; step_norm 0).
-IterationTier tier_of(QpTraceMode mode) {
+static IterationTier tier_of(QpTraceMode mode) {
     return mode == QpTraceMode::kIpqp  ? IterationTier::kIpqp
            : mode == QpTraceMode::kSsn ? IterationTier::kSsn
                                        : IterationTier::kWalk;
@@ -3621,7 +3448,8 @@ std::optional<detail::QpSecondOrderReport> report_of(const QpSolution &qs) {
     return std::nullopt;
 }
 
-SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, const SqpMajorRow *prev, Index depth) {
+static SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, const SqpMajorRow *prev,
+                                           Index depth) {
     SqpIterationInfo info;
     info.depth = depth;
     info.trust_radius = r.tr_radius;
@@ -3938,15 +3766,6 @@ void clear_diagnostics(SqpResult &out) {
     detail::engine_rows(out).feasibility_i = nan;
 }
 
-// THE READING OF ONE POINT, IN TWO PARTS: the constraint values with their Jacobians, and the
-// objective with its gradient. A statement about the constraints alone -- a restoration's verdict,
-// a violation -- needs the first part only, so the two failures are told apart.
-struct PointReading {
-    NlpEval ev;          // NaN where a quantity was not measured
-    std::string failure; // the first quantity that failed here, in words; empty when none did
-    bool thrown = false; // `failure` is the model's own words
-};
-
 bool rows_finite(const NlpEval &ev) {
     return ev.ce.allFinite() && ev.ci.allFinite() && jacobian_values_finite(ev);
 }
@@ -4007,8 +3826,8 @@ PointReading read_rows_then_objective(AssemblyEvalSeam &seam, const Vec &x, bool
 // could not be formed the largest product is still 0 if no variable is beside a side it counts as
 // active at (evaluate_kkt's activity rule): on the side, or beyond it, the product is 0 at any
 // price. Otherwise it is not known: NaN, never the value at some other price.
-double bound_complementarity_without_prices(const AssemblyEvalSeam &seam, const Vec &x,
-                                            double bound_tol) {
+static double bound_complementarity_without_prices(const AssemblyEvalSeam &seam, const Vec &x,
+                                                   double bound_tol) {
     for (Index i = 0; i < x.size(); ++i) {
         const double above_lower = x(i) - seam.lower()(i);
         const double below_upper = seam.upper()(i) - x(i);
@@ -4049,18 +3868,6 @@ SqpKkt evaluate_kkt_without_objective(const AssemblyEvalSeam &seam, const NlpEva
     return kkt;
 }
 
-// The measurement of the RETURNED point in the caller's units, which a scaled solve
-// takes after it has ended. `failure` is left empty when nothing failed in it, and otherwise
-// says why; the failure is counted here, once.
-struct FinalMeasurement {
-    NlpEval ev;
-    SqpKkt kkt; // `finite`: the constraints' flag (evaluate_kkt_without_objective)
-    std::string failure;
-    // No quantity the verdict rests on failed: everything, or, where it rests on the constraints
-    // alone (SqpSolverImpl::rests_on_rows), these and their Jacobians.
-    bool verdict_measured = false;
-    bool gradient_measured = false;
-};
 FinalMeasurement final_measurement(AssemblyEvalSeam &seam, bool rests_on_rows, const Vec &x,
                                    const Vec &lambda_e, const Vec &lambda_i, double bound_tol,
                                    bool skip_f, bool skip_gradient, EvaluationErrors &log) {
@@ -4287,7 +4094,7 @@ QpSolution screened_subproblem_failure(const QpProblem &qp) {
 // -- the rounding of a step onto a bound, x + (lo - x) landing one ulp past lo. A
 // larger violation is not rounding and is left to the guard.
 constexpr double kBoxRoundingUlps = 16.0;
-bool outside_box_by_rounding(const Vec &x, const Vec &lo, const Vec &up) {
+static bool outside_box_by_rounding(const Vec &x, const Vec &lo, const Vec &up) {
     const double xmag = std::max(1.0, x.lpNorm<Eigen::Infinity>());
     bool outside = false;
     for (Index i = 0; i < x.size(); ++i) {
@@ -4307,15 +4114,13 @@ bool outside_box_by_rounding(const Vec &x, const Vec &lo, const Vec &up) {
     return outside;
 }
 
-} // namespace
-
 // SIZE-GUARDED RATHER THAN ASSERTED, one predicate per half: an export whose
 // activity vector does not match the problem contributes 0 to that half instead
 // of indexing past its end. Cost O(n + mi + nnz(Ai)), no factorization.
-void detail::census_major_activity(const QpProblem &qp, const QpSolution &qs,
-                                   const std::vector<bool> &prev_ineq_active,
-                                   const std::vector<BoundState> &prev_bound_state, Vec &slack,
-                                   SqpMajorRow &row) {
+void census_major_activity(const QpProblem &qp, const QpSolution &qs,
+                           const std::vector<bool> &prev_ineq_active,
+                           const std::vector<BoundState> &prev_bound_state, Vec &slack,
+                           SqpMajorRow &row) {
     const Index n = qp.n();
     const Index mi = qp.mi();
     // TWO O(1) SIZE COMPARISONS, NOT qp.validate() -- kkt_assembly.h's rule and
@@ -4381,7 +4186,7 @@ void detail::census_major_activity(const QpProblem &qp, const QpSolution &qs,
     }
 }
 
-void detail::accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one) {
+void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one) {
     total.ipqp_iters += one.ipqp_iters;
     total.ipqp_factorizations += one.ipqp_factorizations;
     total.ipqp_symbolic_analyses += one.ipqp_symbolic_analyses;
@@ -4636,8 +4441,6 @@ void SqpSolverImpl::emit_trace_iter(const IterationRecord &record) const {
     }
 }
 
-namespace {
-
 MessageTraceEvent make_sqp_message(MessageKind kind, std::optional<Index> iter) {
     MessageTraceEvent m;
     m.engine = TraceEngine::kSqp;
@@ -4645,14 +4448,6 @@ MessageTraceEvent make_sqp_message(MessageKind kind, std::optional<Index> iter) 
     m.severity = default_message_severity(kind);
     m.iteration = iter;
     return m;
-}
-
-} // namespace
-
-template <class Build> void SqpSolverImpl::emit_message(Build &&build) const {
-    if (ipqp_trace_ != nullptr) {
-        ipqp_trace_->on_message(build());
-    }
 }
 
 void SqpSolverImpl::emit_note(MessageKind kind, Index iter) const {
@@ -5988,15 +5783,13 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     return out;
 }
 
-namespace {
-
 using EqualitySplit = detail::RowSplit;
 
-EqualitySplit snapshot_split(const detail::EqualityBasis &b) {
+static EqualitySplit snapshot_split(const detail::EqualityBasis &b) {
     return {b.dropped(), b.coefficients()};
 }
 
-bool same_split(const EqualitySplit &a, const detail::EqualityBasis &b) {
+static bool same_split(const EqualitySplit &a, const detail::EqualityBasis &b) {
     const Eigen::SparseMatrix<double> &cb = b.coefficients();
     if (a.dropped != b.dropped() || a.C.rows() != cb.rows() || a.C.cols() != cb.cols() ||
         a.C.nonZeros() != cb.nonZeros()) {
@@ -6010,7 +5803,7 @@ bool same_split(const EqualitySplit &a, const detail::EqualityBasis &b) {
 }
 
 // Whether two iterates differ (bytewise) on a column of `cols`.
-bool differ_on(const Vec &a, const Vec &b, const std::vector<Index> &cols) {
+static bool differ_on(const Vec &a, const Vec &b, const std::vector<Index> &cols) {
     if (a.size() != b.size()) {
         return true;
     }
@@ -6066,8 +5859,8 @@ void recompute_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &re
 }
 
 // Three consecutive majors with a recompute: the QPs carry every row thereafter.
-void maybe_switch_off_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
-                                     Index me) {
+static void maybe_switch_off_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
+                                            Index me) {
     if (eb.streak < 3) {
         return;
     }
@@ -6098,12 +5891,6 @@ void refuse_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep, 
     eb.evidence.clear();
     rep.dropped_rows.clear();
 }
-
-struct EqualityRefresh {
-    bool split_changed = false;   // the QP's equality block differs from the previous split's
-    bool hand_off = false;        // two-iterate trigger fired: every row returns to the QPs
-    bool affine_evidence = false; // ... on a row the report names (not a negligible one)
-};
 
 // The per-major check at a new iterate: re-verify a reducing split when Je's
 // values moved, recompute when the check fails, then read the gaps and look for
@@ -6254,8 +6041,8 @@ Vec prox_center_lambda(const detail::EqualityBasis *basis, const Vec &lambda_e, 
 // ---- SqpOptions::hessian_mode == kLbfgsDamped ---------------
 
 // The instance's own counters moved by one call, folded into the solve's.
-void fold_qn_delta(const detail::LbfgsDampedCounters &before,
-                   const detail::LbfgsDampedCounters &after, SqpCounters &c) {
+static void fold_qn_delta(const detail::LbfgsDampedCounters &before,
+                          const detail::LbfgsDampedCounters &after, SqpCounters &c) {
     using detail::ResetReason;
     using detail::SkipReason;
     const auto skip = [&](SkipReason r) {
@@ -6344,8 +6131,6 @@ void fold_restoration_qn_counters(SqpCounters &into, const SqpCounters &from) {
     into.diagnostics.qn_dimension =
         std::max(into.diagnostics.qn_dimension, from.diagnostics.qn_dimension);
 }
-
-} // namespace
 
 // ---------------------------------------------------------------------------
 // THE PRE-LOOP SETUP, lifted OUT of `solve_impl_body` whole.
@@ -7927,8 +7712,6 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
     return std::move(a.solution);
 }
 
-static bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
-
 detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
                                           const AssemblyEvalSeam &seam) {
     using detail::EndWord;
@@ -8077,7 +7860,7 @@ static void apply_caller_step_limit(QpProblem &qp, const Vec &x, const Vec *d, d
 //
 // Returns whether any pin was released (I19-1: the row's report-only `cap_binding`); the fold into
 // `tr_active` is unchanged and still what every decision reads.
-static bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides) {
+bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides) {
     const std::size_t n = sides.size();
     if (n == 0 || qs.bound_state.size() != n || static_cast<std::size_t>(qs.z.size()) != n) {
         return false;
@@ -8101,8 +7884,7 @@ static bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8
 
 // The merged region flag release_step_limit_pins leaves on `qs` (any tr_active after the fold),
 // read without changing `qs`: `row.region_limited` before the fold has run.
-static bool region_limited_after_pins(const QpSolution &qs,
-                                      const std::vector<std::uint8_t> &sides) {
+bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides) {
     const bool any_tr =
         std::any_of(qs.tr_active.begin(), qs.tr_active.end(), [](bool b) { return b; });
     const std::size_t n = sides.size();
@@ -8127,8 +7909,8 @@ static bool region_limited_after_pins(const QpSolution &qs,
 // qp_no_motion_tol) and its projection onto the box around x IS one. Such a step's outward
 // components sit at coordinates already on their bounds; what is left of it is not a stationary
 // point of the subproblem with exact bounds, so it must not take the unjudged zero-step commit.
-static bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
-                                   bool region_limited, double qp_feasibility_tol) {
+bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
+                            bool region_limited, double qp_feasibility_tol) {
     if (region_limited || qs.x.size() != x.size() || !qs.x.allFinite()) {
         return false;
     }
@@ -16140,4 +15922,4 @@ StepVerdict SqpSolverImpl::judge_trial(SolveState &st, AssemblyEvalSeam &seam, S
     return verdict;
 }
 
-} // namespace hven
+} // namespace hven::detail
