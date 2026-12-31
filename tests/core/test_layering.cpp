@@ -1124,3 +1124,40 @@ TEST(Layering, TheTypeOfARefusedMatrixIsNotInstalled) {
     }
     EXPECT_GE(commands.size(), 5U) << "premise: the install rules were found";
 }
+
+// src/sqp/driver/README.md is the map of the SQP driver. It names every .cpp and .h file of that
+// folder, and every .cpp and .h file it names exists: in the folder, or below src/ or
+// include/hven/.
+TEST(DriverPage, NamesTheFilesOfTheFolderAndNoFileThatIsNot) {
+    const std::filesystem::path src(HVEN_SRC_ROOT);
+    const std::filesystem::path include(HVEN_INCLUDE_ROOT);
+    const std::filesystem::path driver = src / "sqp" / "driver";
+    std::ifstream in(driver / "README.md", std::ios::binary);
+    ASSERT_TRUE(in) << "src/sqp/driver/README.md cannot be opened";
+    const std::string page((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+
+    const std::regex file_name(R"([A-Za-z0-9_/]+\.(?:cpp|h)\b)");
+    std::vector<std::string> named;
+    for (std::sregex_iterator it(page.begin(), page.end(), file_name), end; it != end; ++it) {
+        named.push_back(it->str());
+    }
+    for (const std::string &name : named) {
+        EXPECT_TRUE(std::filesystem::is_regular_file(driver / name) ||
+                    std::filesystem::is_regular_file(src / name) ||
+                    std::filesystem::is_regular_file(include / name))
+            << "README.md names a file that does not exist: " << name;
+    }
+
+    std::size_t files = 0;
+    for (const auto &entry : std::filesystem::recursive_directory_iterator(driver)) {
+        const std::string ext = entry.path().extension().string();
+        if (!entry.is_regular_file() || (ext != ".cpp" && ext != ".h")) {
+            continue;
+        }
+        ++files;
+        const std::string name = entry.path().lexically_relative(driver).generic_string();
+        EXPECT_NE(std::find(named.begin(), named.end(), name), named.end())
+            << "README.md does not name the file " << name;
+    }
+    EXPECT_GE(files, 20U) << "premise: the files of the folder were found";
+}
