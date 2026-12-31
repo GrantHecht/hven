@@ -66,8 +66,9 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    the Lagrangian slope at an infeasible iterate with `lambda'c != 0`. It does not prove that the
    C++ expression computes `phi'(0)` (the finite-difference tests in
    `tests/ipm/test_barrier_model_slope.cpp` check that) or that `L` is uniform over a run. A
-   second-order correction's trial is judged on the slope of its own corrected direction (as
-   without the key), not on the original direction's as Waechter-Biegler 2006 A-5.7 states.
+   second-order correction's trial is judged on the original direction's first step and slope, as
+   Waechter-Biegler 2006 A-5.7 states, while `experimental.ipm.line_search_alpha_min` is on (the
+   default since 0.2.1); with that key off, on the slope of its own corrected direction.
 2. **Interior-point barrier parameter in free mode.** Since 0.2.1 the default search has no free
    mode (`experimental.ipm.monotone_barrier`, on by default); this item describes the key off.
    Under the barrier governor `kMonitored`, free mode may change the barrier parameter at
