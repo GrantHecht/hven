@@ -313,7 +313,11 @@ class Problem final : public detail::NlpModel {
         return c;
     }
     Vec eval_ce(const Vec &x) const override { return all(x).head(me()); }
-    Vec eval_ci(const Vec &x) const override { return all(x).tail(mi()); }
+    mutable Index inequality_reads = 0;
+    Vec eval_ci(const Vec &x) const override {
+        ++inequality_reads;
+        return all(x).tail(mi());
+    }
     SpMatRM jac(const Vec &x, Index from, Index count) const {
         Mat J = r.jacobian(x);
         for (std::size_t i = 0; i < curvature.size(); ++i) {
@@ -967,6 +971,9 @@ TEST_P(RelativeEndTestSolve, ARefutedPointWithASmallSlopeIsNotCalledInfeasible) 
     EXPECT_EQ(s.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     EXPECT_EQ(s.stop_reason, StopReason::kRestorationNoClaim) << s.message;
     EXPECT_NE(s.message.find("not against the violation left"), std::string::npos) << s.message;
+    // Every query of the model is counted once, also that of the phase's last subproblem, which has
+    // no step on the kernel. The one that reads no rows is the column rule's.
+    EXPECT_EQ(s.counters.evals_full + s.counters.diagnostics.evals_values, p.inequality_reads + 1);
 }
 
 TEST_P(RelativeEndTestSolve, AZeroStepWithNewMultipliersIsNoStandstill) {

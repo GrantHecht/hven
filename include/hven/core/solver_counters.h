@@ -3719,7 +3719,8 @@ struct SqpDiagnosticCounters {
     /// restoration exit's re-evaluation of the main model at a finite restored
     /// point, and the restoration seed's guard query at the exhausted-ladder site,
     /// charged whether the guard passes or fails. evals_values COUNTS: every
-    /// REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
+    /// REJECTED trial's evaluation, that of a subproblem without a step at whose point
+    /// the solve ends, the warm-resolution probe's f/cE/cI fetch,
     /// the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
     /// the default kAuto included, unless the warm start carries the decision;
     /// derivatives without values, charged here as the warm probe's Jacobians are),
@@ -7052,7 +7053,8 @@ struct SqpCounters {
     /// restoration exit's re-evaluation of the main model at a finite restored
     /// point, and the restoration seed's guard query at the exhausted-ladder site,
     /// charged whether the guard passes or fails. evals_values COUNTS: every
-    /// REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,
+    /// REJECTED trial's evaluation, that of a subproblem without a step at whose point
+    /// the solve ends, the warm-resolution probe's f/cE/cI fetch,
     /// the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
     /// the default kAuto included, unless the warm start carries the decision;
     /// derivatives without values, charged here as the warm probe's Jacobians are),
@@ -7289,7 +7291,8 @@ struct SqpCounters {
       "restoration exit's re-evaluation of the main model at a finite restored\n"                  \
       "point, and the restoration seed's guard query at the exhausted-ladder site,\n"              \
       "charged whether the guard passes or fails. evals_values COUNTS: every\n"                    \
-      "REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,\n"                  \
+      "REJECTED trial's evaluation, that of a subproblem without a step at whose point\n"          \
+      "the solve ends, the warm-resolution probe's f/cE/cI fetch,\n"                               \
       "the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,\n"            \
       "the default kAuto included, unless the warm start carries the decision;\n"                  \
       "derivatives without values, charged here as the warm probe's Jacobians are),\n"             \
@@ -7492,7 +7495,8 @@ struct SqpCounters {
       "restoration exit's re-evaluation of the main model at a finite restored\n"                  \
       "point, and the restoration seed's guard query at the exhausted-ladder site,\n"              \
       "charged whether the guard passes or fails. evals_values COUNTS: every\n"                    \
-      "REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch,\n"                  \
+      "REJECTED trial's evaluation, that of a subproblem without a step at whose point\n"          \
+      "the solve ends, the warm-resolution probe's f/cE/cI fetch,\n"                               \
       "the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,\n"            \
       "the default kAuto included, unless the warm start carries the decision;\n"                  \
       "derivatives without values, charged here as the warm probe's Jacobians are),\n"             \

@@ -14368,6 +14368,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // passed. An answer of the kernel's own says that it has found no way down.
     if (zero_step && mj.passed_before_asking) {
         st.way_down_here = !mj.row.kernel_step || mj.row.elastic_applied;
+        ++st.out.counters.diagnostics.evals_values; // the trial was evaluated, and x is the end
         push_history(mj.row);
         return MajorOutcome::kFinishCurrent;
     }
