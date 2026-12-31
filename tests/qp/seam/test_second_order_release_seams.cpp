@@ -245,22 +245,25 @@ TEST_F(SecondOrderRelease, NoWayDownIsSaidWhereTheObjectiveRises) {
     expect_left(solve(q, {-1e-5}), {0.0}, Search::kStopped);
 }
 
-// The slack of the row x = 5e-10 is basic, and x misses the row by that much, within the tolerance.
-// Off the row the objective falls to either side. The step to the row is made if it gains enough,
-// but it is no way down of the problem, whether it is made, given back or not made.
+// The slack of the row x = 5e-10 is basic, and x = 0 misses the row by that much, within the
+// tolerance. The objective falls to either side of x. Away from the row the way has length 0,
+// because x is already beyond the side that stands there. The step to the row is made if it gains
+// enough, but it is no way down of the problem, whether it is made, given back or not made.
 TEST_F(SecondOrderRelease, AWayOffAnEqualityRowIsNotSaidToBeOne) {
     Qp q{{{1.0}}, {{5e-10, 5e-10}}, {{-1.0, 1.0}}};
     q.cost = {0.0};
     from({0.0}, {S::kTemporary, S::kBasic});
     KernelResult r = solve(q, {-1.0});
     expect_left(r, {0.0}, Search::kStopped);
-    EXPECT_EQ(r.search.too_small, 2);
+    EXPECT_EQ(r.search.too_small, 1);       // to the row
+    EXPECT_EQ(r.search.blocked_at_zero, 1); // away from it
     expect_optimal(solve(q, {-1e3}), {5e-10});
 
     Phase::on_entering = [](EnteringColumn &c) { c.allowed = false; };
     r = solve(q, {-1e3});
     expect_left(r, {0.0}, Search::kStopped);
-    EXPECT_GE(r.search.no_column, 1);
+    EXPECT_EQ(r.search.no_column, 1);       // to the row: only the column was missing
+    EXPECT_EQ(r.search.blocked_at_zero, 1); // away from it
     int asked = 0;
     Phase::on_entering = [&](EnteringColumn &c) { c.allowed = c.allowed && ++asked == 1; };
     r = solve(q, {-1e3});
