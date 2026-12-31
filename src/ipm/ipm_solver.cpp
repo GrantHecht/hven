@@ -19,11 +19,11 @@
 
 #include <hven/core/errors.h>
 #include <hven/detail/core/finite_screen.h>
+#include <hven/detail/ipm/dense_selection.h>
 #include <hven/detail/solver/callback_rows.h>
 #include <hven/detail/ipm/ipm_solver_impl.h>
 #include <hven/detail/ipm/ipm_dense_testing.h>
 #include <hven/detail/kkt/curvature_condition.h>
-#include <hven/detail/kkt/dense_selection.h>
 
 #include <algorithm>
 #include <atomic>
@@ -195,18 +195,14 @@ hven::detail::IpmPhaseStop hven::detail::IpmSolverImpl::cap_or_limit_reason() {
     return limit;
 }
 
-void hven::detail::IpmSolverImpl::set_qp_params() {
+void hven::detail::IpmSolverImpl::set_qp_params(hven::linear::DensePolicy dense_policy) {
     LinearOptions opts;
     opts.decomposition = hven::linear::Decomposition::kLdlt;
     opts.threads = opts_.common.threads;
     opts.pivot_perturbation_exponent = opts_.linear.pivot_perturbation_exponent;
     opts.max_refinement_steps = opts_.linear.max_refinement_steps;
     opts.ordering = linear_ordering_of(opts_.linear.ordering);
-    opts.dense_policy = opts_.linear.dense_policy;
-    // kAuto's threshold is the IPM's: the KKT pattern is one per solve, so a solve
-    // is all-dense or all-sparse.
-    opts.max_dense_dimension = hven::detail::dense_selection_threshold(
-        opts.dense_policy, hven::detail::kIpmDenseSelectionThreshold);
+    opts.dense_policy = dense_policy;
     // A singular or flagged dense factorization is reported, never retaken on the platform
     // session: the inertia-correction ladder answers it (a failed factorization reads singular,
     // which engages delta_c and climbs delta_w) and refactors on the dense arm. The dense
@@ -256,27 +252,20 @@ void hven::detail::IpmSolverImpl::set_qp_params() {
     opts.collect_factor_mflops = true;
 #endif
 
-    // THE OUTGOING ENGINE'S FACTORIZATION COUNT IS RETIRED HERE, and this is
-    // the ONE site that replaces the engine.
-    // `KktFactorization::reconfigure` constructs a fresh `SymmetricFactor`,
-    // whose counters start at zero by that class's own stated contract -- so
-    // without this line the count a ledger record differences across a call
-    // goes BACKWARDS when a solve re-transcribes (a different program on the
-    // same solver), and the record reports a NEGATIVE number of
-    // factorizations. It did: -3, on the first fixture that asked.
-    //
-    // THE ACCUMULATOR IS ON THIS SOLVER, not on `KktFactorization`, on purpose:
-    // that class is a member of `IpqpEngine`, so a field added to it shifts
-    // every member offset in every QP kernel object -- which the P-SYM gate
-    // says must be byte-identical. Nothing else replaces the engine
-    // (`release()` has no caller in this tree), and this site runs from
-    // `transcribe_bound_program()`, at solve ENTRY and above any factorization
-    // of that call -- so the retirement is complete and it never lands
-    // mid-solve.
-    this->retired_factorizations_ += this->kkt_sol_.counters().factorize_count;
-    this->retired_dense_factorizations_ += this->kkt_sol_.counters().dense_factorize_count +
-                                           this->kkt_sol_.counters().dense_singular_count;
-    this->kkt_sol_.reconfigure(opts);
+    // Retire the outgoing factor's counts before replacing it with a fresh factor.
+    const auto &counts = this->kkt_sol_.counters();
+    const Index factorizations = counts.factorize_count;
+    const Index dense_factorizations = counts.dense_factorize_count + counts.dense_singular_count;
+    this->retired_factorizations_ += factorizations;
+    this->retired_dense_factorizations_ += dense_factorizations;
+    try {
+        this->kkt_sol_.reconfigure(opts);
+    } catch (...) {
+        this->retired_factorizations_ -= factorizations;
+        this->retired_dense_factorizations_ -= dense_factorizations;
+        throw;
+    }
+    this->configured_dense_policy_ = dense_policy;
 }
 
 // KKT matrix analysis
@@ -1041,9 +1030,8 @@ void hven::detail::IpmSolverImpl::refresh_nlp_dimensions() {
 // Runs from the solve entry, on a program this solver has NOT already analysed
 // -- or on any program when a transcription-time option moved since the last
 // analysis. What it does is unchanged from set_nlp(): drop the state that
-// belonged to whatever was analysed before, re-read the dimensions, hand the
-// backend-configuration options to the factor, and lay + schedule the analysis
-// of the KKT sparsity pattern.
+// belonged to whatever was analysed before, re-read the dimensions, lay the
+// KKT pattern, configure the factor, and schedule its analysis.
 //
 // PRECONDITION: nlp_ is bound (the entry binds it before calling).
 void hven::detail::IpmSolverImpl::transcribe_bound_program() {
@@ -1073,8 +1061,6 @@ void hven::detail::IpmSolverImpl::transcribe_bound_program() {
     // than only on (re)transcription, so construction-time knobs
     // (acceptance_mode, max_soc, ls_extended_iters, watchdog,
     // merit_penalty_rule) take effect on the very next solve.
-    this->set_qp_params();
-    this->qp_params_dirty_ = false;
 #ifdef USE_ACCELERATE_SPARSE
     // Retained because the sparse linear surface applies no Accelerate thread
     // control of its own — see detail/ipm/accelerate_threads.h.
@@ -1086,13 +1072,28 @@ void hven::detail::IpmSolverImpl::transcribe_bound_program() {
 #endif
 
     // The pattern is laid out directly into the assembly buffer; the symbolic
-    // analysis over it runs at the next compute(), which the qp_analyzed_ =
-    // false inside this call is what schedules.
-    this->analyze_kkt_sparsity();
+    // analysis over it runs at the next compute().
+    this->analyze_kkt_sparsity(/*reconfigure_factor=*/true);
+    this->qp_params_dirty_ = false;
 }
 
-void hven::detail::IpmSolverImpl::analyze_kkt_sparsity() {
-    this->nlp_->analyze_sparsity(this->kkt_sol_.matrix());
+void hven::detail::IpmSolverImpl::analyze_kkt_sparsity(bool reconfigure_factor) {
+    using hven::linear::DensePolicy;
+    using hven::linear::FactorArm;
+    // Invalidate the old analysis before replacing its pattern.
+    this->qp_analyzed_ = false;
+    auto &matrix = this->kkt_sol_.matrix();
+    this->nlp_->analyze_sparsity(matrix);
+
+    DensePolicy dense_policy = opts_.linear.dense_policy;
+    if (dense_policy == DensePolicy::kAuto) {
+        dense_policy = ipm_auto_factor_arm(matrix.rows(), matrix.nonZeros()) == FactorArm::kDense
+                           ? DensePolicy::kAlways
+                           : DensePolicy::kNever;
+    }
+    if (reconfigure_factor || dense_policy != this->configured_dense_policy_) {
+        this->set_qp_params(dense_policy);
+    }
 
     // Read AFTER the lay, not before: analyze_sparsity does not bump the
     // epoch (only a re-lay does), so the two orders agree today -- and reading
@@ -1117,11 +1118,6 @@ void hven::detail::IpmSolverImpl::analyze_kkt_sparsity() {
     this->analyzed_owner_id_ = next_owner_id();
     this->nlp_->set_analyzed_owner_id(this->analyzed_owner_id_);
     ++this->kkt_analysis_count_;
-
-    // A new pattern in the assembly buffer: marking the analysis stale is what
-    // routes the entry factorization through compute(), so the backend
-    // symbolic is redone over it.
-    this->qp_analyzed_ = false;
 }
 
 void hven::detail::IpmSolverImpl::clear_reported_constraint_blocks() {
@@ -8759,8 +8755,8 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->limit_factorize_base_ = this->lifetime_factorize_count();
     this->limit_clock_start_ = std::chrono::steady_clock::now();
 
-    // Re-apply the QP threading setting on every solve entry, not just in
-    // set_qp_params() (which only runs on transcribe). The two backends need
+    // Re-apply the QP threading setting on every solve entry, including
+    // when the factor keeps its configuration. The two backends need
     // this for different reasons and get different treatment.
     //
     // On Accelerate: a single-thread pin left on this thread by another

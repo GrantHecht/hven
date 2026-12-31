@@ -1024,13 +1024,11 @@ class IpmSolverImpl {
     // re-transcription, like every other Settings field.
     void rebuild_globalization_components();
 
-    // QP parameter setup — called automatically by set_nlp()
-    void set_qp_params();
+    void set_qp_params(hven::linear::DensePolicy dense_policy);
 
     /// Transcribes the bound program: drops the previous program's state,
-    /// re-reads the dimensions, hands the backend-configuration options to the
-    /// factor, and lays + schedules the KKT sparsity analysis. What set_nlp()
-    /// used to do; runs from the solve entry now. PRECONDITION: nlp_ is bound.
+    /// re-reads the dimensions, lays the KKT pattern, configures the factor,
+    /// and schedules its analysis. PRECONDITION: nlp_ is bound.
     void transcribe_bound_program();
 
     /// Whether the analysis in hand is the one @p model's current structure was
@@ -1067,14 +1065,13 @@ class IpmSolverImpl {
     void unscale_row_blocks(Eigen::VectorXd *lambda_e, Eigen::VectorXd *lambda_i,
                             Eigen::VectorXd *ce, Eigen::VectorXd *ci) const;
 
-    /// @brief Lays the KKT sparsity pattern into the assembly buffer, records
-    ///        the structure epoch it was laid against, and schedules the
-    ///        symbolic analysis over it.
+    /// @brief Lays the KKT sparsity pattern, resolves the factorization policy,
+    ///        and schedules symbolic analysis over the pattern.
     ///
     /// The one place this solver analyzes, so the epoch record and the
     /// analysis cannot drift apart: every path that re-lays the pattern goes
     /// through here, and none of them writes analyzed_structure_epoch_ itself.
-    void analyze_kkt_sparsity();
+    void analyze_kkt_sparsity(bool reconfigure_factor = false);
 
     /// @brief The pattern-guard mode a numeric factorization runs under right
     ///        now: kAssumeAnalyzed while kkt_pattern_is_analyzed() holds and this
@@ -1299,6 +1296,7 @@ class IpmSolverImpl {
     // moved: the next solve re-runs set_qp_params() and re-analyses even for
     // the program the token names. Cleared by that solve.
     bool qp_params_dirty_ = false;
+    hven::linear::DensePolicy configured_dense_policy_ = hven::linear::DensePolicy::kNever;
 
     // THE ONE INPUT the shared declared diagnostics need that only a phase
     // holds: grad f*obj_scale + Je'lambda_e + Ji'lambda_i at the RETURNED
@@ -1622,17 +1620,7 @@ class IpmSolverImpl {
     /// actually written.
     Index solve_counter_ = 0;
 
-    /// Numeric factorizations performed by KKT engines this solver has RETIRED
-    ///. `set_qp_params()` -- the one site that
-    /// calls `KktFactorization::reconfigure()`, and so the one site that
-    /// REPLACES the linear engine -- adds the outgoing engine's count here
-    /// before the replacement. Never reset while the solver lives.
-    ///
-    /// WHY IT IS HERE AND NOT ON `KktFactorization`: that class is a member of
-    /// `IpqpEngine`, so a field on it moves every member offset in every QP
-    /// kernel object, and those objects are required to stay byte-identical.
-    /// The accumulator belongs to whoever triggers the replacement, and that is
-    /// this class.
+    /// Numeric factorizations accumulated across factor replacements.
     Index retired_factorizations_ = 0;
 
     /// @brief Numeric factorizations this solver's KKT engines have performed

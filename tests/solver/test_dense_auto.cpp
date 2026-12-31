@@ -1,18 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 DN-3: DensePolicy::kAuto at the engines. Each engine supplies its own threshold (SQP 105,
-// IPM 167) and each analyzed pattern selects its arm by its own order: a pattern at or below
-// the threshold is the dense arm exactly as kAlways takes it, a pattern above it the platform
-// session exactly as kNever takes it. The dense_factorizations counters (SqpCounters,
-// IpmResult) count the dense arm's factorizations, and the walk's hot-handle key separates the
-// three policies.
-//
-// The fixture is one equality-constrained convex quadratic of order n with m rows and no
-// bounds, so every KKT system is [H A'; A 0] of order n + m on both engines: 120 sits between
-// the two thresholds (the SQP's patterns sparse, the IPM's dense), 200 above both.
-
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <string>
@@ -20,6 +10,7 @@
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <hven/detail/ipm/dense_selection.h>
 #include <hven/detail/kkt/dense_selection.h>
 #include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
@@ -31,6 +22,7 @@
 #include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
 #include "model/support/hs071_problem.h"
 #include "support/sqp_walk.h"
@@ -39,6 +31,73 @@ namespace {
 
 using hven::Index;
 using hven::linear::DensePolicy;
+using hven::linear::FactorArm;
+
+constexpr Index triangle_entries(Index n) { return n * (n + 1) / 2; }
+
+// A strictly diagonally dominant quadratic centered at the all-ones vector.
+class PatternQuadratic final : public hven::Nlp {
+  public:
+    PatternQuadratic(Index n, Index entries, bool fix_last = false)
+        : hessian_(2.0 * Eigen::MatrixXd::Identity(n, n)), rows_(entries), cols_(entries),
+          values_(entries), fix_last_(fix_last) {
+        for (Index i = 0; i < n; ++i) {
+            rows_[i] = cols_[i] = i;
+            values_[i] = 2.0;
+        }
+        Index entry = n;
+        for (Index row = 1; row < n && entry < entries; ++row) {
+            for (Index col = 0; col < row && entry < entries; ++col, ++entry) {
+                rows_[entry] = row;
+                cols_[entry] = col;
+                values_[entry] = 1.0 / static_cast<double>(n);
+                hessian_(row, col) = hessian_(col, row) = values_[entry];
+            }
+        }
+    }
+    hven::NlpDimensions dimensions() const override {
+        return {hessian_.rows(), 0, 0, values_.size()};
+    }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef, hven::VecRef) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl.setConstant(-inf);
+        xu.setConstant(inf);
+        if (fix_last_) {
+            xl[xl.size() - 1] = xu[xu.size() - 1] = 1.0;
+        }
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        const Eigen::VectorXd offset = x.array() - 1.0;
+        return 0.5 * offset.dot(hessian_ * offset);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g = hessian_ * (x.array() - 1.0).matrix();
+    }
+    void eval_g(hven::ConstVecRef, hven::VecRef) const override {}
+    void jacobian_structure(hven::IndexVecRef, hven::IndexVecRef) const override {}
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef) const override {}
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r = rows_;
+        c = cols_;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v = obj_factor * values_;
+    }
+
+  private:
+    Eigen::MatrixXd hessian_;
+    hven::IndexVec rows_;
+    hven::IndexVec cols_;
+    Eigen::VectorXd values_;
+    bool fix_last_;
+};
+
+struct KktAnalysisTrace final : hven::TraceSink {
+    hven::IpmKktAnalysisTraceEvent last;
+
+    void on_ipm_kkt_analysis(const hven::IpmKktAnalysisTraceEvent &event) override { last = event; }
+};
 
 // min sum_i (x_i - c_i)^2 + 0.5 sum_i x_i x_{i+1}  s.t.  for each row r: the sum of x over the
 // r-th of m interleaved blocks = r + 1. H = 2I + 0.5 (super + sub diagonal) is positive definite
@@ -136,15 +195,18 @@ bool success(hven::SolveStatus s) {
     return s == hven::SolveStatus::kOptimal || s == hven::SolveStatus::kAcceptable;
 }
 
-// The same solve, bit for bit, on the observables both arms share.
-void expect_same_ipm(const hven::IpmResult &a, const hven::IpmResult &b) {
+void expect_same_ipm_work(const hven::IpmResult &a, const hven::IpmResult &b) {
     EXPECT_EQ(a.status, b.status);
     EXPECT_EQ(a.iterations, b.iterations);
-    EXPECT_EQ(a.f, b.f);
-    EXPECT_EQ(a.x, b.x);
     EXPECT_EQ(a.work.factorizations, b.work.factorizations);
     EXPECT_EQ(a.counters.dense_factorizations, b.counters.dense_factorizations);
     EXPECT_EQ(a.counters.dense_solve_residual_refusals, b.counters.dense_solve_residual_refusals);
+}
+
+void expect_same_ipm(const hven::IpmResult &a, const hven::IpmResult &b) {
+    expect_same_ipm_work(a, b);
+    EXPECT_EQ(a.f, b.f);
+    EXPECT_EQ(a.x, b.x);
     EXPECT_EQ(a.kkt_factor_counters.factorize_count, b.kkt_factor_counters.factorize_count);
     EXPECT_EQ(a.kkt_factor_counters.dense_factorize_count,
               b.kkt_factor_counters.dense_factorize_count);
@@ -166,10 +228,9 @@ Eigen::VectorXd zeros(Index n) { return Eigen::VectorXd::Zero(n); }
 
 } // namespace
 
-TEST(DenseAuto, EachEngineHasItsOwnThreshold) {
+TEST(DenseAuto, SqpUsesItsOwnThreshold) {
     using hven::detail::dense_selection_threshold;
     EXPECT_EQ(hven::detail::kSqpDenseSelectionThreshold, 105);
-    EXPECT_EQ(hven::detail::kIpmDenseSelectionThreshold, 167);
     EXPECT_EQ(dense_selection_threshold(DensePolicy::kAuto, 7), 7);
     EXPECT_FALSE(dense_selection_threshold(DensePolicy::kNever, 7).has_value());
     EXPECT_FALSE(dense_selection_threshold(DensePolicy::kAlways, 7).has_value());
@@ -235,22 +296,122 @@ TEST(DenseAuto, TheWalkKeySeparatesThePolicies) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The IPM: one KKT pattern per solve, so a solve is the dense arm's or the platform's.
+// The IPM chooses from the assembled pattern.
 // ---------------------------------------------------------------------------------------------
 
-TEST(DenseAuto, IpmBelowItsThresholdIsTheDenseArm) {
-    // n_kkt = 120: above the SQP's threshold, at or below the IPM's.
-    const hven::IpmResult always =
-        ipm_solve(DensePolicy::kAlways, std::make_shared<EqualityQuadratic>(110, 10), zeros(110));
-    const hven::IpmResult automatic =
-        ipm_solve(DensePolicy::kAuto, std::make_shared<EqualityQuadratic>(110, 10), zeros(110));
-    ASSERT_TRUE(success(always.status));
-    expect_same_ipm(automatic, always);
-    EXPECT_GT(automatic.counters.dense_factorizations, 0);
-    EXPECT_EQ(automatic.counters.dense_factorizations, automatic.work.factorizations);
+TEST(DenseAuto, IpmSelectionBoundaries) {
+    using hven::detail::ipm_auto_factor_arm;
+    constexpr auto huge = std::numeric_limits<std::int64_t>::max();
+#ifdef USE_ACCELERATE_SPARSE
+    EXPECT_EQ(ipm_auto_factor_arm(167, 167), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(168, triangle_entries(168)), FactorArm::kSparse);
+    EXPECT_EQ(ipm_auto_factor_arm(220, triangle_entries(220)), FactorArm::kSparse);
+    EXPECT_EQ(ipm_auto_factor_arm(120, 1319), FactorArm::kDense);
+#else
+    EXPECT_EQ(ipm_auto_factor_arm(220, triangle_entries(220)), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(120, 1319), FactorArm::kSparse);
+#endif
+    EXPECT_EQ(ipm_auto_factor_arm(221, triangle_entries(221)), FactorArm::kSparse);
+    EXPECT_EQ(ipm_auto_factor_arm(120, 1320), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(1, 1), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(huge, huge), FactorArm::kSparse);
+    EXPECT_EQ(ipm_auto_factor_arm(120, huge), FactorArm::kDense);
 }
 
-TEST(DenseAuto, IpmAboveItsThresholdIsThePlatformSession) {
+TEST(DenseAuto, IpmChoosesBySparsityAtOrder120) {
+    // The upper triangle has 339 entries including the diagonal.
+#ifdef USE_ACCELERATE_SPARSE
+    constexpr auto policy = DensePolicy::kAlways;
+#else
+    constexpr auto policy = DensePolicy::kNever;
+#endif
+    const auto forced = ipm_solve(policy, std::make_shared<EqualityQuadratic>(110, 10), zeros(110));
+    const auto automatic =
+        ipm_solve(DensePolicy::kAuto, std::make_shared<EqualityQuadratic>(110, 10), zeros(110));
+    ASSERT_TRUE(success(forced.status));
+    EXPECT_GT(forced.work.factorizations, 0);
+    expect_same_ipm_work(automatic, forced);
+    EXPECT_TRUE(automatic.x.isApprox(forced.x, 1e-9));
+    EXPECT_NEAR(automatic.f, forced.f, 1e-12);
+}
+
+TEST(DenseAuto, IpmMatchesForcedPoliciesAndReusesAnalysis) {
+    struct Case {
+        Index n;
+        Index entries;
+        bool dense_on_mkl;
+    };
+    const Case cases[] = {{120, 1319, false},
+                          {120, triangle_entries(120), true},
+                          {120, 1320, true},
+                          {220, triangle_entries(220), true},
+                          {221, triangle_entries(221), false},
+                          {120, 1319, false}};
+    hven::IpmOptions options;
+    options.common.verbosity = hven::Verbosity::kSilent;
+    KktAnalysisTrace trace;
+    hven::IpmSolver solver(options);
+    solver.attach_trace(&trace);
+    for (const Case &c : cases) {
+        SCOPED_TRACE(::testing::Message() << c.n << " variables, " << c.entries << " entries");
+#ifdef USE_ACCELERATE_SPARSE
+        const bool dense = c.n <= 167;
+#else
+        const bool dense = c.dense_on_mkl;
+#endif
+        auto model = std::make_shared<PatternQuadratic>(c.n, c.entries);
+        const Eigen::VectorXd x0 = zeros(c.n);
+        const hven::IpmResult forced =
+            ipm_solve(dense ? DensePolicy::kAlways : DensePolicy::kNever, model, x0);
+        ASSERT_TRUE(success(forced.status)) << forced.message;
+        ASSERT_GT(forced.work.factorizations, 0);
+        hven::Problem problem(model);
+        for (const bool fresh : {true, false}) {
+            SCOPED_TRACE(fresh);
+            trace.last = {};
+            const hven::IpmResult automatic = solver.solve(problem, x0);
+            expect_same_ipm_work(automatic, forced);
+            EXPECT_TRUE(automatic.x.isApprox(forced.x, 1e-9));
+            EXPECT_TRUE(automatic.x.isApprox(Eigen::VectorXd::Ones(c.n), 1e-7));
+            EXPECT_NEAR(automatic.f, forced.f, 1e-12);
+            EXPECT_EQ(automatic.counters.dense_factorizations,
+                      dense ? automatic.work.factorizations : 0);
+            EXPECT_EQ(automatic.counters.symbolic_analyses, fresh ? 1 : 0);
+            EXPECT_EQ(automatic.kkt_factor_counters.analyze_count, 1);
+            EXPECT_EQ(trace.last.kkt_dimension, c.n);
+            EXPECT_EQ(trace.last.kkt_nonzeros, c.entries);
+            EXPECT_EQ(trace.last.docompute, fresh);
+        }
+    }
+}
+
+TEST(DenseAuto, IpmReselectsOnRelayout) {
+    constexpr Index n = 221;
+    const auto model = std::make_shared<PatternQuadratic>(n, triangle_entries(n), true);
+    hven::Problem problem(model);
+    hven::IpmOptions options;
+    options.common.verbosity = hven::Verbosity::kSilent;
+    options.fixed_variable_treatment = hven::IpmFixedVariableTreatment::kMakeConstraint;
+    hven::IpmSolver solver(options);
+    const auto full = solver.solve(problem, zeros(n));
+    ASSERT_TRUE(success(full.status)) << full.message;
+    ASSERT_GT(full.work.factorizations, 0);
+    EXPECT_EQ(full.counters.dense_factorizations, 0);
+
+    options.fixed_variable_treatment = hven::IpmFixedVariableTreatment::kMakeParameter;
+    solver.set_options(options);
+    const auto reduced = solver.solve(problem, zeros(n));
+    ASSERT_TRUE(success(reduced.status)) << reduced.message;
+    ASSERT_GT(reduced.work.factorizations, 0);
+#ifdef USE_ACCELERATE_SPARSE
+    EXPECT_EQ(reduced.counters.dense_factorizations, 0);
+#else
+    EXPECT_EQ(reduced.counters.dense_factorizations, reduced.work.factorizations);
+#endif
+    EXPECT_EQ(reduced.kkt_factor_counters.analyze_count, 1);
+}
+
+TEST(DenseAuto, IpmUsesTheSparseArmForALargerSparsePattern) {
     const hven::IpmResult never =
         ipm_solve(DensePolicy::kNever, std::make_shared<EqualityQuadratic>(190, 10), zeros(190));
     const hven::IpmResult automatic =

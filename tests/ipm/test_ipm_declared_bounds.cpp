@@ -581,6 +581,15 @@ TEST(IpmSetOptions, DensePolicySwitchesTheFactorizationArmOnTheNextSolve) {
     const IpmResult dense = solver.solve(hven::detail::problem_ref(*program), x0);
     ASSERT_EQ(dense.status, SolveStatus::kOptimal) << dense.message;
     EXPECT_GT(dense.counters.dense_factorizations, 0);
+
+    options.linear.dense_policy = hven::linear::DensePolicy::kAuto;
+    solver.set_options(options);
+    EXPECT_FALSE(solver.kkt_pattern_is_analyzed(hven::detail::problem_ref(*program)));
+    const IpmResult automatic = solver.solve(hven::detail::problem_ref(*program), x0);
+    ASSERT_EQ(automatic.status, SolveStatus::kOptimal) << automatic.message;
+    EXPECT_EQ(automatic.counters.symbolic_analyses, 1);
+    EXPECT_EQ(automatic.counters.dense_factorizations, dense.counters.dense_factorizations);
+    EXPECT_EQ(automatic.x, dense.x);
 }
 
 #ifndef USE_ACCELERATE_SPARSE

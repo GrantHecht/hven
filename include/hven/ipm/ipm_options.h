@@ -98,18 +98,16 @@ struct IpmLinearOptions {
     /// Force a fresh symbolic analysis on every solve instead of once per
     /// solver. Numeric refactorizations are unaffected. Default false.
     bool force_analysis = false;
-    /// When the dense factorization arm is used: kAuto takes it for a KKT pattern of order n_kkt <=
-    /// 167, the sparse backend above.
+    /// Selects dense or sparse KKT factorization.
     ///
-    /// When the dense factorization arm is used: `kAuto` (the default):
-    /// the dense arm for a KKT pattern of order n_kkt <= 167, the library's
-    /// threshold for this engine, the sparse backend above it; `kNever`: the
-    /// sparse backend always; or `kAlways`, which allocates 8*n_kkt^2 bytes per
-    /// analyzed KKT pattern (see `SymmetricFactor::Options::dense_policy`). The dense arm
-    /// runs single-threaded on MKL (Accelerate: its default threading). On the dense arm a singular
-    /// KKT factorization is answered by the inertia-correction ladder (delta_c, then a larger
-    /// delta_w) and refactored on the dense arm, never handed to the sparse backend
-    /// (`DenseSingularPolicy::kReport`).
+    /// With `kAuto` (the default), MKL uses dense factorization when `n <= 220`
+    /// and `n(n+1)/2 <= 3300 + 3*nnz`. Here `n` is the KKT dimension and `nnz`
+    /// counts stored entries in one triangle including the diagonal. Accelerate
+    /// uses dense factorization when `n <= 167`. Other patterns use sparse factorization.
+    /// `kNever` always uses sparse factorization. `kAlways` always uses dense
+    /// factorization and allocates `8*n^2` bytes per analyzed KKT pattern.
+    /// Dense factorization uses one thread on MKL and default threading on Accelerate.
+    /// A singular dense factorization is regularized and retried with dense factorization.
     hven::linear::DensePolicy dense_policy = hven::linear::DensePolicy::kAuto;
     /// Accelerate's zero (drop) tolerance. Ignored on MKL, validated on every backend.
     ///
