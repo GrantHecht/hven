@@ -590,7 +590,10 @@ def main():
                 where = "hven.dir" if e == "hven_qp_tests" else "hven_testing_library.dir"
                 cxx, flags = compile_flags(cc, m["file"], where)
                 obj = os.path.join(work, "%s.%s.o" % (mid, "prod" if e == "hven_qp_tests" else "seam"))
-                run([cxx] + flags + ["-c", mpath, "-o", obj], build)
+                # the mutant is compiled from the build folder: a quoted include of a header that
+                # stands beside the real source is looked up in the source's folder
+                quoted = ["-iquote", os.path.dirname(os.path.join(ROOT, m["file"]))]
+                run([cxx] + flags + quoted + ["-c", mpath, "-o", obj], build)
                 toks, oi, li = links[e]
                 lt = list(toks)
                 exe = os.path.join(work, "exe_%s_%s" % (mid, e))
