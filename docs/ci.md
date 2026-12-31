@@ -54,7 +54,7 @@ After those, the job runs the slow suite (weekly and by hand only) and the
 install smoke's clang arm, which installs the tree just built and builds the
 consumer against it (`HVEN_INSTALL_SMOKE_BUILD_DIR`).
 
-Two more Linux jobs stand beside it:
+Three more Linux jobs stand beside it:
 
 - `linux-gcc-install-smoke`, on every run: the install smoke under the system
   compiler (GCC), which builds the library again, and the installed export
@@ -64,8 +64,11 @@ Two more Linux jobs stand beside it:
   weekly, on `workflow_dispatch`, and on a pull request to `main` that is not a
   draft (marking a draft ready starts it: the `ready_for_review` type of the
   `pull_request` trigger). Otherwise GitHub shows it as skipped.
+- `linux-clang-18`: the library and tests under Ubuntu 24.04's Clang 18, which
+  rejects a structured binding captured by a lambda under OpenMP. It runs
+  weekly and on `workflow_dispatch` only.
 
-`scripts/ci_linux_local.sh` runs every step of these three jobs on a local
+`scripts/ci_linux_local.sh` runs every step of the three gate jobs on a local
 Linux machine, including those the push run leaves out, with their preset and
 flags; its header says what it does not cover (the macOS and Windows jobs, the
 coverage job).

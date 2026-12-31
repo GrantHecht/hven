@@ -533,7 +533,7 @@ TEST_F(KernelRestoration, EveryOtherRefusalSwitchesAtOnce) {
     for (const auto &[status, reason] : ends) {
         SCOPED_TRACE(std::string(to_string(reason)));
         reset();
-        change_in_phase(1, 1, [status, reason](KernelResult &r) {
+        change_in_phase(1, 1, [status = status, reason = reason](KernelResult &r) {
             r.status = status;
             r.reason = reason;
         });

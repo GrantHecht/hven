@@ -1518,7 +1518,7 @@ TEST_F(KernelQpAdapterModeSeams, AZeroThatTheReadingRefusesIsNotTheAnswer) {
         SCOPED_TRACE(static_cast<int>(reason) + (judged ? 100 : 0));
         const bool given = reason == Reason::kSign && !judged;
         int readings = 0;
-        Seam::on_reading = [&readings, reason](bool, TerminalCertificate &c) {
+        Seam::on_reading = [&readings, reason = reason](bool, TerminalCertificate &c) {
             if (++readings == 1) {
                 c.holds = false;
                 c.reason = reason;

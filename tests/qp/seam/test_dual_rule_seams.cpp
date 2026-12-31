@@ -577,7 +577,7 @@ TEST_F(DualRuleSeams, AMissWithinTheRoundingIsNotRefined) {
              {0.0, 0.0, 0.0, 0.0});
     for (const auto &[miss, refined] : {std::pair{4e-8, false}, {2e-7, true}}) {
         SCOPED_TRACE(miss);
-        Phase::on_multipliers = [&](std::span<double> pi, bool) {
+        Phase::on_multipliers = [&, &miss = miss](std::span<double> pi, bool) {
             pi[2] += miss * (pi[0] / 1e8); // the three rows have one scale
         };
         const KernelResult r = solve(q, Hessian(4, {}), start);

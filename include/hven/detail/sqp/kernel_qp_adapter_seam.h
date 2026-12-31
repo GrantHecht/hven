@@ -32,17 +32,19 @@
 namespace hven::detail::testing {
 
 struct KernelQpAdapterSeam {
-    static inline thread_local std::function<void(int, kernel::KernelResult &)> on_result{};
+    // Defined out of line: an inline thread_local with a constructor can lose its first value under
+    // Clang 18.1.3 (llvm/llvm-project#91312).
+    static thread_local std::function<void(int, kernel::KernelResult &)> on_result;
 
-    static inline thread_local std::function<void(bool, TerminalCertificate &)> on_reading{};
+    static thread_local std::function<void(bool, TerminalCertificate &)> on_reading;
 
-    static inline thread_local std::function<void(const kernel::KernelStart &)> on_start{};
+    static thread_local std::function<void(const kernel::KernelStart &)> on_start;
 
     // Before every solve of the kernel, with the input it is given.
-    static inline thread_local std::function<void(const kernel::KernelInput &)> on_input{};
+    static thread_local std::function<void(const kernel::KernelInput &)> on_input;
 
     // Before every solve of the kernel, with the options it is given; it may change them.
-    static inline thread_local std::function<void(kernel::KernelOptions &)> on_options{};
+    static thread_local std::function<void(kernel::KernelOptions &)> on_options;
 
     static void reset() {
         on_result = nullptr;
