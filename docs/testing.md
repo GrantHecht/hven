@@ -1323,7 +1323,7 @@ on a natural walk (mutants M-N4-1, M-N4-2).
 
 `hven/detail/sqp/equality_basis_testing.h` declares
 `hven::detail::testing::EqualityBasisSeam`, `#ifdef HVEN_TESTING` only,
-with three knobs read at three guarded points in `src/sqp/sqp_solver.cpp` (an
+with three knobs read at three guarded points in `src/sqp/driver/` (an
 Apache-2.0 file this repository wrote; no deviation):
 
 - `disable_hand_off` — the zero-step hand-off at a suspected inconsistency does
@@ -1351,7 +1351,7 @@ Apache-2.0 file this repository wrote; no deviation):
   the probe takes the same counted path without the seam (the probe's split is
   refused before `reduce()` runs).
 
-`sqp_solver.cpp`'s transitive closure is the whole library, so the target,
+The SQP driver's transitive closure is the whole library, so the target,
 `hven_sqp_seam_tests`, recompiles EVERY source of the `hven` target a second time
 with `HVEN_TESTING` — the sources, include directories and compile definitions
 read off the `hven` target itself, the link line the other seam targets' own — and does not link `hven::hven`.
@@ -1362,7 +1362,7 @@ That makes FOUR targets defining `HVEN_TESTING`; the property that matters, no
 
 `hven/detail/sqp/ladder_testing.h` declares
 `hven::detail::testing::SqpLadderSeam`, `#ifdef HVEN_TESTING` only, read at
-one guarded point in `src/sqp/sqp_solver.cpp`'s `run_major`, just above the
+one guarded point in `src/sqp/driver/sqp_major.cpp`'s `run_major`, just above the
 elastic tier's entry test (an Apache-2.0 file this repository wrote; no deviation).
 It ends the TOP-LEVEL driver's next `fail_walk_qps` kOptimal walk subproblems the
 way the engine's own N3 exit ends one — `kNumericalError`, multipliers cleared, the
@@ -1419,7 +1419,7 @@ replaces rungs as the ladder runs rather than the final one, to pin the ladder's
 escalation test (a rung off its rows is not shut).
 
 A fourth knob, `perturb_restoration_walk_step` (zero-step agreement), is read right after the
-fail-walk block in `src/sqp/sqp_solver.cpp`: it adds +v to slack column 2 and -v to slack
+fail-walk block in `src/sqp/driver/sqp_major.cpp`: it adds +v to slack column 2 and -v to slack
 column 4 of every kOptimal walk step of the restoration sub-driver that the walk itself reads
 as no motion (inf-norm within `qp_no_motion_tol`): a noise step, net zero in the penalty
 objective, multipliers kept. It stands in for the rounding residue
@@ -1459,7 +1459,7 @@ reading the iterate after a forced failure reads a better point than the engine
 would hand back. Fixtures: `tests/sqp/seam/test_sqp_ladder_seams.cpp`
 (`SqpLadderSeam.*`), compiled into `hven_sqp_seam_tests` beside the fifth seam's (the two sources of that executable since RS-6a).
 One more member, `refuse_restored_point`, makes the test of a restored point at the exit
-(`exit_fault` in `src/sqp/sqp_solver.cpp`) find that the slope of the violation is not zero: the
+(`exit_fault` in `src/sqp/driver/sqp_restoration.cpp`) find that the slope of the violation is not zero: the
 tests that use it have no problem whose converged phase ends at such a point in the caller's units.
 Faithful for what follows, where nothing is claimed and the best of the phase's end, its earlier
 points and the point it was entered from is reported; it says nothing about the test itself, which
@@ -1479,7 +1479,7 @@ what the driver does with an "optimal" answer it cannot use (the failure routing
 re-solve, a rung that did not solve; never a zero-step accept, a model evaluation at a non-finite
 point or a commit of the broken multipliers). It says nothing about how a kernel could produce one.
 Fixtures: `tests/sqp/seam/test_sqp_optimal_answer_seams.cpp` (`SqpOptimalAnswerSeam.*`); with any
-one of the three guard calls in `src/sqp/sqp_solver.cpp` removed, that site's fixture fails for every
+one of the three guard calls in `src/sqp/driver/` removed, that site's fixture fails for every
 kind it injects (Release; the missized kinds partly by an exception out of the solve). Inert at
 their defaults; `HVEN_TESTING` only.
 
@@ -1487,7 +1487,7 @@ Those five reach the guard's LAST DEFENCE (run_major, the correction and the run
 producer has run). The guard itself sits at the SOURCE (v0.2.1 repair: `admit_qp_answer`,
 `admit_face_answer`, `admit_ssn_answer`, `admit_ipqp_answer` in
 `src/sqp/qp_inexact_acceptance.cpp`), where each kernel's answer enters the driver: at every
-kernel call site in `src/sqp/sqp_solver.cpp`, and inside the quasi-Newton lift bridge
+kernel call site in `src/sqp/driver/`, and inside the quasi-Newton lift bridge
 (`src/sqp/quasi_newton/qn_lift_bridge.cpp`) in the lifted dimensions, before the un-lift drops the
 auxiliary entries. Its injector is `corrupt_at_source` with `source_route` (the walk, SSN, the
 interior tier, the cap retry, the certified fallback's cold walk, an elastic rung, the correction,
@@ -3339,7 +3339,7 @@ became one rule per directory.
 # The shared solver surface's test suite, hven_solver_tests (RS-6a): the types in include/hven/solver/ that belong to neither engine -- the status vocabulary, the result core, the shared
 # diagnostics -- and the behaviours both engines share (stop token, limits, evaluation failure, threads, dense policy). It links hven::hven and nothing engine-specific.
 # NO unity build: anonymous namespaces do not isolate across unity-merged translation units, and this suite's files each carry their own fixtures. The suite is small and its TUs are cheap.
-# HVEN_SRC_ROOT is absolute (not CMAKE_SOURCE_DIR: see tests/CMakeLists.txt's HVEN_SRC_DIR note); test_message_sites scans ipm_solver.cpp and sqp_solver.cpp under it.
+# HVEN_SRC_ROOT is absolute (not CMAKE_SOURCE_DIR: see tests/CMakeLists.txt's HVEN_SRC_DIR note); test_message_sites scans ipm_solver.cpp and the files of sqp/driver/ under it.
 # Compiled at -O1 in Release, as the retired interior/drivers/model targets compiled them
 # (compile time; the sources of the former hven_tests and hven_sqp_tests were not).
 # Shared-engine seam tests (docs/testing.md; HVEN_TESTING). Both sources drive BOTH engines through the public handles, so this executable takes every source of the hven target from hven_testing_library (compiled once with HVEN_TESTING, shared by all whole-library seam executables)
@@ -3397,7 +3397,7 @@ became one rule per directory.
 # the test. Append a second include file, appended after gtest_discover_tests()'s own, that raises just this one test's TIMEOUT once it has been defined.
 # Not under Windows: hven_sqp_tests does not exist there, and the file names a test that would be absent.
 # SQP seam tests (docs/testing.md: the HVEN_TESTING convention; M7), and since the M7 ladder round the SQP ladder seam's (hven/detail/sqp/ladder_testing.h, the sixth seam). Both seams
-# (the first is hven/detail/sqp/equality_basis_testing.h) sit in sqp_solver.cpp, whose transitive closure is the whole library, so this target takes EVERY source of the hven target from hven_testing_library (compiled once, shared by all whole-library seam executables) with
+# (the first is hven/detail/sqp/equality_basis_testing.h) sit in sqp/driver/, whose transitive closure is the whole library, so this target takes EVERY source of the hven target from hven_testing_library (compiled once, shared by all whole-library seam executables) with
 # HVEN_TESTING defined, taking hven's own sources, include directories and compile definitions from the target itself (derived, not carried), and does not link hven::hven: libhven.a's objects and these
 # define the same symbols.
 ```

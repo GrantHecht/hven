@@ -166,7 +166,7 @@ settled by the time the solve closes and because the console's `Scaling:`
 trailer has no other source: no event carried them before that task, so a
 console pinned against `format_iteration_table` could not have reproduced its
 last line. The emitter is `src/trace/json_lines_trace_sink.cpp:892–896`, filled at
-`src/sqp/sqp_solver.cpp:2487–2489` off the solution the caller is about to
+`src/sqp/driver/sqp_record.cpp` off the solution the caller is about to
 receive. The golden lines are `tests/trace/test_json_lines_trace_sink.cpp:3023`
 (`GoldenLineSqpSolveEndWithEveryCounterDistinct`, re-derivation comment at
 `:3029`) and `:3087` (`GoldenLineSqpSolveEndWritesTheAbsenceSentinelsAsNull`),
@@ -749,7 +749,7 @@ not re-read after. All line numbers in this block and the
 next are as of `003b5d89`, where each cited file last changed.)
 
 **THE VALUE ON THE LINE IS THE DRIVER'S, ASSIGNED IMMEDIATELY BEFORE THE
-EMISSION** (`src/sqp/sqp_solver.cpp:2654`; the line moved at
+EMISSION** (`src/sqp/driver/sqp_solver.cpp`; the line moved at
 M7). Before that fix the
 key read `0` on exactly the solves the returned result and the ledger both read
 `1`; `docs/notes/2026-09-m6-w5-migration-guide.md`'s correction
@@ -767,7 +767,7 @@ exactly one key, between `polish_ignored` and the `ssn` object, and nothing
 else moves. Its absence reading is simply 0: it carries no sentinel and is not
 in the `null` table above. The table entry is
 `include/hven/core/solver_counters.h:1444` (the field at `:1402`); the value on
-the line is assigned at `src/sqp/sqp_solver.cpp:2666`, on the same frame and
+the line is assigned at `src/sqp/driver/sqp_solver.cpp`, on the same frame and
 immediately above the emission, for the reason the line above it is. The two
 golden lines re-derived for it are `tests/trace/test_json_lines_trace_sink.cpp:3063` and
 `:3119`, marked "RE-DERIVED AT M7" at `:3041` and `:3097`.
