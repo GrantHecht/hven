@@ -559,3 +559,52 @@ TEST(IpmBoundRelaxation, AnotherFeasibilityToleranceMovesTheBoundsWithoutAnother
     EXPECT_EQ(second.kkt_analyses_total, first.kkt_analyses_total);
     EXPECT_LE(1e6 - second.x[0], allowed(second.status, tight));
 }
+
+TEST(IpmSetOptions, DensePolicySwitchesTheFactorizationArmOnTheNextSolve) {
+    const auto model = std::make_shared<ShiftedBound>(1.0);
+    const auto program = hven::detail::make_nlp_program(model);
+    const Vec x0 = model->start();
+    IpmOptions options;
+    options.common.verbosity = hven::Verbosity::kSilent;
+    options.common.threads = 1;
+    options.linear.dense_policy = hven::linear::DensePolicy::kNever;
+    hven::IpmSolver solver(options);
+    const IpmResult sparse = solver.solve(hven::detail::problem_ref(*program), x0);
+    ASSERT_EQ(sparse.status, SolveStatus::kOptimal) << sparse.message;
+    ASSERT_GT(sparse.counters.factorizations, 0);
+    ASSERT_EQ(sparse.counters.dense_factorizations, 0);
+    ASSERT_TRUE(solver.kkt_pattern_is_analyzed(hven::detail::problem_ref(*program)));
+
+    options = solver.options();
+    options.linear.dense_policy = hven::linear::DensePolicy::kAlways;
+    solver.set_options(options);
+    const IpmResult dense = solver.solve(hven::detail::problem_ref(*program), x0);
+    ASSERT_EQ(dense.status, SolveStatus::kOptimal) << dense.message;
+    EXPECT_GT(dense.counters.dense_factorizations, 0);
+}
+
+#ifndef USE_ACCELERATE_SPARSE
+TEST(IpmSetOptions, OnlyReproducibleFactorsNeedNewAnalysisAfterAThreadCountChange) {
+    for (const bool reproducible : {false, true}) {
+        SCOPED_TRACE(reproducible);
+        const auto model = std::make_shared<ShiftedBound>(1.0);
+        const auto program = hven::detail::make_nlp_program(model);
+        IpmOptions options;
+        options.common.verbosity = hven::Verbosity::kSilent;
+        options.common.threads = 1;
+        options.linear.dense_policy = hven::linear::DensePolicy::kNever;
+        options.linear.conditional_reproducibility = reproducible;
+        hven::IpmSolver solver(options);
+        const IpmResult result = solver.solve(hven::detail::problem_ref(*program), model->start());
+        ASSERT_EQ(result.status, SolveStatus::kOptimal) << result.message;
+        ASSERT_TRUE(solver.kkt_pattern_is_analyzed(hven::detail::problem_ref(*program)));
+
+        options = solver.options();
+        options.common.threads = 2;
+        solver.set_options(options);
+        // Inspect the reuse decision before making any backend call at the new count.
+        EXPECT_EQ(solver.kkt_pattern_is_analyzed(hven::detail::problem_ref(*program)),
+                  !reproducible);
+    }
+}
+#endif

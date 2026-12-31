@@ -82,15 +82,17 @@
       "true. Set false to recover exact non-SOC behaviour. The mechanism is\n"                     \
       "described at sqp_solver.h's SECOND-ORDER CORRECTION note.")                                 \
     X(adaptive_dual_regularization, r_any(),                                                       \
-      "Schedule the QP's dual regularization down with the KKT residual instead of leaving it "    \
-      "at the engine's fixed value.\n"                                                             \
+      "Schedule the walk's dual regularization down with the KKT residual instead of "             \
+      "leaving it at the engine's fixed value.\n"                                                  \
       "\n"                                                                                         \
       "Adaptive dual regularization A/B lever: when on, schedules\n"                               \
       "QpSolveOverrides::dual_regularization down with the KKT residual instead of leaving\n"      \
-      "every subproblem at the engine's fixed QpOptions::dual_regularization, which closes\n"      \
+      "every walk subproblem at the fixed QpOptions::dual_regularization, which closes\n"          \
       "the fixed-mu accuracy ceiling on a badly scaled active set. Default true;\n"                \
       "false leaves QpSolveOverrides::dual_regularization at its sentinel every major.\n"          \
-      "primal_regularization is NOT scheduled by this lever or by anything else.")                 \
+      "primal_regularization is NOT scheduled by this lever or by anything else. Off under\n"      \
+      "`qp_mode` kSsn. The active-set kernel does not read it, and false turns off the\n"          \
+      "kernel's automatic selection.")                                                             \
     X(make_strategy, r_text("empty (the funnel) or a factory returning non-null"),                 \
       "EXPERIMENTAL — a non-empty factory (empty, the funnel, is not): no second supported "       \
       "strategy exists, and the seam is not strategy-agnostic: the driver's "                      \
@@ -155,14 +157,15 @@
       "violation, so `elastic_funnel_restoration` does not read it as an exhausted penalty.")      \
     X(crash_basis, r_any(),                                                                        \
       "EXPERIMENTAL — no corpus win established.\n"                                                \
-      "Seed a cold solve's first QP working set from the activity geometry at x0.\n"               \
+      "Seed the first QP working set from the activity geometry at the start point.\n"             \
       "\n"                                                                                         \
-      "The crash basis, OPT-IN: when on, a COLD solve seeds its FIRST QP\n"                        \
+      "The crash basis, OPT-IN: when on, a solve with no working set to start from\n"              \
+      "(cold, or seeded without an activity hint) seeds its FIRST QP\n"                            \
       "subproblem's working set from the activity geometry at x0 -- every\n"                       \
       "inequality row geometrically active there, and every variable sitting on a\n"               \
       "finite bound there -- instead of making the engine rediscover them one\n"                   \
-      "ratio test at a time. Default FALSE, and off is byte-identical to the\n"                    \
-      "driver's behaviour without the lever.\n"                                                    \
+      "ratio test at a time. Default FALSE. Read by the walk and the active-set kernel,\n"         \
+      "not by the SSN and interior-point tiers.\n"                                                 \
       "\n"                                                                                         \
       "The predicates are not new. Both are the tests this driver already applies\n"               \
       "at every convergence check, at the SAME tolerance (common.feasibility_tol), reused\n"       \
@@ -176,10 +179,11 @@
       "in the driver. A variable satisfying both bound tests without being fixed\n"                \
       "is seeded kAtLower -- an arbitrary choice, not a derivation.\n"                             \
       "\n"                                                                                         \
-      "Cold only, by construction: the seed is built at the first subproblem of a\n"               \
-      "solve whose resolved start level is kCold and only when no warm seed\n"                     \
-      "exists. No extra model evaluation: both predicates are read off the first\n"                \
-      "subproblem itself, never from a fresh eval_ci call.")                                       \
+      "The seed is built at the first subproblem only, from that subproblem, with no extra\n"      \
+      "model evaluation. With the option off too, the active-set kernel builds the same kind "     \
+      "of\n"                                                                                       \
+      "start (at qp.feasibility_tol) where it has no working set: in a restoration solve, and\n"   \
+      "at the first subproblem of a solve that is not cold.")                                      \
     X(elastic_rung_engine, r_any(),                                                                \
       "EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the measured win "         \
       "required to ship it on, under which it ships off.\n"                                        \
@@ -314,9 +318,10 @@
       "`SqpCounters::diagnostics.qp_cap_retries` and `qp_maxiter_exits` report it. Not a\n"                    \
       "curvature source (docs/counters.md).")                                                      \
     X(qp_failure_step, r_any(),                                                                    \
-      "Judge a failed walk subproblem's usable iterate as a trial step.\n"                         \
+      "Judge a failed walk or kernel subproblem's usable iterate as a trial step.\n"               \
       "\n"                                                                                         \
-      "At true, a failed WALK subproblem's usable iterate p != 0 is judged by the\n"               \
+      "At true, a failed walk or active-set kernel subproblem's usable iterate p != 0 "            \
+      "is judged by the\n"                                                                         \
       "unchanged strategy as a trial step when it predicts a decrease or halves a\n"               \
       "violation above `common.feasibility_tol`. Accepted: taken with the\n"                       \
       "multipliers kept (the failed solve's are not trusted), no radius growth, no\n"              \
@@ -584,7 +589,8 @@
       "to\n"                                                                                       \
       "|dx_j| <= r * (1 + |x_j|), x_j the iterate in caller units, divided by the column "         \
       "factor\n"                                                                                   \
-      "d_j under column scaling. It binds kWalk, kSsn and kIpqp, the SOC re-solve, the "           \
+      "d_j under column scaling. It binds the active-set kernel, kWalk, kSsn and kIpqp, the "      \
+      "SOC re-solve, the "                                                                         \
       "elastic\n"                                                                                  \
       "ladder and the restoration phase's x-block (its slacks are not limited). Where the "        \
       "limit\n"                                                                                    \
@@ -775,7 +781,9 @@
       "The L-BFGS window length m under kLbfgsDamped.\n"                                           \
       "\n"                                                                                         \
       "The L-BFGS window length m (pairs kept) under kLbfgsDamped; read in no other\n"             \
-      "mode. `validate()` refuses a value below 1.")                                               \
+      "mode. Not read either where the model acts on at most\n"                                    \
+      "`advanced.max_lbfgs_full_memory_dimension` variables (400 by default): it is a\n"              \
+      "full-memory BFGS there. `validate()` refuses a value below 1.")                             \
     G(linear, sqp_linear, false)                                                                   \
     G(advanced, sqp_advanced, true)                                                                \
     X(experimental, r_any(),                                                                       \

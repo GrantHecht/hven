@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+#### What changes for you
+
+- Interior-point engine: a change through `set_options` of `linear.dense_policy`, or of
+  `common.threads` under `linear.conditional_reproducibility` (MKL), now takes effect on the next
+  solve of the same program. Before, that solve kept the old factorization setup.
+- Option descriptions of both engines that were untrue or incomplete are corrected; no default and
+  no option name changes.
+
 #### Internal
 
 - Use saved ABI manifests for v0.2.2 and v0.2.3 and test the tag-free library rule in ctest.
