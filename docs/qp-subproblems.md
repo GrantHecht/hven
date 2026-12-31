@@ -6,16 +6,17 @@ Each major iteration of the SQP engine builds a quadratic program (QP) from the 
 current point: a quadratic model of the objective (the Lagrangian Hessian or its approximation),
 the constraints linearized, the variable bounds, and the trust region. Its solution is the step
 the iteration tries and, through the QP's multipliers, the next estimate of the problem's
-multipliers. The QP is solved by the kernel `qp_mode` selects (the active-set walk by default).
-With the experimental key `sqp.active_set_kernel` (off by default; `qp_mode` `kWalk` only) the
-active-set kernel takes the walk's place, in the elastic rungs too. The verdict on one QP solve is
-a `QpStatus`.
+multipliers. SQP uses the active-set kernel by default, including for the elastic rungs. Set
+`sqp.active_set_kernel` to `false` in `SqpOptions::experimental` to use the active-set walk
+with `qp_mode = kWalk`. With the key unset, a solve that sets another `qp_mode` gets that engine,
+and one that sets an option only the walk has gets the walk, both as in 0.2.2
+([which options](options-reference.md#sqp-engine-experimental-options-experimental)). The verdict on one QP solve is a `QpStatus`.
 
 ## The five `QpStatus` values
 
 **`kOptimal`.** What it certifies depends on the QP engine that produced the answer:
 
-- From the active-set walk (the default `qp_mode`), including the walk's face refinement of an SSN
+- From the active-set walk, including the walk's face refinement of an SSN
   or IPQP answer, it is a checked first-order claim, except for an accepted `kInexact` answer
   (below). The answer passed the walk's optimality test, the terminal certificate: it is primal
   feasible, its multipliers have the right signs, it is stationary, complementarity holds, and, when
@@ -53,8 +54,8 @@ main subproblem of the active-set kernel does not report it; a subproblem it giv
 
 **`kInfeasible`.** The QP solver found the subproblem's constraints inconsistent within the bounds
 and the trust region. The SQP engine then relaxes the constraints (its elastic mode) and, failing
-that, enters feasibility restoration. On the active-set walk (`qp_mode = kWalk`, the default), and
-on the active-set kernel, every `kInfeasible` is proved: either a variable's bounds cross by more
+that, enters feasibility restoration. On the active-set walk and the active-set kernel, every
+`kInfeasible` is proved: either a variable's bounds cross by more
 than `feasibility_tol`, or a Farkas certificate's value has been verified in exact (integer) arithmetic against the
 infeasibility margin, so the verdict is a proof about the data as given. Lean proves (statement reviewed) that when
 the exact recheck accepts a certificate with a non-negative threshold, the QP it was given has no
@@ -72,8 +73,8 @@ failed subproblem: it retries the QP, then tries the elastic mode, then restorat
 
 **`kInexact`.** The QP solver stopped at its own answer (finite, inside the bounds, with
 multipliers), but the answer fails the QP's optimality test (for the walk, after its bounded
-repairs). `QpInexactReason` says which condition failed first. Only the active-set walk (the
-default `qp_mode`), its face refinement and the active-set kernel return `kInexact`; the other QP
+repairs). `QpInexactReason` says which condition failed first. Only the active-set walk,
+its face refinement and the active-set kernel return `kInexact`; the other QP
 kernels report a failure instead. Inside the SQP engine a `kInexact` answer never stays
 `kInexact`: it is decided at once by the rule below, and reported as `kOptimal` (accepted) or
 `kNumericalError` (refused).
@@ -229,7 +230,7 @@ convexity declaration never changes the label. No code path produces `kCertified
 - **Interior-point QP engine.** `indicated` on `ipqp_proximal_kkt` (with the barrier parameter and
   the kept-tight bound sides) when the final read was clean; an answer whose certificate was
   downgraded carries the basis alone, so `unverified` on a nonconvex QP.
-- **Active-set kernel** (`sqp.active_set_kernel`). `unverified`; no inertia read is made. With
+- **Active-set kernel** (the default). `unverified`; no inertia read is made. With
   `sqp.certify_second_order`, a proof found at the check of an optimal end only removes the remark
   that nothing is proved; this label does not change.
 

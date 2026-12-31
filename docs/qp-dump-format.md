@@ -18,7 +18,7 @@ certified fallback's walks and each elastic-ladder rung, the restoration phase's
 writes the solves that end in any status but optimal. kSsn and kIpqp solves are not walk solves and
 are not written.
 
-With `experimental.sqp.active_set_kernel` the subproblems of the active-set kernel are written in the
+The subproblems of the active-set kernel, the SQP's default QP engine, are written in the
 same format: the major's QP, its SOC re-solve, each elastic-ladder rung, the check of an optimal end
 and the restoration phase's. A subproblem whose quasi-Newton Hessian has a low-rank part is not
 written: the format has no place for that part. `opts`, `experimental` and `threads` are the walk's,

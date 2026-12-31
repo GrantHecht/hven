@@ -8,6 +8,12 @@ reads the first level-2 heading as the release's version. At the release it beco
 #### What changes for you
 
 **Defaults**
+- SQP: the quadratic subproblems are now solved by the active-set kernel, with exact and with
+  quasi-Newton Hessians, and no longer by the walk. Iterates, iteration counts and sometimes the
+  status or the local solution of your solves change
+  ([details](#the-active-set-qp-kernel-now-the-default)). To get the walk back, set
+  `options.experimental.set("sqp.active_set_kernel", "false")`. Solves that set another `qp_mode`
+  or an option that only the walk has do not change.
 - SQP: `common.max_iterations` is now 1000 (was 100). A solve that stopped there can now go on and
   succeed, or take up to ten times as many iterations. Set it to 100 for the old limit. The
   interior-point engine already had 1000 for each phase.
@@ -26,8 +32,8 @@ reads the first level-2 heading as the release's version. At the release it beco
 - `HVEN_FP_MODE=FAST` is gone. A solve could end with a false `optimal` in such a build. A
   parent project that sets `HVEN_FP_MODE` itself before `add_subdirectory` keeps its mode, and
   `FAST` there now stops the configure.
-- Three experimental keys are new, all off by default:
-  - `sqp.active_set_kernel`: another solver for the QP subproblems.
+- Three experimental keys are new:
+  - `sqp.active_set_kernel` selects the QP engine. See Defaults above.
   - `sqp.certify_second_order`: that solver also tries a second-order proof.
   - `sqp.relative_optimality_test`: a weaker test for `optimal`.
 
@@ -286,20 +292,16 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   `best_iterate` empty.
 - SQP, model not finite (0.2.0 to 0.2.2): `z` could keep values although `lambda` had been cleared,
   and `f` could be infinite at the start point. `z` is now cleared too, and such an `f` is NaN.
-- SQP (0.2.0 to 0.2.2): `evaluation_errors` missed some failed evaluations. With second derivatives
+- SQP (0.2.0 to 0.2.2): `evaluation_errors` missed some failed evaluations, and counted one twice
+  where the step to that point had length zero (only the count changes). With second derivatives
   above about 1e154, `infeasibility_second_order` could be `kPassed`; it is now `kLimited`.
 - SQP with Intel MKL (0.2.0 to 0.2.2): checking a single equality constraint could leak a few bytes.
 
-#### The active-set QP kernel (experimental)
+#### The active-set QP kernel, now the default
 
-- **What it is.** The SQP engine solves a sequence of quadratic programs (QPs). The kernel is a
-  second solver for them, used instead of the default one, also in restoration. It is experimental
-  and off by default, and without the key nothing changes. It promises no better result: some solves
-  end `optimal` that did not before, and some no longer do.
-  On a nonconvex problem with exact second derivatives it can also end at a worse local solution
-  than the default solver: compare with another start point or with the key off.
-- **How to switch it on.** On your `SqpOptions`:
-  `experimental.set("sqp.active_set_kernel", "true")`.
+- The kernel solves the SQP's quadratic programs (QPs), including those in restoration. Some
+  solves now end `optimal` and some previously optimal solves do not. With exact second
+  derivatives on a nonconvex problem, the kernel can reach a worse local solution than the walk.
 - **What you will notice.**
   - Where constraints are violated, a step must lower their linearized violation by more than about
     a millionth, or restoration can begin. So an infeasible problem whose objective has no lower
@@ -311,25 +313,34 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
     failure is the status. Without a lower limit such a solve can run to the iteration limit.
   - The message of an `optimal` end can say that the second order was not verified, or that it
     passed a test in double precision and is not proved. The status is `optimal` all the same.
-  - `common.time_limit_seconds` is also read inside a QP.
+  - `common.time_limit_seconds` is also read inside a QP. The two work limits count the selected
+    engine's work. `common.max_factorizations` counts factorizations and
+    `SolveBudget::max_minor_iterations` counts minor iterations. The restoration stall window
+    `advanced.restoration_stall_factorizations` counts minor iterations on the kernel.
   - Where a QP has many solutions, which one it returns can depend on the QP before it. A variable
     that only the trust radius held there starts free in the next QP.
   - Results can depend on `common.threads` ([known limitation 36](docs/known-limitations.md)).
-- **What it refuses**, with a `std::invalid_argument` that names both options: a `qp_mode` other
-  than `kWalk`; `advanced.elastic_rung_engine = kTier`; the experimental `qp.` keys that are
-  switched on; and a value other than the default of `qp.primal_regularization`,
+- Setting the key to `true` requires `qp_mode = kWalk` and
+  `advanced.elastic_rung_engine = kWalk`. It refuses enabled experimental `qp.` keys and
+  changes from the defaults of `qp.primal_regularization`,
   `qp.dual_regularization`, `qp.max_schur_border_dimension`, `qp.schur_condition_max`,
   `qp.working_set_algebra`, `qp.independent_working_set`, `advanced.adaptive_dual_regularization`,
   `advanced.adaptive_dual_regularization_max` or `advanced.qp_iteration_limit_retry`.
+  The exception names the conflicting option. With the key unset these options are accepted, and
+  such a solve runs as in 0.2.2. The kernel does not read `linear.dense_policy` and
+  `advanced.elastic_last_optimal_rung`, and setting them does not bring the walk back. `get()` and
+  the options reference still give `false` for an unset key.
 - **What it cannot do** (entries 42, 43 and 46 of [known-limitations.md](docs/known-limitations.md)).
   - If the Hessian couples the variables and more than 3000 variables and constraints strictly
     between their limits must move at once, a QP can end without an answer, and the solve can fail.
-    Leave the key off for such problems.
+    Set the key to `false` or use the interior-point solver for such problems.
   - With `kLbfgsDamped`, an `optimal` end is not checked for a way down, and large problems with
-    many variables strictly between their bounds can be slower than with the default solver.
-  - A hot start's factorization is not used (`start_level_used` is `kWarm`), an attached ledger gets
-    no record of its QPs, and the trace has no `qp.mode` line. `advanced.qp_dump_policy` writes its
-    QPs, except those with a low-rank quasi-Newton part.
+    many variables strictly between their bounds can be slower than with the walk.
+  - The kernel treats a hot start as warm and does not reuse its factorization. An attached ledger
+    still gets the solve record. It receives no kernel QP records and the trace emits no `qp.mode`
+    lines for those QPs. The console names the engine (`QP active-set kernel`) and marks its
+    steps `K`; the JSON trace and the iteration records still say `walk` for the kernel's steps.
+    `advanced.qp_dump_policy` writes its QPs except those with a low-rank quasi-Newton part.
 - **`optimal` is no proof of a minimizer**, also where the message has no remark.
   `sqp.certify_second_order` asks for a proof after each QP. It costs time and changes only the
   message. Even then it speaks of a QP that differs from yours within the tolerances, and of a

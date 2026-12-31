@@ -13,8 +13,9 @@ with two engines behind one problem type and one result shape:
 
 - an **interior-point engine**, `hven::IpmSolver`;
 - an **SQP engine**, `hven::SqpSolver`, whose QP subproblems are solved by one
-  of three QP engines selected by `qp_mode`: the active-set walk (the
-  default), a semismooth-Newton engine, or an interior-point QP engine.
+  of four QP engines: the active-set kernel (the default), the active-set
+  walk, a semismooth-Newton engine, or an interior-point QP engine
+  ([how to choose](docs/qp-subproblems.md)).
 
 The engines share the sparse and dense linear algebra, the model contract, KKT
 assembly, the QP engines and the warm-start currency; each engine has its own

@@ -401,11 +401,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     passed: the first-order (KKT) conditions hold to `common.optimality_tol` and
     `common.feasibility_tol`. Neither engine checks that the returned point is a local minimizer,
     so `kOptimal` can be reported at a saddle point, or at a point where the gradient is only
-    smaller than the tolerance. By default the SQP's second-order check (item 6) runs on
-    restoration's local infeasibility verdict only, never on an `optimal` report; with
-    `experimental.sqp.active_set_kernel` and exact second derivatives an optimal end is checked
-    too, without a guarantee ([statuses.md](statuses.md)). Two instances from the
-    Hock–Schittkowski set at this release, at default options:
+    smaller than the tolerance. Restoration checks its local infeasibility verdict (item 6).
+    With the active-set kernel and exact second derivatives, SQP also checks an optimal end
+    for a way down ([statuses.md](statuses.md)). The walk has returned these two points on the
+    Hock–Schittkowski set:
     - *HS33, SQP engine:* the solve stops at (0, 0, 2) with f = −4. That is a KKT point, but a
       saddle: x2 sits at its lower bound with a zero multiplier, and along increasing x2 (a
       direction in the critical cone) the Hessian of the Lagrangian has negative curvature. The
@@ -589,27 +588,34 @@ experimental options).*
     whether the perturbation activates: whether the compiler fuses `alpha_min * rate` into the
     subtraction is enough to change it (`CHANGELOG.md`, the removal of the degeneracy arms).
 
-### The active-set kernel (`experimental.sqp.active_set_kernel`, off by default)
+### The active-set kernel (the SQP default)
 
-42. **It does not do all that the walk does.** With quasi-Newton second derivatives
-    (`hessian_mode` `kLbfgsDamped`), where the Hessian covers more than
-    `advanced.max_lbfgs_full_memory_dimension` variables, the kernel solves the subproblem itself,
-    with the Hessian as a sparse and a low-rank part. It can be slower than the default engine where
-    many variables are strictly between their bounds at the solution; with more than 3000 variables
-    strictly between their bounds a subproblem can end without an answer, and the solve can fail
-    (entry 43). An optimal end of a quasi-Newton solve is not checked for a way down. It takes
-    `qp_mode` `kWalk` only, and the options that
-    tune the walk are refused beside it; the refusal names both
-    ([options-reference.md](options-reference.md#sqp-engine-experimental-options-experimental)).
-    A hot start's factorization is not used: such a solve reports `start_level_used` `kWarm`. An
-    attached ledger gets no record of the kernel's subproblems and the trace no `qp.mode` line for
-    them, and no public record says which engine made a step: `mode` reads `kWalk`. A subproblem
-    with a low-rank part is not written to a QP dump.
+42. **The kernel has different work counts and diagnostics from the walk.** It is the SQP
+    default for exact and quasi-Newton Hessians. To get the walk, set the key to false:
+    `options.experimental.set("sqp.active_set_kernel", "false")`, with `qp_mode = kWalk`. With the
+    key unset, a solve that sets another `qp_mode` gets that engine, and one that sets an option
+    only the walk has gets the walk, both as in 0.2.2. The
+    [options reference](options-reference.md#sqp-engine-experimental-options-experimental) lists
+    these options at the key. The kernel does not read two others, and setting them does not select
+    the walk: `linear.dense_policy`, and `advanced.elastic_last_optimal_rung`, which it follows as if
+    it were true. `advanced.elastic_witness_start` acts on its first elastic rung alone.
+
+    Factorization and minor-iteration budgets count the engine's own work.
+    `advanced.restoration_stall_factorizations` counts minor iterations on the kernel.
+    The solver treats a hot start as warm and skips reuse of its factorization. An attached ledger
+    gets the solve record but no kernel QP records. The trace emits no `qp.mode` lines for those QPs.
+    Only the console says that the kernel ran: its header reads `QP active-set kernel`, and the
+    kernel's steps are marked `K`. The iteration record's `mode` is `kWalk`, and the JSON trace
+    gives `walk` as the QP mode and the tier. QP dumps omit subproblems with a low-rank
+    quasi-Newton part.
+
+    Above `advanced.max_lbfgs_full_memory_dimension` the kernel solves quasi-Newton subproblems
+    with a sparse and a low-rank Hessian part. It can be slower than the walk when many variables
+    lie strictly between their bounds at the solution. The end check for a way down requires
+    exact second derivatives.
     On a nonconvex problem with exact second derivatives the kernel can end at a worse local
-    solution than the default engine. Measured on 80 starts of medium size: the default engine
-    reached the lowest known value 48 times and the kernel 32 times, although the kernel solved
-    more of the starts (57 against 52). *Today:* compare with another start point or with the
-    default engine.
+    solution than the walk. On 80 starts of medium size, the walk reached the lowest known
+    value 48 times and the kernel 32 times. The kernel solved 57 starts and the walk 52.
 43. **The kernel lets at most 3000 variables and rows that are strictly between their sides move
     together.** Where the Hessian couples the variables and more than 3000 have to move, a
     subproblem can end without an answer. The limit bounds memory: the matrices of the reduced
@@ -621,7 +627,16 @@ experimental options).*
     a box of half-width 10 with a tridiagonal `H` (2 on the diagonal, -0.5 beside it) from 0: with
     3500 variables the walk takes 1 iteration and the kernel 3, none of whose subproblems gets an
     answer (the steps are its last points). With a diagonal `H` the same size is solved in 1.
-    *Today:* leave the key off for a large problem with many free variables and a coupled Hessian.
+    With more directions left the solve can fail: on a problem with 10,000 variables, 6,000
+    equality constraints and 2,000 inequalities, where no bound and no inequality holds at the
+    solution and so 4,000 directions are left, the walk takes 1 iteration. With the kernel no
+    subproblem gets an answer, every iteration takes a step to the last point of one, and the solve
+    ends with `kIterationLimit` after the 60 iterations it was allowed. The message does not name
+    the size limit; the sign is `counters.diagnostics.qp_numerical_exits`, which counts every such
+    subproblem, here 60.
+    The solver uses the same default engine choice at any problem size. For a large problem with
+    many free variables and a coupled Hessian, set `sqp.active_set_kernel` to `false` or use the
+    interior-point solver.
 46. **With exact second derivatives an `optimal` point can still be left by a combined move.** The
     check at the end looks for a way down by negative curvature. It asks each bound and each row
     that holds with a multiplier of zero alone. It does not look for a step that needs two or more
@@ -643,7 +658,8 @@ experimental options).*
 31. **Experimental and work-in-progress options.**
     - The options reference labels 55 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
-    - The experimental registry holds 25 keys: eight SQP-scope keys, all off by default, and 17
+    - The experimental registry holds 25 keys: eight SQP-scope keys with a stored default of off
+      (an unset `sqp.active_set_kernel` still selects the kernel: entry 42), and 17
       interior-point keys, eleven of which are on by default since 0.2.1 (the ten boolean keys of
       the default search and `ipm.slack_reset_rule = 2`; CHANGELOG.md).
     - Under `experimental.ipm.gradient_scaling` (off by default) the interior-point engine still
@@ -682,11 +698,11 @@ experimental options).*
     threads the backend need not add up its sums in the same order in every run, so the last digits
     of a result can differ. On an ill-conditioned or degenerate problem that can change the path of
     the solve, the iteration counts and occasionally the final status.
-    - *macOS arm64, Apple Accelerate:* observed with the default QP engine (the active-set walk).
+    - *macOS arm64, Apple Accelerate:* observed with the active-set walk.
       Repeated runs of one program on one QP did not all end with the same status; with one thread
       they did.
     - *Linux and Windows, Intel MKL:* the same is possible in principle; not measured for this entry.
-    - With `sqp.active_set_kernel` the kernel factors the reduced Hessian, exact or quasi-Newton,
+    - The active-set kernel (the SQP default) factors the reduced Hessian, exact or quasi-Newton,
       with the library's dense Cholesky at `common.threads`, so its results can depend on that count
       as well.
 

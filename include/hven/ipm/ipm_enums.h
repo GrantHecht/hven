@@ -134,11 +134,11 @@ enum class IpmBarrierGovernorMode {
 
 /// @brief Feasibility restoration.
 enum class IpmRestorationMode {
-    /// None. The default.
+    /// None.
     kOff,
     /// Swap the objective for a proximal term until infeasibility is reduced.
     kProximalSwitch,
-    /// A condensed nested l1 elastic restoration phase.
+    /// A condensed nested l1 elastic restoration phase. The default.
     kL1Nested,
 };
 

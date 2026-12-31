@@ -327,7 +327,7 @@ both engines:
 | column | meaning |
 | --- | --- |
 | `iter` | iteration index (the interior-point engine restarts it at 0 in each phase) |
-| `t` | which tier produced the step that reached the point: `B` barrier, `R` restoration (SQP: `W` walk, `I` IPQP, `S` SSN, `E` elastic, `R` restoration; on the first row, the configured tier) |
+| `t` | which tier produced the step that reached the point: `B` barrier, `R` restoration (SQP: `K` active-set kernel, `W` walk, `I` IPQP, `S` SSN, `E` elastic, `R` restoration; on the first row, the configured tier) |
 | `objective` | the objective at this point, in your units |
 | `stat_scl` | stationarity: the size of the Lagrangian gradient, **in the scaled problem the solver works in**. Compared with `optimality_tol` |
 | `feas_scl` | feasibility: the largest constraint violation, scaled (SQP: or bound violation). Compared with `feasibility_tol` |
@@ -397,21 +397,21 @@ Every code, every SQP-only column and the verdict letters are in
 ```
 hven 0.2.2 -- SQP engine
 problem    variables 4 (boxed 4) · constraints 2 (equality 1, lower 1) · absent bounds 0
-engine     QP mode walk (schur_border) · Hessian exact · row scaling off · column scaling auto
+engine     QP active-set kernel · Hessian exact · row scaling off · column scaling auto
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 1000
  iter t      objective stat_scl feas_scl comp_scl     step   radius    h(l1) qp_it qp_fa v codes
-    0 W  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00        - 1.00e+00 1.20e+01     -    - -
-    1 W  1.6500000e+01 2.80e+00 1.25e+00 0.00e+00 1.00e+00 1.00e+00 2.38e+00     6   15 H b
-    2 W  1.6179839e+01 4.10e-01 1.46e+00 0.00e+00 2.94e-01 1.00e+00 1.68e+00     5    1 H
-    3 W  1.7003778e+01 1.79e-02 2.18e-02 0.00e+00 9.98e-02 1.00e+00 3.41e-02     2    1 H
-    4 W  1.7013955e+01 5.85e-05 9.21e-05 0.00e+00 7.55e-03 1.00e+00 1.65e-04     2    1 H
-    5 W  1.7014017e+01 9.71e-10 3.83e-09 0.00e+00 4.39e-05 1.00e+00 6.39e-09     2    1 H
-exit        Optimal (none) -- converged: optimality and feasibility tolerances met
-iterations  5 · restoration entries 0 · factorizations 19
+    0 K  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00        - 1.00e+00 1.20e+01     -    - -
+    1 K  1.6500000e+01 2.80e+00 1.25e+00 0.00e+00 1.00e+00 2.00e+00 2.38e+00     5    2 H b
+    2 K  1.6179839e+01 4.10e-01 1.46e+00 0.00e+00 2.94e-01 2.00e+00 1.68e+00     5    2 H
+    3 K  1.7003778e+01 1.79e-02 2.18e-02 0.00e+00 9.98e-02 2.00e+00 3.41e-02     3    1 H
+    4 K  1.7013955e+01 5.85e-05 9.21e-05 0.00e+00 7.55e-03 2.00e+00 1.65e-04     3    1 H
+    5 K  1.7014017e+01 9.71e-10 3.83e-09 0.00e+00 4.39e-05 2.00e+00 6.39e-09     3    1 H
+exit        Optimal (none) -- converged: optimality and feasibility tolerances met; second order passed a test in double precision, not proved
+iterations  5 · restoration entries 0 · factorizations 9
 objective   1.70140173e+01
 diagnostics stationarity 9.7e-10 · feasibility 3.8e-09 · complementarity 1.4e-09   (declared)
-counters    soc 0 · elastic 0 · qp minors 17 · start level cold · scaling off
-time        0.003 s (informational)
+counters    soc 0 · elastic 0 · qp minors 23 · start level cold · scaling off
+time        0.002 s (informational)
 ```
 
 The SQP's rows have different step columns: `radius` is the trust region,
@@ -423,7 +423,8 @@ feasibility step, `J` rejected (the row then repeats the previous point at a
 smaller radius), `Q` restoration (the row is the point the restoration phase
 handed back). Row 0 prints `-` in those columns: no step reached it. The `b` in
 `codes` on row 1 is a trust-region bound that limited the first step. Row 0's `comp_scl` is exactly zero because the multipliers start
-at zero.
+at zero. The end of the `exit` line is the check that the kernel makes of an optimal end with exact
+second derivatives ([statuses.md](statuses.md)).
 
 ## 5. The solve summary
 

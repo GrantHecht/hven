@@ -303,7 +303,8 @@ The declared problem's census, verbatim `ProblemStatistics`, then the options in
 `kkt_nonzeros`. The four `acceptable_*_tol` keys are the values as set; the acceptable tier reads each as the
 larger of it and its convergence tolerance.
 `sqp`: `equality_rows`, `inequality_rows`, `qp_mode`, `working_set_algebra`, `hessian_mode` (`exact`/`lbfgs_damped`), `row_scaling`
-(bool), `column_scaling` (`off`/`always`/`auto`).
+(bool), `column_scaling` (`off`/`always`/`auto`). `qp_mode` is the option's value: it reads `walk` also
+where the active-set kernel solves the subproblems, the default since 0.2.3.
 
 ### 3.3 `solve.end`
 
@@ -512,7 +513,7 @@ Common to both engines:
 | column | meaning | tested against |
 |---|---|---|
 | `iter` | iteration index. IPM: restarts at 0 per phase, not contiguous. SQP: history index, restarts at 0 per restoration sub-solve | |
-| `t` | tier that supplied the step. IPM: `B` barrier, `R` restoration. SQP: `I` IPQP, `S` SSN, `W` walk, `E` elastic, `R` restoration | |
+| `t` | tier that supplied the step. IPM: `B` barrier, `R` restoration. SQP: `I` IPQP, `S` SSN, `K` active-set kernel, `W` walk, `E` elastic, `R` restoration. The `iter` key `tier` reads `walk` for both `K` and `W` | |
 | `objective` | the objective in the caller's units; on a restoration row, the restoration objective | |
 | `stat_scl` | stationarity: the inf-norm of the Lagrangian gradient (IPM: z-form dual infeasibility incl. bound multipliers), scaled units; 0 on a feasibility phase's row outside restoration: not measured | `optimality_tol` |
 | `feas_scl` | feasibility: IPM `max(equality, inequality residual)`; SQP `max(\|cE\|, max(cI)+, bound violation)`, scaled units. A scaled SQP solve also requires the caller-unit feasibility (`feasibility_caller`) at or under `feasibility_tol` before it ends Optimal; a refusal is a `scaled_convergence_refused` notice | `feasibility_tol` |

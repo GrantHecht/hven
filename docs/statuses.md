@@ -23,7 +23,7 @@ spellings, never integers: the numbers of retired values are not reused.
 | `kTimeLimit` | yes | yes | `common.time_limit_seconds` was reached. This is wall-clock, so it is not reproducible. |
 
 Limits and stops are read at iteration boundaries. On the SQP engine a stop token, and with
-`sqp.active_set_kernel` the time limit too, is also read inside a subproblem (not by the walk's
+the active-set kernel (the default) the time limit too, is also read inside a subproblem (not by the walk's
 second-order correction or its retry after an iteration cap), and both are read inside the second-order check of a restoration. The point returned is the iterate the solve was on,
 except with `common.return_best` and where a restoration was running
 ([below](#the-point-that-a-failed-restoration-returns)).
@@ -387,9 +387,9 @@ the previous record's point. An attempt that ends the solve is on a terminal rec
 at the same point ([migration-0.2.md, 12b-2](migration-0.2.md#12b-2----silent-semantics-change-sqp-a-record-describes-the-attempt-that-ended-at-its-point);
 the interior point's terminal record is
 [12b-3](migration-0.2.md#12b-3----the-interior-points-terminal-record)). What a QP status means
-depends on which QP engine produced the answer: the active-set walk (`qp_mode` `kWalk`, the
-default), the active-set kernel (`kWalk` with the experimental key `sqp.active_set_kernel`, which
-takes the walk's place), the semismooth-Newton engine (`kSsn`), or the interior-point QP engine
+depends on which QP engine produced the answer: the active-set kernel (the SQP default), the
+active-set walk (`qp_mode` `kWalk` with `sqp.active_set_kernel` set to `false` or a walk-only
+option), the semismooth-Newton engine (`kSsn`), or the interior-point QP engine
 (`kIpqp`, and the elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
 `include/hven/core/solver_status.h`, the multiplier conventions of
 `include/hven/detail/qp/qp_problem.h`, and [qp-subproblems.md](qp-subproblems.md).
@@ -596,9 +596,8 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   violated within `feasibility_tol` can report an `f` below the true optimum by about the
   constraint's price times the violation; whoever needs less tightens `feasibility_tol`.
   `kOptimal` is a first-order statement; the point can be a saddle point or a maximum. One further
-  check looks for negative curvature. It runs only in the main solve with the experimental key
-  `sqp.active_set_kernel`, off by default, and exact second derivatives; otherwise there is no such
-  check and none of the remarks below. It builds the quadratic
+  check looks for negative curvature in the main solve when it uses the active-set kernel and
+  exact second derivatives. It builds the quadratic
   subproblem at the final point. If the Hessian is diagonal without a negative entry and no
   inequality multiplier is negative, that subproblem is not solved. Otherwise the solver looks for a
   step whose predicted decrease is more than the first-order residuals and rounding can explain;
@@ -665,7 +664,8 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   as shipped ([known-limitations.md](known-limitations.md)). The SQP engine's step does not yet
   guarantee a sufficient decrease of the model, which the convergence theory of its trust-region
   funnel method assumes of every step; that is planned work.
-- **With `sqp.active_set_kernel` a feasible problem can end `kInfeasible` for one more reason.** At
+- **With the active-set kernel, the SQP default, a feasible problem can end `kInfeasible` for one
+  more reason.** At
   a point that violates the constraints by more than `feasibility_tol`, a step that leaves
   constraints open has to lower the linearized violation by more than a millionth of it (with a
   trust radius `r` below 1, `r` millionths); where the step found does not, restoration begins, and

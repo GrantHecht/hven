@@ -25,16 +25,18 @@ was consulted.
 | First derivatives only | `hessian_mode = SqpHessianMode::kLbfgsDamped`; the Nlp returns `has_hessian() == false` and declares no Hessian structure | `sqp_options.h`, `hven/model/nlp.h` |
 | Memory | `lbfgs_memory` (default 10); `max_lbfgs_full_memory_dimension` (default 400): at or below that many quasi-Newton variables a dense full-memory damped BFGS replaces the window | `sqp_options.h` |
 | Curvature on nonlinear variables only | `advanced.lbfgs_nonlinear_only = true` (needs a declared Hessian pattern to know which variables are nonlinear; with none it falls back to all variables) | `sqp_options.h` |
-| QP engine | `qp_mode = QpMode::kWalk` (the default) | `sqp_options.h` |
+| QP engine | `qp_mode = QpMode::kWalk` (the default): the active-set kernel, or the active-set walk with the experimental key `sqp.active_set_kernel` set to `false` | `sqp_options.h` |
 | Globalization | funnel + trust region, built in; `make_strategy` replaces it (internal interface) | `sqp_options.h` |
 | Infeasibility | restoration phase plus an elastic ladder; `max_restoration_entries` | `sqp_options.h` |
 | Scaling | `column_scaling` (default `kAuto`), `row_scaling` (default false), `column_scaling_factor_max`, `caller_step_limit` | `sqp_options.h` |
 | Infinite bound | `common.infinite_bound` (default 1e20) | `hven/solver/common_options.h` |
 | Derivative checking | none (see section 4) | |
 
-Why `kWalk`. The walk (`walk_engine.h`) is a primal active-set method: one
-working-set change per minor iteration, warm-started from the previous
-subproblem's working set. SNOPT's QP solver (SQOPT) is also an active-set
+Why `kWalk`. It names the active-set method: one working-set change per minor
+iteration, warm-started from the previous subproblem's working set. Two engines
+do this: the active-set kernel (the default) and the walk (`walk_engine.h`),
+which the experimental key `sqp.active_set_kernel` set to `false` selects.
+SNOPT's QP solver (SQOPT) is also an active-set
 method that changes the working set one constraint at a time, so minor-iteration
 counts, degeneracy behaviour and warm-start behaviour are the closest analogue.
 `kSsn` (semismooth Newton) and `kIpqp` (interior point) change many constraints
@@ -97,7 +99,7 @@ the restoration phase's steps in the original variables (its elastic slacks are 
 variable stopped by the limit is reported free (zero bound multiplier) and the step counts as
 trust-region-limited for the radius-growth decision, but the row reports it as `step_limit_binding`, not
 `trust_region_binding`. The trust region stays in the engine's units. These options are SQP-only: the
-interior-point solver has no trust region, column layer or walk QP.
+interior-point solver has no trust region, column layer or active-set QP.
 
 Console and trace units. With column scaling firing, the console `step` and `radius` columns
 (and `sqp.major`'s `step` and `trust_radius`) are in the engine's SCALED units; the returned
@@ -331,7 +333,7 @@ lower bound before the shim negates anything. Do not assume the two agree.
   (`caller_stationarity_stalled`).
 - **Limits count differently.** `common.max_iterations` counts subproblems
   including restoration ones; SNOPT's major iteration count is not the same
-  quantity. The minor cap is per QP in both, but hven's walk and SNOPT's QP will
+  quantity. The minor cap is per QP in both, but hven's QP engine and SNOPT's will
   not take the same number.
 - **Different globalization and failure paths.** No augmented-Lagrangian merit,
   no line-search step-length reporting, no SNOPT "elastic mode" log, no
