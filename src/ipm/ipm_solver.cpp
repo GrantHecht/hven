@@ -196,9 +196,10 @@ hven::detail::IpmPhaseStop hven::detail::IpmSolverImpl::cap_or_limit_reason() {
 }
 
 void hven::detail::IpmSolverImpl::set_qp_params(hven::linear::DensePolicy dense_policy) {
+    const int threads = this->resolved_threads();
     LinearOptions opts;
     opts.decomposition = hven::linear::Decomposition::kLdlt;
-    opts.threads = opts_.common.threads;
+    opts.threads = threads;
     opts.pivot_perturbation_exponent = opts_.linear.pivot_perturbation_exponent;
     opts.max_refinement_steps = opts_.linear.max_refinement_steps;
     opts.ordering = linear_ordering_of(opts_.linear.ordering);
@@ -245,7 +246,7 @@ void hven::detail::IpmSolverImpl::set_qp_params(hven::linear::DensePolicy dense_
     opts.factorization_algorithm = LinearOptions::FactorizationAlgorithm::kClassic;
     opts.solve_parallelism = linear_solve_parallelism_of(opts_.linear.solve_parallelism);
     opts.conditional_reproducibility_threads =
-        opts_.linear.conditional_reproducibility ? opts_.common.threads : 0;
+        opts_.linear.conditional_reproducibility ? threads : 0;
     // The factorization-cost estimate is read unconditionally after every
     // numeric factorization and reported in the exit statistics, so the report
     // is requested unconditionally too.
@@ -931,21 +932,23 @@ void hven::detail::IpmSolverImpl::ensure_solver_initialized() {
     }
 }
 
+// The caller's options as given: options() reports what the caller set, 0
+// included. The thread count a backend runs at is resolved at use through
+// resolved_threads(), never written back into opts_.
+int hven::detail::IpmSolverImpl::resolve_threads(int requested) noexcept {
+    if (requested > 0)
+        return requested;
+    return std::max(1, std::min(HVEN_DEFAULT_IPM_THREADS, hven::detail::get_core_count()));
+}
+
 // Constructors and destructor are defined here (not inline in the
 // header) because the std::unique_ptr<AcceptanceStrategy>,
 // std::unique_ptr<GlobalizationMechanism>, and std::unique_ptr<BarrierGovernor>
 // members need their complete concrete types for their destructors — reached
 // through both the destructor and the constructors' exception-cleanup paths.
-// Bodies are the former header-inline bodies, unchanged.
-// The thread count a fresh solver runs at: what the caller asked for, capped at
-// this machine's core count. Applied AT CONSTRUCTION ONLY, which is exactly
-// where the default constructor has always applied it -- a count written after
-// construction (set_qp_threads() in the old interface, set_options() now) is
-// the caller's explicit word and is taken verbatim, as it always was.
 hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(opts)) {
     hven::validate(this->opts_);
     experimental_ = resolve_ipm_experimental(opts_);
-    opts_.common.threads = std::min(opts_.common.threads, hven::detail::get_core_count());
 }
 
 // The model-taking constructor was REMOVED with set_nlp(): a
@@ -964,8 +967,10 @@ hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(op
 // transcription, marks the analysis stale, so the next solve re-runs
 // set_qp_params() and re-analyses instead of reusing an analysis laid under the
 // old value. The fields are the ones compared below; a new one joins that list.
-// common.threads is one only under CNR, whose count is set there: otherwise each
-// solve entry hands it to the factor.
+// common.threads is one only under CNR, whose count is set there, and the
+// comparison is of the RESOLVED counts: 0 and an explicit count that resolves to
+// the same number leave the analysis in place. Otherwise each solve entry hands
+// the resolved count to the factor.
 void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
     if (this->solve_in_flight_ || this->public_solve_in_flight_)
         throw std::logic_error(
@@ -985,7 +990,8 @@ void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
 #ifdef USE_ACCELERATE_SPARSE
         || o.linear.accelerate_zero_tol != opts_.linear.accelerate_zero_tol
 #else
-        || (o.linear.conditional_reproducibility && o.common.threads != opts_.common.threads)
+        || (o.linear.conditional_reproducibility &&
+            resolve_threads(o.common.threads) != this->resolved_threads())
 #endif
         ;
     if (transcription_field_moved) {
@@ -1063,7 +1069,7 @@ void hven::detail::IpmSolverImpl::transcribe_bound_program() {
     // applies its own thread count at backend-call scope and undoes it
     // afterwards, so a driver-level thread-local set would only be reaching
     // past it to touch other components' work.
-    accelerate_set_num_threads(opts_.common.threads);
+    accelerate_set_num_threads(this->resolved_threads());
 #endif
 
     // The pattern is laid out directly into the assembly buffer; the symbolic
@@ -8777,9 +8783,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // analysis and numerics. With CNR on, set_options() already invalidated
     // the analysis so the configured CNR count is refreshed too.
 #ifdef USE_ACCELERATE_SPARSE
-    accelerate_set_num_threads(opts_.common.threads);
+    accelerate_set_num_threads(this->resolved_threads());
 #else
-    this->kkt_sol_.set_num_threads(opts_.common.threads);
+    this->kkt_sol_.set_num_threads(this->resolved_threads());
 #endif
 
     // Classify the NLP's variable bounds for this solve, once, before any

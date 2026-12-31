@@ -39,6 +39,39 @@ struct I {
     double cap = kInfinity;
 };
 EOF
+    cat > include/hven/solver/d.h << 'EOF'
+#pragma once
+/// A designated initializer.
+struct D {
+    int x = 0;
+    int a = 0;
+};
+inline D make_d() { return D{.x = 1, .a = 5}; }
+EOF
+    cat > include/hven/solver/m.h << 'EOF'
+#pragma once
+/// A designated initializer of a longer name.
+struct M {
+    int max_a = 0;
+};
+inline M make_m() { return M{.max_a = 5}; }
+EOF
+    cat > include/hven/solver/dup.h << 'EOF'
+#pragma once
+/// The same value spelled as a member and designated.
+struct Dup {
+    int a = 5;
+};
+inline Dup make_dup() { return Dup{.a = 5}; }
+EOF
+    cat > include/hven/solver/e.h << 'EOF'
+#pragma once
+/// An enumerator.
+enum class E {
+    a = 5,
+    b = 6
+};
+EOF
     printf '#define HVEN_EXPERIMENTAL_OPTION_KEYS(X)\n' > include/hven/experimental/option_list.h
     printf 'inline int d() { return 1; }\n' > include/hven/detail/core/d.h
     printf 'int f() { return 1; }\n' > src/f.cpp
@@ -159,6 +192,21 @@ HDR2="printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int a = 2
 DECLARE="mkdir -p tests/compat && printf 'include/hven/solver/s.h | a | 1 | 2 | a | 1 | 2\\n' > $DECL"
 FIX2="printf 'a = 2\\n' > tests/solver/fixtures/options_dump/sqp_default.txt"
 LOG2="printf '### Unreleased\\n- a is now 2 (was 1)\\n' > CHANGELOG.md"
+DH=include/hven/solver/d.h
+MH=include/hven/solver/m.h
+DUPH=include/hven/solver/dup.h
+EH=include/hven/solver/e.h
+D_HDR2="printf '#pragma once\\n/// A designated initializer.\\nstruct D {\\n    int x = 0;\\n    int a = 0;\\n};\\ninline D make_d() { return D{.x = 1, .a = 2}; }\\n' > $DH"
+D_HDR_X2="printf '#pragma once\\n/// A designated initializer.\\nstruct D {\\n    int x = 0;\\n    int a = 0;\\n};\\ninline D make_d() { return D{.x = 2, .a = 2}; }\\n' > $DH"
+D_DECL="mkdir -p tests/compat && printf '$DH | a | 5 | 2 | a | 1 | 2\\n' > $DECL"
+D_DECL_BAD_OLD="mkdir -p tests/compat && printf '$DH | a | 4 | 2 | a | 1 | 2\\n' > $DECL"
+M_HDR2="printf '#pragma once\\n/// A designated initializer of a longer name.\\nstruct M {\\n    int max_a = 0;\\n};\\ninline M make_m() { return M{.max_a = 2}; }\\n' > $MH"
+M_DECL="mkdir -p tests/compat && printf '$MH | a | 5 | 2 | a | 1 | 2\\n' > $DECL"
+DUP_HDR2="printf '#pragma once\\n/// The same value spelled as a member and designated.\\nstruct Dup {\\n    int a = 2;\\n};\\ninline Dup make_dup() { return Dup{.a = 2}; }\\n' > $DUPH"
+D_LOG2="printf '### Unreleased\\n- a is now 2 (was 5)\\n' > CHANGELOG.md"
+DUP_DECL="mkdir -p tests/compat && printf '$DUPH | a | 5 | 2 | a | 1 | 2\\n' > $DECL"
+E_HDR2="printf '#pragma once\\n/// An enumerator.\\nenum class E {\\n    a = 2,\\n    b = 6\\n};\\n' > $EH"
+E_DECL="mkdir -p tests/compat && printf '$EH | a | 5 | 2 | a | 1 | 2\\n' > $DECL"
 case_ declared-default-change pass "$HDR2 && $DECLARE && $FIX2 && $LOG2"
 case_ undeclared-default-change fail "$HDR2 && $FIX2 && $LOG2"
 case_ declared-but-header-unchanged fail "$DECLARE && $FIX2 && $LOG2"
@@ -177,6 +225,21 @@ case_ declared-default-and-renamed-member fail \
     "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int c = 2; // a\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
 case_ declared-default-and-reordered-members fail \
     "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int b = 5;\\n    int a = 2;\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
+# A declared default inside a designated initializer, closed by `,` or `}`: the member is matched
+# by its exact name and exactly once, like a member initializer.
+case_ designated-default-change pass "$D_HDR2 && $D_DECL && $FIX2 && $D_LOG2"
+case_ designated-default-undeclared fail "$D_HDR2 && $FIX2 && $D_LOG2"
+case_ designated-default-wrong-old-value fail "$D_HDR2 && $D_DECL_BAD_OLD && $FIX2 && $D_LOG2"
+case_ designated-default-and-other-designated-value fail "$D_HDR_X2 && $D_DECL && $FIX2 && $D_LOG2"
+case_ designated-default-longer-member-name fail "$M_HDR2 && $M_DECL && $FIX2 && $D_LOG2"
+case_ designated-default-matches-twice fail "$DUP_HDR2 && $DUP_DECL && $FIX2 && $D_LOG2"
+case_ declared-default-enumerator fail "$E_HDR2 && $E_DECL && $FIX2 && $D_LOG2"
+says_ designated-default-undeclared "the stable header $DH changes"
+says_ designated-default-wrong-old-value "the declared change of a in $DH (4 -> 2) matches 0 initializers"
+says_ designated-default-and-other-designated-value "the stable header $DH changes"
+says_ designated-default-longer-member-name "the declared change of a in $MH (5 -> 2) matches 0 initializers"
+says_ designated-default-matches-twice "the declared change of a in $DUPH (5 -> 2) matches 2 initializers"
+says_ declared-default-enumerator "the declared change of a in $EH (5 -> 2) matches 0 initializers"
 
 # A declared field cannot smuggle a second header change: old/new carry none of ; { } ( ) , = #, and
 # member is a plain identifier.

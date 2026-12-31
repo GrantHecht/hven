@@ -16,8 +16,11 @@ written there, and `dump key`/`dump old`/`dump new` the member's line in the opt
 
 Subcommands (a failure prints one line per problem to stdout and exits 1):
   apply DECL HEADER   stdin: the comment-stripped token stream of HEADER at BASE. Prints the stream
-                      with each declared `member = old;` of HEADER replaced by `member = new;`.
-                      Fails if a declaration matches the stream other than exactly once.
+                      with each declared default of HEADER replaced by the new value. A declared
+                      default is accepted in exactly two forms: `member = old;` with no leading
+                      dot, or designated `.member = old` closed by `,` or `}`. The member name
+                      must not be the tail of a longer name or of a member access. Fails if a
+                      declaration matches the stream other than exactly once.
   fixtures DECL DIFF  DIFF: `git diff -U0` of the options-dump fixtures. Every changed line must be
                       a declared `-key = old` / `+key = new` line, and every declaration must
                       appear in the diff as both lines.
@@ -111,12 +114,17 @@ def main(argv):
         for h, m, old, new, *_ in rows:
             if h != header:
                 continue
-            pat = re.compile(r"(?<!\S)" + re.escape(f"{m} = {old};") + r"(?!\S)")
+            # A declared default is either a member initializer `member = old;`
+            # with no leading dot, or a designated `.member = old` closed by `,`
+            # or `}`. The name is not the tail of a longer name or member access.
+            pat = re.compile(r"(?<![A-Za-z0-9_.:>)\]])(?:(?P<dot>\.)" +
+                             re.escape(f"{m} = {old}") + r"(?=\s*[,}])|" +
+                             re.escape(f"{m} = {old}") + r"(?=\s*;))")
             hits = len(pat.findall(text))
             if hits != 1:
                 bad.append(f"the declared change of {m} in {h} ({old} -> {new}) matches {hits} "
                            f"initializers in the base header, not exactly one: stale declaration")
-            text = pat.sub(f"{m} = {new};", text)
+            text = pat.sub(lambda mt: f"{mt.group('dot') or ''}{m} = {new}", text)
         if bad:
             print("\n".join(bad))
             return 1

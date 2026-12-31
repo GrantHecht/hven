@@ -146,6 +146,8 @@ static_assert(std::is_nothrow_move_assignable_v<IpmOptions>,
 // ---------------------------------------------------------------------------
 
 TEST(Options, IpmValidateRefusesWhatSettingsValidateRefused) {
+    EXPECT_EQ(IpmOptions{}.common.threads, 0);
+    EXPECT_NO_THROW(hven::validate(IpmOptions{}));
     {
         // pos_int
         IpmOptions o;
@@ -250,10 +252,11 @@ TEST(Options, IpmValidateRefusesWhatSettingsValidateRefused) {
         expect_refused(o, "objective_scale");
     }
     {
-        // the two fields that MOVED into CommonOptions keep the conditions
-        // qp_threads_ and print_level_ faced.
+        // common.threads accepts 0 (the solver chooses) and refuses a negative count.
         IpmOptions o;
         o.common.threads = 0;
+        EXPECT_NO_THROW(hven::validate(o));
+        o.common.threads = -1;
         expect_refused(o, "common.threads");
     }
     {
@@ -265,8 +268,8 @@ TEST(Options, IpmValidateRefusesWhatSettingsValidateRefused) {
     EXPECT_NO_THROW(hven::validate(IpmOptions{}));
 }
 
-// The defaults each engine's `common` carries. Silent on BOTH engines; the iteration cap and thread
-// count are each engine's own.
+// The defaults each engine's `common` carries. Silent on BOTH engines; the iteration cap is each
+// engine's own.
 // One worker preset name for both engines -- one backend thread and
 // silent output, every other field carried through.
 TEST(Options, WorkerOptionsPreparesEitherEngineTheSameWay) {
@@ -304,7 +307,7 @@ TEST(Options, CommonDefaultsAreEachEnginesOwn) {
     EXPECT_EQ(CommonOptions{}.infinite_bound, 1e20);
     EXPECT_EQ(CommonOptions{}.start_level, hven::StartLevel::kWarm);
 
-    EXPECT_EQ(IpmOptions{}.common.threads, HVEN_DEFAULT_IPM_THREADS);
+    EXPECT_EQ(IpmOptions{}.common.threads, 0);
     EXPECT_EQ(IpmOptions{}.common.verbosity, Verbosity::kSilent);
     EXPECT_EQ(IpmOptions{}.common.max_iterations, 1000);
     EXPECT_EQ(IpmOptions{}.common.start_level, hven::StartLevel::kWarm);

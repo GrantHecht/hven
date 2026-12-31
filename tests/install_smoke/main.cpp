@@ -31,9 +31,9 @@
 #include <string>
 #include <vector>
 
+#include <hven/core/build_config.h>
 #include <hven/core/ledger.h>
 #include <hven/core/solver_status.h>
-#include <hven/core/build_config.h>
 #include <hven/hven.h>
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
@@ -244,7 +244,7 @@ bool check_options_reference() {
     hven::dump_options(hven::IpmOptions{}, dump);
     std::ostringstream reference;
     hven::write_options_reference(reference);
-    const std::string threads = "common.threads = " + std::to_string(HVEN_DEFAULT_IPM_THREADS);
+    const std::string threads = "common.threads = 0";
     if (dump.str().find(threads) == std::string::npos ||
         reference.str().find("`advanced.ipqp.barrier_min`") == std::string::npos) {
         std::fprintf(stderr, "install smoke: the options dump or reference is wrong\n");

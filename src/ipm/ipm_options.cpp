@@ -200,7 +200,7 @@ void hven::validate(const IpmOptions &o) {
         enum_in_range(ph, IpmPhase::kSolve, "phases[i]");
 
     // --- The shared options ---
-    detail::validate_common_options(o.common, {.max_iterations = 1, .threads = 1});
+    detail::validate_common_options(o.common, {.max_iterations = 1, .threads = 0});
     // Every stored experimental entry re-checked (live, type, range) and scoped to this engine.
     detail::validate_experimental(o.experimental, detail::OptionEngine::kIpm, "IpmSolver");
 

@@ -78,4 +78,4 @@ hven_add_test_executable(hven_ipm_tests
 hven_add_seam_executable(hven_ipm_seam_tests
     WHOLE_LIBRARY
     SOURCES seam/test_ipm_dense_guard_seams.cpp seam/test_ipm_curvature_test_seams.cpp
-            seam/test_ipm_step_residual_seams.cpp)
+            seam/test_ipm_step_residual_seams.cpp seam/test_ipm_threads_seams.cpp)
