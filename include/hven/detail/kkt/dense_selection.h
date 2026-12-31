@@ -10,7 +10,9 @@
 
 namespace hven::detail {
 
-/// @brief The largest KKT dimension for which the SQP's automatic policy selects dense.
+/// @brief The largest KKT dimension for which the SQP's automatic policy selects dense: up to it,
+/// every measured matrix cost fewer instructions dense (docs/notes/2026-11-m8-dn3-design.md,
+/// section 2.2).
 inline constexpr Index kSqpDenseSelectionThreshold = 105;
 
 /// @brief The factor option `max_dense_dimension` for an engine's policy: the engine's
