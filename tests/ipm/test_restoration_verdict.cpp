@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,12 +27,17 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/model/feasible_point.h>
+#include <hven/detail/model/make_nlp_program.h>
 #include <hven/detail/model/nlp_adapter.h>
+#include <hven/detail/model/nlp_problem_model.h>
 #include <hven/detail/model/non_linear_program.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/ipm/ipm_solver.h>
+#include <hven/model/assembly_declaration.h>
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
+#include <hven/trace/trace.h>
 
 #include "support/ipm_v020_search.h" // NOLINT(build/include_subdir)
 
@@ -247,6 +253,279 @@ bool ended_by_teardown(const hven::IpmResult &r) {
 
 bool success(SolveStatus s) { return s == SolveStatus::kOptimal || s == SolveStatus::kAcceptable; }
 
+// A SOLVE THAT EVALUATED A FEASIBLE POINT AND LEFT IT. With t = x + 1001 and t <= 1, the row is
+// factor * (t^2 + 0.01) <= 0 away from the bound and has the value `edge` at t = 1. A start there
+// is evaluated once, for the row scaling, before the bound push takes it to t = 0, where the
+// objective t^2 / 2 and the violation have their minimum: restoration ends there.
+struct FeasibleBeforePush final : hven::Nlp {
+    explicit FeasibleBeforePush(double edge_, double factor_ = 1.0)
+        : edge(edge_), factor(factor_) {}
+
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf;
+        xu << -1000.0;
+        gl << -inf;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return 0.5 * (x[0] + 1001.0) * (x[0] + 1001.0);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0] + 1001.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << row(x[0]).value;
+        smallest_row = std::min(smallest_row, g[0]);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override { a << row(x[0]).slope; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef x, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef h) const override {
+        h << sigma + lambda[0] * row(x[0]).curvature;
+    }
+
+    struct Row {
+        double value, slope, curvature;
+    };
+    // (1 - w) factor (t^2 + 0.01) + w edge, with w = u^4 rising from 0 at t = 3/4 to 1 at t = 1.
+    Row row(double x) const {
+        const double t = x + 1001.0, u = std::max(0.0, 4.0 * t - 3.0);
+        const double w = u * u * u * u, dw = 16.0 * u * u * u, ddw = 192.0 * u * u;
+        const double q = factor * (t * t + 0.01), dq = 2.0 * factor * t;
+        return {(1.0 - w) * q + w * edge, (1.0 - w) * dq + dw * (edge - q),
+                (1.0 - w) * 2.0 * factor - 2.0 * dw * dq + ddw * (edge - q)};
+    }
+
+    double edge, factor;
+    mutable double smallest_row = std::numeric_limits<double>::infinity();
+};
+
+// Its mirror across x = -1000: x >= -1000, the row has value `edge` at x = -1001 and is
+// factor * 0.01 at x = -1000, where the objective has its minimum.
+struct FeasibleBeyondBound final : hven::Nlp {
+    explicit FeasibleBeyondBound(double edge_, double factor_ = 1.0)
+        : edge(edge_), factor(factor_) {}
+
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -1000.0;
+        xu << inf;
+        gl << -inf;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return 0.5 * (x[0] + 1000.0) * (x[0] + 1000.0);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0] + 1000.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << row(x[0]).value;
+        smallest_row = std::min(smallest_row, g[0]);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override { a << row(x[0]).slope; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef x, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef h) const override {
+        h << sigma + lambda[0] * row(x[0]).curvature;
+    }
+
+    struct Row {
+        double value, slope, curvature;
+    };
+    Row row(double x) const {
+        const double t = -(x + 1000.0);
+        const double u = std::max(0.0, 4.0 * t - 3.0);
+        const double w = u * u * u * u, dw = 16.0 * u * u * u, ddw = 192.0 * u * u;
+        const double q = factor * (t * t + 0.01), dq = 2.0 * factor * t;
+        return {(1.0 - w) * q + w * edge, -((1.0 - w) * dq + dw * (edge - q)),
+                (1.0 - w) * 2.0 * factor - 2.0 * dw * dq + ddw * (edge - q)};
+    }
+
+    double edge, factor;
+    mutable double smallest_row = std::numeric_limits<double>::infinity();
+};
+
+const hven::Vec kAtTheEdge = hven::Vec::Constant(1, -1000.0);
+constexpr double kPushTol = 1e-6;
+
+hven::IpmOptions pushing_options(hven::ReturnBest best = hven::ReturnBest::kNever) {
+    hven::IpmOptions o = quiet(1.0, kPushTol);
+    o.bound_relax_factor = 0.0;
+    o.experimental.set("ipm.gradient_scaling", "true"); // the evaluation before the push
+    o.common.return_best = best;
+    return o;
+}
+
+// The same problem stated by pieces.
+struct PushedObjective {
+    static constexpr hven::Index kInputs = 1;
+    std::shared_ptr<const FeasibleBeforePush> of;
+    double value(hven::ConstVecRef v) const { return of->eval_f(v); }
+    void gradient(hven::ConstVecRef v, hven::VecRef g) const { of->eval_grad_f(v, g); }
+    void hessian(hven::ConstVecRef, hven::MatRef h) const { h(0, 0) = 1.0; }
+};
+struct PushedRow {
+    static constexpr hven::Index kInputs = 1, kOutputs = 1;
+    std::shared_ptr<const FeasibleBeforePush> of;
+    void value(hven::ConstVecRef v, hven::VecRef c) const { of->eval_g(v, c); }
+    void jacobian(hven::ConstVecRef v, hven::MatRef j) const { j(0, 0) = of->row(v[0]).slope; }
+    void hessian(hven::ConstVecRef v, hven::ConstVecRef lambda, hven::MatRef h) const {
+        h(0, 0) = lambda[0] * of->row(v[0]).curvature;
+    }
+};
+hven::Problem by_pieces(const std::shared_ptr<FeasibleBeforePush> &nlp) {
+    const Eigen::MatrixXi zero = Eigen::MatrixXi::Zero(1, 1);
+    hven::AssemblyDeclaration d(1);
+    d.add_objective(PushedObjective{nlp}, zero);
+    d.add_inequality(PushedRow{nlp}, zero, zero);
+    d.set_bounds(0, -std::numeric_limits<double>::infinity(), -1000.0);
+    return hven::Problem(std::move(d));
+}
+
+TEST(RestorationVerdict, AFeasiblePointEvaluatedEarlierRulesOutInfeasible) {
+    // The rows reach the solver in four ways; each must show them.
+    for (const std::string route : {"nlp", "pieces", "program", "model"}) {
+        for (const double edge : {0.0, 5e-6}) {
+            SCOPED_TRACE(testing::Message() << route << ", " << edge);
+            const auto nlp = std::make_shared<FeasibleBeforePush>(edge);
+            const hven::detail::NlpProblemModel model(nlp);
+            // Forwards the model, and is none that shows its own rows.
+            const hven::detail::FeasiblePointWitness plain(model);
+            hven::Problem problem =
+                route == "nlp"      ? hven::Problem(nlp)
+                : route == "pieces" ? by_pieces(nlp)
+                : route == "program"
+                    ? hven::detail::problem_from_program(hven::detail::make_nlp_program(nlp))
+                    : hven::detail::problem_from_model(plain);
+            hven::IpmSolver solver(pushing_options());
+            const hven::IpmResult r = solver.solve(problem, kAtTheEdge);
+            ASSERT_EQ(nlp->smallest_row, edge) << "PREMISE: the start was evaluated";
+            ASSERT_GT(r.counters.restoration_entries, 0) << "PREMISE";
+            EXPECT_GT(nlp->row(r.x[0]).value, kPushTol);
+            if (edge <= kPushTol) {
+                EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+                EXPECT_EQ(r.stop_reason, hven::StopReason::kNone);
+                EXPECT_NE(r.message.find("had evaluated feasible points"), std::string::npos)
+                    << r.message;
+            } else {
+                EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+                EXPECT_EQ(r.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+            }
+            // The judge ends with the solve, also with one that throws.
+            EXPECT_EQ(hven::detail::ProblemAccess::show_rows_to(problem, nullptr), nullptr);
+            solver.set_iteration_callback([](const hven::IterationEvent &) -> hven::CallbackAction {
+                throw std::runtime_error("the caller's own");
+            });
+            EXPECT_THROW((void)solver.solve(problem, kAtTheEdge), std::runtime_error);
+            EXPECT_EQ(hven::detail::ProblemAccess::show_rows_to(problem, nullptr), nullptr);
+        }
+    }
+}
+
+TEST(RestorationVerdict, ABoundAtTheThresholdIsAbsentToTheJudge) {
+    // x >= -1000 lies at infinite_bound = 1000 and is read as absent; at 2000 it is real.
+    for (const double threshold : {1000.0, 2000.0}) {
+        SCOPED_TRACE(threshold);
+        const auto nlp = std::make_shared<FeasibleBeyondBound>(0.0);
+        hven::IpmOptions o = pushing_options();
+        o.common.infinite_bound = threshold;
+        const hven::IpmResult r = solve(o, nlp, hven::Vec::Constant(1, -1001.0));
+        if (threshold == 1000.0) {
+            ASSERT_LT(nlp->smallest_row, kPushTol) << "PREMISE: the start was evaluated";
+            EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+        } else {
+            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        }
+    }
+}
+
+TEST(RestorationVerdict, AFeasiblePointIsJudgedInCallerUnits) {
+    // The slope at the start is about -1616, so the solver works with 0.06 times the row: both
+    // starts are within the tolerance there, and only the second is for the caller.
+    const double factor = 100.0;
+    for (const double edge : {5e-6, 5e-7}) {
+        SCOPED_TRACE(edge);
+        const auto nlp = std::make_shared<FeasibleBeforePush>(edge, factor);
+        ASSERT_LT(edge * 100.0 / std::abs(nlp->row(-1000.0).slope), kPushTol) << "PREMISE";
+        const hven::IpmResult r = solve(pushing_options(), nlp, kAtTheEdge);
+        ASSERT_EQ(nlp->smallest_row, edge) << "PREMISE: the start was evaluated";
+        ASSERT_GT(r.counters.restoration_entries, 0) << "PREMISE";
+        EXPECT_EQ(r.status, edge <= kPushTol ? SolveStatus::kStalled : SolveStatus::kInfeasible)
+            << r.message;
+    }
+}
+
+TEST(RestorationVerdict, ASecondSolveHoldsNoFeasiblePointOfTheFirst) {
+    const auto nlp = std::make_shared<FeasibleBeforePush>(0.0);
+    hven::IpmSolver solver(pushing_options());
+    hven::Problem problem(nlp);
+    const hven::IpmResult first = solver.solve(problem, kAtTheEdge);
+    ASSERT_EQ(first.status, SolveStatus::kStalled) << first.message;
+
+    nlp->smallest_row = std::numeric_limits<double>::infinity();
+    const hven::IpmResult second = solver.solve(problem, hven::Vec::Constant(1, -1001.0));
+    ASSERT_GT(nlp->smallest_row, kPushTol) << "PREMISE: no feasible point this time";
+    EXPECT_EQ(second.status, SolveStatus::kInfeasible) << second.message;
+}
+
+// With `common.return_best` the best iterate comes back, as at every kStalled exit, and the last
+// event describes that point. The word changes nothing else: the same evaluations, and a phase that
+// follows starts where restoration ended.
+TEST(RestorationVerdict, AFeasiblePointEvaluatedEarlierChangesTheWordAlone) {
+    for (const bool two_phases : {false, true}) {
+        SCOPED_TRACE(two_phases ? "two phases" : "one phase");
+        hven::IpmResult never;
+        for (const auto mode : {hven::ReturnBest::kNever, hven::ReturnBest::kOnAnyNonOptimal}) {
+            const bool best = mode == hven::ReturnBest::kOnAnyNonOptimal;
+            hven::IpmOptions o = pushing_options(mode);
+            if (two_phases)
+                o.phases = {hven::IpmPhase::kOptimize, hven::IpmPhase::kOptimize};
+            const auto nlp = std::make_shared<FeasibleBeforePush>(0.0);
+            hven::Vec last;
+            const hven::IpmResult r =
+                solve(o, nlp, kAtTheEdge, [&last](const hven::IterationEvent &e) {
+                    last = e.x;
+                    return hven::CallbackAction::kContinue;
+                });
+            EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+            EXPECT_EQ(r.returned_best_iterate, best);
+            EXPECT_EQ(last[0], r.x[0]);
+            EXPECT_EQ(r.f, nlp->eval_f(r.x));
+            EXPECT_EQ(r.g.size(), best ? 1 : 0); // restoration's rows and residuals are not shown
+            EXPECT_EQ(std::isnan(r.feasibility), !best);
+            for (const hven::IpmPhaseReport &phase : r.phases) {
+                ASSERT_TRUE(phase.ran);
+                EXPECT_EQ(phase.status, SolveStatus::kStalled);
+                EXPECT_EQ(phase.stop_reason, hven::StopReason::kNone);
+            }
+            if (!best) {
+                never = r;
+                continue;
+            }
+            EXPECT_NE(r.x[0], never.x[0]) << "PREMISE: the best iterate is not the last one";
+            EXPECT_EQ(r.iterations, never.iterations);
+            EXPECT_EQ(r.work.objective_evals, never.work.objective_evals);
+            EXPECT_EQ(r.work.constraint_evals, never.work.constraint_evals);
+            for (std::size_t i = 0; i < r.phases.size(); ++i)
+                EXPECT_EQ(r.phases[i].iterations, never.phases[i].iterations);
+        }
+    }
+}
+
 // The smallest case: violation 1e-3 at every point near the start, a thousand times the
 // feasibility tolerance and ten times the phase's failure threshold, so the phase's
 // classification is kInfeasible. Before 0.2.3: kOptimal after 3 iterations.
@@ -328,6 +607,9 @@ TEST(RestorationVerdict, EveryConvergedVerdictHoldsForTheOriginalProblem) {
         o = {};
         o.phases = {hven::IpmPhase::kSolve, hven::IpmPhase::kOptimize};
         configurations.emplace_back("solve, optimize", o);
+        o = {};
+        o.phases = {hven::IpmPhase::kOptimize, hven::IpmPhase::kOptimize};
+        configurations.emplace_back("optimize, optimize", o);
     }
     for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"})
         configurations.emplace_back(preset, hven::ipm_preset(preset));
@@ -497,14 +779,16 @@ TEST(RestorationVerdict, APointWithinTheFeasibilityToleranceIsNoEvidenceOfInfeas
             EXPECT_EQ(above.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
         }
 
-        // The declared variable bounds count too: the program's own bound moves past the point once
-        // the solver has recorded its own, so the rows alone are within the tolerance.
+        // Move the declared bound after the solver records its box and before it reads any rows.
         const auto program = hven::detail::make_nlp_program(within);
+        struct ShiftBound : hven::TraceSink {
+            explicit ShiftBound(double &lower) : lower_(lower) {}
+            void on_solve_begin(const hven::SolveBeginTraceEvent &) override { lower_ = 0.25; }
+            double &lower_;
+        } shift(program->x_lower_[0]);
+        o.experimental.set("ipm.gradient_scaling", "false");
         hven::IpmSolver solver(o);
-        solver.set_iteration_callback([&](const hven::IterationEvent &) {
-            program->x_lower_[0] = 0.25;
-            return hven::CallbackAction::kContinue;
-        });
+        solver.attach_trace(&shift);
         const hven::IpmResult outside = solver.solve(hven::detail::problem_ref(*program), start);
         EXPECT_EQ(outside.status, SolveStatus::kInfeasible) << outside.message;
     }

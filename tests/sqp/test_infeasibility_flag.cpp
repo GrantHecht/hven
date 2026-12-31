@@ -22,6 +22,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
+#include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/feasible_point.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/nlp_problem_model.h>
@@ -1094,7 +1095,7 @@ TEST(FeasiblePointHeld, ReturnBestLeadsToTheFeasiblePoint) {
 
 TEST(FeasiblePointJudge, AValueThatIsNotFiniteHoldsNothing) {
     const Vec lo = Vec::Constant(1, -kInf), up = Vec::Constant(1, kInf);
-    detail::FeasiblePointJudge judge(1e-6);
+    detail::FeasiblePointJudge judge(1e-6, detail::kDefaultInfiniteBound);
     const double nan = std::numeric_limits<double>::quiet_NaN();
     EXPECT_TRUE(judge.inequalities_hold(Vec{{0.0, -1.0}}));
     EXPECT_FALSE(judge.inequalities_hold(Vec{{0.0, -kInf}})) << "a row that is -Inf";
@@ -1112,13 +1113,25 @@ TEST(FeasiblePointJudge, AValueThatIsNotFiniteHoldsNothing) {
 
 TEST(FeasiblePointJudge, TheBoundsBelongToIt) {
     const Vec lo = Vec::Zero(1), up = Vec::Ones(1);
-    detail::FeasiblePointJudge within(1e-6);
+    detail::FeasiblePointJudge within(1e-6, detail::kDefaultInfiniteBound);
     within.rows_hold_at(Vec::Constant(1, 1.0 + 5e-7), lo, up);
     EXPECT_TRUE(within.held());
-    detail::FeasiblePointJudge past(1e-6);
+    detail::FeasiblePointJudge past(1e-6, detail::kDefaultInfiniteBound);
     past.rows_hold_at(Vec::Constant(1, 1.0 + 2e-6), lo, up);
     past.rows_hold_at(Vec::Constant(1, -2e-6), lo, up);
     EXPECT_FALSE(past.held());
+}
+
+TEST(FeasiblePointJudge, ABoundAtTheThresholdIsAbsent) {
+    const Vec lo = Vec::Zero(1), up = Vec::Constant(1, 10.0);
+    // The upper bound lies at the threshold, so it is read as absent.
+    detail::FeasiblePointJudge absent(1e-6, 10.0);
+    absent.rows_hold_at(Vec::Constant(1, 11.0), lo, up);
+    EXPECT_TRUE(absent.held());
+    // Under a larger threshold the same upper bound is real.
+    detail::FeasiblePointJudge present(1e-6, 20.0);
+    present.rows_hold_at(Vec::Constant(1, 11.0), lo, up);
+    EXPECT_FALSE(present.held());
 }
 
 /// x in [0, 1] and four rows of x: x - 0.5 = 0, x <= 0.75, -1 <= x - 0.25 <= 0.5 and a free one.
@@ -1150,7 +1163,7 @@ bool held_at_the_middle(double free_row, double eq_miss, double range_miss) {
     nlp->eq_miss = eq_miss;
     nlp->range_miss = range_miss;
     const detail::NlpProblemModel model(nlp);
-    detail::FeasiblePointJudge judge(1e-6);
+    detail::FeasiblePointJudge judge(1e-6, detail::kDefaultInfiniteBound);
     model.show_rows_to(&judge);
     Vec ce;
     model.eval_ce_in_place(Vec{{0.5}}, ce);
@@ -1173,7 +1186,7 @@ TEST(FeasiblePointJudge, RowsAlreadyInTheModelsCacheAreNotTakenUnseen) {
     const Vec x{{0.5}};
     Vec ce;
     model.eval_ce_in_place(x, ce);
-    detail::FeasiblePointJudge judge(1e-6);
+    detail::FeasiblePointJudge judge(1e-6, detail::kDefaultInfiniteBound);
     model.show_rows_to(&judge);
     model.eval_ce_in_place(x, ce);
     EXPECT_TRUE(judge.held());
@@ -1186,7 +1199,7 @@ TEST(FeasiblePointJudge, AColumnScaledSolveShowsItsPointInTheUsersUnits) {
     m.iq = [](const Vec &) { return Vec{{-1.0}}; };
     const detail::FeasiblePointWitness witness(m);
     const detail::ColumnScaledModel scaled(witness, Vec::Constant(1, 100.0));
-    detail::FeasiblePointJudge judge(1e-6);
+    detail::FeasiblePointJudge judge(1e-6, detail::kDefaultInfiniteBound);
     witness.show_rows_to(&judge);
     Vec ci;
     scaled.eval_ci_in_place(Vec::Constant(1, 1.0 + 5e-8), ci); // 100 + 5e-6
@@ -1203,7 +1216,7 @@ TEST(FeasiblePointHeld, TheWitnessShowsAPointOnlyWithBothBlocksReadThere) {
     for (const bool equality_first : {false, true}) {
         SCOPED_TRACE(equality_first);
         const detail::FeasiblePointWitness w(m);
-        detail::FeasiblePointJudge judge(1e-6);
+        detail::FeasiblePointJudge judge(1e-6, detail::kDefaultInfiniteBound);
         w.show_rows_to(&judge);
         (void)w.eval_ce(Vec{{0.0}});
         (void)w.eval_ci(Vec{{1.0}});
@@ -1234,7 +1247,7 @@ TEST(FeasiblePointHeld, APointWhoseJacobianThrowsInAFullEvaluationIsShown) {
     detail::NlpModelAssembly bridge(
         std::shared_ptr<const detail::NlpModel>(std::shared_ptr<void>(), &w));
     detail::AssemblyEvalSeam seam(bridge);
-    detail::FeasiblePointJudge judge(1e-6);
+    detail::FeasiblePointJudge judge(1e-6, detail::kDefaultInfiniteBound);
     w.show_rows_to(&judge);
     armed = true;
     EXPECT_THROW((void)seam.eval_nlp(Vec::Zero(1), Vec(), Vec()), EvaluationError);

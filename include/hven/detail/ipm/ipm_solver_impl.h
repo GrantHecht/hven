@@ -119,6 +119,7 @@ class BarrierGovernor;
 class RecoveryChain;
 class SocRecovery;
 class RestorationStrategy;
+class FeasiblePointJudge;
 struct ProgressMeasures;
 struct FeasibilityStallDetector;
 
@@ -308,7 +309,8 @@ class IpmSolverImpl {
     /// PHASE-LOCAL and exact: reset to kNone at each phase start, written only
     /// from that phase's own loop, and never derived from a per-CALL field. The
     /// loop has five exits and the label covers each of them: the restoration
-    /// locally-infeasible break (kRestorationLocallyInfeasible), the
+    /// locally-infeasible break (kRestorationLocallyInfeasible; kNone, the
+    /// verdict kStalled, where a feasible point had been evaluated), the
     /// converge-check early exit (kNone -- that phase's verdict is the whole
     /// explanation), the terminal conjunction (kStageStalled if the stall fired
     /// this iteration, kIterationLimit if this was the cap iteration AND the
@@ -686,6 +688,8 @@ class IpmSolverImpl {
     ///        or nullptr (concatenation). Installed by the public handle for
     ///        the duration of one solve.
     void set_callback_rows(const Problem *problem) noexcept { this->callback_rows_ = problem; }
+    /// @brief The judge of the public solve in flight; null ends it (FeasiblePointScope).
+    void set_feasible_point_judge(const FeasiblePointJudge *judge) noexcept { judge_ = judge; }
 
     /// @brief The payload mask the installed callback declared, or
     ///        the default mask when none is installed.
@@ -1582,6 +1586,9 @@ class IpmSolverImpl {
     // The Problem the public handle is solving, for the row-space `lambda` of an
     // event; null on every internal route (concatenation). Not owned.
     const Problem *callback_rows_ = nullptr;
+    // The judge of the public solve in flight, read where a phase would end kInfeasible; null on
+    // every internal route. Not owned.
+    const FeasiblePointJudge *judge_ = nullptr;
     // The event's composed `lambda`, `g` and `violation`, reused across events.
     Eigen::VectorXd event_lambda_scratch_;
     Eigen::VectorXd event_g_scratch_;

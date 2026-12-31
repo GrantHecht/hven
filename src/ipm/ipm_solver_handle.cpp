@@ -19,6 +19,7 @@
 #include <hven/detail/ipm/ipm_solver_impl.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/callback_rows.h>
+#include <hven/detail/solver/feasible_point_scope.h>
 #include <hven/detail/solver/result_message.h>
 
 using namespace hven::detail;
@@ -141,6 +142,7 @@ IpmResult IpmSolver::solve(Problem &problem, ConstVecRef x0_in, const WarmStart 
         NonLinearProgram &program =
             detail::ProblemAccess::ipm_program(problem, engine.options().common.infinite_bound);
         const detail::CallbackRowsScope rows(engine, problem);
+        const detail::FeasiblePointScope judged(engine, problem);
         IpmResult result = warm.empty() ? engine.solve(program, x0, budget)
                                         : engine.solve(program, x0, warm, budget);
         finish_result(engine, problem, budget, result);

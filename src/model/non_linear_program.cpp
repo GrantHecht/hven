@@ -17,6 +17,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/model/feasible_point.h>
 #include <hven/detail/model/non_linear_program.h>
 #include <hven/detail/util/timer.h>
 #include <hven/model/solver_indexing_data.h>
@@ -3054,6 +3055,14 @@ void hven::detail::NonLinearProgram::assemble_unscaled(const CandidatePoint &poi
             static_cast<std::uint32_t>(kRequestFirstOrderKkt),
             static_cast<std::uint32_t>(kRequestConstraintKkt),
             static_cast<std::uint32_t>(kRequestFullKkt), refused_shape_name(request)));
+    }
+
+    // The declared rows, whole (every partition has joined) and in the caller's units (scaling and
+    // relaxation come after). The fixing rows are left out: the bounds speak for their variables.
+    if (this->judge_ != nullptr && has_request(request, EvalRequest::kConstraintValues)) {
+        this->judge_->read(Xf, this->x_lower_, this->x_upper_,
+                           arena_vector(rhs.equality_residuals).head(this->user_equal_cons_),
+                           arena_vector(rhs.inequality_residuals));
     }
 
     // size_ is not validated on the engine path; identity and non-emptiness

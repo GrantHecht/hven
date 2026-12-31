@@ -107,8 +107,8 @@ struct ProblemAccess {
 
     /// @brief Shows every evaluation of the problem's rows to @p judge from here on, null ending
     ///        it, and returns the judge there was: for the time of one solve, after sqp_target()
-    ///        (which can build the model anew). A Problem from a bridge or from pieces is not
-    ///        judged.
+    ///        or ipm_program() (which can build the model or the program anew). A Problem from a
+    ///        bridge is not judged.
     static FeasiblePointJudge *show_rows_to(Problem &problem, FeasiblePointJudge *judge) noexcept;
 
     /// @brief The SQP's form, refreshed for this solve.

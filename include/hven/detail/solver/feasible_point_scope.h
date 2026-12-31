@@ -11,12 +11,13 @@
 namespace hven::detail {
 
 /// @brief One solve's judge, given to @p engine and to @p problem for its scope and taken from
-///        both on every exit, a throw included. After ProblemAccess::sqp_target, which can build
-///        the problem's model anew.
+///        both on every exit, a throw included. After ProblemAccess::sqp_target or ipm_program,
+///        which can build the problem's model or program anew.
 template <class Engine> class FeasiblePointScope {
   public:
     FeasiblePointScope(Engine &engine, Problem &problem)
-        : engine_(engine), problem_(problem), judge_(engine.options().common.feasibility_tol),
+        : engine_(engine), problem_(problem),
+          judge_(engine.options().common.feasibility_tol, engine.options().common.infinite_bound),
           before_(ProblemAccess::show_rows_to(problem, &judge_)) {
         engine_.set_feasible_point_judge(&judge_);
     }

@@ -13,6 +13,13 @@
   `HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may use (CPU affinity
   counted, hyperthreads not), with at least 1; a positive count is used as it is. The constructor
   no longer lowers a count you set.
+- The interior-point solver no longer ends `infeasible` once it has evaluated a point that meets
+  your constraints and bounds within `feasibility_tol`. It then ends `stalled` with stop reason
+  `kNone`, as the SQP solver does, and the message says so. The returned point can still violate
+  the constraints ([known limitation 38](docs/known-limitations.md)). The path of the solve is
+  unchanged; with `common.return_best` set to `kOnAnyNonOptimal`, a solve that now ends `stalled`
+  returns its best point as every other stalled solve does, where an `infeasible` end returned the
+  last one.
 - Interior-point engine: a change through `set_options` of `linear.dense_policy`, or of
   `common.threads` under `linear.conditional_reproducibility` (MKL), now takes effect on the next
   solve of the same program. Before, that solve kept the old factorization setup.

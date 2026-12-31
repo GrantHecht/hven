@@ -338,9 +338,10 @@ struct SolveResult {
     ///        Ipopt's sign convention (L = f + lambda^T g - z^T x); for a pieces
     ///        problem [equality rows | inequality rows], with L = f +
     ///        lambda^T [c_E; c_I] - z^T x. Empty when unmeasured.
-    ///        Interior-point engine at kInfeasible: lambda, z and warm_start are those of the
-    ///        restoration problem, g is empty and the three diagnostics below are NaN. Do not
-    ///        seed the next solve with that export.
+    ///        Interior-point engine at kInfeasible, and at kStalled with stop reason kNone unless
+    ///        returned_best_iterate: lambda, z and warm_start are those of the restoration
+    ///        problem, g is empty and the three diagnostics below are NaN. Do not seed the next
+    ///        solve with that export.
     Vec lambda;
     /// @brief Bound multipliers at @ref x: z = z_lower - z_upper, so an entry is
     ///        >= 0 at an active lower bound and <= 0 at an active upper bound.

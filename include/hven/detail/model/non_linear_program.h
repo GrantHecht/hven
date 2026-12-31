@@ -43,6 +43,8 @@
 
 namespace hven::detail {
 
+class FeasiblePointJudge;
+
 /// Smallest per-partition KKT element count worth dispatching for. Below it the
 /// thread-dispatch overhead dominates the work, so the partition count is capped
 /// at num_user_kkt_elems_ / this.
@@ -928,6 +930,10 @@ struct NonLinearProgram : public NlpAssembly {
     /// vals_scratch_[thrnum] entries). Resized in place (assign() re-zeros
     /// without a realloc once sized to num_partitions_).
     std::vector<double> vals_scratch_;
+
+    /// The judge every assemble() that forms the rows shows them to; null: none. Not owned:
+    /// ProblemAccess::show_rows_to sets it for one solve, on a Problem of pieces or a program.
+    FeasiblePointJudge *judge_ = nullptr;
 
     /// Evaluation passes run on this program, by the quantities each pass forms.
     /// Counted at the top of every pass, so the eval_ entry points, assemble() and
