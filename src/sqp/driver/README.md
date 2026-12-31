@@ -7,7 +7,7 @@ Files of this folder are named alone; others by their path below `src/` or `incl
 
 1. Public calls, options, taking in a warm start: `sqp_solver.cpp`.
 2. With variable scaling on, the solve runs in scaled variables: `sqp_scaled_solve.cpp`
-   (the rule for the factors: `detail/sqp/column_scaling.h`).
+   (the column factors are computed by `compute_column_scaling` in `sqp/problem_scaling.cpp`).
 3. Start of a solve: warm-start checks, start point, objective and row scaling
    (`sqp/problem_scaling.cpp`), first evaluation: `sqp_start.cpp`.
 4. The loop over the iterations: `sqp_solver.cpp`. One iteration: `sqp_major.cpp`.

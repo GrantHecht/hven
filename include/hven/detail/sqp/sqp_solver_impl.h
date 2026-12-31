@@ -3072,7 +3072,7 @@ class SqpSolverImpl {
     /// (counted in `evals_values`) at the point the solve's ingest gate admits --
     /// warm.x when the warm start passes that gate, else x0, projected iff
     /// SqpOptions::project_start_point -- computes the factors
-    /// (detail/sqp/column_scaling.h) and, when they are installed, solves a fresh
+    /// (compute_column_scaling, in sqp/problem_scaling.cpp) and, when installed, solves a fresh
     /// bridge and seam over a ColumnScaledModel of `bridge.model()` from x0 / d with
     /// the warm start mapped in. The answer is mapped out by map_column_scaled_answer,
     /// inside solve_impl and before its `sqp.solve.end` emission; the decision rides

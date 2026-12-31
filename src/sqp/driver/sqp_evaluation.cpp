@@ -2,8 +2,9 @@
 // (see LICENSE).
 
 // sqp_evaluation.cpp -- measures a point: model values, KKT residuals, prices. Also here, shared by
-// several files: the screens of a subproblem's data and the projection onto its box. Not
-// here: building subproblems (sqp_subproblem.cpp), the end of a solve (sqp_termination.cpp).
+// several files: the screens of a subproblem's data and the projection onto its box. A trial point
+// that the model cannot evaluate is caught here (trial_values). Not here: building subproblems
+// (sqp_subproblem.cpp), the end of a solve (sqp_termination.cpp).
 
 #include "sqp_evaluation.h"
 

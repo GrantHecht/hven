@@ -3,8 +3,9 @@
 
 // sqp_scaled_solve.cpp -- the solve in scaled variables, and the way back. A whole solve runs in
 // it (sqp_solver.cpp). Not here: objective and row scaling, installed at the start
-// (sqp_start.cpp); the rule for the column factors (detail/sqp/column_scaling.h); the automatic
-// scaling of the problem (sqp/problem_scaling.cpp).
+// (sqp_start.cpp); the column factors (compute_column_scaling) and the scaled model
+// (ColumnScaledModel), which are in sqp/problem_scaling.cpp with the automatic scaling of the
+// problem.
 
 #include <cassert>
 #include <cmath>
@@ -90,7 +91,8 @@ static detail::ColumnScaling carried_column_scaling(const Vec &f) {
 
 // ===========================================================================
 // THE COLUMN LAYER'S DRIVER-SIDE HALF. detail/sqp/column_scaling.h
-// carries the transformation, the rule and the scaled model; this is the one entry
+// describes the transformation and the rule and declares the scaled model (the code is
+// in sqp/problem_scaling.cpp); this is the one entry
 // that decides the factors, runs solve_impl in the scaled variables, and maps the
 // answer back. It sits OUTSIDE solve_impl so that everything inside -- the trust
 // region, the funnel, SOC, the elastic ladder and restoration (whose feasibility
