@@ -156,63 +156,6 @@ bool crash_basis_seed(const QpProblem &qp, double feas_tol, QpSolution &seed, In
     return rows > 0 || bounds > 0;
 }
 
-bool qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol) {
-    switch (qs.status) {
-    case QpStatus::kNumericalError:
-    case QpStatus::kIterationLimit:
-    case QpStatus::kInexact: // resolved before any consumer reads it; a failure if not
-        break;
-    case QpStatus::kOptimal:
-    case QpStatus::kInfeasible:
-        return false;
-    }
-    if (qs.x.size() != qp.n() || !qs.x.allFinite()) {
-        return false;
-    }
-    for (Index i = 0; i < qp.n(); ++i) {
-        if (qs.x(i) < qp.lower(i) - bound_tol || qs.x(i) > qp.upper(i) + bound_tol) {
-            return false;
-        }
-    }
-    return true;
-}
-
-double retry_regularization(double primal_regularization) {
-    return std::min(kRetryRegularizationCap, kRetryRegularizationFactor * primal_regularization);
-}
-
-detail::RetryRung choose_retry_rung(const RetryRungInputs &in) {
-    const auto unused = [&](RetryRung r) { return (in.used & static_cast<std::uint8_t>(r)) == 0; };
-    // R1 only when the shrink CUTS the failed walk: its window was active, or its reach exceeds
-    // the shrunk radius. Otherwise the retry would replay the failure.
-    if (unused(RetryRung::kShrink) && (in.window_active || in.step_inf > in.shrunk_radius)) {
-        return RetryRung::kShrink;
-    }
-    // R2 only after a start with a side, or one made for a warm start: else the cold start IS it.
-    if (unused(RetryRung::kCold) && in.warm_nonempty) {
-        return RetryRung::kCold;
-    }
-    // R3 and R4 change the walk's engine or override, so only a walk failure takes them.
-    if (!in.walk_owned) {
-        return RetryRung::kNone;
-    }
-    if (unused(RetryRung::kAlgebra)) {
-        return RetryRung::kAlgebra;
-    }
-    // R4 only after a dependent-blocker or zero-motion termination, and only when the raised
-    // value differs from the configured one.
-    if (unused(RetryRung::kRegularization) && in.dependent_or_zero_motion &&
-        retry_regularization(in.primal_regularization) != in.primal_regularization) {
-        return RetryRung::kRegularization;
-    }
-    return RetryRung::kNone;
-}
-
-bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible) {
-    return (qp_status == QpStatus::kNumericalError || qp_status == QpStatus::kIterationLimit) &&
-           feasible;
-}
-
 bool trust_region_floor_exit_applies(bool feasible, double f, double pred) {
     // Negation-safe: a NaN pred refuses the exit (the gates' own comparisons are negation-safe).
     return feasible && pred <= kNoiseFloorFactor * std::numeric_limits<double>::epsilon() *
