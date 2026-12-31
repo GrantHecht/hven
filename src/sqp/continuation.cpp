@@ -8,6 +8,7 @@
 
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/continuation.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
 
 using namespace hven::detail;
@@ -86,6 +87,8 @@ void validate(const ParametricNlpModel &model, const Vec &p0, const Vec &p1,
 ContinuationResult detail::run_continuation(ParametricNlpModel &model, const Vec &p0, const Vec &p1,
                                             SqpSolver &driver, const ContinuationOptions &opts) {
     continuation_detail::validate(model, p0, p1, opts);
+    // Before the model is posed at p0: the running solve may be on this model.
+    SqpSolverAccess::impl(driver).refuse_public_solve_in_flight();
 
     ContinuationResult out;
 

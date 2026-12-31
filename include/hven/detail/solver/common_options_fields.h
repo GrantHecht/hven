@@ -30,21 +30,28 @@
       "(complementarity) measure. The SQP engine reads it against its\n"                           \
       "stationarity measure and its NLP complementarity. Each engine compares it\n"                \
       "with its own measure, reported under its result's `convergence` fields.\n"                  \
+      "On a scaled SQP solve the stationarity is held to it in your units too.\n"                  \
+      "The test is made in double precision: the true stationarity can exceed this\n"              \
+      "value by the rounding of the terms it sums, and the reported one carries the\n"             \
+      "same rounding (docs/options-reference.md, \"What `optimality_tol` and\n"                     \
+      "`feasibility_tol` test\").\n"                                                                \
       "Default 1e-6. Must be finite and > 0.")                                                     \
     X(feasibility_tol, r_gt(0.0),                                                                  \
-      "Feasibility tolerance on the equality and inequality residuals; the SQP also uses it as "   \
+      "Feasibility tolerance on the equality and inequality residuals and on the violation of "    \
+      "the variable bounds as declared; the SQP also uses it as "                                  \
       "the bound-activity tolerance of its stationarity measure.\n"                                \
       "\n"                                                                                         \
-      "Feasibility tolerance: the equality and inequality residuals. The SQP\n"                    \
+      "Feasibility tolerance: the equality and inequality residuals and the\n"                     \
+      "violation of the variable bounds as declared. The SQP\n"                                    \
       "engine also uses it as the bound-activity tolerance of its stationarity\n"                  \
       "measure. Default 1e-6. Must be finite and > 0.")                                            \
     X(max_iterations, r_closed(c.engine == OptionEngine::kIpm ? 1.0 : 0.0, 2147483647.0),          \
       "Iteration cap: per phase of `phases` on the IPM, subproblems solved (restoration "          \
       "included) on the SQP. A SolveBudget can only tighten it.\n"                                 \
       "\n"                                                                                         \
-      "Iteration cap. The interior-point engine applies it PER PHASE of\n"                         \
-      "`IpmOptions::phases` (its default is 1000); the SQP engine counts\n"                        \
-      "subproblems solved, restoration majors included (its default is 100). A\n"                  \
+      "Iteration cap. Default 1000 on both engines. The interior-point engine\n"                   \
+      "applies it PER PHASE of `IpmOptions::phases`; the SQP engine counts\n"                      \
+      "subproblems solved, restoration majors included. A\n"                                       \
       "`SolveBudget::max_iterations` can only tighten it. Must be >= 1 on the\n"                   \
       "interior-point engine and >= 0 on the SQP engine.")                                         \
     X(max_factorizations, r_ge(0.0),                                                               \
@@ -63,11 +70,12 @@
       "\n"                                                                                         \
       "Wall-clock limit in seconds, measured from solve entry. Read at iteration\n"                \
       "boundaries; reaching it ends the solve with `SolveStatus::kTimeLimit` at\n"                 \
-      "the current iterate. NOT REPRODUCIBLE: the iteration a timed-out solve stops\n"             \
-      "at depends on the machine and its load, so a run that must be repeatable\n"                 \
-      "(a benchmark, a regression baseline) leaves this empty and bounds work with\n"              \
-      "`max_factorizations` or `max_iterations`. Empty (the default) is no limit.\n"               \
-      "An engaged value must be finite and > 0.")                                                  \
+      "the current iterate. The SQP's active-set kernel, its default QP engine, reads\n"      \
+      "it inside a subproblem as well. NOT REPRODUCIBLE: the iteration a timed-out\n"             \
+      "solve stops at depends on the machine and its load, so a run that must be\n"               \
+      "repeatable (a benchmark, a regression baseline) leaves this empty and bounds\n"            \
+      "work with `max_factorizations` or `max_iterations`. Empty (the default) is no\n"           \
+      "limit. An engaged value must be finite and > 0.")                                           \
     X(verbosity, r_any(),                                                                          \
       "Console output; each rung prints what the one below it prints.\n"                           \
       "\n"                                                                                         \

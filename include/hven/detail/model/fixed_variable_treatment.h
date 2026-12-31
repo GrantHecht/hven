@@ -25,14 +25,20 @@ inline const char *fixed_variable_treatment_name(IpmFixedVariableTreatment treat
 }
 
 /// Default widening of every finite, non-fixing variable bound: b moves outward
-/// by this factor times max(1, |b|). Ipopt's bound_relax_factor default. Equal
-/// to `IpmOptions{}.bound_relax_factor` (pinned in src/ipm/ipm_options.cpp).
+/// by this factor times max(1, |b|), at most the cap configure_variable_treatment is given. Ipopt's
+/// bound_relax_factor default. Equal to `IpmOptions{}.bound_relax_factor` (pinned in
+/// src/ipm/ipm_options.cpp).
 inline constexpr double kDefaultBoundRelaxFactor = 1.0e-8;
 
+/// The most any bound is moved, whatever the factor: Ipopt caps the same move at its
+/// constr_viol_tol, 1e-4 by default (OrigIpoptNLP::relax_bounds). hven's solver lowers it to its
+/// own feasibility tolerance, so that a point inside the moved bounds is within that tolerance of
+/// the declared ones.
+inline constexpr double kMaxBoundShift = 1.0e-4;
+
 /// Largest widening the options accept. The relaxed box is the one every barrier
-/// term divides by, so a large factor solves a measurably different problem than
-/// the one declared; a hundredth of max(1, |b|) is already far past any tolerance
-/// a caller would set.
+/// term divides by; the move is capped (kMaxBoundShift), so a factor above the cap
+/// has no further effect.
 inline constexpr double kMaxBoundRelaxFactor = 1.0e-2;
 
 } // namespace hven::detail

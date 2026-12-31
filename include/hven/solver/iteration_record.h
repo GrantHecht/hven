@@ -40,13 +40,14 @@ struct SqpElasticLadderRow {
     /// The main QP's status, before the ladder; under kIpqpFallback the interior-point tier's
     /// status at its escape.
     QpStatus main_status = QpStatus::kOptimal;
-    QpStatus rung_status = QpStatus::kOptimal; ///< The final rung's status.
-    double rho = 0.0;                          ///< The final rung's penalty.
-    Index rungs = 0;                           ///< Rungs climbed above the first.
+    /// The final rung's status; kInexact where its answer was taken only for its step.
+    QpStatus rung_status = QpStatus::kOptimal;
+    double rho = 0.0; ///< The final rung's penalty.
+    Index rungs = 0;  ///< Rungs climbed above the first.
     bool closed = false;
     bool reduced = false;
     bool promises_f = false;
-    double slack_l1 = 0.0; ///< l1 of the final rung's violations; 0 unless it is kOptimal.
+    double slack_l1 = 0.0; ///< l1 of the final rung's violations; 0 unless kOptimal or kInexact.
     bool exhausted = false;
     /// The first rung's penalty of the surviving ladder, as the placement rule resolved it (`rho`
     /// is the final rung's); after a certified fallback's floor retry, the floor. Report-only.
@@ -238,8 +239,9 @@ struct SqpIterationDiagnostics {
     /// solved and its point was evaluated.
     std::optional<double> soc_f;
     std::optional<double> soc_h;
-    /// The l1 violation of the QP's own linearized rows at the step p, in `h_trial`'s units; null
-    /// when the QP's rows are not the model's rows (equality-basis reduction) or p is not finite.
+    /// The l1 violation that the step p leaves in the linearized constraints, in `h_trial`'s units,
+    /// over all rows of the model, also those that the equality basis has set aside; null only when
+    /// p is not finite.
     std::optional<double> h_lin;
     /// QP minor iterations and factorizations the attempt charged, EXCLUDING a restoration
     /// phase's folded work: the main QP, any cap retry, every ladder rung and the SOC re-solve.
@@ -252,8 +254,9 @@ struct SqpIterationDiagnostics {
     /// informational, never asserted. A depth-1 row counts from the nested solve's own entry.
     double elapsed_seconds = 0.0;
     /// The provenance of `SqpIterationInfo::qp_second_order` on the same record; present iff it
-    /// is. Its `formulation` is kQuasiNewtonMixedLift when the attempt's QP was the quasi-Newton
-    /// lift's.
+    /// is. Its `formulation` is kQuasiNewtonMixedLift when the attempt's QP carried the
+    /// quasi-Newton Hessian: the lifted problem on the other engines, S and the two factors on
+    /// the active-set kernel.
     std::optional<QpSecondOrderDiagnostics> qp_second_order_diagnostics;
 };
 
@@ -275,14 +278,22 @@ struct IterationRecord {
     /// The three measures in the CALLER's units (the objective scale and, on an SQP solve,
     /// the row/column scaling mapped back; under column scaling each variable's residual
     /// is divided by its own column factor). Schema keys `stationarity_caller`,
-    /// `feasibility_caller`, `complementarity_caller`.
+    /// `feasibility_caller`, `complementarity_caller`. `stationarity_caller` is NaN on a row of
+    /// an interior-point feasibility phase (`IpmPhase::kSolve`) outside restoration: it is not
+    /// measured there.
     double stationarity_caller = 0.0;
     double feasibility_caller = 0.0;
     double complementarity_caller = 0.0;
     /// The three measures EXACTLY AS THE CONVERGENCE TEST COMPARES THEM with
     /// `optimality_tol` / `feasibility_tol` (the scaled problem's units; equal to the caller
     /// values on an unscaled solve). The console columns `stat feas comp` and the schema
-    /// keys `stationarity`, `feasibility`, `complementarity` print these.
+    /// keys `stationarity`, `feasibility`, `complementarity` print these. INTERIOR-POINT: both
+    /// feasibility members are the constraint rows alone; the test also compares the violation of
+    /// the declared variable bounds with `feasibility_tol`, which no member here holds, and on a
+    /// scaled solve (`objective_scale` other than 1, or `ipm.gradient_scaling`) the measures in
+    /// the caller's units with fixed bounds: stationarity 1, constraint violation 1e-4,
+    /// complementarity 1e-4. `stationarity` is 0 on a feasibility phase's row outside
+    /// restoration: it is not measured there.
     double stationarity = 0.0;
     double feasibility = 0.0;
     double complementarity = 0.0;

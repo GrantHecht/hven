@@ -1,0 +1,202 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+// optimality_state.h -- private to src/qp/kernel/. What the optimality phase keeps between and
+// within its iterations, beside the state it shares with the feasibility phases (solve.h).
+
+#include <cstdint>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include <hven/detail/qp/kernel/basis_layer.h>
+#include <hven/detail/qp/kernel/dual_limits.h>
+#include <hven/detail/qp/kernel/optimality_phase_seam.h>
+#include <hven/detail/qp/kernel/optimality_ratio.h>
+#include <hven/detail/qp/kernel/price_order.h>
+#include <hven/detail/qp/kernel/ray_certificate.h>
+#include <hven/detail/qp/kernel/reduced_factor.h>
+#include <hven/detail/qp/kernel/reduced_reuse.h>
+#include <hven/detail/qp/kernel/release_ledger.h>
+#include <hven/detail/qp/kernel/search_direction.h>
+
+namespace hven::detail::kernel {
+
+// Bits of OptimalityState::no_room.
+// It found no place: the factor was full, or a start took no more labels (start_limit()).
+inline constexpr std::uint8_t kPassedOver = 1;
+inline constexpr std::uint8_t kRefusedOnce = 2; // the factor was full at the minimizer on its line
+// From the second full step on, another is taken only if the largest reduced multiplier, in units
+// of its limit, is down to this part of what it was before the last step. In exact arithmetic the
+// multipliers are 0 after one step. A previous largest of 0 or beyond the range of numbers is not
+// halved by anything.
+inline constexpr double kNewtonGain = 0.5;
+
+// Full Newton steps before one is judged by its gain. The first brings the terms, and with them
+// the limits of the multipliers, to their size at the minimizer; in those units the second is
+// judged, and each later one too.
+inline constexpr int kFullNewtonSteps = 2;
+
+struct OptimalityState {
+    bool on = false; // the phase is running, or has ended the solve
+
+    // Every superbasic label is in the factor or is the carried one; all others are held as
+    // temporaries. Each label of the factor has passed the test of its pivot (reduced_factor.h)
+    // where it came in; an exchange does not repeat it. No certificate reads the factor.
+    cert::ReducedFactor reduced{0};
+    // Of the runs over M. It must not outlive this solve: the numbers by which it knows the factors
+    // do not tell two problems apart.
+    ReducedReuse reuse;
+    bool start_reduced = false; // the first factor is to be chosen
+    bool whole_refused = false; // no factor is formed at once any more in this solve: one was
+                                // refused, or one without an exchange since it was formed gave a
+                                // direction that is not finite
+    int newton_steps = 0;       // full ones since the labels of the factor, the basis or, by a
+                                // reset, x changed
+    double newton_size = 0.0;   // largest multiplier of these labels before the last of them
+    // A label just released was put back because its direction led uphill off its side. The next
+    // iteration makes the Newton step, however small the multipliers of these labels are; `asked`
+    // is set in that iteration.
+    bool ask_newton = false;
+    bool asked = false;
+    // Of the Newton step: the answer "stationary" was given at this x, for these labels and
+    // factors. A release ends it, new labels of the factor, a reset, a step that is made, new
+    // factors of the basis, the second chance and the lift of the bars.
+    bool stationary = false;
+    basis::Index stationary_factorization = 0;
+    basis::Index stationary_updates = 0;
+    // By label: the value of `changes` when it was last refused at a minimizer, or -1. With the
+    // same basis and labels the test of its pivot has the same answer: the matrix does not contain
+    // x.
+    std::vector<basis::Index> refused_at;
+    basis::Index changes = 0; // of the basis and of the labels of the factor
+    // In this iteration a factor that no exchange had updated was formed anew, because a solve with
+    // it had no finite result.
+    bool restarted = false;
+    // By label: it has gone back without a step, or its step cannot be made here. Whether an end
+    // needs it is asked at the choice. The mark holds like `stationary` for one x, one set of
+    // labels of the factor and one factorization, but a release does not clear it: the other labels
+    // have their turn.
+    std::vector<std::uint8_t> set_aside;
+    bool aside = false; // some are, and it holds
+    // By label: a barred label that drop_step() has put back stays held, whatever x, the basis, the
+    // factors and the phase do afterwards, until the bars are lifted, and after that to the end of
+    // the solve.
+    std::vector<std::uint8_t> stays_held;
+    bool bars_lifted = false; // once in a solve
+    // For the report: how often x has changed, by label the count at which it went back so last.
+    basis::Index moves_of_x = 0;
+    std::vector<basis::Index> went_back_at;
+    basis::Index aside_factorization = 0;
+    basis::Index aside_updates = 0;
+    bool only_aside = false; // of the last choice: they alone, and no refused label, forbid an end
+    std::vector<std::uint8_t> no_room; // by label, never cleared
+
+    // The superbasic label that has been released, or -1. `direction` is by label, 0 at every
+    // label that does not move: that of the carried label, whose own rate is +1 or -1, conjugate to
+    // the labels of the factor; or, if `newton` is set, the Newton direction on these. The first
+    // stays until a side is added or a repair changes the basis, the second for one step.
+    basis::Index carried = -1;
+    bool newton = false;
+    std::vector<double> direction;
+    // The label that the search for a way down has asked last, and its solves so far.
+    basis::Index asked_last = -1;
+    basis::Index search_solves = 0;
+    // What that label was before, for an end that finds no step of positive length: x has not moved
+    // then, and the label is put back.
+    basis::Index released = -1;
+    basis::LabelState released_from = basis::LabelState::kNonbasic;
+    bool moved = false;
+    TurnedRun turned_run;
+    // The releases of the whole solve, but for the second chance and the lift of the bars. `place`
+    // and `value` are those of the present choice: the working sides and the held labels, and the
+    // objective.
+#ifdef HVEN_TESTING
+    ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines,
+                         testing::OptimalityPhaseSeam::free_releases};
+#else
+    ReleaseLedger ledger;
+#endif
+    // The second chance, one in a solve, of the phase that needs it first: an empty ledger, and
+    // until the next real step the smallest label is released and the smallest one stops a step.
+    bool second_chance_used = false;
+    bool smallest_label = false;
+    PlaceKey place;
+    cert::ObjectiveRange value{};
+    // The factors the direction was formed with, and whether that of the carried label is to be
+    // formed anew. INVARIANT: `renew` only with carried >= 0. So the carried label is given up in
+    // one way alone, by let_go().
+    basis::Index factorization = 0;
+    basis::Index updates = 0;
+    bool renew = false;
+    // There is no carried label any more. Returns what it was, or -1.
+    basis::Index let_go() {
+        renew = false;
+        return std::exchange(carried, -1);
+    }
+
+    // Sides that the ratio test had passed over and that belong to the direction: they count for
+    // the rest of the iteration, as long as the direction stays.
+    std::vector<cert::RealSide> far;
+
+    std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
+    double largest_entry = 0.0;         // of H
+    // By structural, of the last evaluation of the multipliers:
+    // the limits, and of the rows that the tests of the end would give the multiplier 0, sum |a_ij
+    // y_i| and their number.
+    std::vector<cert::ColumnLimit> limit;
+    std::vector<double> dropped_sum;
+    std::vector<basis::Index> dropped_count;
+    // The same sum with |d_j|, unless that has the right sign for the side of a nonbasic column.
+    std::vector<double> left_over;
+    std::vector<double> column_norm; // by structural, of the stored columns, rounded up
+    basis::Index longest_column = 0;
+    std::vector<double> weight; // by label (price_rule.h)
+
+    // The multipliers of the last evaluation, stored units, 0 where no side is held; empty if there
+    // was none since the phase last began.
+    std::vector<double> evaluated;
+
+    // Work space.
+    std::vector<std::uint8_t> side_counts; // by hard side of the ratio test: whatever its rate
+    std::vector<cert::RayLabel> role;      // by label
+    std::vector<double> whole_direction;   // by label
+    std::vector<double> correction;        // of it, by label: the sum of those made
+    std::vector<double> correction_low;    // its second part (cert::TwoPartVector)
+    std::vector<double> next_correction;
+    std::vector<double> price; // the multipliers of the corrected direction, by row
+    std::vector<double> price_low;
+    std::vector<double> next_price;
+    std::vector<double> no_price;        // 0 by row
+    std::vector<double> omega_basic;     // residuals by basic position
+    std::vector<double> omega_reduced;   // by label of the factor
+    std::vector<double> omega;           // both by label
+    std::vector<EnteringColumn> columns; // that can take the place of a basic label
+    std::vector<double> factor_entries;  // of these, the entries of the labels of the factor
+    std::vector<double> multiplier;      // by label
+    std::vector<double> residual;        // of the multipliers' equations, by basic position
+    // Labels whose multiplier is beyond the tolerance: temporaries and nonbasic ones, each with a
+    // certified sign or with an open one.
+    std::vector<cert::WeightedAmount> held;
+    std::vector<cert::WeightedAmount> held_open;
+    std::vector<cert::WeightedAmount> sides;
+    std::vector<cert::WeightedAmount> sides_open;
+
+    DirectionWork direction_work;
+
+    // All vectors. One that is missing is allocated anew in each solve, and nothing else.
+    [[nodiscard]] auto all() {
+        return std::tuple_cat(
+            direction_work.all(),
+            std::tie(refused_at, set_aside, stays_held, went_back_at, no_room, direction, far,
+                     gradient_error, limit, dropped_sum, dropped_count, left_over, column_norm,
+                     weight, evaluated, side_counts, role, whole_direction, correction,
+                     correction_low, next_correction, price, price_low, next_price, no_price,
+                     omega_basic, omega_reduced, omega, columns, multiplier, residual, held,
+                     held_open, sides, sides_open));
+    }
+};
+
+} // namespace hven::detail::kernel

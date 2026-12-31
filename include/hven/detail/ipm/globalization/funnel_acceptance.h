@@ -143,7 +143,8 @@ class FunnelAcceptance final : public SwitchingAcceptance {
     /// trial's absolute step a_max·rung: KLV 2026 Sec. 2.3.2 writes the trial as x + α d with α
     /// the multiplier of the whole direction, Algorithm 4 ends the ladder when α < α_min, and
     /// Theorem 1's line-search case uses Δf ≥ α σ m_f(d) > α_min σ m_f(d), which holds for α the
-    /// multiplier of the model's own d.
+    /// multiplier of the model's own d. The ladder's first trial is not compared with α_min, so
+    /// the second inequality is not ensured for it.
     double minimum_step_length(const ProgressMeasures &current, double slope) const override {
         (void)current;
         (void)slope;

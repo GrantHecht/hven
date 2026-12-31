@@ -21,9 +21,12 @@
 #include <hven/sqp/sqp_solver.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/sqp_walk.h"
 #include "trace/support/trace_battery.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using namespace hven_model_tests;
@@ -236,7 +239,7 @@ TEST(TraceMessagesSqp, RestorationEntryExitAndTheElasticLadderOnAnInfeasibleProb
     // THE ELASTIC EXHAUSTION ROUTE is this fixture's subject; with the elastic step's funnel
     // restoration on (2026-12 restoration speed) the refused elastic step requests restoration
     // before the ladder is exhausted, so the lever is off here.
-    SqpOptions o = sqp_quiet();
+    SqpOptions o = with_sqp_walk(sqp_quiet());
     o.advanced.elastic_funnel_restoration = false;
     SqpSolver solver(o);
     CaptureSink sink;
@@ -266,7 +269,7 @@ TEST(TraceMessagesSqp, TheElasticExhaustionNamesItsEntryBothStatusesAndTheVerdic
     // THE ELASTIC EXHAUSTION ROUTE is this fixture's subject; with the elastic step's funnel
     // restoration on (2026-12 restoration speed) the refused elastic step requests restoration
     // before the ladder is exhausted, so the lever is off here.
-    SqpOptions o = sqp_quiet();
+    SqpOptions o = with_sqp_walk(sqp_quiet());
     o.advanced.elastic_funnel_restoration = false;
     SqpSolver solver(o);
     CaptureSink sink;

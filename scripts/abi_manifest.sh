@@ -32,6 +32,11 @@ cache() { sed -n "s/^$1:[A-Z]*=//p" "$CACHE" | head -1; }
 BUILD_TYPE=$(cache CMAKE_BUILD_TYPE)
 [ "$BUILD_TYPE" = Release ] || die "$B is a '$BUILD_TYPE' build; the manifest is pinned to Release"
 CXX=$(cache CMAKE_CXX_COMPILER)
+# A configure that names the compiler without a directory leaves the bare name in the cache.
+case $CXX in
+*/*) ;;
+*) CXX=$(command -v -- "$CXX") || die "the build's compiler '$(cache CMAKE_CXX_COMPILER)' is not on PATH" ;;
+esac
 [ -x "$CXX" ] || die "the build's compiler '$CXX' is not executable"
 LIB="$B/libhven.a"
 [ -f "$LIB" ] || die "no $LIB (build the hven target first)"

@@ -18,7 +18,7 @@
 //
 // Callout: the solver's complementarity reduction is deliberately NOT here.
 // Its .sum() feeds mu, so any change to how that sum is formed can move
-// iterates by a ULP under fast-math; unifying it needs its own evidence.
+// iterates by a ULP; unifying it needs its own evidence.
 
 #pragma once
 
@@ -298,7 +298,7 @@ inline void accumulate_bound_dual_terms(const BoundSet &b, const BoundDualState 
 /// slack/multiplier pairs, in place. base_count is how many pairs were reduced
 /// into avgcomp (their sum reconstructs as avgcomp*base_count). The base
 /// aggregates are NOT re-reduced, so the exact Eigen reduction that produced
-/// them -- whose ordering feeds mu and is ULP-load-bearing under fast-math --
+/// them -- whose ordering feeds mu and is ULP-load-bearing --
 /// survives untouched; union min/max are min-of-mins/max-of-maxes, the union
 /// average count-weighted. A problem with no bounded variables never reaches
 /// this (callers guard on non-empty sets).

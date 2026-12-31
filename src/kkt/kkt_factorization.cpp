@@ -9,6 +9,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/kkt/kkt_factorization.h>
+#include <hven/detail/linear/non_finite_values.h>
 
 #ifdef USE_ACCELERATE_SPARSE
 // For the backend's own status enumerators. The two backends' error codes
@@ -19,20 +20,20 @@
 
 #endif
 
-using namespace hven::detail;
+namespace hven::detail {
 
-namespace hven {
-
-namespace {
-
-// Reporting-only status categories: which warnings the ladder prints depends
-// on them, so each branch reproduces, verbatim, the categorization the engine
-// has always recorded for that backend's outcome codes.
+// The status categories. The ladder's warnings depend on them, so each branch reproduces, verbatim,
+// the categorization the engine has always recorded for that backend's outcome codes;
+// numeric_refusal.h tells a refused matrix from a failed backend by them.
 #ifdef USE_ACCELERATE_SPARSE
 Eigen::ComputationInfo computation_info_of(int backend_code) {
     // The dense arm's exactly singular report (kReport) is a numeric outcome,
     // never a symbolic failure, on either backend.
     if (backend_code == hven::linear::kDenseSingular) {
+        return Eigen::NumericalIssue;
+    }
+    // So is the refusal of a matrix with a NaN or an infinite entry.
+    if (backend_code == hven::linear::detail::kNonFiniteValues) {
         return Eigen::NumericalIssue;
     }
     switch (static_cast<SparseStatus_t>(backend_code)) {
@@ -60,6 +61,10 @@ Eigen::ComputationInfo computation_info_of(int backend_code) {
     if (backend_code == hven::linear::kDenseSingular) {
         return Eigen::NumericalIssue;
     }
+    // So is the refusal of a matrix with a NaN or an infinite entry.
+    if (backend_code == hven::linear::detail::kNonFiniteValues) {
+        return Eigen::NumericalIssue;
+    }
     // Pardiso's -4 / -7 (zero or near-zero pivot) is the ordinary outcome of
     // probing a perturbation during inertia correction, so it is recorded
     // without printing; anything else is a hard error.
@@ -67,7 +72,11 @@ Eigen::ComputationInfo computation_info_of(int backend_code) {
 }
 #endif
 
-} // namespace
+} // namespace hven::detail
+
+using namespace hven::detail;
+
+namespace hven {
 
 KktFactorization::KktFactorization() : KktFactorization(Options{}) {}
 
@@ -130,7 +139,14 @@ void KktFactorization::compute() {
 }
 
 void KktFactorization::refactorize(PatternCheck check) {
-    record(factor_.factorize(matrix_, check));
+    try {
+        record(factor_.factorize(matrix_, check));
+    } catch (const hven::linear::detail::OwedAnalysisFailure &) {
+        // Recorded as compute() records a failed analysis; the next call performs it
+        // again. Every other BackendError leaves, as it does from compute().
+        info_ = Eigen::InvalidInput;
+        record_failed_factorization(hven::linear::FactorizeOutcome{});
+    }
 }
 
 void KktFactorization::solve(ConstVecRef rhs, VecRef x) const { factor_.solve(rhs, x); }

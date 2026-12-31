@@ -119,6 +119,10 @@
 // without them prints different digests from the shipped binary and its A/B is
 // measuring the flags rather than the patch.
 //
+// THE RECIPE'S FLOATING-POINT FLAGS ARE THOSE OF ITS LIBRARY: the line above was
+// written for a build with HVEN_FP_MODE=SAFER_FAST. Against a library built with
+// STRICT, the default, leave out `-ffast-math -fno-finite-math-only`.
+//
 // THE RECIPE HAS ITS OWN SELF-TEST: build it once with the copies UNPATCHED.
 // That binary reproduces the in-tree `hven_sqp_ssn_safeguard_probe`'s output
 // digest for digest (verified at `band`, seed 20260807: tau=0.1/0.3

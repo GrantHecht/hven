@@ -12,7 +12,7 @@ more: not a solver-run convergence claim; a conditional schema stays conditional
 The P-1 question (raised at the scoped re-review of the criticality entries, 2026-12-14): on an all-f tail with
 `χ ≥ ε`, under the L7h accuracy row and `h → 0`, with carry-forward `hcf`, does SQ1-T6's
 `hNoSub` (`μ·h_k ≤ Δ_k`) need to be assumed at EVERY tail major, or does it propagate from a
-single index? The reviewer's sketch: the ladder floor + `hgap` give `Δ_k ≥ μ·h_k`; L7h gives
+single index? The review's sketch: the ladder floor + `hgap` give `Δ_k ≥ μ·h_k`; L7h gives
 `h_{k+1} ≤ ½·n·m·M·Δ_k²`; with `h → 0` and `hcf`, `μ·h_{k+1} ≤ Δstart(k+1)`.
 
 **Verdict: PROVED, with one quantifier correction to the sketch.** The quadratic bound
@@ -465,7 +465,7 @@ omits. No option-validation-excluded value is used for the funnel constants.
 
 The "radii vanish" conjunct CANNOT happen in shipped code: the floor intervenes. Reading the
 model's radii as engine units at the default `trust_region_min = 1e-10`, the first shrink that
-would cross it is at major 18 (the reviewer's count, checked here: `Δ_17 = 2·4^{-17} ≈ 1.16e-10`,
+would cross it is at major 18 (the review's count, checked here: `Δ_17 = 2·4^{-17} ≈ 1.16e-10`,
 and halving it falls below `1e-10`). The solve then takes one of the outcomes listed in the
 module header. The countermodel also fits an UNGATED first-acceptable-rung ladder
 (`sq1_noSub_early_index_countermodel_ungated_ladder`): rungs 0–1 at every major `k ≥ 1` fail

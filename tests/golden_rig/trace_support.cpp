@@ -29,6 +29,10 @@
 #define HVEN_RIG_BUILD_CONFIG "unknown"
 #endif
 
+#ifndef HVEN_RIG_FP_MODE
+#define HVEN_RIG_FP_MODE "unknown"
+#endif
+
 namespace hven::rig {
 namespace {
 
@@ -109,6 +113,7 @@ const RunProvenance &run_provenance() {
         r.commit = HVEN_RIG_COMMIT;
         r.date = today_utc();
         r.build_config = HVEN_RIG_BUILD_CONFIG;
+        r.fp_mode = HVEN_RIG_FP_MODE;
         return r;
     }();
     return p;
@@ -207,7 +212,7 @@ void TraceRun::record(Observation obs) {
     const int pin = obs.pin_value_override.value_or(pin_value_);
 
     RecordedObservation rec;
-    const ObservedContext ctx{p.machine, p.build_config, mechanism, std::to_string(pin)};
+    const ObservedContext ctx{p.machine, p.build_config, p.fp_mode, mechanism, std::to_string(pin)};
     rec.comparison = compare(obs, table_.get(), ctx);
     rec.csv_row = to_csv_row(obs, p.machine, p.backend, mechanism, pin, p.commit, p.date);
     rec.obs = std::move(obs);
@@ -296,6 +301,16 @@ double relative_residual(const SpMatRM &K, const Vec &x, const Vec &b) {
     const Vec r = K.selfadjointView<Eigen::Upper>() * x - b;
     const double scale = std::max(1.0, b.lpNorm<Eigen::Infinity>());
     return r.lpNorm<Eigen::Infinity>() / scale;
+}
+
+void expect_answers_system(const SpMatRM &K, const Vec &x, const Vec &b) {
+#if defined(__APPLE__)
+    constexpr double kBound = 1e-9;
+#else
+    constexpr double kBound = 1e-4;
+#endif
+    EXPECT_TRUE(x.allFinite());
+    EXPECT_LE(relative_residual(K, x, b), kBound) << "the solution does not answer its system";
 }
 
 bool bitwise_equal(const Vec &a, const Vec &b) {

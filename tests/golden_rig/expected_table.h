@@ -211,6 +211,9 @@ struct Comparison {
 struct ObservedContext {
     std::string machine;
     std::string build_config;
+    // HVEN_FP_MODE of the observing build. Compared only in the tables whose
+    // values it moves; see expected_table.cpp's pinned_fp_mode().
+    std::string fp_mode;
     std::string thread_pin_mechanism;
     std::string thread_pin_value;
 };

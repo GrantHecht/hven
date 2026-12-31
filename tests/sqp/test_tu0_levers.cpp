@@ -7,7 +7,7 @@
 // consumer and changes what the consumer does.
 //
 // Route-specific readings (a trajectory, a counter) sit under HVEN_TEST_ROUTE_REFERENCE; what
-// holds on every route (a factor is a power of two, a history field reads the option) is
+// holds on every route (a row factor, a history field reads the option) is
 // asserted unconditionally.
 
 #include <algorithm>
@@ -26,6 +26,9 @@
 
 #include "model/support/hs_problems.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace hven {
 namespace {
@@ -109,7 +112,7 @@ TEST(Tu0TrustRegionGrowth, TheArmReachesTheDriverAndMovesTheRadius) {
         o.trust_region_max = 100.0;
         o.common.max_iterations = 400;
         o.advanced.trust_region_growth = g;
-        return SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+        return SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
     };
     const SqpResult base = run(SqpTrustRegionGrowth::kRatio);
     const SqpResult any = run(SqpTrustRegionGrowth::kAnyAccepted);
@@ -137,13 +140,8 @@ TEST(Tu0TrustRegionGrowth, TheArmReachesTheDriverAndMovesTheRadius) {
 }
 
 // ---------------------------------------------------------------------------
-// Row factors rounded to a power of two
+// Row factors are used as computed, not rounded
 // ---------------------------------------------------------------------------
-
-bool is_power_of_two(double v) {
-    int e = 0;
-    return v > 0.0 && std::frexp(v, &e) == 0.5;
-}
 
 SpMatRM rows_matrix(std::initializer_list<double> row_norms) {
     SpMatRM m(static_cast<Index>(row_norms.size()), 1);
@@ -155,40 +153,12 @@ SpMatRM rows_matrix(std::initializer_list<double> row_norms) {
     return m;
 }
 
-TEST(Tu0RowScalingPowerOfTwo, OffIsTheUnroundedRule) {
-    ScalingRule rule;
-    ASSERT_FALSE(rule.power_of_two_rows);
+TEST(Tu0RowScaling, TheFactorsAreNotRounded) {
     const ProblemScaling s = detail::compute_problem_scaling(
-        Vec::Constant(1, 1.0), rows_matrix({1.0e6, 3.0e4}), rows_matrix({7.0e3}), rule);
+        Vec::Constant(1, 1.0), rows_matrix({1.0e6, 3.0e4}), rows_matrix({7.0e3}), ScalingRule{});
     EXPECT_DOUBLE_EQ(s.eq_rows(0), 1.0e-4);
     EXPECT_DOUBLE_EQ(s.eq_rows(1), 100.0 / 3.0e4);
     EXPECT_DOUBLE_EQ(s.ineq_rows(0), 100.0 / 7.0e3);
-}
-
-TEST(Tu0RowScalingPowerOfTwo, OnRoundsEachRowFactorToTheNearestPowerOfTwo) {
-    ScalingRule rule;
-    rule.power_of_two_rows = true;
-    const ProblemScaling s = detail::compute_problem_scaling(
-        Vec::Constant(1, 1.0e6), rows_matrix({1.0e6, 3.0e4, 1.0}), rows_matrix({7.0e3}), rule);
-    // 1e-4 -> 2^-13 (log2 = -13.29); 100/3e4 = 3.33e-3 -> 2^-8 (-8.23); 100/7e3 = 1.43e-2 -> 2^-6
-    // (-6.13); a row below max_gradient keeps the identity, which is 2^0.
-    EXPECT_DOUBLE_EQ(s.eq_rows(0), std::ldexp(1.0, -13));
-    EXPECT_DOUBLE_EQ(s.eq_rows(1), std::ldexp(1.0, -8));
-    EXPECT_DOUBLE_EQ(s.eq_rows(2), 1.0);
-    EXPECT_DOUBLE_EQ(s.ineq_rows(0), std::ldexp(1.0, -6));
-    // The objective factor is not rounded: 100 / 1e6 = 1e-4 exactly.
-    EXPECT_DOUBLE_EQ(s.obj, 1.0e-4);
-}
-
-TEST(Tu0RowScalingPowerOfTwo, TheRoundedFactorStaysInsideTheClamp) {
-    ScalingRule rule;
-    rule.power_of_two_rows = true;
-    rule.max_gradient = 1.0;
-    rule.factor_limit = 10.0; // floor(log2 10) = 3: factors confined to [2^-3, 2^3]
-    const ProblemScaling s = detail::compute_problem_scaling(
-        Vec::Constant(1, 1.0), rows_matrix({1.0e6}), SpMatRM(0, 1), rule);
-    EXPECT_DOUBLE_EQ(s.eq_rows(0), 0.125);
-    EXPECT_GE(s.eq_rows(0), 1.0 / rule.factor_limit);
 }
 
 class UnevenRows : public NlpModel {
@@ -228,26 +198,17 @@ class UnevenRows : public NlpModel {
     Vec upper_ = Vec::Constant(2, 10.0);
 };
 
-TEST(Tu0RowScalingPowerOfTwo, TheOptionReachesTheDriversInstalledFactors) {
-    const auto solve = [](bool pow2) {
-        UnevenRows model;
-        SqpOptions o;
-        o.row_scaling = true;
-        o.experimental.set<hven::experimental::SqpRowScalingPowerOfTwo>(pow2);
-        return SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
-    };
-    const SqpResult off = solve(false);
-    const SqpResult on = solve(true);
-    ASSERT_TRUE(off.scaling.active);
-    ASSERT_TRUE(on.scaling.active);
-    // 100 / 3e4 = 3.33e-3 unrounded; the rounded factor is 2^-8.
-    EXPECT_DOUBLE_EQ(off.scaling.row_min, 100.0 / 3.0e4);
-    EXPECT_TRUE(is_power_of_two(on.scaling.row_min)) << on.scaling.row_min;
-    EXPECT_DOUBLE_EQ(on.scaling.row_min, std::ldexp(1.0, -8));
+TEST(Tu0RowScaling, TheDriverInstallsTheUnroundedFactor) {
+    UnevenRows model;
+    SqpOptions o;
+    o.row_scaling = true;
+    const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(r.scaling.active);
+    EXPECT_DOUBLE_EQ(r.scaling.row_min, 100.0 / 3.0e4);
     // The answer does not depend on the row scale.
-    EXPECT_EQ(on.status, SolveStatus::kOptimal);
-    EXPECT_NEAR(on.x(0), 1.0, 1e-6);
-    EXPECT_NEAR(on.x(1), 0.0, 1e-6);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(r.x(0), 1.0, 1e-6);
+    EXPECT_NEAR(r.x(1), 0.0, 1e-6);
 }
 
 // ---------------------------------------------------------------------------
@@ -259,7 +220,8 @@ TEST(Tu0AdaptiveDualRegularizationMax, TheFirstMajorsMuIsTheCeilingQuantizedToAD
         test_support::Hs1Model model;
         SqpOptions o;
         o.advanced.adaptive_dual_regularization_max = ceiling;
-        const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+        const SqpResult r =
+            SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
         // 12b-2: the first major's subproblem is on record 1.
         EXPECT_GE(r.history.size(), 2u);
         return r.history.at(1).sqp->regularization_dual;
@@ -283,7 +245,8 @@ TEST(Tu0AdaptiveDualRegularizationMax,
         test_support::Hs1Model model;
         SqpOptions o;
         o.advanced.adaptive_dual_regularization_max = ceiling;
-        const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+        const SqpResult r =
+            SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
         double m = 0.0;
         for (std::size_t k = 1; k < r.history.size(); ++k) {
             if (r.history[k].sqp->qp_solved.value_or(false)) {
@@ -305,7 +268,8 @@ TEST(Tu0AdaptiveDualRegularizationMax, ItBoundsEveryMajorsMuFromAbove) {
     test_support::Hs1Model model;
     SqpOptions o;
     o.advanced.adaptive_dual_regularization_max = 1e-6;
-    const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+    const SqpResult r =
+        SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
     for (const IterationRecord &row : r.history) {
         if (row.sqp->qp_solved.value_or(false)) {
             EXPECT_LE(row.sqp->regularization_dual, 1e-6 * (1.0 + 1e-12));
@@ -407,7 +371,7 @@ TEST(Tu0SchurBorder, ZeroIsAValidSettingAndTheSolveStillConverges) {
         SqpOptions o;
         o.qp.max_schur_border_dimension = cap;
         o.common.max_iterations = 100;
-        return SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+        return SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
     };
     const SqpResult def = run(128);
     const SqpResult zero = run(0);

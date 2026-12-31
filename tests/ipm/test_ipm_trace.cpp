@@ -2454,7 +2454,7 @@ TEST(IpmMessageSink, ARetryAfterAThrowingFactorTimeSinkIsBitwiseAFreshSolve) {
     // next solve "re-analyzes rather than reusing" the factorization. It does
     // not. The solve's scope guards clear `solve_in_flight_` and the borrowed
     // model and NOTHING invalidates `qp_analyzed_` or the structure stamps, so
-    // an unchanged-model retry takes `claim_kkt_analysis()`'s REUSE branch --
+    // an unchanged-model retry takes `kkt_analysis_due()`'s REUSE branch --
     // asserted below as `kkt_analyses_this_call == 0`.
     //
     // AND THE REUSE IS SOUND, which is the other half and the reason the fix is
@@ -2950,7 +2950,7 @@ struct RetryCase {
 //
 // The contract is unchanged and so is its reasoning: nothing invalidates
 // `qp_analyzed_` or the structure stamps, so an unchanged-model retry takes
-// `claim_kkt_analysis()`'s REUSE branch, and the reuse is sound because the
+// `kkt_analysis_due()`'s REUSE branch, and the reuse is sound because the
 // symbolic analysis depends on the PATTERN alone while `init_impl` reassembles
 // every value before it factorizes. A retry therefore computes what a FRESH
 // solver computes, bit for bit, however many iterations the interrupted solve

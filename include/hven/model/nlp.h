@@ -66,9 +66,9 @@ void dense_lower_hessian_structure(Index n, IndexVecRef rows, IndexVecRef cols);
 /// lower-bounded, range, free) may not change; a solve that finds them changed is
 /// refused by name.
 ///
-/// Where the callbacks are first called. The interior-point transcription evaluates
-/// eval_jacobian and eval_hessian once, at the origin projected onto the variable
-/// bounds, and keeps only the sparsity pattern; both must be defined there.
+/// Where the callbacks are first called. Both engines take the sparsity patterns from
+/// jacobian_structure() and hessian_structure(), so no callback is evaluated before the
+/// start point of the solve is.
 ///
 /// Evaluation failure. A callback that cannot evaluate at a point throws
 /// hven::EvaluationError. On both engines a throw at a trial point is a rejected

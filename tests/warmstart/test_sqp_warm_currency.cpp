@@ -1403,6 +1403,26 @@ TEST(SqpWarmCurrency, KIpmRefusesAStampMismatchLikeKWalk) {
         const std::string message = error.what();
         // The stamp refusal, not some other one: it names both keys.
         EXPECT_NE(message.find("declaration key"), std::string::npos) << message;
+        // And which half of the key moved: the sizes agree, so it is the bounds.
+        EXPECT_NE(message.find("bound structure differs"), std::string::npos) << message;
+        EXPECT_EQ(message.find("dimensions differ"), std::string::npos) << message;
+    }
+
+    // The other half. A multipliers-only payload has no variable-length block,
+    // so another variable count gets past the size checks to the stamp.
+    const auto wide = std::make_shared<CurrencyWiderModel>();
+    const auto wide_bridge = make_bridge(wide);
+    WarmStart seed = payload;
+    WarmStartAccess::primal(seed).resize(0);
+    WarmStartAccess::bound(seed).resize(0);
+    try {
+        SqpSolver seeded{SqpOptions{}};
+        (void)seeded.solve(hven::detail::problem_ref(*wide_bridge), wide->start_point(), seed);
+        FAIL() << "another variable count must refuse";
+    } catch (const std::invalid_argument &error) {
+        const std::string message = error.what();
+        EXPECT_NE(message.find("dimensions differ"), std::string::npos) << message;
+        EXPECT_EQ(message.find("bound structure differs"), std::string::npos) << message;
     }
 }
 

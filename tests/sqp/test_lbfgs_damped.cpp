@@ -382,6 +382,50 @@ TEST(LbfgsDamped, SmallEigenColumnsAreTruncated) {
     EXPECT_LE(d.operatorNorm(), 1e-6 * cut.sigma());
 }
 
+TEST(LbfgsDamped, AModelThatReadsAtMostTheDefiniteMarginIsNotPositiveDefinite) {
+    // One pair s = e1, y = 2^-26 e1 + 2^-3 e2: sigma = 2^20 + 2^-26, the smallest eigenvalue is
+    // near 2^-27, at most 2^-46 sigma = 2^-26, and stays positive.
+    LbfgsDamped q(3, 0x1p-26);
+    VectorXd s = VectorXd::Zero(3);
+    VectorXd y = VectorXd::Zero(3);
+    s(0) = 1.0;
+    y(0) = 0x1p-26;
+    y(1) = 0x1p-3;
+    ASSERT_EQ(q.update(s, y, 1.0), UpdateOutcome::kUpdated);
+    ASSERT_EQ(q.pairs(), 1);
+    EXPECT_GT(q.min_eigenvalue(), 0.0);
+    EXPECT_LE(q.min_eigenvalue(), 0x1p-46 * q.sigma());
+    EXPECT_FALSE(q.positive_definite());
+}
+
+TEST(LbfgsDamped, ManyColumnsAskForTheLargerDefiniteMargin) {
+    // Pair i acts on coordinates (2i, 2i+1) alone and gives two columns. The first one leaves a
+    // smallest eigenvalue near 256 u sigma: above 128 u, at most 4 q u = 512 u at q = 128.
+    const int pairs = 64;
+    const double sigma = 0x1p20, a = 1.25 * 0x1p-25;
+    LbfgsDamped q(2 * pairs, a, {.memory = pairs});
+    VectorXd s = VectorXd::Zero(2 * pairs);
+    VectorXd y = VectorXd::Zero(2 * pairs);
+    for (int i = 0; i < pairs; ++i) {
+        s.setZero();
+        y.setZero();
+        s(2 * i) = 1.0;
+        y(2 * i) = i == 0 ? a : 0.5 * sigma;
+        y(2 * i + 1) = i == 0 ? std::sqrt(a * sigma / 4.0) : 0.5 * sigma;
+        ASSERT_EQ(q.update(s, y, 1.0), UpdateOutcome::kUpdated) << i;
+        ASSERT_EQ(q.eigenvalues().size(), 2 * (i + 1));
+        if (i == 0) {
+            continue;
+        }
+        EXPECT_GT(q.min_eigenvalue(), 0x1p-46 * q.sigma()) << i;
+        EXPECT_LT(q.min_eigenvalue(), 0x1p-44 * q.sigma()) << i;
+        if (i == 1) {
+            EXPECT_TRUE(q.positive_definite()); // 4 columns: 128 u
+        }
+    }
+    EXPECT_FALSE(q.positive_definite()); // 128 columns: 512 u
+}
+
 TEST(LbfgsDamped, ResetClearsTheWindowAndCountsByReason) {
     std::mt19937 g(37);
     const int n = 9;

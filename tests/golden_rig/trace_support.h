@@ -53,6 +53,8 @@ struct RunProvenance {
     // to override. Compared against ExpectedTable::build_configs() before a
     // float row is asserted -- see expected_table.h's ObservedContext.
     std::string build_config;
+    // HVEN_FP_MODE at configure time, stamped the same way.
+    std::string fp_mode;
 };
 const RunProvenance &run_provenance();
 
@@ -174,6 +176,15 @@ class TraceRun {
 // ||K x - b||_inf / max(1, ||b||_inf), with K read as the upper triangle of a
 // symmetric matrix -- the convention every recipe produces.
 double relative_residual(const SpMatRM &K, const Vec &x, const Vec &b);
+
+// The claim behind a solution row that holds in every context: x answers the
+// system K x = b. The float rows pin digits, and only in the context they were
+// read in; this is asserted everywhere. The bound is one order above what each
+// backend leaves on the collocation-chain matrices, whose regularization is
+// 1e-8 (MKL about 1e-5 with its static pivoting and no refinement step,
+// Accelerate about 3e-11), and orders below a solve through another
+// factorization, which misses by order one.
+void expect_answers_system(const SpMatRM &K, const Vec &x, const Vec &b);
 
 // Bitwise equality over a whole vector. Used only between two observations of
 // ONE process run, which is the only place the comparison policy allows it.

@@ -31,7 +31,10 @@ Subcommands (a failure prints one line per problem to stdout and exits 1):
                       Accepts it only if its failure lines are EXACTLY the declared default changes,
                       each as the consumer words it: `<Engine>Options: stable default of '<key>' is
                       '<new>' in the library but '<old>' in this object`, and its failure count
-                      equals their number. Prints `declared default change: ...` per accepted line.
+                      equals their number. The engine is the declared header's struct; a `common.`
+                      member of common_options.h is worded as the engine that carries it, and is
+                      accepted from SqpOptions, IpmOptions or both, at least one.
+                      Prints `declared default change: ...` per accepted line.
 """
 import re
 import sys
@@ -142,17 +145,23 @@ def main(argv):
                            f"(missing line: {l}): stale declaration")
     elif cmd == "consumer":
         text = open(argv[3], encoding="utf-8", errors="replace").read().splitlines()
+        got = [l for l in text if "FAIL" in l]
         want = []
         for h, m, _, _, k, do, dn in rows:
             stem = h.rsplit("/", 1)[-1].removesuffix(".h").split("_")
-            eng = "".join(w.capitalize() for w in stem)
-            want.append(f"consumer: FAIL: {eng}: stable default of '{k}' is '{dn}' in the library "
-                        f"but '{do}' in this object")
-        if not want:
+            engines = ["".join(w.capitalize() for w in stem)]
+            # CommonOptions is no engine of the consumer: it reports a shared member under each
+            # engine that carries it, and an engine with its own default does not report.
+            if h == "include/hven/solver/common_options.h" and k.startswith("common."):
+                engines = ["SqpOptions", "IpmOptions"]
+            lines = [f"consumer: FAIL: {e}: stable default of '{k}' is '{dn}' in the library "
+                     f"but '{do}' in this object" for e in engines]
+            hit = [l for l in lines if l in got]
+            if not hit:
+                bad.append(f"the consumer did not report the declared default change: {lines[0]}")
+            want += hit
+        if not rows:
             bad.append("the consumer failed and no default change is declared")
-        got = [l for l in text if "FAIL" in l]
-        for l in sorted(set(want) - set(got)):
-            bad.append(f"the consumer did not report the declared default change: {l}")
         for l in sorted(set(got) - set(want)):
             bad.append(f"the consumer reports a failure that is not a declared default change: {l}")
         if len(got) != len(set(got)):

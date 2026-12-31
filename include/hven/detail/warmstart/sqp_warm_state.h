@@ -226,8 +226,8 @@ struct SqpWarmState {
     //
     //   - NO `valid` SqpSolver::solve() EXIT except one: a solve that
     //     converges at its start point or runs out of budget at zero majors
-    //     still has THE MODEL in hand, and make_warm_start probes the model
-    //     at the exit point and hashes that pattern. The one exit that
+    //     still has THE MODEL's laid structure in hand, and make_warm_start
+    //     hashes that, without a model call. The one exit that
     //     writes 0 is the unevaluable start point, which also writes
     //     `valid = false` -- there the object is cold outright, so the hash
     //     is never consulted.

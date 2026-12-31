@@ -1357,7 +1357,7 @@ void ClassicAdaptiveGovernor::complementarity(Eigen::Ref<Eigen::VectorXd> X,
     // Keep the exact Eigen .sum()/minCoeff()/maxCoeff() reduction expressions
     // over the slack pairs unchanged. avgcomp feeds mu (see mpc_mu/loqo_mu call
     // sites), so a hand-fused loop that reorders the sum could perturb the
-    // reduction by a ULP under fast-math and change iterates -- forbidden. The
+    // reduction by a ULP and change iterates -- forbidden. The
     // buffer hoist removed the per-call heap allocation of StLI without touching
     // that ordering, and the variable-bound extension below likewise leaves it
     // alone: the bound pairs are reduced SEPARATELY and combined by count, never
@@ -2226,6 +2226,8 @@ bool SwitchingAcceptance::compute_switching_holds(const ProgressMeasures &curren
         // line-search case reads the switching condition on d and the Armijo condition as
         // f_k - f_k+1 >= alpha sigma m_f(d) > alpha_min sigma m_f(d), so the condition holds or
         // fails for the whole ladder, and alpha_min (a constant) ends a failing f-type ladder.
+        // The bound by alpha_min is not ensured for the ladder's first trial, which is tested
+        // without a comparison with alpha_min.
         // No theta_min gate (Eq. (10) has none). The model is the line search's linear model of
         // phi, predicted_reduction.objective = alpha (-grad phi' d); the Armijo test reads the
         // same model, which is all Theorem 1 uses.
@@ -2283,7 +2285,7 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
     if (!theta_bounds_initialized_) {
         const double theta_0 = current.infeasibility;
         theta_min_ = kThetaMinFact * std::max(1.0, theta_0);
-        theta_max_ = kThetaMaxFact * std::max(1.0, theta_0);
+        theta_max_ = violation_limit_factor_ * std::max(1.0, theta_0);
         theta_bounds_initialized_ = true;
     }
     if (!bounds_initialized_) {
@@ -2291,7 +2293,8 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
         bounds_initialized_ = true;
     }
 
-    // Hard ceiling (Eq. 21): rejected before any other test. Ipopt leaves its
+    // Hard ceiling: reject before any other test, using Ipopt's strict > comparison.
+    // W&B 2006 Eq. (21) excludes equality too. Ipopt leaves its
     // filter-attribution flag untouched on a "Tmax" rejection, so the second
     // argument here is a don't-care false (see notify_trial_rejected()'s doc).
     if (trial.infeasibility > theta_max_) {
@@ -2637,7 +2640,7 @@ bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_t
     }
 
     // (1a) two-condition margin test (WB Eqs. (18a)/(18b)); both margins scale
-    // by θ_current, matching Ipopt. Plain ≤ (see the Compare_le divergence note).
+    // by θ_current, matching Ipopt. Plain ≤ unless roundoff_relaxation() is on.
     if (roundoff_relaxation()) {
         // W&B 2006 §3.10 on (18a)/(18b), Ipopt IsAcceptableToCurrentIterate's Compare_le pair
         // (the experimental `ipm.line_search_alpha_min`): theta relaxed against theta_current,
@@ -2870,8 +2873,8 @@ void FilterAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
     // experimental `ipm.line_search_alpha_min`; otherwise they keep the
     // feasibility phase's values until the next reset() (v0.2.0; see the
     // base-bounds note in filter_acceptance.h). They are not heuristic scalars:
-    // θ_max is the ceiling (21) that rejects every trial above it, and the nested
-    // phase starts at θ₀ = 0, which makes it 1e4.
+    // θ_max is the ceiling that rejects every trial above it, and the nested
+    // phase starts at θ₀ = 0, which makes it the factor itself.
     filter_ = stashed_filter_;
     successive_filter_rejections_ = stashed_successive_filter_rejections_;
     n_filter_resets_ = stashed_n_filter_resets_;

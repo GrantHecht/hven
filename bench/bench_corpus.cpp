@@ -122,6 +122,7 @@
 #include "counting_trace_sink.h"
 #include "ipm_corpus_leg.h"
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
 
 #ifndef HVEN_SQP_CORPUS_GIT_DESCRIBE
 #define HVEN_SQP_CORPUS_GIT_DESCRIBE "unknown"
@@ -2150,9 +2151,11 @@ HsRow run_hs_cell(int number, QpMode mode, const EngineLevers &levers, int repea
     row.number = number;
     // M7 W3: the SSN measurement levers reach this suite exactly as they reach
     // the corpus arms (corpus_cells.h options_for_cell). At their defaults every
-    // assignment below is the SqpOptions default, so the shipped rows are unmoved.
+    // lever assignment below is the SqpOptions default, so the shipped rows are unmoved.
     const auto hs_options = [&]() {
-        SqpOptions opts;
+        SqpOptions opts = hven::test_support::with_sqp_walk();
+        // The limit these rows were recorded at; the library's default is larger.
+        opts.common.max_iterations = 100;
         opts.qp_mode = mode;
         opts.advanced.ssn_proximal_carry = levers.ssn_prox_carry;
         opts.advanced.ssn_certify_from_face = levers.ssn_certify_from_face;

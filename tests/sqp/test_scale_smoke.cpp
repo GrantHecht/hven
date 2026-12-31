@@ -81,9 +81,12 @@
 
 #include "model/support/scale_problems.h"
 #include "sqp/support/nlp_kkt_check.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
 using hven::detail::SqpWarmAccess;
+using hven::test_support::with_sqp_walk;
 } // namespace
 
 using namespace hven;
@@ -567,7 +570,8 @@ TEST(F7ColdScaleSmoke, EmptyWindowColdSolveAtTenThousandVariables) {
     ASSERT_EQ(model.n(), 10000);
     ASSERT_LT(kP, model.p_activation()); // the empty-window branch, by construction
 
-    SqpOptions opts = f7_smoke_options();
+    // 4000 free directions: above the active-set kernel's limit (docs/known-limitations.md, 43).
+    SqpOptions opts = with_sqp_walk(f7_smoke_options());
     opts.advanced.equality_basis = true; // the pre-check assertion below; the rows are full rank
     SqpSolver driver(opts);
     Ledger ledger;
@@ -790,7 +794,9 @@ TEST(ScaleF7Slow, EmptyWindowColdSolveAtOneMillionVariables) {
 
     ASSERT_LT(kP, model.p_activation()); // the empty-window branch, by construction
 
-    const SqpOptions opts = f7_smoke_options();
+    // This test measures the walk, as the n = 10^4 sibling does: its counters are the walk's, and
+    // the problem is far above the active-set kernel's limit (docs/known-limitations.md, 43).
+    const SqpOptions opts = with_sqp_walk(f7_smoke_options());
     SqpSolver driver(opts);
     Ledger ledger;
     driver.attach_ledger(&ledger, "f7_1e6_empty");

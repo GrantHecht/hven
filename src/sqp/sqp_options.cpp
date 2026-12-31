@@ -34,16 +34,12 @@
 // NaN and would let a NaN tolerance or a NaN radius through into the solve.
 //
 // That reasoning only holds if the compiler is not permitted to assume NaN
-// cannot occur. hven builds with `-ffast-math`, which alone implies
-// `-ffinite-math-only`, under which the compiler MAY rewrite `!(x > 0.0)` into
+// cannot occur. Under `-ffinite-math-only` it MAY rewrite `!(x > 0.0)` into
 // `x <= 0.0` -- the two are equivalent exactly when NaN is excluded by
-// assumption. hven therefore appends `-fno-finite-math-only` immediately after
-// `-ffast-math` in the SAFER_FAST FP mode that is this library's default and
-// its one uniform flag regime
-// (cmake/hven_compile_options.cmake, the HVEN_FP_MODE block: `-ffast-math`
-// then `-fno-finite-math-only`; on Windows `/fp:fast` plus the probed spelling
-// of the same). SAFER_FAST is exactly this: fast math WITHOUT the finiteness
-// assumption.
+// assumption. No HVEN_FP_MODE has that flag (cmake/hven_compile_options.cmake):
+// STRICT, the default, has no fast-math flag, and SAFER_FAST appends
+// `-fno-finite-math-only` immediately after `-ffast-math`, which alone implies
+// it (on Windows `/fp:fast` plus the probed spelling of the same).
 //
 // **THIS PREMISE IS PINNED BY DISASSEMBLY, NOT BY ASSERTION.** The proof
 // battery for this file disassembles this TU's object and checks that the NaN-catching
@@ -56,7 +52,7 @@
 //
 // ---------------------------------------------------------------------------
 // FP-ARITHMETIC-FREE. There is not one floating-point operation in this file:
-// every use of a double is a COMPARISON (`>`, `>=`, `<=`), a call to
+// every use of a double is a COMPARISON (`>`, `>=`, `<=`, `!=`), a call to
 // `std::isinf`, or an argument handed to `fmt::format` for rendering. `fmt`
 // reads a double and formats its value; it does not compute with it. So
 // nothing here can be re-associated, contracted into an FMA, or otherwise
@@ -73,9 +69,11 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/experimental_registry.h>
 #include <hven/detail/solver/common_options_validate.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/option_info_builder.h>
+#include <hven/detail/sqp/sqp_engine_selection.h>
 #include <hven/detail/sqp/sqp_options_fields.h>
 #include <hven/qp/qp_types.h>
 #include <hven/sqp/sqp_options.h>
@@ -94,7 +92,49 @@ template <typename E> void enum_in_range(E v, E last, const char *name) {
     }
 }
 
+// Shared by explicit opt-in validation and the per-solve default.
+const char *active_set_kernel_conflict([[maybe_unused]] const SqpOptions &o,
+                                       [[maybe_unused]] const detail::QpExperimental &x) {
+#if !defined(HVEN_HAS_QP_KERNEL)
+    return "this build, which does not contain the kernel";
+#else
+    if (o.qp_mode != QpMode::kWalk)
+        return "a qp_mode other than kWalk";
+    if (o.advanced.elastic_rung_engine != SqpElasticRungEngine::kWalk)
+        return "advanced.elastic_rung_engine = kTier";
+
+    const SqpOptions defaults;
+#define HVEN_DETAIL_WALK_OPTION(field)                                                             \
+    if (o.field != defaults.field)                                                                 \
+        return #field;
+    HVEN_DETAIL_WALK_OPTION(qp.primal_regularization)
+    HVEN_DETAIL_WALK_OPTION(qp.dual_regularization)
+    HVEN_DETAIL_WALK_OPTION(qp.max_schur_border_dimension)
+    HVEN_DETAIL_WALK_OPTION(qp.schur_condition_max)
+    HVEN_DETAIL_WALK_OPTION(qp.working_set_algebra)
+    HVEN_DETAIL_WALK_OPTION(qp.independent_working_set)
+    HVEN_DETAIL_WALK_OPTION(advanced.adaptive_dual_regularization)
+    HVEN_DETAIL_WALK_OPTION(advanced.adaptive_dual_regularization_max)
+    HVEN_DETAIL_WALK_OPTION(advanced.qp_iteration_limit_retry)
+#undef HVEN_DETAIL_WALK_OPTION
+
+    // Every experimental key of the QP layer is the walk's.
+#define HVEN_DETAIL_REFUSE_QP_KEY(i, m, ...)                                                       \
+    if (x.m)                                                                                       \
+        return "experimental.qp." #m;
+    HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_REFUSE_QP_KEY)
+#undef HVEN_DETAIL_REFUSE_QP_KEY
+    return nullptr;
+#endif
+}
+
 } // namespace
+
+bool detail::select_active_set_kernel(const SqpOptions &opts, const QpExperimental &qp) {
+    return opts.experimental.is_set("sqp.active_set_kernel")
+               ? resolve_sqp_experimental(opts.experimental).active_set_kernel
+               : active_set_kernel_conflict(opts, qp) == nullptr;
+}
 
 void validate(const SqpOptions &opts) {
     // This engine's floors: no iterations and the backend's own thread default are legal.
@@ -311,12 +351,6 @@ void validate(const SqpOptions &opts) {
     // THE FAILED SUBPROBLEM'S OWN STEP: `qp_failure_step` is a BOOL
     // on the same terms -- no refusable value, no companion it can contradict.
 
-    // THE RESTORATION PROXIMITY WEIGHT is the experimental key
-    // `sqp.restoration_proximity`: its range (finite, >= 0; `!(w >= 0.0)` refuses NaN) is the
-    // registry's, checked at `set` and again by validate_experimental above. An infinite weight
-    // is not "the term, very heavy": it makes the wrapper's objective +inf at every point but
-    // the centre. 0.0 is the term's OFF state and the default.
-
     // THE SUFFICIENT-REDUCTION RESUME: a fraction of the entry's
     // violation, so [0, 1); 0 is OFF. `!(k >= 0) || !(k < 1)` refuses NaN too.
     if (!(opts.advanced.restoration_resume_reduction >= 0.0) ||
@@ -333,28 +367,13 @@ void validate(const SqpOptions &opts) {
                         opts.advanced.restoration_stall_factorizations));
     }
 
-    // THE CURVATURE SOURCE: the mode must be one of the two; the
-    // window must hold a pair; and the restoration wrapper's exact zeta D^2 term has
-    // no QN split shipped, so the combination is refused.
+    // THE CURVATURE SOURCE: the mode must be one of the two, and
+    // the window must hold a pair.
     enum_in_range(opts.hessian_mode, SqpHessianMode::kLbfgsDamped, "hessian_mode");
     if (!(opts.lbfgs_memory >= 1)) {
         throw std::invalid_argument(
             fmt::format("SqpSolver: lbfgs_memory ({}) must be >= 1 (the L-BFGS window length)",
                         opts.lbfgs_memory));
-    }
-    // The experimental key `sqp.restoration_proximity`'s cross-field rule (written by
-    // hand in the engine's validate()); its range was checked by validate_experimental above.
-    if (opts.hessian_mode == SqpHessianMode::kLbfgsDamped) {
-        const double zeta =
-            detail::resolve_sqp_experimental(opts.experimental).restoration_proximity;
-        if (zeta > 0.0) {
-            throw std::invalid_argument(fmt::format(
-                "SqpSolver: hessian_mode == kLbfgsDamped with experimental option "
-                "'sqp.restoration_proximity' ({}) > 0 is not supported: the restoration wrapper's "
-                "exact zeta D^2 term has no quasi-Newton split; leave sqp.restoration_proximity at "
-                "0",
-                zeta));
-        }
     }
     if (!(opts.advanced.max_lbfgs_full_memory_dimension >= 0)) {
         throw std::invalid_argument(
@@ -426,6 +445,15 @@ void validate(const SqpOptions &opts) {
     // detail::kSqpDenseSelectionThreshold). The threshold is not a caller's option yet.
     enum_in_range(opts.linear.dense_policy, hven::linear::DensePolicy::kAuto,
                   "linear.dense_policy");
+
+    // Last: it reads enums that are checked above.
+    if (const auto x = detail::resolve_sqp_experimental(opts.experimental); x.active_set_kernel) {
+        if (const char *other = active_set_kernel_conflict(opts, x.qp))
+            throw std::invalid_argument(fmt::format(
+                "SqpSolver: experimental.sqp.active_set_kernel cannot be combined with {}: the "
+                "active-set kernel does not support it",
+                other));
+    }
 }
 
 // The SQP engine's named presets. "default" is the only one until labeled

@@ -61,8 +61,12 @@
 
 #include "model/support/hs071_problem.h"
 #include "model/support/hs_problems.h"
+#include "sqp/support/unproved_infeasibility.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using hven::CallbackAction;
 using hven::CallbackScope;
@@ -425,7 +429,7 @@ TEST(StopPollSeam, T3ALadderStopScoresItsPointIntoTheBestTracker) {
 // ===========================================================================
 
 SqpOptions quiet_sqp(QpMode mode) {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = Verbosity::kSilent;
     o.qp_mode = mode;
     return o;
@@ -1113,7 +1117,8 @@ TEST(StopPollSeam, T4AStopInsideARestorationSubproblemReturnsTheEntryPoint) {
     InfeasibleCircleLineModel model;
     StopSource dry_source;
     const ModelRun dry = run_model(model, dry_source, std::nullopt);
-    ASSERT_TRUE(dry.result.infeasibility_certified) << "premise: restoration runs to a certificate";
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(dry.result))
+        << "premise: restoration runs to a certificate";
     // The walk solves counted at the sub-solve's second event: the subproblems of its
     // first two majors are done by then, and the next solve is one of its own.
     int sub_events = 0;
@@ -1212,7 +1217,8 @@ TEST(StopPollSeam, T4ARestorationAbandonAnsweredWithKStopReturnBestIsTheExitTest
     CircleLineStopOnJacobian dry_model;
     StopSource dry_source;
     const RestoAskRun dry = run_resto_asking_best(dry_model, dry_source);
-    ASSERT_TRUE(dry.result.infeasibility_certified) << "premise: restoration runs to a certificate";
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(dry.result))
+        << "premise: restoration runs to a certificate";
     // The sub-solve's second event: its third major's subproblem is the abandoned one.
     std::size_t e2 = 0;
     int sub_events = 0;

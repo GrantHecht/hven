@@ -242,6 +242,10 @@ trap cleanup EXIT
 # us. Disable it for everything below.
 export CCACHE_DISABLE=1
 
+# Apple's ar and ranlib write the time of each object into the archive, so two builds never give the
+# same libhven.a there. With this set they write zero; other archivers do not read it.
+export ZERO_AR_DATE=1
+
 echo "== hven PCH neutrality check"
 echo "   source:    ${HVEN_ROOT}"
 echo "   scratch:   ${WORK_DIR}"

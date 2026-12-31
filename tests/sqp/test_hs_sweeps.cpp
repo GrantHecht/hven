@@ -1219,22 +1219,32 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // swaps -- Release reads 13 / 30 (was 12 / 29), Debug 12 / 29 (was 13 / 30).
     // macOS (Accelerate) Release reads the Debug column here: 12 / 29, observed on CI run
     // 43485700149.
-    // Off the reference build (MKL, not macOS): a route pin, as HS10's above; the AVX-512
-    // Intel runners read 12 / 29 in Release.
-#if !HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
-    hven::test_support::record_off_reference_route(
-        "HsSweepCorpus.hs26_warm",
-        fmt::format("full_step_majors={} majors={}",
-                    problem("HS26").cell[kArmWarm][kOn][kOn].full_step_majors,
-                    problem("HS26").cell[kArmWarm][kOn][kOn].majors));
+    // The split follows the rounding, not the build type, so each column is asserted on the build
+    // it was read on (route_reference.h). The AVX-512 Intel runners read either column in Release,
+    // and both have 17 majors that are not full steps.
+    const auto &hs26 = problem("HS26").cell[kArmWarm][kOn][kOn];
+#ifdef USE_ACCELERATE_SPARSE
+    EXPECT_EQ(12, hs26.full_step_majors);
+    EXPECT_EQ(29, hs26.majors);
 #else
-#if defined(NDEBUG) && !defined(USE_ACCELERATE_SPARSE)
-    EXPECT_EQ(13, problem("HS26").cell[kArmWarm][kOn][kOn].full_step_majors);
-    EXPECT_EQ(30, problem("HS26").cell[kArmWarm][kOn][kOn].majors);
-#else
-    EXPECT_EQ(12, problem("HS26").cell[kArmWarm][kOn][kOn].full_step_majors);
-    EXPECT_EQ(29, problem("HS26").cell[kArmWarm][kOn][kOn].majors);
-#endif
+    switch (hven::test_support::rounding_column()) {
+    case hven::test_support::RoundingColumn::kRelease:
+        EXPECT_EQ(13, hs26.full_step_majors);
+        EXPECT_EQ(30, hs26.majors);
+        break;
+    case hven::test_support::RoundingColumn::kDebug:
+        EXPECT_EQ(12, hs26.full_step_majors);
+        EXPECT_EQ(29, hs26.majors);
+        break;
+    case hven::test_support::RoundingColumn::kNone:
+        hven::test_support::record_off_reference_route(
+            "HsSweepCorpus.hs26_warm",
+            fmt::format("full_step_majors={} majors={}", hs26.full_step_majors, hs26.majors));
+        EXPECT_GE(hs26.full_step_majors, 12);
+        EXPECT_LE(hs26.full_step_majors, 13);
+        EXPECT_EQ(hs26.majors - hs26.full_step_majors, 17);
+        break;
+    }
 #endif
     EXPECT_EQ(12, problem("HS33").cell[kArmWarm][kOn][kOn].full_step_majors);
     EXPECT_EQ(16, problem("HS33").cell[kArmWarm][kOn][kOn].majors);
@@ -1408,7 +1418,6 @@ void check_soc_costs_what_it_costs() {
     // before the decoupling, when HS15's cold arm was still shortened to 1095
     // minors by its warm arm's truncation. It is superseded and appears only in
     // the note's revision history.)
-#if HVEN_TEST_ROUTE_REFERENCE
     // RE-DERIVED (a DECLARED break, the routed-failure budget 1 -> 3): 3719 -> 3737, +18, all of it
     // HS15's warm arm (92 -> 110) for the reason given at the engagement pins
     // above -- two more routed failures, two more majors. The SOC numerator does
@@ -1480,19 +1489,21 @@ void check_soc_costs_what_it_costs() {
     // qp-cert-contract (declared mover, the repairs above): Release 3355 -> 3343.
     // qp-degen D3 (declared mover): +12, all of it HS15's warm arms (the rungs taken before the
     // G2 exit, above): Release 3343 -> 3355, Debug 3341 -> 3353.
-#ifdef NDEBUG
-    EXPECT_EQ(3355, total_minors) << corpus_table();
-#else
-    EXPECT_EQ(3353, total_minors) << corpus_table();
-#endif
-#else
-    // OFF THE REFERENCE BUILD: the corpus total is a route pin (the macOS job reads
-    // 3338 against the reference 3340; the retired Accelerate arm's 3717 was an unobserved
-    // value). Recorded, not pinned. (The comment that stood here is in git history at c1cc9891.)
-    hven::test_support::record_off_reference_route("HsSweepCorpus.total_minors",
-                                                   fmt::format("total_minors={}", total_minors));
-    EXPECT_GT(total_minors, 0);
-#endif
+    switch (hven::test_support::rounding_column()) {
+    case hven::test_support::RoundingColumn::kRelease:
+        EXPECT_EQ(3355, total_minors) << corpus_table();
+        break;
+    case hven::test_support::RoundingColumn::kDebug:
+        EXPECT_EQ(3353, total_minors) << corpus_table();
+        break;
+    case hven::test_support::RoundingColumn::kNone:
+        // The corpus total is a route pin. It has been read at 3338 to 3355 across builds and
+        // platforms; the band is one per cent about their middle.
+        hven::test_support::record_off_reference_route(
+            "HsSweepCorpus.total_minors", fmt::format("total_minors={}", total_minors));
+        EXPECT_NEAR(static_cast<double>(total_minors), 3347.0, 34.0) << corpus_table();
+        break;
+    }
 }
 
 // ---------------------------------------------------------------------

@@ -185,7 +185,7 @@ const char *alg_name(QpWorkingSetAlgebra alg) {
 }
 
 // Release and Debug round these subproblems differently (the same reason
-// test_qp_flat_face_saddle.cpp states for the R2 dumps: -O0 against -O3 under SAFER_FAST puts a
+// test_qp_flat_face_saddle.cpp states for the R2 dumps: -O0 against -O3 puts a
 // pass on different sides of a drop tolerance), so MINOR COUNTS are printed and never asserted;
 // the status, the objective and the KKT battery are the assertions.
 void expect_acopr118(const char *file, QpWorkingSetAlgebra alg, double f_reference) {

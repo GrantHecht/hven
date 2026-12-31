@@ -292,7 +292,7 @@ CellReading run_cell(int index) {
     case 0:
         return run_sqp_cell(7);
     case 1:
-        return run_sqp_cell(76);
+        return run_sqp_cell(43);
     case 2:
         return run_ipm_cell("hs071@a", hven_model_tests::hs071_start());
     default:
@@ -510,8 +510,7 @@ long long exact_column(const CellReading &r, const std::string &name) {
 //
 // x = 1.25 everywhere is strictly inside every bound, satisfies every equality
 // row exactly and leaves every ball row slack (3.125 < 4.0), so the start is
-// strictly feasible. eval_jac and eval_hess are polynomials and are therefore
-// total at the projected origin transcription evaluates them at (x = 0.1).
+// strictly feasible.
 // ---------------------------------------------------------------------------
 
 inline constexpr double kChainInf = std::numeric_limits<double>::infinity();

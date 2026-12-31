@@ -29,6 +29,12 @@
 
 namespace hven::detail {
 
+/// @brief What a factorization's raw backend code says: Success, NumericalIssue where the backend
+///        refused the matrix for its NUMBERS (a zero pivot, a singular block), InvalidInput for
+///        every other failure. The one table of these codes, written per backend. Only of a code
+///        that factorize() returned: in a solve the same code can mean that memory was refused.
+Eigen::ComputationInfo computation_info_of(int backend_code);
+
 class KktFactorization {
   public:
     using Options = hven::linear::SymmetricFactor::Options;
@@ -123,6 +129,8 @@ class KktFactorization {
     /// PatternCheck::kVerify -- if the buffer's sparsity pattern is not the
     /// analyzed one; a pattern change is a caller error here, not a numeric
     /// outcome, and its remedy is compute().
+    /// Performs the analysis that a non-finite matrix left owed; the failure of
+    /// that analysis is recorded as compute() records one.
     ///
     /// The verification is an O(nnz) walk of the whole KKT matrix, and this
     /// call sits inside the inertia ladder, so on a solve it runs several

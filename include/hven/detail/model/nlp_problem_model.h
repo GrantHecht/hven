@@ -37,6 +37,8 @@
 
 namespace hven::detail {
 
+class FeasiblePointJudge;
+
 /// How one declared constraint row is realized in the native model's row spaces.
 enum class NlpRowKind { kEquality, kUpperBounded, kLowerBounded, kRange, kFree };
 
@@ -254,6 +256,10 @@ class NlpProblemModel final : public NlpModel {
     void eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                             const Vec &lambda_i, SpMatRM &out) const override;
 
+    /// @brief The patterns laid at construction from the problem's declared structures; no
+    ///        callback is called, so none of them has to be defined at start_point().
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override;
+
     /// @brief Declared variable lower bounds, as the absent-bound rule reads them.
     const Vec &lower() const override { return x_lower_; }
     /// @brief Declared variable upper bounds, as the absent-bound rule reads them.
@@ -306,6 +312,21 @@ class NlpProblemModel final : public NlpModel {
     ///        problem even at the cached point. A Problem calls this at every
     ///        solve entry: between solves the problem's values may change.
     void invalidate_cache() const;
+
+    /// @brief g(x) as the problem returned it, one value per declared row, or nullptr where the
+    ///        cache does not hold it at @p x. Never calls the problem.
+    const Vec *cached_rows(const Vec &x) const {
+        return g_valid_ && x_cache_.size() == x.size() && x_cache_ == x ? &g_cache_ : nullptr;
+    }
+
+    /// @brief Holds @p g, which cached_rows() gave for @p x earlier in this solve, as the
+    ///        evaluation at @p x. Never calls the problem.
+    void put_back_rows(const Vec &x, const Vec &g) const;
+
+    /// @brief The judge every evaluation of the rows is shown to from here on, as eval_g returns
+    ///        them; null ends it. A new judge forgets the per-iterate cache, so that no rows are
+    ///        taken from it unseen. Returns the judge there was.
+    FeasiblePointJudge *show_rows_to(FeasiblePointJudge *judge) const noexcept;
 
     /// @brief The row classification decided at construction.
     const NlpRowClassification &rows() const { return rows_; }
@@ -377,6 +398,7 @@ class NlpProblemModel final : public NlpModel {
 
     void sync_x(const Vec &x) const;
     void refresh_g(const Vec &x) const;
+    void judge_rows(const Vec &x) const;
     void refresh_jac(const Vec &x) const;
 
     std::shared_ptr<Nlp> problem_;
@@ -411,6 +433,8 @@ class NlpProblemModel final : public NlpModel {
     mutable bool g_valid_ = false;
     mutable bool jac_valid_ = false;
     mutable Vec g_cache_, jac_cache_;
+    // Set for the time of one solve; null otherwise.
+    mutable FeasiblePointJudge *judge_ = nullptr;
     mutable Vec lambda_user_, hess_vals_;
 
     /// The by-value methods' own destinations for the dense returns.

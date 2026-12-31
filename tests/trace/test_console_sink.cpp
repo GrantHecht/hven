@@ -43,8 +43,11 @@
 
 #include "model/support/hs071_problem.h"
 #include "support/ipm_v020_search.h"
+#include "support/sqp_walk.h"
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 using hven_model_tests::hs071_start;
@@ -228,7 +231,7 @@ std::string sqp_transcript(const ConsoleTraceSink::Format &format, Index *iterat
     Capture capture;
     ConsoleTraceSink sink(format, capture.file());
     Problem problem(std::make_shared<Hs071Problem>());
-    SqpSolver solver{SqpOptions{}};
+    SqpSolver solver{with_sqp_walk()};
     solver.attach_trace(&sink);
     const SqpResult result = solver.solve(problem, hs071_start());
     EXPECT_EQ(result.status, SolveStatus::kOptimal);
@@ -329,7 +332,7 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheIterationsRung) {
     // reached; every step column describes the step that REACHED its row); the footer's five lines.
     EXPECT_EQ(
         ipm_transcript(fmt_of(Verbosity::kIterations)),
-        "hven 0.2.2 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2"
+        "hven 0.2.3 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2"
         " (equality 1, lower 1) · absent bounds 0\nengine     KKT dim 7, nnz 22 · inertia cla"
         "ssic · restoration off · phases 1\ntolerances optimality 1e-06 · feasibility 1e-06 "
         "· max iterations 1000\n iter t      objective stat_scl feas_scl comp_scl     step  lg"
@@ -354,7 +357,7 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheIterationsRung) {
 TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheSummaryRung) {
     EXPECT_EQ(
         ipm_transcript(fmt_of(Verbosity::kSummary)),
-        "hven 0.2.2 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2 "
+        "hven 0.2.3 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2 "
         "(equality 1, lower 1) · absent bounds 0\nengine     KKT dim 7, nnz 22 · inertia classic · "
         "restoration off · phases 1\ntolerances optimality 1e-06 · feasibility 1e-06 · max "
         "iterations 1000\nexit        Optimal (none) -- converged: optimality and feasibility "
@@ -366,10 +369,10 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheSummaryRung) {
 TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheIterationsRung) {
     EXPECT_EQ(
         sqp_transcript(fmt_of(Verbosity::kIterations)),
-        "hven 0.2.2 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 (equality 1"
+        "hven 0.2.3 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 (equality 1"
         ", lower 1) · absent bounds 0\nengine     QP mode walk (schur_border) · Hessian exact ·"
         " row scaling off · column scaling auto\ntolerances optimality 1e-06 · feasibility 1e-0"
-        "6 · max iterations 100\n iter t      objective stat_scl feas_scl comp_scl     step   r"
+        "6 · max iterations 1000\n iter t      objective stat_scl feas_scl comp_scl     step   r"
         "adius    h(l1) qp_it qp_fa v codes\n    0 W  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00 "
         "       - 1.00e+00 1.20e+01     -    - -\n    1 W  1.6500000e+01 2.80e+00 1.25e+00 0.00"
         "e+00 1.00e+00 1.00e+00 2.38e+00     6   15 H b\n    2 W  1.6179839e+01 4.10e-01 1.46e+"
@@ -385,10 +388,10 @@ TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheIterationsRung) {
 
 TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheSummaryRung) {
     EXPECT_EQ(sqp_transcript(fmt_of(Verbosity::kSummary)),
-              "hven 0.2.2 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 "
+              "hven 0.2.3 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 "
               "(equality 1, lower 1) · absent bounds 0\nengine     QP mode walk (schur_border) · "
               "Hessian exact · row scaling off · column scaling auto\ntolerances optimality 1e-06 "
-              "· feasibility 1e-06 · max iterations 100\nexit        Optimal (none) -- converged: "
+              "· feasibility 1e-06 · max iterations 1000\nexit        Optimal (none) -- converged: "
               "optimality and feasibility tolerances met\niterations  5 · restoration entries 0 · "
               "factorizations 19\nobjective   1.70140173e+01\ndiagnostics stationarity 9.7e-10 · "
               "feasibility 3.8e-09 · complementarity 1.4e-09   (declared)\ncounters    soc 0 · "
@@ -631,7 +634,7 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
     {
         MessageTraceEvent m = message(TraceEngine::kSqp, MessageKind::kElasticExhausted);
         m.k = 6;
-        add(m, "      ! elastic ladder exhausted after 6 rungs\n");
+        add(m, "      ! elastic ladder without a usable step, 6 rungs above the first\n");
     }
     {
         MessageTraceEvent m = message(TraceEngine::kSqp, MessageKind::kElasticExhausted);
@@ -644,8 +647,9 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
         l.rungs = 5;
         l.exhausted = true;
         m.ladder = l;
-        add(m, "      ! elastic ladder exhausted after 5 rungs (entered: verified infeasible in "
-               "trust region; main QP: infeasible; last rung: numerical failure at rho 1e+08; "
+        add(m, "      ! elastic ladder without a usable step, 5 rungs above the first (entered: "
+               "verified infeasible in trust region; main QP: infeasible; last rung: numerical "
+               "failure at rho 1e+08; "
                "closed no, reduced no, promises_f no; slack_l1 0.0e+00)\n");
     }
     add(message(TraceEngine::kSqp, MessageKind::kInconsistentEqualities),

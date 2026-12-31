@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -67,8 +68,9 @@ class ExactSum {
 /// factor count outside 1..3). Up to 2^30 products between
 /// normalizations (done automatically), any number in total below 2^60.
 ///
-/// Used by the Farkas verifier's exact reading (QpEngine::farkas_certifies), where the certificate
-/// value min_box (A'y)'x - y'b is a sum of triple products a_ij y_j c_i and pairs y_j b_j.
+/// Used by the exact Farkas verifier (detail::cert::verify_farkas_exact, called by
+/// QpEngine::farkas_certifies), where the certificate value min_box (A'y)'x - y'b is a sum of
+/// triple products a_ij y_j c_i and pairs y_j b_j.
 class ExactAccumulator {
   public:
     /// Adds (or with @p negate subtracts) the exact product of 1..3 @p factors. A zero factor adds
@@ -97,5 +99,27 @@ class ExactAccumulator {
     int pending_ = 0;                       ///< products since the last normalize()
     bool refused_ = false;
 };
+
+/// Makes @p sum the exact inner product of the first @p n entries of @p a and @p b.
+inline void set_inner_product(ExactAccumulator &sum, const double *a, const double *b,
+                              std::ptrdiff_t n) {
+    sum.clear();
+    for (std::ptrdiff_t i = 0; i < n; ++i) {
+        sum.add_product({a[i], b[i]});
+    }
+}
+
+/// The outcome of exact_parts().
+enum class ExactPartsResult {
+    kExact,   ///< the parts add up to the sum exactly
+    kShort,   ///< a nonzero remainder is at most 2^-1075 and rounds to 0
+    kRefused, ///< a value is not finite
+};
+
+/// Writes the exact sum of @p sum as doubles whose exact sum is that value: value(), subtracted
+/// from @p sum, again, until the sum is zero. @p parts is cleared first. Returns kRefused when a
+/// value is not finite, kShort when a nonzero remainder rounds to 0 (it is at most 2^-1075, and
+/// @p parts holds the rest), and kExact otherwise.
+[[nodiscard]] ExactPartsResult exact_parts(ExactAccumulator &sum, std::vector<double> &parts);
 
 } // namespace hven::detail

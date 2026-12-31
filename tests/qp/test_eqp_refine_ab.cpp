@@ -59,6 +59,7 @@
 
 #include "model/support/hs_problems.h"
 #include "model/support/scale_problems.h"
+#include "support/sqp_walk.h"
 
 // by-value oracle of the in-place hot path; migration is a separate task
 HVEN_SUPPRESS_DEPRECATED_BEGIN
@@ -172,7 +173,7 @@ struct Regime {
 
 Outcome run_one(const Row &r, const Cell &c, const Regime &g) {
     const HsProblem p = make_hs(r.number);
-    SqpOptions opts;
+    SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.common.max_iterations = r.max_iter;
     opts.common.optimality_tol = g.tol;
     opts.common.feasibility_tol = g.tol;
@@ -465,7 +466,7 @@ void f7_ceiling_sweep(Index nodes, double p, double scale, double tol) {
     for (const Cell &c : cells()) {
         ObjectiveInflatedF7 model(nodes, p, scale);
         const Vec x_star = model.x_star();
-        SqpOptions opts;
+        SqpOptions opts = hven::test_support::with_sqp_walk();
         opts.common.optimality_tol = tol;
         opts.common.feasibility_tol = tol;
         opts.common.max_iterations = 60;
@@ -499,7 +500,7 @@ void scaled_row_sweep(double a, double lo, double tol) {
                "maj", "minor", "eqp_ref", "bord_ref");
     for (const Cell &c : cells()) {
         ScaledRowModel model(a, lo, x0);
-        SqpOptions opts;
+        SqpOptions opts = hven::test_support::with_sqp_walk();
         opts.common.optimality_tol = tol;
         opts.common.feasibility_tol = tol;
         opts.advanced.adaptive_dual_regularization = c.adaptive_mu;
@@ -737,7 +738,7 @@ TEST(EqpRefinementAb, SecondCeilingFixtureReproducesTheAdaptiveMuRuling) {
         ASSERT_EQ(model.n(), 60);
         ASSERT_GT(model.active_rows(), 0) << "p must sit in F7's wide window";
 
-        SqpOptions opts;
+        SqpOptions opts = hven::test_support::with_sqp_walk();
         opts.common.optimality_tol = kTol;
         opts.common.feasibility_tol = kTol;
         opts.common.max_iterations = 60;

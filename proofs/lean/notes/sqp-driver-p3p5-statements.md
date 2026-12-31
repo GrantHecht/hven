@@ -3101,7 +3101,7 @@ byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.
 #### Riders of the two-variable witness review (2026-12-18; riders text REVIEWED 2026-12-18; the second correction below REVIEWED 2026-12-18 by check)
 
 The independent review of the two-variable witness at `d10467ea2` signed off with no blocking
-finding. It re-derived every recorded answer by hand with exact fractions. Its riders, applied in
+finding. It re-derived every recorded answer with exact fractions. Its riders, applied in
 one commit:
 
 1. **The equality basis is recorded OFF.** Both witnesses record `eqb = false` with `on = id`, and
@@ -3118,7 +3118,8 @@ one commit:
 2. **The configuration differs from shipped in more than the radius.** Anchors verified at
    `907091f84`: `second_order_correction = true` (`sqp_options.h:133`), `qp_failure_step = true`
    (`:387`); `cmCfg` has `soc = false`, `qpFailureStep = false`, and the prefix runs at
-   `maxIter = 4` (shipped `max_iterations = 100`, `include/hven/solver/common_options.h:97`). Also
+   `maxIter = 4` (shipped then at `max_iterations = 100`, `include/hven/solver/common_options.h:97`;
+   the default is 1000 now). Also
    different, found when checking: `maxFail = 5` (`max_consecutive_qp_failures = 3`, `:354`),
    `maxEsc = 1` (`max_restoration_escapes = 3`, `:566`), `rrr = 1/2`
    (`restoration_resume_reduction = 0.1`, `:452`), `elasticSeed = false`
@@ -3139,7 +3140,7 @@ one commit:
    hand-off; the watchdog; scaling.
 5. **The QP answers are ARGUED.** The Lean proves the pieces, but the oracle relation `d2O.qp` is
    the weakest one the contract rows allow and the multiplier `zLam` is a definition, not a proved
-   KKT row. An independent hand check with exact fractions confirmed them: at each major the step
+   KKT row. An independent check with exact fractions confirmed them: at each major the step
    is the unique KKT point of the QP, with the Hessian at the state's multiplier as the code builds
    it, and the KKT residuals are exactly `0` at `k = 0..4`. Said in both 2-D headers.
 6. **§3.13's heading** now reads "REVIEWED 2026-12-18, except the dated additions marked

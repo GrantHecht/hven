@@ -732,6 +732,37 @@ TEST(IpqpFactorizationTest, EachTierEntryPaysExactlyOneSymbolicPassOrOnePatternV
     EXPECT_EQ(third.counters.ipqp_pattern_verifies, 0);
 }
 
+// A box so narrow that the bounds' curvature z / gap overflows, on both arms: the matrix is not
+// factorized. The escape is the numerical one; it says nothing about the Hessian's curvature. The
+// engine keeps its analysis, so the next entry on the pattern pays its one verify and, on the
+// sparse arm, the analysis the first one left owed.
+TEST(IpqpFactorizationTest, ACurvatureThatOverflowsIsANumericalEscape) {
+    for (const auto dense :
+         {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAlways}) {
+        const bool sparse = dense == hven::linear::DensePolicy::kNever;
+        SCOPED_TRACE(sparse ? "sparse" : "dense");
+        QpProblem qp = free_scalar_qp(1.0);
+        qp.g = vec({1.0});
+        qp.Ae = dense_rows({{1.0}}, 1);
+        qp.be = vec({1.0});
+        qp.lower = vec({-std::ldexp(1.0, -1000)});
+        qp.upper = vec({std::ldexp(1.0, -1000)});
+        IpqpEngine tier(tight_opts(), 0, dense);
+        const IpqpResult first = tier.solve(qp, nullptr, IpqpOptions{}, QpSolveOverrides{});
+        EXPECT_EQ(first.escape_reason, IpqpEscape::kNumerical);
+        EXPECT_EQ(first.counters.ipqp_rho_demanded_max, 0.0) << "no rung answers an overflow";
+        EXPECT_EQ(first.counters.ipqp_symbolic_analyses, sparse ? 0 : 1);
+
+        qp.lower = vec({-10.0});
+        qp.upper = vec({10.0});
+        const IpqpResult second = tier.solve(qp, nullptr, IpqpOptions{}, QpSolveOverrides{});
+        EXPECT_EQ(second.status, QpStatus::kOptimal);
+        EXPECT_NEAR(second.x(0), 1.0, 1e-6);
+        EXPECT_EQ(second.counters.ipqp_pattern_verifies, 1);
+        EXPECT_EQ(second.counters.ipqp_symbolic_analyses, sparse ? 1 : 0);
+    }
+}
+
 TEST(IpqpFactorizationTest, PredictorAndCorrectorShareOneFactorizationPerIteration) {
     const QpProblem qp = general_qp(true, true);
     IpqpEngine tier(tight_opts());

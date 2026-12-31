@@ -15,13 +15,21 @@
 // reset() and a phase switch; and a disarmed retraction is a no-op.
 ///////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
 #include <limits>
+#include <memory>
+#include <string>
 
+#include <Eigen/Core>
 #include <gtest/gtest.h>
 
 #include <hven/detail/ipm/globalization/filter_acceptance.h>
 #include <hven/detail/ipm/globalization/funnel_acceptance.h>
 #include <hven/detail/ipm/globalization/modern_merit.h>
+#include <hven/detail/model/nlp_adapter.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/ipm/ipm_solver.h>
+#include <hven/model/nlp.h>
 
 #include "ipm/support/progress_measures_test_utils.h"
 
@@ -109,6 +117,60 @@ TEST(AcceptanceRetraction, FilterRetractIsDisarmedByTheNextTest) {
     ASSERT_FALSE(RetractHType(a, 2.0, 1.0e6)) << "above theta_max: a ceiling rejection";
     a.retract_last_acceptance();
     EXPECT_EQ(a.filter_size(), 1u);
+}
+
+// The engine side: an iteration whose inertia correction is exhausted discards the step the line
+// search has just accepted. The accept's registration goes with it.
+struct ConcaveOnAHalfPlane final : hven::Nlp {
+    // min -50 (x0^2 + x1^2)  s.t.  x0 + x1 >= 1,  -10 <= x <= 10. The reduced Hessian is negative.
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-10.0);
+        xu.setConstant(10.0);
+        gl << 1.0;
+        gu << std::numeric_limits<double>::infinity();
+    }
+    double eval_f(hven::ConstVecRef x) const override { return -50.0 * x.squaredNorm(); }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g = -100.0 * x; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << x.sum(); }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v.setOnes(); }
+    void eval_hessian(hven::ConstVecRef, double s, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v.setConstant(-100.0 * s);
+    }
+    std::string name() const override { return "ConcaveOnAHalfPlane"; }
+};
+
+TEST(AcceptanceRetraction, AStepDiscardedForExhaustedInertiaLeavesNoFilterEntry) {
+    hven::IpmOptions o;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.phases = {hven::IpmPhase::kOptimize};
+    // An empty inertia ladder (Algorithm IC does not read the cap) and nothing to recover with:
+    // the first iteration's step is discarded and the phase ends there.
+    o.experimental.set("ipm.published_inertia_correction", "false");
+    o.advanced.max_inertia_correction_attempts = 0;
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kOff;
+    const auto program = hven::detail::make_nlp_program(std::make_shared<ConcaveOnAHalfPlane>());
+    hven::IpmSolver solver(o);
+    const Eigen::VectorXd x0 = Eigen::VectorXd::Constant(2, -0.5);
+    const hven::IpmResult r = solver.solve(hven::detail::problem_ref(*program), x0);
+    ASSERT_EQ(r.status, hven::SolveStatus::kNumericalError) << r.message;
+    ASSERT_EQ(r.x, x0) << "premise: no step was taken";
+    ASSERT_GE(r.work.objective_evals, 2) << "premise: the line search evaluated a trial";
+    const auto phase = std::find_if(r.phases.begin(), r.phases.end(),
+                                    [](const hven::IpmPhaseReport &p) { return p.ran; });
+    ASSERT_NE(phase, r.phases.end());
+    ASSERT_TRUE(phase->filter_size.has_value());
+    EXPECT_EQ(*phase->filter_size, 0) << "the filter holds an entry of a step never taken";
 }
 
 TEST(AcceptanceRetraction, MeritRetractRestoresTheSmallestKnownInfeasibility) {

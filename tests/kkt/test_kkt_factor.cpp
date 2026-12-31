@@ -1,8 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
+#include <limits>
+#include <string>
+
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/detail/kkt/kkt_factor.h>
 
 using namespace hven;
@@ -140,6 +144,23 @@ TEST(KktFactor, FreshAnalyzeFactorizeAndSolve) {
     const Eigen::MatrixXd dense_k = Eigen::MatrixXd(K).selfadjointView<Eigen::Upper>();
     EXPECT_LT((dense_k * x - rhs).norm(), 1e-10);
     EXPECT_EQ(k.factor.counters().solve_count, 1);
+}
+
+// The message names what is wrong with the matrix: no backend was called, so there is no backend
+// error to give. The factor goes on with the next matrix.
+TEST(KktFactor, ANonFiniteMatrixIsNamedInTheMessage) {
+    KktFactor k(0, hven::linear::DensePolicy::kNever);
+    try {
+        (void)factorize_checked(k, make_kkt3(std::numeric_limits<double>::infinity()));
+        ADD_FAILURE() << "an infinite entry was factorized";
+    } catch (const hven::BackendError &e) {
+        const std::string text = e.what();
+        EXPECT_NE(text.find("the matrix has a NaN or an infinite entry"), std::string::npos)
+            << text;
+        EXPECT_EQ(text.find("backend error"), std::string::npos) << text;
+    }
+    EXPECT_EQ(factorize_checked(k, make_kkt3()).status,
+              hven::linear::FactorizeOutcome::Status::kOk);
 }
 
 TEST(KktFactor, RefactorizesAValueChangeWithoutReanalyzing) {

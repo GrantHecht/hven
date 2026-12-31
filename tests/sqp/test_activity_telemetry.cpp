@@ -37,6 +37,9 @@
 #include "model/support/hs_problems.h"
 #include "qp/support/qp_as_nlp_model.h"
 #include "qp/support/ssn_fixtures.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace hven {
 namespace {
@@ -115,6 +118,20 @@ TEST(ActivityTelemetry, OneRowEntersAndOneBoundSideLeavesReadsTwo) {
     EXPECT_EQ(row.active_rows, 2);
     EXPECT_EQ(row.active_lower_sides, 0);
     EXPECT_EQ(row.active_upper_sides, 0);
+}
+
+TEST(ActivityTelemetry, AStepThatStandsInForAMissingOneHasNoNearRows) {
+    // The second row is met with a slack of 0 at the zero step: near, when that step is an
+    // engine's; not known, when it stands in for the one an exception left missing.
+    const QpProblem qp = row_box_qp(2, (Vec(2) << 5.0, 0.0).finished());
+    QpSolution qs;
+    qs.x = Vec::Zero(2);
+    qs.lambda_i = Vec::Zero(2);
+    qs.ineq_active = {false, false};
+    qs.bound_state = {BoundState::kFree, BoundState::kFree};
+    EXPECT_EQ(census(qp, qs).near_active_rows, 1);
+    qs.x_stands_in = true;
+    EXPECT_EQ(census(qp, qs).near_active_rows, 0);
 }
 
 TEST(ActivityTelemetry, ASideThatSwapsLowerForUpperCountsOnce) {
@@ -426,7 +443,7 @@ TEST(ActivityTelemetry, TheFourFoldsAreTheRowsOwnSumAndPeaks) {
         const HsProblem p = make_hs(number);
         SqpOptions opts = telemetry_opts();
         opts.common.max_iterations = 200;
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         Index total = 0;

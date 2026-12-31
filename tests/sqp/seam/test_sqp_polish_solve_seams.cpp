@@ -6,8 +6,8 @@
 // (hven/detail/linear/fault_injection.h, SolveThrowInjector; docs/testing.md, "A tenth seam"). No
 // input this repository can build makes a solve through a healthy factor throw, and the polish's
 // contract is that a failure of its factorization OR any of its refinement solves is "no proposal"
-// -- the caller's refusal stands -- never an exception out of the solve. The injector raises the
-// raw std::runtime_error a platform session can raise.
+// -- the caller's refusal stands -- never an exception out of the solve. The injector raises what a
+// failing solve raises on each arm: the caller sees a BackendError.
 
 #include <vector>
 

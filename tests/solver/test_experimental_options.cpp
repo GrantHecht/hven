@@ -101,7 +101,7 @@ TEST(ExperimentalOptions, TheDefaultOptionsDumpPrintsNoExperimentalLine) {
     EXPECT_EQ(sqp.str().find("experimental"), std::string::npos);
 }
 
-TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists) {
+TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys) {
     std::vector<std::string> ipm_exp, sqp_exp;
     for (const auto *rows : {&hven::ipm_option_info(), &hven::sqp_option_info()}) {
         for (const hven::OptionInfo &r : *rows) {
@@ -110,12 +110,15 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
                 EXPECT_TRUE(r.since.empty()) << r.name;
                 continue;
             }
-            // 0.2.1 added the interior-point engine's keys and three SQP-scope keys.
+            // The 0.2.3 additions are listed separately from the older keys.
             const bool since_021 = r.name.rfind("experimental.ipm.", 0) == 0 ||
-                                   r.name == "experimental.sqp.trust_region_reset" ||
                                    r.name == "experimental.sqp.trust_region_shrink_to_step" ||
                                    r.name == "experimental.qp.restore_face_before_pricing";
-            EXPECT_EQ(r.since, since_021 ? "0.2.1" : "0.2.0") << r.name;
+            const bool since_023 = r.name == "experimental.ipm.violation_limit_factor" ||
+                                   r.name == "experimental.sqp.certify_second_order" ||
+                                   r.name == "experimental.sqp.relative_optimality_test" ||
+                                   r.name == "experimental.sqp.active_set_kernel";
+            EXPECT_EQ(r.since, since_023 ? "0.2.3" : since_021 ? "0.2.1" : "0.2.0") << r.name;
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
     }
@@ -132,69 +135,41 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
             "experimental.ipm.monotone_barrier", "experimental.ipm.published_inertia_correction",
             "experimental.ipm.relax_inequality_rows", "experimental.ipm.gradient_scaling",
             "experimental.ipm.published_multiplier_estimate", "experimental.ipm.step_residual_test",
-            "experimental.ipm.filter_augment_above_theta_min"}));
-    EXPECT_EQ(
-        sqp_exp,
-        (std::vector<std::string>{
-            "experimental.qp.stationarity_witness_reading", "experimental.qp.converged_refinement",
-            "experimental.qp.strict_row_certificate", "experimental.sqp.restoration_slack_reset",
-            "experimental.sqp.restoration_proximity", "experimental.sqp.row_scaling_power_of_two",
-            "experimental.sqp.trust_region_reset", "experimental.sqp.trust_region_shrink_to_step",
-            "experimental.qp.restore_face_before_pricing"}));
-    EXPECT_TRUE(hven::removed_experimental_options().empty());
+            "experimental.ipm.filter_augment_above_theta_min",
+            "experimental.ipm.violation_limit_factor"}));
+    EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
+                                                 "experimental.qp.converged_refinement",
+                                                 "experimental.qp.strict_row_certificate",
+                                                 "experimental.sqp.trust_region_shrink_to_step",
+                                                 "experimental.qp.restore_face_before_pricing",
+                                                 "experimental.sqp.certify_second_order",
+                                                 "experimental.sqp.relative_optimality_test",
+                                                 "experimental.sqp.active_set_kernel"}));
+    std::vector<std::string> removed;
+    for (const hven::RemovedExperimentalOption &r : hven::removed_experimental_options()) {
+        removed.push_back(std::to_string(r.id) + " " + r.name + " " + r.kind + " " + r.removed_in);
+        hven::SqpOptions o;
+        try {
+            o.experimental.set(r.name, "true");
+            ADD_FAILURE() << r.name << " can still be set";
+        } catch (const std::invalid_argument &e) {
+            EXPECT_NE(std::string(e.what()).find(r.name), std::string::npos) << e.what();
+            EXPECT_NE(std::string(e.what()).find(r.replacement), std::string::npos) << e.what();
+        }
+    }
+    EXPECT_EQ(removed, (std::vector<std::string>{"4 sqp.restoration_slack_reset removed 0.2.3",
+                                                 "5 sqp.restoration_proximity removed 0.2.3",
+                                                 "6 sqp.row_scaling_power_of_two removed 0.2.3",
+                                                 "19 sqp.trust_region_reset removed 0.2.3"}));
     EXPECT_TRUE(hven::removed_experimental_counters().empty());
 }
 
-// Step 9d: the three SQP-layer keys (the former SqpAdvancedOptions::restoration_slack_reset,
-// ::restoration_proximity and SqpOptions::row_scaling_power_of_two) default to the fields' old
-// values, refuse an out-of-range value at `set` (typed and by name), are SQP-scoped, and the
-// proximity keeps its cross-field rule against kLbfgsDamped in validate().
-TEST(ExperimentalOptions, TheSqpKeysDefaultOffRefuseOutOfRangeAndAreSqpScoped) {
-    using hven::experimental::SqpRestorationProximity;
-    using hven::experimental::SqpRestorationSlackReset;
-    using hven::experimental::SqpRowScalingPowerOfTwo;
-    hven::SqpOptions o;
-    EXPECT_FALSE(o.experimental.get<SqpRestorationSlackReset>());
-    EXPECT_EQ(o.experimental.get<SqpRestorationProximity>(), 0.0);
-    EXPECT_FALSE(o.experimental.get<SqpRowScalingPowerOfTwo>());
-    for (const double bad : {-1.0, std::numeric_limits<double>::quiet_NaN(),
-                             std::numeric_limits<double>::infinity()}) {
-        try {
-            o.experimental.set<SqpRestorationProximity>(bad);
-            ADD_FAILURE() << "set accepted " << bad;
-        } catch (const std::invalid_argument &e) {
-            const std::string what = e.what();
-            EXPECT_NE(what.find("experimental option 'sqp.restoration_proximity'"),
-                      std::string::npos)
-                << what;
-            EXPECT_NE(what.find("must be finite, >= 0"), std::string::npos) << what;
-        }
-    }
-    EXPECT_THROW(o.experimental.set("sqp.restoration_proximity", "-0.5"), std::invalid_argument);
-    EXPECT_FALSE(o.experimental.is_set<SqpRestorationProximity>()) << "nothing ill-formed stored";
-    o.experimental.set<SqpRestorationProximity>(0.25).set<SqpRestorationSlackReset>(true).set(
-        "sqp.row_scaling_power_of_two", "true");
-    EXPECT_NO_THROW(hven::validate(o));
-    // The cross-field rule: a positive weight under the quasi-Newton curvature source refuses.
-    o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
-    try {
-        hven::validate(o);
-        ADD_FAILURE() << "kLbfgsDamped with sqp.restoration_proximity > 0 was accepted";
-    } catch (const std::invalid_argument &e) {
-        EXPECT_NE(std::string(e.what()).find("'sqp.restoration_proximity' (0.25) > 0"),
-                  std::string::npos)
-            << e.what();
-    }
-    o.experimental.set<SqpRestorationProximity>(0.0);
-    EXPECT_NO_THROW(hven::validate(o)) << "0 is the term's OFF state";
+TEST(ExperimentalOptions, AnSqpKeyRefusesInTheInteriorPointOptions) {
     // SQP-scoped: each key refuses in an IpmOptions at validate().
-    for (const char *name : {"sqp.restoration_slack_reset", "sqp.restoration_proximity",
-                             "sqp.row_scaling_power_of_two", "sqp.trust_region_reset",
-                             "sqp.trust_region_shrink_to_step"}) {
+    for (const char *name : {"sqp.trust_region_shrink_to_step", "sqp.certify_second_order",
+                             "sqp.relative_optimality_test", "sqp.active_set_kernel"}) {
         hven::IpmOptions ipm;
-        ipm.experimental.set(
-            name,
-            std::string_view(std::string(name) == "sqp.restoration_proximity" ? "0.5" : "true"));
+        ipm.experimental.set(name, "true");
         try {
             hven::validate(ipm);
             ADD_FAILURE() << name << " was accepted by IpmOptions";
@@ -203,6 +178,12 @@ TEST(ExperimentalOptions, TheSqpKeysDefaultOffRefuseOutOfRangeAndAreSqpScoped) {
                 << e.what();
         }
     }
+}
+
+TEST(ExperimentalOptions, TheIpmViolationLimitFactorIsRefusedBySqp) {
+    hven::SqpOptions opts;
+    opts.experimental.set<hven::experimental::IpmViolationLimitFactor>(1.0);
+    EXPECT_THROW(hven::validate(opts), std::invalid_argument);
 }
 
 TEST(ExperimentalOptions, DefaultOptionsValidateWithAnEmptyContainer) {

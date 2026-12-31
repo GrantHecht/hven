@@ -931,10 +931,10 @@ TEST(InfiniteBound, TheModelTakingHelpersReadTheBoxUnderTheirThreshold) {
                  std::invalid_argument);
 }
 
-// The restoration wrapper's centre clamp and start clamp read the model's
+// The restoration wrapper's start clamp reads the model's
 // box under the threshold (a bound at 2e6 is absent under 1e6); its own box
 // repeats the model's as declared, for the sub-solve's bridge to read.
-TEST(InfiniteBound, TheRestorationClampsReadTheBoxUnderTheThreshold) {
+TEST(InfiniteBound, TheRestorationStartClampReadsTheBoxUnderTheThreshold) {
     auto p = std::make_shared<Shifted>();
     p->xu[0] = 2e6;
     const VerbatimBox model(std::make_shared<NlpProblemModel>(p));
@@ -942,19 +942,13 @@ TEST(InfiniteBound, TheRestorationClampsReadTheBoxUnderTheThreshold) {
     x[0] = 3e6;
     x[1] = -3e6;
     const NlpEval ev = eval_nlp(model, x);
-    const RestorationModel at_default(model, x, ev, x, 1.0, false);
-    const RestorationModel at_small(model, x, ev, x, 1.0, false, 1e6);
+    const RestorationModel at_default(model, x, ev, false);
+    const RestorationModel at_small(model, x, ev, false, 1e6);
     EXPECT_EQ(at_default.start_clamps(), 1);
     EXPECT_EQ(at_small.start_clamps(), 0);
     EXPECT_EQ(at_default.upper()[0], 2e6);
     EXPECT_EQ(at_small.upper()[0], 2e6);
-    // The proximity centre: clamped to 2e6 at the default, the entry itself under
-    // 1e6, so the proximity term vanishes at the entry only there.
-    Vec y = Vec::Zero(at_small.n());
-    y.head(x.size()) = x;
-    EXPECT_EQ(at_small.eval_f(y), 0.0);
-    EXPECT_GT(at_default.eval_f(y), 0.0);
-    EXPECT_THROW(RestorationModel(model, x, ev, x, 1.0, false, -1.0), std::invalid_argument);
+    EXPECT_THROW(RestorationModel(model, x, ev, false, -1.0), std::invalid_argument);
 }
 
 /// min 0.5 (x - p)^2 over x <= kUpper: the solution tracks p until the bound.

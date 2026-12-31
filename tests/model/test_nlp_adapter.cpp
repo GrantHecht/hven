@@ -254,14 +254,11 @@ TEST(NLPAdapterAssemblyTest, KktMatchesDenseReferenceAndCallbacksAreCounted) {
     auto prob = std::make_shared<AsmTestProblem>();
     auto core = adapter_host(prob);
 
-    // Setup walks the model's three patterns once, at its start point, so a
-    // derivative callback each is spent before any assembly runs; the residual
-    // callback is not needed for a pattern and is not spent.
+    // Setup takes the three patterns from the declared structures: no callback is
+    // spent before any assembly runs.
     EXPECT_EQ(prob->n_eval_g_, 0);
-    EXPECT_EQ(prob->n_eval_jac_, 1);
-    EXPECT_EQ(prob->n_eval_hess_, 1);
-    prob->n_eval_jac_ = 0;
-    prob->n_eval_hess_ = 0;
+    EXPECT_EQ(prob->n_eval_jac_, 0);
+    EXPECT_EQ(prob->n_eval_hess_, 0);
 
     auto nlp = hven::detail::make_nlp_program(core);
 
@@ -291,9 +288,9 @@ TEST(NLPAdapterAssemblyTest, KktMatchesDenseReferenceAndCallbacksAreCounted) {
     // Sum-of-products reference expressions (val, FXE, FXI, AGX below) widened
     // to 1e-12: hven M2.5 Task 3 tight-tolerance audit, docs/testing.md "Tight
     // absolute-tolerance sites" -- same FMA/fast-math-reassociation class as
-    // this file's TrialElasticStepApplication precedent (the build's default
-    // HVEN_FP_MODE=SAFER_FAST permits reassociation across these multi-term
-    // sums). PGX below stays at 1e-14: a bare product with no summed terms has
+    // this file's TrialElasticStepApplication precedent (every HVEN_FP_MODE permits
+    // contraction in these multi-term sums, and SAFER_FAST reassociation
+    // across them). PGX below stays at 1e-14: a bare product with no summed terms has
     // nothing for reassociation to diverge on.
     EXPECT_NEAR(val, sigma * (x0 * x0 + x1 * x1), 1e-12);
     EXPECT_NEAR(FXE[0], x0 + 2 * x1 - 4.0, 1e-12);

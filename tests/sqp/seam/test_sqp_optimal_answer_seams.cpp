@@ -28,10 +28,13 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
 
 using namespace hven::detail;
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 using Seam = detail::testing::SqpLadderSeam;
@@ -242,7 +245,7 @@ class RunawayValleyModel : public NlpModel, public Probe {
 };
 
 SqpOptions quiet() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.column_scaling = SqpColumnScaling::kOff;
     return o;
@@ -505,7 +508,7 @@ void arm(Route route, int kind, bool lifted = false) {
 }
 
 SqpOptions qn() {
-    SqpOptions o = quiet();
+    SqpOptions o = with_sqp_walk(quiet());
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;
     o.common.max_iterations = 300;
     o.advanced.max_lbfgs_full_memory_dimension = 0; // the window's lift: auxiliary columns

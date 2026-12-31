@@ -7,11 +7,14 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
 #include <fmt/format.h>
 
+#include <hven/detail/qp/low_rank_hessian.h>
 #include <hven/detail/sqp/quasi_newton/mixed_lift.h>
 
 namespace hven::detail {
@@ -24,17 +27,13 @@ using Triplet = Eigen::Triplet<double>;
     throw std::invalid_argument(fmt::format("MixedLift: {}", why));
 }
 
-void check_scales(const char *what, const Eigen::MatrixXd &cols, const Vec &kappa, Index n_struct) {
-    if (cols.cols() > 0 && cols.rows() != n_struct) {
-        bad(fmt::format("{} has {} rows, expected n_struct = {}", what, cols.rows(), n_struct));
-    }
+void check_scales(const char *what, const Eigen::MatrixXd &cols, const Vec &kappa) {
     if (kappa.size() != cols.cols()) {
         bad(fmt::format("kappa for {} has size {}, expected {}", what, kappa.size(), cols.cols()));
     }
     for (Index k = 0; k < cols.cols(); ++k) {
         const double need = 2.0 * cols.col(k).lpNorm<1>();
-        if (!cols.col(k).allFinite() || !std::isfinite(kappa(k)) || !(kappa(k) > 0.0) ||
-            kappa(k) < need * (1.0 - 1e-12)) {
+        if (!std::isfinite(kappa(k)) || !(kappa(k) > 0.0) || kappa(k) < need * (1.0 - 1e-12)) {
             bad(fmt::format("kappa for {} column {} is {}, must be finite and >= 2*||column||_1 = "
                             "{} (BLOCKING-1: the trust window must never bind an auxiliary)",
                             what, k, kappa(k), need));
@@ -44,30 +43,36 @@ void check_scales(const char *what, const Eigen::MatrixXd &cols, const Vec &kapp
 
 } // namespace
 
-MixedLift::MixedLift(const QpProblem &qp, Index n_struct, const MixedLiftData &d) {
-    qp.validate();
-    n_orig_ = qp.n();
-    me_orig_ = qp.me();
-    n_struct_ = n_struct;
-    if (n_struct < 0 || n_struct > n_orig_) {
-        bad(fmt::format("n_struct = {} outside [0, {}]", n_struct, n_orig_));
-    }
+std::vector<Index> check_mixed_lift_data(const MixedLiftData &d, Index n_struct) {
     if (!std::isfinite(d.sigma) || !(d.sigma > 0.0)) {
         bad(fmt::format("sigma = {} must be finite and > 0", d.sigma));
     }
-    if (d.theta_plus.size() != d.u_plus.cols()) {
-        bad(fmt::format("theta_plus has size {}, u_plus has {} columns", d.theta_plus.size(),
-                        d.u_plus.cols()));
-    }
-    for (Index k = 0; k < d.theta_plus.size(); ++k) {
-        if (!std::isfinite(d.theta_plus(k)) || !(d.theta_plus(k) > 0.0)) {
-            bad(fmt::format("theta_plus({}) = {} must be finite and > 0", k, d.theta_plus(k)));
+    const LowRankHessian low_rank{n_struct, d.u_plus, d.theta_plus, d.v};
+    check_low_rank_hessian(low_rank);
+    const Index p = d.u_plus.cols();
+    const Index q = d.v.cols();
+    std::vector<Index> rows;
+    if (d.support.empty()) {
+        rows.resize(static_cast<std::size_t>(n_struct));
+        std::iota(rows.begin(), rows.end(), Index{0});
+    } else {
+        std::vector<char> in(static_cast<std::size_t>(n_struct), 0);
+        for (std::size_t k = 0; k < d.support.size(); ++k) {
+            const Index i = d.support[k];
+            if (i < 0 || i >= n_struct || (k > 0 && i <= d.support[k - 1])) {
+                bad(fmt::format("support entry {} = {} is out of [0, {}) or not ascending", k, i,
+                                n_struct));
+            }
+            in[static_cast<std::size_t>(i)] = 1;
         }
-    }
-    check_scales("u_plus", d.u_plus, d.kappa_plus, n_struct);
-    check_scales("v", d.v, d.kappa_v, n_struct);
-    if (n_struct == 0 && (d.u_plus.cols() > 0 || d.v.cols() > 0)) {
-        bad("auxiliary columns with n_struct = 0");
+        for (Index i = 0; i < n_struct; ++i) {
+            if (in[static_cast<std::size_t>(i)] == 0 &&
+                ((p > 0 && d.u_plus.row(i).cwiseAbs().maxCoeff() != 0.0) ||
+                 (q > 0 && d.v.row(i).cwiseAbs().maxCoeff() != 0.0))) {
+                bad(fmt::format("row {} is outside the support but nonzero in u or v", i));
+            }
+        }
+        rows.assign(d.support.begin(), d.support.end());
     }
     // THE SCALAR PART'S REPLACEMENTS (lbfgs_damped.h MixedLiftData).
     const bool has_diag = d.diag.size() > 0;
@@ -94,32 +99,22 @@ MixedLift::MixedLift(const QpProblem &qp, Index n_struct, const MixedLiftData &d
             }
         }
     }
-    std::vector<Index> rows;
-    if (d.support.empty()) {
-        rows.resize(static_cast<std::size_t>(n_struct));
-        for (Index i = 0; i < n_struct; ++i) {
-            rows[static_cast<std::size_t>(i)] = i;
-        }
-    } else {
-        std::vector<char> in(static_cast<std::size_t>(n_struct), 0);
-        for (std::size_t k = 0; k < d.support.size(); ++k) {
-            const Index i = d.support[k];
-            if (i < 0 || i >= n_struct || (k > 0 && i <= d.support[k - 1])) {
-                bad(fmt::format("support entry {} = {} is out of [0, {}) or not ascending", k, i,
-                                n_struct));
-            }
-            in[static_cast<std::size_t>(i)] = 1;
-        }
-        // Rows outside the support must be zero in u_plus and v: they are never emitted.
-        for (Index i = 0; i < n_struct; ++i) {
-            if (in[static_cast<std::size_t>(i)] == 0 &&
-                ((d.u_plus.cols() > 0 && d.u_plus.row(i).cwiseAbs().maxCoeff() != 0.0) ||
-                 (d.v.cols() > 0 && d.v.row(i).cwiseAbs().maxCoeff() != 0.0))) {
-                bad(fmt::format("row {} is outside the support but nonzero in u_plus or v", i));
-            }
-        }
-        rows = d.support;
+    return rows;
+}
+
+MixedLift::MixedLift(const QpProblem &qp, Index n_struct, const MixedLiftData &d) {
+    qp.validate();
+    n_orig_ = qp.n();
+    me_orig_ = qp.me();
+    n_struct_ = n_struct;
+    if (n_struct < 0 || n_struct > n_orig_) {
+        bad(fmt::format("n_struct = {} outside [0, {}]", n_struct, n_orig_));
     }
+    const std::vector<Index> rows = check_mixed_lift_data(d, n_struct);
+    check_scales("u_plus", d.u_plus, d.kappa_plus);
+    check_scales("v", d.v, d.kappa_v);
+    const bool has_diag = d.diag.size() > 0;
+    const bool has_base = d.base.rows() > 0 || d.base.cols() > 0;
 
     u_plus_ = d.u_plus;
     v_ = d.v;

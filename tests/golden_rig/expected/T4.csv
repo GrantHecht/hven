@@ -82,15 +82,23 @@
 #   declares Release alone -- see the build-config note above.
 #   The rows still reading UNOBSERVED are slots no run has filled: backend
 #   arms no hardware has reached. They never compare equal to anything.
+# strict-default-rederivation: hven is now compiled without fast-math by default
+#   (HVEN_FP_MODE=STRICT). The native@mkl float rows that moved past their tolerance
+#   were re-derived from hven_golden_rig_report (two runs each of an x86-64-v3 and a
+#   native Release build, values identical); the commit column names the tree whose test run
+#   observed the same values.
+#   Tolerances are unchanged. native@accelerate float rows dated before 2026-12-25 are
+#   readings of the fast-math build. These tables' float rows were read again on
+#   2026-12-25 from a macOS runner's build without fast-math (two runs, values identical).
 arm,quantity,kind,value,tolerance,machine,backend,thread_pin_mechanism,thread_pin_value,commit,date
 native@mkl,analyze_count,counter,1,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,factorize_count,counter,1,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,solve_count,counter,1,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,partial_solve_count,counter,0,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,x[0],float,0.16883901336387455,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,x[1],float,-0.41849483615418903,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,x[2],float,1.1583674053484645,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
-native@mkl,x[3],float,-31.542844483601971,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
+native@mkl,x[0],float,0.1688390133637114,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
+native@mkl,x[1],float,-0.41849483615438243,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
+native@mkl,x[2],float,1.1583674053485487,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
+native@mkl,x[3],float,-31.542844489869356,1e-14,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.2-Product Build 20260915 for Intel(R) 64 architecture applications,per-instance,1,3f39d436ad9b,2026-12-25
 native@mkl,handle_epoch,counter,1,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,inertia_state,state,kObserved,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
 native@mkl,n_pos,counter,1000,,fedora Linux x86_64,Intel(R) oneAPI Math Kernel Library Version 2026.1-Product Build 20260612 for Intel(R) 64 architecture applications,per-instance,1,48414157cee0,2026-08-09
@@ -135,10 +143,10 @@ native@accelerate,analyze_count,counter,1,,github-macos26-arm64,accelerate/UNOBS
 native@accelerate,factorize_count,counter,1,,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
 native@accelerate,solve_count,counter,1,,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
 native@accelerate,partial_solve_count,counter,0,,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
-native@accelerate,x[0],float,0.16883901336273097,1e-14,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
-native@accelerate,x[1],float,-0.41849483615151384,1e-14,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
-native@accelerate,x[2],float,1.1583674053627533,1e-14,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
-native@accelerate,x[3],float,-31.542844261242717,1e-14,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
+native@accelerate,x[0],float,0.16883901336554089,1e-14,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,02bac2cf5dfe,2026-12-25
+native@accelerate,x[1],float,-0.41849483615151434,1e-14,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,02bac2cf5dfe,2026-12-25
+native@accelerate,x[2],float,1.1583674053627533,1e-14,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,02bac2cf5dfe,2026-12-25
+native@accelerate,x[3],float,-31.542844261242845,1e-14,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,02bac2cf5dfe,2026-12-25
 native@accelerate,handle_epoch,counter,1,,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
 native@accelerate,inertia_state,state,kObserved,,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09
 native@accelerate,n_pos,counter,1000,,github-macos26-arm64,accelerate/UNOBSERVED,absent,0,a74cb4b3a69f,2026-08-09

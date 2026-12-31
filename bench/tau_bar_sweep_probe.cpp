@@ -93,6 +93,7 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
 #include "model/support/hs_sweeps.h"
+#include "support/sqp_walk.h"
 
 using namespace hven;
 using namespace hven::detail;
@@ -103,7 +104,7 @@ using namespace hven::test_support;
 namespace {
 
 SqpOptions cold_options(Index max_iter) {
-    SqpOptions opts;
+    SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.common.optimality_tol = 1e-6;
     opts.common.feasibility_tol = 1e-6;
     opts.common.max_iterations = max_iter;

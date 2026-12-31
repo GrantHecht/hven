@@ -314,8 +314,11 @@ without a `default` will need the `kInterrupted` arm**, which the M6 break added
 defaults **as of the M6 API break**, **trailing underscores dropped**. (Three of
 those defaults have moved SINCE, at M7 on 2026-09-18 — `acceptance_strategy`
 to `filter`, `barrier_governor` to `monitored`, `max_iters` to 1000 — as one
-declared re-derivation event. The pre-break behaviour is still reachable, and
-bit-identically: `ipm_preset("classic")` with `max_iters = 500`. One behaviour
+declared re-derivation event. At v0.2.0 the pre-break behaviour was still
+reachable, and bit-identically: `ipm_preset("classic")` with `max_iters = 500`.
+Since 0.2.1 it also takes `barrier_initial = 1e-3`, because that default moved to
+`0.1` and the preset does not set it. The experimental keys of 0.2.1 keep their
+v0.2.0 values under this preset unless you set them. One behaviour
 break rides that same event: `never_monotone = true` on an otherwise-default
 `IpmOptions` now throws `std::invalid_argument` from `validate()`, because
 `monitored` is now the default and the hatch is contradictory with it — a
@@ -767,7 +770,8 @@ to the parent's status: it stays **TRUE** when the restoration phase ran to its
 own `kOptimal` at an infeasible point even if the callback stopped on that
 phase's converged terminal row — a real proof is not withheld — and **FALSE**
 when the sub-solve was itself stopped before it got there, because a phase the
-caller interrupted has proved nothing about the model.
+caller interrupted has proved nothing about the model. (Since 0.2.3 a stop in force when the
+second-order check of the restoration is due ends the solve `kInterrupted`, not certified.)
 
 **Setting or clearing from inside a callback is safe** — the change DEFERS to
 the statement after the invocation returns, so a callback may disarm itself and

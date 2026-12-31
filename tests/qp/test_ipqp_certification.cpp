@@ -5,6 +5,7 @@
 // section 6.1-6.3 ladders. Only what a LEGAL subproblem reaches on a real backend (seam-only
 // states: test_ipqp_seams.cpp); every value pin carries a fallible neighbouring fixture.
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -17,9 +18,11 @@
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
 #include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/trace/trace.h>
 
 #include "qp/support/indefinite_fixtures.h"
 #include "qp/support/ipqp_test_support.h"
+#include "support/route_reference.h"
 
 using hven::detail::QpSolveOverrides;
 
@@ -287,6 +290,54 @@ TEST(IpqpA11Test, TheIndefiniteFamilyRidesNegativeCurvatureToABoundAndCertifiesH
         << "exactly one factorization is the item 4 read's whole cost";
 }
 
+/// The ladder's shift at each iteration of one solve, from the public trace: `ipqp.iter` carries
+/// `rho_sched + rho_dem` and the gate's own `ipqp.reg` decrease carries the new `rho_sched`.
+class LadderShiftSink : public TraceSink {
+  public:
+    std::vector<double> shift;
+    void on_ipqp_iter(const IpqpIterTraceEvent &e) override { shift.push_back(e.rho - sched_); }
+    void on_ipqp_reg(const IpqpRegTraceEvent &e) override {
+        if (e.dir == IpqpTraceRegDirection::kDown) {
+            sched_ = e.rho;
+        }
+    }
+
+  private:
+    double sched_ = IpqpOptions{}.primal_regularization_initial;
+};
+
+/// Algorithm IC's memory rule, which holds whatever trajectory rounding picks. With M the last
+/// nonzero shift, a modified iteration tries `max(floor, M / kIpqpLadderDown)` first and only
+/// multiplies by `kIpqpLadderUp` from there; with no memory it starts at `kIpqpLadderInit` and
+/// multiplies by `kIpqpLadderUpFirst`; both stop at the ceiling. So every nonzero shift is one of
+/// those rungs. Returns how many were held against a memory. For cold solves on a backend whose
+/// inertia evidence is always readable.
+Index expect_the_ladders_memory_rule(const std::vector<double> &shift) {
+    const IpqpOptions o;
+    // Recovering the shift by subtraction costs a few ulps of `rho_sched`.
+    constexpr double kTol = 1e-8;
+    double memory = 0.0;
+    Index from_memory = 0;
+    for (std::size_t k = 0; k < shift.size(); ++k) {
+        if (shift[k] == 0.0) {
+            continue;
+        }
+        double rung = memory > 0.0
+                          ? std::max(o.regularization_min, memory / detail::kIpqpLadderDown)
+                          : detail::kIpqpLadderInit;
+        const double up = memory > 0.0 ? detail::kIpqpLadderUp : detail::kIpqpLadderUpFirst;
+        while (rung < shift[k] * (1.0 - kTol) && rung < o.regularization_max) {
+            rung = std::min(rung * up, o.regularization_max);
+        }
+        EXPECT_NEAR(shift[k] / rung, 1.0, kTol)
+            << "iteration " << k + 1 << " ran at a shift of " << shift[k]
+            << ", which is no rung of the ladder from a memory of " << memory;
+        from_memory += memory > 0.0 ? 1 : 0;
+        memory = shift[k];
+    }
+    return from_memory;
+}
+
 TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
     // A11'S ROW HALF (spec section 8.4), MET NOW, and not before the ladder separation: all three
     // HS indefinite rows now converge to a local minimizer, reach the section 2.2 item 4 read, and
@@ -297,7 +348,12 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
 
     // THE ADMISSIBLE TRAJECTORIES, EXACT, ONE ROW PER MEASURED OUTCOME. Two entries for the
     // first row because `indefinite_equality_qp` has two local minimizers that Debug and Release
-    // tie differently; a result must match ONE entirely.
+    // tie differently; a result must match ONE entirely. Which of the two a run takes, and what
+    // it costs, is decided by rounding, so the counts are asserted on the two builds they were
+    // read on (route_reference.h) and elsewhere the point has to be one of the admissible ones and
+    // every shift a rung the ladder's rule allows.
+    using test_support::RoundingColumn;
+    const RoundingColumn column = test_support::rounding_column();
     struct Outcome {
         Index iters;
         Index facts;
@@ -314,13 +370,9 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
          // The Debug/Release split is BUILD-SCOPED, not admitted cross-build --
          // Debug takes 31/42 to the SAME point Release reaches in 14/20, and neither build may
          // regress to the other's cost unnoticed. item D.
-         {
-#ifdef NDEBUG
-             {14, 20, vec({1.0, -2.0, 2.0})},
-#else
-             {31, 42, vec({1.0, -2.0, 2.0})},
-#endif
-             {24, 36, vec({1.0, 2.0, -2.0})}}},
+         {column == RoundingColumn::kDebug ? Outcome{31, 42, vec({1.0, -2.0, 2.0})}
+                                           : Outcome{14, 20, vec({1.0, -2.0, 2.0})},
+          {24, 36, vec({1.0, 2.0, -2.0})}}},
         // x = (1, -2, -0.5), objective -1.375: the second of that fixture's
         // two derived minimizers, x1 at LOWER and the general row active.
         {"hs_indefinite_equality_and_row",
@@ -336,9 +388,12 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
 
     Index reached_read_hs = 0;
     Index descended = 0;
+    Index from_memory = 0;
     for (const HsCase &c : hs) {
         SCOPED_TRACE(c.name);
+        LadderShiftSink sink;
         IpqpEngine tier(tight_opts());
+        tier.attach_trace(&sink);
         const IpqpResult r = tier.solve(c.qp, nullptr, IpqpOptions{}, QpSolveOverrides{});
 
         // A11 CLAIM 1 -- THE INERTIA GATE FIRES on a CONSTRAINED indefinite KKT. Both counters,
@@ -348,11 +403,16 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
         EXPECT_GT(r.counters.ipqp_rho_demanded_max, 0.0);
 
         // A11 CLAIM 2 -- THE LADDER IS ALGORITHM IC'S, not the monotone floor's `last == max`.
-        // The memory ends BELOW the peak on every one of these rows, which is what lets the
-        // walk finish: a floor pinned at the first climb's overshoot is what froze them.
+        // Whether a row's memory ENDS below its peak is decided by the trajectory, so that is
+        // counted on the reference columns; elsewhere the rule itself is checked.
         EXPECT_LE(r.counters.ipqp_rho_demanded_last, r.counters.ipqp_rho_demanded_max);
         descended += r.counters.ipqp_rho_demanded_last < r.counters.ipqp_rho_demanded_max ? 1 : 0;
         EXPECT_GT(r.counters.ipqp_iters_at_elevated_rho, 0);
+#ifndef USE_ACCELERATE_SPARSE
+        if (column == RoundingColumn::kNone) {
+            from_memory += expect_the_ladders_memory_rule(sink.shift);
+        }
+#endif
 
         // A11 CLAIMS 3 AND 4 -- THE READ HAPPENS AND ITS CERTIFICATE IS HONEST. Here it STANDS
         // (each row really converges to a local minimizer); the "a wrong read downgrades" half
@@ -383,8 +443,10 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
         Index matched = 0;
         for (const Outcome &o : c.admissible) {
             ASSERT_EQ(r.x.size(), o.x.size());
-            if ((r.x - o.x).lpNorm<Eigen::Infinity>() < 1e-6 && r.counters.ipqp_iters == o.iters &&
-                r.counters.ipqp_factorizations == o.facts) {
+            const bool same_cost =
+                column == RoundingColumn::kNone ||
+                (r.counters.ipqp_iters == o.iters && r.counters.ipqp_factorizations == o.facts);
+            if ((r.x - o.x).lpNorm<Eigen::Infinity>() < 1e-6 && same_cost) {
                 ++matched;
             }
         }
@@ -402,16 +464,19 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
     EXPECT_EQ(reached_read_hs, 3)
         << "A11 HS half: all three HS indefinite rows reach the section 2.2 item 4 read";
 
-    // CLAIM 2's CENSUS, re-derived at the measured default: the memory ends STRICTLY below the
-    // peak on two of the three rows; `hs_indefinite_equality` now settles at
-    // its own peak (all three did descend at the 0.1 placeholder).
+    // CLAIM 2's CENSUS, re-derived at the measured default: in Release the memory ends STRICTLY
+    // below the peak on two of the three rows; `hs_indefinite_equality` settles at its own peak
+    // (all three did descend at the 0.1 placeholder).
     RecordProperty("a11_rows_that_descended", std::to_string(descended));
 #ifndef USE_ACCELERATE_SPARSE
-#ifdef NDEBUG
-    EXPECT_EQ(descended, 2);
-#else
-    EXPECT_EQ(descended, 3) << "Debug's longer trajectory on hs0 leaves room to walk down";
-#endif
+    if (column == RoundingColumn::kRelease) {
+        EXPECT_EQ(descended, 2);
+    } else if (column == RoundingColumn::kDebug) {
+        EXPECT_EQ(descended, 3) << "Debug's longer trajectory on hs0 leaves room to walk down";
+    } else {
+        EXPECT_GT(from_memory, 0)
+            << "no shift was held against a memory: the rule check is vacuous";
+    }
 #endif
 
     // NON-VACUITY FOR THE READ on the HS rows: with `ipqp_require_final_inertia` off the same
@@ -560,9 +625,20 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
     // SETTLES at must sit in Algorithm IC's band -- theta < rho_dem_settled <= kIpqpLadderUp *
     // theta, theta = |lambda_min(reduced H)| - rho_sched.
     const double lam = -2.0;
+    const test_support::RoundingColumn column = test_support::rounding_column();
+    LadderShiftSink sink;
     IpqpEngine tier(tight_opts());
+    tier.attach_trace(&sink);
     const IpqpResult r = tier.solve(equality_null_space_indefinite_qp(lam), nullptr, IpqpOptions{},
                                     QpSolveOverrides{});
+
+#ifndef USE_ACCELERATE_SPARSE
+    // Off the reference columns the trajectory is rounding's choice; the rule that walks it is not.
+    if (column == test_support::RoundingColumn::kNone) {
+        EXPECT_GT(expect_the_ladders_memory_rule(sink.shift), 0)
+            << "no shift was held against a memory: the rule check is vacuous";
+    }
+#endif
 
     // THE PRECONDITIONS THE ANALYTIC BAND RESTS ON, asserted rather than assumed: (a) it
     // converged, so there IS a settled value; (b) the point is the one the fixture was built
@@ -573,11 +649,22 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
 #else
     // Re-derived at the measured default (30 at the 0.1 placeholder), and no longer
     // build-invariant: Debug's unvectorized arithmetic takes 30 where Release takes 26.
-#ifdef NDEBUG
-    ASSERT_EQ(r.counters.ipqp_iters, 26);
-#else
-    ASSERT_EQ(r.counters.ipqp_iters, 30);
-#endif
+    switch (column) {
+    case test_support::RoundingColumn::kRelease:
+        ASSERT_EQ(r.counters.ipqp_iters, 26);
+        break;
+    case test_support::RoundingColumn::kDebug:
+        ASSERT_EQ(r.counters.ipqp_iters, 30);
+        break;
+    case test_support::RoundingColumn::kNone:
+        // The band below needs a settled value, so: converged as far as the final inertia read
+        // (the point is a saddle and the read says so, which is why the status is not kOptimal),
+        // inside the budget.
+        ASSERT_EQ(r.counters.ipqp_final_inertia_read, 1);
+        ASSERT_GT(r.counters.ipqp_iters, 0);
+        ASSERT_LT(r.counters.ipqp_iters, IpqpOptions{}.hard_max_iterations);
+        break;
+    }
 #endif
     EXPECT_NEAR(r.x(0), 0.5, 1e-9);
     EXPECT_NEAR(r.x(1), 0.0, 1e-6);
@@ -598,13 +685,14 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
     RecordProperty("t4b_gate7_rho_mod", std::to_string(r.rho_mod));
     RecordProperty("t4b_gate7_rho_demanded_max", std::to_string(r.counters.ipqp_rho_demanded_max));
 
-    // THE FIRST CLIMB IS *NOT* WHERE IT SETTLES -- the non-vacuity partner, re-derived at the
-    // measured default against the SETTLED value rather than against `theta` (the measured peak is
-    // 7.39, inside `8 theta`, where the 0.1 placeholder's was 100): the ladder walked down a full
-    // rung.
-    EXPECT_GT(r.counters.ipqp_rho_demanded_max, detail::kIpqpLadderDown * r.rho_mod)
-        << "the first climb overshoots by construction; the band is a claim about where the "
-           "ladder SETTLES, not about where it starts";
+    // THE PEAK IS *NOT* WHERE IT SETTLES -- the non-vacuity partner, against the SETTLED value
+    // rather than against `theta` (the Release peak is 7.39, inside `8 theta`, where the 0.1
+    // placeholder's was 100). How far the peak sits above the last shift is the trajectory's, so
+    // it is read on the reference columns only.
+    if (column != test_support::RoundingColumn::kNone) {
+        EXPECT_GT(r.counters.ipqp_rho_demanded_max, detail::kIpqpLadderDown * r.rho_mod)
+            << "the band is a claim about where the ladder SETTLES, not about where it peaks";
+    }
 
     // ... AND THE POINT IS A SADDLE, so the section 2.2 item 4 read must
     // downgrade. `x1 = 0` maximizes `-x1^2` on a symmetric box.
@@ -618,19 +706,27 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
     // shift. Both sides run equilibration off.
     int hs_row = 0;
     Index rows_that_descended = 0;
+    Index from_memory = 0;
     for (const QpProblem &qp :
          {test_support::indefinite_equality_qp(), test_support::indefinite_equality_and_row_qp(),
           test_support::two_negative_eigenvalue_row_qp()}) {
         // One suffix per row: a bare key records only the last fixture.
         const std::string row = "_hs" + std::to_string(hs_row++);
         SCOPED_TRACE(row);
+        LadderShiftSink hs_sink;
         IpqpEngine hs_tier(tight_opts());
+        hs_tier.attach_trace(&hs_sink);
         const IpqpResult h = hs_tier.solve(qp, nullptr, IpqpOptions{}, QpSolveOverrides{});
         ASSERT_GT(h.counters.ipqp_rho_demanded_max, 0.0);
         // the measured default halves these trajectories, so the memory has fewer
-        // chances to walk down -- `hs0` now ends AT its peak. The one-rung descent is
-        // therefore a census over the rows, not a per-row law.
+        // chances to walk down -- in Release `hs0` ends AT its peak. The one-rung descent is
+        // therefore a census over the rows, read on the reference columns, not a per-row law.
         EXPECT_LE(h.counters.ipqp_rho_demanded_last, h.counters.ipqp_rho_demanded_max);
+#ifndef USE_ACCELERATE_SPARSE
+        if (column == test_support::RoundingColumn::kNone) {
+            from_memory += expect_the_ladders_memory_rule(hs_sink.shift);
+        }
+#endif
         rows_that_descended += h.counters.ipqp_rho_demanded_last <=
                                        h.counters.ipqp_rho_demanded_max / detail::kIpqpLadderDown
                                    ? 1
@@ -672,11 +768,14 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
     }
     RecordProperty("t4b_gate7_rows_that_descended", std::to_string(rows_that_descended));
 #ifndef USE_ACCELERATE_SPARSE
-#ifdef NDEBUG
-    EXPECT_EQ(rows_that_descended, 2) << "3 of 3 at the 0.1 placeholder";
-#else
-    EXPECT_EQ(rows_that_descended, 3) << "Debug's longer hs0 trajectory still walks down";
-#endif
+    if (column == test_support::RoundingColumn::kRelease) {
+        EXPECT_EQ(rows_that_descended, 2) << "3 of 3 at the 0.1 placeholder";
+    } else if (column == test_support::RoundingColumn::kDebug) {
+        EXPECT_EQ(rows_that_descended, 3) << "Debug's longer hs0 trajectory still walks down";
+    } else {
+        EXPECT_GT(from_memory, 0)
+            << "no shift was held against a memory: the rule check is vacuous";
+    }
 #endif
 }
 

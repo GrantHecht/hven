@@ -5,7 +5,7 @@ reaches you. Each rule names the header, script or test that states or enforces 
 
 ## Releases
 
-hven's version is `MAJOR.MINOR.PATCH` (this is 0.2.2; `project()` in `CMakeLists.txt`
+hven's version is `MAJOR.MINOR.PATCH` (this is 0.2.3; `project()` in `CMakeLists.txt`
 carries the version, with CHANGELOG.md's heading).
 
 hven follows semantic versioning:
@@ -21,18 +21,25 @@ hven is 0.x, a major release from 1.0.0.
   [CHANGELOG.md](../CHANGELOG.md); the 0.2 changes are in [migration-0.2.md](migration-0.2.md).
 - **A patch release** changes no public API and no stable layout. Until 1.0 it may change the
   default value of a public option, if [CHANGELOG.md](../CHANGELOG.md) lists the change with the
-  old and the new value; it never adds, removes, renames or reorders an option, type, signature,
-  enumerator or member (`scripts/check_patch_surface.sh`). Every header under `include/hven/` outside
-  `experimental/` and `detail/` must be unchanged except in its comments and its declared default
-  values, and so must the options-dump fixtures; the released ABI manifests must be unchanged.
+  old and the new value; an infinite default that is only spelled differently is no change. It never
+  adds, removes, renames or reorders an option, type, signature, enumerator or member
+  (`scripts/check_patch_surface.sh`). Every header under `include/hven/` outside
+  `experimental/` and `detail/` must be unchanged except in its comments, its declared default
+  values and its declared description texts, and so must the options-dump fixtures; the released ABI manifests must be unchanged.
   A default change is declared in `tests/compat/declared_default_changes.txt` (header, member, old
   and new value, and the member's options-dump line); the script refuses a default change that is
   not declared, a declaration the range does not contain, and a declared member the CHANGELOG
   section does not name.
+  A patch may also correct the description text of an entry in a stable header's table (today the
+  counter tables of `core/solver_counters.h`), if `tests/compat/declared_text_changes.txt` declares
+  it (header, table, entry, sha256 of the old and the new text). The script accepts only a field it
+  can tell is a description: names, keys, types, order and layout may not change. The CHANGELOG
+  need not list such a correction.
   `scripts/check_patch_compat.sh` accepts the earlier release's consumer failing only on exactly
   the declared defaults (the library's new value against the old one compiled into the object);
   every other check of that consumer, the layout and the symbols must still pass. An object compiled against an earlier
-  patch's installed headers must link against the later `libhven.a` and behave as the later
+  patch's installed headers must link against the later `libhven.a` (which from 0.2.3 on needs
+  `libhven_lusol.a` after it; the CMake package names it) and behave as the later
   release documents (`scripts/check_patch_compat.sh`, which runs `tests/compat/consumer.cpp`).
   The ABI manifest (`scripts/abi_manifest.sh`, `tests/compat/abi_layout.cpp`) records the size and
   alignment of the stable types, the offset of every `IpmOptions` and `SqpOptions` field, and the
@@ -92,22 +99,29 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   throw `std::invalid_argument` naming the key. A key set on the engine it does not apply to is
   refused by that engine's `validate()` (`include/hven/solver/experimental_options.h`).
 - Key ids are append-only and never reused, and tag names are never reused. A removed key's id
-  moves to the library's tombstone table (`include/hven/experimental/option_list.h`), and
+  moves to the library's tombstone table (`include/hven/detail/core/experimental_registry.h`), and
   `removed_experimental_options()` lists the tombstones (`options_reference.h`).
-- Every live key records the release that added it. In 0.2.0 every key's `since` is `"0.2.0"`,
-  and no non-experimental row has one. Those six keys are SQP-scope. 0.2.1 adds three SQP-scope
-  keys, `sqp.trust_region_reset` (id 19), `sqp.trust_region_shrink_to_step` (id 22) and
+- Every live key records the release that added it. In 0.2.0 every key's `since` is `"0.2.0"`, and
+  no non-experimental row has one. Those six keys are SQP-scope. 0.2.1 adds three SQP-scope keys,
+  `sqp.trust_region_reset` (id 19), `sqp.trust_region_shrink_to_step` (id 22) and
   `qp.restore_face_before_pricing` (id 26), and the interior-point engine's first seventeen,
   `ipm.line_search_alpha_min`, `ipm.acceptance_reset_on_free_mu`,
   `ipm.perturbed_pivot_curvature_test`, `ipm.barrier_model_slope`, `ipm.unit_multiplier_start`,
   `ipm.free_mu_sigma_min`, `ipm.slack_multiplier_clamp`, `ipm.primal_divergence_test`,
   `ipm.undamped_bound_multiplier_step`, `ipm.slack_reset_rule`, `ipm.monotone_barrier`,
   `ipm.published_inertia_correction` (ids 7 to 18), `ipm.relax_inequality_rows` (20),
-  `ipm.gradient_scaling` (21), `ipm.published_multiplier_estimate` (23),
-  `ipm.step_residual_test` (25) and `ipm.filter_augment_above_theta_min` (27), all with `since`
-  `"0.2.1"`; id 24 was never assigned. No key has been removed yet. The test
-  `ExperimentalOptions.TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists`
-  (`tests/solver/test_experimental_options.cpp`) checks this exact list.
+  `ipm.gradient_scaling` (21), `ipm.published_multiplier_estimate` (23), `ipm.step_residual_test`
+  (25) and `ipm.filter_augment_above_theta_min` (27), all with `since` `"0.2.1"`; id 24 was never
+  assigned. 0.2.3 adds three SQP-scope keys, `sqp.certify_second_order` (id 28),
+  `sqp.relative_optimality_test` (id 29) and `sqp.active_set_kernel` (id 30), and the
+  interior-point key `ipm.violation_limit_factor` (id 31). The stored default of
+  `sqp.active_set_kernel` is false, but an unset key lets the solver choose, and it chooses the
+  kernel wherever `true` would be accepted ([known-limitations.md](known-limitations.md), entry
+  42). 0.2.3 removes
+  `sqp.restoration_slack_reset` (id 4), `sqp.restoration_proximity` (id 5),
+  `sqp.row_scaling_power_of_two` (id 6) and `sqp.trust_region_reset` (id 19). The test
+  `ExperimentalOptions.TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys`
+  (`tests/solver/test_experimental_options.cpp`) checks these exact lists.
 
 ### Removed enumerator values
 

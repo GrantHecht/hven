@@ -253,7 +253,8 @@ endforeach()
 #     time, so it needs its own process (hven_add_isolated_test_executable).
 #
 # COMPILE FLAGS, one rule per directory. Every test target takes ${COMPILE_FLAGS}, the same flag
-# regime as the library (CLAUDE.md section 7). A directory whose fixtures are compile-heavy and
+# regime as the library (CLAUDE.md section 7); sources in tests/<dir>/strict_fp/ are compiled
+# strict floating-point (cmake/hven_strict_fp.cmake). A directory whose fixtures are compile-heavy and
 # whose tests do not depend on the optimisation level of the test code itself builds at -O1 in
 # Release (the RELEASE_O1 argument of its hven_add_test_executable call): ipm, model, solver and
 # trace. The others build at the project's level. There is no per-file override and no unity
@@ -283,6 +284,12 @@ set(HVEN_TESTS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 # for hven's sources beneath a tree that does not contain them. The relative form is
 # correct in both cases and needs no knowledge of who is building.
 set(HVEN_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+
+# The main every test executable links, in place of GTest::gtest_main (support/gtest_main.cpp: one
+# XML report per process, so that ctest --parallel loses none).
+add_library(hven_gtest_main STATIC support/gtest_main.cpp)
+target_link_libraries(hven_gtest_main PUBLIC GTest::gtest)
+target_compile_options(hven_gtest_main PRIVATE ${COMPILE_FLAGS})
 
 set_property(GLOBAL PROPERTY HVEN_TEST_SRC_CLAIMED "")
 set_property(GLOBAL PROPERTY HVEN_SEAM_TARGETS "")
@@ -353,7 +360,7 @@ endfunction()
 #     [EXTRA_SOURCES <src>...]  non-test sources compiled in (bench/ipm_corpus_leg.cpp)
 #     [DEFINITIONS <def>...]    compile definitions (the ones only this executable's sources read)
 #     [TEST_FILTER <filter>])   gtest_discover_tests TEST_FILTER (registration, not execution)
-# Links hven::hven and gtest_main, so it must never carry HVEN_TESTING (see the seam helper).
+# Links hven::hven and hven_gtest_main, so it must never carry HVEN_TESTING (see the seam helper).
 function(hven_add_test_executable name)
     cmake_parse_arguments(PARSE_ARGV 1 A "RELEASE_O1;INCLUDE_BENCH" "TEST_FILTER"
         "SOURCES;EXTRA_SOURCES;DEFINITIONS")
@@ -364,7 +371,7 @@ function(hven_add_test_executable name)
     add_executable(${name} ${A_SOURCES} ${A_EXTRA_SOURCES})
     _hven_claim_test_sources(${name} ${A_SOURCES})
     set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS ${name})
-    target_link_libraries(${name} PRIVATE hven::hven GTest::gtest_main)
+    target_link_libraries(${name} PRIVATE hven::hven hven_gtest_main)
     target_compile_options(${name} PRIVATE ${COMPILE_FLAGS})
     target_include_directories(${name} PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
     if(A_INCLUDE_BENCH)
@@ -382,9 +389,9 @@ function(hven_add_test_executable name)
     endif()
     if(A_TEST_FILTER)
         gtest_discover_tests(${name} TEST_FILTER "${A_TEST_FILTER}"
-            DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+            DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
     else()
-        gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+        gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
     endif()
 endfunction()
 
@@ -400,7 +407,7 @@ function(hven_add_isolated_test_executable name)
     add_executable(${name} ${A_SOURCES})
     _hven_claim_test_sources(${name} ${A_SOURCES})
     set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS ${name})
-    target_link_libraries(${name} PRIVATE hven::hven GTest::gtest_main)
+    target_link_libraries(${name} PRIVATE hven::hven hven_gtest_main)
     target_compile_options(${name} PRIVATE ${COMPILE_FLAGS})
     target_include_directories(${name} PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
     if(A_DEFINITIONS)
@@ -409,7 +416,7 @@ function(hven_add_isolated_test_executable name)
     if(A_LINK_OPTIONS)
         target_link_options(${name} PRIVATE ${A_LINK_OPTIONS})
     endif()
-    gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+    gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 endfunction()
 
 # The platform's backend session and adapter TUs a seam executable recompiles beside the
@@ -436,17 +443,24 @@ function(_hven_testing_library)
     if(TARGET hven_testing_library)
         return()
     endif()
-    add_library(hven_testing_library OBJECT $<TARGET_PROPERTY:hven,SOURCES>)
+    # hven's compiled sources; the absorbed strict objects are rebuilt below, with HVEN_TESTING.
+    get_target_property(_srcs hven SOURCES)
+    list(FILTER _srcs EXCLUDE REGEX "^\\$<TARGET_OBJECTS:")
+    add_library(hven_testing_library OBJECT ${_srcs})
     target_compile_definitions(hven_testing_library PRIVATE
         $<TARGET_PROPERTY:hven,COMPILE_DEFINITIONS> HVEN_TESTING=1)
     target_include_directories(hven_testing_library PRIVATE
         $<TARGET_PROPERTY:hven,INCLUDE_DIRECTORIES> ${HVEN_TESTS_INCLUDE_ROOT})
     target_link_libraries(hven_testing_library PRIVATE
-        Eigen3::Eigen fmt::fmt-header-only Threads::Threads ${LINK_LIBS})
+        Eigen3::Eigen fmt::fmt-header-only lusol::lusol Threads::Threads ${LINK_LIBS})
     if(APPLE)
         target_link_libraries(hven_testing_library PRIVATE AccelerateSparse::AccelerateSparse)
     endif()
     target_compile_options(hven_testing_library PRIVATE ${COMPILE_FLAGS})
+    # The strict floating-point half of the same HVEN_TESTING library.
+    hven_add_strict_fp_library(hven_strict_fp_testing
+        LIKE hven_testing_library
+        DIRECTORY "${HVEN_REPO_ROOT}/src/strict_fp")
 endfunction()
 
 # hven_add_seam_executable(<name>
@@ -467,7 +481,8 @@ function(hven_add_seam_executable name)
     _hven_check_seam_placement(${name} TRUE ${A_SOURCES})
     if(A_WHOLE_LIBRARY)
         _hven_testing_library()
-        add_executable(${name} $<TARGET_OBJECTS:hven_testing_library> ${A_SOURCES})
+        add_executable(${name} $<TARGET_OBJECTS:hven_testing_library>
+            $<TARGET_OBJECTS:hven_strict_fp_testing> ${A_SOURCES})
         target_compile_definitions(${name} PRIVATE
             $<TARGET_PROPERTY:hven,COMPILE_DEFINITIONS> HVEN_TESTING=1 ${A_DEFINITIONS})
         target_include_directories(${name} PRIVATE
@@ -486,12 +501,13 @@ function(hven_add_seam_executable name)
     _hven_claim_test_sources(${name} ${A_SOURCES})
     set_property(GLOBAL APPEND PROPERTY HVEN_SEAM_TARGETS ${name})
     target_link_libraries(${name} PRIVATE
-        Eigen3::Eigen fmt::fmt-header-only Threads::Threads GTest::gtest_main ${LINK_LIBS})
+        Eigen3::Eigen fmt::fmt-header-only lusol::lusol Threads::Threads hven_gtest_main
+        ${LINK_LIBS})
     if(APPLE)
         target_link_libraries(${name} PRIVATE AccelerateSparse::AccelerateSparse)
     endif()
     target_compile_options(${name} PRIVATE ${COMPILE_FLAGS})
-    gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+    gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 endfunction()
 
 # Run once, after every tests/ subdirectory has been added.
@@ -500,7 +516,7 @@ function(hven_check_test_source_membership)
     foreach(_d IN ITEMS core linear model kkt qp warmstart solver trace ipm sqp bench compat)
         file(GLOB _g RELATIVE "${HVEN_TESTS_ROOT}" CONFIGURE_DEPENDS
             "${HVEN_TESTS_ROOT}/${_d}/*.cpp" "${HVEN_TESTS_ROOT}/${_d}/support/*.cpp"
-            "${HVEN_TESTS_ROOT}/${_d}/seam/*.cpp")
+            "${HVEN_TESTS_ROOT}/${_d}/seam/*.cpp" "${HVEN_TESTS_ROOT}/${_d}/strict_fp/*.cpp")
         list(APPEND _globbed ${_g})
     endforeach()
     get_property(_claimed GLOBAL PROPERTY HVEN_TEST_SRC_CLAIMED)

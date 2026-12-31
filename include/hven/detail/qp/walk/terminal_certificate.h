@@ -18,7 +18,10 @@
  * (qp-cert-contract). The verdict and readings are recorded (QpSolution::certificate,
  * QpCounters::diagnostics.terminal_certificate fields, the QP dump's `tcr` token).
  *
- * WHAT IT READS, on the EFFECTIVE QP (trust region folded into the box), in the QP's own units:
+ * WHAT IT READS, on the EFFECTIVE QP (trust region folded into the box), in the QP's own units.
+ * With a low-rank part the Hessian is H + u diag(theta) u' - v v' on the first vars variables:
+ * it is added to Hx, the curvature, the term magnitudes, the exact columns and the second-order
+ * test (a diagonal H >= 0 alone says nothing of the full Hessian).
  *
  *  0. THE BOUND RE-PRICE. On every ACTIVE column -- pinned (bound_state != kFree), or sitting
  *     exactly on a finite bound of the effective box -- z_i is recomputed AT x:
@@ -57,7 +60,8 @@
  *  C. sum_j max(lambda_j, 0) max(0, b_j - a_j x) + sum_i |z_i| dist_i (dist_i: x_i's distance to
  *     the bound on its side) over max(1, |f(x)|). Pass iff <= tau_C =
  *     kCertificateComplementarityFactor * feasibility_tol.
- *  2. For a nonconvex H (not hessian_is_nonneg_diagonal, not hessian_known_convex): the deciding
+ *  2. For a nonconvex H (not hessian_is_nonneg_diagonal, not hessian_known_convex; with a
+ *     low-rank part only hessian_known_convex counts): the deciding
  *     inertia read must be a clean agreement (@p inertia_trusted: evidence, not a proof);
  *     otherwise kSecondOrderUnverified. The evidence is that the reduced Hessian looks positive
  *     definite on the working face; weakly active working members are counted, never refused,
@@ -85,6 +89,7 @@
 #include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/types.h>
+#include <hven/detail/qp/dual_factors.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
 #include <hven/detail/qp/working_set.h>
@@ -93,10 +98,11 @@
 
 namespace hven::detail {
 
+struct LowRankHessian;
+
 /// tau_P = kCertificateRowFactor * feasibility_tol (the classifier's structural margin factor).
 inline constexpr double kCertificateRowFactor = 10.0;
-/// tau_S = tau_D = kCertificateStationarityFactor * optimality_tol.
-inline constexpr double kCertificateStationarityFactor = 10.0;
+// tau_S = tau_D = kCertificateStationarityFactor * optimality_tol (detail/qp/dual_factors.h).
 /// tau_C = kCertificateComplementarityFactor * feasibility_tol (the polish's complementarity
 /// factor).
 inline constexpr double kCertificateComplementarityFactor = 100.0;
@@ -110,11 +116,14 @@ inline constexpr double kCertificateComplementarityFactor = 100.0;
 /// @param opts     the effective options: feasibility_tol, optimality_tol, dual_regularization
 ///                 (the structural margin), hessian_known_convex.
 /// @param z_repriced  if non-null, receives the re-priced z.
+/// @param low_rank the low-rank part of H on the first low_rank->vars variables, or null when
+///                 qp.H is the whole Hessian.
 TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                          const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
                                          const QpOptions &opts, double row_accuracy_cap,
                                          Index row_accuracy_eq_rows, bool inertia_trusted,
-                                         Vec *z_repriced = nullptr);
+                                         Vec *z_repriced = nullptr,
+                                         const LowRankHessian *low_rank = nullptr);
 
 // THE LEAST-SQUARES MULTIPLIERS (v0.2.1; detail::certificate_multiplier_fit). When a failed
 // stationarity reading had a column whose rounding floor exceeds the tolerance (the multipliers'
@@ -163,7 +172,8 @@ constexpr double kCertificateMultiplierFitTarget = 0.1;
 /// the certificate on the result. Reads @p lambda_e and @p lambda_i on entry (sized me, mi, else
 /// std::invalid_argument) and overwrites them (zero off the fit); each
 /// factorization increments @p factorizations and counters.diagnostics.terminal_certificate
-/// .resolves. False when a factorization fails or the fit is not finite.
+/// .resolves. False when a factorization fails, when the fit is not finite, or when no column of
+/// the face is free (there is nothing to fit, and nothing is factorized).
 bool certificate_multiplier_fit(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                 int threads, hven::linear::DensePolicy dense, const QpOptions &opts,
                                 Vec &lambda_e, Vec &lambda_i, Index &factorizations,

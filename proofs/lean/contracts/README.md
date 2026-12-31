@@ -1,5 +1,7 @@
 # Oracle contract sheets: SQP driver model (IPM: second half of this file)
 
+The authors and readers named in these records are automated; no human review is claimed.
+
 Status: **P0 APPROVED** 2026-12-14, with conditions C1-C3. **P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925):** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
 statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. That review's scope was the six
 P1 modules, notes §7 and corrections 15-17. The P1 revisions to these sheets (C1 upgrades
@@ -949,6 +951,27 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
       ends the solve (C1); the two elastic refusal routes disagree below `feasibility_tol`, and a
       refused answer can enter the elastic route at any `h` through a certificate row refusal
       (C2); the failure-step offer gates on the raw step (C3).
+41. **The certified exit of the restoration read the wrong status (2026-12-22); REVIEWED.** The
+    exit writes keep the restored point on a certified infeasible verdict, else only if it is no
+    worse than the entry point (RS-11). The code tests the status that the parent reports,
+    `st.resto.status == kInfeasible && infeasibility_certified` (S:8877). `exitState` had
+    `o.status = .infeasible ∧ o.certified = true`, but `SubOut.status` is the status of the
+    SUB-SOLVE, which is `kOptimal` in that case: only its arm writes `kInfeasible` and the certified
+    flag (RS-9). So a certified point that is worse than the entry point was reverted in the model
+    and is kept by the code. **The code is right, the model was wrong.** Now `o.status = .optimal ∧
+    o.certified = true`. The test is the same at `22b0d355d`. No theorem became false and no
+    statement text changed; the statements that contain `exitState` or `restoStep` change in
+    meaning with it. Lean: `exitState_certified`, and an example with three rows on which the two
+    exits end at different points (`certified_exit_differs`, `certified_can_be_worse`), in the new
+    module `SqpDriverRestoExit`. Row: RS-11.
+    Since then `infeasibility_certified` means a proof that the linearized constraints are infeasible
+    and is decided after this exit; the code tests the same expression as before under the name
+    `first_order_test_passed`, and the model's `certified` is that value.
+    After the review (2026-12-22, one automated reader) the field `certified` is described as the
+    code writes it: the flag also needs a claim and no refutation by the second-order check. The
+    sheet had named one factor of it only. The model does not enforce this: `exitState` keeps an
+    answer that is `optimal` and certified without a claim. The code has no such answer, so the
+    model allows more than the code there.
 
 ---
 

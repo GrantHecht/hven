@@ -8,6 +8,8 @@
 // engine's own source stays free of the handle, and so the one boundary the
 // private implementation draws is a single, named file.
 
+#include <algorithm>
+#include <cstddef>
 #include <exception>
 #include <memory>
 #include <stdexcept>
@@ -30,6 +32,18 @@ namespace {
                            "assigned to");
 }
 
+// Whether the last phase that ran tested optimality: a kSolve phase does only where
+// `advanced.solve_phase_mode` makes it an optimality phase.
+bool optimality_tested(const IpmOptions &options, const IpmResult &result) {
+    for (std::size_t k = std::min(options.phases.size(), result.phases.size()); k-- > 0;) {
+        if (result.phases[k].ran) {
+            return options.phases[k] != IpmPhase::kSolve ||
+                   options.advanced.solve_phase_mode == IpmSolvePhaseMode::kOptimize;
+        }
+    }
+    return true;
+}
+
 // What the handle adds to the engine's result: the row-space blocks, the callback
 // tally, the stop reason and the stop message.
 void finish_result(const IpmSolverImpl &engine, const Problem &problem, const SolveBudget &budget,
@@ -37,8 +51,10 @@ void finish_result(const IpmSolverImpl &engine, const Problem &problem, const So
     detail::ProblemAccess::report(problem, result);
     detail::ProblemAccess::report_work(problem, result);
     result.stop_reason = detail::to_stop_reason(engine.last_stop_reason(), result.status);
-    result.message = detail::ipm_result_message(
-        result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget);
+    result.message = detail::ipm_result_message(result, result.stop_reason,
+                                                engine.last_stop_detail(), engine.options(), budget,
+                                                optimality_tested(engine.options(), result));
+    result.message += engine.label_refusal();
 }
 
 // THE SAME FINISHING FOR A SOLVE AN EXCEPTION INTERRUPTED (M8 B5): what the
@@ -64,7 +80,8 @@ void finish_interrupted_result(IpmSolverImpl &engine, const Problem &problem,
         detail::ProblemAccess::report_work(problem, result);
         result.stop_reason = detail::to_stop_reason(engine.last_stop_reason(), result.status);
         result.message = detail::ipm_result_message(
-            result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget);
+            result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget,
+            optimality_tested(engine.options(), result));
     } catch (...) {
     }
 }
@@ -112,10 +129,13 @@ IpmResult IpmSolver::solve(Problem &problem, ConstVecRef x0_in, const WarmStart 
                            SolveBudget budget) {
     const Vec x0 = x0_in;
     IpmSolverImpl &engine = impl();
+    // Before any state is touched, and outside the try: a refused call leaves the
+    // running solve, its problem's tallies and last_result() as they were.
+    const detail::PublicSolveScope in_flight = engine.enter_public_solve();
     engine.set_last_result(IpmResult{});
-    // The tally restarts BEFORE the program is built: the build of an Nlp
-    // problem's program walks the three sparsity patterns with one Hessian and
-    // one Jacobian evaluation, and a solve that pays for the build reports it.
+    // The tally restarts BEFORE the program is built: the build of a program
+    // from an internal model that declares no sparsity structure evaluates it
+    // once, and a solve that pays for the build reports it.
     detail::ProblemAccess::reset_work(problem);
     try {
         NonLinearProgram &program =

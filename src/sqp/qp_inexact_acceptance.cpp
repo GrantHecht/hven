@@ -95,7 +95,7 @@ QpInexactVerdict qp_inexact_verdict(const TerminalCertificate &cert,
     if (!first_order) {
         return QpInexactVerdict::kRefusedReading;
     }
-    if (cert.nonconvex && !cert.inertia_trusted && !(cert.curvature >= 0.0)) {
+    if (!b.step_only && cert.nonconvex && !cert.inertia_trusted && !(cert.curvature >= 0.0)) {
         return QpInexactVerdict::kRefusedCurvature;
     }
     return QpInexactVerdict::kAccepted;
@@ -171,6 +171,15 @@ bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite 
     return false;
 }
 
+void take_refused_qp_inexact(QpSolution &qs, QpInexactSite site, SqpCounters &total) noexcept {
+    // A wrong sign has no reason among the accepted ones: it is counted at neither.
+    if (qs.certificate.reason != QpCertificateRefusal::kSign) {
+        count_qp_inexact(total, qs.certificate, QpInexactVerdict::kAccepted, site);
+    }
+    qs.inexact_disposition = QpInexactDisposition::kAccepted;
+    qs.status = QpStatus::kOptimal;
+}
+
 bool face_refinement_taken(QpStatus outcome, QpSolution &refined, const QpInexactBounds &b,
                            SqpCounters &total) {
     if (outcome == QpStatus::kOptimal) {
@@ -244,7 +253,8 @@ void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
     // (walk_engine.cpp, run()'s exit block). The structured binding does not compile once a field
     // is added or removed: whoever changes QpSolution must say here what a refusal leaves in it.
     auto &[status, x, lambda_e, lambda_i, z, bound_state, ineq_active, counters, tr_active, farkas,
-           certificate, bound_exports, inexact_reason, inexact_disposition, second_order] = qs;
+           certificate, bound_exports, inexact_reason, inexact_disposition, second_order,
+           x_stands_in] = qs;
     // status: kNumericalError.
     status = QpStatus::kNumericalError;
     // x: the final iterate, kept (the failure route reads it: qp_failure_is_retryable refuses a
@@ -290,6 +300,8 @@ void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
     //   row reports a raw kInexact answer's report whatever the disposition); the source
     //   guard clears it to a failed exit's default (refuse_broken_qp_answer).
     (void)second_order;
+    // x_stands_in: kept, as x is.
+    (void)x_stands_in;
 }
 
 void refuse_broken_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {

@@ -12,6 +12,8 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/kkt/schur_complement.h>
+
+#include "support/route_reference.h"
 using namespace hven;
 using namespace hven::detail;
 using hven::Index;
@@ -456,6 +458,29 @@ void expect_same_bits(const Vec &a, const Vec &b) {
     }
 }
 
+// The bordered system [K0 V; V' diag(d)] from scratch, dense, for the fixture's first `count`
+// borders without the one at `dropped`.
+Eigen::MatrixXd bordered_matrix(const IncrementalFixture &fx, Index count, Index dropped = -1) {
+    std::vector<std::size_t> live;
+    for (Index j = 0; j < count; ++j) {
+        if (j != dropped) {
+            live.push_back(static_cast<std::size_t>(j));
+        }
+    }
+    const Index n0 = IncrementalFixture::kN0;
+    const auto m = static_cast<Index>(live.size());
+    Eigen::MatrixXd M = Eigen::MatrixXd::Zero(n0 + m, n0 + m);
+    const Eigen::MatrixXd upper = Eigen::MatrixXd(fx.K0);
+    M.topLeftCorner(n0, n0) = upper.selfadjointView<Eigen::Upper>();
+    for (Index j = 0; j < m; ++j) {
+        const std::size_t p = live[static_cast<std::size_t>(j)];
+        M.block(0, n0 + j, n0, 1) = fx.pool[p];
+        M.block(n0 + j, 0, 1, n0) = fx.pool[p].transpose();
+        M(n0 + j, n0 + j) = fx.diag[p];
+    }
+    return M;
+}
+
 // What the pre-P1 rebuild computed: C from scratch, factorized lower, evidence
 // read off. Returns {cond_estimate, neg_eigs}.
 std::pair<double, Index> reference_evidence(detail::KktFactor &kkt, const std::vector<Vec> &vs,
@@ -491,6 +516,40 @@ Vec probe_rhs(Index n0, Index m) {
         r(i) = 0.3 + 0.17 * static_cast<double>(i) - 0.05 * static_cast<double>(i * i % 7);
     }
     return r;
+}
+
+// The state a batch leaves against the state the same adds leave one at a time, `M` being the
+// bordered matrix of both. The batch solves its K0 columns with one multi-right-hand-side solve,
+// and whether that rounds as k single solves is the backend's (schur_complement.h, BATCHING). On
+// the reference build MKL's sparse solve does so for this fixture, as it does for about four in
+// five random ones of its shape; on an AVX-512 processor the scaled session's columns of this one
+// differ in the last bit. So the states are the same bits on the reference build and the same up
+// to rounding elsewhere: the solves lie within 4 eps cond(M) of each other (0.05 eps cond(M) is
+// the largest distance over 3600 random fixtures on the reference build), and the block
+// eigenvalues of C move by as much times their own spread. The inertia is an integer and is the
+// same everywhere.
+void expect_batch_state(const SchurComplement &batched, const SchurComplement &per_add,
+                        const Eigen::MatrixXd &M) {
+    ASSERT_EQ(batched.dim(), per_add.dim());
+    EXPECT_EQ(batched.expected_neg_eigs_delta(), per_add.expected_neg_eigs_delta());
+    const Vec rhs = probe_rhs(IncrementalFixture::kN0, batched.dim());
+    const Vec x = batched.solve(rhs);
+    const Vec y = per_add.solve(rhs);
+#if HVEN_TEST_ROUTE_REFERENCE
+    (void)M;
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(batched.cond_estimate()),
+              std::bit_cast<std::uint64_t>(per_add.cond_estimate()));
+    expect_same_bits(x, y);
+#else
+    const double cond =
+        M.cwiseAbs().rowwise().sum().maxCoeff() * M.inverse().cwiseAbs().rowwise().sum().maxCoeff();
+    const double rounding = 4.0 * std::numeric_limits<double>::epsilon() * cond;
+    ASSERT_LT(rounding, 1e-12) << "PREMISE: the bordered system is well conditioned";
+    ASSERT_EQ(x.size(), y.size());
+    EXPECT_LE((x - y).cwiseAbs().maxCoeff(), rounding * y.cwiseAbs().maxCoeff());
+    const double spread = per_add.cond_estimate();
+    EXPECT_LE(std::abs(batched.cond_estimate() - spread), rounding * spread * spread);
+#endif
 }
 
 } // namespace
@@ -588,25 +647,20 @@ TEST(Schur, BatchedAddsLeaveTheStatePerAddWouldHave) {
     EXPECT_THROW(batched.begin_batch(), std::logic_error);
     batched.end_batch();
 
-    ASSERT_EQ(batched.dim(), per_add.dim());
-    EXPECT_EQ(std::bit_cast<std::uint64_t>(batched.cond_estimate()),
-              std::bit_cast<std::uint64_t>(per_add.cond_estimate()));
-    EXPECT_EQ(batched.expected_neg_eigs_delta(), per_add.expected_neg_eigs_delta());
-    const Vec rhs = probe_rhs(IncrementalFixture::kN0, batched.dim());
-    expect_same_bits(batched.solve(rhs), per_add.solve(rhs));
+    expect_batch_state(batched, per_add, bordered_matrix(fx, 9));
 
     // An empty batch changes nothing, and the stack keeps working afterwards.
     batched.begin_batch();
     batched.end_batch();
     batched.drop_border(3);
     per_add.drop_border(3);
-    expect_same_bits(batched.solve(probe_rhs(IncrementalFixture::kN0, batched.dim())),
-                     per_add.solve(probe_rhs(IncrementalFixture::kN0, per_add.dim())));
+    expect_batch_state(batched, per_add, bordered_matrix(fx, 9, /*dropped=*/3));
 }
 
 // The batch lands its columns with ONE multi-right-hand-side K0 solve (PF-4),
-// on the sparse arm and on the dense arm, and the state is the per-add one bit
-// for bit -- the K0 columns included, which the solve below reads through C.
+// on the sparse arm and on the dense arm, and the state is the per-add one
+// (expect_batch_state) -- the K0 columns included, which its solve reads
+// through C.
 TEST(Schur, BatchLandsWithOneSolveOnEitherArm) {
     for (const auto policy :
          {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAlways}) {
@@ -631,12 +685,7 @@ TEST(Schur, BatchLandsWithOneSolveOnEitherArm) {
         batched.end_batch();
         EXPECT_EQ(kkt.factor.counters().solve_count - solves_before, 1);
 
-        ASSERT_EQ(batched.dim(), per_add.dim());
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(batched.cond_estimate()),
-                  std::bit_cast<std::uint64_t>(per_add.cond_estimate()));
-        EXPECT_EQ(batched.expected_neg_eigs_delta(), per_add.expected_neg_eigs_delta());
-        const Vec rhs = probe_rhs(IncrementalFixture::kN0, batched.dim());
-        expect_same_bits(batched.solve(rhs), per_add.solve(rhs));
+        expect_batch_state(batched, per_add, bordered_matrix(fx, 9));
     }
 }
 
@@ -686,8 +735,8 @@ TEST(Schur, BatchWhoseK0SolveThrowsLeavesThePerAddStack) {
 #if !defined(__APPLE__)
 // A batch on the retake (scaled/matched) numerics: solve_mat's scaled arm (D, then D's
 // unscaling, on the scaled session) and its matched arm (the matched session)
-// land the columns the per-add path's solve_vec lands, bit for bit on this
-// fixture, through ONE solve on the tier's session (none on the platform
+// land the columns the per-add path's solve_vec lands (expect_batch_state),
+// through ONE solve on the tier's session (none on the platform
 // factor), and the bordered solve answers the bordered system. (MKL only: the
 // retake tiers are the Pardiso sessions' -- iparm[12] for the matched one.)
 TEST(Schur, BatchOnRetakeNumericsLandsThePerAddColumns) {
@@ -721,22 +770,10 @@ TEST(Schur, BatchOnRetakeNumericsLandsThePerAddColumns) {
         EXPECT_EQ(session.counters().solve_count - session_before, 1);
         EXPECT_EQ(kkt.factor.counters().solve_count - platform_before, 0);
 
-        ASSERT_EQ(batched.dim(), per_add.dim());
+        const Eigen::MatrixXd M = bordered_matrix(fx, static_cast<Index>(kAdds));
+        expect_batch_state(batched, per_add, M);
         const Vec rhs = probe_rhs(IncrementalFixture::kN0, batched.dim());
         const Vec x = batched.solve(rhs);
-        expect_same_bits(x, per_add.solve(rhs));
-
-        // The bordered system [K0 V; V' diag(d)] from scratch, dense.
-        const Index n0 = IncrementalFixture::kN0;
-        const auto m = static_cast<Index>(kAdds);
-        Eigen::MatrixXd M = Eigen::MatrixXd::Zero(n0 + m, n0 + m);
-        const Eigen::MatrixXd upper = Eigen::MatrixXd(fx.K0);
-        M.topLeftCorner(n0, n0) = upper.selfadjointView<Eigen::Upper>();
-        for (Index j = 0; j < m; ++j) {
-            M.block(0, n0 + j, n0, 1) = fx.pool[static_cast<std::size_t>(j)];
-            M.block(n0 + j, 0, 1, n0) = fx.pool[static_cast<std::size_t>(j)].transpose();
-            M(n0 + j, n0 + j) = fx.diag[static_cast<std::size_t>(j)];
-        }
         const Vec ref = M.fullPivLu().solve(rhs);
         EXPECT_LE((x - ref).cwiseAbs().maxCoeff(), 1e-9 * ref.cwiseAbs().maxCoeff());
     }

@@ -13,7 +13,7 @@ the sets are small.
 | An NLP with an exact Hessian (or you can supply one), no particular reason otherwise | `IpmSolver` with its defaults | It solved the most cells of the CUTEst training set in the M7 close measurement (17 of 23, against 16 for the exact-Hessian SQP) |
 | An IPM run that ends `kStalled`, `kIterationLimit` or `kNumericalError` | `SqpSolver` on the same `Problem` | The two engines fail on different problems. The cells the IPM did not finish and the SQP did, and the reverse, are both non-empty |
 | First derivatives only (no `eval_hessian`) | `SqpSolver` with `hessian_mode = SqpHessianMode::kLbfgsDamped` | It is the only engine that accepts `has_hessian() == false`; the IPM refuses such a problem by name |
-| A good point already (a continuation step, a re-solve, a rough IPM answer) and you want a tight, active-set answer | `SqpSolver` started from a `WarmStart` | The SQP's active-set walk is the engine that benefits from a good guess about the active set; see section 4 |
+| A good point already (a continuation step, a re-solve, a rough IPM answer) and you want a tight, active-set answer | `SqpSolver` started from a `WarmStart` | The SQP solves its subproblems with an active-set method, which benefits from a good guess about the active set; see section 4 |
 | A SNOPT-like configuration | `docs/guides/snopt-like-configuration.md` | That guide names the settings |
 
 Everything on this page is a starting point. If the first engine does not
@@ -24,7 +24,10 @@ one `solve` call.
 
 All figures are from the M7 close artifact (`docs/notes/2026-10-m7-close.md`
 section 3), taken at the close gate's suite v1 leg, on the TRAIN halves of the
-two sets. The holdout halves had not been run. One run per cell. The
+two sets. The holdout halves had not been run. One run per cell. The SQP
+figures here and in section 3 were taken with the active-set walk, the default
+QP engine up to 0.2.2; 0.2.3 uses the active-set kernel
+([known-limitations.md](../known-limitations.md), entry 42). The
 IPOPT column is the harness's own rows for that solver, not figures quoted
 from anywhere else.
 
@@ -106,12 +109,23 @@ The ceiling on how much of an offered warm start a solve trusts is
 | Status | Typical cause | Try |
 | --- | --- | --- |
 | `kIterationLimit` | The budget ran out; the iterate may still be improving | Raise `common.max_iterations`, or run the other engine |
-| `kStalled` | No acceptable step could be found | The other engine; for the SQP, a different `qp_mode` is an advanced experiment, not a first move |
-| `kInfeasible` | A locally infeasible stationary point of the violation | A different start point; a certified infeasible problem sets `result.infeasibility_certified` |
+| `kStalled` | No acceptable step could be found | The other engine; for the SQP, then the active-set walk (`experimental.set("sqp.active_set_kernel", "false")`); a different `qp_mode` is an advanced experiment, not a first move |
+| `kInfeasible` | The solve stopped at a point that still violates the constraints; this does not prove that the problem has no feasible point | A different start point, and finite, realistic bounds on the variables; `result.infeasibility_certified` says whether the constraints linearized at that point were proved to have no solution within the bounds, which for nonlinear constraints is in general no proof about the problem itself; `false` does not mean that the problem is feasible; with `result.infeasibility_second_order` at `kLimited` a point of lower violation can be close by ([statuses.md](../statuses.md#kinfeasible-certified-or-not)) |
 | `kNumericalError` | A non-finite evaluation the solve could not step around | Check the model's evaluations; an `EvaluationError` thrown at a trial point is a rejected trial, any other exception propagates |
 | `kAcceptable` | The iterate met the looser acceptable tolerances | Read `result.convergence`; decide whether that is enough for the application |
 | `kWorkLimit`, `kTimeLimit` | You set `common.max_factorizations` or `common.time_limit_seconds` | Those are your own ceilings; the time limit is wall-clock and not reproducible |
 | `kInterrupted` | A callback or a stop token ended the solve | `result.stop_reason` says which; the result is the iterate at that point |
+
+Give each variable the bounds that the problem itself implies, even generous ones. With the
+interior-point engine, an objective that keeps improving where constraints are violated can carry
+the iterates far away under the default filter search; bounds stop that. A smaller limit on the
+violation can help too: set the experimental key `ipm.violation_limit_factor` below its default of
+1e4, for example to 100. The preset `ipm_preset("classic")` is another way to try.
+
+If zero is not a meaningful value for a variable that multiplies many terms of the model (a scale
+factor, a size, a step length), give it a lower bound above zero. At zero those terms and their
+derivatives vanish, and either solver can stop there as locally infeasible although the problem
+has solutions.
 
 The status vocabulary, the stop-reason vocabulary and what each engine can
 report are in `include/hven/core/solver_status.h`; the trace's exit line prints

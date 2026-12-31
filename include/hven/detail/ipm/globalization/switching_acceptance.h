@@ -61,9 +61,9 @@ enum class RejectionCause {
 ///     unscaled Newton direction, so m_f / step_length is ∇φᵀd_k as Eq. (19)
 ///     states it
 ///
-/// Bounds: θ_min = kThetaMinFact·max(1,θ₀) and θ_max = kThetaMaxFact·max(1,θ₀),
-/// fixed once per phase from θ₀ — the infeasibility of the first current
-/// iterate seen after reset() — via a lazy initialization, not an argument.
+/// Bounds: θ_min = kThetaMinFact·max(1,θ₀) and θ_max = violation_limit_factor·max(1,θ₀).
+/// The violation limit factor defaults to kThetaMaxFact and is configurable only for the filter.
+/// Lazy initialization takes θ₀ from the first current iterate seen after a reset that re-arms it.
 /// Under the experimental key `ipm.line_search_alpha_min` (set_fixed_switching_bounds) θ₀ is
 /// the first current iterate of the phase of the solve (reset_phase()), and a mu event's
 /// reset() keeps the pair, as W&B 2006 (from x_0) and Ipopt (once per acceptor) do. Across a
@@ -82,7 +82,8 @@ enum class RejectionCause {
 ///      step is a descent direction for φ:
 ///          α_k ·(m_f/α_k)^{s_φ} > δ ·θ_k^{s_θ}.
 ///      F-TYPE (holds): accept iff Armijo holds (Eq. 20,
-///      φ(trial) ≤ φ(current) − η_φ·m_f); else reject (kArmijo).
+///      φ(trial) ≤ φ(current) − η_φ·m_f, relaxed by 10 ε |φ(current)| when
+///      set_roundoff_relaxation is on, W&B 2006 Sec. 3.10); else reject (kArmijo).
 ///      H-TYPE (fails): accept iff is_h_type_progress_acceptable(); else
 ///      reject (kHTypeProgress).
 ///   4. On any accept: register_accepted_step(current, trial, h_type). h_type names the
@@ -129,8 +130,8 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     bool is_infeasibility_sufficiently_reduced(const ProgressMeasures &reference,
                                                const ProgressMeasures &trial) const override;
 
-    /// mu-event / phase-change hook: re-arm the lazy theta_min/theta_max init
-    /// and defer to the subclass's own bound-tracking reset.
+    /// Barrier-parameter event: reset subclass state and re-arm the lazy θ_min/θ_max
+    /// initialization when the bounds are allowed to change within the phase.
     void reset() override;
 
     /// Phase-boundary reset: re-arms θ_min/θ_max even when they are fixed, then reset().
@@ -203,7 +204,8 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     }
 
     /// Abstract base: only a concrete filter/funnel subclass may construct.
-    SwitchingAcceptance() = default;
+    explicit SwitchingAcceptance(double violation_limit_factor = kThetaMaxFact)
+        : violation_limit_factor_(violation_limit_factor) {}
 
     /// True when a reset() is a barrier-parameter event inside a phase whose θ_min/θ_max stay
     /// fixed (set_fixed_switching_bounds; experimental `ipm.line_search_alpha_min`), and false
@@ -322,6 +324,7 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     bool stashed_theta_bounds_initialized_ = false;
     /// True from an accept until the next acceptance test, reset() or switch.
     bool retraction_armed_ = false;
+    double violation_limit_factor_;
     double theta_min_ = 0.0;
     double theta_max_ = 0.0;
 };

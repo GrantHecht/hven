@@ -17,13 +17,17 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import reserved_names
+
 REPLAY = os.environ.get('QPH_REPLAY', '/home/ghecht/hvb-data/tmp/qp-harness/bin/hven_qp_oracle_replay')
 PY = os.environ.get('QPH_PYTHON', '/home/ghecht/hvb-data/tmp/qp-harness/env/bin/python')
 
 
 def main():
     mode, listfile, root, out = sys.argv[1:5]
-    ids = [l.strip() for l in open(listfile) if l.strip()]
+    ids = reserved_names.read_ids(listfile)
     if mode == 'replay':
         arms = sys.argv[5]
         cap = int(sys.argv[6]) if len(sys.argv) > 6 else 600

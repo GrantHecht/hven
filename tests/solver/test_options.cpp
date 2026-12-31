@@ -59,10 +59,13 @@
 
 #include "model/support/hs071_problem.h"
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
 
 using namespace hven::detail;
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using hven::CommonOptions;
 using hven::IpmAcceptanceMode;
@@ -293,7 +296,7 @@ TEST(Options, CommonDefaultsAreEachEnginesOwn) {
     using hven::Verbosity;
     EXPECT_EQ(CommonOptions{}.threads, 0);
     EXPECT_EQ(CommonOptions{}.verbosity, Verbosity::kSilent);
-    EXPECT_EQ(CommonOptions{}.max_iterations, 100);
+    EXPECT_EQ(CommonOptions{}.max_iterations, 1000);
     EXPECT_EQ(CommonOptions{}.optimality_tol, 1e-6);
     EXPECT_EQ(CommonOptions{}.feasibility_tol, 1e-6);
     EXPECT_FALSE(CommonOptions{}.max_factorizations.has_value());
@@ -570,12 +573,12 @@ SqpOptions sqp_default() { return SqpOptions{}; }
 } // namespace
 
 // The SQP engine's `common` defaults are the struct's own: 0 threads (leave the
-// backend alone), silent, 100 iterations, kWarm.
+// backend alone), silent, 1000 iterations, kWarm.
 TEST(Options, SqpCommonDefaultsAreTheStructsOwn) {
     const SqpOptions o;
     EXPECT_EQ(o.common.threads, 0);
     EXPECT_EQ(o.common.verbosity, hven::Verbosity::kSilent);
-    EXPECT_EQ(o.common.max_iterations, 100);
+    EXPECT_EQ(o.common.max_iterations, 1000);
     EXPECT_EQ(o.common.start_level, hven::StartLevel::kWarm);
 }
 
@@ -724,7 +727,7 @@ TEST(Options, SqpTheInFlightGuardClearsWhenAnExceptionLeavesTheSolve) {
 // The pin is over the WHOLE sequence, not a count: every label is
 // `<prefix>_qp_<i>` for its own position i, and all of them are distinct.
 TEST(Options, SqpAnOptionReplacementDoesNotRestartTheLedgerLabelSequence) {
-    SqpSolver d(sqp_default());
+    SqpSolver d(with_sqp_walk(sqp_default()));
     hven::Ledger ledger;
     d.attach_ledger(&ledger, "chain");
 
@@ -1003,11 +1006,8 @@ TEST(Options, SqpValidateRefusesTheTuningLeversOutOfRange) {
             "mu max", [&](SqpOptions &o) { o.advanced.adaptive_dual_regularization_max = ok; });
     }
 
-    // The two bools have no refusable value.
-    expect_sqp_accepted("bools", [](SqpOptions &o) {
-        o.experimental.set<hven::experimental::SqpRowScalingPowerOfTwo>(true);
-        o.advanced.restoration_elastic_seed = false;
-    });
+    // The bool has no refusable value.
+    expect_sqp_accepted("bool", [](SqpOptions &o) { o.advanced.restoration_elastic_seed = false; });
 }
 
 TEST(Options, SqpTheTuningLeversDefaultToTheirOldConstants) {
@@ -1020,7 +1020,6 @@ TEST(Options, SqpTheTuningLeversDefaultToTheirOldConstants) {
     EXPECT_TRUE(o.advanced.restoration_elastic_seed);
     EXPECT_EQ(o.advanced.elastic_rho_initial_headroom_rungs, 1);
     EXPECT_EQ(o.advanced.adaptive_dual_regularization_max, kAdaptiveMuMax);
-    EXPECT_FALSE(o.experimental.get<hven::experimental::SqpRowScalingPowerOfTwo>());
     // The SsnOptions defaults the SQP engine forwards onto agree with the same constants.
     const SsnOptions s;
     EXPECT_EQ(s.farkas_residual_tol, o.advanced.ssn_farkas_residual_tol);

@@ -219,6 +219,10 @@ class ColumnScaledModel final : public NlpModel {
     void eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                             const Vec &lambda_i, SpMatRM &out) const override;
     bool has_hessian() const override { return model_.has_hessian(); }
+    /// The model's own patterns: scaling moves no coordinate.
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override {
+        return model_.declared_patterns(jac_e, jac_i, hess);
+    }
 
     const Vec &lower() const override { return lower_; }
     const Vec &upper() const override { return upper_; }

@@ -40,7 +40,7 @@
 //
 // ---------------------------------------------------------------------
 // THE OPTION SET, STATED IN FULL because the note cites it per table. A
-// default-constructed SqpOptions with exactly four fields moved:
+// default-constructed SqpOptions on the active-set walk with exactly four fields moved:
 //
 //     kkt_tol  = feas_tol = 1e-9     (tight_options()'s values)
 //     max_iter = 60                  (majors; every solve in the study used <= 5)
@@ -164,6 +164,7 @@
 
 #include "bench_cli.h"
 #include "model/support/scale_problems.h"
+#include "support/sqp_walk.h"
 
 namespace {
 
@@ -225,7 +226,8 @@ int main(int argc, char **argv) {
         }
         const double p = parse_double("p", argv[2]);
 
-        SqpOptions opts; // library defaults everywhere except the four below
+        SqpOptions opts =
+            hven::test_support::with_sqp_walk(); // library defaults except the four below
         opts.common.optimality_tol = 1e-9;
         opts.common.feasibility_tol = 1e-9;
         opts.common.max_iterations = 60;

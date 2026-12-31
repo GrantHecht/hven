@@ -18,7 +18,8 @@
 // `LAPACKE_dsytrf_rook_work`/`LAPACKE_dsytrs_rook_work`/
 // `LAPACKE_dsycon_rook_work` for the dense arm (dense_session.cpp; LAPACKE has
 // no dsycon_rook, so the MKL side wraps the Fortran entry there), and
-// `LAPACKE_dsyev`/`LAPACKE_dgesvd` for the dense spectral helper (dense_spectral.cpp).
+// `LAPACKE_dsyev`/`LAPACKE_dgesvd` for the dense spectral helper (dense_spectral.cpp) and
+// `LAPACKE_dpotrf` for dense_cholesky.cpp.
 // No call site needs `#ifdef` branching in its factor/solve logic once these names
 // resolve, whether to MKL's own LAPACKE header or to this shim.
 //
@@ -229,6 +230,22 @@ inline lapack_int LAPACKE_dgesvd(int matrix_layout, char jobu, char jobvt, lapac
     lwork = std::max<lapack_int>(1, static_cast<lapack_int>(std::min(work_query, query_max)));
     std::vector<double> work(static_cast<std::size_t>(lwork));
     dgesvd_(&jobu, &jobvt, &m, &n, a, &lda, s, u, &ldu, vt, &ldvt, work.data(), &lwork, &info);
+    return info;
+}
+
+// The dense Cholesky helper's entry point (dense_cholesky.cpp): the upper triangular factor of a
+// symmetric positive definite matrix, in place, MKL LAPACKE's name and signature, column-major
+// only.
+inline lapack_int LAPACKE_dpotrf(int matrix_layout, char uplo, lapack_int n, double *a,
+                                 lapack_int lda) {
+    if (matrix_layout != LAPACK_COL_MAJOR) {
+        return -1;
+    }
+    if (n == 0) {
+        return 0;
+    }
+    lapack_int info = 0;
+    dpotrf_(&uplo, &n, a, &lda, &info);
     return info;
 }
 

@@ -210,11 +210,10 @@ inline SqpOptions sqp_experimental_perturbed() {
     o.experimental.set("qp.stationarity_witness_reading", "true");
     o.experimental.set("qp.strict_row_certificate", "true");
     o.experimental.set("qp.restore_face_before_pricing", "true");
-    o.experimental.set("sqp.restoration_slack_reset", "true");
-    o.experimental.set("sqp.restoration_proximity", "0.5");
-    o.experimental.set("sqp.row_scaling_power_of_two", "true");
-    o.experimental.set("sqp.trust_region_reset", "true");
     o.experimental.set("sqp.trust_region_shrink_to_step", "true");
+    o.experimental.set("sqp.certify_second_order", "true");
+    o.experimental.set("sqp.relative_optimality_test", "true");
+    o.experimental.set("sqp.active_set_kernel", "true");
     return o;
 }
 

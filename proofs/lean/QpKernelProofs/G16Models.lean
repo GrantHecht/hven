@@ -26,7 +26,7 @@ not a binary64 execution.
 
 NOT EXERCISED by any of these models: genuine rounding (`trivialModel` rounds exactly, so every
 reading is off only by the `±η` of `succ`/`pred`); binary64 underflow and subnormal accumulation
-(the review's binary64 hand check covers one such run, outside Lean); `m > 1` / `k > 1` — the row
+(the review's binary64 check covers one such run, outside Lean); `m > 1` / `k > 1` — the row
 streaming over several rows, the ℓ1 aggregation over several components, the off-diagonal
 residual entries (`rowResidFl`'s off-diagonal branch); NONZERO residuals (`r̂ = 0`, `ρ_π = 0`) and
 nonzero exact residual errors; loose norm readings (every norm reading here is tight up to `η`);

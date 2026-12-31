@@ -13,8 +13,10 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/counting_nlp.h>
+#include <hven/detail/model/feasible_point.h>
 #include <hven/detail/model/make_nlp_program.h>
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/nlp_model.h>
@@ -202,6 +204,12 @@ class ProblemState {
             throw std::invalid_argument("problem_from_model: the model pointer is null");
         }
         count_model();
+        // Where the model's rows are shown to a solve's judge: an NlpProblemModel does it where
+        // eval_g returns, any other model gets the witness round it, which the SQP then solves.
+        own_rows_ = dynamic_cast<const NlpProblemModel *>(model_.get());
+        if (own_rows_ == nullptr) {
+            witness_ = std::make_unique<FeasiblePointWitness>(*model_);
+        }
     }
 
     explicit ProblemState(NlpModelAssembly &bridge) : kind_(Kind::kAssembly), bridge_(&bridge) {
@@ -335,7 +343,7 @@ class ProblemState {
             refuse_model_threshold("SqpSolver", infinite_bound);
             refuse_empty_model_box(infinite_bound);
             adopt_model_threshold(infinite_bound);
-            return SqpTarget{model_.get(), nullptr};
+            return SqpTarget{witness_ != nullptr ? witness_.get() : model_.get(), nullptr};
         case Kind::kAssembly:
             // The bridge was laid under its own threshold; the engine refuses a
             // solve under another one by name.
@@ -356,18 +364,39 @@ class ProblemState {
     // engine's.
     void report(SolveResult &result) const {
         const auto &rows = engine_rows(result);
-        map_rows(rows.lambda_e, rows.lambda_i, rows.ce, rows.ci, result.lambda, result.g);
+        map_rows(result.x, rows.lambda_e, rows.lambda_i, rows.ce, rows.ci, result.lambda, result.g);
         // Last: both points are now final, in the problem's row space.
         carry_returned_point_diagnostics(result);
+    }
+
+    FeasiblePointJudge *show_rows_to(FeasiblePointJudge *judge) noexcept {
+        if (kind_ == Kind::kNlp) {
+            return nlp_model_->show_rows_to(judge);
+        }
+        if (own_rows_ != nullptr) {
+            return own_rows_->show_rows_to(judge);
+        }
+        return witness_ != nullptr ? witness_->show_rows_to(judge) : nullptr;
+    }
+
+    Vec row_values_at(const Vec &x) const {
+        const Vec *const held = kind_ == Kind::kNlp ? nlp_model_->cached_rows(x) : nullptr;
+        return held != nullptr ? *held : Vec();
+    }
+    void put_back_row_values(const Vec &x, const Vec &g) const {
+        if (kind_ == Kind::kNlp) {
+            nlp_model_->put_back_rows(x, g);
+        }
     }
 
     // The engines' row blocks as row values and row violation in the problem's
     // row space (an event's or best_iterate's `g` and `violation`); both empty
     // when the blocks are not at the problem's row counts.
-    void compose_row_values_into(const Vec &ce, const Vec &ci, Vec &g, Vec &violation) const {
+    void compose_row_values_into(const Vec &x, const Vec &ce, const Vec &ci, Vec &g,
+                                 Vec &violation) const {
         if (kind_ == Kind::kNlp) {
             const NlpProblemModel &model = *nlp_model_;
-            map_row_values(model, ce, ci, g);
+            map_row_values(model, x, ce, ci, g);
             if (g.size() == 0 && model.num_declared_rows() != 0) {
                 violation.resize(0);
                 return;
@@ -427,8 +456,8 @@ class ProblemState {
 
     static double positive_part(double v) { return std::isnan(v) ? v : std::max(v, 0.0); }
 
-    void map_rows(const Vec &lambda_e, const Vec &lambda_i, const Vec &ce, const Vec &ci,
-                  Vec &lambda, Vec &g) const {
+    void map_rows(const Vec &x, const Vec &lambda_e, const Vec &lambda_i, const Vec &ce,
+                  const Vec &ci, Vec &lambda, Vec &g) const {
         const Index m = num_constraints();
         if (kind_ == Kind::kNlp) {
             const NlpProblemModel &model = *nlp_model_;
@@ -439,7 +468,7 @@ class ProblemState {
             } else {
                 lambda.resize(0);
             }
-            map_row_values(model, ce, ci, g);
+            map_row_values(model, x, ce, ci, g);
             return;
         }
         if (lambda_e.size() + lambda_i.size() == m) {
@@ -644,17 +673,19 @@ class ProblemState {
         return (kind_ == Kind::kPieces || kind_ == Kind::kProgram) && program_ != nullptr;
     }
 
-    // g in the problem's row space from the engine's measured residuals, each
-    // row through its kind's shift: equality g = c_E + g_lower; upper-bounded
-    // g = c_I + g_upper; lower-bounded g = g_lower - c_I; range g = c_I(upper
-    // part) + g_upper. Two roundings apart from g(x) itself (the engine's shift out and this map's
-    // shift back).
+    // g in the problem's row space at the point x the engine measured its residuals at: the
+    // problem's own values where the model still holds them for this x, which is where the engine
+    // evaluated last. Otherwise from the residuals, each row through its kind's shift: equality
+    // g = c_E + g_lower; upper-bounded g = c_I + g_upper; lower-bounded g = g_lower - c_I; range
+    // g = c_I(upper part) + g_upper. That is two roundings apart from g(x) (the engine's shift out
+    // and this map's shift back), each of the bound's magnitude.
     //
     // THE RULE FOR AN UNMEASURED ROW. A free row is passed to no engine, so no
     // engine measures it: its entry is NaN (unmeasured) and is never evaluated.
     // The engine's blocks are empty where it could not measure its returned
     // point, and then g is empty. Otherwise g is m long.
-    static void map_row_values(const NlpProblemModel &model, const Vec &ce, const Vec &ci, Vec &g) {
+    static void map_row_values(const NlpProblemModel &model, const Vec &x, const Vec &ce,
+                               const Vec &ci, Vec &g) {
         const NlpRowClassification &rows = model.rows();
         const int m = model.num_declared_rows();
         if (ce.size() != model.me() || ci.size() != model.mi()) {
@@ -679,6 +710,14 @@ class ProblemState {
             case NlpRowKind::kFree:
                 g[r] = std::numeric_limits<double>::quiet_NaN();
                 break;
+            }
+        }
+        if (const Vec *const measured = model.cached_rows(x); measured != nullptr) {
+            for (int r = 0; r < m; ++r) {
+                // A repeated evaluation at x that failed does not take a measured value away.
+                if (!std::isnan(g[r]) && detail::is_finite((*measured)[r])) {
+                    g[r] = (*measured)[r];
+                }
             }
         }
     }
@@ -902,6 +941,9 @@ class ProblemState {
     std::shared_ptr<Nlp> nlp_;
     NlpDimensions dims_;
     std::shared_ptr<CountingNlp> counting_nlp_;
+    // Kind::kModel: one of the two is set (the constructor says which).
+    const NlpProblemModel *own_rows_ = nullptr;
+    std::unique_ptr<FeasiblePointWitness> witness_;
     std::shared_ptr<NlpProblemModel> nlp_model_;
     // Scratch for the per-solve re-read, kept so a re-read allocates nothing.
     IndexVec scratch_jac_rows_, scratch_jac_cols_, scratch_hess_rows_, scratch_hess_cols_;
@@ -1006,9 +1048,22 @@ void ProblemAccess::compose_rows_into(const Problem &problem, const Vec &lambda_
     ProblemAccess::state(problem).compose_rows_into(lambda_e, lambda_i, out);
 }
 
-void ProblemAccess::compose_row_values_into(const Problem &problem, const Vec &ce, const Vec &ci,
-                                            Vec &g, Vec &violation) {
-    ProblemAccess::state(problem).compose_row_values_into(ce, ci, g, violation);
+void ProblemAccess::compose_row_values_into(const Problem &problem, const Vec &x, const Vec &ce,
+                                            const Vec &ci, Vec &g, Vec &violation) {
+    ProblemAccess::state(problem).compose_row_values_into(x, ce, ci, g, violation);
+}
+
+FeasiblePointJudge *ProblemAccess::show_rows_to(Problem &problem,
+                                                FeasiblePointJudge *judge) noexcept {
+    return ProblemAccess::state(problem).show_rows_to(judge);
+}
+
+Vec ProblemAccess::row_values_at(const Problem &problem, const Vec &x) {
+    return ProblemAccess::state(problem).row_values_at(x);
+}
+
+void ProblemAccess::put_back_row_values(const Problem &problem, const Vec &x, const Vec &g) {
+    ProblemAccess::state(problem).put_back_row_values(x, g);
 }
 
 void ProblemAccess::concatenated_row_values(const Vec &ce, const Vec &ci, Vec &g, Vec &violation) {

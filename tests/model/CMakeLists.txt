@@ -17,6 +17,7 @@ set(_hven_model_sources
     test_claim_stream_restatement.cpp
     test_claim_stream_state.cpp
     test_contract_flags.cpp
+    test_declared_patterns.cpp
     test_function_handles.cpp
     test_identity_probe.cpp
     test_local_block_claims.cpp

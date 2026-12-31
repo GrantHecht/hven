@@ -6,8 +6,9 @@
 // Carved out of src/sqp/sqp_options.cpp verbatim (the thrown messages keep their "SqpSolver:
 // advanced.ipqp.<field>" spelling: that is the path a caller sets the field by). The same premise
 // as that file's header applies and is not restated: every check is the NEGATION of the
-// acceptance condition so that NaN is rejected, which relies on SAFER_FAST's
-// `-fno-finite-math-only`. Nothing in this file computes with a floating-point value.
+// acceptance condition so that NaN is rejected, which relies on a compiler that does not
+// assume finite values: no HVEN_FP_MODE lets it. Nothing in this file computes with a
+// floating-point value.
 
 #include <cmath>
 #include <optional>

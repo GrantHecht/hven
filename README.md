@@ -13,8 +13,9 @@ with two engines behind one problem type and one result shape:
 
 - an **interior-point engine**, `hven::IpmSolver`;
 - an **SQP engine**, `hven::SqpSolver`, whose QP subproblems are solved by one
-  of three QP engines selected by `qp_mode`: the active-set walk (the
-  default), a semismooth-Newton engine, or an interior-point QP engine.
+  of four QP engines: the active-set kernel (the default), the active-set
+  walk, a semismooth-Newton engine, or an interior-point QP engine
+  ([how to choose](docs/qp-subproblems.md)).
 
 The engines share the sparse and dense linear algebra, the model contract, KKT
 assembly, the QP engines and the warm-start currency; each engine has its own
@@ -26,7 +27,7 @@ user-facing page. To go from nothing installed to a solved problem, read
 
 ## Status
 
-Version 0.2.2, under active development. Every interface change of the 0.2 line is
+Version 0.2.3, under active development. Every interface change of the 0.2 line is
 listed in [CHANGELOG.md](CHANGELOG.md), and
 [docs/migration-0.2.md](docs/migration-0.2.md) gives the before and after of each one,
 including the change in what an iteration record describes.
@@ -75,12 +76,15 @@ Which engine to try first, and the measurements behind that advice, are in
 
 - A C++20 compiler. The project is developed and tested with clang (clang-cl on
   Windows).
+- On macOS: 13.3 or newer, with Apple's clang or LLVM clang. GCC cannot read Apple's
+  Accelerate headers. hven is built for 13.3 and tested on macOS 26 and 27.
 - CMake 3.24 or newer.
 - A sparse linear algebra backend: **Intel MKL** on Linux and Windows, found
   through `MKLROOT` or `ONEAPI_ROOT`; **Apple Accelerate** on macOS.
-- Eigen and fmt are vendored as git submodules under `dep/` (their license
-  notices are in [notices/](notices/)). The test suite fetches GoogleTest at
-  configure time; the library itself downloads nothing.
+- Eigen, fmt and lusol-cpp (a sparse LU factorization) are vendored as git
+  submodules under `dep/` (their license notices are in [notices/](notices/)).
+  The test suite fetches GoogleTest at configure time; the library itself
+  downloads nothing.
 
 ## Build and install
 
@@ -92,9 +96,9 @@ cmake --build --preset linux-clang-release
 cmake --install build --prefix <prefix>   # build-macos/, build-windows/ for the other presets
 ```
 
-The install writes `libhven.a`, the headers (hven's own plus the vendored Eigen
-and fmt) and the CMake package files under `<prefix>/lib/cmake/hven` (or
-`lib64/`, per your platform's `GNUInstallDirs`). Built at top level, hven also
+The install writes `libhven.a` and `libhven_lusol.a` (the vendored sparse LU it
+links), the headers (hven's own plus the vendored Eigen and fmt) and the CMake
+package files under `<prefix>/lib/cmake/hven` (or `lib64/`, per your platform's `GNUInstallDirs`). Built at top level, hven also
 builds `examples/` and the test suite; `-DHVEN_BUILD_TESTS=OFF` skips the tests.
 The details, including the alignment define a hand-written compile line must
 match, are in [docs/getting-started.md](docs/getting-started.md#1-install).

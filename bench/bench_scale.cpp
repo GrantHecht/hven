@@ -243,6 +243,7 @@
 #include "bench_cli.h"
 #include "model/support/parametric_families.h"
 #include "model/support/scale_problems.h"
+#include "support/sqp_walk.h"
 
 namespace {
 
@@ -503,7 +504,7 @@ struct Tuning {
 };
 
 SqpOptions bench_options(StartLevel level, const Tuning &tuning) {
-    SqpOptions opts;
+    SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.common.optimality_tol = 1e-8;
     opts.common.feasibility_tol = 1e-8;
     opts.common.max_iterations = tuning.max_iter;
@@ -673,7 +674,7 @@ bool run_self_check() {
     const Vec p0 = Vec::Constant(1, 0.25);
     const Vec p1 = Vec::Constant(1, 0.75);
 
-    SqpOptions opts;
+    SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.common.optimality_tol = 1e-8;
     opts.common.feasibility_tol = 1e-8;
     opts.common.max_iterations = 60;

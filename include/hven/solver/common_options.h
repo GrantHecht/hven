@@ -41,10 +41,20 @@ enum class Verbosity {
 ///
 /// Substitution never happens on a kOptimal, kInterrupted or kInfeasible exit (a best point is
 /// not evidence about infeasibility, certified or not); an interrupt returns the point its stop
-/// rule names. Reading `SolveResult::returned_best_iterate` says whether it applied. "Best" is one
+/// rule names. Nor when only the final measurement of the returned point fails (SQP, a scaled
+/// solve; StopReason::kNonFiniteIterate), or only its objective's value is missing after a
+/// feasibility phase or a restoration (interior-point): the last accepted iterate is returned.
+/// Nor when a converged SQP point ends kStalled, or kAcceptable, only because its stationarity
+/// exceeds `CommonOptions::optimality_tol` at the returned multipliers (stop reason kNone): that
+/// point is returned, and a kStalled one has the best iterate in `SolveResult::best_iterate`.
+/// Reading `SolveResult::returned_best_iterate` says whether it applied. "Best" is one
 /// ordering on both engines: smaller
 /// feasibility measure first, with every point within `CommonOptions::feasibility_tol` tied, then
-/// the smaller objective; a later point replaces the best only if strictly better.
+/// the smaller objective; a later point replaces the best only if strictly better. On a scaled
+/// SQP solve the measure is the violation of the rows and bounds in your units. On the
+/// interior-point engine, a point that feasibility restoration has just handed back is not
+/// compared if a limit ends the solve before the next iteration from it is completed, even if its
+/// violation is smaller; whether it should be is a question for a measured comparison.
 enum class ReturnBest {
     /// Return the last iterate. The default.
     kNever,
@@ -53,7 +63,8 @@ enum class ReturnBest {
     /// exit.)
     kOnLimit,
     /// Substitute on every other non-optimal exit too (kStalled, kDiverging, kNumericalError,
-    /// kAcceptable), except as above.
+    /// kAcceptable), except as above. A kAcceptable exit's returned point meets the acceptable
+    /// tolerances: where the best iterate does not, the last iterate is returned instead.
     kOnAnyNonOptimal,
 };
 
@@ -75,13 +86,20 @@ struct CommonOptions {
     /// (complementarity) measure. The SQP engine reads it against its
     /// stationarity measure and its NLP complementarity. Each engine compares it
     /// with its own measure, reported under its result's `convergence` fields.
+    /// On a scaled SQP solve the stationarity is held to it in your units too.
+    /// The test is made in double precision: the true stationarity can exceed this
+    /// value by the rounding of the terms it sums, and the reported one carries the
+    /// same rounding (docs/options-reference.md, "What `optimality_tol` and
+    /// `feasibility_tol` test").
     /// Default 1e-6. Must be finite and > 0.
     double optimality_tol = 1e-6;
 
-    /// Feasibility tolerance on the equality and inequality residuals; the SQP also uses it as the
-    /// bound-activity tolerance of its stationarity measure.
+    /// Feasibility tolerance on the equality and inequality residuals and on the violation of the
+    /// variable bounds as declared; the SQP also uses it as the bound-activity tolerance of its
+    /// stationarity measure.
     ///
-    /// Feasibility tolerance: the equality and inequality residuals. The SQP
+    /// Feasibility tolerance: the equality and inequality residuals and the
+    /// violation of the variable bounds as declared. The SQP
     /// engine also uses it as the bound-activity tolerance of its stationarity
     /// measure. Default 1e-6. Must be finite and > 0.
     double feasibility_tol = 1e-6;
@@ -89,12 +107,12 @@ struct CommonOptions {
     /// Iteration cap: per phase of `phases` on the IPM, subproblems solved (restoration included)
     /// on the SQP. A SolveBudget can only tighten it.
     ///
-    /// Iteration cap. The interior-point engine applies it PER PHASE of
-    /// `IpmOptions::phases` (its default is 1000); the SQP engine counts
-    /// subproblems solved, restoration majors included (its default is 100). A
+    /// Iteration cap. Default 1000 on both engines. The interior-point engine
+    /// applies it PER PHASE of `IpmOptions::phases`; the SQP engine counts
+    /// subproblems solved, restoration majors included. A
     /// `SolveBudget::max_iterations` can only tighten it. Must be >= 1 on the
     /// interior-point engine and >= 0 on the SQP engine.
-    Index max_iterations = 100;
+    Index max_iterations = 1000;
 
     /// Deterministic work ceiling: KKT factorizations over the whole solve. Reaching it ends the
     /// solve with kWorkLimit. Unset is no ceiling.
@@ -112,11 +130,12 @@ struct CommonOptions {
     ///
     /// Wall-clock limit in seconds, measured from solve entry. Read at iteration
     /// boundaries; reaching it ends the solve with `SolveStatus::kTimeLimit` at
-    /// the current iterate. NOT REPRODUCIBLE: the iteration a timed-out solve stops
-    /// at depends on the machine and its load, so a run that must be repeatable
-    /// (a benchmark, a regression baseline) leaves this empty and bounds work with
-    /// `max_factorizations` or `max_iterations`. Empty (the default) is no limit.
-    /// An engaged value must be finite and > 0.
+    /// the current iterate. The SQP's active-set kernel, its default QP engine, reads
+    /// it inside a subproblem as well. NOT REPRODUCIBLE: the iteration a timed-out
+    /// solve stops at depends on the machine and its load, so a run that must be
+    /// repeatable (a benchmark, a regression baseline) leaves this empty and bounds
+    /// work with `max_factorizations` or `max_iterations`. Empty (the default) is no
+    /// limit. An engaged value must be finite and > 0.
     std::optional<double> time_limit_seconds;
 
     /// Console output; each rung prints what the one below it prints.

@@ -14,6 +14,16 @@
 #   scripts/abi_manifest.sh compiles against a build's headers); built here so it compiles at every
 #   commit, run by PatchCompat.AbiLayoutProbe. PatchCompat.AbiManifest runs the script itself on a
 #   top-level Ninja Release build on Linux (the manifest's pinned conditions).
+# hven_compat_finite_math_consumer -- A CONSUMER COMPILED WITH FINITE-MATH-ONLY
+#   (finite_math_consumer.cpp): the infinite defaults of the options and of a declared bound, built by
+#   such a compiler, have the right bits (FiniteMathConsumer.InfiniteDefaults). It takes what
+#   hven::hven exports and its own flags, not COMPILE_FLAGS, in every HVEN_FP_MODE and build type. It
+#   is optimized in every build type, because clang drops nothing at -O0.
+# hven_compat_replaced_inline_tests -- A PROGRAM WITH WRONG COPIES OF TWO OF HVEN'S INLINE FUNCTIONS
+#   (replaced_inline_functions.cpp), which the linker takes for hven's calls too: hven's keys, warm-start
+#   check, counter dump and trace are right all the same. It has a process of its own because of those
+#   copies. bound_digest_finite_math.cpp is the library's src/model/bound_digest.cpp compiled with
+#   finite-math-only.
 # PatchSurface.SyntheticRanges / PatchSurface.CommentLexer -- the self-tests of
 #   scripts/check_patch_surface.sh and of its comment stripper scripts/strip_cxx_comments.py
 #   (bash, git and python3; not registered on Windows).
@@ -38,6 +48,37 @@ set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_compat_abi_l
 target_link_libraries(hven_compat_abi_layout PRIVATE hven::hven)
 target_compile_options(hven_compat_abi_layout PRIVATE ${COMPILE_FLAGS})
 add_test(NAME PatchCompat.AbiLayoutProbe COMMAND hven_compat_abi_layout)
+
+add_executable(hven_compat_finite_math_consumer finite_math_consumer.cpp)
+_hven_check_seam_placement(hven_compat_finite_math_consumer FALSE finite_math_consumer.cpp)
+_hven_claim_test_sources(hven_compat_finite_math_consumer finite_math_consumer.cpp)
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_compat_finite_math_consumer)
+target_link_libraries(hven_compat_finite_math_consumer PRIVATE hven::hven)
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    # clang-cl appends what follows /clang: to the end of the command line, in the order given.
+    # So this level also holds in a build with /Od, and finite-math-only also holds where
+    # HVEN_FP_MODE=SAFER_FAST passes /clang:-fno-finite-math-only, which /fp:fast alone
+    # does not override.
+    set(_finite_math_flags /fp:fast /clang:-ffinite-math-only /clang:-O2)
+elseif(MSVC)
+    set(_finite_math_flags /fp:fast)
+else()
+    set(_finite_math_flags -O2 -ffast-math)
+endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Clang warns at every infinity() and quiet_NaN() of the headers under this flag.
+    list(APPEND _finite_math_flags -Wno-nan-infinity-disabled)
+endif()
+target_compile_options(hven_compat_finite_math_consumer PRIVATE
+    ${SANITIZER_COMPILE_FLAGS} ${_finite_math_flags})
+add_test(NAME FiniteMathConsumer.InfiniteDefaults COMMAND hven_compat_finite_math_consumer)
+set_tests_properties(FiniteMathConsumer.InfiniteDefaults PROPERTIES ENVIRONMENT MKL_NUM_THREADS=1)
+
+hven_add_isolated_test_executable(hven_compat_replaced_inline_tests
+    SOURCES test_replaced_inline_functions.cpp replaced_inline_functions.cpp
+        bound_digest_finite_math.cpp)
+set_source_files_properties(bound_digest_finite_math.cpp PROPERTIES
+    COMPILE_OPTIONS "${_finite_math_flags}")
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 find_program(HVEN_BASH bash)

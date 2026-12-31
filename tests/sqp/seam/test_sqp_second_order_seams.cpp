@@ -122,8 +122,7 @@ TEST(SqpSecondOrderSeam, AFailedOrPerturbedSparseFactorizationIsLimited) {
         for (const double k : {1.0, -1.0}) {
             const SecondOrderCheckResult r = run(Fixture(k), true);
             EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited) << fault << " " << k;
-            EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kRankUnestablished)
-                << "the projector, first: " << fault << " " << k;
+            EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kNumerical) << fault << " " << k;
         }
     }
 }
@@ -134,6 +133,102 @@ TEST(SqpSecondOrderSeam, MissingPerturbationEvidenceIsAcceptedOnlyOnAVerifiedRes
     Seam::sparse_fault = 3; // Accelerate's shape: no perturbed-pivot count at all
     EXPECT_EQ(run(Fixture(1.0), true).outcome, SecondOrderOutcome::kRefuted);
     EXPECT_EQ(run(Fixture(-1.0), true).outcome, SecondOrderOutcome::kPassed);
+}
+
+// COUPLED ROWS, n = 106: x_(2i) - x_(2i+1) = 0 at price 0, and the violated
+// cI = 1 + |x|^2 / 2 + 2 s x_0 x_1: s = 1 is a strict local minimizer of h on the rows, s = -1 has
+// a way down along (1, 1, 0, ...).
+class CoupledRows final : public NlpModel {
+  public:
+    static constexpr Index kN = 106;
+    explicit CoupledRows(double s) : s_(s) {}
+    Index n() const override { return kN; }
+    Index me() const override { return kN / 2; }
+    Index mi() const override { return 1; }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Zero(kN); }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return Vec::Zero(kN); }
+    Vec eval_ce(const Vec &x) const override {
+        Vec c(kN / 2);
+        for (Index i = 0; i < c.size(); ++i) {
+            c(i) = x(2 * i) - x(2 * i + 1);
+        }
+        return c;
+    }
+    Vec eval_ci(const Vec &x) const override {
+        return Vec{{1.0 + 0.5 * x.squaredNorm() + 2.0 * s_ * x(0) * x(1)}};
+    }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM J(kN / 2, kN);
+        for (Index i = 0; i < kN / 2; ++i) {
+            J.insert(i, 2 * i) = 1.0;
+            J.insert(i, 2 * i + 1) = -1.0;
+        }
+        J.makeCompressed();
+        return J;
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        SpMatRM J(1, kN);
+        for (Index i = 0; i < kN; ++i) {
+            J.insert(0, i) = x(i) + (i < 2 ? 2.0 * s_ * x(1 - i) : 0.0);
+        }
+        J.makeCompressed();
+        return J;
+    }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &li) const override {
+        SpMatRM H(kN, kN);
+        for (Index i = 0; i < kN; ++i) {
+            H.insert(i, i) = li(0);
+            if (i == 0) {
+                H.insert(0, 1) = 2.0 * s_ * li(0);
+            }
+        }
+        H.makeCompressed();
+        return H;
+    }
+
+  private:
+    double s_;
+    Vec lo_ = Vec::Constant(kN, -kInf), up_ = Vec::Constant(kN, kInf);
+};
+
+// A backend may perturb the pivots of a matrix with a zero block; the check then has no clean
+// factorization of it. The verdicts above the dense bound do not rest on such a matrix.
+TEST(SqpSecondOrderSeam, CoupledRowsAreDecidedWhereAZeroBlockWouldBePerturbed) {
+    const SeamReset reset;
+    Seam::sparse_fault = 5;
+    for (const bool exact : {true, false}) {
+        for (const double s : {1.0, -1.0}) {
+            const CoupledRows m(s);
+            SecondOrderCheckInput in;
+            in.model = &m;
+            in.x = Vec::Zero(CoupledRows::kN);
+            in.lambda_e = Vec::Zero(m.me());
+            in.lambda_i = Vec{{1.0}};
+            in.feas_tol = 1e-6;
+            in.stationarity_tol = 1e-8;
+            in.exact_hessian = exact;
+            const SecondOrderCheckResult r = check_restoration_second_order(in);
+            const SecondOrderOutcome expected = s < 0.0 ? SecondOrderOutcome::kRefuted
+                                                : exact ? SecondOrderOutcome::kPassed
+                                                        : SecondOrderOutcome::kLimited;
+            EXPECT_EQ(r.outcome, expected) << "exact " << exact << " s " << s << " reason "
+                                           << static_cast<int>(r.limited_reason);
+        }
+    }
+}
+
+// The inertia matrix of m held rows has at least m negative pivots. Fewer show a factorization that
+// is wrong, and nothing passes on it: only exactly m pass.
+TEST(SqpSecondOrderSeam, FewerNegativePivotsThanHeldRowsNeverPass) {
+    const SeamReset reset;
+    Seam::force_large_tier = true;
+    Seam::sparse_fault = 6;
+    const SecondOrderCheckResult r = run(Fixture(-1.0), true);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kNumerical);
 }
 
 TEST(SqpSecondOrderSeam, ANonFiniteSolveIsLimitedNeverPassed) {

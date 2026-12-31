@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // qp_dump_writer.cpp -- implements hven/detail/qp/qp_dump_writer.h. Not on any hot path: it runs
-// once per qualifying walk solve and only when a dump directory is configured.
+// once per qualifying QP solve and only when a dump directory is configured.
 
 #include <algorithm>
 #include <atomic>
@@ -111,7 +111,7 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     std::error_code ec;
     fs::create_directories(cfg.dir, ec);
     if (ec) {
-        throw std::runtime_error(
+        throw QpDumpError(
             fmt::format("QP dump: cannot create directory '{}': {}", cfg.dir, ec.message()));
     }
     const QpProblem &qp = *s.qp;
@@ -193,7 +193,7 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
         f.flush();
         if (!f) {
             fs::remove(tmp_path, ec);
-            throw std::runtime_error(fmt::format("QP dump: cannot write '{}'", tmp_path.string()));
+            throw QpDumpError(fmt::format("QP dump: cannot write '{}'", tmp_path.string()));
         }
     }
     // Linked into place, never renamed over: an existing file of the final name is an error.
@@ -201,9 +201,9 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     std::error_code ec_rm;
     fs::remove(tmp_path, ec_rm);
     if (ec) {
-        throw std::runtime_error(
+        throw QpDumpError(
             fmt::format("QP dump: cannot create '{}': {}", path,
-                        fs::exists(final_path) ? "the file exists" : ec.message()));
+                        fs::exists(final_path, ec_rm) ? "the file exists" : ec.message()));
     }
     return path;
 }

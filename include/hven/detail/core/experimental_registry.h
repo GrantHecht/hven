@@ -75,52 +75,6 @@
       "the walk prices at the regularized point. Owns no counter (the re-solves count in "        \
       "terminal_mu_refines / terminal_mu_refine_rescues).")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
-    X(4, restoration_slack_reset, false, false, r_any(), "0.2.0",                                 \
-      "EXPERIMENTAL — the decision on the data in docs/notes/2026-12-restoration-speed.md "        \
-      "section 5 is pending. "                                                                     \
-      "Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at " \
-      "their closed form. The restoration phase's slack reset (2026-12 restoration speed). "      \
-      "True: a trial of the restoration sub-solve that the phase funnel refuses for its "         \
-      "ceiling (Eq. (8): the wrapper's own rows left violated by the linearization error of the " \
-      "rows the step moved) is judged once more with its slack block set to the closed form "     \
-      "for its x (`RestorationModel::reset_slacks`), where those rows hold and the phase "        \
-      "objective is the parent's l1 violation; it is taken only if that violation falls. The "    \
-      "ceiling is an absolute width, so without the reset a phase restoring a violation of "      \
-      "1e4..1e6 is held to steps whose curved rows move under ~100 units. One more values "       \
-      "evaluation per such trial. False (the default, pending a decision on the data in "         \
-      "docs/notes/2026-12-restoration-speed.md section 5): the refusal stands.")                  \
-    X(5, restoration_proximity, 0.0, 0.0, r_ge(0.0), "0.2.0",                                     \
-      "EXPERIMENTAL — no calibrated value with a win. "                                            \
-      "Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. The "           \
-      "coefficient on the `1/2 zeta ||D (x - x_k)||^2` term in the restoration phase's "          \
-      "feasibility wrapper objective, `D = diag(d_i)`, `d_i = min(1, 1/|x_{k,i}|)`, `x_k` the "   \
-      "requesting iterate. It prices distance from the point that asked for the phase, which "    \
-      "the violation-only objective does not. Default 0 = off. At 0 the term is branched out "    \
-      "of `eval_f`, `eval_grad` and `eval_hess` (not added as zeros), so the objective, the "     \
-      "gradient and the Hessian's sparsity pattern are the violation-only ones. At `zeta > 0` "   \
-      "the phase can no longer certify infeasibility for free: "                                 \
-      "`SqpResult::infeasibility_certified` is set only when the explicitly computed "            \
-      "`||J^T lambda - z_sub||_inf <= common.optimality_tol`, so a phase that moved does not "    \
-      "certify. Uncalibrated: no value is recommended. `set` refuses a negative, NaN or "         \
-      "non-finite value; `validate()` refuses a value > 0 with `hessian_mode == kLbfgsDamped` "   \
-      "(the exact zeta D^2 term has no quasi-Newton split). Not a curvature source "              \
-      "(docs/counters.md): the `zeta D^2` block is the term's own exact second derivative.")     \
-    X(6, row_scaling_power_of_two, false, false, r_any(), "0.2.0",                                \
-      "Round each row factor to the nearest power of two after the clamp. Read when the row "     \
-      "layer runs.")                                                                               \
-    X(19, trust_region_reset, false, false, r_any(), "0.2.1",                                      \
-      "EXPERIMENTAL -- the default is pending a decision on the evidence. True: every major "      \
-      "iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min, "    \
-      "0.1 * trust_region_initial) (+inf read as trust_region_max), the radius a restoration "     \
-      "already resumes at: after an accepted step the radius is max(Delta, Delta0), the growth "   \
-      "rule applied first, and a warm-started radius is raised to Delta0 too. This is the "        \
-      "start-of-iteration reset of Fletcher-Leyffer-Toint 2002 (Fig. 2, 'initialize rho >= "       \
-      "rho0') and of Kiessling-Leyffer-Vanaret (Algorithm 3), on which their convergence proofs "  \
-      "rely (FLT02 Theorem 7). Rejections still shrink the radius within an iteration (below the "  \
-      "rejected step's norm under sqp.trust_region_shrink_to_step), and the "    \
-      "floor still requests restoration. The restoration sub-solve runs under the key too, its "    \
-      "Delta0 read off its own initial radius (the larger of the radius at entry and Delta0). False " \
-      "(the default): an accepted step carries its radius on, however small.")                   \
     X(22, trust_region_shrink_to_step, false, false, r_any(), "0.2.1",                             \
       "EXPERIMENTAL -- the default is pending a decision on the evidence. True: a rejected trial " \
       "shrinks the trust-region radius to half of min(Delta, ||d||inf), d the subproblem step "    \
@@ -131,7 +85,46 @@
       "radius that did not bind the rejected step is cut below the step, so the next subproblem "  \
       "differs from the rejected one. The QP-failure retry's shrink rung is unchanged (a failed "  \
       "answer is no step). False (the default): a rejection halves Delta whether or not the step " \
-      "was bound by it.")
+      "was bound by it.")                                                                          \
+    X(28, certify_second_order, false, false, r_any(), "0.2.3",                                    \
+      "EXPERIMENTAL -- read by the active-set QP kernel alone (sqp.active_set_kernel): where "     \
+      "another engine solves the subproblems it changes nothing. True: a subproblem answer whose " \
+      "second order rests on a Cholesky factorization in double precision is read once more with " \
+      "an error bound for every number, on a basis factorization of its own, and counts as "       \
+      "proved where that shows a strict local minimizer: the message of an optimal end then does " \
+      "not say that nothing is proved, and the second-order label of the answer stays "             \
+      "unverified. The step, the multipliers, the working set and every later subproblem are "      \
+      "the same; the time is not, and the proof can "                                               \
+      "cost more than the solve. With a quasi-Newton Hessian the key does nothing where the "      \
+      "model reads positive definite (the Hessian is then declared convex, so no proof is asked " \
+      "for), and acts as usual where it does not. False (the default): no such proof is tried.")  \
+    X(29, relative_optimality_test, false, false, r_any(), "0.2.3",                                \
+      "EXPERIMENTAL -- no default is planned. True: a point is called optimal when its "           \
+      "stationarity and complementarity are within common.optimality_tol times "                   \
+      "max(1, the largest multiplier of a row or a bound), in your units, and never above 1 and "  \
+      "1e-4, and never less than optimality_tol. Feasibility is tested as before, the result "    \
+      "reports the same residuals, and the "                                                     \
+      "message says so where stationarity or convergence.complementarity is above "               \
+      "optimality_tol, or where, after negative multipliers were set to zero, the test at the "  \
+      "returned multipliers passes only relatively. It is a weaker statement: an "               \
+      "equality given twice lets the multipliers grow without limit, and with them what the "      \
+      "test allows; and with a multiplier of 100 a slope of 1e-4 in a variable passes. False "     \
+      "(the default): optimality_tol is an absolute tolerance.")                                   \
+    X(30, active_set_kernel, false, false, r_any(), "0.2.3",                                       \
+      "EXPERIMENTAL. Which engine solves the QP subproblems under qp_mode kWalk. Unset: the "       \
+      "active-set kernel, with exact and quasi-Newton Hessians; a solve whose options true would " \
+      "refuse runs as in 0.2.2 instead (the walk, or the engine that qp_mode names). The stored "  \
+      "default, which an unset key reports, is false. False: the walk. True: the kernel, or a "    \
+      "refusal. True requires qp_mode kWalk and "                                                  \
+      "advanced.elastic_rung_engine kWalk. It refuses enabled experimental qp. keys and "          \
+      "nondefault values of qp.primal_regularization, qp.dual_regularization, "                    \
+      "qp.max_schur_border_dimension, qp.schur_condition_max, qp.working_set_algebra, "             \
+      "qp.independent_working_set, advanced.adaptive_dual_regularization, "                        \
+      "advanced.adaptive_dual_regularization_max or advanced.qp_iteration_limit_retry. "           \
+      "The kernel solves the main QPs, corrections, elastic rungs and restoration QPs. With "      \
+      "exact second derivatives it checks an optimal end for a way down. Coupled subproblems "     \
+      "that need more than 3000 variables and rows to move together can fail. See entries 42 "     \
+      "and 43 of docs/known-limitations.md for limits, budgets and diagnostics.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X)                                                           \
     X(7, line_search_alpha_min, true, false, r_any(), "0.2.1",                                     \
       "EXPERIMENTAL -- on by default since 0.2.1 (an unset key is off under acceptance_mode "      \
@@ -197,8 +190,9 @@
       "condition of Chiang & Zavala 2016, Eq. (28): d'(W + Sigma + delta_w I) d + "                \
       "max((lambda+)'(J d), 0) >= 1e-12 d'd over the primal and slack step (J d read from the "    \
       "KKT rows: the paper's -c equals J d only without the dual shift delta_c). On failure "      \
-      "the inertia-correction ladder raises delta_w and the step is re-solved, at most "           \
-      "advanced.max_inertia_correction_attempts times; past that the step is refused as after "    \
+      "the inertia-correction ladder raises delta_w and the step is re-solved, until "             \
+      "delta_w passes 1e20 (with ipm.published_inertia_correction false: at most "                  \
+      "advanced.max_inertia_correction_attempts times); past that the step is refused as after "    \
       "an exhausted ladder. A factorization reporting no perturbed pivot is not touched. "         \
       "Counted by ipm.curvature_tests, ipm.curvature_test_failures and "                           \
       "ipm.curvature_tests_unknown_pivots. False: the inertia count alone decides.")               \
@@ -361,7 +355,8 @@
       "each in effect the larger of it and its convergence tolerance), so the caller-unit "       \
       "feasibility of an optimal point "                                                          \
       "can exceed feasibility_tol, by at most 1e-4 (the barrier parameter's floor carries 1e-4 "    \
-      "times the objective factor, and its smallest value is at most half that, as Ipopt's); the " \
+      "times the objective factor, and with a total factor below 1 its smallest value is at "      \
+      "most half that, as Ipopt's); the "                                                          \
       "result's objective, multipliers, constraint values and its "                               \
       "stationarity, feasibility and complementarity are the caller's, re-measured at the "       \
       "returned point. A warm start's multipliers are read and written in the caller's units. "    \
@@ -410,8 +405,27 @@
       "problem that gains most): not a significant difference. No effect under acceptance_mode "   \
       "kFunnel or kMerit (no filter). Set true while ipm.line_search_alpha_min is false as the "   \
       "solve reads it (an unset key under kClassicMerit included) it is refused: without that "    \
-      "key every step accepted above theta_min already augments the filter.")
-#define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
+      "key every step accepted above theta_min already augments the filter.")                      \
+    X(31, violation_limit_factor, 1.0e4, 1.0e4, r_ge(1.0), "0.2.3",                                \
+      "EXPERIMENTAL -- the default is the published factor. The filter line search rejects a "     \
+      "trial point whose constraint violation exceeds this factor times the larger of 1 and "      \
+      "the violation at the start of the phase; a restoration phase has a start of its own. "      \
+      "The violation is the sum of the absolute constraint residuals in the solver's units. A "    \
+      "smaller factor keeps the iterates closer to the constraints and can help where "            \
+      "violating them lets the objective improve without limit. A step taken without the "         \
+      "filter's test (a very small step, or a watchdog trial) is not held to it. A value near "    \
+      "1 can slow a solve or leave it stuck near a point where the model cannot be evaluated. "    \
+      "acceptance_mode kFunnel and kMerit do not read the key; kClassicMerit, and so the "         \
+      "classic preset, refuses it.")
+#define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X)                                                       \
+    X(4, SqpRestorationSlackReset, "sqp.restoration_slack_reset", kRemoved, "0.2.3",               \
+      "a trial that the phase funnel refuses for its ceiling is not judged again")                 \
+    X(5, SqpRestorationProximity, "sqp.restoration_proximity", kRemoved, "0.2.3",                  \
+      "the restoration phase minimizes the violation alone")                                       \
+    X(6, SqpRowScalingPowerOfTwo, "sqp.row_scaling_power_of_two", kRemoved, "0.2.3",               \
+      "a row factor is used as computed, not rounded")                                             \
+    X(19, SqpTrustRegionReset, "sqp.trust_region_reset", kRemoved, "0.2.3",                        \
+      "an accepted step carries its radius on, and a warm-started radius is not raised")
 
 #if defined(HVEN_TESTING)
 // TEST-ONLY ROWS (docs/testing.md, "the registry probe"): compiled only into the HVEN_TESTING
@@ -423,6 +437,7 @@
     X(ProbeDefault,   4294967280u, "test.probe_default",  bool)                                    \
     X(ProbeRetypedV2, 4294967282u, "test.probe_retyped",  double)                                  \
     X(ProbeInteger,   4294967284u, "test.probe_integer",  Index)                                   \
+    X(ProbeDouble,    4294967285u, "test.probe_double",   double)                                  \
     X(QpProbe,        4294967286u, "qp.test_probe",       bool)                                    \
     X(QpProbeCounting, 4294967288u, "qp.test_probe_counting", bool)
 // The QP-layer probe: a QP-dump-recorded key whose default (true) differs from its absent value
@@ -440,7 +455,9 @@
       "A key whose default a later release flipped to true (tests only).")                         \
     X(4294967282u, probe_retyped, 0.0, kNoAbsent, r_ge(0.0), "0.2.1",                              \
       "The double successor of a retyped bool key (tests only).")                                  \
-    X(4294967284u, probe_integer, 1, 1, r_ge(1.0), "0.2.1", "An integer key (tests only).")
+    X(4294967284u, probe_integer, 1, 1, r_ge(1.0), "0.2.1", "An integer key (tests only).")        \
+    X(4294967285u, probe_double, 0.0, kNoAbsent, r_any(), "0.2.1",                                 \
+      "An unbounded double key (tests only).")
 #define HVEN_DETAIL_EXPERIMENTAL_TEST_REMOVED(X)                                                   \
     X(4294967281u, ProbeRetyped, "test.probe_retyped", kRetyped, "0.2.1", "double (id 4294967282)") \
     X(4294967283u, ProbeRemoved, "test.probe_removed", kRemoved, "0.2.1",                          \

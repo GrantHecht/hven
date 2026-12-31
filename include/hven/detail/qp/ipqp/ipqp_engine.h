@@ -621,6 +621,19 @@ class IpqpEngine {
     /// escape census agree. No-op when no trace sink is attached.
     void trace_refused_exit(const IpqpResult &res) const;
 
+    /// The last solve ended in an exception its caller answers as a failed solve (the SQP
+    /// driver's inner boundary, inner_boundary.h). Nothing that solve may have touched is
+    /// kept: the carry, the matrix, its layout and the factor are dropped, and the next solve is
+    /// cold. An attached trace counts the call as a solve, so the lines it wrote keep an id of
+    /// their own.
+    void discard_state();
+
+    /// True iff the exception that left the last solve() was thrown by the attached trace sink,
+    /// which is the caller's code. Set where the sink is called; cleared by
+    /// forget_sink_exception(), which the SQP driver calls before each solve.
+    bool sink_threw() const noexcept { return sink_threw_; }
+    void forget_sink_exception() const noexcept { sink_threw_ = false; }
+
     /// The SQP driver's stop flag for this engine's minor-loop poll
     /// (detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears
     /// it before the flag's owner can go away. A requested stop leaves the solve
@@ -664,6 +677,11 @@ class IpqpEngine {
     void emit_trace_restart(const IpqpRestartTraceEvent &event) const;
     void emit_trace_certify(const IpqpCertifyTraceEvent &event) const;
     void emit_trace_escape(const IpqpEscapeTraceEvent &event) const;
+
+    // Runs a call of the sink; an exception it throws is marked (sink_threw()) and passes on
+    // unchanged.
+    template <class Emit> void mark_sink_exception(Emit &&emit) const;
+    mutable bool sink_threw_ = false;
 
     const std::atomic<bool> *stop_flag_ = nullptr;
 };

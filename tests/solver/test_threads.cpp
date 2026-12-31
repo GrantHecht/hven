@@ -13,9 +13,11 @@
 // WHAT A BOUNDARY CAN READ, AND WHAT IT CANNOT.
 //
 //   READ HERE, AT THE DRIVER, AFTER A SOLVE. The driver's own K0 factor,
-//   through the hot handle a walk solve emits; and the two LAZY tiers' live
-//   factors, through `detail::SqpSolverAccess::ssn_tier_threads()` /
-//   `ipqp_tier_threads()` (added for exactly this).
+//   through the hot handle a walk solve emits, or, after a solve that restored
+//   and need not emit one, through `detail::SqpSolverAccess::walk_tier_threads()`;
+//   and the two LAZY tiers' live factors, through
+//   `detail::SqpSolverAccess::ssn_tier_threads()` / `ipqp_tier_threads()`
+//   (added for exactly this).
 //   Those two read the engine THIS DRIVER built at first use, so
 //   deleting either driver-to-tier hand-off -- the `opts_.common.threads`
 //   argument at `SqpSolver::ssn_engine()` / `ipqp_engine()` -- fails the pins
@@ -113,6 +115,9 @@
 #include "qp/support/witness_view.h"
 #include "solver/support/iteration_record_eq.h"
 #include "support/mkl_threading.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -309,6 +314,21 @@ int driver_k0_num_threads(const SqpResult &sol) {
         return -1;
     }
     return SqpWarmAccess::state(sol.sqp_warm_start).hot->border->kkt.factor.threads();
+}
+
+// The same K0 factor after a solve that restored, read on the driver's walk engine. Such a solve
+// ends without an answer, and it exports a hot handle only if its last subproblem ended at a KKT
+// point; on the parallel rows of InfeasibleCircleLineModel that is decided by rounding, so by the
+// processor and the build. The factor is there on either end, and where there is a handle it names
+// this factor.
+void expect_k0_threads_after_restoration(const SqpSolver &driver, const SqpResult &sol,
+                                         int expected) {
+    EXPECT_GE(sol.counters.factorizations, 1) << "PREMISE: the driver factorized";
+    EXPECT_EQ(hven::detail::SqpSolverAccess::walk_tier_threads(driver), expected)
+        << "the driver's own K0 factor";
+    if (SqpWarmAccess::state(sol.sqp_warm_start).hot != nullptr) {
+        EXPECT_EQ(driver_k0_num_threads(sol), expected) << "the exported K0 factor";
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -710,7 +730,7 @@ TEST(Threads, ZeroLeavesEveryFactorAtTheBackendDefault) {
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(::testing::Message() << "qp_mode " << static_cast<int>(mode));
         hven::test_support::Hs76Model model;
-        SqpSolver driver(base_options(mode, 0));
+        SqpSolver driver(with_sqp_walk(base_options(mode, 0)));
         // PREMISE: neither lazy tier exists before the solve, so a reading of 0
         // after it is the engine THIS SOLVE built and not a default.
         ASSERT_EQ(hven::detail::SqpSolverAccess::ssn_tier_threads(driver), -1);
@@ -736,29 +756,18 @@ TEST(Threads, ZeroLeavesEveryFactorAtTheBackendDefault) {
     }
 
     // ... and through a restoration. What is read here is the PARENT driver's
-    // own K0 handle: the sub-driver's engines are unreachable (see the file
+    // own K0 factor: the sub-driver's engines are unreachable (see the file
     // banner), so its count is covered by the construction argument -- `ropts =
     // opts_` copies `common` whole -- and what this asserts is that a solve
     // which ran the phase left MKL's state where it found it.
     InfeasibleCircleLineModel restoring;
     SqpOptions ropts = base_options(QpMode::kWalk, 0);
-    // On this knife-edge model the entry repair's trajectory ends
-    // with no hot handle in Debug; the premise is the earlier walk's.
     ropts.qp.independent_working_set = false;
-    SqpSolver driver(ropts);
+    SqpSolver driver(with_sqp_walk(ropts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(restoring), restoring.start_point());
     ASSERT_GE(sol.counters.restoration_iters, 1) << "fixture premise: the phase RAN";
-#ifdef HVEN_USE_ACCELERATE_LAPACK
-    // UNOBSERVED on Accelerate. The count is stored and
-    // applied to nothing there, and this knife-edge model's route ends with no hot handle on the
-    // macOS CI job (hot == nullptr, helper read -1), as it does on MKL Debug (the
-    // comment above). So the K0 read of the restoration leg is recorded, not asserted.
-    RecordProperty("threads_restoration_k0_read",
-                   "UNOBSERVED on Accelerate: no hot handle on this knife-edge route");
-#else
-    EXPECT_EQ(driver_k0_num_threads(sol), 0);
-#endif
+    expect_k0_threads_after_restoration(driver, sol, 0);
     EXPECT_EQ(max_threads_now(), before);
 }
 
@@ -807,7 +816,7 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     // --- the driver's own K0, end to end -----------------------------------
     const int before = max_threads_now();
     hven::test_support::Hs76Model model;
-    SqpSolver driver(base_options(QpMode::kWalk, kAskedFor));
+    SqpSolver driver(with_sqp_walk(base_options(QpMode::kWalk, kAskedFor)));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_GE(sol.counters.factorizations, 1)
@@ -825,7 +834,7 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     for (const QpMode mode : {QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(::testing::Message() << "lazy tier, qp_mode " << static_cast<int>(mode));
         hven::test_support::Hs76Model tier_model;
-        SqpSolver tier_driver(base_options(mode, kAskedFor));
+        SqpSolver tier_driver(with_sqp_walk(base_options(mode, kAskedFor)));
         ASSERT_EQ(hven::detail::SqpSolverAccess::ssn_tier_threads(tier_driver), -1)
             << "PREMISE: lazy, not yet built";
         ASSERT_EQ(hven::detail::SqpSolverAccess::ipqp_tier_threads(tier_driver), -1)
@@ -878,7 +887,7 @@ TEST(Threads, NonZeroReachesTheDenseBorderFactor) {
     const int before = max_threads_now();
 
     hven::test_support::Hs76Model model;
-    SqpSolver driver(base_options(QpMode::kWalk, kAskedFor));
+    SqpSolver driver(with_sqp_walk(base_options(QpMode::kWalk, kAskedFor)));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_NE(SqpWarmAccess::state(sol.sqp_warm_start).hot, nullptr);
@@ -896,7 +905,7 @@ TEST(Threads, NonZeroReachesTheDenseBorderFactor) {
 // 0 and no scope engages, so the second commit changes no number either.
 TEST(Threads, ZeroLeavesTheDenseBorderFactorAtTheBackendDefault) {
     hven::test_support::Hs76Model model;
-    SqpSolver driver(base_options(QpMode::kWalk, 0));
+    SqpSolver driver(with_sqp_walk(base_options(QpMode::kWalk, 0)));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_NE(SqpWarmAccess::state(sol.sqp_warm_start).hot, nullptr);
@@ -931,7 +940,7 @@ TEST(Threads, TheCallersThreadSettingSurvivesEveryTierAndTheRestoration) {
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(::testing::Message() << "qp_mode " << static_cast<int>(mode));
         hven::test_support::Hs76Model model;
-        SqpSolver driver(base_options(mode, kAskedFor));
+        SqpSolver driver(with_sqp_walk(base_options(mode, kAskedFor)));
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_EQ(mkl_get_max_threads(), kCallerOverride);
@@ -939,8 +948,8 @@ TEST(Threads, TheCallersThreadSettingSurvivesEveryTierAndTheRestoration) {
 
     // THE RESTORATION, AND EXACTLY WHAT THIS OBSERVES. The sub-driver's engines are unreachable
     // from outside the
-    // driver, and the `driver_k0_num_threads(sol)` reading below is the PARENT
-    // driver's own K0 handle -- not the sub-driver's factor, which no boundary
+    // driver, and the K0 factor read below is the PARENT
+    // driver's own -- not the sub-driver's factor, which no boundary
     // reaches. What this pins is therefore two things and not a third:
     //   * the solve RAN a restoration phase (asserted on restoration_iters),
     //     and the caller's own thread-local override is still in force after
@@ -953,14 +962,12 @@ TEST(Threads, TheCallersThreadSettingSurvivesEveryTierAndTheRestoration) {
     // trust_region_max, max_iter) name no `common` field.
     InfeasibleCircleLineModel restoring;
     SqpOptions ropts = base_options(QpMode::kWalk, kAskedFor);
-    // On this knife-edge model the entry repair's trajectory ends
-    // with no hot handle in Debug; the premise is the earlier walk's.
     ropts.qp.independent_working_set = false;
-    SqpSolver driver(ropts);
+    SqpSolver driver(with_sqp_walk(ropts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(restoring), restoring.start_point());
     ASSERT_GE(sol.counters.restoration_iters, 1) << "fixture premise: the phase RAN";
-    EXPECT_EQ(driver_k0_num_threads(sol), kAskedFor);
+    expect_k0_threads_after_restoration(driver, sol, kAskedFor);
 
     EXPECT_EQ(mkl_get_max_threads(), kCallerOverride)
         << "hven's call-scoped thread count must restore the caller's own thread-local "
@@ -1004,8 +1011,8 @@ TEST(Threads, ZeroAndOneProduceIdenticalHistoriesAndCounters) {
         for (int m = 0; m < 3; ++m) {
             SCOPED_TRACE(::testing::Message()
                          << names[m] << ", qp_mode " << static_cast<int>(mode));
-            SqpSolver zero(base_options(mode, 0));
-            SqpSolver one(base_options(mode, 1));
+            SqpSolver zero(with_sqp_walk(base_options(mode, 0)));
+            SqpSolver one(with_sqp_walk(base_options(mode, 1)));
             const SqpResult a =
                 zero.solve(hven::detail::problem_ref(*models[m]), (*models[m]).start_point());
             const SqpResult b =

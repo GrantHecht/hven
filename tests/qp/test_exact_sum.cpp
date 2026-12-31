@@ -18,6 +18,7 @@
 
 #include <hven/detail/qp/walk/exact_sum.h>
 
+using hven::detail::ExactPartsResult;
 using hven::detail::ExactSign;
 using hven::detail::ExactSum;
 
@@ -413,4 +414,47 @@ TEST(ExactAccumulator, ValueEqualsAnIndependentCorrectlyRoundedReference) {
         subnormal += want != 0.0 && std::abs(want) < std::numeric_limits<double>::min();
     }
     EXPECT_GT(subnormal, 500);
+}
+
+// exact_parts writes an exact sum as doubles that add up to it exactly, even when the cancellation
+// spans more than 200 bits.
+TEST(ExactAccumulator, ExactPartsComeBackExactly) {
+    using hven::detail::ExactAccumulator;
+    ExactAccumulator a;
+    a.add_product({1.0});
+    a.add_product({0x1p-200, 1.0});
+    a.add_product({0x1p150, 1.0});
+    a.add_product({0x1p150, 1.0}, /*negate=*/true);
+    std::vector<double> parts;
+    ASSERT_EQ(hven::detail::exact_parts(a, parts), ExactPartsResult::kExact);
+    EXPECT_EQ(a.sign(), ExactSign::kZero);
+    EXPECT_EQ(parts.size(), 2u);
+    ExactAccumulator check;
+    check.add_product({1.0});
+    check.add_product({0x1p-200, 1.0});
+    check.add_product({0x1p150, 1.0});
+    check.add_product({0x1p150, 1.0}, true);
+    for (const double part : parts) {
+        check.add_product({part}, true);
+    }
+    EXPECT_EQ(check.sign(), ExactSign::kZero);
+}
+
+TEST(ExactAccumulator, ExactPartsTellAShortRemainderFromARefusal) {
+    using hven::detail::ExactAccumulator;
+    ExactAccumulator a;
+    a.add_product({1.0});
+    a.add_product({0x1p-600, 0x1p-475}); // 2^-1075, half the smallest subnormal
+    std::vector<double> parts;
+    EXPECT_EQ(hven::detail::exact_parts(a, parts), ExactPartsResult::kShort);
+    EXPECT_EQ(parts, (std::vector<double>{1.0}));
+    EXPECT_EQ(a.sign(), ExactSign::kPositive); // 2^-1075 remains in a
+    ExactAccumulator b;
+    b.add_product({kInf});
+    EXPECT_EQ(hven::detail::exact_parts(b, parts), ExactPartsResult::kRefused);
+    EXPECT_TRUE(parts.empty());
+    ExactAccumulator c;
+    c.add_product({1e308});
+    c.add_product({1e308});
+    EXPECT_EQ(hven::detail::exact_parts(c, parts), ExactPartsResult::kRefused);
 }

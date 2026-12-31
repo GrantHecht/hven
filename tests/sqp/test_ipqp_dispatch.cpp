@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,9 +24,14 @@
 #include <hven/detail/sqp/sqp_major_row.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/model/nlp.h>
+#include <hven/model/problem.h>
 
 #include "model/support/hs_problems.h"
 #include "qp/support/ipqp_test_support.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using hven::detail::QpSolveOverrides;
 
@@ -51,14 +57,14 @@ Index tier_entries(const IpqpCounters &c) {
 }
 
 SqpOptions ipm_options() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.qp_mode = QpMode::kIpqp;
     o.common.max_iterations = 60;
     return o;
 }
 
 SqpOptions walk_options() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.max_iterations = 60;
     return o;
 }
@@ -283,7 +289,7 @@ TEST(IpqpDispatch, TheRoutingTableIsExercisedAndItsIdentitiesHoldOnEverySolve) {
     for (int number : hs_numbers()) {
         SCOPED_TRACE(fmt::format("HS{}", number));
         auto p = make_hs(number);
-        SqpSolver driver(ipm_options());
+        SqpSolver driver(with_sqp_walk(ipm_options()));
         const SqpResult s =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         const IpqpCounters &c = s.counters.diagnostics.ipqp;
@@ -371,6 +377,64 @@ TEST(IpqpDispatch, AnEscapedSubproblemIsAnsweredByTheWalkAndItsCostIsStillCharge
 // ===========================================================================
 // SECTION 6.1 -- RETIREMENT, AT THE DRIVER SCALE.
 // ===========================================================================
+
+// min sum(x_i^2 / 2 + x_i) subject to sum(x_i) = 1, |x_i| <= half_width. Convex.
+struct NarrowBoxModel final : Nlp {
+    Index n;
+    double half_width;
+    NarrowBoxModel(Index n_, double w) : n(n_), half_width(w) {}
+    NlpDimensions dimensions() const override {
+        return {.n = n, .m = 1, .jacobian_nonzeros = n, .hessian_nonzeros = n};
+    }
+    void bounds(VecRef l, VecRef u, VecRef cl, VecRef cu) const override {
+        l.setConstant(-half_width);
+        u.setConstant(half_width);
+        cl[0] = cu[0] = 1.0;
+    }
+    double eval_f(ConstVecRef x) const override { return 0.5 * x.squaredNorm() + x.sum(); }
+    void eval_grad_f(ConstVecRef x, VecRef g) const override { g = x.array() + 1.0; }
+    void eval_g(ConstVecRef x, VecRef c) const override { c[0] = x.sum(); }
+    void jacobian_structure(IndexVecRef r, IndexVecRef c) const override {
+        for (Index i = 0; i < n; ++i) {
+            r[i] = 0;
+            c[i] = i;
+        }
+    }
+    void eval_jacobian(ConstVecRef, VecRef v) const override { v.setOnes(); }
+    void hessian_structure(IndexVecRef r, IndexVecRef c) const override {
+        for (Index i = 0; i < n; ++i) {
+            r[i] = c[i] = i;
+        }
+    }
+    void eval_hessian(ConstVecRef, double w, ConstVecRef, VecRef v) const override {
+        v.setConstant(w);
+    }
+};
+
+// The bounds' curvature overflows in the tier's matrix, on either arm. The escape is named for that
+// and not for an indefinite Hessian, which this problem does not have; the solve's own end is the
+// walk's.
+TEST(IpqpDispatch, AnOverflowInTheTiersMatrixIsNotReportedAsAnIndefiniteHessian) {
+    for (const auto dense :
+         {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAlways}) {
+        for (const Index n : {1, 2}) {
+            for (const int e : {-515, -600, -1000}) {
+                SCOPED_TRACE(fmt::format("dense policy {}, n = {}, box 2^{}",
+                                         static_cast<int>(dense), n, e));
+                SqpOptions o = ipm_options();
+                o.linear.dense_policy = dense;
+                SqpSolver driver(o);
+                Problem problem(std::make_shared<NarrowBoxModel>(n, std::ldexp(1.0, e)));
+                const SqpResult s = driver.solve(problem, Vec::Zero(n));
+                EXPECT_EQ(s.status, SolveStatus::kInfeasible);
+                const IpqpCounters &c = s.counters.diagnostics.ipqp;
+                EXPECT_GE(c.ipqp_escape_numerical, 1);
+                EXPECT_EQ(c.ipqp_escape_indefinite, 0);
+                EXPECT_TRUE(assert_ipqp_escape_census_sums(c));
+            }
+        }
+    }
+}
 
 // After retirement the remaining majors go to the default engine WITHOUT
 // consulting the tier and WITHOUT charging anything. Read off the analysis
@@ -494,7 +558,7 @@ TEST(IpqpDispatch, NoNegativeFacePriceEscapesUnderKIpmEither) {
     for (int number : hs_numbers()) {
         SCOPED_TRACE(fmt::format("HS{}", number));
         auto p = make_hs(number);
-        SqpSolver driver(ipm_options());
+        SqpSolver driver(with_sqp_walk(ipm_options()));
         const SqpResult s =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
@@ -785,14 +849,23 @@ TEST(IpqpDispatch, AUsableSsnWarmGradeExitIsRefinedOnItsOwnFace) {
            "accepted/refused -- the kSsn arm's own discipline, applied to the same kernel reached "
            "through the kIpm chain (settler ruling, fix round 1)";
     EXPECT_GT(ssn.ssn_iters, 0) << "and the SSN tier really did the work";
-    // THE GRADE IS (x, lambda) IN THE TIER'S WINDOW:
-    // `assert_ssn_warm_grade_window` THROWS unless the start carries the tier's
-    // iterate AND its clamp-centred box centre. `SsnStart::box_center`: ssn tests.
-    EXPECT_EQ(s.status, SolveStatus::kOptimal)
-        << "the warm-grade window guard did not fire on any of this fixture's hand-offs";
     // `ssn_refine_factorizations` is NOT asserted positive: `refine_on_face` refuses
     // an empty or rank-deficient face on its PRE-SCREEN, before anything is
     // factorized, and all three of this fixture's refusals are that kind.
+    EXPECT_EQ(s.status, SolveStatus::kOptimal);
+}
+
+// The SSN warm grade starts from the tier's own iterate, not only from its multipliers. On HS45
+// that iterate already meets the SSN engine's test in both hand-offs, so it takes no iteration;
+// from a cold primal it takes three.
+TEST(IpqpDispatch, TheSsnWarmGradeStartsAtTheTiersIterate) {
+    auto p = make_hs(45);
+    SqpSolver driver(ipm_options());
+    const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
+
+    ASSERT_GT(s.counters.diagnostics.ipqp.ipqp_to_ssn, 0)
+        << "the fixture must reach the SSN warm grade, or nothing is tested";
+    EXPECT_EQ(s.counters.diagnostics.ssn.ssn_iters, 0);
     EXPECT_EQ(s.status, SolveStatus::kOptimal);
 }
 
@@ -1122,13 +1195,13 @@ TEST(IpqpDispatch, KIpmAndKWalkAgreeOnTheAnswerAcrossTheHsBattery) {
         SCOPED_TRACE(fmt::format("HS{}", number));
 
         auto walk_p = make_hs(number);
-        SqpSolver walk_driver(walk_options());
+        SqpSolver walk_driver(with_sqp_walk(walk_options()));
         const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_p.model),
                                                  (*walk_p.model).start_point());
         ASSERT_EQ(walk.status, SolveStatus::kOptimal);
 
         auto ipm_p = make_hs(number);
-        SqpSolver ipm_driver(ipm_options());
+        SqpSolver ipm_driver(with_sqp_walk(ipm_options()));
         const SqpResult ipm =
             ipm_driver.solve(hven::detail::problem_ref(*ipm_p.model), (*ipm_p.model).start_point());
         ASSERT_EQ(ipm.status, SolveStatus::kOptimal);

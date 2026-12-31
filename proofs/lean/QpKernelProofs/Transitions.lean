@@ -479,11 +479,11 @@ end PDR
 /-! ### Theorem TERM-ND (T-R2 §6) -/
 
 /-- **TERM-ND, the counting core** (T-R2 §6 proof): consider an infinite run with `q`-values `f k`
-and departure steps `D` (DELETE/THAW at a point of `Σ`). If (b) departures happen at values in a
-FINITE set `Sv` (the stationary points `x(W, T)` of the finitely many configurations), (c) `q`
-strictly decreases between consecutive departures (T3 + `C_desc`), and (d) every window of `B + 1`
-consecutive steps contains a departure (the proof's "between two visits at most `n` MOVE+ADD groups,
-or a MOVE to `Σ`"), then no such infinite run exists. Proved. -/
+and departure steps `D` (DELETE/THAW at a stationary point). If (b) departures happen at values in a
+FINITE set `Sv` (the values of `q` at stationary points of the finitely many configurations), (c)
+`q` strictly decreases between consecutive departures (T3 + `C_desc`), and (d) every window of
+`B + 1` consecutive steps contains a departure (the proof's "between two visits at most `n` MOVE+ADD
+groups, or a MOVE to `Σ`"), then no such infinite run exists. Proved. -/
 theorem term_nd_core (f : ℕ → ℝ) (D : Set ℕ) (Sv : Finset ℝ) (B : ℕ)
     (hS : ∀ k ∈ D, f k ∈ Sv) (hdec : ∀ k ∈ D, ∀ k' ∈ D, k < k' → f k' < f k)
     (hwin : ∀ k, ∃ k' ∈ D, k ≤ k' ∧ k' ≤ k + B) : False := by
@@ -524,7 +524,9 @@ restrict it, and the proof never counts SWAPs. Instance (mode A): two variables,
 `{x₁} → {x₂} → {x₁} → …` is a run of the round-4 machine that takes a guarded SWAP at every step and
 never moves, so that the claimed terminal point is never reached, is the conclusion of the
 independent check, not of this lemma. Repair (not applied): count SWAPs, e.g. allow a SWAP only as part of
-the classical basis change that precedes an ADD (MS78 §3.3.2), or bound SWAPs between MOVEs. -/
+the classical basis change that precedes an ADD (MS78 §3.3.2), or bound SWAPs between MOVEs.
+
+Class: RULE-LEVEL (about the SWAP guard of round 4, a rule that was later removed; no code path). -/
 theorem term_nd_swap_counterexample :
     let Z : ℕ → Fin 2 → ℝ := fun k => if k % 2 = 0 then ![-1, 1] else ![1, -1]
     let g : Fin 2 → ℝ := ![1 + 1, 0 + 0]

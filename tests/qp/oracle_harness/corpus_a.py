@@ -27,6 +27,10 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import reserved_names
+
 NONOPT_CAP = 60
 OPT_ALL = 40
 OPT_KEEP = 24
@@ -82,7 +86,7 @@ def select(dumps):
 def main():
     lane, stage, corpus, labels, pfile = sys.argv[1:6]
     labels = labels.split(',')
-    probs = [l.split('\t')[1] if '\t' in l else l.strip() for l in open(pfile) if l.strip()]
+    probs = [l.split('\t')[1] if '\t' in l else l.strip() for l in reserved_names.read_lines(pfile) if l.strip()]
     skip = set()
     if len(sys.argv) > 6:
         skip = {tuple(l.split()) for l in open(sys.argv[6]) if l.strip()}

@@ -19,9 +19,6 @@
     X(QpStationarityWitnessReading, 1, "qp.stationarity_witness_reading", bool)            \
     X(QpConvergedRefinement, 2, "qp.converged_refinement", bool)                          \
     X(QpStrictRowCertificate, 3, "qp.strict_row_certificate", bool)                        \
-    X(SqpRestorationSlackReset, 4, "sqp.restoration_slack_reset", bool)                    \
-    X(SqpRestorationProximity, 5, "sqp.restoration_proximity", double)                     \
-    X(SqpRowScalingPowerOfTwo, 6, "sqp.row_scaling_power_of_two", bool)                    \
     X(IpmLineSearchAlphaMin, 7, "ipm.line_search_alpha_min", bool)                         \
     X(IpmAcceptanceResetOnFreeMu, 8, "ipm.acceptance_reset_on_free_mu", bool)              \
     X(IpmPerturbedPivotCurvatureTest, 9, "ipm.perturbed_pivot_curvature_test", bool)       \
@@ -34,12 +31,15 @@
     X(IpmSlackResetRule, 16, "ipm.slack_reset_rule", Index)                                \
     X(IpmMonotoneBarrier, 17, "ipm.monotone_barrier", bool)                                \
     X(IpmPublishedInertiaCorrection, 18, "ipm.published_inertia_correction", bool)         \
-    X(SqpTrustRegionReset, 19, "sqp.trust_region_reset", bool)                             \
     X(IpmRelaxInequalityRows, 20, "ipm.relax_inequality_rows", bool)                       \
     X(IpmGradientScaling, 21, "ipm.gradient_scaling", bool)                                \
     X(SqpTrustRegionShrinkToStep, 22, "sqp.trust_region_shrink_to_step", bool)             \
     X(IpmPublishedMultiplierEstimate, 23, "ipm.published_multiplier_estimate", bool)       \
     X(IpmStepResidualTest, 25, "ipm.step_residual_test", bool)                             \
     X(QpRestoreFaceBeforePricing, 26, "qp.restore_face_before_pricing", bool)              \
-    X(IpmFilterAugmentAboveThetaMin, 27, "ipm.filter_augment_above_theta_min", bool)
+    X(IpmFilterAugmentAboveThetaMin, 27, "ipm.filter_augment_above_theta_min", bool)       \
+    X(SqpCertifySecondOrder, 28, "sqp.certify_second_order", bool)                         \
+    X(SqpRelativeOptimalityTest, 29, "sqp.relative_optimality_test", bool)                 \
+    X(SqpActiveSetKernel, 30, "sqp.active_set_kernel", bool)                               \
+    X(IpmViolationLimitFactor, 31, "ipm.violation_limit_factor", double)
 // clang-format on

@@ -16,7 +16,7 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "TRUE",
-                "HVEN_FP_MODE": "SAFER_FAST",
+                "HVEN_FP_MODE": "STRICT",
                 "CMAKE_CXX_COMPILER": "/usr/bin/clang++"
             }
         },
@@ -30,7 +30,7 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "TRUE",
-                "HVEN_FP_MODE": "SAFER_FAST",
+                "HVEN_FP_MODE": "STRICT",
                 "CMAKE_CXX_COMPILER": "/usr/bin/clang++"
             }
         },
@@ -44,7 +44,7 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "TRUE",
-                "HVEN_FP_MODE": "SAFER_FAST",
+                "HVEN_FP_MODE": "STRICT",
                 "CMAKE_CXX_COMPILER": "/usr/bin/clang++",
                 "CMAKE_CXX_FLAGS": "-fprofile-instr-generate -fcoverage-mapping",
                 "CMAKE_EXE_LINKER_FLAGS": "-fprofile-instr-generate",
@@ -62,7 +62,7 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "TRUE",
-                "HVEN_FP_MODE": "SAFER_FAST"
+                "HVEN_FP_MODE": "STRICT"
             }
         },
         {
@@ -75,7 +75,7 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "TRUE",
-                "HVEN_FP_MODE": "SAFER_FAST",
+                "HVEN_FP_MODE": "STRICT",
                 "CMAKE_C_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
                 "CMAKE_C_COMPILER_AR": "C:/Program Files/LLVM/bin/llvm-ar.exe",
                 "CMAKE_C_COMPILER_RANLIB": "C:/Program Files/LLVM/bin/llvm-ranlib.exe",

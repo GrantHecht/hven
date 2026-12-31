@@ -1,9 +1,7 @@
 # A second-order check on certificates of local infeasibility (ainf-fix, design v3)
 
-Ruling C783, design v2 under the orchestrator's solver rulings R1-R8 (2026-12-04), after the
-adversarial review of v1 (`.superpowers/ainf-fix-codex-review-2026-12-04.txt`); design v3 under
-the settler's rulings V3-1 .. V3-6 after the re-review of v2
-(`.superpowers/ainf-fix-codex-rereview-2026-12-04.log`). **Section 13 states what v3 changed and
+Design v2 (2026-12-04) followed an adversarial review of v1; design v3 followed a re-review of v2.
+**Section 13 states what v3 changed and
 the exact claim of each mode; where an earlier section disagrees with section 13, section 13
 governs.** Branch
 `ainf-fix`, off `m8` at b9b6fffc8. Code: `include/hven/detail/sqp/globalization/
@@ -38,7 +36,13 @@ breach of the counters contract:
    calls invisible; it ran before the first-order certificate gate; a refuted terminal exit used
    `StopReason::kNone`, which the public contract reserves for certified verdicts.
 
-## 1. What the check may claim (R1)
+## 1. What the check may claim
+
+*Changed in 0.2.3 for exact second derivatives: where (i) and (ii) below give no answer, the check
+also follows curved paths, and there one evaluation of a lower h refutes. That is no proof that x is
+not a local minimizer: with a slope below the stationarity tolerance the lower point can lie beyond
+a strict local minimizer. The rule and its limits are in the header note of
+`second_order_certificate.h`, question (iii).*
 
 Two questions, kept separate.
 
@@ -48,7 +52,7 @@ verifies a strictly lower point within the local radius and claims nothing more 
 
 **(ii) Passing** asserts the single-multiplier second-order necessary condition on the critical
 cone TO THE STATED TOLERANCE, found by an exhaustive search, and nothing stronger. (v3: exact
-second derivatives only; differenced mode never passes -- section 13. Corrected by V3-7, section
+second derivatives only; differenced mode never passes -- section 13. Corrected in section
 13.7: a critical cone of dimension 0 passes in both modes, a first-order fact.)
 
 The single-multiplier reduced Hessian `H = sum_k m_k grad^2 c_k` (selectors `sigma_k = sign(c_k)`
@@ -94,11 +98,20 @@ C is defined by h alone; every stationary multiplier describes the same set. Num
   roundoff did). Again the floor can only enlarge the cone.
 * **The multiplier must be stationary**: on every free coordinate `|g_i| <=
   kSecondOrderMultiplierGross (1e-3) * sum_r |J_ri| |m_r| + stationarity_tol`; otherwise the
-  derivation's premise fails and the outcome is LIMITED (`kMultiplierInconsistent`).
+  derivation's premise fails and the check cannot pass. Since 0.2.3 the same limit holds at a
+  coordinate at one of its bounds for a `g_i` of the wrong sign, a slope that falls away from the
+  bound. It was read as a bound without a price before, and the check could pass. Also since 0.2.3
+  the check searches where the limit is exceeded, since a refutation is a lower violation that was
+  evaluated and holds whatever the multiplier is; before, it ended there at a free coordinate. Where
+  the search finds nothing the outcome is LIMITED for this reason (`kMultiplierInconsistent`).
+  Between `stationarity_tol` and that limit the check does not pass either: LIMITED
+  (`kSlopeAboveTolerance`). In both limits the tolerance is one in the caller's columns: under
+  column scaling, with `d_i` the caller's unit of the solve's variable i, it is
+  `stationarity_tol * d_i` for the `g_i` read here.
 * **Rank** is revealed, never counted (v1's defect 1): an SVD of the unit-normalized strong rows
   (small tier) with singular values `<= 1e-10 s_max` dependent -- a loose rank, which again can
-  only enlarge the cone -- or a clean factorization of `[I A'; A 0]` with exactly m negative
-  pivots, i.e. full row rank (large tier; anything else is LIMITED).
+  only enlarge the cone. The large tier needs no rank (section 5): its counts of negative pivots
+  hold for rows of any rank.
 
 ## 3. The decision quantity for a refutation: h''(x; d) along the straight line
 
@@ -123,8 +136,8 @@ The first-order terms sum to `h'(x; d) = 0`, so
                 + sum_{kinkI, s=0} max(0, q_k) + sum_{kinkI, s>0} q_k,
     |R(t)| <= (t^3 / 6) ||d||^3 sum_k L_k.
 
-(The ruling's formula is the `s = 0` part; a weak row left strictly on its allowed side is smooth
-along the ray and contributes its signed `q_k` -- derived above, flagged as the one extension.)
+(The `s = 0` part is the basic formula. The one extension is a weak row left strictly on its allowed
+side: it is smooth along the ray and contributes its signed `q_k`, as derived above.)
 Bound-active coordinates enter only through box feasibility: a held coordinate has `d_i = 0`, a
 weak one moves into the box, and the expansion holds for `t <= t_box`, the distance to the nearest
 inactive bound along d. Fixed variables are held (`d_i = 0`) and drop out.
@@ -181,7 +194,7 @@ The escape point is then found by doubling from `4 t1` while h keeps an Armijo-l
 (`h0 - h >= 1e-4 (|kappa|/2) t^2`), box-projected, up to `100 (1 + ||x||_inf)`; it need not be local
 (the refutation already is) and the restoration restarts from it.
 
-## 5. Passing, and the two tiers (R2)
+## 5. Passing, and the two tiers
 
 **What "passed" asserts (exact second derivatives only since v3).** `d' H d >= -tol ||d||^2` for
 every d in C (in the engine's column
@@ -204,7 +217,7 @@ reused so "small" means one thing in the engine). Exhaustive:
    (`H e_i ~= (J(x + h e_i)' m - J(x)' m) / h`), symmetrized; the asymmetry `||H - H'||_F` is kept
    as an error estimate.
 2. `Z0` = orthonormal basis of null(S) by LAPACK `dgesvd` (MKL / Accelerate through
-   `hven::linear::dense_svd_right`; never an Eigen decomposition, per the project ruling). The cone's
+   `hven::linear::dense_svd_right`; never an Eigen decomposition, per the project's rule). The cone's
    span has dimension `rank`-revealed `k0`; `k0 = 0` passes (C = {0}).
 3. Every FACE of C: for each subset T of the weak rows, `L_T = null([S; W_T])` (an SVD of `W_T Z0`)
    and the explicit reduced operator `Y' (Z0' H Z0) Y`, fully eigen-decomposed (LAPACK `dsyev`).
@@ -229,56 +242,119 @@ reused so "small" means one thing in the engine). Exhaustive:
    REFUTED. Some candidate but none confirmed: LIMITED (`kUnconfirmed`). None, enumeration complete:
    PASSED under exact second derivatives; LIMITED (`kDifferencedNoProof`) under differences (v3,
    section 13.3). A cone {0} (step 1's rank is n) passes in both modes before any generator is
-   built (V3-7, section 13.7).
+   built (section 13.7).
 
 **Large tier: n > 105.** Through `hven::linear` (MKL Pardiso / Apple Accelerate):
 
-1. The TRUE projector onto null(A) (A = the strong rows; under quasi-Newton also the weak-bound
-   coordinates, so every product is taken in the box): `[I A'; A 0]` factored with the solve's
-   `common.threads`, no iparm change, accepted only when clean -- kOk, observed inertia `(n, m, 0)`,
-   no perturbed pivot or, where the backend reports no perturbation evidence (Accelerate), a test
-   solve whose residual verifies it. Otherwise LIMITED (`kRankUnestablished`). Each projection is
-   applied twice and `||A p||_inf <= 1e-10 max(1, ||v||_inf)` is verified, else `kNumerical`.
-2. Exact derivatives only: the inertia of `K = [H / s + 1e-6 I, A'; A, -1e-4 I]` (`s = max |H_ij|`),
-   clean as above. `n_neg(K) - m = n_neg(H/s + 1e-6 I + A'A / 1e-4)`, and a symmetric matrix
+Rewritten for 0.2.3. `A` is the matrix of the held rows: the strong rows (under quasi-Newton also
+the weak-bound coordinates, so every product is taken in the box) and, on a face, its weak rows. `A`
+may have any rank. Every factorization below is taken with the solve's `common.threads`, no iparm
+change, and is clean only with kOk, observed inertia `(., ., 0)` and no perturbed pivot or, where
+the backend reports no perturbation evidence (Accelerate), a test solve whose residual verifies it.
+None has a zero block.
+
+1. **No direction left** (at least n strong rows): `[-1e-6 I, A'; A, -1e-4 I]`, clean with exactly
+   as many negative pivots as rows, proves `A'A > 1e-10 I`: no singular value of the unit rows is
+   below `1e-5`. PASS, in both modes. Not shown: the search below decides.
+2. **The inertia first** (exact derivatives only, once per face):
+   `K = [H / s + 1e-6 I, A'; A, -1e-4 I]` (`s = max |H_ij|`).
+   `n_neg(K) - m = n_neg(H/s + 1e-6 I + A'A / 1e-4)` for rows of any rank, and a symmetric matrix
    restricted to a subspace cannot have more negative directions than the whole, so
-   `n_neg(K) - m >= n_neg(Z'(H/s + 1e-6 I)Z)`: a ZERO count proves the reduced operator has no
-   eigenvalue below `-1e-6 s` -- for any delta, without knowing `sigma_min(A)` -- and is a PASS
-   (on the span of C: `d'Hd >= -1e-6 s ||d||^2` on C). A positive count may include spurious
-   negatives (nearly dependent rows) and is only a reason to search. The `-delta` block keeps the
-   (2,2) pivots clear of Pardiso's pivot perturbation (1e-8 relative): with a zero block the read
-   on the LEWISPOL-like fixture came back with one perturbed pivot and was (rightly) refused.
-3. Lanczos on `P H P` with full reorthogonalization (at most 80 steps, deterministic start), the
-   least Ritz pair verified: finite, `||A d||` small, held coordinates zero, curvature RECOMPUTED by a
-   fresh product. Tri-state {found, absent, numerical failure}. A found d inside the cone is a
-   candidate; one leaving it opens BOTH branches (the weak rows +d violates, those -d violates), at
-   most 3 faces in all.
-4. Negative inertia without a verified, confirmed direction: LIMITED (`kUnconfirmed`). Quasi-Newton:
-   never a pass (no inertia; a Krylov search is not exhaustive): REFUTED or LIMITED
-   (`kNotExhaustive`). macOS/Accelerate behaviour of this tier is **UNOBSERVED**: the code path is
-   compiled there and the residual verification is its stated guard, but no Apple value has been
-   observed.
+   `n_neg(K) - m >= n_neg(Z'(H/s + 1e-6 I)Z)`: EXACTLY m negative pivots prove the reduced operator
+   has no eigenvalue below `-1e-6 s` -- for any delta, without knowing `sigma_min(A)` -- and are a
+   PASS (on the span of C: `d'Hd >= -1e-6 s ||d||^2` on C). Fewer than m cannot happen and show a
+   wrong factorization. More may be spurious (nearly dependent rows) and are only a reason to
+   search; so is a factorization that is not clean.
+3. **The projector onto null(A)**, for the search alone: `[I A'; A -1e-8 I]`, A with unit rows,
+   clean with exactly m negative pivots (otherwise LIMITED, `kNumerical`). The shift is above the
+   backends' pivot perturbation, so the factors are clean for any rank, and the `(2,2)` block of the
+   inverse is `-(A A' + 1e-8 I)^-1`. With it as preconditioner, conjugate gradients on
+   `A A' s = A v` give the least-norm `w = A's`, and `p = v - w`, until
+   `||A p||_inf <= 1e-10 max(1, ||v||_inf)` measured on the rows, in at most 50 solves, else
+   `kNumerical`. The iterates stay in the range of A, so dependent rows cost nothing.
+4. Lanczos on `P H P` with full reorthogonalization (at most 80 steps, deterministic start). It ends
+   where what is left of the new vector is below `1e-8 s`. The new vector is projected a second time
+   after it is scaled to length 1, which is what the projection's tolerance refers to: near the end
+   of the space it is short, and scaling it would raise what is left of the rows in it. Where that
+   second projection leaves at most half of it, what was left was the projection's error, and the
+   search ends there with the directions it has. The least
+   Ritz pair is verified: finite, held coordinates zero, curvature RECOMPUTED by a fresh product. A
+   found d inside the cone is a candidate; one leaving it opens BOTH branches (the weak rows +d
+   violates, those -d violates), at most 3 faces in all. The search refutes or ends LIMITED; it
+   never passes.
+5. Negative inertia without a verified, confirmed direction: LIMITED (`kUnconfirmed`). Quasi-Newton:
+   never a pass on a search (no inertia; a Krylov search is not exhaustive): REFUTED or LIMITED
+   (`kNotExhaustive`).
 
-## 6. Outcomes and the driver (R3, R4)
+Known limit: with exact derivatives the decision curvature of a candidate (section 3) takes one
+Hessian per held kink row, at most `kSecondOrderMaxCurvatureEvals = 106` per check. With more
+than about 105 such rows the large tier can pass or end LIMITED, but does not refute.
+The curved path (section 13) still solves with `[I A'; A 0]` above 105 variables: it has no step
+there with Intel MKL, nor where the held rows depend on each other, so a curved way down can end
+LIMITED.
 
-ORDER: the existing first-order certificate gate runs first -- the CERT-1 claim test
+## 6. Outcomes and the driver
+
+ORDER: the existing first-order certificate gate runs first -- the claim test
 (`priced feasibility > 2 feas_tol`, no resume) AND `feasibility_subsolve_certifies` (the subgradient
 residual at `restoration_proximity > 0`) -- and the check runs only at a point that passes it.
 
 | outcome | the solve |
 |---|---|
 | PASSED (exact only) | `kInfeasible`, certified, `infeasibility_second_order = kPassed`, stop reason kNone |
-| LIMITED | `kInfeasible`, certified (the first-order certificate, which is what IPOPT and SNOPT report), `infeasibility_second_order = kLimited`, a message that says "certified to first order" |
+| LIMITED | `kInfeasible`, certified (the first-order certificate, which is what IPOPT and SNOPT report), `infeasibility_second_order = kLimited`, a message that began with "certified to first order" up to 0.2.2 and begins with "locally infeasible to first order only" since 0.2.3 |
 | REFUTED, budget left | escape: the phase restarts from the lower point (`max_restoration_escapes = 3` per entry, within `max_restoration_entries`) |
-| REFUTED, budget spent or lower point unevaluable | `kInfeasible`, **uncertified**, `StopReason::kRestorationSecondOrderRefuted` (new), `infeasibility_second_order = kRefuted`; v3: the message states the mode's claim and the actual cause (escape budget spent / no iterations left / the lower point could not be evaluated), section 13.4 |
+| REFUTED, budget spent or lower point unevaluable | `kNumericalError` since 0.2.3, before that `kInfeasible`, **uncertified**, `StopReason::kRestorationSecondOrderRefuted` (new), `infeasibility_second_order = kRefuted`; v3: the message states the mode's claim and the actual cause (escape budget spent / no iterations left / the lower point could not be evaluated), section 13.4 |
 | a work / time / stop limit arriving inside the check (honoured before an operation) | `kWorkLimit` / `kTimeLimit` at the restored point, or `kInterrupted` / `kStopRequested` at the restoration-entry point -- the paths a sub-solve stopped by the same limit takes; never a verdict |
-| (v3) a work / time / stop limit already in force when the check starts | LIMITED, no work done: `kInfeasible`, certified to first order, `infeasibility_second_order = kLimited`, counted in `restoration_second_order_limited`; the message names the limit |
+| (0.2.3) a work / time / stop limit already in force when the check is due | as a limit arriving inside it (the row above), with no work done; counted in `restoration_second_order_limit_stops` |
+| (0.2.3) the check cannot evaluate the model (`kEvaluationFailed`) | `kNumericalError` with `StopReason::kEvaluationFailure`; no word |
+| (0.2.3) LIMITED because the multiplier is not stationary (`kMultiplierInconsistent`) | `kNumericalError` with `StopReason::kRestorationNoClaim`: the word says that the point is stationary; no word |
 
-`SecondOrderCheckState` (core/solver_status.h) is `{kNotRun, kPassed, kLimited, kRefuted}`: the
-ruling named three states; `kRefuted` is added (flagged) because the refuted exit would otherwise
+`SecondOrderCheckState` (core/solver_status.h) is `{kNotRun, kPassed, kLimited, kRefuted}`.
+`kRefuted` was added to the three states first planned, because the refuted exit would otherwise
 have to report "not run" or "limited", both false.
 
-## 7. Accounting and limits (R5)
+### 6.1 What the verdict and the check verify, term by term (0.2.3)
+
+`f` is `feasibility_tol`, `t` is `optimality_tol`, `J` the constraint Jacobian at the returned point,
+`a` one of its rows, `d` a direction. The verdict's test runs after the check, at the returned point
+and with the returned `lambda` and `z`. The check uses the same point, with the multipliers cut to
+their intervals. Both read the rows in the caller's units and judge the slope in the caller's columns.
+
+| Term | The verdict's test | The check |
+| --- | --- | --- |
+| Free variable | component of `J'lambda` at most `t` in size | at most 1e-3 times the sum of the absolute terms over the counted rows, plus `t`; for "passed" at most `t` |
+| Variable within `f` of one bound | the part that points away from the bound at most `t`; bound multiplier times distance at most `t` | the part that points away from the bound: as for a free variable |
+| Variable within `f` of both bounds, or fixed | only bound multiplier times distance, at most `t`; the slope itself has no limit | nothing. The variable can move by at most `f` each way |
+| Row violated by more than `2 f` | multiplier within `t` of 1 or -1 | multiplier 1 or -1 |
+| Row violated by more than `f`, at most `2 f` | any multiplier of its interval | multiplier 1 or -1 |
+| Row within `f` of its bound | any multiplier of its interval | the returned one, cut to its interval |
+| Inequality satisfied by more than `f` | can carry a multiplier; multiplier times distance at most `t`, for each row alone | not counted |
+| Equality set aside as dependent | multiplier 0. Violated by more than `f`, restoration first goes on over every row and gives it one; with no iteration left for that, a violation above `2 f` gives no verdict | not counted within `f`; else counted with 1 or -1 |
+
+The interval of a multiplier is [-1, 1] for an equality and [0, 1] for an inequality.
+
+The second-order statement:
+
+| Term | Directions looked at | Multiplier with which its curvature enters |
+| --- | --- | --- |
+| Row violated by more than `f` | no condition | 1 or -1 |
+| Row within `f`, multiplier more than 1e-6 inside its interval | held: `a.d = 0` | the returned one |
+| Row within `f`, multiplier at an end of its interval | one side of `a.d = 0` | the returned one |
+| Inequality satisfied by more than `f` | no condition | none, also where it carries a multiplier |
+| Equality set aside, within `f` | no condition | none; as a held row it would only narrow the directions |
+| Variable within `f` of one bound | held if its slope exceeds `t` plus 1e-6 times the size of the terms, else one side | - |
+| Variable within `f` of both bounds, or fixed | held | - |
+| Free variable | no condition | - |
+
+The check says "passed" only with exact second derivatives, or where no direction but zero is left.
+A satisfied inequality with a small multiplier can be far from its bound and still hold the slope,
+and its curvature is then not read. That is why "passed" needs the slope over the counted
+constraints: `2 (x - y) = 0`, `1 - 1.0001 x + y <= 0`, `x - v^2/10 <= 0` is feasible at `x = y = 1e4`,
+and the phase can end at `x = y = -0.004`, `v = 0`, where the last constraint is satisfied by 4000
+tolerances with the multiplier 1e-4, and along `v = sqrt(10 x)` the violation falls from 1 to 0.
+
+## 7. Accounting and limits
 
 * Every LAPACK decomposition (SVD, symmetric eigen) and every `hven::linear` factorization the check
   performs is added to `SqpCounters::factorizations` (hence `SolveResult::work.factorizations`) and
@@ -294,25 +370,24 @@ have to report "not run" or "limited", both false.
   that arrives DURING an operation is seen at the next poll; if that operation completed a verdict
   (the last probe, the last escape evaluation, a terminal Hessian, eigen-decomposition or inertia
   factorization), there is no next poll and the verdict is returned -- "converged beats stop"
-  (ruling V3-3a, no code change; pinned by
+  (no code change; pinned by
   `SecondOrderCheck.V3_3a_ALimitArrivingDuringTheTerminalOperationKeepsTheVerdict`). v2's sentence
   "one arriving during the check cuts it" overstated this and is withdrawn.
-* v3 REVERSES v2's entry exemption (ruling V3-3b): a stop, a deadline or an exhausted factorization
-  budget already in force when the check starts makes it do NO work (no callback, no factorization)
-  and return LIMITED (`kLimitInForce`); the first-order certificate stands as for any other LIMITED,
-  and the message names the limit. `Callback.SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOp...`
-  still holds in status terms and now also asserts the LIMITED state. `common.threads` is applied to
-  every factorization and LAPACK call.
+* v3 reversed v2's entry exemption: a stop, a deadline or an exhausted factorization
+  budget already in force when the check starts made it do NO work and return LIMITED, the
+  first-order certificate standing. 0.2.3 REVERSES the second half: the check still does no work,
+  and the solve ends with that limit or stop. The certificate it left standing was "infeasible"
+  without the second-order check, at points that can be maxima of the violation. `common.threads`
+  is applied to every factorization and LAPACK call.
 * Zero cost when idle: nothing in the check runs, and no counter moves, unless a certification event
   is reached (evidence: the bit-identical count in section 10).
 
 Counters (appended last, v1's seven replaced): `restoration_second_order_checks = _passed + _limited
-+ _escapes + _refuted_stops + _limit_stops` (v3: a check that met a limit already in force at entry
-is in `_limited` -- its state is LIMITED and the certificate stands; `_limit_stops` stays the count of
-limits that arrived inside a check and ended the solve; no counter added), `_factorizations`, `_jacobian_evals`
++ _escapes + _refuted_stops + _limit_stops` (0.2.3: a check that met a limit already in force is
+in `_limit_stops`; no counter added), `_factorizations`, `_jacobian_evals`
 (`kSqpCountersFieldCount` 131 -> 139, `sizeof(SqpCounters)` 1568 -> 1632).
 
-## 8. Scaling (R6)
+## 8. Scaling
 
 Everything is measured in the ENGINE's column metric: `resto_base` is the column-scaled model when
 the engine's column scaling is active, so direction norms, FD steps, probe radii and the large
@@ -328,9 +403,9 @@ column-scaled copies (one column by 1e4, another by 1e-3) give the same verdict
 
 ## 9. Other changes
 
-* **R8**: `equality_row_is_negligible` gains a coordinate-scale floor -- one unit of the engine's
+* `equality_row_is_negligible` gains a coordinate-scale floor -- one unit of the engine's
   column metric beside `|x_i|` and the motion -- so a row-supported coordinate standing at
-  `x_i = x'_i = 0` still counts its derivative (review N11: `c = 1 + x1` at `x1 = 0` was "negligible").
+  `x_i = x'_i = 0` still counts its derivative (found in review: `c = 1 + x1` at `x1 = 0` was "negligible").
   What it claims: the gradient is negligible at the engine's column scale. Row-scale invariant;
   column scale enters through the engine's metric.
 * Stale docs fixed: `core/solver_status.h` no longer names the retired inconsistent-equalities exit
@@ -387,11 +462,11 @@ first-order certificate as more.
 
 ## 13. Design v3 (2026-12-04): what changed, and the exact claim of each mode
 
-The scoped re-review of v2 (Codex, `.superpowers/ainf-fix-codex-rereview-2026-12-04.log`) returned
-NOT READY with two numerical counterexamples and four further findings. The settler's rulings
-V3-1 .. V3-6 are implemented as follows; nothing else in the design changed.
+The scoped re-review of v2 returned
+NOT READY with two numerical counterexamples and four further findings. The changes made for them
+are as follows; nothing else in the design changed.
 
-### 13.1 Exact decision curvatures (V3-1a; finding 1)
+### 13.1 Exact decision curvatures (finding 1)
 
 Finding 1: one free variable, `eta = 2^-26` (the difference step at x = 0), K = 4096,
 `P(y) = y^2 - 33/8 y^3 + 63/16 y^4 - 3/2 y^5 + 3/16 y^6`, kink row `c1 = -K x^2` (price 1/2),
@@ -423,7 +498,7 @@ difference at all (`restoration_second_order_jacobian_evals` is 0 under exact de
 On finding 1, exact mode reads `|q1| + q2 = 2K + 0 > 0`: no candidate, LIMITED (the generator's
 `-K` is an unconfirmed proposal), never refuted.
 
-### 13.2 What a refutation claims, per mode (V3-1a, V3-1b)
+### 13.2 What a refutation claims, per mode
 
 * **EXACT:** `h''(x; d) < -thr` along a critical d proves h decreases along the line at every
   sufficiently small step (section 3): x is not a local minimizer of h. The three shrinking probes
@@ -444,14 +519,18 @@ On finding 1, exact mode reads `|q1| + q2 = 2K + 0 > 0`: no candidate, LIMITED (
   starts from the 4 t1 probe point itself (h already evaluated there, the same expression) and only
   moves to a point whose evaluated h is lower; the final test `h_best < h0` refuses otherwise. This
   was already the case in v2 and is now asserted by tests.
+* **(0.2.3) Where the multiplier leaves a slope** the cone made from it is not the critical one, and
+  h can fall along the direction to first order already. The proof under EXACT does not apply; what
+  is claimed is the evaluated lower point. The public texts therefore say "along a straight line or
+  a curved path" and not "along a critical direction".
 
 The public prose (SecondOrderCheckState, StopReason::kRestorationSecondOrderRefuted, the
 `restoration_second_order` message kind, the result message, CHANGELOG, trace schema) says this per
 mode. The identifiers (`kRefuted`, `kRestorationSecondOrderRefuted`, the trace values `escaped` /
-`refuted`) are unchanged: renaming public enumerators is outside the rulings; their documentation
+`refuted`) are unchanged: renaming public enumerators is outside this change; their documentation
 carries the per-mode claim.
 
-### 13.3 Differenced mode never passes (V3-2; finding 2)
+### 13.3 Differenced mode never passes (finding 2)
 
 Finding 2: `c = 1 - x^2 + 2/(3 eta) x^3`, violated, at x = 0: `c''(0) = -2`, a strict local maximum
 of h, but the dense differenced column at step eta reads `J(eta) = -2 eta + 2 eta = 0`: a zero
@@ -459,28 +538,30 @@ generator, `||H - H'|| = 0`, and v2 PASSED. A symmetric difference bias is invis
 asymmetry estimate. v3: differenced mode never reports PASSED in any tier. An exhaustive dense
 search that finds nothing (including a cone `{0}`) is LIMITED (`kDifferencedNoProof`), and the
 message says "no negative curvature was found at the differencing resolution, which under
-differenced second derivatives proves nothing"; the large tier was already never a pass
-(`kNotExhaustive`). **Over-broad on the cone `{0}`: corrected by ruling V3-7, section 13.7.** Exact mode is unchanged on this point; on finding 2 it reads `c'' = -2` exactly,
+differenced second derivatives proves nothing" (since 0.2.3 every message of a LIMITED check opens
+with what was not decided, and names the linearized proof after it); the large tier was already
+never a pass (`kNotExhaustive`). **Over-broad on the cone `{0}`: corrected in section 13.7.** Exact mode is unchanged on this point; on finding 2 it reads `c'' = -2` exactly,
 a `+e1` candidate's probes see h rise (the cubic) and are refused by the noise guard, and `-e1`
 refutes with an evaluated lower point.
 
-### 13.4 Limits, the unevaluable lower point, the large tier's tolerance (V3-3, V3-4, V3-5)
+### 13.4 Limits, the unevaluable lower point, the large tier's tolerance
 
-* **V3-3a** (finding 3, limits arriving during the terminal operation): no code change; the true
+* **Limits arriving during the terminal operation** (finding 3): no code change; the true
   statement is "limits are honoured before every operation" (section 7, corrected).
-* **V3-3b** (finding 3, limits already in force): reversed, section 7. Bucket: `_limited`.
-* **V3-4** (finding 4): the large tier's pass is a shifted-tolerance statement by design: no reduced
+* **Limits already in force** (finding 3): reversed, section 7. Bucket: `_limited`; since 0.2.3
+  `_limit_stops`, and the solve ends with the limit.
+* **The large tier's tolerance** (finding 4): the large tier's pass is a shifted-tolerance statement by design: no reduced
   eigenvalue below `-1e-6 max|H_ij|` (`kSecondOrderLargeShiftRel`); the dense tier's is "no reduced
   eigenvalue below `-max(64 n eps ||H||_F, ||H - H'||_F)`". Both are now written "passed to the
   stated tolerance" in the public enum prose. The review's in-shift case (n = 106,
   `H = diag(-5e-7, 1, ..., 1)`, no held rows) passes and is pinned as documented behaviour
   (`SecondOrderCheck.V3_4_TheLargeTierPassesToItsStatedShiftedTolerance`).
-* **V3-5** (finding 5): the refuted exit's message states the actual cause: "the restoration escape
+* **The refuted exit's message** (finding 5): the refuted exit's message states the actual cause: "the restoration escape
   budget was spent", "no iterations were left to restart restoration from it", or "the
   lower-violation point could not be evaluated (a model evaluation threw or was not finite)"
   (carried in the result's message detail; `SqpResult` gains no field).
 
-### 13.5 Tests (V3-6), failing first against v2 (01160fe52)
+### 13.5 Tests, failing first against v2 (01160fe52)
 
 Check level, both modes: `V3Finding1_...` (exact: not refuted; differenced: escape strictly lower
 in true h, inside the radius), `V3Finding2_...` (exact: refuted along -e1; differenced: LIMITED,
@@ -499,10 +580,11 @@ Code and tests: ainf-fix f57180a21. Files: `/home/ghecht/hvb-data/tmp/ainf-fix-v
 failing_first_v2.log, ctest logs, movers.txt, v2_to_v3.txt, states.txt, cost.txt).
 
 * **Failing first** (the new tests against v2's sources, 01160fe52): the exact half of finding 1, both
-  halves of finding 2, V3-3b at check level (all three limits, both modes) and at driver level (work
+  halves of finding 2, limits already in force at check level (all three limits, both modes) and at driver level (work
   budget, and the pinned callback test's new second-order assertion), the per-mode refuted message,
   the quasi-Newton never-pass, and the unevaluable-point message all FAIL on v2; the differenced half
-  of finding 1 (an escape to a strictly lower true h), V3-3a, V3-4 and the in-check work limit PASS on
+  of finding 1 (an escape to a strictly lower true h), a limit during the terminal operation, the large
+  tier's shifted pass and the in-check work limit PASS on
   v2, as they must (behaviour v3 keeps and now pins).
 * **ctest, final code**: Release 4359/4359 passed, Debug 4359/4359 passed (both complete runs at
   f57180a21). No golden or pin outside the second-order tests moved.
@@ -513,8 +595,8 @@ failing_first_v2.log, ctest logs, movers.txt, v2_to_v3.txt, states.txt, cost.txt
   numerical_error, both still unsolved, neither solved at base); **no solved -> unsolved**.
 * **v2 -> v3: 16 cells differ, 527 identical.** (a) The two certified quasi-Newton cells move
   `passed -> limited` and stay certified `kInfeasible`: BURKEHAN sqp-qn (cone dimension 1: the
-  differenced search found nothing, V3-2) and LEWISPOL sqp-qn (cone dimension 0: v2's pass was the
-  cone-{0} shortcut, which the ruling's "never passes in any tier" also removes in differenced mode).
+  differenced search found nothing, section 13.3) and LEWISPOL sqp-qn (cone dimension 0: v2's pass was the
+  cone-{0} shortcut, which "never passes in any tier" also removed in differenced mode).
   (b) Every exact-mode refutation cell (FLETCHER, HS88, HS92, LOOTSMA under default / sqp-ipm /
   sqp-ssn; HS90 and MSS1 under sqp-ssn) still escapes; its check now makes no Jacobian difference
   (`restoration_second_order_jacobian_evals` 1 or 2 -> 0, `eval_jac` down by the same) and evaluates
@@ -532,25 +614,25 @@ failing_first_v2.log, ctest logs, movers.txt, v2_to_v3.txt, states.txt, cost.txt
 * UNOBSERVED: macOS / Accelerate behaviour of any of this; the large tier on real problems (no sweep
   cell exceeds n = 105).
 
-### 13.7 Rulings V3-7 and V3-8 (2026-12-04)
+### 13.7 Two later changes (2026-12-04)
 
-* **V3-7 (corrects V3-2, which was over-broad).** A critical cone of dimension 0 is a FIRST-order
+* **The cone {0} (corrects section 13.3, which was over-broad).** A critical cone of dimension 0 is a FIRST-order
   fact: the strong rows are read from the exact Jacobian at x and the sub-solve's prices
   (`classify()`; bound prices `g = J'm` from the same Jacobian), and their rank from a
-  rank-revealing SVD (dense tier) or a clean factorization of the true projector `[I S'; S 0]` with
-  exactly n negative pivots (large tier, n strong rows). No second derivative, exact or
+  rank-revealing SVD (dense tier) or a count of negative pivots that shows full column rank (large
+  tier, at least n strong rows; section 5). No second derivative, exact or
   differenced, enters; the second-order necessary condition holds vacuously. The cone `{0}` is
   therefore `passed` in BOTH modes. The determination is made BEFORE the generator is built (v3
   built the differenced generator first, n Jacobian differences, and then discarded it), so the pass
   uses no differenced quantity and costs no Jacobian difference and no Hessian evaluation in either
-  mode: dense, one SVD; large, one projector factorization (a projector that does not factor
-  cleanly establishes nothing, and the search decides as before). Differenced mode still never
+  mode: dense, one SVD; large, one factorization (one that is not clean or has another count
+  establishes nothing, and the search decides). Differenced mode still never
   passes on a curvature search: a cone of dimension > 0 whose search finds nothing stays LIMITED
   (`kDifferencedNoProof`). Pinned: `SecondOrderCheck.V3_7_ACriticalConeOfDimensionZeroPassesInBothModes`
   (dense and large, zero Hessian / Jacobian-difference / product evaluations),
   `...V3_7_ADifferencedConeOfPositiveDimensionWithoutNegativeCurvatureIsLimited` (control), and
   end to end `SqpSecondOrderCertificate.V3_7_AZeroDimensionalConePassesInBothModes`.
-* **V3-8: one rule for every stop source.** v3 gated the check on `!st.interrupted`, so a callback's
+* **One rule for every stop source.** v3 gated the check on `!st.interrupted`, so a callback's
   `kStop` returned on the restoration's converged terminal row skipped the check (certified,
   `not_run`) while a token requested on the same row made it LIMITED (`kLimitInForce`). The gate is
   removed and the check's poll reads the callback latch beside the token: a stop in force at entry,
@@ -562,8 +644,11 @@ failing_first_v2.log, ctest logs, movers.txt, v2_to_v3.txt, states.txt, cost.txt
   so it did no work") move. Pinned: `Callback.SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheCheckAlike`
   (the two solves agree on status, state, message and every counter) and the second-order
   assertions added to `Callback.SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedExit`.
+  (Since 0.2.3 a stop in force ends the solve `kInterrupted`, from either source; section 7. The
+  two tests are now `Callback.SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowStopBeforeTheCheckAlike`
+  and `Callback.SqpStopOnTheRestorationsConvergedRowStopsBeforeTheSecondOrderCheck`.)
 
-### 13.8 Evidence (V3-7, V3-8)
+### 13.8 Evidence (section 13.7)
 
 Code and tests: ainf-fix 019b08cdd. Files: `/home/ghecht/hvb-data/tmp/ainf-fix-v3b/` (README.txt,
 failing_first_v3.log, ctest logs, movers.txt, v3_to_v3b.txt, states.txt, cost.txt).
@@ -585,7 +670,7 @@ failing_first_v3.log, ctest logs, movers.txt, v3_to_v3b.txt, states.txt, cost.tx
   `restoration_second_order_jacobian_evals` 6 -> 0 and `eval_jac` 26 -> 20 (v3 built the
   differenced generator before reading the cone); factorizations unchanged (the one SVD). BURKEHAN
   sqp-qn (cone dimension 1) stays LIMITED, unchanged. No exact-mode cell, and no cell whose check
-  did not run, moved; no sweep cell hits a callback stop on a restoration terminal row (V3-8 is
-  exercised by the tests only).
+  did not run, moved; no sweep cell hits a callback stop on a restoration terminal row (the
+  stop-source rule is exercised by the tests only).
 * **Check outcomes** (23 checks in 21 cells): 18 escaped, 4 passed (BURKEHAN under default, sqp-ipm,
   sqp-ssn; LEWISPOL under sqp-qn), 1 limited (BURKEHAN sqp-qn).

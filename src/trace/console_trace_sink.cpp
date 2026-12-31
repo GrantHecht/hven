@@ -28,6 +28,7 @@
 
 #include <hven/core/start_level.h>
 #include <hven/core/version.h>
+#include <hven/detail/solver/kernel_solve_scope.h>
 #include <hven/solver/iteration_record.h>
 #include <hven/trace/console_trace_sink.h>
 
@@ -80,6 +81,9 @@ std::string opt_i(const std::optional<Index> &v, int width) {
 }
 
 char tier_letter(IterationTier t) {
+    if (t == IterationTier::kWalk && detail::KernelSolveScope::active()) {
+        return 'K';
+    }
     switch (t) {
     case IterationTier::kBarrier:
         return 'B';
@@ -237,7 +241,9 @@ std::string message_text(const MessageTraceEvent &e) {
         return fmt::format("QP subproblem failed ({}); {} in a row",
                            e.s ? *e.s : std::string_view{}, idx(e.k));
     case MessageKind::kElasticExhausted: {
-        std::string t = fmt::format("elastic ladder exhausted after {} rungs", idx(e.k));
+        std::string t =
+            fmt::format("elastic ladder without a usable step, {} rung{} above the first", idx(e.k),
+                        e.k == 1 ? "" : "s");
         if (!e.ladder) {
             return t;
         }
@@ -389,10 +395,12 @@ void ConsoleTraceSink::on_solve_begin(const SolveBeginTraceEvent &event) {
                    to_json(i.restoration_mode), i.phases);
     } else if (event.sqp) {
         const SqpSolveBeginInfo &i = *event.sqp;
-        fmt::print(out_,
-                   "engine     QP mode {} ({}) · Hessian {} · row scaling {} · column scaling {}\n",
-                   to_json(i.qp_mode), to_json(i.working_set_algebra), to_json(i.hessian_mode),
-                   i.row_scaling ? "on" : "off", to_json(i.column_scaling));
+        fmt::print(
+            out_, "engine     {} · Hessian {} · row scaling {} · column scaling {}\n",
+            detail::KernelSolveScope::active() ? std::string("QP active-set kernel")
+                                               : fmt::format("QP mode {} ({})", to_json(i.qp_mode),
+                                                             to_json(i.working_set_algebra)),
+            to_json(i.hessian_mode), i.row_scaling ? "on" : "off", to_json(i.column_scaling));
     }
     fmt::print(out_, "tolerances optimality {:g} · feasibility {:g} · max iterations {}\n",
                event.optimality_tol, event.feasibility_tol, event.max_iterations);

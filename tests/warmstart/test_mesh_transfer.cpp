@@ -70,9 +70,12 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/parametric_families.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
 using hven::detail::SqpWarmAccess;
+using hven::test_support::with_sqp_walk;
 } // namespace
 
 using namespace hven;
@@ -501,7 +504,7 @@ TEST(MeshTransfer, SeededTransferRidesTheDualsAndCostsFewerMinors) {
     ASSERT_GT(moved.lambda_i.maxCoeff(), 0.0) << "and it carries live costates to ride in on";
 
     F6PathBoundQuadrature model(fine.nodes, fine.weights, kBound);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     SqpSolver driver(opts);
 
     const SqpResult cold = driver.solve(hven::detail::problem_ref(model), model.start_point());

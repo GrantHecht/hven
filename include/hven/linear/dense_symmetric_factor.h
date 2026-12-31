@@ -42,7 +42,9 @@ enum class DenseFactorizeOutcome {
     kOk,             // dsytrf completed; factorized() is now true
     kExactlySingular // dsytrf reported info > 0 (an exactly zero pivot):
                      // the factorization ran to completion but is not
-                     // usable, so factorized() stays FALSE
+                     // usable, so factorized() stays FALSE. Also returned for
+                     // a matrix with a NaN or an infinite entry, which LAPACK
+                     // is not given
 };
 
 // Facts read off a completed Bunch-Kaufman factorization's block-diagonal
@@ -89,7 +91,9 @@ class DenseSymmetricFactor {
     // hven::BackendError (fmt-formatted, carrying LAPACK's info code) if
     // dsytrf itself fails -- info < 0 is an illegal-argument bug internal
     // to this class; info > 0 means A is exactly singular (a zero pivot
-    // at that 1-based index) and cannot be factorized this way.
+    // at that 1-based index) and cannot be factorized this way. A NaN or an
+    // infinite entry in the triangle that is read throws hven::BackendError
+    // too, before LAPACK is called; the message says so.
     void factorize(ConstMatRef A);
 
     // Same, reading the triangle the caller names. factorize(A) above is
@@ -105,7 +109,8 @@ class DenseSymmetricFactor {
     // Factorizes like factorize(A, triangle), but reports an exactly
     // singular matrix (dsytrf info > 0) as an OUTCOME instead of throwing
     // -- for consumers whose contract treats "completed but singular" as
-    // a reportable state they degrade on rather than an error. On
+    // a reportable state they degrade on rather than an error. A NaN or an
+    // infinite entry in the triangle that is read is the same outcome. On
     // kExactlySingular, factorized() stays false, so solve() and
     // block_evidence() behave exactly as they do after any other
     // unsuccessful factorize.
@@ -114,8 +119,8 @@ class DenseSymmetricFactor {
     // non-square, empty, or wrong-triangle argument throws
     // std::invalid_argument, and info < 0 (an illegal argument value
     // internal to this class -- a bug here, not a property of A) throws
-    // hven::BackendError. Only exact singularity is demoted to a return
-    // value.
+    // hven::BackendError. Only exact singularity and non-finite entries are
+    // demoted to a return value.
     [[nodiscard]] DenseFactorizeOutcome try_factorize(ConstMatRef A, Triangle triangle);
 
     // Solves A x = rhs for every column of RHS, writing each result into

@@ -56,6 +56,11 @@ else()
     set(HVEN_RIG_BUILD_CONFIG "unknown")
 endif()
 
+# The floating-point mode is part of the build a float row was read under: the
+# recipes are compiled with it, so on the collocation-chain fixtures it changes
+# the last bits of the matrix itself. See expected_table.cpp's pinned_fp_mode().
+set(HVEN_RIG_FP_MODE "${HVEN_FP_MODE}")
+
 ################################################################################
 # Support objects: the seam abstraction and its adapters, the recipes, the
 # expected-table reader and comparison engine, and the shared trace scaffolding.
@@ -82,6 +87,7 @@ target_compile_definitions(hven_golden_rig_support PUBLIC
     HVEN_RIG_EXPECTED_DIR="${CMAKE_CURRENT_SOURCE_DIR}/expected"
     HVEN_RIG_COMMIT="${HVEN_RIG_COMMIT}"
     HVEN_RIG_BUILD_CONFIG="${HVEN_RIG_BUILD_CONFIG}"
+    HVEN_RIG_FP_MODE="${HVEN_RIG_FP_MODE}"
 )
 
 ################################################################################
@@ -95,13 +101,13 @@ set(HVEN_RIG_TRACE_SOURCES
 
 add_executable(hven_golden_rig ${HVEN_RIG_TRACE_SOURCES})
 target_link_libraries(hven_golden_rig PRIVATE
-    hven_golden_rig_support hven::hven GTest::gtest_main
+    hven_golden_rig_support hven::hven hven_gtest_main
 )
 target_compile_options(hven_golden_rig PRIVATE ${COMPILE_FLAGS})
 # HVEN_GTEST_DISCOVERY_MODE: POST_BUILD everywhere except Windows, where it is
 # PRE_TEST -- see the ../CMakeLists.txt comment above this variable's
 # definition for why.
-gtest_discover_tests(hven_golden_rig DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+gtest_discover_tests(hven_golden_rig DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 
 add_executable(hven_golden_rig_report ${HVEN_RIG_TRACE_SOURCES} report_main.cpp)
 target_link_libraries(hven_golden_rig_report PRIVATE
@@ -166,7 +172,7 @@ if(UNIX AND NOT APPLE)
         audit/test_audit_shim.cpp
     )
     target_link_libraries(hven_golden_rig_audit PRIVATE
-        hven_golden_rig_support hven::hven GTest::gtest_main
+        hven_golden_rig_support hven::hven hven_gtest_main
     )
     target_include_directories(hven_golden_rig_audit PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/audit)
     target_compile_options(hven_golden_rig_audit PRIVATE ${COMPILE_FLAGS})
@@ -177,7 +183,7 @@ if(UNIX AND NOT APPLE)
     # Spelled with the variable anyway, not the literal, so this call site
     # does not silently stop matching the other three if that variable's own
     # condition ever changes.
-    gtest_discover_tests(hven_golden_rig_audit DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+    gtest_discover_tests(hven_golden_rig_audit DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 endif()
 
 # The static half's self-test. Runs the scanner over a committed sample that

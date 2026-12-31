@@ -50,27 +50,39 @@
 //
 // With N = [-C; I] (rows B then D), Je(:,F)^T N = 0 and
 //   lift(lambda_B)  = the minimum-norm lambda with Je(:,F)^T lambda = Je(B,F)^T lambda_B
+//                     (with row units, the minimum of sum_r (u_r lambda_r)^2)
 //   fold(lambda)    = lambda(B) + C lambda(D)          (fold(lift(y)) == y)
 //   reduce(qp)      : Ae <- Ae(B,:), be <- be(B) + t,  t = C (I + C^T C)^-1 gamma,
 //                     gamma = N^T (be - Ae d),  d = qp.lower on S and 0 elsewhere.
+// With row units u_r (set_row_units; Ub, Ud those of B and D) t is instead
+// Ub^2 C (Ud^2 + C^T Ub^2 C)^-1 gamma, the least-squares share in the caller's units,
+// and K is formed from Cs = Ub C Ud^-1 in place of C; without units Cs = C. K's unknowns
+// then carry the units, and its right-hand sides and answers are rescaled around it.
 // Every (I + C^T C)^-1 is a solve with the quasidefinite K = [I_B C; C^T -I_D]
 // through the hven::linear backend, with up to two steps of explicit refinement. Its
 // a-posteriori forward-error ESTIMATE is ||r^||_2 + gamma_{w+1} || |K| |x^| + |b| ||_2
 // (||K^-1||_2 <= 1; exact in real arithmetic), inflated outward by
 // (1 + 4 (w + nk + 2) u) for its own evaluation and norm rounding (w = K's largest row
 // count, nk = |B| + |D|; the derivation is at solve_k() in the .cpp); a solve is
-// accepted iff the inflated estimate is <= lift_forward_tol ||b||_2. C is in the units
-// of the Je it was computed from. With nothing dropped every operation is the identity.
+// accepted iff the inflated estimate is <= lift_forward_tol ||b||_2, b and x the
+// right-hand side and unknowns of K. C is in the units of the Je it was computed from.
+// With nothing dropped every operation is the identity.
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <hven/core/types.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/sqp/sqp_solver_types.h>
 
 namespace hven::detail {
+
+/// @brief A deterministic uniform value in [-1, 1] of (i, j): splitmix64, identical on every
+///        platform and standard library.
+double hash_uniform(std::uint64_t i, std::uint64_t j);
 
 /// @brief Acceptance thresholds of an EqualityBasis split.
 struct EqualityBasisTolerances {
@@ -83,7 +95,8 @@ struct EqualityBasisTolerances {
     /// COUPLED to lift_forward_tol: a projection through K carries a
     /// relative uncertainty of about ||C|| u, so near the cap (||C|| ~ 1e8) it is
     /// ~1e-8 and the projection refuses (EqualityBasis.T4). If any real problem refuses there,
-    /// lower this to 1e6 as a declared change.
+    /// lower this to 1e6 as a declared change. The cap bounds C. With row units K is made of
+    /// Ub C Ud^-1, which it does not bound.
     double coef_cap = 1e8;
     /// A lift or projection solve with K is accepted iff its inflated a-posteriori
     /// estimate is <= this * ||rhs||_2 (the header note). Coupled to coef_cap (above):
@@ -103,20 +116,20 @@ enum class EqualityBasisVerdict {
 };
 
 /// @brief Why a split is kUndecidable.
-enum class EqualityBasisRefusal {
-    kNone,
-    kSpectrum,    ///< No gap (the counts at the two shifts differ), the retained set
-                  ///< failed its certificate, or a reconstruction or coefficient-cap failure.
-    kNonFinite,   ///< A norm, scaled entry, coefficient or Gram value was not finite.
-    kLift,        ///< K = [I C; C^T -I] failed to factor with inertia (|B|, |D|, 0) on
-                  ///< clean evidence, or a probe solve failed its forward-error estimate.
-    kCertificate, ///< A certificate factorization's evidence was not clean: a backend
-                  ///< error, an unobserved inertia, a zero or perturbed pivot, or a
-                  ///< probe solve above its backward-error bound.
-    kSubspace,    ///< The null-basis iteration did not confirm the certified count, or
-                  ///< its dense block would exceed the size cap.
-    kFill,        ///< The Gram matrix would be too dense to form.
-};
+///
+/// The values are the public report's own (SqpEqualityBasisReport::last_refusal). In detail:
+/// - kSpectrum: no gap (the counts at the two shifts differ), the retained set failed its
+///   certificate, or a reconstruction or coefficient-cap failure.
+/// - kNonFinite: a norm, scaled entry, coefficient or Gram value was not finite.
+/// - kLift: K (header) = [I Cs; Cs^T -I] failed to factor with inertia (|B|, |D|, 0) on clean
+///   evidence, or a probe solve failed its forward-error estimate.
+/// - kCertificate: a certificate factorization's evidence was not clean: a backend error, an
+///   unobserved inertia, a zero or perturbed pivot, or a probe solve above its backward-error
+///   bound.
+/// - kSubspace: the null-basis iteration did not confirm the certified count, or its dense block
+///   would exceed the size cap.
+/// - kFill: the Gram matrix would be too dense to form.
+using EqualityBasisRefusal = SqpEqualityBasisRefusal;
 
 /// @brief Where a dropped row's combination gap sits.
 enum class EqualityGapBand {
@@ -136,12 +149,24 @@ class EqualityBasis {
     EqualityBasis &operator=(const EqualityBasis &) = delete;
 
     /// @brief Computes the split of Je's rows.
-    /// @throws std::invalid_argument On a size mismatch among Je, lower and upper.
+    /// @throws std::invalid_argument On a size mismatch among Je, lower and upper, or between
+    ///         Je and the row units.
+    /// @throws BackendError When the backend fails for another reason than the rows' numbers; the
+    ///         split is then the one it was. Numbers it cannot factorize refuse the split instead.
     void compute(const SpMatRM &Je, const Vec &lower, const Vec &upper,
                  const EqualityBasisTolerances &tol = {});
 
     /// @brief Returns to the identity basis over `me` rows (verdict kNotComputed).
     void reset(Index me);
+
+    /// @brief Sets the row units, min(1, r_i) of every row of Je, r_i the solve's row factors;
+    ///        empty (the default): 1 for every row. They weight the share and the lift of every
+    ///        later compute(), until reset() or refuse() empties them.
+    void set_row_units(const Vec &units);
+
+    /// @brief Refuses the split of @p Je for @p why without computing it: the identity basis over
+    ///        its rows, verdict kUndecidable, jacobian_hash() that of @p Je.
+    void refuse(const SpMatRM &Je, EqualityBasisRefusal why);
 
     EqualityBasisVerdict verdict() const;
     EqualityBasisRefusal refusal() const;
@@ -163,7 +188,8 @@ class EqualityBasis {
     /// Perturbed pivots the backend reported, summed over those factorizations (any
     /// nonzero refuses the split with kCertificate).
     Index gram_perturbed_pivots() const;
-    /// Those factorizations whose backend reported no perturbed-pivot count.
+    /// Those factorizations whose backend reported no perturbed-pivot count. One of order 1 is
+    /// dense, perturbs no pivot and is not counted here.
     Index gram_perturbation_unobserved() const;
     /// n_neg(G - t_hi I) and n_neg(G - t_lo I) on clean evidence (-1 when not reached).
     Index deficiency_hi() const;
@@ -187,8 +213,10 @@ class EqualityBasis {
 
     /// @brief The combination gaps g = N^T w, w = ce + Je d with d = (l - x) on S (l as
     ///        passed to compute()), and their bands at `feas_tol`. Both sized |D|.
+    ///        On a scaled solve @p row_units holds min(1, r_i) of every row of Je, and row i may
+    ///        then be off by feas_tol times its unit; null or empty: by feas_tol.
     void read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, double feas_tol, Vec &gap,
-                   std::vector<EqualityGapBand> &band) const;
+                   std::vector<EqualityGapBand> &band, const Vec *row_units = nullptr) const;
 
     /// @brief The row indices, column indices and value bytes of Je on dropped row j
     ///        and its support rows in B; equal bytes mean identical values.
@@ -205,14 +233,18 @@ class EqualityBasis {
     /// @throws std::invalid_argument When qp.me() or qp.n() disagree with the basis.
     bool reduce(QpProblem &qp, double *forward_bound = nullptr) const;
 
-    /// @brief t = C (I + C^T C)^-1 gamma, |B|, through K.
+    /// @brief t = C (I + C^T C)^-1 gamma, |B|, through K (with row units: the header).
     /// @param forward_bound When non-null, receives the solve's inflated a-posteriori
-    ///        forward-error estimate (the header note).
-    /// @return False when the solve fails its estimate or is not finite.
+    ///        forward-error estimate (the header note). It is the estimate for K's unknowns,
+    ///        which carry the row units: `t` is rescaled from them, the estimate is not. In the
+    ///        solver only the accept test of the solve reads it.
+    /// @return False when the solve fails its estimate or is not finite; `t` is then the refused
+    ///         answer, or zero (|B| entries, the estimate +inf) when `gamma` has no finite norm.
     bool project_rhs(const Vec &gamma, Vec &t, double *forward_bound = nullptr) const;
     /// @brief |B| -> me, minimum norm (header), through K; lambda(B) = lambda_B - C w.
     /// @param forward_bound When non-null, receives the K solve's inflated a-posteriori
-    ///        forward-error estimate.
+    ///        forward-error estimate, for K's unknowns as in project_rhs(): `out` is rescaled
+    ///        from them, the estimate is not.
     /// @return False when the solve fails its estimate; `out` is then the zero-scatter
     ///         lift (lambda_B on B, 0 on D), which satisfies the same identity.
     bool lift(const Vec &lambda_B, Vec &out, double *forward_bound = nullptr) const;
@@ -258,6 +290,8 @@ class EqualityRowSubsetModel final : public NlpModel {
     void eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                             const Vec &lambda_i, SpMatRM &out) const override;
     bool has_hessian() const override { return model_.has_hessian(); }
+    /// The model's patterns, the equality block restricted to the kept rows.
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override;
     const Vec &lower() const override;
     const Vec &upper() const override;
     Vec start_point() const override;
@@ -265,10 +299,21 @@ class EqualityRowSubsetModel final : public NlpModel {
     /// @brief The rows of a full-size vector or matrix that this model keeps.
     Vec restrict(const Vec &full) const;
     SpMatRM restrict(const SpMatRM &full) const;
+    /// @brief @p kept, one entry for each kept row, over every row of the model; 0 on the others.
+    /// @throws std::invalid_argument On another size of @p kept.
+    Vec over_every_row(const Vec &kept) const;
+    /// @brief The values of EVERY equality row at @p x, which this model evaluates to keep some of
+    ///        them, where they were evaluated at that very x since the last call; else none. Drops
+    ///        what is held, so that only the evaluations between two calls are.
+    std::optional<Vec> take_every_row_at(const Vec &x) const;
 
   private:
+    struct Evaluated {
+        Vec x, ce;
+    };
     const NlpModel &model_;
     std::vector<Index> rows_;
+    mutable std::vector<Evaluated> evaluated_;
 };
 
 /// A dropped row's gradient is NEGLIGIBLE when its linear reach over the scale of the motion is

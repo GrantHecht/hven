@@ -15,6 +15,9 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace hven {
 namespace {
@@ -50,7 +53,7 @@ TEST(TraceMessagesSqpResume, AResumedRestorationIsANoticeAndEveryEntryHasAnExit)
             opts.common.verbosity = Verbosity::kSilent;
             opts.common.max_iterations = 200;
             opts.advanced.max_restoration_entries = 4;
-            SqpSolver driver(opts);
+            SqpSolver driver(with_sqp_walk(opts));
             Tally tally;
             driver.attach_trace(&tally);
             Vec x0 = p.model->start_point() * scale;
@@ -104,7 +107,7 @@ TEST(TraceMessagesSqpException, AThrowInTheRestorationPhaseClosesTheEntryAndFold
             opts.common.verbosity = Verbosity::kSilent;
             opts.common.max_iterations = 200;
             opts.advanced.max_restoration_entries = 4;
-            SqpSolver driver(opts);
+            SqpSolver driver(with_sqp_walk(opts));
             ExceptionTally tally;
             driver.attach_trace(&tally);
             Index sub_events = 0;

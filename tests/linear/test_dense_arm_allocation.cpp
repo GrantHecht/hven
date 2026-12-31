@@ -88,10 +88,27 @@ void *operator new(std::size_t size) {
     throw std::bad_alloc();
 }
 void *operator new[](std::size_t size) { return ::operator new(size); }
+// The nothrow forms too: the deletes below free with std::free, so every form they release must
+// come from the replacement above. An address sanitizer build otherwise takes its own nothrow new
+// and reports the mismatch (std::stable_sort's buffer in Google Test is one). They count through
+// the replacement, as the library's default forms do. The aligned forms are left alone: their
+// default new and delete pair with each other and use neither replacement.
+void *operator new(std::size_t size, const std::nothrow_t &) noexcept {
+    try {
+        return ::operator new(size);
+    } catch (...) {
+        return nullptr;
+    }
+}
+void *operator new[](std::size_t size, const std::nothrow_t &tag) noexcept {
+    return ::operator new(size, tag);
+}
 void operator delete(void *p) noexcept { std::free(p); }
 void operator delete[](void *p) noexcept { std::free(p); }
 void operator delete(void *p, std::size_t) noexcept { std::free(p); }
 void operator delete[](void *p, std::size_t) noexcept { std::free(p); }
+void operator delete(void *p, const std::nothrow_t &) noexcept { std::free(p); }
+void operator delete[](void *p, const std::nothrow_t &) noexcept { std::free(p); }
 
 namespace {
 

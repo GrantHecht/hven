@@ -360,8 +360,8 @@ void hven::validate(const IpmOptions &o) {
             "advanced.never_monotone "
             "= true to explicitly accept adaptive-only operation",
             EnumTraits<IpmAcceptanceMode>::name(adv.acceptance_mode)));
-    // The experimental key `ipm.line_search_alpha_min`'s cross-field rule (written by hand here,
-    // as sqp.restoration_proximity's is in the SQP's validate()): it changes the generic ladder
+    // The experimental key `ipm.line_search_alpha_min`'s cross-field rule (written by hand
+    // here): it changes the generic ladder
     // only, so under the classic path it would be set and do nothing.
     if (adv.acceptance_mode == IpmAcceptanceMode::kClassicMerit &&
         detail::resolve_ipm_experimental(o).line_search_alpha_min)
@@ -378,6 +378,12 @@ void hven::validate(const IpmOptions &o) {
             "advanced.acceptance_mode = kClassicMerit is not supported: the classic merit path "
             "keeps its own merit slopes, which the key does not change; use kFilter, kFunnel or "
             "kMerit, or leave the key unset");
+    if (adv.acceptance_mode == IpmAcceptanceMode::kClassicMerit &&
+        o.experimental.is_set("ipm.violation_limit_factor"))
+        throw std::invalid_argument(
+            "IpmSolver: experimental option 'ipm.violation_limit_factor' with "
+            "advanced.acceptance_mode = kClassicMerit is not supported: the key applies to the "
+            "filter line search. Use kFilter or leave the key unset");
     // The experimental `ipm.filter_augment_above_theta_min` chooses between the two augmentation
     // rules of the filter under `ipm.line_search_alpha_min`; without that key every accept above
     // theta_min already augments, so the key set there would change nothing.

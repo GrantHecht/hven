@@ -22,6 +22,7 @@
 //   - Off is v0.2.0: the key false reproduces the v0.2.0 trajectory (pinned from the v0.2.0 build).
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -1244,6 +1245,131 @@ TEST(LineSearchAlphaMin, APhaseThatReturnedDoesNotUseUpTheEntryBudget) {
     EXPECT_EQ(toggle0.entered, 0);
     EXPECT_EQ(r0.counters.restoration_entries, 0);
     EXPECT_NE(r0.status, SolveStatus::kOptimal) << r0.message;
+}
+
+// min f s.t. e = 0, i <= 0 in two variables, each a cubic with the coefficients of
+// x, y, x^2, xy, y^2, x^3, x^2 y, x y^2, y^3, 1.
+class CubicNlp final : public hven::Nlp {
+  public:
+    using Cubic = std::array<double, 10>;
+    CubicNlp(const Cubic &f, const Cubic &e, const Cubic &i) : f_(f), e_(e), i_(i) {}
+    hven::NlpDimensions dimensions() const override {
+        return {.n = 2, .m = 2, .jacobian_nonzeros = 4, .hessian_nonzeros = 3};
+    }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-hven::kInfinity);
+        xu.setConstant(hven::kInfinity);
+        gl << 0.0, -hven::kInfinity;
+        gu.setZero();
+    }
+    double eval_f(hven::ConstVecRef x) const override { return value(f_, x[0], x[1]); }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g = gradient(f_, x[0], x[1]);
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << value(e_, x[0], x[1]), value(i_, x[0], x[1]);
+    }
+    void jacobian_structure(hven::IndexVecRef rows, hven::IndexVecRef cols) const override {
+        hven::dense_jacobian_structure(2, 2, rows, cols);
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << gradient(e_, x[0], x[1]), gradient(i_, x[0], x[1]);
+    }
+    void hessian_structure(hven::IndexVecRef rows, hven::IndexVecRef cols) const override {
+        rows << 0, 1, 1;
+        cols << 0, 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef x, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v = sigma * hessian(f_, x[0], x[1]) + lambda[0] * hessian(e_, x[0], x[1]) +
+            lambda[1] * hessian(i_, x[0], x[1]);
+    }
+
+  private:
+    static double value(const Cubic &a, double x, double y) {
+        return a[0] * x + a[1] * y + a[2] * x * x + a[3] * x * y + a[4] * y * y + a[5] * x * x * x +
+               a[6] * x * x * y + a[7] * x * y * y + a[8] * y * y * y + a[9];
+    }
+    static Eigen::Vector2d gradient(const Cubic &a, double x, double y) {
+        return {a[0] + 2.0 * a[2] * x + a[3] * y + 3.0 * a[5] * x * x + 2.0 * a[6] * x * y +
+                    a[7] * y * y,
+                a[1] + a[3] * x + 2.0 * a[4] * y + a[6] * x * x + 2.0 * a[7] * x * y +
+                    3.0 * a[8] * y * y};
+    }
+    static Eigen::Vector3d hessian(const Cubic &a, double x, double y) {
+        return {2.0 * a[2] + 6.0 * a[5] * x + 2.0 * a[6] * y,
+                a[3] + 2.0 * a[6] * x + 2.0 * a[7] * y,
+                2.0 * a[4] + 2.0 * a[7] * x + 6.0 * a[8] * y};
+    }
+    Cubic f_, e_, i_;
+};
+
+IpmResult solve_with_entry_cap(const std::shared_ptr<CubicNlp> &nlp, const Eigen::Vector2d &start,
+                               hven::IpmRestorationMode mode, Index cap) {
+    IpmOptions o;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.advanced.restoration_mode = mode;
+    o.advanced.max_restoration_entries = cap;
+    hven::Problem problem(nlp);
+    hven::IpmSolver solver(o);
+    return solver.solve(problem, start);
+}
+
+// Under the default search no entry counts, so advanced.max_restoration_entries caps nothing: a
+// solve with three restorations is the same for every value >= 1, and 0 refuses them all.
+TEST(LineSearchAlphaMin, TheEntryBudgetIsOnlyASwitchUnderTheDefaultSearch) {
+    ASSERT_EQ(IpmOptions{}.advanced.restoration_mode, hven::IpmRestorationMode::kL1Nested);
+    ASSERT_EQ(IpmOptions{}.advanced.max_restoration_entries, 2);
+    const auto nlp = std::make_shared<CubicNlp>(
+        CubicNlp::Cubic{-1.6237486585911483, -0.56182200838645491, 3.2562737742266625,
+                        0.67559166862292797, 7.4081413810339738, 0, 0, 0, 0, -2.7547591312305069},
+        CubicNlp::Cubic{-2.03495650446418, -1.9840082267917085, -1.3196590224310256,
+                        2.9209630724154643, 1.9509998832565394, -2.2349291378214229,
+                        -2.2834987268161351, -1.729566760513167, -0.33032626322958381,
+                        -2.0565254085772708},
+        CubicNlp::Cubic{1.6545391343370603, 2.0766549347099588, 2.1390898665897176,
+                        -1.5694662691612942, -2.2351318769553865, 2.2295354847396318,
+                        -1.8659998300896183, -0.883109731878299, 2.3831823822629028,
+                        1.99338608682997});
+    const Eigen::Vector2d start(2.1337471090244078, 2.1018727169561071);
+    const auto solve = [&](Index cap) {
+        return solve_with_entry_cap(nlp, start, hven::IpmRestorationMode::kL1Nested, cap);
+    };
+    const IpmResult two = solve(2);
+    EXPECT_EQ(two.status, SolveStatus::kOptimal) << two.message;
+    EXPECT_EQ(two.counters.restoration_entries, 3);
+    for (const Index cap : {1, 1000}) {
+        const IpmResult r = solve(cap);
+        EXPECT_EQ(r.counters.restoration_entries, 3) << cap;
+        EXPECT_EQ(r.iterations, two.iterations) << cap;
+        EXPECT_EQ(r.x, two.x) << cap;
+    }
+    const IpmResult none = solve(0);
+    EXPECT_EQ(none.counters.restoration_entries, 0);
+    EXPECT_EQ(none.status, SolveStatus::kStalled) << none.message;
+    EXPECT_NE(none.message.find("max_restoration_entries is 0"), std::string::npos) << none.message;
+}
+
+// The proximal restoration counts every entry: the option is a cap there.
+TEST(LineSearchAlphaMin, TheEntryBudgetCapsTheProximalRestoration) {
+    const auto nlp = std::make_shared<CubicNlp>(
+        CubicNlp::Cubic{1.9221662170147873, 1.6038945880623858, 8.46940075343141,
+                        -0.3702949768560071, 3.1718492849048125, 0, 0, 0, 0, -0.78392902106410656},
+        CubicNlp::Cubic{-0.27098721886834376, 1.2288867559672045, 2.9926823593403746,
+                        0.66242233140010409, 0.1656027963963167, 0.67465070342247202,
+                        -2.7643229768785882, -1.5225771089634625, -2.4953036760647138,
+                        -2.4877385894360642},
+        CubicNlp::Cubic{0.39207052829564137, -2.1919498904455597, -0.50509852834995872,
+                        -2.9846168839931013, 1.4256913957998849, -0.67392851061319048,
+                        -1.523497552743728, 0.96738213891506497, 1.8903522245584927,
+                        1.6700799584616517});
+    const Eigen::Vector2d start(0.47363012111900948, 2.5667198907328661);
+    for (const auto &[cap, entries] : {std::pair<Index, Index>{0, 0}, {1, 1}, {1000, 2}}) {
+        const IpmResult r =
+            solve_with_entry_cap(nlp, start, hven::IpmRestorationMode::kProximalSwitch, cap);
+        EXPECT_EQ(r.counters.restoration_entries, entries) << cap << ": " << r.message;
+    }
 }
 
 // A second-order correction under the key (W&B 2006 A-5.5 to A-5.9). The main ladder fails (40

@@ -68,6 +68,7 @@
 #include "model/support/scale_problems.h"
 #include "sqp/support/nlp_kkt_check.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
 
 // by-value oracle of the in-place hot path; migration is a separate task
 HVEN_SUPPRESS_DEPRECATED_BEGIN
@@ -81,6 +82,7 @@ using test_support::assert_hessian;
 using test_support::assert_jacobians;
 using test_support::F7CollocationChain;
 using test_support::peak_rss_mib;
+using test_support::with_sqp_walk;
 
 constexpr double kDerivTol = 1e-6;    // derivative_check.h's mixed abs/rel tol
 constexpr double kFRelTol = 1e-8;     // the brief's objective tolerance
@@ -621,7 +623,7 @@ void check_wide_window_walk(Index nodes, double p, const WalkCounts &want) {
     F7CollocationChain model(nodes, 3, 2);
     model.set_parameters(Vec::Constant(1, p));
 
-    SqpSolver driver(tight_options());
+    SqpSolver driver(with_sqp_walk(tight_options()));
     Ledger ledger;
     driver.attach_ledger(&ledger, "walk");
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -1284,7 +1286,7 @@ TEST(ScaleF7Slow, AnalyticPathMatchesColdSolveAtHundredNodesWideWindow) {
 TEST(ScaleF7Slow, CrashBasisIsInertOnAWideWindowColdSolve) {
     const double p = 0.90;
     const auto make_options = [] {
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.common.optimality_tol = 1e-9;
         opts.common.feasibility_tol = 1e-9;
         opts.common.max_iterations = 60;
@@ -1370,7 +1372,7 @@ TEST(ScaleF7Slow, TheSizeDerivedCapFinishesTheSubproblemTheOldFixedDefaultTrunca
     const double p = 0.85;
     F7CollocationChain model(50, 3, 2, p, 1.0);
 
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.optimality_tol = 1e-9;
     opts.common.feasibility_tol = 1e-9;
     opts.common.max_iterations = 60;

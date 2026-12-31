@@ -24,10 +24,12 @@
 #include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/exact_data.h"
 #include "qp/support/qp_engine_ordinary_access.h"
 
 using namespace hven;
 using namespace hven::detail;
+using hven::exact_data::between;
 
 namespace {
 
@@ -131,8 +133,6 @@ TEST(ExactAccumulator, OrderIndependentOnRandomSumsWithExactCancellation) {
     // Random products of 1..3 factors over the whole binary64 range, then the same terms negated
     // in another order: always an exact zero; plus one smallest subnormal: always its sign.
     std::mt19937_64 g(20261213);
-    std::uniform_int_distribution<int> ex(-1074, 1000);
-    std::uniform_real_distribution<double> u(-1.0, 1.0);
     for (int c = 0; c < 2000; ++c) {
         struct T {
             int k;
@@ -142,7 +142,9 @@ TEST(ExactAccumulator, OrderIndependentOnRandomSumsWithExactCancellation) {
         for (T &x : t) {
             x.k = 1 + static_cast<int>(g() % 3);
             for (double &f : x.f) {
-                f = std::ldexp(u(g), ex(g) / x.k);
+                const double size = between(g, -1.0, 1.0); // one draw per statement
+                const int e = static_cast<int>(g() % 2075) - 1074;
+                f = std::ldexp(size, e / x.k);
             }
         }
         ExactAccumulator a;
@@ -295,10 +297,10 @@ TEST(FarkasUnderflow, TheExactValueMustClearTheMarginNotJustZero) {
 // a property-test script), finds false certificates.
 TEST(FarkasUnderflow, PropertyNoMultiplierCertifiesAFeasibleQp) {
     std::mt19937_64 g(0xFA4C5);
-    std::uniform_real_distribution<double> u(0.5, 2.0);
     const auto mag = [&](int lo, int hi) {
         const int e = lo + static_cast<int>(g() % static_cast<std::uint64_t>(hi - lo + 1));
-        return ((g() & 1) != 0 ? -1.0 : 1.0) * std::ldexp(u(g), e);
+        const double sign = (g() & 1) != 0 ? -1.0 : 1.0; // one draw per statement
+        return sign * std::ldexp(between(g, 0.5, 2.0), e);
     };
     int certified = 0;
     int cases = 0;

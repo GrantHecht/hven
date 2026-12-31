@@ -80,6 +80,11 @@ struct SqpLadderSeam {
     static inline int restoration_captures = 0;
     /// How many restoration sub-driver exits were forced (read by the test).
     static inline int forced_restoration = 0;
+    /// QnLiftBridge::declares_convex_hessian(): 0 reads the model, > 0 forces true and < 0 forces
+    /// false. For a test whose quasi-Newton model does not read positive definite.
+    static inline int force_hessian_declared = 0;
+    /// How many lifts QnLiftBridge built since reset (read by the test).
+    static inline int lift_builds = 0;
     /// WALK CAP: how many elastic ladders (any caller, either rung engine) have their
     /// FINAL kOptimal rung replaced by the shape the uncapped footprint excuse produced --
     /// the original block at the rung's p_ref (a zero step), every slack 0, status kOptimal,
@@ -93,6 +98,9 @@ struct SqpLadderSeam {
     static inline int off_rows_inloop_rungs = 0;
     /// How many rungs `off_rows_rungs` / `off_rows_inloop_rungs` replaced (read by the test).
     static inline int off_rows_forced = 0;
+    /// THE STEP'S ORIGIN (0.2.3): SqpMajorRow::kernel_step of each row of the TOP-LEVEL driver's
+    /// history, in its order, since the last reset (read by the test).
+    static inline std::vector<bool> kernel_steps;
     /// ZERO-STEP AGREEMENT: > 0 adds +this to column 2 and -this to column 4 (column 0 alone on a
     /// QP of at most 5 columns) of every kOptimal walk step of the restoration sub-driver that
     /// the walk itself reads as NO MOTION (inf-norm within qp_no_motion_tol): a noise step, net
@@ -110,33 +118,17 @@ struct SqpLadderSeam {
     /// How many steps were replaced (read by the test).
     static inline int replaced_optimal_walk_steps = 0;
     /// The same for the elastic tier: the step of the next `replace_elastic_answers` usable
-    /// elastic answers of the TOP-LEVEL driver at a violation within feas_tol (where the driver
-    /// tests the answer's projection) is replaced by `replacement_step`, multipliers kept. 0 = off.
+    /// elastic answers of the TOP-LEVEL driver is replaced by `replacement_step`, multipliers
+    /// kept: before the projection test where the violation is within feas_tol, on adoption
+    /// above it. 0 = off.
     static inline int replace_elastic_answers = 0;
     /// How many elastic answers were replaced (read by the test).
     static inline int replaced_elastic_answers = 0;
 
-    /// THE SLACK RESET'S REFUSALS (2026-12 restoration speed): one record per reset trial the
-    /// phase funnel judged acceptable but the parent-violation test refused, taken by the
-    /// restoration sub-driver. `before` is the funnel width the judgement started from,
-    /// `judged` the width right after it, `after` the width once the refusal has been settled.
-    /// A refusal that does not put the judgement back leaves after == judged != before.
-    struct ResetRefusal {
-        double before;
-        double judged;
-        double after;
-    };
-    static inline std::vector<ResetRefusal> reset_refusals;
-    /// Refuse every slack-reset trial the phase funnel judged acceptable, as the parent-violation
-    /// test does for a trial that does not lower the parent's violation -- the one fault path no
-    /// small fixture takes (it needs a trial the funnel accepts on the wrapper's own measures
-    /// while the parent violation rises). Off by default.
-    static inline bool refuse_slack_reset = false;
-    /// Judge every slack-reset trial with a non-positive predicted decrease (what a nonconvex
-    /// phase QP's step carries), so the phase funnel reads it as an h-TYPE trial and an
-    /// acceptance moves the funnel width (Eq. (13)); a feasible-start f-type acceptance does not,
-    /// and no small fixture's phase step has pred_df <= 0. Off by default.
-    static inline bool reset_judged_h_type = false;
+    /// The test of a restored point at the exit finds that the slope of the violation is not zero,
+    /// whatever it is. It drives what follows, where nothing is claimed and the best of the phase's
+    /// end, its earlier points and the point it was entered from is reported.
+    static inline bool refuse_restored_point = false;
 
     /// THE OPTIMAL-ANSWER GUARD's injector (v0.2.1): break the next `corrupt_optimal_qps` kOptimal
     /// answers of the TOP-LEVEL driver's main subproblem (whichever kernel answered; not the
@@ -272,6 +264,7 @@ struct SqpLadderSeam {
 
   public:
     static void reset() {
+        refuse_restored_point = false;
         corrupt_optimal_qps = 0;
         corrupt_soc_qps = 0;
         corrupt_elastic_rungs = 0;
@@ -285,9 +278,6 @@ struct SqpLadderSeam {
         source_in_restoration = false;
         source_with_export = false;
         sub_driver_depth = 0;
-        reset_refusals.clear();
-        refuse_slack_reset = false;
-        reset_judged_h_type = false;
         fail_walk_qps = 0;
         pass_walk_qps = 0;
         forced_point.clear();
@@ -300,6 +290,8 @@ struct SqpLadderSeam {
         as_iteration_limit = false;
         exhaust_main_elastic = 0;
         forced = 0;
+        force_hessian_declared = 0;
+        lift_builds = 0;
         fail_restoration_walk_qps = 0;
         pass_restoration_walk_qps = 0;
         exhaust_restoration_elastic = 0;
@@ -318,6 +310,7 @@ struct SqpLadderSeam {
         replaced_optimal_walk_steps = 0;
         replace_elastic_answers = 0;
         replaced_elastic_answers = 0;
+        kernel_steps.clear();
     }
 };
 

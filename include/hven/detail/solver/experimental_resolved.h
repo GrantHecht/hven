@@ -6,8 +6,8 @@
 /// @file
 /// @brief The engines' resolved experimental options and the one pass that produces them.
 ///
-/// Each engine resolves its `ExperimentalOptions` once, at construction and at `set_options()`
-/// (right after `validate()`), and reads only the resolved struct afterwards: per-iteration code
+/// Each engine resolves its `ExperimentalOptions` at construction and at `set_options()` (the SQP
+/// engine also when a solve chooses its QP engine). Nothing is resolved per iteration: that code
 /// reads a plain member, as it does for any option.
 
 #include <cstdint>

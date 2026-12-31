@@ -9,10 +9,21 @@
 #include <Eigen/Dense>
 #include <fmt/format.h>
 
+#include <hven/core/errors.h>
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/linear/symmetric_factor.h>
 
+#include "../kkt/numeric_refusal.h"
+
 namespace hven::detail {
+
+double hash_uniform(std::uint64_t i, std::uint64_t j) {
+    std::uint64_t z = i * 0x9E3779B97F4A7C15ULL + j + 0x632BE59BD9B4E019ULL;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    z ^= z >> 31;
+    return static_cast<double>(z >> 11) * (2.0 / 9007199254740992.0) - 1.0;
+}
 
 namespace {
 
@@ -93,14 +104,19 @@ struct RowDependence {
     Index perturbation_unobserved = 0; // factorizations whose backend gave no count
 };
 
-// A deterministic uniform value in [-1, 1] of (i, j): splitmix64, identical on
-// every platform and standard library.
-double hash_uniform(std::uint64_t i, std::uint64_t j) {
-    std::uint64_t z = i * 0x9E3779B97F4A7C15ULL + j + 0x632BE59BD9B4E019ULL;
-    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
-    z ^= z >> 31;
-    return static_cast<double>(z >> 11) * (2.0 / 9007199254740992.0) - 1.0;
+// A matrix the backend refuses for its numbers is evidence that is not clean, and the caller
+// refuses the split. Any other failure (memory, an internal error) says nothing about the rows: it
+// is thrown.
+bool factorized(const linear::FactorizeOutcome &out, const char *what) {
+    if (out.status == linear::FactorizeOutcome::Status::kOk) {
+        return true;
+    }
+    if (!refused_for_its_numbers(out)) {
+        throw BackendError(fmt::format("EqualityBasis: the factorization of {} failed in the "
+                                       "backend (code {})",
+                                       what, out.backend_code));
+    }
+    return false;
 }
 
 // The equilibrated Gram G = M^T M and the shifted, optionally masked, operators
@@ -197,6 +213,17 @@ class GramOperator {
     double omega_ = 0.0;
 };
 
+// A system of order 1 goes to the dense factorization: the sparse backend has nothing to
+// analyze in it, and each such analysis with the sparse backend left a few bytes allocated. Its
+// inertia is the sign of its one entry, so nothing rests on the backend's perturbed-pivot
+// count. A zero or a non-finite entry is reported, not handed on to the sparse backend.
+void use_dense_factorization_at_order_one(linear::SymmetricFactor::Options &opts, Index order) {
+    if (order == 1) {
+        opts.dense_policy = linear::DensePolicy::kAlways;
+        opts.dense_singular_policy = linear::DenseSingularPolicy::kReport;
+    }
+}
+
 // One certificate factorization: its inertia is used only on CLEAN evidence
 // (status kOk, inertia observed, no zero pivot, no perturbed pivot where the
 // backend counts them, and a probe solve at the backward-error bound). Returns
@@ -205,22 +232,18 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
                           const std::vector<char> &mask, RowDependence &tally) {
     const Index m = gram.upper().rows();
     const double anorm = gram.set(t, mask);
-    linear::FactorizeOutcome out;
-    try {
-        out = factor.factorize(gram.upper());
-    } catch (const std::runtime_error &) {
-        return -1;
-    }
+    const linear::FactorizeOutcome out = factor.factorize(gram.upper());
+    const bool ok = factorized(out, "the rows' Gram matrix");
     ++tally.gram_factorizations;
     const linear::InertiaEvidence &in = out.inertia;
     if (in.perturbed_pivots.has_value()) {
         tally.perturbed_pivots += *in.perturbed_pivots;
-    } else {
+    } else if (out.arm == linear::FactorArm::kSparse) { // the dense one perturbs no pivot
         ++tally.perturbation_unobserved;
     }
-    if (out.status != linear::FactorizeOutcome::Status::kOk ||
-        in.state != linear::InertiaEvidence::State::kObserved || in.zero != 0 || in.positive < 0 ||
-        in.negative < 0 || in.positive + in.negative != m ||
+    // A refused factorization reports no inertia either: the first two conditions say the same.
+    if (!ok || in.state != linear::InertiaEvidence::State::kObserved || in.zero != 0 ||
+        in.positive < 0 || in.negative < 0 || in.positive + in.negative != m ||
         (in.perturbed_pivots.has_value() && *in.perturbed_pivots != 0)) {
         return -1;
     }
@@ -229,11 +252,7 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
         b(i) = 1.0 + 0.5 * hash_uniform(static_cast<std::uint64_t>(i), 0x5EED);
     }
     Vec x = Vec::Zero(m);
-    try {
-        factor.solve(b, x);
-    } catch (const std::runtime_error &) {
-        return -1;
-    }
+    factor.solve(b, x);
     const Vec r = gram.apply(x, t, mask) - b;
     const double rn = r.lpNorm<Eigen::Infinity>();
     const double scale = anorm * x.lpNorm<Eigen::Infinity>() + b.lpNorm<Eigen::Infinity>();
@@ -345,16 +364,14 @@ RowDependence factor_row_dependence(const SpMatCM &M, double tau_lo, double coef
     // dense_policy stays kNever whatever SqpLinearOptions says:
     // this factor and the certificate K below rest their rounding-error
     // certificate on Pardiso's perturbed-pivot evidence, and moving that
-    // evidence source is a separate argument not made here.
+    // evidence source is a separate argument not made here. Order 1 is the exception
+    // (use_dense_factorization_at_order_one()).
     linear::SymmetricFactor::Options opts;
     opts.threads = 1;
     opts.pivot_perturbation_exponent = tol.gram_pivot_perturb_exp;
+    use_dense_factorization_at_order_one(opts, m);
     linear::SymmetricFactor factor(opts);
-    try {
-        factor.analyze(gram.upper());
-    } catch (const std::runtime_error &) {
-        return refuse(EqualityBasisRefusal::kCertificate);
-    }
+    factor.analyze(gram.upper());
     const std::vector<char> no_mask;
 
     // 1. The certificate.
@@ -406,11 +423,7 @@ RowDependence factor_row_dependence(const SpMatCM &M, double tau_lo, double coef
     bool converged = false;
     for (int step = 1; step <= kSubspaceMaxSteps && !converged; ++step) {
         Eigen::MatrixXd Y(m, width);
-        try {
-            factor.solve(Q, Y);
-        } catch (const std::runtime_error &) {
-            return refuse(EqualityBasisRefusal::kCertificate);
-        }
+        factor.solve(Q, Y);
         if (!Y.allFinite()) {
             return refuse(EqualityBasisRefusal::kSubspace);
         }
@@ -496,16 +509,12 @@ RowDependence factor_row_dependence(const SpMatCM &M, double tau_lo, double coef
     };
     Eigen::MatrixXd X;
     Eigen::MatrixXd R = MD;
-    try {
-        normal_solve(R, X);
-        for (int step = 0; step < kRefineSteps; ++step) {
-            R = MD - M * X;
-            Eigen::MatrixXd dX;
-            normal_solve(R, dX);
-            X += dX;
-        }
-    } catch (const std::runtime_error &) {
-        return refuse(EqualityBasisRefusal::kCertificate);
+    normal_solve(R, X);
+    for (int step = 0; step < kRefineSteps; ++step) {
+        R = MD - M * X;
+        Eigen::MatrixXd dX;
+        normal_solve(R, dX);
+        X += dX;
     }
     R = MD - M * X;
     if (!X.allFinite() || !R.allFinite()) {
@@ -548,8 +557,11 @@ struct EqualityBasis::Impl {
     Vec fixed_lower;            // l on S
     std::vector<char> is_fixed; // n
     SpMatCM C;                  // |B| x |D|
-    SpMatCM C_abs;              // |C|
-    // The lift and projection system K = [I_B C; C^T -I_D] (rows B then D): its
+    Vec units;                  // min(1, r_i), me entries; empty: all 1
+    Vec ub, ud;                 // the units of the rows of B and of D
+    SpMatCM Cs;                 // Ub C Ud^-1, what K is made of
+    SpMatCM Cs_abs;             // |Cs|
+    // The lift and projection system K = [I_B Cs; Cs^T -I_D] (rows B then D): its
     // upper triangle for the backend, the backend's factor, gamma_{w+1} of its
     // residual's rounding term (w = K's largest row count), the outward inflation of
     // the computed estimate (solve_k()), and the acceptance.
@@ -613,11 +625,11 @@ struct EqualityBasis::Impl {
         Vec y(nb + nd);
         if (absolute) {
             const Vec ax = x.cwiseAbs();
-            y.head(nb) = ax.head(nb) + C_abs * ax.tail(nd);
-            y.tail(nd) = C_abs.transpose() * ax.head(nb) + ax.tail(nd);
+            y.head(nb) = ax.head(nb) + Cs_abs * ax.tail(nd);
+            y.tail(nd) = Cs_abs.transpose() * ax.head(nb) + ax.tail(nd);
         } else {
-            y.head(nb) = x.head(nb) + C * x.tail(nd);
-            y.tail(nd) = C.transpose() * x.head(nb) - x.tail(nd);
+            y.head(nb) = x.head(nb) + Cs * x.tail(nd);
+            y.tail(nd) = Cs.transpose() * x.head(nb) - x.tail(nd);
         }
         return y;
     }
@@ -643,11 +655,15 @@ struct EqualityBasis::Impl {
     // side's (nk/2 + 4) u and u for the product by the factor, the first-order total
     // is <= (w + nk + 14) u. 4 (w + nk + 2) u exceeds that by 3 (w + nk) - 6 >= 3 u
     // (nk >= 2, w >= 1), which covers the factor's own formation and the second-order
-    // terms. Accepted iff
+    // terms. At nk = 1 (K = [-1], w = 1) scaled_norm() is exact, |v| / amax being 1 or 0, so
+    // (nk/2 + 3) u falls away on both sides: 9 u are left of the 16 u, and the inflation is
+    // 16 u. Accepted iff
     // est (1 + 4 (w + nk + 2) u) <= lift_forward_tol ||b||_2 as computed; `bound`
-    // receives the inflated estimate (+inf on a backend error or a non-finite value).
+    // receives the inflated estimate (+inf on a non-finite value).
     // The inflation is ~1e-12 relative even at nk ~ 1e4: it moves no decision away
     // from a knife edge, it only makes the comparison honest.
+    // False leaves `x` EMPTY when nothing was solved (b has no finite norm, or there is no
+    // factor), else it holds the refused iterate. What the backend throws passes.
     bool solve_k(const Vec &b, Vec &x, double &bound) const {
         bound = kInf;
         const double bn = scaled_norm(b);
@@ -656,29 +672,24 @@ struct EqualityBasis::Impl {
         }
         x = Vec::Zero(b.size());
         Vec dx = Vec::Zero(b.size());
-        try {
-            k_factor->solve(b, x);
-            for (int step = 0;; ++step) {
-                if (!x.allFinite()) {
-                    return false;
-                }
-                const Vec r = b - apply_k(x, false);
-                const Vec a = apply_k(x, true) + b.cwiseAbs();
-                const double est = (scaled_norm(r) + k_gamma * scaled_norm(a)) * k_inflate;
-                if (!std::isfinite(est)) {
-                    return false;
-                }
-                bound = est;
-                if (bound <= lift_forward_tol * bn || step == kLiftRefineSteps) {
-                    break;
-                }
-                dx.setZero();
-                k_factor->solve(r, dx);
-                x += dx;
+        k_factor->solve(b, x);
+        for (int step = 0;; ++step) {
+            if (!x.allFinite()) {
+                return false;
             }
-        } catch (const std::runtime_error &) {
-            bound = kInf;
-            return false;
+            const Vec r = b - apply_k(x, false);
+            const Vec a = apply_k(x, true) + b.cwiseAbs();
+            const double est = (scaled_norm(r) + k_gamma * scaled_norm(a)) * k_inflate;
+            if (!std::isfinite(est)) {
+                return false;
+            }
+            bound = est;
+            if (bound <= lift_forward_tol * bn || step == kLiftRefineSteps) {
+                break;
+            }
+            dx.setZero();
+            k_factor->solve(r, dx);
+            x += dx;
         }
         return bound <= lift_forward_tol * bn;
     }
@@ -689,9 +700,21 @@ EqualityBasis::~EqualityBasis() = default;
 EqualityBasis::EqualityBasis(EqualityBasis &&) noexcept = default;
 EqualityBasis &EqualityBasis::operator=(EqualityBasis &&) noexcept = default;
 
+void EqualityBasis::set_row_units(const Vec &units) { impl_->units = units; }
+
 void EqualityBasis::reset(Index me) {
     impl_ = std::make_unique<Impl>();
     impl_->set_identity(me);
+}
+
+void EqualityBasis::refuse(const SpMatRM &Je, EqualityBasisRefusal why) {
+    auto next = std::make_unique<Impl>();
+    next->n = Je.cols();
+    next->hash = hash_jacobian(Je);
+    next->set_identity(Je.rows());
+    next->verdict = EqualityBasisVerdict::kUndecidable;
+    next->refusal = why;
+    impl_ = std::move(next);
 }
 
 EqualityBasisVerdict EqualityBasis::verdict() const { return impl_->verdict; }
@@ -755,9 +778,14 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
             tol.pivot_factor, tol.gap_ratio, tol.coef_cap, tol.lift_forward_tol,
             tol.gram_pivot_perturb_exp));
     }
+    if (impl_->units.size() != 0 && impl_->units.size() != me) {
+        throw std::invalid_argument(fmt::format(
+            "EqualityBasis::compute: row units of size {}, expected {}", impl_->units.size(), me));
+    }
 
     auto next = std::make_unique<Impl>();
     Impl &b = *next;
+    b.units = impl_->units;
     b.n = n;
     b.hash = hash_jacobian(Je);
     b.is_fixed.assign(static_cast<std::size_t>(n), 0);
@@ -788,7 +816,8 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
         b.refusal = why;
         b.max_coef = 0.0;
         b.max_residual = 0.0;
-        b.C_abs = SpMatCM();
+        b.Cs = SpMatCM();
+        b.Cs_abs = SpMatCM();
         b.k_upper = SpMatRM();
         b.k_factor.reset();
         impl_ = std::move(next);
@@ -925,9 +954,25 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
             return;
         }
     }
-    b.C_abs = b.C.cwiseAbs();
+    b.ub = Vec::Ones(nb);
+    b.ud = Vec::Ones(nd);
+    if (b.units.size() != 0) {
+        for (Index k = 0; k < nb; ++k) {
+            b.ub(k) = b.units(b.retained[static_cast<std::size_t>(k)]);
+        }
+        for (Index j = 0; j < nd; ++j) {
+            b.ud(j) = b.units(b.dropped[static_cast<std::size_t>(j)]);
+        }
+    }
+    b.Cs = b.C;
+    for (Index j = 0; j < nd; ++j) {
+        for (SpMatCM::InnerIterator it(b.Cs, j); it; ++it) {
+            it.valueRef() = it.value() * b.ub(it.row()) / b.ud(j);
+        }
+    }
+    b.Cs_abs = b.Cs.cwiseAbs();
 
-    // K = [I_B C; C^T -I_D] through the backend: symmetric quasidefinite, so its
+    // K = [I_B Cs; Cs^T -I_D] through the backend: symmetric quasidefinite, so its
     // inertia is exactly (|B|, |D|, 0) and every symmetric ordering factors it
     // stably. Clean evidence (as the certificate's) and that inertia, then a
     // probe solve through the same estimate lift() and project_rhs() apply;
@@ -942,7 +987,7 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
         }
         for (Index j = 0; j < nd; ++j) {
             kt.emplace_back(static_cast<int>(nb + j), static_cast<int>(nb + j), -1.0);
-            for (SpMatCM::InnerIterator it(b.C, j); it; ++it) {
+            for (SpMatCM::InnerIterator it(b.Cs, j); it; ++it) {
                 kt.emplace_back(static_cast<int>(it.row()), static_cast<int>(nb + j), it.value());
                 ++row_count[static_cast<std::size_t>(it.row())];
                 ++row_count[static_cast<std::size_t>(nb + j)];
@@ -957,26 +1002,23 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
         b.k_inflate = 1.0 + 4.0 * static_cast<double>(w + nk + 2) * (0.5 * kEps);
         linear::SymmetricFactor::Options kopts;
         kopts.threads = 1;
+        use_dense_factorization_at_order_one(kopts, nk);
         b.k_factor = std::make_unique<linear::SymmetricFactor>(kopts);
-        bool clean = false;
-        try {
-            b.k_factor->analyze(b.k_upper);
-            const linear::FactorizeOutcome fo = b.k_factor->factorize(b.k_upper);
-            const linear::InertiaEvidence &in = fo.inertia;
-            clean = fo.status == linear::FactorizeOutcome::Status::kOk &&
-                    in.state == linear::InertiaEvidence::State::kObserved && in.zero == 0 &&
-                    in.positive == nb && in.negative == nd &&
-                    (!in.perturbed_pivots.has_value() || *in.perturbed_pivots == 0);
-        } catch (const std::runtime_error &) {
-            clean = false;
-        }
+        b.k_factor->analyze(b.k_upper);
+        const linear::FactorizeOutcome fo = b.k_factor->factorize(b.k_upper);
+        const linear::InertiaEvidence &in = fo.inertia;
+        bool clean = factorized(fo, "the lift's system") &&
+                     in.state == linear::InertiaEvidence::State::kObserved && in.zero == 0 &&
+                     in.positive == nb && in.negative == nd &&
+                     (!in.perturbed_pivots.has_value() || *in.perturbed_pivots == 0);
         Vec probe_b(nk);
         for (Index i = 0; i < nk; ++i) {
             probe_b(i) = 1.0 + 0.5 * hash_uniform(static_cast<std::uint64_t>(i), 0x11F7);
         }
         Vec probe_x;
         double probe_bound = kInf;
-        if (!clean || !b.solve_k(probe_b, probe_x, probe_bound)) {
+        clean = clean && b.solve_k(probe_b, probe_x, probe_bound);
+        if (!clean) {
             refuse(EqualityBasisRefusal::kLift);
             return;
         }
@@ -1021,7 +1063,8 @@ bool EqualityBasis::verify(const SpMatRM &Je) const {
 }
 
 void EqualityBasis::read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, double feas_tol,
-                              Vec &gap, std::vector<EqualityGapBand> &band) const {
+                              Vec &gap, std::vector<EqualityGapBand> &band,
+                              const Vec *row_units) const {
     const Impl &b = *impl_;
     const Index nd = static_cast<Index>(b.dropped.size());
     gap.resize(nd);
@@ -1033,6 +1076,12 @@ void EqualityBasis::read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, do
         throw std::invalid_argument(fmt::format(
             "EqualityBasis::read_gaps: ce {} / Je {}x{} / x {} disagree with the basis ({} x {})",
             ce.size(), Je.rows(), Je.cols(), x.size(), b.me, b.n));
+    }
+    const bool units = row_units != nullptr && row_units->size() > 0;
+    if (units && row_units->size() != b.me) {
+        throw std::invalid_argument(
+            fmt::format("EqualityBasis::read_gaps: row units of size {}, expected {}",
+                        row_units->size(), b.me));
     }
     Vec w = ce;
     if (!b.fixed.empty()) {
@@ -1047,8 +1096,12 @@ void EqualityBasis::read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, do
         double g = w(r);
         double scale = std::abs(w(r));
         double c1 = 0.0;
+        // What the row and those it is made of may be off by, in units of feas_tol.
+        double allowed = units ? (*row_units)(r) : 1.0;
         for (SpMatCM::InnerIterator ct(b.C, j); ct; ++ct) {
-            const double wk = w(b.retained[static_cast<std::size_t>(ct.row())]);
+            const Index k = b.retained[static_cast<std::size_t>(ct.row())];
+            const double wk = w(k);
+            allowed += std::abs(ct.value()) * (units ? (*row_units)(k) : 1.0);
             g -= ct.value() * wk;
             scale += std::abs(ct.value()) * std::abs(wk);
             c1 += std::abs(ct.value());
@@ -1059,7 +1112,7 @@ void EqualityBasis::read_gaps(const Vec &ce, const SpMatRM &Je, const Vec &x, do
             band[static_cast<std::size_t>(j)] = EqualityGapBand::kNonFinite;
         } else if (ag <= 10.0 * kEps * scale) {
             band[static_cast<std::size_t>(j)] = EqualityGapBand::kNoise;
-        } else if (ag <= feas_tol * (1.0 + c1)) {
+        } else if (ag <= feas_tol * (units ? allowed : 1.0 + c1)) {
             band[static_cast<std::size_t>(j)] = EqualityGapBand::kFeasible;
         } else {
             band[static_cast<std::size_t>(j)] = EqualityGapBand::kInconsistent;
@@ -1146,14 +1199,20 @@ bool EqualityBasis::project_rhs(const Vec &gamma, Vec &t, double *forward_bound)
     const Index nb = static_cast<Index>(b.retained.size());
     const Index nd = static_cast<Index>(b.dropped.size());
     Vec rhs(nb + nd);
-    rhs << Vec::Zero(nb), -gamma;
+    rhs << Vec::Zero(nb), -gamma.cwiseQuotient(b.ud);
     Vec x;
     double bound = kInf;
     const bool ok = b.solve_k(rhs, x, bound);
     if (forward_bound != nullptr) {
         *forward_bound = bound;
     }
-    t = b.C * Vec(x.tail(nd));
+    if (x.size() != rhs.size()) {
+        // Refused before anything was computed (a right-hand side of no finite norm): there is no
+        // answer to read. `bound` is +inf.
+        t = Vec::Zero(nb);
+        return false;
+    }
+    t = b.ub.cwiseProduct(Vec(b.Cs * Vec(x.tail(nd))));
     return ok && t.allFinite();
 }
 
@@ -1249,14 +1308,14 @@ bool EqualityBasis::lift(const Vec &lambda_B, Vec &out, double *forward_bound) c
     }
     const Index nd = static_cast<Index>(b.dropped.size());
     Vec rhs(nb + nd);
-    rhs << lambda_B, Vec::Zero(nd);
+    rhs << b.ub.cwiseProduct(lambda_B), Vec::Zero(nd);
     Vec x;
     double bound = kInf;
     bool ok = b.solve_k(rhs, x, bound);
     if (forward_bound != nullptr) {
         *forward_bound = bound;
     }
-    const Vec w = ok ? Vec(x.tail(nd)) : Vec::Zero(nd);
+    const Vec w = ok ? Vec(x.tail(nd).cwiseQuotient(b.ud)) : Vec::Zero(nd);
     const Vec lb = ok ? Vec(lambda_B - b.C * w) : lambda_B;
     ok = ok && lb.allFinite();
     out = Vec::Zero(b.me);
@@ -1318,6 +1377,31 @@ Vec EqualityRowSubsetModel::restrict(const Vec &full) const {
     return out;
 }
 
+Vec EqualityRowSubsetModel::over_every_row(const Vec &kept) const {
+    if (kept.size() != me()) {
+        throw std::invalid_argument(
+            fmt::format("EqualityRowSubsetModel::over_every_row: {} entries for {} kept rows",
+                        kept.size(), me()));
+    }
+    Vec out = Vec::Zero(model_.me());
+    for (std::size_t k = 0; k < rows_.size(); ++k) {
+        out(rows_[k]) = kept(static_cast<Index>(k));
+    }
+    return out;
+}
+
+std::optional<Vec> EqualityRowSubsetModel::take_every_row_at(const Vec &x) const {
+    std::optional<Vec> out;
+    for (Evaluated &at : evaluated_) {
+        if (at.x == x) {
+            out = std::move(at.ce);
+            break;
+        }
+    }
+    evaluated_.clear();
+    return out;
+}
+
 SpMatRM EqualityRowSubsetModel::restrict(const SpMatRM &full) const {
     SpMatRM out(me(), full.cols());
     Index nnz = 0;
@@ -1376,9 +1460,14 @@ void EqualityRowSubsetModel::eval_ce_in_place(const Vec &x, Vec &out) const {
     Vec full;
     model_.eval_ce_in_place(x, full);
     out = restrict(full);
+    evaluated_.push_back({x, std::move(full)});
 }
 void EqualityRowSubsetModel::eval_ci_in_place(const Vec &x, Vec &out) const {
     model_.eval_ci_in_place(x, out);
+    if (rows_.empty()) { // nobody asks for the equality rows of a model that keeps none
+        Vec none;
+        eval_ce_in_place(x, none);
+    }
 }
 void EqualityRowSubsetModel::eval_jac_e_in_place(const Vec &x, SpMatRM &out) const {
     SpMatRM full;
@@ -1395,11 +1484,15 @@ void EqualityRowSubsetModel::eval_hess_in_place(const Vec &x, double obj_scale, 
             fmt::format("EqualityRowSubsetModel::eval_hess: lambda_e has size {}, expected {}",
                         lambda_e.size(), me()));
     }
-    Vec full = Vec::Zero(model_.me());
-    for (std::size_t k = 0; k < rows_.size(); ++k) {
-        full(rows_[k]) = lambda_e(static_cast<Index>(k));
+    model_.eval_hess_in_place(x, obj_scale, over_every_row(lambda_e), lambda_i, out);
+}
+bool EqualityRowSubsetModel::declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i,
+                                               SpMatRM &hess) const {
+    if (!model_.declared_patterns(jac_e, jac_i, hess)) {
+        return false;
     }
-    model_.eval_hess_in_place(x, obj_scale, full, lambda_i, out);
+    jac_e = restrict(jac_e);
+    return true;
 }
 const Vec &EqualityRowSubsetModel::lower() const { return model_.lower(); }
 const Vec &EqualityRowSubsetModel::upper() const { return model_.upper(); }

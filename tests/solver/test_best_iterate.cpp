@@ -23,13 +23,16 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/core/stop.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/ipm/ipm_solver.h>
@@ -606,6 +609,114 @@ TEST(BestIterate, AnAcceptableReturnBestSolvePublishesTheBestItSubstituted) {
     expect_primary_is(r, *r.best_iterate);
 }
 
+namespace {
+
+// min 100 (x2 - x1^2)^2 + (1 - x1)^2, not defined for x1 > -0.7. With `row`, the row
+// 4 x1 + x2 <= 1e6, never active: its columns differ, so column scaling installs factors.
+struct RosenbrockBehindAWall final : hven::Nlp {
+    explicit RosenbrockBehindAWall(bool row = false) : row(row) {}
+    bool row;
+    hven::NlpDimensions dimensions() const override { return {2, row ? 1 : 0, row ? 2 : 0, 3}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-hven::kInfinity);
+        xu.setConstant(hven::kInfinity);
+        if (row) {
+            gl[0] = -hven::kInfinity;
+            gu[0] = 1.0e6;
+        }
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        if (x[0] > -0.7) {
+            throw hven::EvaluationError("not defined here");
+        }
+        const double t = x[1] - x[0] * x[0];
+        return 100.0 * t * t + (1.0 - x[0]) * (1.0 - x[0]);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef out) const override {
+        const double t = x[1] - x[0] * x[0];
+        out << -400.0 * x[0] * t - 2.0 * (1.0 - x[0]), 200.0 * t;
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef out) const override {
+        if (row) {
+            out[0] = 4.0 * x[0] + x[1];
+        }
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        if (row) {
+            r << 0, 0;
+            c << 0, 1;
+        }
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef out) const override {
+        if (row) {
+            out << 4.0, 1.0;
+        }
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1, 1;
+        c << 0, 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef x, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef out) const override {
+        out << 1200.0 * x[0] * x[0] - 400.0 * x[1] + 2.0, -400.0 * x[0], 200.0;
+        out *= obj_factor;
+    }
+    std::string name() const override { return "RosenbrockBehindAWall"; }
+};
+
+} // namespace
+
+// The same where a failure exit of the SQP engine returned the best iterate and is then reported
+// kAcceptable, because that point passes the acceptable tolerances.
+TEST(BestIterate, AFailureExitReportedAcceptablePublishesTheBestItSubstituted) {
+    Problem problem(std::make_shared<RosenbrockBehindAWall>());
+    SqpOptions o = quiet_sqp();
+    o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
+    o.termination.acceptable_stationarity_tol = 10.0;
+    Eigen::VectorXd x0(2);
+    x0 << -1.2, 1.0;
+    const hven::SqpResult r = SqpSolver(o).solve(problem, x0);
+    ASSERT_EQ(r.status, SolveStatus::kAcceptable) << r.message;
+    ASSERT_NE(r.message.find("the solve stopped at a point"), std::string::npos) << r.message;
+    ASSERT_TRUE(r.returned_best_iterate);
+    ASSERT_TRUE(r.best_iterate.has_value());
+    EXPECT_EQ(r.best_iterate->f, r.f);
+    expect_primary_is(r, *r.best_iterate);
+
+    // Without the substitution an acceptable solve carries no best iterate.
+    o.common.return_best = hven::ReturnBest::kNever;
+    const hven::SqpResult last = SqpSolver(o).solve(problem, x0);
+    ASSERT_EQ(last.status, SolveStatus::kAcceptable) << last.message;
+    EXPECT_FALSE(last.returned_best_iterate);
+    EXPECT_FALSE(last.best_iterate.has_value());
+}
+
+// The same on a column-scaled solve, which also sets the best iterate aside with the exit before
+// the label: the result must still hold the best iterate itself.
+TEST(BestIterate, AColumnScaledFailureExitReportedAcceptableKeepsTheBestItSubstituted) {
+    Problem problem(std::make_shared<RosenbrockBehindAWall>(true));
+    SqpOptions o = quiet_sqp();
+    o.column_scaling = hven::SqpColumnScaling::kAlways;
+    o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
+    o.termination.acceptable_stationarity_tol = 10.0;
+    Eigen::VectorXd x0(2);
+    x0 << -1.2, 1.0;
+    const hven::SqpResult r = SqpSolver(o).solve(problem, x0);
+    ASSERT_TRUE(r.scaling.columns_active) << "PREMISE: the column factors are installed";
+    ASSERT_EQ(r.status, SolveStatus::kAcceptable) << r.message;
+    ASSERT_NE(r.message.find("the solve stopped at a point"), std::string::npos) << r.message;
+    ASSERT_TRUE(r.returned_best_iterate);
+    ASSERT_TRUE(r.best_iterate.has_value());
+    EXPECT_TRUE(bit_equal(r.x, r.best_iterate->x));
+    EXPECT_TRUE(bit_equal(r.lambda, r.best_iterate->lambda));
+    EXPECT_TRUE(bit_equal(r.g, r.best_iterate->g));
+    EXPECT_EQ(r.best_iterate->f, r.f);
+    // The scaled solve measures the bound prices again on the caller's model.
+    ASSERT_EQ(r.z.size(), r.best_iterate->z.size());
+    EXPECT_LE((r.z - r.best_iterate->z).cwiseAbs().maxCoeff(),
+              1e-9 * (1.0 + r.z.cwiseAbs().maxCoeff()));
+}
+
 // An iterate whose criterion equals the old sentinel value is a recorded one.
 TEST(BestIterate, AnIterateScoringTheOldSentinelValueIsRecorded) {
     Problem problem(std::make_shared<ConstantObjective>());
@@ -802,19 +913,37 @@ TEST(BestIterate, TheReturnedPointsDiagnosticsAreOneStoredValue) {
     EXPECT_TRUE(same_scalar(r.best_iterate->stationarity, r.stationarity));
     EXPECT_TRUE(same_scalar(r.best_iterate->feasibility, r.feasibility));
     EXPECT_TRUE(same_scalar(r.best_iterate->complementarity, r.complementarity));
-    // A different point, multiplier, bound price or row value: two measurements, both kept.
-    for (int which = 0; which < 4; ++which) {
+    // A different point, multiplier or bound price: two measurements, both kept.
+    for (int which = 0; which < 3; ++which) {
         SolveResult other = r;
         other.best_iterate = best;
         Eigen::VectorXd &v = which == 0   ? other.best_iterate->x
                              : which == 1 ? other.best_iterate->lambda
-                             : which == 2 ? other.best_iterate->z
-                                          : other.best_iterate->g;
+                                          : other.best_iterate->z;
         v[0] = std::nextafter(v[0], 1e300);
         hven::detail::carry_returned_point_diagnostics(other);
         EXPECT_TRUE(same_scalar(other.best_iterate->stationarity, 9e-3)) << which;
         EXPECT_TRUE(same_scalar(other.best_iterate->complementarity, 7e-5)) << which;
     }
+    // One point has one row value, the result's, whatever the multipliers are; a row the result has
+    // no value for keeps its own.
+    const double measured = std::nextafter(4.0, 5.0);
+    for (const bool same_prices : {true, false}) {
+        SolveResult other = r;
+        other.best_iterate = best;
+        other.best_iterate->g[0] = measured;
+        if (!same_prices)
+            other.best_iterate->lambda[0] = -0.25;
+        hven::detail::carry_returned_point_diagnostics(other);
+        EXPECT_EQ(other.best_iterate->g[0], 4.0);
+        EXPECT_TRUE(same_scalar(other.best_iterate->stationarity, same_prices ? 1e-3 : 9e-3));
+    }
+    SolveResult unmeasured = r;
+    unmeasured.best_iterate = best;
+    unmeasured.g[0] = std::numeric_limits<double>::quiet_NaN();
+    hven::detail::carry_returned_point_diagnostics(unmeasured);
+    EXPECT_EQ(unmeasured.best_iterate->g[0], 4.0);
+    EXPECT_TRUE(same_scalar(unmeasured.best_iterate->stationarity, 9e-3));
     // No best iterate: nothing to carry.
     SolveResult none = r;
     none.best_iterate.reset();

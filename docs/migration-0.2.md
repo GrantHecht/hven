@@ -102,7 +102,7 @@ Behaviour changes (stop path only; a solve nobody stops is bitwise unchanged):
 | IPM: a `SolveBudget::stop` request landing while restoration (proximal or nested l1) was active returned the restoration iterate | returns the point restoration was entered from (taken before the entry's multiplier initialisation: its `x`, `lambda`, `z`, `f`, diagnostics and `g`), and `message` ends "; returned the point before feasibility restoration". A callback `kStop` on a `recovering` event is unchanged: the point that event showed | a consumer that read `result.x` after a token stop as "the iterate restoration was working on" reads it as the last non-restoration point; filter on `IterationEvent::recovering` to tell which kind of point a callback is being shown |
 | IPM: the `warm_start` of such a stop | the entry point's, with no polish extension (the same conservative capture every restoration-flagged exit takes) | none |
 | SQP: a stop (callback `kStop` on a depth-1 event, or a requested token) inside the restoration sub-solve returned the restored point `x_r` (or resumed first and stopped at the next major) | the token is forwarded into the sub-solve; a stop that cuts the sub-solve short ends the solve `kInterrupted` at the point restoration was entered from (the requesting major's iterate and multipliers), never resumes, earns no certificate, and sets `returned_pre_restoration_point` | a consumer that read `result.x` after such a stop as the restored point reads the requesting iterate; the sub-solve's own point is no longer returned |
-| SQP: a callback `kStop` on the restoration sub-solve's converged terminal row exited `kInterrupted` around the certificate it had earned | converged beats stop inside the sub-solve, so the stop is a no-op for it: the exit is the unstopped run's (`kInfeasible` at `x_r`, `infeasibility_certified`, `(x, lambda, z)` the certificate), as the token already behaved on that row. When that phase instead resumes (a feasible restored point), the latched stop ends the solve at the restored point at its next boundary, `returned_pre_restoration_point` false | a consumer that treated `kInterrupted` + `infeasibility_certified` as the pair for this row reads `kInfeasible` |
+| SQP: a callback `kStop` on the restoration sub-solve's converged terminal row exited `kInterrupted` around the certificate it had earned | converged beats stop inside the sub-solve, so the stop is a no-op for it: the exit is the unstopped run's (`kInfeasible` at `x_r`, `infeasibility_certified`, `(x, lambda, z)` the certificate), as the token already behaved on that row. When that phase instead resumes (a feasible restored point), the latched stop ends the solve at the restored point at its next boundary, `returned_pre_restoration_point` false | a consumer that treated `kInterrupted` + `infeasibility_certified` as the pair for this row reads `kInfeasible`. Since 0.2.3 this holds only where the phase claims no infeasibility: where it would, the second-order check is due, and the stop in force ends the solve `kInterrupted`, not certified |
 | SQP: a token stop during restoration took effect only when the sub-solve returned (G1's interim note) | takes effect at the sub-solve's own next boundary | none; the interim caveat is gone |
 | the interior-point `set_iteration_callback` documentation called nested l1 restoration "silent" | corrected: restoration is in place and its rows are delivered with `recovering` set | none |
 | `IterationEvent` positional aggregate initialisation | `recovering` is the second member, so a positional `IterationEvent{iteration, phase, ...}` shifts by one | use designated initialisers, or insert `false` after `iteration` |
@@ -465,11 +465,11 @@ bitwise unchanged.
 | `IpmOptions::termination.acceptable_barrier_tol` | `termination.acceptable_complementarity_tol` | rename (Q7) |
 | `IpmOptions::termination.divergence_kkt_tol` | `termination.divergence_stationarity_tol` | rename (Q7) |
 | `IpmOptions::termination.divergence_barrier_tol` | `termination.divergence_complementarity_tol` | rename (Q7) |
-| `SqpResult::engine_seconds` | `SqpResult::timing.engine_seconds` (`SqpTiming`) | prefix (R4); both results read `result.timing.*` |
+| `SqpResult::engine_seconds` | `SqpResult::timing.engine_seconds` (`SqpTiming`) | prefix; both results read `result.timing.*` |
 | `ipm_worker_options(o)` | `worker_options(o)` | rename; a `worker_options(SqpOptions)` overload is new (threads 1, silent) |
 | `SqpSolver::ssn_tier_threads()`, `ipqp_tier_threads()` | `detail::SqpSolverAccess::ssn_tier_threads(solver)`, `ipqp_tier_threads(solver)` | moved off the public handle; test introspection |
-| (none) | `SqpCounters::payload_ignored` | new (R7): 1 when a non-empty warm start (payload or native) was ignored because `common.start_level` is kCold; appended last, so `sqp.solve.end`'s counters object gains one trailing key |
-| (none) | `IpmCounters::start_level_used` | new (R7): the level the payload was applied at -- kWarm (its point), kSeeded (multipliers only, set when the phase they seed is reached), else kCold |
+| (none) | `SqpCounters::payload_ignored` | new: 1 when a non-empty warm start (payload or native) was ignored because `common.start_level` is kCold; appended last, so `sqp.solve.end`'s counters object gains one trailing key |
+| (none) | `IpmCounters::start_level_used` | new: the level the payload was applied at -- kWarm (its point), kSeeded (multipliers only, set when the phase they seed is reached), else kCold |
 | (none) | `IpmCounters::inertia_corrections` | new (design 2.1): inertia-correction factorizations the iteration ladders took, whole solve |
 | SQP `last_result().z` empty | the bound multipliers at the returned point | read off the iterate's last evaluation (no model call); empty when the solve holds none for that point |
 
@@ -598,7 +598,8 @@ What each value does, on both engines:
 - `kOnAnyNonOptimal` adds every other non-optimal exit (kStalled, kDiverging, kNumericalError,
   kAcceptable). The SQP gains it here: its non-finite iterate and subproblem-failure exits and its
   restoration exits now return the best iterate in full when one was recorded, as the interior-point
-  engine does. The IPM gains `kOnLimit` (it had only the all-or-nothing bool).
+  engine does (from 0.2.3 a `kNonFiniteIterate` exit that comes only from a failed final measurement
+  of a scaled solve keeps its last accepted iterate). The IPM gains `kOnLimit` (it had only the all-or-nothing bool).
 - **A kInfeasible exit never substitutes**, certified or not, and neither does kInterrupted or
   kOptimal. A best point is not evidence about infeasibility.
 - The interior-point engine's work and time limit exits under return-best used to claim
@@ -607,7 +608,9 @@ What each value does, on both engines:
 
 "Best" is one ordering on both engines, always (no override): smaller
 feasibility measure first (each engine's own convergence measure: the IPM's
-`max(equality, inequality)`, the SQP's `feasibility`), every point within `common.feasibility_tol`
+`max(equality, inequality)`, since 0.2.3 with the violation of the declared variable bounds, the
+SQP's `feasibility`, since 0.2.3 in your units on a scaled solve), every point within
+`common.feasibility_tol`
 tied, then the smaller objective; a later point replaces the best only if strictly better. Before,
 the IPM default compared the equality residual alone with `<=` (on a problem with no equalities it
 picked the latest iterate) and the SQP compared (l1 violation, f) with no band.
@@ -1162,7 +1165,8 @@ unchanged (reporting only); `docs/notes/2026-11-m8-rf1-design.md` section 1 has 
   `acceptable_equality_tol` 1e-3, `acceptable_inequality_tol` 1e-3, `acceptable_complementarity_tol` 1e-3;
   each finite, > 0 and >= its convergence tolerance. Same dumped names as the IPM's.
 - Restoration sub-solves are never relabelled (`restoration_sub_status` keeps its values).
-- A relabelled exit carries no `best_iterate`, as no kAcceptable does.
+- A relabelled exit carries `best_iterate` only where that is the returned point
+  (`returned_best_iterate`), as every kAcceptable does.
 
 ## The walk QP's release re-admission and its certificate (M8)
 
@@ -1311,8 +1315,8 @@ default, which is the removed field's default, so a caller that never set them s
 | a negative, NaN or infinite `restoration_proximity` refused by the solver's `validate()` ("... 0 is OFF") | refused at `set` by the registry's range check ("experimental option 'sqp.restoration_proximity' (v) must be finite, >= 0"), and re-checked by `validate()`; `restoration_proximity > 0` with `QnMode::kLbfgsDamped` is still refused by `validate()`, the message now naming `sqp.restoration_proximity` |
 
 Naming a removed field is a compile error; replace the assignment by the `set` call. An interior-point
-options object refuses the three keys as SQP-only. Rebuild: `SqpOptions` and `SqpAdvancedOptions`
-change size.
+options object refuses the three keys as SQP-only. 0.2.3 removes all three again: they throw at
+`set`, and leaving them out is the solve with them off. Rebuild: `SqpOptions` and `SqpAdvancedOptions` change size.
 
 ## Why a QP subproblem ended `kInexact` (M8)
 
@@ -1440,11 +1444,13 @@ wrong-signed at their active upper bounds. Before: `complementarity = 2 x (5 - 1
 `stationarity = 0`. After: `complementarity = 0`, `stationarity = 2`. Solver behaviour (iterates,
 statuses, counters, `SqpResult::convergence`) does not change.
 
-Known limitation, stated plainly: the SQP's termination test contains no bound-complementarity
-term -- bounds enter it only through its sign-tolerant stationarity, at the engine's own activity
-tolerance and units -- so the engine's convergence test and the reported diagnostic are not yet one
-function. A `kOptimal` SQP solve bounds `SqpResult::convergence`, not by itself the reported
-`complementarity`, which on a problem with bounds can be the larger.
+A limitation of releases before 0.2.3: the SQP's termination test contained no
+bound-complementarity term -- bounds entered it only through its sign-tolerant stationarity, at the
+engine's own activity tolerance and units. In those releases a `kOptimal` SQP solve bounded
+`SqpResult::convergence`, not by itself the reported `complementarity`, which on a problem with
+bounds could be the larger. From 0.2.3 the test also charges a bound's price times the distance to
+that bound, where the variable is within `common.feasibility_tol` of it; a price that pays for a
+side the variable is not near stays in the stationarity.
 
 Comparable solvers: Ipopt keeps two nonnegative bound multipliers and never produces a
 wrong-signed price, so its products are the sign split above. SNOPT's user guide (Major optimality

@@ -8,8 +8,11 @@
 #include <memory>
 #include <optional>
 
+#include <Eigen/Core>
+
 #include <hven/core/types.h>
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
+#include <hven/detail/qp/low_rank_hessian.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
 #include <hven/detail/qp/ssn/ssn_engine.h>
@@ -19,13 +22,12 @@
 
 namespace hven::detail {
 
-/// Consecutive non-zero-step skips that reset the window (design m7-qn-design.md section 3). A
-/// zero-step skip neither advances nor clears the streak: near a solution every step is zero,
-/// and those skips say nothing about the pairs (design m7-qn-design.md section 3, the skip rule).
+/// Refused updates in a row, whatever the reason, that reset the matrix. Five is a choice, not a
+/// derived value.
 inline constexpr Index kQnSkipResetStreak = 5;
 
-/// Offers (s, y) on the leading qn.dimension() entries; the kQnSkipResetStreak-th consecutive
-/// non-zero-step skip resets the window (ResetReason::kConsecutiveSkips) and clears the streak.
+/// Offers (s, y) on the leading qn.dimension() entries; the kQnSkipResetStreak-th refusal in a
+/// row resets the matrix (ResetReason::kConsecutiveSkips) and clears the streak.
 UpdateOutcome offer_pair_with_skip_reset(QnModel &qn, Index &skip_streak, const Vec &s,
                                          const Vec &y, double x_inf);
 
@@ -54,12 +56,30 @@ class QnLiftBridge {
 
     const QnModel &model() const { return *qn_; }
     Index n_struct() const { return n_struct_; }
+    /// Whether the Hessian may be declared convex: the model's own verdict
+    /// (QnModel::positive_definite()), false where the model does not read positive definite by
+    /// its margin.
+    bool declares_convex_hessian() const;
 
     /// Drop the cached lifts: B has moved.
     void invalidate();
 
     /// The lifted problem the engines see for `qp` (cached as above).
     const QpProblem &lift_of(const QpProblem &qp);
+
+    /// The caller's problem with H = S (n x n, upper triangle, only the entries of S on the first
+    /// n_struct variables; zeros past n_struct). The reference is to storage this object keeps,
+    /// rebuilt on every call. Called once for each kernel solve; the tally counts the subproblem.
+    const QpProblem &with_scalar_hessian(const QpProblem &qp);
+
+    /// Whether the model's own Hessian data (sigma, diag, base, U, theta, V) are finite, read
+    /// without building a lift.
+    bool hessian_data_finite() const;
+
+    /// The LowRankHessian view for KernelQpRequest where the Hessian has at least one auxiliary
+    /// column (u or v), else null: the kernel then receives the problem as without the low-rank
+    /// part.
+    const LowRankHessian *low_rank();
 
     /// -(g^T p + 1/2 p^T B p), B acting on p's leading n_struct entries (trailing columns carry
     /// no curvature) -- `predicted_decrease`'s QN form.
@@ -88,11 +108,13 @@ class QnLiftBridge {
     /// lambda_i exactly mi either way.
     bool ipqp_seed_usable(const IpqpSeed &seed, const QpProblem &qp) const;
 
-    /// What the lifted solves reported since the last take_tally(): the widest lift built
-    /// (r+ + r-), the solves whose engine reported a wrong-inertia reading, and the lifts built
-    /// while the model did not read positive definite (QnModel::positive_definite(): rounding
-    /// can push the eigen form's smallest eigenvalue to or below zero) -- both bug flags; and the
-    /// number of variables the model carries (QnModel::carried_dimension(), set by take_tally()).
+    /// What the solved subproblems reported since the last take_tally(): the most columns of U and
+    /// V together that any subproblem's Hessian had (lift_rank_peak; counted in lifted() and in
+    /// with_scalar_hessian(), once for each kernel solve), the solves whose engine reported a
+    /// wrong-inertia reading (kwrong_seen, a bug flag), and the kernel solves and lifts whose model
+    /// did not read positive definite by the margin (nonpd_seen, QnModel::positive_definite();
+    /// counted in the same two places); and the number of variables the model carries
+    /// (QnModel::carried_dimension(), set by take_tally()).
     struct Tally {
         Index lift_rank_peak = 0;
         Index kwrong_seen = 0;
@@ -122,6 +144,8 @@ class QnLiftBridge {
     std::array<Slot, 2> slots_;
     std::uint64_t clock_ = 0;
     Tally tally_;
+    QpProblem matrix_qp_;
+    LowRankHessian low_rank_;
 };
 
 } // namespace hven::detail

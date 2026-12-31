@@ -8,14 +8,15 @@
 //
 // CLAUDE.md section 4: every refusal is a single `throw std::invalid_argument(fmt::format(...))`
 // naming the key. The range test is written in the negated-acceptance form (`!(v > lo)`), which
-// refuses NaN under the library's SAFER_FAST flag regime (`-fno-finite-math-only`; the reasoning
-// is recorded in src/sqp/sqp_options.cpp).
+// refuses NaN in every HVEN_FP_MODE, because none has finite-math-only (the reasoning is recorded
+// in src/sqp/sqp_options.cpp).
 //
 // THE TAG-FREE RULE: this file expands the key list's macro with its own row macros and never
 // includes <hven/experimental/options.h>; the library defines no tag type.
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -25,6 +26,10 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
+
+#if defined(__APPLE__)
+#include <xlocale.h>
+#endif
 
 #include <fmt/format.h>
 
@@ -432,6 +437,40 @@ ExperimentalValue convert(const Key &k, const ExperimentalValue &v) {
     throw std::invalid_argument(fmt::format("experimental option '{}': unknown type", name));
 }
 
+// Whether the whole text is one double, by the rules of std::from_chars. Apple's libc++ has that
+// function for floating point only from macOS 26 on, so there strtod_l reads the text in the C
+// locale (a null locale), after what it alone would accept has been refused.
+bool parse_double(std::string_view text, double &value) {
+    double parsed = 0.0;
+#if defined(__APPLE__)
+    if (text.empty() || text.front() == '+' || text.front() == ' ' || text.front() == '\t' ||
+        text.front() == '\n' || text.front() == '\v' || text.front() == '\f' ||
+        text.front() == '\r')
+        return false;
+    const std::string_view magnitude = text.front() == '-' ? text.substr(1) : text;
+    if (magnitude.starts_with("0x") || magnitude.starts_with("0X"))
+        return false;
+
+    std::string copy(text);
+    char *end = nullptr;
+    const int old_errno = errno;
+    errno = 0;
+    parsed = strtod_l(copy.c_str(), &end, nullptr);
+    const int error = errno;
+    errno = old_errno;
+    if (end != copy.data() + copy.size() ||
+        (error == ERANGE && (std::isinf(parsed) || parsed == 0.0)))
+        return false;
+#else
+    const auto [end, error] =
+        std::from_chars(text.data(), text.data() + text.size(), parsed, std::chars_format::general);
+    if (error != std::errc() || end != text.data() + text.size() || text.empty())
+        return false;
+#endif
+    value = parsed;
+    return true;
+}
+
 ExperimentalValue parse(const Key &k, std::string_view text) {
     const std::string_view name = k.identity.name;
     switch (k.identity.type) {
@@ -454,8 +493,7 @@ ExperimentalValue parse(const Key &k, std::string_view text) {
     }
     case ExperimentalType::kDouble: {
         double d = 0.0;
-        const auto [p, ec] = std::from_chars(text.data(), text.data() + text.size(), d);
-        if (ec != std::errc() || p != text.data() + text.size() || text.empty()) {
+        if (!parse_double(text, d)) {
             throw std::invalid_argument(
                 fmt::format("experimental option '{}' takes a double; got '{}'", name, text));
         }

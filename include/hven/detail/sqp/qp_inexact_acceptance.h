@@ -20,25 +20,30 @@
 //   NEVER when the sign conjunct failed at all -- whichever condition the reading names first
 //   (TerminalCertificate::fails) -- nor when the answer's own multipliers read past the SQP's
 //   optimality_tol in the NLP's absolute stationarity units (TerminalCertificate::dual_sign:
-//   |lambda_j^-| max(1, ||a_j||inf), bounds |z_i^-|; the reading the NLP termination's dual-sign
-//   conjunct takes, so an accepted answer never by itself fails it and no global data scale
-//   dilutes it) (Murray-Prieto: a stationary point with a wrong-signed member is not a usable
-//   direction until the sign is repaired);
+//   |lambda_j^-| max(1, ||a_j||inf), bounds |z_i^-|; over the rows it is the reading that the NLP
+//   termination's dual-sign conjunct takes, so an accepted answer never by itself fails it and no
+//   global data scale dilutes it; that conjunct reads no bound, for the NLP prices the bounds
+//   itself and has a wrong one in its stationarity) (Murray-Prieto: a stationary point with a
+//   wrong-signed member is not a usable direction until the sign is repaired);
 //   and, when the answer's second order is unverified (an H not known convex whose inertia read
 //   at the answer was not a clean agreement), only with nonnegative curvature along the answer,
-//   x'Hx >= 0 (for a step subproblem x is the step d).
+//   x'Hx >= 0 (for a step subproblem x is the step d). This last condition is not asked where the
+//   answer is a step and no more (QpInexactBounds::step_only).
 //
 // The bound is the stage-A invariant `kCert x qp_tol <= sqp_tol / 10` carried from "certified"
 // to "usable". The invariant holds at the defaults (qp 1e-9 against SQP 1e-6); a caller who
 // loosens the qp.* tolerances weakens the QP's certificates and this bound with them, and the
 // NLP's claims stay guarded by the NLP test, its dual-sign conjunct included (deriving the QP
 // tolerances from the SQP's is queued as separate work: docs/notes/2026-12-qp-certificate-driver-
-// contract.md section 7). A defect a decade under the NLP's own resolution is
-// invisible to every NLP test,
-// and because the NLP's optimality measure exceeds its tolerance at every non-terminal iterate,
-// the rule is a subset of the inexact-SQP termination tests (Byrd-Curtis-Nocedal 2008 Test I;
-// Curtis-Johnson-Robinson-Waechter 2014 (2.17)) at kappa = 0.1, the funnel supplying the model
-// reduction. It names no gray-row constant and no far-field forcing term.
+// contract.md section 7). The readings S and D are relative to the data scale
+// s = max(1, ||g||inf, ||Hx||inf), the NLP's test of the stationarity is absolute. So only where s
+// is near 1 is an accepted defect a decade under the NLP's own resolution and invisible to its
+// tests; where s is large it can be s times larger, and the NLP's test, which prices anew, sees it.
+// The rule follows the idea of the inexact-SQP termination tests (Byrd-Curtis-Nocedal 2008 Test I;
+// Curtis-Johnson-Robinson-Waechter 2014 (2.17)), with kappa = 0.1. It is not one of them: they
+// also ask for a reduction of their merit function's model, and here the funnel judges the step.
+// So their convergence results are not claimed. It names no gray-row constant and no far-field
+// forcing term.
 //
 // An ACCEPTED answer is an ordinary step: the caller treats it exactly as a certified one
 // (multipliers adopted, SOC and radius growth allowed); its QpSolution::certificate still reads
@@ -93,14 +98,26 @@ struct QpInexactBounds {
     double stationarity = 0.0;    ///< S: stationarity
     double complementarity = 0.0; ///< C
     /// D: the certificate's own tau_D, never widened toward the SQP tolerance -- a sign failing
-    /// the certificate is refused (R1).
+    /// the certificate is refused.
     double sign = 0.0;
-    /// R2': the SQP's optimality_tol, against TerminalCertificate::dual_sign (absolute).
+    /// The SQP's optimality_tol, against TerminalCertificate::dual_sign (absolute).
     double dual_sign = 0.0;
     /// Set on a SCALED solve: the dual-sign reading is re-taken in the caller's units
-    /// (caller_dual_sign) before the verdict, so it is the quantity the NLP's own conjunct reads.
+    /// (caller_dual_sign) before the verdict, so over the rows it is the quantity the NLP's own
+    /// conjunct reads.
     bool caller_units = false;
     DualSignUnits units;
+    /// The answer is a step to try, with its multipliers, and no word by itself: its second order
+    /// is not asked (x'Hx < 0 is no refusal). The first-order readings are asked all the same. Set
+    /// for the active-set kernel in its main subproblems, second-order corrections and the check at
+    /// an optimal end.
+    /// Not for an elastic rung. A refused rung is used only if its step lowers the elastic model by
+    /// an estimate with its own multipliers, and it is marked (KernelQpAnswer::taken_refused): it
+    /// does not count as evidence that a larger weight gains nothing, which can only request
+    /// restoration, and its step is handed on only if it meets the rows or lowers their linearized
+    /// violation. The mark has no part in the status kInfeasible or in infeasibility_certified;
+    /// restoration makes its own tests for those.
+    bool step_only = false;
 };
 
 /// @brief The bounds for a driver whose QP engine is configured with @p qp and whose own
@@ -116,7 +133,9 @@ enum class QpInexactVerdict {
     kRefusedSign,    ///< the sign conjunct failed (first or not), or dual_sign past optimality_tol
     kRefusedReading, ///< a first-order reading past its bound (NaN included), or a reason
                      ///< that is not an inexact one
-    kRefusedCurvature, ///< second order unverified and x'Hx < 0 (or NaN) along the answer
+    /// Second order unverified and x'Hx < 0 (or NaN) along the answer; not with
+    /// QpInexactBounds::step_only.
+    kRefusedCurvature,
 };
 
 /// @brief The public name of a verdict (QpInexactDisposition), one to one.
@@ -160,6 +179,12 @@ void count_qp_inexact(SqpCounters &total, const TerminalCertificate &cert, QpIne
 /// @return true iff @p qs was kInexact and was accepted.
 bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite site,
                         SqpCounters &total);
+
+/// @brief A kInexact answer that the rule refuses and that is taken all the same
+///        (KernelQpAnswer::taken_refused): counted and marked as an accepted one (not counted if
+///        its reason is a wrong sign), and it leaves as kOptimal with its multipliers. A kInexact
+///        answer only.
+void take_refused_qp_inexact(QpSolution &qs, QpInexactSite site, SqpCounters &total) noexcept;
 
 /// @brief A tier-3 face refinement's outcome as the driver consumes it: true iff the refined
 ///        answer replaces the tier's -- kOptimal, or kInexact accepted by the rule (counted at

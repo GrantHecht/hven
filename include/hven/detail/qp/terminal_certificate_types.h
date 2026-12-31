@@ -101,8 +101,10 @@ struct TerminalCertificate {
     /// The deciding inertia verdict was a clean agreeing kOk (or H convex). A legacy decision
     /// input, meaningful only when `read`; the report is QpSolution::second_order.
     bool inertia_trusted = true;
-    /// Working members whose multiplier is at most tau_D of the data scale (reported, never
-    /// refused: the working face's null space is then smaller than the critical cone).
+    /// Working members whose computed multiplier is at most tau_D of the data scale (reported,
+    /// never refused: the working face's null space is then smaller than the critical cone). 0 does
+    /// not show that the two spaces agree: rounding can put a multiplier that is exactly zero
+    /// above this limit.
     Index weakly_active = 0;
     /// Active columns whose bound multiplier the re-price moved past the column's rounding floor.
     Index repriced = 0;

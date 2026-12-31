@@ -18,7 +18,10 @@
 
 #include "model/support/hs_problems.h"
 #include "solver/support/iteration_record_eq.h"
+#include "support/sqp_walk.h"
 #include "trace/support/trace_battery.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace {
 
@@ -80,7 +83,7 @@ TEST(IterationHistory, HsBatteryHistoryIsTheDepthZeroIterStreamOnBothEngines) {
         }
         {
             const auto p = test_support::make_hs(hs);
-            SqpSolver solver(sqp_opts());
+            SqpSolver solver(with_sqp_walk(sqp_opts()));
             CaptureSink sink;
             solver.attach_trace(&sink);
             try {
@@ -164,7 +167,7 @@ TEST(IterationHistory, SqpRowCarriesTheRunningFactorizationCount) {
     for (const BatteryCase &c : battery()) {
         SCOPED_TRACE(c.name);
         Problem problem(c.make());
-        SqpSolver solver(sqp_opts());
+        SqpSolver solver(with_sqp_walk(sqp_opts()));
         const SqpResult r = solver.solve(problem, c.start());
         ASSERT_GE(r.history.size(), 2u);
         Index prev = 0;

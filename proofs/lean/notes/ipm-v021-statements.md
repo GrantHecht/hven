@@ -89,8 +89,9 @@ def ShapeOK (ExcOK : Exc → FSt X → FSt X → Prop) : Prop := ∀ e st st', E
   `WB_theorem1`.
 - `AlphaMin.lean`: `alphaMin`, `switching_iff`, `alphaMin_no_switching`, `alphaMin_models_fail`,
   `alphaMin_pos`, `backtracking_finite`. These make the α_min trigger legitimate (WB05 §2.3 (a),
-  (b)). `FunnelConvergence.lean`: `wb_cert`, and `wb_cert_alphaMin`, whose `hα` the ladder now
-  supplies.
+  (b)). `FunnelConvergence.lean`: `wb_cert`, and `wb_cert_alphaMin`, whose `hα` the ladder
+  supplies for every rung after the first. The first rung is exempt from `α_min`; `wb_cert`, with
+  its slope bound, covers it.
 - `FilterCriticality.lean`: `wb_crit_run_theta_tendsto`, `wb_crit_run_pos_margin`,
   `wb_ladder_floor`, `wb_accept_window`, `wb_fTail_false`, `wb_fTail_crit_tendsto`,
   `wb_nonopt_eventually_fstep`, `wb_theorem2`. Of the **IL rows of `wb_theorem2`**:
@@ -236,7 +237,7 @@ row does not discharge H-TINY.
 | tiny (WB06 §3.9) | the target is not filter-tested: T1 (i), (iv) fail there, and the step is not a `RefStep`, so `wb_theorem2`'s classification fails | T1 (ii), (iii), `F0 ⊆` (filter unchanged or augmented) | H-TINY: finitely many tiny steps per phase (`v021_no_cycle`, `v021_theta_tendsto`). RESOLVED (WB06 §3.9, reading of 2026-12-16): the full step `α_max` is taken when the scaled step is below `10·ε_mach`; the section says nothing about a filter test or augmentation, so both stay open in `NamedExc.tiny`; TWO CONSECUTIVE tiny steps reduce μ (or terminate with a warning when μ ≤ tol/10). So an isolated tiny step is NOT a phase boundary and H-TINY stays a hypothesis. The rule row is `IpmV021Commit:TinyRowWB06`: tiny labels are isolated within a phase (`tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`), and the row does NOT imply H-TINY (`tinyRow_not_hTiny`, RULE-LEVEL) |
 | watchdog relax | T1 (i), (iv) at the target | (ii), (iii) (filter unchanged) | H-WD-FIN: finitely many activations per phase. v0.2.0's machine bounds relaxed commits per activation by `M − 1` (`IpmWatchdog.window_closes`, `relax_characterized`), but activations only by the budget (`arming_consec_lb`). A macro-step lemma collapsing one episode is NOT stated |
 | watchdog revert | T1 (ii) under rollback (`shrink_not_monotone`); it repeats one earlier pair | (i) if the snapshot was a `none`-target and nothing added since arming excludes it (`filterRef_lands_admissible`); (iii) (`shrink_keeps`) | H-WD-FIN. Under v0.2.1 never-commit, IR-4's W1 caveat (the snapshot as an unaccepted drift point) disappears whenever the arming iterate is a ladder target |
-| soft restoration (filter augmented at entry) | T1 (i), (iv) at targets (a primal-dual-error test, not a filter test); `filter_aug_finite` needs membership at later augmenting sources | (ii), (iii), `F0 ⊆`. Entry augmentation forbids the entry pair afterwards when θ > 0 (`self_mem_openRegion`) | H-SOFT-FIN: finitely many soft steps per phase. Soft restoration is WB06 §3.3.2 (section number checked against a copy held outside the repo; no content of that section is relied on) |
+| soft restoration (filter augmented at the start of the soft stage) | T1 (i), (iv) at targets (a primal-dual-error test, not a filter test); `filter_aug_finite` needs membership at later augmenting sources | (ii), (iii), `F0 ⊆`. The augmentation forbids the pair of the stage's start afterwards when θ > 0 (`self_mem_openRegion`); it does not protect a point reached by a soft step, from which restoration may be entered | H-SOFT-FIN: finitely many soft steps per phase. Soft restoration is WB06 §3.3.2 (section number checked against a copy held outside the repo; no content of that section is relied on) |
 
 **The ladder costs nothing:** a ladder commit is a `RefStep` plus `α ≥ α_min`, a sub-relation.
 

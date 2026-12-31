@@ -20,8 +20,11 @@ namespace hven::detail {
 // approximation that acts on the nonlinear variables only.
 
 /// FULL-MEMORY damped BFGS on a dense d x d B (d small). B0 = sigma0 I until the first
-/// accepted pair re-bases it to (y^T y / s^T y) I (clamped to [sigma_min, sigma_max]); every
-/// accepted pair then applies the damped BFGS update
+/// accepted pair re-bases it to (y^T y / s^T y) I (clamped to [sigma_min, sigma_max]); a reset
+/// returns there, except that a reset for kConsecutiveSkips after an accepted pair keeps B's
+/// diagonal (clamped to the same band), which the next pair does not re-base. The diagonal is
+/// kept at most once until a full reset: the next such reset returns to sigma0 I. Every
+/// accepted pair applies the damped BFGS update
 ///     B+ = B - (B s)(B s)^T / s^T B s + r r^T / s^T r,     r = Powell's damped y,
 /// with LbfgsDamped's skip rules (non-finite, zero step, curvature, conditioning) and a
 /// Cholesky test of B+ (a failed factorization is a conditioning skip; B is kept). There is
@@ -31,8 +34,9 @@ namespace hven::detail {
 /// by tau = s^T y / s^T B s when 0 < tau < 1 -- the correction for a B0 that overestimates
 /// the curvature, which full memory otherwise unlearns one direction at a time. tau is floored
 /// at sigma_min * d / trace(B) so the scaled B's mean diagonal stays >= sigma_min (a floor at
-/// or above 1 skips the scaling). sigma() is the initial / re-base scale only: scaling does
-/// not update it, and nothing reads it under this carrier.
+/// or above 1 skips the scaling). sigma() is the initial / re-base scale, or after a kept
+/// diagonal its largest entry; scaling does not update it. The curvature skip reads it, and the
+/// driver passes it to the subproblem's placeholder Hessian, which the lift checks.
 ///
 /// positive_definite() is the Cholesky verdict of the current B: true for B0 and after every
 /// accepted update; a rejected update keeps the old B and its verdict.
@@ -64,6 +68,7 @@ class DenseDampedBfgs final : public QnModel {
     double sigma0_;
     double sigma_;
     int pairs_ = 0;
+    bool kept_diagonal_ = false; // the last reset kept B's diagonal
     bool pd_ = true;
     LbfgsDampedOptions opt_;
     LbfgsDampedCounters counters_;

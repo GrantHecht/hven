@@ -41,7 +41,8 @@ constexpr bool return_best_applies(ReturnBest mode, SolveStatus status) {
 /// Violations at or below @p feasibility_tol are tied (the band); outside it the smaller
 /// violation wins; tied points compare by objective (NaN counts as +inf). Strict: an equal key
 /// does not replace the incumbent. A weak order, so tracking is transitive.
-/// @param violation  The engine's own convergence feasibility measure at the candidate.
+/// @param violation  The candidate's feasibility measure: SQP, the violation of the rows and
+///                   bounds in the caller's units; interior-point, its convergence test's.
 inline bool best_improves(double violation, double f, double best_violation, double best_f,
                           double feasibility_tol) {
     const double inf = std::numeric_limits<double>::infinity();

@@ -347,6 +347,127 @@ TEST(EqualityBasis, U6ProjectedRhsIsTheMinimumNormConsistentCorrection) {
     EXPECT_LE((delta - delta_oracle).lpNorm<Eigen::Infinity>(), 1e-12);
 }
 
+// x0 = b0, x1 = b1 and x0 + x1 = b2: rank 2, one row dropped, and the gap g = b2 - b0 - b1. The
+// least-squares point in units u, the minimum of sum_r ((a_r'x - b_r) / u_r)^2, gives the three
+// rows the residuals (u0^2, u1^2, -u2^2) g / (u0^2 + u1^2 + u2^2).
+struct ThreeRows {
+    Eigen::MatrixXd A = (Eigen::MatrixXd(3, 2) << 1.0, 0.0, 0.0, 1.0, 1.0, 1.0).finished();
+    Vec b = (Vec(3) << 0.3, -0.2, 1.1).finished();
+    Vec units = (Vec(3) << 1.0, 0.5, 0.125).finished();
+
+    void compute(EqualityBasis &basis) const {
+        basis.compute(to_sparse(A), -free_box(2), free_box(2));
+        ASSERT_EQ(basis.dropped().size(), 1u);
+    }
+    // The point that the retained rows with their projected right-hand side determine.
+    Vec point(const EqualityBasis &basis) const {
+        Vec rhs;
+        EXPECT_TRUE(basis.reduce_rhs(b, to_sparse(A), -free_box(2), rhs));
+        Eigen::Matrix2d AB;
+        for (Index k = 0; k < 2; ++k) {
+            AB.row(k) = A.row(basis.retained()[static_cast<std::size_t>(k)]);
+        }
+        return AB.partialPivLu().solve(rhs);
+    }
+};
+
+TEST(EqualityBasis, RowUnitsWeightTheShareAndTheLift) {
+    const ThreeRows m;
+    EqualityBasis basis;
+    basis.set_row_units(m.units);
+    m.compute(basis);
+
+    const Vec u2 = m.units.cwiseAbs2();
+    const double g = m.b(2) - m.b(0) - m.b(1);
+    const Vec share = m.b.head(2) + u2.head(2) * (g / u2.sum());
+    EXPECT_LE((m.point(basis) - share).lpNorm<Eigen::Infinity>(), 1e-12);
+
+    // The lift has the least sum_r (u_r lambda_r)^2 among the multipliers with the same A'lambda.
+    Vec lambda_B(2);
+    lambda_B << 0.7, -0.4;
+    Vec y = Vec::Zero(2);
+    for (Index k = 0; k < 2; ++k) {
+        y += lambda_B(k) * m.A.row(basis.retained()[static_cast<std::size_t>(k)]).transpose();
+    }
+    const Eigen::MatrixXd W = u2.cwiseInverse().asDiagonal();
+    const Vec oracle = W * (m.A * (m.A.transpose() * W * m.A).ldlt().solve(y));
+    const Vec lambda = lifted(basis, lambda_B);
+    EXPECT_LE((lambda - oracle).lpNorm<Eigen::Infinity>(), 1e-12);
+    EXPECT_LE((basis.fold(lambda) - lambda_B).lpNorm<Eigen::Infinity>(), 1e-12);
+}
+
+// Units that are all 1, empty units and units never set give the same bytes.
+TEST(EqualityBasis, UnitRowUnitsAreNoRowUnits) {
+    const ThreeRows m;
+    EqualityBasis never, empty, ones;
+    empty.set_row_units(Vec());
+    ones.set_row_units(Vec::Ones(3));
+    m.compute(never);
+    const Vec lambda_B = Vec::LinSpaced(2, 0.7, -0.4);
+    for (EqualityBasis *basis : {&empty, &ones}) {
+        m.compute(*basis);
+        EXPECT_EQ(basis->retained(), never.retained());
+        EXPECT_EQ(m.point(*basis), m.point(never));
+        EXPECT_EQ(lifted(*basis, lambda_B), lifted(never, lambda_B));
+    }
+}
+
+// The units stay for every later split of the basis, and reset() empties them: a basis that had
+// units is then the same as a new one.
+TEST(EqualityBasis, ResetEmptiesTheRowUnits) {
+    const ThreeRows m;
+    EqualityBasis kept, fresh;
+    m.compute(fresh);
+    kept.set_row_units(m.units);
+    m.compute(kept);
+    const Vec weighted = m.point(kept);
+    EXPECT_NE(weighted, m.point(fresh));
+    m.compute(kept);
+    EXPECT_EQ(m.point(kept), weighted);
+
+    kept.reset(3);
+    m.compute(kept);
+    const Vec lambda_B = Vec::LinSpaced(2, 0.7, -0.4);
+    EXPECT_EQ(m.point(kept), m.point(fresh));
+    EXPECT_EQ(lifted(kept, lambda_B), lifted(fresh, lambda_B));
+}
+
+TEST(EqualityBasis, RowUnitsOfAnotherSizeAreRefused) {
+    const ThreeRows m;
+    EqualityBasis basis;
+    basis.set_row_units(Vec::Ones(4));
+    EXPECT_THROW(basis.compute(to_sparse(m.A), -free_box(2), free_box(2)), std::invalid_argument);
+}
+
+// The dependent row stands first, so the place of a row among the retained ones is not its place in
+// Je.
+TEST(EqualityBasis, RowUnitsFollowTheirRows) {
+    SpMatRM Je = (Eigen::MatrixXd(3, 2) << 1.0, 1.0, 1.0, 0.0, 0.0, 1.0).finished().sparseView();
+    Je.makeCompressed();
+    const Vec units = (Vec(3) << 0.125, 1.0, 0.5).finished();
+    EqualityBasis basis;
+    basis.set_row_units(units);
+    basis.compute(Je, Vec::Constant(2, -1e20), Vec::Constant(2, 1e20));
+    ASSERT_EQ(basis.dropped(), std::vector<Index>{0});
+    Vec t;
+    ASSERT_TRUE(basis.project_rhs(Vec::Constant(1, 1.0), t));
+    const double sum = units.squaredNorm();
+    EXPECT_NEAR(t(0), 1.0 / sum, 1e-12);
+    EXPECT_NEAR(t(1), 0.25 / sum, 1e-12);
+}
+TEST(EqualityBasis, RefuseEmptiesTheRowUnits) {
+    SpMatRM Je = (Eigen::MatrixXd(3, 2) << 1.0, 1.0, 1.0, 0.0, 0.0, 1.0).finished().sparseView();
+    Je.makeCompressed();
+    EqualityBasis basis;
+    basis.set_row_units((Vec(3) << 0.125, 1.0, 0.5).finished());
+    basis.refuse(Je, EqualityBasisRefusal::kLift);
+    basis.compute(Je, Vec::Constant(2, -1e20), Vec::Constant(2, 1e20));
+    Vec t;
+    ASSERT_TRUE(basis.project_rhs(Vec::Constant(1, 1.0), t));
+    EXPECT_NEAR(t(0), 1.0 / 3.0, 1e-12);
+    EXPECT_NEAR(t(1), 1.0 / 3.0, 1e-12);
+}
+
 TEST(EqualityBasis, U7DeterministicAndIdentityWhenFullRank) {
     const Eigen::MatrixXd A = two_networks();
     const SpMatRM Je = to_sparse(A);
@@ -824,6 +945,59 @@ TEST(EqualityBasis, LiftSystemCheckRefusesTheSplit) {
     Vec same;
     EXPECT_TRUE(refused.lift(Vec::LinSpaced(5, 1.0, -1.0), same));
     EXPECT_EQ(same, Vec::LinSpaced(5, 1.0, -1.0));
+}
+
+// A right-hand side whose norm is not finite is refused before the solve computes anything:
+// project_rhs() returns false with t = 0 and an infinite estimate, reduce_rhs() returns the
+// retained rows' own right-hand side, reduce() leaves the problem as it was, and lift() returns
+// the zero-scatter lift.
+TEST(EqualityBasis, ANonFiniteRightHandSideIsRefusedAndNothingIsRead) {
+    Eigen::MatrixXd A = Eigen::MatrixXd::Zero(3, 2);
+    A << 1.0, 0.0, 0.0, 1.0, 2.0, 0.0;
+    EqualityBasis basis;
+    basis.compute(to_sparse(A), -free_box(2), free_box(2));
+    ASSERT_EQ(basis.verdict(), EqualityBasisVerdict::kReduced);
+    ASSERT_EQ(basis.dropped().size(), 1u);
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+
+    for (const double bad : {kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
+        Vec t;
+        double bound = 0.0;
+        EXPECT_FALSE(basis.project_rhs(Vec::Constant(1, bad), t, &bound));
+        EXPECT_EQ(t, Vec::Zero(2));
+        EXPECT_EQ(bound, kInf);
+
+        Vec be = (Vec(3) << 3.0, 4.0, 5.0).finished();
+        be(basis.dropped()[0]) = bad;
+        Vec out;
+        bound = 0.0;
+        EXPECT_FALSE(basis.reduce_rhs(be, to_sparse(A), -free_box(2), out, &bound));
+        ASSERT_EQ(out.size(), 2);
+        EXPECT_EQ(out(0), be(basis.retained()[0]));
+        EXPECT_EQ(out(1), be(basis.retained()[1]));
+        EXPECT_EQ(bound, kInf);
+
+        QpProblem qp;
+        qp.H = SpMatRM(2, 2);
+        qp.g = Vec::Zero(2);
+        qp.Ae = to_sparse(A);
+        qp.be = be;
+        qp.Ai = SpMatRM(0, 2);
+        qp.bi = Vec(0);
+        qp.lower = -free_box(2);
+        qp.upper = free_box(2);
+        EXPECT_FALSE(basis.reduce(qp));
+        EXPECT_EQ(qp.me(), 3);
+        EXPECT_EQ(qp.be.size(), 3);
+
+        Vec lambda;
+        bound = 0.0;
+        EXPECT_FALSE(basis.lift((Vec(2) << bad, 1.0).finished(), lambda, &bound));
+        ASSERT_EQ(lambda.size(), 3);
+        EXPECT_EQ(lambda(basis.dropped()[0]), 0.0);
+        EXPECT_EQ(lambda(basis.retained()[1]), 1.0);
+        EXPECT_EQ(bound, kInf);
+    }
 }
 
 // Group identity is byte identity.

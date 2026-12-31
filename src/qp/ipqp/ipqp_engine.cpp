@@ -741,6 +741,16 @@ void IpqpEngine::reset_warm_carry() {
     carry_armed_ = false;
 }
 
+void IpqpEngine::discard_state() {
+    reset_warm_carry();
+    analyzed_ = false;
+    layout_ = IpqpKktLayout{};
+    kkt_.release();
+    if (trace_ != nullptr) {
+        last_trace_solve_id_ = trace_solve_counter_++;
+    }
+}
+
 void IpqpEngine::attach_ledger(Ledger *ledger, std::string label_prefix) {
     ledger_ = ledger;
     label_prefix_ = std::move(label_prefix);
@@ -763,32 +773,41 @@ void IpqpEngine::set_trace_major(Index major) {
 
 Index IpqpEngine::last_trace_solve_id() const { return last_trace_solve_id_; }
 
+template <class Emit> void IpqpEngine::mark_sink_exception(Emit &&emit) const {
+    try {
+        emit();
+    } catch (...) {
+        sink_threw_ = true;
+        throw;
+    }
+}
+
 // Trace emission: five no-op-when-unattached emit sites, one per event this engine
 // owns. Each call site guards the STRUCT BUILD too, not just this call, so
 // an unattached sink costs one pointer compare per event point.
 void IpqpEngine::emit_trace_iter(const IpqpIterTraceEvent &event) const {
     if (trace_ != nullptr) {
-        trace_->on_ipqp_iter(event);
+        mark_sink_exception([&] { trace_->on_ipqp_iter(event); });
     }
 }
 void IpqpEngine::emit_trace_reg(const IpqpRegTraceEvent &event) const {
     if (trace_ != nullptr) {
-        trace_->on_ipqp_reg(event);
+        mark_sink_exception([&] { trace_->on_ipqp_reg(event); });
     }
 }
 void IpqpEngine::emit_trace_restart(const IpqpRestartTraceEvent &event) const {
     if (trace_ != nullptr) {
-        trace_->on_ipqp_restart(event);
+        mark_sink_exception([&] { trace_->on_ipqp_restart(event); });
     }
 }
 void IpqpEngine::emit_trace_certify(const IpqpCertifyTraceEvent &event) const {
     if (trace_ != nullptr) {
-        trace_->on_ipqp_certify(event);
+        mark_sink_exception([&] { trace_->on_ipqp_certify(event); });
     }
 }
 void IpqpEngine::emit_trace_escape(const IpqpEscapeTraceEvent &event) const {
     if (trace_ != nullptr) {
-        trace_->on_ipqp_escape(event);
+        mark_sink_exception([&] { trace_->on_ipqp_escape(event); });
     }
 }
 

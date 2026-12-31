@@ -112,6 +112,65 @@ TEST(SqpComplementarityMeasure, TheMeasureIsTheLargestRowCharge) {
     EXPECT_EQ(0.5, k.complementarity);
 }
 
+// The measure of one variable with bounds [lo, up], gradient g, no rows, activity 1e-6.
+detail::SqpKkt bound_measure(double g, double x, double lo, double up) {
+    detail::NlpEval ev;
+    ev.f = 0.0;
+    ev.grad = Vec::Constant(1, g);
+    ev.ce = Vec(0);
+    ev.ci = Vec(0);
+    ev.Je = column({});
+    ev.Ji = column({});
+    ev.all_finite = true;
+    return detail::evaluate_kkt_over(1, 0, 0, Vec::Constant(1, lo), Vec::Constant(1, up), ev,
+                                     Vec::Constant(1, x), Vec(0), Vec(0), 1e-6);
+}
+
+TEST(SqpComplementarityMeasure, ABoundsPriceIsChargedTimesTheDistanceToTheSideItPaysFor) {
+    const double inf = std::numeric_limits<double>::infinity();
+    const double d = 0x1p-21; // exact, inside the activity tolerance
+    EXPECT_EQ(8.0 * d, bound_measure(8.0, d, 0.0, 1.0).complementarity);
+    EXPECT_EQ(8.0 * d, bound_measure(-8.0, -d, -1.0, 0.0).complementarity);
+    // Both sides active: each sign pays for its own side.
+    EXPECT_EQ(8.0 * d, bound_measure(8.0, d, 0.0, 2.0 * d).complementarity);
+    EXPECT_EQ(8.0 * d, bound_measure(-8.0, d, 0.0, 2.0 * d).complementarity);
+    EXPECT_EQ(8.0 * d, bound_measure(8.0, d, 0.0, 0.0).complementarity) << "l = u";
+    EXPECT_EQ(0.0, bound_measure(8.0, -d, 0.0, 1.0).complementarity) << "beyond the side";
+    EXPECT_EQ(0.0, bound_measure(8.0, 0.5, 0.0, 1.0).complementarity) << "no side active";
+    EXPECT_EQ(0.0, bound_measure(8.0, d, -inf, inf).complementarity) << "no side";
+}
+
+TEST(SqpComplementarityMeasure, ABoundProductAboveTheAcceptableToleranceIsNotAcceptable) {
+    const detail::SqpKkt k = bound_measure(2e3, 0x1p-21, 0.0, 1.0);
+    const hven::SqpTerminationOptions t =
+        detail::effective_acceptable_tolerances(hven::SqpOptions{});
+    EXPECT_FALSE(detail::sqp_point_acceptable(k, 0.0, 0.0, t));
+}
+
+// A constraint violated by 5 whose slope -1e7 is absorbed by an upper side 5e-7 away: the sign
+// test passes there, the price times the distance is 5.
+TEST(SqpComplementarityMeasure, AnAbsorbedSlopeBesideASideIsNoStatementOfInfeasibility) {
+    detail::NlpEval rows;
+    rows.ce = Vec::Constant(1, 5.0);
+    rows.ci = Vec(0);
+    rows.Je = column({-1e7});
+    rows.Ji = column({});
+    const Vec x = Vec::Constant(1, 1.0);
+    const Vec lo = Vec::Constant(1, 0.0), up = Vec::Constant(1, 1.0 + 5e-7);
+    const Vec price = Vec::Constant(1, 1.0), z = Vec::Constant(1, -1e7);
+    EXPECT_EQ(
+        detail::InfeasibleExitFault::kBoundPrices,
+        detail::infeasible_exit_fault(rows, x, lo, up, price, Vec(0), z, 1e-6, 1e-6, nullptr));
+    // The same point in a column scaled by 2^-30: only the caller's activity tolerance reaches
+    // the side.
+    const Vec d = Vec::Constant(1, 0x1p-30);
+    detail::NlpEval scaled = rows;
+    scaled.Je = column({-1e7 * 0x1p-30});
+    EXPECT_EQ(detail::InfeasibleExitFault::kBoundPrices,
+              detail::infeasible_exit_fault(scaled, x / 0x1p-30, lo / 0x1p-30, up / 0x1p-30, price,
+                                            Vec(0), z * 0x1p-30, 1e-6, 1e-6, &d));
+}
+
 TEST(SqpComplementarityMeasure, AnInfinitePriceOnAViolatedRowIsNotFinite) {
     // The violated row's price is charged nothing by the measure and a Jacobian row with no
     // entries adds nothing to grad L, so without the multiplier check the point would read

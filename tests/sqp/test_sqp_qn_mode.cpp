@@ -10,12 +10,14 @@
 // SOC-promoted step included); the update-on-reject ablation offers more; the restoration
 // phase runs its own instance and the main window resets at its resume; the warm-start probe
 // makes no Hessian call and its hash matches the QN solve's own; the consecutive-skip reset and
-// its zero-step rate limit; every QP mode; the scaled solve; and the bridge's own contracts
-// (lift_variant is a fresh lift byte for byte, predicted_decrease reads B).
+// what a reset of the matrix leaves; the curvature limits of an update; every QP mode; the scaled
+// solve; and the bridge's own contracts (lift_variant is a fresh lift byte for byte,
+// predicted_decrease reads B).
 
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <random>
@@ -43,6 +45,10 @@
 #include <hven/trace/json_lines_trace_sink.h>
 
 #include "model/support/hs_problems.h"
+#include "qp/support/qp_as_nlp_model.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using hven::detail::QpSolveOverrides;
 
@@ -235,12 +241,6 @@ TEST(SqpQnOptions, ValidationRefusesTheIllFormedSettings) {
     EXPECT_THROW(validate(o), std::invalid_argument);
     o.advanced.max_lbfgs_full_memory_dimension = 0; // never
     EXPECT_NO_THROW(validate(o));
-    o = qn_options();
-    o.experimental.set<hven::experimental::SqpRestorationProximity>(
-        1e-3); // the exact zeta D^2 split is not shipped under QN
-    EXPECT_THROW(validate(o), std::invalid_argument);
-    o.hessian_mode = SqpHessianMode::kExact; // ... and is fine under the exact mode
-    EXPECT_NO_THROW(validate(o));
     EXPECT_THROW(SqpSolver(SqpOptions{qn_options()}).set_options([] {
         SqpOptions b = qn_options();
         b.lbfgs_memory = 0;
@@ -288,7 +288,7 @@ TEST_P(SqpQnHs, ConvergesWithoutAHessianCall) {
     const HsCase hc = GetParam();
     test_support::HsProblem p = make_hs(hc.number);
     HessCountingModel model(p.model.get());
-    SqpSolver driver(qn_options());
+    SqpSolver driver(with_sqp_walk(qn_options()));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     SCOPED_TRACE(fmt::format("HS{} ({}): status {} majors {} f {:.12g} f* {:.12g}", hc.number,
                              hc.why, to_string(sol.status), sol.counters.major_iters, sol.f,
@@ -337,7 +337,7 @@ TEST_P(SqpQnVariantHs, ConvergesWithoutAHessianCall) {
     SqpOptions o = qn_options();
     o.advanced.lbfgs_nonlinear_only = v.nonlinear_only;
     o.advanced.max_lbfgs_full_memory_dimension = v.full_memory_max;
-    SqpSolver driver(o);
+    SqpSolver driver(with_sqp_walk(o));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     SCOPED_TRACE(fmt::format("HS{} {}: status {} majors {} f {:.12g} f* {:.12g}", hc.number, v.name,
                              to_string(sol.status), sol.counters.major_iters, sol.f, p.f_star));
@@ -411,7 +411,7 @@ TEST(SqpQnExact, TheCounterIsTheDriversShareOfTheModelsCalls) {
         SCOPED_TRACE(number);
         test_support::HsProblem p = make_hs(number);
         HessCountingModel model(p.model.get());
-        SqpSolver driver(SqpOptions{});
+        SqpSolver driver(with_sqp_walk());
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_GT(sol.counters.diagnostics.eval_hess_calls, 0);
@@ -438,7 +438,7 @@ TEST(SqpQnModes, EveryQpModeConvergesWithoutAHessianCall) {
             HessCountingModel model(p.model.get());
             SqpOptions o = qn_options();
             o.qp_mode = mode;
-            SqpSolver driver(o);
+            SqpSolver driver(with_sqp_walk(o));
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(model), (model).start_point());
             ASSERT_EQ(sol.status, SolveStatus::kOptimal);
@@ -525,7 +525,7 @@ TEST(SqpQnModes, BothWorkingSetAlgebrasAndTheScaledSolveConverge) {
         for (const bool scaled : {false, true}) {
             SCOPED_TRACE(fmt::format("algebra {} scaled {}", static_cast<int>(algebra), scaled));
             test_support::HsProblem p = make_hs(39);
-            SqpOptions o = qn_options();
+            SqpOptions o = with_sqp_walk(qn_options());
             o.qp.working_set_algebra = algebra;
             o.row_scaling = scaled;
             SqpSolver driver(o);
@@ -579,8 +579,8 @@ TEST(SqpQnPairs, UpdateOnRejectOffersTheRejectedTrials) {
     EXPECT_EQ(abl.counters.diagnostics.eval_hess_calls, 0);
 }
 
-// THE CONSECUTIVE-SKIP RESET and its zero-step rate limit, on the policy itself.
-TEST(SqpQnPairs, FiveNonZeroStepSkipsResetAndZeroStepSkipsDoNotCount) {
+// THE CONSECUTIVE-SKIP RESET, on the policy itself: a skip counts whatever its reason.
+TEST(SqpQnPairs, FiveSkipsOfAnyKindResetTheMatrix) {
     detail::LbfgsDamped qn(3, 1.0);
     Index streak = 0;
     const Vec s = (Vec(3) << 1.0, -0.5, 0.25).finished();
@@ -591,17 +591,17 @@ TEST(SqpQnPairs, FiveNonZeroStepSkipsResetAndZeroStepSkipsDoNotCount) {
     Vec nan_y = y;
     nan_y(1) = std::numeric_limits<double>::quiet_NaN();
     const Vec zero_s = Vec::Constant(3, 1e-30);
-    for (int k = 0; k < 4; ++k) {
+    for (int k = 0; k < 2; ++k) {
         EXPECT_EQ(detail::offer_pair_with_skip_reset(qn, streak, s, nan_y, 1.0),
                   detail::UpdateOutcome::kSkippedNonFinite);
         EXPECT_EQ(detail::offer_pair_with_skip_reset(qn, streak, zero_s, y, 1.0),
                   detail::UpdateOutcome::kSkippedZeroStep);
     }
-    EXPECT_EQ(streak, 4) << "zero-step skips neither advance nor clear the streak";
-    EXPECT_EQ(qn.pairs(), 1);
     const auto reset_index = static_cast<std::size_t>(detail::ResetReason::kConsecutiveSkips);
+    EXPECT_EQ(streak, 4);
+    EXPECT_EQ(qn.pairs(), 1);
     EXPECT_EQ(qn.counters().resets[reset_index], 0);
-    (void)detail::offer_pair_with_skip_reset(qn, streak, s, nan_y, 1.0);
+    (void)detail::offer_pair_with_skip_reset(qn, streak, zero_s, y, 1.0);
     EXPECT_EQ(qn.counters().resets[reset_index], 1);
     EXPECT_EQ(qn.pairs(), 0);
     EXPECT_EQ(streak, 0);
@@ -610,6 +610,144 @@ TEST(SqpQnPairs, FiveNonZeroStepSkipsResetAndZeroStepSkipsDoNotCount) {
     EXPECT_EQ(streak, 1);
     (void)detail::offer_pair_with_skip_reset(qn, streak, s, y, 1.0);
     EXPECT_EQ(streak, 0);
+}
+
+// ===========================================================================
+// Solves whose matrix refuses updates
+// ===========================================================================
+
+// An unconstrained problem given by its value and gradient.
+class SmoothModel : public NlpModel {
+  public:
+    SmoothModel(Vec x0, std::function<double(const Vec &)> f, std::function<Vec(const Vec &)> g)
+        : x0_(std::move(x0)), l_(Vec::Constant(x0_.size(), -kInfBound)),
+          u_(Vec::Constant(x0_.size(), kInfBound)), f_(std::move(f)), g_(std::move(g)) {}
+    Index n() const override { return x0_.size(); }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return f_(x); }
+    Vec eval_grad(const Vec &x) const override { return g_(x); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        return SpMatRM(n(), n());
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, n());
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, n());
+    }
+    const Vec &lower() const override { return l_; }
+    const Vec &upper() const override { return u_; }
+    Vec start_point() const override { return x0_; }
+
+  private:
+    Vec x0_, l_, u_;
+    std::function<double(const Vec &)> f_;
+    std::function<Vec(const Vec &)> g_;
+};
+
+SqpResult solve_qn(const SmoothModel &model) {
+    SqpOptions o;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    return SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// ---------------------------------------------------------------------------
+// The curvature limits of an update are measured from the matrix's start value
+// ---------------------------------------------------------------------------
+
+// Curvatures 1e10, 3e10 and 5e9, from (1, 1, 1): the start value is 3e10. Under limits of 1e8
+// outright every pair is refused, and the solve ends stalled far from tolerance.
+TEST(SqpQnLimits, AProblemStiffInEveryVariableTakesItsUpdates) {
+    const Vec k = (Vec(3) << 1e10, 3e10, 5e9).finished();
+    const SmoothModel model(
+        Vec::Ones(3), [k](const Vec &x) { return 0.5 * x.dot(k.cwiseProduct(x)); },
+        [k](const Vec &x) { return Vec(k.cwiseProduct(x)); });
+    const SqpResult sol = solve_qn(model);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_GE(sol.counters.qn_updates, 3);
+    EXPECT_EQ(sol.counters.diagnostics.qn_skipped_conditioning, 0);
+    EXPECT_LT(sol.counters.major_iters, 40);
+}
+
+// A start value of 1e302: 1e8 times it is beyond the largest double, and the limits stay finite,
+// which the matrix requires. For both forms.
+TEST(SqpQnLimits, AVeryLargeFirstGradientIsTaken) {
+    const SmoothModel model(
+        Vec::Constant(1, 2.0), [](const Vec &x) { return 0.5e302 * (x(0) - 1) * (x(0) - 1); },
+        [](const Vec &x) { return Vec(Vec::Constant(1, 1e302 * (x(0) - 1))); });
+    for (const Index full_memory : {Index(400), Index(0)}) {
+        SqpOptions o;
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.advanced.max_lbfgs_full_memory_dimension = full_memory;
+        SqpResult sol;
+        ASSERT_NO_THROW(
+            sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point()));
+        EXPECT_NEAR(sol.x(0), 1.0, 1e-9) << sol.message;
+    }
+}
+
+// A gradient of 1.5e308 over a radius of 0.5 is beyond the largest double: the start value is
+// kept finite too. Only that nothing is thrown is asked of such a problem, for both forms.
+TEST(SqpQnLimits, AStartValueBeyondTheLargestDoubleIsNotThrown) {
+    const SmoothModel model(
+        Vec::Constant(1, 2.0), [](const Vec &x) { return 0.75e308 * (x(0) - 1) * (x(0) - 1); },
+        [](const Vec &x) { return Vec(Vec::Constant(1, 1.5e308 * (x(0) - 1))); });
+    for (const Index full_memory : {Index(400), Index(0)}) {
+        SCOPED_TRACE(full_memory);
+        SqpOptions o;
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.advanced.max_lbfgs_full_memory_dimension = full_memory;
+        o.trust_region_initial = 0.5;
+        SqpResult sol;
+        ASSERT_NO_THROW(
+            sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point()));
+        EXPECT_TRUE(sol.x.allFinite()) << sol.message;
+    }
+}
+
+// The diagonal that a reset keeps may hold a curvature that is no longer there. One variable,
+// u = x - 1000: the first two steps cross a stretch of curvature 1e7 and end where the curvature
+// is 1 and the gradient 1e-3, so that the steps of the matrix are 1e-10, too short to measure. It
+// is reset to its diagonal, which changes nothing, and then to sigma0 I, whose step converges.
+// f falls at every call, so that the two long steps are accepted.
+TEST(SqpQnResets, AStiffDiagonalIsSetBackAtTheSecondReset) {
+    int calls = 0;
+    const SmoothModel model(
+        Vec::Constant(1, 1000.0), [&calls](const Vec &) { return -1e8 * ++calls; },
+        [](const Vec &x) {
+            const double u = x(0) - 1000.0;
+            return Vec(Vec::Constant(1, u == 0.0 ? -0.5 : u > 0.25 ? 1e7 * u - 0.5 : u - 1e-3));
+        });
+    const SqpResult sol = solve_qn(model);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_NEAR(sol.x(0) - 1000.0, 1e-3, 1e-6);
+    EXPECT_GE(sol.counters.diagnostics.qn_resets_consecutive_skips, 2);
+    EXPECT_GE(sol.counters.diagnostics.qn_skipped_zero_step, 2 * detail::kQnSkipResetStreak);
+}
+
+// A refused update of a rejected trial (lbfgs_update_on_reject) counts too. f = 500 s^2 - 1e-5 s,
+// s = x - 1e6: from the radius 5e-7 five trials are rejected, all too short to measure at that x.
+TEST(SqpQnResets, RefusedUpdatesOfRejectedTrialsCount) {
+    const auto s = [](const Vec &x) { return x(0) - 1e6; };
+    const SmoothModel model(
+        Vec::Constant(1, 1e6), [s](const Vec &x) { return 500.0 * s(x) * s(x) - 1e-5 * s(x); },
+        [s](const Vec &x) { return Vec(Vec::Constant(1, 1000.0 * s(x) - 1e-5)); });
+    SqpOptions o;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.advanced.lbfgs_update_on_reject = true;
+    o.trust_region_initial = 5e-7;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    // The first five majors alone: five rejected trials, whose offers reset the matrix.
+    o.common.max_iterations = detail::kQnSkipResetStreak;
+    const SqpResult five =
+        SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(five.counters.steps_accepted, 0);
+    EXPECT_EQ(five.counters.rejected_steps, detail::kQnSkipResetStreak);
+    EXPECT_EQ(five.counters.diagnostics.qn_resets_consecutive_skips, 1);
 }
 
 // ===========================================================================
@@ -622,7 +760,7 @@ TEST(SqpQnRestoration, TheSubSolveRunsItsOwnInstanceWithoutAHessianCall) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel inner;
         HessCountingModel model(&inner);
-        SqpOptions o = qn_options();
+        SqpOptions o = with_sqp_walk(qn_options());
         o.qp.working_set_algebra = algebra;
         // The phase on the solve's OWN curvature source (restoration's kModel); the
         // regularized curvature (the kModelThenRegularized restart) is test_sqp_restoration.cpp's.
@@ -657,13 +795,287 @@ TEST(SqpQnRestoration, TheExactModeFoldsTheSubSolvesHessianCalls) {
 }
 
 // ===========================================================================
+// On the active-set kernel
+// ===========================================================================
+
+#if defined(HVEN_HAS_QP_KERNEL)
+
+// A solve with the kernel switched on, and what the kernel and the walk did in it.
+struct KernelRun {
+    SqpResult r;
+    detail::MainKernelCounts main;
+    detail::ElasticKernelCounts rungs;
+    detail::SideKernelCounts corrections;
+    std::vector<detail::RestorationRunKernelCounts> runs;
+};
+
+KernelRun run_on(const NlpModel &model, const SqpOptions &o, bool kernel,
+                 TraceSink *trace = nullptr) {
+    SqpSolver s(o);
+    detail::SqpSolverImpl &impl = detail::SqpSolverAccess::impl(s);
+    impl.use_active_set_kernel(kernel);
+    if (trace != nullptr) {
+        s.attach_trace(trace);
+    }
+    KernelRun out;
+    out.r = s.solve(detail::problem_ref(model), model.start_point());
+    out.main = impl.kernel_counts();
+    out.rungs = impl.elastic_kernel_counts();
+    out.corrections = impl.correction_kernel_counts();
+    out.runs = impl.restoration_kernel_counts();
+    return out;
+}
+
+// Each subproblem has one minimizer where the matrix is positive definite, so the two engines take
+// the same steps. Not where the first radius is smaller than the largest entry of the gradient: the
+// first matrix is scaled to a step of just that length, and the engines differ on whether a step
+// that ends on the edge of the region without pressing on it is limited by it.
+void expect_the_same_way(const KernelRun &kernel, const SqpResult &walk) {
+    EXPECT_EQ(kernel.r.status, walk.status);
+    EXPECT_EQ(kernel.r.history.size(), walk.history.size());
+    EXPECT_EQ(kernel.r.counters.qn_updates, walk.counters.qn_updates);
+    for (std::size_t k = 0; k < std::min(kernel.r.history.size(), walk.history.size()); ++k) {
+        const double f = walk.history[k].f.value_or(0.0);
+        EXPECT_NEAR(kernel.r.history[k].f.value_or(0.0), f, 1e-7 * std::max(1.0, std::abs(f))) << k;
+    }
+    ASSERT_EQ(kernel.r.x.size(), walk.x.size());
+    EXPECT_LE((kernel.r.x - walk.x).lpNorm<Eigen::Infinity>(), 1e-6);
+}
+
+SqpOptions full_memory_options() {
+    SqpOptions o = qn_options();
+    o.advanced.max_lbfgs_full_memory_dimension = 400;
+    return o;
+}
+
+// The kernel is given the Hessian as a matrix up to the number of variables for which it is kept
+// as one. One variable more, and it is given a sparse and a low-rank part.
+TEST(SqpQnKernel, TakesTheMatrixUpToTheSizeLimit) {
+    test_support::HsProblem p = make_hs(43);
+    const Index n = p.model->n();
+    for (const bool nonlinear_only : {false, true}) {
+        SCOPED_TRACE(nonlinear_only);
+        SqpOptions o = qn_options();
+        o.advanced.lbfgs_nonlinear_only = nonlinear_only;
+        o.advanced.max_lbfgs_full_memory_dimension = n;
+        o.trust_region_initial = 10.0;
+        o.qp.hessian_known_convex = true; // the quasi-Newton declaration reaches the answer
+        const KernelRun at = run_on(*p.model, o, true);
+        expect_the_same_way(at, run_on(*p.model, o, false).r);
+        EXPECT_EQ(at.r.status, SolveStatus::kOptimal);
+        EXPECT_GT(at.main.asked, 1);
+        for (const IterationRecord &row : at.r.history) {
+            if (row.sqp->qp_second_order) {
+                const auto &d = *row.diagnostics.sqp->qp_second_order_diagnostics;
+                EXPECT_EQ(d.formulation, QpFormulation::kQuasiNewtonMixedLift);
+                EXPECT_TRUE(d.hessian_declared_convex);
+            }
+        }
+
+        o.advanced.max_lbfgs_full_memory_dimension = n - 1;
+        const KernelRun above = run_on(*p.model, o, true);
+        const KernelRun walk = run_on(*p.model, o, false);
+        EXPECT_EQ(above.r.status, SolveStatus::kOptimal);
+        EXPECT_GT(above.main.asked, 0);
+        EXPECT_EQ(walk.r.status, SolveStatus::kOptimal);
+        ASSERT_EQ(above.r.x.size(), walk.r.x.size());
+        EXPECT_LE((above.r.x - walk.r.x).lpNorm<Eigen::Infinity>(), 1e-6);
+    }
+}
+
+// The quasi-Newton dimension, and not the number of problem variables, decides whether the
+// Hessian is kept as a matrix: x1 alone is within a limit of 1.
+TEST(SqpQnKernel, TheLimitReadsTheQuasiNewtonDimension) {
+    test_support::HsProblem p = make_hs(6);
+    Hs6LinearX2Model model(p.model.get());
+    SqpOptions o = qn_options();
+    o.advanced.lbfgs_nonlinear_only = true;
+    o.advanced.max_lbfgs_full_memory_dimension = 1; // the matrix is of x1 alone
+    const KernelRun one = run_on(model, o, true);
+    EXPECT_EQ(one.r.counters.diagnostics.qn_dimension, 1);
+    EXPECT_GT(one.main.asked, 0);
+    EXPECT_EQ(one.r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(one.r.f, p.f_star, 1e-5);
+    EXPECT_EQ(run_on(model, o, false).r.counters.diagnostics.qn_dimension, 1);
+    // Here the masked matrix has a zero line for x2: semidefinite, and declared to be.
+    o.advanced.max_lbfgs_full_memory_dimension = 2;
+    const KernelRun two = run_on(model, o, true);
+    EXPECT_EQ(two.r.counters.diagnostics.qn_dimension, 1);
+    EXPECT_GT(two.main.asked, 0);
+    EXPECT_EQ(two.r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(two.r.f, p.f_star, 1e-5);
+}
+
+TEST(SqpQnKernel, ACorrectionHasTheMatrix) {
+    test_support::HsProblem p = make_hs(26);
+    const SqpOptions o = full_memory_options();
+    const KernelRun k = run_on(*p.model, o, true);
+    EXPECT_GE(k.corrections.asked, 2); // also after an update
+    EXPECT_EQ(k.r.status, SolveStatus::kOptimal);
+    expect_the_same_way(k, run_on(*p.model, o, false).r);
+}
+
+// The row is out of reach for several steps. A rung takes x0 to the edge of the region, and what x1
+// then is depends on the matrix alone.
+TEST(SqpQnKernel, ARungHasTheMatrix) {
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.H.insert(0, 0) = 2.0;
+    q.H.insert(0, 1) = 1.0;
+    q.H.insert(1, 1) = 3.0;
+    q.g = (Vec(2) << 0.0, -0.3).finished();
+    q.Ae = SpMatRM(0, 2);
+    q.be = Vec(0);
+    q.Ai = SpMatRM(1, 2);
+    q.Ai.insert(0, 0) = -1.0; // x0 >= 6
+    q.bi = Vec::Constant(1, -6.0);
+    q.lower = Vec::Constant(2, -100.0);
+    q.upper = Vec::Constant(2, 100.0);
+    const test_support::QpAsNlpModel model(std::move(q), Vec::Zero(2));
+    SqpOptions o = full_memory_options();
+    o.trust_region_initial = 1.0;
+    o.trust_region_max = 1.0;
+    const KernelRun k = run_on(model, o, true);
+    EXPECT_GE(k.rungs.asked, 3);
+    EXPECT_EQ(k.r.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(k.r.x(0), 6.0, 1e-6);
+    EXPECT_NEAR(k.r.x(1), -1.9, 1e-5);
+    bool convex_rung = false;
+    for (const IterationRecord &row : k.r.history) {
+        if (!row.sqp->qp_second_order) {
+            continue;
+        }
+        const QpSecondOrderDiagnostics &d = *row.diagnostics.sqp->qp_second_order_diagnostics;
+        EXPECT_EQ(d.formulation, QpFormulation::kQuasiNewtonMixedLift);
+        EXPECT_TRUE(d.hessian_declared_convex);
+        if (*row.sqp->qp_second_order == QpSecondOrder::kConvex) {
+            EXPECT_EQ(d.convexity_basis, std::optional(QpConvexityBasis::kStructural));
+            convex_rung = true;
+        }
+    }
+    EXPECT_TRUE(convex_rung);
+    expect_the_same_way(k, run_on(model, o, false).r);
+}
+
+TEST(SqpQnKernel, APhaseIsTheKernelsToo) {
+    InfeasibleCircleLineModel model;
+    SqpOptions o = full_memory_options();
+    o.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
+    const KernelRun k = run_on(model, o, true);
+    EXPECT_EQ(k.r.status, SolveStatus::kInfeasible);
+    ASSERT_FALSE(k.runs.empty());
+    for (const auto &run : k.runs) {
+        EXPECT_GE(run.main.asked, 1);
+    }
+    const double t = 1.0 / std::sqrt(2.0);
+    EXPECT_NEAR(k.r.x(0), t, 1e-5);
+    EXPECT_NEAR(k.r.x(1), t, 1e-5);
+}
+
+struct RestorationSecondOrderRows final : TraceSink {
+    std::vector<IterationRecord> rows;
+    void on_iter(const IterTraceEvent &e) override {
+        if (e.record.sqp && e.record.sqp->depth > 0 && e.record.sqp->qp_second_order) {
+            rows.push_back(e.record);
+        }
+    }
+};
+
+// A quasi-Newton answer on the kernel is declared convex and still labelled unverified: the
+// declaration is not a proof, and its entries do not show it.
+TEST(SqpQnKernel, QuasiNewtonAnswersAreDeclaredAndUnverified) {
+    test_support::HsProblem p = make_hs(26);
+    const Index n = p.model->n();
+    for (const Index limit : {Index{0}, n}) {
+        SCOPED_TRACE(limit);
+        SqpOptions o = qn_options();
+        o.advanced.max_lbfgs_full_memory_dimension = limit;
+        const KernelRun k = run_on(*p.model, o, true);
+        EXPECT_EQ(k.r.status, SolveStatus::kOptimal);
+        EXPECT_GT(k.main.asked, 0);
+        Index reported = 0;
+        Index unverified = 0;
+        for (const IterationRecord &row : k.r.history) {
+            if (!row.sqp || !row.sqp->qp_second_order) {
+                continue;
+            }
+            ++reported;
+            const auto &d = *row.diagnostics.sqp->qp_second_order_diagnostics;
+            EXPECT_TRUE(d.hessian_declared_convex);
+            // A diagonal matrix without a negative entry is structurally convex at the start or
+            // after a reset; one with off-diagonal entries has no structural basis and is
+            // unverified. The declaration is separate and is true in both cases.
+            switch (*row.sqp->qp_second_order) {
+            case QpSecondOrder::kUnverified:
+                ++unverified;
+                break;
+            case QpSecondOrder::kConvex:
+                ASSERT_TRUE(d.convexity_basis.has_value());
+                EXPECT_EQ(*d.convexity_basis, QpConvexityBasis::kStructural);
+                break;
+            case QpSecondOrder::kIndicated:
+            case QpSecondOrder::kCertified:
+                ADD_FAILURE() << "a declaration cannot indicate or certify convexity";
+                break;
+            }
+        }
+        EXPECT_GT(reported, 0);
+        EXPECT_GT(unverified, 0);
+    }
+}
+
+// Exact second derivatives keep the caller's word out of the kernel's declaration: without the
+// word, and in a restoration phase even with it.
+TEST(SqpQnKernel, ExactAnswersAreNotDeclared) {
+    test_support::HsProblem p = make_hs(10);
+    SqpOptions plain;
+    plain.trust_region_initial = 10.0;
+    const KernelRun exact = run_on(*p.model, plain, true);
+    EXPECT_EQ(exact.r.status, SolveStatus::kOptimal);
+    Index reported = 0;
+    for (const IterationRecord &row : exact.r.history) {
+        if (!row.sqp || !row.sqp->qp_second_order) {
+            continue;
+        }
+        ++reported;
+        EXPECT_FALSE(row.diagnostics.sqp->qp_second_order_diagnostics->hessian_declared_convex);
+    }
+    EXPECT_GT(reported, 0);
+
+    InfeasibleCircleLineModel model;
+    SqpOptions declared;
+    declared.hessian_mode = SqpHessianMode::kExact;
+    declared.qp.hessian_known_convex = true;
+    declared.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
+    RestorationSecondOrderRows phase_rows;
+    const KernelRun phase = run_on(model, declared, true, &phase_rows);
+    EXPECT_EQ(phase.r.status, SolveStatus::kInfeasible);
+    ASSERT_FALSE(phase.runs.empty());
+    Index outer_reports = 0;
+    for (const IterationRecord &row : phase.r.history) {
+        if (!row.sqp || !row.sqp->qp_second_order) {
+            continue;
+        }
+        ++outer_reports;
+        EXPECT_TRUE(row.diagnostics.sqp->qp_second_order_diagnostics->hessian_declared_convex);
+    }
+    EXPECT_GT(outer_reports, 0);
+    ASSERT_FALSE(phase_rows.rows.empty());
+    for (const IterationRecord &row : phase_rows.rows) {
+        EXPECT_FALSE(row.diagnostics.sqp->qp_second_order_diagnostics->hessian_declared_convex);
+    }
+}
+
+#endif // HVEN_HAS_QP_KERNEL
+
+// ===========================================================================
 // The warm-start probe
 // ===========================================================================
 
 TEST(SqpQnWarmStart, TheProbeMakesNoHessianCallAndMatchesTheQnStructure) {
     test_support::HsProblem p = make_hs(76);
     HessCountingModel model(p.model.get());
-    SqpSolver driver(qn_options());
+    SqpSolver driver(with_sqp_walk(qn_options()));
     const SqpResult first = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(first.status, SolveStatus::kOptimal);
     ASSERT_TRUE(SqpWarmAccess::state(first.sqp_warm_start).valid);
@@ -678,7 +1090,7 @@ TEST(SqpQnWarmStart, TheProbeMakesNoHessianCallAndMatchesTheQnStructure) {
               static_cast<int>(StartLevel::kWarm))
         << "the probe's hash is the QN solve's own structure";
     // An exact-mode warm start describes a different structure: degraded, never thrown.
-    SqpSolver exact(SqpOptions{});
+    SqpSolver exact(with_sqp_walk());
     const SqpResult ex = exact.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     ASSERT_EQ(ex.status, SolveStatus::kOptimal);
     const SqpResult cross = driver.solve(hven::detail::problem_ref(*p.model),
@@ -802,6 +1214,25 @@ TEST(SqpQnBridge, TheCacheServesTheSameLiftAndPredictedDecreaseReadsB) {
     EXPECT_EQ(qs.lambda_e.size(), qp.me());
     EXPECT_EQ(qs.bound_state.size(), static_cast<std::size_t>(n));
     EXPECT_EQ(qs.tr_active.size(), static_cast<std::size_t>(n));
+}
+
+// A limited-memory model has no dense scalar block; its scalar Hessian is the diagonal alone.
+TEST(SqpQnBridge, ALimitedMemoryScalarHessianHasOneEntryPerVariable) {
+    constexpr Index n = 5000;
+    detail::LbfgsDamped qn(n, 1.5);
+    Vec s = Vec::Zero(n);
+    Vec y = Vec::Zero(n);
+    s(0) = 1.0;
+    s(1) = 0.5;
+    y(0) = 2.0;
+    y(1) = 3.0;
+    ASSERT_EQ(qn.update(s, y, 1.0), detail::UpdateOutcome::kUpdated);
+    detail::QnLiftBridge bridge(qn, n);
+    const QpProblem qp = small_qp(n);
+    const QpProblem &scalar = bridge.with_scalar_hessian(qp);
+    EXPECT_EQ(scalar.H.rows(), n);
+    EXPECT_EQ(scalar.H.cols(), n);
+    EXPECT_EQ(scalar.H.nonZeros(), n);
 }
 
 // The second-order report (spec r6 6.6): the bridge marks every engine's report with
@@ -971,7 +1402,7 @@ TEST(SqpQpSecondOrder, QuasiNewtonReportsAreLiftedAndDeclaredUnderEveryQpMode) {
             test_support::HsProblem hs = make_hs(43);
             SqpOptions o = qn ? qn_options() : SqpOptions{};
             o.qp_mode = mode;
-            SqpSolver driver(o);
+            SqpSolver driver(with_sqp_walk(o));
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(*hs.model), hs.model->start_point());
             expect_records_carry_the_report(sol);

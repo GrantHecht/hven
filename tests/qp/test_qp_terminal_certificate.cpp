@@ -316,6 +316,29 @@ TEST(QpTerminalCertificate, HugeMultipliersHideHalfTheDataScale) {
     EXPECT_NEAR(c2.stationarity, 0.25, 1e-6); // the best any multipliers can do
 }
 
+// A FACE WITH NO FREE COLUMN HAS NOTHING TO FIT: every column sits on its bounds, so no row has an
+// entry on the fit's columns and there is no system to factorize. The fit is refused, as a failed
+// factorization is, with the multipliers as they came and no factorization counted.
+TEST(QpTerminalCertificate, AFitWithoutAFreeColumnIsRefused) {
+    const Eigen::MatrixXd one = Eigen::MatrixXd::Identity(1, 1);
+    for (const auto dense :
+         {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAlways}) {
+        const QpProblem qp =
+            make_qp(0.0 * one, v({1.0}), 1e9 * one, v({1.0}), one, v({5.0}), v({0.0}), v({0.0}));
+        const WorkingSet ws(1, 1);
+        Vec le = v({-7.0});
+        Vec li = v({3.0});
+        Index facts = 0;
+        QpCounters k;
+        EXPECT_FALSE(
+            certificate_multiplier_fit(qp, ws, v({0.0}), 1, dense, QpOptions{}, le, li, facts, k));
+        EXPECT_EQ(le, v({-7.0}));
+        EXPECT_EQ(li, v({3.0}));
+        EXPECT_EQ(facts, 0);
+        EXPECT_EQ(k.diagnostics.terminal_certificate.resolves, 0);
+    }
+}
+
 // A NECESSARY LARGE MULTIPLIER IS READ EXACTLY, NOT REFUSED (ALLINITC, exact Hessian, major 27,
 // replayed). The only row touching the free column 0 has coefficient -1.26e-8 there, so
 // lambda = 28 / 1.26e-8 = 2.2e9 is the unique multiplier, and column 1 (at its lower bound)

@@ -40,11 +40,13 @@ namespace hven::detail {
 /// one-field reading would be indistinguishable from a copy.
 ///
 /// Declared, never defined -- it is only ever named in the unevaluated operand
-/// of the requires-expression below.
+/// of the requires-expression below. Not constexpr: that would make it inline,
+/// and clang then warns that it is not defined where a field is a
+/// `std::optional` (`-Wundefined-inline`).
 template <class T> struct AggregateAnyInit {
     template <class U>
         requires(!std::is_same_v<T, std::remove_cvref_t<U>>)
-    constexpr operator U() const;
+    operator U() const;
 };
 
 /// Names one initializer slot; the index is discarded and exists only to let a
@@ -65,11 +67,10 @@ constexpr bool aggregate_initializable_with(std::index_sequence<I...>) {
 ///
 /// WHAT IT DOES NOT SUPPORT: a
 /// struct with a REFERENCE member refuses N = 0 and so reads 0, not its field
-/// count (loud, since the assert then compares 0 against the table); a RAW
+/// count (loud, since the assert then compares 0 against the table), and a RAW
 /// ARRAY member overcounts through brace elision (`double v[3]` reads as
-/// three); and a `std::optional` member makes clang warn `-Wundefined-inline`
-/// on the conversion operator below. None of the three occurs in the structs
-/// this pins, and a future one must be checked here first.
+/// three). Neither occurs in the structs this pins, and a future one must be
+/// checked here first.
 template <class T, std::size_t N = 0> constexpr std::size_t aggregate_arity() {
     if constexpr (aggregate_initializable_with<T>(std::make_index_sequence<N + 1>{})) {
         return aggregate_arity<T, N + 1>();

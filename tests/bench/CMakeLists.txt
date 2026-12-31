@@ -72,3 +72,18 @@ hven_add_test_executable(hven_bench_tests
 if(_hven_bench_snopt)
     target_link_libraries(hven_bench_tests PRIVATE hven_sqp_snopt)
 endif()
+
+# Under ctest --parallel: these three drive the runner's wall deadline on a real cell (a 1 ms solve
+# budget, a 1 us setup budget), which the runner enforces at a 20 ms poll. A parent that is not
+# scheduled in time sees a child that has moved on, and the row is a different one. They run alone.
+# (Discovered tests exist only at ctest time, hence an include file: see tests/sqp/CMakeLists.txt.)
+if(NOT WIN32)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/run_serial.cmake"
+        "set_tests_properties(\n"
+        "    CorpusRunnerProcess.WallDeadlineEmitsADnfBudgetRowWhenTheSOLVEPhaseIsForcedTiny\n"
+        "    CorpusRunnerProcess.WallDeadlineEmitsADnfSetupRowWhenTheSETUPPhaseIsForcedTiny\n"
+        "    CorpusRunnerProcess.TheSsnArmGoesThroughTheSameWallDeadlineAsTheWalkArm\n"
+        "    PROPERTIES RUN_SERIAL TRUE)\n")
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/run_serial.cmake")
+endif()

@@ -53,6 +53,7 @@
 // file) cannot trip it.
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -423,7 +424,11 @@ std::optional<Placed> classify(const std::string &rel) {
     if (rel == "include/hven/hven.h" || rel == "src/hven_pch.h") {
         return Placed{Layer::kUmbrella, {}};
     }
-    const std::vector<std::string> parts = split_path(rel);
+    std::vector<std::string> parts = split_path(rel);
+    // src/strict_fp/<component>/ holds that component's strict floating-point TUs.
+    if (rel.rfind("src/strict_fp/", 0) == 0) {
+        parts.erase(parts.begin() + 1);
+    }
     std::string comp;
     std::string sub; // the directory below the component, when the file is not directly in it
     enum { kPublic, kDetail, kSrc } where;
@@ -660,6 +665,7 @@ TEST(Layering, TheScanReadsTheWholeTree) {
         {"include/hven/detail/kkt/kkt_assembly.h", Layer::kKkt, ""},
         {"include/hven/detail/qp/walk/walk_engine.h", Layer::kQpEngines, ""},
         {"src/qp/ipqp/ipqp_engine.cpp", Layer::kQpEngines, ""},
+        {"src/strict_fp/qp/walk/exact_sum.cpp", Layer::kQpEngines, ""},
         {"include/hven/warmstart/warm_start.h", Layer::kWarmstart, ""},
         {"src/solver/result_message.cpp", Layer::kSolver, ""},
         {"include/hven/ipm/ipm_solver.h", Layer::kEnginePublic, "ipm"},
@@ -867,6 +873,11 @@ void scan_forward_decls(std::vector<ForwardDecl> &decls, Definitions &defs) {
             std::smatch m;
             while (std::getline(in, line)) {
                 ++lineno;
+                // A CRLF file read where the stream does not translate keeps the '\r', which the
+                // trailing-comment tail of `fwd` cannot cross: the declaration would be missed.
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
                 if (std::regex_match(line, m, fwd)) {
                     decls.push_back({rel, lineno, m[1].str()});
                 } else if (ext == ".h" && std::regex_match(line, m, def)) {
@@ -944,4 +955,127 @@ TEST(Layering, KnownForwardDeclarationsStillOccur) {
         EXPECT_TRUE(found) << k.file << " no longer forward-declares '" << k.name
                            << "' upward: remove its kKnownForward entry (" << k.why << ")";
     }
+}
+
+namespace {
+
+// The position just past a CMake bracket ("[[...]]", "[==[...]==]") that opens at `at`, or npos if
+// none opens there. An unclosed bracket runs to the end of the text.
+std::size_t end_of_bracket(const std::string &text, std::size_t at) {
+    if (at >= text.size() || text[at] != '[') {
+        return std::string::npos;
+    }
+    const std::size_t open = text.find_first_not_of('=', at + 1);
+    if (open == std::string::npos || text[open] != '[') {
+        return std::string::npos;
+    }
+    const std::string closer = "]" + std::string(open - at - 1, '=') + "]";
+    const std::size_t close = text.find(closer, open + 1);
+    return close == std::string::npos ? text.size() : close + closer.size();
+}
+
+// Every install(...) command of a CMake text, from its name through its closing parenthesis.
+// Parentheses in comments, quoted arguments, bracket arguments and after a backslash do not
+// count, and line ends (LF or CRLF) play no part in where a command ends. A command that never
+// closes is returned up to the end of the text.
+std::vector<std::string> install_commands(const std::string &text) {
+    const auto is_word = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+    };
+    std::vector<std::string> out;
+    std::size_t start = std::string::npos;
+    int depth = 0;
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const char c = text[i];
+        if (c == '#') {
+            const std::size_t past = end_of_bracket(text, i + 1);
+            i = past != std::string::npos ? past : std::min(text.find('\n', i), text.size());
+        } else if (c == '"') {
+            for (++i; i < text.size() && text[i] != '"'; ++i) {
+                i += text[i] == '\\' ? 1 : 0;
+            }
+            ++i;
+        } else if (c == '\\') {
+            i += 2;
+        } else if (c == '[' && depth > 0 && end_of_bracket(text, i) != std::string::npos &&
+                   (text[i - 1] == '(' ||
+                    std::isspace(static_cast<unsigned char>(text[i - 1])) != 0)) {
+            i = end_of_bracket(text, i);
+        } else if (depth == 0 && is_word(c)) {
+            std::string name;
+            const std::size_t at = i;
+            for (; i < text.size() && is_word(text[i]); ++i) {
+                name += static_cast<char>(std::tolower(static_cast<unsigned char>(text[i])));
+            }
+            const std::size_t paren = text.find_first_not_of(" \t", i);
+            if (name == "install" && paren != std::string::npos && text[paren] == '(') {
+                start = at;
+            }
+        } else {
+            if (c == '(') {
+                ++depth;
+            } else if (c == ')' && --depth == 0 && start != std::string::npos) {
+                out.push_back(text.substr(start, i + 1 - start));
+                start = std::string::npos;
+            }
+            ++i;
+        }
+    }
+    if (start != std::string::npos) {
+        out.push_back(text.substr(start));
+    }
+    return out;
+}
+
+} // namespace
+
+// THE TYPE THAT IS NOT INSTALLED (src/kkt/numeric_refusal.h): a consumer sees the BackendError it
+// derives from. No installed file names it, nothing of src/ is installed, and its own header says
+// so. In src/ the factorization that throws it and the two places that ask are the only users.
+TEST(Layering, TheTypeOfARefusedMatrixIsNotInstalled) {
+    const auto text_of = [](const std::filesystem::path &p) {
+        std::ifstream in(p, std::ios::binary);
+        EXPECT_TRUE(in.good()) << "could not open " << p.string();
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto users_under = [&](const std::filesystem::path &dir) {
+        std::vector<std::string> out;
+        for (const auto &e : std::filesystem::recursive_directory_iterator(dir)) {
+            const auto ext = e.path().extension();
+            if (!e.is_regular_file() || (ext != ".h" && ext != ".cpp" && ext != ".in")) {
+                continue;
+            }
+            const std::string text = text_of(e.path());
+            if (text.find("NumericRefusal") != std::string::npos ||
+                text.find("#include \"../kkt/numeric_refusal.h\"") != std::string::npos) {
+                out.push_back(normalised(std::filesystem::relative(e.path(), dir).string()));
+            }
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    const std::filesystem::path src(HVEN_SRC_ROOT);
+    EXPECT_EQ(users_under(HVEN_INCLUDE_ROOT), std::vector<std::string>{});
+    EXPECT_EQ(users_under(src),
+              (std::vector<std::string>{"kkt/kkt_factor.cpp", "kkt/numeric_refusal.h",
+                                        "sqp/equality_basis.cpp", "sqp/inner_boundary.cpp"}));
+    EXPECT_NE(text_of(src / "kkt/numeric_refusal.h")
+                  .find("not in the installed set, and consumers never catch the type"),
+              std::string::npos);
+    // The cutting of commands, on a CRLF text with parentheses wherever they must not count.
+    const std::string first = "install(FILES \"a)\\\")\" b\\) [=[)]=] # )\r\n"
+                              "    #[[ ) ]] (c) DESTINATION d)";
+    const std::string second = "INSTALL (FILES\r\n    src/kkt/numeric_refusal.h DESTINATION d)";
+    EXPECT_EQ(install_commands("# install(src/)\r\n" + first +
+                               "\r\nset(x \"install(\" src/)\r\n  " + second + "\r\n# src/\r\n"),
+              (std::vector<std::string>{first, second}));
+    // The install rules: one that names a path of src/ would install it.
+    const std::string rules = text_of(src.parent_path() / "CMakeLists.txt");
+    const std::vector<std::string> commands = install_commands(rules);
+    for (const std::string &command : commands) {
+        EXPECT_EQ(command.find("src/"), std::string::npos) << command;
+        EXPECT_EQ(command.find("DIRECTORY src"), std::string::npos) << command;
+    }
+    EXPECT_GE(commands.size(), 5U) << "premise: the install rules were found";
 }

@@ -948,8 +948,8 @@ TEST(Problem, ReportMakesNoCallback) {
         SqpResult r = sqp.solve(problem, hs071_start());
         ASSERT_EQ(r.status, SolveStatus::kOptimal);
         ASSERT_EQ(r.g.size(), 2);
-        EXPECT_EQ(pub->hess,
-                  r.counters.diagnostics.eval_hess_calls + 1); // + the bridge's one pattern walk
+        // The counted calls are all the calls: the bridge reads the declared pattern.
+        EXPECT_EQ(pub->hess, r.counters.diagnostics.eval_hess_calls);
 
         const auto internal = std::make_shared<CountingHs071>();
         NlpProblemModel model(internal);

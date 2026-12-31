@@ -30,8 +30,8 @@ namespace hven::detail {
 /// numbering for a caller that needs to name the variable a bound came from.
 ///
 /// Values are the RELAXED bounds: configure_variable_treatment widens each
-/// finite bound by bound_relax_factor * max(1, |bound|) before recording it, so
-/// consumers do not have to re-apply the relaxation. A relax factor of 0.0
+/// finite bound by bound_relax_factor * max(1, |bound|), at most the cap it is given, before
+/// recording it, so consumers do not have to re-apply the relaxation. A relax factor of 0.0
 /// records the declared bounds verbatim.
 struct BoundSet {
     Eigen::VectorXi lower_idx_; ///< Variable indices carrying a finite lower bound.

@@ -93,9 +93,16 @@ struct ProblemStatistics {
 /// measurement, mapped; a free row's entry is NaN (unmeasured, never evaluated),
 /// and g is empty only when the engine's row blocks are.
 ///
-/// Thread safety. One Problem serves one solve at a time, on one thread. N
-/// concurrent solves need N Problems and N solvers. Problems that share one Nlp
-/// require its const members to be safe to call concurrently.
+/// One running solve. A Problem serves one running solve at a time, on one thread.
+/// Its evaluation buffers belong to that solve: a second solver that solves the same
+/// Problem before the first has returned -- from another thread, or from inside the
+/// first one's callback, trace sink or model -- overwrites them. This is not refused,
+/// and the first solve can then fail or report a wrong answer, `kOptimal` at a point
+/// that is not optimal included. Use a second Problem for the second solve; both may
+/// be built on the same Nlp.
+///
+/// Thread safety. N concurrent solves need N Problems and N solvers. Problems that
+/// share one Nlp require its const members to be safe to call concurrently.
 ///
 /// Movable, not copyable. A moved-from Problem may only be destroyed or assigned
 /// to; its accessors report an empty problem and a solve refuses it.

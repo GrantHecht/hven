@@ -22,11 +22,13 @@
 // used to see a defined zero, is a behavior change however honest the new
 // answer is.
 
+#include <limits>
 #include <vector>
 
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/core/types.h>
 #include <hven/detail/kkt/kkt_factorization.h>
 #include <hven/detail/linear/fault_injection.h>
@@ -40,6 +42,7 @@ namespace {
 using hven::SpMatRM;
 using hven::detail::KktFactorization;
 using hven::linear::detail::testing::AnalyzeFaultInjector;
+using hven::linear::detail::testing::DenseFactorizeFaultInjector;
 using hven::linear::detail::testing::FactorizeFaultInjector;
 
 // An ordinary, healthy 2x2 system: diag(2, -3), one positive and one negative
@@ -75,6 +78,19 @@ struct ArmedFactorizeFault {
 struct ArmedAnalyzeFault {
     ArmedAnalyzeFault() { AnalyzeFaultInjector::active = true; }
     ~ArmedAnalyzeFault() { AnalyzeFaultInjector::active = false; }
+};
+
+struct ArmedIllegalArgument {
+    ArmedIllegalArgument() {
+        DenseFactorizeFaultInjector::pass = 0;
+        DenseFactorizeFaultInjector::illegal_argument = true;
+        DenseFactorizeFaultInjector::active = true;
+    }
+    ~ArmedIllegalArgument() {
+        DenseFactorizeFaultInjector::active = false;
+        DenseFactorizeFaultInjector::illegal_argument = false;
+        DenseFactorizeFaultInjector::pass = 0;
+    }
 };
 
 // --- the symbolic-failure path, identical on both backends -----------------
@@ -143,6 +159,44 @@ TEST(KktFactorizationFaultTest, SymbolicFailureLeavesTheObjectAnalyzableAgain) {
     EXPECT_EQ(kkt.info(), Eigen::Success);
     EXPECT_EQ(kkt.peigs(), 1);
     EXPECT_EQ(kkt.neigs(), 1);
+}
+
+// The analysis a non-finite matrix leaves owed is performed by refactorize(). Its
+// failure is recorded there as compute() records one, and the next call tries again.
+TEST(KktFactorizationFaultTest, AFailedOwedAnalysisIsRecordedRatherThanPropagated) {
+    KktFactorization kkt(fault_probe_options());
+    kkt.matrix() = fault_probe_matrix();
+    kkt.matrix().valuePtr()[0] = std::numeric_limits<double>::infinity();
+    kkt.compute();
+    ASSERT_EQ(kkt.info(), Eigen::NumericalIssue);
+
+    kkt.matrix() = fault_probe_matrix();
+    {
+        ArmedAnalyzeFault armed;
+        EXPECT_NO_THROW(kkt.refactorize());
+    }
+    EXPECT_EQ(kkt.info(), Eigen::InvalidInput);
+    EXPECT_EQ(kkt.inertia_evidence().state, hven::linear::InertiaEvidence::State::kUnavailable);
+
+    EXPECT_NO_THROW(kkt.refactorize());
+    EXPECT_EQ(kkt.info(), Eigen::Success);
+    EXPECT_EQ(kkt.peigs(), 1);
+    EXPECT_EQ(kkt.neigs(), 1);
+}
+
+// That and nothing else is recorded: an illegal argument in the dense arm's LAPACK call is a fault
+// of the library and leaves refactorize() as it leaves compute().
+TEST(KktFactorizationFaultTest, AnIllegalLapackArgumentLeavesBothCalls) {
+    KktFactorization::Options opts = fault_probe_options();
+    opts.dense_policy = hven::linear::DensePolicy::kAlways;
+    KktFactorization kkt(opts);
+    kkt.matrix() = fault_probe_matrix();
+    kkt.compute();
+    ASSERT_EQ(kkt.info(), Eigen::Success);
+    ASSERT_EQ(kkt.arm(), hven::linear::FactorArm::kDense);
+    ArmedIllegalArgument armed;
+    EXPECT_THROW(kkt.refactorize(), hven::BackendError);
+    EXPECT_THROW(kkt.compute(), hven::BackendError);
 }
 
 TEST(KktFactorizationFaultTest, AMalformedAssemblyIsACallerErrorAndStillThrows) {

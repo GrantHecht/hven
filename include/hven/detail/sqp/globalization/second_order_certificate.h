@@ -3,19 +3,22 @@
 
 #pragma once
 
-// second_order_certificate.h -- the second-order check a restoration certificate of local
-// infeasibility must pass before it is certified. Defined in
+// second_order_certificate.h -- the second-order check of a point at which the restoration phase
+// converged and that still violates the constraints. Defined in
 // src/sqp/globalization/second_order_certificate.cpp; the derivation is
 // docs/notes/2026-12-ainf-second-order-certificate.md, which this note only summarizes.
 //
-// THE CLAIM. A certified kInfeasible says the restored point x is a local minimizer of
+// THE QUESTION. Is the restored point x a local minimizer of
 //
-//     h(x) = ||cE(x)||_1 + sum_j max(0, cI_j(x))     over  l <= x <= u,
+//     h(x) = ||cE(x)||_1 + sum_j max(0, cI_j(x))     over  l <= x <= u ?
 //
-// and the restoration sub-solve's kOptimal establishes first-order stationarity only. The
-// check runs only at a point that has already passed the first-order certificate gate.
+// The restoration sub-solve's kOptimal tests first-order stationarity only, to the phase's
+// tolerance. The check runs only at a point that has already passed the first-order gate. It has
+// no part in SolveResult::infeasibility_certified, which is a proof about the linearized
+// constraints at x; that proof does not say that x is a local minimizer of h, also not where this
+// check is kLimited, and a point that this check refutes is never certified.
 //
-// TWO SEPARATE QUESTIONS, and what each MODE verifies.
+// THREE SEPARATE QUESTIONS, and what each MODE verifies.
 //  (i) REFUTE: along a critical direction d (h'(x; d) = 0, d feasible for the box), the
 //      composite second directional derivative along the straight line
 //          h''(x; d) = sum_viol sigma_k q_k + sum_{kink E, a.d = 0} |q_k|
@@ -26,6 +29,9 @@
 //      evaluation with multipliers sigma, each kink row from its own with a unit multiplier,
 //      objective weight 0). h''(x; d) < 0 on a critical d PROVES x is not a local minimizer;
 //      three shrinking probes of the true h guard against evaluation noise only.
+//      Where the multiplier leaves a slope (kMultiplierInconsistent, kSlopeAboveTolerance) the
+//      cone made from it is not the critical one: h can fall along d to first order already, so
+//      only the evaluated lower point is claimed.
 //      DIFFERENCED (quasi-Newton): q_k from one forward difference of the Jacobian, whose
 //      truncation error has no a-priori bound. Confirmed by three shrinking probes inside a
 //      capped local radius agreeing with the reading, what is verified is exactly: a strictly
@@ -38,27 +44,49 @@
 //      d'Hd <= h''(x; d) for every critical d, it implies the second-order necessary condition
 //      max over the multiplier set to that tolerance. A cone of DIMENSION 0 (the strong rows have
 //      full rank n) passes in BOTH modes: it is a first-order fact -- the exact Jacobian and the
-//      multipliers, no second derivative -- and the condition holds vacuously.
+//      multipliers, no second derivative -- and the condition holds vacuously. Above the dense
+//      bound it is shown by an inertia count: no singular value of the unit rows is below 1e-5.
 //      Otherwise differenced mode NEVER passes on a curvature search: a symmetric difference bias
 //      can erase true curvature, so a search that finds nothing is LIMITED.
 //  H only GENERATES candidate directions; it never decides a refutation.
+// (iii) THE ARC, exact mode only, and only where (i) and (ii) leave the check without an answer: a
+//      row held on its kink can curve away from every straight line although h falls along
+//      x + t d + t^2/2 w, which bends back onto the kink. For each candidate direction d the w
+//      with the least second derivative of h is computed from the phase's prices (some price with
+//      no negative curvature along d excludes every such arc). Then h is EVALUATED at one point of
+//      the arc within the local radius, and at shorter ones if need be: a fall larger than the
+//      rounding of h at the two points refutes. That evaluation is the whole claim.
+//      It costs one or two decompositions per direction, one Hessian per row (within
+//      kSecondOrderMaxCurvatureEvals) and the evaluations of the escape; a check that answers
+//      without it does none of this.
 //
 // TIERS. n <= kSecondOrderDenseMaxN (the SQP's dense threshold): rank-revealing SVD of the
 // strong rows, the explicit reduced operator, its full eigen-decomposition, and every face of
 // C (both branches of every weak row) enumerated up to kSecondOrderMaxFaces; a pass to the
 // eigen-solver's tolerance max(64 n eps ||H||_F, ||H - H'||_F). Above it: the sparse path
-// through hven::linear (the reduced KKT inertia; a TRUE projector) and Lanczos with every
-// direction verified; a pass only from a clean inertia read on the whole cone's span, to the
-// shifted tolerance kSecondOrderLargeShiftRel * max|H_ij|.
+// through hven::linear. First the reduced KKT inertia on the cone's span: with exactly as many
+// negative pivots as held rows, whatever their rank, it passes to the shifted tolerance
+// kSecondOrderLargeShiftRel * max|H_ij|; nothing else in this tier passes on curvature.
+// Otherwise a search: Lanczos on the projected operator, the projection by conjugate gradients
+// with the factors of [I A'; A -delta I] as preconditioner (rows A of any rank), every direction
+// verified. The search refutes or ends kLimited.
 //
-// OUTCOMES. kPassed (to the stated tolerance: exact only, or a cone {0} in either mode), kRefuted
-// (exact: a proved local decrease; differenced: a strictly lower point verified as above; x_escape
-// is lower either way), kLimited (neither: the first-order certificate stands, and the result says
-// so -- including a limit already in force when the check starts, which does no work at all), and
-// kStopped (a work, time or stop limit arriving inside the check, honoured before an operation:
-// no verdict). A limit arriving DURING the operation that completes a verdict leaves that
-// verdict standing.
+// OUTCOMES. kPassed (to the stated tolerance: exact only, or a cone {0} in either mode): the
+// second-order necessary condition holds at x, over the rows violated or active there, whose
+// multiplier is stationary to stationarity_tol (above it the check still searches and can refute,
+// but ends kLimited, kSlopeAboveTolerance); it does not say that no curve from x lowers h.
+// kRefuted: a point of lower h was found by evaluation, x_escape (exact: along a straight line or
+// an arc; differenced: verified as above). It is taken because it is lower; that can happen at a
+// strict local minimizer of h whose slope is below the tolerance. kLimited (neither, by the
+// check's own bounds: only the first-order test stands, and the result says so; not even that where
+// the multipliers are not stationary, kMultiplierInconsistent, and the solve then gives no word),
+// and kStopped (a
+// work, time or stop limit, already in force at entry or arriving later, honoured before an
+// operation: no verdict). A limit arriving DURING the operation that completes a verdict leaves
+// that verdict standing. A check that cannot evaluate the model (kLimited with kEvaluationFailed)
+// gives no word either: the solve ends as an evaluation failure.
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -106,13 +134,22 @@ inline constexpr int kSecondOrderLargeMaxFaces = 3;
 /// factor by which the predicted decrease must dominate the stated remainder.
 inline constexpr double kSecondOrderProbeRadiusRel = 1e-1;
 inline constexpr double kSecondOrderRemainderFactor = 16.0;
-/// A free coordinate whose stationarity residual exceeds this fraction of its attainable
-/// gradient (plus the stationarity tolerance) makes the multiplier unusable: kLimited.
+/// A coordinate whose stationarity residual exceeds this fraction of its attainable gradient (plus
+/// the stationarity tolerance) makes the multiplier unusable for a word: kLimited where the search
+/// finds nothing. It searches all the same: a lower violation that it evaluates refutes. At one of
+/// its bounds the residual is a slope that falls away from the bound; one that falls into it is the
+/// bound's price.
 inline constexpr double kSecondOrderMultiplierGross = 1e-3;
+/// The arc: the changes of the held rows and prices per direction (at most twice the number of kink
+/// rows and active bounds, and at most this), and the rounding of a computed row in units of the
+/// sum of its terms' magnitudes.
+inline constexpr std::size_t kSecondOrderArcMaxRounds = 64;
+inline constexpr double kSecondOrderRowRounding = 0x1p-43;
 
 enum class SecondOrderOutcome { kPassed, kRefuted, kLimited, kStopped };
 
-/// Why a check is kLimited (diagnostics; every one leaves the first-order certificate).
+/// Why a check is kLimited. Every one leaves the first-order certificate, except
+/// kMultiplierInconsistent and kEvaluationFailed: with these the solve gives no word.
 enum class SecondOrderLimitedReason {
     kNone,
     kNotExhaustive,          ///< large tier: no clean inertia proof of a pass (differences, or
@@ -120,21 +157,27 @@ enum class SecondOrderLimitedReason {
     kEnumerationBound,       ///< dense tier: faces beyond kSecondOrderMaxFaces
     kUnconfirmed,            ///< negative curvature in the cone, no confirmed local decrease
     kNumerical,              ///< a decomposition, factorization or solve failed or was unclean
-    kRankUnestablished,      ///< large tier: full row rank of the held rows not established
+    kRankUnestablished,      ///< not given (the large tier takes held rows of any rank); the
+                             ///< value keeps its number
     kMultiplierInconsistent, ///< the multiplier is not stationary to kSecondOrderMultiplierGross
-    kEvaluationFailed,       ///< a model evaluation threw or was not finite
-    kLimitInForce,           ///< a stop, deadline or exhausted factorization budget was already
-                             ///< in force at entry: no work done (stopped_by names it)
+                             ///< over the rows violated or active here: the point is not shown to
+                             ///< be stationary for h, which is what the word says
+    kEvaluationFailed,       ///< a model evaluation threw EvaluationError or was not finite, a
+                             ///< derivative or the rows at a trial point: the solve ends as an
+                             ///< evaluation failure, with no word
     kDifferencedNoProof,     ///< differenced mode, a cone of dimension > 0: the search found no
                              ///< negative curvature at the differencing resolution, which proves
                              ///< nothing (a cone {0} passes in both modes)
     kCurvatureEvalBound,     ///< exact mode: the decision curvatures need more than
                              ///< kSecondOrderMaxCurvatureEvals Hessian evaluations
+    kSlopeAboveTolerance,    ///< the search found nothing, but over the rows violated or active
+                             ///< here the multiplier is stationary only to
+                             ///< kSecondOrderMultiplierGross, not to stationarity_tol: no pass
 };
 
 enum class SecondOrderTier { kDense, kLarge };
 
-/// Which limit a kStopped check hit, or (kLimited, kLimitInForce) was in force at entry.
+/// Which limit a kStopped check hit.
 enum class SecondOrderLimit { kNone, kWork, kTime, kStop };
 
 struct SecondOrderCheckInput {
@@ -143,12 +186,16 @@ struct SecondOrderCheckInput {
     Vec lambda_e, lambda_i;          ///< The sub-solve's row prices, model rows.
     double feas_tol = 0.0;           ///< Row / bound activity tolerance (the phase's).
     double stationarity_tol = 0.0;   ///< The phase's stationarity tolerance (price floor).
-    bool exact_hessian = true;       ///< false: differences of J'm, H never evaluated.
-    int threads = 0;                 ///< Applied to every decomposition and factorization.
+    /// The caller's variable over the engine's, per column (> 0); null: the same. The slope of h
+    /// that the outcome speaks of is held to stationarity_tol in the caller's columns; the
+    /// directions, the bounds and the price floor stay in the engine's.
+    const Vec *column_units = nullptr;
+    bool exact_hessian = true; ///< false: differences of J'm, H never evaluated.
+    int threads = 0;           ///< Applied to every decomposition and factorization.
     /// Decompositions + factorizations the check may still perform; empty: unlimited.
     std::optional<Index> factorizations_left;
-    /// Polled once at entry (a limit then in force: kLimited, no work) and before every
-    /// decomposition, product, evaluation and probe (kStopped); empty: never stops.
+    /// Polled once at entry (a limit then in force: kStopped, no work) and before every
+    /// decomposition, product, evaluation and probe; empty: never stops.
     std::function<SecondOrderLimit()> poll;
     /// The model's rows and Jacobians at x when the caller already holds them (ce, ci, Je, Ji
     /// are read); null: the check evaluates them (one full evaluation, counted).
@@ -164,9 +211,12 @@ struct SecondOrderCheckResult {
     double h0 = 0.0;                  ///< h at the input point.
     double h_escape = 0.0;            ///< kRefuted: h at x_escape.
     double generator_curvature = 0.0; ///< d'Hd of the last candidate tried (unit d).
-    double composite_curvature = 0.0; ///< h''(x; d) of the last candidate tried.
+    double composite_curvature = 0.0; ///< h'' of the last candidate tried, straight or arc.
     double probe_step = 0.0;          ///< kRefuted: the smallest confirming probe step.
-    Index cone_dim = 0;               ///< dim of the cone's span: n - rank(strong rows).
+    double arc_fall = 0.0;            ///< kRefuted along an arc: the fall that decided, else 0.
+    double arc_rounding = 0.0;        ///< The rounding of h at the two points of that fall.
+    Index cone_dim = 0;               ///< dim of the cone's span: n - rank(strong rows). Large
+                                      ///< tier: 0 where shown, else n - rows, a lower bound.
     Index faces = 0;                  ///< faces examined.
     Index candidates = 0;             ///< candidate directions given a composite reading.
     Index factorizations = 0;         ///< LAPACK decompositions + hven::linear factorizations.
@@ -179,14 +229,18 @@ struct SecondOrderCheckResult {
 };
 
 /// @brief The second-order check of a restoration certificate (file note). Never throws on a
-/// model failure: an evaluation that throws or is not finite makes the outcome kLimited
-/// (kEvaluationFailed), never kRefuted. A limit in force at entry (poll() not kNone, or
-/// factorizations_left == 0) makes it kLimited (kLimitInForce) with no callback or decomposition.
+/// model failure: an evaluation that throws EvaluationError or is not finite makes the outcome
+/// kLimited (kEvaluationFailed), never kRefuted. An exception of any other type out of the model
+/// propagates unchanged. A limit in force at entry (poll() not kNone, or
+/// factorizations_left == 0) makes it kStopped with no callback or decomposition.
 /// @throws std::invalid_argument on a null model or mis-sized input.
 SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInput &in);
+/// @brief The same, into @p res, whose work counts are what the check had spent when an exception
+/// leaves it.
+void check_restoration_second_order(const SecondOrderCheckInput &in, SecondOrderCheckResult &res);
 
 /// @brief h(x) = ||cE||_1 + sum max(0, cI) of @p model at @p x (one row evaluation);
-/// +inf when an evaluation throws or is not finite.
+/// +inf when an evaluation throws EvaluationError or is not finite.
 double restoration_violation_l1(const NlpModel &model, const Vec &x);
 
 /// The large tier's differenced operator product (box_differenced_hv).

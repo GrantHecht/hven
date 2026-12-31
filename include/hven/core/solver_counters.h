@@ -871,7 +871,8 @@ struct QpDiagnosticCounters {
     Index saddle_direction_solves = 0;
     /// THE CONVEX CERTIFICATE (walk_engine.h 4c): trusted-kWrong dead ends whose
     /// kWrong was overruled because H is structurally convex (nonnegative diagonal, LP
-    /// included); the point then faces the ordinary walk's first-order tests.
+    /// included), or because the caller declared it convex (hessian_known_convex), which
+    /// proves nothing; the point then faces the ordinary walk's first-order tests.
     Index convex_certificates = 0;
     /// THE ASCENT GUARD (walk_engine.h 4c): passes whose EQP direction held the
     /// working set and ascended with nonpositive curvature (an indefinite face's saddle),
@@ -1770,13 +1771,14 @@ struct SsnCounters {
     ///
     /// `SqpResult::kkt` is computed before the sweep, at the multipliers the
     /// solver reached, so on a solve with `ssn_sign_swept > 0` the reported
-    /// stationarity is optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`
-    /// over the swept rows.
+    /// stationarity of `SqpResult::convergence` can differ from the one at the
+    /// returned multipliers by at most `ssn_sign_sweep_max` times the largest
+    /// column sum of |Ji| over the swept rows. `SolveResult::stationarity` is
+    /// measured at the returned multipliers, and a success status holds there.
     ///
-    /// Structurally zero under kWalk, where an active-set price is non-negative
-    /// by the walk's own drop rule, and hence across a restoration fold, whose
-    /// sub-solve is walk-only. The driver-scale values span the solve and its
-    /// restoration sub-solve.
+    /// Not zero by construction under any `qp_mode`: the walk keeps a row whose
+    /// price is negative by no more than its own tolerance. The driver-scale values
+    /// span the solve and its restoration sub-solve.
     /// @see docs/notes/2026-09-header-prose-archive.md §solver_counters.h
     ///
     /// Strictly negative inequality prices clamped to 0 at export, summed
@@ -1790,13 +1792,14 @@ struct SsnCounters {
     ///
     /// `SqpResult::kkt` is computed before the sweep, at the multipliers the
     /// solver reached, so on a solve with `ssn_sign_swept > 0` the reported
-    /// stationarity is optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`
-    /// over the swept rows.
+    /// stationarity of `SqpResult::convergence` can differ from the one at the
+    /// returned multipliers by at most `ssn_sign_sweep_max` times the largest
+    /// column sum of |Ji| over the swept rows. `SolveResult::stationarity` is
+    /// measured at the returned multipliers, and a success status holds there.
     ///
-    /// Structurally zero under kWalk, where an active-set price is non-negative
-    /// by the walk's own drop rule, and hence across a restoration fold, whose
-    /// sub-solve is walk-only. The driver-scale values span the solve and its
-    /// restoration sub-solve.
+    /// Not zero by construction under any `qp_mode`: the walk keeps a row whose
+    /// price is negative by no more than its own tolerance. The driver-scale values
+    /// span the solve and its restoration sub-solve.
     /// @see docs/notes/2026-09-header-prose-archive.md §solver_counters.h
     ///
     /// The largest magnitude clamped by that sweep (0.0 when nothing was
@@ -2014,13 +2017,14 @@ struct SsnCounters {
       "\n"                                                                                         \
       "`SqpResult::kkt` is computed before the sweep, at the multipliers the\n"                    \
       "solver reached, so on a solve with `ssn_sign_swept > 0` the reported\n"                     \
-      "stationarity is optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`\n"                   \
-      "over the swept rows.\n"                                                                     \
+      "stationarity of `SqpResult::convergence` can differ from the one at the\n"                  \
+      "returned multipliers by at most `ssn_sign_sweep_max` times the largest\n"                   \
+      "column sum of |Ji| over the swept rows. `SolveResult::stationarity` is\n"                   \
+      "measured at the returned multipliers, and a success status holds there.\n"                  \
       "\n"                                                                                         \
-      "Structurally zero under kWalk, where an active-set price is non-negative\n"                 \
-      "by the walk's own drop rule, and hence across a restoration fold, whose\n"                  \
-      "sub-solve is walk-only. The driver-scale values span the solve and its\n"                   \
-      "restoration sub-solve.\n"                                                                   \
+      "Not zero by construction under any `qp_mode`: the walk keeps a row whose\n"                 \
+      "price is negative by no more than its own tolerance. The driver-scale values\n"             \
+      "span the solve and its restoration sub-solve.\n"                                            \
       "@see docs/notes/2026-09-header-prose-archive.md §solver_counters.h\n"                       \
       "\n"                                                                                         \
       "Strictly negative inequality prices clamped to 0 at export, summed\n"                       \
@@ -2033,13 +2037,14 @@ struct SsnCounters {
       "\n"                                                                                         \
       "`SqpResult::kkt` is computed before the sweep, at the multipliers the\n"                    \
       "solver reached, so on a solve with `ssn_sign_swept > 0` the reported\n"                     \
-      "stationarity is optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`\n"                   \
-      "over the swept rows.\n"                                                                     \
+      "stationarity of `SqpResult::convergence` can differ from the one at the\n"                  \
+      "returned multipliers by at most `ssn_sign_sweep_max` times the largest\n"                   \
+      "column sum of |Ji| over the swept rows. `SolveResult::stationarity` is\n"                   \
+      "measured at the returned multipliers, and a success status holds there.\n"                  \
       "\n"                                                                                         \
-      "Structurally zero under kWalk, where an active-set price is non-negative\n"                 \
-      "by the walk's own drop rule, and hence across a restoration fold, whose\n"                  \
-      "sub-solve is walk-only. The driver-scale values span the solve and its\n"                   \
-      "restoration sub-solve.\n"                                                                   \
+      "Not zero by construction under any `qp_mode`: the walk keeps a row whose\n"                 \
+      "price is negative by no more than its own tolerance. The driver-scale values\n"             \
+      "span the solve and its restoration sub-solve.\n"                                            \
       "@see docs/notes/2026-09-header-prose-archive.md §solver_counters.h\n"                       \
       "\n"                                                                                         \
       "The largest magnitude clamped by that sweep (0.0 when nothing was\n"                        \
@@ -2257,6 +2262,8 @@ struct IpqpCounters {
     /// pattern pays 1 analysis and 0 verifies. `IpqpOptions::hoist_symbolic_analysis
     /// == false` forces every entry into the second state. Either way every later
     /// factorization in the entry runs `kAssumeAnalyzed` and moves neither count.
+    /// An entry whose first matrix has a NaN or an infinite entry can pay neither; the
+    /// next one then pays both.
     /// Excludes pattern-verify calls paid by any other QP kernel.
     Index ipqp_pattern_verifies = 0;
 
@@ -2747,6 +2754,8 @@ struct IpqpCounters {
       "pattern pays 1 analysis and 0 verifies. `IpqpOptions::hoist_symbolic_analysis\n"            \
       "== false` forces every entry into the second state. Either way every later\n"               \
       "factorization in the entry runs `kAssumeAnalyzed` and moves neither count.\n"               \
+      "An entry whose first matrix has a NaN or an infinite entry can pay neither; the\n"          \
+      "next one then pays both.\n"                                                                 \
       "Excludes pattern-verify calls paid by any other QP kernel.")                                \
     X(ipqp_rho_demanded_max, counter_never_absent,                                                 \
       "The inertia-demanded modification `rho_dem`'s High-water mark across every\n"               \
@@ -3710,16 +3719,22 @@ struct SqpDiagnosticCounters {
     /// restoration exit's re-evaluation of the main model at a finite restored
     /// point, and the restoration seed's guard query at the exhausted-ladder site,
     /// charged whether the guard passes or fails. evals_values COUNTS: every
-    /// REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and
+    /// REJECTED trial's evaluation, that of a subproblem without a step at whose point
+    /// the solve ends, the warm-resolution probe's f/cE/cI fetch,
     /// the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
     /// the default kAuto included, unless the warm start carries the decision;
-    /// derivatives without values, charged here as the warm probe's Jacobians are).
+    /// derivatives without values, charged here as the warm probe's Jacobians are),
+    /// the row values that the second-order check of a restored point reads (at its
+    /// probes, in its search for a lower point, and over every row at a lower point
+    /// that it found over the kept rows), and the row values that the regularized
+    /// restoration curvature reads where they are not in hand.
     /// One exception: a rejected trial that restoration UPGRADED at the request site
     /// moves to evals_full and out of evals_values, so the partition stays exact.
     ///
     /// evals_values is identically zero on a solve that never rejected a trial,
-    /// never ran the warm-resolution probe and ran no column rule (kOff, or a carried
-    /// decision).
+    /// never ran the warm-resolution probe, ran no column rule (kOff, or a carried
+    /// decision) and read no rows in a restoration for the second-order check or for
+    /// the regularized curvature.
     ///
     /// What they do not count: both are incremented from the driver's own
     /// control-flow DECISION at each call site, never from observing which NlpModel
@@ -3930,8 +3945,8 @@ struct SqpDiagnosticCounters {
     /// either is in NEITHER field.
     ///
     /// WHICH KERNEL'S EXIT: whichever kernel answered the major, because the
-    /// routing site is common to all three. At the shipped default
-    /// (`qp_mode == QpMode::kWalk`) every one of them is the walk's; under
+    /// routing site is common to all of them. Under `qp_mode == QpMode::kWalk` every one is
+    /// the active-set kernel's or, where that is not selected, the walk's; under
     /// `kSsn`/`kIpqp` a tier exit that reaches the same block is counted the same
     /// way, which is the fold `map_status` already makes.
     ///
@@ -4107,7 +4122,8 @@ struct SqpDiagnosticCounters {
     /// ON THE RESUME ARM this is the `f` the solve carries forward -- the
     /// restored point becomes the iterate -- so the next history row's `f` is
     /// this value. On the other arm it is the `f` of the point the result
-    /// reports.
+    /// reports. NaN when the phase found the problem infeasible at a point where the
+    /// objective is not finite or could not be evaluated.
     ///
     /// Same overwrite rule, same units, same non-fold as `restoration_h_in`.
     double restoration_f_out = 0.0;
@@ -4126,9 +4142,9 @@ struct SqpDiagnosticCounters {
     ///                      not a reading.
     ///   `kOptimal`         the sub-solve converged on the feasibility problem.
     ///                      On this value, and only on it, the parent puts the
-    ///                      CERTIFICATE gate to the returned point, so
-    ///                      `SqpResult::infeasibility_certified` carries a
-    ///                      decision rather than a structural `false`.
+    ///                      first-order gate to the returned point; past it
+    ///                      `SqpResult::infeasibility_certified` says whether
+    ///                      the linearized constraints were proved infeasible.
     ///   `kInfeasible`      the feasibility problem ITSELF raised a restoration
     ///                      request, which nothing can service (a nested
     ///                      restoration is refused); that refusal reads
@@ -4160,7 +4176,8 @@ struct SqpDiagnosticCounters {
     ///
     /// OVERWRITTEN per entry, NOT folded, and written at exactly the two arms
     /// the four absolutes above are written at -- the same `record` call. The
-    /// three REFUSALS and the NON-FINITE exit write nothing here either, for
+    /// three REFUSALS and the NON-FINITE exit (as defined at
+    /// `restoration_entries`) write nothing here either, for
     /// their own reasons, so the record stays one record.
     ///
     /// AND ITS ABSENCE IS ITS OWN VALUE, unlike the four absolutes above. They
@@ -4310,16 +4327,16 @@ struct SqpDiagnosticCounters {
     ///        folded: the sub-solve never restores.
     Index restoration_reduction_resumes = 0;
     /// @brief THE CURVATURE SOURCE'S BILL: Lagrangian-Hessian
-    ///        evaluations this solve made -- one per subproblem build and one per
-    ///        warm-start structure probe under `SqpHessianMode::kExact`, and 0 under
+    ///        evaluations this solve made -- one per subproblem build under
+    ///        `SqpHessianMode::kExact`, and 0 under
     ///        kLbfgsDamped. Under kExact, a restoration phase restarted on the regularized
     ///        wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has
     ///        its eval_hess calls counted here, and they never reach the caller's
     ///        model. Appended last; FOLDED from the
-    ///        restoration sub-solve. NOT COUNTED, in either mode: the assembly
-    ///        bridge's lay-time pattern walk, which reads the Hessian's structure
-    ///        through one eval_hess per lay -- so one call per solve and one per
-    ///        restoration entry still reaches the model under kLbfgsDamped.
+    ///        restoration sub-solve. NOT COUNTED, in either mode: the one eval_hess
+    ///        per lay the assembly bridge spends on an internal model that declares
+    ///        no sparsity structure. An Nlp declares one (hessian_structure), so its
+    ///        eval_hessian is never called under kLbfgsDamped.
     Index eval_hess_calls = 0;
     /// @brief THE QUASI-NEWTON GROUP (all 0 under kExact). Pairs
     ///        accepted into the L-BFGS window, and of those the Powell-damped ones.
@@ -4343,29 +4360,35 @@ struct SqpDiagnosticCounters {
     Index qn_skipped_conditioning = 0;
     /// @brief Pairs evicted early by the window's rank test. FOLDED.
     Index qn_rank_dropped = 0;
-    /// @brief Window resets, by reason: consecutive non-zero-step skips, the radius
+    /// @brief Window resets, by reason: 5 refused updates in a row, the radius
     ///        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
     Index qn_resets_consecutive_skips = 0;
-    /// @brief Window resets, by reason: consecutive non-zero-step skips, the radius
+    /// @brief Window resets, by reason: 5 refused updates in a row, the radius
     ///        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
     Index qn_resets_radius_floor = 0;
-    /// @brief Window resets, by reason: consecutive non-zero-step skips, the radius
+    /// @brief Window resets, by reason: 5 refused updates in a row, the radius
     ///        floor (a shrink below trust_region_min), a restoration resume. FOLDED.
     Index qn_resets_restoration_resume = 0;
     /// @brief PEAKS, folded with max: the most pairs the window held, and the
-    ///        widest mixed lift (r+ + r- auxiliaries) any subproblem carried.
+    ///        most columns of U and V together that a subproblem's Hessian had,
+    ///        handed to the active-set kernel as they are and to the other engines as
+    ///        auxiliary variables.
     Index qn_pairs_peak = 0;
     /// @brief PEAKS, folded with max: the most pairs the window held, and the
-    ///        widest mixed lift (r+ + r- auxiliaries) any subproblem carried.
+    ///        most columns of U and V together that a subproblem's Hessian had,
+    ///        handed to the active-set kernel as they are and to the other engines as
+    ///        auxiliary variables.
     Index qn_lift_rank_peak = 0;
     /// @brief Lifted subproblem solves whose engine reported a wrong-inertia reading
     ///        (walk: a re-read, convex certificate or saddle exit; IPQP: an inertia
     ///        retry; SSN: an indefinite escape). A PD B makes these a bug flag: counted,
     ///        never acted on (no reset on kWrong). FOLDED.
     Index qn_kwrong_seen = 0;
-    /// @brief Lifts built while the quasi-Newton model did not read positive definite
-    ///        (rounding can push the eigen form's smallest eigenvalue to or below zero).
-    ///        The second bug flag beside qn_kwrong_seen: counted, never acted on. FOLDED.
+    /// @brief Kernel solves and lifts whose quasi-Newton model did not read positive definite
+    ///        by the margin (compact form: smallest eigenvalue at most max(128, 4 q)
+    ///        2^-53 sigma, q its low-rank columns; full matrix: a failed Cholesky). The
+    ///        Hessian is then not declared convex. A legal update can do this: not a bug
+    ///        flag. FOLDED.
     Index qn_nonpd_seen = 0;
     /// @brief The number of variables the quasi-Newton model carries curvature for: the
     ///        structural count, or the nonlinear variables only under
@@ -4659,7 +4682,8 @@ struct SqpDiagnosticCounters {
     /// set as the seed, only when the shrink cuts the failed walk.
     Index qp_retry_rung_shrink = 0;
     /// qp_retry_rung_cold: RF-1 -- retry rung R2 taken: the re-solve started cold (no seed), only
-    /// after a warm-seeded failure with a non-empty working set.
+    /// after a warm-seeded failure with a non-empty working set, or with the start made where a
+    /// warm start names no side.
     Index qp_retry_rung_cold = 0;
     /// qp_retry_rung_algebra: RF-1 -- retry rung R3 taken: the re-solve ran on a walk engine with
     /// the other working-set algebra.
@@ -4692,13 +4716,18 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
-    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
+    ///        says so; or the solve gives no word and ends kNumericalError: the model could not
+    ///        be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+    ///        stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was
+    ///        found by
+    ///        evaluation; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        limit in force when the check was due or arriving inside it: that limit's exit; the
+    ///        restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
     ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
     ///        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -4714,13 +4743,18 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
-    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
+    ///        says so; or the solve gives no word and ends kNumericalError: the model could not
+    ///        be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+    ///        stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was
+    ///        found by
+    ///        evaluation; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        limit in force when the check was due or arriving inside it: that limit's exit; the
+    ///        restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
     ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
     ///        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -4736,13 +4770,18 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
-    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
+    ///        says so; or the solve gives no word and ends kNumericalError: the model could not
+    ///        be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+    ///        stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was
+    ///        found by
+    ///        evaluation; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        limit in force when the check was due or arriving inside it: that limit's exit; the
+    ///        restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
     ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
     ///        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -4758,13 +4797,18 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
-    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
+    ///        says so; or the solve gives no word and ends kNumericalError: the model could not
+    ///        be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+    ///        stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was
+    ///        found by
+    ///        evaluation; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        limit in force when the check was due or arriving inside it: that limit's exit; the
+    ///        restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
     ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
     ///        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -4780,13 +4824,18 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
-    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
+    ///        says so; or the solve gives no word and ends kNumericalError: the model could not
+    ///        be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+    ///        stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was
+    ///        found by
+    ///        evaluation; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        limit in force when the check was due or arriving inside it: that limit's exit; the
+    ///        restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
     ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
     ///        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -4802,13 +4851,18 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
-    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
+    ///        says so; or the solve gives no word and ends kNumericalError: the model could not
+    ///        be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+    ///        stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was
+    ///        found by
+    ///        evaluation; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        limit in force when the check was due or arriving inside it: that limit's exit; the
+    ///        restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
     ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
     ///        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -4824,13 +4878,18 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
-    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
+    ///        says so; or the solve gives no word and ends kNumericalError: the model could not
+    ///        be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+    ///        stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was
+    ///        found by
+    ///        evaluation; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        limit in force when the check was due or arriving inside it: that limit's exit; the
+    ///        restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
     ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
     ///        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -4846,13 +4905,18 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
-    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
+    ///        says so; or the solve gives no word and ends kNumericalError: the model could not
+    ///        be evaluated, StopReason::kEvaluationFailure, or the multipliers are not
+    ///        stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was
+    ///        found by
+    ///        evaluation; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
-    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        limit in force when the check was due or arriving inside it: that limit's exit; the
+    ///        restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
     ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
     ///        of which is ALSO in `factorizations` and counts against max_factorizations.
@@ -4871,7 +4935,8 @@ struct SqpDiagnosticCounters {
     ///        charges exactly one to `factorizations` (the deterministic work accounting
     ///        `max_factorizations` reads); one that returns first (no free component, no row to
     ///        move, a non-finite input) charges none, so the counter is not a factorization
-    ///        count. A polish is not entered at or over the `max_factorizations` ceiling.
+    ///        count. A polish is not entered at or over the `max_factorizations` ceiling, nor
+    ///        again at the same x and prices as the last one.
     ///        `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,
     ///        passed the convergence test and the guard, and ended the solve kOptimal at the
     ///        same x with the polished prices. 0 on a solve that ran unscaled.
@@ -4889,7 +4954,8 @@ struct SqpDiagnosticCounters {
     ///        charges exactly one to `factorizations` (the deterministic work accounting
     ///        `max_factorizations` reads); one that returns first (no free component, no row to
     ///        move, a non-finite input) charges none, so the counter is not a factorization
-    ///        count. A polish is not entered at or over the `max_factorizations` ceiling.
+    ///        count. A polish is not entered at or over the `max_factorizations` ceiling, nor
+    ///        again at the same x and prices as the last one.
     ///        `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,
     ///        passed the convergence test and the guard, and ended the solve kOptimal at the
     ///        same x with the polished prices. 0 on a solve that ran unscaled.
@@ -4905,7 +4971,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -4915,6 +4982,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -4924,7 +4993,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -4934,6 +5004,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -4943,7 +5015,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -4953,6 +5026,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -4962,7 +5037,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -4972,6 +5048,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -4981,7 +5059,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -4991,6 +5070,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5000,7 +5081,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5010,6 +5092,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5019,7 +5103,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5029,6 +5114,11 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        In the elastic ladder an answer of the active-set kernel that these limits refuse
+    ///        is also used, and counted as accepted, if by an estimate its step lowers the
+    ///        subproblem's objective. An inexact answer of the active-set kernel that its own
+    ///        reading refuses by these limits (main subproblem, elastic rung or correction) moves
+    ///        no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5038,7 +5128,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5048,6 +5139,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5057,7 +5150,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5067,6 +5161,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5076,7 +5172,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5086,6 +5183,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5095,7 +5194,8 @@ struct SqpDiagnosticCounters {
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
     ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
     ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
-    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0
+    ///        (not asked of the active-set kernel's main subproblem or correction).
     ///        Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
     ///        `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk,
     ///        its retry
@@ -5105,6 +5205,8 @@ struct SqpDiagnosticCounters {
     ///        a refused
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///        An inexact answer of the active-set kernel that its own reading refuses by these
+    ///        limits (main subproblem, elastic rung or correction) moves no `_refused_` counter.
     ///
     ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
     ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
@@ -5819,7 +5921,8 @@ struct SqpDiagnosticCounters {
     X(convex_certificates, counter_never_absent,                                                   \
       "THE CONVEX CERTIFICATE (walk_engine.h 4c): trusted-kWrong dead ends whose\n"                \
       "kWrong was overruled because H is structurally convex (nonnegative diagonal, LP\n"          \
-      "included); the point then faces the ordinary walk's first-order tests.")                    \
+      "included), or because the caller declared it convex (hessian_known_convex), which\n"        \
+      "proves nothing; the point then faces the ordinary walk's first-order tests.")               \
     X(ascent_rides, counter_never_absent,                                                          \
       "THE ASCENT GUARD (walk_engine.h 4c): passes whose EQP direction held the\n"                 \
       "working set and ascended with nonpositive curvature (an indefinite face's saddle),\n"       \
@@ -6681,20 +6784,25 @@ static_assert(
 /// did not move: a strategy-rejected trial, and a subproblem that failed but
 /// returned a usable iterate. Tell them apart by the row's qp_status.
 /// steps_accepted counts the complementary case -- trials the strategy accepted,
-/// which is the number of times the iterate moved on the caller's own problem, and,
-/// with one exception, the number of eval_hess calls the optimality phase makes.
+/// which is the number of times the iterate moved on the caller's own problem.
 ///
-/// THE EXCEPTION: a solve that exits without ever building a subproblem pays ONE
-/// eval_hess in make_warm_start, so the exact optimality-phase count is
-/// steps_accepted + [major_iters == 0]. It is also not the number of eval_hess
-/// calls the solve makes on the MODEL: a restoration major costs one too, so a
-/// consumer budgeting Hessian evaluations should use
-/// steps_accepted + restoration_iters + 1 as the unconditional upper bound.
+/// THE eval_hess CALLS OF THE OPTIMALITY PHASE are usually as many where the solve
+/// enters no restoration and ends at an accepted iterate or at its start point. More
+/// are made by a solve that ends on a rejected or failed trial (one, for the iterate
+/// it stayed at) and by
+/// every subproblem built again at an iterate that already had one: after a step that
+/// was rolled back, after a projection back into the box (nonfinite_box_projections)
+/// and after a change of the equality basis. (Until 0.2.3 one more was made to check an
+/// incoming warm start's structure, and one by a solve that ended without building a
+/// subproblem, for the warm start it exports.) A
+/// restoration phase adds its own calls. steps_accepted + restoration_iters + 1 is
+/// therefore an estimate, not a bound;
+/// `eval_hess_calls` is the measured count.
 ///
 /// See also `WorkCounters::hessian_evals` (solver/solve_result.h): the shared work
 /// count of calls reaching the caller's model, which can be smaller than this one.
 ///
-/// EXACT-HESSIAN-SPECIFIC: this identity holds under SqpHessianMode::kExact only;
+/// EXACT-HESSIAN-SPECIFIC: these calls are made under SqpHessianMode::kExact only;
 /// `eval_hess_calls` is the measured count, and it is 0 under kLbfgsDamped (until 0.2.0,
 /// `SqpOptions::restoration_curvature == kRegularized`, removed in 0.2.0, ran its phase on
 /// the exact-Hessian path of the regularized wrapper even there).
@@ -6777,10 +6885,12 @@ struct SqpCounters {
     /// arm and the not-feasible-enough arm, which are the two the four fields
     /// below are written at. The three REFUSALS never enter the phase at all (a
     /// nested restoration, the entry rule (`SqpOptions::max_restoration_entries`), and no budget
-    /// left to restore with), and the NON-FINITE exit -- where the restored point or its KKT
-    /// measurement is not finite -- ran the phase but measured nothing, so it moves neither this
-    /// count nor the four fields, on the driver's own rule at that exit: nothing was measured, so
-    /// nothing may be reported as evidence. The same rule covers an exception out of the phase:
+    /// left to restore with), and the NON-FINITE exit -- where the restored point, its
+    /// constraints or their Jacobian are not finite, or only the objective or its gradient is not
+    /// finite and the phase did not find the problem infeasible -- ran the phase but has no
+    /// usable point, so it moves neither this count nor the four fields. (An infeasible verdict
+    /// at a point where only the objective or its gradient is not finite IS measured and
+    /// counted.) The same rule covers an exception out of the phase:
     /// its `restoration_entered` is closed in the trace (`restoration_exited{s: interrupted}`,
     /// `a` absent) and the sub-solve's work is folded into the partial result's counters, but no
     /// excursion is recorded. So the non-finite exit and the exception exit are paired in the
@@ -6888,8 +6998,8 @@ struct SqpCounters {
     ///        caller-unit rounding floor exceeds feasibility_tol, every iterate is refused
     ///        and the solve ends kIterationLimit: a refusal streak to max_iterations is the
     ///        expected spelling of that case. ALSO COUNTS a column-scaled iterate refused by
-    ///        the caller-unit STATIONARITY guard (each component within optimality_tol
-    ///        absolutely or relative to its own terms; detail::caller_stationarity_guard),
+    ///        the caller-unit STATIONARITY guard (each component within optimality_tol;
+    ///        detail::caller_stationarity_guard),
     ///        which a column factor read where its column nearly vanishes can otherwise
     ///        hide, and which a multiplier polish (`stationarity_polishes`) did not resolve.
     ///        A streak of them that stops improving ends the solve kStalled
@@ -6919,8 +7029,10 @@ struct SqpCounters {
     /// shipped budget of 3 that gate admits up to three failures IN A ROW at one
     /// iterate and refuses the fourth, and
     /// `qp_maxiter_exits + qp_numerical_exits - qp_failures_routed` is the
-    /// number of failures that ended a solve or were refused as unusable. At a
-    /// budget of 1 it is the count of first failures.
+    /// number of failures that the gate refused or whose own step was taken
+    /// (`qp_failure_steps_accepted`). An admitted failure can end the solve too, where no
+    /// retry is left at the iterate; the active-set kernel has fewer retries than the walk.
+    /// At a budget of 1 it is the count of first failures.
     ///
     /// IT IS A SUBSET OF `rejected_steps`, which is incremented at the same
     /// site and keeps its meaning unchanged: every routed failure is a major
@@ -6941,16 +7053,22 @@ struct SqpCounters {
     /// restoration exit's re-evaluation of the main model at a finite restored
     /// point, and the restoration seed's guard query at the exhausted-ladder site,
     /// charged whether the guard passes or fails. evals_values COUNTS: every
-    /// REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and
+    /// REJECTED trial's evaluation, that of a subproblem without a step at whose point
+    /// the solve ends, the warm-resolution probe's f/cE/cI fetch,
     /// the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
     /// the default kAuto included, unless the warm start carries the decision;
-    /// derivatives without values, charged here as the warm probe's Jacobians are).
+    /// derivatives without values, charged here as the warm probe's Jacobians are),
+    /// the row values that the second-order check of a restored point reads (at its
+    /// probes, in its search for a lower point, and over every row at a lower point
+    /// that it found over the kept rows), and the row values that the regularized
+    /// restoration curvature reads where they are not in hand.
     /// One exception: a rejected trial that restoration UPGRADED at the request site
     /// moves to evals_full and out of evals_values, so the partition stays exact.
     ///
     /// evals_values is identically zero on a solve that never rejected a trial,
-    /// never ran the warm-resolution probe and ran no column rule (kOff, or a carried
-    /// decision).
+    /// never ran the warm-resolution probe, ran no column rule (kOff, or a carried
+    /// decision) and read no rows in a restoration for the second-order check or for
+    /// the regularized curvature.
     ///
     /// What they do not count: both are incremented from the driver's own
     /// control-flow DECISION at each call site, never from observing which NlpModel
@@ -7003,13 +7121,13 @@ struct SqpCounters {
       "below are written at. The three REFUSALS never enter the phase at all (a\n"                 \
       "nested restoration, the entry rule (`SqpOptions::max_restoration_entries`), and no "        \
       "budget\n"                                                                                   \
-      "left to restore with), and the NON-FINITE exit -- where the restored point or its KKT\n"    \
-      "measurement is not finite -- ran the phase but measured nothing, so it moves neither "      \
-      "this\n"                                                                                     \
-      "count nor the four fields, on the driver's own rule at that exit: nothing was measured, "   \
-      "so\n"                                                                                       \
-      "nothing may be reported as evidence. The same rule covers an exception out of the "         \
-      "phase:\n"                                                                                   \
+      "left to restore with), and the NON-FINITE exit -- where the restored point, its\n"          \
+      "constraints or their Jacobian are not finite, or only the objective or its gradient is "    \
+      "not\n"                                                                                      \
+      "finite and the phase did not find the problem infeasible -- ran the phase but has no\n"     \
+      "usable point, so it moves neither this count nor the four fields. (An infeasible verdict\n" \
+      "at a point where only the objective or its gradient is not finite IS measured and\n"        \
+      "counted.) The same rule covers an exception out of the phase:\n"                            \
       "its `restoration_entered` is closed in the trace (`restoration_exited{s: "                  \
       "interrupted}`,\n"                                                                           \
       "`a` absent) and the sub-solve's work is folded into the partial result's counters, but "    \
@@ -7117,8 +7235,8 @@ struct SqpCounters {
       "       caller-unit rounding floor exceeds feasibility_tol, every iterate is refused\n"      \
       "       and the solve ends kIterationLimit: a refusal streak to max_iterations is the\n"     \
       "       expected spelling of that case. ALSO COUNTS a column-scaled iterate refused by\n"    \
-      "       the caller-unit STATIONARITY guard (each component within optimality_tol\n"          \
-      "       absolutely or relative to its own terms; detail::caller_stationarity_guard),\n"      \
+      "       the caller-unit STATIONARITY guard (each component within optimality_tol;\n"         \
+      "       detail::caller_stationarity_guard),\n"                                               \
       "       which a column factor read where its column nearly vanishes can otherwise\n"         \
       "       hide, and which a multiplier polish (`stationarity_polishes`) did not resolve.\n"    \
       "       A streak of them that stops improving ends the solve kStalled\n"                     \
@@ -7149,8 +7267,10 @@ struct SqpCounters {
       "shipped budget of 3 that gate admits up to three failures IN A ROW at one\n"                \
       "iterate and refuses the fourth, and\n"                                                      \
       "`qp_maxiter_exits + qp_numerical_exits - qp_failures_routed` is the\n"                      \
-      "number of failures that ended a solve or were refused as unusable. At a\n"                  \
-      "budget of 1 it is the count of first failures.\n"                                           \
+      "number of failures that the gate refused or whose own step was taken\n"                     \
+      "(`qp_failure_steps_accepted`). An admitted failure can end the solve too, where no\n"       \
+      "retry is left at the iterate; the active-set kernel has fewer retries than the walk.\n"     \
+      "At a budget of 1 it is the count of first failures.\n"                                      \
       "\n"                                                                                         \
       "IT IS A SUBSET OF `rejected_steps`, which is incremented at the same\n"                     \
       "site and keeps its meaning unchanged: every routed failure is a major\n"                    \
@@ -7171,16 +7291,22 @@ struct SqpCounters {
       "restoration exit's re-evaluation of the main model at a finite restored\n"                  \
       "point, and the restoration seed's guard query at the exhausted-ladder site,\n"              \
       "charged whether the guard passes or fails. evals_values COUNTS: every\n"                    \
-      "REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and\n"              \
+      "REJECTED trial's evaluation, that of a subproblem without a step at whose point\n"          \
+      "the solve ends, the warm-resolution probe's f/cE/cI fetch,\n"                               \
       "the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,\n"            \
       "the default kAuto included, unless the warm start carries the decision;\n"                  \
-      "derivatives without values, charged here as the warm probe's Jacobians are).\n"             \
+      "derivatives without values, charged here as the warm probe's Jacobians are),\n"             \
+      "the row values that the second-order check of a restored point reads (at its\n"             \
+      "probes, in its search for a lower point, and over every row at a lower point\n"             \
+      "that it found over the kept rows), and the row values that the regularized\n"               \
+      "restoration curvature reads where they are not in hand.\n"                                  \
       "One exception: a rejected trial that restoration UPGRADED at the request site\n"            \
       "moves to evals_full and out of evals_values, so the partition stays exact.\n"               \
       "\n"                                                                                         \
       "evals_values is identically zero on a solve that never rejected a trial,\n"                 \
-      "never ran the warm-resolution probe and ran no column rule (kOff, or a carried\n"           \
-      "decision).\n"                                                                               \
+      "never ran the warm-resolution probe, ran no column rule (kOff, or a carried\n"              \
+      "decision) and read no rows in a restoration for the second-order check or for\n"            \
+      "the regularized curvature.\n"                                                               \
       "\n"                                                                                         \
       "What they do not count: both are incremented from the driver's own\n"                       \
       "control-flow DECISION at each call site, never from observing which NlpModel\n"             \
@@ -7369,16 +7495,22 @@ struct SqpCounters {
       "restoration exit's re-evaluation of the main model at a finite restored\n"                  \
       "point, and the restoration seed's guard query at the exhausted-ladder site,\n"              \
       "charged whether the guard passes or fails. evals_values COUNTS: every\n"                    \
-      "REJECTED trial's evaluation, the warm-resolution probe's f/cE/cI fetch, and\n"              \
+      "REJECTED trial's evaluation, that of a subproblem without a step at whose point\n"          \
+      "the solve ends, the warm-resolution probe's f/cE/cI fetch,\n"                               \
       "the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,\n"            \
       "the default kAuto included, unless the warm start carries the decision;\n"                  \
-      "derivatives without values, charged here as the warm probe's Jacobians are).\n"             \
+      "derivatives without values, charged here as the warm probe's Jacobians are),\n"             \
+      "the row values that the second-order check of a restored point reads (at its\n"             \
+      "probes, in its search for a lower point, and over every row at a lower point\n"             \
+      "that it found over the kept rows), and the row values that the regularized\n"               \
+      "restoration curvature reads where they are not in hand.\n"                                  \
       "One exception: a rejected trial that restoration UPGRADED at the request site\n"            \
       "moves to evals_full and out of evals_values, so the partition stays exact.\n"               \
       "\n"                                                                                         \
       "evals_values is identically zero on a solve that never rejected a trial,\n"                 \
-      "never ran the warm-resolution probe and ran no column rule (kOff, or a carried\n"           \
-      "decision).\n"                                                                               \
+      "never ran the warm-resolution probe, ran no column rule (kOff, or a carried\n"              \
+      "decision) and read no rows in a restoration for the second-order check or for\n"            \
+      "the regularized curvature.\n"                                                               \
       "\n"                                                                                         \
       "What they do not count: both are incremented from the driver's own\n"                       \
       "control-flow DECISION at each call site, never from observing which NlpModel\n"             \
@@ -7585,8 +7717,8 @@ struct SqpCounters {
       "either is in NEITHER field.\n"                                                              \
       "\n"                                                                                         \
       "WHICH KERNEL'S EXIT: whichever kernel answered the major, because the\n"                    \
-      "routing site is common to all three. At the shipped default\n"                              \
-      "(`qp_mode == QpMode::kWalk`) every one of them is the walk's; under\n"                      \
+      "routing site is common to all of them. Under `qp_mode == QpMode::kWalk` every one is\n"     \
+      "the active-set kernel's or, where that is not selected, the walk's; under\n"                \
       "`kSsn`/`kIpqp` a tier exit that reaches the same block is counted the same\n"               \
       "way, which is the fold `map_status` already makes.\n"                                       \
       "\n"                                                                                         \
@@ -7760,7 +7892,8 @@ struct SqpCounters {
       "ON THE RESUME ARM this is the `f` the solve carries forward -- the\n"                       \
       "restored point becomes the iterate -- so the next history row's `f` is\n"                   \
       "this value. On the other arm it is the `f` of the point the result\n"                       \
-      "reports.\n"                                                                                 \
+      "reports. NaN when the phase found the problem infeasible at a point where the\n"            \
+      "objective is not finite or could not be evaluated.\n"                                       \
       "\n"                                                                                         \
       "Same overwrite rule, same units, same non-fold as `restoration_h_in`.")                     \
     X(restoration_sub_status, counter_never_absent,                                                \
@@ -7778,9 +7911,9 @@ struct SqpCounters {
       "                     not a reading.\n"                                                      \
       "  `kOptimal`         the sub-solve converged on the feasibility problem.\n"                 \
       "                     On this value, and only on it, the parent puts the\n"                  \
-      "                     CERTIFICATE gate to the returned point, so\n"                          \
-      "                     `SqpResult::infeasibility_certified` carries a\n"                      \
-      "                     decision rather than a structural `false`.\n"                          \
+      "                     first-order gate to the returned point; past it\n"                     \
+      "                     `SqpResult::infeasibility_certified` says whether\n"                   \
+      "                     the linearized constraints were proved infeasible.\n"                  \
       "  `kInfeasible`      the feasibility problem ITSELF raised a restoration\n"                 \
       "                     request, which nothing can service (a nested\n"                        \
       "                     restoration is refused); that refusal reads\n"                         \
@@ -7812,7 +7945,8 @@ struct SqpCounters {
       "\n"                                                                                         \
       "OVERWRITTEN per entry, NOT folded, and written at exactly the two arms\n"                   \
       "the four absolutes above are written at -- the same `record` call. The\n"                   \
-      "three REFUSALS and the NON-FINITE exit write nothing here either, for\n"                    \
+      "three REFUSALS and the NON-FINITE exit (as defined at\n"                                    \
+      "`restoration_entries`) write nothing here either, for\n"                                    \
       "their own reasons, so the record stays one record.\n"                                       \
       "\n"                                                                                         \
       "AND ITS ABSENCE IS ITS OWN VALUE, unlike the four absolutes above. They\n"                  \
@@ -7960,16 +8094,16 @@ struct SqpCounters {
       "       folded: the sub-solve never restores.")                                              \
     X(eval_hess_calls, counter_never_absent,                                                       \
       "@brief THE CURVATURE SOURCE'S BILL: Lagrangian-Hessian\n"                                   \
-      "       evaluations this solve made -- one per subproblem build and one per\n"               \
-      "       warm-start structure probe under `SqpHessianMode::kExact`, and 0 under\n"            \
+      "       evaluations this solve made -- one per subproblem build under\n"                     \
+      "       `SqpHessianMode::kExact`, and 0 under\n"                                             \
       "       kLbfgsDamped. Under kExact, a restoration phase restarted on the regularized\n"      \
       "       wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has\n"        \
       "       its eval_hess calls counted here, and they never reach the caller's\n"               \
       "       model. Appended last; FOLDED from the\n"                                             \
-      "       restoration sub-solve. NOT COUNTED, in either mode: the assembly\n"                  \
-      "       bridge's lay-time pattern walk, which reads the Hessian's structure\n"               \
-      "       through one eval_hess per lay -- so one call per solve and one per\n"                \
-      "       restoration entry still reaches the model under kLbfgsDamped.")                      \
+      "       restoration sub-solve. NOT COUNTED, in either mode: the one eval_hess\n"             \
+      "       per lay the assembly bridge spends on an internal model that declares\n"             \
+      "       no sparsity structure. An Nlp declares one (hessian_structure), so its\n"            \
+      "       eval_hessian is never called under kLbfgsDamped.")                                   \
     X(qn_damped, counter_never_absent,                                                             \
       "@brief THE QUASI-NEWTON GROUP (all 0 under kExact). Pairs\n"                                \
       "       accepted into the L-BFGS window, and of those the Powell-damped ones.\n"             \
@@ -7993,29 +8127,35 @@ struct SqpCounters {
     X(qn_rank_dropped, counter_never_absent,                                                       \
       "@brief Pairs evicted early by the window's rank test. FOLDED.")                             \
     X(qn_resets_consecutive_skips, counter_never_absent,                                           \
-      "@brief Window resets, by reason: consecutive non-zero-step skips, the radius\n"             \
+      "@brief Window resets, by reason: 5 refused updates in a row, the radius\n"                  \
       "       floor (a shrink below trust_region_min), a restoration resume. FOLDED.")             \
     X(qn_resets_radius_floor, counter_never_absent,                                                \
-      "@brief Window resets, by reason: consecutive non-zero-step skips, the radius\n"             \
+      "@brief Window resets, by reason: 5 refused updates in a row, the radius\n"                  \
       "       floor (a shrink below trust_region_min), a restoration resume. FOLDED.")             \
     X(qn_resets_restoration_resume, counter_never_absent,                                          \
-      "@brief Window resets, by reason: consecutive non-zero-step skips, the radius\n"             \
+      "@brief Window resets, by reason: 5 refused updates in a row, the radius\n"                  \
       "       floor (a shrink below trust_region_min), a restoration resume. FOLDED.")             \
     X(qn_pairs_peak, counter_never_absent,                                                         \
       "@brief PEAKS, folded with max: the most pairs the window held, and the\n"                   \
-      "       widest mixed lift (r+ + r- auxiliaries) any subproblem carried.")                    \
+      "       most columns of U and V together that a subproblem's Hessian had,\n"                 \
+      "       handed to the active-set kernel as they are and to the other engines as\n"           \
+      "       auxiliary variables.")                                                               \
     X(qn_lift_rank_peak, counter_never_absent,                                                     \
       "@brief PEAKS, folded with max: the most pairs the window held, and the\n"                   \
-      "       widest mixed lift (r+ + r- auxiliaries) any subproblem carried.")                    \
+      "       most columns of U and V together that a subproblem's Hessian had,\n"                 \
+      "       handed to the active-set kernel as they are and to the other engines as\n"           \
+      "       auxiliary variables.")                                                               \
     X(qn_kwrong_seen, counter_never_absent,                                                        \
       "@brief Lifted subproblem solves whose engine reported a wrong-inertia reading\n"            \
       "       (walk: a re-read, convex certificate or saddle exit; IPQP: an inertia\n"             \
       "       retry; SSN: an indefinite escape). A PD B makes these a bug flag: counted,\n"        \
       "       never acted on (no reset on kWrong). FOLDED.")                                       \
     X(qn_nonpd_seen, counter_never_absent,                                                         \
-      "@brief Lifts built while the quasi-Newton model did not read positive definite\n"           \
-      "       (rounding can push the eigen form's smallest eigenvalue to or below zero).\n"        \
-      "       The second bug flag beside qn_kwrong_seen: counted, never acted on. FOLDED.")        \
+      "@brief Kernel solves and lifts whose quasi-Newton model did not read positive definite\n"   \
+      "       by the margin (compact form: smallest eigenvalue at most max(128, 4 q)\n"            \
+      "       2^-53 sigma, q its low-rank columns; full matrix: a failed Cholesky). The\n"         \
+      "       Hessian is then not declared convex. A legal update can do this: not a bug\n"        \
+      "       flag. FOLDED.")                                                                      \
     X(qn_dimension, counter_never_absent,                                                          \
       "@brief The number of variables the quasi-Newton model carries curvature for: the\n"         \
       "       structural count, or the nonlinear variables only under\n"                           \
@@ -8336,7 +8476,8 @@ struct SqpCounters {
     X(qp_retry_rung_cold, counter_never_absent,                                                    \
       "qp_retry_rung_cold: RF-1 -- retry rung R2 taken: the re-solve started cold (no seed), "     \
       "only\n"                                                                                     \
-      "after a warm-seeded failure with a non-empty working set.")                                 \
+      "after a warm-seeded failure with a non-empty working set, or with the start made where a\n" \
+      "warm start names no side.")                                                                 \
     X(qp_retry_rung_algebra, counter_never_absent,                                                 \
       "qp_retry_rung_algebra: RF-1 -- retry rung R3 taken: the re-solve ran on a walk engine "     \
       "with\n"                                                                                     \
@@ -8378,18 +8519,23 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
-      "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
+      "       says so; or the solve gives no word and ends kNumericalError: the model could not\n" \
+      "       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not\n"          \
+      "       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was "  \
+      "found by\n"                                                                                 \
+      "       evaluation; the phase\n"                                                             \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
-      "       limit inside the check: that limit's exit; the restoration sub-status then "         \
-      "reads\n"                                                                                    \
+      "       limit in force when the check was due or arriving inside it: that limit's exit; "    \
+      "the\n"                                                                                      \
+      "       restoration sub-status then reads\n"                                                 \
       "       the limit). `_factorizations` is the breakdown of the check's LAPACK\n"              \
       "       decompositions (SVD, symmetric eigen) and hven::linear factorizations, every "       \
       "one\n"                                                                                      \
@@ -8408,18 +8554,23 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
-      "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
+      "       says so; or the solve gives no word and ends kNumericalError: the model could not\n" \
+      "       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not\n"          \
+      "       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was "  \
+      "found by\n"                                                                                 \
+      "       evaluation; the phase\n"                                                             \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
-      "       limit inside the check: that limit's exit; the restoration sub-status then "         \
-      "reads\n"                                                                                    \
+      "       limit in force when the check was due or arriving inside it: that limit's exit; "    \
+      "the\n"                                                                                      \
+      "       restoration sub-status then reads\n"                                                 \
       "       the limit). `_factorizations` is the breakdown of the check's LAPACK\n"              \
       "       decompositions (SVD, symmetric eigen) and hven::linear factorizations, every "       \
       "one\n"                                                                                      \
@@ -8438,18 +8589,23 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
-      "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
+      "       says so; or the solve gives no word and ends kNumericalError: the model could not\n" \
+      "       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not\n"          \
+      "       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was "  \
+      "found by\n"                                                                                 \
+      "       evaluation; the phase\n"                                                             \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
-      "       limit inside the check: that limit's exit; the restoration sub-status then "         \
-      "reads\n"                                                                                    \
+      "       limit in force when the check was due or arriving inside it: that limit's exit; "    \
+      "the\n"                                                                                      \
+      "       restoration sub-status then reads\n"                                                 \
       "       the limit). `_factorizations` is the breakdown of the check's LAPACK\n"              \
       "       decompositions (SVD, symmetric eigen) and hven::linear factorizations, every "       \
       "one\n"                                                                                      \
@@ -8468,18 +8624,23 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
-      "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
+      "       says so; or the solve gives no word and ends kNumericalError: the model could not\n" \
+      "       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not\n"          \
+      "       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was "  \
+      "found by\n"                                                                                 \
+      "       evaluation; the phase\n"                                                             \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
-      "       limit inside the check: that limit's exit; the restoration sub-status then "         \
-      "reads\n"                                                                                    \
+      "       limit in force when the check was due or arriving inside it: that limit's exit; "    \
+      "the\n"                                                                                      \
+      "       restoration sub-status then reads\n"                                                 \
       "       the limit). `_factorizations` is the breakdown of the check's LAPACK\n"              \
       "       decompositions (SVD, symmetric eigen) and hven::linear factorizations, every "       \
       "one\n"                                                                                      \
@@ -8498,18 +8659,23 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
-      "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
+      "       says so; or the solve gives no word and ends kNumericalError: the model could not\n" \
+      "       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not\n"          \
+      "       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was "  \
+      "found by\n"                                                                                 \
+      "       evaluation; the phase\n"                                                             \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
-      "       limit inside the check: that limit's exit; the restoration sub-status then "         \
-      "reads\n"                                                                                    \
+      "       limit in force when the check was due or arriving inside it: that limit's exit; "    \
+      "the\n"                                                                                      \
+      "       restoration sub-status then reads\n"                                                 \
       "       the limit). `_factorizations` is the breakdown of the check's LAPACK\n"              \
       "       decompositions (SVD, symmetric eigen) and hven::linear factorizations, every "       \
       "one\n"                                                                                      \
@@ -8528,18 +8694,23 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
-      "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
+      "       says so; or the solve gives no word and ends kNumericalError: the model could not\n" \
+      "       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not\n"          \
+      "       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was "  \
+      "found by\n"                                                                                 \
+      "       evaluation; the phase\n"                                                             \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
-      "       limit inside the check: that limit's exit; the restoration sub-status then "         \
-      "reads\n"                                                                                    \
+      "       limit in force when the check was due or arriving inside it: that limit's exit; "    \
+      "the\n"                                                                                      \
+      "       restoration sub-status then reads\n"                                                 \
       "       the limit). `_factorizations` is the breakdown of the check's LAPACK\n"              \
       "       decompositions (SVD, symmetric eigen) and hven::linear factorizations, every "       \
       "one\n"                                                                                      \
@@ -8558,18 +8729,23 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
-      "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
+      "       says so; or the solve gives no word and ends kNumericalError: the model could not\n" \
+      "       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not\n"          \
+      "       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was "  \
+      "found by\n"                                                                                 \
+      "       evaluation; the phase\n"                                                             \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
-      "       limit inside the check: that limit's exit; the restoration sub-status then "         \
-      "reads\n"                                                                                    \
+      "       limit in force when the check was due or arriving inside it: that limit's exit; "    \
+      "the\n"                                                                                      \
+      "       restoration sub-status then reads\n"                                                 \
       "       the limit). `_factorizations` is the breakdown of the check's LAPACK\n"              \
       "       decompositions (SVD, symmetric eigen) and hven::linear factorizations, every "       \
       "one\n"                                                                                      \
@@ -8588,18 +8764,23 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
-      "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
+      "       says so; or the solve gives no word and ends kNumericalError: the model could not\n" \
+      "       be evaluated, StopReason::kEvaluationFailure, or the multipliers are not\n"          \
+      "       stationary, StopReason::kRestorationNoClaim) + `_escapes` (refuted: a lower h was "  \
+      "found by\n"                                                                                 \
+      "       evaluation; the phase\n"                                                             \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
-      "       limit inside the check: that limit's exit; the restoration sub-status then "         \
-      "reads\n"                                                                                    \
+      "       limit in force when the check was due or arriving inside it: that limit's exit; "    \
+      "the\n"                                                                                      \
+      "       restoration sub-status then reads\n"                                                 \
       "       the limit). `_factorizations` is the breakdown of the check's LAPACK\n"              \
       "       decompositions (SVD, symmetric eigen) and hven::linear factorizations, every "       \
       "one\n"                                                                                      \
@@ -8620,7 +8801,8 @@ struct SqpCounters {
       "       `max_factorizations` reads); one that returns first (no free component, no row "     \
       "to\n"                                                                                       \
       "       move, a non-finite input) charges none, so the counter is not a factorization\n"     \
-      "       count. A polish is not entered at or over the `max_factorizations` ceiling.\n"       \
+      "       count. A polish is not entered at or over the `max_factorizations` ceiling, nor\n"   \
+      "       again at the same x and prices as the last one.\n"                                   \
       "       `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,\n"   \
       "       passed the convergence test and the guard, and ended the solve kOptimal at the\n"    \
       "       same x with the polished prices. 0 on a solve that ran unscaled.\n"                  \
@@ -8641,7 +8823,8 @@ struct SqpCounters {
       "       `max_factorizations` reads); one that returns first (no free component, no row "     \
       "to\n"                                                                                       \
       "       move, a non-finite input) charges none, so the counter is not a factorization\n"     \
-      "       count. A polish is not entered at or over the `max_factorizations` ceiling.\n"       \
+      "       count. A polish is not entered at or over the `max_factorizations` ceiling, nor\n"   \
+      "       again at the same x and prices as the last one.\n"                                   \
       "       `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,\n"   \
       "       passed the convergence test and the guard, and ended the solve kOptimal at the\n"    \
       "       same x with the polished prices. 0 on a solve that ran unscaled.\n"                  \
@@ -8660,7 +8843,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8676,6 +8860,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8689,7 +8876,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8705,6 +8893,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8718,7 +8909,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8734,6 +8926,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8747,7 +8942,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8763,6 +8959,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8776,7 +8975,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8792,6 +8992,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8805,7 +9008,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8821,6 +9025,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8834,7 +9041,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8850,6 +9058,13 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       In the elastic ladder an answer of the active-set kernel that these limits "         \
+      "refuse\n"                                                                                   \
+      "       is also used, and counted as accepted, if by an estimate its step lowers the\n"      \
+      "       subproblem's objective. An inexact answer of the active-set kernel that its own\n"   \
+      "       reading refuses by these limits (main subproblem, elastic rung or correction) "      \
+      "moves\n"                                                                                    \
+      "       no `_refused_` counter.\n"                                                           \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8863,7 +9078,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8879,6 +9095,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8892,7 +9111,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8908,6 +9128,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8921,7 +9144,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8937,6 +9161,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \
@@ -8950,7 +9177,8 @@ struct SqpCounters {
       "within\n"                                                                                   \
       "       max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing "         \
       "reason\n"                                                                                   \
-      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.\n"   \
+      "       is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0\n"    \
+      "       (not asked of the active-set kernel's main subproblem or correction).\n"             \
       "       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,\n" \
       "       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the "     \
       "walk, its "                                                                                 \
@@ -8966,6 +9194,9 @@ struct SqpCounters {
       "face\n"                                                                                     \
       "       answer leaves the tier's own answer standing. Summed over the restoration "          \
       "phase.\n"                                                                                   \
+      "       An inexact answer of the active-set kernel that its own reading refuses by these\n"  \
+      "       limits (main subproblem, elastic rung or correction) moves no `_refused_` "          \
+      "counter.\n"                                                                                 \
       "\n"                                                                                         \
       "       DECLARED LAST, after `terminal_certificate`; direct fields, listed last among "      \
       "the\n"                                                                                      \

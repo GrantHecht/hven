@@ -2,7 +2,7 @@
 
 A problem built from pieces is an `AssemblyDeclaration` (`hven/model/assembly_declaration.h`)
 wrapped in a `Problem`. `IpmSolver` solves it; `SqpSolver` refuses it by name. Everything a
-consumer needs is in `#include <hven/model/pieces.h>`.
+consumer needs is in `#include <hven/hven.h>`.
 
 There are two ways to write a piece:
 
@@ -130,7 +130,10 @@ An **objective** piece adds three evaluations and nothing of the constraint kind
 | `objective_gradient_hessian(scale, X, val, GX, kkt, locations, clashes, locks, d)` | the above and `scale * hess f` |
 
 Each evaluation loops over the applications `V = 0 .. d.num_appl() - 1` of the piece it was handed
-(a partition hands a piece a contiguous share of its applications, §6).
+(a partition hands a piece a contiguous share of its applications, §6). `V` counts within that
+share: it starts at 0 again in every partition. Do not use it to index data of your own that differs
+between applications; identify the application from the index maps (`d.v_loc(i, V)`, and for a
+constraint `d.c_loc(j, V)`), which keep the declared indices.
 
 ## 4. `SolverIndexingData`: maps, arenas and claims
 
@@ -212,9 +215,11 @@ each piece it evaluates (the layout copies the handle, and the handle copies the
 piece is copy-constructible (§2). The copies are called from several threads at once, on disjoint
 applications, through `const` members; state they share through a `std::shared_ptr` must be safe
 to read concurrently. One copy is evaluated by one partition, one thread at a time. By default a piece's applications are split
-across the partitions (`ThreadingFlags::kByApplication`); `set_thread_mode` on its
-`ObjectiveFunction` / `ConstraintFunction` pins it instead (`MainThread`, `RoundRobin` or a fixed
-partition index), and is part of the declaration: set it before the problem is built.
+across the partitions (`ThreadingFlags::kByApplication`), and `V` starts at 0 in each share (§3).
+The number of partitions is the adopted one, which may be lower than the number asked for (§1).
+`set_thread_mode` on a piece's `ObjectiveFunction` / `ConstraintFunction` pins it to one partition
+instead (`ThreadingFlags::kMainThread`, `kRoundRobin` or a fixed partition index), and is part of the
+declaration: set it before the problem is built.
 
 ## 7. Evaluation failure
 

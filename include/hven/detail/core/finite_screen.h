@@ -9,9 +9,12 @@
 //
 // all_finite() reads the exponent field of each value, not its floating-point
 // meaning: a double is NaN or infinite exactly when its eleven exponent bits are
-// all set. The test is integer arithmetic, so no floating-point mode the library
-// is built under (the fast-math family included) can fold it away, and the loop
-// has no early exit, so it vectorises: about one instruction per value.
+// all set. The test is integer arithmetic and is kept in the modes the library
+// supports (STRICT, and SAFER_FAST, which is fast-math without finite-math-only).
+// Under -ffinite-math-only a compiler may fold it all the same: clang takes a
+// double that is passed by value or returned by a call as finite, whatever is done
+// with its bits. The loop has no early exit, so it vectorises: about one
+// instruction per value.
 
 #include <cstddef>
 #include <cstdint>

@@ -19,7 +19,8 @@ enum class IpmPhase {
     /// The optimality phase.
     kOptimize = 0,
     /// The feasibility ("solve the equations") phase, run in
-    /// `IpmAdvancedOptions::solve_phase_mode`.
+    /// `IpmAdvancedOptions::solve_phase_mode`. It promises a feasible point to the tolerance
+    /// and no distance from the variable bounds.
     kSolve = 1,
 };
 
@@ -133,11 +134,11 @@ enum class IpmBarrierGovernorMode {
 
 /// @brief Feasibility restoration.
 enum class IpmRestorationMode {
-    /// None. The default.
+    /// None.
     kOff,
     /// Swap the objective for a proximal term until infeasibility is reduced.
     kProximalSwitch,
-    /// A condensed nested l1 elastic restoration phase.
+    /// A condensed nested l1 elastic restoration phase. The default.
     kL1Nested,
 };
 

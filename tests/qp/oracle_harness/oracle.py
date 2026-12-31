@@ -25,6 +25,11 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import reserved_names
+
+if __name__ == '__main__':  # before the packages are needed
+    reserved_names.refuse([sys.argv[1]], 'DUMP')
+
 import numpy as np
 import scipy.sparse as sp
 

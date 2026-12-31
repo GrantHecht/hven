@@ -31,7 +31,9 @@
 
 #include "qp/support/qp_as_nlp_model.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
 
+using hven::test_support::with_sqp_walk;
 using namespace hven::detail;
 
 namespace {
@@ -81,7 +83,10 @@ SqpOptions opts_for(QpMode mode) {
 
 // F9's model (test_equality_basis_driver.cpp): an inconsistent duplicate pair whose
 // start is the reduced problem's stationary point.
-TEST(SqpEqualityBasisSeam, T6DisabledHandOffRunsF9ToMaxIter) {
+// Without the hand-off nothing finds the pair inconsistent and x cannot move. In kWalk its zero
+// steps bring one subproblem up again: stalled. The two other modes do not compare subproblems
+// (docs/statuses.md) and run to the iteration limit.
+TEST(SqpEqualityBasisSeam, T6WithoutTheHandOffF9IsNotFoundInfeasible) {
     const SeamReset guard;
     Eigen::MatrixXd A(2, 2);
     A << 1.0, 0.0, 1.0, 0.0;
@@ -102,7 +107,7 @@ TEST(SqpEqualityBasisSeam, T6DisabledHandOffRunsF9ToMaxIter) {
         for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
             SCOPED_TRACE(static_cast<int>(mode));
             SCOPED_TRACE(static_cast<int>(policy));
-            SqpOptions o = opts_for(mode);
+            SqpOptions o = with_sqp_walk(opts_for(mode));
             o.linear.dense_policy = policy;
             // The control arm: the seam off reproduces F9.
             Seam::disable_hand_off = false;
@@ -130,8 +135,15 @@ TEST(SqpEqualityBasisSeam, T6DisabledHandOffRunsF9ToMaxIter) {
             const SqpResult off =
                 without.solve(hven::detail::problem_ref(model), (model).start_point());
             EXPECT_FALSE(off.equality_basis.handed_off);
-            EXPECT_EQ(off.counters.major_iters, o.common.max_iterations);
-            EXPECT_EQ(off.status, SolveStatus::kIterationLimit);
+            if (mode == QpMode::kWalk) {
+                EXPECT_EQ(off.status, SolveStatus::kStalled) << off.message;
+                EXPECT_EQ(off.stop_reason, StopReason::kNone);
+                EXPECT_EQ(off.counters.diagnostics.experimental.get("sqp.repeated_qp_ends"), 1);
+                EXPECT_LT(off.counters.major_iters, o.common.max_iterations);
+            } else {
+                EXPECT_EQ(off.counters.major_iters, o.common.max_iterations);
+                EXPECT_EQ(off.status, SolveStatus::kIterationLimit);
+            }
             EXPECT_EQ(off.equality_basis.inconsistent_row, -1);
         }
 }
@@ -242,7 +254,7 @@ TEST(SqpEqualityBasisSeam, T8RefusedWarmProbeIsCountedAndDegradesTheWarmLevel) {
                              Vec::Zero(11));
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(static_cast<int>(mode));
-        const SqpOptions o = opts_for(mode);
+        const SqpOptions o = with_sqp_walk(opts_for(mode));
         Seam::warm_probe_forward_tol = 0.0;
         SqpSolver first(o);
         const SqpResult cold = first.solve(hven::detail::problem_ref(model), (model).start_point());

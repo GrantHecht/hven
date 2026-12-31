@@ -34,6 +34,9 @@
 #include "qp/support/ipqp_test_support.h"
 #include "sqp/support/kkt_inversion_cells.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using hven::detail::QpSolveOverrides;
 
@@ -374,7 +377,7 @@ TEST(IpqpAcceptanceA2, ARealMidSolveSubproblemRoundTripsTheDumpSeamAndAgreesWith
 
     F7CollocationChain model(kNodes, /*states=*/3, /*controls=*/2, kWideP, /*radius=*/1.0);
     model.set_parameters(Vec::Constant(1, kWideP));
-    SqpOptions truncated;
+    SqpOptions truncated = with_sqp_walk();
     truncated.common.max_iterations = kCompletedMajors;
     SqpSolver driver(truncated);
     const SqpResult mid = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -648,7 +651,7 @@ TEST(IpqpAcceptanceA11, TheIndefiniteHsRowsSolveUnderKIpmAndCertifyHonestly) {
         SCOPED_TRACE(fmt::format("HS{} -- {}", row.number, row.why));
         const HsProblem p = make_hs(row.number);
         AcceptanceTraceSink sink;
-        SqpSolver driver(ipm_options());
+        SqpSolver driver(with_sqp_walk(ipm_options()));
         driver.attach_trace(&sink);
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
@@ -784,7 +787,7 @@ TEST(IpqpAcceptanceCensus, AnArmedRunIsNeverMistakenForAStallAcrossTheHsBattery)
     std::string stall_detail;
     for (const int number : test_support::hs_numbers()) {
         const HsProblem p = make_hs(number);
-        SqpSolver driver(ipm_options());
+        SqpSolver driver(with_sqp_walk(ipm_options()));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         const IpqpCounters &c = sol.counters.diagnostics.ipqp;
@@ -856,7 +859,7 @@ TEST(IpqpAcceptanceCensus, TheNaturalStallIsChargedToASubproblemThatNeverArmedTh
     // a stalled one beside an armed one.
     const HsProblem p = make_hs(kStallRow);
     AcceptanceTraceSink sink;
-    SqpSolver driver(ipm_options());
+    SqpSolver driver(with_sqp_walk(ipm_options()));
     driver.attach_trace(&sink);
     const SqpResult full =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());

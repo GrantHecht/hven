@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <regex>
@@ -34,6 +35,7 @@
 #include <hven/trace/console_trace_sink.h>
 
 #include "support/ipm_v020_search.h"
+#include "support/sqp_walk.h"
 #include "trace/support/trace_battery.h"
 
 #ifndef HVEN_GOLDEN_DIR
@@ -41,6 +43,8 @@
 #endif
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using namespace hven_trace_tests;
@@ -91,7 +95,9 @@ constexpr Rung kRungs[] = {{"warnings", Verbosity::kWarnings},
 
 // The goldens pin the format on the v0.2.0 search's transcripts (0.2.1 moved the default).
 std::string render(bool ipm, const std::shared_ptr<hven::Nlp> &nlp, const Vec &x0, Verbosity v,
-                   const IpmOptions &ipm_options = hven::test_support::ipm_v020_search()) {
+                   const IpmOptions &ipm_options = hven::test_support::ipm_v020_search(),
+                   const hven::SqpOptions &sqp_options = with_sqp_walk(),
+                   const std::function<void()> &at_iterations = {}) {
     std::FILE *f = std::tmpfile();
     std::string text;
     {
@@ -105,8 +111,14 @@ std::string render(bool ipm, const std::shared_ptr<hven::Nlp> &nlp, const Vec &x
             solver.attach_trace(&sink);
             (void)solver.solve(problem, x0);
         } else {
-            SqpSolver solver{SqpOptions{}};
+            SqpSolver solver{sqp_options};
             solver.attach_trace(&sink);
+            if (at_iterations) {
+                solver.set_iteration_callback([&](const hven::IterationEvent &) {
+                    at_iterations();
+                    return hven::CallbackAction::kContinue;
+                });
+            }
             (void)solver.solve(problem, x0);
         }
     }
@@ -205,6 +217,45 @@ bool has_tier_row(const std::string &text, char tier) {
         at = end + 1;
     }
     return false;
+}
+
+// The engine line and the letter of a row name what solves the subproblems. A solve that a callback
+// starts on the other engine leaves both as they are.
+TEST(HumanTraceEngine, TheLineAndTheRowsNameTheEngineThatRuns) {
+    const BatteryCase &c = battery()[0];
+    (void)render(true, c.make(), c.start(), Verbosity::kSilent);
+    SqpOptions ssn; // an option that the kernel does not take: the solve is as before
+    ssn.qp_mode = hven::QpMode::kSsn;
+    struct Case {
+        const char *name;
+        SqpOptions options;
+        const char *line;
+        bool kernel;
+    };
+    const Case cases[] = {
+        {"default", SqpOptions{}, "QP active-set kernel", true},
+        {"walk", with_sqp_walk(), "QP mode walk (schur_border)", false},
+        {"ssn", ssn, "QP mode ssn (schur_border)", false},
+    };
+    for (const Case &k : cases) {
+        SCOPED_TRACE(k.name);
+        const auto other_engine = [&] {
+            SqpSolver inner{k.kernel ? with_sqp_walk() : SqpOptions{}};
+            Problem problem(c.make());
+            (void)inner.solve(problem, c.start());
+        };
+        for (const bool nested : {false, true}) {
+            SCOPED_TRACE(nested);
+            const std::string text =
+                render(false, c.make(), c.start(), Verbosity::kIterations, {}, k.options,
+                       nested ? std::function<void()>(other_engine) : std::function<void()>{});
+            EXPECT_NE(text.find("\nengine     " + std::string(k.line) + " · Hessian exact · "),
+                      std::string::npos)
+                << text;
+            EXPECT_EQ(has_tier_row(text, 'K'), k.kernel) << text;
+            EXPECT_FALSE(k.kernel && has_tier_row(text, 'W')) << text;
+        }
+    }
 }
 
 TEST(HumanTraceGoldens, TheRestorationFixture) {

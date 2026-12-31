@@ -440,14 +440,6 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
         {"max_consecutive_qp_failures zero",
          [](SqpOptions &o) { o.advanced.max_consecutive_qp_failures = 0; },
          "max_consecutive_qp_failures"},
-        // The experimental key's range refuses at set (ExperimentalOptions.*); validate() keeps
-        // its cross-field rule.
-        {"restoration_proximity under kLbfgsDamped",
-         [](SqpOptions &o) {
-             o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
-             o.experimental.set<hven::experimental::SqpRestorationProximity>(1.0);
-         },
-         "sqp.restoration_proximity"},
     });
 }
 

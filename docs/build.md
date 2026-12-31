@@ -3,6 +3,8 @@
 What a developer needs to know about how this library compiles, beyond
 `cmake --preset … && cmake --build …`.
 
+On Linux the library builds with Clang 18; building the tests needs a newer Clang.
+
 ## The precompiled header
 
 `src/hven_pch.h` is a precompiled header used by six of the `hven`
@@ -72,7 +74,9 @@ then `sqp/globalization/soc_elastic_restoration.cpp`, then
 `sqp/continuation.cpp`)
 *and* `libhven.a` itself
 are byte-identical with and without the PCH — which is what
-`scripts/check_pch_neutrality.sh` re-proves on demand and in CI.
+`scripts/check_pch_neutrality.sh` re-proves on demand and in CI (weekly, by
+hand and on ready pull requests to `main`, not on every push;
+`scripts/ci_linux_local.sh` runs it before a push).
 
 Several TUs get faster with the PCH but produce a *non*-byte-identical
 object, and are excluded for that reason alone. Their code is not wrong
@@ -160,6 +164,10 @@ enough to be worth stating precisely:
   `src/CMakeLists.txt`, not a ccache setting: nothing in a ccache config
   makes a GCC `.gch` validate its own inputs.
 
+CI (`.github/workflows/ci.yml`) sets the same `sloppiness` through
+`CCACHE_SLOPPINESS`, and `CCACHE_COMPILERCHECK=%compiler% --version`; see
+`docs/ci.md` "The compiler cache".
+
 The safeguard that actually protects the verification path is none of
 these: `scripts/check_pch_neutrality.sh` exports `CCACHE_DISABLE=1` for
 both of its builds, so the byte-identity comparison always compiles the
@@ -207,6 +215,13 @@ loss of coverage in practice — the test suite compiles those same
 headers without the PCH — but it does mean a new warning introduced in
 one of those headers will surface from the tests rather than from the
 library build.
+
+## Distributing a program that contains hven
+
+If you distribute a program with hven in it, include the third-party notices of what is linked
+into it: hven's are in [notices/](../notices/), which `cmake --install` does not copy (lusol-cpp is
+part of the library, and Eigen's and fmt's code is compiled into it), and Intel MKL comes under
+Intel's own terms ([notices/intel-issl.pdf](../notices/intel-issl.pdf)).
 
 ## MKL threading layer (PF-6)
 
@@ -257,9 +272,13 @@ to an **install**. The evidence is `docs/notes/data/2026-09-m6-w6-lto/`
 (`README.md` sections 5 and 7 (b)-(d); `install-smoke.txt`, whose section (iii)
 tables the options below).
 
-**The constraint.** With `HVEN_LINK_TIME_OPT=ON`, CMake emits `-flto=thin` for
-this clang, and the members of the installed `libhven.a` are **LLVM IR
-bitcode** where an ordinary build's are ELF relocatables. On the reference box a
+hven always compiles the vendored `lusol` target and the sources under
+`src/strict_fp/` and `tests/qp/strict_fp/` without LTO, even when hven or its
+parent enables LTO. With `HVEN_LINK_TIME_OPT=ON` on Linux with Clang, the installed
+`libhven.a` contains LLVM bitcode for its ordinary sources and native objects
+for its strict sources.
+
+**The constraint.** On the reference box a
 **clang 22.1.8** consumer that does **not** enable LTO for itself then fails to
 link the installed package, because `clang++` drives `/usr/bin/ld.bfd`
 (GNU ld 2.46.1) with no LLVM plugin loaded and BFD ld cannot read a bitcode
@@ -843,5 +862,9 @@ that file.
 #     validate or construction;
 #   core/experimental_counters.cpp, the experimental counter store's lookups, run per read;
 #   qp/second_order_report.cpp, the QP second-order report's builders, one call per QP answer;
-#   qp/qp_problem.cpp, QpProblem::validate_values, one O(nnz) value check per QP engine entry.
+#   qp/qp_problem.cpp, QpProblem::validate_values, one O(nnz) value check per QP engine entry;
+#   sqp/kernel_qp_adapter.cpp, the active-set kernel as an engine for a QpProblem.
+# 80 as of sqp/globalization/linearized_infeasibility.cpp, the exact check behind an infeasibility
+# claim: runs at most once per solve, at an infeasible exit, NOT a PCH source. (76-79, the QP
+# kernel's certificate TUs, are recorded in src/CMakeLists.txt.)
 ```

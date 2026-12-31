@@ -37,12 +37,16 @@
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/qp/qp_types.h>
 #include <hven/trace/json_lines_trace_sink.h>
 
 #include "qp/support/qp_as_nlp_model.h"
+#include "support/sqp_walk.h"
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 constexpr Index kN = 6;
@@ -135,7 +139,7 @@ Vec cold_start() { return Vec::Zero(kN); }
 /// every capped case below is built on, measured rather than assumed.
 Index uncapped_first_major_minors() {
     BoxPullModel model;
-    SqpSolver driver(base_options());
+    SqpSolver driver(with_sqp_walk(base_options()));
     const SqpResult out = driver.solve(hven::detail::problem_ref(model), cold_start());
     // 12b-2: the first major's subproblem is on record 1.
     EXPECT_GE(out.history.size(), 2u);
@@ -170,7 +174,7 @@ TEST(QpCapCounters, TheCappedExitIsCountedApartFromANumericalOne) {
     ASSERT_GT(uncapped, 1) << "the fixture no longer needs more than one minor; "
                               "the cap below would not bite";
 
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.qp.max_iterations = 1; // an EXPLICIT absolute cap; qp_types.h's precedence rule
     // AND AN EXPLICIT BUDGET OF 1, WHICH IS THE ENGINE BEFORE THE FAILURE BUDGET. The
     // SHIPPED budget is 3 (the TRAIN reading, sqp_solver_types.h); this test
@@ -224,7 +228,7 @@ TEST(QpCapBudget, TheDefaultIsThreeAndOneIsTheOldGate) {
 
     BoxPullModel model;
 
-    SqpOptions d = base_options();
+    SqpOptions d = with_sqp_walk(base_options());
     d.qp.max_iterations = 1;
     SqpSolver defaulted(d);
     const SqpResult a = defaulted.solve(hven::detail::problem_ref(model), cold_start());
@@ -255,7 +259,7 @@ TEST(QpCapBudget, TheDefaultIsThreeAndOneIsTheOldGate) {
 TEST(QpCapBudget, ABudgetOfThreeRoutesThreeFailuresAndThenExits) {
     // THE SHIPPED DEFAULT'S OWN ROW, written out: this is what a capped
     // subproblem costs at 3, and the test above pins that the default gives it.
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.qp.max_iterations = 1;
     o.advanced.max_consecutive_qp_failures = 3;
     BoxPullModel model;
@@ -310,7 +314,7 @@ TEST(QpCapRetry, ADoubledCapThatSufficesRecoversTheSolve) {
     const Index uncapped = uncapped_first_major_minors();
     ASSERT_GE(uncapped, 2) << "the fixture cannot be capped one minor short";
 
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.qp.max_iterations = uncapped - 1;
     o.advanced.qp_iteration_limit_retry = true;
     BoxPullModel model;
@@ -349,7 +353,7 @@ TEST(QpCapRetry, ADoubledCapThatStillDoesNotSufficeFailsAsTodayAndSaysSo) {
     const Index uncapped = uncapped_first_major_minors();
     ASSERT_GT(uncapped, 2) << "the fixture cannot be capped below half what it needs";
 
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.qp.max_iterations = 1; // 2 * 1 is still below what the subproblem needs
     o.advanced.qp_iteration_limit_retry = true;
     o.advanced.max_consecutive_qp_failures = 1; // lever 2 ALONE, against the old routing gate
@@ -377,7 +381,7 @@ TEST(QpCapRetry, ADoubledCapThatStillDoesNotSufficeFailsAsTodayAndSaysSo) {
 // (status kIterationLimit, its minors), step 0 and no acceptance; on the callback event too. One
 // extra row on this exit only: the counters are the ones the test above pins.
 TEST(QpCapRetry, TheSubproblemFailureThatEndsTheSolveIsOnItsLastRecord) {
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.qp.max_iterations = 1;
     o.advanced.qp_iteration_limit_retry = true;
     o.advanced.max_consecutive_qp_failures = 1;
@@ -435,7 +439,7 @@ TEST(QpCapRetry, AStagnationStopIsNotRetried) {
     qp.upper = Vec::Constant(2, std::numeric_limits<double>::infinity());
     test_support::QpAsNlpModel model(qp, Vec::Zero(2));
 
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.qp.primal_regularization = 5e3;
     o.advanced.qp_iteration_limit_retry = true;
     o.common.max_iterations = 2;
@@ -454,7 +458,7 @@ TEST(QpCapRetry, AStagnationStopIsNotRetried) {
 
 TEST(QpCapRetry, OffNeverRetriesAndIsTodaysSolveExactly) {
     BoxPullModel model;
-    SqpOptions capped = base_options();
+    SqpOptions capped = with_sqp_walk(base_options());
     capped.qp.max_iterations = 1;
 
     SqpSolver off(capped);
@@ -478,10 +482,10 @@ TEST(QpCapRetry, OffNeverRetriesAndIsTodaysSolveExactly) {
 
 TEST(QpCapRetry, ItChangesNothingOnASolveThatNeverHitsTheCap) {
     BoxPullModel model;
-    SqpSolver off(base_options());
+    SqpSolver off(with_sqp_walk(base_options()));
     const SqpResult a = off.solve(hven::detail::problem_ref(model), cold_start());
 
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.advanced.qp_iteration_limit_retry = true;
     SqpSolver on(o);
     const SqpResult b = on.solve(hven::detail::problem_ref(model), cold_start());
@@ -507,7 +511,7 @@ TEST(QpCapRetry, EachRetryAnnouncesItselfOnTheTraceAtItsOwnSite) {
     const Index uncapped = uncapped_first_major_minors();
     ASSERT_GT(uncapped, 1) << "the fixture no longer needs more than one minor";
 
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.qp.max_iterations = 1;
     o.advanced.qp_iteration_limit_retry = true;
     BoxPullModel model;
@@ -590,11 +594,11 @@ TEST(QpFailureStep, TheCappedFixtureConvergesOnItsOwnSteps) {
     // instead of the kNumericalError the routing alone ends on.
     EXPECT_TRUE(SqpOptions{}.advanced.qp_failure_step);
     BoxPullModel model;
-    const SqpResult reference =
-        SqpSolver(base_options()).solve(hven::detail::problem_ref(model), cold_start());
+    const SqpResult reference = SqpSolver(with_sqp_walk(base_options()))
+                                    .solve(hven::detail::problem_ref(model), cold_start());
     ASSERT_EQ(reference.status, SolveStatus::kOptimal);
 
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.advanced.qp_failure_step = true;
     o.qp.max_iterations = 1;
     SqpSolver driver(o);
@@ -636,7 +640,7 @@ TEST(QpFailureStep, TheDumpCarriesTheLineAfterTheCapRetry) {
 // GL-0: three routed failures in a row at one iterate are one run of three: each lands in
 // `reject_qp_failed` and in the next bucket of the run histogram.
 TEST(QpCapBudget, ConsecutiveRoutedFailuresAreOneRejectionRunInTheGl0Counters) {
-    SqpOptions o = base_options();
+    SqpOptions o = with_sqp_walk(base_options());
     o.qp.max_iterations = 1;
     o.advanced.max_consecutive_qp_failures = 3;
     BoxPullModel model;
@@ -677,14 +681,14 @@ TEST(Rf1MinorCapExit, TheCappedExitIsStalledBesideItsOwnStopReason) {
     // THE TIGHTEST TIER validate() accepts (the convergence tolerances): the capped
     // point is not acceptable, so the exit keeps its own label.
     BoxPullModel model;
-    const SqpResult out = SqpSolver(rf1_capped(SqpOptions{}.common.optimality_tol))
+    const SqpResult out = SqpSolver(with_sqp_walk(rf1_capped(SqpOptions{}.common.optimality_tol)))
                               .solve(hven::detail::problem_ref(model), cold_start());
     ASSERT_EQ(out.counters.diagnostics.qp_maxiter_exits, 2) << "premise: both majors capped";
     ASSERT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
     EXPECT_EQ(out.status, SolveStatus::kStalled);
     EXPECT_EQ(out.stop_reason, StopReason::kSubproblemIterationLimit);
-    EXPECT_EQ(out.message, "stalled: the QP subproblem reached its minor-iteration cap and its "
-                           "retry budget was spent");
+    EXPECT_EQ(out.message, "stalled: the QP subproblem reached its minor-iteration cap and no "
+                           "retry was left");
     EXPECT_TRUE(out.best_iterate.has_value()) << "a kStalled exit keeps its best iterate";
 }
 
@@ -708,6 +712,41 @@ TEST(Rf1MinorCapExit, AtAnAcceptablePointTheSameExitIsAcceptableAndNothingElseMo
     ASSERT_EQ(wide.x.size(), tight.x.size());
     EXPECT_TRUE((wide.x.array() == tight.x.array()).all());
     EXPECT_EQ(wide.feasibility, tight.feasibility);
+}
+
+// The same limit on the active-set kernel. How often it tries a capped subproblem again is its own
+// affair; what the solve reports of the limit is not.
+TEST(QpCapOnTheKernel, ASolveThatTheLimitEndsSaysSo) {
+    BoxPullModel model;
+    SqpOptions o = rf1_capped(SqpOptions{}.common.optimality_tol);
+    o.experimental.set<experimental::SqpActiveSetKernel>(true);
+    const SqpResult out = SqpSolver(o).solve(hven::detail::problem_ref(model), cold_start());
+    EXPECT_EQ(out.status, SolveStatus::kStalled);
+    EXPECT_EQ(out.stop_reason, StopReason::kSubproblemIterationLimit);
+    EXPECT_EQ(out.message, "stalled: the QP subproblem reached its minor-iteration cap and no "
+                           "retry was left");
+    EXPECT_GE(out.counters.diagnostics.qp_maxiter_exits, 1);
+    EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_cap_retries, 0);
+    ASSERT_GE(out.history.size(), 2u);
+    EXPECT_EQ(out.history.back().sqp->qp_status, QpStatus::kIterationLimit);
+    EXPECT_EQ(out.history.back().sqp->qp_minor_iterations, 1);
+}
+
+TEST(QpCapOnTheKernel, TheLastPointOfACappedSubproblemIsTried) {
+    BoxPullModel model;
+    SqpOptions o = base_options();
+    o.experimental.set<experimental::SqpActiveSetKernel>(true);
+    const SqpResult reference = SqpSolver(o).solve(hven::detail::problem_ref(model), cold_start());
+    ASSERT_EQ(reference.status, SolveStatus::kOptimal);
+    o.advanced.qp_failure_step = true;
+    o.qp.max_iterations = 4;
+    const SqpResult out = SqpSolver(o).solve(hven::detail::problem_ref(model), cold_start());
+    EXPECT_EQ(out.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(out.f, reference.f, 1e-9);
+    EXPECT_GE(out.counters.diagnostics.qp_maxiter_exits, 1);
+    EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
+    EXPECT_GE(out.counters.diagnostics.qp_failure_steps_accepted, 1);
 }
 
 } // namespace hven

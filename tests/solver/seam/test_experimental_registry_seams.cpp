@@ -10,9 +10,11 @@
 //
 // The rows describe a LATER release: `test.probe_default` (bool, default true),
 // `test.probe_retyped` retyped bool -> double (old id tombstoned kRetyped), `test.probe_removed`
-// tombstoned kRemoved, `test.probe_integer` (Index, >= 1), and `test.probe` (bool). The tags below
-// are declared with the production tag macro, as an old or a new consumer's header would.
+// tombstoned kRemoved, `test.probe_integer` (Index, >= 1), `test.probe_double` (unbounded double),
+// and `test.probe` (bool). The tags below are declared with the production tag macro, as an old or
+// a new consumer's header would.
 
+#include <cmath>
 #include <fstream>
 #include <functional>
 #include <sstream>
@@ -45,6 +47,7 @@ HVEN_DETAIL_EXPERIMENTAL_TAG(TestProbe, 4294967295u, "test.probe", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeDefault, 4294967280u, "test.probe_default", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRetypedV2, 4294967282u, "test.probe_retyped", double)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeInteger, 4294967284u, "test.probe_integer", hven::Index)
+HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeDouble, 4294967285u, "test.probe_double", double)
 HVEN_DETAIL_EXPERIMENTAL_TAG(QpProbeCounting, 4294967288u, "qp.test_probe_counting", bool)
 // The "old header": keys the library has since retyped or removed.
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRetyped, 4294967281u, "test.probe_retyped", bool)
@@ -124,6 +127,52 @@ TEST(ExperimentalRegistrySeam, ByNameRoundTripsInDumpSpelling) {
     EXPECT_EQ(replay, o);
     // The key's range (finite, >= 0) refuses inf.
     EXPECT_THROW(o.set("test.probe_retyped", "inf"), std::invalid_argument);
+}
+
+TEST(ExperimentalRegistrySeam, DoublesAreReadAsStdFromCharsReadsThem) {
+    ExperimentalOptions o;
+    const std::pair<std::string, double> accepted[] = {
+        {"0.5", 0.5},
+        {"-0.25", -0.25},
+        {"1e-3", 1e-3},
+        {"1E3", 1E3},
+        {".5", .5},
+        {"5.", 5.},
+        {"4.9406564584124654e-324", 4.9406564584124654e-324},
+        {"1e-310", 1e-310},
+        {"1.7976931348623157e308", 1.7976931348623157e308},
+    };
+    for (const auto &[text, expected] : accepted) {
+        o.set("test.probe_double", text);
+        EXPECT_EQ(o.get<probe::ProbeDouble>(), expected) << text;
+    }
+    for (const char *text : {"inf", "INF", "infinity", "-inf"}) {
+        o.set("test.probe_double", text);
+        EXPECT_TRUE(std::isinf(o.get<probe::ProbeDouble>())) << text;
+        EXPECT_EQ(std::signbit(o.get<probe::ProbeDouble>()), text[0] == '-') << text;
+    }
+
+    const std::string refused[] = {
+        "",
+        " 1",
+        "1 ",
+        "+1",
+        "0x1p3",
+        "-0x1",
+        "1,5",
+        "1e",
+        "1e400",
+        "1e-400",
+        "1.0f",
+        std::string("1"
+                    "\0"
+                    "2",
+                    3),
+        "--1",
+        "- 1",
+    };
+    for (const std::string &text : refused)
+        EXPECT_THROW(o.set("test.probe_double", text), std::invalid_argument) << text;
 }
 
 TEST(ExperimentalRegistrySeam, ByNameTypedValueConversionRules) {
@@ -291,7 +340,7 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
         }
     }
     EXPECT_TRUE(found);
-    // The interior-point engine's experimental rows are its own keys (0.2.1); every probe row is
+    // The interior-point engine's experimental rows are its own keys; every probe row is
     // SQP-scope.
     for (const hven::OptionInfo &r : hven::ipm_option_info())
         if (r.tier == hven::OptionTier::kExperimental)
@@ -311,9 +360,15 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
                         r.name == "experimental.ipm.gradient_scaling" ||
                         r.name == "experimental.ipm.published_multiplier_estimate" ||
                         r.name == "experimental.ipm.step_residual_test" ||
-                        r.name == "experimental.ipm.filter_augment_above_theta_min")
+                        r.name == "experimental.ipm.filter_augment_above_theta_min" ||
+                        r.name == "experimental.ipm.violation_limit_factor")
                 << r.name;
-    const auto &dead = hven::removed_experimental_options();
+    std::vector<hven::RemovedExperimentalOption> dead; // the test build's own rows
+    for (const hven::RemovedExperimentalOption &r : hven::removed_experimental_options()) {
+        if (r.id >= 4294967000u) {
+            dead.push_back(r);
+        }
+    }
     ASSERT_EQ(dead.size(), 3U);
     EXPECT_EQ(dead[0].id, 4294967281u);
     EXPECT_EQ(dead[0].tag, "ProbeRetyped");
@@ -510,12 +565,13 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 51 production counters (qp.witness_*, slots 0-25; the six
+    // The three probe rows after the 55 production counters (qp.witness_*, slots 0-25; the six
     // qp.converged_refinement counters, slots 26-31; the eight ipm.* line-search counters, slots
     // 32-39; ipm.acceptance_free_mu_resets, slot 40; the three ipm.curvature_* counters, slots
     // 41-43; ipm.second_order_corrections_accepted, slot 44; the two ipm.step_* counters, slots
-    // 45-46; the four sqp.box_* counters, slots 47-50).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 51U + 3U);
+    // 45-46; the four sqp.box_* counters, slots 47-50; the two sqp asked-QP counters, slots 51-52;
+    // the two sqp.standing_price_* counters, slots 53-54).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 55U + 3U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(48u), 47U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(49u), 48U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(50u), 49U);

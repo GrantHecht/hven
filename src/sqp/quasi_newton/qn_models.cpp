@@ -48,8 +48,17 @@ DenseDampedBfgs::DenseDampedBfgs(int d, double sigma0, LbfgsDampedOptions option
 
 void DenseDampedBfgs::reset(ResetReason reason) {
     ++counters_.resets[static_cast<std::size_t>(reason)];
-    sigma_ = sigma0_;
-    b_ = sigma0_ * Eigen::MatrixXd::Identity(d_, d_);
+    // For refused pairs after an update, B's diagonal is kept, and sigma_ takes its scale; not
+    // twice in a row, so that no stale stiff entry outlives two such resets.
+    kept_diagonal_ = reason == ResetReason::kConsecutiveSkips && pairs_ > 0 && !kept_diagonal_;
+    if (kept_diagonal_) {
+        const Eigen::VectorXd d = b_.diagonal().cwiseMax(opt_.sigma_min).cwiseMin(opt_.sigma_max);
+        b_ = d.asDiagonal();
+        sigma_ = d.maxCoeff();
+    } else {
+        sigma_ = sigma0_;
+        b_ = sigma0_ * Eigen::MatrixXd::Identity(d_, d_);
+    }
     pairs_ = 0;
     pd_ = true;
     counters_.pairs_in_memory = 0;
@@ -88,7 +97,7 @@ UpdateOutcome DenseDampedBfgs::update(const Eigen::VectorXd &s, const Eigen::Vec
     // re-bases B0 before it is applied. Kept only if the pair is.
     Eigen::MatrixXd b = b_;
     double sigma = sigma_;
-    if (pairs_ == 0 && sy > 0.0) {
+    if (pairs_ == 0 && !kept_diagonal_ && sy > 0.0) {
         sigma = std::clamp(y.squaredNorm() / sy, opt_.sigma_min, opt_.sigma_max);
         b = sigma * Eigen::MatrixXd::Identity(d_, d_);
     } else if (opt_.self_scaling && pairs_ > 0 && sy > 0.0) {

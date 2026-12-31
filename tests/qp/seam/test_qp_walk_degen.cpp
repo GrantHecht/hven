@@ -15,7 +15,8 @@
 //   Ad_BRITGAS_d1_m7_main  no oracle answer; KKT point             THE ASCENT SADDLE RIDE
 //   Ad_BRITGAS_m4_main     no oracle answer; KKT point             THE ASCENT REFUSAL + fallback
 //   Ad_LEWISPOL_m0_rung3   optimal 7.618682952675449 (all three)   THE STRICT ROW CERTIFICATE
-//   MM_QFFFFF80            optimal 873147.46 (Clarabel + IPOPT)    THE ROUNDING CHECK
+//   MM_QFFFFF80            optimal 873147.46 (Clarabel + IPOPT)    THE ROUNDING CHECK (contract
+//                                                                 only)
 //   MM_QSCFXM2             optimal 27776161.58 (all three)         THE ROUNDING CHECK (Release;
 //                                                                 contract only, route recorded)
 //   Tj_BRITGAS_m47_main    feasible, local -9.436e-5 (IPOPT)       THE ROUNDING CHECK, default path
@@ -355,10 +356,90 @@ TEST(QpWalkDegen, TheStrictRowCertificateRefusesLewispolsFalseOptimum) {
 #endif
 }
 
+// THE ROUNDING CHECK, reached by construction on the exact-step path. min 1/2 ||x||^2 s.t.
+// a x0 = a, x0 <= 1 - gap (as the variable's bound, or as an inequality row), a = 1e-3. The
+// equality row carries the walk to x0 = 1, the limit blocks it on the way, and the limit is
+// dependent on the row alone, so the add site has no member to exchange and builds the certificate
+// y = 1/a = 1000, which says x0 = 1. The site's own inequality compares the gap with the blocker's
+// tolerance (1e-8 here); a proof has to beat what the rows it combines are allowed to miss,
+// 10 |y| feasibility_tol = 1e-5. Between the two, at gap = 5e-7, the point (1 - gap, 0) meets every
+// row and bound within feasibility_tol, so kInfeasible would be a false verdict: the check refuses
+// it and the walk ends kNumericalError. At gap = 1e-3 the same certificate is a proof and the same
+// walk says kInfeasible. Every quantity is a factor of 20 or more away from the line it is compared
+// with, on every build.
+//
+// The border algebra refuses twice: no answer may end a walk on the border path before the pass is
+// redone on the eliminated path (THE BORDER RETREAT, once per solve), where the same certificate is
+// built and refused again.
+//
+// The ordinary step does not come this way at gap = 5e-7: its dual regularization (1e-8 against
+// a^2 = 1e-6) stops the first step at x0 = 0.99, short of the limit, and no gap lies between the
+// two tolerances and beyond that shortfall whatever a is. The refusal on that path is pinned by the
+// two BRITGAS m47 dumps below.
+TEST(QpWalkDegen, TheRoundingCheckRefusesACertificateTheRowTolerancesAbsorb) {
+    constexpr double kScale = 1e-3;
+    const auto problem = [&](double gap, bool as_row) {
+        QpProblem qp;
+        qp.H = Eigen::MatrixXd::Identity(2, 2).sparseView();
+        qp.g = Vec::Zero(2);
+        Eigen::MatrixXd ae(1, 2);
+        ae << kScale, 0.0;
+        qp.Ae = ae.sparseView();
+        qp.be = Vec::Constant(1, kScale);
+        qp.lower = Vec::Constant(2, -10.0);
+        qp.upper = Vec::Constant(2, 10.0);
+        Eigen::MatrixXd ai(as_row ? 1 : 0, 2);
+        if (as_row) {
+            ai << 1.0, 0.0;
+        } else {
+            qp.upper(0) = 1.0 - gap;
+        }
+        qp.Ai = ai.sparseView();
+        qp.bi = Vec::Constant(as_row ? 1 : 0, 1.0 - gap);
+        return qp;
+    };
+    for (const bool as_row : {false, true}) {
+        for (const auto alg :
+             {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
+            const Index retreats = alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0;
+            SCOPED_TRACE(std::string(as_row ? "row" : "bound") +
+                         (retreats == 1 ? " border" : " refactorize"));
+            QpOptions o;
+            o.working_set_algebra = alg;
+            hven::detail::QpExperimental exact_steps;
+            exact_steps.converged_refinement = true;
+            exact_steps.strict_row_certificate = true;
+            const QpEngine engine(o, 0, hven::linear::DensePolicy::kNever, exact_steps);
+
+            constexpr double kAbsorbed = 5e-7;
+            Vec inside(2);
+            inside << 1.0 - kAbsorbed, 0.0;
+            const QpProblem feasible = problem(kAbsorbed, as_row);
+            ASSERT_LE((feasible.Ae * inside - feasible.be).lpNorm<Eigen::Infinity>(),
+                      o.feasibility_tol)
+                << "the premise: feasible within the tolerance";
+            const QpSolution refused = engine.solve(feasible);
+            EXPECT_NE(refused.status, QpStatus::kInfeasible) << route(refused);
+            EXPECT_EQ(refused.status, QpStatus::kNumericalError) << route(refused);
+            EXPECT_EQ(refused.counters.diagnostics.dep_border_retreats, retreats) << route(refused);
+            EXPECT_EQ(refused.counters.diagnostics.farkas_rounding_refusals, 1 + retreats)
+                << route(refused);
+
+            const QpSolution proved = engine.solve(problem(1e-3, as_row));
+            EXPECT_EQ(proved.status, QpStatus::kInfeasible) << route(proved);
+            EXPECT_EQ(proved.counters.diagnostics.dep_infeasible_certificates, 1) << route(proved);
+            EXPECT_EQ(proved.counters.diagnostics.farkas_rounding_refusals, 0) << route(proved);
+        }
+    }
+}
+
 // THE ROUNDING CHECK, exact-step path. Maros-Meszaros QFFFFF80 (corpus B): OPTIMAL, objective
 // 873147.4605185632 (Clarabel and IPOPT agree). Before the check the converged walk returned
-// kInfeasible from an add-site certificate whose implied bound sat inside its own rounding.
-TEST(QpWalkDegen, TheRoundingCheckRefusesQfffff80sUnsoundCertificate) {
+// kInfeasible from an add-site certificate whose implied bound sat inside its own rounding. The
+// walk ends kNumericalError after about 500 minors, and whether such a certificate is formed on the
+// way depends on the arithmetic of the build (it was with fast-math, it is not without), so the
+// refusal is not asked for here: the test above reaches it by construction.
+TEST(QpWalkDegen, TheExactStepWalkNeverCallsQfffff80Infeasible) {
     const QpDump d = fixture("MM_QFFFFF80.txt");
     const QpSolution on =
         test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
@@ -366,9 +447,7 @@ TEST(QpWalkDegen, TheRoundingCheckRefusesQfffff80sUnsoundCertificate) {
     if (on.status == QpStatus::kOptimal) {
         EXPECT_NEAR(test_support::qp_dump_objective(d, on.x), 873147.4605185632, 1e-6 * 873147.46);
     }
-#if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_GE(on.counters.diagnostics.farkas_rounding_refusals, 1) << route(on);
-#else
+#if !HVEN_TEST_ROUTE_REFERENCE
     test_support::record_off_reference_route("QpWalkDegen.QFFFFF80", route(on));
 #endif
 }
@@ -391,7 +470,7 @@ TEST(QpWalkDegen, TheRoundingCheckRefusesQscfxm2sUnsoundCertificate) {
     // The route is recorded, never pinned, on every build: a ~5000-minor trajectory that two
     // reference-dispatch CI runs of the same commit split (run 47633824020: the check fired;
     // run 47640307827: kNumericalError after 4740 minors with no refusal and an unadopted
-    // fallback). The pinned rounding-check route is QFFFFF80's.
+    // fallback). The refusal itself is pinned by the constructed fixture above.
     test_support::record_off_reference_route("QpWalkDegen.QSCFXM2", route(on));
 #endif
 }

@@ -26,13 +26,16 @@ set(_hven_solver_sources
     test_options.cpp
     test_options_dump.cpp
     test_options_reference.cpp
+    test_solve_after_throw.cpp
     test_solve_overloads.cpp
     test_solve_result.cpp
     test_status_mapping.cpp
     test_validate_refusals.cpp
     test_solver_move.cpp
+    test_solver_reentry.cpp
     test_stop_token.cpp
     test_qp_subproblems_doc.cpp
+    test_result_row_values.cpp
     test_threads.cpp
 )
 
@@ -127,3 +130,13 @@ hven_add_seam_executable(hven_solver_seam_tests
         seam/test_stop_poll_seams.cpp
     DEFINITIONS
         HVEN_OPTIONS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/options_dump")
+
+# Under ctest --parallel: this test's time-limit exit uses a 50 ms limit and a callback that sleeps
+# past it from the second event on. On a loaded machine the first iteration alone can outlast the
+# limit, before any iterate is tracked. It runs alone.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/run_serial.cmake"
+    "set_tests_properties(\n"
+    "    ReturnBestForcedExits.TheLimitExitsSubstituteUnderOnLimitAndOnAnyNonOptimalOnly\n"
+    "    PROPERTIES RUN_SERIAL TRUE)\n")
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/run_serial.cmake")

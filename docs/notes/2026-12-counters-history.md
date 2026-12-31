@@ -111,7 +111,7 @@ contract is `docs/counters-reference.md`, generated from the counter tables.
   `witness_factorizations` and `witness_factorization_work` (sum of ceil(N^3/3)) are the
   search's cost; `witness_reads` (counted at the call site, independent of the tiers),
   `witness_rounding_excused_passes`, `witness_magnitude_dependent_passes`,
-  `witness_clean_passes` and `witness_contract_errors` are the settler C601 audit fields;
+  `witness_clean_passes` and `witness_contract_errors` are audit fields;
   `witness_exit_data_half_refusals` (appended last) counts readings whose EXPORTED point fails
   the certificate's data half, which m8 does not enforce.
   `QpCounters::witness` is the FIRST nested group in `QpCounters` (`SqpCounters` already
@@ -140,8 +140,8 @@ contract is `docs/counters-reference.md`, generated from the counter tables.
   multipliers <= 1; no search), exact (a candidate meets every free column of the component at
   `tau t*` beyond the evaluation rounding `c u m*` of the witness's OWN multipliers; the tier is
   NOT floor-free), floor (the same plus the column-local allowance `100 u mA*`).
-  **EXACT vs FLOOR is a rounding-level sub-classification of PASS** (settler ruling on the
-  row-snap L4 result): the two differ only in whether the winning residual sits within `c u m*`
+  **EXACT vs FLOOR is a rounding-level sub-classification of PASS**: the two
+  differ only in whether the winning residual sits within `c u m*`
   or within `c u m* + 100 u mA*`, and on a self-relative column (g = Hx = 0, t = |r|) balanced by
   large multipliers a few-ulp change in a least-squares update (FMA contraction, LAPACK, summation
   order) can move a read across. So `witness_exact_passes` and `witness_floor_passes`
@@ -166,7 +166,7 @@ contract is `docs/counters-reference.md`, generated from the counter tables.
   `witness_rounding_excused_passes` has a component column with `|r*| > tau t*`;
   `witness_magnitude_dependent_passes` fails with `min(m*, m^)` in the allowance. The sign
   counter reads the first exact candidate: a continued search could find a different `lambda*`.
-  Candidates (settler C621 amendment): lambda^, snap(lambda^), null, then the stage-1 and stage-2
+  Candidates: lambda^, snap(lambda^), null, then the stage-1 and stage-2
   least-squares iterates each READ THROUGH the row snap -- the REMOVABLE rows of the component
   read as exactly 0.0: a row is removable when, at every column it touches whose remaining scale
   T_k (data, Hx, and the rows that stay) is positive, its term is at most 100 u T_k; a column with
@@ -186,10 +186,10 @@ contract is `docs/counters-reference.md`, generated from the counter tables.
   check. `checks` = `passed` + `limited` + `escapes` + `refuted_stops` + `limit_stops`.
   `passed` occurs under exact second derivatives, and in either mode when the critical cone
   has dimension 0 (a first-order fact; differenced mode never passes otherwise).
-  `limited` includes a check that met a stop (a stop token or a callback's stop, alike),
-  deadline or exhausted factorization budget already in force at its entry and therefore did
-  no work; `limit_stops` counts limits that
-  arrived inside a check and ended the solve. Under exact second derivatives the check's
+  `limited` includes a check that could not evaluate the model, after which the solve ends
+  `kNumericalError` with `StopReason::kEvaluationFailure`; `limit_stops` counts limits and
+  stops, in force when the check was due (it then does no work) or arriving inside it, which
+  ended the solve. Under exact second derivatives the check's
   decision curvatures are model Hessian evaluations (in `eval_hess_calls`) and
   `jacobian_evals` is 0.
   `factorizations` is a BREAKDOWN: every LAPACK decomposition and hven::linear

@@ -21,6 +21,9 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace hven {
 namespace {
@@ -82,7 +85,7 @@ TEST(TerminalCertCounterFold, RefineOnFaceReadingsReachTheSqpTotal) {
         SqpOptions o;
         o.common.max_iterations = 200;
         o.qp_mode = QpMode::kSsn;
-        SqpSolver solver(o);
+        SqpSolver solver(with_sqp_walk(o));
         Ledger ledger;
         solver.attach_ledger(&ledger, "tc");
         const SqpResult r =

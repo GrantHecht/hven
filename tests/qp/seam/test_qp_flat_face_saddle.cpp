@@ -293,8 +293,8 @@ QpDump r2_dump(const char *name) {
 }
 
 // Release and Debug round these LPs differently -- they decide on multipliers of 1e-7...1e-8, and
-// -O0 against -O3 under SAFER_FAST puts a given pass on different sides of a drop tolerance -- so
-// the walk's OUTCOME is asserted per configuration, from what was MEASURED in this round, while the
+// -O0 against -O3 puts a given pass on different sides of a drop tolerance -- so the
+// walk's OUTCOME is asserted per configuration, from what was MEASURED in this round, while the
 // rule's own statements (the descent invariant; no zero-motion exhaustion) are asserted in both.
 #ifdef NDEBUG
 constexpr bool kDebugBuild = false;

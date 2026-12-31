@@ -24,6 +24,7 @@
 #include <bit>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -32,6 +33,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
+#include <hven/core/errors.h>
 #include <hven/core/ledger.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/problem_access.h>
@@ -40,11 +42,18 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/crossover.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/model/nlp.h>
+#include <hven/model/problem.h>
+#include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "model/support/hs071_problem.h"
 #include "model/support/hs_problems.h"
 #include "model/support/parametric_families.h"
 #include "model/support/scale_problems.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -145,7 +154,7 @@ TEST(WarmStart, MaxIterSolveEmitsValidWarmObjectAtBestKnownIterate) {
     opts.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
         return std::make_unique<AcceptEverything>();
     };
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
@@ -217,7 +226,7 @@ TEST(WarmStart, StructureHashMatchesSameModelDiffersAcrossModels) {
 // ingest rule reads as "no model was seen" and treats exactly like a mismatch:
 // the hand-off was `valid` and unusable at the same time, and the whole warm
 // chain broke on it (docs/notes/2026-07-30-warm-start-battery-results.md,
-// O-1). make_warm_start now PROBES the model's structure at that exit
+// O-1). make_warm_start now hashes the laid structure at that exit
 // instead. What this pins is the property the ingest side actually needs --
 // not merely "non-zero", but EQUAL to the hash an ordinary subproblem-building
 // exit of the same model produces, since the ingest compares against its own
@@ -257,6 +266,161 @@ TEST(WarmStart, ZeroMajorSolveEmitsTheSameStructureHashAsABuiltSubproblem) {
     EXPECT_EQ(chained.counters.start_level_used, StartLevel::kWarm)
         << "a zero-major link no longer breaks the chain";
     EXPECT_EQ(chained.status, SolveStatus::kOptimal);
+}
+
+// What a zero-major exit hashes against what its first subproblem would have hashed, over the
+// models this suite's fixtures are built from.
+TEST(WarmStart, ZeroMajorHashIsTheEvaluatedSubproblemsHashOnEveryFixtureModel) {
+    using namespace hven::test_support;
+    struct Case {
+        std::string name;
+        std::shared_ptr<const NlpModel> model;
+    };
+    std::vector<Case> cases;
+    for (const int number : hs_numbers()) {
+        // 1, 24, 38 and 76 are excluded.
+        if (number == 1 || number == 24 || number == 38 || number == 76) {
+            continue;
+        }
+        cases.push_back({"HS" + std::to_string(number), make_hs(number).model});
+    }
+    cases.push_back({"F1", std::make_shared<F1BoxQp>()});
+    cases.push_back({"F2", std::make_shared<F2CircleNlp>()});
+    cases.push_back({"F3", std::make_shared<F3SpringChain>()});
+    cases.push_back({"F4", std::make_shared<F4MovingConstraints>()});
+    cases.push_back({"F5", std::make_shared<F5MovingThreshold>()});
+    const Vec nodes = uniform_nodes(11);
+    cases.push_back(
+        {"F6", std::make_shared<F6PathBoundQuadrature>(nodes, trapezoid_weights(nodes))});
+    cases.push_back({"F7", std::make_shared<F7CollocationChain>()});
+
+    SqpOptions opts;
+    opts.common.max_iterations = 0;
+    for (const Case &c : cases) {
+        SCOPED_TRACE(c.name);
+        const Vec x0 = c.model->start_point();
+        const SqpResult none =
+            SqpSolver(with_sqp_walk(opts)).solve(hven::detail::problem_ref(*c.model), x0);
+        ASSERT_EQ(none.counters.major_iters, 0);
+
+        NlpModelAssembly bridge(c.model);
+        AssemblyEvalSeam seam(bridge);
+        const NlpEval ev = seam.eval_nlp(x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()));
+        const QpProblem evaluated =
+            seam.build_subproblem(ev, x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()), 1.0);
+        EXPECT_NE(SqpWarmAccess::state(none.sqp_warm_start).structure_hash, 0u);
+        EXPECT_EQ(SqpWarmAccess::state(none.sqp_warm_start).structure_hash,
+                  hven::detail::structural_hash(evaluated));
+    }
+}
+
+// The hash needs the declared structure and no Hessian value: a model that cannot give one at the
+// exit keeps the solve, and the next solve takes its export as it takes a healthy model's.
+TEST(WarmStart, ZeroMajorSolveKeepsItsResultWhereTheHessianCannotBeEvaluated) {
+    struct NoHessian final : hven_model_tests::Hs071Problem {
+        mutable int asked = 0;
+        void eval_hessian(ConstVecRef, double, ConstVecRef, VecRef) const override {
+            ++asked;
+            throw EvaluationError("simulated failure");
+        }
+    };
+    const Vec x0 = hven_model_tests::hs071_start();
+    for (const bool rows : {false, true}) {
+        for (const SqpColumnScaling columns : {SqpColumnScaling::kOff, SqpColumnScaling::kAlways}) {
+            for (const SqpHessianMode mode :
+                 {SqpHessianMode::kExact, SqpHessianMode::kLbfgsDamped}) {
+                SCOPED_TRACE(testing::Message()
+                             << "rows " << rows << " columns " << static_cast<int>(columns)
+                             << " mode " << static_cast<int>(mode));
+                SqpOptions opts;
+                opts.row_scaling = rows;
+                opts.column_scaling = columns;
+                opts.hessian_mode = mode;
+                SqpOptions stop = opts;
+                stop.common.max_iterations = 0;
+
+                Problem healthy(std::make_shared<hven_model_tests::Hs071Problem>());
+                const SqpResult want = SqpSolver(stop).solve(healthy, x0);
+                ASSERT_EQ(want.status, SolveStatus::kIterationLimit);
+                ASSERT_EQ(want.scaling.active, rows);
+                ASSERT_EQ(want.scaling.columns_active, columns == SqpColumnScaling::kAlways);
+
+                const auto model = std::make_shared<NoHessian>();
+                Problem problem(model);
+                SqpResult got;
+                ASSERT_NO_THROW(got = SqpSolver(stop).solve(problem, x0));
+                EXPECT_EQ(model->asked, 0);
+                EXPECT_EQ(got.status, want.status);
+                EXPECT_EQ(got.message, want.message);
+                EXPECT_EQ(got.x, want.x);
+                EXPECT_EQ(got.evaluation_errors.count, 0);
+                EXPECT_EQ(got.counters.diagnostics.eval_hess_calls, 0);
+                EXPECT_EQ(got.work.hessian_evals, 0);
+                EXPECT_EQ(SqpWarmAccess::state(got.sqp_warm_start).structure_hash,
+                          SqpWarmAccess::state(want.sqp_warm_start).structure_hash);
+
+                const SqpResult after_want =
+                    SqpSolver(opts).solve(healthy, want.x, want.sqp_warm_start);
+                const SqpResult after_got =
+                    SqpSolver(opts).solve(healthy, got.x, got.sqp_warm_start);
+                ASSERT_EQ(after_want.counters.start_level_used, StartLevel::kWarm);
+                EXPECT_EQ(after_got.counters.start_level_used, StartLevel::kWarm);
+                EXPECT_EQ(after_got.status, after_want.status);
+                EXPECT_EQ(after_got.iterations, after_want.iterations);
+                EXPECT_EQ(after_got.x, after_want.x);
+            }
+        }
+    }
+}
+
+// A model that declares no structure is evaluated for it once, where the bridge is laid. After
+// that the exit asks for no Hessian: one that fails keeps the solve, and one that does not keep
+// its pattern is not refused there, but in the solve that builds a subproblem.
+TEST(WarmStart, ZeroMajorExitAsksNoHessianOfAModelWithoutADeclaredStructure) {
+    struct Model final : hven::test_support::Hs35Model {
+        enum class After { kSame, kFails, kDropsAnEntry };
+        After after = After::kSame;
+        SpMatRM eval_hess(const Vec &x, double obj_scale, const Vec &le,
+                          const Vec &li) const override {
+            if (after == After::kFails) {
+                throw EvaluationError("simulated failure");
+            }
+            SpMatRM h = Hs35Model::eval_hess(x, obj_scale, le, li);
+            if (after == After::kDropsAnEntry) {
+                h.prune([](Index r, Index c, double) { return !(r == 0 && c == 0); });
+            }
+            return h;
+        }
+    };
+    SqpOptions stop;
+    stop.common.max_iterations = 0;
+    std::uint64_t healthy_hash = 0;
+    for (const Model::After after :
+         {Model::After::kSame, Model::After::kFails, Model::After::kDropsAnEntry}) {
+        SCOPED_TRACE(static_cast<int>(after));
+        const auto model = std::make_shared<Model>();
+        SpMatRM je, ji, h;
+        ASSERT_FALSE(model->declared_patterns(je, ji, h));
+        const Vec x0 = model->start_point();
+        NlpModelAssembly bridge(model);
+        model->after = after;
+
+        SqpResult none;
+        ASSERT_NO_THROW(none = SqpSolver(stop).solve(hven::detail::problem_ref(bridge), x0));
+        EXPECT_EQ(none.status, SolveStatus::kIterationLimit);
+        EXPECT_EQ(none.x, x0);
+        EXPECT_EQ(none.evaluation_errors.count, 0);
+        const std::uint64_t hash = SqpWarmAccess::state(none.sqp_warm_start).structure_hash;
+        if (after == Model::After::kSame) {
+            healthy_hash = hash;
+            ASSERT_NE(healthy_hash, 0u);
+        }
+        EXPECT_EQ(hash, healthy_hash);
+        if (after == Model::After::kDropsAnEntry) {
+            EXPECT_THROW(SqpSolver().solve(hven::detail::problem_ref(bridge), x0),
+                         std::invalid_argument);
+        }
+    }
 }
 
 // =============================================================================
@@ -299,7 +463,7 @@ class Hs7PerturbedModel : public hven::test_support::Hs7Model {
 // the point the cold solve already certified, so evaluate_kkt's convergence
 // test at iter 0 fires before any subproblem is built.
 TEST(WarmStart, WarmMatchesColdOnIdenticalProblem) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
 
     const auto p_cold = make_hs(7);
     SqpSolver cold_driver(opts);
@@ -384,7 +548,7 @@ TEST(WarmStart, LedgerRecordsColdVsWarmStartLevel) {
 // which is the strongest form of the claim (not merely "some status/count",
 // but bit-for-bit the same run) -- and both counts are pinned besides.
 TEST(WarmStart, StaleWarmIsSafe) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
 
     const auto p7 = make_hs(7);
     SqpSolver driver7(opts);
@@ -420,7 +584,7 @@ TEST(WarmStart, StaleWarmIsSafe) {
 // regresses this count, which is what makes it a positive test of the dual
 // seeding rather than only of x0/activity.
 TEST(WarmStart, PerturbedWarmBeatsCold) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
 
     const auto p7 = make_hs(7);
     SqpSolver driver7(opts);
@@ -456,7 +620,7 @@ TEST(WarmStart, PerturbedWarmBeatsCold) {
 TEST(WarmStart, ActivityMappingMarksKnownActiveRowsOnHs76) {
     const auto p = make_hs(76);
     SqpOptions opts;
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
@@ -1445,7 +1609,7 @@ TEST(WarmStart, RefusedAdoptionDoesNotCorruptProducersOwnState) {
 TEST(WarmStart, NeverSharedSolvePaysOneSymbolicAnalysis) {
     const auto p = make_hs(38);
     SqpOptions opts;
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
@@ -1604,7 +1768,7 @@ TEST(WarmStart, WarmFullStepConvergesInFewMajors) {
 // back a point no worse than the one the mode started from.
 TEST(WarmStart, WatchdogRestoresOnDivergence) {
     const auto p40 = make_hs(40);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     SqpSolver seed_driver(opts);
     const SqpResult seed =
         seed_driver.solve(hven::detail::problem_ref(*p40.model), (*p40.model).start_point());
@@ -1820,7 +1984,7 @@ TEST(WarmStart, WatchdogStallExitBreaksAFullStepCycle) {
 // restores of which 6 bind, on 3 distinct fixtures. It is a guard against a
 // class, not a fix for a failure any shipped fixture was hitting.
 TEST(WarmStart, WatchdogRebaseNeverWidensTheFunnel) {
-    SqpOptions seed_opts;
+    SqpOptions seed_opts = with_sqp_walk();
     seed_opts.trust_region_initial = 5.0;
     const auto p7 = make_hs(7);
     SqpSolver seed_driver(seed_opts);
@@ -1836,7 +2000,7 @@ TEST(WarmStart, WatchdogRebaseNeverWidensTheFunnel) {
     // The budget is the number of full-step majors this fixture runs, so the
     // solve stops on the pass the watchdog fires and the exit width is the
     // one the re-base just wrote.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.trust_region_initial = 5.0;
     opts.common.max_iterations = 8;
 
@@ -1941,7 +2105,7 @@ TEST(WarmStart, IngestOfAWidthAboveTheResetWidthIsThePlainBlend) {
 // machine's MKL Pardiso build in Release and Debug, and independently by the
 // review.
 TEST(WarmStart, FullStepModeInheritsElasticAndRestoration) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
 
     const auto p40 = make_hs(40);
     SqpSolver seed_driver(opts);
@@ -2012,7 +2176,7 @@ TEST(WarmStart, FullStepModeInheritsElasticAndRestoration) {
 // ON, and still pass: on that family the mode takes the same steps the funnel
 // accepted anyway -- see this section's own fixture note.)
 TEST(WarmStart, FullStepDisabledMatchesTask3) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.advanced.warm_full_step = false;
 
     const auto p7 = make_hs(7);
@@ -3769,7 +3933,7 @@ TEST(WarmStartProxCarry, TheCarryIsHashGatedAndIsNeverEmittedByAWalkSolve) {
     // so `has_prox_center` is false and both vectors are empty on every object
     // this project emits today.
     auto walk_problem = make_hs(27);
-    SqpOptions walk_opts;
+    SqpOptions walk_opts = with_sqp_walk();
     walk_opts.common.max_iterations = 60;
     SqpSolver walk_driver(walk_opts);
     const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_problem.model),

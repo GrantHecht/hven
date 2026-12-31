@@ -1093,18 +1093,16 @@ TEST(InteriorPointSolverSettingsTest, NaNRejectedByValidateForEveryHelperFamily)
     }
 }
 
-// A problem whose Hessian callback throws while armed. Transcription runs that
-// callback at the model's start point, so arming it makes transcribe() fault
-// partway through.
+// A problem whose Hessian structure throws while armed. Transcription reads that
+// declaration last, so arming it makes the transcription fault partway through.
 struct FaultingSetupProblem : EqOnlyProblem {
     bool armed_ = true;
 
-    void eval_hessian(hven::ConstVecRef x, double obj_factor, hven::ConstVecRef lambda,
-                      hven::VecRef v) const override {
+    void hessian_structure(hven::IndexVecRef rows, hven::IndexVecRef cols) const override {
         if (armed_) {
-            throw std::runtime_error("FaultingSetupProblem: eval_hess armed to throw");
+            throw std::runtime_error("FaultingSetupProblem: hessian_structure armed to throw");
         }
-        EqOnlyProblem::eval_hessian(x, obj_factor, lambda, v);
+        EqOnlyProblem::hessian_structure(rows, cols);
     }
     std::string name() const override { return "FaultingSetupProblem"; }
 };

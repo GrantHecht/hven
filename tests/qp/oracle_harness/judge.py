@@ -17,7 +17,9 @@ Tolerances: TOL_P = TOL_D = TOL_F = 1e-6 (README: 1000x the walk's own feasibili
 tolerances of 1e-9, so nothing flagged is a tolerance artifact of the solve; sensitivity columns
 record the verdict at 1e-8 and 1e-4 too).
 
-usage: judge.py CORPUSROOT RUNDIR ORACLEDIR LISTFILE OUT.tsv [MANIFEST...]"""
+usage: judge.py CORPUSROOT RUNDIR ORACLEDIR LISTFILE OUT.tsv [MANIFEST...]
+A QP whose judging raised is a `judge_error` row; with such rows the table is written whole and the exit
+code is 4 (run_corpus.sh)."""
 import csv
 import multiprocessing as mp
 import json
@@ -27,13 +29,19 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import reserved_names
+
+if __name__ == '__main__':  # before the packages are needed
+    _IDS = reserved_names.read_ids(sys.argv[4])
+
 import numpy as np
 
 import kkt
 import qpio
 
 TOL = 1e-6
-_CTX = None
+EXIT_UNJUDGED = 4  # run_corpus.sh tests for it
+_CTX = None  # set in each worker by _set_ctx
 SENS = (1e-8, 1e-4)
 STATUS_NUM = {0: 'optimal', 1: 'iteration_limit', 2: 'infeasible', 3: 'numerical_error'}
 WIT = ['witness_reads', 'witness_column_local_passes', 'witness_exact_passes', 'witness_floor_passes',
@@ -78,6 +86,12 @@ def classify(status, rd, truth, cls, so2, tol):
             return 'FALSE_INFEASIBLE', ''
         return 'infeasible_unverified', ''
     return 'honest_failure', status
+
+
+def _set_ctx(ctx):
+    """The pool's initializer: a worker that was spawned has none of the parent's globals."""
+    global _CTX
+    _CTX = ctx
 
 
 def judge_one(i):
@@ -196,31 +210,33 @@ def _judge_one(i):
 
 
 def main():
-    root, rundir, odir, listfile, outp = sys.argv[1:6]
+    root, rundir, odir, _, outp = sys.argv[1:6]
     manifest = {}
     for mf in sys.argv[6:]:
         for row in csv.reader(open(mf), delimiter='\t'):
             manifest[row[0]] = row
-    ids = [l.strip() for l in open(listfile) if l.strip()]
     cols = ['id', 'label', 'problem', 'kind', 'major', 'n', 'me', 'mi', 'cls', 'lam_min', 'feas_truth', 'truth',
             'truth_src', 'truth_obj', 'incell', 'arm', 'status', 'class', 'reason', 'class_1e-8', 'class_1e-4',
             'primal_rel', 'primal_abs', 'stat_given', 'stat_best', 'stat_xonly', 'obj', 'gap_rel', 'gap_raw', 'so2_min',
             'given_sign', 'given_compl', 'given_compl_obj', 'given_stat_raw', 'given_lambda_inf', 'best_lambda_inf',
             'gate_holds', 'gate_kind', 'gate_bound_worst', 'gate_signs_hold', 'gate_row_gray',
             'minors', 'facts', 'iters', 'wall', 'witness_flag'] + WIT
-    global _CTX
-    _CTX = (root, rundir, odir, manifest, cols)
     out = open(outp + '.tmp', 'w')
     w = csv.writer(out, delimiter='\t', lineterminator='\n')
     w.writerow(cols)
     nproc = int(os.environ.get('BOX_LANE_JOBS', '4'))
-    with mp.Pool(nproc) as pool:
-        for rows in pool.imap(judge_one, ids, chunksize=1):
+    errors = 0
+    with mp.Pool(nproc, initializer=_set_ctx, initargs=((root, rundir, odir, manifest, cols),)) as pool:
+        for rows in pool.imap(judge_one, _IDS, chunksize=1):
             for row in rows:
                 w.writerow(row)
+                errors += row[cols.index('status')] == 'judge_error'
             out.flush()
     out.close()
     os.replace(outp + '.tmp', outp)
+    if errors:
+        print(f'judge.py: {errors} QPs ended in judge_error', file=sys.stderr)
+        sys.exit(EXIT_UNJUDGED)
 
 
 if __name__ == '__main__':

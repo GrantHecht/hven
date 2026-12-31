@@ -16,6 +16,7 @@
 
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/callback_rows.h>
+#include <hven/detail/solver/feasible_point_scope.h>
 #include <hven/detail/solver/result_message.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
@@ -77,8 +78,19 @@ void finish_result(const SqpSolverImpl &engine, const Problem &problem, const So
     detail::ProblemAccess::report_work(problem, result);
     result.work.factorizations = result.counters.factorizations;
     result.stop_reason = engine.last_stop_reason();
+    const detail::EndCheckCounts &end = engine.kernel_counts().end;
     result.message = detail::sqp_result_message(
-        result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget);
+        result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget,
+        engine.last_unmeasured_reason(), engine.last_proved_distance(),
+        engine.inner_failures().clause(),
+        // Where the end was checked, the check has the later word.
+        end.word == detail::EndWord::kNotAsked && engine.kernel_counts().descent_left &&
+            reads_exact_hessian(engine.options()),
+        engine.kernel_counts().way_down_refused && reads_exact_hessian(engine.options()),
+        detail::end_clause(end, result.status));
+    if (const std::string relative = engine.relative_test_clause(result); !relative.empty()) {
+        result.message += "; " + relative;
+    }
 }
 
 // THE SAME FINISHING FOR A SOLVE AN EXCEPTION INTERRUPTED; see the
@@ -105,12 +117,20 @@ void finish_interrupted_result(SqpSolverImpl &engine, const Problem &problem,
 template <class Entry>
 SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
                    const SolveBudget &budget, Entry &&entry) {
+    // The in-flight guard first, outside the try: a refused second solve leaves the
+    // running solve as it was. last_result() is this call's from here on.
+    const detail::PublicSolveScope in_flight = engine.enter_public_solve();
     engine.set_last_result(SqpResult{});
     try {
+        engine.clear_call_records();
+        // Reset before the refusals so one reports no tally of the solve before.
+        detail::ProblemAccess::reset_work(problem);
         const detail::SqpTarget target = detail::ProblemAccess::sqp_target(
             problem, reads_exact_hessian(engine.options()), engine.options().common.infinite_bound);
+        // Kept after sqp_target(): what laying the bridge evaluates is not counted today.
         detail::ProblemAccess::reset_work(problem);
         const detail::CallbackRowsScope rows(engine, problem);
+        const detail::FeasiblePointScope judged(engine, problem);
         SqpResult result =
             target.assembly != nullptr ? entry(*target.assembly) : entry(*target.model);
         finish_result(engine, problem, budget, result);

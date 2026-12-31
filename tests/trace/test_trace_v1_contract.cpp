@@ -36,9 +36,12 @@
 #include "solver/support/iteration_record_eq.h"
 #include "support/console_capture.h"
 #include "support/ipm_v020_search.h"
+#include "support/sqp_walk.h"
 #include "trace/support/trace_battery.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using namespace hven_trace_tests;
@@ -73,6 +76,7 @@ struct Attach {
     IterationPayload payload = IterationPayload::kScalars;
     Verbosity verbosity = Verbosity::kSilent;
     std::FILE *console = nullptr;
+    bool walk = false; ///< The SQP subproblems by the active-set walk, not the default engine.
 };
 
 RunResult do_run(Engine engine, const BatteryCase &c, const Attach &a) {
@@ -105,7 +109,7 @@ RunResult do_run(Engine engine, const BatteryCase &c, const Attach &a) {
     } else {
         SqpOptions o;
         o.common.verbosity = a.verbosity;
-        SqpSolver solver(o);
+        SqpSolver solver(a.walk ? with_sqp_walk(o) : o);
         solver.attach_trace(a.sink);
         if (a.callback) {
             solver.set_iteration_callback(record, a.payload);
@@ -447,7 +451,7 @@ TEST(TraceV1Contract, V4TheFactorizationCountIsMonotoneAndBoundedByTheWork) {
         for (const BatteryCase &c : battery()) {
             SCOPED_TRACE(std::string(name(e)) + " " + c.name);
             CaptureSink sink;
-            const RunResult r = do_run(e, c, {.sink = &sink});
+            const RunResult r = do_run(e, c, {.sink = &sink, .walk = true});
             Index prev = 0;
             for (const CapturedRow &row : sink.rows) {
                 if (row.depth != 0) {
