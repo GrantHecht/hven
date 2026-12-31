@@ -118,8 +118,9 @@ The ceiling on how much of an offered warm start a solve trusts is
 
 Give each variable the bounds that the problem itself implies, even generous ones. With the
 interior-point engine, an objective that keeps improving where constraints are violated can carry
-the iterates far away under the default filter search; bounds stop that. The preset
-`ipm_preset("classic")` is a second way to try.
+the iterates far away under the default filter search; bounds stop that. A smaller limit on the
+violation can help too: set the experimental key `ipm.violation_limit_factor` below its default of
+1e4, for example to 100. The preset `ipm_preset("classic")` is another way to try.
 
 If zero is not a meaningful value for a variable that multiplies many terms of the model (a scale
 factor, a size, a step length), give it a lower bound above zero. At zero those terms and their

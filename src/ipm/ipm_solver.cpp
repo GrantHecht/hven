@@ -1287,9 +1287,9 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     // v0.2.0) builds FilterAcceptance; kMerit and kFunnel build their own
     // strategies. All three drive through the GENERIC compute_step path and
     // carry no SolverContext (the mechanism owns trial-point eval); merit's
-    // penalty state is seeded from merit_penalty_rule, while funnel/filter are
-    // default-constructed and derive their bounds lazily from the first iterate
-    // they see each phase. kClassicMerit (the pre-v0.2.0 default; the classic,
+    // penalty state is seeded from merit_penalty_rule, while funnel/filter
+    // derive their bounds lazily from the first iterate they see each phase.
+    // kClassicMerit (the pre-v0.2.0 default; the classic,
     // soc_recovery_l1 and soc_proximal presets set it) builds
     // ClassicMeritAcceptance wired to a SolverContext view of this solver — the
     // only strategy on the fused classic path.
@@ -1307,7 +1307,8 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         // user-configured econ_tol_. Set unconditionally when a FilterAcceptance
         // is built (independent of restoration_mode_) — it is inert unless a
         // restoration episode actually drives the exit test.
-        auto filter = std::make_unique<FilterAcceptance>();
+        auto filter =
+            std::make_unique<FilterAcceptance>(this->experimental_.violation_limit_factor);
         filter->set_restoration_constraint_tol(this->opts_.common.feasibility_tol);
         // The nested l1 phase's return test is Ipopt's TestOrigProgress (no barrier-objective
         // ceiling); inert unless a nested episode drives the exit test.
@@ -1339,9 +1340,9 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         this->acceptance_->set_fixed_switching_bounds(true);
     }
     // The original problem's θ_min/θ_max come back at a restoration return: always for the
-    // nested l1 phase (its own pair, derived from its θ_0 = 0, is (1e-4, 1e4), and its ceiling
-    // would reject every trial of the original problem above 1e4), for the proximal switch
-    // under the experimental `ipm.line_search_alpha_min` only (off it the v0.2.0 behaviour).
+    // nested l1 phase (its own ceiling is the factor itself at θ_0 = 0 and could reject trials of
+    // the original problem), and for the proximal switch only under the experimental
+    // `ipm.line_search_alpha_min` (off it the v0.2.0 behaviour).
     if (this->opts_.advanced.restoration_mode == IpmRestorationMode::kL1Nested ||
         this->experimental_.line_search_alpha_min)
         this->acceptance_->set_restore_switching_bounds_on_return(true);

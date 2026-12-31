@@ -405,7 +405,18 @@
       "problem that gains most): not a significant difference. No effect under acceptance_mode "   \
       "kFunnel or kMerit (no filter). Set true while ipm.line_search_alpha_min is false as the "   \
       "solve reads it (an unset key under kClassicMerit included) it is refused: without that "    \
-      "key every step accepted above theta_min already augments the filter.")
+      "key every step accepted above theta_min already augments the filter.")                      \
+    X(31, violation_limit_factor, 1.0e4, 1.0e4, r_ge(1.0), "0.2.3",                                \
+      "EXPERIMENTAL -- the default is the published factor. The filter line search rejects a "     \
+      "trial point whose constraint violation exceeds this factor times the larger of 1 and "      \
+      "the violation at the start of the phase; a restoration phase has a start of its own. "      \
+      "The violation is the sum of the absolute constraint residuals in the solver's units. A "    \
+      "smaller factor keeps the iterates closer to the constraints and can help where "            \
+      "violating them lets the objective improve without limit. A step taken without the "         \
+      "filter's test (a very small step, or a watchdog trial) is not held to it. A value near "    \
+      "1 can slow a solve or leave it stuck near a point where the model cannot be evaluated. "    \
+      "acceptance_mode kFunnel and kMerit do not read the key; kClassicMerit, and so the "         \
+      "classic preset, refuses it.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X)                                                       \
     X(4, SqpRestorationSlackReset, "sqp.restoration_slack_reset", kRemoved, "0.2.3",               \
       "a trial that the phase funnel refuses for its ceiling is not judged again")                 \

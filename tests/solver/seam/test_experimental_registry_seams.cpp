@@ -340,7 +340,7 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
         }
     }
     EXPECT_TRUE(found);
-    // The interior-point engine's experimental rows are its own keys (0.2.1); every probe row is
+    // The interior-point engine's experimental rows are its own keys; every probe row is
     // SQP-scope.
     for (const hven::OptionInfo &r : hven::ipm_option_info())
         if (r.tier == hven::OptionTier::kExperimental)
@@ -360,7 +360,8 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
                         r.name == "experimental.ipm.gradient_scaling" ||
                         r.name == "experimental.ipm.published_multiplier_estimate" ||
                         r.name == "experimental.ipm.step_residual_test" ||
-                        r.name == "experimental.ipm.filter_augment_above_theta_min")
+                        r.name == "experimental.ipm.filter_augment_above_theta_min" ||
+                        r.name == "experimental.ipm.violation_limit_factor")
                 << r.name;
     std::vector<hven::RemovedExperimentalOption> dead; // the test build's own rows
     for (const hven::RemovedExperimentalOption &r : hven::removed_experimental_options()) {

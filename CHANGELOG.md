@@ -32,10 +32,13 @@ reads the first level-2 heading as the release's version. At the release it beco
 - `HVEN_FP_MODE=FAST` is gone. A solve could end with a false `optimal` in such a build. A
   parent project that sets `HVEN_FP_MODE` itself before `add_subdirectory` keeps its mode, and
   `FAST` there now stops the configure.
-- Three experimental keys are new:
+- Four experimental keys are new:
   - `sqp.active_set_kernel` selects the QP engine. See Defaults above.
   - `sqp.certify_second_order`: that solver also tries a second-order proof.
   - `sqp.relative_optimality_test`: a weaker test for `optimal`.
+  - `ipm.violation_limit_factor`: how far the interior point's filter line search lets the
+    constraint violation grow, relative to its start (default 1e4, as before). A smaller value can
+    help where violating the constraints lets the objective improve without limit.
 
 **Results that can differ**
 

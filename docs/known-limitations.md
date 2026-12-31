@@ -656,10 +656,10 @@ experimental options).*
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
 31. **Experimental and work-in-progress options.**
-    - The options reference labels 55 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
+    - The options reference labels 56 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
-    - The experimental registry holds 25 keys: eight SQP-scope keys with a stored default of off
-      (an unset `sqp.active_set_kernel` still selects the kernel: entry 42), and 17
+    - The experimental registry holds 26 keys: eight SQP-scope keys with a stored default of off
+      (an unset `sqp.active_set_kernel` still selects the kernel: entry 42), and 18
       interior-point keys, eleven of which are on by default since 0.2.1 (the ten boolean keys of
       the default search and `ipm.slack_reset_rule = 2`; CHANGELOG.md).
     - Under `experimental.ipm.gradient_scaling` (off by default) the interior-point engine still

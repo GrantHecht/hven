@@ -2285,7 +2285,7 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
     if (!theta_bounds_initialized_) {
         const double theta_0 = current.infeasibility;
         theta_min_ = kThetaMinFact * std::max(1.0, theta_0);
-        theta_max_ = kThetaMaxFact * std::max(1.0, theta_0);
+        theta_max_ = violation_limit_factor_ * std::max(1.0, theta_0);
         theta_bounds_initialized_ = true;
     }
     if (!bounds_initialized_) {
@@ -2293,7 +2293,8 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
         bounds_initialized_ = true;
     }
 
-    // Hard ceiling (Eq. 21): rejected before any other test. Ipopt leaves its
+    // Hard ceiling: reject before any other test, using Ipopt's strict > comparison.
+    // W&B 2006 Eq. (21) excludes equality too. Ipopt leaves its
     // filter-attribution flag untouched on a "Tmax" rejection, so the second
     // argument here is a don't-care false (see notify_trial_rejected()'s doc).
     if (trial.infeasibility > theta_max_) {
@@ -2872,8 +2873,8 @@ void FilterAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
     // experimental `ipm.line_search_alpha_min`; otherwise they keep the
     // feasibility phase's values until the next reset() (v0.2.0; see the
     // base-bounds note in filter_acceptance.h). They are not heuristic scalars:
-    // θ_max is the ceiling (21) that rejects every trial above it, and the nested
-    // phase starts at θ₀ = 0, which makes it 1e4.
+    // θ_max is the ceiling that rejects every trial above it, and the nested
+    // phase starts at θ₀ = 0, which makes it the factor itself.
     filter_ = stashed_filter_;
     successive_filter_rejections_ = stashed_successive_filter_rejections_;
     n_filter_resets_ = stashed_n_filter_resets_;

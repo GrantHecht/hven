@@ -891,23 +891,37 @@ TEST(FilterRestoration, ReturnKeepsThePhasesThetaBoundsWhenNotAsked) {
 // phase's own from its θ₀ = 0 (Ipopt's restoration acceptor is initialized per restoration
 // call); the return restores the original pair and reset_phase() derives a new one.
 TEST(FilterRestoration, FixedBoundsHoldPerPhaseAcrossMuEvents) {
-    FilterAcceptance a;
-    a.set_fixed_switching_bounds(true);
-    a.set_restore_switching_bounds_on_return(true);
-    FilterPrimeCeilingReject(a, 5.0e4);
-    a.reset();
-    FilterHType(a, 3.0, 0.0, 2.0, 0.0);
-    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
-    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
-    FilterPrimeCeilingReject(a, 0.0);
-    a.reset();
-    FilterHType(a, 3.0, 0.0, 2.0, 0.0);
-    EXPECT_EQ(a.theta_max(), kThetaMaxFact) << "the phase's own pair, kept across its mu event";
-    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
-    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
-    a.reset_phase();
-    FilterPrimeCeilingReject(a, 2.0);
-    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 2.0);
+    for (const double factor : {kThetaMaxFact, 1.0}) {
+        SCOPED_TRACE(factor);
+        FilterAcceptance a(factor);
+        a.set_fixed_switching_bounds(true);
+        a.set_restore_switching_bounds_on_return(true);
+        FilterPrimeCeilingReject(a, 5.0e4);
+        a.reset();
+        FilterHType(a, 3.0, 0.0, 2.0, 0.0);
+        EXPECT_EQ(a.theta_max(), factor * 5.0e4);
+        a.notify_switch_to_feasibility(pm(2.0e4, 0.0, 0.0));
+        FilterPrimeCeilingReject(a, 0.0);
+        a.reset();
+        FilterHType(a, 3.0, 0.0, 2.0, 0.0);
+        EXPECT_EQ(a.theta_max(), factor) << "the phase's own pair, kept across its mu event";
+        a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+        EXPECT_EQ(a.theta_max(), factor * 5.0e4);
+        a.reset_phase();
+        FilterPrimeCeilingReject(a, 2.0);
+        EXPECT_EQ(a.theta_max(), factor * 2.0);
+    }
+}
+
+TEST(FilterAcceptance, FactorOneAllowsSufficientProgressAtTheCeiling) {
+    FilterAcceptance a(1.0);
+    a.set_roundoff_relaxation(true);
+    constexpr double start = 2.0;
+    const double above = std::nextafter(start, std::numeric_limits<double>::infinity());
+    EXPECT_FALSE(FilterHType(a, start, 1.0, above, 0.0));
+    EXPECT_FALSE(FilterHType(a, start, 1.0, start, 1.0));
+    EXPECT_TRUE(FilterHType(a, start, 1.0, start, 0.0));
+    EXPECT_EQ(a.theta_max(), start);
 }
 
 // ===========================================================================

@@ -179,13 +179,17 @@ class Filter {
 ///    nested l1 phase; the proximal switch under the experimental
 ///    `ipm.line_search_alpha_min`). Without it (the proximal switch off the
 ///    key, v0.2.0) the phase's pair stays in force until the next reset(). The
-///    nested phase starts at theta_0 = 0, so its pair is (1e-4, 1e4): left in
-///    force after the return, the ceiling (21) rejects every trial above 1e4.
+///    nested phase starts at theta_0 = 0, so its ceiling is the factor itself
+///    (1e4 by default), which could reject trials of the original problem.
 ///
 /// Ownership: no SolverContext reference and no NLP evaluation — a pure
 /// function of its ProgressMeasures arguments plus the filter/counter state.
 class FilterAcceptance final : public SwitchingAcceptance {
   public:
+    FilterAcceptance() = default;
+    explicit FilterAcceptance(double violation_limit_factor)
+        : SwitchingAcceptance(violation_limit_factor) {}
+
     /// Number of stored filter entries (diagnostics + unit tests). Zero before
     /// the first accepted H-type step and after any reset.
     std::size_t filter_size() const { return filter_.size(); }

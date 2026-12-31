@@ -110,11 +110,12 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
                 EXPECT_TRUE(r.since.empty()) << r.name;
                 continue;
             }
-            // 0.2.1 added the interior-point engine's keys and three SQP-scope keys, 0.2.3 three.
+            // The 0.2.3 additions are listed separately from the older keys.
             const bool since_021 = r.name.rfind("experimental.ipm.", 0) == 0 ||
                                    r.name == "experimental.sqp.trust_region_shrink_to_step" ||
                                    r.name == "experimental.qp.restore_face_before_pricing";
-            const bool since_023 = r.name == "experimental.sqp.certify_second_order" ||
+            const bool since_023 = r.name == "experimental.ipm.violation_limit_factor" ||
+                                   r.name == "experimental.sqp.certify_second_order" ||
                                    r.name == "experimental.sqp.relative_optimality_test" ||
                                    r.name == "experimental.sqp.active_set_kernel";
             EXPECT_EQ(r.since, since_023 ? "0.2.3" : since_021 ? "0.2.1" : "0.2.0") << r.name;
@@ -134,7 +135,8 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
             "experimental.ipm.monotone_barrier", "experimental.ipm.published_inertia_correction",
             "experimental.ipm.relax_inequality_rows", "experimental.ipm.gradient_scaling",
             "experimental.ipm.published_multiplier_estimate", "experimental.ipm.step_residual_test",
-            "experimental.ipm.filter_augment_above_theta_min"}));
+            "experimental.ipm.filter_augment_above_theta_min",
+            "experimental.ipm.violation_limit_factor"}));
     EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
                                                  "experimental.qp.converged_refinement",
                                                  "experimental.qp.strict_row_certificate",
@@ -176,6 +178,12 @@ TEST(ExperimentalOptions, AnSqpKeyRefusesInTheInteriorPointOptions) {
                 << e.what();
         }
     }
+}
+
+TEST(ExperimentalOptions, TheIpmViolationLimitFactorIsRefusedBySqp) {
+    hven::SqpOptions opts;
+    opts.experimental.set<hven::experimental::IpmViolationLimitFactor>(1.0);
+    EXPECT_THROW(hven::validate(opts), std::invalid_argument);
 }
 
 TEST(ExperimentalOptions, DefaultOptionsValidateWithAnEmptyContainer) {
