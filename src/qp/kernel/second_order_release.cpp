@@ -442,8 +442,14 @@ void Solve::give_kept_end() {
         stays_left();
         return;
     }
-    if (out_.reason == KernelReason::kSecondOrderUnverified && out_.finished &&
-        replaces_the_kept_end()) {
+    // A judgement that was cut counts as unproved only for a point that passed its tests: one that
+    // failed them never takes the place of the kept end. The cause stays in out_.replaced.
+    const bool cut =
+        out_.status == KernelStatus::kInexact &&
+        (out_.reason == KernelReason::kStopRequested || out_.reason == KernelReason::kTimeLimit);
+    const bool unproved = out_.reason == KernelReason::kSecondOrderUnverified ||
+                          (cut && out_.finished && out_.finished->caps.passed());
+    if (unproved && out_.finished && replaces_the_kept_end()) {
         ++out_.search.kept_replaced;
         stays_left();
         return;

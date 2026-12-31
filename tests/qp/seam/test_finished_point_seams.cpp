@@ -4,8 +4,11 @@
 // The end of a solve where a test of the finished point gives an answer that no known input leads
 // to. Scripted through OptimalityPhaseSeam.
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <span>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -239,6 +242,88 @@ TEST_F(FinishedPointSeams, NothingIsReadThatCannotChangeTheStatement) {
     in.hessian = {1, outer.data(), inner.data(), value.data()};
     EXPECT_EQ(minimize(in, {}, certify).finished->report, SecondOrder::kCertified);
     EXPECT_EQ(readings, 1);
+}
+
+// A stop or the time limit that comes within the certificate leaves the answer, its word and the
+// layer as a solve without a certificate has them. It comes where the certificate reads the
+// multipliers, or after its reading of the basis, before the reduced Hessian is formed.
+TEST_F(FinishedPointSeams, ACertificateThatIsAskedToEndChangesNothing) {
+    Qp two{{{1.0, 1.0}}, {{-kInf, 10.0}}, {{-10.0, 10.0}, {0.0, 1.0}}};
+    two.cost = {-1.0, 1.0};
+    const std::vector<hven::detail::cert::Index> two_outer{0, 1, 2};
+    const std::vector<hven::detail::cert::Index> two_inner{0, 1};
+    const Point two_values{1.0, -1.0};
+    KernelInput in = two.input();
+    in.hessian = {2, two_outer.data(), two_inner.data(), two_values.data()};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {1.0, 0.0};
+    start.labels.state = {LabelState::kSuperbasic, LabelState::kNonbasic, LabelState::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+
+    KernelOptions plain;
+    hven::detail::basis::BasisLayer plain_layer(plain.basis);
+    const KernelResult first = minimize(in, start, plain, plain_layer);
+    const KernelResult next = minimize(in, start, plain, plain_layer);
+    ASSERT_EQ(first.status, KernelStatus::kOptimal) << to_string(first.reason);
+    KernelOptions certify;
+    certify.certify_second_order = true;
+    ASSERT_EQ(minimize(in, start, certify).finished->report, SecondOrder::kCertified);
+
+    const auto same = [](const KernelResult &a, const KernelResult &b) {
+        EXPECT_EQ(a.status, b.status);
+        EXPECT_EQ(a.reason, b.reason) << to_string(a.reason);
+        EXPECT_EQ(a.x, b.x);
+        EXPECT_EQ(a.row_multipliers, b.row_multipliers);
+        EXPECT_EQ(a.bound_multipliers, b.bound_multipliers);
+        EXPECT_EQ(a.labels.state, b.labels.state);
+        EXPECT_EQ(a.labels.side, b.labels.side);
+        EXPECT_EQ(a.iterations, b.iterations);
+        EXPECT_EQ(a.factor.working_factorizations, b.factor.working_factorizations);
+        EXPECT_EQ(a.factor.rank_factorizations, b.factor.rank_factorizations);
+        EXPECT_EQ(a.factor.solves, b.factor.solves);
+    };
+    for (const bool at_the_reading : {false, true}) {
+        for (const bool timed : {false, true}) {
+            SCOPED_TRACE(testing::Message() << at_the_reading << ", " << timed);
+            Phase::reset();
+            std::atomic<bool> stop{false};
+            KernelOptions options = certify;
+            if (timed) {
+                options.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            } else {
+                options.stop = &stop;
+            }
+            int asked = 0;
+            const auto ask = [&] {
+                ++asked;
+                if (timed) {
+                    std::this_thread::sleep_until(*options.deadline);
+                } else {
+                    stop.store(true);
+                }
+            };
+            bool judged = false;
+            Phase::on_caps = [&](TerminalCaps &) { judged = true; };
+            if (at_the_reading) {
+                Phase::on_reading = [&](LayerOutcome &) { ask(); };
+            } else {
+                Phase::on_multipliers = [&](std::span<double>, bool) {
+                    if (judged && asked == 0) {
+                        ask();
+                    }
+                };
+            }
+            hven::detail::basis::BasisLayer layer(options.basis);
+            const KernelResult r = minimize(in, start, options, layer);
+            ASSERT_EQ(asked, 1);
+            ASSERT_TRUE(r.finished.has_value());
+            EXPECT_EQ(r.finished->report, SecondOrder::kIndicated);
+            same(r, first);
+            Phase::reset();
+            same(minimize(in, start, plain, layer), next);
+        }
+    }
 }
 
 // The rows are tested in two ways. Where both fail the point itself is the reason.

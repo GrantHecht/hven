@@ -768,6 +768,27 @@ TEST_F(OptimalityPhase, AStopWithinAnIterationMakesNoStep) {
     EXPECT_EQ(r.x, (std::vector<double>{10.0, -6.0}));
 }
 
+// A flag that stands when the solve begins, or a time limit that has passed: the basis of the start
+// is not factorized.
+TEST_F(OptimalityPhase, AStandingStopAsksForNoFactorization) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    const std::atomic<bool> stop{true};
+    for (const bool timed : {false, true}) {
+        SCOPED_TRACE(timed);
+        KernelOptions o;
+        if (timed) {
+            o.deadline = std::chrono::steady_clock::now();
+        } else {
+            o.stop = &stop;
+        }
+        const KernelResult r = minimize(q.input(), {}, o);
+        EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+        EXPECT_EQ(r.reason, timed ? KernelReason::kTimeLimit : KernelReason::kStopRequested);
+        EXPECT_EQ(r.factor.working_factorizations, 0);
+    }
+}
+
 TEST_F(OptimalityPhase, TheIterationLimitCoversBothPhases) {
     Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
     q.cost = {-2.0, -1.0};
