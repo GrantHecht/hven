@@ -37,12 +37,6 @@
 
 namespace hven::detail {
 
-// ---- sqp_start.cpp ---------------------------------------------------------------------------
-
-void require_consistent_core(const WarmStart &data);
-void require_finite_core(const WarmStart &data);
-void validate_staged_polish(const WarmStart &data);
-
 // ---- sqp_qp_engines.cpp ----------------------------------------------------------------------
 
 struct SideAnswer {
