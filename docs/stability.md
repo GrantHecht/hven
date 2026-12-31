@@ -43,7 +43,11 @@ hven is 0.x, a major release from 1.0.0.
   release documents (`scripts/check_patch_compat.sh`, which runs `tests/compat/consumer.cpp`).
   The ABI manifest (`scripts/abi_manifest.sh`, `tests/compat/abi_layout.cpp`) records the size and
   alignment of the stable types, the offset of every `IpmOptions` and `SqpOptions` field, and the
-  offset of every counter field, core and diagnostics. A patch must reproduce every line.
+  offset of every counter field, core and diagnostics. A patch must reproduce the pinned build
+  conditions and base layout lines and keep every base symbol. Saved manifests for `v0.2.0`,
+  `v0.2.2` and `v0.2.3` are in `tests/compat/manifest/`. The checker looks for the file in the
+  base tag first, then in the current checkout. `v0.2.1` has no saved manifest, so the checker
+  generates it from the base build with that tag's script.
 
 Exempt from both rules:
 - anything in `hven::detail` or under `include/hven/detail/` (internal);

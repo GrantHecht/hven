@@ -16,7 +16,7 @@
 #     of these only a removed line fails the range. An edited or moved pin is a removed line too,
 #     and the message says which it is. A pin removed or edited can hide a layout that moved; a pin
 #     only added cannot, it constrains more. Lines are read as text: a pin in a comment counts;
-#   - anything under tests/compat/manifest/ (the released ABI manifests).
+#   - any edit or removal under tests/compat/manifest/ (the released ABI manifests).
 # Declared default changes: HEAD's tests/compat/declared_default_changes.txt lists, per member,
 # the header initializer and the options-dump line before and after (format in
 # scripts/declared_defaults.py). The range must contain exactly those changes: an undeclared one
@@ -79,8 +79,10 @@ if git -C "$REPO" cat-file -e "$HEAD:$TEXT_DECL_PATH" 2> /dev/null; then
 fi
 python3 -I "$TEXTS" headers "$WORK/text_decl" > "$WORK/text_headers" || { echo "check_patch_surface: bad declaration file" >&2; exit 2; }
 : > "$WORK/changed_headers"
-git -C "$REPO" diff --no-renames --name-only "$BASE" "$HEAD" > "$WORK/files" || { echo "check_patch_surface: git diff failed" >&2; exit 2; }
-while IFS= read -r f; do
+git -C "$REPO" diff --no-renames --name-status -z "$BASE" "$HEAD" > "$WORK/files" || { echo "check_patch_surface: git diff failed" >&2; exit 2; }
+changed_files=0
+while IFS= read -r -d '' status && IFS= read -r -d '' f; do
+    changed_files=$((changed_files + 1))
     case "$f" in
     include/hven/experimental/* | include/hven/detail/*) ;;
     include/hven/*)
@@ -100,7 +102,10 @@ while IFS= read -r f; do
             [ $rc -eq 0 ] || while IFS= read -r l; do offend "$l"; done <<< "$out"
         fi
         ;;
-    tests/compat/manifest/*) offend "the released ABI manifest $f changes" ;;
+    tests/compat/manifest/*)
+        # Adding a saved record leaves previously recorded ABI baselines intact.
+        [ "$status" = A ] || offend "the released ABI manifest $f changes"
+        ;;
     esac
 done < "$WORK/files"
 while IFS= read -r h; do
@@ -183,5 +188,5 @@ if [ $bad -ne 0 ]; then
     echo "check_patch_surface: $1..$2 FAILS the patch rule"
     exit 1
 fi
-echo "check_patch_surface: $1..$2 is patch-clean ($(wc -l < "$WORK/files") files changed)"
+echo "check_patch_surface: $1..$2 is patch-clean ($changed_files files changed)"
 exit 0

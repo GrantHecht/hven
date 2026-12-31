@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+#### Internal
+
+- Use saved ABI manifests for v0.2.2 and v0.2.3 and test the tag-free library rule in ctest.
+
 ## 0.2.3 — the active-set QP kernel and repaired verdicts
 
 #### What changes for you
