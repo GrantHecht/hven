@@ -867,7 +867,7 @@ that file.
 # 80 as of sqp/globalization/linearized_infeasibility.cpp, the exact check behind an infeasibility
 # claim: runs at most once per solve, at an infeasible exit, NOT a PCH source. (76-79, the QP
 # kernel's certificate TUs, are recorded in src/CMakeLists.txt.)
-# 105-106, OUT of the PCH on the unmeasured-default footing: the files that
+# 105-107, OUT of the PCH on the unmeasured-default footing: the files that
 # sqp/driver/sqp_solver.cpp was split into, sqp/driver/sqp_evaluation.cpp,
-# sqp/driver/sqp_record.cpp.
+# sqp/driver/sqp_record.cpp, sqp/driver/sqp_scaled_solve.cpp.
 ```
