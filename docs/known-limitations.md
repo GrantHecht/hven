@@ -587,6 +587,11 @@ experimental options).*
     of `slack`, membership of a near-tie can be decided by rounding at the last bit, and so can
     whether the perturbation activates: whether the compiler fuses `alpha_min * rate` into the
     subtraction is enough to change it (`CHANGELOG.md`, the removal of the degeneracy arms).
+48. **On macOS the walk can need very much memory.** When its matrix is nearly singular and the
+    working set is large, the memory of the process can grow by gigabytes during a solve, until the
+    machine swaps heavily and macOS ends the process, without a status or an exception. This was
+    seen with a low `qp.max_iterations`; leave that option unset with the walk, or use the default
+    active-set kernel or the interior-point solver.
 
 ### The active-set kernel (the SQP default)
 
