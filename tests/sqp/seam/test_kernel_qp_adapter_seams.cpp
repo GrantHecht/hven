@@ -331,7 +331,10 @@ TEST_F(KernelQpAdapterSeams, EveryEndOfTheKernelHasItsRefusal) {
         const KernelQpAnswer a = solve();
         EXPECT_EQ(a.refusal, c.refusal);
         EXPECT_EQ(a.solves, 1);
-        EXPECT_EQ(a.solution.status, QpStatus::kNumericalError);
+        // The iteration limit alone is no numerical error; a stop or a deadline is not that limit.
+        EXPECT_EQ(a.solution.status, c.refusal == Refusal::kIterationLimit
+                                         ? QpStatus::kIterationLimit
+                                         : QpStatus::kNumericalError);
         EXPECT_EQ(adapter.counters().asked, ++asked);
         if (c.status == St::kNumericalError) {
             expect_nothing_kept();

@@ -553,6 +553,28 @@ TEST(ActiveSetKernelDriver, ASecondSolveOnTheSameSolverIsTheFirstAgain) {
     EXPECT_GE(compared, 20);
 }
 
+// The row at 5 is out of reach of the first region: the subproblem has no point, and the ladder
+// answers. A rung that the iteration limit ends says so, and not that its arithmetic failed.
+TEST(ActiveSetKernelDriver, ARungAtTheIterationLimitSaysSo) {
+    const QpAsNlpModel m = line(5.0, 10.0, 0.0);
+    Index at_the_limit = 0;
+    for (Index limit = 1; limit <= 8; ++limit) {
+        SCOPED_TRACE(limit);
+        SqpOptions o = keyed();
+        o.qp.max_iterations = limit;
+        SqpSolver s(o);
+        const Solved r = solve_with(s, hven::detail::problem_ref(m), m.start_point());
+        for (const IterationRecord &row : r.history) {
+            if (row.diagnostics.sqp->ladder) {
+                EXPECT_NE(row.diagnostics.sqp->ladder->rung_status, QpStatus::kNumericalError);
+                at_the_limit +=
+                    row.diagnostics.sqp->ladder->rung_status == QpStatus::kIterationLimit ? 1 : 0;
+            }
+        }
+    }
+    EXPECT_GE(at_the_limit, 1);
+}
+
 // set_options drops the kernel with the options it was built from, and takes the new key.
 TEST(ActiveSetKernelDriver, SetOptionsTakesEffectOnTheKernel) {
     const QpAsNlpModel m = line(1.0, 10.0, 0.0);

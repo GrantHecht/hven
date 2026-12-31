@@ -1013,7 +1013,7 @@ TEST(EndCheck, AStartThatPassesStandsWithoutAHessian) {
         EXPECT_EQ(r.end.asked, 0);
         EXPECT_EQ(r.end.word, EndWord::kNotEvaluated);
         EXPECT_EQ(r.counters.diagnostics.eval_hess_calls, 1);
-        EXPECT_EQ(r.evaluation_errors.count, raises ? 1 : 0);
+        EXPECT_EQ(r.evaluation_errors.count, 0); // no trial was rejected
         EXPECT_TRUE(says(r, "the Hessian could not be evaluated at the final point")) << r.message;
         SqpSolver walk = solver(options(), false);
         EXPECT_EQ(run(walk, m).counters.diagnostics.eval_hess_calls, 0);

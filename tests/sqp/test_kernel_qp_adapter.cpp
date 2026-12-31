@@ -1097,6 +1097,7 @@ TEST(KernelQpAdapter, AStopAndALimitGiveNoAnswer) {
     KernelQpAdapter limited{options};
     a = limited.solve({.qp = p.qp});
     EXPECT_EQ(a.refusal, Refusal::kIterationLimit);
+    EXPECT_EQ(a.solution.status, QpStatus::kIterationLimit);
     EXPECT_EQ(a.iterations, 2); // the work was done
     EXPECT_GT(a.factorizations, 0);
     EXPECT_EQ(refused(limited, Refusal::kIterationLimit), 1);

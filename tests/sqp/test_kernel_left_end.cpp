@@ -398,7 +398,7 @@ TEST(KernelLeftEnd, WithoutAHessianForTheQuestionTheEndStands) {
         EXPECT_TRUE(r.x.isZero(0.0));
         EXPECT_NEAR(r.lambda(0), -3.0, 1e-12);
         EXPECT_EQ(r.counters.diagnostics.eval_hess_calls, 2);
-        EXPECT_EQ(r.evaluation_errors.count, throws ? 1 : 0);
+        EXPECT_EQ(r.evaluation_errors.count, 0) << "no trial was rejected";
         EXPECT_TRUE(says(r, kNoStep)) << r.message;
     }
     model.on_priced = []() -> bool { throw std::logic_error("another one"); };

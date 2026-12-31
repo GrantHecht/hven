@@ -286,8 +286,9 @@ struct KernelQpAnswer {
     /// With kInexact, `z` is what was read, and as in the walk a variable on a bound at which the
     /// kernel does not hold it can have a multiplier there: it is reported at that bound and named
     /// in `bound_exports`. Of the counters only minor_iters and factorizations (of the basis) are
-    /// set, for both solves if there were two. Without an answer: kNumericalError and nothing else,
-    /// but for `certificate` with kReading and kInexactRefused.
+    /// set, for both solves if there were two. Without an answer: kIterationLimit where that is the
+    /// refusal, else kNumericalError, and nothing else but for `certificate` with kReading and
+    /// kInexactRefused.
     QpSolution solution;
     /// With kInfeasible and a proof, by row: Ae'proof_e + Ai'proof_i is larger than
     /// be'proof_e + bi'proof_i in the whole box, the window included. proof_i >= 0. Empty with

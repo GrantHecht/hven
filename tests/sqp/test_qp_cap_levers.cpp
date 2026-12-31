@@ -37,6 +37,7 @@
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/qp/qp_types.h>
 #include <hven/trace/json_lines_trace_sink.h>
 
@@ -708,6 +709,41 @@ TEST(Rf1MinorCapExit, AtAnAcceptablePointTheSameExitIsAcceptableAndNothingElseMo
     ASSERT_EQ(wide.x.size(), tight.x.size());
     EXPECT_TRUE((wide.x.array() == tight.x.array()).all());
     EXPECT_EQ(wide.feasibility, tight.feasibility);
+}
+
+// The same limit on the active-set kernel. How often it tries a capped subproblem again is its own
+// affair; what the solve reports of the limit is not.
+TEST(QpCapOnTheKernel, ASolveThatTheLimitEndsSaysSo) {
+    BoxPullModel model;
+    SqpOptions o = rf1_capped(SqpOptions{}.common.optimality_tol);
+    o.experimental.set<experimental::SqpActiveSetKernel>(true);
+    const SqpResult out = SqpSolver(o).solve(hven::detail::problem_ref(model), cold_start());
+    EXPECT_EQ(out.status, SolveStatus::kStalled);
+    EXPECT_EQ(out.stop_reason, StopReason::kSubproblemIterationLimit);
+    EXPECT_EQ(out.message, "stalled: the QP subproblem reached its minor-iteration cap and no "
+                           "retry was left");
+    EXPECT_GE(out.counters.diagnostics.qp_maxiter_exits, 1);
+    EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_cap_retries, 0);
+    ASSERT_GE(out.history.size(), 2u);
+    EXPECT_EQ(out.history.back().sqp->qp_status, QpStatus::kIterationLimit);
+    EXPECT_EQ(out.history.back().sqp->qp_minor_iterations, 1);
+}
+
+TEST(QpCapOnTheKernel, TheLastPointOfACappedSubproblemIsTried) {
+    BoxPullModel model;
+    SqpOptions o = base_options();
+    o.experimental.set<experimental::SqpActiveSetKernel>(true);
+    const SqpResult reference = SqpSolver(o).solve(hven::detail::problem_ref(model), cold_start());
+    ASSERT_EQ(reference.status, SolveStatus::kOptimal);
+    o.advanced.qp_failure_step = true;
+    o.qp.max_iterations = 4;
+    const SqpResult out = SqpSolver(o).solve(hven::detail::problem_ref(model), cold_start());
+    EXPECT_EQ(out.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(out.f, reference.f, 1e-9);
+    EXPECT_GE(out.counters.diagnostics.qp_maxiter_exits, 1);
+    EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
+    EXPECT_GE(out.counters.diagnostics.qp_failure_steps_accepted, 1);
 }
 
 } // namespace hven

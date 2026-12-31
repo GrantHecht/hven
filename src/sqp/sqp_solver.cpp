@@ -2824,6 +2824,8 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
         a.solution = {};
         detail::refuse_broken_qp_answer(a.solution, qp.n(), qp.me(), qp.mi());
         a.solution.x = Vec::Zero(qp.n());
+        // soc_qp_iteration_limits and the row's rung status read it.
+        a.solution.status = a.usable() ? QpStatus::kNumericalError : status;
         a.solution.counters.minor_iters = a.iterations;
         a.solution.counters.factorizations = a.factorizations;
     }
@@ -6909,6 +6911,7 @@ struct SqpSolverImpl::SolveState {
         bool way_down_here = false;                       // the same
         bool moved_onto_bounds = false;                   // the same
         EndCheck::Since since_end;                        // before the step
+        bool counted = false; // a zero step: its trial evaluation failed and is counted
     };
     NonfiniteRollback rollback;
 
@@ -8769,6 +8772,7 @@ void SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
             mj.qs.x = Vec::Zero(st.qp.n());
             mj.qs.x_stands_in = true;
         }
+        mj.qs.status = a.solution.status; // kIterationLimit or kNumericalError
         kernel_counts_.last_points += mj.qs.x_stands_in ? 0 : 1;
         mj.qs.counters.minor_iters = a.iterations; // the caller adds them to the solve's
         mj.qs.counters.factorizations = a.factorizations;
@@ -8820,10 +8824,6 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpPro
                      opts_.common.feasibility_tol, opts_.qp.feasibility_tol}),
                 .low_rank = low_rank_of(qn)};
         });
-    if (a.refusal == detail::KernelQpRefusal::kIterationLimit) {
-        // Still a failed correction; soc_qp_iteration_limits reads the status.
-        a.solution.status = QpStatus::kIterationLimit;
-    }
     (void)admit_qp_answer(*engine_, qp, a.solution);
     // Decided here, by the bounds that the adapter has asked, as for a main subproblem.
     detail::resolve_qp_inexact(a.solution, bounds, detail::QpInexactSite::kSoc, st.out.counters);
@@ -11908,7 +11908,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         ++st.out.counters.nonfinite_step_rollbacks;
         // COUNTED AS A REJECTED EVALUATION, in the model's own words when
         // it threw.
-        if (model_failed) {
+        if (model_failed && !st.rollback.counted) {
             note_evaluation_error(st.out.evaluation_errors,
                                   (cause != nullptr ? *cause : describe_nonfinite_point(st, iter)) +
                                       "; the step to it was rolled back");
@@ -12789,15 +12789,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.qp_built = true;
     }
     // x HAS PASSED THE TEST: a Hessian that is not finite, or that raised an EvaluationError, ends
-    // the solve there, and neither another point nor other multipliers are looked for.
+    // the solve there, and neither another point nor other multipliers are looked for. It rejects
+    // no trial, so it is not in evaluation_errors, here and at an end.
     if (mj.passed_before_asking &&
         !subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr,
                                detail::InnerPlace::kQuasiNewton, &inner_failures_,
                                kernel_alone())) {
-        if (!st.derivative_failure.empty()) {
-            note_evaluation_error(st.out.evaluation_errors,
-                                  st.derivative_failure + " at the final point");
-        }
         push_history(mj.row);
         return MajorOutcome::kFinishCurrent;
     }
@@ -12806,10 +12803,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // and not the solve: neither another point nor other multipliers are looked for.
     if (mj.end_check && !subproblem_admissible(st.qp, nullptr, detail::InnerPlace::kQuasiNewton,
                                                &inner_failures_, false)) {
-        if (!st.derivative_failure.empty()) {
-            note_evaluation_error(st.out.evaluation_errors,
-                                  st.derivative_failure + " at the final point");
-        }
         return end_stands(stored_values_finite(st.qp.H) ? detail::EndWord::kNotVerified
                                                         : detail::EndWord::kNotEvaluated);
     }
@@ -13229,7 +13222,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     //   - the toggle, read first so that at the default nothing below it runs
     //     and `cap_retry_engine_` is never constructed;
     //   - `walk_owns_this_qp`: the retry is a WALK solve, so it fires only on a
-    //     subproblem the walk itself answered. A tier exit carries its own
+    //     subproblem the walk itself answered, and never on one the active-set
+    //     kernel gave up. A tier exit carries its own
     //     budget (IpqpOptions::ipqp_max_iter, ipqp_hard_iter_cap) and
     //     re-solving it here would change the KERNEL that answered the major,
     //     not its budget;
@@ -13254,7 +13248,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // ONCE, BY CONSTRUCTION: this is straight-line code, not a loop, so one
     // major can retry at most one subproblem. A doubled cap reached a second
     // time is an ordinary failure and is routed below exactly as today.
-    if (opts_.advanced.qp_iteration_limit_retry && mj.walk_owns_this_qp &&
+    if (opts_.advanced.qp_iteration_limit_retry && mj.walk_owns_this_qp && !mj.kernel_failed &&
         mj.qs.status == QpStatus::kIterationLimit &&
         qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
         mj.qs.counters.diagnostics.stagnation_stops == 0) {
@@ -15181,6 +15175,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             st.rollback.x.swap(st.x);
             std::swap(st.rollback.ev, st.ev);
             st.rollback.valid = true;
+            st.rollback.counted = !mj.soc_applied && !mj.ev_trial.all_finite;
             st.at_start = false;
 
             if (mj.soc_applied) {

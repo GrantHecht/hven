@@ -1380,8 +1380,10 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
         count = before;
         throw;
     }
-    if (!answer.usable()) {
-        answer.solution.status = QpStatus::kNumericalError;
+    if (!answer.usable()) { // the limit is no arithmetic failure
+        answer.solution.status = answer.refusal == Refusal::kIterationLimit
+                                     ? QpStatus::kIterationLimit
+                                     : QpStatus::kNumericalError;
     } else if (answer.zero.read) {
         answer.against_zero =
             answer.zero.holds() ? ZeroComparison::kHolds : ZeroComparison::kUnproved;
