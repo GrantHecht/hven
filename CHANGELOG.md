@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.3 — the active-set QP kernel and repaired verdicts (2026-12-31)
+## 0.2.3 — the active-set QP kernel and repaired verdicts
 
 #### What changes for you
 
@@ -125,7 +125,7 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   The default barrier rules of 0.2.0 (in its fixed mode) and of 0.2.1 and later could also stop
   reducing the barrier parameter for the same reason. From 0.2.1 on, at the default tolerances,
   a variable closer than about 0.1 to one of its bounds was enough to keep the phase from ending
-  `optimal`.
+  `optimal`. This is repaired: the multipliers no longer count as an error in such a phase.
 
 **A solve could end `optimal` or `acceptable` where it was not**
 - *Interior point, bounds* (0.2.0 to 0.2.2, default options). The solver moves your variable bounds
@@ -302,6 +302,13 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
 - The kernel solves the SQP's quadratic programs (QPs), including those in restoration. Some
   solves now end `optimal` and some previously optimal solves do not. With exact second
   derivatives on a nonconvex problem, the kernel can reach a worse local solution than the walk.
+- **Measured against the walk**, both with a limit of 1000 iterations, on 124 small test problems
+  (2337 start points with a feasible point) and 16 of medium size (80). "Solved" means `optimal`
+  with all residuals recomputed outside the solver. With exact second derivatives the kernel solved
+  2218 of the small and 56 of the medium start points, the walk 2154 and 52; with quasi-Newton ones
+  the kernel solved 2193 and 31, the walk 2110 and 24. The same outside check found no `optimal`,
+  `acceptable` or `infeasible` of either engine to be false; a few `infeasible` ones it could not
+  decide. The engine was developed on these problems, so its lead can be smaller on others.
 - **What you will notice.**
   - Where constraints are violated, a step must lower their linearized violation by more than about
     a millionth, or restoration can begin. So an infeasible problem whose objective has no lower
