@@ -29,6 +29,7 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
 #include "sqp_evaluation.h"
+#include "sqp_qp_engines.h"
 #include "sqp_record.h"
 #include "sqp_solver_internal.h"
 

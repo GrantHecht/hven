@@ -32,6 +32,7 @@
 #include <hven/detail/warmstart/warm_start_access.h>
 
 #include "sqp_evaluation.h"
+#include "sqp_qp_engines.h"
 #include "sqp_solver_internal.h"
 
 namespace hven::detail {
