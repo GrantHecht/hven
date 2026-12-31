@@ -38,11 +38,14 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "sqp/support/curve_through_points.h"
+#include "support/sqp_walk.h"
 
 // by-value model callbacks, as every analytic fixture in this directory
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
@@ -300,7 +303,7 @@ TEST(InfeasibilityFlag, SpeaksOfTheLinearizationAndNotOfTheProblem) {
                    {le(0) * x(2), 0.0, le(0) * x(0)},
                    {le(0) * x(1), le(0) * x(0), 0.0}};
     };
-    const SqpResult r = solve(m);
+    const SqpResult r = solve(m, with_sqp_walk());
     ASSERT_EQ(r.status, SolveStatus::kInfeasible) << "the premise: the solve ends there";
     EXPECT_LE(r.x.lpNorm<Eigen::Infinity>(), 1e-6);
     EXPECT_TRUE(r.infeasibility_certified) << r.message;
@@ -635,12 +638,12 @@ Model slope_of_twice_the_tolerance() {
 }
 
 TEST(InfeasibleExit, ARefusalDoesNotRepeatTheDistanceOfAnEarlierSolve) {
-    SqpSolver solver(SqpOptions{});
+    SqpSolver solver(with_sqp_walk());
     const Model first = small_slope();
     const SqpResult before = solver.solve(detail::problem_ref(first), first.start_point());
     ASSERT_TRUE(says(before, "moves at least one variable")) << before.message;
     ASSERT_FALSE(detail::SqpSolverAccess::impl(solver).last_proved_distance().empty());
-    SqpOptions scaled;
+    SqpOptions scaled = with_sqp_walk();
     scaled.column_scaling = SqpColumnScaling::kAlways;
     solver.set_options(scaled);
     const Model second = slope_of_twice_the_tolerance();
@@ -659,7 +662,7 @@ TEST(InfeasibleExit, OnlyTheIterationLimitIsNamedAsTheIterationLimit) {
     for (int stop_at = 1; stop_at <= 12; ++stop_at) {
         SCOPED_TRACE(stop_at);
         const Model m = feasible_with_a_dependent_row();
-        SqpSolver solver;
+        SqpSolver solver(with_sqp_walk());
         int rows = 0;
         solver.set_iteration_callback(
             [&](const IterationEvent &ev) {
@@ -675,7 +678,7 @@ TEST(InfeasibleExit, OnlyTheIterationLimitIsNamedAsTheIterationLimit) {
     EXPECT_GT(stopped, 0) << "the premise: a stop on that row";
     // And a slope that is not zero stays the reason where the limit is spent as well.
     int spent = 0;
-    SqpOptions scaled;
+    SqpOptions scaled = with_sqp_walk();
     scaled.column_scaling = SqpColumnScaling::kAlways;
     const SqpResult whole = solve(slope_of_twice_the_tolerance(), scaled);
     const int rows = static_cast<int>(whole.counters.restoration_iters + whole.iterations);
@@ -716,7 +719,7 @@ TEST(InfeasibleExit, ADroppedRowBringsItsWeightToTheProof) {
             m.eq_jac = [](const Vec &) { return Mat{{3.0}, {-3.0}}; };
             m.iq = [s](const Vec &x) { return Vec{{s * x(0)}}; };
             m.iq_jac = [s](const Vec &) { return Mat{{s}}; };
-            SqpOptions opts;
+            SqpOptions opts = with_sqp_walk();
             opts.trust_region_initial = radius;
             const SqpResult r = solve(m, opts);
             ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
@@ -732,7 +735,7 @@ TEST(InfeasibleExit, ADroppedRowBringsItsWeightToTheProof) {
 
 TEST(InfeasibleExit, TheSlopeOfAScaledSolveIsReadInTheCallersUnits) {
     const Model m = slope_of_twice_the_tolerance();
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.column_scaling = SqpColumnScaling::kAlways;
     const SqpResult r = solve(m, opts);
     ASSERT_TRUE(r.scaling.columns_active) << "the premise";
@@ -1015,7 +1018,7 @@ Problem problem_over(const detail::NlpModel &m) { return Problem(std::make_share
 
 SqpResult solve_on(const detail::NlpModel &m, SqpOptions opts, bool kernel) {
     opts.common.max_iterations = 200;
-    SqpSolver solver(opts);
+    SqpSolver solver(kernel ? opts : with_sqp_walk(opts));
     if (kernel) {
 #if defined(HVEN_HAS_QP_KERNEL)
         detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
@@ -1448,7 +1451,7 @@ class EvaluatedPoint : public ::testing::TestWithParam<std::tuple<bool, bool>> {
         if (k.qp_iterations > 0) {
             o.qp.max_iterations = k.qp_iterations;
         }
-        SqpSolver solver(o);
+        SqpSolver solver(std::get<0>(GetParam()) ? o : with_sqp_walk(o));
         std::vector<double> iterates{k.model.start(0)};
         solver.set_iteration_callback(
             [&](const IterationEvent &e) {
@@ -1551,7 +1554,7 @@ TEST_P(EvaluatedPoint, APointThatMeetsTheRowsButNotABoundDoesNotCount) {
             return solve_on(m, o, std::get<0>(GetParam()));
         }
         o.common.max_iterations = 200;
-        SqpSolver solver(o);
+        SqpSolver solver(std::get<0>(GetParam()) ? o : with_sqp_walk(o));
         if (std::get<0>(GetParam())) {
 #if defined(HVEN_HAS_QP_KERNEL)
             detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
@@ -1613,7 +1616,7 @@ TEST(FeasiblePointHeld, AnIterateCountsWhereEveryEqualityIsSetAside) {
     // A restoration iterate reaches 1, where every row holds within the tolerance, and
     // restoration ends at -2. The equality 0 = 0 is set aside and restoration never reads it, but
     // an Nlp returns it with the other rows.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.trust_region_initial = 3.0;
     opts.trust_region_max = 3.0;
     opts.common.max_iterations = 200;
@@ -1708,7 +1711,7 @@ TEST(FeasiblePointHeld, APointOnlyTheSecondOrderCheckPassedCounts) {
         for (const bool with_equality : {true, false}) {
             SCOPED_TRACE(testing::Message() << "kernel " << kernel << ", e " << with_equality);
             const Model m = only_the_check_passes_a_feasible_point(with_equality);
-            SqpSolver solver{SqpOptions{}};
+            SqpSolver solver{kernel ? SqpOptions{} : with_sqp_walk()};
             if (kernel) {
 #if defined(HVEN_HAS_QP_KERNEL)
                 detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
@@ -1904,7 +1907,7 @@ TEST(FeasiblePointHeld, APointCountsWhereItsJacobianFails) {
             SqpOptions opts;
             opts.trust_region_initial = 1.0;
             opts.common.max_iterations = 200;
-            SqpSolver solver(opts);
+            SqpSolver solver(kernel ? opts : with_sqp_walk(opts));
             if (kernel) {
 #if defined(HVEN_HAS_QP_KERNEL)
                 detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
@@ -2023,7 +2026,7 @@ struct Runs {
     bool main_at_three = false;
 };
 SqpResult solve_and_count(const Model &m, Runs &runs) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.trust_region_initial = kPathRadius;
     opts.trust_region_max = kPathRadius;
     opts.common.max_iterations = 200;

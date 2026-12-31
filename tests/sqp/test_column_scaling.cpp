@@ -47,9 +47,12 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
 using hven::detail::SqpWarmAccess;
+using hven::test_support::with_sqp_walk;
 } // namespace
 
 namespace {
@@ -1309,7 +1312,7 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
     for (const Case c : {Case{1e-3, 0.0, 1e6}, Case{0.1, 1e14, 1e30}}) {
         const double eps = c.eps;
         CrushedComponentModel model(eps, c.z0, c.zub);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.column_scaling = SqpColumnScaling::kAuto;
         opts.column_scaling_threshold = kFixtureGate;
         opts.common.max_iterations = 300;
@@ -1350,7 +1353,7 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
 TEST(CallerStationarityGuard, AnUnresolvableRefusalInsideTheAcceptableTierIsLabelled) {
     const double eps = 1e-3;
     CrushedComponentModel model(eps);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     opts.common.max_iterations = 300;
@@ -1380,7 +1383,7 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalInsideTheAcceptableTierIsLabe
 // stopped. Each case runs the crushed-component fixture under the column gate.
 SqpResult solve_crushed(const CrushedComponentModel &model, Index max_iterations = 300,
                         std::optional<Index> max_factorizations = std::nullopt) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     opts.common.max_iterations = max_iterations;
@@ -2548,7 +2551,7 @@ TEST(ColumnScalingDriver, RestorationEventsCarryTheCallersUnitsInTheCallersVaria
 // pattern), so the hand-off must drop it rather than let the hash resolve kHot.
 TEST(ColumnScalingDriver, AnUnscaledHotFactorizationDoesNotResolveHotInAScaledSolve) {
     PolyFitModel model;
-    SqpOptions hot_opts = off_options();
+    SqpOptions hot_opts = with_sqp_walk(off_options());
     hot_opts.common.start_level = StartLevel::kHot;
     SqpSolver first{hot_opts};
     const SqpResult cold = first.solve(hven::detail::problem_ref(model), model.start_point());

@@ -37,6 +37,7 @@
 #include "model/support/parametric_families.h"
 #include "model/support/scale_problems.h"
 #include "qp/support/qp_dump.h"
+#include "support/sqp_walk.h"
 
 namespace hven::qp_record {
 
@@ -129,7 +130,7 @@ inline Vec start_of(const Vec &x0, Index place, int s) {
 inline constexpr const char *kEngine = "walk";
 
 inline SqpOptions options_of(SqpHessianMode hessian, const std::string &dump_dir) {
-    SqpOptions o;
+    SqpOptions o = hven::test_support::with_sqp_walk();
     o.common.max_iterations = 200;
     o.common.threads = 1;
     o.qp_mode = QpMode::kWalk;

@@ -25,6 +25,7 @@
 #include "corpus_cells.h"
 #include "model/support/hs_problems.h"
 #include "qp/support/indefinite_fixtures.h"
+#include "support/sqp_walk.h"
 
 namespace {
 
@@ -378,7 +379,7 @@ int run_gate(std::ostream &os, const std::vector<Index> &sizes) {
 void emit_families(std::ostream &os, double mu, const IpqpOptions &iopts) {
     for (const int number : {10, 24, 33}) {
         const test_support::HsProblem p = test_support::make_hs(number);
-        SqpOptions o;
+        SqpOptions o = hven::test_support::with_sqp_walk();
         o.qp_mode = QpMode::kIpqp;
         o.common.max_iterations = 60;
         o.advanced.ipqp = iopts;
@@ -537,7 +538,7 @@ int run_envelope(std::ostream &os, Index nodes, double p) {
         test_support::F7CollocationChain model(nodes, e1arm::kStates, e1arm::kControls, p,
                                                e1arm::kRadius);
         model.set_parameters(Vec::Constant(1, p));
-        SqpOptions o;
+        SqpOptions o = hven::test_support::with_sqp_walk();
         o.common.max_iterations = 60;
         o.qp_mode = std::string(engine) == "ipm" ? QpMode::kIpqp : QpMode::kWalk;
         SqpSolver driver(o);

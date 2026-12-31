@@ -57,9 +57,12 @@
 #include "sqp/support/equality_basis_off_golden.h"
 #include "sqp/support/equality_basis_off_golden_data.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
 using hven::detail::WarmStartAccess;
+using hven::test_support::with_sqp_walk;
 } // namespace
 
 namespace hven {
@@ -932,7 +935,7 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     o.common.max_iterations = 2;
     for (const bool kernel : {false, true}) {
         SCOPED_TRACE(kernel ? "the active-set kernel alone" : "the walk");
-        SqpSolver short_of(o);
+        SqpSolver short_of(kernel ? o : with_sqp_walk(o));
         if (kernel) {
             hven::detail::SqpSolverAccess::impl(short_of).use_active_set_kernel(true);
         }
@@ -971,7 +974,7 @@ TEST(SqpEqualityBasis, APhaseThatLeavesADroppedRowViolatedGoesOnOverEveryRow) {
             o.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
                 return std::make_unique<RestoreOnce>();
             };
-            SqpSolver solver(o);
+            SqpSolver solver(kernel ? o : with_sqp_walk(o));
             if (kernel) {
                 hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
             }
@@ -1122,7 +1125,7 @@ SqpOptions restore_first_options() {
 
 SqpResult restore_first(const TwoRowsApart &model, bool row_scaling = false,
                         hven::TraceSink *sink = nullptr) {
-    SqpOptions o = restore_first_options();
+    SqpOptions o = with_sqp_walk(restore_first_options());
     o.row_scaling = row_scaling;
     SqpSolver solver(o);
     solver.attach_trace(sink);
@@ -1228,7 +1231,7 @@ TEST(SqpEqualityBasis, APointLowerOverEveryRowIsKept) {
     };
     const Index with_it = beyond_the_calls(r);
     evaluated.clear();
-    SqpOptions o = restore_first_options();
+    SqpOptions o = with_sqp_walk(restore_first_options());
     o.advanced.max_restoration_escapes = 0;
     SqpSolver without(o);
     const SqpResult plain = without.solve(hven::detail::problem_ref(model), model.start_point());
@@ -1510,7 +1513,7 @@ TEST(SqpEqualityBasis, ADroppedRowThatPullsAVariableOffItsBoundIsPriced) {
                     SqpOptions o = restore_first_options();
                     o.common.max_iterations = cap;
                     o.trust_region_initial = radius;
-                    SqpSolver solver(o);
+                    SqpSolver solver(kernel ? o : with_sqp_walk(o));
                     if (kernel) {
                         hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
                     }
@@ -1819,7 +1822,7 @@ TEST(SqpEqualityBasis, TheRunOverEveryRowGivesNoWordWithoutItsCheck) {
                     o.common.time_limit_seconds = static_cast<double>(limit.count());
                 }
                 std::optional<std::chrono::steady_clock::time_point> first_event;
-                SqpSolver solver(o);
+                SqpSolver solver(kernel ? o : with_sqp_walk(o));
                 if (kernel) {
                     hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
                 }
@@ -1934,7 +1937,7 @@ TEST(SqpEqualityBasis, ARestorationWithoutAVerdictReturnsTheBestIterateOfBothRun
                                      kernel ? "the active-set kernel alone" : "the default engine",
                                      i, o.common.max_iterations));
             const auto solver = [&] {
-                auto s = std::make_unique<SqpSolver>(o);
+                auto s = std::make_unique<SqpSolver>(kernel ? o : with_sqp_walk(o));
                 if (kernel) {
                     hven::detail::SqpSolverAccess::impl(*s).use_active_set_kernel(true);
                 }
@@ -2056,7 +2059,7 @@ TEST(SqpEqualityBasis, ALaterRestorationReturnsNoPointOfAnEarlierOne) {
             SCOPED_TRACE(fmt::format("{}, move {}, max_iterations {}",
                                      kernel ? "the active-set kernel alone" : "the default engine",
                                      i, o.common.max_iterations));
-            SqpSolver solver(o);
+            SqpSolver solver(kernel ? o : with_sqp_walk(o));
             if (kernel) {
                 hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
             }

@@ -139,6 +139,9 @@
 #include "sqp/support/unproved_infeasibility.h"
 #include "support/console_capture.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using hven::detail::QpSolveOverrides;
 
@@ -629,7 +632,7 @@ TEST(SqpSolverContract, ConvergedStartSolvesNoSubproblems) {
     Vec x_star(2);
     x_star << -0.5471975511965977, -1.547197551196598;
 
-    SqpSolver driver{SqpOptions{}};
+    SqpSolver driver{with_sqp_walk()};
     const SqpResult sol = driver.solve(hven::detail::problem_ref(*p.model), x_star);
 
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
@@ -938,7 +941,7 @@ TEST(SqpSolverContract, TrustRegionIsCenteredOnTheCurrentIterate) {
         SqpOptions opts;
         opts.trust_region_initial = c.tr_init;
         opts.common.max_iterations = 60;
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         record_history(sol, fmt::format("hs{}_tr{:g}", c.number, c.tr_init));
@@ -974,7 +977,7 @@ TEST(SqpSolverContract, TrustRegionIsCenteredOnTheCurrentIterate) {
             SqpOptions opts;
             opts.trust_region_initial = tr;
             opts.common.max_iterations = 60;
-            SqpSolver driver(opts);
+            SqpSolver driver(with_sqp_walk(opts));
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
             for (const IterationRecord &h : sol.history) {
@@ -1137,7 +1140,7 @@ TEST(SqpSolverContract, MisSizedCallbackReturnsAreRejectedByName) {
     for (const Which which : {Which::kLower, Which::kUpper}) {
         SCOPED_TRACE(which == Which::kLower ? "lower" : "upper");
         const MisSizingModel model(make_hs(5).model, which);
-        SqpSolver driver{SqpOptions{}};
+        SqpSolver driver{with_sqp_walk()};
         const std::string msg = message_of_throw(
             [&] { (void)driver.solve(hven::detail::problem_ref(model), model.start_point()); });
         EXPECT_NE(msg.find("model.lower()"), std::string::npos) << msg;
@@ -1150,7 +1153,7 @@ TEST(SqpSolverContract, MisSizedCallbackReturnsAreRejectedByName) {
     const MisSizingModel honest(make_hs(76).model, Which::kNone);
     EXPECT_NO_THROW((void)eval_nlp(honest, honest.start_point()));
     EXPECT_NO_THROW((void)eval_nlp_values(honest, honest.start_point()));
-    SqpSolver clean{SqpOptions{}};
+    SqpSolver clean{with_sqp_walk()};
     EXPECT_NO_THROW((void)clean.solve(hven::detail::problem_ref(honest), honest.start_point()));
 }
 
@@ -1265,7 +1268,7 @@ TEST(SqpSolverContract, CallCountPerMajorIsBounded) {
         CountingModel model(make_hs(number).model);
         SqpOptions opts;
         opts.common.max_iterations = 40;
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal) << "HS" << number;
 
@@ -1612,7 +1615,7 @@ TEST(SqpSolverEquality, PublishedStartsAlsoConverge) {
       // loop: 8 majors, 0 rejections, the radius growing 1 -> 2 on the
       // first step and holding there. The full-step loop measured 6 at a fixed radius.
         const HsProblem p = make_hs(6);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         SqpSolver driver(opts);
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
@@ -1636,7 +1639,7 @@ TEST(SqpSolverEquality, PublishedStartsAlsoConverge) {
       // settles at 2.5. Slower here, but this is the same rule that makes
       // trust_region_initial = 1.0 converge at all (the full-step loop: kInfeasible).
         const HsProblem p = make_hs(7);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.trust_region_initial = 10.0;
         opts.common.optimality_tol = 1e-8;
         opts.common.feasibility_tol = 1e-8;
@@ -1739,7 +1742,7 @@ void expect_solves_to(int number, const Vec &x_star, double x_tol, double f_tol,
 TEST(SqpSolverBounds, Hs1RosenbrockReachesTheSolution) {
     Vec x_star(2);
     x_star << 1.0, 1.0;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     expect_solves_to(1, x_star, 1e-5, 1e-8, opts, /*major_budget=*/40, "hs1");
 }
@@ -1761,7 +1764,7 @@ TEST(SqpSolverBounds, Hs1RosenbrockReachesTheSolution) {
 TEST(SqpSolverBounds, Hs3ReachesItsBoundConstrainedSolution) {
     Vec x_star(2);
     x_star << 0.0, 0.0;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     expect_solves_to(3, x_star, 1e-4, 1e-8, opts, /*major_budget=*/40, "hs3");
 
@@ -1820,7 +1823,7 @@ TEST(SqpSolverBounds, Hs3ReachesItsBoundConstrainedSolution) {
 TEST(SqpSolverBounds, Hs5ReachesItsInteriorSolution) {
     Vec x_star(2);
     x_star << -0.5471975511965977, -1.547197551196598;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     expect_solves_to(5, x_star, 1e-6, 1e-9, opts, /*major_budget=*/12, "hs5");
 }
 
@@ -1830,7 +1833,7 @@ TEST(SqpSolverBounds, Hs5ReachesItsInteriorSolution) {
 TEST(SqpSolverBounds, Hs76ReachesItsInequalityConstrainedSolution) {
     Vec x_star(4);
     x_star << 0.2727272727272727, 2.090909090909091, 0.0, 0.5454545454545454;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     expect_solves_to(76, x_star, 1e-6, 1e-12, opts, /*major_budget=*/10, "hs76");
 }
 
@@ -1861,7 +1864,7 @@ TEST(SqpSolverBounds, Hs76ReachesItsInequalityConstrainedSolution) {
 // rejected nothing.
 TEST(SqpSolverWarmStart, WarmSeedingKeepsLateSubproblemsCheap) {
     const HsProblem p = make_hs(3);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     opts.trust_region_max =
         opts.trust_region_initial; // no growth: the full-step loop's fixed-radius trajectory
@@ -1934,7 +1937,7 @@ TEST(SqpSolverWarmStart, WarmSeedingKeepsLateSubproblemsCheap) {
 TEST(SqpSolverWarmStart, WarmSeedingCarriesTheGeneralRowActiveSet) {
     const HsProblem p = make_hs(76);
     SqpOptions opts;
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
@@ -1985,7 +1988,7 @@ TEST(SqpSolverGlobalization, FunnelIsMonotoneInFOnHs1) {
     const HsProblem p = make_hs(1);
     SqpOptions opts;
     opts.common.max_iterations = 60;
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     record_history(sol, "hs1_monotone");
@@ -2050,7 +2053,7 @@ TEST(SqpSolverGlobalization, FunnelKeepsIteratesInsideItsWidth) {
         const HsProblem p = make_hs(number);
         SqpOptions opts;
         opts.common.max_iterations = 60;
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         record_history(sol, fmt::format("hs{}_funnel", number));
@@ -2672,7 +2675,7 @@ TEST(SqpSolverTrustRegion, PredictedDecreaseIsTheQpModelDecrease) {
 // the retry does not pay for a fresh factorization.
 TEST(SqpSolverTrustRegion, RejectionShrinksAndRetriesHotly) {
     FlatQuarticModel model;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.trust_region_initial = 2.0; // the first step (7/6) is INTERIOR to it, by design
     opts.common.max_iterations = 20;
     StepLog log;
@@ -2923,7 +2926,7 @@ TEST(SqpSolverTrustRegion, RejectionCountResetsWhenTheIterateMoves) {
     StepLog log;
     record_steps_into(opts, &log);
 
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
@@ -3001,7 +3004,7 @@ TEST(SqpSolverTrustRegion, StrategyIsPluggable) {
 // depends on (the values hash would move).
 TEST(SqpSolverTrustRegion, RejectedTrialsPayNoHessian) {
     CountingModel model(std::make_unique<FlatQuarticModel>());
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.trust_region_initial = 2.0;
     opts.common.max_iterations = 20;
     SqpSolver driver(opts);
@@ -3553,7 +3556,7 @@ TEST(SqpSolverQpFailure, TheSaddleExitLeavesTheTwinSaddleWithoutAFailure) {
                 ::testing::Message()
                 << blocks << " copies, "
                 << (algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize"));
-            SqpOptions opts;
+            SqpOptions opts = with_sqp_walk();
             opts.trust_region_initial = blocks == 2 ? 3.0 : 4.0;
             opts.trust_region_max = 100.0;
             opts.common.max_iterations = 40;
@@ -3783,7 +3786,7 @@ TEST(SqpSolverQpFailure, QpMaxIterTakesTheSameShrinkRetryPath) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         const HsProblem hs = make_hs(6);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.common.max_iterations = 60;
         opts.qp.max_iterations = 3;
         opts.qp.working_set_algebra = algebra;
@@ -3831,7 +3834,7 @@ TEST(SqpSolverQpFailure, TheCappedSubproblemsOwnStepIsTakenAndKeepsTheMultiplier
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         const HsProblem hs = make_hs(6);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.common.max_iterations = 60;
         opts.qp.max_iterations = 3;
         opts.qp.working_set_algebra = algebra;
@@ -4523,7 +4526,7 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
     opts.advanced.max_consecutive_qp_failures = 1;
     // ... and the routing written out likewise: no failed-subproblem step.
     opts.advanced.qp_failure_step = false;
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*hs.model), (*hs.model).start_point());
 
@@ -4680,7 +4683,7 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
         // step, so trials 1 and 3 stay UNJUDGED routed failures, which is what the
         // gate's arithmetic below is about.
         opts.advanced.qp_failure_step = false;
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*hs.model), (*hs.model).start_point());
 
@@ -5005,7 +5008,7 @@ TEST(SqpSolverSoc, SocDefeatsMaratos) {
     MaratosModel model(kTheta);
 
     // --- WITH SOC (the default) -------------------------------------------
-    SqpOptions opts_soc;
+    SqpOptions opts_soc = with_sqp_walk();
     opts_soc.common.optimality_tol = 1e-8;
     opts_soc.common.feasibility_tol = 1e-8;
     opts_soc.advanced.second_order_correction = true; // the default; stated for the reader
@@ -5292,7 +5295,7 @@ TEST(SqpSolverSoc, SocIsSkippedOnRoutedFailures) {
     { // kIterationLimit, routed (HS6 with a tight QP iteration cap, exactly
       // QpMaxIterTakesTheSameShrinkRetryPath's setup).
         const HsProblem hs = make_hs(6);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.common.max_iterations = 60;
         opts.qp.max_iterations = 3;
         opts.advanced.second_order_correction = true;
@@ -5532,7 +5535,7 @@ TEST(SqpSolverSoc, SocAcceptedMultipliersComeFromTheReSolve) {
 // fetch reads f/cE regardless of verdict).
 TEST(SqpSolverSoc, SocRescuePaysNoExtraHessian) {
     CountingModel model(std::make_unique<MaratosModel>(0.1));
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.optimality_tol = 1e-8;
     opts.common.feasibility_tol = 1e-8;
     SqpSolver driver(opts);
@@ -6139,7 +6142,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InconsistentLinearizationModel model;
-        SqpOptions opts; // trust_region_initial = 1.0
+        SqpOptions opts = with_sqp_walk(); // trust_region_initial = 1.0
         opts.qp.working_set_algebra = algebra;
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -6302,7 +6305,8 @@ TEST(SqpSolverElastic, ElasticSurvivesALargeConstraintScale) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InconsistentLinearizationModel model(1e8);
-        SqpOptions opts; // trust_region_initial = 1.0, primal_delta = 1e-8 -> runaway limit 1e7
+        SqpOptions opts =
+            with_sqp_walk(); // trust_region_initial = 1.0, primal_delta = 1e-8 -> runaway limit 1e7
         opts.qp.working_set_algebra = algebra;
         // The default (dense) arm since the dense default. At x0 the working rows are a
         // dependent opposite pair at scale 1e8: singular to working precision whatever the
@@ -6364,7 +6368,7 @@ TEST(SqpSolverElastic, ElasticIsIdleOnCleanProblems) {
     for (const Case &c : cases) {
         SCOPED_TRACE(fmt::format("HS{}", c.number));
         const HsProblem p = make_hs(c.number);
-        SqpSolver driver(c.opts);
+        SqpSolver driver(with_sqp_walk(c.opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         EXPECT_EQ(sol.status, SolveStatus::kOptimal);
@@ -6405,7 +6409,7 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InconsistentBoundedModel model;
-        SqpOptions opts; // trust_region_initial = 1.0
+        SqpOptions opts = with_sqp_walk(); // trust_region_initial = 1.0
         opts.qp.working_set_algebra = algebra;
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -6479,7 +6483,7 @@ TEST(SqpSolverElastic, EarlyExitCutsTheLadderOnABoundPinnedFixture) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InconsistentLinearizationModel model;
-        SqpOptions opts; // trust_region_initial = 1.0
+        SqpOptions opts = with_sqp_walk(); // trust_region_initial = 1.0
         opts.qp.working_set_algebra = algebra;
         opts.advanced.elastic_ladder_early_exit = true;
         SqpSolver driver(opts);
@@ -6529,7 +6533,7 @@ TEST(SqpSolverElastic, EarlyExitCutsBothActivationsOnASecondBoundPinnedFixture) 
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InconsistentBoundedModel model;
-        SqpOptions opts; // trust_region_initial = 1.0
+        SqpOptions opts = with_sqp_walk(); // trust_region_initial = 1.0
         opts.qp.working_set_algebra = algebra;
         opts.advanced.elastic_ladder_early_exit = true;
         SqpSolver driver(opts);
@@ -6746,7 +6750,7 @@ TEST(SqpSolverAdaptiveMu, AdaptiveMuRecoversTailAccuracy) {
     Vec x_star(2);
     x_star << lo, 2.0 - lo;
 
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.optimality_tol = 1e-10;
     opts.common.feasibility_tol = 1e-10;
 
@@ -6861,7 +6865,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
         const HsProblem p = make_hs(7);
         Vec x0(2);
         x0 << 0.5, 1.5;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.trust_region_initial = 10.0;
         opts.common.optimality_tol = 1e-8;
         opts.common.feasibility_tol = 1e-8;
@@ -6901,7 +6905,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
         Vec x0(2);
         x0 << -5.0, -5.0;
         ScaledRowModel model(a, lo, x0);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         // This block's premise was measured on the sparse arm (the default
         // before the flip); kNever explicitly. Under kAuto Debug sees a decade drop.
         opts.linear.dense_policy = policy;
@@ -7142,7 +7146,7 @@ TEST(SqpSolverDiagnostics, ConsoleContainsPerIterationRowsAndFinalStatus) {
 }
 
 TEST(SqpSolverDiagnostics, LedgerRecordsOneSqpSolveRecordPerDriverSolveAndQpRecordsStillWork) {
-    SqpSolver driver(hs7_diagnostics_opts());
+    SqpSolver driver(with_sqp_walk(hs7_diagnostics_opts()));
 
     Ledger ledger;
     driver.attach_ledger(&ledger, "hs7");
@@ -7203,7 +7207,7 @@ TEST(SqpSolverEvalEconomics, RejectionHeavyHs40PoisonedFixtureCutsFullEvals) {
     const auto &spec = hs_sweep_spec(40);
     CountingModel model(std::make_unique<HsSweep>(spec.number, spec.tilt, spec.ce_shift,
                                                   spec.ci_shift, /*p_init=*/2.0));
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 80;
     opts.trust_region_initial = 5.0;
     // The subject is the rejected-trial split, pinned against exact query counts; the
@@ -7362,10 +7366,10 @@ TEST(SqpSolverProbeBudget, ZeroBudgetIsBitIdenticalToNoBudget) {
     SqpOptions opts;
     opts.common.max_iterations = 60;
 
-    SqpSolver plain(opts);
+    SqpSolver plain(with_sqp_walk(opts));
     const SqpResult a = plain.solve(hven::detail::problem_ref(*p.model), x0,
                                     SqpWarmAccess::wrap(hven::detail::SqpWarmState{}));
-    SqpSolver budgeted(opts);
+    SqpSolver budgeted(with_sqp_walk(opts));
     const SqpResult b =
         budgeted.solve(hven::detail::problem_ref(*p.model), x0,
                        SqpWarmAccess::wrap(hven::detail::SqpWarmState{}), SolveBudget{});
@@ -7396,12 +7400,12 @@ TEST(SqpSolverProbeBudget, ExhaustedBudgetStopsAtAnIterateAndSaysSo) {
     SqpOptions opts;
     opts.common.max_iterations = 60;
 
-    SqpSolver plain(opts);
+    SqpSolver plain(with_sqp_walk(opts));
     const SqpResult full = plain.solve(hven::detail::problem_ref(*p.model), x0);
     ASSERT_EQ(full.status, SolveStatus::kOptimal);
     ASSERT_GT(full.counters.major_iters, 3);
 
-    SqpSolver budgeted(opts);
+    SqpSolver budgeted(with_sqp_walk(opts));
     const SqpResult cut = budgeted.solve(hven::detail::problem_ref(*p.model), x0,
                                          SqpWarmAccess::wrap(hven::detail::SqpWarmState{}),
                                          SolveBudget{.max_minor_iterations = 1});
@@ -7632,7 +7636,7 @@ TEST(SqpSolverCrashBasis, AnOverGenerousSeedCostsMoreThanNoSeed) {
     constexpr Index kN = 64;
     BoundaryStartModel model(kN, /*n_wrong=*/kN / 2);
 
-    SqpOptions cold;
+    SqpOptions cold = with_sqp_walk();
     cold.common.max_iterations = 30;
     SqpSolver plain(cold);
     const SqpResult off = plain.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -7965,13 +7969,13 @@ TEST(SqpSolverSsnMode, EveryHsProblemTheWalkCertifiesIsCertifiedUnderKSsn) {
         auto walk_problem = make_hs(number);
         SqpOptions walk_opts;
         walk_opts.common.max_iterations = 60;
-        SqpSolver walk_driver(walk_opts);
+        SqpSolver walk_driver(with_sqp_walk(walk_opts));
         const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_problem.model),
                                                  (*walk_problem.model).start_point());
         ASSERT_EQ(walk.status, SolveStatus::kOptimal) << "battery premise";
 
         auto ssn_problem = make_hs(number);
-        SqpSolver ssn_driver(ssn_mode_options());
+        SqpSolver ssn_driver(with_sqp_walk(ssn_mode_options()));
         const SqpResult ssn = ssn_driver.solve(hven::detail::problem_ref(*ssn_problem.model),
                                                (*ssn_problem.model).start_point());
 
@@ -8113,7 +8117,7 @@ TEST(SqpSolverSsnMode, TheSecondOrderCorrectionIsReachableUnderKSsnFromAnSsnSeed
     using hven::test_support::make_hs;
 
     auto walk_problem = make_hs(77);
-    SqpOptions walk_opts;
+    SqpOptions walk_opts = with_sqp_walk();
     walk_opts.common.max_iterations = 60;
     SqpSolver walk_driver(walk_opts);
     const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_problem.model),
@@ -8150,14 +8154,14 @@ TEST(SqpSolverSsnMode, AnEscapedSubproblemLandsInTheWalkAndStillCertifies) {
     ASSERT_NEAR(model.f_star(), -1.375, 1e-12);
     ASSERT_NEAR(model.f_saddle(), -0.109375, 1e-12);
 
-    SqpOptions walk_opts;
+    SqpOptions walk_opts = with_sqp_walk();
     SqpSolver walk_driver(walk_opts);
     const SqpResult walk =
         walk_driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(walk.status, SolveStatus::kOptimal);
     ASSERT_NEAR(walk.f, model.f_star(), 1e-12);
 
-    SqpSolver ssn_driver(ssn_mode_options());
+    SqpSolver ssn_driver(with_sqp_walk(ssn_mode_options()));
     const SqpResult ssn = ssn_driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     // THE ESCAPE HAPPENED. Without it the kernel would have to certify at one
@@ -8197,13 +8201,13 @@ TEST(SqpSolverSsnMode, AnEscapedSubproblemLandsInTheWalkAndStillCertifies) {
 // =====================================================================
 TEST(SqpSolverElastic, InconsistentLinearizationRecoversUnderKSsn) {
     InconsistentLinearizationModel model;
-    SqpOptions walk_opts;
+    SqpOptions walk_opts = with_sqp_walk();
     SqpSolver walk_driver(walk_opts);
     const SqpResult walk =
         walk_driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(walk.status, SolveStatus::kOptimal) << "fixture premise (the kWalk arm above)";
 
-    SqpSolver ssn_driver(ssn_mode_options());
+    SqpSolver ssn_driver(with_sqp_walk(ssn_mode_options()));
     const SqpResult ssn = ssn_driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     // THE SSN TIER ESCAPED on the infeasible subproblem and handed it over.
@@ -8312,7 +8316,7 @@ TEST(SqpSolverSsnMode, TheTightFinishIsReachedUnderKSsnExactlyAsUnderTheWalk) {
             opts.common.feasibility_tol = 1e-10;
             opts.common.max_iterations = 60;
             opts.qp_mode = mode;
-            SqpSolver driver(opts);
+            SqpSolver driver(with_sqp_walk(opts));
             const SqpResult sol = driver.solve(hven::detail::problem_ref(*problem.model),
                                                (*problem.model).start_point());
 
@@ -8348,7 +8352,7 @@ TEST(SqpSolverSsnMode, TheAdaptiveMuScheduleIsDisabledUnderKSsn) {
     // only VISIBLE once a major's residual is small enough to quantize below
     // it. A fixture where mu never moves would assert nothing in either arm.
     auto walk_problem = make_hs(26);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     opts.advanced.adaptive_dual_regularization = true;
     SqpSolver walk_driver(opts);
@@ -8427,7 +8431,7 @@ TEST(SqpSolverSsnMode, TheProximalCarryRoundTripsAndIsGatedOffByDefault) {
     // exports nothing at all, so no existing hand-off in this project grows a
     // byte.
     IndefiniteBoxModel walk_model;
-    SqpOptions walk_opts;
+    SqpOptions walk_opts = with_sqp_walk();
     SqpSolver walk_driver(walk_opts);
     const SqpResult walk =
         walk_driver.solve(hven::detail::problem_ref(walk_model), (walk_model).start_point());
@@ -8563,7 +8567,7 @@ TEST(SqpSolverSsnMode, TheLedgerCarriesTheSsnColumnsAndTheyAgreeWithTheCounters)
     Ledger ledger;
     IndefiniteBoxModel model;
 
-    SqpSolver walk_driver{SqpOptions{}};
+    SqpSolver walk_driver{with_sqp_walk()};
     walk_driver.attach_ledger(&ledger, "walk");
     const SqpResult walk =
         walk_driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -8660,7 +8664,7 @@ TEST(SqpSolverSsnMode, TheEscapeReasonCensusPartitionsTheEscapeCount) {
     // AnEscapedSubproblemLandsInTheWalkAndStillCertifies above.
     {
         IndefiniteBoxModel model;
-        SqpSolver driver(ssn_mode_options());
+        SqpSolver driver(with_sqp_walk(ssn_mode_options()));
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         ASSERT_EQ(sol.counters.diagnostics.ssn.ssn_escapes, 1) << "the fixture's own premise";
@@ -8680,7 +8684,7 @@ TEST(SqpSolverSsnMode, TheEscapeReasonCensusPartitionsTheEscapeCount) {
     // run would make every corpus row look like a hand-off.
     {
         const HsProblem hs = make_hs(1);
-        SqpSolver driver(ssn_mode_options());
+        SqpSolver driver(with_sqp_walk(ssn_mode_options()));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*hs.model), (*hs.model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
@@ -9207,7 +9211,7 @@ TEST(SqpSolverSsnMode, TheSsnBoundActivityReachesTheHandOff) {
     using hven::test_support::make_hs;
 
     auto walk_problem = make_hs(30);
-    SqpOptions walk_opts;
+    SqpOptions walk_opts = with_sqp_walk();
     walk_opts.common.max_iterations = 60;
     SqpSolver walk_driver(walk_opts);
     const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_problem.model),
@@ -9355,7 +9359,7 @@ TEST(SqpSolverSsnMode, TheProbeBudgetChargesSsnWorkThatTheWalkCurrencyCannotSee)
     // (1) FIXTURE PREMISE: unbudgeted, HS1 under kSsn converges and spends no
     // walk minors at all.
     auto premise_problem = make_hs(1);
-    SqpSolver premise_driver(ssn_mode_options());
+    SqpSolver premise_driver(with_sqp_walk(ssn_mode_options()));
     const SqpResult premise = premise_driver.solve(
         hven::detail::problem_ref(*premise_problem.model), (*premise_problem.model).start_point());
     ASSERT_EQ(SolveStatus::kOptimal, premise.status);
@@ -9368,7 +9372,7 @@ TEST(SqpSolverSsnMode, TheProbeBudgetChargesSsnWorkThatTheWalkCurrencyCannotSee)
     // kOptimal with probe_budget_stops == 0, because the test quantity never
     // left 0.
     auto problem = make_hs(1);
-    SqpSolver driver(ssn_mode_options());
+    SqpSolver driver(with_sqp_walk(ssn_mode_options()));
     const SqpResult sol = driver.solve(
         hven::detail::problem_ref(*problem.model), problem.model->start_point(),
         SqpWarmAccess::wrap(hven::detail::SqpWarmState{}), SolveBudget{.max_minor_iterations = 20});
@@ -9394,7 +9398,7 @@ TEST(SqpSolverSsnMode, TheProbeBudgetChargesSsnWorkThatTheWalkCurrencyCannotSee)
     // factorizations were charged and the tier-3 refinement's were not (which
     // reads 3 majors / 19 factorizations).
     auto tight_problem = make_hs(1);
-    SqpSolver tight_driver(ssn_mode_options());
+    SqpSolver tight_driver(with_sqp_walk(ssn_mode_options()));
     const SqpResult tight = tight_driver.solve(
         hven::detail::problem_ref(*tight_problem.model), tight_problem.model->start_point(),
         SqpWarmAccess::wrap(hven::detail::SqpWarmState{}), SolveBudget{.max_minor_iterations = 10});
@@ -9412,7 +9416,7 @@ TEST(SqpSolverSsnMode, TheProbeBudgetChargesSsnWorkThatTheWalkCurrencyCannotSee)
     auto walk_problem = make_hs(1);
     SqpOptions walk_opts;
     walk_opts.common.max_iterations = 60;
-    SqpSolver walk_driver(walk_opts);
+    SqpSolver walk_driver(with_sqp_walk(walk_opts));
     const SqpResult walk = walk_driver.solve(
         hven::detail::problem_ref(*walk_problem.model), walk_problem.model->start_point(),
         SqpWarmAccess::wrap(hven::detail::SqpWarmState{}), SolveBudget{.max_minor_iterations = 20});
@@ -9648,14 +9652,14 @@ TEST(SqpSolverSsnMode, CertifyFromFaceCostsExactlyOneFactorizationPerAcceptedRef
         SCOPED_TRACE(fmt::format("HS{}", number));
 
         auto base_problem = make_hs(number);
-        SqpSolver base_driver(ssn_mode_options());
+        SqpSolver base_driver(with_sqp_walk(ssn_mode_options()));
         const SqpResult base = base_driver.solve(hven::detail::problem_ref(*base_problem.model),
                                                  (*base_problem.model).start_point());
 
         SqpOptions lever_opts = ssn_mode_options();
         lever_opts.advanced.ssn_certify_from_face = true;
         auto lever_problem = make_hs(number);
-        SqpSolver lever_driver(lever_opts);
+        SqpSolver lever_driver(with_sqp_walk(lever_opts));
         const SqpResult lever = lever_driver.solve(hven::detail::problem_ref(*lever_problem.model),
                                                    (*lever_problem.model).start_point());
 
@@ -9717,14 +9721,14 @@ TEST(SqpSolverSsnMode, CertifyFromFaceIsInertAtTheWalkDefault) {
         auto a_problem = make_hs(number);
         SqpOptions a_opts;
         a_opts.common.max_iterations = 60;
-        SqpSolver a_driver(a_opts);
+        SqpSolver a_driver(with_sqp_walk(a_opts));
         const SqpResult a = a_driver.solve(hven::detail::problem_ref(*a_problem.model),
                                            (*a_problem.model).start_point());
 
         auto b_problem = make_hs(number);
         SqpOptions b_opts = a_opts;
         b_opts.advanced.ssn_certify_from_face = true;
-        SqpSolver b_driver(b_opts);
+        SqpSolver b_driver(with_sqp_walk(b_opts));
         const SqpResult b = b_driver.solve(hven::detail::problem_ref(*b_problem.model),
                                            (*b_problem.model).start_point());
 
@@ -10330,7 +10334,7 @@ TEST(SqpSolverSignSweep, ACorrectlySignedSolveSweepsNothingUnderEveryKernel) {
         SCOPED_TRACE(fmt::format("HS{}", number));
 
         auto ssn_problem = make_hs(number);
-        SqpSolver ssn_driver(ssn_mode_options());
+        SqpSolver ssn_driver(with_sqp_walk(ssn_mode_options()));
         const SqpResult ssn = ssn_driver.solve(hven::detail::problem_ref(*ssn_problem.model),
                                                (*ssn_problem.model).start_point());
         EXPECT_EQ(ssn.counters.diagnostics.ssn.ssn_sign_swept, 0)
@@ -10343,7 +10347,7 @@ TEST(SqpSolverSignSweep, ACorrectlySignedSolveSweepsNothingUnderEveryKernel) {
         auto walk_problem = make_hs(number);
         SqpOptions walk_opts;
         walk_opts.common.max_iterations = 60;
-        SqpSolver walk_driver(walk_opts);
+        SqpSolver walk_driver(with_sqp_walk(walk_opts));
         const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_problem.model),
                                                  (*walk_problem.model).start_point());
         EXPECT_EQ(walk.counters.diagnostics.ssn.ssn_sign_swept, 0)
@@ -10355,7 +10359,7 @@ TEST(SqpSolverSignSweep, ACorrectlySignedSolveSweepsNothingUnderEveryKernel) {
         SqpOptions ipm_opts;
         ipm_opts.common.max_iterations = 60;
         ipm_opts.qp_mode = QpMode::kIpqp;
-        SqpSolver ipm_driver(ipm_opts);
+        SqpSolver ipm_driver(with_sqp_walk(ipm_opts));
         const SqpResult ipm = ipm_driver.solve(hven::detail::problem_ref(*ipm_problem.model),
                                                (*ipm_problem.model).start_point());
         EXPECT_EQ(ipm.counters.diagnostics.ssn.ssn_sign_swept, 0)
@@ -12017,7 +12021,7 @@ TEST(SqpSolverCertifiedFallback, TheDriverEmitsOneFallbackVerdictPerEscapeAndHS3
     opts.common.max_iterations = 60;
     {
         const HsProblem p = make_hs(11);
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         Sink sink;
         driver.attach_trace(&sink);
         const SqpResult sol =
@@ -12037,7 +12041,7 @@ TEST(SqpSolverCertifiedFallback, TheDriverEmitsOneFallbackVerdictPerEscapeAndHS3
     }
     {
         const HsProblem p = make_hs(38);
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         Sink sink;
         driver.attach_trace(&sink);
         const SqpResult sol =
@@ -12975,7 +12979,7 @@ TEST(SqpSolverCertifiedFallback, T7TheDisprovedSuspicionCalibrationOverTheHsCorp
     Index rung_b = 0;
     for (const int number : hven::test_support::hs_numbers()) {
         const HsProblem p = make_hs(number);
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         W2T7FallbackSink sink;
         driver.attach_trace(&sink);
         const SqpResult sol =
@@ -13443,7 +13447,7 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
     // 15 IS A CEILING ON THIS FIXTURE SET AND NOTHING WIDER. The reading AT SCALE is 0 -- 1200
     // corpus sweep cells and 81 replay cells never enter the loop at all -- so what transfers is
     // the PER-ENTRY bound (`kMaxVerdictRefineSteps`), not this total.
-    SqpOptions opts;
+    SqpOptions opts = hven::test_support::with_sqp_walk();
     // This fixture's route was pinned on the sparse arm (the default before the
     // flip); kNever explicitly. Under kAuto the ladder route moves (registered with the flip).
     opts.linear.dense_policy = policy;
@@ -13657,7 +13661,7 @@ static void run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy policy) 
     std::vector<Arm> arms{
         {QpMode::kWalk, "walk", {}}, {QpMode::kSsn, "ssn", {}}, {QpMode::kIpqp, "ipm", {}}};
     for (Arm &arm : arms) {
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         // This fixture's route was pinned on the sparse arm (the default before the
         // flip); kNever explicitly. Under kAuto the ladder route moves (registered with the flip).
         opts.linear.dense_policy = policy;
@@ -14317,7 +14321,8 @@ TEST(SqpGl0, TheIdentitiesHoldAcrossTheHsBattery) {
         opts.trust_region_initial = tr;
         opts.trust_region_max = 1.0e4;
         opts.common.max_iterations = 120;
-        const SqpResult sol = SqpSolver(opts).solve(hven::detail::problem_ref(m), m.start_point());
+        const SqpResult sol =
+            SqpSolver(with_sqp_walk(opts)).solve(hven::detail::problem_ref(m), m.start_point());
         expect_gl0_identities(sol.counters);
         total_rejections += sol.counters.rejected_steps;
         ++solves;

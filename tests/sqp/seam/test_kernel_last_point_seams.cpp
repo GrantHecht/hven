@@ -28,8 +28,11 @@
 #include "qp/support/qp_as_nlp_model.h"
 #include "sqp/support/nlp_kkt_check.h"
 #include "sqp/support/two_variable_models.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using hven::detail::InnerPlace;
@@ -455,7 +458,7 @@ TEST_F(KernelLastPoint, AStepThatIsStoppedIsNotCounted) {
 
 // The first subproblem of a hot start is the kernel's, too: the handle is the walk's.
 TEST_F(KernelLastPoint, AHotStartAsksTheKernel) {
-    SqpOptions o = quiet();
+    SqpOptions o = with_sqp_walk(quiet());
     o.common.start_level = StartLevel::kHot;
     SqpSolver s(o);
     const LineProblem m(0.0, 0.0);
@@ -493,7 +496,7 @@ TEST_F(KernelLastPoint, TheWalksSolvesAreCountedByPlace) {
     EXPECT_EQ(circle.walks(), 0);
     EXPECT_EQ(circle.walks_in_restoration(), 0);
 
-    SqpOptions o = quiet();
+    SqpOptions o = with_sqp_walk(quiet());
     o.trust_region_initial = 8.0;
     const Solved valley = solve(ValleyProblem(), o);
     ASSERT_GT(valley.counters.restoration_iters, 0);
@@ -506,7 +509,7 @@ TEST_F(KernelLastPoint, TheWalksSolvesAreCountedByPlace) {
     ASSERT_GT(walked.counters.restoration_iters, 0);
     EXPECT_GE(walked.walks_in_restoration(), walked.counters.restoration_iters);
 
-    SqpSolver plain(quiet());
+    SqpSolver plain(with_sqp_walk(quiet()));
     const LineProblem m(0.0, 0.0);
     const Solved walk = solve_with(plain, hven::detail::problem_ref(m), m.start_point());
     EXPECT_EQ(walk.walks(InnerPlace::kWalk), walk.counters.major_iters);

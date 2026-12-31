@@ -50,6 +50,7 @@
 #include <hven/warmstart/warm_start.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
 
 namespace {
 
@@ -254,7 +255,7 @@ const SqpConfig kSqpConfigs[] = {
 };
 
 std::string sqp_cell(int hs, const SqpConfig &cfg) {
-    SqpOptions opts;
+    SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.qp_mode = cfg.qp_mode;
     opts.hessian_mode = cfg.hessian;
     opts.advanced.ssn_certify_from_face = cfg.certify_from_face;

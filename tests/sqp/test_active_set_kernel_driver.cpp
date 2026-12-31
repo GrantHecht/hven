@@ -23,12 +23,15 @@
 
 #include "model/support/hs_problems.h"
 #include "qp/support/qp_as_nlp_model.h"
+#include "support/sqp_walk.h"
 
 using namespace hven;
 using hven::test_support::make_hs;
 using hven::test_support::QpAsNlpModel;
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 // The options, and beside them what use_active_set_kernel() is then called with.
 struct Options : SqpOptions {
@@ -135,11 +138,11 @@ TEST(ActiveSetKernelDriver, TheKeyReachesTheSolverEveryWayOptionsAreSet) {
         SCOPED_TRACE(i);
         SqpSolver built(ways[i]);
         EXPECT_GE(asked_with(built), 1);
-        SqpSolver reset(options(false));
+        SqpSolver reset(with_sqp_walk(options(false)));
         ASSERT_EQ(asked_with(reset), 0);
         reset.set_options(ways[i]);
         EXPECT_GE(asked_with(reset), 1);
-        reset.set_options(options(false));
+        reset.set_options(with_sqp_walk(options(false)));
         EXPECT_EQ(asked_with(reset), 0);
     }
 }

@@ -115,6 +115,9 @@
 #include "qp/support/witness_view.h"
 #include "solver/support/iteration_record_eq.h"
 #include "support/mkl_threading.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -727,7 +730,7 @@ TEST(Threads, ZeroLeavesEveryFactorAtTheBackendDefault) {
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(::testing::Message() << "qp_mode " << static_cast<int>(mode));
         hven::test_support::Hs76Model model;
-        SqpSolver driver(base_options(mode, 0));
+        SqpSolver driver(with_sqp_walk(base_options(mode, 0)));
         // PREMISE: neither lazy tier exists before the solve, so a reading of 0
         // after it is the engine THIS SOLVE built and not a default.
         ASSERT_EQ(hven::detail::SqpSolverAccess::ssn_tier_threads(driver), -1);
@@ -760,7 +763,7 @@ TEST(Threads, ZeroLeavesEveryFactorAtTheBackendDefault) {
     InfeasibleCircleLineModel restoring;
     SqpOptions ropts = base_options(QpMode::kWalk, 0);
     ropts.qp.independent_working_set = false;
-    SqpSolver driver(ropts);
+    SqpSolver driver(with_sqp_walk(ropts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(restoring), restoring.start_point());
     ASSERT_GE(sol.counters.restoration_iters, 1) << "fixture premise: the phase RAN";
@@ -813,7 +816,7 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     // --- the driver's own K0, end to end -----------------------------------
     const int before = max_threads_now();
     hven::test_support::Hs76Model model;
-    SqpSolver driver(base_options(QpMode::kWalk, kAskedFor));
+    SqpSolver driver(with_sqp_walk(base_options(QpMode::kWalk, kAskedFor)));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_GE(sol.counters.factorizations, 1)
@@ -831,7 +834,7 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     for (const QpMode mode : {QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(::testing::Message() << "lazy tier, qp_mode " << static_cast<int>(mode));
         hven::test_support::Hs76Model tier_model;
-        SqpSolver tier_driver(base_options(mode, kAskedFor));
+        SqpSolver tier_driver(with_sqp_walk(base_options(mode, kAskedFor)));
         ASSERT_EQ(hven::detail::SqpSolverAccess::ssn_tier_threads(tier_driver), -1)
             << "PREMISE: lazy, not yet built";
         ASSERT_EQ(hven::detail::SqpSolverAccess::ipqp_tier_threads(tier_driver), -1)
@@ -884,7 +887,7 @@ TEST(Threads, NonZeroReachesTheDenseBorderFactor) {
     const int before = max_threads_now();
 
     hven::test_support::Hs76Model model;
-    SqpSolver driver(base_options(QpMode::kWalk, kAskedFor));
+    SqpSolver driver(with_sqp_walk(base_options(QpMode::kWalk, kAskedFor)));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_NE(SqpWarmAccess::state(sol.sqp_warm_start).hot, nullptr);
@@ -902,7 +905,7 @@ TEST(Threads, NonZeroReachesTheDenseBorderFactor) {
 // 0 and no scope engages, so the second commit changes no number either.
 TEST(Threads, ZeroLeavesTheDenseBorderFactorAtTheBackendDefault) {
     hven::test_support::Hs76Model model;
-    SqpSolver driver(base_options(QpMode::kWalk, 0));
+    SqpSolver driver(with_sqp_walk(base_options(QpMode::kWalk, 0)));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_NE(SqpWarmAccess::state(sol.sqp_warm_start).hot, nullptr);
@@ -937,7 +940,7 @@ TEST(Threads, TheCallersThreadSettingSurvivesEveryTierAndTheRestoration) {
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(::testing::Message() << "qp_mode " << static_cast<int>(mode));
         hven::test_support::Hs76Model model;
-        SqpSolver driver(base_options(mode, kAskedFor));
+        SqpSolver driver(with_sqp_walk(base_options(mode, kAskedFor)));
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_EQ(mkl_get_max_threads(), kCallerOverride);
@@ -960,7 +963,7 @@ TEST(Threads, TheCallersThreadSettingSurvivesEveryTierAndTheRestoration) {
     InfeasibleCircleLineModel restoring;
     SqpOptions ropts = base_options(QpMode::kWalk, kAskedFor);
     ropts.qp.independent_working_set = false;
-    SqpSolver driver(ropts);
+    SqpSolver driver(with_sqp_walk(ropts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(restoring), restoring.start_point());
     ASSERT_GE(sol.counters.restoration_iters, 1) << "fixture premise: the phase RAN";
@@ -1008,8 +1011,8 @@ TEST(Threads, ZeroAndOneProduceIdenticalHistoriesAndCounters) {
         for (int m = 0; m < 3; ++m) {
             SCOPED_TRACE(::testing::Message()
                          << names[m] << ", qp_mode " << static_cast<int>(mode));
-            SqpSolver zero(base_options(mode, 0));
-            SqpSolver one(base_options(mode, 1));
+            SqpSolver zero(with_sqp_walk(base_options(mode, 0)));
+            SqpSolver one(with_sqp_walk(base_options(mode, 1)));
             const SqpResult a =
                 zero.solve(hven::detail::problem_ref(*models[m]), (*models[m]).start_point());
             const SqpResult b =

@@ -42,9 +42,12 @@
 #include "model/support/claim_stream_double.h"
 #include "model/support/hs_problems.h"
 #include "sqp/support/unproved_infeasibility.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
 using hven::detail::SqpWarmAccess;
+using hven::test_support::with_sqp_walk;
 } // namespace
 
 namespace hven {
@@ -710,10 +713,10 @@ TEST(ProblemScalingAcceptance, TheObjectiveFactorIsTheOneDoingTheWorkOnThatCell)
 TEST(ProblemScalingAcceptance, Hs25IsMeasuredWithScalingOn) {
     test_support::Hs25Model model;
 
-    SqpSolver off{SqpOptions{}};
+    SqpSolver off{with_sqp_walk()};
     const SqpResult before = off.solve(hven::detail::problem_ref(model), model.start_point());
 
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.row_scaling = true;
     SqpSolver on{opts};
     const SqpResult after = on.solve(hven::detail::problem_ref(model), model.start_point());

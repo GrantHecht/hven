@@ -34,6 +34,7 @@
 
 #include "ipm/support/ipm_row_view.h"
 #include "model/support/hs071_problem.h"
+#include "support/sqp_walk.h"
 
 namespace {
 
@@ -166,7 +167,7 @@ template <class Problem> void expect_sqp_arms_agree(const Eigen::VectorXd &x0) {
     hven::SqpResult r[2];
     int k = 0;
     for (const DensePolicy policy : {DensePolicy::kNever, DensePolicy::kAlways}) {
-        hven::SqpOptions o;
+        hven::SqpOptions o = hven::test_support::with_sqp_walk();
         o.common.verbosity = hven::Verbosity::kSilent;
         o.linear.dense_policy = policy;
         hven::SqpSolver solver(o);
@@ -532,7 +533,7 @@ struct SingularHessianProblem final : hven::Nlp {
 
 hven::SqpResult solve_sqp(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
                           const Eigen::VectorXd &x0) {
-    hven::SqpOptions o;
+    hven::SqpOptions o = hven::test_support::with_sqp_walk();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.linear.dense_policy = policy;
     hven::SqpSolver solver(o);

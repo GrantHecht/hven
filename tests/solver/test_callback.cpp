@@ -71,8 +71,11 @@
 #include "model/support/hs071_problem.h"
 #include "solver/support/iteration_record_eq.h"
 #include "sqp/support/unproved_infeasibility.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using hven::CallbackAction;
 using hven::CallbackScope;
@@ -512,7 +515,7 @@ bool same_scalar(double a, double b) {
 // there rather than the library's diagnostics helper.
 TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
     Hs071View view;
-    SqpOptions opts = quiet_sqp();
+    SqpOptions opts = with_sqp_walk(quiet_sqp());
     opts.row_scaling = true;
 
     SqpSolver driver(opts);
@@ -1498,7 +1501,7 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowOfAResumingPhaseReturnsTheRes
 // routes: a callback kStop, and a requested token.
 TEST(Callback, SqpStopOnAMidPhaseRowWhosePointIsAlreadyFeasibleNeverResumes) {
     StalledValleyModel model;
-    SqpOptions opts = quiet_sqp();
+    SqpOptions opts = with_sqp_walk(quiet_sqp());
     opts.trust_region_initial = 8.0;
     opts.common.feasibility_tol = 0.1; // met one row before the phase has converged
     opts.common.max_iterations = 60;
@@ -2417,7 +2420,7 @@ TEST(Callback, ThrowingCallbackPropagatesAndTheSolverIsReusable) {
     {
         Hs071View view;
         Ledger ledger;
-        SqpSolver driver(quiet_sqp());
+        SqpSolver driver(with_sqp_walk(quiet_sqp()));
         driver.attach_ledger(&ledger, "cb");
 
         std::ostringstream os;
@@ -2466,7 +2469,7 @@ TEST(Callback, ThrowingCallbackPropagatesAndTheSolverIsReusable) {
         driver.clear_iteration_callback();
         const SqpResult again =
             driver.solve(hven::detail::problem_ref(*view.bridge), hs071_start());
-        SqpSolver fresh(quiet_sqp());
+        SqpSolver fresh(with_sqp_walk(quiet_sqp()));
         const SqpResult baseline =
             fresh.solve(hven::detail::problem_ref(*view.bridge), hs071_start());
         EXPECT_EQ(again.status, SolveStatus::kOptimal);

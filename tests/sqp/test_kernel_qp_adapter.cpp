@@ -1499,7 +1499,7 @@ TEST(KernelQpAdapter, AStartOfTheCallKeepsItsSides) {
     start.labels.state.assign(2, kernel::LabelState::kNonbasic);
     start.labels.side.assign(2, kernel::NonbasicSide::kUpper);
     const KernelQpAnswer a =
-        adapter.solve({.qp = p.qp, .seed = &seed, .start = &start, .radius = 1.0});
+        adapter.solve({.qp = p.qp, .seed = &seed, .radius = 1.0, .start = &start});
     expect_answer(p.qp, a, {1.0, 1.0}, {}, {}, {0.0, 0.0}, 1.0);
     EXPECT_EQ(a.solution.tr_active, (Bools{true, true}));
     EXPECT_EQ(a.start, kernel::StartKind::kWarm);

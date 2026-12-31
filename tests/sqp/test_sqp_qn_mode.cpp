@@ -46,6 +46,9 @@
 
 #include "model/support/hs_problems.h"
 #include "qp/support/qp_as_nlp_model.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using hven::detail::QpSolveOverrides;
 
@@ -285,7 +288,7 @@ TEST_P(SqpQnHs, ConvergesWithoutAHessianCall) {
     const HsCase hc = GetParam();
     test_support::HsProblem p = make_hs(hc.number);
     HessCountingModel model(p.model.get());
-    SqpSolver driver(qn_options());
+    SqpSolver driver(with_sqp_walk(qn_options()));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     SCOPED_TRACE(fmt::format("HS{} ({}): status {} majors {} f {:.12g} f* {:.12g}", hc.number,
                              hc.why, to_string(sol.status), sol.counters.major_iters, sol.f,
@@ -334,7 +337,7 @@ TEST_P(SqpQnVariantHs, ConvergesWithoutAHessianCall) {
     SqpOptions o = qn_options();
     o.advanced.lbfgs_nonlinear_only = v.nonlinear_only;
     o.advanced.max_lbfgs_full_memory_dimension = v.full_memory_max;
-    SqpSolver driver(o);
+    SqpSolver driver(with_sqp_walk(o));
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     SCOPED_TRACE(fmt::format("HS{} {}: status {} majors {} f {:.12g} f* {:.12g}", hc.number, v.name,
                              to_string(sol.status), sol.counters.major_iters, sol.f, p.f_star));
@@ -408,7 +411,7 @@ TEST(SqpQnExact, TheCounterIsTheDriversShareOfTheModelsCalls) {
         SCOPED_TRACE(number);
         test_support::HsProblem p = make_hs(number);
         HessCountingModel model(p.model.get());
-        SqpSolver driver(SqpOptions{});
+        SqpSolver driver(with_sqp_walk());
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_GT(sol.counters.diagnostics.eval_hess_calls, 0);
@@ -435,7 +438,7 @@ TEST(SqpQnModes, EveryQpModeConvergesWithoutAHessianCall) {
             HessCountingModel model(p.model.get());
             SqpOptions o = qn_options();
             o.qp_mode = mode;
-            SqpSolver driver(o);
+            SqpSolver driver(with_sqp_walk(o));
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(model), (model).start_point());
             ASSERT_EQ(sol.status, SolveStatus::kOptimal);
@@ -522,7 +525,7 @@ TEST(SqpQnModes, BothWorkingSetAlgebrasAndTheScaledSolveConverge) {
         for (const bool scaled : {false, true}) {
             SCOPED_TRACE(fmt::format("algebra {} scaled {}", static_cast<int>(algebra), scaled));
             test_support::HsProblem p = make_hs(39);
-            SqpOptions o = qn_options();
+            SqpOptions o = with_sqp_walk(qn_options());
             o.qp.working_set_algebra = algebra;
             o.row_scaling = scaled;
             SqpSolver driver(o);
@@ -757,7 +760,7 @@ TEST(SqpQnRestoration, TheSubSolveRunsItsOwnInstanceWithoutAHessianCall) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel inner;
         HessCountingModel model(&inner);
-        SqpOptions o = qn_options();
+        SqpOptions o = with_sqp_walk(qn_options());
         o.qp.working_set_algebra = algebra;
         // The phase on the solve's OWN curvature source (restoration's kModel); the
         // regularized curvature (the kModelThenRegularized restart) is test_sqp_restoration.cpp's.
@@ -1072,7 +1075,7 @@ TEST(SqpQnKernel, ExactAnswersAreNotDeclared) {
 TEST(SqpQnWarmStart, TheProbeMakesNoHessianCallAndMatchesTheQnStructure) {
     test_support::HsProblem p = make_hs(76);
     HessCountingModel model(p.model.get());
-    SqpSolver driver(qn_options());
+    SqpSolver driver(with_sqp_walk(qn_options()));
     const SqpResult first = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(first.status, SolveStatus::kOptimal);
     ASSERT_TRUE(SqpWarmAccess::state(first.sqp_warm_start).valid);
@@ -1087,7 +1090,7 @@ TEST(SqpQnWarmStart, TheProbeMakesNoHessianCallAndMatchesTheQnStructure) {
               static_cast<int>(StartLevel::kWarm))
         << "the probe's hash is the QN solve's own structure";
     // An exact-mode warm start describes a different structure: degraded, never thrown.
-    SqpSolver exact(SqpOptions{});
+    SqpSolver exact(with_sqp_walk());
     const SqpResult ex = exact.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     ASSERT_EQ(ex.status, SolveStatus::kOptimal);
     const SqpResult cross = driver.solve(hven::detail::problem_ref(*p.model),

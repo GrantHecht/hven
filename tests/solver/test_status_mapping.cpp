@@ -32,8 +32,11 @@
 
 #include "model/support/hs_problems.h"
 #include "sqp/support/two_variable_models.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using hven::Index;
 using hven::IpmOptions;
@@ -251,7 +254,7 @@ TEST(StatusMapping, TheTwoNumbersOfTheSqpIterationLimitAddUpToIt) {
         int solves = 0;
         for (Index limit = 2; limit <= 12; ++limit) {
             SCOPED_TRACE(limit);
-            SqpOptions o;
+            SqpOptions o = with_sqp_walk();
             o.common.verbosity = Verbosity::kSilent;
             o.common.max_iterations = limit;
             o.trust_region_initial = radius;

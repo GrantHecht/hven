@@ -51,6 +51,9 @@
 #include "model/support/hs_problems.h"
 #include "model/support/parametric_families.h"
 #include "model/support/scale_problems.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -151,7 +154,7 @@ TEST(WarmStart, MaxIterSolveEmitsValidWarmObjectAtBestKnownIterate) {
     opts.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
         return std::make_unique<AcceptEverything>();
     };
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
@@ -296,7 +299,8 @@ TEST(WarmStart, ZeroMajorHashIsTheEvaluatedSubproblemsHashOnEveryFixtureModel) {
     for (const Case &c : cases) {
         SCOPED_TRACE(c.name);
         const Vec x0 = c.model->start_point();
-        const SqpResult none = SqpSolver(opts).solve(hven::detail::problem_ref(*c.model), x0);
+        const SqpResult none =
+            SqpSolver(with_sqp_walk(opts)).solve(hven::detail::problem_ref(*c.model), x0);
         ASSERT_EQ(none.counters.major_iters, 0);
 
         NlpModelAssembly bridge(c.model);
@@ -459,7 +463,7 @@ class Hs7PerturbedModel : public hven::test_support::Hs7Model {
 // the point the cold solve already certified, so evaluate_kkt's convergence
 // test at iter 0 fires before any subproblem is built.
 TEST(WarmStart, WarmMatchesColdOnIdenticalProblem) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
 
     const auto p_cold = make_hs(7);
     SqpSolver cold_driver(opts);
@@ -544,7 +548,7 @@ TEST(WarmStart, LedgerRecordsColdVsWarmStartLevel) {
 // which is the strongest form of the claim (not merely "some status/count",
 // but bit-for-bit the same run) -- and both counts are pinned besides.
 TEST(WarmStart, StaleWarmIsSafe) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
 
     const auto p7 = make_hs(7);
     SqpSolver driver7(opts);
@@ -580,7 +584,7 @@ TEST(WarmStart, StaleWarmIsSafe) {
 // regresses this count, which is what makes it a positive test of the dual
 // seeding rather than only of x0/activity.
 TEST(WarmStart, PerturbedWarmBeatsCold) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
 
     const auto p7 = make_hs(7);
     SqpSolver driver7(opts);
@@ -616,7 +620,7 @@ TEST(WarmStart, PerturbedWarmBeatsCold) {
 TEST(WarmStart, ActivityMappingMarksKnownActiveRowsOnHs76) {
     const auto p = make_hs(76);
     SqpOptions opts;
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
@@ -1605,7 +1609,7 @@ TEST(WarmStart, RefusedAdoptionDoesNotCorruptProducersOwnState) {
 TEST(WarmStart, NeverSharedSolvePaysOneSymbolicAnalysis) {
     const auto p = make_hs(38);
     SqpOptions opts;
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
@@ -1764,7 +1768,7 @@ TEST(WarmStart, WarmFullStepConvergesInFewMajors) {
 // back a point no worse than the one the mode started from.
 TEST(WarmStart, WatchdogRestoresOnDivergence) {
     const auto p40 = make_hs(40);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     SqpSolver seed_driver(opts);
     const SqpResult seed =
         seed_driver.solve(hven::detail::problem_ref(*p40.model), (*p40.model).start_point());
@@ -1980,7 +1984,7 @@ TEST(WarmStart, WatchdogStallExitBreaksAFullStepCycle) {
 // restores of which 6 bind, on 3 distinct fixtures. It is a guard against a
 // class, not a fix for a failure any shipped fixture was hitting.
 TEST(WarmStart, WatchdogRebaseNeverWidensTheFunnel) {
-    SqpOptions seed_opts;
+    SqpOptions seed_opts = with_sqp_walk();
     seed_opts.trust_region_initial = 5.0;
     const auto p7 = make_hs(7);
     SqpSolver seed_driver(seed_opts);
@@ -1996,7 +2000,7 @@ TEST(WarmStart, WatchdogRebaseNeverWidensTheFunnel) {
     // The budget is the number of full-step majors this fixture runs, so the
     // solve stops on the pass the watchdog fires and the exit width is the
     // one the re-base just wrote.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.trust_region_initial = 5.0;
     opts.common.max_iterations = 8;
 
@@ -2101,7 +2105,7 @@ TEST(WarmStart, IngestOfAWidthAboveTheResetWidthIsThePlainBlend) {
 // machine's MKL Pardiso build in Release and Debug, and independently by the
 // review.
 TEST(WarmStart, FullStepModeInheritsElasticAndRestoration) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
 
     const auto p40 = make_hs(40);
     SqpSolver seed_driver(opts);
@@ -2172,7 +2176,7 @@ TEST(WarmStart, FullStepModeInheritsElasticAndRestoration) {
 // ON, and still pass: on that family the mode takes the same steps the funnel
 // accepted anyway -- see this section's own fixture note.)
 TEST(WarmStart, FullStepDisabledMatchesTask3) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.advanced.warm_full_step = false;
 
     const auto p7 = make_hs(7);
@@ -3929,7 +3933,7 @@ TEST(WarmStartProxCarry, TheCarryIsHashGatedAndIsNeverEmittedByAWalkSolve) {
     // so `has_prox_center` is false and both vectors are empty on every object
     // this project emits today.
     auto walk_problem = make_hs(27);
-    SqpOptions walk_opts;
+    SqpOptions walk_opts = with_sqp_walk();
     walk_opts.common.max_iterations = 60;
     SqpSolver walk_driver(walk_opts);
     const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_problem.model),

@@ -38,8 +38,11 @@
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "support/sqp_walk.h"
+
 using namespace hven;
 using hven::detail::NlpModel;
+using hven::test_support::with_sqp_walk;
 
 namespace {
 constexpr double kInf = std::numeric_limits<double>::infinity();
@@ -114,7 +117,8 @@ TEST(ElasticRungScreen, AnOverflowingPenaltyGradientFailsTheRungNotTheSolve) {
         std::function<void(SqpOptions &)> configure;
     };
     const Case cases[] = {
-        {"walk rung", [](SqpOptions &) {}},
+        {"default rung", [](SqpOptions &) {}},
+        {"walk rung", [](SqpOptions &o) { o = with_sqp_walk(o); }},
         {"tier rung",
          [](SqpOptions &o) { o.advanced.elastic_rung_engine = SqpElasticRungEngine::kTier; }},
         {"quasi-Newton lift", [](SqpOptions &o) { o.hessian_mode = SqpHessianMode::kLbfgsDamped; }},

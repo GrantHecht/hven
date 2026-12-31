@@ -43,6 +43,7 @@
 #include "bench/corpus_cells.h"
 #include "bench/ipm_corpus_leg.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -826,7 +827,7 @@ TEST(CorpusCellsRunner, MinorBudgetConstantIsFiftyThousand) {
 TEST(CorpusCellsRunner, BudgetedSolveMatchesAnExplicitDriverCallAtTheSameBudget) {
     hven::corpus::F7CollocationChain model(12, 3, 2, 0.85, 1.0);
     model.set_parameters(hven::Vec::Constant(1, 0.85));
-    hven::SqpOptions opts;
+    hven::SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.common.optimality_tol = 1e-8;
     opts.common.feasibility_tol = 1e-8;
 
@@ -854,7 +855,7 @@ TEST(CorpusCellsRunner, BudgetedSolveTruncatesIntoADnfRowRatherThanHanging) {
     // or hang.
     hven::corpus::F7CollocationChain model(12, 3, 2, 0.85, 1.0);
     model.set_parameters(hven::Vec::Constant(1, 0.85));
-    hven::SqpOptions opts;
+    hven::SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.common.optimality_tol = 1e-8;
     opts.common.feasibility_tol = 1e-8;
     opts.common.max_iterations = 10;

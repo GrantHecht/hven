@@ -59,6 +59,9 @@
 #include "model/support/hs_problems.h"
 #include "qp/support/ipqp_test_support.h"
 #include "support/console_capture.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using hven::detail::QpSolveOverrides;
 
@@ -1812,7 +1815,7 @@ TEST(JsonLinesTraceSink, WholeSolveStreamCountsEqualTheCurrencyOnHS11AndHS38AtKI
         Index expect_fired;
     };
     for (const Leg leg : {Leg{11, 0, 2}, Leg{38, 1, 0}}) {
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.qp_mode = QpMode::kIpqp;
         opts.common.max_iterations = 60;
         const HsProblem p = make_hs(leg.hs);
@@ -1910,7 +1913,7 @@ TEST(JsonLinesTraceSink, OnAWalkCellTheSinkChangesNoCounterAndWritesOnlyRows) {
     // now records the whole line census beside the unchanged counters: a
     // `solve.begin`/`solve.end` pair, one `iter` line per history row and one
     // `qp.mode` line per major.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kWalk;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(24);
@@ -2148,7 +2151,7 @@ TEST(JsonLinesTraceSink, AStreamThatFailsMidSolveDoesNotChangeTheSolve) {
     // THE INSTRUMENTATION INVARIANT, under the DEFAULT exception mask: the solve
     // completes and its counters are the bare solve's, byte for byte, while the
     // artifact is short and `failed()` says so.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(38);
@@ -2180,7 +2183,7 @@ TEST(JsonLinesTraceSink, AnArmedExceptionMaskPropagatesOutOfTheSolveByDesign) {
     // NO RULE FORBIDS ONE. `sqp_solver.cpp:1746`'s `catch (const std::exception
     // &)` would already swallow `std::ios_base::failure` if an emit site ever
     // moved inside its try, and THIS PIN is the only thing that would notice.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(38);
@@ -2301,7 +2304,7 @@ TEST(JsonLinesTraceSink, OnHS38AtKIpmTheSinkWritesHundredsOfLinesAndStillMovesNo
     // The kWalk pin below records that the walk arm emits nothing. THIS one is
     // the question the brief actually asks: attaching a sink to the arm where it
     // formats every event moves no counter either.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(38);
@@ -3067,7 +3070,7 @@ TEST(JsonLinesTraceSink, SqpIterReproducesTheHistoryRowByRowOnAWalkCellAndAKIpmC
         QpMode mode;
     };
     for (const Leg leg : {Leg{24, QpMode::kWalk}, Leg{38, QpMode::kIpqp}}) {
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.qp_mode = leg.mode;
         opts.common.max_iterations = 60;
         const HsProblem p = make_hs(leg.hs);
@@ -3101,7 +3104,7 @@ TEST(JsonLinesTraceSink, SqpIterCarriesTestedAndCallerUnitsOnAScaledSolve) {
     // `push_history`, after its scaling map, so the stream must equal `history` field for
     // field even where the two spaces differ: `stationarity`/`feasibility`/`complementarity`
     // are the scaled problem's (the tested) values, `*_caller` the mapped ones.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.row_scaling = true;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(25);
@@ -3158,7 +3161,7 @@ Index rows_with_a_qp(const SqpResult &sol) {
 }
 
 TEST(JsonLinesTraceSink, QpModeOnAWalkCellIsOneLinePerMajorAndNamesTheWalk) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kWalk;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(24);
@@ -3182,7 +3185,7 @@ TEST(JsonLinesTraceSink, QpModeOnAWalkCellIsOneLinePerMajorAndNamesTheWalk) {
 }
 
 TEST(JsonLinesTraceSink, QpModeOnAnSsnCellCountsTheArmAndItsHandOffs) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kSsn;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(33);
@@ -3234,7 +3237,7 @@ TEST(JsonLinesTraceSink, QpModeOnAKIpmCellNamesTheTierAndTheDeclineRoutesToTheWa
     // subproblem before the engine is entered, `walk_owns_this_qp` becomes true,
     // and the dispatch's own walk runs and writes its line.
     {
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.qp_mode = QpMode::kIpqp;
         opts.common.max_iterations = 60;
         const HsProblem p = make_hs(38);
@@ -3271,7 +3274,7 @@ TEST(JsonLinesTraceSink, QpModeOnAKIpmCellNamesTheTierAndTheDeclineRoutesToTheWa
     }
     {
         PinnedVariableModel model(true);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.qp_mode = QpMode::kIpqp;
         opts.common.max_iterations = 60;
         SqpSolver driver(opts);
@@ -3540,7 +3543,7 @@ std::string only_line(const std::string &stream, const char *ev, const char *dep
 }
 
 TEST(JsonLinesTraceSink, SqpSolveEndCarriesTheWholeCountersObject) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(38);
@@ -3588,7 +3591,7 @@ TEST(JsonLinesTraceSink, SqpSolvePartitionsTwoSolvesOnOneSinkAndSeqStaysContiguo
     // Rider 2: one sink, two solves. `seq` is per-SINK, so it runs
     // 1..N across both, and every line of solve k lies inside solve k's own
     // pair -- which is what makes the pair a partition rather than a marker.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     const HsProblem p24 = make_hs(24);
     const HsProblem p11 = make_hs(11);
@@ -3661,7 +3664,7 @@ TEST(JsonLinesTraceSink, OrderIsTheJoinKeyOnHS38AtKIpm) {
     //
     // DEPTH 0 ONLY. A nested restoration sub-solve writes its own lines into
     // the same stream at depth 1, and they belong to its own brackets.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(38);
@@ -3779,7 +3782,7 @@ TEST(JsonLinesTraceSink, SqpSolveEndFiresOnEveryExitPathIncludingTheOnesThatSkip
         SolveStatus status;
     };
     {
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.common.max_iterations = 60;
         const HsProblem p = make_hs(24);
         SqpSolver driver(opts);
@@ -3793,7 +3796,7 @@ TEST(JsonLinesTraceSink, SqpSolveEndFiresOnEveryExitPathIncludingTheOnesThatSkip
         EXPECT_EQ(json.depth(), 0);
     }
     {
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.common.max_iterations = 1;
         const HsProblem p = make_hs(38);
         SqpSolver driver(opts);
@@ -3808,7 +3811,7 @@ TEST(JsonLinesTraceSink, SqpSolveEndFiresOnEveryExitPathIncludingTheOnesThatSkip
     }
     {
         CircleAndFarLineModel model;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.common.max_iterations = 200;
         SqpSolver driver(opts);
         std::ostringstream os;
@@ -3900,7 +3903,7 @@ TEST(JsonLinesTraceSink, TheNestedRestorationSolveIsBracketedAtDepthOne) {
     // and its lines are told apart by the sink-owned `depth` alone -- no field on
     // any event, no stack in the reader.
     CircleAndFarLineModel model;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 200;
     SqpSolver driver(opts);
     std::ostringstream os;
@@ -4373,7 +4376,7 @@ TEST(JsonLinesTraceSink, SqpSolveEndReadsTheReturnedSolutionAndNotAMovedFromLoca
     //
     // A read of a moved-from local becomes visible here the day a counter stops
     // being trivially copyable -- the failure the old shape could not pin.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(38);
@@ -4400,7 +4403,7 @@ TEST(JsonLinesTraceSink, AnArmedMaskFailingOnTheVERYLASTLinePropagatesRatherThan
     //
     // The budget is measured, not guessed: solve once to learn the stream, then
     // re-solve with room for everything except the final line.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(24);
     std::ostringstream measure;
@@ -4436,7 +4439,7 @@ TEST(JsonLinesTraceSink, ARefusedArgumentWritesNothingAndLeavesTheNextSolveAtDep
     //
     // ASSERTED ON THE STREAM, not on `depth()`: the leak is invisible to the
     // accessor, which reads 0 between solves either way.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(24);
     std::ostringstream os;
@@ -4514,7 +4517,7 @@ TEST(JsonLinesTraceSink, AThrowingSolveLeavesTheSinkCleanForTheNextSolve) {
     // The engine unwinds the sink itself (`on_solve_abort`) on the way out, so the next solve
     // on the same sink reads depth 0 and takes a fresh sid with NO recovery call. `seq` is
     // never reset: the lines already written are part of the artifact.
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     std::ostringstream os;
     JsonLinesTraceSink json(os);
@@ -4589,7 +4592,7 @@ TEST(JsonLinesTraceSink, SqpMajorReproducesTheHistoryOnTheRowThatSeedsRestoratio
     //
     // No row-by-row pin reached one, because HS24/HS38/HS25 never restore.
     CircleAndFarLineModel model;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 200;
     SqpSolver driver(opts);
     std::ostringstream os;
@@ -4627,7 +4630,7 @@ TEST(JsonLinesTraceSink, TheRowsModeAndTheDispatchRecordDifferOnTheSsnWarmGrade)
     //
     // HS3 at kIpqp is the cell that exhibits it (the same cell
     // test_ipqp_trace.cpp uses for the `to_ssn` row).
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(3);
@@ -5882,7 +5885,7 @@ TEST(SqpConsole, TheSqpDefaultPrintLevelWritesNothing) {
     // shipped `print_level` is 3, and at 3 this driver writes exactly what it
     // wrote before this task: nothing.
     HsProblem p = make_hs(38);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     SqpSolver driver(opts);
     std::string written;
@@ -5900,7 +5903,7 @@ TEST(SqpConsole, TheSqpDefaultPrintLevelWritesNothing) {
 TEST(SqpConsole, ACountingSinkSeesTheSameEventsWithPrintingOnAndOff) {
     auto run = [](hven::Verbosity print_level, bool attach_first) {
         HsProblem p = make_hs(38);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.qp_mode = QpMode::kIpqp;
         opts.common.max_iterations = 60;
         opts.common.verbosity = print_level;
@@ -5908,7 +5911,7 @@ TEST(SqpConsole, ACountingSinkSeesTheSameEventsWithPrintingOnAndOff) {
         // ATTACH ORDER IS FREE, and this is where that is proved: the sink is
         // attached before or after `set_options` and the composition happens at
         // solve entry either way.
-        SqpSolver driver(attach_first ? opts : SqpOptions{});
+        SqpSolver driver(attach_first ? opts : with_sqp_walk());
         if (attach_first) {
             driver.attach_trace(&tally);
         } else {
@@ -5979,7 +5982,7 @@ TEST(SqpConsole, AttachTraceDuringASolveIsRefused) {
     // the effective sink is fixed for the solve, so a mid-solve change could
     // not take effect in it. The refusal says so.
     HsProblem p = make_hs(38);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     SqpSolver driver(opts);
     std::ostringstream os;

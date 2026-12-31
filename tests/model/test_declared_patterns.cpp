@@ -32,7 +32,11 @@
 #include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver.h>
 
+#include "support/sqp_walk.h"
+
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using hven::detail::NlpModel;
@@ -238,7 +242,7 @@ void expect_layout_evaluates_nothing(const NlpModel &model, const CountedNlp &pr
 }
 
 SqpSolver sqp(SqpHessianMode mode) {
-    SqpOptions options;
+    SqpOptions options = with_sqp_walk();
     options.hessian_mode = mode;
     return SqpSolver(options);
 }

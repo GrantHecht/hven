@@ -25,8 +25,11 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "qp/support/cert_exact_oracle.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using hven::detail::RelativeEndTest;
@@ -377,7 +380,7 @@ class RelativeEndTestSolve : public ::testing::TestWithParam<bool> {
         o.row_scaling = row_scaling;
         o.advanced.max_restoration_escapes = escapes;
         o.advanced.second_order_correction = correction;
-        SqpSolver s(o);
+        SqpSolver s(GetParam() ? o : with_sqp_walk(o));
         if (on_phase_row) {
             s.set_iteration_callback(
                 [&](const IterationEvent &e) {
@@ -898,7 +901,7 @@ TEST_P(RelativeEndTestWalkPhase, ARefutedPointThatTheSlopeTestRefusesIsNotCalled
     const Rows r = small_slope_that_curves(1.0099e-5, 1.0);
     Problem p(r);
     p.grad(0) = 1.0;
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = Verbosity::kSilent;
     o.trust_region_initial = 1.0;
     o.advanced.max_restoration_escapes = 0;
@@ -1009,7 +1012,7 @@ TEST_P(RelativeEndTestSolve, APhaseThatStandsStillEnds) {
             o.common.verbosity = Verbosity::kSilent;
             o.trust_region_initial = radius;
             o.row_scaling = row_scaling;
-            SqpSolver solver(o);
+            SqpSolver solver(GetParam() ? o : with_sqp_walk(o));
             std::vector<std::pair<Vec, Vec>> seen; // the phase's points and multipliers
             solver.set_iteration_callback(
                 [&](const IterationEvent &e) {

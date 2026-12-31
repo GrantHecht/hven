@@ -24,6 +24,8 @@
 #include <hven/experimental/options.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "support/sqp_walk.h"
+
 // by-value oracle of the in-place hot path; migration is a separate task
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
@@ -36,6 +38,8 @@ using hven::detail::NlpModel;
 using hven::detail::RestorationModel;
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 constexpr double kInfBound = 1e20;
 
@@ -263,7 +267,7 @@ class DupFarRowModel : public FarRowModel {
 };
 
 SqpResult solve_model(const NlpModel &model, const Vec &x0, bool funnel_restoration) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 300;
     opts.advanced.elastic_funnel_restoration = funnel_restoration;
     SqpSolver driver(opts);
@@ -365,7 +369,7 @@ SqpResult solve_dependent(const DependentFarRows &model, bool on_kernel, double 
     SqpOptions opts;
     opts.common.verbosity = Verbosity::kSilent;
     opts.trust_region_initial = radius;
-    SqpSolver solver(opts);
+    SqpSolver solver(on_kernel ? opts : with_sqp_walk(opts));
     if (on_kernel) {
         hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }

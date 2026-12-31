@@ -19,8 +19,11 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "sqp/support/quadratic_models.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using namespace hven::detail;
@@ -186,7 +189,7 @@ SqpOptions scaled_options(double radius) {
 }
 
 SqpResult solve(const NlpModel &model, const SqpOptions &o, bool kernel) {
-    SqpSolver solver(o);
+    SqpSolver solver(kernel ? o : with_sqp_walk(o));
     if (kernel) {
         SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }

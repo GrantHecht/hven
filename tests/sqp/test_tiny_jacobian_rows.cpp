@@ -18,10 +18,14 @@
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "support/sqp_walk.h"
+
 using namespace hven;
 using hven::detail::NlpModel;
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 SpMatRM sparse(const Eigen::MatrixXd &a, bool upper) {
     SpMatRM s(a.rows(), a.cols());
@@ -237,7 +241,7 @@ TEST(TinyJacobianRows, ATinyOrZeroRowEndsWithAStatus) {
                 SCOPED_TRACE(::testing::Message() << t << " mode " << static_cast<int>(mode)
                                                   << " columns " << static_cast<int>(columns));
                 const TinyRow m(t);
-                SqpOptions o;
+                SqpOptions o = with_sqp_walk();
                 o.common.verbosity = Verbosity::kSilent;
                 o.qp_mode = mode;
                 o.column_scaling = columns;

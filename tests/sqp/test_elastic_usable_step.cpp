@@ -25,8 +25,11 @@
 
 #include "sqp/support/curve_through_points.h"
 #include "sqp/support/two_variable_models.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using namespace hven::detail;
@@ -173,7 +176,7 @@ enum class Engine { kWalk, kKernel };
 SqpResult solve(const NlpModel &model, Engine engine, SqpOptions opts = {},
                 const std::optional<Vec> &x0 = std::nullopt) {
     opts.common.verbosity = Verbosity::kSilent;
-    SqpSolver solver(opts);
+    SqpSolver solver(engine != Engine::kWalk ? opts : with_sqp_walk(opts));
     if (engine != Engine::kWalk) {
         SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }
@@ -314,7 +317,7 @@ TEST(ElasticUsableStep, ThePhaseOfAnyOtherRunKeepsTheFormerRule) {
     opts.trust_region_initial = RowThatJumps::kRadius;
     for (const Engine engine : {Engine::kWalk, Engine::kKernel}) {
         SCOPED_TRACE(static_cast<int>(engine));
-        SqpSolver solver(opts);
+        SqpSolver solver(engine != Engine::kWalk ? opts : with_sqp_walk(opts));
         if (engine != Engine::kWalk) {
             SqpSolverAccess::impl(solver).use_active_set_kernel(true);
         }

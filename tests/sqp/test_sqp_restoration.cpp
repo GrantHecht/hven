@@ -76,6 +76,9 @@
 #include "sqp/support/nlp_kkt_check.h"
 #include "sqp/support/unproved_infeasibility.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 // by-value oracle of the in-place hot path; migration is a separate task
 HVEN_SUPPRESS_DEPRECATED_BEGIN
@@ -998,7 +1001,7 @@ TEST(SqpSolverRestoration, InfeasibleNlpCertifies) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel model;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.common.max_iterations = 200; // observed need: 7 (border), 65 (refactorize)
         opts.qp.working_set_algebra = algebra;
         SqpSolver driver(opts);
@@ -1157,7 +1160,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
     for (const auto algebra :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         InfeasibleCircleLineModel model;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // dense-default flip
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
@@ -1222,7 +1225,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel model(2.0, 1.999999);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // dense-default flip
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
@@ -1257,7 +1260,7 @@ TEST(SqpSolverRestoration, RestorationRecoversAndResumes) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         StalledValleyModel model;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.trust_region_initial = 8.0; // the radius schedule in the fixture comment
         opts.common.max_iterations = 60;
         opts.qp.working_set_algebra = algebra;
@@ -1367,7 +1370,7 @@ TEST(SqpSolverRestoration, RestorationIsIdleOnCleanProblems) {
         FunnelLog log;
         SqpOptions opts = c.opts;
         record_funnel_into(opts, &log);
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         EXPECT_EQ(sol.status, SolveStatus::kOptimal);
@@ -1416,7 +1419,7 @@ class RunawayValleyModel : public StalledValleyModel {
 
 TEST(SqpSolverRestoration, SecondRequestIsCappedAndReported) {
     RunawayValleyModel model;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.trust_region_initial = 8.0;
     opts.common.max_iterations = 60;
     // THE ONCE-PER-SOLVE RULE, which this test pins, is `max_restoration_entries = 1`
@@ -1780,7 +1783,7 @@ TEST(SqpSolverRadius, InfiniteInitialRadiusShrinksToTrMax) {
         opts.trust_region_initial = std::numeric_limits<double>::infinity();
         opts.trust_region_max = 10.0;
         opts.common.max_iterations = 60;
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
@@ -2109,7 +2112,7 @@ TEST(SqpSolverRestorationSeed, TheFailedStepKeepsTheCertifiedAnswer) {
     for (const bool independent : {false, true}) {
         SCOPED_TRACE(independent ? "independent working set" : "pre-E2 walk");
         InfeasibleCircleLineModel model(2.0, 1.999999);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.qp.independent_working_set = independent;
         opts.common.max_iterations = 200;
         ASSERT_TRUE(opts.advanced.qp_failure_step);
@@ -2266,7 +2269,7 @@ TEST(SqpSolverRestorationSeed, TheLaddersStepIsTakenExactlyWhenItMeasuresBetterI
                                 policy == hven::linear::DensePolicy::kNever ? "sparse" : "dense",
                                 seed_mode_name(mode), radius));
                 const NearlyFlatRowModel model;
-                SqpOptions opts;
+                SqpOptions opts = with_sqp_walk();
                 opts.linear.dense_policy = policy;
                 opts.qp_mode = mode;
                 opts.trust_region_initial = radius;
@@ -2651,7 +2654,7 @@ static void run_the_off_diagonal_start_offers_the_ladder_step_and_the_guard_refu
     const Index want_seeded = policy == hven::linear::DensePolicy::kAuto ? 1 : 0;
     (void)want_seeded; // read on the reference build only
     InfeasibleCircleLineModel model(1.0, 0.0);
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.linear.dense_policy = policy;
     opts.trust_region_min = 1e-5;
@@ -3027,7 +3030,7 @@ TEST(SqpSolverRestorationExcursion, TheTerminalArmRecordsThePointItReports) {
 
 TEST(SqpSolverRestorationExcursion, ARefusedSecondRequestLeavesTheFirstEntrysRecord) {
     RunawayValleyModel model;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.trust_region_initial =
         8.0; // SqpSolverRestoration.SecondRequestIsCappedAndReported' options
     opts.common.max_iterations = 60;
@@ -3062,7 +3065,7 @@ TEST(SqpSolverRestorationExcursion, ACleanSolveHoldsNoReading) {
     const HsProblem p = make_hs(1);
     SqpOptions opts;
     opts.common.max_iterations = 60;
-    SqpSolver driver(opts);
+    SqpSolver driver(with_sqp_walk(opts));
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
@@ -3688,7 +3691,7 @@ static void run_a_second_request_after_progress_is_serviced_only_above_a_cap_of_
     for (const Index cap : {Index{1}, Index{2}, Index{3}}) {
         SCOPED_TRACE(fmt::format("max_restoration_entries = {}", cap));
         RunawayValleyModel model;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.linear.dense_policy = policy;
         opts.trust_region_initial = 8.0;
         opts.common.max_iterations = 200;
@@ -3944,7 +3947,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimumDen
     for (const auto algebra :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         InfeasibleCircleLineModel model;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.linear.dense_policy = hven::linear::DensePolicy::kAuto;
         opts.advanced.equality_basis = false;
         opts.qp.independent_working_set = false;
@@ -3988,7 +3991,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimumDen
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel model(2.0, 1.999999);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.linear.dense_policy = hven::linear::DensePolicy::kAuto;
         opts.advanced.equality_basis = false;
         opts.common.max_iterations = 200;
@@ -4023,7 +4026,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModelDense
     for (Run &run : runs) {
         SCOPED_TRACE(fmt::format("trust_region_min {:g}", run.tr_min));
         InfeasibleCircleLineModel model(1.0, 0.0);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.linear.dense_policy = hven::linear::DensePolicy::kAuto;
         opts.trust_region_min = run.tr_min;
         FunnelLog log;
@@ -4111,7 +4114,7 @@ TEST(SqpSolverRestorationSeed, TheElasticSiteOfferIsGatedByTheOption) {
         Index seeded[2] = {-1, -1};
         for (const bool offer : {true, false}) {
             InfeasibleCircleLineModel model;
-            SqpOptions opts;
+            SqpOptions opts = with_sqp_walk();
             opts.advanced.elastic_funnel_restoration =
                 false; // resto-slow: pins the exhaustion route
             opts.qp_mode = mode;

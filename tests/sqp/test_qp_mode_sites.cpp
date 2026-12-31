@@ -43,6 +43,7 @@
 #include <hven/trace/json_lines_trace_sink.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
 
 #ifndef HVEN_SQP_SOLVER_SOURCE
 #error "HVEN_SQP_SOLVER_SOURCE must be defined by tests/sqp/CMakeLists.txt"
@@ -103,7 +104,7 @@ struct SiteRun {
 };
 
 SiteRun run_cell(int hs, QpMode mode) {
-    SqpOptions opts;
+    SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.qp_mode = mode;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(hs);

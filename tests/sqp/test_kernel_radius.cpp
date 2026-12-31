@@ -19,8 +19,11 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "sqp/support/quadratic_models.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using namespace hven::detail;
@@ -99,7 +102,7 @@ SqpResult solve(const NlpModel &model, Engine engine, double radius = 1.0,
     opts.common.max_iterations = 200;
     opts.trust_region_initial = radius;
     opts.qp.trust_region_radius = subproblem_radius;
-    SqpSolver solver(opts);
+    SqpSolver solver(engine != Engine::kWalk ? opts : with_sqp_walk(opts));
     if (engine != Engine::kWalk) {
         SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }

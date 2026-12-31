@@ -26,6 +26,9 @@
 
 #include "model/support/hs_problems.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace hven {
 namespace {
@@ -109,7 +112,7 @@ TEST(Tu0TrustRegionGrowth, TheArmReachesTheDriverAndMovesTheRadius) {
         o.trust_region_max = 100.0;
         o.common.max_iterations = 400;
         o.advanced.trust_region_growth = g;
-        return SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+        return SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
     };
     const SqpResult base = run(SqpTrustRegionGrowth::kRatio);
     const SqpResult any = run(SqpTrustRegionGrowth::kAnyAccepted);
@@ -217,7 +220,8 @@ TEST(Tu0AdaptiveDualRegularizationMax, TheFirstMajorsMuIsTheCeilingQuantizedToAD
         test_support::Hs1Model model;
         SqpOptions o;
         o.advanced.adaptive_dual_regularization_max = ceiling;
-        const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+        const SqpResult r =
+            SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
         // 12b-2: the first major's subproblem is on record 1.
         EXPECT_GE(r.history.size(), 2u);
         return r.history.at(1).sqp->regularization_dual;
@@ -241,7 +245,8 @@ TEST(Tu0AdaptiveDualRegularizationMax,
         test_support::Hs1Model model;
         SqpOptions o;
         o.advanced.adaptive_dual_regularization_max = ceiling;
-        const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+        const SqpResult r =
+            SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
         double m = 0.0;
         for (std::size_t k = 1; k < r.history.size(); ++k) {
             if (r.history[k].sqp->qp_solved.value_or(false)) {
@@ -263,7 +268,8 @@ TEST(Tu0AdaptiveDualRegularizationMax, ItBoundsEveryMajorsMuFromAbove) {
     test_support::Hs1Model model;
     SqpOptions o;
     o.advanced.adaptive_dual_regularization_max = 1e-6;
-    const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+    const SqpResult r =
+        SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
     for (const IterationRecord &row : r.history) {
         if (row.sqp->qp_solved.value_or(false)) {
             EXPECT_LE(row.sqp->regularization_dual, 1e-6 * (1.0 + 1e-12));
@@ -365,7 +371,7 @@ TEST(Tu0SchurBorder, ZeroIsAValidSettingAndTheSolveStillConverges) {
         SqpOptions o;
         o.qp.max_schur_border_dimension = cap;
         o.common.max_iterations = 100;
-        return SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
+        return SqpSolver(with_sqp_walk(o)).solve(detail::problem_ref(model), model.start_point());
     };
     const SqpResult def = run(128);
     const SqpResult zero = run(0);

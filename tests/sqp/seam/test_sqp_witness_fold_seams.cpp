@@ -63,8 +63,11 @@
 #include <hven/trace/trace.h>
 
 #include "qp/support/witness_view.h"
+#include "support/sqp_walk.h"
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 using detail::NlpModel;
@@ -216,7 +219,7 @@ SiteTally sweep(const char *name, const NlpModel &model, const SqpOptions &opts,
 }
 
 SqpOptions silent() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = Verbosity::kSilent;
     return o;
 }

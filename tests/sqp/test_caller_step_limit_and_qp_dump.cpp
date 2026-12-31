@@ -41,10 +41,13 @@
 #include "qp/support/qp_as_nlp_model.h"
 #include "qp/support/qp_dump.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
 
 using hven::detail::QpSolveOverrides;
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 namespace fs = std::filesystem;
@@ -380,7 +383,7 @@ TEST(QpDump, RestorationQpsAreRecordedInTheAttachedLedger) {
         }
     };
     Problem p(std::make_shared<Inf>());
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = Verbosity::kSilent;
     SqpSolver s(o);
     Ledger led;
@@ -424,7 +427,7 @@ SqpOptions hs071_dump_options(const fs::path &dir, QpDumpPolicy policy) {
 TEST(QpDump, EveryWalkSolveRoundTripsThroughTheLoaderToItsStatusAndObjective) {
     TempDir dir("all");
     Problem p(std::make_shared<hven_model_tests::Hs071Problem>());
-    SqpSolver s(hs071_dump_options(dir.path, QpDumpPolicy::kAll));
+    SqpSolver s(with_sqp_walk(hs071_dump_options(dir.path, QpDumpPolicy::kAll)));
     const SqpResult r = s.solve(p, hven_model_tests::hs071_start());
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
     const std::vector<fs::path> files = dump_files(dir.path);

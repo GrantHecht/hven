@@ -45,10 +45,13 @@
 
 #include "qp/support/qp_as_nlp_model.h"
 #include "sqp/support/unproved_infeasibility.h"
+#include "support/sqp_walk.h"
 
 using namespace hven::detail;
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 using test_support::QpAsNlpModel;
@@ -139,7 +142,7 @@ Vec vec2(double a, double b) {
 }
 
 SqpOptions quiet() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = hven::Verbosity::kSilent;
     // THE SEAM'S FORCED FAILURE KEEPS THE OPTIMAL STEP in `qs.x` -- a failure no
     // real walk hands back -- so the failed-subproblem step would simply
@@ -504,7 +507,7 @@ class CubicRiseModel : public NlpModel {
 };
 
 SqpOptions failure_step_options() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.row_scaling = false; // the seam's forced point is in the engine's variables
     o.trust_region_initial = 1.0;
@@ -2823,7 +2826,7 @@ SqpResult solve_box_corner(const std::vector<double> &replacement) {
     QpAsNlpModel model = box_corner_model();
     Seam::replace_optimal_walk_steps = 1;
     Seam::replacement_step = replacement;
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.trust_region_initial = 10.0; // the first step (0.5, 0) is not radius-limited
     return SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
@@ -2913,7 +2916,7 @@ QpAsNlpModel box_edge_model() {
 }
 
 SqpOptions box_options() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.trust_region_initial = 10.0; // no step below is radius-limited
     return o;

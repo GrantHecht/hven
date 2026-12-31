@@ -39,8 +39,11 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using hven::BackendError;
 using hven::Index;
@@ -99,7 +102,7 @@ IpmOptions backend_seam_ipm() {
 }
 
 SqpOptions backend_seam_sqp() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = Verbosity::kSilent;
     o.linear.dense_policy = hven::linear::DensePolicy::kNever;
     return o;

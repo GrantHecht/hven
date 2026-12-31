@@ -62,8 +62,11 @@
 #include "model/support/hs071_problem.h"
 #include "model/support/hs_problems.h"
 #include "sqp/support/unproved_infeasibility.h"
+#include "support/sqp_walk.h"
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using hven::CallbackAction;
 using hven::CallbackScope;
@@ -426,7 +429,7 @@ TEST(StopPollSeam, T3ALadderStopScoresItsPointIntoTheBestTracker) {
 // ===========================================================================
 
 SqpOptions quiet_sqp(QpMode mode) {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = Verbosity::kSilent;
     o.qp_mode = mode;
     return o;

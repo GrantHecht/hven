@@ -33,6 +33,7 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/sqp_walk.h"
 
 namespace {
 
@@ -123,7 +124,7 @@ hven::IpmResult ipm_solve(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
 
 hven::SqpResult sqp_solve(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
                           const Eigen::VectorXd &x0) {
-    hven::SqpOptions o;
+    hven::SqpOptions o = hven::test_support::with_sqp_walk();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.linear.dense_policy = policy;
     hven::SqpSolver solver(o);

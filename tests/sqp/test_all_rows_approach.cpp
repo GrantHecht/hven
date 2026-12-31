@@ -18,7 +18,11 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "support/sqp_walk.h"
+
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 #if defined(HVEN_HAS_QP_KERNEL)
 
@@ -105,7 +109,7 @@ SqpResult solve(const NlpModel &model, Engine engine, double radius,
     if (form == HessianForm::kWindow) {
         opts.advanced.max_lbfgs_full_memory_dimension = 0;
     }
-    SqpSolver solver(opts);
+    SqpSolver solver(engine != Engine::kWalk ? opts : with_sqp_walk(opts));
     if (engine != Engine::kWalk) {
         SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }

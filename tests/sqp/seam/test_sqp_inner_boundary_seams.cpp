@@ -41,10 +41,13 @@
 
 #include "../src/kkt/numeric_refusal.h"
 #include "sqp/support/two_variable_models.h"
+#include "support/sqp_walk.h"
 
 using namespace hven::detail;
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 using Ladder = detail::testing::SqpLadderSeam;
@@ -80,7 +83,7 @@ struct FactorReset {
 };
 
 SqpOptions quiet() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.verbosity = Verbosity::kSilent;
     o.common.max_iterations = 200;
     o.column_scaling = SqpColumnScaling::kOff;
@@ -362,7 +365,7 @@ void expect_kernel_sum(const MainKernelCounts &k) {
 // `interrupted` receives the solver's partial result when the solve throws.
 SqpResult solve(const Arranged &s, TwoVariableModel &model, const std::function<void()> &arm,
                 TraceSink *sink = nullptr, SqpResult *interrupted = nullptr) {
-    SqpSolver solver(s.options);
+    SqpSolver solver(s.kernel ? s.options : with_sqp_walk(s.options));
     if (s.kernel) {
         SqpSolverAccess::impl(solver).use_active_set_kernel(true);
     }

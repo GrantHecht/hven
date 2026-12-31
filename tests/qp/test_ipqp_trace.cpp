@@ -19,6 +19,9 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using hven::detail::QpSolveOverrides;
 
@@ -769,7 +772,7 @@ TEST(IpqpTrace, FallbackVerdictEventsReproduceThePartitionCountersWithoutAFilter
         SqpOptions o;
         o.qp_mode = QpMode::kIpqp;
         o.common.max_iterations = 60;
-        SqpSolver driver(o);
+        SqpSolver driver(with_sqp_walk(o));
         driver.attach_trace(&sink);
         const SqpResult s =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());

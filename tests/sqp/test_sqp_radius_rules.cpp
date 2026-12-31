@@ -31,6 +31,9 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
@@ -148,7 +151,7 @@ class RadiusCarried : public ::testing::TestWithParam<Strategy> {};
 TEST_P(RadiusCarried, AnAcceptedStepCarriesItsRadiusOn) {
     for (const int number : {6, 76}) {
         const auto p = make_hs(number);
-        const SqpResult r = SqpSolver(options(GetParam()))
+        const SqpResult r = SqpSolver(with_sqp_walk(options(GetParam())))
                                 .solve(detail::problem_ref(*p.model), p.model->start_point());
         ASSERT_EQ(r.status, SolveStatus::kOptimal) << "HS" << number;
         EXPECT_NEAR(r.f, p.f_star, 1e-6 * std::max(1.0, std::fabs(p.f_star))) << number;

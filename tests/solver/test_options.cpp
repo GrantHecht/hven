@@ -59,10 +59,13 @@
 
 #include "model/support/hs071_problem.h"
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
 
 using namespace hven::detail;
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using hven::CommonOptions;
 using hven::IpmAcceptanceMode;
@@ -724,7 +727,7 @@ TEST(Options, SqpTheInFlightGuardClearsWhenAnExceptionLeavesTheSolve) {
 // The pin is over the WHOLE sequence, not a count: every label is
 // `<prefix>_qp_<i>` for its own position i, and all of them are distinct.
 TEST(Options, SqpAnOptionReplacementDoesNotRestartTheLedgerLabelSequence) {
-    SqpSolver d(sqp_default());
+    SqpSolver d(with_sqp_walk(sqp_default()));
     hven::Ledger ledger;
     d.attach_ledger(&ledger, "chain");
 

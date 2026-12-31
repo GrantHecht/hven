@@ -41,7 +41,11 @@
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/trace.h>
 
+#include "support/sqp_walk.h"
+
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
@@ -1700,6 +1704,7 @@ TEST(SqpEvaluationErrors, TheBoundPriceOutlivesAGradientMissingInTheFinalMeasure
     cases[2].def = refuted_and_no_better(1e-9, 1e4);
     for (FinalCase &c : cases) {
         SCOPED_TRACE(c.label);
+        c.options = with_sqp_walk(c.options);
         c.options.advanced.max_restoration_escapes = 0;
         // No negative curvature reaches the subproblems, so the phase keeps v = 0.
         c.options.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
@@ -2204,7 +2209,7 @@ TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeE
     for (const FinalCase &c : restored_cases()) {
         // The limit that the first phase meets after it has moved away from its start: among the
         // first ones after the iteration that asks for it, counted on a solve without a limit.
-        SqpOptions o = c.options;
+        SqpOptions o = with_sqp_walk(c.options);
         int asked = 0;
         {
             hven::detail::SqpSolverImpl solver(o);
@@ -2284,7 +2289,7 @@ TEST(SqpEvaluationErrors, ALimitInsideARestorationDoesNotHideAPointThatCannotBeE
 TEST(SqpEvaluationErrors, AStopInsideARestorationStaysAStop) {
     for (const FinalCase &c : restored_cases()) {
         const auto stopped = [&](const std::shared_ptr<RecordingNlp> &nlp, PhaseSink &sink) {
-            hven::detail::SqpSolverImpl solver(c.options);
+            hven::detail::SqpSolverImpl solver(with_sqp_walk(c.options));
             solver.attach_trace(&sink);
             solver.set_iteration_callback(
                 [](const hven::IterationEvent &e) {
@@ -2449,7 +2454,7 @@ TEST(SqpEvaluationErrors, AnOverflowIsNotTakenForTheMissingObjectiveBesideIt) {
             };
             PhaseSink sink;
             sink.on_phase_end = [&](int) { armed = true; };
-            const SqpResult r = run_native(nlp, SqpOptions{}, &sink);
+            const SqpResult r = run_native(nlp, with_sqp_walk(), &sink);
             // At the phase's last point, and where that one carries no verdict also at its best.
             EXPECT_EQ(r.evaluation_errors.count, overflow ? 2 : 1);
             if (overflow) {

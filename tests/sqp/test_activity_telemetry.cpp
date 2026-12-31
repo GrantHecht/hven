@@ -37,6 +37,9 @@
 #include "model/support/hs_problems.h"
 #include "qp/support/qp_as_nlp_model.h"
 #include "qp/support/ssn_fixtures.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace hven {
 namespace {
@@ -440,7 +443,7 @@ TEST(ActivityTelemetry, TheFourFoldsAreTheRowsOwnSumAndPeaks) {
         const HsProblem p = make_hs(number);
         SqpOptions opts = telemetry_opts();
         opts.common.max_iterations = 200;
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         Index total = 0;

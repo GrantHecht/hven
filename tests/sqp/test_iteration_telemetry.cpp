@@ -25,7 +25,11 @@
 
 #include <hven/hven.h>
 
+#include "support/sqp_walk.h"
+
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 // f = sum_j w_j (x_j - c_j)^2, linear equalities A x = b. Exact quadratic model: the QP predicts
@@ -681,7 +685,7 @@ TEST(IterationTelemetry, RowWorkTotalsReconcileWithTheSolvesCounters) {
 TEST(IterationTelemetry, ALadderRowsTotalsDominateItsLastRungAndItsOwnShare) {
     auto m = std::make_shared<InconsistentBoxed>();
     Problem p(m);
-    SqpOptions o = silent();
+    SqpOptions o = with_sqp_walk(silent());
     SqpSolver s(o);
     const SqpResult r = s.solve(p, Vec{{0.5, 0.5}});
     ASSERT_GE(r.counters.elastic_activations, 1) << "premise: the main QP is infeasible";

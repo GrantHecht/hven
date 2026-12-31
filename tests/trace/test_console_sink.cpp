@@ -43,8 +43,11 @@
 
 #include "model/support/hs071_problem.h"
 #include "support/ipm_v020_search.h"
+#include "support/sqp_walk.h"
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 using hven_model_tests::hs071_start;
@@ -228,7 +231,7 @@ std::string sqp_transcript(const ConsoleTraceSink::Format &format, Index *iterat
     Capture capture;
     ConsoleTraceSink sink(format, capture.file());
     Problem problem(std::make_shared<Hs071Problem>());
-    SqpSolver solver{SqpOptions{}};
+    SqpSolver solver{with_sqp_walk()};
     solver.attach_trace(&sink);
     const SqpResult result = solver.solve(problem, hs071_start());
     EXPECT_EQ(result.status, SolveStatus::kOptimal);

@@ -83,6 +83,9 @@
 #include "model/support/hs_problems.h"
 #include "qp/support/witness_view.h"
 #include "sqp/support/nlp_kkt_check.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using namespace hven;
 using hven::Index;
@@ -237,7 +240,7 @@ std::vector<Expect> refactorize_table() {
 }
 
 SqpOptions options_for(const Expect &e, QpWorkingSetAlgebra alg) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = e.max_iter;
     opts.qp.working_set_algebra = alg;
     return opts;

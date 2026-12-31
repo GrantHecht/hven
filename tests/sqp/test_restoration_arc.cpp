@@ -25,10 +25,14 @@
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "support/sqp_walk.h"
+
 // by-value model callbacks, as every analytic fixture in this directory
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
 namespace hven {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 using detail::check_restoration_second_order;
@@ -493,7 +497,7 @@ void expect_the_solve_to_go_on(bool kernel) {
     m.x0_ = Vec{{1.5, 1.5}};
     SqpOptions o;
     o.common.max_iterations = 200;
-    SqpSolver s(o);
+    SqpSolver s(kernel ? o : with_sqp_walk(o));
     if (kernel) {
         detail::SqpSolverAccess::impl(s).use_active_set_kernel(true);
     }

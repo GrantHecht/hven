@@ -134,6 +134,7 @@
 #include "model/support/scale_problems.h"
 #include "model_surface_kkt.h"
 #include "sqp/support/nlp_kkt_check.h"
+#include "support/sqp_walk.h"
 
 using namespace hven::detail;
 
@@ -1363,7 +1364,7 @@ inline const CorpusCell *find_cell(const std::string &id) {
 namespace detail {
 
 inline SqpOptions corpus_options() {
-    SqpOptions opts;
+    SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.common.optimality_tol = kKktTol;
     opts.common.feasibility_tol = kFeasTol;
     opts.common.max_iterations = kMajorMaxIter;

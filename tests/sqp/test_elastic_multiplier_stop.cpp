@@ -17,10 +17,14 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "support/sqp_walk.h"
+
 using namespace hven;
 using namespace hven::detail;
 
 namespace {
+
+using hven::test_support::with_sqp_walk;
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
 
@@ -534,7 +538,7 @@ TEST(ElasticMultiplierStop, AWholeSolveTakesTheStepOfTheLastRungThatHelps) {
 
 TEST(ElasticMultiplierStop, TheWalksLadderDoesNotHaveIt) {
     const Hs19 m;
-    SqpSolver s(silent());
+    SqpSolver s(with_sqp_walk(silent()));
     const std::vector<SqpElasticLadderRow> ladders =
         ladders_of(s.solve(problem_ref(m), m.start_point()));
     ASSERT_EQ(ladders.size(), 2U);

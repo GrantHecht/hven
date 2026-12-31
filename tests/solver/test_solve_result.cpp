@@ -42,6 +42,7 @@
 #include "model/support/hs071_problem.h"
 #include "model/support/hs_problems.h"
 #include "support/ipm_v020_search.h"
+#include "support/sqp_walk.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -1483,7 +1484,7 @@ TEST(SolveWork, Hs071InteriorPointSecondSolveHasTheHandCountedWork) {
 
 TEST(SolveWork, Hs071SqpHasTheHandCountedWork) {
     hven::Problem problem(std::make_shared<hven_model_tests::Hs071Problem>());
-    hven::SqpSolver solver{hven::SqpOptions{}};
+    hven::SqpSolver solver{hven::test_support::with_sqp_walk()};
     const Vec x0 = hven_model_tests::hs071_start();
     const hven::SqpResult r = solver.solve(problem, x0);
     ASSERT_EQ(r.status, hven::SolveStatus::kOptimal);

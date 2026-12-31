@@ -29,6 +29,9 @@
 
 #include "model/support/hs_problems.h"
 #include "qp/support/ipqp_test_support.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 using hven::detail::QpSolveOverrides;
 
@@ -54,14 +57,14 @@ Index tier_entries(const IpqpCounters &c) {
 }
 
 SqpOptions ipm_options() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.qp_mode = QpMode::kIpqp;
     o.common.max_iterations = 60;
     return o;
 }
 
 SqpOptions walk_options() {
-    SqpOptions o;
+    SqpOptions o = with_sqp_walk();
     o.common.max_iterations = 60;
     return o;
 }
@@ -286,7 +289,7 @@ TEST(IpqpDispatch, TheRoutingTableIsExercisedAndItsIdentitiesHoldOnEverySolve) {
     for (int number : hs_numbers()) {
         SCOPED_TRACE(fmt::format("HS{}", number));
         auto p = make_hs(number);
-        SqpSolver driver(ipm_options());
+        SqpSolver driver(with_sqp_walk(ipm_options()));
         const SqpResult s =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         const IpqpCounters &c = s.counters.diagnostics.ipqp;
@@ -555,7 +558,7 @@ TEST(IpqpDispatch, NoNegativeFacePriceEscapesUnderKIpmEither) {
     for (int number : hs_numbers()) {
         SCOPED_TRACE(fmt::format("HS{}", number));
         auto p = make_hs(number);
-        SqpSolver driver(ipm_options());
+        SqpSolver driver(with_sqp_walk(ipm_options()));
         const SqpResult s =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
@@ -1192,13 +1195,13 @@ TEST(IpqpDispatch, KIpmAndKWalkAgreeOnTheAnswerAcrossTheHsBattery) {
         SCOPED_TRACE(fmt::format("HS{}", number));
 
         auto walk_p = make_hs(number);
-        SqpSolver walk_driver(walk_options());
+        SqpSolver walk_driver(with_sqp_walk(walk_options()));
         const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_p.model),
                                                  (*walk_p.model).start_point());
         ASSERT_EQ(walk.status, SolveStatus::kOptimal);
 
         auto ipm_p = make_hs(number);
-        SqpSolver ipm_driver(ipm_options());
+        SqpSolver ipm_driver(with_sqp_walk(ipm_options()));
         const SqpResult ipm =
             ipm_driver.solve(hven::detail::problem_ref(*ipm_p.model), (*ipm_p.model).start_point());
         ASSERT_EQ(ipm.status, SolveStatus::kOptimal);

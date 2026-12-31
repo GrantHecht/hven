@@ -12,6 +12,9 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_walk.h"
+
+using hven::test_support::with_sqp_walk;
 
 namespace hven {
 namespace {
@@ -26,7 +29,7 @@ TEST(SqpBackendAnalysisTally, CoversTheCountedAnalysesOnThePlatformSession) {
         opts.linear.dense_policy = hven::linear::DensePolicy::kNever;
         opts.common.max_iterations = 60;
         const HsProblem p = make_hs(hs);
-        SqpSolver driver(opts);
+        SqpSolver driver(with_sqp_walk(opts));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         EXPECT_GE(sol.counters.diagnostics.backend_symbolic_analyses, 1);
@@ -38,7 +41,7 @@ TEST(SqpBackendAnalysisTally, CoversTheCountedAnalysesOnThePlatformSession) {
 }
 
 TEST(SqpBackendAnalysisTally, TheDenseArmPaysNoPlatformAnalysis) {
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.linear.dense_policy = hven::linear::DensePolicy::kAlways;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(43);
@@ -57,7 +60,7 @@ TEST(SqpBackendAnalysisTally, TheDenseArmPaysNoPlatformAnalysis) {
 TEST(SqpBackendAnalysisTally, OneEqualityRowPaysNoPlatformAnalysis) {
     for (const int hs : {6, 28}) {
         SCOPED_TRACE(hs);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         const HsProblem p = make_hs(hs);
         SqpSolver driver(opts);
         const SqpResult sol =
@@ -92,7 +95,7 @@ TEST(SqpBackendSolveTally, PartitionsTheSolvesAndEveryComponentIsReachable) {
             opts.common.max_iterations = 60;
             opts.qp.working_set_algebra = algebra;
             const HsProblem p = make_hs(hs);
-            SqpSolver driver(opts);
+            SqpSolver driver(with_sqp_walk(opts));
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
             const SqpCounters &c = sol.counters;

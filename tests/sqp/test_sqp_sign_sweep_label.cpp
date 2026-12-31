@@ -19,7 +19,11 @@
 #include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/hven.h>
 
+#include "support/sqp_walk.h"
+
 namespace sqp_sign_sweep_test {
+
+using hven::test_support::with_sqp_walk;
 namespace {
 
 using hven::SolveStatus;
@@ -185,7 +189,7 @@ void expect_the_status_holds_at_the_returned_prices(int rows, const Scaling &s) 
 
     for (const bool tier : {true, false}) {
         SCOPED_TRACE(std::string(s.label) + (tier ? "" : ", no acceptable tier"));
-        SqpOptions o = tier ? quiet() : no_acceptable_tier();
+        SqpOptions o = with_sqp_walk(tier ? quiet() : no_acceptable_tier());
         set_scaling(o, s);
         const SqpResult r = solve(model, o);
         expect_scaled(r, s);
@@ -408,7 +412,7 @@ TEST(SqpSignSweepLabel, OptimalHoldsAtTheReturnedMultipliersInEveryModeAndScalin
 
 TEST(SqpSignSweepLabel, AWarmStartThatConvergesAtOnceIsHeldToTheSameTest) {
     const auto model = std::make_shared<SharedColumn>(50);
-    const SqpResult r = solve_from_the_signed_prices(model, quiet());
+    const SqpResult r = solve_from_the_signed_prices(model, with_sqp_walk(quiet()));
     ASSERT_EQ(r.counters.factorizations, 0) << "premise: converged before any subproblem";
     ASSERT_EQ(r.counters.diagnostics.ssn.ssn_sign_swept, 50);
     ASSERT_TRUE((r.x.array() == 0.0).all());
@@ -491,7 +495,7 @@ TEST(SqpSignSweepLabel, ACutWithinTheToleranceKeepsOptimal) {
     for (const Scaling &s : {kUnscaled, kColumns}) {
         SCOPED_TRACE(s.label);
         const auto model = std::make_shared<SharedColumn>(1);
-        SqpOptions o = quiet();
+        SqpOptions o = with_sqp_walk(quiet());
         set_scaling(o, s);
         const SqpResult r = solve(model, o);
         expect_scaled(r, s);
@@ -508,7 +512,7 @@ TEST(SqpSignSweepLabel, TheConvergedPointIsReturnedWhateverReturnBestSays) {
     for (const Scaling &s : {kUnscaled, kColumns}) {
         SCOPED_TRACE(s.label);
         const auto model = std::make_shared<SharedColumn>(50);
-        SqpOptions o = no_acceptable_tier();
+        SqpOptions o = with_sqp_walk(no_acceptable_tier());
         set_scaling(o, s);
         const SqpResult plain = solve(model, o);
         o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
@@ -540,7 +544,7 @@ TEST(SqpSignSweepLabel, AnAcceptableLabelHoldsAtTheReturnedPrices) {
     for (const Scaling &s : {kUnscaled, kColumns}) {
         for (const double tier : {kTight, kLoose}) {
             SCOPED_TRACE(std::string(s.label) + ", tier " + std::to_string(tier));
-            SqpOptions o = quiet();
+            SqpOptions o = with_sqp_walk(quiet());
             set_scaling(o, s);
             o.common.optimality_tol = 1e-9;
             o.qp.max_iterations = 3;
@@ -590,7 +594,7 @@ TEST(SqpSignSweepLabel, AnAcceptableLabelReadsTheBoundProductsAtTheReturnedPrice
         o.advanced.qp_failure_step = false;
         o.column_scaling = hven::SqpColumnScaling::kOff;
         const auto solve_with = [&](double price, double row_price) {
-            SqpSolver solver(o);
+            SqpSolver solver(kernel ? o : with_sqp_walk(o));
             if (kernel) {
                 hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
             }
@@ -651,7 +655,7 @@ TEST(SqpSignSweepLabel, AnAcceptableLabelReadsTheReturnedBoundMultipliers) {
         o.qp.max_iterations = 2;
         o.advanced.qp_failure_step = false;
         o.trust_region_initial = 0.11;
-        SqpSolver solver(o);
+        SqpSolver solver(kernel ? o : with_sqp_walk(o));
         if (kernel) {
             hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
         }
@@ -681,7 +685,7 @@ TEST(SqpSignSweepLabel, AnAcceptableLabelReadsTheReturnedBoundMultipliers) {
 TEST(SqpSignSweepLabel, ALoweredStatusAndAFailedFinalMeasurement) {
     for (const bool tier : {true, false}) {
         SCOPED_TRACE(tier ? "acceptable" : "stalled");
-        SqpOptions o = tier ? quiet() : no_acceptable_tier();
+        SqpOptions o = with_sqp_walk(tier ? quiet() : no_acceptable_tier());
         o.row_scaling = false;
         o.column_scaling = hven::SqpColumnScaling::kAlways;
         const auto clean_model = std::make_shared<SharedColumn>(50);
