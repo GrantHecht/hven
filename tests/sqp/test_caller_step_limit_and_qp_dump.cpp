@@ -221,7 +221,7 @@ TEST(CallerStepLimit, AlwaysScalingMovesAnAngleFarWithoutItAndWithinTheBoundWith
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(static_cast<int>(mode));
         Vec x0;
-        SqpOptions off = synth_options(mode, SqpColumnScaling::kAlways);
+        SqpOptions off = with_sqp_walk(synth_options(mode, SqpColumnScaling::kAlways));
         const SqpResult r_off = solve_synth(4.0, off, &x0);
         ASSERT_TRUE(r_off.scaling.columns_active) << "premise: Always scales the columns";
         ASSERT_GT(r_off.scaling.column_spread, 1e3) << "premise: the weak columns are amplified";
@@ -1314,7 +1314,7 @@ TEST(QpRowAccuracyCap, MainSolvesCarryKappaTimesHkUnderTheOptionAndNoCapWithoutI
     for (const bool on : {false, true}) {
         SCOPED_TRACE(on);
         TempDir dir(on ? "rac_on" : "rac_off");
-        SqpOptions o = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
+        SqpOptions o = with_sqp_walk(hs071_dump_options(dir.path, QpDumpPolicy::kAll));
         if (on) {
             o.experimental.set("qp.converged_refinement", "true");
         }

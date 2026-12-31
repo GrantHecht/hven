@@ -7591,7 +7591,7 @@ TEST(SqpSolverCrashBasis, SeedsTheWholeAnalyticActiveSetAtABoundaryStart) {
     constexpr Index kN = 64;
     BoundaryStartModel model(kN, /*n_wrong=*/0);
 
-    SqpOptions cold;
+    SqpOptions cold = with_sqp_walk();
     cold.common.max_iterations = 30;
     SqpSolver plain(cold);
     const SqpResult off = plain.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -7669,7 +7669,7 @@ TEST(SqpSolverCrashBasis, AnOverGenerousSeedCostsMoreThanNoSeed) {
 // (solve, hand the warm object back, re-solve) rather than on a synthetic one.
 TEST(SqpSolverCrashBasis, IsInertOnAWarmIngest) {
     const HsProblem p = make_hs(33); // one of the four HS starts that DO seed
-    SqpOptions base;
+    SqpOptions base = with_sqp_walk();
     base.common.max_iterations = 60;
 
     SqpSolver first(base);
@@ -7774,7 +7774,7 @@ TEST(SqpSolverCrashBasis, SeededIngestWithNoActivityHintStillArmsTheCrashBasis) 
     constexpr Index kN = 64;
     BoundaryStartModel model(kN, /*n_wrong=*/0);
 
-    SqpOptions crash;
+    SqpOptions crash = with_sqp_walk();
     crash.common.max_iterations = 30;
     crash.advanced.crash_basis = true;
 
@@ -13923,7 +13923,7 @@ TEST(SqpSolverCertifiedFallback,
 TEST(SqpSolverCertifiedFallback, E1TheDependentInconsistentPairIsCertifiedByTheEqualityBasis) {
     for (QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(static_cast<int>(mode));
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.qp_mode = mode;
         opts.common.max_iterations = 60;
         opts.advanced.equality_basis = true;

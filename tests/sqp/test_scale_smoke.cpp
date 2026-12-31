@@ -794,7 +794,9 @@ TEST(ScaleF7Slow, EmptyWindowColdSolveAtOneMillionVariables) {
 
     ASSERT_LT(kP, model.p_activation()); // the empty-window branch, by construction
 
-    const SqpOptions opts = f7_smoke_options();
+    // This test measures the walk, as the n = 10^4 sibling does: its counters are the walk's, and
+    // the problem is far above the active-set kernel's limit (docs/known-limitations.md, 43).
+    const SqpOptions opts = with_sqp_walk(f7_smoke_options());
     SqpSolver driver(opts);
     Ledger ledger;
     driver.attach_ledger(&ledger, "f7_1e6_empty");

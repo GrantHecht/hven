@@ -1675,7 +1675,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel) {
     for (Run &run : runs) {
         SCOPED_TRACE(fmt::format("trust_region_min {:g}", run.tr_min));
         InfeasibleCircleLineModel model(1.0, 0.0);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // dense-default flip
         opts.trust_region_min = run.tr_min;
         FunnelLog log;
@@ -2325,7 +2325,7 @@ run_every_qp_mode_reaches_the_certified_answer_past_the_ladder(hven::linear::Den
     for (const QpMode mode : kSeedModes) {
         SCOPED_TRACE(seed_mode_name(mode));
         InfeasibleCircleLineModel model;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();                // the walk is its QpMode::kWalk arm
         opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
         opts.linear.dense_policy = policy;
         opts.qp.independent_working_set = dense;
@@ -2428,7 +2428,7 @@ TEST(SqpSolverRestorationSeed, TheLaddersExhaustionRequestsThePhaseDenseArm) {
 // `reduced` is false at any exhaustion, so only the measurement can tell.
 TEST(SqpSolverRestorationSeed, AWorseElasticCandidateIsRefusedOnTheSameModel) {
     InfeasibleCircleLineModel model;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     opts.advanced.equality_basis = false;
     opts.common.max_iterations = 200;
@@ -2473,7 +2473,7 @@ TEST(SqpSolverRestorationSeed, AZeroElasticStepIsNotACandidate) {
     for (const QpMode mode : kSeedModes) {
         SCOPED_TRACE(seed_mode_name(mode));
         BoxBlockedEqualityModel model;
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk();
         opts.qp_mode = mode;
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -2494,7 +2494,7 @@ TEST(SqpSolverRestorationSeed, AZeroElasticStepIsNotACandidate) {
 // before any query, and without reclassifying the trial's own.
 TEST(SqpSolverRestorationSeed, ANonFiniteEvaluationAtTheCandidateIsRefused) {
     NanAwayFromStartModel model;
-    SqpOptions opts;
+    SqpOptions opts = with_sqp_walk();
     opts.common.max_iterations = 60;
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -3138,7 +3138,7 @@ static void run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(
     hven::linear::DensePolicy policy, [[maybe_unused]] const std::string &arm) {
     InfeasibleCircleLineModel model;
 
-    SqpOptions roomy;
+    SqpOptions roomy = with_sqp_walk(); // the arms are the walk's two linear algebras
     roomy.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     roomy.advanced.equality_basis = false;
@@ -3235,7 +3235,7 @@ static void
 run_the_sub_status_discriminates_at_one_parent_status(hven::linear::DensePolicy policy,
                                                       [[maybe_unused]] const std::string &arm) {
     RunawayValleyModel valley;
-    SqpOptions valley_options;
+    SqpOptions valley_options = with_sqp_walk();
     valley_options.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     valley_options.advanced.equality_basis = false;
@@ -3305,7 +3305,7 @@ run_the_sub_status_discriminates_at_one_parent_status(hven::linear::DensePolicy 
     // parent lends it and returns `kIterationLimit` with h still above
     // feas_tol, so the parent reports that status as its own.
     InfeasibleCircleLineModel circle;
-    SqpOptions circle_options;
+    SqpOptions circle_options = with_sqp_walk();
     circle_options.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     circle_options.advanced.equality_basis = false;

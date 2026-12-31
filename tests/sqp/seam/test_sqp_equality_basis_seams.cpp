@@ -31,7 +31,9 @@
 
 #include "qp/support/qp_as_nlp_model.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
 
+using hven::test_support::with_sqp_walk;
 using namespace hven::detail;
 
 namespace {
@@ -105,7 +107,7 @@ TEST(SqpEqualityBasisSeam, T6WithoutTheHandOffF9IsNotFoundInfeasible) {
         for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
             SCOPED_TRACE(static_cast<int>(mode));
             SCOPED_TRACE(static_cast<int>(policy));
-            SqpOptions o = opts_for(mode);
+            SqpOptions o = with_sqp_walk(opts_for(mode));
             o.linear.dense_policy = policy;
             // The control arm: the seam off reproduces F9.
             Seam::disable_hand_off = false;
@@ -252,7 +254,7 @@ TEST(SqpEqualityBasisSeam, T8RefusedWarmProbeIsCountedAndDegradesTheWarmLevel) {
                              Vec::Zero(11));
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(static_cast<int>(mode));
-        const SqpOptions o = opts_for(mode);
+        const SqpOptions o = with_sqp_walk(opts_for(mode));
         Seam::warm_probe_forward_tol = 0.0;
         SqpSolver first(o);
         const SqpResult cold = first.solve(hven::detail::problem_ref(model), (model).start_point());

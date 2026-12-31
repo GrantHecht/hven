@@ -401,7 +401,7 @@ TEST(SqpSignSweepLabel, OptimalHoldsAtTheReturnedMultipliersInEveryModeAndScalin
                 SCOPED_TRACE(std::string("rows ") + std::to_string(rows) + ", mode " +
                              std::to_string(static_cast<int>(mode)) + ", " + s.label);
                 const auto model = std::make_shared<SharedColumn>(rows);
-                SqpOptions o = quiet();
+                SqpOptions o = with_sqp_walk(quiet());
                 set_scaling(o, s);
                 o.qp_mode = mode;
                 expect_the_label_holds_at_the_returned_multipliers(*model, solve(model, o));

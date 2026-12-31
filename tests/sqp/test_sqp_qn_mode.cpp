@@ -1402,7 +1402,7 @@ TEST(SqpQpSecondOrder, QuasiNewtonReportsAreLiftedAndDeclaredUnderEveryQpMode) {
             test_support::HsProblem hs = make_hs(43);
             SqpOptions o = qn ? qn_options() : SqpOptions{};
             o.qp_mode = mode;
-            SqpSolver driver(o);
+            SqpSolver driver(with_sqp_walk(o));
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(*hs.model), hs.model->start_point());
             expect_records_carry_the_report(sol);

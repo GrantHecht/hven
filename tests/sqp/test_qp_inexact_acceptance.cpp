@@ -39,6 +39,7 @@
 #include "qp/support/qp_as_nlp_model.h"
 #include "qp/support/qp_dump.h"
 #include "support/route_reference.h"
+#include "support/sqp_walk.h"
 
 namespace hven {
 namespace {
@@ -50,6 +51,7 @@ using detail::QpInexactVerdict;
 using detail::QpProblem;
 using detail::QpSolution;
 using detail::TerminalCertificate;
+using hven::test_support::with_sqp_walk;
 using R = QpCertificateRefusal;
 
 const double kNaN = std::numeric_limits<double>::quiet_NaN();
@@ -788,7 +790,7 @@ TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDispositio
             x0(i) = std::clamp(x0(i), d.qp.lower(i), d.qp.upper(i));
         }
         const test_support::QpAsNlpModel model(d.qp, x0);
-        SqpOptions opts;
+        SqpOptions opts = with_sqp_walk(); // the dump and the accepted rows are the walk's
         opts.common.verbosity = Verbosity::kSilent;
         int accepted = 0;
         int refused = 0;

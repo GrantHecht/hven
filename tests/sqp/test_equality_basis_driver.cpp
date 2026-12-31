@@ -708,7 +708,7 @@ TEST(SqpEqualityBasis, F9ZeroStepAtAnInconsistencyHandsOffToTheLadder) {
             SCOPED_TRACE(static_cast<int>(policy));
             SqpOptions o = opts_for(mode);
             o.linear.dense_policy = policy;
-            SqpSolver solver(o);
+            SqpSolver solver(with_sqp_walk(o));
             const SqpResult res =
                 solver.solve(hven::detail::problem_ref(model), (model).start_point());
 #if HVEN_TEST_ROUTE_REFERENCE

@@ -76,9 +76,11 @@
 #include <hven/warmstart/warm_start.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/sqp_walk.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
+using hven::test_support::with_sqp_walk;
 } // namespace
 
 namespace {
@@ -441,7 +443,7 @@ TEST(WarmProtocol, MultipliersOnlySeedResolvesSeededOnSqp) {
         SCOPED_TRACE("qp_mode ordinal " + std::to_string(static_cast<int>(mode)));
 
         SqpView view(exported.problem);
-        SqpSolver driver{quiet_sqp(mode)};
+        SqpSolver driver{with_sqp_walk(quiet_sqp(mode))};
         const SqpResult out = driver.solve(hven::detail::problem_ref(*view.bridge), x0, seed);
 
         // THE BEHAVIOUR CHANGE (design 2.7 item (5)): previously an empty
@@ -469,7 +471,7 @@ TEST(WarmProtocol, MultipliersOnlySeedResolvesSeededOnSqp) {
         // multipliers, which is exactly what the seed supplied and what makes
         // this solve different from the cold one.
         SqpView cold_view(exported.problem);
-        SqpSolver cold_driver{quiet_sqp(mode)};
+        SqpSolver cold_driver{with_sqp_walk(quiet_sqp(mode))};
         const SqpResult cold = cold_driver.solve(hven::detail::problem_ref(*cold_view.bridge), x0);
         ASSERT_FALSE(out.history.empty());
         ASSERT_FALSE(cold.history.empty());
