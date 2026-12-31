@@ -717,8 +717,9 @@ struct KernelResult {
     std::optional<FinishedPoint> finished;
     /// Set if the solve left a point that had passed the four tests, because the objective fell
     /// from there, and ended without an answer: the point, its labels, sides and multipliers are
-    /// returned, with kInexact, kSecondOrderUnverified and DescentSearch::kGivenBack. The basis
-    /// layer is then at another point, and after an error it is not to be used again.
+    /// returned, with kInexact, kSecondOrderUnverified and DescentSearch::kGivenBack, or kStopped
+    /// if the step from it has left an equality row. The basis layer is then at another point, and
+    /// after an error it is not to be used again.
     std::optional<ReplacedEnd> replaced;
     /// Set if the solve left such a point and the end returned is another one: how far the
     /// objective falls from the last point left to x, exact and rounded down; 0 where it does not

@@ -49,6 +49,7 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/callback_rows.h>
 #include <hven/detail/solver/kernel_solve_scope.h>
+#include <hven/detail/solver/result_message.h>
 #include <hven/detail/solver/return_best.h>
 #include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/column_scaling.h>
@@ -983,9 +984,8 @@ std::string end_clause(const EndCheckCounts &end, SolveStatus status) {
         if (end.f_left_behind) {
             clause = fmt::format(
                 "the solve had an optimal end with the objective {:.10g}, went on from it because "
-                "the quadratic subproblem there could still fall by negative curvature, and has "
-                "reached feasible points with a lower objective since",
-                *end.f_left_behind);
+                "{} there, and has reached feasible points with a lower objective since",
+                *end.f_left_behind, kWayDownFound);
             if (end.still_falling) {
                 clause += "; the objective was still falling";
             }
@@ -1006,8 +1006,8 @@ std::string end_clause(const EndCheckCounts &end, SolveStatus status) {
         clause = "second order not verified: the Hessian could not be evaluated at the final point";
         break;
     case EndWord::kWayDownLeft:
-        clause = "second order not verified: the quadratic subproblem at the final point can still "
-                 "fall by negative curvature, so the point may be no local minimizer";
+        clause = fmt::format("second order not verified: {} at the final point", kWayDownFound) +
+                 ", so the point may be no local minimizer";
         break;
     }
     if (end.kept_end_returned) {

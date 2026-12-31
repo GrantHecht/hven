@@ -353,7 +353,7 @@ struct KernelQpAnswer {
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     /// cert::SecondOrderEvidence::columns_aside: `report` says nothing of these variables.
     Index columns_aside = 0;
-    /// Whether the objective can still fall from the kernel's last point, where only the second
+    /// What the search for a way down from the kernel's last point has found, where only the second
     /// order was not verified.
     kernel::DescentSearch search = kernel::DescentSearch::kNotAsked;
     kernel::DescentSearchCounters searched; ///< of the last solve

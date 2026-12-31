@@ -181,7 +181,7 @@ TEST_F(SecondOrderRelease, ABlockedLabelDoesNotHideAnother) {
 
     Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
     r = solve(blocked_twice({0.0, 1.0}, 0.0), {-1.0, -1.0});
-    expect_left(r, {0.5, 0.0}, Search::kSeenNotMade);
+    expect_left(r, {0.5, 0.0}, Search::kStopped);
     EXPECT_EQ(r.search.searches_blocked, 1);
     EXPECT_EQ(r.search.searches_blocked_others, 1);
 }
@@ -225,15 +225,47 @@ TEST_F(SecondOrderRelease, ACurvatureOfNoSizeIsHarmless) {
     EXPECT_EQ(r.search.labels, 1);
 }
 
-// The same up to the row, but beyond it the side of x is far away: a way down is seen.
+// The same up to the row, but beyond it the side of x is far away: the word stays open.
 TEST_F(SecondOrderRelease, AFallWithinTheToleranceIsNotMade) {
     Qp q{{{1.0}}, {{-kInf, 1e-5}}, {{0.0, 1e3}}};
     q.cost = {0.0};
     from({0.0}, {S::kNonbasic, S::kBasic});
     const KernelResult r = solve(q, {-1e-6});
-    expect_left(r, {0.0}, Search::kSeenNotMade);
+    expect_left(r, {0.0}, Search::kStopped);
     EXPECT_EQ(r.search.too_small, 1);
     EXPECT_EQ(r.search.blocked_at_zero, 0);
+}
+
+// With a slope of the size that counts as 0, x = 0 is the one minimizer: up to the row the
+// objective rises, by 9e-9 x - 5e-6 x^2 on [0, 1e-3]. It would fall only beyond the row.
+TEST_F(SecondOrderRelease, NoWayDownIsSaidWhereTheObjectiveRises) {
+    Qp q{{{1.0}}, {{-kInf, 1e-3}}, {{0.0, 1e3}}};
+    q.cost = {9e-9};
+    from({0.0}, {S::kNonbasic, S::kBasic});
+    expect_left(solve(q, {-1e-5}), {0.0}, Search::kStopped);
+}
+
+// The slack of the row x = 5e-10 is basic, and x misses the row by that much, within the tolerance.
+// Off the row the objective falls to either side. The step to the row is made if it gains enough,
+// but it is no way down of the problem, whether it is made, given back or not made.
+TEST_F(SecondOrderRelease, AWayOffAnEqualityRowIsNotSaidToBeOne) {
+    Qp q{{{1.0}}, {{5e-10, 5e-10}}, {{-1.0, 1.0}}};
+    q.cost = {0.0};
+    from({0.0}, {S::kTemporary, S::kBasic});
+    KernelResult r = solve(q, {-1.0});
+    expect_left(r, {0.0}, Search::kStopped);
+    EXPECT_EQ(r.search.too_small, 2);
+    expect_optimal(solve(q, {-1e3}), {5e-10});
+
+    Phase::on_entering = [](EnteringColumn &c) { c.allowed = false; };
+    r = solve(q, {-1e3});
+    expect_left(r, {0.0}, Search::kStopped);
+    EXPECT_GE(r.search.no_column, 1);
+    int asked = 0;
+    Phase::on_entering = [&](EnteringColumn &c) { c.allowed = c.allowed && ++asked == 1; };
+    r = solve(q, {-1e3});
+    EXPECT_EQ(r.search.kept, 1);
+    expect_left(r, {0.0}, Search::kStopped);
 }
 
 TEST_F(SecondOrderRelease, NoStepWithoutItsTests) {
@@ -244,7 +276,7 @@ TEST_F(SecondOrderRelease, NoStepWithoutItsTests) {
     { // the descent
         Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
         const KernelResult r = solve(q, {-1.0});
-        expect_left(r, {0.0}, Search::kSeenNotMade);
+        expect_left(r, {0.0}, Search::kStopped);
         EXPECT_EQ(r.search.no_descent, 1);
         Phase::reset();
     }
@@ -277,7 +309,7 @@ TEST_F(SecondOrderRelease, AnObjectiveWithoutALowerLimitIsSaid) {
 
     Phase::refuses_ray = [] { return true; };
     r = solve(q, {-1.0});
-    expect_left(r, {0.0}, Search::kSeenNotMade);
+    expect_left(r, {0.0}, Search::kStopped);
     EXPECT_EQ(r.search.not_unbounded, 1);
     EXPECT_EQ(r.optimality.unbounded_withheld, 0);
 }
@@ -733,13 +765,13 @@ TEST_F(AnInexactDirection, TheRateOfTheSlackIsRead) {
         expect_left(solve_told(entry, 1.5e-8), {0.0, 0.0}, Search::kNoneFound);
     }
     expect_optimal(solve_told(2.0, 3e-8), {1.0, -0x1p30});
-    expect_left(solve_told(1.0, 3e-8), {0.0, 0.0}, Search::kSeenNotMade);
+    expect_left(solve_told(1.0, 3e-8), {0.0, 0.0}, Search::kStopped);
 }
 
 // A direction that takes the slack the wrong way says nothing of its way, and so not that the
 // curvature is harmless.
 TEST_F(AnInexactDirection, WithoutAWayOfTheSlackNothingIsHarmless) {
-    expect_left(solve_told(-0.1, 1e-10), {0.0, 0.0}, Search::kSeenNotMade);
+    expect_left(solve_told(-0.1, 1e-10), {0.0, 0.0}, Search::kStopped);
 }
 
 // The factors are made anew within the search, because a solution of it is wrong also after its

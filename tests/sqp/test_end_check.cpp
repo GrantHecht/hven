@@ -12,11 +12,13 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <Eigen/Dense>
 #include <gtest/gtest.h>
 
 #include <hven/core/errors.h>
@@ -30,6 +32,7 @@
 #include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver_types.h>
 
+#include "qp/support/qp_dump.h"
 #include "qp/support/two_free_on_a_chain.h"
 #include "sqp/support/curve_through_points.h"
 #include "sqp/support/quadratic_models.h"
@@ -596,7 +599,7 @@ TEST(EndCheck, WhereEveryTrialFailsTheEndIsReturned) {
         EXPECT_EQ(r.end.left, 0);
         EXPECT_EQ(r.counters.restoration_entries, 0); // the least radius asks for none here
         EXPECT_EQ(r.end.word, EndWord::kWayDownLeft);
-        EXPECT_TRUE(says(r, "can still fall by negative curvature")) << r.message;
+        EXPECT_TRUE(says(r, "found a way down by negative curvature")) << r.message;
         EXPECT_FALSE(says(r, "went on")) << r.message;
     }
 }
@@ -919,6 +922,93 @@ TEST(EndCheck, AWayDownAlongAChainOfRowsIsFound) {
     EXPECT_GE(r.end.left, 1);
     // All controls at one side: x_k = k, so (20 + 2870 - 40 * 400) / 2.
     EXPECT_NEAR(r.f, -6555.0, 1e-6);
+}
+
+// 9e-9 x - k x^2 / 2 for x >= 0 and the row x <= 1e-3: the slope counts as 0, and x = 0 is the one
+// minimizer all the same. The objective would be lower only beyond the row.
+TEST(EndCheck, AMinimizerBesideARowIsNotSaidToBeLeft) {
+    using hven::test_support::QuadraticRows;
+    for (const double k : {1e-6, 1e-5}) {
+        SCOPED_TRACE(k);
+        std::vector<QuadraticRows::Row> row{{Mat::Zero(1, 1), Vec::Ones(1), -1e-3}};
+        QuadraticRows m(Mat::Constant(1, 1, -k), Vec::Constant(1, 9e-9), Vec::Zero(1),
+                        std::move(row), 0);
+        m.lo(0) = 0.0;
+        const Solved r = solve(m);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal);
+        EXPECT_EQ(r.x(0), 0.0);
+        EXPECT_EQ(r.end.asked, 1);
+        EXPECT_EQ(r.end.word, EndWord::kNotVerified);
+        EXPECT_FALSE(says(r, "found a way down")) << r.message;
+    }
+}
+
+/// x'Hx/2 + g'x over the equality rows A x = 0 and the bounds of a dumped subproblem.
+struct OnTheRowsOfADump final : NlpModel {
+    SpMatRM h, whole, a;
+    Vec g, lo, up;
+    explicit OnTheRowsOfADump(const detail::QpProblem &qp)
+        : h(qp.H), whole(qp.H.selfadjointView<Eigen::Upper>()), a(qp.Ae), g(qp.g), lo(qp.lower),
+          up(qp.upper) {}
+    Index n() const override { return g.size(); }
+    Index me() const override { return a.rows(); }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return 0.5 * x.dot(whole * x) + g.dot(x); }
+    Vec eval_grad(const Vec &x) const override { return whole * x + g; }
+    Vec eval_ce(const Vec &x) const override { return a * x; }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_jac_e(const Vec &) const override { return a; }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, n()); }
+    SpMatRM eval_hess(const Vec &, double sigma, const Vec &, const Vec &) const override {
+        return sigma * h;
+    }
+    const Vec &lower() const override { return lo; }
+    const Vec &upper() const override { return up; }
+    Vec start_point() const override { return Vec::Zero(n()); }
+};
+
+// The check's own subproblem from the polish of a Brachistochrone by direct collocation, its
+// gradient without the part along the rows, so that 0 is a strict minimizer. Off some rows that
+// have no price the curvature is negative. From starts a little off the rows, or along them, a
+// check that added the rows one at a time left some of them out, and in about half of these cases
+// it took the way off such a row for a way down.
+TEST(EndCheck, BesideAMinimizerOnRowsNoWayDownIsSaid) {
+    const auto dump =
+        hven::test_support::load_qp_dump(HVEN_SQP_FIXTURES "/brachistochrone_polish.txt");
+    OnTheRowsOfADump m(dump.qp);
+    const Mat q = Eigen::HouseholderQR<Mat>(Mat(m.a).transpose()).householderQ();
+    const Mat along = q.rightCols(m.n() - m.me());
+    m.g -= along * (along.transpose() * m.g);
+    const Eigen::SelfAdjointEigenSolver<Mat> curvature(along.transpose() * (m.whole * along));
+    ASSERT_GT(curvature.eigenvalues()(0), 2e-3) << "premise: a strict minimizer";
+
+    SqpSolver s = solver(options());
+    const SqpResult end = s.solve(problem_ref(m), m.start_point());
+    ASSERT_EQ(end.status, SolveStatus::kOptimal) << end.message;
+    std::mt19937_64 numbers(3);
+    const auto random = [&](Index size) {
+        Vec v(size);
+        for (double &entry : v) {
+            entry = static_cast<double>(numbers()) / 0x1p63 - 1.0;
+        }
+        return v;
+    };
+    for (const auto &[on_the_rows, length] :
+         {std::pair{false, 1e-9}, std::pair{false, 3e-9}, std::pair{false, 1e-8},
+          std::pair{true, 1e-8}, std::pair{true, 3e-8}}) {
+        for (int k = 0; k < 6; ++k) {
+            SCOPED_TRACE(::testing::Message() << (on_the_rows ? "along the rows by " : "off by ")
+                                              << length << ", start " << k);
+            Vec e = on_the_rows ? Vec(along * random(along.cols())) : random(m.n());
+            e *= length / e.lpNorm<Eigen::Infinity>();
+            const SqpResult r = s.solve(problem_ref(m), e, end.warm_start);
+            EXPECT_EQ(r.status, SolveStatus::kOptimal);
+            EXPECT_EQ(r.iterations, 0) << "premise: the start passes the first-order test";
+            EXPECT_EQ(detail::SqpSolverAccess::impl(s).kernel_counts().end.word,
+                      EndWord::kQpPassed);
+            EXPECT_EQ(r.message.find("found a way down"), std::string::npos) << r.message;
+        }
+    }
 }
 
 // x^2/2 + y^2/2 - 2 x y + (x^2 + y^2)^2/4 over x, y >= 0: the way down from 0 needs both variables,
@@ -1648,7 +1738,7 @@ TEST(EndCheck, TheSameEndIsNotLeftTwice) {
     EXPECT_EQ(r.end.left, 1);
     EXPECT_EQ(r.end.withheld, 1);
     EXPECT_EQ(r.end.word, EndWord::kWayDownLeft);
-    EXPECT_TRUE(says(r, "can still fall by negative curvature")) << r.message;
+    EXPECT_TRUE(says(r, "found a way down by negative curvature")) << r.message;
 }
 
 // The mode that takes every step unseen, and goes back to its best iterate when the steps do not

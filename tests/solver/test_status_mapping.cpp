@@ -386,13 +386,15 @@ TEST(StatusMapping, SqpMessageNamesAWayDownThatWasLeft) {
     };
     EXPECT_EQ(message(SolveStatus::kOptimal, true),
               message(SolveStatus::kOptimal, false) +
-                  "; the last quadratic subproblem ended where its objective can still fall by "
-                  "negative curvature, so the point may be no local minimizer");
+                  "; a test in double precision found a way down by negative curvature in the "
+                  "quadratic subproblem solved last, so the point may be no local minimizer");
     for (const bool left : {false, true}) { // one clause, the one about this point
-        EXPECT_EQ(message(SolveStatus::kOptimal, left, true),
-                  message(SolveStatus::kOptimal, false) +
-                      "; a quadratic subproblem found a way down from here by negative curvature, "
-                      "and no step along it was accepted, so the point may be no local minimizer");
+        EXPECT_EQ(
+            message(SolveStatus::kOptimal, left, true),
+            message(SolveStatus::kOptimal, false) +
+                "; a test in double precision found a way down by negative curvature in the "
+                "quadratic subproblem at this point, and no step along it was accepted, so the "
+                "point may be no local minimizer");
     }
     for (const SolveStatus s :
          {SolveStatus::kIterationLimit, SolveStatus::kStalled, SolveStatus::kInfeasible}) {

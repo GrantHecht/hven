@@ -59,9 +59,9 @@ enum class DescentSearch : std::uint8_t {
     kNotAsked,      ///< there is no such label, or the end does not need it
     kNoneFound,     ///< the curvature of each label takes away less than the tolerance allows
     kBlockedAtZero, ///< at least one label has a way down, and each such way has length 0
-    kStopped,       ///< the search is not complete
-    kSeenNotMade,   ///< a label has a way down, and the step along it was not made
-    kGivenBack,     ///< a step was made, the solve ended worse, and the point before it is returned
+    kStopped,       ///< the search is not complete, or no step has shown the fall of a way down
+    kSeenNotMade,   ///< a step that holds every row and side lowers the objective; it was not made
+    kGivenBack,     ///< it was made, the solve ended worse, and the point before it is returned
 };
 
 /// The reading of a point at which nothing was left to release, or at which the optimality phase
@@ -97,7 +97,7 @@ struct FinishedPoint {
     /// count: only if `weakly_held` is empty.
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::SecondOrderEvidence evidence;
-    /// Whether the objective can still fall from here.
+    /// What the search for a way down from here has found.
     DescentSearch search = DescentSearch::kNotAsked;
 };
 

@@ -191,6 +191,7 @@ Solve::Work Solve::ask_label(Index l, bool known, const FinishedEnd &e, AskedLab
     bool undecided = false; // the sign of the curvature stays open
     Index ways = 0;
     Index blocked = 0;
+    Index falls = 0;
     for (int turn = 0; turn < (held ? 2 : 1); ++turn) {
         if (turn > 0) {
             for (double &v : two_.direction) {
@@ -227,6 +228,7 @@ Solve::Work Solve::ask_label(Index l, bool known, const FinishedEnd &e, AskedLab
         }
         ++ways;
         blocked += down.blocked ? 1 : 0;
+        falls += down.falls ? 1 : 0;
         longest = std::max(longest, down.length);
     }
     // THE WORD ASKS MORE THAN THE STEP: the lower end of the curvature, over the whole way that the
@@ -237,8 +239,8 @@ Solve::Work Solve::ask_label(Index l, bool known, const FinishedEnd &e, AskedLab
     }
     found.ways += ways;
     found.blocked += blocked;
-    found.seen = found.seen || ways > blocked;
-    found.complete = found.complete && measured && !undecided;
+    found.seen = found.seen || falls > 0;
+    found.complete = found.complete && measured && !undecided && ways == blocked + falls;
     return Work::kTerminal;
 }
 
@@ -281,6 +283,11 @@ Solve::Work Solve::step_down(Index q, bool known, const cert::LineModel &model,
     const Stop stop{side.label, sides_at_[at(first)]};
     const double alpha = ratio.blocker >= 0 ? ratio.step : optimality_step_to(side, ratio.limit);
     way.length = std::max(way.length, alpha);
+    // An equality row that is not held is met only within its tolerance. The step may use that, but
+    // its fall can be the price of the row's residual, and is no word on a way between the sides.
+    const bool off_a_row = std::ranges::any_of(sides_, [&](const HardSide &s) {
+        return s.row && p_.fixed(s.label) && rate_beyond_noise(s.rate, norm.value);
+    });
     if (!(alpha > 0.0) || step_may_be_zero(side)) {
         way.blocked = true;
         ++c.blocked_at_zero;
@@ -315,6 +322,7 @@ Solve::Work Solve::step_down(Index q, bool known, const cert::LineModel &model,
         ++c.no_descent;
         return Work::kTerminal;
     }
+    way.falls = !off_a_row;
     // Only so is a side added.
     if (stop.label != q && two_.reduced.position(stop.label) < 0) {
         two_.carried = q;
@@ -334,6 +342,7 @@ Solve::Work Solve::step_down(Index q, bool known, const cert::LineModel &model,
         return Work::kTerminal;
     }
 
+    e.finished.search = way.falls ? DescentSearch::kGivenBack : DescentSearch::kStopped;
     keep_end(e);
     trace(TraceKind::kEnter, q, two_.multiplier[at(q)]);
     const LabelState from = state(q);
@@ -457,7 +466,6 @@ void Solve::give_kept_end() {
     out_.bound_multipliers = std::move(kept_->bound_multipliers);
     out_.multiplier_state = MultiplierState::kTested;
     out_.finished = std::move(kept_->finished);
-    out_.finished->search = DescentSearch::kGivenBack;
     end(KernelStatus::kInexact, KernelReason::kSecondOrderUnverified);
     out_.basis_reason = kept_->basis_reason;
 }

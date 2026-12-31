@@ -556,7 +556,7 @@ class Solve : private SolveVectors {
         BasisReason unread;
     };
     // What the labels asked so far have shown: ways down by curvature, those of length 0 among
-    // them, whether another one was not used, and whether every sign and size was decided.
+    // them, whether the objective is lower at the end of another one, and whether all was decided.
     struct AskedLabels {
         Index ways = 0;
         Index blocked = 0;
@@ -564,8 +564,9 @@ class Solve : private SolveVectors {
         bool complete = true;
     };
     struct WayDown {
-        bool blocked = false;
-        double length = 0.0; // to the first side
+        bool blocked = false; // of length 0
+        bool falls = false;   // the step to the first side holds every equality row, and falls
+        double length = 0.0;  // to the first side
     };
     // At a finished point whose second order is not verified. kTerminal: the point stands, and
     // `finished.search` says what was found. Otherwise a label has been released with its step, or

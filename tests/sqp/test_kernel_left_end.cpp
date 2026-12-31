@@ -292,7 +292,7 @@ TEST(KernelLeftEnd, AStepThatIsTakenBackLeavesTheWayDown) {
     EXPECT_GE(r.counters.nonfinite_step_rollbacks, 1) << "the premise";
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_TRUE(r.x.isZero(0.0));
-    EXPECT_TRUE(says(r, "can still fall by negative curvature")) << r.message;
+    EXPECT_TRUE(says(r, "found a way down by negative curvature")) << r.message;
 }
 
 // No region has a better point: the solve ends optimal where the region can shrink no further,

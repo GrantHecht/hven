@@ -1500,7 +1500,7 @@ enum class EndWord : std::uint8_t {
     kDiagonalNotAsked,
     kNotVerified,  ///< no answer that says anything, or no budget for the question
     kNotEvaluated, ///< the Hessian could not be evaluated there, or is not finite
-    kWayDownLeft,  ///< a way down by negative curvature was seen, and the solve ends here
+    kWayDownLeft,  ///< a test found a way down by negative curvature, and the solve ends here
     kGoesOn,       ///< no end: the way down is a trial step
 };
 /// Whether the check has passed, or was not needed for a diagonal Hessian.

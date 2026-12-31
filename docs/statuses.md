@@ -607,14 +607,15 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 
   Two remarks in the message say what is not known of the second order; the status stays `kOptimal`
   with both. `second order not verified`: the check settled nothing, or the budget or the Hessian
-  for it was missing, or the check saw a way down and no step along it was accepted, or the solve
-  went on from this point and came back to it because it found no better end. `second order passed a
-  test in double precision, not proved`: the check found no way down, but one can be hidden, by
-  rounding, above all with several free variables, or by a price just above the size that counts as
-  0. The experimental key `sqp.certify_second_order` asks for a proof of the statement below. Where
-  one is found, or with `qp.hessian_known_convex`, this second remark is left out. With a
-  quasi-Newton Hessian the key does nothing where the model reads positive definite (the Hessian is
-  then declared convex, so no proof is asked for), and acts as usual where it does not.
+  for it was missing, or a test in double precision found a way down here and no step along it was
+  accepted, or the solve went on from this point and came back to it because it found no better end.
+  `second order passed a test in double precision, not proved`: the check found no way down, but one
+  can be hidden, by rounding, above all with several free variables, or by a price just above the
+  size that counts as 0. The experimental key `sqp.certify_second_order` asks for a proof of the
+  statement below. Where one is found, or with `qp.hessian_known_convex`, this second remark is
+  left out. With a quasi-Newton Hessian the key does nothing where the model reads positive definite
+  (the Hessian is then declared convex, so no proof is asked for), and acts as usual where it does
+  not.
 
   If the solve goes on, the earlier point is kept. A later optimal point is returned instead of it
   if its objective is lower, or, where the check has passed or was not needed there, if it is higher

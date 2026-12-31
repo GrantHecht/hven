@@ -9,6 +9,7 @@
 
 #include <exception>
 #include <string>
+#include <string_view>
 
 #include <hven/core/solver_status.h>
 #include <hven/solver/solve_result.h>
@@ -20,6 +21,11 @@ struct SqpResult;
 } // namespace hven
 
 namespace hven::detail {
+
+/// What a message says of a way down, in every clause about one; each adds which subproblem it was.
+/// It names the test and claims no more: that the subproblem falls there is not proved.
+inline constexpr std::string_view kWayDownFound =
+    "a test in double precision found a way down by negative curvature in the quadratic subproblem";
 
 /// @brief The message of an interior-point solve.
 /// @param result The engine's result (status, returned_best_iterate).
@@ -48,8 +54,8 @@ std::string ipm_result_message(const SolveResult &result, StopReason reason,
 /// @param inner_failures The inner solves that ended in an exception and were answered as failed
 ///        ones (InnerFailures::clause()), whatever the status; a clause after the status' words,
 ///        empty adds nothing.
-/// @param descent_left The last subproblem was left at a point from which its objective can still
-///        fall by negative curvature (MainKernelCounts::descent_left). Read on kOptimal only, which
+/// @param descent_left The last subproblem was left at a point from which a test had found a way
+///        down by negative curvature (MainKernelCounts::descent_left). Read on kOptimal only, which
 ///        claims the first order: the clause says what is known beyond it.
 /// @param way_down_refused A subproblem at the returned point went down by negative curvature, and
 ///        no step along it was taken (MainKernelCounts::way_down_refused). Its clause stands in the
