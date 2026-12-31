@@ -187,6 +187,7 @@ target_sources(hven PRIVATE
     sqp/driver/sqp_qp_engines.cpp  # sqp_solver.cpp's class: solves a QP on one of the engines, with its options
     sqp/driver/sqp_qp_failure.cpp  # sqp_solver.cpp's class: what follows a subproblem without a usable answer
     sqp/driver/sqp_record.cpp  # sqp_solver.cpp's class: counters, history rows, trace lines and events
+    sqp/driver/sqp_restoration.cpp  # sqp_solver.cpp's class: the restoration phase: a solve of the feasibility problem
     sqp/driver/sqp_scaled_solve.cpp  # sqp_solver.cpp's class: the solve in scaled variables, and the way back
     sqp/driver/sqp_solver.cpp
     sqp/driver/sqp_start.cpp  # sqp_solver.cpp's class: the start of a solve: start point, warm start, first evaluation
@@ -380,7 +381,7 @@ endif()
 # formed at once; the low-rank Hessian check and products added qp/low_rank_hessian.cpp, likewise.
 # Every source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the
 # per-source history is in docs/build.md, "History: the source count".
-set(_hven_expected_source_count 112)
+set(_hven_expected_source_count 113)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.
