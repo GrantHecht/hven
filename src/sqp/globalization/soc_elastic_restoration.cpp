@@ -459,14 +459,14 @@ kernel::KernelStart detail::widen_start(const ElasticQp &e, const QpProblem &qp,
     out.x.resize(n + ns, 0.0);
     state.insert(state.begin() + after, ns, kernel::LabelState::kNonbasic);
     side.insert(side.begin() + after, ns, kernel::NonbasicSide::kLower);
-    // `label` is that of the row, `missing` b - a'x, `entry` the slack's in the row.
-    const auto place = [&](std::size_t label, Index col, double missing, double entry,
-                           kernel::NonbasicSide at) {
+    // `label` is that of the row, `gap` b - a'x, `entry` the slack's in the row.
+    const auto place = [&, &state = state, &side = side](std::size_t label, Index col, double gap,
+                                                         double entry, kernel::NonbasicSide at) {
         const auto slack = static_cast<std::size_t>(col);
-        if (!(std::abs(missing) > row_limit) || !(missing / entry > 0.0)) {
+        if (!(std::abs(gap) > row_limit) || !(gap / entry > 0.0)) {
             return;
         }
-        out.x[slack] = std::min(missing / entry, e.qp.upper(col));
+        out.x[slack] = std::min(gap / entry, e.qp.upper(col));
         const bool basic = state[label] == kernel::LabelState::kBasic;
         state[slack] = basic ? kernel::LabelState::kBasic : kernel::LabelState::kSuperbasic;
         if (basic) {
