@@ -67,7 +67,7 @@ WITNESS = "src/qp/walk/stationarity_witness.cpp"
 SQP = {"MF1": "src/sqp/driver/sqp_solver.cpp",
        "MF2": "src/sqp/driver/sqp_solver.cpp",
        "MF3": "src/sqp/driver/sqp_solver.cpp",
-       "MF4": "src/sqp/driver/sqp_solver.cpp",
+       "MF4": "src/sqp/driver/sqp_elastic_ladder.cpp",
        "MF5": "src/sqp/driver/sqp_solver.cpp"}
 EXE_OF_SUITE = {"StationarityWitness": "hven_qp_tests", "QpWitnessSeam": "hven_qp_seam_tests",
                 "SqpWitnessFold": "hven_sqp_seam_tests"}

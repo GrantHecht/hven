@@ -60,10 +60,6 @@ std::optional<IpqpSeed> build_ipqp_staged_seed(const WarmStart &data, Index n, I
 Vec prox_center_lambda(const detail::EqualityBasis *basis, const Vec &lambda_e, const Vec &lambda_i,
                        bool &lift_ok, detail::InnerFailures *failures);
 
-// ---- sqp_elastic_ladder.cpp ------------------------------------------------------------------
-
-void corrupt_optimal_answer(QpSolution &qs);
-
 // ---- sqp_subproblem.cpp ----------------------------------------------------------------------
 
 struct EqualityRefresh {

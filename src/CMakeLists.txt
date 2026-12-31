@@ -182,6 +182,7 @@ target_sources(hven PRIVATE
     sqp/assembly_eval_seam.cpp
     sqp/continuation.cpp
     sqp/curvature_excess.cpp  # what a fall owes to negative curvature, in exact sums
+    sqp/driver/sqp_elastic_ladder.cpp  # sqp_solver.cpp's class: the elastic form of a subproblem over rising penalty weights
     sqp/driver/sqp_evaluation.cpp  # sqp_solver.cpp's class: measures a point: model values, KKT residuals, prices
     sqp/driver/sqp_record.cpp  # sqp_solver.cpp's class: counters, history rows, trace lines and events
     sqp/driver/sqp_scaled_solve.cpp  # sqp_solver.cpp's class: the solve in scaled variables, and the way back
@@ -376,7 +377,7 @@ endif()
 # formed at once; the low-rank Hessian check and products added qp/low_rank_hessian.cpp, likewise.
 # Every source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the
 # per-source history is in docs/build.md, "History: the source count".
-set(_hven_expected_source_count 108)
+set(_hven_expected_source_count 109)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.
