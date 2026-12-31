@@ -1090,7 +1090,7 @@ TEST(SqpSolverContract, RejectsUnusableOptionsAndStartPoints) {
 //   (c) is THE LIVE-PATH ARM. It goes through driver.solve(), and the box is
 //       the one mis-sized return that still reaches a driver-owned check
 //       there: require_declared_box, at the model-taking entries in
-//       src/sqp/sqp_solver.cpp, which runs before the model is wrapped in
+//       src/sqp/driver/sqp_solver.cpp, which runs before the model is wrapped in
 //       a bridge so that this two-block message is the one that fires.
 //   (d) is the control for all of the above.
 // The solve path's rejection of the OTHER mis-sized returns has moved to the

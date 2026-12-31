@@ -28,7 +28,7 @@
 //
 // The `detail::` free functions and constants above SsnEngine (the
 // safeguard constants, ssn_fb, ssn_inertia_verdict, the row/bound/norm
-// types) stay inline in the header: tests, bench, src/sqp/sqp_solver.cpp
+// types) stay inline in the header: tests, bench, src/sqp/driver/
 // and include/hven/detail/warmstart/crossover.h name them directly, and this
 // TU inlines them exactly as before.
 //

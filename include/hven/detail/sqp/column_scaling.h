@@ -81,7 +81,7 @@
 //   * The caller receives x, z, lambda and every terminal residual in ITS units, the
 //     residuals re-measured on its own model at the returned point.
 //   * A kOptimal needs, beside the scaled test, the CALLER-unit feasibility
-//     <= feas_tol (sqp/sqp_solver.cpp, the convergence test).
+//     <= feas_tol (sqp/driver/sqp_termination.cpp, the convergence test).
 
 #include <optional>
 

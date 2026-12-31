@@ -16,8 +16,9 @@ std::optional<QpConvexityBasis> qp_convexity_basis(const QpProblem &qp) {
     // kStructural's ground is "FINITE, exactly diagonal, nonnegative". hessian_is_nonneg_diagonal
     // alone passes a +inf diagonal entry (!(+inf >= 0.0) is false). Every engine entry refuses a
     // non-finite H (QpProblem::validate_values), and the SQP driver refuses a non-finite
-    // subproblem before any engine runs (subproblem_data_finite, src/sqp/sqp_solver.cpp); the
-    // report requires finiteness itself all the same, as it is callable on any QpProblem.
+    // subproblem before any engine runs (subproblem_data_finite,
+    // src/sqp/driver/sqp_evaluation.cpp); the report requires finiteness itself all the same, as it
+    // is callable on any QpProblem.
     for (Index r = 0; r < qp.H.outerSize(); ++r) {
         for (SpMatRM::InnerIterator it(qp.H, r); it; ++it) {
             if (!std::isfinite(it.value())) {

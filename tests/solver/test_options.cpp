@@ -133,7 +133,7 @@ static_assert(std::is_nothrow_move_assignable_v<IpmSolver>,
 // swap has already committed, so a throwing move assignment there would leave
 // the new engine standing beside the old options. This assert is what makes
 // that argument checkable: add a field whose move assignment can throw and the
-// build fails here, pointing at src/sqp/sqp_solver.cpp's set_options().
+// build fails here, pointing at src/sqp/driver/sqp_solver.cpp's set_options().
 static_assert(std::is_nothrow_move_assignable_v<hven::SqpOptions>,
               "SqpSolver::set_options() commits the options after the engine swap on the "
               "strength of this");

@@ -112,7 +112,7 @@ struct IpqpRestartTraceEvent {
 };
 
 /// @brief The section 2.3 routing chain's destination for this subproblem
-/// (schema `ipqp.route`). Driver-emitted (sqp_solver.cpp's kIpqp arm): the
+/// (schema `ipqp.route`). Driver-emitted (sqp_qp_engines.cpp's kIpqp arm): the
 /// engine itself has no notion of refine/ssn/walk.
 struct IpqpRouteTraceEvent {
     IpqpTraceRouteTarget to = IpqpTraceRouteTarget::kWalk;

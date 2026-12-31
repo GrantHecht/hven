@@ -23,7 +23,7 @@
 //
 // The `detail::` free functions above QpEngine (the iteration cap, the inertia
 // verdict, the ride constants, the hot-start fingerprints) stay inline in the
-// header: tests, bench and src/sqp/sqp_solver.cpp call them directly, and
+// header: tests, bench and src/sqp/driver/ call them directly, and
 // this TU inlines them exactly as before.
 //
 // FP arithmetic crosses this TU boundary under ONE uniform flag regime on both

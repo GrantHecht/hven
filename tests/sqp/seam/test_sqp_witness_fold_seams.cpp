@@ -30,7 +30,7 @@
 // carries. Each fixture asserts its site contributed at least one read (which proves only that
 // the site took part in the run, not a per-site share of the fields); the fold-site map is
 //
-//     main subproblem   kDispatch     src/sqp/sqp_solver.cpp, mj.qs fold
+//     main subproblem   kDispatch     src/sqp/driver/sqp_major.cpp, mj.qs fold
 //     elastic rung      kElasticRung  run_elastic_ladder, qs_e fold
 //     restoration       depth 2       fold_phase, phase fold
 //     cap retry         kCapRetry     the iteration-limit retry, `retried` fold
