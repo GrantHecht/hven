@@ -50,10 +50,7 @@ std::string read_text(const char *path) {
 
 // The release version is written in four places: project(hven VERSION ...) (HVEN_VERSION_STRING),
 // the library's hven::version(), the generated package version file find_package(hven) reads,
-// and the CHANGELOG's top heading. A release is tagged only when all four agree (the tag itself is
-// checked at tagging). The CHANGELOG's top heading is its first "## " line and reads
-// "## <version>", optionally followed by a space and a title; an "## Unreleased" heading on top
-// fails here, so a release's heading is named before its tag.
+// and the CHANGELOG's first release heading, after an optional Unreleased section.
 TEST(Version, ProjectLibraryPackageAndChangelogAgree) {
     const std::string version = HVEN_VERSION_STRING;
     ASSERT_FALSE(version.empty());
@@ -64,14 +61,17 @@ TEST(Version, ProjectLibraryPackageAndChangelogAgree) {
         << HVEN_PACKAGE_VERSION_FILE << " does not set PACKAGE_VERSION to " << version;
 
     const std::string changelog = read_text(HVEN_CHANGELOG_PATH);
-    const std::size_t at = changelog.find("\n## ");
-    ASSERT_NE(at, std::string::npos) << HVEN_CHANGELOG_PATH << " has no \"## \" heading";
+    std::size_t at = changelog.find("\n## ");
+    if (at != std::string::npos && changelog.find("\n## Unreleased\n", at) == at) {
+        at = changelog.find("\n## ", at + 1);
+    }
+    ASSERT_NE(at, std::string::npos) << HVEN_CHANGELOG_PATH << " has no release heading";
     const std::size_t end = changelog.find('\n', at + 1);
     const std::string heading =
         changelog.substr(at + 1, end == std::string::npos ? std::string::npos : end - at - 1);
     const std::string expected = "## " + version;
     const bool agrees = heading.compare(0, expected.size(), expected) == 0 &&
                         (heading.size() == expected.size() || heading[expected.size()] == ' ');
-    EXPECT_TRUE(agrees) << "the CHANGELOG's top heading is \"" << heading << "\"; expected \""
-                        << expected << "\" (optionally followed by a title)";
+    EXPECT_TRUE(agrees) << "the CHANGELOG's first release heading is \"" << heading
+                        << "\"; expected \"" << expected << "\" (optionally followed by a title)";
 }

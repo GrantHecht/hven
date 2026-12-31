@@ -126,6 +126,8 @@ case_ options-dump-fixture-change fail "printf 'a = 2\n' > tests/solver/fixtures
 case_ sizeof-pin-change fail "printf 'static_assert(sizeof(S) == 8);\n' > tests/solver/test_options_dump.cpp"
 says_ sizeof-pin-change "a sizeof pin is edited in tests/solver/test_options_dump.cpp: static_assert(sizeof(S) == 4); -> static_assert(sizeof(S) == 8);"
 case_ manifest-change fail "printf 'layout sizeof hven::S 8\n' > tests/compat/manifest/v0.2.0.txt"
+case_ manifest-add pass "printf 'layout sizeof hven::S 4\\n' > tests/compat/manifest/v0.2.1.txt"
+case_ manifest-remove fail "git rm -q tests/compat/manifest/v0.2.0.txt"
 
 case_ options-dump-fixture-moved-away fail \
     "git mv tests/solver/fixtures/options_dump/sqp_default.txt docs/sqp_default.txt"

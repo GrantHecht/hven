@@ -4,8 +4,8 @@
 #
 #   header   the pinned conditions: the compiler (`--version` first line of the build's
 #            CMAKE_CXX_COMPILER), the build type (Release, refused otherwise), the consumer flags;
-#   layout   sizeof / alignof of every type tests/compat/abi_layout.cpp lists, and the offsetof
-#            of every IpmOptions / SqpOptions option (generated from the field tables). The probe
+#   layout   sizeof / alignof of every type tests/compat/abi_layout.cpp lists, and the offsets
+#            of option and counter fields generated from their field tables. The probe
 #            is THIS repository's tests/compat/abi_layout.cpp, compiled against BUILD_DIR's own
 #            headers, include paths and definitions (read from its build.ninja: a Ninja build is
 #            required) with the pinned consumer flags;
@@ -14,7 +14,7 @@
 #            containing `::detail::` or `hven::experimental::`, sorted and unique.
 #
 # A patch release reproduces every header and layout line exactly and keeps every symbol line
-# (scripts/check_patch_compat.sh). The release's manifest is committed at
+# (scripts/check_patch_compat.sh). Keep saved release manifests at
 # tests/compat/manifest/<tag>.txt. Writes to OUT (default: stdout). Fails closed: any step that
 # cannot be completed exits non-zero with no manifest written.
 set -euo pipefail

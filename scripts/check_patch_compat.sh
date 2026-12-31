@@ -18,10 +18,10 @@
 #      the consumer derives every expectation from the running library (tests/compat/consumer.cpp)
 #      and exits non-zero on any mismatch;
 #   4. regenerates the ABI manifest of BUILD_DIR (this repository's scripts/abi_manifest.sh) and
-#      diffs it against the tag's: the committed tests/compat/manifest/<BASE_TAG>.txt of the tag,
-#      or, for a base that has none, the manifest of the base build of step 1 made by the TAG's own
-#      abi_manifest.sh (said so in the output). Every header line (compiler, build type, consumer
-#      flags: the pinned conditions) and every layout line must be reproduced exactly; every base
+#      diffs it against tests/compat/manifest/<BASE_TAG>.txt from the tag or, if absent there,
+#      from this checkout. If neither has it, the TAG's own abi_manifest.sh makes it from the
+#      base build of step 1. The output names the source. Every header line (compiler, build type,
+#      consumer flags: the pinned conditions) and every layout line must be reproduced; every base
 #      symbol must still be defined (new symbols are allowed; a layout line the candidate's probe
 #      adds is not a failure, a base line it changes or drops is).
 #
@@ -85,8 +85,11 @@ git -C "$REPO" archive --format=tar "$SHA" -- . ':(exclude)docs/notes' | tar -x 
 # A base before the patch tooling cannot be checked: refuse, never fall back.
 [ -f "$WT/tests/compat/consumer.cpp" ] ||
     die "$BASE predates the patch tooling: it has no tests/compat/consumer.cpp; refusing"
-[ -f "$WT/tests/compat/manifest/$BASE.txt" ] || [ -f "$WT/scripts/abi_manifest.sh" ] ||
-    die "$BASE predates the patch tooling: it has neither tests/compat/manifest/$BASE.txt nor scripts/abi_manifest.sh; refusing"
+MANIFEST_PATH="tests/compat/manifest/$BASE.txt"
+BASE_MANIFEST="$WT/$MANIFEST_PATH"
+[ -f "$BASE_MANIFEST" ] || BASE_MANIFEST="$REPO/$MANIFEST_PATH"
+[ -f "$BASE_MANIFEST" ] || [ -f "$WT/scripts/abi_manifest.sh" ] ||
+    die "no saved manifest for $BASE and the tag has no scripts/abi_manifest.sh; refusing"
 while read -r _ path; do
     sub=$(git -C "$REPO" ls-tree "$SHA" -- "$path" | awk '$2 == "commit" { print $3 }')
     [ -n "$sub" ] || die "$BASE records no commit for the submodule $path"
@@ -191,7 +194,6 @@ else
 fi
 
 # 4. The manifests.
-BASE_MANIFEST="$WT/tests/compat/manifest/$BASE.txt"
 if [ -f "$BASE_MANIFEST" ]; then
     echo "== base manifest: the committed $BASE_MANIFEST"
 else

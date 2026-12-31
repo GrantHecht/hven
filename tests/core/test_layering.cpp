@@ -59,6 +59,7 @@
 #include <iterator>
 #include <optional>
 #include <regex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -86,11 +87,8 @@ struct IncludeSite {
 // a directive iff its first non-whitespace character is '#', the token that
 // follows is `include`, and the next non-whitespace character opens a `<...>` or
 // `"..."`. Anything else is not a directive and is ignored.
-std::vector<IncludeSite> scan_includes(const std::filesystem::path &file) {
+std::vector<IncludeSite> scan_includes(std::istream &in, const std::string &file) {
     std::vector<IncludeSite> out;
-    std::ifstream in(file);
-    EXPECT_TRUE(in.good()) << "could not open " << file.string();
-
     std::string line;
     int lineno = 0;
     while (std::getline(in, line)) {
@@ -133,9 +131,20 @@ std::vector<IncludeSite> scan_includes(const std::filesystem::path &file) {
             continue;
         }
 
-        out.push_back(IncludeSite{file.filename().string(), lineno, std::string(s.substr(0, end))});
+        out.push_back(IncludeSite{file, lineno, std::string(s.substr(0, end))});
     }
     return out;
+}
+
+std::vector<IncludeSite> scan_includes(const std::filesystem::path &file) {
+    std::ifstream in(file);
+    EXPECT_TRUE(in.good()) << "could not open " << file.string();
+    return scan_includes(in, file.filename().string());
+}
+
+bool includes_experimental_tag(const IncludeSite &site) {
+    return site.path == "hven/experimental/options.h" ||
+           site.path == "hven/experimental/counters.h";
 }
 
 // The verdict on one include path. Empty means "allowed"; otherwise the returned
@@ -784,6 +793,42 @@ TEST(Layering, PublicHeadersDoNotIncludeDetail) {
     }
     EXPECT_GE(public_headers, 40U) << "the public headers were not scanned";
     EXPECT_TRUE(report.empty()) << "public header(s) include a detail/ header:" << report;
+}
+
+TEST(Layering, NoLibraryFileIncludesExperimentalTags) {
+    for (const auto &[root, prefix] :
+         {std::pair{HVEN_SRC_ROOT, "src/"}, std::pair{HVEN_INCLUDE_ROOT, "include/hven/"}}) {
+        ASSERT_TRUE(std::filesystem::is_directory(root)) << root;
+        for (const auto &entry : std::filesystem::recursive_directory_iterator(root)) {
+            if (!std::filesystem::is_regular_file(entry.symlink_status())) {
+                continue;
+            }
+            const std::string file =
+                prefix + entry.path().lexically_relative(root).generic_string();
+            if (file == "include/hven/experimental/options.h" ||
+                file == "include/hven/experimental/counters.h") {
+                continue;
+            }
+            for (const IncludeSite &site : scan_includes(entry.path())) {
+                EXPECT_FALSE(includes_experimental_tag(site))
+                    << file << ":" << site.line << " includes <" << site.path
+                    << ">, an experimental tag header reserved for consumers.";
+            }
+        }
+    }
+}
+
+TEST(Layering, ExperimentalTagScanFindsIncludes) {
+    std::istringstream source("// #include <hven/experimental/options.h>\n"
+                              "#include <hven/experimental/option_list.h>\n"
+                              "\t# include \"hven/experimental/counters.h\"\n"
+                              "#include<hven/experimental/options.h>\n");
+    const auto includes = scan_includes(source, "example.in");
+    ASSERT_EQ(includes.size(), 3U);
+    EXPECT_FALSE(includes_experimental_tag(includes[0]));
+    EXPECT_TRUE(includes_experimental_tag(includes[1]));
+    EXPECT_EQ(includes[1].line, 3);
+    EXPECT_TRUE(includes_experimental_tag(includes[2]));
 }
 
 // ---------------------------------------------------------------------------------------------

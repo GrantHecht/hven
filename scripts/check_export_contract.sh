@@ -226,6 +226,7 @@ echo "-- the umbrella hven.h includes no experimental/ header"
 # experimental tag type. No file under src/ or include/hven/ other than the two tag headers
 # themselves includes <hven/experimental/options.h> or <hven/experimental/counters.h>; library code
 # expands only the *_list.h macro headers with its own row macros.
+# Layering.NoLibraryFileIncludesExperimentalTags checks the same source rule without an install.
 REPO_ROOT_TAGS="$(cd "${SCRIPT_DIR}/.." && pwd)"
 TAG_INCLUDERS="$(
     cd "${REPO_ROOT_TAGS}" &&
