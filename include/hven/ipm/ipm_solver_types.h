@@ -104,9 +104,10 @@ struct IpmTiming {
 /// PER CALL, all of it. This is a value returned by `solve()`, not an
 /// accumulator a caller reads later.
 ///
-/// AT kInfeasible `lambda`, `z` and `warm_start` are those of the restoration problem, not prices
-/// of your objective; `g` is empty and `stationarity`, `feasibility` and `complementarity` are
-/// NaN. Do not seed the next solve with that export.
+/// AT kInfeasible, and at kStalled with stop reason kNone unless returned_best_iterate, `lambda`,
+/// `z` and `warm_start` are those of the restoration problem, not prices of your objective; `g` is
+/// empty and `stationarity`, `feasibility` and `complementarity` are NaN. Do not seed the next
+/// solve with that export.
 struct IpmResult : SolveResult {
     /// @brief This call's counters.
     IpmCounters counters;

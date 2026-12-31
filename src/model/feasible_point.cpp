@@ -58,8 +58,11 @@ bool FeasiblePointJudge::bounds_hold(ConstVecRef x, ConstVecRef lower, ConstVecR
         return false;
     }
     for (Index i = 0; i < x.size(); ++i) {
+        // The same absent-bound rule the engines read the bounds under.
+        const double lo = normalize_bound(lower(i), infinite_bound_);
+        const double hi = normalize_bound(upper(i), infinite_bound_);
         // Negation-safe: a NaN fails.
-        if (!(lower(i) - x(i) <= tol_) || !(x(i) - upper(i) <= tol_)) {
+        if (!(lo - x(i) <= tol_) || !(x(i) - hi <= tol_)) {
             return false;
         }
     }

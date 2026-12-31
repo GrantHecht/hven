@@ -432,16 +432,14 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     that its terms are of moderate size, or raise `common.feasibility_tol` above the rounding of
     its largest terms.
 
-38. **The interior-point engine can end `infeasible` although it evaluated a feasible point.** Its
-    feasibility restoration judges the point where it ends: if the constraints are violated there
-    and restoration makes no further progress, the solve ends `kInfeasible` with stop reason
-    `kRestorationLocallyInfeasible`. It does not look back at the points evaluated before, so this
-    can also happen when an earlier iterate, or your start point, satisfied every constraint and
-    bound within `feasibility_tol`. The status is never certified on this engine. The SQP engine
-    keeps track of such points and ends `kStalled` instead
-    ([statuses.md](statuses.md#kinfeasible-certified-or-not)). *Today:* before you take this status
-    as a statement about your problem, evaluate the constraints at your start point, and solve from
-    another start point or with the SQP engine.
+38. **A solve can evaluate a feasible point and return another one.** Where feasibility restoration
+    ends at a point that violates the constraints, but the solve had evaluated a point that meets
+    every constraint and bound within `feasibility_tol`, both engines end `stalled` and not
+    `infeasible` ([statuses.md](statuses.md#kinfeasible-certified-or-not)). The feasible point is
+    not kept, so the returned one can violate the constraints. *Today:* set `common.return_best` to
+    `kOnAnyNonOptimal`: if an iterate of the main iteration was feasible, the best one is returned.
+    A feasible point that was only tried, or only reached by restoration, you have to record in
+    your own constraint function.
 
 39. **Contradicting constraints can keep an SQP solve running to its iteration limit.** Where
     constraints contradict each other and the objective has no lowest value, the solve can run to

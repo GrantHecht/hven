@@ -121,7 +121,8 @@ enum class QpInexactDisposition {
 ///
 /// Reachability differs per engine: the interior-point engine reports kInfeasible only,
 /// uncertified, when feasibility restoration ends at a locally infeasible point
-/// (StopReason::kRestorationLocallyInfeasible), and the SQP engine never reports
+/// (StopReason::kRestorationLocallyInfeasible), and kStalled with stop reason kNone instead where
+/// the solve had evaluated a feasible point, as on the SQP below. The SQP engine never reports
 /// kDiverging. The SQP reaches kAcceptable only by labelling a failure exit -- a
 /// subproblem or restoration exit that would otherwise be kNumericalError or
 /// kStalled -- whose returned point passes SqpOptions::termination's acceptable
@@ -264,7 +265,7 @@ enum class RestorationSubStatus : std::underlying_type_t<SolveStatus> {
 ///
 /// kNone means the status names the cause on its own: kOptimal, kAcceptable,
 /// kIterationLimit, kWorkLimit, kTimeLimit and the SQP's kInfeasible when its restoration phase
-/// converged, certified or not.
+/// converged, certified or not; or the message does (docs/statuses.md).
 /// Every other value names which of the engine's exits produced the status beside it. As with
 /// SolveStatus, each engine reaches a subset; the engines column below says which.
 enum class StopReason {
@@ -327,7 +328,8 @@ enum class StopReason {
     kStageStalled = 7,
     /// Feasibility restoration converged to a point that is still infeasible: the
     /// declared constraints or variable bounds are violated by more than
-    /// feasibility_tol (at a point within it the verdict is kStalled, kStageStalled).
+    /// feasibility_tol (at a point within it the verdict is kStalled, kStageStalled; where the
+    /// solve had evaluated a feasible point, kStalled, kNone).
     /// Verdict kInfeasible, uncertified (`infeasibility_certified` false). Interior-point.
     kRestorationLocallyInfeasible = 8,
     /// The QP subproblem failed (`QpStatus::kNumericalError`) and no retry was left,

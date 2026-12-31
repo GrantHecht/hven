@@ -43,6 +43,7 @@
 #include <hven/trace/trace.h>
 #include <hven/detail/barrier/barrier_math.h>
 #include <hven/detail/ipm/solver_init.h>
+#include <hven/detail/model/feasible_point.h>
 #include <hven/detail/util/get_core_count.h>
 #include <hven/detail/util/timer.h>
 
@@ -4150,6 +4151,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // once, in a single place.
     bool restoration_was_active = false;
     double restoration_true_obj = 0.0;
+    // Whether the phase would have ended kInfeasible, and the solve had evaluated a feasible point.
+    bool feasible_point_seen = false;
 
     Runtimer.start();
     // The loop index is hoisted so the post-loop cap door below can tell
@@ -4919,6 +4922,19 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->last_stop_reason_ = restoration_failed
                                               ? IpmPhaseStop::kStageStalled
                                               : IpmPhaseStop::kRestorationLocallyInfeasible;
+                // No kInfeasible once a feasible point was evaluated (judge_). This is the one
+                // place that gives it, for the phase's report and for the solve.
+                feasible_point_seen = !restoration_failed && !resume_point_failed &&
+                                      this->judge_ != nullptr && this->judge_->held();
+                if (feasible_point_seen) {
+                    ExitCode = SolveStatus::kStalled;
+                    this->last_stop_reason_ = IpmPhaseStop::kNone;
+                    this->stop_detail_ =
+                        "feasibility restoration ended where the constraints are still violated, "
+                        "but this solve had evaluated feasible points (constraint violation within "
+                        "feasibility_tol), so no infeasibility is claimed; the returned point need "
+                        "not be one of them";
+                }
                 if (resume_point_failed) [[unlikely]] {
                     ExitCode = SolveStatus::kNumericalError;
                     this->last_stop_reason_ = IpmPhaseStop::kNonFiniteIterate;
@@ -4960,9 +4976,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 }
                 // Only a recorded best is substituted: a phase that offered no finite iterate has
                 // none, and BestXSL is then empty or a previous phase's (as at the G-RB door).
-                // Nor is it when the exit point's own objective could not be evaluated.
+                // Nor is it when the exit point's own objective could not be evaluated, or where
+                // feasible_point_seen and a phase follows: it starts from the point of restoration,
+                // as after kInfeasible.
+                const bool next_phase_starts_here =
+                    feasible_point_seen && !this->interrupt_requested_ &&
+                    static_cast<std::size_t>(this->trace_phase_) + 1 < opts_.phases.size();
                 if (detail::is_finite(restoration_true_obj) && rb_applies(ExitCode) &&
-                    best_recorded) {
+                    best_recorded && !next_phase_starts_here) {
                     replaced = {true, XSL, RHS, this->bound_duals_, this->cur_eval_prov_};
                     XSL = BestXSL;
                     RHS = BestRHS;
@@ -4979,8 +5000,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // return_best_ substitution above (which may have replaced XSL),
                 // unlike the notify measures, which record the exit point. Without
                 // a substitution the exit point is the returned one, and it is
-                // measured already.
-                if (best_substituted)
+                // measured already. With feasible_point_seen the assembly below the loop has the
+                // best iterate's.
+                if (best_substituted && !feasible_point_seen)
                     restoration_true_obj = phase_objective(v_xsl.primals());
                 this->result_.status = ExitCode;
                 // THE TERMINAL DISPATCH ON THIS DOOR, below the return_best substitution above for
@@ -5006,9 +5028,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         msg.iteration = this->trace_iter_;
                         msg.a = locally_infeasible_theta;
                         msg.b = locally_infeasible_threshold;
-                        msg.s = resume_point_failed  ? "non_finite"
-                                : restoration_failed ? "failed"
-                                                     : "locally_infeasible";
+                        msg.s = resume_point_failed                         ? "non_finite"
+                                : restoration_failed || feasible_point_seen ? "failed"
+                                                                            : "locally_infeasible";
                         msg.severity = default_message_severity(msg.kind);
                         return msg;
                     });
@@ -7226,7 +7248,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         Funtimer.stop();
     }
 
-    if (restoration_was_active) {
+    if (restoration_was_active && !(feasible_point_seen && best_substituted)) {
         // Override the algmode==OPT branch's iters.back().prim_obj_ above,
         // which is φ_prox for the last iterate evaluated while restoration was
         // active -- obj_val_ must report the true objective at the returned

@@ -205,10 +205,10 @@ class ProblemState {
         }
         count_model();
         // Where the model's rows are shown to a solve's judge: an NlpProblemModel does it where
-        // eval_g returns, any other model gets the witness round it, which the SQP then solves.
+        // eval_g returns, any other model gets the witness round it, which the engines then solve.
         own_rows_ = dynamic_cast<const NlpProblemModel *>(model_.get());
         if (own_rows_ == nullptr) {
-            witness_ = std::make_unique<FeasiblePointWitness>(*model_);
+            witness_ = std::make_shared<FeasiblePointWitness>(*model_);
         }
     }
 
@@ -284,8 +284,9 @@ class ProblemState {
             refuse_model_threshold("IpmSolver", infinite_bound);
             refuse_empty_model_box(infinite_bound);
             if (program_ == nullptr || program_->infinite_bound_ != infinite_bound) {
-                auto core =
-                    std::make_shared<NlpAdapterCore>(std::const_pointer_cast<NlpModel>(model_));
+                std::shared_ptr<NlpModel> shown = witness_;
+                auto core = std::make_shared<NlpAdapterCore>(
+                    shown != nullptr ? shown : std::const_pointer_cast<NlpModel>(model_));
                 std::shared_ptr<NonLinearProgram> program =
                     make_nlp_program(core, 1, infinite_bound);
                 program_ = std::move(program);
@@ -375,6 +376,9 @@ class ProblemState {
         }
         if (own_rows_ != nullptr) {
             return own_rows_->show_rows_to(judge);
+        }
+        if (kind_ == Kind::kPieces || kind_ == Kind::kProgram) {
+            return std::exchange(program_->judge_, judge);
         }
         return witness_ != nullptr ? witness_->show_rows_to(judge) : nullptr;
     }
@@ -943,7 +947,7 @@ class ProblemState {
     std::shared_ptr<CountingNlp> counting_nlp_;
     // Kind::kModel: one of the two is set (the constructor says which).
     const NlpProblemModel *own_rows_ = nullptr;
-    std::unique_ptr<FeasiblePointWitness> witness_;
+    std::shared_ptr<FeasiblePointWitness> witness_;
     std::shared_ptr<NlpProblemModel> nlp_model_;
     // Scratch for the per-solve re-read, kept so a re-read allocates nothing.
     IndexVec scratch_jac_rows_, scratch_jac_cols_, scratch_hess_rows_, scratch_hess_cols_;

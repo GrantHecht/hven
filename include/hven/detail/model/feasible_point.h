@@ -7,7 +7,8 @@
 // It depends on no engine. Defined in src/model/feasible_point.cpp.
 //
 // THE JUDGE IS SHOWN THE VALUES WHERE THEY ARRIVE, once for each evaluation: by NlpProblemModel as
-// an Nlp's eval_g returns, and, for an internal NlpModel, whose two blocks of rows are asked for
+// an Nlp's eval_g returns; by NonLinearProgram, for a problem stated by pieces, as an assembly has
+// formed the rows; and, for an internal NlpModel, whose two blocks of rows are asked for
 // separately, by FeasiblePointWitness put round it. An engine holds no call of its own.
 
 #include <optional>
@@ -15,6 +16,7 @@
 #include <hven/core/compiler.h>
 #include <hven/core/errors.h>
 #include <hven/core/types.h>
+#include <hven/detail/model/absent_bound.h>
 #include <hven/detail/model/nlp_model.h>
 
 namespace hven::detail {
@@ -24,7 +26,8 @@ namespace hven::detail {
 ///        a point is held nothing is tested any more. One per solve; called by one thread.
 class FeasiblePointJudge {
   public:
-    explicit FeasiblePointJudge(double tol) : tol_(tol) {}
+    explicit FeasiblePointJudge(double tol, double infinite_bound)
+        : tol_(tol), infinite_bound_(infinite_bound) {}
 
     bool held() const noexcept { return held_; }
     /// @brief One whole evaluation: the rows at @p x, as c_E = 0 and c_I <= 0, and the bounds x
@@ -43,6 +46,7 @@ class FeasiblePointJudge {
 
   private:
     double tol_;
+    double infinite_bound_;
     bool held_ = false;
 };
 
