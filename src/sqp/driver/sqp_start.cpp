@@ -33,7 +33,8 @@
 
 #include "sqp_evaluation.h"
 #include "sqp_qp_engines.h"
-#include "sqp_solver_internal.h"
+#include "sqp_solver_state.h"
+#include "sqp_subproblem.h"
 
 namespace hven::detail {
 

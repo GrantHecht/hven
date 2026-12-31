@@ -30,7 +30,9 @@ inline std::vector<std::string> sqp_driver_file_names() {
             "driver/sqp_solver_internal.h",
             "driver/sqp_solver_state.h",
             "driver/sqp_start.cpp",
-            "driver/sqp_start.h"};
+            "driver/sqp_start.h",
+            "driver/sqp_subproblem.cpp",
+            "driver/sqp_subproblem.h"};
 }
 
 struct SqpDriverFile {
