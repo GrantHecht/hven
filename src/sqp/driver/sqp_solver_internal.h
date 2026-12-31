@@ -7,17 +7,7 @@
 // state: the helper functions that more than one of them calls. Each is described at its
 // definition, in the file named above the group.
 
-#include <chrono>
 #include <cstddef>
-#include <optional>
-#include <string>
-#include <utility>
-
-#include <hven/detail/sqp/column_scaling.h>
-#include <hven/detail/sqp/curvature_excess.h>
-#include <hven/detail/sqp/kernel_qp_adapter.h>
-#include <hven/detail/sqp/ladder_testing.h>
-#include <hven/detail/sqp/qp_inexact_acceptance.h>
 
 #include "sqp_solver_state.h"
 

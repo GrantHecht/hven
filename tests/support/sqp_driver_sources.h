@@ -16,15 +16,25 @@ namespace hven::test_support {
 
 /// The SQP driver's files, names relative to src/sqp.
 inline std::vector<std::string> sqp_driver_file_names() {
-    return {"driver/sqp_elastic_ladder.cpp", "driver/sqp_elastic_ladder.h",
-            "driver/sqp_evaluation.cpp",     "driver/sqp_evaluation.h",
-            "driver/sqp_qp_engines.cpp",     "driver/sqp_qp_engines.h",
-            "driver/sqp_qp_failure.cpp",     "driver/sqp_record.cpp",
-            "driver/sqp_record.h",           "driver/sqp_restoration.cpp",
-            "driver/sqp_scaled_solve.cpp",   "driver/sqp_solver.cpp",
-            "driver/sqp_solver_internal.h",  "driver/sqp_solver_state.h",
-            "driver/sqp_start.cpp",          "driver/sqp_start.h",
-            "driver/sqp_subproblem.cpp",     "driver/sqp_subproblem.h",
+    return {"driver/sqp_elastic_ladder.cpp",
+            "driver/sqp_elastic_ladder.h",
+            "driver/sqp_evaluation.cpp",
+            "driver/sqp_evaluation.h",
+            "driver/sqp_major.cpp",
+            "driver/sqp_qp_engines.cpp",
+            "driver/sqp_qp_engines.h",
+            "driver/sqp_qp_failure.cpp",
+            "driver/sqp_record.cpp",
+            "driver/sqp_record.h",
+            "driver/sqp_restoration.cpp",
+            "driver/sqp_scaled_solve.cpp",
+            "driver/sqp_solver.cpp",
+            "driver/sqp_solver_internal.h",
+            "driver/sqp_solver_state.h",
+            "driver/sqp_start.cpp",
+            "driver/sqp_start.h",
+            "driver/sqp_subproblem.cpp",
+            "driver/sqp_subproblem.h",
             "driver/sqp_termination.cpp"};
 }
 

@@ -64,9 +64,9 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 HERE = os.path.dirname(os.path.abspath(__file__))
 WITNESS = "src/qp/walk/stationarity_witness.cpp"
-SQP = {"MF1": "src/sqp/driver/sqp_solver.cpp",
-       "MF2": "src/sqp/driver/sqp_solver.cpp",
-       "MF3": "src/sqp/driver/sqp_solver.cpp",
+SQP = {"MF1": "src/sqp/driver/sqp_major.cpp",
+       "MF2": "src/sqp/driver/sqp_major.cpp",
+       "MF3": "src/sqp/driver/sqp_major.cpp",
        "MF4": "src/sqp/driver/sqp_elastic_ladder.cpp",
        "MF5": "src/sqp/driver/sqp_restoration.cpp"}
 EXE_OF_SUITE = {"StationarityWitness": "hven_qp_tests", "QpWitnessSeam": "hven_qp_seam_tests",
