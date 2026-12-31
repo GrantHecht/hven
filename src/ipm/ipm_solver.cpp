@@ -252,19 +252,14 @@ void hven::detail::IpmSolverImpl::set_qp_params(hven::linear::DensePolicy dense_
     opts.collect_factor_mflops = true;
 #endif
 
-    // Retire the outgoing factor's counts before replacing it with a fresh factor.
-    const auto &counts = this->kkt_sol_.counters();
-    const Index factorizations = counts.factorize_count;
-    const Index dense_factorizations = counts.dense_factorize_count + counts.dense_singular_count;
-    this->retired_factorizations_ += factorizations;
-    this->retired_dense_factorizations_ += dense_factorizations;
-    try {
-        this->kkt_sol_.reconfigure(opts);
-    } catch (...) {
-        this->retired_factorizations_ -= factorizations;
-        this->retired_dense_factorizations_ -= dense_factorizations;
-        throw;
-    }
+    // A fresh factor counts from zero. The outgoing one's counts move to this solver's totals,
+    // on which every per-solve count is a difference; a refused configuration keeps the old factor
+    // and its counts.
+    const auto outgoing = this->kkt_sol_.counters();
+    this->kkt_sol_.reconfigure(opts);
+    this->retired_factorizations_ += outgoing.factorize_count;
+    this->retired_dense_factorizations_ +=
+        outgoing.dense_factorize_count + outgoing.dense_singular_count;
     this->configured_dense_policy_ = dense_policy;
 }
 
@@ -1080,8 +1075,10 @@ void hven::detail::IpmSolverImpl::transcribe_bound_program() {
 void hven::detail::IpmSolverImpl::analyze_kkt_sparsity(bool reconfigure_factor) {
     using hven::linear::DensePolicy;
     using hven::linear::FactorArm;
-    // Invalidate the old analysis before replacing its pattern.
+    // The old analysis ends before its pattern goes, for this solver and for whichever solver laid
+    // this program's tables: a throw below leaves both to transcribe again.
     this->qp_analyzed_ = false;
+    this->nlp_->set_analyzed_owner_id(0);
     auto &matrix = this->kkt_sol_.matrix();
     this->nlp_->analyze_sparsity(matrix);
 

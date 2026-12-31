@@ -1024,6 +1024,8 @@ class IpmSolverImpl {
     // re-transcription, like every other Settings field.
     void rebuild_globalization_components();
 
+    /// Replaces the factor by a fresh one configured from the options, @p dense_policy standing for
+    /// theirs. The one site that does; only at solve entry, before the call's first factorization.
     void set_qp_params(hven::linear::DensePolicy dense_policy);
 
     /// Transcribes the bound program: drops the previous program's state,
@@ -1296,6 +1298,7 @@ class IpmSolverImpl {
     // moved: the next solve re-runs set_qp_params() and re-analyses even for
     // the program the token names. Cleared by that solve.
     bool qp_params_dirty_ = false;
+    // The policy the factor was configured with: the option's, kAuto resolved for the pattern.
     hven::linear::DensePolicy configured_dense_policy_ = hven::linear::DensePolicy::kNever;
 
     // THE ONE INPUT the shared declared diagnostics need that only a phase

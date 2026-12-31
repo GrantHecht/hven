@@ -1,6 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
+// DensePolicy::kAuto at both engines: the SQP goes by the order of each analyzed pattern, the
+// interior point by order and stored entries.
+
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -409,6 +412,13 @@ TEST(DenseAuto, IpmReselectsOnRelayout) {
     EXPECT_EQ(reduced.counters.dense_factorizations, reduced.work.factorizations);
 #endif
     EXPECT_EQ(reduced.kkt_factor_counters.analyze_count, 1);
+
+    // Back again: the entry lays the reduced pattern first, then the full one.
+    options.fixed_variable_treatment = hven::IpmFixedVariableTreatment::kMakeConstraint;
+    solver.set_options(options);
+    const auto restored = solver.solve(problem, zeros(n));
+    expect_same_ipm_work(restored, full);
+    EXPECT_EQ(restored.kkt_factor_counters.analyze_count, 1);
 }
 
 TEST(DenseAuto, IpmUsesTheSparseArmForALargerSparsePattern) {
