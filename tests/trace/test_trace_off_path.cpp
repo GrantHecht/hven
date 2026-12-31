@@ -202,7 +202,8 @@ TEST(TraceOffPath, EveryEventConstructionAndEmitCallIsInsideASinkGuardOrABuilder
     std::vector<std::filesystem::path> files;
     for (const char *dir : {"ipm", "sqp", "solver", "qp", "warmstart"}) {
         for (const auto &e : std::filesystem::recursive_directory_iterator(root / dir)) {
-            if (e.is_regular_file() && e.path().extension() == ".cpp") {
+            if (e.is_regular_file() &&
+                (e.path().extension() == ".cpp" || e.path().extension() == ".h")) {
                 files.push_back(e.path());
             }
         }

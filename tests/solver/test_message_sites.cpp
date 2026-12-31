@@ -17,6 +17,8 @@
 
 #include <gtest/gtest.h>
 
+#include "support/sqp_driver_sources.h"
+
 #ifndef HVEN_SRC_ROOT
 #error "HVEN_SRC_ROOT must be defined by tests/solver/CMakeLists.txt"
 #endif
@@ -135,7 +137,14 @@ std::vector<std::string> mismatches(const Counts &seen, const Counts &want) {
 }
 
 std::string ipm_text() { return read(std::filesystem::path(HVEN_SRC_ROOT) / "ipm/ipm_solver.cpp"); }
-std::string sqp_text() { return read(std::filesystem::path(HVEN_SRC_ROOT) / "sqp/sqp_solver.cpp"); }
+std::string sqp_text() {
+    std::string text;
+    for (const auto &file : hven::test_support::read_sqp_driver_files(HVEN_SRC_ROOT)) {
+        text += file.text;
+        text += '\n';
+    }
+    return text;
+}
 
 TEST(TraceMessageSites, EveryEnumeratorIsAccountedForByAnEngineOrDeclaredUnemitted) {
     const std::vector<std::string> kinds = enumerators();
@@ -157,6 +166,16 @@ TEST(TraceMessageSites, TheSqpSourceConstructsExactlyTheDeclaredSites) {
     const Counts seen = sites_of(sqp_text());
     EXPECT_TRUE(mismatches(seen, sqp_expected()).empty())
         << ::testing::PrintToString(mismatches(seen, sqp_expected()));
+}
+
+TEST(TraceMessageSites, EverySqpDriverFileIsRead) {
+    const std::vector<std::string> unlisted =
+        hven::test_support::unlisted_sqp_driver_files(HVEN_SRC_ROOT);
+    EXPECT_TRUE(unlisted.empty()) << ::testing::PrintToString(unlisted);
+    EXPECT_TRUE(hven::test_support::belongs_to_sqp_driver("void f() { SqpSolverImpl::step(); }"));
+    EXPECT_TRUE(hven::test_support::belongs_to_sqp_driver("#include \"sqp_solver_internal.h\"\n"));
+    EXPECT_TRUE(hven::test_support::belongs_to_sqp_driver("#include \"sqp_solver_state.h\"\n"));
+    EXPECT_FALSE(hven::test_support::belongs_to_sqp_driver("int plain() { return 0; }\n"));
 }
 
 // The builder contract on both engines: `emit_message` calls its builder only after the sink test

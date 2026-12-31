@@ -3,7 +3,7 @@
 # (the status vocabulary, the result core, the shared diagnostics) and the behaviours both engines
 # share (stop token, limits, evaluation failure, threads, dense policy). Links hven::hven and
 # nothing engine-specific. HVEN_SRC_ROOT is absolute (see tests/CMakeLists.txt's HVEN_SRC_DIR
-# note); test_message_sites scans ipm_solver.cpp and sqp_solver.cpp under it.
+# note); test_message_sites scans ipm_solver.cpp and the SQP driver's files under it.
 # Flags: RELEASE_O1 (the directory rule in tests/CMakeLists.txt).
 ################################################################################
 

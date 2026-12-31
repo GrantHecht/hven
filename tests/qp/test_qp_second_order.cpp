@@ -42,6 +42,7 @@
 
 #include "qp/support/qp_dump.h"
 #include "support/route_reference.h"
+#include "support/sqp_driver_sources.h"
 
 #ifndef HVEN_SRC_ROOT
 #error "HVEN_SRC_ROOT must be defined (tests/qp/CMakeLists.txt)"
@@ -1462,16 +1463,22 @@ TEST(QpSecondOrderAudit, NoSolverDecisionReadsTheReport) {
 // No 0.2.0 producer certifies -- `QpSecondOrder::kCertified` is named only by the
 // enum's spelling, invariant W, identity 7 and the counter switch.
 TEST(QpSecondOrderAudit, OnlyTheSpellingTheInvariantsAndTheCounterNameCertified) {
-    const std::set<std::string> allowed = {
-        "src/core/enum_names.cpp", "src/qp/second_order_report.cpp",
-        "include/hven/detail/sqp/qp_inexact_acceptance.h", "src/sqp/sqp_solver.cpp"};
+    std::set<std::string> allowed = {"src/core/enum_names.cpp", "src/qp/second_order_report.cpp",
+                                     "include/hven/detail/sqp/qp_inexact_acceptance.h"};
+    for (const std::string &name : hven::test_support::sqp_driver_file_names()) {
+        allowed.insert("src/sqp/" + name);
+    }
     for (const std::string &rel : audited_sources()) {
         if (occurrences(repo_code_of(rel), "QpSecondOrder::kCertified") != 0) {
             EXPECT_EQ(allowed.count(rel), 1U) << rel << " names QpSecondOrder::kCertified";
         }
     }
-    EXPECT_EQ(occurrences(repo_code_of("src/sqp/sqp_solver.cpp"), "QpSecondOrder::kCertified"), 1U)
-        << "the counter switch's one case";
+    std::size_t driver_occurrences = 0;
+    for (const std::string &name : hven::test_support::sqp_driver_file_names()) {
+        driver_occurrences +=
+            occurrences(repo_code_of("src/sqp/" + name), "QpSecondOrder::kCertified");
+    }
+    EXPECT_EQ(driver_occurrences, 1U) << "the counter switch's one case";
 }
 
 } // namespace

@@ -17,9 +17,10 @@
 //        call sites are the ones it names, and nothing in the type system says
 //        so.
 //
-//        The scan reads src/sqp/sqp_solver.cpp and requires every
-//        `QpEngine::solve` / SSN `solve` / `refine_on_face` invocation to be
-//        covered by a nearby emit or by an explicit `// trace:` marker.
+//        The scan reads the SQP driver's files under src/sqp and requires
+//        every `QpEngine::solve` / SSN `solve` / `refine_on_face` invocation
+//        in them to be covered by a nearby emit or by an explicit `// trace:`
+//        marker.
 //
 //        A site added later then fails this test rather than going silently
 //        unrepresented. Precedent: tests/core/test_layering.cpp.
@@ -34,6 +35,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -43,10 +45,11 @@
 #include <hven/trace/json_lines_trace_sink.h>
 
 #include "model/support/hs_problems.h"
+#include "support/sqp_driver_sources.h"
 #include "support/sqp_walk.h"
 
-#ifndef HVEN_SQP_SOLVER_SOURCE
-#error "HVEN_SQP_SOLVER_SOURCE must be defined by tests/sqp/CMakeLists.txt"
+#ifndef HVEN_SRC_ROOT
+#error "HVEN_SRC_ROOT must be defined by tests/sqp/CMakeLists.txt"
 #endif
 
 namespace hven {
@@ -54,6 +57,8 @@ namespace {
 
 using ::hven::test_support::HsProblem;
 using ::hven::test_support::make_hs;
+using ::hven::test_support::read_sqp_driver_files;
+using ::hven::test_support::sqp_driver_file_names;
 
 // ===========================================================================
 // (i) THE COUNT IDENTITIES
@@ -363,15 +368,23 @@ struct Marker {
     std::string reason;
 };
 
-std::vector<std::string> read_driver_source() {
+struct DriverSource {
+    std::string name;
     std::vector<std::string> lines;
-    std::ifstream in{std::filesystem::path(HVEN_SQP_SOLVER_SOURCE)};
-    EXPECT_TRUE(in.good()) << "could not open " << HVEN_SQP_SOLVER_SOURCE;
-    std::string l;
-    while (std::getline(in, l)) {
-        lines.push_back(l);
+};
+
+std::vector<DriverSource> read_driver_source() {
+    std::vector<DriverSource> out;
+    for (const auto &file : read_sqp_driver_files(HVEN_SRC_ROOT)) {
+        DriverSource source;
+        source.name = file.name;
+        std::istringstream in(file.text);
+        for (std::string l; std::getline(in, l);) {
+            source.lines.push_back(l);
+        }
+        out.push_back(std::move(source));
     }
-    return lines;
+    return out;
 }
 
 bool is_comment_line(const std::string &l) {
@@ -554,38 +567,55 @@ TEST(QpModeSiteScan, TheScanActuallyReadsTheDriverAndFindsItsKernelCalls) {
     // THE VACUOUS-PASS GUARD, and it comes first for the reason
     // tests/core/test_layering.cpp's does: a wrong path, a renamed file or
     // a missing definition would make the rule below check nothing and pass.
-    ASSERT_TRUE(std::filesystem::is_regular_file(std::filesystem::path(HVEN_SQP_SOLVER_SOURCE)))
-        << "HVEN_SQP_SOLVER_SOURCE does not name a file: " << HVEN_SQP_SOLVER_SOURCE;
-
-    const std::vector<std::string> lines = read_driver_source();
-    ASSERT_GT(lines.size(), 1000u) << "the driver TU is far shorter than it should be";
-
-    const std::vector<CallSite> sites = call_sites(lines);
-    EXPECT_GE(sites.size(), 10u) << "the scan found only " << sites.size()
-                                 << " kernel call sites in the driver, which means the reader is "
-                                    "broken, not that the driver stopped solving QPs";
-
-    Index emits = 0;
-    for (const std::string &l : lines) {
-        emits += is_emit_call(l) ? 1 : 0;
+    for (const std::string &name : sqp_driver_file_names()) {
+        const std::filesystem::path path = std::filesystem::path(HVEN_SRC_ROOT) / "sqp" / name;
+        ASSERT_TRUE(std::filesystem::is_regular_file(path))
+            << "HVEN_SRC_ROOT does not name a driver file: " << path;
     }
-    EXPECT_GE(emits, 5) << "no qp.mode emits found -- the pairing rule would be vacuous";
+
+    const std::vector<DriverSource> files = read_driver_source();
+    std::size_t total_lines = 0;
+    std::size_t total_sites = 0;
+    Index total_emits = 0;
+    std::size_t total_markers = 0;
+    std::string report;
+    std::string listing;
+    std::string orphan_report;
+    for (const DriverSource &file : files) {
+        total_lines += file.lines.size();
+        const std::vector<CallSite> sites = call_sites(file.lines);
+        total_sites += sites.size();
+        for (const std::string &l : file.lines) {
+            total_emits += is_emit_call(l) ? 1 : 0;
+        }
+        const MarkerScan ms = scan_markers(file.lines);
+        total_markers += ms.markers.size();
+        for (const std::string &m : ms.malformed) {
+            report += "\n  " + file.name + ":" + m;
+        }
+        for (const Marker &m : ms.markers) {
+            listing += "\n  " + file.name + ":" + std::to_string(m.line) + "  " + m.reason;
+        }
+        const MarkerBinding binding = bind_markers(sites, ms.markers);
+        for (const Marker &m : binding.orphans) {
+            orphan_report += "\n  " + file.name + ":" + std::to_string(m.line) + "  " + m.reason;
+        }
+    }
+    ASSERT_GT(total_lines, 1000u) << "the driver is far shorter than it should be";
+
+    EXPECT_GE(total_sites, 10u) << "the scan found only " << total_sites
+                                << " kernel call sites in the driver, which means the reader is "
+                                   "broken, not that the driver stopped solving QPs";
+    EXPECT_GE(total_emits, 5) << "no qp.mode emits found -- the pairing rule would be vacuous";
 
     // BOTH COVERAGE KINDS MUST BE IN USE, or a rule that only ever sees one of
     // them is not the rule this file claims to enforce.
-    const MarkerScan ms = scan_markers(lines);
-    const std::vector<Marker> &markers = ms.markers;
-    const std::vector<std::string> &malformed = ms.malformed;
-    EXPECT_GE(markers.size(), 4u) << "no silent markers found -- that arm of the rule is dead";
+    EXPECT_GE(total_markers, 4u) << "no silent markers found -- that arm of the rule is dead";
 
     // AND NO LINE MAY CLAIM TO BE A MARKER WITHOUT BEING ONE. An empty or
     // truncated reason is the second blind spot the fix closed (probe (b)):
     // it must fail here rather than quietly covering a call site.
-    std::string report;
-    for (const std::string &m : malformed) {
-        report += "\n  " + m;
-    }
-    EXPECT_TRUE(malformed.empty())
+    EXPECT_TRUE(report.empty())
         << "a silent marker must read `// trace: qp.mode silent -- <reason>` with at least "
         << kMinReason
         << " characters of reason. These lines claim to be markers and are not, so the call "
@@ -597,31 +627,24 @@ TEST(QpModeSiteScan, TheScanActuallyReadsTheDriverAndFindsItsKernelCalls) {
     //
     // A NEW ENTRY IS A THING TO QUESTION: it says a kernel ran and the stream
     // does not know.
-    std::string listing;
-    for (const Marker &m : markers) {
-        listing += "\n  sqp_solver.cpp:" + std::to_string(m.line) + "  " + m.reason;
-    }
-    std::cout << "qp.mode SILENT CALL SITES (" << markers.size() << "):" << listing << "\n";
+    std::cout << "qp.mode SILENT CALL SITES (" << total_markers << "):" << listing << "\n";
     // Every marker must CONSUME a call site, or it is decoration that has drifted
     // away from the call it once explained. The binding is one-to-one, so this
     // reads it rather than re-deriving it.
-    const MarkerBinding binding = bind_markers(sites, markers);
-    std::string orphan_report;
-    for (const Marker &m : binding.orphans) {
-        orphan_report += "\n  sqp_solver.cpp:" + std::to_string(m.line) + "  " + m.reason;
-    }
-    EXPECT_TRUE(binding.orphans.empty())
+    EXPECT_TRUE(orphan_report.empty())
         << "a silent marker must sit within " << kMarkerBefore
         << " lines above the call it explains, and CONSUMES that one call. These claimed none "
            "-- either they have drifted, or a nearer call took the marker they were written for:"
         << orphan_report;
 }
 
-TEST(QpModeSiteScan, EveryKernelCallSitePairsWithItsOwnQpModeEmit) {
-    const std::vector<std::string> lines = read_driver_source();
+/// The pairing check for one driver file: returns its problems and sets the numbers of
+/// emitting and silent call sites.
+std::vector<std::string> pairing_problems(const std::string &name,
+                                          const std::vector<std::string> &lines,
+                                          Index &emitting_count, Index &silent_count) {
+    std::vector<std::string> problems;
     const std::vector<CallSite> sites = call_sites(lines);
-    ASSERT_FALSE(sites.empty());
-
     const auto emits_in = [&](int from, int to) {
         Index n = 0;
         for (int j = from; j < to && j < static_cast<int>(lines.size()); ++j) {
@@ -639,22 +662,31 @@ TEST(QpModeSiteScan, EveryKernelCallSitePairsWithItsOwnQpModeEmit) {
     // in this list.
     const MarkerBinding binding = bind_markers(sites, scan_markers(lines).markers);
     std::vector<CallSite> emitting;
-    Index silent = 0;
+    silent_count = 0;
     for (std::size_t k = 0; k < sites.size(); ++k) {
         if (binding.marker_of_site[k] >= 0) {
-            ++silent;
+            ++silent_count;
         } else {
             emitting.push_back(sites[k]);
         }
     }
-    ASSERT_FALSE(emitting.empty());
-    ASSERT_GT(silent, 0) << "non-vacuous: the silent arm of the rule is exercised";
+    emitting_count = static_cast<Index>(emitting.size());
 
-    std::vector<std::string> problems;
+    if (emitting.empty()) {
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (is_emit_call(lines[i])) {
+                problems.push_back(name + ":" + std::to_string(i + 1) +
+                                   ": an emit appears without an emitting kernel call site  |" +
+                                   lines[i]);
+            }
+        }
+        return problems;
+    }
+
     // Nothing may emit before the first call site: such an emit belongs to no
     // invocation at all.
     if (const Index before = emits_in(0, emitting.front().first - 1); before != 0) {
-        problems.push_back("an emit appears BEFORE the first kernel call site (" +
+        problems.push_back(name + ": an emit appears BEFORE the first kernel call site (" +
                            std::to_string(before) + " of them)");
     }
     for (std::size_t k = 0; k < emitting.size(); ++k) {
@@ -665,12 +697,31 @@ TEST(QpModeSiteScan, EveryKernelCallSitePairsWithItsOwnQpModeEmit) {
         if (found == 1) {
             continue;
         }
-        problems.push_back("sqp_solver.cpp:" + std::to_string(s.first) +
+        problems.push_back(name + ":" + std::to_string(s.first) +
                            (s.last != s.first ? "-" + std::to_string(s.last) : "") +
                            ": expected exactly 1 qp.mode emit before the next EMITTING kernel "
                            "call, found " +
                            std::to_string(found) + "  |" + s.text);
     }
+    return problems;
+}
+
+TEST(QpModeSiteScan, EveryKernelCallSitePairsWithItsOwnQpModeEmit) {
+    const std::vector<DriverSource> files = read_driver_source();
+    std::vector<std::string> problems;
+    Index emitting = 0;
+    Index silent = 0;
+    for (const DriverSource &file : files) {
+        Index file_emitting = 0;
+        Index file_silent = 0;
+        const std::vector<std::string> file_problems =
+            pairing_problems(file.name, file.lines, file_emitting, file_silent);
+        problems.insert(problems.end(), file_problems.begin(), file_problems.end());
+        emitting += file_emitting;
+        silent += file_silent;
+    }
+    ASSERT_GT(emitting, 0);
+    ASSERT_GT(silent, 0) << "non-vacuous: the silent arm of the rule is exercised";
 
     std::string report;
     for (const std::string &p : problems) {
@@ -690,6 +741,39 @@ TEST(QpModeSiteScan, EveryKernelCallSitePairsWithItsOwnQpModeEmit) {
            "serializer's spelling, the identity table in this file, and the schema document.\n"
            "Unpaired site(s):"
         << report;
+}
+
+TEST(QpModeSiteScan, APlantedSecondFileIsHeldToTheRule) {
+    const std::vector<std::string> bare_call{"    engine.solve(qp);"};
+    const std::vector<std::string> bare_emit{"    emit_qp_mode_line(site);"};
+    const std::vector<std::string> call_then_emit{"    engine.solve(qp);",
+                                                  "    emit_qp_mode_line(site);"};
+    const std::vector<std::string> silent_call{"// trace: qp.mode silent -- by kind",
+                                               "    engine.refine_on_face(qp);"};
+
+    Index emitting = 0;
+    Index silent = 0;
+    const std::vector<std::string> missing_emit =
+        pairing_problems("second.cpp", bare_call, emitting, silent);
+    ASSERT_EQ(missing_emit.size(), 1U);
+    EXPECT_NE(missing_emit.front().find("second.cpp:1"), std::string::npos);
+    EXPECT_EQ(emitting, 1);
+    EXPECT_EQ(silent, 0);
+
+    const std::vector<std::string> missing_call =
+        pairing_problems("second.cpp", bare_emit, emitting, silent);
+    ASSERT_EQ(missing_call.size(), 1U);
+    EXPECT_NE(missing_call.front().find("second.cpp:1"), std::string::npos);
+    EXPECT_EQ(emitting, 0);
+    EXPECT_EQ(silent, 0);
+
+    EXPECT_TRUE(pairing_problems("second.cpp", call_then_emit, emitting, silent).empty());
+    EXPECT_EQ(emitting, 1);
+    EXPECT_EQ(silent, 0);
+
+    EXPECT_TRUE(pairing_problems("second.cpp", silent_call, emitting, silent).empty());
+    EXPECT_EQ(emitting, 0);
+    EXPECT_EQ(silent, 1);
 }
 
 } // namespace
