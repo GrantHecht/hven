@@ -31,6 +31,10 @@ hven::Problem problem(nlp);           // std::shared_ptr<hven::Nlp>
 const hven::IpmResult r = solver.solve(problem, x0);
 ```
 
+A solver object belongs to one thread at a time: calling `set_options()` on it
+while another thread solves on it is a data race, which the re-entrancy refusal
+does not detect.
+
 **The `Problem` rules** (`include/hven/model/problem.h`, M8 AP-2 B2):
 
 - One `Problem` serves one solve at a time, on one thread. It holds each engine's

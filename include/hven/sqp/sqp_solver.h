@@ -75,6 +75,10 @@ class SqpSolver {
     /// @throws std::invalid_argument if `o` fails validation.
     /// @throws std::logic_error if a solve is in flight on this solver (a call
     ///         from inside a callback, a trace sink or the model).
+    ///
+    /// A solver object belongs to one thread at a time: calling this while
+    /// another thread solves on it is a data race, which the refusal does not
+    /// detect.
     void set_options(SqpOptions o);
 
     /// Solves `problem` from `x0`, optionally starting from a warm start.
