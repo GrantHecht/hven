@@ -3,6 +3,8 @@
 What a developer needs to know about how this library compiles, beyond
 `cmake --preset … && cmake --build …`.
 
+On Linux the library builds with Clang 18; building the tests needs a newer Clang.
+
 ## The precompiled header
 
 `src/hven_pch.h` is a precompiled header used by six of the `hven`
