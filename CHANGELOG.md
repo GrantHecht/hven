@@ -10,7 +10,7 @@
   status or the local solution of your solves change
   ([details](#the-active-set-qp-kernel-now-the-default)). To get the walk back, set
   `options.experimental.set("sqp.active_set_kernel", "false")`. Solves that set another `qp_mode`
-  or an option that only the walk has do not change.
+  or an option that only the walk has keep the QP engine they had.
 - SQP: `common.max_iterations` is now 1000 (was 100). A solve that stopped there can now go on and
   succeed, or take up to ten times as many iterations. Set it to 100 for the old limit. The
   interior-point engine already had 1000 for each phase.
@@ -331,7 +331,7 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
   `qp.working_set_algebra`, `qp.independent_working_set`, `advanced.adaptive_dual_regularization`,
   `advanced.adaptive_dual_regularization_max` or `advanced.qp_iteration_limit_retry`.
   The exception names the conflicting option. With the key unset these options are accepted, and
-  such a solve runs as in 0.2.2. The kernel does not read `linear.dense_policy` and
+  such a solve keeps the QP engine it had in 0.2.2. The kernel does not read `linear.dense_policy` and
   `advanced.elastic_last_optimal_rung`, and setting them does not bring the walk back. `get()` and
   the options reference still give `false` for an unset key.
 - **What it cannot do** (entries 42, 43 and 46 of [known-limitations.md](docs/known-limitations.md)).
