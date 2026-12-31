@@ -214,6 +214,13 @@ headers without the PCH — but it does mean a new warning introduced in
 one of those headers will surface from the tests rather than from the
 library build.
 
+## Distributing a program that contains hven
+
+If you distribute a program with hven in it, include the third-party notices of what is linked
+into it: hven's are in [notices/](../notices/), which `cmake --install` does not copy (lusol-cpp is
+part of the library, and Eigen's and fmt's code is compiled into it), and Intel MKL comes under
+Intel's own terms ([notices/intel-issl.pdf](../notices/intel-issl.pdf)).
+
 ## MKL threading layer (PF-6)
 
 `HVEN_MKL_THREADING` selects which MKL threading layer hven links on Linux and
