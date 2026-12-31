@@ -487,6 +487,20 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     even if another point with finite values violated the constraints less. No `optimal` and no
     `infeasible` status comes from this. *Today:* give an objective that is defined on the whole
     box of the bounds, or bounds inside which it is defined; or solve from another start point.
+49. **An interior-point `optimal` can report a large `complementarity`.** The engine gives every
+    inequality row a slack of its own. Its end test compares multiplier times slack with the
+    complementarity tolerance (`termination.complementarity_tol`, by default
+    `common.optimality_tol`), and separately holds row and slack together to
+    `common.feasibility_tol`; a variable bound is measured from where `bound_relax_factor` moved
+    it. `SolveResult::complementarity` multiplies by the row's own value and by the distance to the
+    bound as you declared it. Where the gradients of the active constraints are nearly dependent,
+    multipliers can become very large, and a difference far below `common.feasibility_tol` then
+    makes this product large, although the end test is met. The objective can then be off by up to
+    the order of the sum of these products.
+
+    *Today:* `IpmResult::convergence` holds the values the test compared. Look at the size of
+    `lambda` and `z`: very large values often mean that some constraints nearly repeat each other.
+    A solve with the SQP engine gives a second objective value to compare.
 
 ## The QP engine
 
@@ -619,8 +633,11 @@ experimental options).*
     lie strictly between their bounds at the solution. The end check for a way down requires
     exact second derivatives.
     On a nonconvex problem with exact second derivatives the kernel can end at a worse local
-    solution than the walk. On 80 starts of medium size, the walk reached the lowest known
-    value 48 times and the kernel 32 times. The kernel solved 57 starts and the walk 52.
+    solution than the walk. Measured with exact second derivatives at 80 start points with a
+    feasible point, on 16 problems of medium size, where "solved" means `optimal` with all
+    residuals recomputed outside the solver: the kernel solved 56 of them and the walk 52; a solve
+    reached the lowest objective value known for its problem 32 times with the kernel and 48 times
+    with the walk.
 43. **The kernel lets at most 3000 variables and rows that are strictly between their sides move
     together.** Where the Hessian couples the variables and more than 3000 have to move, a
     subproblem can end without an answer. The limit bounds memory: the matrices of the reduced
