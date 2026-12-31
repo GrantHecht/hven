@@ -1445,3 +1445,13 @@ void KernelQpAdapter::forget() noexcept { impl_->forget(); }
 bool KernelQpAdapter::keeps_labels() const noexcept { return impl_->has_kept; }
 
 } // namespace hven::detail
+
+#ifdef HVEN_TESTING
+namespace hven::detail::testing {
+thread_local decltype(KernelQpAdapterSeam::on_result) KernelQpAdapterSeam::on_result{};
+thread_local decltype(KernelQpAdapterSeam::on_reading) KernelQpAdapterSeam::on_reading{};
+thread_local decltype(KernelQpAdapterSeam::on_start) KernelQpAdapterSeam::on_start{};
+thread_local decltype(KernelQpAdapterSeam::on_input) KernelQpAdapterSeam::on_input{};
+thread_local decltype(KernelQpAdapterSeam::on_options) KernelQpAdapterSeam::on_options{};
+} // namespace hven::detail::testing
+#endif

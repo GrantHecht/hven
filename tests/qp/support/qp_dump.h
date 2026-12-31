@@ -194,8 +194,8 @@ effective_experimental(const std::vector<std::pair<std::string, std::string>> &n
         if (!seen.insert(name).second) {
             refuse(origin, line, "experimental: '" + name + "' appears twice");
         }
-        const bool qp_layer =
-            std::any_of(keys.begin(), keys.end(), [&](const auto &k) { return k.name == name; });
+        const bool qp_layer = std::any_of(
+            keys.begin(), keys.end(), [&, &name = name](const auto &k) { return k.name == name; });
         try {
             if (hven::experimental_key_state(name) != hven::ExperimentalKeyState::kLive) {
                 (void)c.get(name); // throws the registry's message: the tombstone, or unknown

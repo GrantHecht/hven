@@ -45,6 +45,10 @@ in that directory's `hven_add_seam_executable` (`WHOLE_LIBRARY` takes the librar
 `hven_testing_library`, compiled once with `HVEN_TESTING` and shared; a narrow seam names its few
 `LIBRARY_SOURCES`). The configure refuses a seam source outside `seam/`, an ordinary source inside
 it, a seam that links `hven::hven`, and an ordinary executable that defines `HVEN_TESTING`.
+Define a `thread_local` hook that has a constructor (a `std::function`) out of line, in the source
+file that calls it: Clang 18.1.3, the compiler of Ubuntu 24.04, can lose the first value given to an
+inline one ([llvm/llvm-project#91312](https://github.com/llvm/llvm-project/issues/91312)). Older
+hooks are still inline; the weekly Clang 18 job shows when one is hit.
 
 **Which list to edit.** Ordinary test: the `_hven_<dir>_sources` list. Every
 ordinary suite builds and runs on Windows; the one exclusion is `tests/bench`'s three runner-driving

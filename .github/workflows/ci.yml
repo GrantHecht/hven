@@ -496,6 +496,47 @@ jobs:
             exit 1
           fi
 
+  # Ubuntu 24.04 ships Clang 18 as clang-18: this weekly job keeps the whole
+  # tree, tests included, compiling and passing there, where a structured binding
+  # captured by an OpenMP lambda is rejected.
+  linux-clang-18:
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: recursive}
+
+      - name: Install clang 18, libomp and ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libomp-18-dev ninja-build
+
+      - name: Install Intel MKL via the oneAPI apt repository
+        # Same install as linux-clang-release above.
+        run: |
+          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
+            | gpg --dearmor | sudo tee /usr/share/keyrings/oneapi-archive-keyring.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] https://apt.repos.intel.com/oneapi all main" \
+            | sudo tee /etc/apt/sources.list.d/oneAPI.list
+          sudo apt-get update
+          sudo apt-get install -y intel-oneapi-mkl-devel-2026.2
+          echo "ONEAPI_ROOT=/opt/intel/oneapi" >> "$GITHUB_ENV"
+          echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3 -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        env:
+          MKL_NUM_THREADS: "1"
+        run: ctest --test-dir build --parallel "$(nproc)" --output-on-failure --timeout 300
+
   macos-clang-release:
     # This job raised the milestone's Apple-hardware claim ceiling: the
     # Accelerate session, shim, and Apple-gated test halves

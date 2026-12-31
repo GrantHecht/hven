@@ -2045,3 +2045,22 @@ KernelResult minimize(const KernelInput &in, const KernelStart &start, const Ker
 }
 
 } // namespace hven::detail::kernel
+
+#ifdef HVEN_TESTING
+namespace hven::detail::testing {
+thread_local decltype(FeasibilityKernelSeam::after_phase0) FeasibilityKernelSeam::after_phase0{};
+thread_local decltype(FeasibilityKernelSeam::on_end_point) FeasibilityKernelSeam::on_end_point{};
+thread_local decltype(FeasibilityKernelSeam::refuses_superbasic)
+    FeasibilityKernelSeam::refuses_superbasic{};
+thread_local decltype(FeasibilityKernelSeam::hides_after_release)
+    FeasibilityKernelSeam::hides_after_release{};
+thread_local decltype(FeasibilityKernelSeam::barred_at_return)
+    FeasibilityKernelSeam::barred_at_return{};
+thread_local decltype(FeasibilityKernelSeam::on_multipliers)
+    FeasibilityKernelSeam::on_multipliers{};
+thread_local decltype(FeasibilityKernelSeam::skips_opening) FeasibilityKernelSeam::skips_opening{};
+thread_local decltype(FeasibilityKernelSeam::refuses) FeasibilityKernelSeam::refuses{};
+thread_local decltype(FeasibilityKernelSeam::bars) FeasibilityKernelSeam::bars{};
+thread_local decltype(FeasibilityKernelSeam::on_place) FeasibilityKernelSeam::on_place{};
+} // namespace hven::detail::testing
+#endif

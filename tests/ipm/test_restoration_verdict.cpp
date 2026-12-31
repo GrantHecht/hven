@@ -635,7 +635,8 @@ TEST(RestorationVerdict, EveryConvergedVerdictHoldsForTheOriginalProblem) {
                                 o.termination.acceptable_inequality_tol = tol_f;
                                 o.termination.acceptable_iterations = window;
                                 const auto nlp = std::make_shared<ShiftedSquare>(b, v, equality);
-                                const auto where = [&](const hven::IpmResult &r) {
+                                const auto where = [&, &name = name, &tol_o = tol_o,
+                                                    &tol_f = tol_f](const hven::IpmResult &r) {
                                     return name + ": tolerances " + std::to_string(tol_o) + " " +
                                            std::to_string(tol_f) + (equality ? " =" : " <=") +
                                            " b " + std::to_string(b) + " v " + std::to_string(v) +

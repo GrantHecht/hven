@@ -37,22 +37,23 @@
 namespace hven::detail::testing {
 
 struct FeasibilityKernelSeam {
-    static inline thread_local std::function<void(std::span<double>)> after_phase0{};
-    static inline thread_local std::function<void(std::span<double>)> on_end_point{};
-    static inline thread_local std::function<bool(basis::Index)> refuses_superbasic{};
-    static inline thread_local std::function<bool(basis::Index)> hides_after_release{};
-    static inline thread_local std::function<bool(basis::Index)> barred_at_return{};
-    static inline thread_local std::function<void(std::span<double>, bool)> on_multipliers{};
-    static inline thread_local std::function<bool()> skips_opening{};
+    // Defined out of line: an inline thread_local with a constructor can lose its first value under
+    // Clang 18.1.3 (llvm/llvm-project#91312).
+    static thread_local std::function<void(std::span<double>)> after_phase0;
+    static thread_local std::function<void(std::span<double>)> on_end_point;
+    static thread_local std::function<bool(basis::Index)> refuses_superbasic;
+    static thread_local std::function<bool(basis::Index)> hides_after_release;
+    static thread_local std::function<bool(basis::Index)> barred_at_return;
+    static thread_local std::function<void(std::span<double>, bool)> on_multipliers;
+    static thread_local std::function<bool()> skips_opening;
     /// Asked for each label that is to move in phase 1: true refuses it as if it had a line in the
     /// ledger. Its size and its use are those of optimality_phase_seam.h.
-    static inline thread_local std::function<bool(basis::Index)> refuses{};
+    static thread_local std::function<bool(basis::Index)> refuses;
     /// Asked for each label that phase 1 prices: true keeps it out as if repairs had barred it.
-    static inline thread_local std::function<bool(basis::Index)> bars{};
+    static thread_local std::function<bool(basis::Index)> bars;
     /// Shown the key of the place and the sum of the violations each time phase 1 forms them.
-    static inline thread_local std::function<void(const kernel::PlaceKey &,
-                                                  const cert::ObjectiveRange &)>
-        on_place{};
+    static thread_local std::function<void(const kernel::PlaceKey &, const cert::ObjectiveRange &)>
+        on_place;
 
     static void reset() {
         after_phase0 = nullptr;
