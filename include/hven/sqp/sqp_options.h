@@ -132,15 +132,17 @@ struct SqpAdvancedOptions {
     /// described at sqp_solver.h's SECOND-ORDER CORRECTION note.
     bool second_order_correction = true;
 
-    /// Schedule the QP's dual regularization down with the KKT residual instead of leaving it at
+    /// Schedule the walk's dual regularization down with the KKT residual instead of leaving it at
     /// the engine's fixed value.
     ///
     /// Adaptive dual regularization A/B lever: when on, schedules
     /// QpSolveOverrides::dual_regularization down with the KKT residual instead of leaving
-    /// every subproblem at the engine's fixed QpOptions::dual_regularization, which closes
+    /// every walk subproblem at the fixed QpOptions::dual_regularization, which closes
     /// the fixed-mu accuracy ceiling on a badly scaled active set. Default true;
     /// false leaves QpSolveOverrides::dual_regularization at its sentinel every major.
-    /// primal_regularization is NOT scheduled by this lever or by anything else.
+    /// primal_regularization is NOT scheduled by this lever or by anything else. Off under
+    /// `qp_mode` kSsn. The active-set kernel does not read it, and false turns off the
+    /// kernel's automatic selection.
     bool adaptive_dual_regularization = true;
 
     /// EXPERIMENTAL — a non-empty factory (empty, the funnel, is not): no second supported strategy
@@ -205,14 +207,15 @@ struct SqpAdvancedOptions {
     bool elastic_ladder_early_exit = false;
 
     /// EXPERIMENTAL — no corpus win established.
-    /// Seed a cold solve's first QP working set from the activity geometry at x0.
+    /// Seed the first QP working set from the activity geometry at the start point.
     ///
-    /// The crash basis, OPT-IN: when on, a COLD solve seeds its FIRST QP
+    /// The crash basis, OPT-IN: when on, a solve with no working set to start from
+    /// (cold, or seeded without an activity hint) seeds its FIRST QP
     /// subproblem's working set from the activity geometry at x0 -- every
     /// inequality row geometrically active there, and every variable sitting on a
     /// finite bound there -- instead of making the engine rediscover them one
-    /// ratio test at a time. Default FALSE, and off is byte-identical to the
-    /// driver's behaviour without the lever.
+    /// ratio test at a time. Default FALSE. Read by the walk and the active-set kernel,
+    /// not by the SSN and interior-point tiers.
     ///
     /// The predicates are not new. Both are the tests this driver already applies
     /// at every convergence check, at the SAME tolerance (common.feasibility_tol), reused
@@ -226,10 +229,10 @@ struct SqpAdvancedOptions {
     /// in the driver. A variable satisfying both bound tests without being fixed
     /// is seeded kAtLower -- an arbitrary choice, not a derivation.
     ///
-    /// Cold only, by construction: the seed is built at the first subproblem of a
-    /// solve whose resolved start level is kCold and only when no warm seed
-    /// exists. No extra model evaluation: both predicates are read off the first
-    /// subproblem itself, never from a fresh eval_ci call.
+    /// The seed is built at the first subproblem only, from that subproblem, with no extra
+    /// model evaluation. With the option off too, the active-set kernel builds the same kind of
+    /// start (at qp.feasibility_tol) where it has no working set: in a restoration solve, and
+    /// at the first subproblem of a solve that is not cold.
     bool crash_basis = false;
 
     /// EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the measured win required
@@ -379,9 +382,10 @@ struct SqpAdvancedOptions {
     /// curvature source (docs/counters.md).
     bool qp_iteration_limit_retry = false;
 
-    /// Judge a failed walk subproblem's usable iterate as a trial step.
+    /// Judge a failed walk or kernel subproblem's usable iterate as a trial step.
     ///
-    /// At true, a failed WALK subproblem's usable iterate p != 0 is judged by the
+    /// At true, a failed walk or active-set kernel subproblem's usable iterate p != 0 is judged by
+    /// the
     /// unchanged strategy as a trial step when it predicts a decrease or halves a
     /// violation above `common.feasibility_tol`. Accepted: taken with the
     /// multipliers kept (the failed solve's are not trusted), no radius growth, no
@@ -756,7 +760,8 @@ struct SqpOptions {
     /// The caller-unit step limit r, default 0 = off; SQP-only (the interior-point solver has no
     /// trust region, column layer or walk QP). When > 0, every QP's variable box is narrowed to
     /// |dx_j| <= r * (1 + |x_j|), x_j the iterate in caller units, divided by the column factor
-    /// d_j under column scaling. It binds kWalk, kSsn and kIpqp, the SOC re-solve, the elastic
+    /// d_j under column scaling. It binds the active-set kernel, kWalk, kSsn and kIpqp, the SOC
+    /// re-solve, the elastic
     /// ladder and the restoration phase's x-block (its slacks are not limited). Where the limit
     /// and the declared box do not intersect, that variable keeps its declared box. A variable
     /// pinned at a limit side is reported free with z = 0 and counts as trust-region-binding. The
@@ -944,10 +949,12 @@ struct SqpOptions {
     /// The L-BFGS window length m under kLbfgsDamped.
     ///
     /// The L-BFGS window length m (pairs kept) under kLbfgsDamped; read in no other
-    /// mode. `validate()` refuses a value below 1.
+    /// mode. Not read either where the model acts on at most
+    /// `advanced.max_lbfgs_full_memory_dimension` variables (400 by default): it is a
+    /// full-memory BFGS there. `validate()` refuses a value below 1.
     Index lbfgs_memory = 10;
 
-    /// The dense-arm settings (reserved).
+    /// The dense-arm settings.
     SqpLinearOptions linear;
 
     /// The advanced tier: may change at any breaking release without a deprecation period; never
@@ -988,10 +995,10 @@ struct SqpOptions {
 ///         either end of the range it floors, an ill-formed scaling or IPQP field (validated at
 ///         every `qp_mode`), a `restoration_resume_reduction` outside [0, 1) or NaN, a
 ///         `lbfgs_memory` below 1, a negative `max_lbfgs_full_memory_dimension`, a
-///         `max_restoration_entries` below 0, a `max_consecutive_qp_failures` below 1, a reserved
-///         dense-arm value, a `qp` regularization or tolerance that is NaN, infinite or out of its
-///         range, a `qp.max_schur_border_dimension` below 0, a `qp.trust_region_radius` that is
-///         negative or NaN, or an out-of-range `advanced` lever (`trust_region_growth`,
+///         `max_restoration_entries` below 0, a `max_consecutive_qp_failures` below 1, an invalid
+///         `linear.dense_policy`, a `qp` regularization or tolerance that is NaN, infinite or out
+///         of its range, a `qp.max_schur_border_dimension` below 0, a `qp.trust_region_radius` that
+///         is negative or NaN, or an out-of-range `advanced` lever (`trust_region_growth`,
 ///         `ssn_farkas_residual_tol`, `ssn_uncertain_tol`, `ssn_levenberg_marquardt_scale`,
 ///         `ssn_levenberg_marquardt_exponent`, `elastic_rho_initial_headroom_rungs`,
 ///         `adaptive_dual_regularization_max`).

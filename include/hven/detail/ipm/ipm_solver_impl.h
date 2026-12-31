@@ -278,8 +278,8 @@ class IpmSolverImpl {
     /// refusal is GONE with the thing it protected against.
     ///
     /// The refusal existed because the `linear` fields that configure the
-    /// factorization (ordering through conditional_reproducibility, and the two
-    /// Accelerate tolerances) were read exactly once,
+    /// factorization (ordering through conditional_reproducibility, dense_policy, and the
+    /// two Accelerate tolerances) were read exactly once,
     /// inside set_qp_params(), which ran from set_nlp(). Changing one while a
     /// program was attached would have been SILENTLY INERT until the next
     /// set_nlp(), so this method refused it by name.

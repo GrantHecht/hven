@@ -77,22 +77,12 @@ class KktFactorization {
     /// re-analysis. Throws std::invalid_argument for a negative count, which
     /// is the linear surface's own rule.
     ///
-    /// NOTE the deliberate asymmetry with `opts_.cnr_threads`: this setter
-    /// refreshes `opts_.num_threads` on every solve entry (see the engine's
-    /// run_phase_sequence() call site), but nothing analogous refreshes
-    /// `cnr_threads` -- it is set exactly once, in set_qp_params() at
-    /// transcribe time, and reconfigure() is the only thing that can move it
-    /// afterward. This is fidelity-preserving, not an oversight: the
-    /// pre-migration engine never re-derived CNR thread count outside of
-    /// transcription either, so a mid-life qp_threads_ change under CNR mode
-    /// (cnr_mode_ == true) leaves `cnr_threads` at whatever value was
-    /// configured at the last transcribe, even though `num_threads` itself
-    /// tracks the new setting immediately. Reproducibility-mode threading and
-    /// ordinary solve threading are intentionally on different refresh
-    /// cadences here -- and, unlike `num_threads`, `cnr_threads` genuinely IS
-    /// baked into the session (it is a parameter-array entry the symbolic
-    /// phase reads), so it could not be moved live even if the engine wanted
-    /// to.
+    /// NOTE the asymmetry with `opts_.cnr_threads`: the engine calls this setter
+    /// on every solve entry, but `cnr_threads` is set only in set_qp_params()
+    /// at transcribe time, and reconfigure() is the only thing that can move it
+    /// afterward: it is baked into the session (a parameter-array entry the
+    /// symbolic phase reads). set_options() marks the analysis stale when
+    /// common.threads changes under CNR, so the next solve reconfigures.
     void set_num_threads(int num_threads);
 
     /// The thread count the factor is currently configured with -- the STORED

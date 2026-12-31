@@ -11,9 +11,9 @@
 // release that changed the IPM defaults: IpmOptions{} moved to filter acceptance over the
 // monitored governor with max_iters = 1000, and `classic` did NOT move with it.
 // The table is therefore the thing that keeps the old default REACHABLE:
-// ipm_preset("classic") with max_iters = 500 reconstructs it exactly, and
-// tests/ipm/test_ipm_solver_presets.cpp pins that reconstruction field by
-// field and dump line by dump line.
+// ipm_preset("classic") with common.max_iterations = 500 and
+// barrier_initial = 1e-3 (the default has moved since, at 0.2.1) gives those
+// settings; tests/ipm/test_ipm_solver_presets.cpp pins the reconstruction.
 //
 // Every preset assigns exactly the same nine globalization fields (the full
 // set IpmSolver::apply_preset() touches): acceptance_mode_,
@@ -61,8 +61,8 @@ inline constexpr std::array<InteriorPointSolverPresetEntry, 5> kInteriorPointSol
     // classic — the pre-v0.2.0 default, pinned as literals. It was the
     // stock Settings{} baseline until v0.2.0 moved the struct's own defaults;
     // it is pinned here (not read off Settings{}) so it keeps that mechanism
-    // meaning, and with max_iters = 500 written on it, it reconstructs the old
-    // default path bit-identically.
+    // meaning; with common.max_iterations = 500 and barrier_initial = 1e-3 it
+    // gives the old default settings.
     {"classic", InteriorPointSolverPresetFields{
         /*acceptance_mode_=*/IpmAcceptanceMode::kClassicMerit,
         /*merit_penalty_rule_=*/IpmMeritPenaltyRule::kSinglePenalty,

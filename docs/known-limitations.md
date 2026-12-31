@@ -737,10 +737,9 @@ experimental options).*
     - With MKL, set `common.threads = 1`. The default is 8 for the interior-point engine; for the
       SQP engine it is 0, which leaves the choice to `MKL_NUM_THREADS`. The interior-point engine
       also has `linear.conditional_reproducibility`, MKL's own mode for reproducible factorizations
-      at a fixed `common.threads`; it needs `linear.dense_policy = kNever`. The option's description
-      ([options-reference.md](options-reference.md)) says "across thread counts". Do not expect the
-      same digits after a change of `common.threads`: hven hands that number to MKL as the count to
-      reproduce.
+      at a fixed `common.threads`; it needs `linear.dense_policy = kNever` and
+      `linear.ordering = kNestedDissection` (the default). Do not expect the same digits after a
+      change of `common.threads`: hven hands that number to MKL as the count to reproduce.
     - On macOS, set the environment variable `VECLIB_MAXIMUM_THREADS=1` before the program starts.
       Do not rely on `common.threads` there: the factorization stores it and does not apply it.
 

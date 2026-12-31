@@ -43,7 +43,7 @@
       "degrades convergence on others. Pardiso only.")                                             \
     X(pivot_perturbation_exponent, r_ge(0.0),                                                      \
       "Pivot perturbation exponent: a pivot below 10^-k times the matrix norm is\n"                \
-      "perturbed. Default 8. Must be >= 0.")                                                       \
+      "perturbed. Default 8. Must be >= 0. Pardiso only.")                                         \
     X(max_refinement_steps, r_ge(0.0),                                                             \
       "Iterative refinement steps per solve. Must be 0 on Accelerate, which performs none.\n"      \
       "\n"                                                                                         \
@@ -54,14 +54,16 @@
       "\n"                                                                                         \
       "Default `kAdaptivePartitioning`. Pardiso only.")                                            \
     X(conditional_reproducibility, r_any(),                                                        \
-      "Conditional numerical reproducibility: bit-reproducible factorization across thread "       \
-      "counts. Pardiso only; requires dense_policy = kNever.\n"                                    \
+      "Conditional numerical reproducibility: MKL's mode for reproducible factorizations at a "    \
+      "fixed\n"                                                                                    \
+      "`common.threads`. Pardiso only; requires dense_policy = kNever and ordering = "             \
+      "kNestedDissection.\n"                                                                       \
       "\n"                                                                                         \
-      "Conditional numerical reproducibility: pins the backend to\n"                               \
-      "`common.threads` CNR threads, making the factorization bit-reproducible\n"                  \
-      "across thread counts. Read when the factorization is configured. Default\n"                 \
-      "false. Pardiso only. Requires `dense_policy = kNever` (the dense\n"                         \
-      "arm's LAPACK has no reproducibility mode), so set both.")                                   \
+      "Conditional numerical reproducibility: hands MKL `common.threads` as its CNR thread\n"      \
+      "count, so it holds at a fixed `common.threads` and not across thread counts. Read when\n"   \
+      "the factorization is configured. Default false. Pardiso only. Requires\n"                   \
+      "`dense_policy = kNever` (the dense arm's LAPACK has no reproducibility mode) and\n"         \
+      "`ordering = kNestedDissection` (the default).")                                             \
     X(force_analysis, r_any(),                                                                     \
       "Force a fresh symbolic analysis on every solve instead of once per\n"                       \
       "solver. Numeric refactorizations are unaffected. Default false.")                           \
@@ -162,25 +164,22 @@
 #define HVEN_IPM_ADVANCED_OPTIONS_FIELDS(X)                                                        \
     X(acceptance_mode, r_any(),                                                                    \
       "EXPERIMENTAL — kFunnel, kMerit and kClassicMerit (kFilter, the default, is not). "          \
-      "kFunnel: corpus parity with the committed-rejected-step hole closed is not established"     \
-      " (its per-label corpus rows are provisional), nor is the funnel-width update form "         \
-      "decided (the max form vs KLV Eq. (13)). kMerit: WORK IN PROGRESS: no solve test in this "   \
-      "repository and no corpus label; its only end-to-end record is the solve counts recorded "   \
-      "beside ipm_preset(\"merit_l1\"), which selects it. kClassicMerit: lost the "                \
-      "pre-registered D1 selection; kept because three presets select it -- "                      \
-      "ipm_preset(\"classic\"), which reproduces the pre-D1 default a consumer pins, and "         \
-      "soc_recovery_l1 and soc_proximal -- as does a bench corpus leg's pre-D1 pin; retiring it "  \
-      "retires or re-bases all three.\n"                                                           \
-      "Step-acceptance test. kFunnel and kFilter require the monitored barrier governor unless "   \
-      "never_monotone is set.\n"                                                                   \
+      "kFunnel: corpus parity with the committed-rejected-step hole closed is not established "    \
+      "(its per-label corpus rows are provisional), nor is the funnel-width update form "          \
+      "decided (the max form vs KLV Eq. (13)). kMerit: WORK IN PROGRESS: no corpus label. "        \
+      "kClassicMerit: lost the pre-registered D1 selection; kept because three presets select "    \
+      "it -- ipm_preset(\"classic\"), which with common.max_iterations = 500 and "                 \
+      "barrier_initial = 1e-3 gives the pre-D1 settings a consumer pins, and soc_recovery_l1 "     \
+      "and soc_proximal -- as does a bench corpus leg's pre-D1 pin; retiring it retires or "       \
+      "re-bases all three.\n"                                                                      \
+      "Step-acceptance test. kFunnel and kFilter require the monitored barrier governor "          \
+      "unless never_monotone is set.\n"                                                            \
       "\n"                                                                                         \
       "Default `kFilter`, which `validate()` requires to run above\n"                              \
       "`IpmBarrierGovernorMode::kMonitored` unless `never_monotone` is set.")                      \
     X(merit_penalty_rule, r_any(),                                                                 \
-      "WORK IN PROGRESS — both rules ride kMerit, which has no solve test in this repository "     \
-      "and no corpus label. kSinglePenalty's only end-to-end record is the solve counts recorded " \
-      "beside ipm_preset(\"merit_l1\"), which selects it; kFlexible has no end-to-end record and " \
-      "no solve-level A/B against kSinglePenalty.\n"                                               \
+      "WORK IN PROGRESS — both rules ride kMerit, which has no corpus label. kFlexible has no "    \
+      "end-to-end record and no solve-level A/B against kSinglePenalty.\n"                         \
       "Penalty rule; read only under kMerit.\n"                                                    \
       "\n"                                                                                         \
       "Read only under `IpmAcceptanceMode::kMerit`. Default `kSinglePenalty`.")                    \
@@ -261,8 +260,8 @@
       "The divisor applied to the step on each backtrack. Default 2. Must be\n"                    \
       "finite and > 1.")                                                                           \
     X(solve_phase_mode, r_any(),                                                                   \
-      "WORK IN PROGRESS — kOptimize (kSolveEquations, the default, is not): never run in any "     \
-      "solve test or shipped configuration.\n"                                                     \
+      "WORK IN PROGRESS — kOptimize (kSolveEquations, the default, is not): no shipped "           \
+      "configuration selects it.\n"                                                                \
       "What a kSolve phase iterates on.\n"                                                         \
       "\n"                                                                                         \
       "What an `IpmPhase::kSolve` phase iterates on. Default `kSolveEquations`.")                  \
@@ -360,7 +359,7 @@
       "since 0.2.1) outside inertia_mode kProximalRegularization.")                                \
     X(negative_slack_reset, r_gt(0.0),                                                             \
       "Reset value for a negative slack. Default 1e-12. Must be finite and > 0."                   \
-      "\nRead only under the experimental `ipm.slack_reset_rule` 0 or 1 (the default since\n"      \
+      "\nRead only under the experimental `ipm.slack_reset_rule` 0 (the default since\n"           \
       "0.2.1 is 2).")
 
 #define HVEN_IPM_OPTIONS_FIELDS(X, G)                                                              \
@@ -377,7 +376,8 @@
       "`kDiverging` or worse, an interrupt, or a work or time limit ends the\n"                    \
       "sequence. Must not be empty.\n"                                                             \
       "\n"                                                                                         \
-      "A `kSolve` phase tests feasibility and not optimality: where it is the last\n"              \
+      "A `kSolve` phase tests feasibility and not optimality, unless "                             \
+      "`advanced.solve_phase_mode` is kOptimize: where it is the last\n"                           \
       "phase that ran, a `kOptimal` solve is a feasible point, and its multipliers\n"              \
       "are not the problem's. It also runs after a `kOptimize` that ended `kAcceptable`: the solve\n"\
       "then ends with its status, which can become `kOptimal`, and at its point, which can be\n"   \

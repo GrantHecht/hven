@@ -29,10 +29,11 @@
 //    unconditionally; carrying the WB ceiling/gate over would suppress f-type
 //    steps KLV's proof relies on.
 //  - CONSTANT VALUES are KLV Table 1's published values (tau_bar = 100,
-//    kappa_bar = 1.25, delta = 0.999, sigma = 1e-4, beta = 0.99, kappa = 0.5),
-//    NOT the port's Uno-shipped defaults. beta matters most: with kappa = 0.5
-//    the guaranteed contraction factor theta = 1-(1-beta)(1-kappa) is 0.995
-//    rather than 0.99995, i.e. the funnel actually closes.
+//    kappa_bar = 1.25, delta = 0.999, sigma = 1e-4, kappa = 0.5), NOT the port's
+//    Uno-shipped defaults, except beta = 0.99 (the preprint's value; the
+//    journal prints 0.999). beta matters most: with kappa
+//    = 0.5 the guaranteed contraction factor theta = 1-(1-beta)(1-kappa) is 0.995 rather than
+//    0.99995, i.e. the funnel actually closes.
 
 #include <algorithm>
 #include <cmath>
@@ -100,13 +101,14 @@ inline constexpr double kFunnelSigma = 1.0e-4;
 /// beta and kappa live one level down, in detail::, unlike their five KLV
 /// siblings above: the IPM engine's funnel (detail/ipm/globalization/
 /// funnel_acceptance.h) already defines hven::detail::kFunnelBeta and
-/// hven::detail::kFunnelKappa WITH A DIFFERENT BETA (0.9999 vs KLV's 0.99),
+/// hven::detail::kFunnelKappa WITH A DIFFERENT BETA (0.9999 vs 0.99 here),
 /// so leaving these at namespace scope would be an ODR violation the linker
 /// resolves silently. detail:: nesting is the sanctioned collision mechanism
 /// for the two engines' internal names (never new top-level namespaces); the
 /// five non-colliding siblings stay put so this deviation from the verbatim
 /// import is exactly as large as the collision that forces it.
-/// beta in (0,1): funnel sufficient-decrease margin (Eq. (12); Table 1 = 0.99).
+/// beta in (0,1): funnel sufficient-decrease margin (Eq. (12)). KLV Table 1 has 0.99 in the
+/// preprint and 0.999 in the journal; their Theorem 1 asks only that beta lie in (0,1).
 inline constexpr double kFunnelBeta = 0.99;
 /// kappa in (0,1): convex-combination coefficient in the width update
 /// (Eq. (13); Table 1 = 0.5 — KLV: "we picked kappa = 0.5, which worked well").

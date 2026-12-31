@@ -74,7 +74,7 @@ struct IpmLinearOptions {
     /// degrades convergence on others. Pardiso only.
     bool matrix_scaling = false;
     /// Pivot perturbation exponent: a pivot below 10^-k times the matrix norm is
-    /// perturbed. Default 8. Must be >= 0.
+    /// perturbed. Default 8. Must be >= 0. Pardiso only.
     int pivot_perturbation_exponent = 8;
     /// Iterative refinement steps per solve. Must be 0 on Accelerate, which performs none.
     ///
@@ -85,14 +85,15 @@ struct IpmLinearOptions {
     ///
     /// Default `kAdaptivePartitioning`. Pardiso only.
     IpmSolveParallelism solve_parallelism = IpmSolveParallelism::kAdaptivePartitioning;
-    /// Conditional numerical reproducibility: bit-reproducible factorization across thread counts.
-    /// Pardiso only; requires dense_policy = kNever.
+    /// Conditional numerical reproducibility: MKL's mode for reproducible factorizations at a fixed
+    /// `common.threads`. Pardiso only; requires dense_policy = kNever and ordering =
+    /// kNestedDissection.
     ///
-    /// Conditional numerical reproducibility: pins the backend to
-    /// `common.threads` CNR threads, making the factorization bit-reproducible
-    /// across thread counts. Read when the factorization is configured. Default
-    /// false. Pardiso only. Requires `dense_policy = kNever` (the dense
-    /// arm's LAPACK has no reproducibility mode), so set both.
+    /// Conditional numerical reproducibility: hands MKL `common.threads` as its CNR thread
+    /// count, so it holds at a fixed `common.threads` and not across thread counts. Read when
+    /// the factorization is configured. Default false. Pardiso only. Requires
+    /// `dense_policy = kNever` (the dense arm's LAPACK has no reproducibility mode) and
+    /// `ordering = kNestedDissection` (the default).
     bool conditional_reproducibility = false;
     /// Force a fresh symbolic analysis on every solve instead of once per
     /// solver. Numeric refactorizations are unaffected. Default false.
@@ -218,22 +219,19 @@ struct IpmAdvancedOptions {
     /// EXPERIMENTAL — kFunnel, kMerit and kClassicMerit (kFilter, the default, is not). kFunnel:
     /// corpus parity with the committed-rejected-step hole closed is not established (its per-label
     /// corpus rows are provisional), nor is the funnel-width update form decided (the max form vs
-    /// KLV Eq. (13)). kMerit: WORK IN PROGRESS: no solve test in this repository and no corpus
-    /// label; its only end-to-end record is the solve counts recorded beside
-    /// ipm_preset("merit_l1"), which selects it. kClassicMerit: lost the pre-registered D1
-    /// selection; kept because three presets select it -- ipm_preset("classic"), which reproduces
-    /// the pre-D1 default a consumer pins, and soc_recovery_l1 and soc_proximal -- as does a bench
-    /// corpus leg's pre-D1 pin; retiring it retires or re-bases all three.
+    /// KLV Eq. (13)). kMerit: WORK IN PROGRESS: no corpus label. kClassicMerit: lost the
+    /// pre-registered D1 selection; kept because three presets select it -- ipm_preset("classic"),
+    /// which with common.max_iterations = 500 and barrier_initial = 1e-3 gives the pre-D1 settings
+    /// a consumer pins, and soc_recovery_l1 and soc_proximal -- as does a bench corpus leg's pre-D1
+    /// pin; retiring it retires or re-bases all three.
     /// Step-acceptance test. kFunnel and kFilter require the monitored barrier governor unless
     /// never_monotone is set.
     ///
     /// Default `kFilter`, which `validate()` requires to run above
     /// `IpmBarrierGovernorMode::kMonitored` unless `never_monotone` is set.
     IpmAcceptanceMode acceptance_mode = IpmAcceptanceMode::kFilter;
-    /// WORK IN PROGRESS — both rules ride kMerit, which has no solve test in this repository and no
-    /// corpus label. kSinglePenalty's only end-to-end record is the solve counts recorded beside
-    /// ipm_preset("merit_l1"), which selects it; kFlexible has no end-to-end record and no
-    /// solve-level A/B against kSinglePenalty.
+    /// WORK IN PROGRESS — both rules ride kMerit, which has no corpus label. kFlexible has no
+    /// end-to-end record and no solve-level A/B against kSinglePenalty.
     /// Penalty rule; read only under kMerit.
     ///
     /// Read only under `IpmAcceptanceMode::kMerit`. Default `kSinglePenalty`.
@@ -315,8 +313,8 @@ struct IpmAdvancedOptions {
     /// finite and > 1.
     double backtrack_divisor = 2.0;
 
-    /// WORK IN PROGRESS — kOptimize (kSolveEquations, the default, is not): never run in any solve
-    /// test or shipped configuration.
+    /// WORK IN PROGRESS — kOptimize (kSolveEquations, the default, is not): no shipped
+    /// configuration selects it.
     /// What a kSolve phase iterates on.
     ///
     /// What an `IpmPhase::kSolve` phase iterates on. Default `kSolveEquations`.
@@ -415,7 +413,7 @@ struct IpmAdvancedOptions {
     /// since 0.2.1) outside inertia_mode kProximalRegularization.
     bool skip_unperturbed_attempts = true;
     /// Reset value for a negative slack. Default 1e-12. Must be finite and > 0.
-    /// Read only under the experimental `ipm.slack_reset_rule` 0 or 1 (the default since
+    /// Read only under the experimental `ipm.slack_reset_rule` 0 (the default since
     /// 0.2.1 is 2).
     double negative_slack_reset = 1.0e-12;
 };
@@ -439,7 +437,8 @@ struct IpmOptions {
     /// `kDiverging` or worse, an interrupt, or a work or time limit ends the
     /// sequence. Must not be empty.
     ///
-    /// A `kSolve` phase tests feasibility and not optimality: where it is the last
+    /// A `kSolve` phase tests feasibility and not optimality, unless `advanced.solve_phase_mode` is
+    /// kOptimize: where it is the last
     /// phase that ran, a `kOptimal` solve is a feasible point, and its multipliers
     /// are not the problem's. It also runs after a `kOptimize` that ended `kAcceptable`: the solve
     /// then ends with its status, which can become `kOptimal`, and at its point, which can be

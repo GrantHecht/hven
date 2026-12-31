@@ -976,25 +976,12 @@ hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(op
 // while a solve is in flight is a logic_error: run_phase_sequence() snapshots
 // the objective scale and builds the globalization components from the value it
 // validated at entry, so a mid-call replacement would split one call between two
-// configurations. (3) A change to one of the TWELVE TRANSCRIPTION-TIME fields
-// marks the analysis stale, so the next solve re-transcribes.
-//
-// (3) IS WHAT THE FORMER TWELVE-FIELD REFUSAL BECAME. Twelve fields are consumed
-// exactly once, inside set_qp_params() -- the QP ordering, pivot strategy,
-// matching, scaling, pivot perturbation, refinement steps, solve parallelism,
-// algorithm variant, the backend-chatter flag, the CNR mode and (on Accelerate)
-// the two tolerances. While a program was ATTACHED, set_qp_params() ran only
-// from set_nlp(), so writing one of them was silently inert until the next
-// attach and this method refused it by name.
-//
-// There is no attachment any more: the program is an argument of solve() and
-// set_qp_params() runs from the solve entry that transcribes. So there is
-// nothing to be inert against -- and the ONE case a caller could still be
-// surprised by is the solve that would otherwise REUSE an analysis laid under
-// the old value. Marking the analysis dirty here removes it: the next solve of
-// any program re-runs set_qp_params() and re-analyses. Nothing is refused,
-// nothing is silently ignored, and every other field goes on taking effect on
-// the next solve exactly as before.
+// configurations. (3) A change to a field that set_qp_params() reads once, at
+// transcription, marks the analysis stale, so the next solve re-runs
+// set_qp_params() and re-analyses instead of reusing an analysis laid under the
+// old value. The fields are the ones compared below; a new one joins that list.
+// common.threads is one only under CNR, whose count is set there: otherwise each
+// solve entry hands it to the factor.
 void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
     if (this->solve_in_flight_ || this->public_solve_in_flight_)
         throw std::logic_error(
@@ -1009,9 +996,12 @@ void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
         o.linear.matrix_scaling != opts_.linear.matrix_scaling ||
         o.linear.pivot_strategy != opts_.linear.pivot_strategy ||
         o.linear.solve_parallelism != opts_.linear.solve_parallelism ||
+        o.linear.dense_policy != opts_.linear.dense_policy ||
         o.linear.conditional_reproducibility != opts_.linear.conditional_reproducibility
 #ifdef USE_ACCELERATE_SPARSE
         || o.linear.accelerate_zero_tol != opts_.linear.accelerate_zero_tol
+#else
+        || (o.linear.conditional_reproducibility && o.common.threads != opts_.common.threads)
 #endif
         ;
     if (transcription_field_moved) {
@@ -8790,9 +8780,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // it was captured at the last configuration, so a set_qp_threads() call
     // between transcription and this solve would otherwise not reach the
     // backend at all. The refresh is unconditional and costs a store: the
-    // count is applied per backend call rather than baked into the symbolic
-    // factorization, so pointing the factor at a new one keeps the analysis
-    // and the numerics and the next solve simply runs at the new width.
+    // count is applied per backend call. With CNR off, changing it keeps the
+    // analysis and numerics. With CNR on, set_options() already invalidated
+    // the analysis so the configured CNR count is refreshed too.
 #ifdef USE_ACCELERATE_SPARSE
     accelerate_set_num_threads(opts_.common.threads);
 #else
