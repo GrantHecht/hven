@@ -3,7 +3,8 @@
 
 #pragma once
 
-// sqp_record.h -- private to the driver: what sqp_record.cpp lends to its other files.
+// sqp_record.h -- private: what sqp_record.cpp lends to other driver files. Declarations only;
+// the members are declared in sqp_solver_impl.h.
 
 #include <cassert>
 #include <cstddef>

@@ -1,7 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_qp_failure.cpp -- what follows a subproblem without a usable answer.
+// sqp_qp_failure.cpp -- what follows a subproblem without a usable answer: which failures are
+// retried, and which retry is tried next. Not here: running the retry (sqp_major.cpp), the
+// elastic form of a subproblem (sqp_elastic_ladder.cpp).
 
 #include <algorithm>
 #include <cassert>

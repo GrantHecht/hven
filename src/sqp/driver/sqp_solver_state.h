@@ -3,9 +3,10 @@
 
 #pragma once
 
-// sqp_solver_state.h -- private to src/sqp/. The state of one solve (SolveState) and of one major
-// iteration (MajorState) of SqpSolverImpl. MajorState has one more member under HVEN_TESTING: all
-// files that include this header are compiled with the same setting.
+// sqp_solver_state.h -- private to sqp/driver/. The state of one solve (SolveState) and of one
+// major iteration (MajorState) of SqpSolverImpl. MajorState has one more member under HVEN_TESTING:
+// all files that include this header are compiled with the same setting. The functions that work on
+// the state are in the sqp_*.cpp files beside this one.
 
 #include <cstdint>
 #include <cstring>

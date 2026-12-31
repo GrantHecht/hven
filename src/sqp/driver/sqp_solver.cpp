@@ -1,24 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_solver.cpp — SqpSolver's major loop, and everything the loop
-// orchestrates.
-//
-// This TU holds the DEFINITIONS of every SqpSolver member function except the
-// two constructors, AND of the free functions sqp/sqp_solver.h declares
-// alongside the class -- the evaluation, measurement, subproblem-construction
-// and counter-folding helpers. The class, its data members, all of that
-// documentation and the constructors stay in the header. The members the
-// trust-region UPDATE logic consumes -- map_status, shrink_hits_floor,
-// shrunk_radius, restoration_restart_radius, ssn_engine() -- are defined here
-// too, so the inliner sees across those sites exactly the input it saw when
-// solve_impl lived in the header; the free functions are here for the same
-// reason, since solve_impl and its neighbours in this TU are the only
-// in-library callers any of them have. FP
-// arithmetic crosses this TU boundary under ONE uniform flag regime on both
-// sides; every asserted counter must be bit-identical across the boundary, so
-// a counter delta here is a FAILED CARVE, to be reverted or redrawn, never a
-// re-derivation.
+// sqp_solver.cpp -- the public calls, the loop over the iterations, and the commit of an accepted
+// step with the growth of the radius. Not here: the start of a solve (sqp_start.cpp), one
+// iteration (sqp_major.cpp), end tests and result (sqp_termination.cpp), the scaled solve
+// (sqp_scaled_solve.cpp), restoration (sqp_restoration.cpp). A whole solve runs inside a solve
+// (restoration, scaled solve), so this file and those call each other.
 
 #include <algorithm>
 #include <cassert>
@@ -662,7 +649,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     kernel_selected_ = select_active_set_kernel(opts_, experimental_.qp);
     const detail::KernelSolveScope names_the_engine(kernel_alone()); // for the console
     // The box is checked at the model boundary, not here. See
-    // require_declared_box at the top of this file for why the check sits there:
+    // require_declared_box in sqp_evaluation.cpp for why the check sits there:
     // the box this loop reads is `seam.lower()`/`seam.upper()`, materialized from
     // the bridge's declaration and n-sized by construction, so there is nothing
     // left to compare at this point. The model-taking solve() overloads validate
@@ -741,7 +728,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     // call, after the argument refusals so a refused call builds nothing, and
     // above the `begin` line so the console's own table opens with it.
     //
-    // WHAT READS `ipqp_trace_` AFTERWARDS: the fifteen emit sites in this file,
+    // WHAT READS `ipqp_trace_` AFTERWARDS: the emit sites of the driver,
     // the LAZY IPQP engine's construction (which is why `set_options` may drop
     // that engine without losing the sink), and the restoration sub-driver.
     // Handing the sub-driver the FAN-OUT rather than the caller's half is what

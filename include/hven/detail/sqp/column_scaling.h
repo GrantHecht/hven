@@ -4,6 +4,9 @@
 #pragma once
 
 // column_scaling.h — the SQP engine's VARIABLE (column) scaling.
+// Which file is which: this one is the rule for the column factors;
+// sqp/driver/sqp_scaled_solve.cpp is the solve in scaled variables; sqp/problem_scaling.cpp is
+// the automatic scaling of the problem.
 //
 // WHAT IT IS. A diagonal change of variables x = D x~, D = diag(d) > 0, computed
 // once per solve from the constraint Jacobian at the start point and held fixed.

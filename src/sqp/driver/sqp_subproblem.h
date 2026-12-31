@@ -3,7 +3,8 @@
 
 #pragma once
 
-// sqp_subproblem.h -- private to the driver: what sqp_subproblem.cpp lends to its other files.
+// sqp_subproblem.h -- private: what sqp_subproblem.cpp lends to other driver files. Declarations
+// only; the members are declared in sqp_solver_impl.h.
 
 #include <cassert>
 #include <cstddef>

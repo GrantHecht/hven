@@ -1,7 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_evaluation.cpp -- measures a point: model values, KKT residuals, prices.
+// sqp_evaluation.cpp -- measures a point: model values, KKT residuals, prices. Also here, shared by
+// several files: the screens of a subproblem's data and the projection onto its box. Not
+// here: building subproblems (sqp_subproblem.cpp), the end of a solve (sqp_termination.cpp).
 
 #include "sqp_evaluation.h"
 
@@ -371,17 +373,9 @@ DeclaredDiagnosticsStash stash_declared_diagnostics(const NlpEval &ev, const Sqp
 }
 
 // --- THE DRIVER'S FREE FUNCTIONS ------------------------------------------
-// The evaluation, measurement, subproblem-construction and counter-folding
-// helpers declared in sqp/sqp_solver.h, defined here for the same reason
-// the class's own members are: none of them depends on inlining through a
-// template parameter, and every one of them is driver-tier orchestration or
-// instrumentation, which CLAUDE.md §5 places in a .cpp TU. They land in THIS
-// TU rather than one of their own so that every in-library caller of any of
-// them -- solve_impl and its neighbours in this TU, including ssn_options'
-// call to ssn_fb_tol_for and the sibling free functions that reach eval_nlp,
-// build_subproblem and detail::evaluate_kkt_over -- still sees across the call
-// exactly as it did when they were header siblings. Their DECLARATIONS, and every word of
-// their documentation, stay in the header.
+// The evaluation and measurement helpers declared in
+// sqp/sqp_solver.h. Their DECLARATIONS, and every word of their documentation,
+// stay in the header.
 //
 // Definition order below follows the header's declaration order.
 

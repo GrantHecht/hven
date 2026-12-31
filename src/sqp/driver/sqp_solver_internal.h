@@ -3,9 +3,8 @@
 
 #pragma once
 
-// sqp_solver_internal.h -- private to src/sqp/. What the files of SqpSolverImpl share besides its
-// state: the helper functions that more than one of them calls. Each is described at its
-// definition, in the file named above the group.
+// sqp_solver_internal.h -- private: the answer guard's test seam macros and emit_message. Nothing
+// else: what a file lends stands in the header of its own name.
 
 #include <cstddef>
 

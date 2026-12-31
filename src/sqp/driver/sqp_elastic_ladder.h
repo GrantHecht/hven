@@ -3,8 +3,8 @@
 
 #pragma once
 
-// sqp_elastic_ladder.h -- private to the driver: what sqp_elastic_ladder.cpp lends to its other
-// files.
+// sqp_elastic_ladder.h -- private: what sqp_elastic_ladder.cpp lends to other driver files.
+// Declarations only; the rest of the ladder is in sqp_solver_impl.h.
 
 #include <cassert>
 #include <cstddef>

@@ -3,7 +3,8 @@
 
 #pragma once
 
-// sqp_evaluation.h -- private to the driver: what sqp_evaluation.cpp lends to its other files.
+// sqp_evaluation.h -- private: what sqp_evaluation.cpp lends to other driver files. Declarations
+// only, each described at its definition. The public helpers are in sqp_solver_impl.h.
 
 #include <cassert>
 #include <chrono>
@@ -103,9 +104,9 @@ const char *nonfinite_subproblem_name(const QpProblem &qp);
 bool subproblem_data_finite(const QpProblem &qp);
 bool subproblem_box_legal(const QpProblem &qp);
 
-// THE SUBPROBLEM SCREEN (defined beside subproblem_data_finite below): what a QP engine refuses
-// at its entry, checked on the problem the kernel is actually handed, and the failed answer a
-// refused problem takes instead of a kernel call.
+// THE SUBPROBLEM SCREEN (defined beside subproblem_data_finite in sqp_evaluation.cpp): what a QP
+// engine refuses at its entry, checked on the problem the kernel is actually handed, and the failed
+// answer a refused problem takes instead of a kernel call.
 bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
                            detail::InnerPlace lift_place, detail::InnerFailures *failures,
                            bool kernel_solves);

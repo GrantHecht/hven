@@ -1,7 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_record.cpp -- counters, history rows, trace lines and events.
+// sqp_record.cpp -- what a solve writes down: counters, history rows, trace lines, callback
+// events, printed lines and the scaling report. Not here: the folds of the engines' own
+// counters (sqp_qp_engines.cpp).
 
 #include "sqp_record.h"
 

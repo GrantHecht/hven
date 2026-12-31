@@ -1,7 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_restoration.cpp -- the restoration phase: a solve of the feasibility problem.
+// sqp_restoration.cpp -- the restoration phase: a solve of the feasibility problem, and where it
+// leads. The feasibility model is built in sqp/globalization/soc_elastic_restoration.cpp; the
+// elastic form of a subproblem is sqp_elastic_ladder.cpp. The phase runs a whole solve
+// (sqp_solver.cpp) from inside an iteration.
 
 #include <algorithm>
 #include <cassert>

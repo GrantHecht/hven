@@ -1,7 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_elastic_ladder.cpp -- the elastic form of a subproblem over rising penalty weights.
+// sqp_elastic_ladder.cpp -- solves the elastic form of a subproblem over rising penalty weights,
+// and the fallback behind an infeasible answer. The elastic QP is built in
+// sqp/globalization/soc_elastic_restoration.cpp. Restoration phase: sqp_restoration.cpp.
+// A rung is solved on an engine (sqp_qp_engines.cpp), whose interior-point route calls back.
 
 #include "sqp_elastic_ladder.h"
 

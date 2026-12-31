@@ -3,7 +3,8 @@
 
 #pragma once
 
-// sqp_qp_engines.h -- private to the driver: what sqp_qp_engines.cpp lends to its other files.
+// sqp_qp_engines.h -- private: what sqp_qp_engines.cpp lends to other driver files, with the side
+// solve and the counter folds that are templates. Members are declared in sqp_solver_impl.h.
 
 #include <cassert>
 #include <cstddef>

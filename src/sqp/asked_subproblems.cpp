@@ -1,6 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
+// asked_subproblems.cpp -- remembers which subproblems have been asked. It builds none: that is
+// sqp/driver/sqp_subproblem.cpp.
+
 #include <bit>
 #include <cstring>
 #include <utility>

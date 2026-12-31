@@ -1,7 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_termination.cpp -- whether the solve may end at a point, and its result.
+// sqp_termination.cpp -- whether the solve may end at a point, and the result it returns: the end
+// tests, the verdict in the caller's units, the kept end, the warm start handed back and an
+// interrupted solve. Not here: the judgement of a step (sqp_major.cpp), measuring the point
+// (sqp_evaluation.cpp).
 
 #include <algorithm>
 #include <cassert>

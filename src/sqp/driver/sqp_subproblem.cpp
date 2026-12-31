@@ -1,7 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_subproblem.cpp -- builds the QP subproblem and the second-order correction.
+// sqp_subproblem.cpp -- builds the QP subproblem and the second-order correction and solves them on
+// the walk or the kernel: equality rows, quasi-Newton data, step limit. Not here: engine
+// options (sqp_qp_engines.cpp), the elastic form (sqp_elastic_ladder.cpp), the data screens
+// (sqp_evaluation.cpp); the correction QP is built in sqp/globalization/soc_elastic_restoration.cpp
+// and the quasi-Newton matrix lives in sqp/quasi_newton/.
 
 #include "sqp_subproblem.h"
 

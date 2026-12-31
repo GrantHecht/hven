@@ -1,7 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_scaled_solve.cpp -- the solve in scaled variables, and the way back.
+// sqp_scaled_solve.cpp -- the solve in scaled variables, and the way back. A whole solve runs in
+// it (sqp_solver.cpp). Not here: objective and row scaling, installed at the start
+// (sqp_start.cpp); the rule for the column factors (detail/sqp/column_scaling.h); the automatic
+// scaling of the problem (sqp/problem_scaling.cpp).
 
 #include <cassert>
 #include <cmath>
