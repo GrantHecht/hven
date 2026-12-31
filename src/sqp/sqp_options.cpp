@@ -75,7 +75,6 @@
 #include <hven/detail/solver/option_info_builder.h>
 #include <hven/detail/sqp/sqp_engine_selection.h>
 #include <hven/detail/sqp/sqp_options_fields.h>
-#include <hven/experimental/options.h>
 #include <hven/qp/qp_types.h>
 #include <hven/sqp/sqp_options.h>
 
@@ -132,9 +131,9 @@ const char *active_set_kernel_conflict([[maybe_unused]] const SqpOptions &o,
 } // namespace
 
 bool detail::select_active_set_kernel(const SqpOptions &opts, const QpExperimental &qp) {
-    using Key = experimental::SqpActiveSetKernel;
-    return opts.experimental.is_set<Key>() ? opts.experimental.get<Key>()
-                                           : active_set_kernel_conflict(opts, qp) == nullptr;
+    return opts.experimental.is_set("sqp.active_set_kernel")
+               ? resolve_sqp_experimental(opts.experimental).active_set_kernel
+               : active_set_kernel_conflict(opts, qp) == nullptr;
 }
 
 void validate(const SqpOptions &opts) {
@@ -448,8 +447,7 @@ void validate(const SqpOptions &opts) {
                   "linear.dense_policy");
 
     // Last: it reads enums that are checked above.
-    if (opts.experimental.get<experimental::SqpActiveSetKernel>()) {
-        const auto x = detail::resolve_sqp_experimental(opts.experimental);
+    if (const auto x = detail::resolve_sqp_experimental(opts.experimental); x.active_set_kernel) {
         if (const char *other = active_set_kernel_conflict(opts, x.qp))
             throw std::invalid_argument(fmt::format(
                 "SqpSolver: experimental.sqp.active_set_kernel cannot be combined with {}: the "

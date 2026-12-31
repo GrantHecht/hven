@@ -67,7 +67,6 @@
 #include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/detail/warmstart/sqp_warm_state.h>
 #include <hven/detail/warmstart/warm_start_access.h>
-#include <hven/experimental/options.h>
 #include <hven/linear/symmetric_factor.h>
 #include <hven/trace/console_trace_sink.h>
 
@@ -9474,7 +9473,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                        bridge.infinite_bound());
     SqpOptions ropts = opts_;
     // Carry the parent's choice across the phase's overrides of the QP options.
-    ropts.experimental.set<experimental::SqpActiveSetKernel>(kernel_alone());
+    ropts.experimental.set("sqp.active_set_kernel", kernel_alone());
     // THE PHASE READS ITS WRAPPER'S BOX UNDER THIS SOLVE'S BRIDGE THRESHOLD:
     // the wrapper repeats `bridge.model()`'s box, which the bridge read under its own
     // threshold -- the solve's common.infinite_bound, or +inf on a column-scaled
