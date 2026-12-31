@@ -316,9 +316,9 @@ those defaults have moved SINCE, at M7 on 2026-09-18 — `acceptance_strategy`
 to `filter`, `barrier_governor` to `monitored`, `max_iters` to 1000 — as one
 declared re-derivation event. At v0.2.0 the pre-break behaviour was still
 reachable, and bit-identically: `ipm_preset("classic")` with `max_iters = 500`.
-0.2.1 moved more defaults that the preset does not set: `barrier_initial` (it
-was `1e-3`) and the experimental keys that the changelog of 0.2.1 names under
-"To run the v0.2.0 search"; set those back as well. One behaviour
+Since 0.2.1 it also takes `barrier_initial = 1e-3`, because that default moved to
+`0.1` and the preset does not set it. The experimental keys of 0.2.1 keep their
+v0.2.0 values under this preset unless you set them. One behaviour
 break rides that same event: `never_monotone = true` on an otherwise-default
 `IpmOptions` now throws `std::invalid_argument` from `validate()`, because
 `monitored` is now the default and the hatch is contradictory with it — a
