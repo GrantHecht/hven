@@ -13,6 +13,8 @@
 #include <hven/detail/sqp/qp_row_limit.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
+#include "support/build_fp_mode.h"
+
 namespace {
 
 using hven::Index;
@@ -70,7 +72,14 @@ TEST(QpRowLimit, WithoutScalingTheOption) {
 TEST(QpRowLimit, ATenthOfTheSmallestCallerTolerance) {
     const QpProblem qp = rows_qp();
     const Vec x = Vec::Zero(3);
-    EXPECT_EQ(limit(qp, x, 1.0, factors(1.0, 1e-4, 5.0), 1e-6, 1e-9), 1e-6 * 1e-4 / 10.0);
+    const double got = limit(qp, x, 1.0, factors(1.0, 1e-4, 5.0), 1e-6, 1e-9);
+    const double want = 1e-6 * 1e-4 / 10.0;
+    if (hven::test_support::kSaferFast) {
+        const double ulp = std::nextafter(want, std::numeric_limits<double>::infinity()) - want;
+        EXPECT_LE(std::abs(got - want), ulp);
+    } else {
+        EXPECT_EQ(got, want);
+    }
     // A factor above 1 does not loosen it, and the option stays the largest it can be.
     EXPECT_EQ(limit(qp, x, 1.0, factors(8.0, 9.0, 5.0), 1e-6, 1e-9), 1e-9);
 }

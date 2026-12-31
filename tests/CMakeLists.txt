@@ -209,6 +209,11 @@ add_compile_definitions(HVEN_TEST_REFERENCE_DISPATCH=${_hven_reference_dispatch}
 # compile without it.
 add_compile_definitions(HVEN_TEST_RELEASE_BUILD=$<IF:$<CONFIG:Release>,1,0>)
 
+# 1 exactly where the fast-math flags are used: HVEN_FP_MODE=SAFER_FAST in a Release or
+# RelWithDebInfo build, 0 otherwise. Tests that must tell the two floating-point modes apart
+# read it through support/build_fp_mode.h.
+add_compile_definitions(HVEN_TEST_SAFER_FAST=$<IF:$<AND:$<STREQUAL:${HVEN_FP_MODE},SAFER_FAST>,$<CONFIG:Release,RelWithDebInfo>>,1,0>)
+
 # PF-6: 1 when hven links mkl_sequential (HVEN_MKL_THREADING=sequential). Tests whose premise is that
 # MKL honours a thread-count override skip themselves under it (support/mkl_threading.h).
 if(HVEN_MKL_THREADING STREQUAL "sequential" AND NOT APPLE)

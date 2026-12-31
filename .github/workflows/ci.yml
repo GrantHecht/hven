@@ -498,21 +498,39 @@ jobs:
 
   # Ubuntu 24.04 ships Clang 18 as clang-18: this weekly job keeps the whole
   # tree, tests included, compiling and passing there, where a structured binding
-  # captured by an OpenMP lambda is rejected.
-  linux-clang-18:
+  # captured by an OpenMP lambda is rejected. One entry is Clang 18 in STRICT, the
+  # other the runner's own Clang in SAFER_FAST.
+  linux-weekly:
     if: >-
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    name: linux-${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: clang-18
+            os: ubuntu-24.04
+            compiler: clang-18
+            cxx_compiler: clang++-18
+            packages: clang-18 libomp-18-dev
+            fp_mode: STRICT
+          - name: safer-fast
+            os: ubuntu-latest
+            compiler: clang
+            cxx_compiler: clang++
+            packages: clang libomp-dev
+            fp_mode: SAFER_FAST
     steps:
       - uses: actions/checkout@v4
         with: {submodules: recursive}
 
-      - name: Install clang 18, libomp and ninja
+      - name: Install clang, libomp and ninja
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 libomp-18-dev ninja-build
+          sudo apt-get install -y ${{ matrix.packages }} ninja-build
 
       - name: Install Intel MKL via the oneAPI apt repository
         # Same install as linux-clang-release above.
@@ -527,7 +545,11 @@ jobs:
           echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3 -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18
+        run: >-
+          cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3
+          -DCMAKE_C_COMPILER=${{ matrix.compiler }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx_compiler }}
+          -DHVEN_FP_MODE=${{ matrix.fp_mode }}
 
       - name: Build
         run: cmake --build build
