@@ -1,0 +1,718 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// sqp_record.cpp -- counters, history rows, trace lines and events.
+
+#include "sqp_record.h"
+
+#include <algorithm>
+#include <cassert>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <limits>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+#include <Eigen/SparseCore>
+#include <fmt/format.h>
+
+#include <hven/detail/solver/callback_rows.h>
+#include <hven/detail/solver/result_message.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
+#include <hven/detail/sqp/sqp_engine_selection.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+
+#include "sqp_solver_internal.h"
+
+namespace hven::detail {
+
+// THE ROW/OBJECTIVE SCALING REPORT, copied onto the solution from the factors the solve
+// ran under. One body for the same reason record_terminal_kkt has one: there
+// are two assembly sites -- finish() and the non-finite-iterate exit, which
+// does not route through it -- and a report written at one and missed at the
+// other would say `active == false` about a solve that ran scaled.
+//
+// @param kkt the measurement at the returned point, IN THE SPACE THE SOLVE RAN
+//        IN, which is what `scaled_kkt_residual` is defined to carry.
+void record_scaling_report(SqpResult &out, const detail::ProblemScaling &sc, const SqpKkt &kkt) {
+    out.scaling.active = sc.active;
+    out.scaling.objective = sc.obj;
+    out.scaling.row_max = sc.row_max();
+    out.scaling.row_min = sc.row_min();
+    out.scaling.scaled_kkt_residual = kkt.finite && !std::isnan(kkt.stationarity)
+                                          ? kkt.residual()
+                                          : std::numeric_limits<double>::quiet_NaN();
+}
+
+// A counter of kCounterLayerOnUse: it is written only once there is something to write.
+Index &counter_on_use(ExperimentalCounters &xc, std::size_t slot) {
+    detail::ExperimentalCounterAccess::mark_written(xc, slot);
+    return detail::exp_slot(xc, slot);
+}
+
+/// @brief The WALK's own exit, in the trace's alphabet (the map is stated at
+/// `QpModeTraceEvent`): the walk has no successor kernel, so every non-optimal
+/// exit is an escape rather than a route.
+QpTraceOutcome trace_outcome_of(QpStatus status) {
+    return status == QpStatus::kOptimal ? QpTraceOutcome::kOptimal : QpTraceOutcome::kEscaped;
+}
+
+/// @brief THE ONE EMIT of a kernel call's line, for the driver's members and the free functions.
+///
+/// The null check is HERE, once, so a caller with no sink pays one predictable
+/// branch and no event construction.
+void emit_qp_mode_line(TraceSink *sink, QpTraceMode mode, QpTraceOutcome outcome,
+                       QpTraceModeSite site, Index iters) {
+    if (sink == nullptr) {
+        return;
+    }
+    QpModeTraceEvent mev;
+    mev.mode = mode;
+    mev.outcome = outcome;
+    mev.iters = iters;
+    mev.site = site;
+    sink->on_qp_mode(mev);
+}
+
+std::string keeping_the_move_note(std::string why, const std::string &held) {
+    if (held.find(kMovedOntoBoundsNote) != std::string::npos) {
+        why += std::string("; ") + kMovedOntoBoundsNote;
+    }
+    return why;
+}
+
+// The QP dump configuration the walk engines of a solve are given; `solver_id` names the driver
+// (a restoration sub-driver carries its parent's).
+QpDumpConfig qp_dump_config(const SqpOptions &o, std::uint64_t solver_id) {
+    QpDumpConfig cfg;
+    cfg.dir = o.advanced.qp_dump_directory;
+    cfg.policy = o.advanced.qp_dump_policy;
+    cfg.solver_id = solver_id;
+    return cfg;
+}
+
+// The file-name tag of the next QP solve dumped through `engine`; free when dumping is off.
+void tag_qp_dump(const QpEngine &engine, bool sub_driver, Index major, const char *site) {
+    if (!engine.dump_enabled()) {
+        return;
+    }
+    QpDumpTag t;
+    t.depth = sub_driver ? 1 : 0;
+    t.major = major;
+    t.site = site;
+    engine.set_dump_tag(std::move(t));
+}
+
+/// @brief The CONFIGURED mode, in the trace's own alphabet.
+///
+/// The sentinel maps to the walk, which is where the dispatch's own initializer
+/// sends an unhandled mode.
+QpTraceMode trace_mode_of(QpMode mode) {
+    switch (mode) {
+    case QpMode::kWalk:
+        return QpTraceMode::kWalk;
+    case QpMode::kSsn:
+        return QpTraceMode::kSsn;
+    case QpMode::kIpqp:
+        return QpTraceMode::kIpqp;
+    }
+    return QpTraceMode::kWalk;
+}
+
+/// @brief The `sqp.solve.begin` payload for this solve.
+///
+/// Built ONLY when a sink is attached -- the O(n) census is nobody's cost
+/// otherwise. The `end` payload is three fields and is built at its own site.
+///
+/// NOT AN RAII SCOPE: the pair is written by two
+/// explicit statements in `solve_impl`, so the last write of a solve is not
+/// inside a `noexcept` destructor.
+SolveBeginTraceEvent make_solve_begin_event(const SqpOptions &opts, const AssemblyEvalSeam &seam,
+                                            const ProblemStatistics &statistics) {
+    SolveBeginTraceEvent ev;
+    ev.engine = TraceEngine::kSqp;
+    ev.statistics = statistics;
+    ev.optimality_tol = opts.common.optimality_tol;
+    ev.feasibility_tol = opts.common.feasibility_tol;
+    ev.max_iterations = opts.common.max_iterations;
+    SqpSolveBeginInfo info;
+    info.equality_rows = seam.me();
+    info.inequality_rows = seam.mi();
+    info.qp_mode = trace_mode_of(opts.qp_mode);
+    info.working_set_algebra = opts.qp.working_set_algebra;
+    info.hessian_mode = opts.hessian_mode;
+    info.row_scaling = opts.row_scaling;
+    info.column_scaling = opts.column_scaling;
+    ev.sqp = info;
+    return ev;
+}
+
+/// The census used when no Problem supplied one (a direct engine call).
+ProblemStatistics census_from_seam(const AssemblyEvalSeam &seam, Index absent_bounds) {
+    ProblemStatistics st;
+    const VariableBoundCensus box = census_variable_bounds(seam.lower(), seam.upper(), seam.n());
+    st.variables = seam.n();
+    st.free_variables = box.vars_free;
+    st.lower_bounded_variables = box.vars_lower_only;
+    st.upper_bounded_variables = box.vars_upper_only;
+    st.boxed_variables = box.vars_ranged;
+    st.fixed_variables = box.vars_fixed;
+    st.constraints = seam.me() + seam.mi();
+    st.equality_rows = seam.me();
+    st.upper_bounded_rows = seam.mi(); // the split form's rows are c_I(x) <= 0
+    st.absent_bounds = absent_bounds;
+    return st;
+}
+
+// GL-0: one rejected step, by cause and by its position in the run at its iterate. The caller
+// increments rejected_steps itself; `run_position` is the 1-based count of consecutive
+// rejections at the iterate including this one.
+void count_rejection(SqpCounters &c, detail::RejectCause cause, Index run_position) {
+    switch (cause) {
+    case detail::RejectCause::kFunnelCeiling:
+        ++c.diagnostics.reject_funnel_ceiling;
+        break;
+    case detail::RejectCause::kArmijo:
+        ++c.diagnostics.reject_f_armijo;
+        break;
+    case detail::RejectCause::kFunnelDecrease:
+        ++c.diagnostics.reject_h_funnel;
+        break;
+    case detail::RejectCause::kNone: // the QP-failure routes pass kNone
+        ++c.diagnostics.reject_qp_failed;
+        break;
+    case detail::RejectCause::kNonFinite:
+    case detail::RejectCause::kUnclassified:
+        ++c.diagnostics.reject_other;
+        break;
+    }
+    const std::size_t last = c.diagnostics.rejection_run_histogram.size() - 1;
+    ++c.diagnostics.rejection_run_histogram[std::min(
+        static_cast<std::size_t>(std::max<Index>(run_position, 1)) - 1, last)];
+}
+
+// THE ONE RECORD BUILDER, including the step that reached the row. Every carrier -- the
+// callback event, `history`, the trace `iter` line, the best-iterate snapshot and the console
+// line -- takes its step members and its `sqp` block from this function's output, so they
+// cannot disagree.
+//
+// A record is the STATE at its row's point plus the ATTEMPT that ended there: `r` is the row
+// being pushed (its point is measured; its own attempt is the NEXT record's), `prev` is the row
+// pushed before it at this depth (nullptr on a first record, whose step members are all absent)
+// together with the tier that solved its QP, and `reached_norm` is ||x_r - x_prev||_inf measured
+// by push_history between the two rows' points. `prev->restoration_entered` marks a record
+// reached through a restoration phase (tier kRestoration), entered because the attempt whose QP
+// facts and verdict are shown failed (kRestore: the funnel's request or an exhausted elastic
+// ladder; kReject: the radius floor): the hand-back record (the phase resumed; step_norm spans the
+// whole phase) or the terminal record of a phase that ended the solve (same point; step_norm 0).
+static IterationTier tier_of(QpTraceMode mode) {
+    return mode == QpTraceMode::kIpqp  ? IterationTier::kIpqp
+           : mode == QpTraceMode::kSsn ? IterationTier::kSsn
+                                       : IterationTier::kWalk;
+}
+
+// The second-order report a row carries: the solution's own when its effective
+// status is optimal or its raw status was kInexact (a refused inexact answer keeps its report),
+// else none. Reporting only: read by nothing but the record builders.
+std::optional<detail::QpSecondOrderReport> report_of(const QpSolution &qs) {
+    if (qs.status == QpStatus::kOptimal || qs.inexact_reason.has_value()) {
+        return qs.second_order;
+    }
+    return std::nullopt;
+}
+
+static SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, const SqpMajorRow *prev,
+                                           Index depth) {
+    SqpIterationInfo info;
+    info.depth = depth;
+    info.trust_radius = r.tr_radius;
+    info.violation_l1 = r.violation_l1;
+    if (prev == nullptr) {
+        return info;
+    }
+    const SqpMajorRow &p = *prev;
+    info.qp_solved = p.qp_solved;
+    if (p.qp_solved) {
+        info.verdict = p.verdict;
+        info.regularization_dual = p.mu;
+        info.qp_status = p.qp_status;
+        info.qp_inexact_reason = p.qp_inexact_reason;
+        info.qp_inexact_disposition = p.qp_inexact_disposition;
+        info.qp_minor_iterations = p.qp_minor_iters;
+        info.qp_second_order =
+            p.qp_second_order ? std::optional(p.qp_second_order->value) : std::nullopt;
+        assert(detail::qp_inexact_row_identities_hold(p.qp_status, p.qp_inexact_reason,
+                                                      p.qp_inexact_disposition));
+    }
+    assert(detail::qp_second_order_row_identities_hold(
+        info.qp_solved, info.qp_inexact_reason, info.qp_second_order,
+        p.qp_solved && p.qp_second_order ? std::optional(p.qp_second_order->diagnostics)
+                                         : std::nullopt));
+    info.active_set_size = p.active_rows + p.active_lower_sides + p.active_upper_sides;
+    info.elastic = p.elastic_applied;
+    info.trust_region_binding = p.radius_binding;
+    info.step_limit_binding = p.cap_binding;
+    return info;
+}
+
+IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, const SqpMajorRow *prev,
+                                          QpTraceMode prev_mode, std::optional<double> reached_norm,
+                                          Index major, QpTraceMode configured_mode, Index depth) {
+    IterationRecord rec;
+    rec.iteration = major;
+    rec.recovering = depth >= 1;
+    const bool through_restoration = prev != nullptr && prev->restoration_entered;
+    if (depth >= 1 || through_restoration) {
+        rec.tier = IterationTier::kRestoration;
+    } else if (prev == nullptr) {
+        rec.tier = tier_of(configured_mode);
+    } else if (prev->elastic_applied) {
+        rec.tier = IterationTier::kElastic;
+    } else {
+        rec.tier = tier_of(prev_mode);
+    }
+    if (depth >= 1) {
+        rec.f_recovery = r.f;
+    } else {
+        rec.f = r.f;
+    }
+    rec.stationarity_caller = r.stationarity;
+    rec.feasibility_caller = r.feasibility;
+    rec.complementarity_caller = r.complementarity;
+    rec.stationarity = r.tested_stationarity;
+    rec.feasibility = r.tested_feasibility;
+    rec.complementarity = r.tested_complementarity;
+    // STATE at the point: the watchdog's rebase, the rollback's restore, the count.
+    rec.watchdog = r.watchdog_restored;
+    rec.rolled_back = prev != nullptr && prev->rolled_back;
+    rec.factorizations = r.factorizations_at_point;
+    rec.sqp = sqp_iteration_info(r, prev, depth);
+    SqpIterationDiagnostics row;
+    row.mode = prev != nullptr ? prev_mode : configured_mode;
+    row.elapsed_seconds = r.t_s;
+    if (prev == nullptr) {
+        rec.diagnostics.sqp = row;
+        return rec;
+    }
+    const SqpMajorRow &p = *prev;
+    rec.step_norm = reached_norm;
+    if (p.qp_solved && p.qp_status == QpStatus::kOptimal && !through_restoration) {
+        rec.accepted = p.verdict == StepVerdict::kAcceptObjectiveStep ||
+                       p.verdict == StepVerdict::kAcceptFeasibilityStep;
+    }
+    rec.soc = p.soc_applied;
+    if (p.qp_solved) {
+        row.qp_factorizations = p.qp_factorizations;
+        row.qp_second_order_diagnostics =
+            p.qp_second_order ? std::optional(p.qp_second_order->diagnostics) : std::nullopt;
+    }
+    assert(detail::qp_second_order_row_identities_hold(
+        rec.sqp->qp_solved, rec.sqp->qp_inexact_reason, rec.sqp->qp_second_order,
+        row.qp_second_order_diagnostics));
+    row.elastic_clamped = p.elastic_rho0_ceiling_hit;
+    row.restoration_seed_used = p.restoration_seed_used;
+    if (p.ipqp_least_infeasible_primal != 0.0 || p.ipqp_farkas_corroborated) {
+        row.ipqp_least_infeasible_primal = p.ipqp_least_infeasible_primal;
+        row.ipqp_farkas_corroborated = p.ipqp_farkas_corroborated;
+    }
+    row.active_set_delta = p.active_set_delta;
+    row.weak_active_rows = p.weak_active_rows;
+    row.near_active_rows = p.near_active_rows;
+    row.active_rows = p.active_rows;
+    row.active_lower_sides = p.active_lower_sides;
+    row.active_upper_sides = p.active_upper_sides;
+    row.switching_ratio = p.switching_ratio;
+    row.ladder = p.ladder;
+    row.predicted_decrease = p.pred_df;
+    row.f_trial = p.f_trial;
+    row.h_trial = p.h_trial;
+    row.soc_f = p.soc_f;
+    row.soc_h = p.soc_h;
+    row.h_lin = p.h_lin;
+    row.qp_minor_iterations_total = p.qp_minor_iterations_total;
+    row.qp_factorizations_total = p.qp_factorizations_total;
+    row.factorizations_delta = p.factorizations_delta;
+    rec.diagnostics.sqp = row;
+    return rec;
+}
+
+SolveEndTraceEvent make_sqp_solve_end_event(const SqpResult &r, bool declared) {
+    SolveEndTraceEvent e;
+    e.engine = TraceEngine::kSqp;
+    e.status = r.status;
+    e.iterations = r.counters.major_iters;
+    e.returned_best_iterate = r.returned_best_iterate;
+    e.infeasibility_certified = r.infeasibility_certified;
+    e.f = r.f;
+    e.wall_seconds = r.wall_seconds;
+    if (declared) {
+        e.stop_reason = r.stop_reason;
+        e.message = std::string_view(r.message);
+        e.iterations = r.iterations;
+        e.diagnostics = DeclaredDiagnosticsTrace{r.stationarity, r.feasibility, r.complementarity};
+        e.work = r.work;
+    }
+    SqpSolveEndInfo i;
+    i.convergence = r.convergence;
+    i.counters = &r.counters;
+    i.scaling_active = r.scaling.active;
+    i.objective_scale = r.scaling.objective;
+    i.row_scale_min = r.scaling.row_min;
+    i.row_scale_max = r.scaling.row_max;
+    i.scaled_kkt_residual = r.scaling.scaled_kkt_residual;
+    i.columns_active = r.scaling.columns_active;
+    i.column_spread = r.scaling.column_spread;
+    i.start_level_used = r.counters.start_level_used;
+    e.sqp = i;
+    return e;
+}
+
+// SIZE-GUARDED RATHER THAN ASSERTED, one predicate per half: an export whose
+// activity vector does not match the problem contributes 0 to that half instead
+// of indexing past its end. Cost O(n + mi + nnz(Ai)), no factorization.
+void census_major_activity(const QpProblem &qp, const QpSolution &qs,
+                           const std::vector<bool> &prev_ineq_active,
+                           const std::vector<BoundState> &prev_bound_state, Vec &slack,
+                           SqpMajorRow &row) {
+    const Index n = qp.n();
+    const Index mi = qp.mi();
+    // TWO O(1) SIZE COMPARISONS, NOT qp.validate() -- kkt_assembly.h's rule and
+    // its reason: Eigen's asserts are gone under NDEBUG, so `bi - Ai x` on an
+    // inconsistent problem is an unguarded Release read.
+    if (qp.bi.size() != mi) {
+        throw std::invalid_argument(fmt::format(
+            "census_major_activity: qp.bi has size {}, expected {} (= qp.mi())", qp.bi.size(), mi));
+    }
+    if (qp.Ai.cols() != n) {
+        throw std::invalid_argument(
+            fmt::format("census_major_activity: qp.Ai has {} columns, expected {} (= qp.n())",
+                        qp.Ai.cols(), n));
+    }
+    const bool have_rows = static_cast<Index>(qs.ineq_active.size()) == mi;
+    const bool have_bounds = static_cast<Index>(qs.bound_state.size()) == n;
+    Index delta = 0;
+
+    if (have_rows) {
+        for (Index k = 0; k < mi; ++k) {
+            const auto kk = static_cast<std::size_t>(k);
+            const bool now = qs.ineq_active[kk];
+            // A SHORT (or empty) previous vector IS the empty set, which is
+            // exactly what the first reporting major must compare against.
+            const bool before = kk < prev_ineq_active.size() && prev_ineq_active[kk];
+            delta += (now != before) ? 1 : 0;
+            row.active_rows += now ? 1 : 0;
+        }
+    }
+    if (have_bounds) {
+        for (Index j = 0; j < n; ++j) {
+            const auto jj = static_cast<std::size_t>(j);
+            const BoundState now = qs.bound_state[jj];
+            const BoundState before =
+                jj < prev_bound_state.size() ? prev_bound_state[jj] : BoundState::kFree;
+            delta += (now != before) ? 1 : 0;
+            row.active_lower_sides +=
+                (now == BoundState::kAtLower || now == BoundState::kFixed) ? 1 : 0;
+            row.active_upper_sides +=
+                (now == BoundState::kAtUpper || now == BoundState::kFixed) ? 1 : 0;
+        }
+    }
+    row.active_set_delta = delta;
+
+    if (have_rows && mi > 0 && qs.lambda_i.size() == mi) {
+        const double gate =
+            kWeakActivityMargin * std::max(1.0, qs.lambda_i.lpNorm<Eigen::Infinity>());
+        for (Index k = 0; k < mi; ++k) {
+            if (qs.ineq_active[static_cast<std::size_t>(k)] && std::abs(qs.lambda_i(k)) <= gate) {
+                ++row.weak_active_rows;
+            }
+        }
+    }
+    if (have_rows && mi > 0 && qs.x.size() == n && !qs.x_stands_in) {
+        slack.noalias() = qp.Ai * qs.x;
+        slack = qp.bi - slack;
+        const double gate = kWeakActivityMargin * std::max(1.0, slack.lpNorm<Eigen::Infinity>());
+        for (Index k = 0; k < mi; ++k) {
+            if (!qs.ineq_active[static_cast<std::size_t>(k)] && slack(k) <= gate) {
+                ++row.near_active_rows;
+            }
+        }
+    }
+}
+
+void SqpSolverImpl::attach_trace(TraceSink *sink) {
+    // BETWEEN SOLVES ONLY, on `set_options`' rule: the effective
+    // sink is composed at solve entry and fixed for the solve, so a change made
+    // mid-solve -- from inside a callback -- could not take effect in it. This
+    // says so rather than silently deferring.
+    if (solve_in_flight_ || public_solve_in_flight_) {
+        throw std::logic_error(
+            "SqpSolver::attach_trace: a solve is in flight on this driver; the trace sink may "
+            "only be replaced between calls");
+    }
+    user_trace_ = sink;
+    // Kept coherent between solves as well, so a caller reading the effect of
+    // this call before the next solve sees what it attached. Solve entry
+    // recomposes.
+    ipqp_trace_ = sink;
+    if (ipqp_engine_ != nullptr) {
+        ipqp_engine_->attach_trace(sink);
+    }
+}
+
+void SqpSolverImpl::emit_trace_route(const IpqpRouteTraceEvent &event) const {
+    if (ipqp_trace_ != nullptr) {
+        ipqp_trace_->on_ipqp_route(event);
+    }
+}
+
+void SqpSolverImpl::emit_trace_fallback_verdict(const SqpFallbackVerdictTraceEvent &event) const {
+    if (ipqp_trace_ != nullptr) {
+        ipqp_trace_->on_fallback_verdict(event);
+    }
+}
+
+void SqpSolverImpl::emit_trace_iter(const IterationRecord &record) const {
+    if (ipqp_trace_ != nullptr) {
+        ipqp_trace_->on_iter(IterTraceEvent{record});
+    }
+}
+
+MessageTraceEvent make_sqp_message(MessageKind kind, std::optional<Index> iter) {
+    MessageTraceEvent m;
+    m.engine = TraceEngine::kSqp;
+    m.kind = kind;
+    m.severity = default_message_severity(kind);
+    m.iteration = iter;
+    return m;
+}
+
+void SqpSolverImpl::emit_note(MessageKind kind, Index iter) const {
+    emit_message([&] { return make_sqp_message(kind, iter); });
+}
+
+void SqpSolverImpl::publish_stop_at(Index iter, StopReason reason, std::string detail) {
+    publish_stop(reason, std::move(detail));
+    if (is_restoration_sub_driver_ ||
+        (reason != StopReason::kCallbackStop && reason != StopReason::kStopRequested)) {
+        return;
+    }
+    emit_message([&] {
+        MessageTraceEvent m = make_sqp_message(MessageKind::kStopAtIteration, iter);
+        m.s = reason == StopReason::kStopRequested ? "token" : "callback";
+        return m;
+    });
+}
+
+void SqpSolverImpl::emit_solve_end(const SqpResult &result) {
+    if (ipqp_trace_ != nullptr) {
+        ipqp_trace_->on_solve_end(make_sqp_solve_end_event(result, true));
+    }
+    trace_solve_open_ = false;
+}
+
+void SqpSolverImpl::abort_trace_solve() noexcept {
+    if (trace_solve_open_) {
+        trace_solve_open_ = false;
+        if (ipqp_trace_ != nullptr) {
+            ipqp_trace_->on_solve_abort();
+        }
+    }
+}
+
+// THE kInterrupted EXIT'S REASON: the stop token's when it, and
+// not a latched callback stop, ended the major.
+StopReason SqpSolverImpl::interrupt_reason(const MajorState &mj) noexcept {
+    return mj.token_exit ? StopReason::kStopRequested : StopReason::kCallbackStop;
+}
+
+// THE kInterrupted EXIT'S WORDS: empty, except when the stop landed
+// inside the restoration phase and the exit returned the point it was entered from.
+std::string SqpSolverImpl::interrupt_detail(const SolveState &st) {
+    return st.resto.stopped_in_recovery ? std::string("returned the point before feasibility "
+                                                      "restoration")
+                                        : std::string();
+}
+
+// ---------------------------------------------------------------------------
+// ONE MAJOR, from the KKT measurement of the iterate it
+// starts at to the history row it emits, returning the CONTROL DECISION its
+// caller acts on. The ten push sites of the ownership table's section 8 are all
+// here, and every one of them returns its `MajorOutcome` from inside THIS
+// function, so no caller-side effect precedes the return. Sites 6 and 10 return
+// IMMEDIATELY after their push; 1, 2, 5 and 8 finish their own work first. Site
+// 10's is the pin's: its push is the accepted row that must precede the commit.
+//
+// WHAT THE OUTCOME DOES NOT CARRY IS EVERYTHING: it is a payload-free tag. The
+// requesting measurements, the convergence decision, the dispatch's answer and
+// the trial/SOC objects stay on `mj`, which the caller still owns; the
+// restoration exit payload stays on `st.resto`; the budget-best snapshot stays
+// on `st.mb`. See docs/notes/2026-09-m6-w5-t6-ownership.md section 10.3.1.
+//
+// THE TERMINAL EXACTLY-ONCE CHECK IS THE CALLER'S, run before every real return
+// out of the solve. The two guards that live here are `push_history`'s own
+// `rows_pushed == history.size()` identity and, at the caller, the loop-entry
+// check -- all three unchanged.
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// ONE ITERATION EVENT, IN CALLER UNITS. Declared in
+// sqp/sqp_solver.h, where the contract is.
+//
+// THIS FUNCTION COMPUTES NOTHING. Every vector and every diagnostic
+// it hands out was snapshotted by `measure_iterate`, at the statement that
+// measured the row, already mapped into the caller's units -- so the event
+// cannot mix the row's measurement with a point `enter_restoration` moved the
+// driver to afterwards. See MajorState::event_x.
+// ---------------------------------------------------------------------------
+void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &exported,
+                                         const MajorState &mj, const IterationRecord &record) {
+    if (!iteration_callback_) {
+        return;
+    }
+    // The multipliers in the problem's row space, composed only for a consumer
+    // that asked for vectors. A mask widened from inside a restoration event
+    // reaches this row after its snapshot was taken under the narrower mask: the
+    // snapshot is then empty and the event keeps the empty views (the new mask
+    // takes effect at the next measured row).
+    const bool want_vectors =
+        payload_requests(iteration_payload_, IterationPayload::kVectors) && mj.event_x.size() != 0;
+    if (want_vectors) {
+        detail::compose_event_lambda(callback_rows_, mj.event_lambda_e, mj.event_lambda_i,
+                                     event_lambda_scratch_);
+    } else {
+        event_lambda_scratch_.resize(0);
+    }
+    // The same rule for the G5 views: a snapshot taken under a narrower mask
+    // leaves them empty.
+    const bool want_rows = payload_requests(iteration_payload_, IterationPayload::kConstraints) &&
+                           mj.event_rows_measured;
+    if (want_rows) {
+        detail::compose_event_rows(callback_rows_, mj.event_x, mj.event_ce, mj.event_ci,
+                                   event_g_scratch_, event_violation_scratch_);
+    } else {
+        event_g_scratch_.resize(0);
+        event_violation_scratch_.resize(0);
+    }
+    const bool want_sides =
+        payload_requests(iteration_payload_, IterationPayload::kBoundMultipliers) &&
+        mj.event_z.size() != 0;
+    Vec z_lower, z_upper;
+    if (want_sides) {
+        detail::split_bound_multipliers(mj.event_z, z_lower, z_upper);
+    }
+    const Vec no_vector;
+    IterationEvent event{
+        .iteration = static_cast<Index>(st.out.history.size()),
+        .event_index = event_count_++,
+        .recovering = false,
+        .f = exported.f,
+        .stationarity = mj.event_diag.stationarity,
+        .feasibility =
+            detail::combine_feasibility(mj.event_diag.feasibility_e, mj.event_diag.feasibility_i),
+        .complementarity = mj.event_diag.complementarity,
+        .step_norm = record.step_norm,
+        .elapsed_seconds =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - entry_time_).count(),
+        .x = mj.event_x,
+        .lambda = event_lambda_scratch_,
+        .z = want_vectors ? mj.event_z : no_vector,
+        .g = event_g_scratch_,
+        .row_violation = event_violation_scratch_,
+        .z_lower = z_lower,
+        .z_upper = z_upper,
+        .ipm = std::nullopt,
+        .sqp = record.sqp,
+    };
+    event.sqp->depth = 0; // the restoration forwarder stamps the nesting depth
+    ++st.events_fired;
+    if (const CallbackAction action = invoke_iteration_callback(event);
+        action != CallbackAction::kContinue) {
+        st.interrupted = true;
+        st.stop_return_best = action == CallbackAction::kStopReturnBest;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// THE ONE PLACE THE CALLABLE IS CALLED.
+//
+// `clear_iteration_callback()` used to assign nullptr to the std::function
+// while that very function was on the stack, which destroys the callable's
+// storage -- and every capture in it -- during its own invocation. Benign only
+// for a callable whose captures are trivially destructible and unread after the
+// call; a use-after-free for any other. The guard below makes the setters DEFER
+// instead, and this function applies the deferral at the one safe point: the
+// statement after the invocation returns.
+//
+// ON A THROW the guard is dropped and the deferral is LEFT STANDING rather than
+// applied -- the applying assignment can allocate, and this is an unwind path.
+// Every public solve entry applies it before it reads the callable, which is
+// where a throwing callback's deferral lands.
+// ---------------------------------------------------------------------------
+CallbackAction SqpSolverImpl::invoke_iteration_callback(const IterationEvent &event) {
+    callback_in_flight_ = true;
+    CallbackAction action = CallbackAction::kContinue;
+    try {
+        action = iteration_callback_(event);
+    } catch (...) {
+        callback_in_flight_ = false;
+        throw;
+    }
+    callback_in_flight_ = false;
+    apply_pending_iteration_callback();
+    return action;
+}
+
+void SqpSolverImpl::apply_pending_iteration_callback(bool at_solve_entry) {
+    if (!pending_callback_.has_value()) {
+        return;
+    }
+    // NOT MINE TO APPLY: a value parked by a SINK method belongs
+    // to the next solve's entry, not to the statement after a callback
+    // invocation that happens to run first. The entry calls apply both kinds.
+    if (pending_callback_at_entry_ && !at_solve_entry) {
+        return;
+    }
+    iteration_callback_ = std::move(*pending_callback_);
+    // THE MASK LANDS WITH THE CALLABLE. The two are parked at the
+    // same statement in every setter, so applying one without the other would
+    // hand the new consumer the previous one's payload.
+    iteration_payload_ = pending_payload_;
+    iteration_scope_ = pending_scope_;
+    pending_callback_.reset();
+    pending_payload_ = kDefaultIterationPayload;
+    pending_scope_ = CallbackScope::kTopLevel;
+    pending_callback_at_entry_ = false;
+    // AND IT LANDS ON AN ACTIVE RESTORATION SUB-DRIVER TOO.
+    // This is the apply point a depth-1 setter call reaches: the forwarder
+    // runs inside the sub-driver's own invocation, the parent parks, and the
+    // park is applied here, one statement after the parent's invocation
+    // returns. Without this push the sub-driver would keep the mask it was
+    // handed at `enter_restoration` for the rest of the phase.
+    push_payload_to_restoration_sub();
+}
+
+// ---------------------------------------------------------------------------
+// THE MASK, DOWN THE RESTORATION CHAIN.
+//
+// A DIRECT ASSIGNMENT AND NOT A PARK, deliberately. What is written is a plain
+// enum, not the std::function the in-flight guard exists to protect, so there
+// is nothing to destroy underneath a running callable -- and the sub-driver
+// reads it at its NEXT `measure_iterate`, which is the next depth-1 event. The
+// row being pushed when this runs was measured before the event fired, so this
+// cannot retroactively change an event the consumer has already seen.
+//
+// RECURSIVE, so a nested restoration composes: each driver hands the mask to
+// whatever sub-driver it currently has active, and a chain of any depth ends
+// at the first null.
+// ---------------------------------------------------------------------------
+void SqpSolverImpl::push_payload_to_restoration_sub() {
+    for (SqpSolverImpl *sub = restoration_sub_; sub != nullptr; sub = sub->restoration_sub_) {
+        sub->iteration_payload_ = iteration_payload_;
+    }
+}
+
+} // namespace hven::detail
