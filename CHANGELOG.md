@@ -1,9 +1,6 @@
 # Changelog
 
-### Unreleased (0.2.3)
-
-Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
-reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
+## 0.2.3 — the active-set QP kernel and repaired verdicts (2026-12-31)
 
 #### What changes for you
 
