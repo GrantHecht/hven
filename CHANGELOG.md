@@ -337,7 +337,11 @@ are written as hven prints them: `optimal` is `SolveStatus::kOptimal`.
 - **What it cannot do** (entries 42, 43 and 46 of [known-limitations.md](docs/known-limitations.md)).
   - If the Hessian couples the variables and more than 3000 variables and constraints strictly
     between their limits must move at once, a QP can end without an answer, and the solve can fail.
-    Set the key to `false` or use the interior-point solver for such problems.
+    The kernel becomes slow well before that, with thousands of variables that stay free of their
+    bounds and constraints, and such a solve can run for a very long time before it ends. No time
+    limit is set by default. For such problems, choose the walk with
+    `options.experimental.set("sqp.active_set_kernel", "false")`, use the interior-point solver,
+    or set `common.time_limit_seconds` to bound the run.
   - With `kLbfgsDamped`, an `optimal` end is not checked for a way down, and large problems with
     many variables strictly between their bounds can be slower than with the walk.
   - The kernel treats a hot start as warm and does not reuse its factorization. An attached ledger

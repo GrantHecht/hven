@@ -634,9 +634,13 @@ experimental options).*
     ends with `kIterationLimit` after the 60 iterations it was allowed. The message does not name
     the size limit; the sign is `counters.diagnostics.qp_numerical_exits`, which counts every such
     subproblem, here 60.
-    The solver uses the same default engine choice at any problem size. For a large problem with
-    many free variables and a coupled Hessian, set `sqp.active_set_kernel` to `false` or use the
-    interior-point solver.
+    Such a solve can also take very long. Where the Hessian couples the variables, the kernel
+    becomes slow well before 3000 variables stay free of their bounds and constraints, and past
+    the limit a solve can run for a very long time before it ends, not only fail. No time limit
+    is set by default, and the solver uses the same default engine choice at any problem size.
+    For a problem with thousands of such variables, choose the walk with
+    `options.experimental.set("sqp.active_set_kernel", "false")`, use the interior-point solver,
+    or set `common.time_limit_seconds` to bound the run.
 46. **With exact second derivatives an `optimal` point can still be left by a combined move.** The
     check at the end looks for a way down by negative curvature. It asks each bound and each row
     that holds with a multiplier of zero alone. It does not look for a step that needs two or more
