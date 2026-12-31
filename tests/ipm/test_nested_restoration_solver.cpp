@@ -49,6 +49,7 @@
 #include <hven/model/nlp.h>
 
 #include "model/support/hs_problems.h"
+#include "support/build_fp_mode.h"
 #include "support/ipm_v020_search.h"
 
 using hven::detail::AcceptanceStrategy;
@@ -2598,7 +2599,9 @@ TEST(MonotoneBarrier, TheFractionToTheBoundaryIsOneMinusMu) {
             tried += corrections.size();
         }
     EXPECT_GE(distinct, 1) << "vacuous: no step where tau = 1 - mu binds";
-    EXPECT_GE(tried, 1U) << "vacuous: no correction was tried";
+    // In SAFER_FAST a processor's route may try none; the next test forces one.
+    if (!hven::test_support::kSaferFast)
+        EXPECT_GE(tried, 1U) << "vacuous: no correction was tried";
 }
 
 // Built so that its first step tries a second-order correction that the bound cuts. From (0, 0, 1),
