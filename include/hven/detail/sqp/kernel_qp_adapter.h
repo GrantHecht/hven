@@ -369,7 +369,7 @@ struct KernelQpAnswer {
     Index superbasics = 0;
     // The work of both solves, also without an answer.
     Index iterations = 0;
-    Index factorizations = 0; ///< of the basis, those for its rank included
+    Index factorizations = 0; ///< of the basis and for its rank, but for the one that places a seed
 };
 
 /// The kernel's options that come from the driver: whether to certify the second order and the

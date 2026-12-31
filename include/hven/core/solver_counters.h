@@ -4681,7 +4681,8 @@ struct SqpDiagnosticCounters {
     /// set as the seed, only when the shrink cuts the failed walk.
     Index qp_retry_rung_shrink = 0;
     /// qp_retry_rung_cold: RF-1 -- retry rung R2 taken: the re-solve started cold (no seed), only
-    /// after a warm-seeded failure with a non-empty working set.
+    /// after a warm-seeded failure with a non-empty working set, or with the start made where a
+    /// warm start names no side.
     Index qp_retry_rung_cold = 0;
     /// qp_retry_rung_algebra: RF-1 -- retry rung R3 taken: the re-solve ran on a walk engine with
     /// the other working-set algebra.
@@ -8471,7 +8472,8 @@ struct SqpCounters {
     X(qp_retry_rung_cold, counter_never_absent,                                                    \
       "qp_retry_rung_cold: RF-1 -- retry rung R2 taken: the re-solve started cold (no seed), "     \
       "only\n"                                                                                     \
-      "after a warm-seeded failure with a non-empty working set.")                                 \
+      "after a warm-seeded failure with a non-empty working set, or with the start made where a\n" \
+      "warm start names no side.")                                                                 \
     X(qp_retry_rung_algebra, counter_never_absent,                                                 \
       "qp_retry_rung_algebra: RF-1 -- retry rung R3 taken: the re-solve ran on a walk engine "     \
       "with\n"                                                                                     \

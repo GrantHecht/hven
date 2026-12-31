@@ -2121,7 +2121,8 @@ set as the seed, only when the shrink cuts the failed walk.
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
 qp_retry_rung_cold: RF-1 -- retry rung R2 taken: the re-solve started cold (no seed), only
-after a warm-seeded failure with a non-empty working set.
+after a warm-seeded failure with a non-empty working set, or with the start made where a
+warm start names no side.
 
 ### `diagnostics.qp_retry_rung_algebra`
 

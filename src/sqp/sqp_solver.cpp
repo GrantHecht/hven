@@ -1710,7 +1710,7 @@ detail::RetryRung detail::choose_retry_rung(const RetryRungInputs &in) {
     if (unused(RetryRung::kShrink) && (in.window_active || in.step_inf > in.shrunk_radius)) {
         return RetryRung::kShrink;
     }
-    // R2 only after a warm start from a non-empty working set: else the cold start IS the seed.
+    // R2 only after a start with a side, or one made for a warm start: else the cold start IS it.
     if (unused(RetryRung::kCold) && in.warm_nonempty) {
         return RetryRung::kCold;
     }
@@ -6842,8 +6842,8 @@ struct SqpSolverImpl::SolveState {
     RetryRung pending_rung = RetryRung::kNone;
     bool retry_fp_valid = false;
     RetryFingerprint retry_fp;
-    // Whether this major's walk solve started from a seed with a non-empty working set (R2's
-    // condition), recorded at the dispatch.
+    // Whether this major's walk solve started from a seed with a non-empty working set, or from the
+    // start made for a warm start without one (R2's condition), recorded at the dispatch.
     bool last_solve_warm_nonempty = false;
     double last_dual_mu = 0.0;
 
@@ -8635,8 +8635,8 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
 #if defined(HVEN_HAS_QP_KERNEL) // elsewhere the kernel is never selected
     // A phase on the kernel always has a start (use_active_set_kernel): without a seed the activity
     // of the iterate, within the tolerance of the subproblem's rows, so that a held side hardly
-    // moves the start off them. The cold rung after it would be the same solve again. So has the
-    // first subproblem from a warm start that names no activity: also where none is found, the
+    // moves the start off them. There the cold rung after it would be the same solve again. So has
+    // the first subproblem from a warm start that names no activity: also where none is found, the
     // equality rows are held from the start, which the kernel would else add one at a time.
     const bool unhinted = mj.row.trial == 0 && st.resolved_level != StartLevel::kCold;
     if ((is_restoration_sub_driver_ || unhinted) && kernel_alone() && !offer_hot && !have_seed) {
@@ -8646,7 +8646,7 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
             (void)detail::crash_basis_seed(qp, opts_.qp.feasibility_tol, crash_seed, rows, bounds);
             start = &crash_seed;
         }
-        st.last_solve_warm_nonempty = false;
+        st.last_solve_warm_nonempty = !is_restoration_sub_driver_;
     }
     // A hot handle is not used, and the retry rungs of the walk are never taken (next_rung).
     if (kernel_alone()) {
@@ -8826,13 +8826,12 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     detail::KernelQpAdapter &kernel = main_kernel();
     const detail::QpInexactBounds bounds = main_kernel_bounds(); // the kernel alone, here
     const double radius = st.end.open ? st.delta : opts_.trust_region_initial;
-    // The activity of the last answer can hide the way down, so the start names no inequality row
-    // and no bound. The kernel holds the equality rows from any seed; without one it adds them one
-    // at a time. And without the caller's declaration that H is convex, which would answer the
-    // question unasked.
+    // The activity of the last answer can hide the way down, so the start names no inequality row,
+    // and it has no list of bounds, with which it could be taken for that answer's own. The kernel
+    // holds the equality rows from any seed; without one it adds them one at a time. And without
+    // the caller's declaration that H is convex, which would answer the question unasked.
     QpSolution no_side;
     no_side.x = Vec::Zero(st.n);
-    no_side.bound_state.assign(static_cast<std::size_t>(st.n), BoundState::kFree);
     no_side.ineq_active.assign(static_cast<std::size_t>(st.qp.mi()), false);
     tag_qp_dump(*engine_, is_restoration_sub_driver_, mj.row.trial, "end");
     detail::KernelQpAnswer a =

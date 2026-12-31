@@ -1313,6 +1313,76 @@ TEST_F(ActiveSetKernelDriverSeams, TheKernelStartsFromTheSeed) {
     EXPECT_LT(2 * iterations[1], iterations[0] + 1);
 }
 
+// min x^2 + x y + y^2 on the row x + y = 1. No side is ever in force.
+QpAsNlpModel two_on_a_row(const Vec &start) {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.H.insert(0, 0) = 2.0;
+    q.H.insert(0, 1) = 1.0;
+    q.H.insert(1, 1) = 2.0;
+    q.g = Vec::Zero(2);
+    q.Ae = SpMatRM(1, 2);
+    q.Ae.insert(0, 0) = 1.0;
+    q.Ae.insert(0, 1) = 1.0;
+    q.be = Vec::Ones(1);
+    q.Ai = SpMatRM(0, 2);
+    q.bi = Vec(0);
+    q.lower = Vec::Constant(2, -kInf);
+    q.upper = Vec::Constant(2, kInf);
+    return QpAsNlpModel(std::move(q), start);
+}
+
+// Without a side in force the activity of the last answer is the one that the check starts with.
+// The labels of that answer are not taken for that: here they leave the row out.
+TEST_F(ActiveSetKernelDriverSeams, TheCheckDoesNotStartFromTheLastLabels) {
+    using hven::detail::kernel::KernelStart;
+    using hven::detail::kernel::LabelState;
+    using hven::detail::kernel::StartKind;
+    std::vector<KernelStart> starts;
+    KernelSeam::on_start = [&](const KernelStart &s) { starts.push_back(s); };
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        if (starts.size() == 1) {
+            r.labels.state = {LabelState::kSuperbasic, LabelState::kSuperbasic, LabelState::kBasic};
+        }
+    };
+    const Solved r = solve(two_on_a_row(Vec{{3.0, 0.0}}), options());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.iterations, 1);
+    EXPECT_EQ(r.kernel.end.asked, 1);
+    ASSERT_EQ(starts.size(), 2u);
+    EXPECT_EQ(starts[0].kind, StartKind::kCold);
+    EXPECT_EQ(starts[1].kind, StartKind::kSeeded);
+    EXPECT_EQ(starts[1].labels.state.at(2), LabelState::kNonbasic) << "the row is held";
+}
+
+// A warm start that names no side gets a start of the driver's, which holds the rows. Where the
+// kernel gives no answer from there, the cold start is tried too.
+TEST_F(ActiveSetKernelDriverSeams, AStartWithoutASideHasItsColdTry) {
+    using hven::detail::kernel::KernelStart;
+    using hven::detail::kernel::StartKind;
+    const QpAsNlpModel model = two_on_a_row(Vec{{1.0, 0.0}});
+    auto problem = hven::detail::problem_ref(model);
+    const Vec x = model.start_point();
+    const WarmStart warm = WarmStart::seed(problem.get(), x, Vec::Zero(1), Vec::Zero(2));
+    std::vector<StartKind> kinds;
+    KernelSeam::on_start = [&](const KernelStart &s) { kinds.push_back(s.kind); };
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        if (kinds.size() == 1) {
+            r.status = KernelStatus::kNumericalError;
+            r.reason = KernelReason::kFeasibilityUncertified;
+            r.x = {0.0, 0.0};
+        }
+    };
+    const Solved r = solve_new(options(), problem, x, warm);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.start_level_used, StartLevel::kSeeded);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_shrink, 0);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 1);
+    const std::vector<StartKind> due{StartKind::kSeeded, StartKind::kCold, StartKind::kSeeded};
+    EXPECT_EQ(kinds, due);
+}
+
 // The step's origin, where the kernel answered and the step is not its own: the elastic ladder's
 // after an infeasible answer, and the correction's after a promoted one.
 TEST_F(ActiveSetKernelDriverSeams, AnElasticStepIsNotTheKernels) {

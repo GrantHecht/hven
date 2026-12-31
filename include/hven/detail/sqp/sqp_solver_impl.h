@@ -741,7 +741,7 @@ struct RetryRungInputs {
     /// ||qs.x||_inf of the failed solve: 0 when unusable, infinite when not known (x_stands_in).
     double step_inf = 0.0;
     double shrunk_radius = 0.0; ///< The radius R1 would shrink to.
-    bool warm_nonempty = false; ///< The failed solve started from a non-empty working set.
+    bool warm_nonempty = false; ///< The failed solve had a non-empty working set or a made start.
     bool walk_owned = true;     ///< The walk answered the failed subproblem, and would again.
     bool dependent_or_zero_motion = false; ///< A dependent-blocker or zero-motion termination.
     double primal_regularization = 0.0;    ///< The configured primal regularization.
