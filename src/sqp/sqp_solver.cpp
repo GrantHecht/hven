@@ -858,6 +858,13 @@ namespace detail {
 
 namespace {
 
+double bound_stationarity(double gradient, bool at_lower, bool at_upper) {
+    return at_lower && at_upper ? 0.0
+           : at_lower           ? std::max(0.0, -gradient)
+           : at_upper           ? std::max(0.0, gradient)
+                                : std::abs(gradient);
+}
+
 // The one body of both evaluate_kkt_over overloads; `tol_of(i)` is variable i's activity
 // tolerance. The scalar overload's lambda returns its argument, so its arithmetic is the
 // scalar-tolerance function's exactly.
@@ -906,24 +913,11 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
         const bool at_lower = (x(i) - lo(i)) <= bound_tol;
         const bool at_upper = (up(i) - x(i)) <= bound_tol;
         const double g = out.grad_lag(i);
-        double s = 0.0;
-        if (at_lower && at_upper) {
-            // A FIXED variable: both sides active at once, so there is no
-            // direction to certify stationarity along and z absorbs the whole
-            // gradient. This arm stays TOLERANT of a crossed box
-            // (lower > upper), deliberately: the function is callable with a
-            // raw NlpModel by callers measuring a single point, which never go
-            // near the bridge that rejects a crossed box at entry.
-            s = 0.0;
+        // With both sides active a variable has no direction to test, even in a
+        // crossed box supplied by a caller measuring a point outside the solver.
+        const double s = bound_stationarity(g, at_lower, at_upper);
+        if (at_lower || at_upper) {
             out.z(i) = g;
-        } else if (at_lower) {
-            s = std::max(0.0, -g); // z(i) = g must be >= 0
-            out.z(i) = g;
-        } else if (at_upper) {
-            s = std::max(0.0, g); // z(i) = g must be <= 0
-            out.z(i) = g;
-        } else {
-            s = std::abs(g);
         }
         out.stationarity = std::max(out.stationarity, s);
         // THE BOUNDS' COMPLEMENTARITY: the activity test above reads a price for its sign only,
@@ -1051,17 +1045,7 @@ double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, co
             per_var_tol.size() == x.size() ? per_var_tol(i) : bound_tol, d(i));
         const bool at_lower = (x(i) - lo(i)) <= tol;
         const bool at_upper = (up(i) - x(i)) <= tol;
-        const double g = k.grad_lag(i);
-        double s = 0.0;
-        if (at_lower && at_upper) {
-            s = 0.0;
-        } else if (at_lower) {
-            s = std::max(0.0, -g);
-        } else if (at_upper) {
-            s = std::max(0.0, g);
-        } else {
-            s = std::abs(g);
-        }
+        const double s = bound_stationarity(k.grad_lag(i), at_lower, at_upper);
         out = std::max(out, s / (obj * d(i)));
     }
     return out;
@@ -1108,17 +1092,7 @@ CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const Nlp
             engine_activity_tolerance(per_var_tol.size() == n ? per_var_tol(j) : bound_tol, d(j));
         const bool at_lower = (x(j) - lo(j)) <= act;
         const bool at_upper = (up(j) - x(j)) <= act;
-        const double g = kkt.grad_lag(j);
-        double s = 0.0;
-        if (at_lower && at_upper) {
-            s = 0.0;
-        } else if (at_lower) {
-            s = std::max(0.0, -g);
-        } else if (at_upper) {
-            s = std::max(0.0, g);
-        } else {
-            s = std::abs(g);
-        }
+        const double s = bound_stationarity(kkt.grad_lag(j), at_lower, at_upper);
         // obj * d_j maps a caller-unit residual to this component.
         const double unit = obj * d(j);
         // Nor is a component read against an allowance that is not finite.
@@ -1970,11 +1944,7 @@ std::string detail::describe_failing_test(const FailingTest &in) {
                 in.bound_tol.size() == 0 ? in.feasibility_tol : in.bound_tol(j);
             const bool at_lower = in.x(j) - in.lower(j) <= bound_tol;
             const bool at_upper = in.upper(j) - in.x(j) <= bound_tol;
-            const double g = k.grad_lag(j);
-            const double s = at_lower && at_upper ? 0.0
-                             : at_lower           ? std::max(0.0, -g)
-                             : at_upper           ? std::max(0.0, g)
-                                                  : std::abs(g);
+            const double s = bound_stationarity(k.grad_lag(j), at_lower, at_upper);
             if (std::isfinite(s) && s > s_worst) {
                 s_worst = s;
                 worst = j;
