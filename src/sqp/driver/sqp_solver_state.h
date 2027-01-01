@@ -928,4 +928,11 @@ struct SqpSolverImpl::QpAnswerRoute {
 #endif
 };
 
+// What the judgement of a trial step hands to the act on it (SqpSolverImpl::judge_step).
+struct SqpSolverImpl::TrialJudgement {
+    StepVerdict verdict;
+    detail::RejectCause reject_cause;
+    bool zero_elastic_exhaustion;
+};
+
 } // namespace hven::detail

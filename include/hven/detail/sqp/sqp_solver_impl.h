@@ -2442,6 +2442,7 @@ class SqpSolverImpl {
     struct MajorState;
     struct CallerPoint;
     struct QpAnswerRoute;
+    struct TrialJudgement;
     struct PhaseReading;
     struct RestorationPhase;
 
@@ -2685,6 +2686,46 @@ class SqpSolverImpl {
     MajorOutcome run_major(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
+
+    /// The verdict on the trial: the funnel, the restoration request and the second-order
+    /// correction.
+    TrialJudgement judge_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter,
+                              const QpAnswerRoute &route, bool zero_step, bool elastic_zero_passes);
+
+    /// A zero step that ends the major before the step is judged.
+    std::optional<MajorOutcome> end_major_if_zero_step_is_final(SolveState &st, MajorState &mj,
+                                                                AssemblyEvalSeam &seam,
+                                                                const QpAnswerRoute &route,
+                                                                bool zero_step,
+                                                                bool elastic_zero_passes);
+
+    /// An answer that is not to be taken as it is: its step offered as a trial, the elastic ladder,
+    /// or the end of a failed subproblem.
+    std::optional<MajorOutcome> route_failed_qp_answer(SolveState &st, MajorState &mj,
+                                                       AssemblyEvalSeam &seam,
+                                                       NlpModelAssembly &bridge, Index iter,
+                                                       const std::optional<SqpMajorRow> &row_at_xk,
+                                                       QpAnswerRoute &route);
+
+    /// The guards on an answer said to be optimal, and the projected zero step.
+    QpAnswerRoute screen_qp_answer(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+
+    /// Counts the solved subproblem, ends on a stop or the time limit, and retries a capped solve.
+    std::optional<MajorOutcome>
+    count_qp_work_and_check_stop(SolveState &st, MajorState &mj, Index iter,
+                                 const QpSolveOverrides &overrides,
+                                 const std::optional<SqpMajorRow> &row_at_xk);
+
+    /// Gives the subproblem to the tier, the walk or the kernel, and notes the start level used.
+    void dispatch_subproblem(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                             const detail::SqpWarmState &warm, Index iter, bool tr_shrink_retry,
+                             const QpSolveOverrides &overrides, bool adaptive_mu_active);
+
+    /// Builds or keeps the subproblem of this major; ends the major where the build is refused,
+    /// stopped, or a kept end stands.
+    std::optional<MajorOutcome> build_and_check_subproblem(SolveState &st, MajorState &mj,
+                                                           AssemblyEvalSeam &seam, Index iter,
+                                                           std::optional<SqpMajorRow> &row_at_xk);
 
     /// Evaluates the trial point and fills what the step acceptance reads.
     void measure_trial(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);

@@ -16,7 +16,8 @@ Files of this folder are named alone; others by their path below `src/` or `incl
 6. Tests of whether the solve may end here: `sqp_termination.cpp`.
 7. The QP subproblem: `sqp_subproblem.cpp` (quasi-Newton matrix: `sqp/quasi_newton/qn_models.cpp`,
    `sqp/quasi_newton/lbfgs_damped.cpp`).
-8. Its solution: by the walk or the kernel from `sqp_subproblem.cpp`; by the semismooth-Newton or
+8. Which engine gets it is decided by `dispatch_subproblem` in `sqp_major.cpp`.
+   Its solution: by the walk or the kernel from `sqp_subproblem.cpp`; by the semismooth-Newton or
    interior-point engine through `sqp_qp_engines.cpp`. The engines themselves are in `qp/`.
 9. No usable answer: which retry comes next is in `sqp_qp_failure.cpp`, running it in
    `sqp_major.cpp`.

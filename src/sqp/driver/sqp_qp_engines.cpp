@@ -2,8 +2,9 @@
 // (see LICENSE).
 
 // sqp_qp_engines.cpp -- solves a QP on one of the engines, with the options for it: the SSN and
-// interior-point routes, a side solve on the kernel, their answers and counters. Not here: what
-// a failed answer leads to (sqp_qp_failure.cpp). A rung of sqp_elastic_ladder.cpp is solved
+// interior-point routes, a side solve on the kernel, their answers and counters. Not here: which
+// engine gets a subproblem (dispatch_subproblem, sqp_major.cpp), what a failed answer leads to
+// (sqp_qp_failure.cpp). A rung of sqp_elastic_ladder.cpp is solved
 // here, and one route here falls back on that ladder, so the two files call each other.
 
 #include "sqp_qp_engines.h"
