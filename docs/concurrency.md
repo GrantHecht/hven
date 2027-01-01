@@ -20,7 +20,8 @@ here, with the disagreement named.
 `common.threads = 1`.** Both engines: `hven::IpmSolver` and
 `hven::SqpSolver`. The results are the results of the same solves run
 serially — counters and statuses identically, floating-point measures to within
-last-digit drift (see "How identical" below).
+last-digit drift (see "How identical" below). On macOS also set
+`VECLIB_MAXIMUM_THREADS=1` before the program starts (exception 3 below).
 
 ```cpp
 // One instance, one Problem, one thread. Nothing is shared but the Nlp.
@@ -52,7 +53,7 @@ does not detect.
   re-analysis is counted (`IpmResult::counters.symbolic_analyses`), as the program-level
   owner id (`analyzed_owner_id`) has always made it.
 
-`common.threads = 1` is the whole of the thread setting a worker needs. It
+With MKL, `common.threads = 1` is the whole of the thread setting a worker needs. It
 applies a **thread-local** MKL override at backend-call scope and undoes it on
 every exit, so an instance pinned to one backend thread does not reach out and
 re-point any other MKL user in the process — see "`MklThreadScope`" below. For
@@ -256,33 +257,51 @@ that belongs to the consumer: setting MKL's CBWR mode, or leaving it unset,
 changes the arithmetic every instance in the process runs, hven's included. hven
 neither sets it nor depends on it, and the gate above is what stands in for it.
 
-### 3. Accelerate's thread setting — process-global or per-thread, and UNOBSERVED
+### 3. Accelerate's thread setting — what it reaches
 
-On Apple only (`USE_ACCELERATE_SPARSE`), the interior-point driver calls
-`accelerate_set_num_threads()` with the resolved `common.threads` count at two
-sites, and startup calls
-`ensure_accelerate_initialized()` once per process
-(`src/ipm/solver_init.cpp:25`). Read at source
-(`include/hven/detail/ipm/accelerate_threads.h:99-127`):
+On Apple only (`USE_ACCELERATE_SPARSE`). By the code
+(`include/hven/detail/ipm/accelerate_threads.h`):
 
-- On macOS 15+ the call is `BLASSetThreading`, which is **per calling thread**
-  and a binary toggle, not a count.
-- On older systems, and in `ensure_accelerate_initialized` unconditionally, it is
-  `setenv("VECLIB_MAXIMUM_THREADS", …)` — **process-wide**, and read by Accelerate
-  exactly once at the first BLAS call, so a later write is a no-op.
+- The first interior-point solve in the process calls
+  `ensure_accelerate_initialized()`, which sets `VECLIB_MAXIMUM_THREADS` to
+  `HVEN_DEFAULT_IPM_THREADS` (8) if it is unset. The variable is process-wide and
+  stays set.
+- Every interior-point solve calls `accelerate_set_num_threads()` with the resolved
+  `common.threads`. On macOS 15 and later that is `BLASSetThreading`, which is
+  **per calling thread** and a switch between one thread and Accelerate's own
+  choice, not a count. The solve puts the calling thread's mode back on every exit.
+- Before macOS 15 it overwrites `VECLIB_MAXIMUM_THREADS` with the resolved count
+  instead, and nothing is put back. So `common.threads` can reach the sparse
+  factorization there, where the process has not used Accelerate before. This is
+  not observed.
+- The SQP engine calls neither. It hands `common.threads` to its factors, which
+  store the count on Accelerate and apply it to nothing.
 
-On macOS 15+ the solve puts the calling thread's mode back on every exit. On
-older systems nothing is put back: `VECLIB_MAXIMUM_THREADS` is set and stays set
-in the process, as it does after the first initialisation on every system where
-the caller had not set it. The SQP engine still deliberately does not mirror the driver-level call
-(`include/hven/solver/common_options.h:47-54`), and
-`SymmetricFactor::set_threads` on Accelerate stores a count and applies it to
-nothing.
+**Observed on Apple silicon** (M1 Pro, macOS 27.2.1, SDK 27.2), with sparse
+quasi-definite KKT matrices, by counting the threads that took processor time (at
+times one more than the set count was seen):
 
-**No value on this page was measured on Apple hardware.** Everything in this
-section is read off the source; the behaviour is **UNOBSERVED** until a real Mac
-session runs it, and nothing here is estimated or interpolated (CLAUDE.md §6).
-The pin does not run this path.
+- Accelerate reads `VECLIB_MAXIMUM_THREADS` at the first dense BLAS or sparse call
+  in the process. The numeric sparse factorization then ran on up to that many
+  threads, and a later change of the variable did not move it.
+- With the variable unset, a `SymmetricFactor` alone ran on ten threads. An
+  interior-point solve ran on eight, the value the engine had just written, with
+  `common.threads` at 0, 1 and 2 alike.
+- `BLASSetThreading` did not change the count of the sparse factorization. It did
+  reach dense BLAS: switched to one thread, `dgemm` ran on one.
+- The count stored in a `SymmetricFactor` changed nothing.
+- The dense KKT factorization, the analysis with the default orderings, and the
+  solves with a finished sparse factor ran on one thread at every setting tried.
+- Four factors on four threads at once returned the right inertia, and the right
+  solution up to rounding.
+
+So, for one thread per instance, set `VECLIB_MAXIMUM_THREADS=1` before the program
+starts, and `common.threads = 1`. The variable holds for the whole process, your
+own BLAS calls included. The tests run on macOS with the variable at 1, the two
+pins of this page among them.
+
+**UNOBSERVED**: other Macs and macOS versions; the dense factorizations of the SQP
+engine; and a whole SQP solve, apart from one small problem.
 
 ### The audit for a fourth
 
@@ -315,7 +334,8 @@ only `setenv` writes are the two Apple ones in exception 3.
 `common.threads` actually does. It is constructed immediately before a backend
 call — the one `::pardiso` call in `FactorSession::run_phase`
 (`src/linear/pardiso_session.cpp:132-134`), and the dense border factor's LAPACK
-calls — and its whole body is two lines:
+calls — and its whole body is two lines (the dense KKT factorization that
+`linear.dense_policy` can choose runs on one thread, whatever the count):
 
 ```cpp
 previous_ = mkl_set_num_threads_local(num_threads);   // on the way in
@@ -341,15 +361,17 @@ inside and after. It used to be argued rather than measured; `docs/testing.md`'s
 dated note records why the seam that was proposed to measure it through a
 session was declined, and what measures it instead.
 
-On Apple this class is a no-op and stores nothing anywhere —
-`thread_scope.h:60-65`, **UNOBSERVED**.
+On Apple this class is a no-op and stores nothing anywhere (`thread_scope.h`);
+what the thread settings reach there is in exception 3.
 
 ## What is NOT promised
 
-- **Anything on Apple/Accelerate.** Exception 3 is read from the source, not
-  measured; the pin does not run there; `MklThreadScope` is inert there. No Apple
-  number appears on this page and none is estimated.
-- **Anything on Windows.** Same standing: UNOBSERVED.
+- **On macOS, one thread per instance from `common.threads = 1` alone.** Without
+  `VECLIB_MAXIMUM_THREADS=1` the sparse factorization can use more (exception 3),
+  and results can then differ from run to run
+  ([known limitation 36](known-limitations.md)). What exception 3 does not list as
+  observed is UNOBSERVED.
+- **Anything on Windows.** UNOBSERVED.
 - **Wall-clock under contention.** N solves on N threads contend for memory
   bandwidth and for MKL's own internals; CLAUDE.md §7 makes a co-run's wall-clock
   informational and never quotable against a serial timing. This contract is

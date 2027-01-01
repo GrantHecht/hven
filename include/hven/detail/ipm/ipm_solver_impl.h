@@ -1075,9 +1075,9 @@ class IpmSolverImpl {
     void install_gradient_scaling(const Eigen::VectorXd &x);
     /// The experimental `ipm.relax_inequality_rows` (W&B 2006 (35) on the rows; Ipopt's
     /// OrigIpoptNLP::relax_bounds on d_L/d_U): row j is relaxed by
-    /// min(1e-4, bound_relax_factor * max(1, |b_j|)), b_j the declared bound it was formed against
-    /// (0 for rows stated as c_I(x) <= 0) and 1e-4 Ipopt's constr_viol_tol cap, in the caller's
-    /// units (before the gradient-scaling row factor). Off, or a zero factor, installs nothing.
+    /// min(1e-4, feasibility_tol, bound_relax_factor * max(1, |b_j|)), b_j the declared bound it
+    /// was formed against (0 for rows stated as c_I(x) <= 0), in the caller's units (before the
+    /// gradient-scaling row factor). Off, or a zero factor, installs nothing.
     void install_inequality_relaxation();
     /// Engine rows -> the caller's: lambda_caller = s o lambda_engine (the objective scale is
     /// divided out by the callers), c_caller = c_engine / s. No-op without row scaling. @p
@@ -1142,6 +1142,7 @@ class IpmSolverImpl {
     // a non-converged return_best_ exit would report bound_lmults_ from the LAST
     // iterate beside the rest from the BEST one.
     BoundDualState best_bound_duals_scratch_; ///< @internal return_best_ bound_duals_ snapshot.
+    Eigen::VectorXd best_slack_relaxation_scratch_; ///< @internal return_best_ slack shifts.
     BoundDualState
         soft_trial_bound_duals_; ///< @internal the soft step trial's bound multipliers (key).
 
@@ -1490,18 +1491,19 @@ class IpmSolverImpl {
     /// can be tighter than caller_convergence_bounds() (1, 1e-4, 1e-4, 1e-4).
     CallerUnitBounds caller_acceptable_bounds() const;
     /// The acceptable tier of one iterate: the scaled tolerances, the violation of the declared
-    /// variable bounds within the inequality tolerance and, under
+    /// variable bounds and inequality rows within the inequality tolerance and, under
     /// caller_units_tested_, the same tolerances in the caller's units.
     bool iterate_acceptable(const IpmIterate &it) const;
     /// The detail of the windowed acceptable exit: the consecutive-iterate count it read.
     std::string acceptable_window_detail() const;
 
-    /// One iterate's violation of the DECLARED variable bounds, which no IpmIterate field holds
-    /// (it is public). The iteration keeps every bound at the value the barrier was given, which
-    /// bound_relax_factor moved outward, so the row's own measures cannot see it. Written at the
-    /// end of fill_residual_info and fingerprinted by the four measures of the row it was taken
-    /// with, so a reader matches a row only to a fill at that row's point. Cleared at every
-    /// phase's start, kept in iteration order; empty when no variable has a bound.
+    /// One iterate's violations of the DECLARED variable bounds and inequality rows, which no
+    /// IpmIterate field holds (it is public). The iteration keeps every bound and row at the value
+    /// the barrier was given, which bound_relax_factor moved outward, so the row's own measures
+    /// cannot see it. Written at the end of fill_residual_info and fingerprinted by the four
+    /// measures of the row it was taken with, so a reader matches a row only to a fill taken to
+    /// be the same point. Cleared at every phase's start, kept in iteration order; empty when no
+    /// declared bound or row relaxation is measured.
     struct DeclaredBoundMeasure {
         Index iteration = -1;
         double kkt_inf = 0.0;
@@ -1509,20 +1511,39 @@ class IpmSolverImpl {
         double econ_inf = 0.0;
         double icon_inf = 0.0;
         double violation = 0.0;
+        double row_violation = 0.0;
     };
     mutable std::vector<DeclaredBoundMeasure> declared_bound_measures_;
     /// max(0, l - x, x - u) over the declared bounds of the variables the solver iterates on
     /// (an eliminated variable stands at its value): the box term of SolveResult::feasibility.
     /// NaN if any distance is. One pass over the bounds, no evaluation.
     double declared_bound_violation(ConstEigenRef<Eigen::VectorXd> x) const;
-    /// Records declared_bound_violation(@p x) for the row @p it, just filled at @p x.
-    void record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x, const IpmIterate &it) const;
+    /// max(0, c_I(x)) over the declared inequality rows, in the caller's units: the engine's
+    /// (relaxed, possibly scaled) row residual with the relaxation added back and the row factor
+    /// divided out; NaN if any row is. 0 when no row is relaxed.
+    double declared_row_violation(const ConstKktVector &xsl, const ConstKktVector &rhs) const;
+    /// One inequality row's value in the engine's units: `rhs - slack`, plus the slack-bound
+    /// relaxation when one was made.
+    double row_value(const ConstKktVector &rhs, const ConstKktVector &xsl, Index j) const;
+    /// Every inequality row's value, as row_value.
+    Eigen::VectorXd row_values(const ConstKktVector &rhs, const ConstKktVector &xsl) const;
+    /// Records the declared bound and row violations for the row @p it, just filled at @p x.
+    void record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x, const ConstKktVector &xsl,
+                                const ConstKktVector &rhs, const IpmIterate &it) const;
+    /// The declared measure recorded for the row @p it, or nullptr (restoration row, or no
+    /// matching fill).
+    const DeclaredBoundMeasure *declared_measure_of(const IpmIterate &it) const;
     /// The violation recorded for the row @p it. 0 on a restoration row (the phase converges on
     /// its own problem, and its verdict is never the solve's) and when no variable has a bound;
     /// NaN, which passes no test, for a row no fill produced.
     double declared_bound_violation_of(const IpmIterate &it) const;
+    /// The declared inequality row violation recorded for the row @p it. 0 on a restoration row,
+    /// when no row is relaxed, or when the relaxation is inert; NaN, which passes no test, for a
+    /// row no fill produced.
+    double declared_row_violation_of(const IpmIterate &it) const;
     /// The row's feasibility as the convergence test reads it: the largest of its equality and
-    /// inequality residuals and its violation of the declared variable bounds; NaN if any is.
+    /// inequality residuals and its violation of the declared variable bounds and rows; NaN if any
+    /// is.
     double tested_feasibility(const IpmIterate &it) const;
     /// Sets label_refusal_ for the row a phase returns with the verdict @p verdict. A feasibility
     /// phase's clause does not suggest that optimality was tested.
@@ -1820,11 +1841,11 @@ class IpmSolverImpl {
     /// THE RESTORATION-ENTRY STASH: the point feasibility
     /// restoration was entered from, copied by dispatch_restoration_entry BEFORE
     /// the entry's multiplier initialisation, and only when the call's token
-    /// `stop_possible()` (a callback stop never reads it). The same five
-    /// things track_best_iterate snapshots -- the pair, the bound duals and the
-    /// evaluation's provenance -- plus the iteration row and the barrier
-    /// parameter, because a stop that lands inside restoration returns THIS
-    /// point (a token stop; a callback stop returns the point it was shown).
+    /// `stop_possible()` (a callback stop never reads it). The same things
+    /// track_best_iterate snapshots -- the pair, the bound duals, the slack-bound
+    /// shifts and the evaluation's provenance -- plus the iteration row and the
+    /// barrier parameter, because a stop that lands inside restoration returns
+    /// THIS point (a token stop; a callback stop returns the point it was shown).
     /// Pure observation: an armed solve that never stops is bitwise the unarmed
     /// one. `rhs` is stored in the form the top of an iteration builds (the
     /// primal block as grad f + J'lambda, with no mu-form bound terms), whichever
@@ -1834,6 +1855,7 @@ class IpmSolverImpl {
         Eigen::VectorXd xsl;
         Eigen::VectorXd rhs;
         BoundDualState bound_duals;
+        Eigen::VectorXd slack_relaxation;
         ExitEvalProvenance prov;
         IpmIterate row;
         double mu = 0.0;
@@ -2588,8 +2610,9 @@ class IpmSolverImpl {
     // `iter` under best_criteria_ and, when it ties or beats the incumbent (or is
     // the phase's first iterate), snapshots XSL/RHS into best_xsl_scratch_/
     // best_rhs_scratch_, snapshots bound_duals_ into best_bound_duals_scratch_
-    // (the z pair has no XSL/RHS-carried counterpart), and records the
-    // criterion value. Returns whether it did. The return_best_ / restoration-
+    // and the slack shifts into best_slack_relaxation_scratch_ (neither has an
+    // XSL/RHS-carried counterpart), and records the criterion value. Returns
+    // whether it did. The return_best_ / restoration-
     // active guard stays at the call sites, which differ in why they are
     // reached; only the scoring and snapshot live here.
     bool track_best_iterate(const std::vector<IpmIterate> &iters, int i, const VectorXd &XSL,

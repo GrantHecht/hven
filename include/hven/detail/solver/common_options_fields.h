@@ -84,28 +84,22 @@
     X(threads, r_ge(0.0),                                                                          \
       "Backend thread count for this solver's factorizations. Default 0 on both engines.\n"        \
       "\n"                                                                                         \
-      "Backend thread count for this solver's factorizations. Default 0 on both\n"                 \
-      "engines: 0 on the interior-point engine chooses the smaller of\n"                           \
-      "`HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may\n"                   \
-      "use (CPU affinity is counted; hyperthreads and a container's CPU quota are "                 \
-      "not), at least 1; 0 on the\n"                                                               \
-      "SQP engine leaves the backend's own default alone (the process-wide\n"                      \
-      "`MKL_NUM_THREADS` then governs). A positive count is used as it is on both\n"               \
-      "engines. On small problems fewer threads can be faster.\n"                                  \
+      "0 on the interior-point engine chooses the smaller of `HVEN_DEFAULT_IPM_THREADS`\n"         \
+      "(8) and the physical cores this process may use (CPU affinity is counted;\n"                \
+      "hyperthreads and a container's CPU quota are not), at least 1. 0 on the SQP engine\n"       \
+      "leaves the backend's own default alone (the process-wide `MKL_NUM_THREADS` then\n"          \
+      "governs). On small problems fewer threads can be faster.\n"                                 \
       "\n"                                                                                         \
-      "The SQP engine applies it at call scope to every factorization path,\n"                     \
-      "nested restoration solves included, and undoes it on every exit; nothing\n"                 \
-      "writes a process-global or an environment setting. It is folded into the\n"                 \
-      "options fingerprint a hot handle is keyed on, so changing it refuses a\n"                   \
-      "handle produced at another count.\n"                                                        \
+      "On macOS set the environment variable `VECLIB_MAXIMUM_THREADS` before the program\n"        \
+      "starts: Accelerate reads the thread count of its sparse factorization from it,\n"           \
+      "once for the whole process. If it is unset, the interior-point engine sets it to 8\n"       \
+      "(`HVEN_DEFAULT_IPM_THREADS`) at its first solve. On macOS 15 and later\n"                   \
+      "`common.threads` does not change that count; what it does reach is in\n"                    \
+      "docs/concurrency.md.\n"                                                                     \
       "\n"                                                                                         \
-      "On Apple the interior-point engine hands the count to Accelerate\n"                      \
-      "(BLASSetThreading on macOS 15 and later: one thread for 1, Accelerate's\n"              \
-      "own choice above 1; earlier, VECLIB_MAXIMUM_THREADS, effective only\n"                  \
-      "before the first BLAS call); the SQP engine applies it to nothing.\n"                     \
-      "\n"                                                                                         \
-      "This is not the interior-point engine's evaluation-pool thread count (a\n"                  \
-      "separate process-global setting, `detail::set_num_threads`).")                              \
+      "The SQP engine refuses a hot handle produced at another count. The interior-point\n"        \
+      "engine's evaluation pool has its own, process-wide count\n"                                 \
+      "(`detail::set_num_threads`).")                                                              \
     X(start_level, r_any(),                                                                        \
       "The ceiling on how much of an offered warm start a solve will trust; never a floor.\n"      \
       "\n"                                                                                         \

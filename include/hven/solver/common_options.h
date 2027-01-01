@@ -146,28 +146,22 @@ struct CommonOptions {
 
     /// Backend thread count for this solver's factorizations. Default 0 on both engines.
     ///
-    /// Backend thread count for this solver's factorizations. Default 0 on both
-    /// engines: 0 on the interior-point engine chooses the smaller of
-    /// `HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may
-    /// use (CPU affinity is counted; hyperthreads and a container's CPU quota are not), at least 1;
-    /// 0 on the
-    /// SQP engine leaves the backend's own default alone (the process-wide
-    /// `MKL_NUM_THREADS` then governs). A positive count is used as it is on both
-    /// engines. On small problems fewer threads can be faster.
+    /// 0 on the interior-point engine chooses the smaller of `HVEN_DEFAULT_IPM_THREADS`
+    /// (8) and the physical cores this process may use (CPU affinity is counted;
+    /// hyperthreads and a container's CPU quota are not), at least 1. 0 on the SQP engine
+    /// leaves the backend's own default alone (the process-wide `MKL_NUM_THREADS` then
+    /// governs). On small problems fewer threads can be faster.
     ///
-    /// The SQP engine applies it at call scope to every factorization path,
-    /// nested restoration solves included, and undoes it on every exit; nothing
-    /// writes a process-global or an environment setting. It is folded into the
-    /// options fingerprint a hot handle is keyed on, so changing it refuses a
-    /// handle produced at another count.
+    /// On macOS set the environment variable `VECLIB_MAXIMUM_THREADS` before the program
+    /// starts: Accelerate reads the thread count of its sparse factorization from it,
+    /// once for the whole process. If it is unset, the interior-point engine sets it to 8
+    /// (`HVEN_DEFAULT_IPM_THREADS`) at its first solve. On macOS 15 and later
+    /// `common.threads` does not change that count; what it does reach is in
+    /// docs/concurrency.md.
     ///
-    /// On Apple the interior-point engine hands the count to Accelerate
-    /// (BLASSetThreading on macOS 15 and later: one thread for 1, Accelerate's
-    /// own choice above 1; earlier, VECLIB_MAXIMUM_THREADS, effective only
-    /// before the first BLAS call); the SQP engine applies it to nothing.
-    ///
-    /// This is not the interior-point engine's evaluation-pool thread count (a
-    /// separate process-global setting, `detail::set_num_threads`).
+    /// The SQP engine refuses a hot handle produced at another count. The interior-point
+    /// engine's evaluation pool has its own, process-wide count
+    /// (`detail::set_num_threads`).
     int threads = 0;
 
     /// The ceiling on how much of an offered warm start a solve will trust; never a floor.

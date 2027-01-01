@@ -23,6 +23,7 @@
 #include <hven/detail/barrier/barrier_math.h>
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/solver/result_access.h>
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 
@@ -314,6 +315,144 @@ struct LinearPullToBound final : hven::Nlp {
     }
     std::string name() const override { return "LinearPullToBound"; }
 };
+
+// min -kPull x s.t. kRow (x - 1) <= 0: gradient scaling shrinks the row by 100 / kRow = 1e-8,
+// and the large pull takes the slack below the relaxation threshold.
+struct ScaledPullToBound final : hven::Nlp {
+    static constexpr double kPull = 1.0e28;
+    static constexpr double kRow = 1.0e10;
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 0}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf;
+        xu << inf;
+        gl << -inf;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return -kPull * x[0]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << -kPull; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << kRow * (x[0] - 1.0); }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << kRow; }
+    void hessian_structure(hven::IndexVecRef, hven::IndexVecRef) const override {}
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef) const override {}
+    std::string name() const override { return "ScaledPullToBound"; }
+};
+
+// The reported row value is the model's own at the returned x, to rounding: the reconstruction
+// takes the slack out and adds the slack-bound relaxation back. The row factor 1e-8 makes a
+// missing relaxation visible in the caller's units.
+TEST(SlackResetRule, TheReportedRowValueKeepsTheSlackRelaxation) {
+    IpmOptions o; // the 0.2.1 default: rule 2
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.common.max_iterations = 120;
+    o.phases = {hven::IpmPhase::kOptimize};
+    o.experimental.set("ipm.gradient_scaling", "true");
+    const auto model = std::make_shared<ScaledPullToBound>();
+    const auto program = hven::detail::make_nlp_program(model);
+    hven::IpmSolver solver(o);
+    const double factor = 100.0 / ScaledPullToBound::kRow;
+    bool stop_ready = false;
+    double missing = 0.0;
+    solver.set_kkt_hook([&](int, double, hven::detail::ConstEigenRef<Eigen::VectorXd> xsl, double,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd>,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd> rhs,
+                            Eigen::SparseMatrix<double, Eigen::RowMajor> &) {
+        const double g = ScaledPullToBound::kRow * (xsl[0] - 1.0);
+        const double s = xsl[1];
+        const double residual = rhs[rhs.size() - 1];
+        const double relax = factor * g + s - residual;
+        if (!(relax > 1e-9 * (std::abs(factor * g) + s) + 1e-300))
+            return 0;
+        if (relax / factor > 1e-3 * std::abs(g)) {
+            stop_ready = true;
+            missing = relax / factor;
+        }
+        return 0;
+    });
+    solver.set_iteration_callback([&](const hven::IterationEvent &) {
+        return stop_ready ? hven::CallbackAction::kStop : hven::CallbackAction::kContinue;
+    });
+    const hven::IpmResult r =
+        solver.solve(hven::detail::problem_ref(*program), Eigen::VectorXd::Zero(1));
+    ASSERT_TRUE(stop_ready) << "non-vacuous: a tiny slack was relaxed" << r.message;
+    ASSERT_EQ(r.status, hven::SolveStatus::kInterrupted) << r.message;
+    const double model_g = ScaledPullToBound::kRow * (r.x[0] - 1.0);
+    const auto &rows = hven::detail::engine_rows(r);
+    ASSERT_EQ(rows.ci.size(), 1);
+    const double eps = std::numeric_limits<double>::epsilon();
+    EXPECT_LE(std::abs(rows.ci[0] - model_g), 32.0 * eps * (std::abs(model_g) + missing))
+        << "reported " << rows.ci[0] << ", model " << model_g << ", missing " << missing;
+}
+
+// The best iterate is returned with ITS own shift, not the last point's. Near x = 1 a later slack
+// move leaves the point tied in objective and row violation, so the best iterate predates the
+// move; its row value must still be the model's value at its own x.
+TEST(SlackResetRule, TheReturnedBestIterateKeepsItsOwnSlackRelaxation) {
+    IpmOptions o; // the 0.2.1 default: rule 2
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.common.max_iterations = 120;
+    o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
+    o.phases = {hven::IpmPhase::kOptimize};
+    o.experimental.set("ipm.gradient_scaling", "true");
+    const auto model = std::make_shared<ScaledPullToBound>();
+    const auto program = hven::detail::make_nlp_program(model);
+    hven::IpmSolver solver(o);
+    const double factor = 100.0 / ScaledPullToBound::kRow;
+    const double tol = o.common.feasibility_tol;
+    bool stop_ready = false;
+    bool have_previous = false;
+    double previous_relax = 0.0;
+    double previous_residual = 0.0;
+    double previous_x = 0.0;
+    double stop_relax = 0.0;
+    double last_x = 0.0;
+    solver.set_kkt_hook([&](int, double, hven::detail::ConstEigenRef<Eigen::VectorXd> xsl, double,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd>,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd> rhs,
+                            Eigen::SparseMatrix<double, Eigen::RowMajor> &) {
+        const double g = ScaledPullToBound::kRow * (xsl[0] - 1.0);
+        const double s = xsl[1];
+        const double residual = rhs[rhs.size() - 1];
+        const double relax = factor * g + s - residual;
+        if (!stop_ready && have_previous && relax > previous_relax && xsl[0] <= previous_x &&
+            std::abs(previous_residual) <= tol && std::abs(residual) <= tol) {
+            stop_ready = true;
+            stop_relax = relax;
+            last_x = xsl[0];
+        }
+        if (!stop_ready) {
+            previous_relax = relax;
+            previous_residual = residual;
+            previous_x = xsl[0];
+            have_previous = true;
+        }
+        return 0;
+    });
+    solver.set_iteration_callback([&](const hven::IterationEvent &) {
+        return stop_ready ? hven::CallbackAction::kStopReturnBest : hven::CallbackAction::kContinue;
+    });
+    const hven::IpmResult r =
+        solver.solve(hven::detail::problem_ref(*program), Eigen::VectorXd::Zero(1));
+    ASSERT_TRUE(stop_ready) << "non-vacuous: a later slack-bound relaxation occurred" << r.message;
+    ASSERT_EQ(r.status, hven::SolveStatus::kInterrupted) << r.message;
+    ASSERT_TRUE(r.returned_best_iterate) << r.message;
+    const double model_g = ScaledPullToBound::kRow * (r.x[0] - 1.0);
+    const auto &rows = hven::detail::engine_rows(r);
+    ASSERT_EQ(rows.ci.size(), 1);
+    const double eps = std::numeric_limits<double>::epsilon();
+    const double missing = stop_relax / factor;
+    ASSERT_GT((stop_relax - previous_relax) / factor, 64.0 * eps * (std::abs(model_g) + missing))
+        << "non-vacuous: live relaxation " << stop_relax << ", previous " << previous_relax
+        << ", returned x " << r.x[0] << ", last x " << last_x;
+    EXPECT_LE(std::abs(rows.ci[0] - model_g), 32.0 * eps * (std::abs(model_g) + missing))
+        << "reported " << rows.ci[0] << ", model " << model_g << ", missing " << missing;
+}
 
 TEST(SlackResetRule, TheCommittedPointCarriesNoSlackBelowTheRelaxationThreshold) {
     IpmOptions o; // the 0.2.1 default: rule 2

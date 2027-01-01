@@ -23,7 +23,9 @@
     X(ordering, r_any(),                                                                           \
       "Fill-reducing ordering of the KKT factorization.\n"                                         \
       "\n"                                                                                         \
-      "Default `kNestedDissection`.")                                                              \
+      "Default `kNestedDissection`. On macOS, the analysis with\n"                                 \
+      "`kParallelNestedDissection` can wait until other work in the process leaves the\n"          \
+      "system's thread pool.")                                                                     \
     X(pivot_strategy, r_any(),                                                                     \
       "WORK IN PROGRESS — kOneByOne (kTwoByTwo, the default, is not), at this engine's level:"     \
       " never run in an interior-point solve test, and no interior-point role is established "     \
