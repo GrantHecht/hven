@@ -372,7 +372,7 @@ for _mid, _total, _answer, _killer, _site in (
     mut(_mid, "the witness fold dropped at the %s site" % _site,
         [(old, UNFOLDED % (_answer, _total))], ["SqpWitnessFold." + _killer], file=SQP[_mid])
 mut("MF5", "the witness fold dropped at the restoration phase site",
-    [("st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;",
+    [("record.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;",
       "(void)0;")],
     ["SqpWitnessFold.RestorationPhaseReadsAreFolded"], file=SQP["MF5"])
 
