@@ -2685,6 +2685,30 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// The status and the reason of a restoration that ends the solve.
+    void decide_restoration_status(SolveState &st, AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
+                                   RestorationPhase &ph);
+
+    /// The solve goes on from the restored point.
+    RestorationOutcome resume_from_restoration(SolveState &st, Index iter, RestorationPhase &ph,
+                                               bool reduction_resume);
+
+    /// Runs the phase once more, over every row.
+    RestorationOutcome run_over_every_row(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                          NlpModelAssembly &bridge, Index iter,
+                                          RestorationPhase &ph, bool better_than_entry);
+
+    /// The second-order check where the phase would claim infeasibility, and the escapes from it.
+    void check_restored_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                              NlpModelAssembly &bridge, Index iter, RestorationPhase &ph);
+
+    /// The restart on the regularized model where the first sub-solve met a failed subproblem.
+    void restart_regularized(SolveState &st, NlpModelAssembly &bridge, RestorationPhase &ph);
+
+    /// The options of the phase's sub-solves.
+    void set_phase_options(SolveState &st, NlpModelAssembly &bridge,
+                           const RestorationCandidate &cand, Index spent, RestorationPhase &ph);
+
     /// The exit at a point that cannot be used.
     RestorationOutcome leave_unusable_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                             RestorationPhase &ph, Index iter);
