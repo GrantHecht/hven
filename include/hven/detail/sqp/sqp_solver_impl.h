@@ -2687,6 +2687,29 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// Records what is said of a kept end that is not returned.
+    void leave_kept_end_behind(SolveState &st);
+
+    /// The kept end is the answer.
+    SqpResult finish_kept(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter);
+
+    /// The exit at the point at hand.
+    SqpResult finish_here(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                          SolveStatus status);
+
+    /// Whether this exit hands back the best iterate.
+    bool best_applies(const SolveState &st, SolveStatus status);
+
+    /// Clears the bound prices of an exit that cleared the row multipliers, in the warm start too.
+    void clear_prices(SqpResult &finished);
+
+    /// The exit at the best iterate the tracker holds.
+    SqpResult finish_best(SolveState &st, const MajorState &mj, AssemblyEvalSeam &seam,
+                          SolveStatus status, bool may_seed = true);
+
+    /// Throws where the major the solve leaves from did not push exactly one history row.
+    void check_major_pushed_once(const SolveState &st, Index at_major);
+
     /// The verdict on the trial: the funnel, the restoration request and the second-order
     /// correction.
     TrialJudgement judge_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter,
