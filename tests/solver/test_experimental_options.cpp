@@ -110,7 +110,7 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
                 EXPECT_TRUE(r.since.empty()) << r.name;
                 continue;
             }
-            // The 0.2.3 and 0.2.4 additions are listed separately from the older keys.
+            // The 0.2.3 and 0.2.5 additions are listed separately from the older keys.
             const bool since_021 = r.name.rfind("experimental.ipm.", 0) == 0 ||
                                    r.name == "experimental.sqp.trust_region_shrink_to_step" ||
                                    r.name == "experimental.qp.restore_face_before_pricing";
@@ -121,7 +121,7 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
             const bool since_024 = r.name == "experimental.sqp.first_violation_limit" ||
                                    r.name == "experimental.sqp.estimate_initial_multipliers";
             if (since_024)
-                EXPECT_EQ(r.since, "0.2.4") << r.name;
+                EXPECT_EQ(r.since, "0.2.5") << r.name;
             else
                 EXPECT_EQ(r.since, since_023 ? "0.2.3" : since_021 ? "0.2.1" : "0.2.0") << r.name;
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
