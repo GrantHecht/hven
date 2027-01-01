@@ -332,14 +332,16 @@
       "EXPERIMENTAL -- the default is pending a decision on the evidence. True: every inequality "\
       "row is relaxed as the variable bounds are (Waechter-Biegler 2006 (35); Ipopt relaxes d_L " \
       "and d_U with x_L and x_U): the row g(x) <= b (or b <= g(x)) is relaxed by "                \
-      "min(1e-4, bound_relax_factor * max(1, |b|)) with b the declared bound (0 for rows stated "  \
-      "as c_I(x) <= 0; 1e-4 is Ipopt's constr_viol_tol cap), in the caller's units before any "    \
-      "row scaling, which gives rows that hold with equality in opposed pairs a strict "           \
-      "interior. The "                                                                             \
-      "tolerances are compared with the relaxed rows; the result's constraint values, "            \
-      "feasibility and the iteration events' feasibility are measured against the original "     \
-      "rows. Inert at bound_relax_factor 0. False (the default): only the variable bounds are "    \
-      "relaxed.")                                                                                 \
+      "min(1e-4, common.feasibility_tol, bound_relax_factor * max(1, |b|)) with b the declared "   \
+      "bound (0 for rows stated as c_I(x) <= 0), in the caller's units before any row scaling, "   \
+      "which gives rows that hold with equality in opposed pairs a strict interior. The "          \
+      "tolerances are compared with the relaxed rows and the violation of the declared rows with " \
+      "common.feasibility_tol (the acceptable tier with its own inequality tolerance); the "       \
+      "result's constraint values, feasibility and the iteration events' feasibility are measured "\
+      "against the original rows. A refused point's message names the declared row violation and "\
+      "the tolerance; an infeasible end says the relaxed rows were used. The SQP hand-off's "      \
+      "activity estimate reads the relaxed row values. Inert at bound_relax_factor 0. False (the " \
+      "default): only the variable bounds are relaxed.")                                           \
     X(21, gradient_scaling, false, false, r_any(), "0.2.1",                                       \
       "EXPERIMENTAL -- the default is pending a decision on the evidence. True: the problem is "  \
       "scaled by the gradient-based rule of Waechter-Biegler 2006 Sec. 3.8 (Ipopt's "             \

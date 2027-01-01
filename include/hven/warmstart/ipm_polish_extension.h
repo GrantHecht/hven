@@ -54,7 +54,10 @@ struct IpmPolishData {
     Eigen::VectorXd z_upper;
     /// mi, cI(x) at the exported point in THIS PROJECT's sign convention
     /// (cI(x) <= 0 at a feasible point) -- the `slack_i` from_interior_point
-    /// takes, not an interior-point method's own non-negative s.
+    /// takes, not an interior-point method's own non-negative s. With the
+    /// experimental `ipm.relax_inequality_rows` on, these are the relaxed row
+    /// values g - d the solve converged on, for the crossover's activity
+    /// estimate; the core blocks and the result keep the declared rows.
     Eigen::VectorXd iq_values;
 
     friend bool operator==(const IpmPolishData &, const IpmPolishData &) = default;
