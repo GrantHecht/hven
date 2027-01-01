@@ -28,6 +28,7 @@
 #include <hven/detail/sqp/equality_basis_testing.h>
 #include <hven/detail/sqp/inner_boundary.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/qp_row_limit.h>
 #include <hven/detail/sqp/sqp_engine_selection.h>
@@ -35,6 +36,7 @@
 #include <hven/detail/warmstart/sqp_warm_state.h>
 #include <hven/detail/warmstart/warm_start_access.h>
 
+#include "sqp_elastic_ladder.h"
 #include "sqp_evaluation.h"
 #include "sqp_record.h"
 #include "sqp_solver_internal.h"
@@ -1739,6 +1741,73 @@ const QpProblem &with_hessian(const QpProblem &qp, detail::QnLiftBridge *qn) {
 // auxiliary columns.
 const detail::LowRankHessian *low_rank_of(detail::QnLiftBridge *qn) {
     return qn != nullptr ? qn->low_rank() : nullptr;
+}
+
+bool SqpSolverImpl::solve_correction(SolveState &st, MajorState &mj, const QpProblem &soc_qp,
+                                     const QpSolution &seed_soc,
+                                     const QpSolveOverrides &soc_overrides, Index iter) {
+    // THE CORRECTION'S OWN SCREEN: its right-hand side -ce - (ce_trial - ce - Ae p) is new
+    // data, formed from finite values that can overflow (a trial whose constraint values sit
+    // near the top of the double range). A correction the screen refuses is not solved: it
+    // is a failed re-solve, as a kernel's kNumericalError exit is (soc_qp_infeasible below).
+    detail::QnLiftBridge *const soc_qn =
+        st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr;
+    bool soc_on_kernel = false;
+    if (!subproblem_admissible(soc_qp, soc_qn, detail::InnerPlace::kQuasiNewtonCorrection,
+                               &inner_failures_, kernel_alone())) {
+        mj.qs_soc = screened_subproblem_failure(soc_qp);
+    } else if (kernel_alone()) {
+        soc_on_kernel = true;
+        // The labels of the rejected step's subproblem: the next one, at the same iterate with
+        // a smaller radius, starts from them unless the correction is taken. A correction
+        // differs from that subproblem in its sides alone, and its labels say nothing about
+        // the next one.
+        main_kernel().set_labels_aside();
+        mj.qs_soc = solve_correction_on_kernel(st, soc_qp, seed_soc, mj.qs.x);
+    } else {
+        // The SOC re-solve is not a safe point (G4); the flag is restored on every exit.
+        struct StopFlagRestore {
+            QpEngine &engine;
+            const std::atomic<bool> *flag;
+            ~StopFlagRestore() { engine.set_stop_flag(flag); }
+        };
+        engine_->set_stop_flag(nullptr);
+        const StopFlagRestore restore{*engine_, qp_stop_};
+        tag_qp_dump(*engine_, is_restoration_sub_driver_, iter, "soc");
+        HVEN_SQP_SEAM_ROUTE(kSoc);
+        mj.qs_soc = detail::inner_walk(
+            detail::InnerPlace::kCorrection, &inner_failures_, *engine_,
+            st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr,
+            soc_qp, [&] {
+                auto &qn = st.subproblem.quasi_newton;
+                return qn.bridge ? qn.bridge->solve(*engine_, soc_qp, seed_soc, soc_overrides)
+                                 : engine_->solve(soc_qp, seed_soc, soc_overrides);
+            });
+        HVEN_SQP_SEAM_SOURCE(mj.qs_soc);
+        (void)admit_qp_answer(*engine_, soc_qp, mj.qs_soc); // THE ANSWER GUARD AT THE SOURCE
+    }
+    // An accepted inexact correction is an ordinary one.
+    detail::resolve_qp_inexact(mj.qs_soc, inexact_bounds(), detail::QpInexactSite::kSoc,
+                               st.record.out.counters);
+#ifdef HVEN_TESTING
+    if (detail::testing::SqpLadderSeam::corrupt_soc_qps > 0 && !is_restoration_sub_driver_ &&
+        mj.qs_soc.status == QpStatus::kOptimal) {
+        --detail::testing::SqpLadderSeam::corrupt_soc_qps;
+        corrupt_optimal_answer(mj.qs_soc);
+    }
+#endif
+    // THE OPTIMAL-ANSWER GUARD (v0.2.1): a missized or non-finite correction is a failed
+    // re-solve (counted soc_qp_infeasible), never a point to evaluate or commit.
+    (void)demote_unusable_optimal_answer(soc_qp, mj.qs_soc);
+    release_step_limit_pins(mj.qs_soc, st.subproblem.step_limit_sides);
+    // ONE LINE FOR THE CORRECTION'S OWN WALK, at `site`
+    // `soc_resolve`: it runs INSIDE a major whose dispatch line is
+    // already written, so it is priced by `soc_steps`, not by majors.
+    if (!soc_on_kernel) {
+        emit_qp_mode_line(ipqp_trace_, QpTraceMode::kWalk, trace_outcome_of(mj.qs_soc.status),
+                          QpTraceModeSite::kSocResolve, mj.qs_soc.counters.minor_iters);
+    }
+    return soc_on_kernel;
 }
 
 QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpProblem &qp,

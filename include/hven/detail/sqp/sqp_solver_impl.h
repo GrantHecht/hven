@@ -3746,6 +3746,12 @@ class SqpSolverImpl {
     }
     /// The kernel of the main subproblem and of its corrections, built if it is not there yet.
     KernelQpAdapter &main_kernel();
+    /// Solves the second-order correction `soc_qp` into `mj.qs_soc`, from `seed_soc`, and checks
+    /// the answer; whether the kernel solved it. `soc_overrides` are the settings for the
+    /// active-set engine.
+    bool solve_correction(SolveState &st, MajorState &mj, const QpProblem &soc_qp,
+                          const QpSolution &seed_soc, const QpSolveOverrides &soc_overrides,
+                          Index iter);
     /// The second-order correction on the kernel of the main subproblem, whose shape it has.
     /// `qs_soc` as a correction of the walk leaves it, but not yet judged as an inexact one.
     QpSolution solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
