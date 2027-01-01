@@ -3247,13 +3247,13 @@ class SqpSolverImpl {
                                          const GlobalizationStrategy *strategy,
                                          std::shared_ptr<const HotState> hot);
 
-    /// The QN structural block for a problem of @p n variables (qn_struct_vars_).
+    /// The QN structural block for a problem of @p n variables (phase_.qn_vars).
     Index qn_probe_struct(Index n) const {
-        return qn_struct_vars_ >= 0 ? std::min(qn_struct_vars_, n) : n;
+        return phase_.qn_vars >= 0 ? std::min(phase_.qn_vars, n) : n;
     }
 
     /// The major loop's KKT measurement: evaluate_kkt at `feas_tol`, or at the per-variable
-    /// tolerance `kkt_bound_tol_` on the restoration sub-driver. That per-variable
+    /// tolerance `phase_.bound_tol` on the restoration sub-driver. That per-variable
     /// tolerance applies to this convergence measurement only: the QP-side seeds
     /// (crash_basis_seed, the elastic rung seeds) and qp_failure_is_retryable still read slacks
     /// at feas_tol by design -- they are seeds and retry tests the QP re-prices, not verdicts.
@@ -3525,7 +3525,7 @@ class SqpSolverImpl {
     void keep_kernel_counts(const SqpSolverImpl &phase) {
         restoration_kernel_counts_.push_back({phase.kernel_counts_, phase.elastic_kernel_counts_,
                                               phase.correction_kernel_counts_,
-                                              phase.stop_phase_on_qp_failure_});
+                                              phase.phase_.stop_on_qp_failure});
     }
     /// The kernel of the main subproblem and of its corrections, built if it is not there yet.
     KernelQpAdapter &main_kernel();
@@ -3753,40 +3753,15 @@ class SqpSolverImpl {
     // the objective. The point and its multipliers stay; return-best never replaces them.
     void settle_verdict(SqpResult &out, bool verdict_measured, const std::string &why);
 
-    // THE PER-VARIABLE BOUND-ACTIVITY TOLERANCE OF THE CONVERGENCE MEASUREMENT, or
-    // empty for the scalar `feas_tol` every other driver uses. Set only by the restoration
-    // phase on its sub-driver: RestorationModel::bound_activity_tolerance, so a slack is
-    // bound-active only while the violation it carries is inside feas_tol. See
-    // `measure_kkt`.
-    Vec kkt_bound_tol_;
-
-    // THE QUASI-NEWTON STRUCTURAL BLOCK: the leading variables B acts on
-    // under SqpHessianMode::kLbfgsDamped, or -1 for all of them. Set only by the restoration
-    // phase on its sub-driver -- the wrapper's x-block, its slack columns carrying no
-    // curvature.
-    Index qn_struct_vars_ = -1;
-    // THE CALLER STEP LIMIT'S BLOCK ON A RESTORATION SUB-DRIVER: the wrapper's x-block width and
-    // the parent's column factors (null: none). Set only by the restoration phase; the slack
-    // columns are not limited.
-    Index step_limit_block_ = -1;
-    const Vec *step_limit_factors_ = nullptr;
-    // The parent's column factors on a restoration sub-driver (null: none), for the lengths of the
-    // relative end test.
-    const Vec *phase_column_units_ = nullptr;
     // The QP dump file names' solver token: unique per driver in the process.
     std::uint64_t dump_solver_id_ = detail::next_qp_dump_solver_id();
     // A per-solver-lifetime count of restoration phase runs: the sub-driver ledger prefix.
     Index restoration_phase_runs_ = 0;
-    // THE PHASE'S CURVATURE SWITCH: set only by the restoration phase on its
-    // sub-driver under SqpOptions::restoration_curvature == kModelThenRegularized. The
-    // first failed subproblem then ends this sub-solve at its iterate, and an exhausted
-    // elastic tier's refused nested request is counted the same way
-    // (`restoration_curvature_switches`), for the parent to restart on the regularized model.
-    bool stop_phase_on_qp_failure_ = false;
-    // THE PHASE'S WRAPPER, set by the restoration phase on its sub-driver
-    // for the length of one sub-solve: the best tracker reads the parent's violation off it
-    // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
-    const RestorationModel *restoration_wrapper_ = nullptr;
+    // The strategy's judgement of the trial @p x with its values @p ev. In a phase judged by the
+    // violation the trial is first given its closed-form slacks and measured again, and
+    // @p ctx.f_new is read there; where it is accepted @p x and @p ev are replaced by that point.
+    StepVerdict judge_trial(SolveState &st, AssemblyEvalSeam &seam, StepContext &ctx, Vec &x,
+                            NlpEval &ev);
     // THE LEAST POINT of a restoration entry: of the iterates of all its runs, whatever their
     // slacks carried, the one with the smallest largest miss of a row, over EVERY row, also those a
     // run did not carry. Its x-block, the miss, and the phase's multipliers there (0 on a row that
@@ -3797,25 +3772,54 @@ class SqpSolverImpl {
         double miss = std::numeric_limits<double>::infinity();
         Vec x, lambda_e, lambda_i, z;
     };
-    LeastPoint *least_point_ = nullptr;
-    // The rows a phase carries where it does not carry them all; null: all.
-    const detail::EqualityRowSubsetModel *restoration_rows_ = nullptr;
-    // WHETHER THIS DRIVER IS A PHASE JUDGED BY THE VIOLATION (restoration.h, WHICH JUDGE A
-    // RESTORATION PHASE HAS): set by the phase with the strategy it gives the sub-driver.
-    bool phase_judged_by_violation_ = false;
-    // The strategy's judgement of the trial @p x with its values @p ev. In a phase judged by the
-    // violation the trial is first given its closed-form slacks and measured again, and
-    // @p ctx.f_new is read there; where it is accepted @p x and @p ev are replaced by that point.
-    StepVerdict judge_trial(SolveState &st, AssemblyEvalSeam &seam, StepContext &ctx, Vec &x,
-                            NlpEval &ev);
-    // THE PHASE'S STALL WINDOW, owned by the parent's phase and shared by
-    // its runs; null on every other driver. `restoration_stall_offset_` is the phase's
-    // factorizations spent before this run, so the window reads the phase's cumulative count.
-    // `restoration_stall_fired_` tells the parent that this sub-solve's kWorkLimit is the
-    // stall's, not the caller's ceiling.
-    RestorationStallWindow *restoration_stall_ = nullptr;
-    Index restoration_stall_offset_ = 0;
-    bool restoration_stall_fired_ = false;
+    // What the restoration phase sets on its sub-driver for one sub-solve; on every other driver
+    // it is as declared here. `stall_fired` is the one answer.
+    struct PhaseInputs {
+        // THE PER-VARIABLE BOUND-ACTIVITY TOLERANCE OF THE CONVERGENCE MEASUREMENT, or
+        // empty for the scalar `feas_tol` every other driver uses. Set only by the restoration
+        // phase on its sub-driver: RestorationModel::bound_activity_tolerance, so a slack is
+        // bound-active only while the violation it carries is inside feas_tol. See
+        // `measure_kkt`.
+        Vec bound_tol;
+        // THE QUASI-NEWTON STRUCTURAL BLOCK: the leading variables B acts on
+        // under SqpHessianMode::kLbfgsDamped, or -1 for all of them. Set only by the restoration
+        // phase on its sub-driver -- the wrapper's x-block, its slack columns carrying no
+        // curvature.
+        Index qn_vars = -1;
+        // THE CALLER STEP LIMIT'S BLOCK ON A RESTORATION SUB-DRIVER: the wrapper's x-block width
+        // and the parent's column factors (null: none). Set only by the restoration phase; the
+        // slack columns are not limited.
+        Index step_limit_block = -1;
+        const Vec *step_limit_factors = nullptr;
+        // The parent's column factors on a restoration sub-driver (null: none), for the lengths of
+        // the relative end test.
+        const Vec *column_units = nullptr;
+        // THE PHASE'S CURVATURE SWITCH: set only by the restoration phase on its
+        // sub-driver under SqpOptions::restoration_curvature == kModelThenRegularized. The
+        // first failed subproblem then ends this sub-solve at its iterate, and an exhausted
+        // elastic tier's refused nested request is counted the same way
+        // (`restoration_curvature_switches`), for the parent to restart on the regularized model.
+        bool stop_on_qp_failure = false;
+        // THE PHASE'S WRAPPER, set by the restoration phase on its sub-driver
+        // for the length of one sub-solve: the best tracker reads the parent's violation off it
+        // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
+        const RestorationModel *wrapper = nullptr;
+        LeastPoint *least_point = nullptr;
+        // The rows a phase carries where it does not carry them all; null: all.
+        const detail::EqualityRowSubsetModel *rows = nullptr;
+        // WHETHER THIS DRIVER IS A PHASE JUDGED BY THE VIOLATION (restoration.h, WHICH JUDGE A
+        // RESTORATION PHASE HAS): set by the phase with the strategy it gives the sub-driver.
+        bool by_violation = false;
+        // THE PHASE'S STALL WINDOW, owned by the parent's phase and shared by
+        // its runs; null on every other driver. `stall_offset` is the phase's
+        // factorizations spent before this run, so the window reads the phase's cumulative count.
+        // `stall_fired` tells the parent that this sub-solve's kWorkLimit is the
+        // stall's, not the caller's ceiling.
+        RestorationStallWindow *stall = nullptr;
+        Index stall_offset = 0;
+        bool stall_fired = false;
+    };
+    PhaseInputs phase_;
     // THE CALLER-UNIT GUARD'S STALL EXIT (StopReason::kCallerStationarityStalled): whether the
     // point it stopped at passes the guard at the effective
     // `termination.acceptable_stationarity_tol` (the larger of it and `common.optimality_tol`,

@@ -1189,10 +1189,10 @@ SqpKkt evaluate_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &
 SqpKkt SqpSolverImpl::measure_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
                                   const Vec &lambda_e, const Vec &lambda_i) const {
     SqpKkt k =
-        kkt_bound_tol_.size() == 0
+        phase_.bound_tol.size() == 0
             ? evaluate_kkt(seam, ev, x, lambda_e, lambda_i, opts_.common.feasibility_tol)
             : detail::evaluate_kkt_over(seam.n(), seam.me(), seam.mi(), seam.lower(), seam.upper(),
-                                        ev, x, lambda_e, lambda_i, kkt_bound_tol_);
+                                        ev, x, lambda_e, lambda_i, phase_.bound_tol);
     // THE DUAL-SIGN CONJUNCT READS THE CALLER'S UNITS. On a
     // scaled solve the engine's J~ = R J D and lambda~ = obj lambda / r make |lambda~^-| ||J~_j||
     // differ from the caller's |lambda^-| ||J_j|| by r, obj and the column factors (column

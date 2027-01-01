@@ -766,7 +766,7 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
         if (column_units_ != nullptr) {
             mj.caller_row.stationarity = caller_unit_stationarity(
                 mj.kkt, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
-                kkt_bound_tol_, st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
+                phase_.bound_tol, st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
                 *column_units_);
         }
         if (!mj.kkt.finite) {
@@ -840,9 +840,9 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
     const SolveState::PushedRow *prev = st.prev_pushed ? &*st.prev_pushed : nullptr;
     std::optional<double> reached_norm;
     if (prev != nullptr && prev->point.size() == mj.row_point.size()) {
-        const Vec *units = is_restoration_sub_driver_ ? step_limit_factors_ : column_units_;
-        const Index block = is_restoration_sub_driver_ && step_limit_block_ >= 0
-                                ? std::min<Index>(step_limit_block_, mj.row_point.size())
+        const Vec *units = is_restoration_sub_driver_ ? phase_.step_limit_factors : column_units_;
+        const Index block = is_restoration_sub_driver_ && phase_.step_limit_block >= 0
+                                ? std::min<Index>(phase_.step_limit_block, mj.row_point.size())
                                 : mj.row_point.size();
         double moved = 0.0;
         for (Index j = 0; j < block; ++j) {

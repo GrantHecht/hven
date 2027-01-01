@@ -1077,7 +1077,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         // a major, hit the stall window and ended the solve at major 1. A switch run that ends
         // otherwise (a limit, a stall) is the phase's only run and keeps the hand-back.
         const auto best_applies = [&](SolveStatus status) {
-            if (stop_phase_on_qp_failure_ &&
+            if (phase_.stop_on_qp_failure &&
                 st.out.counters.diagnostics.restoration_curvature_switches > 0) {
                 return false;
             }

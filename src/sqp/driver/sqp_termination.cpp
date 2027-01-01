@@ -478,16 +478,15 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
     const bool stood_still = std::exchange(st.stepped_zero, false) &&
                              st.lambda_e == st.zero_step_lambda_e &&
                              st.lambda_i == st.zero_step_lambda_i;
-    if (mj.converged && restoration_wrapper_ != nullptr && !stood_still &&
+    if (mj.converged && phase_.wrapper != nullptr && !stood_still &&
         !phase_may_end_here(st, seam)) {
         mj.converged = false;
     }
     // A PHASE JUDGED BY THE VIOLATION ENDS AT A FEASIBLE POINT (restoration.h): there is nothing
     // left to restore, whatever the multipliers in hand say.
-    if (phase_judged_by_violation_ &&
-        detail::restoration_phase_restored(
-            restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci),
-            opts_.common.feasibility_tol)) {
+    if (phase_.by_violation && detail::restoration_phase_restored(
+                                   phase_.wrapper->original_violation_l1(st.x, st.ev.ce, st.ev.ci),
+                                   opts_.common.feasibility_tol)) {
         mj.converged = true;
     }
     see_lower_point(st, mj);
@@ -595,7 +594,7 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
                     caller_guard_acceptable_ =
                         detail::caller_stationarity_guard(
                             mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(),
-                            seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_, objf, d,
+                            seam.upper(), opts_.common.feasibility_tol, phase_.bound_tol, objf, d,
                             detail::effective_acceptable_tolerances(opts_)
                                 .acceptable_stationarity_tol)
                             .accepted;
@@ -1120,7 +1119,7 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
     // times its distance, over the engine's active set (`k`) and the caller's (the guard).
     const detail::CallerStationarityVerdict guard = detail::caller_stationarity_guard(
         k, ev, lambda_e, lambda_i, x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
-        kkt_bound_tol_, objf, d, t.acceptable_stationarity_tol);
+        phase_.bound_tol, objf, d, t.acceptable_stationarity_tol);
     return guard.accepted && std::max(k.complementarity, guard.bound_product) / objf <=
                                  t.acceptable_complementarity_tol;
 }
@@ -1177,9 +1176,9 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
         return measure_kkt(seam, st.ev, st.x, le, li);
     };
     auto cand = detail::hessian_free_multipliers(
-        st.ev, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_, objf,
-        d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_policy, measure,
-        &factorizations);
+        st.ev, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, phase_.bound_tol,
+        objf, d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_policy,
+        measure, &factorizations);
     st.out.counters.factorizations += factorizations;
     if (!cand) {
         return false;
@@ -1217,7 +1216,7 @@ bool SqpSolverImpl::convergence_conjuncts(const SqpKkt &k,
 // (RestorationModel::original_violation_l1's identities).
 void SqpSolverImpl::restoration_wrapper_original_rows(const SolveState &st, Vec &ce,
                                                       Vec &ci) const {
-    const RestorationModel &phase = *restoration_wrapper_;
+    const RestorationModel &phase = *phase_.wrapper;
     const Index me = st.ev.ce.size();
     const Index mi = st.ev.ci.size();
     const Index nx = st.x.size() - 2 * me - mi;
@@ -1227,7 +1226,7 @@ void SqpSolverImpl::restoration_wrapper_original_rows(const SolveState &st, Vec 
 }
 
 bool SqpSolverImpl::phase_may_end_here(SolveState &st, const AssemblyEvalSeam &seam) const {
-    const RestorationModel &phase = *restoration_wrapper_;
+    const RestorationModel &phase = *phase_.wrapper;
     const Vec x = phase.original_x(st.x);
     const Index nx = x.size();
     Vec ce, ci;
@@ -1239,7 +1238,7 @@ bool SqpSolverImpl::phase_may_end_here(SolveState &st, const AssemblyEvalSeam &s
     if (detail::relative_end_test(SpMatRM(st.ev.Je.leftCols(nx)), SpMatRM(st.ev.Ji.leftCols(nx)),
                                   ce, ci, x, seam.lower().head(nx), seam.upper().head(nx),
                                   st.lambda_e, st.lambda_i, opts_.common.feasibility_tol,
-                                  phase_column_units_)
+                                  phase_.column_units)
             .passes()) {
         return true;
     }
@@ -1399,7 +1398,7 @@ std::optional<std::pair<Vec, Vec>> SqpSolverImpl::estimate_prices(SolveState &st
     Index factorizations = 0;
     std::optional<std::pair<Vec, Vec>> prices = detail::polish_stationarity_multipliers(
         kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
-        opts_.common.feasibility_tol, kkt_bound_tol_, objf, d, opts_.common.threads,
+        opts_.common.feasibility_tol, phase_.bound_tol, objf, d, opts_.common.threads,
         opts_.linear.dense_policy, &factorizations);
     st.out.counters.factorizations += factorizations;
     return prices;
@@ -1462,7 +1461,7 @@ std::string SqpSolverImpl::describe_failing_test(const SolveState &st, const Maj
                                           .lower = seam.lower(),
                                           .upper = seam.upper(),
                                           .d = column_factors_or_ones(column_units_, st.n, ones),
-                                          .bound_tol = kkt_bound_tol_,
+                                          .bound_tol = phase_.bound_tol,
                                           .scaling = st.solve_scaling,
                                           .hessian = st.qn ? nullptr : &st.qp.H,
                                           .optimality_tol = mj.kkt.limits,
@@ -1487,7 +1486,7 @@ SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSe
     detail::CallerOptimalVerdict v;
     v.stationarity = detail::caller_stationarity_guard(k, ev, lambda_e, lambda_i, x, seam.lower(),
                                                        seam.upper(), opts_.common.feasibility_tol,
-                                                       kkt_bound_tol_, objf, d, tol.stationarity);
+                                                       phase_.bound_tol, objf, d, tol.stationarity);
     // The bounds' products over the engine's active set (in `k`) and over the caller's (the
     // guard's). Where the guard could not read the point it has already refused it.
     v.complementarity = k.finite ? std::max(k.complementarity, v.stationarity.bound_product) / objf

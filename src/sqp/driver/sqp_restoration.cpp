@@ -543,13 +543,13 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &bridge, Res
         };
     }
     SqpSolverImpl sub(phase_opts, SqpSolverImpl::RestorationSubDriverTag{});
-    sub.phase_judged_by_violation_ = by_violation;
-    sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
-    sub.restoration_wrapper_ = &wrapper;
-    sub.restoration_rows_ = ph.resto_rows ? &*ph.resto_rows : nullptr;
-    sub.least_point_ = &st.resto.least_point;
-    sub.restoration_stall_ = &ph.phase_stall;
-    sub.restoration_stall_offset_ =
+    sub.phase_.by_violation = by_violation;
+    sub.phase_.stop_on_qp_failure = stop_on_qp_failure;
+    sub.phase_.wrapper = &wrapper;
+    sub.phase_.rows = ph.resto_rows ? &*ph.resto_rows : nullptr;
+    sub.phase_.least_point = &st.resto.least_point;
+    sub.phase_.stall = &ph.phase_stall;
+    sub.phase_.stall_offset =
         detail::restoration_work(st.out.counters, kernel_alone()) - ph.phase_work_entry;
     // THE PHASE'S QPs ARE LEDGERED: the prefix carries this solve's entry, the phase run within
     // it (a regularized restart is a second run) and this driver's lifetime run count, so
@@ -568,13 +568,13 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &bridge, Res
     sub.dump_solver_id_ = dump_solver_id_;
     sub.engine_->set_dump(qp_dump_config(phase_opts, dump_solver_id_));
     // THE CALLER STEP LIMIT holds on the phase's x-block, in the parent's column units.
-    sub.step_limit_block_ = ph.resto_base->n();
-    sub.step_limit_factors_ = column_units_;
-    sub.phase_column_units_ = column_units_;
+    sub.phase_.step_limit_block = ph.resto_base->n();
+    sub.phase_.step_limit_factors = column_units_;
+    sub.phase_.column_units = column_units_;
     // THE SUB-SOLVE'S OWN QN INSTANCE acts on the wrapper's x-block only:
     // its slack columns carry no curvature.
     if (ph.ropts.hessian_mode == SqpHessianMode::kLbfgsDamped) {
-        sub.qn_struct_vars_ = ph.resto_base->n();
+        sub.phase_.qn_vars = ph.resto_base->n();
     }
     // A SLACK IS AT ITS BOUND ONLY WHILE ITS ROW IS INSIDE feas_tol. The sub-driver's
     // convergence test reads bound activity per variable: feas_tol on the x-block, feas_tol /
@@ -587,7 +587,7 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &bridge, Res
     // the full subgradient selector (|lambda| = 1 to within kkt_tol / sigma). The x-block's
     // tolerance is unchanged, so a sub-solve whose slacks never sit in (feas_tol / sigma,
     // feas_tol] measures exactly what it measured before.
-    sub.kkt_bound_tol_ = wrapper.bound_activity_tolerance(opts_.common.feasibility_tol);
+    sub.phase_.bound_tol = wrapper.bound_activity_tolerance(opts_.common.feasibility_tol);
     // THE ONE SINK, SHARED SEQUENTIALLY: the
     // sub-solve's own `sqp.solve` pair, rows and tier events land in the
     // same stream, told apart by the sink-owned `depth`.
@@ -774,8 +774,7 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &bridge, Res
     inner_failures_.fold(sub.inner_failures());
     fold_elastic_stop_counts(sub);
     keep_kernel_counts(sub);
-    ph.phase_stalled =
-        phase_result.status == SolveStatus::kWorkLimit && sub.restoration_stall_fired_;
+    ph.phase_stalled = phase_result.status == SolveStatus::kWorkLimit && sub.phase_.stall_fired;
     return phase_result;
 }
 
@@ -1479,7 +1478,7 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
         // AND NOT NEAR IT EITHER: the claim needs the larger of the two readings
         // above 2 * feas_tol. A converged sub-solve leaves each wrapper row within feas_tol and
         // reads a slack as bound-active while the violation it carries is within feas_tol
-        // (`kkt_bound_tol_`), so a row whose slacks are both read active -- and whose
+        // (`phase_.bound_tol`), so a row whose slacks are both read active -- and whose
         // multiplier is therefore unconstrained, zero at a major-0 exit -- misses by at
         // most 2 * feas_tol. Beyond that margin at least one row's slack is free, and the
         // sub-solve's stationarity prices it with the full subgradient selector

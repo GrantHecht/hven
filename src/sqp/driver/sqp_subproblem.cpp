@@ -984,8 +984,8 @@ void SqpSolverImpl::limit_subproblem_step(SolveState &st) const {
         return;
     }
     if (is_restoration_sub_driver_) {
-        apply_caller_step_limit(st.qp, st.x, step_limit_factors_, opts_.caller_step_limit,
-                                std::max<Index>(step_limit_block_, 0), st.step_limit_sides);
+        apply_caller_step_limit(st.qp, st.x, phase_.step_limit_factors, opts_.caller_step_limit,
+                                std::max<Index>(phase_.step_limit_block, 0), st.step_limit_sides);
     } else {
         apply_caller_step_limit(st.qp, st.x, column_units_, opts_.caller_step_limit, -1,
                                 st.step_limit_sides);
@@ -995,7 +995,7 @@ void SqpSolverImpl::limit_subproblem_step(SolveState &st) const {
 QpProblem SqpSolverImpl::build_qn_subproblem(SolveState &st, const SqpKkt &kkt,
                                              AssemblyEvalSeam &seam) {
     if (!st.qn) {
-        const Index ns = qn_struct_vars_ >= 0 ? std::min(qn_struct_vars_, st.n) : st.n;
+        const Index ns = phase_.qn_vars >= 0 ? std::min(phase_.qn_vars, st.n) : st.n;
         // sigma_0 in the space the solve runs in (design section 3): the gradient scale over
         // the first radius, never below 1. A +inf radius gives 1.
         const double g_inf = kkt.grad_lag.head(ns).lpNorm<Eigen::Infinity>();
@@ -1249,7 +1249,7 @@ SqpSolverImpl::handle_repeated_subproblem(SolveState &st, MajorState &mj, Assemb
     if (!st.asked.ask_afresh()) {
         // A phase that has converged here and only the relative end test kept going can get no
         // further: it ends as converged, and the parent asks its checks.
-        if (restoration_wrapper_ != nullptr && st.end_refusals > 0 &&
+        if (phase_.wrapper != nullptr && st.end_refusals > 0 &&
             convergence_conjuncts(mj.kkt, mj.feasibility_gates())) {
             mj.converged = true;
             push_history(st, mj, mj.row);

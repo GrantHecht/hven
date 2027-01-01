@@ -722,23 +722,21 @@ void SqpSolverImpl::track_best(SolveState &st, MajorState &mj, AssemblyEvalSeam 
     // improves on it hands back its last point, never its entry. The incumbent is kept
     // whether or not the hand-back is armed: the stall window reads it too.
     bool resto_better = false;
-    if (restoration_wrapper_ != nullptr) {
-        const double parent_h =
-            restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci);
+    if (phase_.wrapper != nullptr) {
+        const double parent_h = phase_.wrapper->original_violation_l1(st.x, st.ev.ce, st.ev.ci);
         Vec ce, ci;
         restoration_wrapper_original_rows(st, ce, ci);
-        const Vec x = restoration_wrapper_->original_x(st.x);
+        const Vec x = phase_.wrapper->original_x(st.x);
         // An iterate is measured where it is new: it was evaluated since the pass before. One
         // whose rows are not held any more was measured then.
         std::optional<Vec> every_ce =
-            restoration_rows_ ? restoration_rows_->take_every_row_at(x) : std::optional<Vec>(ce);
+            phase_.rows ? phase_.rows->take_every_row_at(x) : std::optional<Vec>(ce);
         const double miss =
             every_ce ? largest_miss(*every_ce, ci) : std::numeric_limits<double>::infinity();
-        if (miss < least_point_->miss && st.x.allFinite()) { // NaN is never the least
-            *least_point_ = {miss, x,
-                             restoration_rows_ ? restoration_rows_->over_every_row(st.lambda_e)
-                                               : st.lambda_e,
-                             st.lambda_i, Vec(mj.kkt.z.head(std::min(x.size(), mj.kkt.z.size())))};
+        if (miss < phase_.least_point->miss && st.x.allFinite()) { // NaN is never the least
+            *phase_.least_point = {
+                miss, x, phase_.rows ? phase_.rows->over_every_row(st.lambda_e) : st.lambda_e,
+                st.lambda_i, Vec(mj.kkt.z.head(std::min(x.size(), mj.kkt.z.size())))};
         }
         if (std::isnan(st.resto_best_parent_h)) {
             st.resto_best_parent_h = parent_h;
@@ -765,16 +763,15 @@ void SqpSolverImpl::track_best(SolveState &st, MajorState &mj, AssemblyEvalSeam 
         // it is the original rows' violation at x whatever the slacks carry, so a phase whose
         // walk-tolerance iterates are not yet capturable still shows its progress. The window
         // keeps the running minimum.
-        if (restoration_stall_ != nullptr) {
-            st.resto_stalled = restoration_stall_->observe(
-                restoration_stall_offset_ +
-                    detail::restoration_work(st.out.counters, kernel_alone()),
+        if (phase_.stall != nullptr) {
+            st.resto_stalled = phase_.stall->observe(
+                phase_.stall_offset + detail::restoration_work(st.out.counters, kernel_alone()),
                 parent_h);
         }
     }
     if (st.best_armed) {
         bool better = false;
-        if (restoration_wrapper_ != nullptr) {
+        if (phase_.wrapper != nullptr) {
             better = resto_better;
         } else {
             better = detail::best_improves(mj.caller_violation(), mj.row.f, st.mb.h, st.mb.f,
@@ -1051,7 +1048,7 @@ void SqpSolverImpl::choose_failure_route(SolveState &st, MajorState &mj, Assembl
     // regularized restart (CRESC50: the phase went on, on the exact model, to another resume
     // point, and the solve later certified a local infeasibility of a feasible problem).
     const bool any_h_row_refusal =
-        mj.qs.counters.diagnostics.certificate_row_refusals > 0 && !stop_phase_on_qp_failure_;
+        mj.qs.counters.diagnostics.certificate_row_refusals > 0 && !phase_.stop_on_qp_failure;
     route.bound_refusal_to_elastic =
         mj.walk_owns_this_qp && mj.qs.status == QpStatus::kNumericalError &&
         (any_h_row_refusal ||
@@ -1064,7 +1061,7 @@ void SqpSolverImpl::choose_failure_route(SolveState &st, MajorState &mj, Assembl
     // refuse (budget spent, no rung left) at h > feas_tol. Decided here, ahead of the
     // failure-step trial, because the elastic tier runs here.
     route.rungs_exhausted_to_elastic =
-        mj.walk_owns_this_qp && !stop_phase_on_qp_failure_ && linearization_violated &&
+        mj.walk_owns_this_qp && !phase_.stop_on_qp_failure && linearization_violated &&
         (mj.qs.status == QpStatus::kNumericalError || mj.qs.status == QpStatus::kIterationLimit) &&
         !route.e2_termination_to_elastic && !route.bound_refusal_to_elastic &&
         !(st.qp_failures_in_a_row < opts_.advanced.max_consecutive_qp_failures &&
@@ -1259,7 +1256,7 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::answer_by_elastic_ladd
             !detail::restoration_entry_admissible(
                 st.resto.entries, opts_.advanced.max_restoration_entries,
                 st.out.counters.steps_accepted, st.resto.accepted_at_resume);
-        if (ladder_exit_is_terminal && !stop_phase_on_qp_failure_ && mj.walk_owns_this_qp &&
+        if (ladder_exit_is_terminal && !phase_.stop_on_qp_failure && mj.walk_owns_this_qp &&
             st.qp_failures_in_a_row < opts_.advanced.max_consecutive_qp_failures &&
             mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite()) {
             const RetryRung rung = next_rung(st, mj);
@@ -1306,7 +1303,7 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::answer_by_elastic_ladd
         // regularized model. The sub-solve's own exit is unchanged (the refusal's
         // kNumericalError, this kRestore row), and so is the elastic tier's place ahead of
         // it: only a ladder that is exhausted reaches here.
-        if (elastic_outcome == RestorationOutcome::kRefused && stop_phase_on_qp_failure_ &&
+        if (elastic_outcome == RestorationOutcome::kRefused && phase_.stop_on_qp_failure &&
             !allow_restoration_) {
             ++st.out.counters.diagnostics.restoration_curvature_switches;
         }
@@ -1365,7 +1362,7 @@ SqpSolverImpl::retry_or_end_after_qp_failure(SolveState &st, MajorState &mj, Ass
     // subproblem that fails on the exact model ends this sub-solve at its iterate, which
     // has not moved: the parent restarts the phase there on the regularized model, whose
     // subproblems are convex. Nothing is claimed; the row is a rejection.
-    if (stop_phase_on_qp_failure_ && mj.walk_owns_this_qp) {
+    if (phase_.stop_on_qp_failure && mj.walk_owns_this_qp) {
         ++st.out.counters.diagnostics.restoration_curvature_switches;
         ++st.out.counters.rejected_steps;
         count_rejection(st.out.counters, detail::RejectCause::kNone, st.counted_run_at_iterate + 1);
@@ -2506,8 +2503,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
         }
     }
-    if (restoration_wrapper_ != nullptr && zero_step && !zero_elastic_exhaustion &&
-        mj.x_trial == st.x) {
+    if (phase_.wrapper != nullptr && zero_step && !zero_elastic_exhaustion && mj.x_trial == st.x) {
         st.stepped_zero = true;
         st.zero_step_lambda_e = st.lambda_e;
         st.zero_step_lambda_i = st.lambda_i;
@@ -2570,7 +2566,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // refusal inside a sub-solve told to switch is counted, so the parent restarts the
         // phase on the regularized model.
         if (zero_elastic_exhaustion && outcome == RestorationOutcome::kRefused &&
-            stop_phase_on_qp_failure_ && !allow_restoration_) {
+            phase_.stop_on_qp_failure && !allow_restoration_) {
             ++st.out.counters.diagnostics.restoration_curvature_switches;
         }
         // Same reasoning as the kReject/floor exit just above: `mj.qs`
@@ -2626,7 +2622,7 @@ bool SqpSolverImpl::rejection_hits_floor(double delta, double step_inf) const {
 
 StepVerdict SqpSolverImpl::judge_trial(SolveState &st, AssemblyEvalSeam &seam, StepContext &ctx,
                                        Vec &x, NlpEval &ev) {
-    if (!phase_judged_by_violation_) {
+    if (!phase_.by_violation) {
         return st.strategy->judge(ctx);
     }
     // A trial whose values are not finite has no slacks: it is rejected.
@@ -2635,7 +2631,7 @@ StepVerdict SqpSolverImpl::judge_trial(SolveState &st, AssemblyEvalSeam &seam, S
         return st.strategy->judge(ctx);
     }
     Vec x_closed = x;
-    restoration_wrapper_->reset_slacks(x_closed, ev.ce, ev.ci);
+    phase_.wrapper->reset_slacks(x_closed, ev.ce, ev.ci);
     // Measured by the model, never patched by arithmetic.
     NlpEval ev_closed = trial_values(seam, x_closed, st.out.evaluation_errors);
     ++st.out.counters.diagnostics.evals_values;
@@ -2675,7 +2671,7 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
     };
     const bool work_exhausted = !mj.converged && work_spent();
     // THE RESTORATION PHASE'S STALL, on the sub-driver only: a work limit of
-    // the phase's own, labelled for the parent by `restoration_stall_fired_`. The caller's
+    // the phase's own, labelled for the parent by `phase_.stall_fired`. The caller's
     // ceiling wins the label when both hold.
     const bool stall_exhausted = !mj.converged && !work_exhausted && st.resto_stalled;
     const auto time_spent = [&] {
@@ -2763,7 +2759,7 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
                 st.limit_exit = SolveStatus::kWorkLimit;
             } else if (stall_exhausted) {
                 st.limit_exit = SolveStatus::kWorkLimit;
-                restoration_stall_fired_ = true;
+                phase_.stall_fired = true;
             } else if (time_exhausted) {
                 st.limit_exit = SolveStatus::kTimeLimit;
             } else if (guard_stall_exhausted) {
