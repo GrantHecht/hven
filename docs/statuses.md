@@ -225,7 +225,8 @@ take seconds with millions of nonzeros.
     not exactly zero, and the check can then miss that the violation falls along the line. With
     column scaling it can also miss a slope or a curvature along a variable near its bound.
     [Known limitation 6](known-limitations.md) says more about these cases. `kPassed` says nothing
-    about constraints satisfied by more than `feasibility_tol`, or about curved paths.
+    about constraints satisfied by more than `feasibility_tol`, about curved paths, or about a fall
+    of the order of `feasibility_tol` for each constraint violated by no more than that.
   - `kLimited`: the check could not decide. The point is stationary in the sense above; whether it is
     a local minimizer of the violation is not known, and a point of lower violation, or one that
     satisfies the constraints, can be close by. The flag does not exclude this.
@@ -536,7 +537,10 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 
 - **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility,
   complementarity and the inequality multipliers' signs, each against its tolerance
-  (`common.optimality_tol`, `common.feasibility_tol`). Complementarity is price times distance:
+  (`common.optimality_tol`, `common.feasibility_tol`). The test is made in double precision, so the
+  true stationarity can exceed its tolerance by the rounding of the terms it sums
+  ([options reference](options-reference.md#what-optimality_tol-and-feasibility_tol-test-and-what-optimal-guarantees)).
+  Complementarity is price times distance:
   each inequality multiplier times its row's slack, and, for each variable within
   `feasibility_tol` of the side its bound multiplier pays for (the lower side if the multiplier
   is positive, the upper side if it is negative), that multiplier times the distance to that
@@ -546,8 +550,8 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   of its bounds counts as held on both sides: its gradient does not enter stationarity, and only
   its price times distance is charged. The result's inequality multipliers
   are nonnegative on every exit: every negative one is set to zero, of any size. Where one was cut,
-  an `optimal` verdict is tested again at the returned multipliers; on any other exit only the
-  `ssn_sign_swept` counter records the cut.
+  an `optimal` verdict is tested again at the returned multipliers, up to the same rounding; on any
+  other exit only the `ssn_sign_swept` counter records the cut.
   - *What that bounds, to first order.* At an `optimal` solve, let `d` keep the bounds and
     satisfy the linearized rows. Then, in your units,
     `grad f'd >= -(optimality_tol ||d||_1 + (n_b + n_r) optimality_tol + feasibility_tol ||lambda_E||_1)`,

@@ -170,6 +170,11 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    vanishes. No `qp_mode` avoids this. *Today:* bring the variables to comparable size, and start
    again from another point where an `infeasible` is in doubt.
 
+   The check counts a constraint violated by at most `feasibility_tol` as met, so `kPassed` does not
+   exclude that the total violation still falls, by an amount of the order of that tolerance for each
+   such constraint, summed over them. The first-order test behind `kInfeasible` counts such
+   constraints as met too, so the fall can be of first order.
+
    **Where the check cannot decide.** The solve then ends `kInfeasible` with
    `infeasibility_second_order` at `kLimited`: with the multipliers returned the point is stationary
    for the violation ([in this sense](statuses.md#kinfeasible-certified-or-not)), and whether it is a
