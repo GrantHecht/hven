@@ -638,7 +638,8 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &nlp_assembl
             .sqp = info,
         };
         const CallbackAction action = callback_->call(nested);
-        if (action != CallbackAction::kContinue) {
+        // The first stop stands.
+        if (action != CallbackAction::kContinue && !st.limits.interrupted) {
             st.limits.interrupted = true;
             st.limits.stop_return_best = action == CallbackAction::kStopReturnBest;
         }

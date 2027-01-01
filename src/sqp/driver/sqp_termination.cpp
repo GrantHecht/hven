@@ -1102,11 +1102,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::record_final_attempt(SolveState &st, 
                                                                 MajorOutcome outcome) {
     push_history(st, mj, mj.row);
     const bool interrupted = st.limits.interrupted;
-    const bool stop_return_best = st.limits.stop_return_best;
     push_history(st, mj, mj.row);
     ++st.record.terminal_rows;
     st.limits.interrupted = interrupted;
-    st.limits.stop_return_best = stop_return_best;
     return outcome;
 }
 

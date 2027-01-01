@@ -243,7 +243,8 @@ class SqpSolver {
     /// stopped it at changes nothing (the token's label stands). `kStopReturnBest` stops the
     /// same way and returns SolveResult::best_iterate instead (also from a
     /// restoration row); see docs/migration-0.2.md. A stop on the public call's
-    /// own terminal row is a no-op. `SolveBudget::stop` is honoured at the same
+    /// own terminal row is a no-op. The first stop stands: what the callback returns
+    /// on later rows of the solve changes nothing. `SolveBudget::stop` is honoured at the same
     /// two points of the main loop and inside the sub-solve.
     ///
     /// The callback may throw. The exception propagates out of `solve()`, no

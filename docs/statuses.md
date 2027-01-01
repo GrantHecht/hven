@@ -18,7 +18,7 @@ spellings, never integers: the numbers of retired values are not reused.
 | `kStalled` | yes | yes | The iteration stopped making progress. On the interior-point engine the stop reason is then `kStageStalled`, or `kNone` where restoration would have ended the solve `kInfeasible` although the solve had evaluated feasible points ([below](#kinfeasible-certified-or-not); the message says so). On the SQP it happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`, or, with stop reason `kNone`, when the same QP subproblem came up again with no step judged since (below), where restoration would have ended the solve `kInfeasible` although the solve had evaluated feasible points ([below](#kinfeasible-certified-or-not); the message says so), or at a converged point whose stationarity or complementarity at the returned multipliers (negative inequality multipliers are set to zero in the result) exceeds `optimality_tol` and is outside the acceptable tier; the message says which one. The same, on a scaled solve, at a point whose returned measures do not pass in your units ([below](#what-a-status-does-and-does-not-guarantee)). |
 | `kDiverging` | yes | never | Interior-point only: a residual or the search direction became non-finite; a component of the primal iterate exceeded 1e20 (experimental key `ipm.primal_divergence_test`, on by default); or a residual stayed past its `termination.divergence_*_tol` threshold for a window of iterations. With that key on, the stationarity and complementarity thresholds act only when set below their defaults. |
 | `kNumericalError` | yes | yes | No usable answer. The stop reason says which exit; on the interior-point engine it is `kNone` where a factorization failed, and the message says so. |
-| `kInterrupted` | yes | yes | The callback returned `CallbackAction::kStop`, the stop token was triggered, or an exception escaped (then read `solver.last_result()`). |
+| `kInterrupted` | yes | yes | The callback returned `CallbackAction::kStop` or `kStopReturnBest`, the stop token was triggered, or an exception escaped (then read `solver.last_result()`). |
 | `kWorkLimit` | yes | yes | A deterministic work ceiling was reached: `common.max_factorizations`, or on the SQP `SolveBudget::max_minor_iterations`. |
 | `kTimeLimit` | yes | yes | `common.time_limit_seconds` was reached. This is wall-clock, so it is not reproducible. |
 
@@ -328,8 +328,8 @@ statement about the constraints alone: `kInfeasible`, `kRestorationNoClaim` and
 `kRestorationSecondOrderRefuted`. Restoration keeps one point only, the one with the least
 violation. If that one is passed over, the point restoration began at is returned, also where
 another iterate was better ([known-limitations.md](known-limitations.md), entry 47). If you stop
-the solve inside restoration, the point restoration began at is returned
-(`result.returned_pre_restoration_point`).
+the solve inside restoration with `kStop` or the stop token, the point restoration began at is
+returned (`result.returned_pre_restoration_point`); `kStopReturnBest` returns the best iterate.
 
 If the best point satisfies the constraints, the solve goes on from it instead. Restoration keeps
 one such point. Where the solve cannot go on from it, for instance because your objective is not
@@ -354,7 +354,7 @@ them.
 | SQP `kStalled` with stop reason `kNone` where restoration would have ended `kInfeasible` | restoration's | The message. |
 | SQP limit inside restoration (stop reason `kNone`) | restoration's, or those held on entry | Cannot be told ([known limitation 45](known-limitations.md)). |
 | Interior-point `kException` | restoration's, if it was running | Cannot be told ([known limitation 45](known-limitations.md)). |
-| A stop (callback or token) inside restoration | those held on entry | `returned_pre_restoration_point`. |
+| A stop (callback `kStop` or token) inside restoration | those held on entry | `returned_pre_restoration_point`. |
 
 ## `StopReason`: which exit
 
@@ -367,7 +367,7 @@ three groups the message says more.
 | Stop reason | Engine | Status beside it | Exit |
 | --- | --- | --- | --- |
 | `kNone` | both | as above | The status names the cause, or the message does. |
-| `kCallbackStop` | both | `kInterrupted` | The iteration callback returned `kStop`. A converged verdict at the same point outranks it; on the SQP an acceptable one never does. |
+| `kCallbackStop` | both | `kInterrupted` | The iteration callback returned `kStop` or `kStopReturnBest`. A converged verdict at the same point outranks it; on the SQP an acceptable one never does. |
 | `kStopRequested` | both | `kInterrupted` | The `SolveBudget::stop` token was triggered. A converged verdict at the same point outranks it; on the SQP an acceptable one never does. |
 | `kException` | both | `kInterrupted` | An exception escaped the solve. The partial result is `last_result()`. |
 | `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. An `EvaluationError` there leaves `solve()` instead. |

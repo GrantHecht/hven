@@ -964,6 +964,144 @@ TEST(Callback, SqpStopReturnBestOnARowThatIsNotAnAcceptedStepReturnsTheBest) {
 
 // KStopReturnBest on a depth-1 event of the certifying fixture: the parent's best,
 // no certificate, no restoration-entry flag.
+// min Rosenbrock  s.t.  x0^2 + x1^2 = 2, from (0.1, 0).
+class RosenbrockOnCircle : public NlpModel {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override {
+        const double a = x(1) - x(0) * x(0);
+        return 100.0 * a * a + (1.0 - x(0)) * (1.0 - x(0));
+    }
+    Vec eval_grad(const Vec &x) const override {
+        const double a = x(1) - x(0) * x(0);
+        Vec g(2);
+        g << -400.0 * a * x(0) - 2.0 * (1.0 - x(0)), 200.0 * a;
+        return g;
+    }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x.squaredNorm() - 2.0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s * (1200.0 * x(0) * x(0) - 400.0 * x(1) + 2.0) + 2.0 * le(0);
+        h.insert(0, 1) = s * -400.0 * x(0);
+        h.insert(1, 1) = s * 200.0 + 2.0 * le(0);
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM j(1, 2);
+        j.insert(0, 0) = 2.0 * x(0);
+        j.insert(0, 1) = 2.0 * x(1);
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override {
+        Vec x(2);
+        x << 0.1, 0.0;
+        return x;
+    }
+
+  private:
+    Vec lo_ = Vec::Constant(2, -kInfBound);
+    Vec up_ = Vec::Constant(2, kInfBound);
+};
+
+// The restoration's Hessian (no objective in it) is not finite: its phase ends on two rows.
+class ValleyWithoutRestorationHessian : public StalledValleyModel {
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &li) const override {
+        SpMatRM h = StalledValleyModel::eval_hess(x, s, le, li);
+        if (s == 0.0) {
+            h.coeffs() *= std::numeric_limits<double>::quiet_NaN();
+        }
+        return h;
+    }
+};
+
+struct TwoAnswers {
+    SqpResult result;
+    int later_events = 0;
+    int later_inner = 0; // those of them that are rows of a restoration
+};
+
+// `first` at the first event that `at` accepts, `later` at every event after it.
+TwoAnswers answer_twice(const NlpModel &model, const SqpOptions &opts,
+                        const std::function<bool(const IterationEvent &)> &at, CallbackAction first,
+                        CallbackAction later) {
+    TwoAnswers out;
+    SqpSolver driver(opts);
+    bool stopped = false;
+    driver.set_iteration_callback(
+        [&](const IterationEvent &e) {
+            if (stopped) {
+                ++out.later_events;
+                out.later_inner += (e.sqp ? e.sqp->depth : Index{0}) == 1;
+                return later;
+            }
+            stopped = at(e);
+            return stopped ? first : CallbackAction::kContinue;
+        },
+        IterationPayload::kAll, CallbackScope::kIncludeRestoration);
+    out.result = driver.solve(hven::detail::problem_ref(model), model.start_point());
+    return out;
+}
+
+void expect_same_end(const SqpResult &a, const SqpResult &b) {
+    EXPECT_EQ(a.status, b.status);
+    EXPECT_EQ(a.returned_best_iterate, b.returned_best_iterate);
+    EXPECT_EQ(a.message, b.message);
+    EXPECT_TRUE(bit_equal(a.x, b.x));
+}
+
+TEST(Callback, SqpTheFirstStopStands) {
+    RosenbrockOnCircle rosenbrock;
+    ValleyWithoutRestorationHessian valley;
+    SqpOptions opts = quiet_sqp();
+    opts.common.max_iterations = 60;
+    const auto check = [&](const NlpModel &model, double radius,
+                           const std::function<bool(const IterationEvent &)> &at, bool inner,
+                           int &shown) {
+        opts.trust_region_initial = radius;
+        const CallbackAction stop = CallbackAction::kStop;
+        const CallbackAction best = CallbackAction::kStopReturnBest;
+        const TwoAnswers ss = answer_twice(model, opts, at, stop, stop);
+        const TwoAnswers sb = answer_twice(model, opts, at, stop, best);
+        const TwoAnswers bb = answer_twice(model, opts, at, best, best);
+        const TwoAnswers bs = answer_twice(model, opts, at, best, stop);
+        {
+            SCOPED_TRACE("kStop first");
+            expect_same_end(ss.result, sb.result);
+        }
+        {
+            SCOPED_TRACE("kStopReturnBest first");
+            expect_same_end(bb.result, bs.result);
+        }
+        // On this stop a later answer follows, and the two answers end the solve differently.
+        shown += (inner ? sb.later_inner : sb.later_events) > 0 &&
+                 ss.result.returned_best_iterate != bb.result.returned_best_iterate;
+    };
+
+    int shown = 0;
+    for (Index row = 0; row < 40; ++row) {
+        SCOPED_TRACE(row);
+        check(
+            rosenbrock, 1.0, [row](const IterationEvent &e) { return e.iteration == row; }, false,
+            shown);
+    }
+    EXPECT_GT(shown, 0) << "premise";
+
+    SCOPED_TRACE("a row of a restoration");
+    shown = 0;
+    check(
+        valley, 8.0, [](const IterationEvent &e) { return (e.sqp ? e.sqp->depth : Index{0}) == 1; },
+        true, shown);
+    EXPECT_EQ(shown, 1) << "premise";
+}
+
 TEST(Callback, SqpStopReturnBestOnTheCertifyingRestorationReturnsTheBestAndNoCertificate) {
     InfeasibleCircleLineModel model;
     const SqpOptions opts = quiet_sqp();

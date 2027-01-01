@@ -887,7 +887,8 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
     ++st.record.events_fired;
     const CallbackAction action =
         phase_.show_event ? phase_.show_event(event) : callback_->call(event);
-    if (action != CallbackAction::kContinue) {
+    // The first stop stands.
+    if (action != CallbackAction::kContinue && !st.limits.interrupted) {
         st.limits.interrupted = true;
         st.limits.stop_return_best = action == CallbackAction::kStopReturnBest;
     }
