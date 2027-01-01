@@ -239,10 +239,10 @@ from the same pool can deadlock, even when other workers are idle; check
 MKL's conditional-numerical-reproducibility mode is the reason the measures above
 are gated, and the decision names it as a process-global exception. **Verified at
 source, hven's own CNR knob is per instance, not process-global.**
-`SymmetricFactor::Options::conditional_reproducibility_threads` is carried into that session's own
-`iparm[33]` (`src/linear/pardiso_session.cpp:313-322`) and `iparm_` is a member
-of the session; it is off by default (0 means "leave `iparm[33]` alone"), and on
-Accelerate it is refused outright as a Pardiso-only option
+`SymmetricFactor::Options::conditional_reproducibility_threads` above 0 makes that session write
+its own thread count into its own `iparm[33]` (`src/linear/pardiso_session.cpp:311-320`), and
+`iparm_` is a member of the session; it is off by default (0 means "leave `iparm[33]` alone"), and
+on Accelerate it is refused outright as a Pardiso-only option
 (`src/linear/symmetric_factor_accelerate.cpp:466-473`).
 
 MKL's *own* process-wide reproducibility control — the `mkl_cbwr_*` /
@@ -305,12 +305,56 @@ recorded so a later reader does not have to re-derive them:
 There are **no** `getenv` reads anywhere in `src/` or `include/hven/`, and the
 only `setenv` writes are the two Apple ones in exception 3.
 
+## How many threads a factorization uses
+
+The SQP engine's `common.threads` and `SymmetricFactor::Options::threads` take any count of 0 or
+more, the interior-point engine's `common.threads` any count of 1 or more. None is refused for being
+large and none gives a warning. `SymmetricFactor::threads()` reports the count as you set it, and so
+does `options()`, except that the interior-point solver's constructor lowers its count to the number
+of cores it finds (`set_options` takes it as it is). This is what it reaches with MKL (for Apple see exception 3 above):
+
+| Work | Threads |
+| --- | --- |
+| Sparse factorization (MKL's Pardiso) with its symbolic analysis and its solves, in both engines and in `SymmetricFactor` | the count, but **at most 6** |
+| Dense Cholesky factorization of the SQP engine's active-set kernel, dense Schur border of its active-set walk, dense decompositions of its second-order check, `DenseSymmetricFactor` | the count as set |
+| Dense factorization of a KKT matrix (`linear.dense_policy`, the dense arm of `SymmetricFactor`), and some auxiliary factorizations of the SQP engine | one |
+| hven's evaluation threads, and the MKL calls of your own program | not touched by the count |
+
+MKL can use fewer threads than it is given. A count of 0, on the SQP engine and in
+`SymmetricFactor`, stands for MKL's own count on the calling thread; the limit of 6 holds for that
+too.
+
+You may set any count. Pardiso, MKL's sparse factorization with its solves, uses at most 6 of them;
+the other work in the table follows the count as it says. The limit is for Pardiso only, and
+Accelerate is unchanged. The limit is there because on 8 threads the factorization itself was
+observed to be wrong on some matrices, with no error reported. At 4 to 7 threads that was seen on
+one exactly singular matrix (a dependent constraint) and on no other. That was with MKL 2026.2; we
+do not know the cause inside MKL, so the limit holds with every MKL version.
+
+**MKL's TBB layer on Windows** (`MKL_USE_TBB`) is not covered by the limit: by Intel's documentation
+MKL ignores the thread counts hven sets there. We have not tested that layer for these faults; use
+the Intel OpenMP layer or the sequential one.
+
+**The forward and backward solve.** With weighted matching, a parallel solve with a single
+right-hand side was observed to return wrong solutions from 4 threads up on a few matrices, although
+the factorization was right, with every MKL version we tried, 2025.3 to 2026.3. So the default is
+the serial solve: hven asks for it where a factorization runs on more than one thread and no
+`SymmetricFactor::Options::solve_parallelism` is set, and the interior-point engine's
+`linear.solve_parallelism` is `kSequential` by default. On large systems the serial solve costs
+time; you can choose the parallel one (`kAdaptivePartitioning`). A set value is used as it is. This
+concerns Pardiso only. The serial default holds for every solve, with several right-hand sides too;
+the evidence is about single ones.
+
+Do not change MKL's dynamic adjustment (`mkl_set_dynamic`) between two solves of one solver, or
+between `analyze()` and a later factorization or solve of one `SymmetricFactor`: hven does not
+notice it, and MKL may then run on another count than the analysis did.
+
 ## `MklThreadScope` is not a process-global exception
 
-`MklThreadScope` (`include/hven/detail/linear/thread_scope.h:66`) is what
+`MklThreadScope` (`include/hven/detail/linear/thread_scope.h`) is what
 `common.threads` actually does. It is constructed immediately before a backend
 call — the one `::pardiso` call in `FactorSession::run_phase`
-(`src/linear/pardiso_session.cpp:132-134`), and the dense border factor's LAPACK
+(`src/linear/pardiso_session.cpp:130-132`), and the dense border factor's LAPACK
 calls — and its whole body is two lines:
 
 ```cpp
@@ -320,7 +364,8 @@ mkl_set_num_threads_local(previous_);                 // on the way out
 
 `mkl_set_num_threads_local` sets a **thread-local** override and returns the
 override it replaced. So: the count an instance runs at is scoped to the calling
-thread and to the duration of one call; the caller's own pre-existing override is
+thread and to the duration of one call (a sparse factorization and its solves run on the
+count of their analysis, at most 6); the caller's own pre-existing override is
 saved and put back exactly, rather than reset to a hardcoded 0; and nothing here
 writes a process-wide setting or an environment variable. Two instances on two
 threads at `threads = 1` do not see each other's setting, and a consumer's own
@@ -337,8 +382,32 @@ inside and after. It used to be argued rather than measured; `docs/testing.md`'s
 dated note records why the seam that was proposed to measure it through a
 session was declined, and what measures it instead.
 
-On Apple this class is a no-op and stores nothing anywhere —
-`thread_scope.h:60-65`, **UNOBSERVED**.
+**Called from inside an OpenMP parallel region** of the runtime MKL uses (`libiomp5`),
+a sparse factorization runs on one thread whatever count is set. MKL may get fewer threads there
+than it asks for, mostly one, and an analysis made on more threads does not serve such a
+factorization, so hven asks for one. It does the same inside a region that allows nested
+regions, where they share one limit of threads, and everywhere while the runtime adjusts the
+number of threads itself (`OMP_DYNAMIC=true` or `omp_set_dynamic`), because that number can
+change from one call to the next. Where the count was more than one, the first factorization inside a
+region takes a new symbolic analysis, and so does the first one outside again. Each is made before the factorization and in new
+memory of MKL's, because a factorization on fewer threads than its analysis was observed to spoil
+the later ones on that analysis too. A solve alone inside a region, with a factorization made
+outside, runs on one thread and takes no analysis; such solves were observed to be right. The next
+factorization takes a new analysis, because a factorization after a solve on fewer threads was
+observed to be wrong or to crash. The same holds for a solve under `OMP_DYNAMIC`. hven does not see a limit that OpenMP does not report
+(`KMP_DEVICE_THREAD_LIMIT`): with too little room under it a factorization was observed not to end,
+so leave room for its threads. To avoid the repeated analyses, keep one
+solver for the work inside regions and one for the work outside, or set `threads = 1`. A program
+that factorizes outside and solves inside still spends its analysis at that solve: solve outside
+too, or set `threads = 1`. To factorize on several threads, call the solver from outside a region.
+
+A region of another OpenMP runtime than MKL's changes nothing as long as hven's questions reach
+MKL's runtime: MKL is not inside that region and opens its own. A program that links another OpenMP
+runtime before `libiomp5` may get that runtime's answers; there the unsafe place is a region of
+MKL's runtime, so call the solver from outside any parallel region, or set `threads = 1`.
+
+On Apple this class is a no-op and stores nothing anywhere — the note at the top of
+`thread_scope.h`, **UNOBSERVED**.
 
 ## What is NOT promised
 

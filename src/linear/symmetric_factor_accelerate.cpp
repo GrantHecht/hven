@@ -226,6 +226,10 @@ void validate_num_threads(int num_threads, const char *where) {
     }
 }
 
+// The MKL adapter's question, asked by the shared dispatch below. Here the count is applied to
+// nothing, so no analysis depends on it.
+bool count_moved(const detail::FactorSession &, const SymmetricFactor::Options &) { return false; }
+
 detail::AccelerateConfig config_from(const SymmetricFactor::Options &opts) {
     detail::AccelerateConfig cfg;
     // Only kLdlt reaches here -- the constructor rejects the kinds whose
@@ -713,8 +717,8 @@ void SymmetricFactor::check_factorize_input(const SpMatRM &A, PatternCheck check
         if (hash != pattern_hash_) {
             throw std::invalid_argument(fmt::format(
                 "SymmetricFactor::{}: the matrix's sparsity pattern (hash {:#018x}) is not "
-                "the analyzed one (hash {:#018x}) -- factorize() never re-analyzes; call analyze() "
-                "for a new pattern",
+                "the analyzed one (hash {:#018x}) -- factorize() never re-analyzes another "
+                "pattern; call analyze() for a new pattern",
                 what, hash, pattern_hash_));
         }
     }
@@ -931,8 +935,14 @@ FactorizeOutcome SymmetricFactor::factorize_on_platform(const SpMatRM &A) {
     // dropped (a retake_on_platform() after a flagged factorization would
     // otherwise leave them solvable), so solves throw and the epoch does not
     // advance, as on any failed factorize().
+    //
+    // A moved count leaves the analysis owed (count_moved): an unanalyzed session takes
+    // the old one's place first, so a failure leaves no numerics behind here either.
     FactorizeOutcome outcome;
-    if (!session_ || dense_active_) {
+    if (session_ && count_moved(*session_, dense_->options())) {
+        session_ = std::make_shared<detail::FactorSession>(config_from(dense_->options()), epoch());
+    }
+    if (!session_ || dense_active_ || analysis_owed(*session_, A)) {
         auto session =
             std::make_shared<detail::FactorSession>(config_from(dense_->options()), epoch());
         try {

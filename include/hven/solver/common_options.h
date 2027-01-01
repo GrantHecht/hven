@@ -145,13 +145,18 @@ struct CommonOptions {
     Verbosity verbosity = Verbosity::kSilent;
 
     /// Backend thread count for this solver's factorizations. 0 leaves the backend's own default
-    /// alone (the process-wide MKL_NUM_THREADS then governs). Stored and applied to nothing on
-    /// Apple.
+    /// alone (MKL_NUM_THREADS then governs, or a count the calling thread set with
+    /// mkl_set_num_threads_local). Stored and applied to nothing on Apple.
     ///
     /// Backend thread count for this solver's factorizations. 0 leaves the
-    /// backend's own default alone (the process-wide MKL_NUM_THREADS then
-    /// governs). The SQP default is 0; `IpmOptions` defaults it to
-    /// HVEN_DEFAULT_IPM_THREADS and requires it >= 1.
+    /// backend's own default alone (MKL_NUM_THREADS then governs, or a count the
+    /// calling thread set with mkl_set_num_threads_local). The SQP default is 0; `IpmOptions`
+    /// defaults it to
+    /// HVEN_DEFAULT_IPM_THREADS and requires it >= 1. Any count in the engine's range is
+    /// accepted, with no warning. With MKL, Pardiso (the sparse factorization and its solves)
+    /// uses at most 6 of them, whatever the count; the limit is Pardiso's alone, and the other
+    /// parts of hven that take the count are given it as set (docs/concurrency.md, "How many
+    /// threads a factorization uses").
     ///
     /// The SQP engine applies it at call scope to every factorization path,
     /// nested restoration solves included, and undoes it on every exit; nothing

@@ -172,7 +172,8 @@ struct IpmResult : SolveResult {
     // Taken as this result was built, so they describe the solve that produced
     // them and cannot go stale behind a caller's back.
     /// @brief How many times the producing solver had laid and analyzed the KKT
-    ///        sparsity pattern over its LIFETIME, as of this result.
+    ///        sparsity pattern over its LIFETIME, as of this result; analyses
+    ///        repeated for another thread count, or after a solve on fewer threads, included.
     Index kkt_analyses_total = 0;
     /// @brief The KKT factor's linear-layer call counters as of this result,
     ///        including the pattern-guard count.

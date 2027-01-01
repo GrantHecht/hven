@@ -22,6 +22,8 @@
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 
+#include "support/mkl_threading.h"
+
 namespace {
 
 using hven::SpMatRM;
@@ -200,32 +202,37 @@ TEST(KktFactorizationTest, ReconfigureRebuildsTheFactorAndDropsTheAnalysis) {
     EXPECT_EQ(kkt.neigs(), 1);
 }
 
-// The thread count is applied per backend call, not baked into the symbolic
-// factorization, so the solver's refresh at every solve entry costs a store
-// and nothing else -- whether or not the count actually moved. refactorize()
-// is the observable on both: it throws when there is no analysis to
-// factorize into, so a refactorize() that succeeds is an analysis that
-// survived.
+// The solver sets its thread count at every solve entry. The same count again
+// costs a store and nothing else: refactorize() throws when there is no analysis
+// to factorize into, so one that succeeds ran on an analysis that survived.
 TEST(KktFactorizationTest, SettingTheSameThreadCountKeepsTheAnalysis) {
     KktFactorization kkt(mkl_like_options());
     kkt.matrix() = kkt_upper_from_triplets(2, indefinite_2x2());
     kkt.compute();
 
+    const auto analyses = kkt.counters().analyze_count;
     kkt.set_num_threads(kkt.num_threads());
     EXPECT_NO_THROW(kkt.refactorize());
+    EXPECT_EQ(kkt.counters().analyze_count - analyses, 0);
     EXPECT_EQ(kkt.peigs(), 1);
 }
 
-TEST(KktFactorizationTest, ChangingTheThreadCountKeepsTheAnalysisToo) {
+TEST(KktFactorizationTest, ChangingTheThreadCountNeedsNoComputeByTheCaller) {
     KktFactorization kkt(mkl_like_options());
     kkt.matrix() = kkt_upper_from_triplets(2, indefinite_2x2());
     kkt.compute();
 
+    const auto analyses = kkt.counters().analyze_count;
     kkt.set_num_threads(2);
     EXPECT_EQ(kkt.num_threads(), 2);
-    // No re-analysis required, and the numerics the analysis carried are
-    // still there to refactorize into.
+    // On MKL refactorize() takes the analysis this count needs by itself.
     EXPECT_NO_THROW(kkt.refactorize());
+#ifdef USE_ACCELERATE_SPARSE
+    EXPECT_EQ(kkt.counters().analyze_count - analyses, 0);
+#else
+    // Sequential MKL runs both counts on one thread.
+    EXPECT_EQ(kkt.counters().analyze_count - analyses, HVEN_TEST_MKL_SEQUENTIAL ? 0 : 1);
+#endif
     EXPECT_EQ(kkt.peigs(), 1);
     EXPECT_EQ(kkt.neigs(), 1);
 }
@@ -401,10 +408,8 @@ struct KktConfigRejectProblem : hven::Nlp {
 };
 
 // A thread count changed AFTER transcription must still reach the backend at
-// the next solve. The refresh happens at solve entry and, since the count is
-// applied per backend call, it keeps the symbolic analysis the first solve
-// left behind -- so the second solve below (the one that matters) runs
-// against that analysis at the new width rather than paying to rebuild it.
+// the next solve, whose entry refreshes it. With MKL a sparse factorization on
+// another count takes a new analysis first.
 TEST(KktFactorizationTest, AThreadCountChangedAfterTranscriptionStillSolves) {
     const auto program = hven::detail::make_nlp_program(std::make_shared<KktConfigRejectProblem>());
     hven::IpmSolver solver;

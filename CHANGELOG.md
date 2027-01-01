@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.2.4 — a thread limit and a serial solve for MKL's sparse factorization
+
+#### What changes for you
+
+- MKL: a sparse factorization now uses at most 6 threads, in both engines and in
+  `SymmetricFactor`, and its analysis, its numeric phase and its solves are all given one count.
+  You can still set any count, with no error and no warning; a higher count than 6 gives the sparse
+  factorization nothing more in hven, and the dense factorizations that take the count are given it
+  as you set it ([concurrency.md](docs/concurrency.md#how-many-threads-a-factorization-uses)).
+  The limit is for Pardiso only.
+  Another count takes effect through a new symbolic analysis: at the next `solve()` of a solver, or
+  at the next `factorize()` of a `SymmetricFactor`, whose `session_id()` then changes; a `solve()`
+  of that `SymmetricFactor` before it keeps the old count. This is for three faults we observed
+  with MKL 2026.2 and whose cause we do not know, so it holds with every MKL version:
+  - On 8 threads the factorization itself could be wrong on some matrices, with no error reported;
+    at 4 to 7 threads we saw it on one exactly singular matrix (a dependent constraint) and on no
+    other. Eight threads was the interior-point engine's default in 0.2.3 on a machine with at least
+    eight cores, so this could happen without setting anything.
+  - A factorization on fewer threads than its analysis had run on could be wrong, crash or never
+    end. A solver or a `SymmetricFactor` that kept its analysis came to that when the count was
+    lowered after a solve.
+  - In earlier versions a factorization could also be wrong or crash when the solve before it had
+    run inside a parallel region.
+
+  A call from inside an OpenMP parallel region of MKL's own runtime led to the second fault as
+  well, since MKL can get fewer threads there than it asks for. The count is now 1 inside such a
+  region, also where nested regions are allowed, so a sparse factorization there runs on one
+  thread, with a new analysis when one solver or `SymmetricFactor` on more than one thread enters or
+  leaves the region. The
+  count is 1 as well while that runtime adjusts the number of threads itself (`OMP_DYNAMIC`).
+  A solve alone inside such a region, or under `OMP_DYNAMIC`, takes no analysis, but the next
+  factorization after it takes a new one.
+
+  None of this covers Windows with MKL's TBB layer (`MKL_USE_TBB`). By Intel's documentation MKL
+  ignores the thread counts hven sets there, so hven cannot limit Pardiso. We have not tested that
+  layer for these faults; use MKL's Intel OpenMP layer or its sequential one.
+
+  The analyses that another count costs are in the results: `kkt_analyses_total` and the
+  `symbolic_analyses` counters, except those of the dense arm's sparse fallback, which they do
+  not count.
+
+  Where you had more than 6 threads, large problems can take longer, and results can differ from
+  before in the last digits and sometimes in iteration count. The interior-point engine's default
+  count is still 8, of which the sparse factorization is given at most 6. The dense factorizations
+  and Accelerate are as before.
+- MKL: the forward and backward solve of a sparse factorization is now serial by default. With
+  weighted matching, a parallel solve with a single right-hand side was observed to return wrong
+  solutions from 4 threads up on a few matrices, although the factorization was right, with every
+  MKL version we tried, 2025.3 to 2026.3. On large systems the serial solve costs time. On the
+  interior-point engine `linear.solve_parallelism` is now `kSequential` by default (was
+  `kAdaptivePartitioning`), and you can set `kAdaptivePartitioning` for the parallel solve. For
+  `SymmetricFactor`, and so the SQP engine, the solve is serial where it runs on more than one
+  thread and no `solve_parallelism` is set; the SQP engine has no option for it. The serial default
+  holds for every solve, with several right-hand sides too; the evidence is about single ones. A
+  value you set is used as it is. Only Pardiso is concerned; Accelerate is unchanged. Such solves
+  can differ from before in the last digits. On one thread, where the interior-point engine now asks
+  for the serial solve too, do not count on the same bits as before: that has not been measured.
+- `SymmetricFactor`, MKL, sparse factorizations: `threads()` is now the count you set, and
+  `set_threads` no longer changes the count of other owners of a shared factorization (on the dense
+  arm it still does). With
+  `conditional_reproducibility_threads` above 0, MKL is given the count the analysis runs on as the
+  count to reproduce, whatever positive value you set. A reproducibility count of 8 was observed
+  to be wrong on fewer threads too, and 0.2.3 gave MKL the count `SymmetricFactor` asked to
+  reproduce as it was, whatever `threads` was.
+
 ## 0.2.3 — the active-set QP kernel and repaired verdicts
 
 #### What changes for you

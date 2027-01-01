@@ -59,7 +59,7 @@ inline IpmOptions ipm_all_perturbed() {
     o.linear.matrix_scaling = true;
     o.linear.pivot_perturbation_exponent = 7;
     o.linear.max_refinement_steps = 2;
-    o.linear.solve_parallelism = IpmSolveParallelism::kSequential;
+    o.linear.solve_parallelism = IpmSolveParallelism::kAdaptivePartitioning;
     o.linear.conditional_reproducibility = true;
     o.linear.force_analysis = true;
     o.linear.dense_policy = linear::DensePolicy::kNever;

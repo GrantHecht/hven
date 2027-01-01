@@ -145,7 +145,10 @@ your program count here, not only those hven was built with. What can go wrong o
 
 hven's MKL layer is the Intel-threaded one by default. `common.threads` sets the
 backend thread count for one solver's factorizations; `0` leaves the process's
-`MKL_NUM_THREADS` in charge. Concurrency rules are in
+`MKL_NUM_THREADS` in charge. With MKL a sparse factorization uses at most 6 threads,
+whatever the count:
+[concurrency.md](concurrency.md#how-many-threads-a-factorization-uses) says why, and
+what else the count reaches. Concurrency rules are in
 [concurrency.md](concurrency.md).
 
 ### Check the install
@@ -284,7 +287,7 @@ output (clang, Release, `MKL_NUM_THREADS=1`), reproduced by
 the program above plus the verbosity line:
 
 ```
-hven 0.2.3 -- interior-point engine
+hven 0.2.4 -- interior-point engine
 problem    variables 4 (boxed 4) · constraints 2 (equality 1, lower 1) · absent bounds 0
 engine     KKT dim 7, nnz 22 · inertia classic · restoration l1_nested · phases 1
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 1000
@@ -311,7 +314,7 @@ The four header lines say what the solver was asked to do before it did it:
 
 | line | read it for |
 | --- | --- |
-| `hven 0.2.3 -- interior-point engine` | the version and the engine |
+| `hven 0.2.4 -- interior-point engine` | the version and the engine |
 | `problem` | the census of the problem it saw: variables and how they are bounded (`boxed 4` = four variables with both bounds), constraint rows by kind (`equality 1, lower 1` = one equality row and one lower-bounded row), and `absent bounds 0` = how many declared bounds it read as infinite. A row count that disagrees with what you meant is the first thing to check |
 | `engine` | the engine's own settings: the KKT matrix size (`KKT dim 7, nnz 22`), the inertia and restoration modes, the phase count |
 | `tolerances` | the tolerances the convergence test uses and the iteration cap |
@@ -395,7 +398,7 @@ Every code, every SQP-only column and the verdict letters are in
 ### The SQP engine on the same problem
 
 ```
-hven 0.2.3 -- SQP engine
+hven 0.2.4 -- SQP engine
 problem    variables 4 (boxed 4) · constraints 2 (equality 1, lower 1) · absent bounds 0
 engine     QP active-set kernel · Hessian exact · row scaling off · column scaling auto
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 1000

@@ -1625,7 +1625,9 @@ struct QpCounters {
     /// calling `factorize_checked()`. Counted at the call site rather than inside
     /// the factor, so it stays a QP-engine-level observable. NOT every analysis
     /// the walk pays: the elimination path's EQP factors (solve_eqp) analyze
-    /// uncounted here; SqpCounters::diagnostics.backend_symbolic_analyses sees them all (PF-4).
+    /// uncounted here; SqpCounters::diagnostics.backend_symbolic_analyses sees them all
+    /// but the dense arm's sparse fallback (PF-4).
+    /// A repeat for another thread count or after a solve on fewer threads is counted too.
     ///
     /// A never-shared solve should read 1 (or 0, if the pattern never needed
     /// rebuilding) regardless of how many `factorizations` it pays; a fixture
@@ -4602,8 +4604,8 @@ struct SqpDiagnosticCounters {
     ///        equality basis's, the platform-solve retake sessions), the
     ///        restoration sub-solve included. `symbolic_analyses` counts the
     ///        border/rebuild path and the IPQP's only, and so reads far lower on
-    ///        a solve that uses the elimination path (PF-4). The dense arm runs
-    ///        no symbolic phase and adds nothing here. Appended last.
+    ///        a solve that uses the elimination path (PF-4). The dense arm, its
+    ///        sparse fallback included, adds nothing here. Appended last.
     Index backend_symbolic_analyses = 0;
     /// @brief Of `backend_symbolic_analyses`, the ones whose key -- pattern
     ///        hash, order, stored entries and the factor options that reach the
@@ -5335,8 +5337,9 @@ struct SqpDiagnosticCounters {
       "calling `factorize_checked()`. Counted at the call site rather than inside\n"               \
       "the factor, so it stays a QP-engine-level observable. NOT every analysis\n"                 \
       "the walk pays: the elimination path's EQP factors (solve_eqp) analyze\n"                    \
-      "uncounted here; SqpCounters::diagnostics.backend_symbolic_analyses sees them all "          \
-      "(PF-4).\n"                                                                                  \
+      "uncounted here; SqpCounters::diagnostics.backend_symbolic_analyses sees them all\n"         \
+      "but the dense arm's sparse fallback (PF-4).\n"                                              \
+      "A repeat for another thread count or after a solve on fewer threads is counted too.\n"      \
       "\n"                                                                                         \
       "A never-shared solve should read 1 (or 0, if the pattern never needed\n"                    \
       "rebuilding) regardless of how many `factorizations` it pays; a fixture\n"                   \
@@ -6869,7 +6872,8 @@ struct SqpCounters {
     /// stay small (1, or 0 on an immediate-convergence solve) across the whole
     /// solve regardless of how many factorizations were paid; a large value on an
     /// otherwise-ordinary solve is the regression signal it exists to catch.
-    /// `backend_symbolic_analyses` (below) is the count of every analysis.
+    /// `backend_symbolic_analyses` (below) counts every analysis but the dense
+    /// arm's sparse fallback.
     Index symbolic_analyses = 0;
     /// Trial steps accepted.
     Index steps_accepted = 0;
@@ -7107,7 +7111,8 @@ struct SqpCounters {
       "stay small (1, or 0 on an immediate-convergence solve) across the whole\n"                  \
       "solve regardless of how many factorizations were paid; a large value on an\n"               \
       "otherwise-ordinary solve is the regression signal it exists to catch.\n"                    \
-      "`backend_symbolic_analyses` (below) is the count of every analysis.")                       \
+      "`backend_symbolic_analyses` (below) counts every analysis but the dense\n"                  \
+      "arm's sparse fallback.")                                                                    \
     X(steps_accepted, counter_never_absent, "Trial steps accepted.")                               \
     X(rejected_steps, counter_never_absent, "Trial steps rejected.")                               \
     X(soc_steps, counter_never_absent, "Second-order correction steps.")                           \
@@ -8387,8 +8392,8 @@ struct SqpCounters {
       "       equality basis's, the platform-solve retake sessions), the\n"                        \
       "       restoration sub-solve included. `symbolic_analyses` counts the\n"                    \
       "       border/rebuild path and the IPQP's only, and so reads far lower on\n"                \
-      "       a solve that uses the elimination path (PF-4). The dense arm runs\n"                 \
-      "       no symbolic phase and adds nothing here. Appended last.")                            \
+      "       a solve that uses the elimination path (PF-4). The dense arm, its\n"                 \
+      "       sparse fallback included, adds nothing here. Appended last.")                        \
     X(backend_symbolic_repeats, counter_never_absent,                                              \
       "@brief Of `backend_symbolic_analyses`, the ones whose key -- pattern\n"                     \
       "       hash, order, stored entries and the factor options that reach the\n"                 \

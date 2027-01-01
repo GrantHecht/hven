@@ -52,16 +52,23 @@
     X(solve_parallelism, r_any(),                                                                  \
       "Parallelism of the solve phase. Pardiso only.\n"                                            \
       "\n"                                                                                         \
-      "Default `kAdaptivePartitioning`. Pardiso only.")                                            \
+      "Default `kSequential`. Pardiso only. With weighted matching, a parallel solve with a single\n"\
+      "right-hand side was observed to return wrong solutions from 4 threads up on a few matrices,\n"\
+      "although the factorization was right; so the default is the serial solve, for several\n"        \
+      "right-hand sides too. On large systems it\n"                                                \
+      "costs time, and `kAdaptivePartitioning` chooses the parallel solve.")                       \
     X(conditional_reproducibility, r_any(),                                                        \
-      "Conditional numerical reproducibility: bit-reproducible factorization across thread "       \
-      "counts. Pardiso only; requires dense_policy = kNever.\n"                                    \
+      "Conditional numerical reproducibility: MKL's mode for reproducible factorizations at a "    \
+      "fixed\n"                                                                                    \
+      "`common.threads`. Pardiso only; requires dense_policy = kNever and ordering = "             \
+      "kNestedDissection.\n"                                                                       \
       "\n"                                                                                         \
-      "Conditional numerical reproducibility: pins the backend to\n"                               \
-      "`common.threads` CNR threads, making the factorization bit-reproducible\n"                  \
-      "across thread counts. Read when the factorization is configured. Default\n"                 \
-      "false. Pardiso only. Requires `dense_policy = kNever` (the dense\n"                         \
-      "arm's LAPACK has no reproducibility mode), so set both.")                                   \
+      "Conditional numerical reproducibility: hands MKL the count the factorization runs on\n"     \
+      "(`common.threads`, at most 6) as its CNR thread count, so it holds at a fixed\n"            \
+      "thread count and not across thread counts; results repeat across machines only with the\n"  \
+      "same count. Read when the factorization is configured. Default false. Pardiso\n"            \
+      "only. Requires `dense_policy = kNever` (the dense arm's LAPACK has no reproducibility\n"    \
+      "mode) and `ordering = kNestedDissection` (the default).")                                   \
     X(force_analysis, r_any(),                                                                     \
       "Force a fresh symbolic analysis on every solve instead of once per\n"                       \
       "solver. Numeric refactorizations are unaffected. Default false.")                           \

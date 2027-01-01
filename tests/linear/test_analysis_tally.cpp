@@ -103,12 +103,35 @@ TEST(AnalysisTally, AnOptionThatReachesTheSymbolicPhaseIsPartOfTheKey) {
     f2.analyze(a);
     EXPECT_EQ(tally.analyses(), 2);
     EXPECT_EQ(tally.repeats(), 0);
-    // The thread count does not reach the symbolic phase.
+}
+
+TEST(AnalysisTally, TheThreadCountIsPartOfTheKeyWhereTheAnalysisDependsOnIt) {
+    const SpMatRM a = laplacian(6, false);
     SymmetricFactor::Options one = platform();
     one.threads = 1;
-    SymmetricFactor f3(one);
-    f3.analyze(a);
+    SymmetricFactor::Options two = platform();
+    two.threads = 2;
+    AnalysisTally tally;
+    SymmetricFactor f1(one);
+    f1.analyze(a);
+    SymmetricFactor f2(two);
+    f2.analyze(a);
+    EXPECT_EQ(tally.analyses(), 2);
+#ifdef __APPLE__
+    // Accelerate takes no thread count.
     EXPECT_EQ(tally.repeats(), 1);
+#else
+    // Pardiso plans the factorization for the count of its analysis. The two requests can come to
+    // one count (sequential MKL, a thread limit of one); an adopter reports the session's.
+    f1.factorize(a);
+    f2.factorize(a);
+    const bool one_count = SymmetricFactor::adopt(f1.share()).threads() ==
+                           SymmetricFactor::adopt(f2.share()).threads();
+    EXPECT_EQ(tally.repeats(), one_count ? 1 : 0);
+    SymmetricFactor f3(two);
+    f3.analyze(a);
+    EXPECT_EQ(tally.repeats(), one_count ? 2 : 1);
+#endif
 }
 
 TEST(AnalysisTally, TheDenseArmRunsNoSymbolicPhaseAndIsNotCounted) {

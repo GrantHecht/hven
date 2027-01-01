@@ -83,16 +83,22 @@ struct IpmLinearOptions {
     int max_refinement_steps = 0;
     /// Parallelism of the solve phase. Pardiso only.
     ///
-    /// Default `kAdaptivePartitioning`. Pardiso only.
-    IpmSolveParallelism solve_parallelism = IpmSolveParallelism::kAdaptivePartitioning;
-    /// Conditional numerical reproducibility: bit-reproducible factorization across thread counts.
-    /// Pardiso only; requires dense_policy = kNever.
+    /// Default `kSequential`. Pardiso only. With weighted matching, a parallel solve with a single
+    /// right-hand side was observed to return wrong solutions from 4 threads up on a few matrices,
+    /// although the factorization was right; so the default is the serial solve, for several
+    /// right-hand sides too. On large systems it
+    /// costs time, and `kAdaptivePartitioning` chooses the parallel solve.
+    IpmSolveParallelism solve_parallelism = IpmSolveParallelism::kSequential;
+    /// Conditional numerical reproducibility: MKL's mode for reproducible factorizations at a fixed
+    /// `common.threads`. Pardiso only; requires dense_policy = kNever and ordering =
+    /// kNestedDissection.
     ///
-    /// Conditional numerical reproducibility: pins the backend to
-    /// `common.threads` CNR threads, making the factorization bit-reproducible
-    /// across thread counts. Read when the factorization is configured. Default
-    /// false. Pardiso only. Requires `dense_policy = kNever` (the dense
-    /// arm's LAPACK has no reproducibility mode), so set both.
+    /// Conditional numerical reproducibility: hands MKL the count the factorization runs on
+    /// (`common.threads`, at most 6) as its CNR thread count, so it holds at a fixed
+    /// thread count and not across thread counts; results repeat across machines only with the
+    /// same count. Read when the factorization is configured. Default false. Pardiso
+    /// only. Requires `dense_policy = kNever` (the dense arm's LAPACK has no reproducibility
+    /// mode) and `ordering = kNestedDissection` (the default).
     bool conditional_reproducibility = false;
     /// Force a fresh symbolic analysis on every solve instead of once per
     /// solver. Numeric refactorizations are unaffected. Default false.

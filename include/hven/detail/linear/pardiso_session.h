@@ -54,10 +54,9 @@
 //
 // What is NOT derived: the session lifecycle, ownership, session-identity and
 // epoch semantics,
-// the configuration struct and its accessors (PardisoConfig, config(),
-// set_num_threads -- hven's own option carriage, with no counterpart
-// upstream, which is why a production accessor may be added to them without
-// touching anything derived),
+// the configuration struct and its accessor (PardisoConfig, config() -- hven's
+// own option carriage, with no counterpart upstream, which is why a production
+// accessor may be added to them without touching anything derived),
 // evidence reporting, and the partial-solve refinement rule around it are
 // hven's own and exist to serve the frozen interface contract of
 // hven/linear/symmetric_factor.h. So is the one test-only record in the .cpp
@@ -68,6 +67,7 @@
 // =============================================================================
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -92,16 +92,15 @@ static_assert(sizeof(MKL_INT) == sizeof(SpMatRM::StorageIndex),
               "hven requires an LP64 MKL: MKL_INT must match Eigen's sparse StorageIndex width");
 
 // The backend knobs one session is created with. Fixed for the session's
-// lifetime, with one exception named below: they are baked into the
-// factorization it produces, so an engine that adopts a session inherits
-// them rather than reinterpreting them.
+// lifetime: they are baked into the factorization it produces, so an engine
+// that adopts a session inherits them rather than reinterpreting them.
 //
-// THE EXCEPTION IS num_threads: it is never written into the parameter array
-// and never becomes part of what the symbolic phase PRODUCES -- it is
-// applied at call scope, around every phase alike. So
-// FactorSession::set_num_threads can move it in place without invalidating
-// anything any phase computed, and it is the only entry below that can move
-// at all.
+// num_threads is not in the parameter array; it is applied at call scope,
+// around every phase. It is fixed like the others because the phases are NOT
+// independent of it: with MKL 2026.2 a factorization on fewer threads than the
+// symbolic phase had run on was observed to be wrong, to crash or not to end.
+// Another count therefore takes a new session (session_threads,
+// symmetric_factor_mkl.cpp).
 struct PardisoConfig {
     int mtype = -2;      // real symmetric indefinite
     int num_threads = 0; // 0 = leave MKL's own default alone
@@ -241,25 +240,22 @@ class FactorSession {
 
     const PardisoConfig &config() const noexcept { return cfg_; }
 
-    // Repoint the thread count this session applies to its backend calls,
-    // from the next call onward. Nothing else in the session moves: the
-    // count is applied at call scope by run_phase's thread scope and is
-    // never written into the parameter array, so nothing the symbolic phase
-    // COMPUTED depends on it. (The symbolic phase does RUN under the scope,
-    // like every other phase; what it produces does not carry the count.)
-    // It is the only PardisoConfig entry that can be moved this way; every
-    // other one is baked into the factorization this session produced.
-    //
-    // The caller validates: SymmetricFactor::set_num_threads applies the
-    // same >= 0 rule its constructor applies to Options::num_threads before
-    // this is ever reached.
-    void set_num_threads(int num_threads) noexcept { cfg_.num_threads = num_threads; }
-
     Index dim() const noexcept { return static_cast<Index>(n_); }
 
     // True iff a numeric factorization has succeeded and has not since been
     // invalidated by a failed one.
     bool has_numerics() const noexcept { return has_numerics_; }
+
+    // Marks the current analysis as spent; never cleared. A solve on fewer
+    // threads than the session's count spends it.
+    void spend_analysis() const noexcept { analysis_spent_.store(true, std::memory_order_relaxed); }
+
+    // True iff a solve has spent the current analysis, so it must not be reused.
+    bool analysis_spent() const noexcept { return analysis_spent_.load(std::memory_order_relaxed); }
+
+    // The count the next MKL call of this session asks for: the analysis's own, or one once a
+    // solve has spent the analysis, since that solve may get any number up to the count.
+    int call_threads() const noexcept { return analysis_spent() ? 1 : cfg_.num_threads; }
 
     // The committed numeric epoch: incremented by each successful
     // factorize(), never by a failed one. Unique only WITHIN this session --
@@ -341,6 +337,7 @@ class FactorSession {
     MKL_INT n_ = 0;
     bool active_ = false; // pt_ holds Pardiso-owned memory (needs phase -1)
     bool has_numerics_ = false;
+    mutable std::atomic<bool> analysis_spent_{false};
     std::uint64_t epoch_ = 0;
     const std::uint64_t session_id_ = next_session_id();
 

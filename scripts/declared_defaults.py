@@ -18,9 +18,12 @@ Subcommands (a failure prints one line per problem to stdout and exits 1):
   apply DECL HEADER   stdin: the comment-stripped token stream of HEADER at BASE. Prints the stream
                       with each declared `member = old;` of HEADER replaced by `member = new;`.
                       Fails if a declaration matches the stream other than exactly once.
-  fixtures DECL DIFF  DIFF: `git diff -U0` of the options-dump fixtures. Every changed line must be
-                      a declared `-key = old` / `+key = new` line, and every declaration must
-                      appear in the diff as both lines.
+  fixtures DECL DIFF  DIFF is `git diff -U0` of the options-dump fixtures. Every changed line must
+                      be a declared `-key = old` / `+key = new` line, and every declaration must
+                      appear in the diff as both those lines. A perturbed fixture (its file name
+                      contains `perturbed`) may also change a declared option by the reversed
+                      `-key = new` / `+key = old` pair, but only when both lines are in that same
+                      file and without counting toward the declaration's own appearance.
   headers DECL        Prints the declared headers, one per line.
   changelog DECL LOG  Fails unless the first CHANGELOG section names every declared member and gives its
                       old and new value within 120 characters after the name (numbers compare as
@@ -129,16 +132,36 @@ def main(argv):
     if cmd == "fixtures":
         seen = set()
         allowed = {}
+        reversed_pairs = []
         for _, m, _, _, k, do, dn in rows:
             allowed[f"-{k} = {do}"] = m
             allowed[f"+{k} = {dn}"] = m
+            reversed_pairs.append((f"-{k} = {dn}", f"+{k} = {do}"))
+        changes = {}
+        path = None
         for l in open(argv[3], encoding="utf-8").read().splitlines():
-            if l.startswith(("+++ ", "--- ", "@@")) or l[:1] not in "+-" or not l:
+            if l.startswith("--- "):
+                path = l[6:] if l.startswith("--- a/") else None
                 continue
-            if l in allowed:
-                seen.add(l)
-            else:
-                bad.append(f"an options-dump fixture line changes without a declaration: {l}")
+            if l.startswith("+++ "):
+                if l.startswith("+++ b/"):
+                    path = l[6:]
+                continue
+            if l.startswith("@@") or l[:1] not in "+-" or not l:
+                continue
+            changes.setdefault(path, []).append(l)
+        for path, lines in changes.items():
+            present = set(lines)
+            reversed_ok = set()
+            if "perturbed" in (path or "").rsplit("/", 1)[-1]:
+                for minus, plus in reversed_pairs:
+                    if minus in present and plus in present:
+                        reversed_ok.update((minus, plus))
+            for l in lines:
+                if l in allowed:
+                    seen.add(l)
+                elif l not in reversed_ok:
+                    bad.append(f"an options-dump fixture line changes without a declaration: {l}")
         for l, m in allowed.items():
             if l not in seen:
                 bad.append(f"declared change of {m} is not in the options-dump fixture diff "
