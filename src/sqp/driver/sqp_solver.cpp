@@ -190,7 +190,7 @@ void SqpSolverImpl::clear_call_records() {
     inner_failures_ = {};
     interrupted_ready_ = false;
     interrupted_result_ = SqpResult{};
-    finish_absolute_at_cut_ = true;
+    finish_record_.absolute_at_cut = true;
     proved_distance_.clear();
     kernel_counts_ = {};
     elastic_kernel_counts_ = {};
@@ -597,7 +597,6 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     } solve_guard(solve_in_flight_);
     // THE RECORDS A FINISHED SOLVE READS ARE THIS CALL'S.
     clear_call_records();
-    caller_guard_acceptable_ = false;
     validate(budget);
 
     // THE ARGUMENT REFUSALS RUN FIRST, ahead of the `begin` line, and the
@@ -796,13 +795,9 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
             return m;
         });
     }
-    finish_exported_feasibility_price_ = false;
-    finish_cleared_prices_ = false;
+    finish_record_ = {};
     columns_finished_ = false;
     missing_at_return_ = MissingValues{};
-    before_label_.reset();
-    withheld_best_.reset();
-    returned_rows_.reset();
     struct SubDriverAbortGuard {
         TraceSink *sink;
         ~SubDriverAbortGuard() {
@@ -922,7 +917,7 @@ SqpResult SqpSolverImpl::finish_best(SolveState &st, const MajorState &mj, Assem
         may_seed && mj.caller_violation() == st.mb.h && mj.row.f == st.mb.f;
     st.out.returned_best_iterate = true;
     st.out.returned_pre_restoration_point = false;
-    return finish(seam, std::move(st.out), status, st.mb.x, st.mb.lambda_e, st.mb.lambda_i,
+    return finish(st, seam, std::move(st.out), status, st.mb.x, st.mb.lambda_e, st.mb.lambda_i,
                   st.mb.kkt, st.mb.f,
                   make_warm_start(seam, (best_is_current && st.have_seed) ? &st.seed : nullptr,
                                   st.qp, st.qp_built, &st.ev, &st.x, st.delta, st.last_dual_mu,
@@ -937,7 +932,7 @@ SqpResult SqpSolverImpl::finish_best(SolveState &st, const MajorState &mj, Assem
 void SqpSolverImpl::clear_prices(SqpResult &finished) {
     finished.z.setZero();
     detail::SqpWarmAccess::mutable_state(finished.sqp_warm_start).z.setZero();
-    finish_cleared_prices_ = true;
+    finish_record_.cleared_prices = true;
 }
 
 // THE NON-LIMIT NON-OPTIMAL EXITS (kOnAnyNonOptimal): the shared rule
@@ -964,13 +959,13 @@ bool SqpSolverImpl::best_applies(const SolveState &st, SolveStatus status) {
 // `st.lambda_*` and `mj.kkt`.
 SqpResult SqpSolverImpl::finish_here(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                      SolveStatus status) {
-    return finish(seam, std::move(st.out), status, st.x, st.lambda_e, st.lambda_i, mj.kkt, mj.row.f,
-                  make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp, st.qp_built,
-                                  &st.ev, &st.x, st.delta, st.last_dual_mu,
-                                  opts_.qp.primal_regularization, st.strategy.get(),
-                                  engine_->hot_state()),
-                  stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                             seam.upper(), true, opts_.common.feasibility_tol));
+    return finish(
+        st, seam, std::move(st.out), status, st.x, st.lambda_e, st.lambda_i, mj.kkt, mj.row.f,
+        make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp, st.qp_built, &st.ev, &st.x,
+                        st.delta, st.last_dual_mu, opts_.qp.primal_regularization,
+                        st.strategy.get(), engine_->hot_state()),
+        stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(), seam.upper(),
+                                   true, opts_.common.feasibility_tol));
 }
 
 // THE KEPT END, where the solve went on from an optimal end (ask_at_end) and has not
@@ -1177,7 +1172,8 @@ SqpResult SqpSolverImpl::end_on_qp_failure(SolveState &st, MajorState &mj, Assem
         st.lambda_i.setZero();
     }
     SqpResult finished = finish(
-        seam, std::move(st.out), qp_exit_status, st.x, st.lambda_e, st.lambda_i, mj.kkt, mj.row.f,
+        st, seam, std::move(st.out), qp_exit_status, st.x, st.lambda_e, st.lambda_i, mj.kkt,
+        mj.row.f,
         make_warm_start(seam, &mj.qs, st.qp, st.qp_built, &st.ev, &st.x, st.delta, st.last_dual_mu,
                         opts_.qp.primal_regularization, st.strategy.get(), engine_->hot_state()),
         // Live, like the current-iterate exit: no trial was
@@ -1231,7 +1227,7 @@ SqpResult SqpSolverImpl::end_after_restoration(SolveState &st, MajorState &mj,
         return finish_best(st, mj, seam, st.resto.status, false);
     }
     return finish_restoration(
-        finish(seam, std::move(st.out),
+        finish(st, seam, std::move(st.out),
                // THE PARENT'S LATCH OUTRANKS THE PHASE'S VERDICT.
                // A stop taken inside restoration makes this
                // an INTERRUPTED exit of the caller's solve, at the point the
@@ -1313,19 +1309,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
     if (opts_.common.time_limit_seconds && kernel_alone())
         st.kernel_deadline = deadline_from(st.limit_clock_start, *opts_.common.time_limit_seconds);
     prepare_solve(st, seam, x0, warm, std::move(strategy_in));
-    struct BasisViewGuard {
-        SqpSolverImpl *self;
-        ~BasisViewGuard() { self->eq_basis_view_ = nullptr; }
-    };
-    eq_basis_view_ = &st.eqb.basis;
     eq_prox_lift_failures_ = 0;
-    const BasisViewGuard basis_view_guard{this};
-    struct FinishStateGuard {
-        SqpSolverImpl *self;
-        ~FinishStateGuard() { self->finish_state_ = nullptr; }
-    };
-    finish_state_ = &st;
-    const FinishStateGuard finish_state_guard{this};
 
     for (Index iter = 0;; ++iter) {
         if (iter > 0 && st.rows_pushed != st.rows_at_major_entry + 1) {

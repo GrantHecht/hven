@@ -1577,7 +1577,7 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
         // The rows at the restored point, for the proof. On a scaled solve they are taken from
         // the caller-unit evaluation that finish or the column layer makes.
         if (!ph.second_order_refuted && !seam.scaling().active && column_caller_seam_ == nullptr) {
-            returned_rows_ = detail::linearized_rows(ph.x_r, ph.ev_r);
+            finish_record_.returned_rows = detail::linearized_rows(ph.x_r, ph.ev_r);
         }
         break;
     case SolveStatus::kIterationLimit:

@@ -632,6 +632,13 @@ struct SqpSolverImpl::SolveState {
     // THE BEST TRACKER IS ARMED, latched at the solve's entry: a
     // callback that uninstalls itself mid-solve does not stop the tracking.
     bool best_armed = false;
+    // THE CALLER-UNIT GUARD'S STALL EXIT (StopReason::kCallerStationarityStalled): whether the
+    // point it stopped at passes the guard at the effective
+    // `termination.acceptable_stationarity_tol` (the larger of it and `common.optimality_tol`,
+    // effective_acceptable_tolerances). The acceptable label reads it for that exit IN PLACE OF
+    // the engine stationarity, which the scaled test already passed there and which therefore
+    // says nothing. Set at the exit.
+    bool caller_guard_acceptable = false;
     // THE RESTORATION ORDER'S INCUMBENT, on the sub-driver only: the parent
     // violation of the last captured point, or of the phase's start before any capture. NaN
     // until the first measured pass sets it.

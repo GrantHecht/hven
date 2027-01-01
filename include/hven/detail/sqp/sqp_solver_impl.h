@@ -3334,6 +3334,7 @@ class SqpSolverImpl {
     bool route_through_ssn_warm_grade(const QpProblem &qp, const IpqpResult &ires, double delta,
                                       double &ssn_prox_ingested, Index &ssn_budget_charge,
                                       SqpCounters &counters, QpSolution &qs,
+                                      const detail::EqualityBasis *eq_basis,
                                       detail::QnLiftBridge *qn);
 
     /// @brief Builds the SqpWarmState every exit of solve_impl attaches to
@@ -3407,9 +3408,10 @@ class SqpSolverImpl {
     ///              NaN and empty blocks rather than zeros. On a SCALED solve
     ///              this is ignored in favour of the caller-scale
     ///              re-measurement `finish` already takes.
-    SqpResult finish(AssemblyEvalSeam &seam, SqpResult out, SolveStatus status, const Vec &x,
-                     const Vec &lambda_e, const Vec &lambda_i, const SqpKkt &kkt, double f,
-                     detail::SqpWarmState warm, const DeclaredDiagnosticsStash &stash,
+    SqpResult finish(const SolveState &st, AssemblyEvalSeam &seam, SqpResult out,
+                     SolveStatus status, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
+                     const SqpKkt &kkt, double f, detail::SqpWarmState warm,
+                     const DeclaredDiagnosticsStash &stash,
                      bool multipliers_are_caller_scale = false);
 
     /// @brief Computes this solve's scaling factors and installs them on @p seam,
@@ -3468,7 +3470,7 @@ class SqpSolverImpl {
     /// map ran in the inner finish); z, the four sqp_* residuals and the shared
     /// diagnostics re-measured on the caller's model at the returned point and
     /// prices (+1 evals_full) -- except a bound price the inner finish exported FROM
-    /// THE FEASIBILITY PROBLEM (`finish_exported_feasibility_price_`), which is
+    /// THE FEASIBILITY PROBLEM (`finish_record_.exported_feasibility_price`), which is
     /// mapped, z = z~ / d; the exported warm start mapped and stripped of
     /// scaled-space state.
     void map_column_scaled_answer(SqpResult &out);
@@ -3485,11 +3487,11 @@ class SqpSolverImpl {
     ///        caller's units, before the `sqp.solve.end` emission; not for a restoration sub-solve.
     ///
     /// Tried only on a kInfeasible result with stop reason kNone whose multipliers are the
-    /// feasibility problem's (`finish_exported_feasibility_price_`, false when the exit put the
-    /// restoration-entry point back) and whose rows (`returned_rows_`) were taken at exactly the
-    /// returned x. Otherwise the flag stays false. Without a proof it keeps the proved distance,
-    /// if there is one, for the message (last_proved_distance()). No evaluation, no change of any
-    /// other field.
+    /// feasibility problem's (`finish_record_.exported_feasibility_price`, false when the exit put
+    /// the restoration-entry point back) and whose rows (`finish_record_.returned_rows`) were taken
+    /// at exactly the returned x. Otherwise the flag stays false. Without a proof it keeps the
+    /// proved distance, if there is one, for the message (last_proved_distance()). No evaluation,
+    /// no change of any other field.
     ///
     /// @param caller_seam The seam of the caller's variables: its bounds are read.
     void prove_returned_infeasibility(const AssemblyEvalSeam &caller_seam, SqpResult &out);
@@ -3541,16 +3543,6 @@ class SqpSolverImpl {
     double column_report_spread_ = 1.0;
     double column_report_min_ = 1.0;
     double column_report_max_ = 1.0;
-    // WHAT THIS SOLVE'S finish EXPORTED AS z: true when it was the
-    // restoration feasibility problem's own bound price (finish's
-    // `multipliers_are_caller_scale`), false when it was grad L's. Reset at
-    // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
-    // leaves it false.
-    bool finish_exported_feasibility_price_ = false;
-    // Whether the absolute limits also held at the returned prices where finish judged an optimal
-    // end after the sign sweep; false where the point passed only by the relative test. True when
-    // no such cut was judged. Reset at solve_impl's entry.
-    bool finish_absolute_at_cut_ = true;
     // NO "INFEASIBLE" ONCE A FEASIBLE POINT WAS EVALUATED. The judge of the public solve in
     // flight (set_feasible_point_judge), read where the phase's infeasibility verdict is given,
     // the one place: the verdict is then kStalled. Null on a restoration sub-driver, whose verdict
@@ -3560,9 +3552,6 @@ class SqpSolverImpl {
     // The trust radius of the warm state finish() last exported; 0 before any. A solve on the
     // kernel reads it off its restoration phase.
     double finished_radius_ = 0.0;
-    // An exit that cleared the row multipliers cleared z too, which the column layer then does
-    // not measure again. Reset at solve_impl's entry.
-    bool finish_cleared_prices_ = false;
     // The answer of this solve is in the caller's columns (finish_columns). Reset at solve_impl's
     // entry.
     bool columns_finished_ = false;
@@ -3592,17 +3581,34 @@ class SqpSolverImpl {
         std::string detail;
         std::optional<IterationSnapshot> best_iterate;
     };
-    std::optional<ExitBeforeLabel> before_label_;
-    // The best iterate a success status does not report, kept until the final measurement of a
-    // scaled solve has succeeded.
-    std::optional<IterationSnapshot> withheld_best_;
-    // THE CALLER'S CONSTRAINTS AT THE RETURNED POINT, unscaled, for
-    // prove_returned_infeasibility: kept where a kInfeasible exit has them anyway (the restored
-    // point's evaluation; on a scaled solve the caller-unit re-measurement). Reset at
-    // solve_impl's entry and consumed at its end.
-    std::optional<detail::LinearizedRows> returned_rows_;
     // See last_proved_distance().
     std::string proved_distance_;
+    // What finish() keeps of this solve for the steps that come after it; emptied for each solve.
+    struct FinishRecord {
+        // WHAT THIS SOLVE'S finish EXPORTED AS z: true when it was the
+        // restoration feasibility problem's own bound price (finish's
+        // `multipliers_are_caller_scale`), false when it was grad L's. Reset at
+        // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
+        // leaves it false.
+        bool exported_feasibility_price = false;
+        // An exit that cleared the row multipliers cleared z too, which the column layer then does
+        // not measure again. Reset at solve_impl's entry.
+        bool cleared_prices = false;
+        // Whether the absolute limits also held at the returned prices where finish judged an
+        // optimal end after the sign sweep; false where the point passed only by the relative test.
+        // True when no such cut was judged. Reset at solve_impl's entry.
+        bool absolute_at_cut = true;
+        std::optional<ExitBeforeLabel> before_label;
+        // The best iterate a success status does not report, kept until the final measurement of a
+        // scaled solve has succeeded.
+        std::optional<IterationSnapshot> withheld_best;
+        // THE CALLER'S CONSTRAINTS AT THE RETURNED POINT, unscaled, for
+        // prove_returned_infeasibility: kept where a kInfeasible exit has them anyway (the restored
+        // point's evaluation; on a scaled solve the caller-unit re-measurement). Reset at
+        // solve_impl's entry and consumed at its end.
+        std::optional<detail::LinearizedRows> returned_rows;
+    };
+    FinishRecord finish_record_;
     // ONE engine for the whole driver, deliberately: it is what makes warm seeding
     // possible across majors, and it makes SqpSolver exactly as thread-unsafe as
     // QpEngine -- use one driver per thread.
@@ -3741,17 +3747,10 @@ class SqpSolverImpl {
     // ones.
     double ssn_prox_center_sigma_out_ = 0.0;
     Vec ssn_prox_center_x_out_, ssn_prox_center_lambda_out_;
-    // The running solve's equality basis (SqpOptions::equality_basis), for the
-    // exports that lift a QP-sized multiplier outside `SolveState`'s reach.
-    // Non-null only inside `solve_impl_body`.
-    const detail::EqualityBasis *eq_basis_view_ = nullptr;
-    // The running solve's state, for `finish` to read the best-iterate tracker
-    // from. Non-null only inside `solve_impl_body`.
-    const SolveState *finish_state_ = nullptr;
     // Writes `out.best_iterate` from `st.mb` when the tracker
     // ran and `status` is not kOptimal or kAcceptable.
     void attach_best_iterate(const SolveState &st, SolveStatus status, SqpResult &out) const;
-    // Prox-centre lifts through eq_basis_view_ whose inflated a-posteriori estimate
+    // Prox-centre lifts through the solve's equality basis whose inflated a-posteriori estimate
     // failed its check since the driver last folded them into
     // SqpEqualityBasisReport::lift_refusals.
     Index eq_prox_lift_failures_ = 0;
@@ -3940,13 +3939,6 @@ class SqpSolverImpl {
         bool stall_fired = false;
     };
     PhaseInputs phase_;
-    // THE CALLER-UNIT GUARD'S STALL EXIT (StopReason::kCallerStationarityStalled): whether the
-    // point it stopped at passes the guard at the effective
-    // `termination.acceptable_stationarity_tol` (the larger of it and `common.optimality_tol`,
-    // effective_acceptable_tolerances). The acceptable label reads it for that exit IN PLACE OF
-    // the engine stationarity, which the scaled test already passed there and which therefore
-    // says nothing. Set at the exit, reset at every solve's entry.
-    bool caller_guard_acceptable_ = false;
 
     // Is a public solve on THIS driver currently running? Set by an RAII guard
     // at solve_impl()'s entry -- the ONE place all four public solve() overloads

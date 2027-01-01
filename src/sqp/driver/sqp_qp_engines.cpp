@@ -799,7 +799,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             ssn_prox_center_x_out_ = sres.x;
             bool lift_ok = true;
             ssn_prox_center_lambda_out_ = prox_center_lambda(
-                eq_basis_view_, sres.lambda_e, sres.lambda_i, lift_ok, &inner_failures_);
+                &st.eqb.basis, sres.lambda_e, sres.lambda_i, lift_ok, &inner_failures_);
             if (!lift_ok) {
                 ++eq_prox_lift_failures_;
             }
@@ -1138,8 +1138,9 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             return;
         }
-        walk_owns_this_qp = route_through_ssn_warm_grade(qp, ires, delta, ssn_prox_ingested,
-                                                         ssn_budget_charge, out.counters, qs, qn);
+        walk_owns_this_qp =
+            route_through_ssn_warm_grade(qp, ires, delta, ssn_prox_ingested, ssn_budget_charge,
+                                         out.counters, qs, &st.eqb.basis, qn);
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             walk_owns_this_qp = false;
             return;
@@ -1437,7 +1438,9 @@ IpqpOptions SqpSolverImpl::ipqp_options(bool structure_epoch_moved) const {
 bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const IpqpResult &ires,
                                                  double delta, double &ssn_prox_ingested,
                                                  Index &ssn_budget_charge, SqpCounters &counters,
-                                                 QpSolution &qs, detail::QnLiftBridge *qn) {
+                                                 QpSolution &qs,
+                                                 const detail::EqualityBasis *eq_basis,
+                                                 detail::QnLiftBridge *qn) {
     // THE PROXIMAL CARRY PARTICIPATES: `sqp_warm_state.h`'s
     // `prox_sigma` is the maximum over ANY SSN subproblem of the solve, and one reached
     // through the kIpqp chain is one. Spent ONE-SHOT, exactly as the kSsn arm spends it.
@@ -1524,8 +1527,8 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
         ssn_prox_center_sigma_out_ = sres.prox_sigma;
         ssn_prox_center_x_out_ = sres.x;
         bool lift_ok = true;
-        ssn_prox_center_lambda_out_ = prox_center_lambda(eq_basis_view_, sres.lambda_e,
-                                                         sres.lambda_i, lift_ok, &inner_failures_);
+        ssn_prox_center_lambda_out_ =
+            prox_center_lambda(eq_basis, sres.lambda_e, sres.lambda_i, lift_ok, &inner_failures_);
         if (!lift_ok) {
             ++eq_prox_lift_failures_;
         }

@@ -258,21 +258,22 @@ void SqpSolverImpl::hold_word_in_caller_units(SqpResult &out) {
     const std::string why =
         fmt::format("the returned point does not pass the {} tolerances in your units",
                     optimal ? "convergence" : "acceptable");
-    if (!optimal && before_label_) {
+    if (!optimal && finish_record_.before_label) {
         settle_verdict(out, true, why); // back to the ending beneath the label
         return;
     }
     publish_stop(StopReason::kNone, keeping_the_move_note(why, stop_detail_));
     out.status = optimal && acceptable ? SolveStatus::kAcceptable : SolveStatus::kStalled;
     if (out.status == SolveStatus::kStalled && !out.best_iterate) {
-        out.best_iterate = std::move(withheld_best_);
+        out.best_iterate = std::move(finish_record_.withheld_best);
     }
 }
 
 // THE ONE PLACE `infeasibility_certified` IS SET (sqp_solver_impl.h has the conditions).
 void SqpSolverImpl::prove_returned_infeasibility(const AssemblyEvalSeam &caller_seam,
                                                  SqpResult &out) {
-    const std::optional<detail::LinearizedRows> rows = std::exchange(returned_rows_, std::nullopt);
+    const std::optional<detail::LinearizedRows> rows =
+        std::exchange(finish_record_.returned_rows, std::nullopt);
     if (out.status != SolveStatus::kInfeasible || !rows) {
         return;
     }
@@ -591,7 +592,7 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
                     mj.guard_stalled = true;
                     mj.guard_stall_stationarity = !verdict.stationarity.accepted;
                     mj.guard_stall_complementarity = !verdict.complementarity_accepted;
-                    caller_guard_acceptable_ =
+                    st.caller_guard_acceptable =
                         detail::caller_stationarity_guard(
                             mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(),
                             seam.upper(), opts_.common.feasibility_tol, phase_.bound_tol, objf, d,
@@ -659,10 +660,10 @@ void SqpSolverImpl::set_result_residuals(SqpResult &out, const DeclaredDiagnosti
     }
 }
 
-SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStatus status,
-                                const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
-                                const SqpKkt &kkt, double f, detail::SqpWarmState warm,
-                                const DeclaredDiagnosticsStash &stash,
+SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, SqpResult out,
+                                SolveStatus status, const Vec &x, const Vec &lambda_e,
+                                const Vec &lambda_i, const SqpKkt &kkt, double f,
+                                detail::SqpWarmState warm, const DeclaredDiagnosticsStash &stash,
                                 bool multipliers_are_caller_scale) {
     // A VALUE, NOT A REFERENCE INTO THE SEAM, and the distinction is
     // load-bearing rather than stylistic. The caller-scale re-measurement below
@@ -672,18 +673,16 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // identity back instead of the factors. Free when inactive -- both factor
     // blocks are then empty.
     const detail::ProblemScaling sc = seam.scaling();
-    finish_exported_feasibility_price_ = multipliers_are_caller_scale;
-    finish_absolute_at_cut_ = true;
+    finish_record_.exported_feasibility_price = multipliers_are_caller_scale;
+    finish_record_.absolute_at_cut = true;
     finished_radius_ = warm.tr_radius;
     out.status = status;
-    if (finish_state_ != nullptr) {
-        attach_best_iterate(*finish_state_, status, out);
-        if (status == SolveStatus::kOptimal && (sc.active || column_units_ != nullptr)) {
-            // Set aside for a final measurement that fails (settle_verdict).
-            attach_best_iterate(*finish_state_, SolveStatus::kNumericalError, out);
-            withheld_best_ = std::move(out.best_iterate);
-            out.best_iterate.reset();
-        }
+    attach_best_iterate(st, status, out);
+    if (status == SolveStatus::kOptimal && (sc.active || column_units_ != nullptr)) {
+        // Set aside for a final measurement that fails (settle_verdict).
+        attach_best_iterate(st, SolveStatus::kNumericalError, out);
+        finish_record_.withheld_best = std::move(out.best_iterate);
+        out.best_iterate.reset();
     }
     out.x = x;
     detail::engine_rows(out).lambda_e = lambda_e;
@@ -809,7 +808,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         out.f = caller_ev.f;
         if (multipliers_are_caller_scale && status == SolveStatus::kInfeasible &&
             column_caller_seam_ == nullptr) {
-            returned_rows_ = detail::linearized_rows(x, caller_ev);
+            finish_record_.returned_rows = detail::linearized_rows(x, caller_ev);
         }
         record_terminal_kkt(out, caller_kkt);
         // THE BOUND PRICES COME FROM THAT SAME MEASUREMENT, not from a
@@ -976,7 +975,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // dropped as attach_best_iterate drops it for any kAcceptable, unless it is the returned point
     // (returned_best_iterate implies best_iterate).
     // THE GUARD'S STALL EXIT is labelled on the caller-unit stationarity it stopped on
-    // (caller_guard_acceptable_): the engine's passed the scaled test there and says nothing.
+    // (caller_guard_acceptable): the engine's passed the scaled test there and says nothing.
     // THE CALLER'S UNITS ON A SCALED SOLVE (v0.2.2): the engine's stationarity and
     // complementarity are the caller's times the objective factor (and, for stationarity, the
     // column factor), so a scaled solve's labelled point must also pass both tolerances in the
@@ -989,7 +988,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     at_z.all_finite = true;
     if (!is_restoration_sub_driver_ && !missing_at_return_.any() &&
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
-        (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
+        (last_stop_reason_ != StopReason::kCallerStationarityStalled ||
+         st.caller_guard_acceptable) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
                                      detail::engine_rows(out).feasibility_i, tier) &&
         (caller_units || (out.stationarity <= tier.acceptable_stationarity_tol &&
@@ -1004,7 +1004,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         }
         // A copy: the result keeps its own where the best iterate is the returned point.
         if (caller_units) {
-            before_label_ =
+            finish_record_.before_label =
                 ExitBeforeLabel{out.status, last_stop_reason_, stop_detail_, out.best_iterate};
         }
         publish_stop(StopReason::kNone, std::move(origin));
@@ -1012,18 +1012,17 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         if (!out.returned_best_iterate) {
             out.best_iterate.reset();
         }
-    } else if (!is_restoration_sub_driver_ && out.status == SolveStatus::kOptimal && prices_cut &&
-               finish_state_ != nullptr) {
+    } else if (!is_restoration_sub_driver_ && out.status == SolveStatus::kOptimal && prices_cut) {
         // AND kOptimal, which was decided at the prices before the cut: where the returned ones
         // miss optimality_tol the point is kAcceptable if that tier holds at them, else kStalled.
         // On an unscaled solve that is `stationarity`, already measured at the returned
         // multipliers; on a scaled one the guard that decided kOptimal, read at the cut prices
         // from the evaluation in hand (a converged solve's is at the returned point). Nothing is
         // evaluated, and the point stays the converged one, whatever return_best says.
-        const SqpKkt at_cut = measure_kkt(seam, finish_state_->ev, x, lambda_e, cut_lambda_i);
+        const SqpKkt at_cut = measure_kkt(seam, st.ev, x, lambda_e, cut_lambda_i);
         const auto verdict_at = [&](double tol) {
-            return caller_optimal_verdict(*finish_state_, seam, finish_state_->ev, finish_state_->x,
-                                          at_cut, lambda_e, cut_lambda_i, tol);
+            return caller_optimal_verdict(st, seam, st.ev, st.x, at_cut, lambda_e, cut_lambda_i,
+                                          tol);
         };
         const auto stationary_within = [&](double tol) {
             return caller_units ? verdict_at(tol).stationarity.accepted : out.stationarity <= tol;
@@ -1032,8 +1031,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             return caller_units ? verdict_at(tol).complementarity_accepted
                                 : at_cut.complementarity <= tol;
         };
-        finish_absolute_at_cut_ = stationary_within(opts_.common.optimality_tol) &&
-                                  complementary_within(opts_.common.optimality_tol);
+        finish_record_.absolute_at_cut = stationary_within(opts_.common.optimality_tol) &&
+                                         complementary_within(opts_.common.optimality_tol);
         const bool stationary = stationary_within(at_cut.limits.stationarity);
         if (!stationary || !complementary_within(at_cut.limits.complementarity)) {
             const bool acceptable =
@@ -1048,20 +1047,21 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
                                          stationary ? "complementarity" : "stationarity"),
                              stop_detail_));
             out.status = acceptable ? SolveStatus::kAcceptable : SolveStatus::kStalled;
-            attach_best_iterate(*finish_state_, out.status, out);
+            attach_best_iterate(st, out.status, out);
         }
     }
     return out;
 }
 
 void SqpSolverImpl::settle_verdict(SqpResult &out, bool verdict_measured, const std::string &why) {
-    if (out.status == SolveStatus::kAcceptable && before_label_) {
+    if (out.status == SolveStatus::kAcceptable && finish_record_.before_label) {
         // THE LABEL IS TAKEN BACK: the exit it was put on said why the iteration ended, and that
         // stays true.
-        out.status = before_label_->status;
-        publish_stop(before_label_->reason, std::move(before_label_->detail));
-        out.best_iterate = std::move(before_label_->best_iterate);
-        before_label_.reset();
+        out.status = finish_record_.before_label->status;
+        publish_stop(finish_record_.before_label->reason,
+                     std::move(finish_record_.before_label->detail));
+        out.best_iterate = std::move(finish_record_.before_label->best_iterate);
+        finish_record_.before_label.reset();
     } else if (!verdict_measured &&
                (out.status == SolveStatus::kOptimal || out.status == SolveStatus::kAcceptable ||
                 rests_on_rows(out.status))) {
@@ -1070,9 +1070,9 @@ void SqpSolverImpl::settle_verdict(SqpResult &out, bool verdict_measured, const 
         out.infeasibility_certified = false;
         out.infeasibility_second_order = SecondOrderCheckState::kNotRun;
         if (!out.best_iterate) {
-            out.best_iterate = std::move(withheld_best_);
+            out.best_iterate = std::move(finish_record_.withheld_best);
         }
-        withheld_best_.reset();
+        finish_record_.withheld_best.reset();
         unmeasured_reason_.clear(); // the stop detail says it
         return;
     }

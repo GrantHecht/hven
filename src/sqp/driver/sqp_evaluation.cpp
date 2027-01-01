@@ -1251,7 +1251,7 @@ std::string SqpSolverImpl::relative_test_clause(const SqpResult &result) const {
     const double tol = opts_.common.optimality_tol;
     if (result.status != SolveStatus::kOptimal || !experimental_.relative_optimality_test ||
         (result.stationarity <= tol && result.convergence.complementarity <= tol &&
-         finish_absolute_at_cut_)) {
+         finish_record_.absolute_at_cut)) {
         return {};
     }
     return fmt::format("optimality_tol is met relative to the largest multiplier, {:.3g}, not "

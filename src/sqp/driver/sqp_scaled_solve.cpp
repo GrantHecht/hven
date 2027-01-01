@@ -320,7 +320,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
     AssemblyEvalSeam &seam = *column_caller_seam_;
     const Vec &d = *column_units_;
     const Index n = seam.n();
-    const bool feasibility_price = finish_exported_feasibility_price_;
+    const bool feasibility_price = finish_record_.exported_feasibility_price;
     if (out.x.size() == n) {
         out.x.array() *= d.array();
     }
@@ -355,14 +355,14 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
         // solve scaled the objective.
         out.f = measured.ev.f;
         if (feasibility_price && out.status == SolveStatus::kInfeasible) {
-            returned_rows_ = detail::linearized_rows(out.x, measured.ev);
+            finish_record_.returned_rows = detail::linearized_rows(out.x, measured.ev);
         }
         // THE BOUND PRICE FOLLOWS WHAT finish EXPORTED: the feasibility problem's own
         // price (finish's note on the adopting restoration exits, every status) is
         // not a measurement of this model, so it stays the mapped one; grad L's is
         // re-measured, and stays the mapped one where the measurement had no gradient to
         // form it with.
-        if (!feasibility_price && !finish_cleared_prices_ && k.finite &&
+        if (!feasibility_price && !finish_record_.cleared_prices && k.finite &&
             measured.gradient_measured) {
             out.z = k.z;
         }
