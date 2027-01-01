@@ -149,6 +149,9 @@ struct WorkCounters {
 /// A step that the SQP engine rolls back is one count, also when the quantity
 /// that was not finite is one it computed from the model's values.
 ///
+/// On an SQP solve with column scaling a trial point that is not finite in your
+/// variables is one count; the model is not called there.
+///
 /// On a scaled SQP solve a failure of the final measurement of the returned point
 /// is one count. A point that has already failed is not measured again.
 ///
@@ -243,9 +246,12 @@ struct SolveResult {
     /// final measurement of the returned point fails (SQP, StopReason::kNonFiniteIterate), or
     /// only its objective's value is missing after a feasibility phase or a restoration
     /// (interior-point, on a limit exit too), nothing is substituted: the last accepted iterate
-    /// is returned with its multipliers, and this keeps the value it had. The interior-point engine
-    /// substitutes in the last phase that ran, also when the last allowed iteration is the one
-    /// that leaves feasibility restoration. The message gains "; returned the best iterate"
+    /// is returned with its multipliers, and this keeps the value it had. Nothing is substituted
+    /// either where a bound multiplier that cannot be represented in your units takes the verdict
+    /// of a column-scaled solve (SQP, kNonFiniteIterate): the infinite entries stay in z, and
+    /// warm_start holds 0 for them. The interior-point engine substitutes in the last phase that
+    /// ran, also when the last allowed iteration is the one that leaves feasibility restoration.
+    /// The message gains "; returned the best iterate"
     /// whenever it is set. Also set, on both engines, by a callback's
     /// CallbackAction::kStopReturnBest that found a recorded best iterate (with
     /// kInterrupted).

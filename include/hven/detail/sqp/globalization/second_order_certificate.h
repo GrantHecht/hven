@@ -188,7 +188,10 @@ struct SecondOrderCheckInput {
     double stationarity_tol = 0.0;   ///< The phase's stationarity tolerance (price floor).
     /// The caller's variable over the engine's, per column (> 0); null: the same. The slope of h
     /// that the outcome speaks of is held to stationarity_tol in the caller's columns; the
-    /// directions, the bounds and the price floor stay in the engine's.
+    /// directions, the bounds and the price floor stay in the engine's. A point that is not finite
+    /// in the caller's columns has no value of h and no derivatives, whatever the model would
+    /// answer there, so x_escape is finite in both. This is said of the points the check forms:
+    /// that x itself is finite in the caller's columns is a precondition, not tested.
     const Vec *column_units = nullptr;
     bool exact_hessian = true; ///< false: differences of J'm, H never evaluated.
     int threads = 0;           ///< Applied to every decomposition and factorization.
@@ -242,6 +245,8 @@ void check_restoration_second_order(const SecondOrderCheckInput &in, SecondOrder
 /// @brief h(x) = ||cE||_1 + sum max(0, cI) of @p model at @p x (one row evaluation);
 /// +inf when an evaluation throws EvaluationError or is not finite.
 double restoration_violation_l1(const NlpModel &model, const Vec &x);
+/// @brief The same, with the rows that were read.
+double restoration_violation_l1(const NlpModel &model, const Vec &x, Vec &ce, Vec &ci);
 
 /// The large tier's differenced operator product (box_differenced_hv).
 struct BoxDifferencedProduct {

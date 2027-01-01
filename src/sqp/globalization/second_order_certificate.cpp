@@ -20,6 +20,7 @@
 
 #include <hven/core/errors.h>
 #include <hven/detail/linear/dense_spectral.h>
+#include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
 #include <hven/linear/symmetric_factor.h>
@@ -222,6 +223,9 @@ class Checker {
     void jac_at(const Vec &xp, SpMatRM &Je, SpMatRM &Ji) {
         poll();
         ++res_.jacobian_evals;
+        if (!image_is_finite(xp, in_.column_units, ColumnMap::kTimes)) {
+            throw EvalFailed{}; // as in h_at: the model is not asked
+        }
         call_model([&] {
             Je.resize(me_, n_);
             Ji.resize(mi_, n_);
@@ -249,10 +253,19 @@ class Checker {
     // coordinate of a point already inside it.
     Vec on_box(const Vec &y) const { return y.cwiseMax(lo_).cwiseMin(up_); }
     double h_at(const Vec &xp) {
+        Vec ce, ci;
+        return h_at(xp, ce, ci);
+    }
+    /// h and its rows at a point that x may be moved to; kInf where there is no value, and then x
+    /// is not moved there. Every such point is valued here. One that is not finite in the caller's
+    /// variables has no value, and the model is not asked: it can be finite there.
+    double h_at(const Vec &xp, Vec &ce, Vec &ci) {
         poll();
         ++res_.value_evals;
         double h = kInf;
-        call_model([&] { h = restoration_violation_l1(model_, xp); });
+        if (image_is_finite(xp, in_.column_units, ColumnMap::kTimes)) {
+            call_model([&] { h = restoration_violation_l1(model_, xp, ce, ci); });
+        }
         value_missing_ = value_missing_ || h == kInf;
         return h;
     }
@@ -1589,26 +1602,9 @@ bool Checker::confirm_arc(const Vec &d, const Vec &w) {
         }
         const Vec y = on_box(x_ + move(t));
         Vec ce, ci;
-        poll();
-        ++res_.value_evals;
-        try {
-            call_model([&] {
-                if (me_ > 0) {
-                    model_.eval_ce_in_place(y, ce);
-                }
-                if (mi_ > 0) {
-                    model_.eval_ci_in_place(y, ci);
-                }
-            });
-        } catch (const EvalFailed &) {
-            value_missing_ = true;
+        const double hy = h_at(y, ce, ci);
+        if (hy == kInf) {
             continue; // no value there: a shorter step may have one
-        }
-        const double hy =
-            (me_ > 0 ? ce.lpNorm<1>() : 0.0) + (mi_ > 0 ? ci.cwiseMax(0.0).sum() : 0.0);
-        if (!ce.allFinite() || !ci.allFinite() || !std::isfinite(hy)) {
-            value_missing_ = true;
-            continue;
         }
         // The rounding at y, with each row's gradient carried there by its second derivatives.
         double e = noise;
@@ -2085,20 +2081,24 @@ BoxDifferencedProduct box_differenced_hv(const Vec &x, const Vec &lo, const Vec 
 }
 
 double restoration_violation_l1(const NlpModel &model, const Vec &x) {
+    Vec ce, ci;
+    return restoration_violation_l1(model, x, ce, ci);
+}
+
+double restoration_violation_l1(const NlpModel &model, const Vec &x, Vec &ce, Vec &ci) {
     try {
         double h = 0.0;
-        Vec c;
         if (model.me() > 0) {
-            model.eval_ce_in_place(x, c);
-            h += c.lpNorm<1>();
+            model.eval_ce_in_place(x, ce);
+            h += ce.lpNorm<1>();
         }
         if (model.mi() > 0) {
-            model.eval_ci_in_place(x, c);
+            model.eval_ci_in_place(x, ci);
             // cwiseMax may drop a NaN.
-            if (!c.allFinite()) {
+            if (!ci.allFinite()) {
                 return kInf;
             }
-            h += c.cwiseMax(0.0).sum();
+            h += ci.cwiseMax(0.0).sum();
         }
         return std::isfinite(h) ? h : kInf;
     } catch (const EvaluationError &) {

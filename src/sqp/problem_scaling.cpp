@@ -26,10 +26,12 @@
 #include <cmath>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <fmt/format.h>
 
+#include <hven/core/errors.h>
 #include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/sqp/column_scaling.h>
 
@@ -338,6 +340,23 @@ ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &
     return out;
 }
 
+bool map_columns(Vec &v, const Vec &d, ColumnMap map) {
+    if (v.size() != d.size()) {
+        throw std::invalid_argument(
+            fmt::format("map_columns: {} components for {} factors", v.size(), d.size()));
+    }
+    if (map == ColumnMap::kTimes) {
+        v.array() *= d.array();
+    } else {
+        v.array() /= d.array();
+    }
+    return v.allFinite();
+}
+
+bool image_is_finite(Vec v, const Vec *d, ColumnMap map) {
+    return d == nullptr ? v.allFinite() : map_columns(v, *d, map);
+}
+
 ColumnScaledModel::ColumnScaledModel(const NlpModel &model, Vec d, double infinite_bound)
     : model_(model), d_(std::move(d)) {
     if (d_.size() != model_.n()) {
@@ -362,7 +381,13 @@ ColumnScaledModel::ColumnScaledModel(const NlpModel &model, Vec d, double infini
     upper_ = upper_.cwiseQuotient(d_);
 }
 
-Vec ColumnScaledModel::to_caller(const Vec &x_scaled) const { return d_.cwiseProduct(x_scaled); }
+Vec ColumnScaledModel::to_caller(const Vec &x_scaled) const {
+    Vec x = x_scaled;
+    if (!map_columns(x, d_, ColumnMap::kTimes)) {
+        throw EvaluationError("the point is not finite in your variables (column scaling)");
+    }
+    return x;
+}
 
 Vec ColumnScaledModel::to_scaled(const Vec &x) const { return x.cwiseQuotient(d_); }
 

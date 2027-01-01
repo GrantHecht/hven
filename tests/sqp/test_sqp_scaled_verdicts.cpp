@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
 
@@ -361,6 +362,329 @@ TEST_P(SqpScaledVerdicts, AMeasurementThatIsNotFiniteIsNoSuccess) {
         EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_NE(r.status, SolveStatus::kAcceptable) << r.message;
     }
+}
+
+// min -1e-3 min(x, L) + 0.5 (y - 1)^2  s.t.  y + miss + 2^-30 (base - min(x, L)) <= 0, y >= 0, with
+// L = 1.7e308, from (1.5e308, 0). Every value and derivative is finite at x = +inf too. x gets a
+// column factor above 1, so a step that is finite in scaled variables can be infinite in yours.
+class FlatBeyond : public NlpModel {
+  public:
+    FlatBeyond(double base, double miss) : base_(base), miss_(miss) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override {
+        return -1e-3 * reached(x) + 0.5 * (x(1) - 1.0) * (x(1) - 1.0);
+    }
+    Vec eval_grad(const Vec &x) const override { return vec({-1e-3 * slope(x), x(1) - 1.0}); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        return Vec::Constant(1, x(1) + miss_ + 0x1p-30 * (base_ - reached(x)));
+    }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        return stored(2, {0.0, 0.0, 0.0, s});
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        return stored(1, {-0x1p-30 * slope(x), 1.0});
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return vec({1.5e308, 0.0}); }
+
+    static constexpr double kFlat = 1.7e308;
+    mutable int asked_at_infinity = 0;
+
+  private:
+    double reached(const Vec &x) const {
+        asked_at_infinity += x.allFinite() ? 0 : 1;
+        return std::min(x(0), kFlat);
+    }
+    double slope(const Vec &x) const {
+        asked_at_infinity += x.allFinite() ? 0 : 1;
+        return x(0) < kFlat ? 1.0 : 0.0;
+    }
+    // With its zeros, so that the pattern is the same at every point.
+    static SpMatRM stored(Index m, const Row &v) {
+        SpMatRM a(m, 2);
+        for (Index i = 0; i < m; ++i) {
+            for (Index j = i; j < 2; ++j) {
+                a.insert(i, j) = v[static_cast<std::size_t>(2 * i + j)];
+            }
+        }
+        a.makeCompressed();
+        return a;
+    }
+    double base_, miss_;
+    Vec lo_ = vec({-std::numeric_limits<double>::infinity(), 0.0});
+    Vec up_ = Vec::Constant(2, std::numeric_limits<double>::infinity());
+};
+
+// Whether the last point that could not be evaluated was one that is infinite in your variables.
+bool met_an_infinite_image(const SqpResult &r) {
+    return r.evaluation_errors.last_message.find("not finite in your variables") !=
+           std::string::npos;
+}
+
+// With the default engine: the other one takes no step of this size.
+SqpResult solve_far(const FlatBeyond &m, SqpColumnScaling columns) {
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.column_scaling = columns;
+    o.trust_region_initial = 1e306;
+    o.trust_region_max = 1e306;
+    SqpSolver s(o);
+    return s.solve(detail::problem_ref(m), m.start_point());
+}
+
+// A step whose end is infinite in your variables is rejected, like one where the model cannot be
+// evaluated: the model is not asked there, and the returned point is finite.
+TEST(SqpColumnImage, AStepThatIsInfiniteInYourVariablesIsNotOptimal) {
+    for (const auto columns :
+         {SqpColumnScaling::kOff, SqpColumnScaling::kAlways, SqpColumnScaling::kAuto}) {
+        SCOPED_TRACE(static_cast<int>(columns));
+        const FlatBeyond m(0.0, 0.0);
+        const SqpResult r = solve_far(m, columns);
+        ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_TRUE(r.x.allFinite());
+        EXPECT_GE(r.x(0), FlatBeyond::kFlat);
+        EXPECT_EQ(m.asked_at_infinity, 0);
+        EXPECT_EQ(met_an_infinite_image(r), r.scaling.columns_active) << "such a step came";
+    }
+}
+
+TEST(SqpColumnImage, AStepThatIsInfiniteInYourVariablesIsNoInfeasibility) {
+    for (const auto columns :
+         {SqpColumnScaling::kOff, SqpColumnScaling::kAlways, SqpColumnScaling::kAuto}) {
+        SCOPED_TRACE(static_cast<int>(columns));
+        const FlatBeyond m(FlatBeyond::kFlat, 1.0); // its row is missed by 1 or more everywhere
+        const SqpResult r = solve_far(m, columns);
+        ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_TRUE(r.x.allFinite());
+        EXPECT_GE(r.x(0), FlatBeyond::kFlat);
+        EXPECT_EQ(m.asked_at_infinity, 0);
+        EXPECT_EQ(met_an_infinite_image(r), r.scaling.columns_active) << "such a step came";
+    }
+}
+
+// min (y - 0.5)^2  s.t.  2 exp(-(x - s)^2 / 2) + miss <= 0, -atan(x / 1e308) <= 0, y <= 1, from
+// (s, 0), s just below the largest double. All of it is finite at x = +inf too. At the start the
+// first row is violated with slope 0, so restoration ends there, and its second-order check offers
+// a move of x to either side, 4 sqrt(eps) s at the least: to the right that is infinite. Away from
+// s the row is met with miss = -1 and violated by 1 with miss = 1.
+class BumpAtTheEnd : public NlpModel {
+  public:
+    explicit BumpAtTheEnd(double miss) : miss_(miss) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 3; }
+    double eval_f(const Vec &x) const override { return (x(1) - 0.5) * (x(1) - 0.5); }
+    Vec eval_grad(const Vec &x) const override { return vec({0.0, 2.0 * (x(1) - 0.5)}); }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        asked_at_infinity += x.allFinite() ? 0 : 1;
+        return vec({bump(x) + miss_, -std::atan(x(0) / 1e308), x(1) - 1.0});
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &li) const override {
+        const double t = x(0) - kStart;
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = bump(x) > 0.0 ? li(0) * (t * t - 1.0) * bump(x) : 0.0;
+        h.insert(1, 1) = 2.0 * s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        asked_at_infinity += x.allFinite() ? 0 : 1;
+        const double q = x(0) / 1e308;
+        SpMatRM a(3, 2);
+        a.insert(0, 0) = bump(x) > 0.0 ? -(x(0) - kStart) * bump(x) : 0.0;
+        a.insert(1, 0) = -1e-308 / (1.0 + q * q);
+        a.insert(2, 1) = 1.0;
+        a.makeCompressed();
+        return a;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return vec({kStart, 0.0}); }
+
+    static constexpr double kStart = std::numeric_limits<double>::max() * (1.0 - 1e-8);
+    mutable int asked_at_infinity = 0;
+
+  private:
+    static double bump(const Vec &x) {
+        return 2.0 * std::exp(-0.5 * (x(0) - kStart) * (x(0) - kStart));
+    }
+    double miss_;
+    Vec lo_ = Vec::Constant(2, -std::numeric_limits<double>::infinity());
+    Vec up_ = Vec::Constant(2, std::numeric_limits<double>::infinity());
+};
+
+// With the default radii.
+void expect_no_move_to_infinity(SqpColumnScaling columns) {
+    ASSERT_TRUE(std::isinf(BumpAtTheEnd::kStart *
+                           (1.0 + 4.0 * std::sqrt(std::numeric_limits<double>::epsilon()))))
+        << "premise";
+    for (const auto &[miss, word] :
+         {std::pair{-1.0, SolveStatus::kOptimal}, std::pair{1.0, SolveStatus::kInfeasible}}) {
+        SCOPED_TRACE(miss);
+        const BumpAtTheEnd m(miss);
+        SqpOptions o;
+        o.common.verbosity = Verbosity::kSilent;
+        o.column_scaling = columns;
+        SqpSolver s(o);
+        SqpResult r;
+        ASSERT_NO_THROW(r = s.solve(detail::problem_ref(m), m.start_point()));
+        ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1) << "premise";
+        EXPECT_EQ(r.status, word) << r.message;
+        EXPECT_TRUE(r.x.allFinite());
+        EXPECT_NE(r.x(0), BumpAtTheEnd::kStart) << "the other side was taken";
+        EXPECT_EQ(m.asked_at_infinity, 0);
+    }
+}
+
+TEST(SqpColumnImage, TheSecondOrderCheckMovesNothingToInfinity) {
+    expect_no_move_to_infinity(SqpColumnScaling::kOff);
+}
+
+TEST(SqpColumnImage, TheSecondOrderCheckMovesNothingToInfinityInYourVariables) {
+    expect_no_move_to_infinity(SqpOptions{}.column_scaling);
+    expect_no_move_to_infinity(SqpColumnScaling::kAlways);
+}
+
+// Without second derivatives the check takes differences of the Jacobian, sqrt(eps) s to the right
+// of s, which is infinite. What the model answers there is no ground for a word.
+TEST(SqpColumnImage, TheSecondOrderCheckTakesNoDifferenceAtInfinity) {
+    for (const auto columns : {SqpColumnScaling::kOff, SqpColumnScaling::kAlways}) {
+        SCOPED_TRACE(static_cast<int>(columns));
+        const BumpAtTheEnd m(1.0);
+        SqpOptions o;
+        o.common.verbosity = Verbosity::kSilent;
+        o.column_scaling = columns;
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        SqpSolver s(o);
+        const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 1) << "premise";
+        EXPECT_EQ(m.asked_at_infinity, 0);
+        EXPECT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kEvaluationFailure);
+        EXPECT_TRUE(r.x.allFinite());
+    }
+}
+
+TEST(SqpColumnImage, TheMapSaysWhetherTheImageIsFinite) {
+    const Vec d = vec({0x1p10, 0x1p-10});
+    Vec x = vec({1.5, 2048.0});
+    EXPECT_TRUE(detail::map_columns(x, d, detail::ColumnMap::kTimes));
+    EXPECT_EQ(x(0), 1536.0);
+    EXPECT_EQ(x(1), 2.0);
+    EXPECT_TRUE(detail::map_columns(x, d, detail::ColumnMap::kOver));
+    EXPECT_EQ(x(0), 1.5);
+    EXPECT_EQ(x(1), 2048.0);
+    for (const double v : {1e307, -1e307, std::numeric_limits<double>::quiet_NaN()}) {
+        Vec times = vec({v, 0.0});
+        EXPECT_FALSE(detail::map_columns(times, d, detail::ColumnMap::kTimes)) << v;
+        Vec over = vec({0.0, v});
+        EXPECT_FALSE(detail::map_columns(over, d, detail::ColumnMap::kOver)) << v;
+    }
+    Vec short_one = Vec::Ones(1);
+    EXPECT_THROW((void)detail::map_columns(short_one, d, detail::ColumnMap::kTimes),
+                 std::invalid_argument);
+}
+
+// min -g x + y  s.t.  c x = -1, c x <= -1, 0 <= x <= 1: x = 0 is the least violation, and there the
+// multiplier of x >= 0 is 2 c, for c = 1.2e308 finite in scaled variables only. With g = c the sum
+// grad f + J^T lambda is finite all the same, so the final measurement alone does not refuse it.
+TEST(SqpColumnImage, ABoundMultiplierThatIsInfiniteInYourUnitsIsNoInfeasibility) {
+    const auto solved = [](double c, double g) {
+        QpProblem qp;
+        qp.H = SpMatRM(2, 2);
+        qp.g = vec({-g, 1.0});
+        qp.Ae = rows({{c, 0.0}}, 2);
+        qp.be = vec({-1.0});
+        qp.Ai = rows({{c, 0.0}}, 2);
+        qp.bi = vec({-1.0});
+        qp.lower = vec({0.0, -1.0});
+        qp.upper = vec({1.0, 1.0});
+        const QpAsNlpModel m(std::move(qp), Vec::Zero(2));
+        SqpOptions o;
+        o.common.verbosity = Verbosity::kSilent;
+        o.column_scaling = SqpColumnScaling::kAlways;
+        SqpSolver s(o);
+        return s.solve(detail::problem_ref(m), m.start_point());
+    };
+    const SqpResult below = solved(1e300, 1e300);
+    ASSERT_TRUE(below.scaling.columns_active) << "premise";
+    EXPECT_EQ(below.status, SolveStatus::kInfeasible) << below.message;
+    EXPECT_EQ(below.z(0), 2e300);
+    const SqpResult above = solved(1.2e308, 1.2e308);
+    ASSERT_TRUE(above.scaling.columns_active) << "premise";
+    ASSERT_FALSE(above.z.allFinite()) << "premise";
+    ASSERT_EQ(above.evaluation_errors.count, 0) << "premise: the measurement is finite";
+    EXPECT_EQ(above.status, SolveStatus::kNumericalError) << above.message;
+    EXPECT_EQ(above.stop_reason, StopReason::kNonFiniteIterate);
+    EXPECT_NE(above.message.find("a bound multiplier is not finite in your variables"),
+              std::string::npos)
+        << above.message;
+    EXPECT_FALSE(above.infeasibility_certified);
+    EXPECT_TRUE(above.x.allFinite());
+    EXPECT_TRUE(above.warm_start.z().allFinite());
+}
+
+// The kind of problem above, c = g = 1.2e308: min -g x  s.t.  c x = -1, c x + 1 - y^2 <= 0,
+// 0 <= x <= 1, |y| <= 2, from 0. At the start the second row is violated with slope 0 in y and
+// falls to either side. With no escape allowed the second-order check refutes the point, which does
+// not rest on the multiplier of x >= 0.
+class RefutedBesideAnInfiniteMultiplier : public NlpModel {
+  public:
+    static constexpr double kBig = 1.2e308;
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override { return -kBig * x(0); }
+    Vec eval_grad(const Vec &) const override { return vec({-kBig, 0.0}); }
+    Vec eval_ce(const Vec &x) const override { return vec({kBig * x(0) + 1.0}); }
+    Vec eval_ci(const Vec &x) const override { return vec({kBig * x(0) + 1.0 - x(1) * x(1)}); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &li) const override {
+        SpMatRM h(2, 2);
+        h.insert(1, 1) = -2.0 * li(0);
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return rows({{kBig, 0.0}}, 2); }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        SpMatRM a(1, 2);
+        a.insert(0, 0) = kBig;
+        a.insert(0, 1) = -2.0 * x(1);
+        a.makeCompressed();
+        return a;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Zero(2); }
+
+  private:
+    Vec lo_ = vec({0.0, -2.0});
+    Vec up_ = vec({1.0, 2.0});
+};
+
+TEST(SqpColumnImage, ARefutationStandsBesideABoundMultiplierThatIsInfiniteInYourUnits) {
+    const RefutedBesideAnInfiniteMultiplier m;
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.column_scaling = SqpColumnScaling::kAlways;
+    o.advanced.max_restoration_escapes = 0;
+    SqpSolver s(o);
+    const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+    ASSERT_TRUE(r.scaling.columns_active) << "premise";
+    ASSERT_FALSE(r.z.allFinite()) << "premise";
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted) << r.message;
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
 }
 
 // One other line can write the word: SqpSolverImpl::map_status, for a QP status kInfeasible at the

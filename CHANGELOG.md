@@ -8,6 +8,15 @@
   makes `solve()` throw `std::bad_function_call`, and asking for a smaller payload (or the top
   level only) from inside the callback now holds from the next event, restoration included.
 - SQP with column scaling: a `SolveBudget` below 1 is now refused before your model is evaluated.
+- SQP: a solve no longer ends `optimal` or `infeasible` with an infinite `x`, nor `infeasible` with
+  an infinite bound multiplier. With column scaling, a point that is infinite in your variables is
+  now treated like one where your model cannot be evaluated, and your model is not called there.
+  Without column scaling, a test at the end of a feasibility restoration could ask your model at an
+  infinite point. `solve()` could then throw `std::invalid_argument` although your start was finite,
+  or end `infeasible` on what your model answered there. That test no longer asks your model at such
+  a point and no longer moves to one. All this can happen where a variable comes near the largest
+  number a double can hold and the model stays finite at infinity, and for the multiplier where
+  constraint derivatives are that large.
 - Interior-point engine, experimental `ipm.relax_inequality_rows`: a solve no longer ends `optimal`
   when an inequality row is violated, as you declared it, by more than `feasibility_tol`. The row
   relaxation is capped by `feasibility_tol`, and a refused point's message says why.

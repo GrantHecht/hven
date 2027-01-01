@@ -75,7 +75,8 @@
 // leaves the double range (SqpSolver's solve_column_scaled): such a solve runs unscaled. A
 // correct-side overflow is exactly a dropped bound and keeps scaling active; a warm-start point
 // that overflows is not ingested and the solve starts from x0. ColumnScaledModel itself still
-// divides as stated.
+// divides as stated. In the other direction d * x~ can overflow: an evaluation there throws
+// EvaluationError, as at a point where the model cannot be evaluated.
 //
 // WHAT IS SCALED IN UNITS OF WHAT -- the contract the driver keeps
 // (sqp/sqp_solver.h, SqpSolver::solve_column_scaled):
@@ -184,13 +185,28 @@ std::optional<Vec> column_probe_point(const Vec &x, const Vec &lo, const Vec &up
 /// @throws std::invalid_argument if the shapes differ.
 SpMatRM abs_max_merge(const SpMatRM &a, const SpMatRM &b);
 
+/// @brief Which way map_columns applies the factors: v_j d_j or v_j / d_j.
+enum class ColumnMap { kTimes, kOver };
+
+/// @brief Maps @p v by the factors @p d in place.
+/// @return Whether every component of the image is finite: the one test of whether a point or a
+///         multiplier can be written in the other variables.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] bool map_columns(Vec &v, const Vec &d, ColumnMap map);
+
+/// @brief What map_columns answers, where the image itself is not needed. Null @p d: a solve
+///        without column factors, whose image is @p v.
+[[nodiscard]] bool image_is_finite(Vec v, const Vec *d, ColumnMap map);
+
 /// @brief The caller's model seen in the scaled variables x~ = x / d.
 ///
 /// Borrows the model (which must outlive it) and the factors. Every evaluation maps
 /// x~ to x = d * x~ (exact; see the banner), calls the model, and scales what comes
 /// back: the gradient by d, each Jacobian column by its d, each Hessian entry (i, j)
 /// by d_i d_j -- so every returned pattern is the model's own, values only rescaled.
-/// Values (f, cE, cI) are the model's, untouched.
+/// Values (f, cE, cI) are the model's, untouched. Where d * x~ is not finite the model is
+/// not asked: the evaluation throws EvaluationError, as that of a model does which cannot be
+/// evaluated at a point.
 class ColumnScaledModel final : public NlpModel {
   public:
     /// @throws std::invalid_argument if d's size is not model.n() or any d_j is not
@@ -237,6 +253,7 @@ class ColumnScaledModel final : public NlpModel {
     /// @brief The factors.
     const Vec &factors() const noexcept { return d_; }
     /// @brief x = d * x~, the caller's point of a scaled one.
+    /// @throws EvaluationError if it is not finite.
     Vec to_caller(const Vec &x_scaled) const;
     /// @brief x~ = x / d, the scaled point of a caller's one.
     Vec to_scaled(const Vec &x) const;
