@@ -465,6 +465,15 @@ detail::KernelQpAnswer solve_and_dump(detail::KernelQpAdapter &kernel, const QpE
     return a;
 }
 
+// A face refinement's outcome as it enters the driver: THE ANSWER GUARD AT THE SOURCE
+// (qp_inexact_acceptance.h), after the seam's injector.
+static QpStatus admitted_face(const QpProblem &qp, QpStatus outcome, QpSolution &out) {
+    if (outcome == QpStatus::kOptimal || outcome == QpStatus::kInexact) { // out.status == outcome
+        HVEN_SQP_SEAM_SOURCE(out);
+    }
+    return admit_face_answer(qp, outcome, out);
+}
+
 // The subproblem as the kernel is given it: with the scalar part S of a quasi-Newton Hessian (the
 // whole Hessian when it has no low-rank part), which the subproblem itself does not carry. The
 // bridge builds H = S here, into storage it keeps, and can throw on inconsistent Hessian data.

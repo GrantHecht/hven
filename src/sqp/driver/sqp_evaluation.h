@@ -50,7 +50,6 @@ deadline_from(std::chrono::steady_clock::time_point start, double seconds);
 bool deadline_passed(const std::optional<std::chrono::steady_clock::time_point> &deadline);
 double elapsed_seconds(std::chrono::steady_clock::time_point start);
 const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage);
-QpStatus admitted_face(const QpProblem &qp, QpStatus outcome, QpSolution &out);
 std::shared_ptr<const NlpModel> borrow_model(const NlpModel &model);
 SpMatRM laid_pattern(const NlpModelAssembly &bridge, ClaimBlock block, Index row_offset,
                      Index rows);

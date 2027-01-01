@@ -22,6 +22,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/core/inf_norm.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_message.h>
 #include <hven/detail/sqp/asked_subproblems.h>
@@ -470,6 +471,134 @@ bool SqpSolverImpl::may_be_rounding(RecordState &record, AssemblyEvalSeam &seam,
         return false;
     }
     return !slope_against_the_rest(seam, x, ev, lambda_e, lambda_i, &W).passes();
+}
+
+InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec &lo, const Vec &up,
+                                          const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                                          double feasibility_tol, double optimality_tol,
+                                          const Vec *column_factors, const Vec *column_units) {
+    const Index n = x.size();
+    const Index me = rows.ce.size();
+    const Index mi = rows.ci.size();
+    if (lo.size() != n || up.size() != n || z.size() != n || lambda_e.size() != me ||
+        lambda_i.size() != mi || rows.Je.rows() != me || rows.Ji.rows() != mi ||
+        (me > 0 && rows.Je.cols() != n) || (mi > 0 && rows.Ji.cols() != n) || !z.allFinite() ||
+        !rows.ce.allFinite() || !rows.ci.allFinite()) {
+        return InfeasibleExitFault::kNotMeasured;
+    }
+    // The violation has no objective term.
+    rows.f = 0.0;
+    rows.grad = Vec::Zero(n);
+    rows.all_finite = true;
+    SqpKkt slope = evaluate_kkt_over(n, me, mi, lo, up, rows, x, lambda_e, lambda_i,
+                                     Vec(Vec::Constant(n, feasibility_tol)));
+    if (!slope.finite) {
+        return InfeasibleExitFault::kNotMeasured;
+    }
+    const double counts_as_zero = kCertificateViolationMargin * feasibility_tol;
+    bool violated = false;
+    for (Index i = 0; i < me; ++i) {
+        const double c = rows.ce(i);
+        const double price = lambda_e(i);
+        if (!(std::abs(price) <= 1.0 + optimality_tol)) {
+            return InfeasibleExitFault::kRowMultipliers;
+        }
+        if (std::abs(c) > counts_as_zero) {
+            violated = true;
+            if (!(std::abs(price - std::copysign(1.0, c)) <= optimality_tol)) {
+                return InfeasibleExitFault::kRowMultipliers;
+            }
+        }
+    }
+    for (Index j = 0; j < mi; ++j) {
+        const double price = lambda_i(j);
+        if (!(price >= 0.0) || !(price <= 1.0 + optimality_tol)) {
+            return InfeasibleExitFault::kRowMultipliers;
+        }
+        if (rows.ci(j) > counts_as_zero) {
+            violated = true;
+            if (!(std::abs(price - 1.0) <= optimality_tol)) {
+                return InfeasibleExitFault::kRowMultipliers;
+            }
+        }
+    }
+    if (!(slope.row_complementarity <= optimality_tol)) { // max_j price * slack
+        return InfeasibleExitFault::kRowMultipliers;
+    }
+    if (!violated) {
+        return InfeasibleExitFault::kNoViolation;
+    }
+    const auto slope_passes = [&](const SqpKkt &k, const Vec &lower, const Vec &upper) {
+        return column_factors == nullptr
+                   ? stationarity_within(k, optimality_tol)
+                   : caller_stationarity_guard(k, rows, lambda_e, lambda_i, x, lower, upper,
+                                               feasibility_tol, Vec(), 1.0, *column_factors,
+                                               optimality_tol)
+                         .accepted;
+    };
+    if (!slope_passes(slope, lo, up)) {
+        return InfeasibleExitFault::kSlope;
+    }
+    // A slope that a side absorbs is a price: times the distance from that side it is zero too,
+    // over the engine's active set and, on a column-scaled solve, over the caller's.
+    double bound_product = slope.bound_complementarity;
+    if (column_factors != nullptr) {
+        bound_product =
+            std::max(bound_product, caller_stationarity_guard(slope, rows, lambda_e, lambda_i, x,
+                                                              lo, up, feasibility_tol, Vec(), 1.0,
+                                                              *column_factors, optimality_tol)
+                                        .bound_product);
+    }
+    if (!(bound_product <= optimality_tol)) {
+        return InfeasibleExitFault::kBoundPrices;
+    }
+    // What the bound prices leave of the slope, in every component: no side is open to it.
+    SqpKkt left = slope;
+    left.grad_lag -= z;
+    left.stationarity = nan_sticky_inf_norm(left.grad_lag);
+    if (!slope_passes(left, Vec::Constant(n, -std::numeric_limits<double>::infinity()),
+                      Vec::Constant(n, std::numeric_limits<double>::infinity()))) {
+        return InfeasibleExitFault::kBoundPrices;
+    }
+    if (!relative_end_test(rows.Je, rows.Ji, rows.ce, rows.ci, x, lo, up, lambda_e, lambda_i,
+                           feasibility_tol, column_units)
+             .passes()) {
+        return InfeasibleExitFault::kSlopeOfRest;
+    }
+    return InfeasibleExitFault::kNone;
+}
+
+const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
+    switch (fault) {
+    case InfeasibleExitFault::kNone:
+        return "";
+    case InfeasibleExitFault::kNotMeasured:
+        return "a constraint, a derivative or a multiplier is not finite there";
+    case InfeasibleExitFault::kNoViolation:
+        return "no constraint is violated by more than 2 * feasibility_tol in your units";
+    case InfeasibleExitFault::kRowMultipliers:
+        return "the multipliers found do not fit the violations of all constraints";
+    case InfeasibleExitFault::kSlope:
+        return "the slope of the total violation is not zero to optimality_tol";
+    case InfeasibleExitFault::kSlopeOfRest:
+        return "the slope of the total violation is small, but not against the violation left "
+               "beyond feasibility_tol: a point that satisfies the constraints may lie farther "
+               "away";
+    case InfeasibleExitFault::kSlopeOfActive:
+        return "with the multipliers found, the slope of the total violation is not zero to "
+               "optimality_tol when only the constraints that are violated or active there to "
+               "feasibility_tol are counted: these multipliers also rest on another constraint, or "
+               "leave one out that is violated by one to two times feasibility_tol";
+    case InfeasibleExitFault::kBoundPrices:
+        return "the bound multipliers found do not fit the slope of the total violation";
+    case InfeasibleExitFault::kNotChecked:
+        return "the second-order check of the point was due and did not run";
+    case InfeasibleExitFault::kRounding:
+        return "the slope of the total violation is small, but too little violation is left beyond "
+               "feasibility_tol and beyond what rounding in the values of the constraints can "
+               "account for: the point may satisfy them";
+    }
+    return "";
 }
 
 // The infeasible exit's own test at a restored point (detail::infeasible_exit_fault). The phase
