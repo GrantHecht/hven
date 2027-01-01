@@ -44,8 +44,9 @@ QpOptions engine_qp_options(const SqpOptions &o);
 std::optional<IpqpSeed> build_ipqp_staged_seed(const WarmStart &data, Index n, Index me, Index mi);
 Vec prox_center_lambda(const detail::EqualityBasis *basis, const Vec &lambda_e, const Vec &lambda_i,
                        bool &lift_ok, detail::InnerFailures *failures);
-// What the SSN and the interior engine report under the same names: the point, its activity, the
-// dense factor's counts. The status and the second-order report are the caller's to set.
+// What the semismooth-Newton engine and the interior-point engine report under the same names: the
+// point, its activity, the counts of the dense factor. The caller sets the status and the
+// second-order report.
 template <class Result> void copy_kernel_answer(const Result &res, QpSolution &qs) {
     qs.x = res.x;
     qs.lambda_e = res.lambda_e;
@@ -61,11 +62,9 @@ template <class Result> void copy_kernel_answer(const Result &res, QpSolution &q
     qs.counters.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
 }
 
-// THE COST OF ONE refine_on_face CALL, added to the bill of the answer that it refined (QpCounters)
-// or to the solve's (SqpCounters). THE EQP-REFINEMENT COUNTER GROUP (solver_counters.h) is what
-// such a call can spend: the EQP-site residual check's cost and verdict, the unregularized polish's
-// steps. The terminal-polish fields are structurally 0 there -- no walk runs. The face's
-// certificate reading travels with it.
+// Adds the cost of one refine_on_face call to the counts of the answer that it refined (QpCounters)
+// or of the solve (SqpCounters), and its readings of the certificate. The counters of the terminal
+// polish are left out, because such a call makes none.
 template <class Total, class Paid> void fold_face_refinement(Total &total, const Paid &paid) {
     total.factorizations += paid.factorizations;
     total.dense_factorizations += paid.dense_factorizations;
@@ -88,8 +87,8 @@ template <class Total, class Paid> void fold_face_refinement(Total &total, const
                                                      d.terminal_certificate);
 }
 
-// The work that every walk solve can spend, under the names that a QP answer (QpCounters) and a
-// restoration sub-solve (SqpCounters) share: a refinement's, and what only a whole solve has.
+// Adds the work of a solve by the active-set engine, from an answer (QpCounters) or from a
+// restoration phase (SqpCounters), which use the same names.
 template <class Paid> void fold_walk_work(SqpCounters &total, const Paid &paid) {
     fold_face_refinement(total, paid);
     total.symbolic_analyses += paid.symbolic_analyses;
@@ -108,9 +107,9 @@ template <class Paid> void fold_walk_work(SqpCounters &total, const Paid &paid) 
     sum.inertia_wrong_verdicts += d.inertia_wrong_verdicts;
 }
 
-// A subproblem beside the main one -- a rung, a correction -- on the active-set kernel. Without an
-// answer it is a failed one, whatever the reason, and x is the zero step. The request is built
-// inside the boundary, so an exception out of the bridge is a failed answer too.
+// Solves a QP beside the main one, an elastic one or a correction, with the kernel engine. Without
+// an answer it has failed, whatever the reason, and x is the zero step. The request is made inside
+// the inner boundary too.
 template <class MakeRequest>
 SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapter &adapter,
                                 const QpEngine &engine, const QpProblem &qp,

@@ -19,9 +19,9 @@
 namespace hven::detail {
 
 struct EqualityRefresh {
-    bool split_changed = false;   // the QP's equality block differs from the previous split's
-    bool hand_off = false;        // two-iterate trigger fired: every row returns to the QPs
-    bool affine_evidence = false; // ... on a row the report names (not a negligible one)
+    bool split_changed = false;   // the equality rows of the QP are not those of the last split
+    bool hand_off = false;        // evidence at two iterates: every row goes back to the QPs
+    bool affine_evidence = false; // ... and the report names the row as inconsistent
 };
 
 void record_computation(SqpEqualityBasisReport &rep, const detail::EqualityBasis &b);

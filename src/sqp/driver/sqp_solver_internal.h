@@ -10,9 +10,9 @@
 
 #include "sqp_solver_state.h"
 
-// THE ANSWER GUARD'S SOURCE SEAM (v0.2.1; detail/sqp/ladder_testing.h, docs/testing.md): each
-// kernel call site names its route before the call, and the injector may break the answer between
-// the kernel's return and the source guard. Nothing in a production build.
+// The seam for the tests of the guard against broken answers (detail/sqp/ladder_testing.h,
+// docs/testing.md). A call site names itself before the call, and the test can break the answer
+// before the guard sees it. Nothing of it is in a production build.
 #ifdef HVEN_TESTING
 #define HVEN_SQP_SEAM_ROUTE(r)                                                                     \
     (::hven::detail::testing::SqpLadderSeam::current_route =                                       \
@@ -25,8 +25,6 @@
 #endif
 
 namespace hven::detail {
-
-// ---- templates -------------------------------------------------------------------------------
 
 // Runs `f` when the scope is left, by return or by a throw.
 template <class F> struct OnExit {

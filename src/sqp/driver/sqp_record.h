@@ -19,9 +19,9 @@
 
 namespace hven::detail {
 
-// The stop detail of a converged solve whose returned point was moved. It is kept where that
-// verdict is then withdrawn. The distance is the activity test's: feasibility_tol in the solve's
-// units or in the caller's, so in the caller's up to the column factor times it.
+// The stop detail of a converged solve whose returned point was moved. It stays where the status is
+// withdrawn afterwards. Moved were variables within feasibility_tol of a bound, in the solve's
+// units or in the caller's.
 inline constexpr const char *kMovedOntoBoundsNote =
     "variables at a bound within the activity tolerance (feasibility_tol, in the solve's units or "
     "in yours) were moved onto it";

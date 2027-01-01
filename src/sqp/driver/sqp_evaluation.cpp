@@ -56,13 +56,13 @@ bool deadline_passed(const std::optional<std::chrono::steady_clock::time_point> 
     return deadline && std::chrono::steady_clock::now() >= *deadline;
 }
 
-// Seconds elapsed since the solve's limit clock started: the time limit's measure.
+// Since `start`; the time limit of a solve is read with it.
 double seconds_since(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
-// THE COLUMN FACTORS A CALLER-UNIT READING USES: the installed ones, or unit factors (held in
-// @p storage) when only the row/objective layer is scaled.
+// The column factors that lead to the caller's units: `installed`, or ones, held in @p storage,
+// where the variables are not scaled.
 const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage) {
     if (installed != nullptr) {
         return *installed;
@@ -71,25 +71,13 @@ const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage) {
     return storage;
 }
 
-// A shared_ptr that OWNS NOTHING, aimed at a model the CALLER owns.
-//
-// shared_ptr's aliasing constructor over an EMPTY owner: the stored pointer is
-// `&model`, there is no control block, and destruction does nothing at all.
-// That is exactly the shape an assembly built for the duration of one solve()
-// call needs. This class's model-taking overloads have always taken a
-// `const NlpModel &` whose lifetime is the caller's business and which
-// outlives the call by their own precondition; wrapping it in an OWNING handle
-// would be a claim on that lifetime none of them is entitled to make, and
-// copying the model is not on the table (NlpModel is an interface).
-//
-// The assembly's own null check reads the STORED pointer, not the owner, so a
-// borrowed handle is a legal argument -- and `&model` is never null.
+// A pointer that owns nothing, as an assembly wants a shared_ptr and the model belongs to the
+// caller of `solve`, who keeps it alive during the call.
 std::shared_ptr<const NlpModel> borrow_model(const NlpModel &model) {
     return std::shared_ptr<const NlpModel>(std::shared_ptr<const void>(), &model);
 }
 
-// One block of a laid assembly's structure as a matrix over the block's own rows: the pattern the
-// model's evaluations return. The values mean nothing.
+// The pattern of one block of an assembly, over the block's own rows. The values mean nothing.
 SpMatRM laid_pattern(const NlpModelAssembly &nlp_assembly, ClaimBlock block, Index row_offset,
                      Index rows) {
     std::vector<Eigen::Triplet<double>> t;
@@ -104,22 +92,9 @@ SpMatRM laid_pattern(const NlpModelAssembly &nlp_assembly, ClaimBlock block, Ind
     return m;
 }
 
-// THE BOX IS THE MODEL'S OTHER SIZED RETURN, and it is checked ONCE, here,
-// rather than at each of the several sites that index it. lower()/upper() are
-// read coordinate-wise by evaluate_kkt's activity test and by the subproblem's
-// l - x .. u - x window, both of which loop i = 0..n-1 with no size of their
-// own to compare against; a model returning a short box therefore reads out of
-// bounds in Release, where Eigen's own assert is compiled out. Two O(1)
-// comparisons per solve, against the model's own n().
-//
-// AT THE MODEL BOUNDARY: the loop itself measures against the SEAM, whose box
-// is materialized from the assembly's declaration and is n-sized by
-// construction, so there is no model return left there to disagree with
-// anything. What is being validated is what the MODEL returned, so it is
-// validated where a model is handed in -- and BEFORE the assembly is built, so
-// that this diagnostic (which names both blocks, both sizes and the driver
-// entry the caller actually called) is the one that fires rather than the
-// assembly's own single-block message.
+// The box is read entry by entry for i < n, and a shorter one would be read out of bounds in
+// Release, where the assertion of Eigen is off. Checked before the assembly is built, so that the
+// message names both blocks and the entry that was called.
 void require_declared_box(const NlpModel &model) {
     const Index n = model.n();
     if (model.lower().size() != n || model.upper().size() != n) {
@@ -130,11 +105,9 @@ void require_declared_box(const NlpModel &model) {
     }
 }
 
-// A VARIABLE FIXED AT AN INFINITY (lower == upper == +inf, or both -inf) describes no point. The
-// model layer lets the pair through on purpose (it is neither inverted nor empty; see
-// AssemblyDeclaration::validate), and the interior-point path refuses it when it configures its
-// variable treatment. The SQP path refuses it at solve entry on the same terms: shifted by the
-// iterate it would become a QP bound no QP engine accepts. The first such variable, or -1.
+// The first variable that is fixed at an infinity (both bounds +inf, or both -inf), or -1. No point
+// has such a value, and shifted by the iterate it would be a bound that no QP engine takes. The
+// model layer lets the pair pass (AssemblyDeclaration::validate).
 Index variable_fixed_at_infinity(const Vec &lower, const Vec &upper) {
     const Index n = std::min(lower.size(), upper.size());
     for (Index i = 0; i < n; ++i) {
@@ -145,42 +118,25 @@ Index variable_fixed_at_infinity(const Vec &lower, const Vec &upper) {
     return -1;
 }
 
-// THE TERMINAL KKT MEASUREMENT, copied onto the solution from the SqpKkt
-// measured at the point being returned. One body rather than two copies
-// because there are two assembly sites -- finish() and the non-finite-iterate
-// exit, which does not route through it -- and a field added to one and missed
-// on the other would report a default as a measurement. Deliberately does NOT
-// take kkt.z: the restoration exits replace that vector, and out.z is written
-// by the caller for exactly that reason.
+// Copies the measurement of the point that is returned. Not kkt.z: a restoration replaces it, so
+// the caller writes `out.z`.
 void record_terminal_kkt(SqpResult &out, const SqpKkt &kkt) {
     out.convergence.stationarity = kkt.stationarity;
     out.convergence.feasibility = kkt.feasibility;
     out.convergence.complementarity = kkt.complementarity;
-    // residual() is std::max(stationarity, feasibility). With this order the usual implementation
-    // returns a NaN stationarity, with the other it would drop it, and the standard promises
-    // neither: the guard stays.
+    // residual() is a std::max, whose answer for a NaN depends on the order of its arguments: so a
+    // NaN stationarity is asked for.
     out.convergence.kkt_residual =
         std::isnan(kkt.stationarity) ? std::numeric_limits<double>::quiet_NaN() : kkt.residual();
 }
 
-// THE SCALED-SPACE STATE A SCALED SOLVE MAY NOT EXPORT, dropped to the
-// sentinels sqp_warm_state.h already defines for "not carried".
+// Sets what only makes sense in the scaled problem to the values that say "not given"
+// (sqp_warm_state.h). The funnel width bounds the violation of the scaled rows, from which that of
+// the caller's rows does not follow; the regularizations are in scaled units; the factorization is
+// of another matrix; the proximal centre belongs to the scaled problem.
 //
-// The export side of the refusal `solve_impl`'s `warm_state_ingest` makes, and
-// for the same reason: a funnel width bounds max_j |s_j c_j|, which no scalar
-// recovers from max_j |c_j|; the two regularization parameters are set in the
-// scaled subproblem's units; a hot factorization is a factorization of a
-// DIFFERENT KKT matrix; and the prox block lives in the scaled dual space. A
-// consumer already handles their absence, so this degrades a hop rather than
-// breaking one.
-//
-// ONE BODY, TWO CALL SITES -- `finish` and the non-finite-iterate exit, which
-// builds its own object rather than routing through it. Written once so the two
-// cannot drift: a field dropped at one and exported at the other would hand a
-// consumer scaled-space state labelled as caller-scale.
-//
-// `tr_radius` SURVIVES, and is deliberately not touched here: it is an
-// l-infinity radius in the variable space, and this layer scales no variable.
+// `tr_radius` is not touched: scaled rows leave the variables alone. Where the variables are scaled
+// the callers reset it.
 void drop_scaled_space_state(detail::SqpWarmState &warm) {
     warm.funnel_width = -1.0;
     warm.primal_delta = -1.0;
@@ -192,11 +148,8 @@ void drop_scaled_space_state(detail::SqpWarmState &warm) {
     warm.has_prox_center = false;
 }
 
-// THE COLUMN LAYER widens it to the variable space: under column
-// scaling the box IS scaled (l~ = l / d), so a box violation in the caller's units
-// is the engine's times d_j; `column_units` is d, or null when no variable is
-// scaled. An INACTIVE row scaling divides by nothing, so the function also serves a
-// solve that scales columns alone.
+// In the caller's units. `column_units` is d where the variables are scaled, x = d x~: a miss of a
+// bound is then d_j times that of the scaled problem. Null without.
 CallerScaleRowMeasures caller_scale_row_measures(const Vec &lo, const Vec &up, const NlpEval &ev,
                                                  const Vec &x, const detail::ProblemScaling &sc,
                                                  const Vec *column_units) {
@@ -209,12 +162,10 @@ CallerScaleRowMeasures caller_scale_row_measures(const Vec &lo, const Vec &up, c
     for (Index j = 0; j < ev.ci.size(); ++j) {
         const double r = sc.active ? ev.ci(j) / sc.ineq_rows(j) : ev.ci(j);
         m.feasibility = std::max(m.feasibility, std::max(0.0, r));
-        // NOT std::max(0.0, r) for the sum -- see constraint_violation_l1 on why
-        // the NaN must survive rather than be quietly dropped.
+        // Not std::max(0.0, r), which would drop a NaN (constraint_violation_l1).
         m.violation_l1 += (r > 0.0 || std::isnan(r)) ? r : 0.0;
     }
-    // THE BOX IS IN THE VARIABLE SPACE, which the row layer does not scale, so
-    // these two terms are the same in both spaces unless the column layer ran.
+    // Scaled rows leave the box alone; only scaled variables change these two.
     for (Index i = 0; i < x.size(); ++i) {
         const double unit = column_units != nullptr ? (*column_units)(i) : 1.0;
         m.feasibility = std::max(m.feasibility, unit * std::max(0.0, lo(i) - x(i)));
@@ -223,10 +174,8 @@ CallerScaleRowMeasures caller_scale_row_measures(const Vec &lo, const Vec &up, c
     return m;
 }
 
-// I19-1, REPORT-ONLY (no decision reads these): the l1 violation of constraint values in the
-// caller's row units, spelled exactly as detail::constraint_violation_l1 (so an unscaled solve's
-// value is bit-equal to the engine's own h), and the same measure over the QP's linearized rows at
-// the step p. `sc.active` divides by the row factor, as caller_scale_row_measures does.
+// The l1 violation in the caller's row units, summed as constraint_violation_l1 does, so that
+// without scaling the two are equal to the last bit.
 double violation_l1_caller_units(const Vec &ce, const Vec &ci, const detail::ProblemScaling &sc) {
     double h = 0.0;
     for (Index i = 0; i < ce.size(); ++i) {
@@ -239,9 +188,9 @@ double violation_l1_caller_units(const Vec &ce, const Vec &ci, const detail::Pro
     return h;
 }
 
-// h at the linearization: sum |Ae p - be| + sum max(0, Ai p - bi) over the QP's own rows. Null
-// when the step is not finite or the QP's rows are not row-for-row the model's (an equality-basis
-// reduction changes the row set), so it never reports a number of a different problem.
+// The same sum for the rows of the QP at the step p. Null for a step that is not finite, and where
+// the QP has not the rows of the model (an equality basis leaves some out): it would be the number
+// of another problem.
 std::optional<double> linearized_violation_l1(const QpProblem &qp, const Vec &p, Index model_me,
                                               Index model_mi, const detail::ProblemScaling &sc) {
     if (p.size() != qp.n() || !p.allFinite() || qp.me() != model_me || qp.mi() != model_mi ||
@@ -259,9 +208,8 @@ std::optional<double> linearized_violation_l1(const QpProblem &qp, const Vec &p,
     return violation_l1_caller_units(ce, ci, sc);
 }
 
-// THE BOUND PRICES AT MOVED ROW PRICES, from grad L there: at every variable that had a price or
-// counts as at a bound within `activity_tol` (evaluate_kkt's activity rule). One definition for
-// what `finish` returns (through the stash) and for best_iterate's copy of the same point.
+// The bound multipliers after the row multipliers were changed: the entry of grad L, at each
+// variable that had one or is within `activity_tol` of a bound (as in evaluate_kkt).
 Vec reform_bound_prices(const Vec &z, const Vec &grad_lag, const Vec &x, const Vec &lo,
                         const Vec &up, std::optional<double> activity_tol) {
     Vec out = z;
@@ -294,8 +242,6 @@ Vec warm_start_prices(const Vec &z) {
     return z.unaryExpr([](double v) { return detail::is_finite(v) ? v : 0.0; });
 }
 
-// THE SHARED DECLARED DIAGNOSTICS OF ONE POINT. Declared in
-// sqp/sqp_solver.h, defined here with its free-function neighbours.
 DeclaredDiagnosticsStash stash_declared_diagnostics(const NlpEval &ev, const SqpKkt &kkt,
                                                     const Vec &x, const Vec &lambda_i,
                                                     const Vec &lo, const Vec &up,
@@ -303,35 +249,30 @@ DeclaredDiagnosticsStash stash_declared_diagnostics(const NlpEval &ev, const Sqp
                                                     std::optional<double> bound_activity_tol) {
     DeclaredDiagnosticsStash out;
     if (!kkt.finite) {
-        // Nothing was measured at this point, and a zero would read as a
-        // converged residual. The stash says so and carries nothing.
+        // Not measured: a 0 would read as converged.
         return out;
     }
-    // FROM grad_lag, not from (grad, Je, Ji): the measurement in hand already
-    // folded them, and folding them a second time is arithmetic with a chance
-    // of disagreeing. No exclusions -- this engine eliminates no coordinate.
+    // From grad_lag and not from the gradient and the Jacobians: summed a second time it could
+    // differ. Nothing is left out, as this engine eliminates no variable.
     out.d = detail::compute_declared_diagnostics_from_grad_lag(
         x, lambda_i, kkt.z, kkt.grad_lag, ev.ce, ev.ci, lo, up, {}, bound_activity_tol);
     out.ce = ev.ce;
     out.ci = ev.ci;
     out.measured = true;
-    // A restored point whose objective gradient is missing: kkt.grad_lag was taken without it.
+    // After a restoration the gradient can be missing: kkt.grad_lag was then formed without it.
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const bool gradient_measured = ev.grad.allFinite();
     if (!gradient_measured) {
         out.d.stationarity = nan;
     }
     if (duals_describe_the_measurement) {
-        // THE PRICES THIS MEASUREMENT WAS TAKEN AT, recorded so that `finish`
-        // can check them against the ones it EXPORTS. Two
-        // things move a price between here and there: the scaling layer's
-        // engine->caller map and the sign sweep.
+        // The multipliers of this measurement: `finish` compares them with those it returns, which
+        // the scaling and sweep_negative_face_prices can change.
         out.duals_measured = true;
         out.lambda_i_at = lambda_i;
         out.z_at = kkt.z;
-        // THE SWEPT PRICES (the struct's note): the vector sweep_negative_face_prices
-        // will export, and the dual half at it. Only the inequality block moves, so
-        // grad L moves by Ji^T (swept - lambda_i) and nothing else is re-read.
+        // The same at the multipliers as sweep_negative_face_prices leaves them. Only those of the
+        // inequality rows change, so grad L changes by Ji^T (swept - lambda_i).
         Vec swept = lambda_i;
         SsnCounters discarded;
         sweep_negative_face_prices(swept, discarded);
@@ -341,8 +282,7 @@ DeclaredDiagnosticsStash stash_declared_diagnostics(const NlpEval &ev, const Sqp
             const detail::DeclaredDiagnostics ds =
                 detail::compute_declared_diagnostics_from_grad_lag(
                     x, swept, kkt.z, grad_lag_swept, ev.ce, ev.ci, lo, up, {}, bound_activity_tol);
-            // THE BOUND PRICES AT THE SWEPT PRICES: grad L there, at every variable that counts
-            // as at a bound. Not formed without the objective's gradient.
+            // The bound multipliers that go with them. Not formed without the objective's gradient.
             Vec z_reformed = gradient_measured ? reform_bound_prices(kkt.z, grad_lag_swept, x, lo,
                                                                      up, bound_activity_tol)
                                                : kkt.z;
@@ -359,22 +299,12 @@ DeclaredDiagnosticsStash stash_declared_diagnostics(const NlpEval &ev, const Sqp
             out.complementarity_reformed = dr.complementarity;
         }
     } else {
-        // The caller has already replaced the multipliers `kkt.grad_lag` was
-        // measured at. The PRIMAL half above still describes this point -- ce,
-        // ci, the box and x are what they were -- and is kept; the two
-        // quantities that read a price are unmeasured and say so.
+        // The multipliers were replaced since: what reads them is not measured, the rest is.
         out.d.stationarity = std::numeric_limits<double>::quiet_NaN();
         out.d.complementarity = std::numeric_limits<double>::quiet_NaN();
     }
     return out;
 }
-
-// --- THE DRIVER'S FREE FUNCTIONS ------------------------------------------
-// The evaluation and measurement helpers declared in
-// sqp/sqp_solver.h. Their DECLARATIONS, and every word of their documentation,
-// stay in the header.
-//
-// Definition order below follows the header's declaration order.
 
 NlpEval eval_nlp(const NlpModel &model, const Vec &x) {
     const Index n = model.n();
@@ -441,12 +371,7 @@ NlpEval eval_nlp_values(const NlpModel &model, const Vec &x) {
     }
     NlpEval ev;
     model.eval_values(x, ev.f, ev.ce, ev.ci);
-    // Same return-shape checking as eval_nlp above: eval_values writes cE/cI
-    // through out-parameters, so a model that sizes either one wrong hands
-    // the same out-of-range read to every consumer of this bundle. Checked
-    // unconditionally, because eval_values is a SINGLE call that must produce
-    // both (a 0-row block must come back size 0, just as strictly as a
-    // nonzero one must come back full).
+    // A block of the wrong size would be read out of bounds later.
     if (ev.ce.size() != model.me()) {
         throw std::invalid_argument(
             fmt::format("eval_nlp_values: model.eval_values returned cE of size {}, expected {} "
@@ -501,10 +426,8 @@ double constraint_violation_l1(const NlpEval &ev) {
         h += std::abs(ev.ce(i));
     }
     for (Index j = 0; j < ev.ci.size(); ++j) {
-        // NOT std::max(0.0, v): std::max returns its FIRST argument when the
-        // comparison is false, so max(0.0, NaN) is 0.0 and a NaN inequality row
-        // would be silently dropped -- the exact swallowing this function is
-        // documented not to do. Spelled out so the NaN survives to judge().
+        // Not std::max(0.0, v): it returns its first argument when the comparison is false, so a
+        // NaN row would count as met. The NaN must reach the test of the step.
         const double v = ev.ci(j);
         h += (v > 0.0 || std::isnan(v)) ? v : 0.0;
     }
@@ -519,8 +442,7 @@ double box_violation_l1(const Vec &x, const Vec &lo, const Vec &up) {
     }
     double b = 0.0;
     for (Index i = 0; i < x.size(); ++i) {
-        // Spelled out, not std::max(0.0, .), so a NaN coordinate survives (see
-        // constraint_violation_l1).
+        // Not std::max(0.0, .), so that a NaN in x stays (constraint_violation_l1).
         const double below = lo(i) - x(i);
         const double above = x(i) - up(i);
         b += (below > 0.0 || std::isnan(below)) ? below : 0.0;
@@ -536,9 +458,8 @@ double bound_stationarity(double gradient, bool at_lower, bool at_upper) {
                                 : std::abs(gradient);
 }
 
-// The one body of both evaluate_kkt_over overloads; `tol_of(i)` is variable i's activity
-// tolerance. The scalar overload's lambda returns its argument, so its arithmetic is the
-// scalar-tolerance function's exactly.
+// Both overloads of evaluate_kkt_over. `tol_of(i)`: within which distance variable i counts as at a
+// bound.
 template <typename TolOf>
 static SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const Vec &up,
                                      const NlpEval &ev, const Vec &x, const Vec &lambda_e,
@@ -563,8 +484,8 @@ static SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo,
     }
     out.z = Vec::Zero(n);
 
-    // The multipliers are folded in directly: a non-finite price on a row that is feasible or
-    // has a zero Jacobian row would otherwise vanish in std::max or inf * 0 and read as converged.
+    // The multipliers are asked themselves: a non-finite one on a row with slack 0, or with an
+    // empty Jacobian row, could vanish in a std::max and read as converged.
     out.finite = ev.all_finite && x.allFinite() && out.grad_lag.allFinite() &&
                  lambda_e.allFinite() && lambda_i.allFinite();
     if (!out.finite) {
@@ -584,15 +505,14 @@ static SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo,
         const bool at_lower = (x(i) - lo(i)) <= bound_tol;
         const bool at_upper = (up(i) - x(i)) <= bound_tol;
         const double g = out.grad_lag(i);
-        // With both sides active a variable has no direction to test, even in a
-        // crossed box supplied by a caller measuring a point outside the solver.
+        // Where both bounds are active `s` is 0: the multiplier may have either sign.
         const double s = bound_stationarity(g, at_lower, at_upper);
         if (at_lower || at_upper) {
             out.z(i) = g;
         }
         out.stationarity = std::max(out.stationarity, s);
-        // THE BOUNDS' COMPLEMENTARITY: the activity test above reads a price for its sign only,
-        // so price times distance is charged here, at both sides of a variable active on both.
+        // The test above asks only for the right sign of a bound's multiplier; multiplier times
+        // distance is taken here.
         out.bound_products(i) = bound_price_product(g, x(i), lo(i), up(i), at_lower, at_upper);
         out.bound_complementarity = std::max(out.bound_complementarity, out.bound_products(i));
     }
@@ -602,20 +522,15 @@ static SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo,
     }
     for (Index j = 0; j < mi; ++j) {
         out.feasibility = std::max(out.feasibility, std::max(0.0, ev.ci(j)));
-        // THE COMPLEMENTARITY MEASURE IS ONE-SIDED (v0.2.2): a price is charged against its row's
-        // slack on the FEASIBLE side only, |lambda_j| * max(0, -cI_j(x)), zero at or beyond the
-        // row's bound. A violation is charged once, to feasibility (the line above), never again
-        // multiplied by the price: the standard slack-product measure (SNOPT's c_i pi_i with
-        // c_i >= -tol; Knitro's min(lambda g, lambda, g); the interior-point engines' s * lambda).
-        // A two-sided (range) row is two of these rows, each measured against its own bound; an
-        // equality row has no complementarity condition. A bound's price is the model-implied z:
-        // its sign is the stationarity measure's, its product with the distance is taken above.
+        // One-sided: |lambda_j| * max(0, -cI_j(x)), which is 0 for a violated row. A violation
+        // counts once, as infeasibility, and is not multiplied by the multiplier as well.
+        // A constraint with two sides is two of these rows. Equality rows have no such condition;
+        // that of the bounds is in `bound_products`.
         const double feasible_slack = ev.ci(j) < 0.0 ? -ev.ci(j) : 0.0;
         out.row_complementarity =
             std::max(out.row_complementarity, std::abs(lambda_i(j)) * feasible_slack);
-        // THE DUAL-SIGN READING: a wrong-signed inequality price in
-        // the stationarity measure's own units -- the most it can move grad L, |lambda_j^-| x
-        // ||grad cI_j||inf, never read below the price itself.
+        // The wrong sign of a multiplier, in the units of stationarity: the most that it can change
+        // an entry of grad L, |lambda_j^-| * ||grad cI_j||_inf, and at least its own size.
         if (lambda_i(j) < 0.0) {
             double row_inf = 0.0;
             for (Eigen::SparseMatrix<double, Eigen::RowMajor>::InnerIterator it(ev.Ji, j); it;
@@ -724,12 +639,8 @@ CallerStationarityVerdict caller_stationarity_guard(const MeasuredPoint &point, 
     const Vec &x = point.x;
     CallerStationarityVerdict out;
     const Index n = x.size();
-    // THE INPUT CONTRACT: every block correctly sized and finite where it must be, or the
-    // guard fails closed (never accepts a point it could not read). The tolerances are
-    // finite and positive (a NaN or infinite one would accept anything), the column
-    // factors finite and positive, the prices finite whether or not a row stores an
-    // entry (a NaN price on a structurally empty row would otherwise escape the sum), and
-    // the box NaN-free (an infinite bound is an absent one).
+    // What cannot be read is not accepted: a NaN or infinite tolerance could accept anything, and a
+    // NaN multiplier on a row without entries would not show in the sum. Infinite bounds are legal.
     if (!kkt.finite || kkt.grad_lag.size() != n || ev.grad.size() != n || d.size() != n ||
         lo.size() != n || up.size() != n || ev.Je.cols() != n || ev.Ji.cols() != n ||
         ev.Je.rows() != lambda_e.size() || ev.Ji.rows() != lambda_i.size() || !(obj > 0.0) ||
@@ -753,15 +664,15 @@ CallerStationarityVerdict caller_stationarity_guard(const MeasuredPoint &point, 
     }
     bool accepted = true;
     for (Index j = 0; j < n; ++j) {
-        // The activity tolerance is the caller's, in the caller's units: x - l = d_j (x~ - l~).
+        // The distance is meant in the caller's units: x - l = d_j (x~ - l~).
         const double act =
             engine_activity_tolerance(per_var_tol.size() == n ? per_var_tol(j) : bound_tol, d(j));
         const bool at_lower = (x(j) - lo(j)) <= act;
         const bool at_upper = (up(j) - x(j)) <= act;
         const double s = bound_stationarity(kkt.grad_lag(j), at_lower, at_upper);
-        // obj * d_j maps a caller-unit residual to this component.
+        // A residual in the caller's units times obj * d_j is one of the scaled problem.
         const double unit = obj * d(j);
-        // Nor is a component read against an allowance that is not finite.
+        // Nor is anything accepted where the limit itself is not finite.
         if (!(unit > 0.0) || !std::isfinite(tol * unit) || !std::isfinite(act)) {
             out.measure = std::numeric_limits<double>::quiet_NaN();
             out.worst = j;
@@ -808,7 +719,7 @@ polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const
     const Index n = x.size();
     const Index me = lambda_e.size();
     const Index mi = lambda_i.size();
-    // The guard's input contract; a polish of a point the guard cannot read proposes nothing.
+    // The same inputs as in caller_stationarity_guard; what cannot be read gives no proposal.
     if (!kkt.finite || kkt.grad_lag.size() != n || ev.grad.size() != n || d.size() != n ||
         lo.size() != n || up.size() != n || ev.Je.cols() != n || ev.Ji.cols() != n ||
         ev.Je.rows() != me || ev.Ji.rows() != mi || !(obj > 0.0) || !std::isfinite(obj) ||
@@ -820,8 +731,8 @@ polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const
         !kkt.grad_lag.allFinite() || !ev.grad.allFinite()) {
         return std::nullopt;
     }
-    // THE FREE COMPONENTS and their weights. A bound-active component's residual is the bound
-    // price's (sided arms); the polish leaves it to the re-measurement.
+    // The variables away from their bounds, and their weights. At a bound the residual is the
+    // bound's multiplier, and the new measurement judges it.
     std::vector<Index> free_pos(static_cast<std::size_t>(n), -1);
     std::vector<double> weight;
     std::vector<Index> free_cols;
@@ -831,7 +742,7 @@ polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const
         if ((x(j) - lo(j)) <= act || (up(j) - x(j)) <= act) {
             continue;
         }
-        // 1 / min(1, obj d_j): the tighter of the engine test and the guard.
+        // 1 / min(1, obj d_j): the stricter of the engine's test and that in the caller's units.
         const double scale = std::min(1.0, obj * d(j));
         if (!(scale > 0.0) || !std::isfinite(scale)) {
             return std::nullopt;
@@ -840,7 +751,8 @@ polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const
         free_cols.push_back(j);
         weight.push_back(1.0 / scale);
     }
-    // THE ROWS TO MOVE: every equality row, every inequality row with a positive price.
+    // The rows whose multipliers move: the equality rows, and the inequality rows with a positive
+    // one.
     std::vector<Index> rows; // < me: equality row; >= me: inequality row (index - me)
     for (Index i = 0; i < me; ++i) {
         rows.push_back(i);
@@ -855,7 +767,8 @@ polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const
     if (nf == 0 || nu == 0) {
         return std::nullopt;
     }
-    // M = W J~_U' on the free components, each column (row of U) normalized to unit 2-norm.
+    // M = W J~_U' on the free components, each column (row of U) divided by its computed 2-norm
+    // unless that is 0.
     std::vector<Eigen::Triplet<double>> mt;
     Vec dscale = Vec::Ones(nu);
     for (Index u = 0; u < nu; ++u) {
@@ -915,14 +828,12 @@ polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const
     Vec yhat = Vec::Zero(nu);
     Vec rhs(N);
     Vec sol(N);
-    // The factorization and every refinement solve sit inside ONE guard: a failed
-    // analysis or solve is a BackendError on either arm, a failed factorization usually a status.
-    // Whatever the backend does, the polish only PROPOSES; a failure of any kind
-    // is no proposal and the refusal stands -- never an exception out of the solve.
+    // One guard around all of it, as a backend can fail by a status or by a BackendError. This only
+    // proposes multipliers: a failure gives no proposal and does not end the solve.
     try {
         factor.analyze(K);
         if (factorizations != nullptr) {
-            ++*factorizations; // the attempt is charged whether or not the backend accepts it
+            ++*factorizations; // counted whether or not it succeeds
         }
         if (factor.factorize(K).status != hven::linear::FactorizeOutcome::Status::kOk) {
             return std::nullopt;
@@ -952,7 +863,8 @@ polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const
             li(r - me) += step;
         }
     }
-    // A sign-infeasible inequality price is no candidate: the export would sweep it.
+    // With `sign_screen` a negative multiplier is no candidate: sweep_negative_face_prices would
+    // set it to 0.
     if (!le.allFinite() || !li.allFinite() || (sign_screen && mi > 0 && (li.array() < 0.0).any())) {
         return std::nullopt;
     }
@@ -982,9 +894,9 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
     if (!ev.all_finite || !(near_active_tol >= 0.0)) {
         return std::nullopt;
     }
-    // THE SEED: unit prices on the near-active rows, zero elsewhere. polish moves exactly the
-    // equality rows and the positively priced inequality rows, and its candidate is the least-
-    // squares price vector over them (the seed sets only the weights).
+    // The seed chooses the rows: polish_stationarity_multipliers moves the multipliers of the
+    // equality rows and of the inequality rows that have a positive one, and solves for them by
+    // least squares.
     const Vec seed_e = Vec::Zero(me);
     Vec seed_i = Vec::Zero(mi);
     for (Index j = 0; j < mi; ++j) {
@@ -993,7 +905,7 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
         }
     }
     for (int pass = 0; pass <= kHessianFreeMultiplierPasses; ++pass) {
-        // NO ROW TO PRICE: the prices are zero, and nothing is factorized.
+        // No row: all multipliers are 0, without a factorization.
         if (me == 0 && !(seed_i.array() > 0.0).any()) {
             return std::make_pair(Vec(Vec::Zero(me)), Vec(Vec::Zero(mi)));
         }
@@ -1007,7 +919,7 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
         bool dropped = false;
         for (Index j = 0; j < mi; ++j) {
             if (cand->second(j) < 0.0) {
-                seed_i(j) = 0.0; // a negative price: the row leaves the set
+                seed_i(j) = 0.0; // negative: the row leaves the set
                 dropped = true;
             }
         }
@@ -1018,8 +930,7 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
     return std::nullopt;
 }
 
-// The model-taking helpers' threshold, validated at their boundary as the
-// options validate common.infinite_bound.
+// As the options check `common.infinite_bound`; for the functions that take a model directly.
 void require_infinite_bound(double infinite_bound, const char *who) {
     if (!(infinite_bound > 0.0)) {
         throw std::invalid_argument(fmt::format(
@@ -1068,12 +979,8 @@ SqpKkt SqpSolverImpl::measure_kkt(const AssemblyEvalSeam &seam, const NlpEval &e
             ? evaluate_kkt(seam, ev, x, lambda_e, lambda_i, opts_.common.feasibility_tol)
             : detail::evaluate_kkt_over(seam.n(), seam.me(), seam.mi(), seam.lower(), seam.upper(),
                                         ev, x, lambda_e, lambda_i, phase_.bound_tol);
-    // THE DUAL-SIGN CONJUNCT READS THE CALLER'S UNITS. On a
-    // scaled solve the engine's J~ = R J D and lambda~ = obj lambda / r make |lambda~^-| ||J~_j||
-    // differ from the caller's |lambda^-| ||J_j|| by r, obj and the column factors (column
-    // scaling alone: ||J D|| for ||J||, so a price cancelling a shrunk column passes in engine
-    // units and fails in the caller's). The reading is re-taken through those factors; an
-    // unscaled solve's engine units are the caller's and are left alone.
+    // The sign test reads the caller's units. In a scaled solve J~ = R J D and lambda~ = obj lambda
+    // / r, so the value of evaluate_kkt differs by r, obj and the column factors.
     if (k.finite && (seam.scaling().active || column_units_ != nullptr)) {
         const detail::ProblemScaling &sc = seam.scaling();
         detail::DualSignUnits u;
@@ -1085,7 +992,7 @@ SqpKkt SqpSolverImpl::measure_kkt(const AssemblyEvalSeam &seam, const NlpEval &e
     }
     k.limits = opts_.common.optimality_tol;
     if (k.finite && experimental_.relative_optimality_test) {
-        // Each price in the caller's units. A price that is not a number stays: no limit but tol.
+        // In the caller's units. A NaN stays: then only the absolute limit holds.
         const detail::ProblemScaling &sc = seam.scaling();
         const double obj = sc.active ? sc.obj : 1.0;
         double largest = 0.0;
@@ -1109,7 +1016,7 @@ detail::OptimalityLimits SqpSolverImpl::optimality_limits(double largest_price) 
                : detail::OptimalityLimits(opts_.common.optimality_tol);
 }
 
-// The rows' prices from the engine's blocks: SolveResult::lambda is filled after the last check.
+// From the blocks of the engine, as SolveResult::lambda is filled after the last check.
 double largest_price(const SqpResult &r) {
     const auto &rows = detail::engine_rows(r);
     double largest = 0.0;
@@ -1143,8 +1050,8 @@ bool project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x) {
     for (Index i = 0; i < qp.n(); ++i) {
         double lo = qp.lower(i);
         double hi = qp.upper(i);
-        // The window is centred on the clamped seed primal (every retry seeding zeroes it), as
-        // the walk centres it; where it misses the box the box alone is used.
+        // The trust region around the step 0, moved into the box, as the active-set engine has it
+        // for a seed with x = 0. Where region and box have no common point only the box counts.
         const double c = std::clamp(0.0, std::min(lo, hi), std::max(lo, hi));
         const double wlo = std::max(lo, c - window);
         const double whi = std::min(hi, c + window);
@@ -1176,8 +1083,8 @@ detail::BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, cons
     for (Index i = 0; i < n; ++i) {
         const double pi = p(i);
         p_inf = std::max(p_inf, std::abs(pi));
-        // Comparisons, not std::clamp: an infinite bound gives an infinite room and clamps
-        // nothing, and a NaN step compares false both ways and is left for the caller's guard.
+        // Comparisons and not std::clamp, so that a NaN step stays as it is, for the caller to
+        // find.
         const double room_lo = lo(i) - x(i);
         const double room_up = up(i) - x(i);
         double q = pi;
@@ -1212,13 +1119,12 @@ detail::BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, cons
     return out;
 }
 
-// Whether side `s` of bound state `b` is a caller step limit side.
+// Whether the bound that `b` names is the caller's step limit; `s` as in `step_limit_sides`.
 static bool bound_is_step_limit(BoundState b, std::uint8_t s) {
     return (b == BoundState::kAtLower && (s & 1)) || (b == BoundState::kAtUpper && (s & 2));
 }
 
-// The merged region flag release_step_limit_pins leaves on `qs` (any tr_active after the fold),
-// read without changing `qs`: `row.region_limited` before the fold has run.
+// Whether any `tr_active` will be set once release_step_limit_pins has run. `qs` is not changed.
 bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides) {
     const bool any_tr =
         std::any_of(qs.tr_active.begin(), qs.tr_active.end(), [](bool b) { return b; });
@@ -1237,13 +1143,11 @@ bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint
     return false;
 }
 
-// A side the caller step limit set is not a bound of the problem: a variable pinned there is
-// exported as the trust region's pins are -- kFree, z == 0, tr_active set -- so the warm seed,
-// the activity census and the next major never read it as bound activity, and `tr_binding`
-// tells the strategy the step was region-limited.
-//
-// Returns whether any pin was released (I19-1: the row's report-only `cap_binding`); the fold into
-// `tr_active` is unchanged and still what every decision reads.
+// The caller's step limit is not a bound of the problem. A variable that the engine has marked
+// `kAtLower` or `kAtUpper` at it is marked like one at the trust region: free, without a
+// multiplier, `tr_active` set. So the warm start does not take it for one at its bound. Returns
+// whether there was one. A variable marked `kFixed` is left as it is, also where the limit is one
+// of its two equal bounds.
 bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides) {
     const std::size_t n = sides.size();
     if (n == 0 || qs.bound_state.size() != n || static_cast<std::size_t>(qs.z.size()) != n) {
@@ -1264,11 +1168,9 @@ bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &si
     return released;
 }
 
-// THE PROJECTED ZERO STEP (v0.2.2). True when the step of `qs` is NOT a zero step by the driver's
-// test (KLV's ||d|| = 0 short-circuit in run_major: not region-limited, inf-norm within
-// qp_no_motion_tol) and its projection onto the box around x IS one. Such a step's outward
-// components sit at coordinates already on their bounds; what is left of it is not a stationary
-// point of the subproblem with exact bounds, so it must not take the unjudged zero-step commit.
+// Whether the step of `qs`, not limited by the region, is longer than qp_no_motion_tol and its
+// projection onto the bounds around x is not. What is left need not be stationary for the
+// subproblem with exact bounds, so this is told apart from a zero step of the QP.
 bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
                             bool region_limited, double qp_feasibility_tol) {
     if (region_limited || qs.x.size() != x.size() || !qs.x.allFinite()) {
@@ -1297,7 +1199,7 @@ void sweep_negative_face_prices(Vec &lambda_i, SsnCounters &counters) {
     }
 }
 
-// Every STORED value of a sparse matrix is finite (compressed or not).
+// Whether all stored values of a sparse matrix are finite (compressed or not).
 bool stored_values_finite(const SpMatRM &m) {
     for (Eigen::Index r = 0; r < m.outerSize(); ++r) {
         for (SpMatRM::InnerIterator it(m, r); it; ++it) {
@@ -1309,23 +1211,14 @@ bool stored_values_finite(const SpMatRM &m) {
     return true;
 }
 
-// NlpEval::all_finite screens f/grad/cE/cI and NOT the Jacobians (sqp_solver.h's
-// NlpEval), which RestorationModel reads for its slack sigmas -- so a restoration
-// start candidate's STORED Je/Ji values are screened by this instead.
+// NlpEval::all_finite does not speak of the Jacobians; this does.
 bool jacobian_values_finite(const NlpEval &ev) {
     return stored_values_finite(ev.Je) && stored_values_finite(ev.Ji);
 }
 
-// --- EVALUATION FAILURE AT A TRIAL POINT ----------------------------
-//
-// The model's EvaluationError at a trial point is the same fact as a non-finite
-// value there, and this driver already has the machinery for that one: a
-// non-finite trial is rejected and the radius shrunk, an accepted point whose
-// derivatives are not finite is rolled back. So each trial evaluation below
-// catches EvaluationError -- and nothing else: every other exception propagates
-// unchanged -- and hands back a bundle that reads as un-evaluable everywhere the
-// driver screens (all_finite false, NaN values), counting the failure in
-// SolveResult::evaluation_errors. A non-finite trial is counted there too.
+// An EvaluationError of the model at a trial point is treated as a value that is not finite.
+// `trial_values` and `trial_full` catch it, and nothing else, count it in
+// SolveResult::evaluation_errors and return NaN.
 
 void note_evaluation_error(EvaluationErrors &log, std::string what) {
     ++log.count;
@@ -1362,8 +1255,7 @@ const char *nonfinite_value_name(const NlpEval &ev) {
     return "multiplier-weighted constraint Jacobian";
 }
 
-// The model's own values, every one of them. NlpEval::all_finite differs both ways: it
-// leaves the Jacobians out and screens J^T lambda, which can overflow over finite entries.
+// Whether the model's own values are finite. NlpEval::all_finite leaves out the Jacobians.
 bool model_values_finite(const NlpEval &ev) {
     return std::isfinite(ev.f) && ev.ce.allFinite() && ev.ci.allFinite() && ev.grad.allFinite() &&
            jacobian_values_finite(ev);
@@ -1377,24 +1269,19 @@ void note_nonfinite_values(EvaluationErrors &log, const NlpEval &ev, const char 
     }
 }
 
-// A values-only trial evaluation (the line-search trial, the SOC point, the
-// failure step, the box projection).
+// The values at a trial point, without derivatives.
 NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log) {
     try {
         NlpEval ev = seam.eval_nlp_values(x);
         if (!ev.all_finite) [[unlikely]] {
             note_evaluation_error(log, std::string("non-finite ") + nonfinite_value_name(ev) +
                                            " at a trial point");
-            // THE JUDGE MUST SEE IT. The strategy rejects a non-finite StepContext
-            // up front, but it reads f and the violation h, and a -Inf in an
-            // inequality row (c_I <= 0) has a violation of exactly 0: without this
-            // line a trial with a finite objective and such a row is judged on f
-            // alone and can be accepted. A NaN objective makes the context
-            // non-finite, so every such trial takes the rejection path.
+            // -inf in an inequality row has the violation 0, so it would not count against the
+            // trial. With a NaN objective the StepContext is not finite, which FunnelStrategy and
+            // RestorationViolationStrategy reject.
             ev.f = std::numeric_limits<double>::quiet_NaN();
-            // DEFENSIVE: no derivative was read, and the zeros of a values-only bundle are no data.
-            // Every reader today tests all_finite or the KKT measurement's flag first, or reads the
-            // gradient anew; this guards one that would take the zeros for a stationary point.
+            // No derivative was read, and the zeros in `grad` could be taken for a stationary
+            // point.
             ev.grad.setConstant(std::numeric_limits<double>::quiet_NaN());
         }
         return ev;
@@ -1404,8 +1291,7 @@ NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log
     }
 }
 
-// A full trial evaluation (a restoration start candidate, the acceptable label's read). A
-// failure is one count, thrown or not finite.
+// Values and derivatives at a trial point. A failure counts once, thrown or not finite.
 NlpEval trial_full(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                    EvaluationErrors &log, const char *where) {
     try {
@@ -1418,7 +1304,7 @@ NlpEval trial_full(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e, co
     }
 }
 
-// Every diagnostic of the returned point back to unmeasured (NaN).
+// The diagnostics of the returned point back to unmeasured (NaN).
 void clear_diagnostics(SqpResult &out) {
     const double nan = std::numeric_limits<double>::quiet_NaN();
     out.convergence = SqpConvergence{};
@@ -1435,9 +1321,8 @@ bool rows_finite(const NlpEval &ev) {
 
 bool objective_finite(const NlpEval &ev) { return std::isfinite(ev.f) && ev.grad.allFinite(); }
 
-// The constraints first: an objective that throws then leaves them measured, and constraints that
-// fail end the reading. Each part is asked for once, and `skip_*` names what is not asked for: it
-// has failed at this point before.
+// The constraints first, so that they are measured when the objective throws; if they fail the
+// objective is not asked. `skip_*`: not asked again, as it has failed at this point before.
 PointReading read_rows_then_objective(AssemblyEvalSeam &seam, const Vec &x, bool skip_f,
                                       bool skip_gradient) {
     PointReading r;
@@ -1485,10 +1370,8 @@ PointReading read_rows_then_objective(AssemblyEvalSeam &seam, const Vec &x, bool
     return r;
 }
 
-// THE BOUNDS' PRODUCTS WITHOUT THEIR PRICES. A bound's price is a component of grad L. Where that
-// could not be formed the largest product is still 0 if no variable is beside a side it counts as
-// active at (evaluate_kkt's activity rule): on the side, or beyond it, the product is 0 at any
-// price. Otherwise it is not known: NaN, never the value at some other price.
+// Multiplier times distance for the bounds, where grad L and with it the multipliers are unknown.
+// NaN if a variable lies inside one of its bounds by no more than `bound_tol`, otherwise 0.
 static double bound_complementarity_without_prices(const AssemblyEvalSeam &seam, const Vec &x,
                                                    double bound_tol) {
     for (Index i = 0; i < x.size(); ++i) {
@@ -1502,11 +1385,10 @@ static double bound_complementarity_without_prices(const AssemblyEvalSeam &seam,
     return 0.0;
 }
 
-// THE KKT MEASUREMENT OF A POINT WHOSE OBJECTIVE MAY BE MISSING. `finite` is the constraints'
-// flag: it is true when x, the rows, their Jacobians and the multipliers are finite and the sum
-// grad f + J^T lambda, taken with 0 for a missing gradient, does not overflow. Feasibility and the
-// rows' complementarity need no objective; stationarity and the bounds' prices need its gradient.
-// Without one stationarity is NaN, and so is complementarity where it depends on such a price.
+// Measures a point whose objective may be missing. `finite` then speaks of x, the rows, their
+// Jacobians, the multipliers and the sum grad f + J^T lambda, with 0 for a missing gradient.
+// Without the gradient stationarity is NaN, and complementarity too where a bound's multiplier
+// matters.
 SqpKkt evaluate_kkt_without_objective(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
                                       const Vec &lambda_e, const Vec &lambda_i, double bound_tol) {
     if (ev.all_finite && jacobian_values_finite(ev)) {
@@ -1522,7 +1404,7 @@ SqpKkt evaluate_kkt_without_objective(const AssemblyEvalSeam &seam, const NlpEva
     SqpKkt kkt = evaluate_kkt(seam, parts, x, lambda_e, lambda_i, bound_tol);
     if (!gradient_measured && kkt.finite) { // every residual is NaN where it is not
         kkt.stationarity = std::numeric_limits<double>::quiet_NaN();
-        // AND NO BOUND HAS A PRICE: J^T lambda alone is not one.
+        // Nor has a bound a multiplier: J^T lambda alone is none.
         kkt.bound_products.setConstant(std::numeric_limits<double>::quiet_NaN());
         kkt.bound_complementarity = bound_complementarity_without_prices(seam, x, bound_tol);
         kkt.complementarity = std::isnan(kkt.bound_complementarity) ? kkt.bound_complementarity
@@ -1561,7 +1443,7 @@ FinalMeasurement final_measurement(AssemblyEvalSeam &seam, bool rests_on_rows, c
         m.ev.f = std::numeric_limits<double>::quiet_NaN();
     }
     if (m.failure.empty() && !m.kkt.finite) {
-        // Every value is finite and their sum is not.
+        // The values are finite, but a multiplier or the sum grad L is not.
         m.failure = fmt::format("non-finite {} {}", nonfinite_value_name(m.ev), kWhere);
     }
     if (!m.failure.empty()) {
@@ -1571,9 +1453,8 @@ FinalMeasurement final_measurement(AssemblyEvalSeam &seam, bool rests_on_rows, c
     return m;
 }
 
-// THE SHARED DIAGNOSTICS FROM A FINAL MEASUREMENT whose constraints were read, at the returned x
-// and prices. A price or a gradient that was not measured leaves NaN in what reads it, and in
-// nothing else.
+// Needs a measurement whose constraints were read. What was not measured makes the results NaN that
+// read it.
 detail::DeclaredDiagnostics declared_diagnostics_of(const FinalMeasurement &m,
                                                     const AssemblyEvalSeam &seam, const Vec &x,
                                                     const Vec &lambda_e, const Vec &lambda_i,
@@ -1592,11 +1473,9 @@ detail::DeclaredDiagnostics declared_diagnostics_of(const FinalMeasurement &m,
     return d;
 }
 
-// THE DIAGNOSTICS OF A RETURNED POINT WHOSE FINAL MEASUREMENT IS INCOMPLETE, from its row values
-// alone: feasibility, and complementarity beside the returned prices. The convergence test's own
-// complementarity takes a bound's price from grad L, which is not formed here
-// (bound_complementarity_without_prices). The rest is NaN, and so is everything where the rows were
-// not read.
+// For a returned point whose final measurement is incomplete: feasibility and, with the multipliers
+// that are returned, complementarity. That can differ from the value of the convergence test, which
+// takes a bound's multiplier from grad L. The rest is NaN, and all of it if the rows were not read.
 void report_measured_parts(SqpResult &out, const AssemblyEvalSeam &seam, const Vec &ce,
                            const Vec &ci, double bound_tol) {
     clear_diagnostics(out);
@@ -1608,7 +1487,7 @@ void report_measured_parts(SqpResult &out, const AssemblyEvalSeam &seam, const V
         rows.ci.resize(0);
         return;
     }
-    // A price that is not measured takes no part, or it would undo the feasibility too.
+    // A multiplier that was not measured counts as 0; as NaN it would spoil the feasibility too.
     const detail::DeclaredDiagnostics d = detail::compute_declared_diagnostics_from_grad_lag(
         out.x, rows.lambda_i, detail::warm_start_prices(out.z), Vec::Zero(seam.n()), ce, ci,
         seam.lower(), seam.upper(), {}, bound_tol);
@@ -1629,10 +1508,8 @@ void report_measured_parts(SqpResult &out, const AssemblyEvalSeam &seam, const V
     }
 }
 
-// The derivatives of an accepted (or about-to-be-judged) point. A failure is
-// not counted here: the point becomes the iterate, the iterate measurement
-// finds its gradient non-finite, and the rollback (or the exit) that follows
-// counts and names it -- `failure` carries the model's own words there.
+// A failure is not counted here. `failure` gets the words of the model, for the step back or the
+// end that follows, or for note_derivative_failure.
 void refresh_derivatives_at(AssemblyEvalSeam &seam, NlpEval &ev, const Vec &x,
                             std::string &failure) {
     try {
@@ -1644,28 +1521,13 @@ void refresh_derivatives_at(AssemblyEvalSeam &seam, NlpEval &ev, const Vec &x,
     }
 }
 
-// The count of a derivative refresh that no rollback or exit follows (refresh_derivatives_at).
+// Counts a failure of refresh_derivatives_at, or a value it left that is not finite.
 void note_derivative_failure(EvaluationErrors &log, const NlpEval &ev, const std::string &failure,
                              const char *where) {
     if (!failure.empty()) {
         note_evaluation_error(log, fmt::format("{} {}", failure, where));
     } else {
         note_nonfinite_values(log, ev, where);
-    }
-}
-
-// A restoration sub-solve's own reason, for the parent's message.
-std::string describe_sub_solve_failure(StopReason reason, const std::string &detail) {
-    if (!detail.empty()) {
-        return detail;
-    }
-    switch (reason) {
-    case StopReason::kRestorationRefused:
-        return "a restoration request inside it could not be serviced";
-    case StopReason::kSubproblemFailure:
-        return "its QP subproblem failed";
-    default:
-        return to_string(reason);
     }
 }
 
@@ -1683,26 +1545,15 @@ const char *nonfinite_subproblem_name(const QpProblem &qp) {
     return "constraint value";
 }
 
-// THE SUBPROBLEM'S DATA, screened before any kernel sees it: H, g, the
-// two Jacobian blocks and both right-hand sides. The box is subproblem_box_legal's.
-// A model whose Hessian is infinite at a point where f and c are finite (a |t|^p term
-// with 1 < p < 2 at t = 0) passes every value-level check the driver makes and would
-// otherwise reach the walk's dense factor.
+// The subproblem without its box. A Hessian can be infinite where f and c are finite (|t|^p with 1
+// < p < 2 at t = 0), which a test of the values does not find.
 bool subproblem_data_finite(const QpProblem &qp) {
     return qp.g.allFinite() && qp.be.allFinite() && qp.bi.allFinite() &&
            stored_values_finite(qp.H) && stored_values_finite(qp.Ae) && stored_values_finite(qp.Ai);
 }
 
-// THE SUBPROBLEM'S BOX, as every QP engine accepts it (QpProblem::validate_values): no NaN
-// bound, no lower bound at +inf, no upper bound at -inf. Absent sides and crossed finite bounds
-// are legal. The model's box carries none of the three (the model layer refuses NaN bounds and
-// a pair with no interval; the SQP entry refuses a variable fixed at an infinity), and the
-// driver's operations on it keep it so: the shift by the iterate cannot make a NaN and its one
-// overflow (an iterate outside the box by more than the double range) is clamped where the
-// subproblem is built (clamp_shifted_box); a trust region, a step limit or an elastic window
-// only intersects it with finite or same-sided limits; an elastic slack's ceiling is a finite
-// violation over a finite scale, or +inf, once the rung's data pass. Checked all the same, in
-// one pass, on every problem the screen reads.
+// The box as the QP engines take it (QpProblem::validate_values): no NaN, no lower bound +inf, no
+// upper bound -inf. Crossed finite bounds are legal here.
 bool subproblem_box_legal(const QpProblem &qp) {
     constexpr double kInf = std::numeric_limits<double>::infinity();
     for (Index i = 0; i < qp.lower.size(); ++i) {
@@ -1715,13 +1566,10 @@ bool subproblem_box_legal(const QpProblem &qp) {
     return true;
 }
 
-// THE SCREEN ON THE PROBLEM A KERNEL IS HANDED: its data and its box, and under the
-// quasi-Newton model (qn non-null) the model's own Hessian data when the active-set kernel
-// solves it (kernel_solves: it is given S and the two factors, so no lift is built), else the
-// lifted problem the bridge passes on, whose added terms come from the quasi-Newton model and are
-// not the subproblem's own data. The lift is the bridge's cached one, so the solve that follows
-// reuses it: no second lift is built. It is built ahead of the engine's call, so an exception out
-// of it is answered here (inner_boundary.h): a problem that cannot be lifted is not admissible.
+// Tests what the engine is given. With a quasi-Newton model (`qn`) that is more than the
+// subproblem: for the kernel engine (`kernel_solves`) the model's own matrices, for the others the
+// lifted problem, which the solve that follows uses again. A failure of the lift that `inner_call`
+// catches means: not admissible.
 bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
                            detail::InnerPlace lift_place, detail::InnerFailures *failures,
                            bool kernel_solves) {
@@ -1743,9 +1591,8 @@ bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
     return lifted != nullptr && subproblem_data_finite(*lifted) && subproblem_box_legal(*lifted);
 }
 
-// A DERIVED SUBPROBLEM THE SCREEN REFUSED (an elastic rung, a second-order correction): no
-// kernel is called; the answer is a kernel's kNumericalError exit at the problem's sizes, with
-// no iterate, so the caller takes the route such an exit takes there.
+// The answer for a problem that the screen refused and no engine saw: kNumericalError without a
+// point, as from an engine that failed.
 QpSolution screened_subproblem_failure(const QpProblem &qp) {
     QpSolution qs;
     detail::refuse_broken_qp_answer(qs, qp.n(), qp.me(), qp.mi());

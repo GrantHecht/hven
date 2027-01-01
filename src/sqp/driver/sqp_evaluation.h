@@ -23,24 +23,24 @@
 
 namespace hven::detail {
 
-// THE READING OF ONE POINT, IN TWO PARTS: the constraint values with their Jacobians, and the
-// objective with its gradient. A statement about the constraints alone -- a restoration's verdict,
-// a violation -- needs the first part only, so the two failures are told apart.
+// One point, read in two parts: the constraints with their Jacobians, then the objective with its
+// gradient. What speaks of the constraints alone needs the first part only, so it is known which
+// one failed.
 struct PointReading {
     NlpEval ev;          // NaN where a quantity was not measured
-    std::string failure; // the first quantity that failed here, in words; empty when none did
-    bool thrown = false; // `failure` is the model's own words
+    std::string failure; // the first quantity that failed, in words; empty if none
+    bool thrown = false; // `failure` is the message of the model
 };
 
-// The measurement of the RETURNED point in the caller's units, which a scaled solve
-// takes after it has ended. `failure` is left empty when nothing failed in it, and otherwise
-// says why; the failure is counted here, once.
+// The returned point, measured again after a scaled solve, in the units of the seam that
+// final_measurement is given. `failure` is empty or says what went wrong, which is counted once.
 struct FinalMeasurement {
     NlpEval ev;
-    SqpKkt kkt; // `finite`: the constraints' flag (evaluate_kkt_without_objective)
+    SqpKkt kkt; // `finite` as in evaluate_kkt_without_objective
     std::string failure;
-    // No quantity the verdict rests on failed: everything, or, where it rests on the constraints
-    // alone (SqpSolverImpl::rests_on_rows), these and their Jacobians.
+    // Enough was measured for the status of the solve (SqpSolverImpl::settle_verdict). That the
+    // gradient was measured is not said by this: a status that rests on the constraints alone does
+    // not need it.
     bool verdict_measured = false;
     bool gradient_measured = false;
 };
@@ -99,14 +99,11 @@ void refresh_derivatives_at(AssemblyEvalSeam &seam, NlpEval &ev, const Vec &x,
                             std::string &failure);
 void note_derivative_failure(EvaluationErrors &log, const NlpEval &ev, const std::string &failure,
                              const char *where);
-std::string describe_sub_solve_failure(StopReason reason, const std::string &detail);
 const char *nonfinite_subproblem_name(const QpProblem &qp);
 bool subproblem_data_finite(const QpProblem &qp);
 bool subproblem_box_legal(const QpProblem &qp);
 
-// THE SUBPROBLEM SCREEN (defined beside subproblem_data_finite in sqp_evaluation.cpp): what a QP
-// engine refuses at its entry, checked on the problem the kernel is actually handed, and the failed
-// answer a refused problem takes instead of a kernel call.
+// What the engines refuse, tested before one is called, and the answer that is given instead.
 bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
                            detail::InnerPlace lift_place, detail::InnerFailures *failures,
                            bool kernel_solves);
