@@ -490,12 +490,13 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     inequality row a slack of its own. Its end test compares multiplier times slack with the
     complementarity tolerance (`termination.complementarity_tol`, by default
     `common.optimality_tol`), and separately holds row and slack together to
-    `common.feasibility_tol`; a variable bound is measured from where `bound_relax_factor` moved
-    it. `SolveResult::complementarity` multiplies by the row's own value and by the distance to the
-    bound as you declared it. Where the gradients of the active constraints are nearly dependent,
-    multipliers can become very large, and a difference far below `common.feasibility_tol` then
-    makes this product large, although the end test is met. The objective can then be off by up to
-    the order of the sum of these products.
+    `common.feasibility_tol`; a variable bound is measured at the value you declared, not where
+    `bound_relax_factor` moved it, and with the experimental `ipm.relax_inequality_rows` on, so
+    is an inequality row. `SolveResult::complementarity` multiplies by the row's own value and by
+    the distance to the bound as you declared it. Where the gradients of the active constraints
+    are nearly dependent, multipliers can become very large, and a difference far below
+    `common.feasibility_tol` then makes this product large, although the end test is met. The
+    objective can then be off by up to the order of the sum of these products.
 
     *Today:* `IpmResult::convergence` holds the values the test compared. Look at the size of
     `lambda` and `z`: very large values often mean that some constraints nearly repeat each other.

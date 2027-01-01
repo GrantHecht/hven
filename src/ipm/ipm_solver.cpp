@@ -1562,20 +1562,43 @@ void hven::detail::IpmSolverImpl::fill_residual_info(AlgorithmMode algmode, KktV
             this->caller_measures_[k] = m;
         }
     }
-    if (this->bounds_ != nullptr || this->nlp_->internal_fixed_constraints() > 0)
-        this->record_declared_bounds(xsl.primals(), iter);
+    if (this->bounds_ != nullptr || this->nlp_->internal_fixed_constraints() > 0 ||
+        this->nlp_->inequality_relaxed())
+        this->record_declared_bounds(xsl.primals(), xsl, rhs, iter);
 }
 
 void hven::detail::IpmSolverImpl::record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x,
+                                                         const ConstKktVector &xsl,
+                                                         const ConstKktVector &rhs,
                                                          const IpmIterate &it) const {
     // Kept in iteration order, so a lookup is a binary search. A fill is almost always the newest
     // iteration's; an exit that fills the row before it inserts one place earlier.
+    double row_violation = 0.0;
+    if (this->nlp_->inequality_relaxed())
+        row_violation = this->declared_row_violation(xsl, rhs);
     auto &all = this->declared_bound_measures_;
     const auto at =
         std::upper_bound(all.begin(), all.end(), Index{it.iteration},
                          [](Index i, const DeclaredBoundMeasure &m) { return i < m.iteration; });
     all.insert(at, {it.iteration, it.kkt_inf, it.barr_inf, it.econ_inf, it.icon_inf,
-                    this->declared_bound_violation(x)});
+                    this->declared_bound_violation(x), row_violation});
+}
+
+double hven::detail::IpmSolverImpl::declared_row_violation(const ConstKktVector &xsl,
+                                                           const ConstKktVector &rhs) const {
+    const Eigen::VectorXd &eps = this->nlp_->inequality_relaxation();
+    if (this->inequal_cons_ == 0 || eps.size() != this->inequal_cons_)
+        return 0.0;
+    const detail::ProblemScaling &g = this->grad_scaling_;
+    double worst = 0.0;
+    for (Index j = 0; j < this->inequal_cons_; ++j) {
+        double c = rhs.iq_cons()[j] - xsl.slacks()[j];
+        if (g.active)
+            c /= g.ineq_rows[j];
+        c += eps[j];
+        worst = hven::detail::nan_sticky_max(worst, c);
+    }
+    return worst;
 }
 
 double
@@ -1605,10 +1628,8 @@ hven::detail::IpmSolverImpl::declared_bound_violation(ConstEigenRef<Eigen::Vecto
     return worst;
 }
 
-double hven::detail::IpmSolverImpl::declared_bound_violation_of(const IpmIterate &it) const {
-    if (it.recovering ||
-        (this->bounds_ == nullptr && this->nlp_->internal_fixed_constraints() == 0))
-        return 0.0;
+const hven::detail::IpmSolverImpl::DeclaredBoundMeasure *
+hven::detail::IpmSolverImpl::declared_measure_of(const IpmIterate &it) const {
     // Bitwise, as caller_measures_of; the newest matching fill first.
     const auto same = [](double a, double b) {
         return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
@@ -1620,9 +1641,24 @@ double hven::detail::IpmSolverImpl::declared_bound_violation_of(const IpmIterate
     while (m != all.begin() && (--m)->iteration == it.iteration) {
         if (same(m->kkt_inf, it.kkt_inf) && same(m->barr_inf, it.barr_inf) &&
             same(m->econ_inf, it.econ_inf) && same(m->icon_inf, it.icon_inf))
-            return m->violation;
+            return &*m;
     }
-    return std::numeric_limits<double>::quiet_NaN();
+    return nullptr;
+}
+
+double hven::detail::IpmSolverImpl::declared_bound_violation_of(const IpmIterate &it) const {
+    if (it.recovering ||
+        (this->bounds_ == nullptr && this->nlp_->internal_fixed_constraints() == 0))
+        return 0.0;
+    const DeclaredBoundMeasure *m = this->declared_measure_of(it);
+    return m != nullptr ? m->violation : std::numeric_limits<double>::quiet_NaN();
+}
+
+double hven::detail::IpmSolverImpl::declared_row_violation_of(const IpmIterate &it) const {
+    if (it.recovering || !this->nlp_->inequality_relaxed())
+        return 0.0;
+    const DeclaredBoundMeasure *m = this->declared_measure_of(it);
+    return m != nullptr ? m->row_violation : std::numeric_limits<double>::quiet_NaN();
 }
 
 void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, SolveStatus verdict,
@@ -1648,6 +1684,9 @@ void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, Solve
     const char *const whose = optimality_phase ? "" : "feasibility phase's ";
     const double box = this->declared_bound_violation_of(it);
     const bool box_refused = box >= tolerance;
+    const double row = this->declared_row_violation_of(it);
+    // Negation-safe: a NaN fails the test and is refused, never silently passed.
+    const bool row_refused = !(row < tolerance);
 
     // The caller-unit tests that failed, each with its value and its bound
     // (caller_unit_tests_pass).
@@ -1665,12 +1704,14 @@ void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, Solve
             test("stationarity", it.kkt_inf / scale, bounds.stationarity);
         test("the violation of an equality row", m->eq_viol, bounds.equality);
         test("the violation of an inequality row", m->iq_viol, bounds.inequality);
+        if (!row_refused)
+            test("the violation of a declared inequality row", row, bounds.inequality);
         if (!box_refused)
             test("the violation of a declared variable bound", box, bounds.inequality);
         test("complementarity", it.barr_inf / scale, bounds.complementarity);
     }
 
-    if (box_refused) {
+    if (box_refused && !row_refused) {
         this->label_refusal_ = fmt::format("; the point violates a declared variable bound by "
                                            "{:.3g}, above the {}tolerance {:.3g}",
                                            box, tier, tolerance);
@@ -1684,6 +1725,34 @@ void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, Solve
             this->label_refusal_ += fmt::format(
                 " (bound_relax_factor moved the bound), and in the caller's units {}", caller);
         }
+    } else if (row_refused && !box_refused) {
+        this->label_refusal_ = fmt::format("; the point violates a declared inequality row by "
+                                           "{:.3g}, above the {}tolerance {:.3g}",
+                                           row, tier, tolerance);
+        if (caller.empty()) {
+            if (!this->caller_units_tested_ || m != nullptr)
+                this->label_refusal_ +=
+                    fmt::format(", and meets the {}other {}tolerances", whose, tier);
+            this->label_refusal_ += ": bound_relax_factor moved the row";
+        } else {
+            this->label_refusal_ += fmt::format(
+                " (bound_relax_factor moved the row), and in the caller's units {}", caller);
+        }
+    } else if (box_refused && row_refused) {
+        this->label_refusal_ = fmt::format(
+            "; the point violates a declared variable bound by {:.3g}, above the {}tolerance "
+            "{:.3g}, and a declared inequality row by {:.3g}, above the same tolerance",
+            box, tier, tolerance, row);
+        if (caller.empty()) {
+            if (!this->caller_units_tested_ || m != nullptr)
+                this->label_refusal_ +=
+                    fmt::format(", and meets the {}other {}tolerances", whose, tier);
+            this->label_refusal_ += ": bound_relax_factor moved the bound and the row";
+        } else {
+            this->label_refusal_ += fmt::format(
+                " (bound_relax_factor moved the bound and the row), and in the caller's units {}",
+                caller);
+        }
     } else if (!caller.empty()) {
         this->label_refusal_ = fmt::format("; the point meets the {}{}tolerances in the scaled "
                                            "problem, but in the caller's units {}",
@@ -1692,8 +1761,10 @@ void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, Solve
 }
 
 double hven::detail::IpmSolverImpl::tested_feasibility(const IpmIterate &it) const {
-    return hven::detail::nan_sticky_max(hven::detail::nan_sticky_max(it.econ_inf, it.icon_inf),
-                                        this->declared_bound_violation_of(it));
+    return hven::detail::nan_sticky_max(
+        hven::detail::nan_sticky_max(it.econ_inf, it.icon_inf),
+        hven::detail::nan_sticky_max(this->declared_bound_violation_of(it),
+                                     this->declared_row_violation_of(it)));
 }
 
 const hven::detail::IpmSolverImpl::CallerUnitMeasures *
@@ -1730,6 +1801,7 @@ bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
     return dual <= bounds.stationarity && m->eq_viol <= bounds.equality &&
            m->iq_viol <= bounds.inequality &&
            this->declared_bound_violation_of(it) <= bounds.inequality &&
+           this->declared_row_violation_of(it) <= bounds.inequality &&
            compl_inf <= bounds.complementarity;
 }
 
@@ -1755,6 +1827,7 @@ bool hven::detail::IpmSolverImpl::iterate_acceptable(const IpmIterate &it) const
     return interior_point_iterate_acceptable(it, bounds.stationarity, bounds.equality,
                                              bounds.inequality, bounds.complementarity) &&
            this->declared_bound_violation_of(it) < bounds.inequality &&
+           this->declared_row_violation_of(it) < bounds.inequality &&
            this->caller_unit_tests_pass(it, bounds);
 }
 
@@ -2659,11 +2732,12 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
         // necessarily yields NOTCONVERGED.
     }
 
-    // The declared variable bounds, last: the four measures above are taken at the bounds the
-    // barrier was given, which bound_relax_factor moved outward. Variables are not scaled, so the
-    // measure is the caller's as it stands.
+    // The declared bounds and inequality rows, last: the four measures above are taken at the
+    // values the barrier was given, which bound_relax_factor moved outward. Variables are not
+    // scaled; the row measure is in the caller's units.
     if (KKTFeas && EConFeas && IConFeas && BarFeas &&
         this->declared_bound_violation_of(last) < opts_.common.feasibility_tol &&
+        this->declared_row_violation_of(last) < opts_.common.feasibility_tol &&
         this->caller_unit_tests_pass(last, caller_convergence_bounds())) {
         Flag = SolveStatus::kOptimal;
         return Flag;
@@ -7997,17 +8071,25 @@ void hven::detail::IpmSolverImpl::capture_completed_warm_start() {
     // extension and the core cannot disagree about the width of the row space
     // they describe.
     if (this->bounds_ && !this->solve_exit_restoration_active_) {
-        Eigen::VectorXd declared_iq_values;
-        WarmExtension polish;
+        Eigen::VectorXd iq_values;
         if (!declared_block(hven::detail::engine_rows(this->result_).ci, this->nlp_->inequal_cons_,
-                            declared_iq_values) ||
-            !this->build_polish_extension(declared_iq_values, polish)) {
+                            iq_values)) {
+            skip_capture();
+            return;
+        }
+        // The crossover reads which rows are active from multiplier times row value, so it gets
+        // the rows the solve converged on, g_j - d_j; every other reader gets the declared ones.
+        if (const Eigen::VectorXd &relaxation = this->nlp_->inequality_relaxation();
+            this->nlp_->inequality_relaxed() && relaxation.size() == iq_values.size())
+            iq_values -= relaxation;
+        WarmExtension polish;
+        if (!this->build_polish_extension(iq_values, polish)) {
             skip_capture();
             return;
         }
         // Rows that could not be evaluated are none: the next solve refuses an extension that
         // holds a NaN, and the core blocks need no row.
-        if (detail::all_finite(declared_iq_values))
+        if (detail::all_finite(iq_values))
             detail::WarmStartAccess::extensions(captured).push_back(std::move(polish));
     }
 
@@ -8344,16 +8426,17 @@ void hven::detail::IpmSolverImpl::install_inequality_relaxation() {
         this->nlp_->set_inequality_relaxation(Eigen::VectorXd());
         return;
     }
-    // Ipopt's cap is its constr_viol_tol (1e-4, the unscaled termination bound
-    // caller_unit_tests_pass applies); its relaxation runs on the unscaled bounds, before the
-    // NLP scaling, as assemble() applies eps before the row factor.
-    constexpr double kRelaxationCap = 1e-4;
+    // Same cap as the variable bounds (configure_variable_treatment): Ipopt's
+    // constr_viol_tol cap of 1e-4 lowered to the solve's feasibility tolerance. The relaxation
+    // runs on the unscaled rows, before the NLP scaling, as assemble() applies eps before the
+    // row factor.
+    const double cap = std::min(kMaxBoundShift, opts_.common.feasibility_tol);
     const Eigen::VectorXd &b = this->nlp_->source_iq_bounds_;
     const bool have_bounds = b.size() == this->inequal_cons_;
     Eigen::VectorXd eps(this->inequal_cons_);
     for (Index j = 0; j < this->inequal_cons_; ++j) {
         const double bound = have_bounds ? b[j] : 0.0;
-        eps[j] = std::min(kRelaxationCap, f * std::max(1.0, std::abs(bound)));
+        eps[j] = std::min(cap, f * std::max(1.0, std::abs(bound)));
     }
     this->nlp_->set_inequality_relaxation(eps);
 }
@@ -9266,6 +9349,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         // value the call would report if this were its last phase.
         this->result_.status =
             resolve_ipm_phase_status(this->result_.status, this->last_stop_reason_);
+        if (this->result_.status == SolveStatus::kInfeasible && this->nlp_->inequality_relaxed()) {
+            this->label_refusal_ += "; the relaxed rows were used: bound_relax_factor moved them";
+        }
         {
             IpmPhaseReport &report =
                 this->result_.phases[static_cast<std::size_t>(current_phase_idx)];

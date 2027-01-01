@@ -4,6 +4,9 @@
 
 #### What changes for you
 
+- Interior-point engine, experimental `ipm.relax_inequality_rows`: a solve no longer ends `optimal`
+  when an inequality row is violated, as you declared it, by more than `feasibility_tol`. The row
+  relaxation is capped by `feasibility_tol`, and a refused point's message says why.
 - Interior-point engine, MKL: the default `linear.dense_policy` (`kAuto`) now looks at the entries
   of the KKT system as well as at its dimension. Some sparse systems of dimension 167 or less now
   use sparse factorization, and full systems through dimension 220 use dense factorization (before:

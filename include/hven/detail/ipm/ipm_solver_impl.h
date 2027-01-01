@@ -1075,9 +1075,9 @@ class IpmSolverImpl {
     void install_gradient_scaling(const Eigen::VectorXd &x);
     /// The experimental `ipm.relax_inequality_rows` (W&B 2006 (35) on the rows; Ipopt's
     /// OrigIpoptNLP::relax_bounds on d_L/d_U): row j is relaxed by
-    /// min(1e-4, bound_relax_factor * max(1, |b_j|)), b_j the declared bound it was formed against
-    /// (0 for rows stated as c_I(x) <= 0) and 1e-4 Ipopt's constr_viol_tol cap, in the caller's
-    /// units (before the gradient-scaling row factor). Off, or a zero factor, installs nothing.
+    /// min(1e-4, feasibility_tol, bound_relax_factor * max(1, |b_j|)), b_j the declared bound it
+    /// was formed against (0 for rows stated as c_I(x) <= 0), in the caller's units (before the
+    /// gradient-scaling row factor). Off, or a zero factor, installs nothing.
     void install_inequality_relaxation();
     /// Engine rows -> the caller's: lambda_caller = s o lambda_engine (the objective scale is
     /// divided out by the callers), c_caller = c_engine / s. No-op without row scaling. @p
@@ -1490,18 +1490,19 @@ class IpmSolverImpl {
     /// can be tighter than caller_convergence_bounds() (1, 1e-4, 1e-4, 1e-4).
     CallerUnitBounds caller_acceptable_bounds() const;
     /// The acceptable tier of one iterate: the scaled tolerances, the violation of the declared
-    /// variable bounds within the inequality tolerance and, under
+    /// variable bounds and inequality rows within the inequality tolerance and, under
     /// caller_units_tested_, the same tolerances in the caller's units.
     bool iterate_acceptable(const IpmIterate &it) const;
     /// The detail of the windowed acceptable exit: the consecutive-iterate count it read.
     std::string acceptable_window_detail() const;
 
-    /// One iterate's violation of the DECLARED variable bounds, which no IpmIterate field holds
-    /// (it is public). The iteration keeps every bound at the value the barrier was given, which
-    /// bound_relax_factor moved outward, so the row's own measures cannot see it. Written at the
-    /// end of fill_residual_info and fingerprinted by the four measures of the row it was taken
-    /// with, so a reader matches a row only to a fill at that row's point. Cleared at every
-    /// phase's start, kept in iteration order; empty when no variable has a bound.
+    /// One iterate's violations of the DECLARED variable bounds and inequality rows, which no
+    /// IpmIterate field holds (it is public). The iteration keeps every bound and row at the value
+    /// the barrier was given, which bound_relax_factor moved outward, so the row's own measures
+    /// cannot see it. Written at the end of fill_residual_info and fingerprinted by the four
+    /// measures of the row it was taken with, so a reader matches a row only to a fill at that
+    /// row's point. Cleared at every phase's start, kept in iteration order; empty when no
+    /// declared bound or row relaxation is measured.
     struct DeclaredBoundMeasure {
         Index iteration = -1;
         double kkt_inf = 0.0;
@@ -1509,20 +1510,34 @@ class IpmSolverImpl {
         double econ_inf = 0.0;
         double icon_inf = 0.0;
         double violation = 0.0;
+        double row_violation = 0.0;
     };
     mutable std::vector<DeclaredBoundMeasure> declared_bound_measures_;
     /// max(0, l - x, x - u) over the declared bounds of the variables the solver iterates on
     /// (an eliminated variable stands at its value): the box term of SolveResult::feasibility.
     /// NaN if any distance is. One pass over the bounds, no evaluation.
     double declared_bound_violation(ConstEigenRef<Eigen::VectorXd> x) const;
-    /// Records declared_bound_violation(@p x) for the row @p it, just filled at @p x.
-    void record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x, const IpmIterate &it) const;
+    /// max(0, c_I(x)) over the declared inequality rows, in the caller's units: the engine's
+    /// (relaxed, possibly scaled) row residual with the relaxation added back and the row factor
+    /// divided out; NaN if any row is. 0 when no row is relaxed.
+    double declared_row_violation(const ConstKktVector &xsl, const ConstKktVector &rhs) const;
+    /// Records the declared bound and row violations for the row @p it, just filled at @p x.
+    void record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x, const ConstKktVector &xsl,
+                                const ConstKktVector &rhs, const IpmIterate &it) const;
+    /// The declared measure recorded for the row @p it, or nullptr (restoration row, or no
+    /// matching fill).
+    const DeclaredBoundMeasure *declared_measure_of(const IpmIterate &it) const;
     /// The violation recorded for the row @p it. 0 on a restoration row (the phase converges on
     /// its own problem, and its verdict is never the solve's) and when no variable has a bound;
     /// NaN, which passes no test, for a row no fill produced.
     double declared_bound_violation_of(const IpmIterate &it) const;
+    /// The declared inequality row violation recorded for the row @p it. 0 on a restoration row,
+    /// when no row is relaxed, or when the relaxation is inert; NaN, which passes no test, for a
+    /// row no fill produced.
+    double declared_row_violation_of(const IpmIterate &it) const;
     /// The row's feasibility as the convergence test reads it: the largest of its equality and
-    /// inequality residuals and its violation of the declared variable bounds; NaN if any is.
+    /// inequality residuals and its violation of the declared variable bounds and rows; NaN if any
+    /// is.
     double tested_feasibility(const IpmIterate &it) const;
     /// Sets label_refusal_ for the row a phase returns with the verdict @p verdict. A feasibility
     /// phase's clause does not suggest that optimality was tested.
