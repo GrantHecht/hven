@@ -36,7 +36,6 @@
 #include <hven/detail/sqp/qp_row_limit.h>
 #include <hven/detail/sqp/sqp_engine_selection.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
-#include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/detail/warmstart/sqp_warm_state.h>
 
 #include "sqp_elastic_ladder.h"
@@ -104,7 +103,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // whose GRADIENT is not finite (judged on f and c alone), which the non-finite step rollback
     // below turns back into a rejection when it can.
     if (!mj.kkt.finite) {
-        return roll_back_or_end_at_nonfinite_point(st, mj, seam, iter);
+        return roll_back_nonfinite_step(st, mj, iter)
+                   ? MajorOutcome::kContinue
+                   : end_major_at_nonfinite_point(st, mj, seam, iter);
     }
 
     // THE FUNNEL IS SEEDED FROM THE FIRST MEASURABLE ITERATE, i.e.
@@ -238,86 +239,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // updates: the caller performs the radius growth, the iterate/multiplier
     // commit and the derivative refresh, all of which follow this emit.
     return MajorOutcome::kCommitAccepted;
-}
-
-SqpSolverImpl::MajorOutcome
-SqpSolverImpl::roll_back_or_end_at_nonfinite_point(SolveState &st, MajorState &mj,
-                                                   AssemblyEvalSeam &seam, Index iter) {
-    if (roll_back_nonfinite_step(st, mj, iter)) {
-        return MajorOutcome::kContinue;
-    }
-    // THE STOP REASON: the start point, or an iterate no rollback
-    // could turn back, with the quantity named.
-    st.limits.exit_reason =
-        at_start_point(st) ? StopReason::kNonFiniteStart : StopReason::kNonFiniteIterate;
-    st.limits.exit_detail = describe_nonfinite_point(st, iter);
-    st.iterate.derivative_failure.clear();
-    push_history(st, mj, mj.row);
-    // Unless the caller's switch returns the best iterate. The objective held here was read at
-    // this very point: where it exists it is reported, whatever scaling is on.
-    missing_at_return_ = MissingValues{true, !std::isfinite(st.iterate.ev.f), true};
-    st.record.out.status = SolveStatus::kNumericalError;
-    st.record.out.x = st.iterate.x;
-    detail::engine_rows(st.record.out).lambda_e = Vec::Zero(seam.me());
-    detail::engine_rows(st.record.out).lambda_i = Vec::Zero(seam.mi());
-    st.record.out.z = Vec::Zero(st.n);
-    // THE ONE EXIT THAT DOES NOT ROUTE THROUGH `finish`, so the two
-    // things that boundary does for a scaled solve are done here:
-    // the objective is mapped back to the caller's units, and
-    // the scaling report is written -- without which a scaled solve
-    // would report `active == false` on this exit alone. The
-    // multipliers need no map: they are cleared above, and the map of
-    // zero is zero. `out.z` likewise.
-    // An infinite objective is as unevaluated as a NaN one.
-    st.record.out.f = missing_at_return_.f      ? std::numeric_limits<double>::quiet_NaN()
-                      : st.solve_scaling.active ? st.iterate.ev.f / st.solve_scaling.obj
-                                                : st.iterate.ev.f;
-    record_scaling_report(st.record.out, st.solve_scaling, mj.kkt);
-    // NaN, every one of them: this exit is reached exactly because
-    // kkt.finite is false, and evaluate_kkt sets every residual to
-    // NaN there rather than to the 0.0 a running maximum over NaN
-    // entries would leave. The multipliers above are cleared for the
-    // same reason this is not: a cleared multiplier is "no evidence",
-    // and a zeroed residual would read as a converged one.
-    record_terminal_kkt(st.record.out, mj.kkt);
-    // No subproblem has ever been built here (this is a
-    // start-point condition -- see the caller's own note above),
-    // so there is no activity to attribute -- AND NO USABLE
-    // HAND-OFF AT ALL. The null `probe_ev`/`probe_x` is this
-    // exit's own signal to make_warm_start (its THE UNEVALUABLE
-    // EXIT note): no structure probe is attempted at a point the
-    // model has just reported it cannot evaluate, and the object
-    // comes back COLD (valid = false, hash 0) so that a caller
-    // retrying from a CORRECTED x0 gets its own point honoured
-    // instead of being pinned back onto this one. The fields
-    // overwritten below are still populated, for a caller that
-    // wants to inspect what the failed solve stood on.
-    st.record.out.sqp_warm_start = detail::SqpWarmAccess::wrap(make_warm_start(
-        seam, /*activity=*/nullptr, st.subproblem.qp,
-        /*qp_built=*/st.subproblem.qp_built, /*probe_ev=*/nullptr,
-        /*probe_x=*/nullptr, st.iterate.delta, st.record.last_dual_mu,
-        opts_.qp.primal_regularization, st.globalization.strategy.get(), engine_->hot_state()));
-    detail::SqpWarmState &native =
-        detail::SqpWarmAccess::mutable_state(st.record.out.sqp_warm_start);
-    native.x = st.record.out.x;
-    native.lambda_e = detail::engine_rows(st.record.out).lambda_e;
-    native.lambda_i = detail::engine_rows(st.record.out).lambda_i;
-    native.z = st.record.out.z;
-    if (st.solve_scaling.active) {
-        // THE SAME DROP `finish` APPLIES, so this exit's object is
-        // symmetric with every other one a scaled solve emits.
-        // Nothing downstream reads these fields off a
-        // COLD object today -- `valid` is false here by construction --
-        // but "benign because a consumer happens not to look" is not a
-        // reason to leave scaled-space state sitting in a field whose
-        // contract says caller-scale, and a future consumer that
-        // inspects a failed solve's object would find it.
-        drop_scaled_space_state(native);
-    }
-    // ASSEMBLED, AND THE CALLER TAKES IT FROM HERE: the terminal
-    // exactly-once check and the move of `st.record.out` are the caller's, which
-    // is what keeps this the one exit that bypasses `finish`.
-    return MajorOutcome::kFinishManual;
 }
 
 // THE NON-FINITE STEP ROLLBACK. The strategy judges a trial on f and
@@ -737,176 +658,6 @@ void SqpSolverImpl::track_best(SolveState &st, MajorState &mj, AssemblyEvalSeam 
 }
 
 std::optional<SqpSolverImpl::MajorOutcome>
-SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                     Index iter, const SolveBudget &budget) {
-    // THE CALLER'S PROBE BUDGET (the 4-argument solve()'s own note
-    // has the contract). Evaluated HERE, beside the max_iter test and
-    // after `converged` is already known, which is what gives the
-    // budget its two defining properties: it never costs an answer
-    // already found (converged wins in the disjunction below), and it
-    // never buys another major (this pass has not built a subproblem
-    // yet).
-    const auto minors_spent = [&] {
-        return budget.max_minor_iterations && st.record.out.counters.qp_minor_iters +
-                                                      st.limits.ssn_budget_charge +
-                                                      st.limits.ipqp_budget_charge >=
-                                                  *budget.max_minor_iterations;
-    };
-    const bool probe_exhausted = !mj.converged && minors_spent();
-    // THE WORK AND TIME CEILINGS (CommonOptions), on the probe budget's terms:
-    // never costing an answer already found, never buying another major. Both
-    // are empty by default, and an empty limit reads nothing.
-    const auto work_spent = [&] {
-        return opts_.common.max_factorizations &&
-               st.record.out.counters.factorizations >= *opts_.common.max_factorizations;
-    };
-    const bool work_exhausted = !mj.converged && work_spent();
-    // THE RESTORATION PHASE'S STALL, on the sub-driver only: a work limit of
-    // the phase's own, labelled for the parent by `phase_.stall_fired`. The caller's
-    // ceiling wins the label when both hold.
-    const bool stall_exhausted = !mj.converged && !work_exhausted && mj.resto_stalled;
-    const auto time_spent = [&] {
-        return opts_.common.time_limit_seconds &&
-               seconds_since(st.limits.limit_clock_start) >= *opts_.common.time_limit_seconds;
-    };
-    const bool time_exhausted = !mj.converged && time_spent();
-    // THE EFFECTIVE MAJOR CAP, not opts_.max_iter. The
-    // restoration phase reads it too (check_restoration_allowed, set_phase_options,
-    // check_restored_point): a test that missed it there would let a capped solve enter
-    // restoration it has no budget for.
-    // THE LATCH JOINS THE CONJUNCTION, and this is the whole of
-    // "the stop is honoured before the next build_subproblem": this test
-    // already sits above the rebuild below, so an interrupt reaches the
-    // ORDINARY terminal exit at the CURRENT iterate without a subproblem being
-    // solved for it. `history.size() == major_iters + 1` therefore holds on an
-    // interrupted solve exactly as it does on a capped one.
-    // THE STOP TOKEN (SolveBudget::stop) joins it on the latch's
-    // terms: never costing an answer already found, never buying another major.
-    // A default token is a null test; a callback stop already latched wins the
-    // label.
-    const bool token_stop = !mj.converged && !st.limits.interrupted && budget.stop.stop_requested();
-    // THE GUARD'S STALL ends the solve on the limits' terms: never costing an answer
-    // already found, never buying another major.
-    const bool guard_stall_exhausted = !mj.converged && mj.guard_stalled;
-    // NO LIMIT WAS HIT: the stop, the probe/work/time ceilings, the phase's stall, the guard's
-    // stall and the effective cap.
-    const bool no_limit_hit =
-        !st.limits.interrupted && !token_stop && !probe_exhausted && !work_exhausted &&
-        !stall_exhausted && !time_exhausted && !guard_stall_exhausted &&
-        iter + st.record.out.counters.restoration_iters < st.limits.eff_max_iter;
-    // THE MOVE ONTO THE BOUNDS, after the work limits are polled: where only the bounds' price
-    // times distance keeps x from passing, the variables it charges are moved onto their sides
-    // and the whole test decides there. It costs one evaluation and no major.
-    if (!mj.converged && no_limit_hit && try_move_onto_bounds(st, mj, seam)) {
-        measure_iterate(st, mj, seam);
-        mark_lower_feasible_point(st, mj); // x is another one
-        mj.converged = true;
-    }
-    // x stands after an unjudged step: the prices are estimated again, once.
-    if (!mj.converged && no_limit_hit && st.iterate.x_stood && fit_standing_prices(st, mj, seam)) {
-        measure_iterate(st, mj, seam);
-        mj.converged = true;
-    }
-    // THE CHECK AT THE END (ask_at_end) comes before the exit. It buys a subproblem, so a limit
-    // that is reached and a stop that is pending are read although the test has passed, and the end
-    // stands without it. As long as no step was accepted from the end the test passes here again.
-    // Where no end is checked, a way down that is known is asked for all the same, in a smaller
-    // region (IterateState::way_down_here); without that the solve ends here.
-    const auto may_ask = [&] {
-        return !st.limits.interrupted && !budget.stop.stop_requested() && !minors_spent() &&
-               !work_spent() && !time_spent() &&
-               iter + st.record.out.counters.restoration_iters < st.limits.eff_max_iter;
-    };
-    if (mj.converged && end_is_checked()) {
-        kernel_counts_.end.word =
-            st.end_check.open ? detail::EndWord::kWayDownLeft : detail::EndWord::kNotVerified;
-        mj.is_end_check = !(st.end_check.open && st.end_check.at_floor) && may_ask();
-    } else if (mj.converged && st.iterate.way_down_here && !shrink_hits_floor(st.iterate.delta) &&
-               may_ask()) {
-        mj.converged = false;
-        mj.passed_before_asking = true;
-    }
-    if ((mj.converged && !mj.is_end_check) || st.limits.interrupted || token_stop ||
-        probe_exhausted || work_exhausted || stall_exhausted || time_exhausted ||
-        guard_stall_exhausted ||
-        iter + st.record.out.counters.restoration_iters >= st.limits.eff_max_iter) {
-        if ((st.limits.interrupted || token_stop) && !mj.converged) {
-            return end_major_on_stop(st, mj, token_stop);
-        }
-        mj.interrupted_exit = false;
-        mj.token_exit = false;
-        push_history(st, mj, mj.row);
-        if (probe_exhausted) {
-            // The one field that tells this exit apart from an
-            // ordinary max_iter one. Set BEFORE finish() so it
-            // reaches the returned counters and the ledger record.
-            st.record.out.counters.diagnostics.probe_budget_stops = 1;
-        }
-        // THE LIMIT LABEL. A probe-budget or factorization stop is a WORK limit,
-        // a deadline stop a TIME limit; precedence converged > interrupted >
-        // work > time > cap. The point returned is the current iterate either way.
-        if (!mj.converged) {
-            if (probe_exhausted || work_exhausted) {
-                st.limits.limit_exit = SolveStatus::kWorkLimit;
-            } else if (stall_exhausted) {
-                st.limits.limit_exit = SolveStatus::kWorkLimit;
-                phase_.stall_fired = true;
-            } else if (time_exhausted) {
-                st.limits.limit_exit = SolveStatus::kTimeLimit;
-            } else if (guard_stall_exhausted) {
-                st.limits.limit_exit = SolveStatus::kStalled;
-            }
-        }
-        // `!probe_exhausted`: a probe-budget stop takes the ORDINARY
-        // kIterationLimit exit below even under budgeted mode, because the
-        // two budgets promise opposite things -- see the 4-argument
-        // solve()'s note, part 4.
-        // `!mj.interrupted_exit` joins the guard for the reason the probe
-        // budget's `!probe_exhausted` is there: an interrupt is a stop at the
-        // CURRENT point, and common.return_best's best-by-(h, f) substitution would
-        // hand back a different iterate than the one the caller stopped on.
-        // Design section 2.5's precedence, in one expression:
-        // converged > interrupted > probe-exhausted > cap.
-        // WIDENED from the iteration cap to the work and time limits: the limit
-        // status decides, by the shared rule. A probe-budget stop is not one (above).
-        // `st.record.best.snap_valid`: the restoration order may have captured nothing,
-        // and the phase then hands back its last point. The shared order captures the first
-        // measured pass, so on every other driver the conjunct is true here.
-        // `!guard_stall_exhausted`: the guard's stall reports the point the scaled test
-        // passed at, the one its caller-unit verdict is about.
-        if (!mj.converged && !probe_exhausted && !guard_stall_exhausted &&
-            st.record.best.snap_valid &&
-            detail::return_best_applies(opts_.common.return_best,
-                                        st.limits.limit_exit != SolveStatus::kOptimal
-                                            ? st.limits.limit_exit
-                                            : SolveStatus::kIterationLimit)) {
-            // BUDGETED MODE: the caller reports the best-by-(h, f) iterate
-            // rather than the last one, and computes `best_is_current` from
-            // `mj.row` and `st.record.best` -- both of which this major has finished
-            // writing -- before it runs the terminal check.
-            return MajorOutcome::kFinishBudgetBest;
-        }
-        // The ORDINARY terminal exit; `mj.converged` is what tells the caller
-        // whether it is kOptimal or kIterationLimit, and it is preserved on the
-        // bundle for exactly that read.
-        return MajorOutcome::kFinishCurrent;
-    }
-    return std::nullopt;
-}
-
-// THE STOP EXIT: the one exit of a major a stop ended, at the exit test above or on an abandoned
-// subproblem. `token` selects kStopRequested over
-// kCallbackStop. READ BEFORE THIS ROW'S OWN EVENT FIRES: a kStop returned on the
-// terminal row is a no-op, the exit and the verdict were already decided.
-SqpSolverImpl::MajorOutcome SqpSolverImpl::end_major_on_stop(SolveState &st, MajorState &mj,
-                                                             bool token) {
-    mj.interrupted_exit = true;
-    mj.token_exit = token;
-    push_history(st, mj, mj.row);
-    return MajorOutcome::kFinishCurrent;
-}
-
-std::optional<SqpSolverImpl::MajorOutcome>
 SqpSolverImpl::build_and_check_subproblem(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                           Index iter, std::optional<SqpMajorRow> &row_at_xk) {
     if (const auto end = refresh_subproblem(st, mj, seam, iter)) {
@@ -1098,44 +849,6 @@ SqpSolverImpl::check_subproblem_data(SolveState &st, MajorState &mj, AssemblyEva
     return std::nullopt;
 }
 
-// THE TERMINAL RECORD: an attempt that ENDS the solve -- a subproblem failure,
-// the trust-region floor, a restoration phase that ended the solve or a refused one -- would
-// otherwise sit on no record, since a record carries the attempt that reached its point and
-// no point follows. One more record is pushed at the SAME point, exactly like a rejected
-// attempt's: state unchanged, step members = the terminating attempt (step_norm 0). Reporting
-// only: no counter moves, and the latch a callback could set on this record's event is put
-// back -- the exit and its status were decided before the record existed.
-SqpSolverImpl::MajorOutcome SqpSolverImpl::record_final_attempt(SolveState &st, MajorState &mj,
-                                                                MajorOutcome outcome) {
-    push_history(st, mj, mj.row);
-    const bool interrupted = st.limits.interrupted;
-    const bool stop_return_best = st.limits.stop_return_best;
-    push_history(st, mj, mj.row);
-    ++st.record.terminal_rows;
-    st.limits.interrupted = interrupted;
-    st.limits.stop_return_best = stop_return_best;
-    return outcome;
-}
-
-SqpSolverImpl::MajorOutcome
-SqpSolverImpl::end_major_on_stopped_qp(SolveState &st, MajorState &mj, Index iter,
-                                       const std::optional<SqpMajorRow> &row_at_xk, bool counted,
-                                       bool time) {
-    st.record.out.counters.major_iters = iter;
-    if (counted && st.globalization.full_step_funnel != nullptr) {
-        --st.record.out.counters.diagnostics.full_step_majors;
-    }
-    mj.row = *row_at_xk;
-    mj.row_qp_mode = trace_mode_of(opts_.qp_mode);
-    if (!time)
-        return end_major_on_stop(st, mj, !st.limits.interrupted);
-    st.limits.limit_exit = SolveStatus::kTimeLimit;
-    push_history(st, mj, mj.row);
-    const bool best = st.record.best.snap_valid &&
-                      detail::return_best_applies(opts_.common.return_best, st.limits.limit_exit);
-    return best ? MajorOutcome::kFinishBudgetBest : MajorOutcome::kFinishCurrent;
-}
-
 std::optional<SqpSolverImpl::MajorOutcome>
 SqpSolverImpl::count_qp_work_and_check_stop(SolveState &st, MajorState &mj, Index iter,
                                             const QpSolveOverrides &overrides,
@@ -1149,11 +862,9 @@ SqpSolverImpl::count_qp_work_and_check_stop(SolveState &st, MajorState &mj, Inde
         ++st.record.out.counters.diagnostics.full_step_majors;
     }
     detail::accumulate_qp_counters(st.record.out.counters, mj.qs.counters);
-    if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
-        return end_major_on_stopped_qp(st, mj, iter, row_at_xk, true);
+    if (const auto end = end_major_if_stopped_in_qp(st, mj, iter, row_at_xk)) {
+        return *end;
     }
-    if (deadline_passed(st.limits.kernel_deadline))
-        return end_major_on_stopped_qp(st, mj, iter, row_at_xk, true, true);
 
     // THE CAP RETRY, BEHIND `SqpOptions::
     // qp_iteration_limit_retry` AND OFF BY DEFAULT. A `kIterationLimit` exit says the subproblem
@@ -1641,11 +1352,9 @@ SqpSolverImpl::answer_by_elastic_ladder(SolveState &st, MajorState &mj, Assembly
                                   .stop = elastic_stop(),
                                   .kernel = rung_kernel ? &*rung_kernel : nullptr,
                                   .row_units = &row_units});
-    if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
-        return end_major_on_stopped_qp(st, mj, iter, row_at_xk, true);
+    if (const auto end = end_major_if_stopped_in_qp(st, mj, iter, row_at_xk)) {
+        return *end;
     }
-    if (deadline_passed(st.limits.kernel_deadline))
-        return end_major_on_stopped_qp(st, mj, iter, row_at_xk, true, true);
     route.rho0_ceiling_hit = report.rho0_ceiling_hit;
     bool ladder_usable = report.usable;
 #ifdef HVEN_TESTING

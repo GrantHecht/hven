@@ -3056,10 +3056,9 @@ class SqpSolverImpl {
     /// Starts the step acceptance at the first point that could be measured.
     void start_globalization(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm);
 
-    /// The exit at a point where the model has no finite values, unless the step to it is taken
-    /// back.
-    MajorOutcome roll_back_or_end_at_nonfinite_point(SolveState &st, MajorState &mj,
-                                                     AssemblyEvalSeam &seam, Index iter);
+    /// The exit at a point where the model has no finite values.
+    MajorOutcome end_major_at_nonfinite_point(SolveState &st, MajorState &mj,
+                                              AssemblyEvalSeam &seam, Index iter);
 
     /// Offers the step of a failed subproblem as a trial; true where it was accepted.
     bool offer_failure_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
@@ -3091,6 +3090,16 @@ class SqpSolverImpl {
     MajorOutcome end_major_on_stopped_qp(SolveState &st, MajorState &mj, Index iter,
                                          const std::optional<SqpMajorRow> &row_at_xk, bool counted,
                                          bool time = false);
+
+    /// After a solved subproblem or ladder: the exit where a stop or the time limit cut it short.
+    /// `row_at_xk` is the row of this major before its subproblem.
+    std::optional<MajorOutcome>
+    end_major_if_stopped_in_qp(SolveState &st, MajorState &mj, Index iter,
+                               const std::optional<SqpMajorRow> &row_at_xk);
+
+    /// The exit where the same subproblem came up again after nothing was kept for it.
+    MajorOutcome end_major_on_repeated_subproblem(SolveState &st, MajorState &mj,
+                                                  const AssemblyEvalSeam &seam);
 
     /// The exit of a major that a stop ended.
     MajorOutcome end_major_on_stop(SolveState &st, MajorState &mj, bool token);

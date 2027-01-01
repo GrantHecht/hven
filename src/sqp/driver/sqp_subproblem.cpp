@@ -25,7 +25,6 @@
 #include <hven/core/errors.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_message.h>
-#include <hven/detail/solver/return_best.h>
 #include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/curvature_excess.h>
 #include <hven/detail/sqp/equality_basis.h>
@@ -530,32 +529,7 @@ SqpSolverImpl::handle_repeated_subproblem(SolveState &st, MajorState &mj, Assemb
         return MajorOutcome::kFinishCurrent;
     }
     if (!st.subproblem.asked.ask_afresh()) {
-        // A phase that has converged here and only the relative end test kept going can get no
-        // further: it ends as converged, and the parent asks its checks.
-        if (phase_.wrapper != nullptr && st.as_restoration.end_refusals > 0 &&
-            convergence_conjuncts(mj.kkt, mj.feasibility_gates())) {
-            mj.converged = true;
-            push_history(st, mj, mj.row);
-            return MajorOutcome::kFinishCurrent;
-        }
-        mj.repeated_qp = true;
-        st.limits.exit_detail =
-            "the same QP subproblem came up again with no step judged since, also "
-            "after one was solved with nothing kept from earlier subproblems";
-        // The restoration's own problem has other variables, rows and units than the caller's.
-        const std::string fails =
-            is_restoration_sub_driver_ ? std::string() : describe_failing_test(st, mj, seam);
-        if (!fails.empty()) {
-            st.limits.exit_detail += ": " + fails;
-        }
-        st.limits.limit_exit = SolveStatus::kStalled;
-        ++counter_on_use(st.record.out.counters.diagnostics.experimental,
-                         detail::kExpSlotSqpRepeatedQpEnds);
-        push_history(st, mj, mj.row);
-        return st.record.best.snap_valid &&
-                       detail::return_best_applies(opts_.common.return_best, st.limits.limit_exit)
-                   ? MajorOutcome::kFinishBudgetBest
-                   : MajorOutcome::kFinishCurrent;
+        return end_major_on_repeated_subproblem(st, mj, seam);
     }
     // ONCE MORE WITH NOTHING KEPT: at a point like this the answer can turn on the
     // factorizations, which the comparison does not hold, and on the kernel's labels. The walk
@@ -574,11 +548,6 @@ SqpSolverImpl::handle_repeated_subproblem(SolveState &st, MajorState &mj, Assemb
         kernel_rung_engine_->forget();
     }
     return std::nullopt;
-}
-
-bool SqpSolverImpl::end_is_checked() const noexcept {
-    return kernel_alone() && !is_restoration_sub_driver_ &&
-           opts_.hessian_mode == SqpHessianMode::kExact;
 }
 
 QpProblem build_subproblem(const NlpModel &model, const NlpEval &ev, const Vec &x,
