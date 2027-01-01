@@ -85,6 +85,7 @@ class FeasiblePointJudge;
 /// `~SqpSolver` is declared below and DEFINED in src/sqp/driver/sqp_solver.cpp; both sink classes
 /// are non-copyable and non-movable, so nothing else in this header instantiates their deleters.
 class EqualityBasis;
+struct SecondOrderCheckResult;
 
 /// @brief Evaluates the model once at `x`: f, grad f, cE, cI, Je and Ji.
 /// @param model The problem.
@@ -2684,6 +2685,16 @@ class SqpSolverImpl {
     MajorOutcome run_major(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
+
+    /// Whether the point that refuted the carried rows lies lower over every row too.
+    bool lower_over_every_row(AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
+                              const RestorationPhase &ph, SqpCounters &c,
+                              detail::SecondOrderCheckResult &so);
+
+    /// One second-order check, over every row or over the rows that the phase carried.
+    detail::SecondOrderCheckResult run_check(SolveState &st, AssemblyEvalSeam &seam,
+                                             NlpModelAssembly &bridge, const RestorationPhase &ph,
+                                             SqpCounters &c, bool exact_hessian, bool every_row);
 
     /// The status and the reason of a restoration that ends the solve.
     void decide_restoration_status(SolveState &st, AssemblyEvalSeam &seam, NlpModelAssembly &bridge,

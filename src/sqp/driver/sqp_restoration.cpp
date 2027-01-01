@@ -1098,6 +1098,94 @@ void SqpSolverImpl::restart_regularized(SolveState &st, NlpModelAssembly &bridge
     }
 }
 
+detail::SecondOrderCheckResult SqpSolverImpl::run_check(SolveState &st, AssemblyEvalSeam &seam,
+                                                        NlpModelAssembly &bridge,
+                                                        const RestorationPhase &ph, SqpCounters &c,
+                                                        bool exact_hessian, bool every_row) {
+    detail::SecondOrderCheckInput check;
+    check.model = every_row ? &bridge.model() : ph.resto_base;
+    check.x = ph.reading.x;
+    check.lambda_e = every_row ? ph.reading.lambda_e : detail::engine_rows(ph.rs).lambda_e;
+    check.lambda_i = detail::engine_rows(ph.rs).lambda_i;
+    check.feas_tol = opts_.common.feasibility_tol;
+    check.stationarity_tol = opts_.common.optimality_tol;
+    check.column_units = column_units_;
+    check.exact_hessian = exact_hessian;
+    check.threads = opts_.common.threads;
+    if (opts_.common.max_factorizations) {
+        check.factorizations_left =
+            std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
+    }
+    // LIMITS (no entry exemption): a stop, a deadline or an exhausted factorization budget
+    // in force when the check is due ends the solve with it, as one arriving later does.
+    // ONE RULE FOR EVERY STOP SOURCE: a token requested on the phase's converged terminal
+    // row and a callback's kStop / kStopReturnBest returned on it (the latch
+    // `st.interrupted`) are the same stop in force.
+    check.poll = [&st, this] {
+        if (st.interrupted || st.stop_token.stop_requested()) {
+            return detail::SecondOrderLimit::kStop;
+        }
+        if (opts_.common.time_limit_seconds &&
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - st.limit_clock_start)
+                    .count() >= *opts_.common.time_limit_seconds) {
+            return detail::SecondOrderLimit::kTime;
+        }
+        return detail::SecondOrderLimit::kNone;
+    };
+    // The rows and Jacobians the reading already holds, on the checked rows and in
+    // the caller's row units the phase ran in: no evaluation is spent on them.
+    NlpEval at_x = ph.reading.ev;
+    seam.to_caller_scale(at_x);
+    if (!every_row) {
+        at_x.ce = ph.resto_rows->restrict(at_x.ce);
+        at_x.Je = ph.resto_rows->restrict(at_x.Je);
+    }
+    check.at_x = &at_x;
+    const auto check_start = std::chrono::steady_clock::now();
+    detail::SecondOrderCheckResult so;
+    const auto fold_check_work = [&] {
+        st.out.timing.restoration_second_order_seconds +=
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start).count();
+        c.factorizations += so.factorizations;
+        c.diagnostics.restoration_second_order_factorizations += so.factorizations;
+        c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
+        c.evals_full += so.full_evals;
+        c.diagnostics.evals_values += so.value_evals;
+        c.diagnostics.eval_hess_calls += so.hessian_evals;
+    };
+    {
+        // The work of a check an exception leaves is this solve's too; the check itself is
+        // not counted, for it had no outcome.
+        const OnUnwind fold_on_exception{fold_check_work, true};
+        detail::check_restoration_second_order(check, so);
+    }
+    fold_check_work();
+    return so;
+}
+
+// BUT A LOWER POINT IS KEPT: the point that refuted the retained rows can lie lower over
+// every row too, beyond a rise, where this one is a local minimum over every row. It is
+// kept if and only if the violation over every row, in the caller's units, is strictly
+// below the one here; a tie, or a value there that is not finite, is not. The phase then
+// goes on from it over every row, and what that ends with is tested like any other end. THE
+// END OF THE LOOP rests on the limits, not on the descent: a kept point is an escape, and
+// the run over every row has no retained rows, so an entry keeps one at most.
+bool SqpSolverImpl::lower_over_every_row(AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
+                                         const RestorationPhase &ph, SqpCounters &c,
+                                         detail::SecondOrderCheckResult &so) {
+    NlpEval rows = ph.reading.ev;
+    seam.to_caller_scale(rows);
+    const double h_here = constraint_violation_l1(rows);
+    ++c.diagnostics.evals_values; // attempted
+    const double h_there = detail::restoration_violation_l1(bridge.model(), so.x_escape);
+    if (!(h_there < h_here)) {
+        return false;
+    }
+    so.h0 = h_here;
+    so.h_escape = h_there;
+    return true;
+}
+
 void SqpSolverImpl::check_restored_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                          NlpModelAssembly &bridge, Index iter,
                                          RestorationPhase &ph) {
@@ -1123,101 +1211,19 @@ void SqpSolverImpl::check_restored_point(SolveState &st, MajorState &mj, Assembl
         }
         const bool exact_hessian =
             opts_.hessian_mode == SqpHessianMode::kExact && ph.resto_base->has_hessian();
-        const auto run_check = [&](bool every_row) {
-            detail::SecondOrderCheckInput check;
-            check.model = every_row ? &bridge.model() : ph.resto_base;
-            check.x = ph.reading.x;
-            check.lambda_e = every_row ? ph.reading.lambda_e : detail::engine_rows(ph.rs).lambda_e;
-            check.lambda_i = detail::engine_rows(ph.rs).lambda_i;
-            check.feas_tol = opts_.common.feasibility_tol;
-            check.stationarity_tol = opts_.common.optimality_tol;
-            check.column_units = column_units_;
-            check.exact_hessian = exact_hessian;
-            check.threads = opts_.common.threads;
-            if (opts_.common.max_factorizations) {
-                check.factorizations_left =
-                    std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
-            }
-            // LIMITS (no entry exemption): a stop, a deadline or an exhausted factorization budget
-            // in force when the check is due ends the solve with it, as one arriving later does.
-            // ONE RULE FOR EVERY STOP SOURCE: a token requested on the phase's converged terminal
-            // row and a callback's kStop / kStopReturnBest returned on it (the latch
-            // `st.interrupted`) are the same stop in force.
-            check.poll = [&st, this] {
-                if (st.interrupted || st.stop_token.stop_requested()) {
-                    return detail::SecondOrderLimit::kStop;
-                }
-                if (opts_.common.time_limit_seconds &&
-                    std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                                  st.limit_clock_start)
-                            .count() >= *opts_.common.time_limit_seconds) {
-                    return detail::SecondOrderLimit::kTime;
-                }
-                return detail::SecondOrderLimit::kNone;
-            };
-            // The rows and Jacobians the reading already holds, on the checked rows and in
-            // the caller's row units the phase ran in: no evaluation is spent on them.
-            NlpEval at_x = ph.reading.ev;
-            seam.to_caller_scale(at_x);
-            if (!every_row) {
-                at_x.ce = ph.resto_rows->restrict(at_x.ce);
-                at_x.Je = ph.resto_rows->restrict(at_x.Je);
-            }
-            check.at_x = &at_x;
-            const auto check_start = std::chrono::steady_clock::now();
-            detail::SecondOrderCheckResult so;
-            const auto fold_check_work = [&] {
-                st.out.timing.restoration_second_order_seconds +=
-                    std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start)
-                        .count();
-                c.factorizations += so.factorizations;
-                c.diagnostics.restoration_second_order_factorizations += so.factorizations;
-                c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
-                c.evals_full += so.full_evals;
-                c.diagnostics.evals_values += so.value_evals;
-                c.diagnostics.eval_hess_calls += so.hessian_evals;
-            };
-            {
-                // The work of a check an exception leaves is this solve's too; the check itself is
-                // not counted, for it had no outcome.
-                const OnUnwind fold_on_exception{fold_check_work, true};
-                detail::check_restoration_second_order(check, so);
-            }
-            fold_check_work();
-            return so;
-        };
         // THE OUTCOME SPEAKS OF EVERY ROW. A pass over the retained rows does where every dropped
         // row holds to feasibility_tol: a satisfied row only narrows the critical cone and adds a
         // term >= 0 along it. A refutation does not carry over, for a dropped row can rise along
         // the direction. One check is counted, whatever it took.
         const bool every_row = !ph.resto_rows || dropped > opts_.common.feasibility_tol;
-        detail::SecondOrderCheckResult so = run_check(every_row);
+        detail::SecondOrderCheckResult so =
+            run_check(st, seam, bridge, ph, c, exact_hessian, every_row);
         const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
         const bool escape_left =
             ph.escapes_this_entry < opts_.advanced.max_restoration_escapes && left > 0;
-        // BUT A LOWER POINT IS KEPT: the point that refuted the retained rows can lie lower over
-        // every row too, beyond a rise, where this one is a local minimum over every row. It is
-        // kept if and only if the violation over every row, in the caller's units, is strictly
-        // below the one here; a tie, or a value there that is not finite, is not. The phase then
-        // goes on from it over every row, and what that ends with is tested like any other end. THE
-        // END OF THE LOOP rests on the limits, not on the descent: a kept point is an escape, and
-        // the run over every row has no retained rows, so an entry keeps one at most.
-        const auto lower_over_every_row = [&] {
-            NlpEval rows = ph.reading.ev;
-            seam.to_caller_scale(rows);
-            const double h_here = constraint_violation_l1(rows);
-            ++c.diagnostics.evals_values; // attempted
-            const double h_there = detail::restoration_violation_l1(bridge.model(), so.x_escape);
-            if (!(h_there < h_here)) {
-                return false;
-            }
-            so.h0 = h_here;
-            so.h_escape = h_there;
-            return true;
-        };
         if (!every_row && so.outcome == detail::SecondOrderOutcome::kRefuted &&
-            !(escape_left && lower_over_every_row())) {
-            so = run_check(true);
+            !(escape_left && lower_over_every_row(seam, bridge, ph, c, so))) {
+            so = run_check(st, seam, bridge, ph, c, exact_hessian, true);
         }
         ++c.diagnostics.restoration_second_order_checks;
         const bool refuted = so.outcome == detail::SecondOrderOutcome::kRefuted;
