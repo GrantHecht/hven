@@ -604,6 +604,61 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
     }
 }
 
+void SqpSolverImpl::set_result_residuals(SqpResult &out, const DeclaredDiagnosticsStash &declared,
+                                         bool bound_prices_reformed) {
+    // THE PRIMAL HALF, unconditionally: `feasibility`
+    // and the two blocks read ce, ci, x and the declared box, not one
+    // price between them, so nothing that happens to a multiplier after
+    // the stash was taken can make them describe a different point.
+    detail::engine_rows(out).feasibility_e = declared.d.feasibility_e;
+    detail::engine_rows(out).feasibility_i = declared.d.feasibility_i;
+    out.feasibility =
+        detail::combine_feasibility(declared.d.feasibility_e, declared.d.feasibility_i);
+    detail::engine_rows(out).ce = declared.ce;
+    detail::engine_rows(out).ci = declared.ci;
+    // THE DUAL HALF ONLY WHEN IT DESCRIBES THE PRICES THIS CALL RETURNS.
+    // Two things move a price between a stash and this
+    // line -- the scaling layer's engine->caller map and the sign sweep -- and a
+    // third clears the multipliers outright (the failed-restoration-
+    // evaluation arm, which marks its stash `duals_measured == false`).
+    // Where the prices moved and no measurement at the moved ones exists,
+    // `stationarity` and `complementarity` are UNMEASURED at the returned duals
+    // and say so; they are never reported at prices the caller is not being
+    // handed. The sign sweep's move is measured in the stash (below). On the scaled arm the
+    // re-measurement above was taken at the exported prices outright, so
+    // this holds there by construction rather than by comparison.
+    //
+    // This is what retires an earlier caveat in sqp_solver_types.h. The old
+    // ENGINE measurements (`sqp_stationarity` and friends) keep their own
+    // pre-sweep disclosure, which is theirs to make; the shared contract
+    // does not inherit it.
+    const bool duals_are_the_returned_ones =
+        declared.duals_measured &&
+        declared.lambda_i_at.size() == detail::engine_rows(out).lambda_i.size() &&
+        declared.z_at.size() == out.z.size() &&
+        (declared.lambda_i_at.array() == detail::engine_rows(out).lambda_i.array()).all() &&
+        (declared.z_at.array() == out.z.array()).all();
+    // OR AT THE SWEPT PRICES the stash measured for exactly this case: the
+    // sign sweep is the one thing that moves a price on the unscaled arm, and the stash
+    // already holds the dual half at the vector it exports.
+    const bool duals_are_the_swept_ones =
+        !duals_are_the_returned_ones && declared.swept_measured &&
+        declared.z_at.size() == out.z.size() &&
+        declared.lambda_i_swept_at.size() == detail::engine_rows(out).lambda_i.size() &&
+        (declared.lambda_i_swept_at.array() == detail::engine_rows(out).lambda_i.array()).all() &&
+        (declared.z_at.array() == out.z.array()).all();
+    if (bound_prices_reformed) {
+        out.stationarity = declared.stationarity_reformed;
+        out.complementarity = declared.complementarity_reformed;
+    } else if (duals_are_the_returned_ones) {
+        out.stationarity = declared.d.stationarity;
+        out.complementarity = declared.d.complementarity;
+    } else if (duals_are_the_swept_ones) {
+        out.stationarity = declared.stationarity_swept;
+        out.complementarity = declared.complementarity_swept;
+    }
+}
+
 SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStatus status,
                                 const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                                 const SqpKkt &kkt, double f, detail::SqpWarmState warm,
@@ -895,59 +950,9 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         caller_scale_declared.measured ? caller_scale_declared : stash;
     // NEVER THE STASH on a scaled solve: it is in the engine's units.
     if (declared.measured && (!sc.active || caller_scale_declared.measured)) {
-        // THE PRIMAL HALF, unconditionally: `feasibility`
-        // and the two blocks read ce, ci, x and the declared box, not one
-        // price between them, so nothing that happens to a multiplier after
-        // the stash was taken can make them describe a different point.
-        detail::engine_rows(out).feasibility_e = declared.d.feasibility_e;
-        detail::engine_rows(out).feasibility_i = declared.d.feasibility_i;
-        out.feasibility =
-            detail::combine_feasibility(declared.d.feasibility_e, declared.d.feasibility_i);
-        detail::engine_rows(out).ce = declared.ce;
-        detail::engine_rows(out).ci = declared.ci;
-        // THE DUAL HALF ONLY WHEN IT DESCRIBES THE PRICES THIS CALL RETURNS.
-        // Two things move a price between a stash and this
-        // line -- the scaling layer's engine->caller map and the sign sweep -- and a
-        // third clears the multipliers outright (the failed-restoration-
-        // evaluation arm, which marks its stash `duals_measured == false`).
-        // Where the prices moved and no measurement at the moved ones exists,
-        // `stationarity` and `complementarity` are UNMEASURED at the returned duals
-        // and say so; they are never reported at prices the caller is not being
-        // handed. The sign sweep's move is measured in the stash (below). On the scaled arm the
-        // re-measurement above was taken at the exported prices outright, so
-        // this holds there by construction rather than by comparison.
-        //
-        // This is what retires an earlier caveat in sqp_solver_types.h. The old
-        // ENGINE measurements (`sqp_stationarity` and friends) keep their own
-        // pre-sweep disclosure, which is theirs to make; the shared contract
-        // does not inherit it.
-        const bool duals_are_the_returned_ones =
-            declared.duals_measured &&
-            declared.lambda_i_at.size() == detail::engine_rows(out).lambda_i.size() &&
-            declared.z_at.size() == out.z.size() &&
-            (declared.lambda_i_at.array() == detail::engine_rows(out).lambda_i.array()).all() &&
-            (declared.z_at.array() == out.z.array()).all();
-        // OR AT THE SWEPT PRICES the stash measured for exactly this case: the
-        // sign sweep is the one thing that moves a price on the unscaled arm, and the stash
-        // already holds the dual half at the vector it exports.
-        const bool duals_are_the_swept_ones =
-            !duals_are_the_returned_ones && declared.swept_measured &&
-            declared.z_at.size() == out.z.size() &&
-            declared.lambda_i_swept_at.size() == detail::engine_rows(out).lambda_i.size() &&
-            (declared.lambda_i_swept_at.array() == detail::engine_rows(out).lambda_i.array())
-                .all() &&
-            (declared.z_at.array() == out.z.array()).all();
-        if (bound_prices_reformed) {
-            out.stationarity = declared.stationarity_reformed;
-            out.complementarity = declared.complementarity_reformed;
-        } else if (duals_are_the_returned_ones) {
-            out.stationarity = declared.d.stationarity;
-            out.complementarity = declared.d.complementarity;
-        } else if (duals_are_the_swept_ones) {
-            out.stationarity = declared.stationarity_swept;
-            out.complementarity = declared.complementarity_swept;
-        }
+        set_result_residuals(out, declared, bound_prices_reformed);
     }
+
     // A SUCCESS STATUS HOLDS AT THE MULTIPLIERS THAT ARE RETURNED. The cut moves grad L by
     // Ji^T (cut - lambda_i): each price was inside the dual-sign tolerance, their sum over a shared
     // column need not be. The cut can break two conjuncts, stationarity and a bound's price times

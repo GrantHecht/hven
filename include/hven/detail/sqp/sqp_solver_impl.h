@@ -2687,6 +2687,10 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// The shared measures of the result, from a stash taken where the point was evaluated.
+    void set_result_residuals(SqpResult &out, const DeclaredDiagnosticsStash &declared,
+                              bool bound_prices_reformed);
+
     /// The phase's other outcome: the restored point is returned, or the entry point is put back.
     RestorationOutcome leave_phase_without_resume(SolveState &st, MajorState &mj,
                                                   AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
