@@ -2683,6 +2683,29 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// Offers the step of a failed subproblem as a trial; true where it was accepted.
+    bool offer_failure_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                            QpAnswerRoute &route);
+
+    /// Counts how the active set of the major's answer differs from the one before.
+    void census_answer(SolveState &st, MajorState &mj);
+
+    /// Writes the major's answer into its row.
+    void describe_answer(SolveState &st, MajorState &mj, const QpAnswerRoute &route);
+
+    /// Sends the message of a failed subproblem.
+    void note_qp_failure(SolveState &st, Index iter, const char *failure_s, bool ends_solve);
+
+    /// Counts a failed subproblem that ends an attempt and names it; null where it did not fail.
+    const char *count_qp_failure(SolveState &st, const MajorState &mj);
+
+    /// Takes a rung of the retry ladder: what it changes in the next solve, and the seed it leaves.
+    void take_rung(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter,
+                   RetryRung rung);
+
+    /// The next rung of the retry ladder, read and not taken.
+    RetryRung next_rung(SolveState &st, MajorState &mj);
+
     /// The kept end stands: the solve ends there.
     MajorOutcome end_stands(SolveState &st, MajorState &mj, detail::EndWord word);
 

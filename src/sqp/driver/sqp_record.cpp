@@ -1132,4 +1132,44 @@ void SqpSolverImpl::push_payload_to_restoration_sub() {
     }
 }
 
+// THE FAILED-SUBPROBLEM ACCOUNTING, ONE SPELLING: `map_status` folds
+// kIterationLimit and kNumericalError into one SolveStatus, so each failed subproblem that
+// ends an attempt is counted by what it was (`qp_maxiter_exits` / `qp_numerical_exits`) and
+// traced as one `subproblem_failure`. Every exit that returns on a failed main subproblem
+// goes through these two: the shared block below and the exhausted-elastic no-restoration
+// exit above it. `k` is the driver's run of failures after the exit was handled; a notice
+// while the solve goes on, a warning when it ends the solve.
+const char *SqpSolverImpl::count_qp_failure(SolveState &st, const MajorState &mj) {
+    switch (mj.qs.status) {
+    case QpStatus::kIterationLimit:
+        ++st.out.counters.diagnostics.qp_maxiter_exits;
+        return "iteration_limit";
+    case QpStatus::kNumericalError:
+    case QpStatus::kInexact: // resolved at the solve site; a failure if not
+        ++st.out.counters.diagnostics.qp_numerical_exits;
+        return "numerical_error";
+    case QpStatus::kOptimal:
+    case QpStatus::kInfeasible:
+        break;
+    }
+    return nullptr;
+}
+
+void SqpSolverImpl::census_answer(SolveState &st, MajorState &mj) {
+    // THE MODE-SELECTION TELEMETRY, here because THIS is where
+    // `qs` is this major's answer -- the same statement block that gives
+    // `region_limited` its meaning, which is the rule the six fields carry.
+    census_major_activity(st.qp, mj.qs, st.prev_ineq_active, st.prev_bound_state, st.activity_slack,
+                          mj.row);
+    st.prev_ineq_active = mj.qs.ineq_active;
+    st.prev_bound_state = mj.qs.bound_state;
+    st.out.counters.diagnostics.active_set_delta_total += mj.row.active_set_delta;
+    st.out.counters.diagnostics.active_set_delta_peak =
+        std::max(st.out.counters.diagnostics.active_set_delta_peak, mj.row.active_set_delta);
+    st.out.counters.diagnostics.weak_active_peak =
+        std::max(st.out.counters.diagnostics.weak_active_peak, mj.row.weak_active_rows);
+    st.out.counters.diagnostics.near_active_peak =
+        std::max(st.out.counters.diagnostics.near_active_peak, mj.row.near_active_rows);
+}
+
 } // namespace hven::detail
