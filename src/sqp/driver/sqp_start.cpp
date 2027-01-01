@@ -427,7 +427,7 @@ Index SqpSolverImpl::install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0
 bool SqpSolverImpl::warm_structure_matches(SolveState &st, AssemblyEvalSeam &seam,
                                            const detail::SqpWarmState &warm,
                                            const Vec &warm_point) {
-    SqpResult &out = st.out;
+    SqpResult &out = st.record.out;
     detail::ProblemScaling &solve_scaling = st.solve_scaling;
     const Index n = seam.n();
 
@@ -521,7 +521,7 @@ bool SqpSolverImpl::warm_ingest_allowed(const detail::SqpWarmState &warm,
 
 void SqpSolverImpl::resolve_start_level(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
                                         const detail::SqpWarmState &warm, Vec &warm_point) {
-    SqpResult &out = st.out;
+    SqpResult &out = st.record.out;
     detail::ProblemScaling &solve_scaling = st.solve_scaling;
     StartLevel &resolved_level = st.resolved_level;
 
@@ -715,18 +715,18 @@ void SqpSolverImpl::resolve_start_level(SolveState &st, AssemblyEvalSeam &seam, 
 
 bool SqpSolverImpl::ingest_warm_point(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
                                       const detail::SqpWarmState &warm, const Vec &warm_point) {
-    SqpResult &out = st.out;
+    SqpResult &out = st.record.out;
     detail::ProblemScaling &solve_scaling = st.solve_scaling;
     StartLevel &resolved_level = st.resolved_level;
-    Vec &x = st.x;
-    Vec &lambda_e = st.lambda_e;
-    Vec &lambda_i = st.lambda_i;
-    QpSolution &seed = st.seed;
-    bool &have_seed = st.have_seed;
-    bool &crash_pending = st.crash_pending;
-    double &delta = st.delta;
-    double &last_dual_mu = st.last_dual_mu;
-    double &ssn_prox_ingested = st.ssn_prox_ingested;
+    Vec &x = st.iterate.x;
+    Vec &lambda_e = st.iterate.lambda_e;
+    Vec &lambda_i = st.iterate.lambda_i;
+    QpSolution &seed = st.subproblem.seed;
+    bool &have_seed = st.subproblem.have_seed;
+    bool &crash_pending = st.subproblem.crash_pending;
+    double &delta = st.iterate.delta;
+    double &last_dual_mu = st.record.last_dual_mu;
+    double &ssn_prox_ingested = st.subproblem.ssn_prox_ingested;
     const Index n = seam.n();
 
     // THE TWO INGEST PREDICATES. `warm_ingest` means "the values were taken"
@@ -875,15 +875,15 @@ bool SqpSolverImpl::ingest_warm_point(SolveState &st, AssemblyEvalSeam &seam, co
 
 void SqpSolverImpl::evaluate_start(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
                                    bool warm_ingest) {
-    SqpResult &out = st.out;
+    SqpResult &out = st.record.out;
     detail::ProblemScaling &solve_scaling = st.solve_scaling;
     StartLevel &resolved_level = st.resolved_level;
-    Vec &x = st.x;
-    Vec &lambda_e = st.lambda_e;
-    Vec &lambda_i = st.lambda_i;
-    NlpEval &ev = st.ev;
-    bool &have_seed = st.have_seed;
-    bool &crash_pending = st.crash_pending;
+    Vec &x = st.iterate.x;
+    Vec &lambda_e = st.iterate.lambda_e;
+    Vec &lambda_i = st.iterate.lambda_i;
+    NlpEval &ev = st.iterate.ev;
+    bool &have_seed = st.subproblem.have_seed;
+    bool &crash_pending = st.subproblem.crash_pending;
 
     // ONE model evaluation per ITERATE, shared by the convergence test and
     // the subproblem (see NlpEval). After the first, every iterate's
@@ -901,7 +901,8 @@ void SqpSolverImpl::evaluate_start(SolveState &st, AssemblyEvalSeam &seam, const
         if (!is_restoration_sub_driver_) {
             throw;
         }
-        st.derivative_failure = std::string("EvaluationError in the model evaluation: ") + e.what();
+        st.iterate.derivative_failure =
+            std::string("EvaluationError in the model evaluation: ") + e.what();
         ev = unevaluable_bundle(seam);
     }
     ++out.counters.evals_full;
@@ -1009,11 +1010,11 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
                                   const detail::SqpWarmState &warm,
                                   std::unique_ptr<GlobalizationStrategy> strategy) {
     // POINTER IDENTITY, taken first: `full_step_funnel` will aim at this object.
-    st.strategy = std::move(strategy);
+    st.globalization.strategy = std::move(strategy);
 
     // The names this function knows the state by. ALIASES, not copies -- there
     // is one instance and it is `st`.
-    SqpResult &out = st.out;
+    SqpResult &out = st.record.out;
     // The experimental counters this solve's configuration owns (restoration's sub-driver solves
     // through the same body, so its store is activated by its own configuration).
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
@@ -1033,7 +1034,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
                            detail::experimental_counter_slot(4294967271u));
     }
 #endif
-    NlpEval &ev = st.ev;
+    NlpEval &ev = st.iterate.ev;
 
     const Index n = seam.n();
     st.n = n;
@@ -1064,15 +1065,16 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     resolve_start_level(st, seam, x0, warm, warm_point);
     bool warm_ingest = ingest_warm_point(st, seam, x0, warm, warm_point);
     evaluate_start(st, seam, x0, warm_ingest);
-    st.eqb.basis.reset(seam.me());
-    st.eqb.on = opts_.advanced.equality_basis && seam.me() > 0;
-    st.eqb.failures = &inner_failures_;
-    st.eqb.row_units = detail::caller_row_units(st.solve_scaling, nullptr).eq;
-    if (st.eqb.on && ev.all_finite && jacobian_values_finite(ev)) {
-        recompute_equality_basis(st.eqb, out.equality_basis, ev.Je, seam.lower(), seam.upper(), 0);
-        if (st.eqb.basis.reduces() && ipqp_staged_seed_.has_value() &&
+    st.subproblem.eqb.basis.reset(seam.me());
+    st.subproblem.eqb.on = opts_.advanced.equality_basis && seam.me() > 0;
+    st.subproblem.eqb.failures = &inner_failures_;
+    st.subproblem.eqb.row_units = detail::caller_row_units(st.solve_scaling, nullptr).eq;
+    if (st.subproblem.eqb.on && ev.all_finite && jacobian_values_finite(ev)) {
+        recompute_equality_basis(st.subproblem.eqb, out.equality_basis, ev.Je, seam.lower(),
+                                 seam.upper(), 0);
+        if (st.subproblem.eqb.basis.reduces() && ipqp_staged_seed_.has_value() &&
             ipqp_staged_seed_->lambda_e.size() == seam.me()) {
-            ipqp_staged_seed_->lambda_e = st.eqb.basis.fold(ipqp_staged_seed_->lambda_e);
+            ipqp_staged_seed_->lambda_e = st.subproblem.eqb.basis.fold(ipqp_staged_seed_->lambda_e);
             ipqp_staged_seed_->lambda_est_e = Vec::Zero(ipqp_staged_seed_->lambda_e.size());
         }
     }

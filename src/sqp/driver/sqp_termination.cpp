@@ -288,54 +288,57 @@ void SqpSolverImpl::prove_returned_infeasibility(const AssemblyEvalSeam &caller_
 }
 
 void SqpSolverImpl::put_back_row_values(const SolveState &st) const {
-    if (callback_rows_ != nullptr && st.ev.rows.size() > 0) {
-        detail::ProblemAccess::put_back_row_values(*callback_rows_, st.x, st.ev.rows);
+    if (callback_rows_ != nullptr && st.iterate.ev.rows.size() > 0) {
+        detail::ProblemAccess::put_back_row_values(*callback_rows_, st.iterate.x,
+                                                   st.iterate.ev.rows);
     }
 }
 
 void SqpSolverImpl::keep_end(SolveState &st, const MajorState &mj) const {
     KeptEnd &end = st.end.here.emplace();
-    end.x = st.x;
-    end.lambda_e = st.lambda_e;
-    end.lambda_i = st.lambda_i;
-    end.ev = st.ev;
+    end.x = st.iterate.x;
+    end.lambda_e = st.iterate.lambda_e;
+    end.lambda_i = st.iterate.lambda_i;
+    end.ev = st.iterate.ev;
     end.kkt = mj.kkt;
     end.row = mj.row;
-    end.seed = st.seed;
-    end.have_seed = st.have_seed;
-    end.qp = std::move(st.qp);
-    st.subproblem_is_stale = true; // taken away, so it is built anew
-    end.qp_built = st.qp_built;
-    end.delta = st.delta;
-    end.last_dual_mu = st.last_dual_mu;
-    if (const auto *funnel = dynamic_cast<const FunnelStrategy *>(st.strategy.get())) {
+    end.seed = st.subproblem.seed;
+    end.have_seed = st.subproblem.have_seed;
+    end.qp = std::move(st.subproblem.qp);
+    st.subproblem.subproblem_is_stale = true; // taken away, so it is built anew
+    end.qp_built = st.subproblem.qp_built;
+    end.delta = st.iterate.delta;
+    end.last_dual_mu = st.record.last_dual_mu;
+    if (const auto *funnel =
+            dynamic_cast<const FunnelStrategy *>(st.globalization.strategy.get())) {
         end.funnel = *funnel;
     }
-    end.infeasibility_second_order = st.out.infeasibility_second_order;
-    end.moved_onto_bounds = st.moved_onto_bounds;
+    end.infeasibility_second_order = st.record.out.infeasibility_second_order;
+    end.moved_onto_bounds = st.iterate.moved_onto_bounds;
 }
 
 void SqpSolverImpl::put_back_end(SolveState &st, MajorState &mj, KeptEnd &&end) {
-    st.x = std::move(end.x);
-    st.lambda_e = std::move(end.lambda_e);
-    st.lambda_i = std::move(end.lambda_i);
-    st.ev = std::move(end.ev);
+    st.iterate.x = std::move(end.x);
+    st.iterate.lambda_e = std::move(end.lambda_e);
+    st.iterate.lambda_i = std::move(end.lambda_i);
+    st.iterate.ev = std::move(end.ev);
     mj.kkt = std::move(end.kkt);
     mj.row = std::move(end.row);
     mj.converged = true;
     mj.interrupted_exit = false;
     mj.token_exit = false;
-    st.seed = std::move(end.seed);
-    st.have_seed = end.have_seed;
-    st.qp = std::move(end.qp);
-    st.qp_built = end.qp_built;
-    st.delta = end.delta;
-    st.last_dual_mu = end.last_dual_mu;
-    if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.strategy.get()); funnel && end.funnel) {
+    st.subproblem.seed = std::move(end.seed);
+    st.subproblem.have_seed = end.have_seed;
+    st.subproblem.qp = std::move(end.qp);
+    st.subproblem.qp_built = end.qp_built;
+    st.iterate.delta = end.delta;
+    st.record.last_dual_mu = end.last_dual_mu;
+    if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.globalization.strategy.get());
+        funnel && end.funnel) {
         *funnel = *end.funnel;
     }
-    st.out.infeasibility_second_order = end.infeasibility_second_order;
-    st.moved_onto_bounds = end.moved_onto_bounds;
+    st.record.out.infeasibility_second_order = end.infeasibility_second_order;
+    st.iterate.moved_onto_bounds = end.moved_onto_bounds;
     put_back_row_values(st);
 }
 
@@ -428,23 +431,23 @@ detail::SqpWarmState SqpSolverImpl::make_warm_start(AssemblyEvalSeam &seam,
 void SqpSolverImpl::attach_best_iterate(const SolveState &st, SolveStatus status,
                                         SqpResult &out) const {
     out.best_iterate.reset();
-    if (!st.mb.snap_valid || status == SolveStatus::kOptimal ||
+    if (!st.record.mb.snap_valid || status == SolveStatus::kOptimal ||
         status == SolveStatus::kAcceptable) {
         return;
     }
-    out.best_iterate = st.mb.snap;
+    out.best_iterate = st.record.mb.snap;
     IterationSnapshot &best = *out.best_iterate;
     // The same export-boundary sign repair the primary point's inequality prices
     // get, so a best iterate returned as the primary carries what it would
     // carry on any other exit. Its disclosure counters are the primary's, not
     // the snapshot's, so the sweep's own are discarded.
-    Vec lambda_i = st.mb.rows_lambda_i;
+    Vec lambda_i = st.record.mb.rows_lambda_i;
     SsnCounters discarded;
     sweep_negative_face_prices(lambda_i, discarded);
     // Into the row space by the event's own maps.
-    detail::compose_event_lambda(callback_rows_, st.mb.rows_lambda_e, lambda_i, best.lambda);
-    detail::compose_event_rows(callback_rows_, best.x, st.mb.rows_ce, st.mb.rows_ci, best.g,
-                               best.row_violation);
+    detail::compose_event_lambda(callback_rows_, st.record.mb.rows_lambda_e, lambda_i, best.lambda);
+    detail::compose_event_rows(callback_rows_, best.x, st.record.mb.rows_ce, st.record.mb.rows_ci,
+                               best.g, best.row_violation);
     detail::split_bound_multipliers(best.z, best.z_lower, best.z_upper);
 }
 
@@ -476,25 +479,26 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
     // stationarity measure's units (SqpKkt::dual_sign) against the same optimality_tol.
     // (convergence_conjuncts: the four, shared with read_test.)
     mj.converged = convergence_conjuncts(mj.kkt, feasibility_gates);
-    const bool stood_still = std::exchange(st.stepped_zero, false) &&
-                             st.lambda_e == st.zero_step_lambda_e &&
-                             st.lambda_i == st.zero_step_lambda_i;
+    const bool stood_still = std::exchange(st.as_restoration.stepped_zero, false) &&
+                             st.iterate.lambda_e == st.as_restoration.zero_step_lambda_e &&
+                             st.iterate.lambda_i == st.as_restoration.zero_step_lambda_i;
     if (mj.converged && phase_.wrapper != nullptr && !stood_still &&
         !phase_may_end_here(st, seam)) {
         mj.converged = false;
     }
     // A PHASE JUDGED BY THE VIOLATION ENDS AT A FEASIBLE POINT (restoration.h): there is nothing
     // left to restore, whatever the multipliers in hand say.
-    if (phase_.by_violation && detail::restoration_phase_restored(
-                                   phase_.wrapper->original_violation_l1(st.x, st.ev.ce, st.ev.ci),
-                                   opts_.common.feasibility_tol)) {
+    if (phase_.by_violation &&
+        detail::restoration_phase_restored(
+            phase_.wrapper->original_violation_l1(st.iterate.x, st.iterate.ev.ce, st.iterate.ev.ci),
+            opts_.common.feasibility_tol)) {
         mj.converged = true;
     }
     see_lower_point(st, mj);
     if (st.end.kept && !st.end.open) {
-        SolveState::EndCheck::Since &since = st.end.since;
-        since.falling = st.ev.f < since.least_f;
-        since.least_f = std::min(since.least_f, st.ev.f);
+        EndCheck::Since &since = st.end.since;
+        since.falling = st.iterate.ev.f < since.least_f;
+        since.least_f = std::min(since.least_f, st.iterate.ev.f);
     }
     // THE CALLER-UNIT FEASIBILITY GUARD. On a scaled solve the test
     // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
@@ -507,7 +511,7 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
     if (mj.converged && !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
         mj.converged = false;
         mj.refused_by_row = true;
-        ++st.out.counters.scaled_convergence_refusals;
+        ++st.record.out.counters.scaled_convergence_refusals;
         emit_note(MessageKind::kScaledConvergenceRefused, iter);
     }
     // THE CALLER-UNIT STATIONARITY GUARD
@@ -536,8 +540,9 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
         const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
         Vec ones;
         const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
-        const detail::CallerOptimalVerdict verdict = caller_optimal_verdict(
-            st, seam, st.ev, st.x, mj.kkt, st.lambda_e, st.lambda_i, mj.kkt.limits);
+        const detail::CallerOptimalVerdict verdict =
+            caller_optimal_verdict(st, seam, st.iterate.ev, st.iterate.x, mj.kkt,
+                                   st.iterate.lambda_e, st.iterate.lambda_i, mj.kkt.limits);
         if (!verdict.accepted()) {
             bool adopted = false;
             // At or over CommonOptions::max_factorizations no polish is attempted and the refusal
@@ -548,54 +553,56 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
             const bool polish_allowed =
                 !verdict.stationarity.accepted &&
                 (!opts_.common.max_factorizations ||
-                 st.out.counters.factorizations < *opts_.common.max_factorizations) &&
-                !(detail::same_bits(st.x, st.polish_x) &&
-                  detail::same_bits(st.lambda_e, st.polish_lambda_e) &&
-                  detail::same_bits(st.lambda_i, st.polish_lambda_i));
+                 st.record.out.counters.factorizations < *opts_.common.max_factorizations) &&
+                !(detail::same_bits(st.iterate.x, st.repairs_tried.polish_x) &&
+                  detail::same_bits(st.iterate.lambda_e, st.repairs_tried.polish_lambda_e) &&
+                  detail::same_bits(st.iterate.lambda_i, st.repairs_tried.polish_lambda_i));
             std::optional<std::pair<Vec, Vec>> polished;
             if (polish_allowed) {
-                st.polish_x = st.x;
-                st.polish_lambda_e = st.lambda_e;
-                st.polish_lambda_i = st.lambda_i;
-                ++st.out.counters.diagnostics.stationarity_polishes;
+                st.repairs_tried.polish_x = st.iterate.x;
+                st.repairs_tried.polish_lambda_e = st.iterate.lambda_e;
+                st.repairs_tried.polish_lambda_i = st.iterate.lambda_i;
+                ++st.record.out.counters.diagnostics.stationarity_polishes;
                 polished = estimate_prices(st, mj.kkt, seam);
             }
             if (polished) {
-                const SqpKkt k = measure_kkt(seam, st.ev, st.x, polished->first, polished->second);
+                const SqpKkt k = measure_kkt(seam, st.iterate.ev, st.iterate.x, polished->first,
+                                             polished->second);
                 // The shared convergence test at the polished prices; the gates object is built
                 // from the re-measured engine feasibility and the major's own caller-unit gate,
                 // so engine_within is the comparison k.feasibility <= feasibility_tol.
                 const detail::FeasibilityGates polished_gates{
                     k.feasibility, mj.caller_row.feasibility, mj.caller_guard};
                 if (convergence_conjuncts(k, polished_gates) &&
-                    caller_optimal_verdict(st, seam, st.ev, st.x, k, polished->first,
-                                           polished->second, k.limits)
+                    caller_optimal_verdict(st, seam, st.iterate.ev, st.iterate.x, k,
+                                           polished->first, polished->second, k.limits)
                         .accepted()) {
-                    st.lambda_e = polished->first;
-                    st.lambda_i = polished->second;
+                    st.iterate.lambda_e = polished->first;
+                    st.iterate.lambda_i = polished->second;
                     mj.kkt = k;
                     measure_iterate(st, mj, seam);
-                    ++st.out.counters.diagnostics.stationarity_polish_adoptions;
+                    ++st.record.out.counters.diagnostics.stationarity_polish_adoptions;
                     adopted = true;
                 }
             }
             if (!adopted) {
                 mj.converged = false;
                 mj.caller_refused = true;
-                ++st.out.counters.scaled_convergence_refusals;
+                ++st.record.out.counters.scaled_convergence_refusals;
                 emit_note(MessageKind::kScaledConvergenceRefused, iter);
                 // THE STASIS RULE (RefusalWindow): the stall exit fires only on a window of
                 // refused majors that left x unchanged to rounding level AND whose refusing
                 // measure has not fallen by kRefusalStallFactor. An iterate still moving is
                 // making progress the measure may not show yet; it restarts the window.
-                if (st.guard_window.refuse(verdict.refusal_measure(), st.x)) {
+                if (st.limits.guard_window.refuse(verdict.refusal_measure(), st.iterate.x)) {
                     mj.guard_stalled = true;
                     mj.guard_stall_stationarity = !verdict.stationarity.accepted;
                     mj.guard_stall_complementarity = !verdict.complementarity_accepted;
-                    st.caller_guard_acceptable =
+                    st.record.caller_guard_acceptable =
                         detail::caller_stationarity_guard(
-                            mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(),
-                            seam.upper(), opts_.common.feasibility_tol, phase_.bound_tol, objf, d,
+                            mj.kkt, st.iterate.ev, st.iterate.lambda_e, st.iterate.lambda_i,
+                            st.iterate.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+                            phase_.bound_tol, objf, d,
                             detail::effective_acceptable_tolerances(opts_)
                                 .acceptable_stationarity_tol)
                             .accepted;
@@ -982,7 +989,7 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
     if (!is_restoration_sub_driver_ && !missing_at_return_.any() &&
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
         (last_stop_reason_ != StopReason::kCallerStationarityStalled ||
-         st.caller_guard_acceptable) &&
+         st.record.caller_guard_acceptable) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
                                      detail::engine_rows(out).feasibility_i, tier) &&
         (caller_units || (out.stationarity <= tier.acceptable_stationarity_tol &&
@@ -1012,10 +1019,10 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
         // multipliers; on a scaled one the guard that decided kOptimal, read at the cut prices
         // from the evaluation in hand (a converged solve's is at the returned point). Nothing is
         // evaluated, and the point stays the converged one, whatever return_best says.
-        const SqpKkt at_cut = measure_kkt(seam, st.ev, x, lambda_e, cut_lambda_i);
+        const SqpKkt at_cut = measure_kkt(seam, st.iterate.ev, x, lambda_e, cut_lambda_i);
         const auto verdict_at = [&](double tol) {
-            return caller_optimal_verdict(st, seam, st.ev, st.x, at_cut, lambda_e, cut_lambda_i,
-                                          tol);
+            return caller_optimal_verdict(st, seam, st.iterate.ev, st.iterate.x, at_cut, lambda_e,
+                                          cut_lambda_i, tol);
         };
         const auto stationary_within = [&](double tol) {
             return caller_units ? verdict_at(tol).stationarity.accepted : out.stationarity <= tol;
@@ -1124,21 +1131,21 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
 
 // --- THE STOP REASON AND THE INTERRUPTED SOLVE ----------------------
 
-bool SqpSolverImpl::at_start_point(const SolveState &st) const { return st.at_start; }
+bool SqpSolverImpl::at_start_point(const SolveState &st) const { return st.iterate.at_start; }
 
 std::string SqpSolverImpl::describe_nonfinite_point(const SolveState &st, Index iter) const {
     const std::string where =
         at_start_point(st) ? std::string(" at the start point") : fmt::format(" at major {}", iter);
-    if (!st.derivative_failure.empty()) {
-        return st.derivative_failure + where;
+    if (!st.iterate.derivative_failure.empty()) {
+        return st.iterate.derivative_failure + where;
     }
-    if (!st.ev.all_finite || !jacobian_values_finite(st.ev)) {
-        return std::string("non-finite ") + nonfinite_value_name(st.ev) + where;
+    if (!st.iterate.ev.all_finite || !jacobian_values_finite(st.iterate.ev)) {
+        return std::string("non-finite ") + nonfinite_value_name(st.iterate.ev) + where;
     }
-    if (st.qp_built && !subproblem_data_finite(st.qp)) {
-        return std::string("non-finite ") + nonfinite_subproblem_name(st.qp) + where;
+    if (st.subproblem.qp_built && !subproblem_data_finite(st.subproblem.qp)) {
+        return std::string("non-finite ") + nonfinite_subproblem_name(st.subproblem.qp) + where;
     }
-    if (st.qp_built && !subproblem_box_legal(st.qp)) {
+    if (st.subproblem.qp_built && !subproblem_box_legal(st.subproblem.qp)) {
         return std::string("a variable bound shifted by the iterate overflows") + where;
     }
     return std::string("non-finite Lagrangian gradient") + where;
@@ -1149,10 +1156,11 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
                                              SqpKkt &kkt) {
     // THE SCOPE: the main driver (the restoration sub-driver's convergence is the phase's own),
     // a measured iterate, and a subproblem whose only non-finite block is H.
-    if (is_restoration_sub_driver_ || !mj.kkt.finite || !st.ev.all_finite ||
-        !jacobian_values_finite(st.ev) || !st.qp_built || stored_values_finite(st.qp.H) ||
-        !st.qp.g.allFinite() || !st.qp.be.allFinite() || !st.qp.bi.allFinite() ||
-        !stored_values_finite(st.qp.Ae) || !stored_values_finite(st.qp.Ai)) {
+    if (is_restoration_sub_driver_ || !mj.kkt.finite || !st.iterate.ev.all_finite ||
+        !jacobian_values_finite(st.iterate.ev) || !st.subproblem.qp_built ||
+        stored_values_finite(st.subproblem.qp.H) || !st.subproblem.qp.g.allFinite() ||
+        !st.subproblem.qp.be.allFinite() || !st.subproblem.qp.bi.allFinite() ||
+        !stored_values_finite(st.subproblem.qp.Ae) || !stored_values_finite(st.subproblem.qp.Ai)) {
         return false;
     }
     // THE FEASIBILITY HALF does not depend on the prices: the major's own gates decide it.
@@ -1162,22 +1170,22 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
     }
     // THE WORK CEILING polls before the estimate factorizes, as for the multiplier polish.
     if (opts_.common.max_factorizations &&
-        st.out.counters.factorizations >= *opts_.common.max_factorizations) {
+        st.record.out.counters.factorizations >= *opts_.common.max_factorizations) {
         return false;
     }
-    ++st.out.counters.diagnostics.hessian_free_kkt_tests;
+    ++st.record.out.counters.diagnostics.hessian_free_kkt_tests;
     const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
     Vec ones;
     const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
     Index factorizations = 0;
     const auto measure = [&](const Vec &le, const Vec &li) {
-        return measure_kkt(seam, st.ev, st.x, le, li);
+        return measure_kkt(seam, st.iterate.ev, st.iterate.x, le, li);
     };
     auto cand = detail::hessian_free_multipliers(
-        st.ev, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, phase_.bound_tol,
-        objf, d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_policy,
-        measure, &factorizations);
-    st.out.counters.factorizations += factorizations;
+        st.iterate.ev, st.iterate.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+        phase_.bound_tol, objf, d, opts_.common.feasibility_tol, opts_.common.threads,
+        opts_.linear.dense_policy, measure, &factorizations);
+    st.record.out.counters.factorizations += factorizations;
     if (!cand) {
         return false;
     }
@@ -1190,12 +1198,12 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
     if (!k.finite || !convergence_conjuncts(k, gates)) {
         return false;
     }
-    if (caller_units_differ(st) &&
-        !caller_optimal_verdict(st, seam, st.ev, st.x, k, cand->first, cand->second, k.limits)
-             .accepted()) {
+    if (caller_units_differ(st) && !caller_optimal_verdict(st, seam, st.iterate.ev, st.iterate.x, k,
+                                                           cand->first, cand->second, k.limits)
+                                        .accepted()) {
         return false;
     }
-    ++st.out.counters.diagnostics.hessian_free_certifications;
+    ++st.record.out.counters.diagnostics.hessian_free_certifications;
     lambda_e = std::move(cand->first);
     lambda_i = std::move(cand->second);
     kkt = std::move(k);
@@ -1215,17 +1223,18 @@ bool SqpSolverImpl::convergence_conjuncts(const SqpKkt &k,
 void SqpSolverImpl::restoration_wrapper_original_rows(const SolveState &st, Vec &ce,
                                                       Vec &ci) const {
     const RestorationModel &phase = *phase_.wrapper;
-    const Index me = st.ev.ce.size();
-    const Index mi = st.ev.ci.size();
-    const Index nx = st.x.size() - 2 * me - mi;
-    ce = st.ev.ce -
-         phase.slack_scale_e().cwiseProduct(Vec(st.x.segment(nx, me) - st.x.segment(nx + me, me)));
-    ci = st.ev.ci + phase.slack_scale_i().cwiseProduct(st.x.segment(nx + 2 * me, mi));
+    const Index me = st.iterate.ev.ce.size();
+    const Index mi = st.iterate.ev.ci.size();
+    const Index nx = st.iterate.x.size() - 2 * me - mi;
+    ce = st.iterate.ev.ce - phase.slack_scale_e().cwiseProduct(Vec(
+                                st.iterate.x.segment(nx, me) - st.iterate.x.segment(nx + me, me)));
+    ci = st.iterate.ev.ci +
+         phase.slack_scale_i().cwiseProduct(st.iterate.x.segment(nx + 2 * me, mi));
 }
 
 bool SqpSolverImpl::phase_may_end_here(SolveState &st, const AssemblyEvalSeam &seam) const {
     const RestorationModel &phase = *phase_.wrapper;
-    const Vec x = phase.original_x(st.x);
+    const Vec x = phase.original_x(st.iterate.x);
     const Index nx = x.size();
     Vec ce, ci;
     restoration_wrapper_original_rows(st, ce, ci);
@@ -1233,19 +1242,19 @@ bool SqpSolverImpl::phase_may_end_here(SolveState &st, const AssemblyEvalSeam &s
         return true; // restored
     }
     // The wrapper's Jacobians have the slack columns behind the variables'.
-    if (detail::relative_end_test(SpMatRM(st.ev.Je.leftCols(nx)), SpMatRM(st.ev.Ji.leftCols(nx)),
-                                  ce, ci, x, seam.lower().head(nx), seam.upper().head(nx),
-                                  st.lambda_e, st.lambda_i, opts_.common.feasibility_tol,
-                                  phase_.column_units)
+    if (detail::relative_end_test(
+            SpMatRM(st.iterate.ev.Je.leftCols(nx)), SpMatRM(st.iterate.ev.Ji.leftCols(nx)), ce, ci,
+            x, seam.lower().head(nx), seam.upper().head(nx), st.iterate.lambda_e,
+            st.iterate.lambda_i, opts_.common.feasibility_tol, phase_.column_units)
             .passes()) {
         return true;
     }
-    const double h = phase.original_violation_l1(st.x, st.ev.ce, st.ev.ci);
-    if (h < (1.0 - 1e-6) * st.end_refusal_h) {
-        st.end_refusal_h = h;
-        st.end_refusals = 0;
+    const double h = phase.original_violation_l1(st.iterate.x, st.iterate.ev.ce, st.iterate.ev.ci);
+    if (h < (1.0 - 1e-6) * st.as_restoration.end_refusal_h) {
+        st.as_restoration.end_refusal_h = h;
+        st.as_restoration.end_refusals = 0;
     }
-    return ++st.end_refusals > detail::kRelativeEndTestRefusals;
+    return ++st.as_restoration.end_refusals > detail::kRelativeEndTestRefusals;
 }
 
 detail::TestReading SqpSolverImpl::read_test(const SolveState &st, const AssemblyEvalSeam &seam,
@@ -1286,14 +1295,15 @@ detail::TestReading SqpSolverImpl::test_answer(const SolveState &st, const Assem
     // The prices a commit of this answer would carry: lambda_e lifted as the commit lifts it (a
     // refused lift is the zero-scatter one, which the commit carries too), lambda_i as given.
     Vec lambda_e;
-    (void)detail::inner_lift(detail::InnerPlace::kLiftConvergence, st.eqb.failures, st.eqb.basis,
-                             qs.lambda_e, lambda_e);
+    (void)detail::inner_lift(detail::InnerPlace::kLiftConvergence, st.subproblem.eqb.failures,
+                             st.subproblem.eqb.basis, qs.lambda_e, lambda_e);
     if (lambda_e.size() != seam.me() || qs.lambda_i.size() != seam.mi()) {
         return detail::TestReading::kFails;
     }
     // Measured as the next major would measure it: the same x and evaluation (a zero-step commit
     // re-evaluates x itself), these prices.
-    return read_test(st, seam, st.ev, st.x, measure_kkt(seam, st.ev, st.x, lambda_e, qs.lambda_i),
+    return read_test(st, seam, st.iterate.ev, st.iterate.x,
+                     measure_kkt(seam, st.iterate.ev, st.iterate.x, lambda_e, qs.lambda_i),
                      lambda_e, qs.lambda_i);
 }
 
@@ -1301,40 +1311,44 @@ bool SqpSolverImpl::projected_step_passes(SolveState &st, AssemblyEvalSeam &seam
                                           const QpSolution &qs) {
     Vec p = qs.x;
     Vec x_new;
-    (void)detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), p, x_new);
+    (void)detail::project_step_onto_box(st.iterate.x, seam.lower(), seam.upper(), p, x_new);
     if (!(p.lpNorm<Eigen::Infinity>() > 0.0)) {
         return false;
     }
     Vec lambda_e;
-    (void)detail::inner_lift(detail::InnerPlace::kLiftConvergence, st.eqb.failures, st.eqb.basis,
-                             qs.lambda_e, lambda_e);
+    (void)detail::inner_lift(detail::InnerPlace::kLiftConvergence, st.subproblem.eqb.failures,
+                             st.subproblem.eqb.basis, qs.lambda_e, lambda_e);
     if (lambda_e.size() != seam.me() || qs.lambda_i.size() != seam.mi()) {
         return false;
     }
-    const NlpEval ev = trial_full(seam, x_new, lambda_e, qs.lambda_i, st.out.evaluation_errors,
-                                  "at the end of a step onto a bound");
-    ++st.out.counters.evals_full;
+    const NlpEval ev =
+        trial_full(seam, x_new, lambda_e, qs.lambda_i, st.record.out.evaluation_errors,
+                   "at the end of a step onto a bound");
+    ++st.record.out.counters.evals_full;
     return ev.all_finite &&
            read_test(st, seam, ev, x_new, measure_kkt(seam, ev, x_new, lambda_e, qs.lambda_i),
                      lambda_e, qs.lambda_i) == detail::TestReading::kPasses;
 }
 
 bool SqpSolverImpl::try_move_onto_bounds(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
-    if (!mj.kkt.finite || read_test(st, seam, st.ev, st.x, mj.kkt, st.lambda_e, st.lambda_i) !=
-                              detail::TestReading::kBoundProductsOnly) {
+    if (!mj.kkt.finite ||
+        read_test(st, seam, st.iterate.ev, st.iterate.x, mj.kkt, st.iterate.lambda_e,
+                  st.iterate.lambda_i) != detail::TestReading::kBoundProductsOnly) {
         return false;
     }
     // AT MOST ONE ATTEMPT PER POINT AND MULTIPLIERS: a dropped move is not tried again.
     const auto same = [](const Vec &a, const Vec &b) {
         return a.size() == b.size() && (a.array() == b.array()).all();
     };
-    if (st.bound_move_x.size() > 0 && same(st.bound_move_x, st.x) &&
-        same(st.bound_move_lambda_e, st.lambda_e) && same(st.bound_move_lambda_i, st.lambda_i)) {
+    if (st.repairs_tried.bound_move_x.size() > 0 &&
+        same(st.repairs_tried.bound_move_x, st.iterate.x) &&
+        same(st.repairs_tried.bound_move_lambda_e, st.iterate.lambda_e) &&
+        same(st.repairs_tried.bound_move_lambda_i, st.iterate.lambda_i)) {
         return false;
     }
-    st.bound_move_x = st.x;
-    st.bound_move_lambda_e = st.lambda_e;
-    st.bound_move_lambda_i = st.lambda_i;
+    st.repairs_tried.bound_move_x = st.iterate.x;
+    st.repairs_tried.bound_move_lambda_e = st.iterate.lambda_e;
+    st.repairs_tried.bound_move_lambda_i = st.iterate.lambda_i;
 
     // The variables whose own product exceeds the tolerance, over the solve's active set and, on
     // a scaled solve, over the caller's, in the caller's units too.
@@ -1343,26 +1357,27 @@ bool SqpSolverImpl::try_move_onto_bounds(SolveState &st, MajorState &mj, Assembl
     const double tol = mj.kkt.limits.complementarity;
     Vec caller_products;
     if (differ) {
-        caller_products = caller_optimal_verdict(st, seam, st.ev, st.x, mj.kkt, st.lambda_e,
-                                                 st.lambda_i, mj.kkt.limits)
-                              .stationarity.bound_products;
+        caller_products =
+            caller_optimal_verdict(st, seam, st.iterate.ev, st.iterate.x, mj.kkt,
+                                   st.iterate.lambda_e, st.iterate.lambda_i, mj.kkt.limits)
+                .stationarity.bound_products;
     }
-    Vec x_moved = st.x;
-    for (Index j = 0; j < st.x.size(); ++j) {
+    Vec x_moved = st.iterate.x;
+    for (Index j = 0; j < st.iterate.x.size(); ++j) {
         const double own = mj.kkt.bound_products(j);
-        const bool in_caller_units =
-            caller_products.size() == st.x.size() && std::max(own, caller_products(j)) / objf > tol;
+        const bool in_caller_units = caller_products.size() == st.iterate.x.size() &&
+                                     std::max(own, caller_products(j)) / objf > tol;
         if (own > tol || in_caller_units) {
             x_moved(j) = mj.kkt.grad_lag(j) > 0.0 ? seam.lower()(j) : seam.upper()(j);
         }
     }
-    NlpEval ev = trial_full(seam, x_moved, st.lambda_e, st.lambda_i, st.out.evaluation_errors,
-                            "at the point moved onto its bounds");
-    ++st.out.counters.evals_full;
+    NlpEval ev = trial_full(seam, x_moved, st.iterate.lambda_e, st.iterate.lambda_i,
+                            st.record.out.evaluation_errors, "at the point moved onto its bounds");
+    ++st.record.out.counters.evals_full;
     if (!ev.all_finite) {
         return false;
     }
-    SqpKkt kkt = measure_kkt(seam, ev, x_moved, st.lambda_e, st.lambda_i);
+    SqpKkt kkt = measure_kkt(seam, ev, x_moved, st.iterate.lambda_e, st.iterate.lambda_i);
     // A POINT THAT PASSES CAN STILL BE WORSE: a move within the feasibility tolerance at a large
     // row multiplier can raise both f and the violation. Such a point is dropped.
     const auto violation = [&](const NlpEval &e, const Vec &x, const SqpKkt &k) {
@@ -1371,19 +1386,20 @@ bool SqpSolverImpl::try_move_onto_bounds(SolveState &st, MajorState &mj, Assembl
                             .feasibility
                       : k.feasibility;
     };
-    if (read_test(st, seam, ev, x_moved, kkt, st.lambda_e, st.lambda_i) !=
+    if (read_test(st, seam, ev, x_moved, kkt, st.iterate.lambda_e, st.iterate.lambda_i) !=
             detail::TestReading::kPasses ||
-        (ev.f > st.ev.f && violation(ev, x_moved, kkt) > violation(st.ev, st.x, mj.kkt))) {
+        (ev.f > st.iterate.ev.f &&
+         violation(ev, x_moved, kkt) > violation(st.iterate.ev, st.iterate.x, mj.kkt))) {
         return false;
     }
-    st.x = std::move(x_moved);
-    st.ev = std::move(ev);
-    st.derivative_failure.clear();
-    st.rollback.valid = false; // the iterate moved by other means than a commit
-    st.subproblem_is_stale = true;
-    st.moved_onto_bounds = true;
+    st.iterate.x = std::move(x_moved);
+    st.iterate.ev = std::move(ev);
+    st.iterate.derivative_failure.clear();
+    st.iterate.rollback.valid = false; // the iterate moved by other means than a commit
+    st.subproblem.subproblem_is_stale = true;
+    st.iterate.moved_onto_bounds = true;
     // Not the caller's start point any more.
-    st.at_start = false;
+    st.iterate.at_start = false;
     mj.kkt = std::move(kkt);
     return true;
 }
@@ -1395,10 +1411,10 @@ std::optional<std::pair<Vec, Vec>> SqpSolverImpl::estimate_prices(SolveState &st
     const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
     Index factorizations = 0;
     std::optional<std::pair<Vec, Vec>> prices = detail::polish_stationarity_multipliers(
-        kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
-        opts_.common.feasibility_tol, phase_.bound_tol, objf, d, opts_.common.threads,
+        kkt, st.iterate.ev, st.iterate.lambda_e, st.iterate.lambda_i, st.iterate.x, seam.lower(),
+        seam.upper(), opts_.common.feasibility_tol, phase_.bound_tol, objf, d, opts_.common.threads,
         opts_.linear.dense_policy, &factorizations);
-    st.out.counters.factorizations += factorizations;
+    st.record.out.counters.factorizations += factorizations;
     return prices;
 }
 
@@ -1410,8 +1426,8 @@ bool SqpSolverImpl::fit_standing_prices(SolveState &st, MajorState &mj, Assembly
     const double feas_tol = opts_.common.feasibility_tol;
     detail::FeasibilityGates gates{mj.kkt.feasibility, 0.0, false};
     if (caller_units_differ(st)) {
-        gates.caller = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
-                                                 st.solve_scaling, column_units_)
+        gates.caller = caller_scale_row_measures(seam.lower(), seam.upper(), st.iterate.ev,
+                                                 st.iterate.x, st.solve_scaling, column_units_)
                            .feasibility;
         gates.caller_guard = true;
     }
@@ -1419,30 +1435,30 @@ bool SqpSolverImpl::fit_standing_prices(SolveState &st, MajorState &mj, Assembly
         !gates.within(feas_tol) || !(mj.kkt.complementarity <= tol.complementarity) ||
         !detail::dual_sign_within(mj.kkt, tol.stationarity) ||
         (opts_.common.max_factorizations &&
-         st.out.counters.factorizations >= *opts_.common.max_factorizations)) {
+         st.record.out.counters.factorizations >= *opts_.common.max_factorizations)) {
         return false;
     }
-    for (const Vec &x : st.prices_fitted_at) {
-        if (detail::same_bits(x, st.x)) {
+    for (const Vec &x : st.repairs_tried.prices_fitted_at) {
+        if (detail::same_bits(x, st.iterate.x)) {
             return false;
         }
     }
-    st.prices_fitted_at.push_back(st.x);
-    ExperimentalCounters &xc = st.out.counters.diagnostics.experimental;
+    st.repairs_tried.prices_fitted_at.push_back(st.iterate.x);
+    ExperimentalCounters &xc = st.record.out.counters.diagnostics.experimental;
     ++counter_on_use(xc, detail::kExpSlotSqpStandingPriceFits);
 
     std::optional<std::pair<Vec, Vec>> prices = estimate_prices(st, mj.kkt, seam);
     if (!prices) {
         return false;
     }
-    SqpKkt kkt = measure_kkt(seam, st.ev, st.x, prices->first, prices->second);
-    if (read_test(st, seam, st.ev, st.x, kkt, prices->first, prices->second) !=
+    SqpKkt kkt = measure_kkt(seam, st.iterate.ev, st.iterate.x, prices->first, prices->second);
+    if (read_test(st, seam, st.iterate.ev, st.iterate.x, kkt, prices->first, prices->second) !=
         detail::TestReading::kPasses) {
         return false;
     }
-    st.lambda_e = std::move(prices->first);
-    st.lambda_i = std::move(prices->second);
-    st.subproblem_is_stale = true;
+    st.iterate.lambda_e = std::move(prices->first);
+    st.iterate.lambda_i = std::move(prices->second);
+    st.subproblem.subproblem_is_stale = true;
     mj.kkt = std::move(kkt);
     ++counter_on_use(xc, detail::kExpSlotSqpStandingPriceFitAdoptions);
     return true;
@@ -1451,20 +1467,21 @@ bool SqpSolverImpl::fit_standing_prices(SolveState &st, MajorState &mj, Assembly
 std::string SqpSolverImpl::describe_failing_test(const SolveState &st, const MajorState &mj,
                                                  const AssemblyEvalSeam &seam) const {
     Vec ones;
-    return detail::describe_failing_test({.kkt = mj.kkt,
-                                          .ev = st.ev,
-                                          .x = st.x,
-                                          .lambda_e = st.lambda_e,
-                                          .lambda_i = st.lambda_i,
-                                          .lower = seam.lower(),
-                                          .upper = seam.upper(),
-                                          .d = column_factors_or_ones(column_units_, st.n, ones),
-                                          .bound_tol = phase_.bound_tol,
-                                          .scaling = st.solve_scaling,
-                                          .hessian = st.qn ? nullptr : &st.qp.H,
-                                          .optimality_tol = mj.kkt.limits,
-                                          .option_optimality_tol = opts_.common.optimality_tol,
-                                          .feasibility_tol = opts_.common.feasibility_tol});
+    return detail::describe_failing_test(
+        {.kkt = mj.kkt,
+         .ev = st.iterate.ev,
+         .x = st.iterate.x,
+         .lambda_e = st.iterate.lambda_e,
+         .lambda_i = st.iterate.lambda_i,
+         .lower = seam.lower(),
+         .upper = seam.upper(),
+         .d = column_factors_or_ones(column_units_, st.n, ones),
+         .bound_tol = phase_.bound_tol,
+         .scaling = st.solve_scaling,
+         .hessian = st.subproblem.quasi_newton.model ? nullptr : &st.subproblem.qp.H,
+         .optimality_tol = mj.kkt.limits,
+         .option_optimality_tol = opts_.common.optimality_tol,
+         .feasibility_tol = opts_.common.feasibility_tol});
 }
 
 bool SqpSolverImpl::caller_units_differ(const SolveState &st) const {
@@ -1509,13 +1526,13 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
     }
     try {
         const double nan = std::numeric_limits<double>::quiet_NaN();
-        SqpResult out = std::move(st.out);
+        SqpResult out = std::move(st.record.out);
         mark_interrupted(out);
         out.iterations = out.counters.major_iters;
-        out.x = st.x.size() == seam.n() ? st.x : Vec();
+        out.x = st.iterate.x.size() == seam.n() ? st.iterate.x : Vec();
         auto &rows = detail::engine_rows(out);
-        rows.lambda_e = st.lambda_e.size() == seam.me() ? st.lambda_e : Vec();
-        rows.lambda_i = st.lambda_i.size() == seam.mi() ? st.lambda_i : Vec();
+        rows.lambda_e = st.iterate.lambda_e.size() == seam.me() ? st.iterate.lambda_e : Vec();
+        rows.lambda_i = st.iterate.lambda_i.size() == seam.mi() ? st.iterate.lambda_i : Vec();
         // UNMEASURED: the exception may have arrived mid-evaluation, so no
         // evaluation at this point is trusted.
         rows.ce.resize(0);
@@ -1528,13 +1545,14 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
         // iterate's own evaluation when that evaluation is the iterate's, complete
         // and finite. A model call is never made here.
         const Index n = seam.n();
-        const NlpEval &ev = st.ev;
-        if (!st.ev_lags_x && out.x.size() == n && rows.lambda_e.size() == seam.me() &&
+        const NlpEval &ev = st.iterate.ev;
+        if (!st.iterate.ev_lags_x && out.x.size() == n && rows.lambda_e.size() == seam.me() &&
             rows.lambda_i.size() == seam.mi() && ev.all_finite && ev.grad.size() == n &&
             ev.Je.rows() == seam.me() && ev.Je.cols() == n && ev.Ji.rows() == seam.mi() &&
             ev.Ji.cols() == n) {
             try {
-                const SqpKkt k = measure_kkt(seam, ev, st.x, st.lambda_e, st.lambda_i);
+                const SqpKkt k =
+                    measure_kkt(seam, ev, st.iterate.x, st.iterate.lambda_e, st.iterate.lambda_i);
                 if (k.finite) {
                     out.z = k.z;
                 }
@@ -1602,7 +1620,7 @@ void SqpSolverImpl::see_lower_point(SolveState &st, MajorState &mj) {
     if (st.end.kept && !st.end.open) {
         st.end.since.lower_point = st.end.since.lower_point ||
                                    (mj.feasibility_gates().within(opts_.common.feasibility_tol) &&
-                                    detail::may_leave_again(st.ev.f, *st.end.left));
+                                    detail::may_leave_again(st.iterate.ev.f, *st.end.left));
     }
 }
 

@@ -38,11 +38,10 @@ QpProblem build_reduced_soc_subproblem(const detail::EqualityBasis &basis, const
                                        const NlpEval &ev, const NlpEval &ev_trial, const Vec &p,
                                        const std::vector<bool> &ineq_active, bool &ok,
                                        detail::InnerFailures *failures);
-void qn_reset(detail::QnModel &qn, detail::QnLiftBridge &bridge, Index &skip_streak,
-              detail::ResetReason reason, SqpCounters &c);
+void qn_reset(QuasiNewtonState &quasi_newton, detail::ResetReason reason, SqpCounters &c);
 Vec lagrangian_gradient(const NlpEval &ev, const Vec &lambda_e, const Vec &lambda_i);
-void qn_offer_pair(detail::QnModel &qn, detail::QnLiftBridge &bridge, Index &skip_streak,
-                   const Vec &s, const Vec &y, double x_inf, SqpCounters &c);
+void qn_offer_pair(QuasiNewtonState &quasi_newton, const Vec &s, const Vec &y, double x_inf,
+                   SqpCounters &c);
 void fold_qn_tally(detail::QnLiftBridge &bridge, SqpCounters &c);
 void fold_restoration_qn_counters(SqpCounters &into, const SqpCounters &from);
 bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides);

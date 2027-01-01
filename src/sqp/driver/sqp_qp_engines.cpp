@@ -641,13 +641,13 @@ Vec prox_center_lambda(const detail::EqualityBasis *basis, const Vec &lambda_e, 
 // ---------------------------------------------------------------------------
 void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     // The names this arm knows the state by. ALIASES, not copies.
-    SqpResult &out = st.out;
-    QpProblem &qp = st.qp;
-    QpSolution &seed = st.seed;
-    bool &have_seed = st.have_seed;
-    double &delta = st.delta;
-    Index &ssn_budget_charge = st.ssn_budget_charge;
-    double &ssn_prox_ingested = st.ssn_prox_ingested;
+    SqpResult &out = st.record.out;
+    QpProblem &qp = st.subproblem.qp;
+    QpSolution &seed = st.subproblem.seed;
+    bool &have_seed = st.subproblem.have_seed;
+    double &delta = st.iterate.delta;
+    Index &ssn_budget_charge = st.limits.ssn_budget_charge;
+    double &ssn_prox_ingested = st.subproblem.ssn_prox_ingested;
     QpSolution &qs = mj.qs;
     bool &walk_owns_this_qp = mj.walk_owns_this_qp;
     walk_owns_this_qp = false;
@@ -669,7 +669,8 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     // its sentinel too and the two kernels would agree even if this
     // line forwarded it.
     SsnResult sres;
-    detail::QnLiftBridge *const qn = st.qn_bridge ? &*st.qn_bridge : nullptr;
+    detail::QnLiftBridge *const qn =
+        st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr;
     const SsnStart ssn_start = ssn_start_from_qp_seed(have_seed ? &seed : nullptr, qp);
     // THIS ARM'S `qp.mode` line is written at the END of the arm, not
     // here: it reports the ARM's outcome, which the branches below decide.
@@ -799,7 +800,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             ssn_prox_center_x_out_ = sres.x;
             bool lift_ok = true;
             ssn_prox_center_lambda_out_ = prox_center_lambda(
-                &st.eqb.basis, sres.lambda_e, sres.lambda_i, lift_ok, &inner_failures_);
+                &st.subproblem.eqb.basis, sres.lambda_e, sres.lambda_i, lift_ok, &inner_failures_);
             if (!lift_ok) {
                 ++eq_prox_lift_failures_;
             }
@@ -964,17 +965,17 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
                                             Index iter, bool tr_shrink_retry,
                                             const QpSolveOverrides &overrides) {
     // The names this arm knows the state by. ALIASES, not copies.
-    SqpResult &out = st.out;
-    QpProblem &qp = st.qp;
-    NlpEval &ev = st.ev;
-    QpSolution &seed = st.seed;
-    bool &have_seed = st.have_seed;
-    double &delta = st.delta;
-    Index &ssn_budget_charge = st.ssn_budget_charge;
-    Index &ipqp_budget_charge = st.ipqp_budget_charge;
-    double &ssn_prox_ingested = st.ssn_prox_ingested;
-    IpqpEscapeLadder &ipqp_ladder = st.ipqp_ladder;
-    std::optional<StructureEpoch> &ipqp_analysis_epoch = st.ipqp_analysis_epoch;
+    SqpResult &out = st.record.out;
+    QpProblem &qp = st.subproblem.qp;
+    NlpEval &ev = st.iterate.ev;
+    QpSolution &seed = st.subproblem.seed;
+    bool &have_seed = st.subproblem.have_seed;
+    double &delta = st.iterate.delta;
+    Index &ssn_budget_charge = st.limits.ssn_budget_charge;
+    Index &ipqp_budget_charge = st.limits.ipqp_budget_charge;
+    double &ssn_prox_ingested = st.subproblem.ssn_prox_ingested;
+    IpqpEscapeLadder &ipqp_ladder = st.subproblem.ipqp_ladder;
+    std::optional<StructureEpoch> &ipqp_analysis_epoch = st.subproblem.ipqp_analysis_epoch;
     QpSolution &qs = mj.qs;
     std::optional<ElasticLadderReport> &fallback_report = mj.fallback_report;
     bool &walk_owns_this_qp = mj.walk_owns_this_qp;
@@ -1040,7 +1041,8 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             ipqp_seed = &ipqp_carry_across_majors;
         }
     }
-    detail::QnLiftBridge *const qn = st.qn_bridge ? &*st.qn_bridge : nullptr;
+    detail::QnLiftBridge *const qn =
+        st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr;
     // Under the lift the tier's own carry is in an earlier lift's coordinates; the bridge
     // re-lifts it (qn_lift_bridge.h).
     if (ipqp_seed != nullptr &&
@@ -1140,7 +1142,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         }
         walk_owns_this_qp =
             route_through_ssn_warm_grade(qp, ires, delta, ssn_prox_ingested, ssn_budget_charge,
-                                         out.counters, qs, &st.eqb.basis, qn);
+                                         out.counters, qs, &st.subproblem.eqb.basis, qn);
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             walk_owns_this_qp = false;
             return;
@@ -1216,7 +1218,8 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         // solve was given, which is what rung A folds into its box.
         SqpFallbackVerdictTraceEvent fallback_verdict;
         const detail::CallerRowUnits row_units = detail::caller_row_units(
-            st.solve_scaling, st.eqb.basis.reduces() ? &st.eqb.basis.retained() : nullptr);
+            st.solve_scaling,
+            st.subproblem.eqb.basis.reduces() ? &st.subproblem.eqb.basis.retained() : nullptr);
         qs = certified_feasibility_fallback(
             *engine_, qp, ev, have_seed ? &seed : nullptr, ires.infeasibility_evidence, overrides,
             opts_, std::min(delta, opts_.qp.trust_region_radius), out.counters, mj.row,
@@ -1401,7 +1404,7 @@ SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
             kernel_rung_engine_ = make_kernel_adapter();
         }
         return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_,
-                                         st.kernel_deadline};
+                                         st.limits.kernel_deadline};
     }
     return std::nullopt;
 }
@@ -1580,11 +1583,12 @@ void SqpSolverImpl::retry_at_iteration_limit(SolveState &st, MajorState &mj, Ind
     // A lift that throws here is the retry's failure: without the lifted problem's size the
     // subproblem's own stands in, and the retry's solve, which lifts again, is what counts.
     const QpProblem *const capped =
-        st.qn_bridge ? detail::inner_lift_of(detail::InnerPlace::kQuasiNewtonCapRetry,
-                                             &inner_failures_, *st.qn_bridge, st.qp)
-                     : &st.qp;
-    const Index cap =
-        detail::effective_qp_max_iter(capped != nullptr ? *capped : st.qp, opts_.qp.max_iterations);
+        st.subproblem.quasi_newton.bridge
+            ? detail::inner_lift_of(detail::InnerPlace::kQuasiNewtonCapRetry, &inner_failures_,
+                                    *st.subproblem.quasi_newton.bridge, st.subproblem.qp)
+            : &st.subproblem.qp;
+    const Index cap = detail::effective_qp_max_iter(capped != nullptr ? *capped : st.subproblem.qp,
+                                                    opts_.qp.max_iterations);
     QpSolution retry_seed = mj.qs;
     retry_seed.x.setZero(); // never re-center the radius; see WARM SEEDING
     QpEngine &retry_engine = cap_retry_engine(2 * cap);
@@ -1592,15 +1596,19 @@ void SqpSolverImpl::retry_at_iteration_limit(SolveState &st, MajorState &mj, Ind
     HVEN_SQP_SEAM_ROUTE(kCapRetry);
     QpSolution retried = detail::inner_walk(
         detail::InnerPlace::kCapRetry, &inner_failures_, retry_engine,
-        st.qn_bridge ? &*st.qn_bridge : nullptr, st.qp, [&] {
-            return st.qn_bridge ? st.qn_bridge->solve(retry_engine, st.qp, retry_seed, overrides)
-                                : retry_engine.solve(st.qp, retry_seed, overrides);
+        st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr,
+        st.subproblem.qp, [&] {
+            auto &sp = st.subproblem;
+            return sp.quasi_newton.bridge
+                       ? sp.quasi_newton.bridge->solve(retry_engine, sp.qp, retry_seed, overrides)
+                       : retry_engine.solve(sp.qp, retry_seed, overrides);
         });
     HVEN_SQP_SEAM_SOURCE(retried);
-    (void)admit_qp_answer(retry_engine, st.qp, retried); // THE ANSWER GUARD AT THE SOURCE
+    (void)admit_qp_answer(retry_engine, st.subproblem.qp,
+                          retried); // THE ANSWER GUARD AT THE SOURCE
     // The retry is the major's subproblem too.
     detail::resolve_qp_inexact(retried, inexact_bounds(), detail::QpInexactSite::kMain,
-                               st.out.counters);
+                               st.record.out.counters);
     // THE RETRY ANNOUNCES ITSELF, like every other kernel invocation in
     // this driver (a contract held in place by the source scan in
     // tests/sqp/test_qp_mode_sites.cpp). Its own site, on `kSocResolve`'s
@@ -1608,11 +1616,11 @@ void SqpSolverImpl::retry_at_iteration_limit(SolveState &st, MajorState &mj, Ind
     // so a reader can tell a retry's minors from the attempt's.
     emit_qp_mode_line(ipqp_trace_, QpTraceMode::kWalk, trace_outcome_of(retried.status),
                       QpTraceModeSite::kCapRetry, retried.counters.minor_iters);
-    ++st.out.counters.diagnostics.qp_cap_retries;
+    ++st.record.out.counters.diagnostics.qp_cap_retries;
     // The retry's work folds in exactly like the attempt's above. `k0_reused` is deliberately
     // NOT re-read: start_level_used describes what the FIRST subproblem of this solve observed
     // on the engine the caller's hot handle was offered to, and this is a different engine.
-    detail::accumulate_qp_counters(st.out.counters, retried.counters);
+    detail::accumulate_qp_counters(st.record.out.counters, retried.counters);
     // THE RETRY IS THIS MAJOR'S ANSWER from here down, whatever it says:
     // the row, the census, the routing and map_status all read `mj.qs`.
     mj.qs = std::move(retried);

@@ -2421,6 +2421,20 @@ class SqpSolverImpl {
     /// and no consumer of this header can name it.
     struct KeptEnd;
     struct SolveState;
+    /// The groups of SolveState, and the types they hold.
+    struct EndCheck;
+    struct RestorationExit;
+    struct FullStepWatchdog;
+    struct BudgetBest;
+    struct NonfiniteRollback;
+    struct PushedRow;
+    struct IterateState;
+    struct SubproblemState;
+    struct LimitState;
+    struct RepairsTried;
+    struct RecordState;
+    struct GlobalizationState;
+    struct AsRestorationState;
 
     /// @brief The pre-loop setup.
     ///
@@ -2492,8 +2506,8 @@ class SqpSolverImpl {
     /// @param offer_hot True to offer the retained hot handle to the walk.
     /// @param use_crash True to seed the first working set from the crash basis.
     // THE ROW-ACCURACY CAP (the note at kRowAccuracyKappa): sets @p o's row-accuracy pair for a
-    // main-iteration walk solve at st's iterate -- kappa * h_k over st.qp's equality rows --
-    // under qp.converged_refinement outside restoration; leaves it at "no cap" otherwise.
+    // main-iteration walk solve at st's iterate -- kappa * h_k over st.subproblem.qp's equality
+    // rows -- under qp.converged_refinement outside restoration; leaves it at "no cap" otherwise.
     void set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const;
     /// @brief Whether the QP about to be dispatched is one left unjudged since the last judged
     ///        step, with every input equal bit for bit (asked_subproblems.h). Builds nothing while
@@ -2511,13 +2525,14 @@ class SqpSolverImpl {
     /// @return False, with the multipliers and the seed untouched, if there is none, if the step is
     ///         the elastic ladder's, or if the multipliers do not lift to all equality rows.
     bool take_left_end(SolveState &st, MajorState &mj);
-    /// @brief At an optimal end: makes the row values of st.ev, which are those at st.x, the
+    /// @brief At an optimal end: makes the row values of st.iterate.ev, which are those at
+    /// st.iterate.x, the
     ///        problem's last ones again, for the result's g (SolveResult::g).
     void put_back_row_values(const SolveState &st) const;
     /// @brief The inputs of this major's main QP besides its own data.
     detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
     /// @brief The least-squares estimate of the multipliers (polish_stationarity_multipliers) at
-    ///        st.x, for fit_standing_prices and for the refusal of a scaled solve; its
+    ///        st.iterate.x, for fit_standing_prices and for the refusal of a scaled solve; its
     ///        factorization is counted.
     std::optional<std::pair<Vec, Vec>> estimate_prices(SolveState &st, const SqpKkt &kkt,
                                                        const AssemblyEvalSeam &seam);
@@ -2542,7 +2557,8 @@ class SqpSolverImpl {
     /// @brief Whether an optimal end of this solve is checked: the kernel and exact second
     ///        derivatives, and not the restoration phase.
     bool end_is_checked() const noexcept;
-    /// @brief THE CHECK AT AN OPTIMAL END. The first-order test has passed at `st.x`, and `st.qp`
+    /// @brief THE CHECK AT AN OPTIMAL END. The first-order test has passed at `st.iterate.x`, and
+    /// `st.subproblem.qp`
     ///        is the subproblem there, with the multipliers of the test. The kernel solves it from
     ///        the zero step with the equality rows held and no other row or bound named, in a fresh
     ///        region, or in the smaller one after a rejected step. "Optimal" claims the first
@@ -2598,13 +2614,13 @@ class SqpSolverImpl {
         /// runs the growth evidence, the radius growth, the SOC or direct
         /// commit, the counters and the re-centred seed.
         kCommitAccepted,
-        /// The non-finite-KKT exit, which assembled `st.out` by hand: the
+        /// The non-finite-KKT exit, which assembled `st.record.out` by hand: the
         /// caller checks and MOVES it, bypassing `finish`.
         kFinishManual,
         /// The ordinary terminal exit -- kOptimal or kIterationLimit by
         /// `mj.converged` -- reporting the current iterate.
         kFinishCurrent,
-        /// Budgeted mode's best-by-(h, f) iterate from `st.mb`.
+        /// Budgeted mode's best-by-(h, f) iterate from `st.record.mb`.
         kFinishBudgetBest,
         /// A QP failure with no retry left: this QP's status and activity.
         kFinishQpFailure,
@@ -2699,8 +2715,8 @@ class SqpSolverImpl {
                                                   AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
                                                   Index iter, RestorationPhase &ph);
 
-    /// The point the phase starts at: &st.x or cand.x, so it lives as long as the caller's own; the
-    /// bundle of a candidate that is taken goes into `resto_ev`.
+    /// The point the phase starts at: &st.iterate.x or cand.x, so it lives as long as the caller's
+    /// own; the bundle of a candidate that is taken goes into `resto_ev`.
     const Vec *pick_phase_start(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                 const RestorationCandidate &cand, NlpEval &resto_ev);
 
@@ -3101,8 +3117,8 @@ class SqpSolverImpl {
     /// needs -- the point, the three price blocks in caller units and the four
     /// declared diagnostics -- at the moment the row is measured, and this
     /// function reads nothing else. Four of the ten push sites sit after an
-    /// `enter_restoration` that has ALREADY replaced `st.x` and, on the resumed
-    /// route, `st.ev`; reading either live there produced an event whose point
+    /// `enter_restoration` that has ALREADY replaced `st.iterate.x` and, on the resumed
+    /// route, `st.iterate.ev`; reading either live there produced an event whose point
     /// and constraint residuals were the RESTORED iterate's while its `f`,
     /// `stationarity`, `step_norm` and prices were the stalled row's -- one
     /// event describing two points.
@@ -3769,7 +3785,7 @@ class SqpSolverImpl {
     // ones.
     double ssn_prox_center_sigma_out_ = 0.0;
     Vec ssn_prox_center_x_out_, ssn_prox_center_lambda_out_;
-    // Writes `out.best_iterate` from `st.mb` when the tracker
+    // Writes `out.best_iterate` from `st.record.mb` when the tracker
     // ran and `status` is not kOptimal or kAcceptable.
     void attach_best_iterate(const SolveState &st, SolveStatus status, SqpResult &out) const;
     // Prox-centre lifts through the solve's equality basis whose inflated a-posteriori estimate
@@ -3878,7 +3894,7 @@ class SqpSolverImpl {
     // rejects (rollback, or the exit). `at_an_end`: x has passed the test (ask_at_end,
     // MajorState::passed_before_asking), and the error never propagates.
     QpProblem build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam, bool at_an_end);
-    // Folds SqpOptions::caller_step_limit into `st.qp`'s box and records its sides.
+    // Folds SqpOptions::caller_step_limit into `st.subproblem.qp`'s box and records its sides.
     void limit_subproblem_step(SolveState &st) const;
     // Runs while an exception unwinds solve_impl_body; see the recorder there.
     void record_interrupted_solve(SolveState &st, const AssemblyEvalSeam &seam) noexcept;
@@ -3907,7 +3923,7 @@ class SqpSolverImpl {
     // slacks carried, the one with the smallest largest miss of a row, over EVERY row, also those a
     // run did not carry. Its x-block, the miss, and the phase's multipliers there (0 on a row that
     // was not carried). Only this one is kept: another feasible iterate, where the objective is
-    // finite, can be lost beside it. The entry holds it (SolveState::RestorationExit::least_point);
+    // finite, can be lost beside it. The entry holds it (RestorationExit::least_point);
     // the sub-driver writes to it at every measured pass.
     struct LeastPoint {
         double miss = std::numeric_limits<double>::infinity();

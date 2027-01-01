@@ -201,10 +201,10 @@ void count_rejection(SqpCounters &c, detail::RejectCause cause, Index run_positi
 
 // One rejected step, counted by cause at its position in the run at the iterate.
 void SqpSolverImpl::count_rejected_step(SolveState &st, detail::RejectCause cause) {
-    ++st.rejections_at_iterate;
-    ++st.counted_run_at_iterate;
-    ++st.out.counters.rejected_steps;
-    count_rejection(st.out.counters, cause, st.counted_run_at_iterate);
+    ++st.iterate.rejections_at_iterate;
+    ++st.iterate.counted_run_at_iterate;
+    ++st.record.out.counters.rejected_steps;
+    count_rejection(st.record.out.counters, cause, st.iterate.counted_run_at_iterate);
 }
 
 // THE ONE RECORD BUILDER, including the step that reached the row. Every carrier -- the
@@ -537,9 +537,9 @@ SqpSolverImpl::CallerPoint SqpSolverImpl::caller_point(SolveState &st, MajorStat
     CallerPoint cp;
     const detail::ProblemScaling &sc = st.solve_scaling;
     const bool scaled = sc.active;
-    cp.x = st.x;
-    cp.lambda_e = st.lambda_e;
-    cp.lambda_i = st.lambda_i;
+    cp.x = st.iterate.x;
+    cp.lambda_e = st.iterate.lambda_e;
+    cp.lambda_i = st.iterate.lambda_i;
     cp.z = mj.kkt.z;
     if (scaled) {
         sc.to_caller_multipliers(cp.lambda_e, cp.lambda_i);
@@ -556,8 +556,8 @@ SqpSolverImpl::CallerPoint SqpSolverImpl::caller_point(SolveState &st, MajorStat
         moved = discarded.ssn_sign_swept > 0;
     }
     if ((want_diagnostics || want_rows) && mj.kkt.finite) {
-        cp.ce = st.ev.ce;
-        cp.ci = st.ev.ci;
+        cp.ce = st.iterate.ev.ce;
+        cp.ci = st.iterate.ev.ci;
         if (scaled) {
             if (cp.ce.size() == sc.eq_rows.size()) {
                 cp.ce.array() /= sc.eq_rows.array();
@@ -569,7 +569,7 @@ SqpSolverImpl::CallerPoint SqpSolverImpl::caller_point(SolveState &st, MajorStat
     }
     // THE COLUMN LAYER'S MAP: the point and its bound prices go out
     // in the caller's units, x = d x~, z = z~ / d.
-    const bool columns = column_units_ != nullptr && column_units_->size() == st.x.size();
+    const bool columns = column_units_ != nullptr && column_units_->size() == st.iterate.x.size();
     if (columns) {
         cp.x.array() *= column_units_->array();
         if (cp.z.size() == column_units_->size()) {
@@ -593,12 +593,13 @@ SqpSolverImpl::CallerPoint SqpSolverImpl::caller_point(SolveState &st, MajorStat
         if (moved) {
             // grad L moves by Ji_c^T (swept_c - lambda_c), and Ji_c^T w =
             // D^-1 Ji~^T (w / r) since Ji~ = R Ji_c D.
-            if (st.ev.Ji.rows() == cp.lambda_i.size() && st.ev.Ji.cols() == grad_lag_c.size()) {
+            if (st.iterate.ev.Ji.rows() == cp.lambda_i.size() &&
+                st.iterate.ev.Ji.cols() == grad_lag_c.size()) {
                 Vec w = cp.lambda_i - unswept_i;
                 if (scaled && w.size() == sc.ineq_rows.size()) {
                     w.array() /= sc.ineq_rows.array();
                 }
-                Vec dg = st.ev.Ji.transpose() * w;
+                Vec dg = st.iterate.ev.Ji.transpose() * w;
                 if (columns) {
                     dg.array() /= column_units_->array();
                 }
@@ -610,7 +611,7 @@ SqpSolverImpl::CallerPoint SqpSolverImpl::caller_point(SolveState &st, MajorStat
         const AssemblyEvalSeam &box =
             columns && column_caller_seam_ != nullptr ? *column_caller_seam_ : seam;
         const double tol = opts_.common.feasibility_tol;
-        const bool formable = refolded && st.ev.grad.allFinite();
+        const bool formable = refolded && st.iterate.ev.grad.allFinite();
         if (columns && cp.z.size() == cp.x.size()) {
             // UNDER COLUMN FACTORS THE BOUND PRICES FOLLOW THE CALLER'S ACTIVITY ALONE, as
             // the result's do. The engine's (its tolerance times the factor, in the caller's
@@ -646,10 +647,10 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
     // THE WHOLE OF WHAT THIS ROW'S EVENT WILL REPORT (widened
     // from the two price blocks to the complete measurement),
     // snapshotted HERE rather than read live at the push. `mj.kkt` and
-    // `st.ev` above describe THIS point and `mj.kkt.grad_lag` was folded at
+    // `st.iterate.ev` above describe THIS point and `mj.kkt.grad_lag` was folded at
     // exactly these prices; four of the ten push sites sit AFTER an
-    // `enter_restoration` that has already replaced `st.x` and, on the
-    // resumed route, `st.ev`, so a live read there mixed two points inside
+    // `enter_restoration` that has already replaced `st.iterate.x` and, on the
+    // resumed route, `st.iterate.ev`, so a live read there mixed two points inside
     // one event. See MajorState::event_x for the measurement.
     //
     // THE ENGINE->CALLER MAP IS APPLIED HERE TOO, so the push maps nothing:
@@ -746,7 +747,7 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
             "SqpSolver::solve: the iteration event's measurement snapshot is populated on "
             "a solve with no callback installed");
     }
-    mj.row.f = st.ev.f;
+    mj.row.f = st.iterate.ev.f;
     mj.row.stationarity = mj.kkt.stationarity;
     mj.row.feasibility = mj.kkt.feasibility;
     mj.row.complementarity = mj.kkt.complementarity;
@@ -754,21 +755,21 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
     mj.row.tested_feasibility = mj.kkt.feasibility;
     mj.row.tested_complementarity = mj.kkt.complementarity;
     mj.row.kkt_residual = mj.kkt.residual();
-    mj.row.violation_l1 = constraint_violation_l1(st.ev);
-    mj.row.tr_radius = st.delta;
-    mj.row.factorizations_at_point = st.out.counters.factorizations;
-    mj.row_point = st.x;
+    mj.row.violation_l1 = constraint_violation_l1(st.iterate.ev);
+    mj.row.tr_radius = st.iterate.delta;
+    mj.row.factorizations_at_point = st.record.out.counters.factorizations;
+    mj.row_point = st.iterate.x;
     // ALSO ON A COLUMN-SCALED SOLVE: the convergence test's
     // caller-unit feasibility guard reads it, and push_history maps a history
     // row's caller-unit stationarity and feasibility from it under the column
     // layer (with or without the row layer).
     if (st.solve_scaling.active || column_units_ != nullptr) {
-        mj.caller_row = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
-                                                  st.solve_scaling, column_units_);
+        mj.caller_row = caller_scale_row_measures(seam.lower(), seam.upper(), st.iterate.ev,
+                                                  st.iterate.x, st.solve_scaling, column_units_);
         mj.caller_guard = true;
         if (column_units_ != nullptr) {
             mj.caller_row.stationarity = caller_unit_stationarity(
-                mj.kkt, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+                mj.kkt, st.iterate.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
                 phase_.bound_tol, st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
                 *column_units_);
         }
@@ -823,12 +824,15 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
     }
     // I19-1, REPORT-ONLY: this row's work since the previous row, and the clock. Nothing
     // reads these back.
-    exported.qp_minor_iterations_total = st.out.counters.qp_minor_iters - st.row_work_base_minor;
-    exported.qp_factorizations_total = st.out.counters.factorizations - st.row_work_base_fact;
-    exported.factorizations_delta = st.out.counters.factorizations - st.row_delta_base_fact;
-    st.row_work_base_minor = st.out.counters.qp_minor_iters;
-    st.row_work_base_fact = st.out.counters.factorizations;
-    st.row_delta_base_fact = st.out.counters.factorizations;
+    exported.qp_minor_iterations_total =
+        st.record.out.counters.qp_minor_iters - st.record.row_work_base_minor;
+    exported.qp_factorizations_total =
+        st.record.out.counters.factorizations - st.record.row_work_base_fact;
+    exported.factorizations_delta =
+        st.record.out.counters.factorizations - st.record.row_delta_base_fact;
+    st.record.row_work_base_minor = st.record.out.counters.qp_minor_iters;
+    st.record.row_work_base_fact = st.record.out.counters.factorizations;
+    st.record.row_delta_base_fact = st.record.out.counters.factorizations;
     exported.t_s =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - entry_time_).count();
     // THE STREAM EQUALS `history`, IN CALLER UNITS: emitted here, after
@@ -840,7 +844,7 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
     // previous pushed row's, and step_norm is the displacement between the two rows' points
     // over x in the caller's units (a restoration sub-solve: its x-block, in the parent's
     // column units) -- 0 after a rejected attempt, the whole phase after a hand-back.
-    const SolveState::PushedRow *prev = st.prev_pushed ? &*st.prev_pushed : nullptr;
+    const PushedRow *prev = st.record.prev_pushed ? &*st.record.prev_pushed : nullptr;
     std::optional<double> reached_norm;
     if (prev != nullptr && prev->point.size() == mj.row_point.size()) {
         const Vec *units = is_restoration_sub_driver_ ? phase_.step_limit_factors : column_units_;
@@ -860,7 +864,7 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
     IterationRecord record =
         make_sqp_iteration_record(exported, prev != nullptr ? &prev->row : nullptr,
                                   prev != nullptr ? prev->mode : mj.row_qp_mode, reached_norm,
-                                  static_cast<Index>(st.out.history.size()),
+                                  static_cast<Index>(st.record.out.history.size()),
                                   trace_mode_of(opts_.qp_mode), is_restoration_sub_driver_ ? 1 : 0);
     if (ipqp_trace_ != nullptr) {
         emit_trace_iter(record);
@@ -875,50 +879,50 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
     if (iteration_callback_) {
         fire_iteration_event(st, exported, mj, record);
     }
-    if (st.mb.snap_row == static_cast<Index>(st.out.history.size())) {
-        st.mb.snap.step_norm = record.step_norm;
-        st.mb.snap.sqp = record.sqp;
-        st.mb.snap.sqp->depth = 0;
+    if (st.record.mb.snap_row == static_cast<Index>(st.record.out.history.size())) {
+        st.record.mb.snap.step_norm = record.step_norm;
+        st.record.mb.snap.sqp = record.sqp;
+        st.record.mb.snap.sqp->depth = 0;
     }
     // THE SECOND-ORDER COUNTERS: counted when the public record is pushed,
     // never when the row is built, so an attempt no record exposes is not counted.
     if (record.sqp && record.sqp->qp_second_order) {
         switch (*record.sqp->qp_second_order) {
         case QpSecondOrder::kCertified:
-            ++st.out.counters.diagnostics.qp_second_order_certified;
+            ++st.record.out.counters.diagnostics.qp_second_order_certified;
             break;
         case QpSecondOrder::kConvex:
-            ++st.out.counters.diagnostics.qp_second_order_convex;
+            ++st.record.out.counters.diagnostics.qp_second_order_convex;
             break;
         case QpSecondOrder::kIndicated:
-            ++st.out.counters.diagnostics.qp_second_order_indicated;
+            ++st.record.out.counters.diagnostics.qp_second_order_indicated;
             break;
         case QpSecondOrder::kUnverified:
-            ++st.out.counters.diagnostics.qp_second_order_unverified;
+            ++st.record.out.counters.diagnostics.qp_second_order_unverified;
             break;
         }
     }
-    st.out.history.push_back(std::move(record));
-    st.prev_pushed = SolveState::PushedRow{std::move(exported), mj.row_qp_mode, mj.row_point};
-    ++st.rows_pushed;
+    st.record.out.history.push_back(std::move(record));
+    st.record.prev_pushed = PushedRow{std::move(exported), mj.row_qp_mode, mj.row_point};
+    ++st.record.rows_pushed;
     // AND NOTHING ELSE MAY PUSH: the identity is what makes
     // `rows_pushed` a reading of `history` rather than of this lambda.
-    if (st.rows_pushed != static_cast<Index>(st.out.history.size())) {
+    if (st.record.rows_pushed != static_cast<Index>(st.record.out.history.size())) {
         throw std::logic_error(
             fmt::format("SqpSolver::solve: the history holds {} rows after {} pushes -- something "
                         "other than push_history wrote to it, so the trace stream and the history "
                         "no longer describe the same rows",
-                        st.out.history.size(), st.rows_pushed));
+                        st.record.out.history.size(), st.record.rows_pushed));
     }
     // AND NOTHING ELSE MAY FIRE THE CALLBACK, the same identity read from
     // the other side. Together with the one above it is what
     // makes "one event per history row" a checked fact rather than a claim
     // about where the call happens to sit.
-    if (iteration_callback_ && st.events_fired != st.rows_pushed) {
+    if (iteration_callback_ && st.record.events_fired != st.record.rows_pushed) {
         throw std::logic_error(
             fmt::format("SqpSolver::solve: {} iteration events fired against {} history rows -- "
                         "something other than push_history called the iteration callback",
-                        st.events_fired, st.rows_pushed));
+                        st.record.events_fired, st.record.rows_pushed));
     }
 }
 
@@ -1026,7 +1030,7 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
     }
     const Vec no_vector;
     IterationEvent event{
-        .iteration = static_cast<Index>(st.out.history.size()),
+        .iteration = static_cast<Index>(st.record.out.history.size()),
         .event_index = event_count_++,
         .recovering = false,
         .f = exported.f,
@@ -1048,11 +1052,11 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
         .sqp = record.sqp,
     };
     event.sqp->depth = 0; // the restoration forwarder stamps the nesting depth
-    ++st.events_fired;
+    ++st.record.events_fired;
     if (const CallbackAction action = invoke_iteration_callback(event);
         action != CallbackAction::kContinue) {
-        st.interrupted = true;
-        st.stop_return_best = action == CallbackAction::kStopReturnBest;
+        st.limits.interrupted = true;
+        st.limits.stop_return_best = action == CallbackAction::kStopReturnBest;
     }
 }
 
@@ -1145,11 +1149,11 @@ void SqpSolverImpl::push_payload_to_restoration_sub() {
 const char *SqpSolverImpl::count_qp_failure(SolveState &st, const MajorState &mj) {
     switch (mj.qs.status) {
     case QpStatus::kIterationLimit:
-        ++st.out.counters.diagnostics.qp_maxiter_exits;
+        ++st.record.out.counters.diagnostics.qp_maxiter_exits;
         return "iteration_limit";
     case QpStatus::kNumericalError:
     case QpStatus::kInexact: // resolved at the solve site; a failure if not
-        ++st.out.counters.diagnostics.qp_numerical_exits;
+        ++st.record.out.counters.diagnostics.qp_numerical_exits;
         return "numerical_error";
     case QpStatus::kOptimal:
     case QpStatus::kInfeasible:
@@ -1162,17 +1166,17 @@ void SqpSolverImpl::census_answer(SolveState &st, MajorState &mj) {
     // THE MODE-SELECTION TELEMETRY, here because THIS is where
     // `qs` is this major's answer -- the same statement block that gives
     // `region_limited` its meaning, which is the rule the six fields carry.
-    census_major_activity(st.qp, mj.qs, st.prev_ineq_active, st.prev_bound_state, st.activity_slack,
-                          mj.row);
-    st.prev_ineq_active = mj.qs.ineq_active;
-    st.prev_bound_state = mj.qs.bound_state;
-    st.out.counters.diagnostics.active_set_delta_total += mj.row.active_set_delta;
-    st.out.counters.diagnostics.active_set_delta_peak =
-        std::max(st.out.counters.diagnostics.active_set_delta_peak, mj.row.active_set_delta);
-    st.out.counters.diagnostics.weak_active_peak =
-        std::max(st.out.counters.diagnostics.weak_active_peak, mj.row.weak_active_rows);
-    st.out.counters.diagnostics.near_active_peak =
-        std::max(st.out.counters.diagnostics.near_active_peak, mj.row.near_active_rows);
+    census_major_activity(st.subproblem.qp, mj.qs, st.record.prev_ineq_active,
+                          st.record.prev_bound_state, st.record.activity_slack, mj.row);
+    st.record.prev_ineq_active = mj.qs.ineq_active;
+    st.record.prev_bound_state = mj.qs.bound_state;
+    st.record.out.counters.diagnostics.active_set_delta_total += mj.row.active_set_delta;
+    st.record.out.counters.diagnostics.active_set_delta_peak =
+        std::max(st.record.out.counters.diagnostics.active_set_delta_peak, mj.row.active_set_delta);
+    st.record.out.counters.diagnostics.weak_active_peak =
+        std::max(st.record.out.counters.diagnostics.weak_active_peak, mj.row.weak_active_rows);
+    st.record.out.counters.diagnostics.near_active_peak =
+        std::max(st.record.out.counters.diagnostics.near_active_peak, mj.row.near_active_rows);
 }
 
 } // namespace hven::detail

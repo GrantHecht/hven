@@ -151,29 +151,176 @@ struct SqpSolverImpl::KeptEnd {
     bool moved_onto_bounds = false;
 };
 
-struct SqpSolverImpl::SolveState {
-    explicit SolveState(const IpqpOptions &iopts) : ipqp_ladder(iopts) {}
-
-    // THE CHECK AT AN OPTIMAL END (ask_at_end).
-    struct EndCheck {
-        std::optional<KeptEnd> here; // while the check is asked and has not decided
-        std::optional<KeptEnd> kept; // the lowest end that the solve has left, or is leaving
-        // The step by which it left that end: the objective there and the fall the step promised.
-        std::optional<detail::LeftIterate> left;
-        // x is the kept end: the check has a step, and none was accepted yet. A smaller region is
-        // then asked, and nothing else may move the solve away from x.
-        bool open = false;
-        bool at_floor = false; // the region cannot be made smaller
-        // What the solve has reached since it left the kept end, at the iterates it stood at.
-        struct Since {
-            bool lower_point = false; // feasible, and lower than the end as may_leave_again() asks
-            double least_f = std::numeric_limits<double>::infinity();
-            bool falling = false; // the last major took a step, to a lower f than all before
-        };
-        Since since;
+// THE CHECK AT AN OPTIMAL END (ask_at_end).
+struct SqpSolverImpl::EndCheck {
+    std::optional<KeptEnd> here; // while the check is asked and has not decided
+    std::optional<KeptEnd> kept; // the lowest end that the solve has left, or is leaving
+    // The step by which it left that end: the objective there and the fall the step promised.
+    std::optional<detail::LeftIterate> left;
+    // x is the kept end: the check has a step, and none was accepted yet. A smaller region is
+    // then asked, and nothing else may move the solve away from x.
+    bool open = false;
+    bool at_floor = false; // the region cannot be made smaller
+    // What the solve has reached since it left the kept end, at the iterates it stood at.
+    struct Since {
+        bool lower_point = false; // feasible, and lower than the end as may_leave_again() asks
+        double least_f = std::numeric_limits<double>::infinity();
+        bool falling = false; // the last major took a step, to a lower f than all before
     };
-    EndCheck end;
+    Since since;
+};
 
+// THE RESTORATION EXIT PAYLOAD, and the ONE authoritative copy of it:
+// `enter_restoration` writes these and the two tagged finish arms
+// (`kFinishRestorationSeed`, `kFinishRestorationQp`) read them.
+// `RestorationOutcome` is a TAG and carries no second copy.
+struct SqpSolverImpl::RestorationExit {
+    // AT LEAST ONE RESTORATION PHASE HAS RUN in this solve.
+    bool used = false;
+    // THE PHASES SERVICED SO FAR, and the main loop's accepted-step count at the
+    // last resume: a later request is serviced only below
+    // `SqpOptions::max_restoration_entries` and only once the loop has accepted a
+    // step since that resume (`enter_restoration`).
+    Index entries = 0;
+    Index accepted_at_resume = 0;
+    // The second-order escapes the retained-rows attempt of the CURRENT entry spent,
+    // carried to its all-rows attempt (both attempts are one entry, under
+    // `max_restoration_escapes`). Written only on the way into the retry.
+    Index escapes_carry = 0;
+    // The least point of the CURRENT entry, over both attempts.
+    LeastPoint least_point;
+    // A `restoration_entered` has been emitted whose `restoration_exited` has not: set where
+    // the entry is announced, cleared by whichever exit closes it (the all-rows continuation's
+    // included), and read by the entry's unwind owner, which closes an entry an exception
+    // leaves open.
+    bool entry_open = false;
+    // Written by `enter_restoration` on the exits it decides, and read
+    // only by the caller's two tagged restoration finish arms.
+    // The default claims nothing.
+    SolveStatus status = SolveStatus::kNumericalError;
+    SqpKkt kkt;
+    double f = std::numeric_limits<double>::quiet_NaN();
+    // TRUE ONLY ON THE EXIT THAT ADOPTS THE SUB-SOLVE'S OWN MULTIPLIERS.
+    // The restoration sub-solve runs UNSCALED, on the raw model, so the
+    // selectors and the bound prices it hands back are ALREADY in the caller's
+    // units; applying the ENGINE->CALLER map to them at the export boundary
+    // would divide by `sf` a second time. Passed to `finish`, which skips the
+    // map for exactly those blocks. False on every other restoration exit,
+    // where the multipliers are the loop's own (or are cleared).
+    bool multipliers_are_caller_scale = false;
+    // Which restoration exit set `status`, read by the two tagged
+    // finish arms beside it, and its words where the exit has any.
+    StopReason reason = StopReason::kRestorationNoClaim;
+    std::string detail;
+    bool moved_x = false;
+    // TRUE ON THE ARM THAT CLEARS THE MULTIPLIERS AFTER THE LAST
+    // MEASUREMENT: the restoration walked somewhere the
+    // main model cannot be measured, so the requesting point is returned
+    // with `lambda_e`/`lambda_i` ZEROED -- while `st.resto.kkt` is still
+    // the major's own KKT, whose `grad_lag` was folded at the multipliers
+    // that have just been discarded. The point's PRIMAL diagnostics are
+    // still measured; its dual ones are not, and the stash built at the
+    // exit is told so rather than reporting a residual at prices nobody
+    // gets back.
+    bool duals_cleared = false;
+    // A STOP LANDED INSIDE THE RESTORATION PHASE: the exit
+    // returns the point restoration was entered from (moved_x false), and the
+    // two tagged finish arms say so in the message.
+    bool stopped_in_recovery = false;
+    // THE SHARED DECLARED DIAGNOSTICS AT THE RESTORED POINT, filled inside
+    // `enter_restoration` on the moved_x path and read only there. It is
+    // the ONLY place that evaluation exists: `ev_r` is a local of that
+    // function, `st.iterate.ev` is NOT replaced on this path (only on kResumed),
+    // and the two things copied onto this struct today -- `kkt` and `f` --
+    // do not carry the constraint blocks the shared diagnostics report.
+    DeclaredDiagnosticsStash diag;
+};
+
+// THE FULL-STEP WATCHDOG SNAPSHOT (ownership doc section 2.2 M). INDEPENDENT
+// copies -- see the members.
+struct SqpSolverImpl::FullStepWatchdog {
+    // The best iterate seen under the mode, by max(stationarity,
+    // feasibility, complementarity) -- the watchdog
+    // restores exactly this. `best_ev` is a COPY of the NlpEval already
+    // in hand, so a restore costs no model evaluation.
+    Vec best_x, best_lambda_e, best_lambda_i;
+    NlpEval best_ev;
+    double best_residual = std::numeric_limits<double>::infinity();
+    // Consecutive majors whose residual GREW, and majors since the last
+    // new best -- the two watchdog signals. `prev_residual` is the
+    // previous major's reading, +inf before the first (so the first can
+    // never register as a growth).
+    Index growth_in_a_row = 0;
+    Index majors_since_best = 0;
+    double prev_residual = std::numeric_limits<double>::infinity();
+};
+
+// THE BUDGETED-MODE BEST-ITERATE SNAPSHOT (ownership doc section 2.2 N).
+struct SqpSolverImpl::BudgetBest {
+    // BUDGETED MODE's own best-iterate tracking -- see sqp_solver_types.h's
+    // CommonOptions::return_best note for the ordering (feasibility-first:
+    // min h, tie-break min f) and why it is a DIFFERENT ranking from
+    // the watchdog snapshot just above (that one answers "closest to a KKT point";
+    // this one answers "best to hand a continuation driver"). Only
+    // maintained when opts_.common.return_best is set -- a
+    // common.return_best == kNever solve touches none of this. `kkt` is a COPY of the
+    // `kkt` already computed this pass, so tracking costs no extra model or KKT evaluation.
+    Vec x, lambda_e, lambda_i;
+    SqpKkt kkt;
+    // The violation of the rows and bounds, in the caller's units.
+    double h = std::numeric_limits<double>::infinity();
+    double f = std::numeric_limits<double>::infinity();
+    // THE SHARED DECLARED DIAGNOSTICS OF THIS POINT, taken here because
+    // this is the last moment its evaluation is in hand: by the time the
+    // budget-best exit runs, `st.iterate.ev` has moved on to a later iterate. Four
+    // doubles and two vector copies, on the improving passes only.
+    DeclaredDiagnosticsStash diag;
+    // THE SAME POINT AS best_iterate WILL REPORT IT: the caller's
+    // units and variables, mapped where it was captured, with the four row
+    // blocks beside it for Problem's row-space map. `snap_row` is its index in
+    // `history`, so the push of that row can add the step taken from it.
+    IterationSnapshot snap;
+    Vec rows_lambda_e, rows_lambda_i, rows_ce, rows_ci;
+    Index snap_row = -1;
+    bool snap_valid = false;
+};
+
+// THE ITERATE THE LAST COMMIT LEFT, kept until the first subproblem built at the
+// committed point passes the finiteness guard. A model can be finite in f, c and
+// the gradient at a trial point and still have a non-finite Hessian or Jacobian
+// there (a |t|^p term, 1 < p < 2, at t = 0 exactly: YORKNET's pipe flows); the
+// strategy judged the trial on values alone, so that is first seen here. Moved,
+// not copied, at the commit; `valid` only between that commit and the guard.
+struct SqpSolverImpl::NonfiniteRollback {
+    bool valid = false;
+    Vec x, lambda_e, lambda_i;
+    NlpEval ev;
+    // The radius the committed step was taken under, BEFORE any growth, and that
+    // step's ||d||inf (the subproblem's step: MajorRow::step_norm), which
+    // sqp.trust_region_shrink_to_step shrinks from.
+    double delta = 0.0;
+    double step_inf = std::numeric_limits<double>::quiet_NaN();
+    Index rejections_at_iterate = 0;
+    Index counted_run_at_iterate = 0;
+    std::optional<detail::LeftIterate> left_downhill; // before the step
+    bool way_down_here = false;                       // the same
+    bool moved_onto_bounds = false;                   // the same
+    EndCheck::Since since_end;                        // before the step
+    bool counted = false; // a zero step: its trial evaluation failed and is counted
+};
+
+// REPORT-ONLY: the row pushed before the one being pushed (this solve, this depth),
+// the tier that solved its QP and the engine point it was measured at. The record builder
+// reads the attempt that ended at the new row's point from it, and push_history measures the
+// displacement between the two points. Nothing in the iteration reads it.
+struct SqpSolverImpl::PushedRow {
+    SqpMajorRow row;
+    QpTraceMode mode = QpTraceMode::kWalk;
+    Vec point;
+};
+
+// The current point, its evaluation, its trust region, and what has been seen or tried at it.
+struct SqpSolverImpl::IterateState {
     // Written where a step is accepted. A rejected step changes nothing here, so a smaller radius
     // may search again, and a rollback puts back what stood before the step. A restoration and the
     // watchdog move the iterate and leave this as it is.
@@ -185,190 +332,16 @@ struct SqpSolverImpl::SolveState {
     // (try_move_onto_bounds) keeps it on purpose: x moves by no more than the tolerance there, and
     // the way down is still open.
     bool way_down_here = false;
-    // Whether the main QP at this iterate asks the kernel to look for a further way down.
-    [[nodiscard]] bool looks_for_descent() const {
-        return !left_downhill || detail::may_leave_again(ev.f, *left_downhill);
-    }
-
-    // THE RESTORATION EXIT PAYLOAD, and the ONE authoritative copy of it:
-    // `enter_restoration` writes these and the two tagged finish arms
-    // (`kFinishRestorationSeed`, `kFinishRestorationQp`) read them.
-    // `RestorationOutcome` is a TAG and carries no second copy.
-    struct RestorationExit {
-        // AT LEAST ONE RESTORATION PHASE HAS RUN in this solve.
-        bool used = false;
-        // THE PHASES SERVICED SO FAR, and the main loop's accepted-step count at the
-        // last resume: a later request is serviced only below
-        // `SqpOptions::max_restoration_entries` and only once the loop has accepted a
-        // step since that resume (`enter_restoration`).
-        Index entries = 0;
-        Index accepted_at_resume = 0;
-        // The second-order escapes the retained-rows attempt of the CURRENT entry spent,
-        // carried to its all-rows attempt (both attempts are one entry, under
-        // `max_restoration_escapes`). Written only on the way into the retry.
-        Index escapes_carry = 0;
-        // The least point of the CURRENT entry, over both attempts.
-        LeastPoint least_point;
-        // A `restoration_entered` has been emitted whose `restoration_exited` has not: set where
-        // the entry is announced, cleared by whichever exit closes it (the all-rows continuation's
-        // included), and read by the entry's unwind owner, which closes an entry an exception
-        // leaves open.
-        bool entry_open = false;
-        // Written by `enter_restoration` on the exits it decides, and read
-        // only by the caller's two tagged restoration finish arms.
-        // The default claims nothing.
-        SolveStatus status = SolveStatus::kNumericalError;
-        SqpKkt kkt;
-        double f = std::numeric_limits<double>::quiet_NaN();
-        // TRUE ONLY ON THE EXIT THAT ADOPTS THE SUB-SOLVE'S OWN MULTIPLIERS.
-        // The restoration sub-solve runs UNSCALED, on the raw model, so the
-        // selectors and the bound prices it hands back are ALREADY in the caller's
-        // units; applying the ENGINE->CALLER map to them at the export boundary
-        // would divide by `sf` a second time. Passed to `finish`, which skips the
-        // map for exactly those blocks. False on every other restoration exit,
-        // where the multipliers are the loop's own (or are cleared).
-        bool multipliers_are_caller_scale = false;
-        // Which restoration exit set `status`, read by the two tagged
-        // finish arms beside it, and its words where the exit has any.
-        StopReason reason = StopReason::kRestorationNoClaim;
-        std::string detail;
-        bool moved_x = false;
-        // TRUE ON THE ARM THAT CLEARS THE MULTIPLIERS AFTER THE LAST
-        // MEASUREMENT: the restoration walked somewhere the
-        // main model cannot be measured, so the requesting point is returned
-        // with `lambda_e`/`lambda_i` ZEROED -- while `st.resto.kkt` is still
-        // the major's own KKT, whose `grad_lag` was folded at the multipliers
-        // that have just been discarded. The point's PRIMAL diagnostics are
-        // still measured; its dual ones are not, and the stash built at the
-        // exit is told so rather than reporting a residual at prices nobody
-        // gets back.
-        bool duals_cleared = false;
-        // A STOP LANDED INSIDE THE RESTORATION PHASE: the exit
-        // returns the point restoration was entered from (moved_x false), and the
-        // two tagged finish arms say so in the message.
-        bool stopped_in_recovery = false;
-        // THE SHARED DECLARED DIAGNOSTICS AT THE RESTORED POINT, filled inside
-        // `enter_restoration` on the moved_x path and read only there. It is
-        // the ONLY place that evaluation exists: `ev_r` is a local of that
-        // function, `st.ev` is NOT replaced on this path (only on kResumed),
-        // and the two things copied onto this struct today -- `kkt` and `f` --
-        // do not carry the constraint blocks the shared diagnostics report.
-        DeclaredDiagnosticsStash diag;
-    };
-
-    // THE FULL-STEP WATCHDOG SNAPSHOT (ownership doc section 2.2 M). INDEPENDENT
-    // copies -- see the members.
-    struct FullStepWatchdog {
-        // The best iterate seen under the mode, by max(stationarity,
-        // feasibility, complementarity) -- the watchdog
-        // restores exactly this. `best_ev` is a COPY of the NlpEval already
-        // in hand, so a restore costs no model evaluation.
-        Vec best_x, best_lambda_e, best_lambda_i;
-        NlpEval best_ev;
-        double best_residual = std::numeric_limits<double>::infinity();
-        // Consecutive majors whose residual GREW, and majors since the last
-        // new best -- the two watchdog signals. `prev_residual` is the
-        // previous major's reading, +inf before the first (so the first can
-        // never register as a growth).
-        Index growth_in_a_row = 0;
-        Index majors_since_best = 0;
-        double prev_residual = std::numeric_limits<double>::infinity();
-    };
-
-    // THE BUDGETED-MODE BEST-ITERATE SNAPSHOT (ownership doc section 2.2 N).
-    struct BudgetBest {
-        // BUDGETED MODE's own best-iterate tracking -- see sqp_solver_types.h's
-        // CommonOptions::return_best note for the ordering (feasibility-first:
-        // min h, tie-break min f) and why it is a DIFFERENT ranking from
-        // the watchdog snapshot just above (that one answers "closest to a KKT point";
-        // this one answers "best to hand a continuation driver"). Only
-        // maintained when opts_.common.return_best is set -- a
-        // common.return_best == kNever solve touches none of this. `kkt` is a COPY of the
-        // `kkt` already computed this pass, so tracking costs no extra model or KKT evaluation.
-        Vec x, lambda_e, lambda_i;
-        SqpKkt kkt;
-        // The violation of the rows and bounds, in the caller's units.
-        double h = std::numeric_limits<double>::infinity();
-        double f = std::numeric_limits<double>::infinity();
-        // THE SHARED DECLARED DIAGNOSTICS OF THIS POINT, taken here because
-        // this is the last moment its evaluation is in hand: by the time the
-        // budget-best exit runs, `st.ev` has moved on to a later iterate. Four
-        // doubles and two vector copies, on the improving passes only.
-        DeclaredDiagnosticsStash diag;
-        // THE SAME POINT AS best_iterate WILL REPORT IT: the caller's
-        // units and variables, mapped where it was captured, with the four row
-        // blocks beside it for Problem's row-space map. `snap_row` is its index in
-        // `history`, so the push of that row can add the step taken from it.
-        IterationSnapshot snap;
-        Vec rows_lambda_e, rows_lambda_i, rows_ce, rows_ci;
-        Index snap_row = -1;
-        bool snap_valid = false;
-    };
-
-    // ---- solve invariants, written once by prepare_solve ------------------
-    Index n = 0;
-    bool ssn_mode = false;
-    // THE EFFECTIVE MAJOR CAP FOR THIS SOLVE:
-    // min(SolveBudget::max_iterations, opts_.max_iter) when the caller named
-    // one, opts_.max_iter otherwise. min() and not max(): a caller may tighten
-    // this engine's own limit and never loosen it. Read at all THREE sites that
-    // used to read opts_.max_iter -- the exit conjunction, the restoration
-    // REFUSAL and the restoration sub-driver's budget -- so a capped solve
-    // cannot enter restoration it has no budget for, and cannot spend past the
-    // caller's ceiling once it is in one. Equal to opts_.max_iter on every call
-    // that names no budget, which is what makes this trajectory-neutral by
-    // construction on every existing path.
-    Index eff_max_iter = 0;
-    // THE WORK AND TIME LIMITS (CommonOptions::max_factorizations and
-    // time_limit_seconds), read at the same exit conjunction as the cap. The
-    // clock starts at solve entry; the factorization count is
-    // `out.counters.factorizations`, restoration sub-solves folded in.
-    std::chrono::steady_clock::time_point limit_clock_start{};
-    std::optional<std::chrono::steady_clock::time_point> kernel_deadline;
-    // Which limit ended the solve, if one did; SolveStatus::kOptimal means none.
-    SolveStatus limit_exit = SolveStatus::kOptimal;
-    // THE CALLER-UNIT GUARD'S REFUSAL WINDOW (and its stasis rule):
-    // detail::RefusalWindow, fed each refused major's guard measure and x. The
-    // stall exit (`guard_stalled`) fires only on kRefusalStallWindow refusals that each left x
-    // unchanged to rounding level with the measure not falling by kRefusalStallFactor; moving
-    // x restarts the window, and so does the entry of an elastic/restoration phase
-    // (enter_restoration).
-    detail::RefusalWindow guard_window;
-    // THE MAIN QPs ASKED SINCE THE LAST JUDGED STEP (asked_subproblems.h), and whether the solve
-    // ended because one came up again.
-    detail::AskedSubproblems asked;
     // PRICES ESTIMATED AGAIN (fit_standing_prices): whether the last commit was an unjudged step
-    // that left x as it was, and the points already tried.
+    // that left x as it was; the points already tried are in RepairsTried.
     bool x_stood = false;
-    std::vector<Vec> prices_fitted_at;
-    // The same after a refusal in the caller's units: the last x and multipliers it was taken at.
-    // The two never ask at the same point and multipliers: that one needs the engine's stationarity
-    // to fail, this one needs it to pass.
-    Vec polish_x, polish_lambda_e, polish_lambda_i;
-    // THE MOVE ONTO THE BOUNDS (try_move_onto_bounds): the last x and multipliers it was tried
-    // at, and whether the returned point is a moved one.
-    Vec bound_move_x, bound_move_lambda_e, bound_move_lambda_i;
     bool moved_onto_bounds = false;
-    // A COPY, taken once, and NOT a reference into the seam: `finish` puts the
-    // seam back to the identity for the length of one evaluation, and a
-    // reference would alias the member being overwritten. Empty and free when
-    // the solve is unscaled -- both factor blocks are then empty vectors.
-    detail::ProblemScaling solve_scaling;
-    StartLevel resolved_level = StartLevel::kCold;
-    bool warm_state_ingest = false;
-
-    // ---- the output ------------------------------------------------------
-    SqpResult out;
-
-    // ---- the iterate, its multipliers and their evaluation ----------------
     Vec x, lambda_e, lambda_i;
     NlpEval ev;
     // `ev` is not `x`'s evaluation: the commit's derivative refresh is in flight,
     // or a restoration exit reported `x_r` without one. Read only by
     // record_interrupted_solve, which then leaves `z` unmeasured.
     bool ev_lags_x = false;
-
-    // ---- evaluation failure and the stop reason --------------------
     // True until the first commit (or a restoration return) moves the iterate:
     // an evaluation failure while it holds is a failure AT THE START POINT. A
     // flag, not a comparison with the start point: a rollback that lands back
@@ -379,17 +352,37 @@ struct SqpSolverImpl::SolveState {
     // exactly where a bundle becomes `ev` and consumed by the rollback or the
     // exit that follows.
     std::string derivative_failure;
-    // The reason and detail an exit inside run_major decided, for the caller's
-    // switch to publish (kFinishManual, kFinishQpFailure).
-    StopReason exit_reason = StopReason::kNone;
-    std::string exit_detail;
+    double delta = 0.0;
+    Index rejections_at_iterate = 0;
+    // GL-0: the run position the rejection histogram reads -- consecutive rejections at the
+    // iterate that COUNT toward rejected_steps. rejections_at_iterate also advances on a
+    // non-finite rollback (which is not a counted rejection) and feeds the strategy, so it
+    // cannot serve the histogram.
+    Index counted_run_at_iterate = 0;
+    NonfiniteRollback rollback;
+    // Whether the main QP at this iterate asks the kernel to look for a further way down.
+    [[nodiscard]] bool looks_for_descent() const {
+        return !left_downhill || detail::may_leave_again(ev.f, *left_downhill);
+    }
+};
 
-    // ---- the globalization strategy, by POINTER IDENTITY ------------------
-    // Moved in from the caller and never re-wrapped: `full_step_funnel` below
-    // is a non-owning pointer AT this object, so replacing it would dangle.
-    std::unique_ptr<GlobalizationStrategy> strategy;
+// The quasi-Newton model of the solve, the bridge that lifts it into a QP, and its count of refused
+// updates in a row.
+struct QuasiNewtonState {
+    // Both engaged at the first subproblem build and never under kExact; `bridge`
+    // borrows `model`. `skip_streak` counts refused updates in a row, whatever the reason.
+    std::unique_ptr<detail::QnModel> model;
+    std::optional<detail::QnLiftBridge> bridge;
+    Index skip_streak = 0;
+};
 
-    // ---- the subproblem and the seeds ------------------------------------
+// The current QP and what is needed to solve or repeat it.
+struct SqpSolverImpl::SubproblemState {
+    explicit SubproblemState(const IpqpOptions &iopts) : ipqp_ladder(iopts) {}
+
+    // THE MAIN QPs ASKED SINCE THE LAST JUDGED STEP (asked_subproblems.h), and whether the solve
+    // ended because one came up again.
+    detail::AskedSubproblems asked;
     QpProblem qp;
     // Per variable of `qp`: bit 1 / bit 2 set where the caller step limit, not the declared box,
     // is the lower / upper side. Empty while the limit is off.
@@ -445,9 +438,67 @@ struct SqpSolverImpl::SolveState {
     bool crash_pending = false;
     // Armed by `crash_pending` above and read at the first subproblem.
     QpSolution crash_seed;
+    // CONSECUTIVE failed subproblems, reset by any solve that reaches
+    // kOptimal. Caps the shrink-retry of SUBPROBLEM FAILURE ROUTING at one
+    // attempt per failure, so a subproblem that fails the same way at the
+    // shrunken radius propagates instead of halving forever.
+    Index qp_failures_in_a_row = 0;
+    // THE RETRY LADDER: the rungs used since a subproblem was last answered (a RetryRung bit set),
+    // the rung the NEXT walk solve applies (R3/R4 change the engine or the override, once), and
+    // the last routed attempt's fingerprint for the replay guard. Reset with
+    // `qp_failures_in_a_row`, also where x stays.
+    std::uint8_t retry_rungs_used = 0;
+    RetryRung pending_rung = RetryRung::kNone;
+    bool retry_fp_valid = false;
+    RetryFingerprint retry_fp;
+    // Whether this major's walk solve started from a seed with a non-empty working set, or from the
+    // start made for a warm start without one (R2's condition), recorded at the dispatch.
+    bool last_solve_warm_nonempty = false;
+    // THE SECTION 6.1 ESCAPE LADDER, ONE PER SQP SOLVE AND OWNED HERE: K = 3 consecutive
+    // escapes retire the tier for the REMAINDER of this solve, a decision no single
+    // subproblem's own solve can observe. Constructed unconditionally -- four integers.
+    IpqpEscapeLadder ipqp_ladder;
+    // THE SYMBOLIC HOIST'S KEY, A PER-SQP-SOLVE LOCAL and not a member: that is what makes
+    // the "one symbolic analysis per SQP solve" rule true by construction. An OPTIMISATION
+    // key only -- `IpqpKktLayout::sync` is the guard; cross-solve reuse is not attempted.
+    std::optional<StructureEpoch> ipqp_analysis_epoch;
+    double ssn_prox_ingested = 0.0;
+    EqualityBasisState eqb;
+    QuasiNewtonState quasi_newton;
+};
 
-    // ---- radius, prices, budgets and retry counts -------------------------
-    double delta = 0.0;
+// Everything that can stop the solve before its goal, and the reason it gave.
+struct SqpSolverImpl::LimitState {
+    // THE EFFECTIVE MAJOR CAP FOR THIS SOLVE:
+    // min(SolveBudget::max_iterations, opts_.max_iter) when the caller named
+    // one, opts_.max_iter otherwise. min() and not max(): a caller may tighten
+    // this engine's own limit and never loosen it. Read at all THREE sites that
+    // used to read opts_.max_iter -- the exit conjunction, the restoration
+    // REFUSAL and the restoration sub-driver's budget -- so a capped solve
+    // cannot enter restoration it has no budget for, and cannot spend past the
+    // caller's ceiling once it is in one. Equal to opts_.max_iter on every call
+    // that names no budget, which is what makes this trajectory-neutral by
+    // construction on every existing path.
+    Index eff_max_iter = 0;
+    // THE WORK AND TIME LIMITS (CommonOptions::max_factorizations and
+    // time_limit_seconds), read at the same exit conjunction as the cap. The
+    // clock starts at solve entry; the factorization count is
+    // `out.counters.factorizations`, restoration sub-solves folded in.
+    std::chrono::steady_clock::time_point limit_clock_start{};
+    std::optional<std::chrono::steady_clock::time_point> kernel_deadline;
+    // Which limit ended the solve, if one did; SolveStatus::kOptimal means none.
+    SolveStatus limit_exit = SolveStatus::kOptimal;
+    // THE CALLER-UNIT GUARD'S REFUSAL WINDOW (and its stasis rule):
+    // detail::RefusalWindow, fed each refused major's guard measure and x. The
+    // stall exit (`guard_stalled`) fires only on kRefusalStallWindow refusals that each left x
+    // unchanged to rounding level with the measure not falling by kRefusalStallFactor; moving
+    // x restarts the window, and so does the entry of an elastic/restoration phase
+    // (enter_restoration).
+    detail::RefusalWindow guard_window;
+    // The reason and detail an exit inside run_major decided, for the caller's
+    // switch to publish (kFinishManual, kFinishQpFailure).
+    StopReason exit_reason = StopReason::kNone;
+    std::string exit_detail;
     // THE PROBE BUDGET'S SSN CHARGE.
     //
     // WHY IT EXISTS. The probe budget (the 4-argument solve()'s
@@ -489,127 +540,6 @@ struct SqpSolverImpl::SolveState {
     // budget test below still reduces to the plain `qp_minor_iters`
     // expression at the shipped default.
     Index ipqp_budget_charge = 0;
-    Index rejections_at_iterate = 0;
-    // GL-0: the run position the rejection histogram reads -- consecutive rejections at the
-    // iterate that COUNT toward rejected_steps. rejections_at_iterate also advances on a
-    // non-finite rollback (which is not a counted rejection) and feeds the strategy, so it
-    // cannot serve the histogram.
-    Index counted_run_at_iterate = 0;
-    // CONSECUTIVE failed subproblems, reset by any solve that reaches
-    // kOptimal. Caps the shrink-retry of SUBPROBLEM FAILURE ROUTING at one
-    // attempt per failure, so a subproblem that fails the same way at the
-    // shrunken radius propagates instead of halving forever.
-    Index qp_failures_in_a_row = 0;
-    // THE RETRY LADDER: the rungs used since a subproblem was last answered (a RetryRung bit set),
-    // the rung the NEXT walk solve applies (R3/R4 change the engine or the override, once), and
-    // the last routed attempt's fingerprint for the replay guard. Reset with
-    // `qp_failures_in_a_row`, also where x stays.
-    std::uint8_t retry_rungs_used = 0;
-    RetryRung pending_rung = RetryRung::kNone;
-    bool retry_fp_valid = false;
-    RetryFingerprint retry_fp;
-    // Whether this major's walk solve started from a seed with a non-empty working set, or from the
-    // start made for a warm start without one (R2's condition), recorded at the dispatch.
-    bool last_solve_warm_nonempty = false;
-    double last_dual_mu = 0.0;
-
-    // ---- the interior-point tier's per-solve state ------------------------
-    // THE SECTION 6.1 ESCAPE LADDER, ONE PER SQP SOLVE AND OWNED HERE: K = 3 consecutive
-    // escapes retire the tier for the REMAINDER of this solve, a decision no single
-    // subproblem's own solve can observe. Constructed unconditionally -- four integers.
-    IpqpEscapeLadder ipqp_ladder;
-    // THE SYMBOLIC HOIST'S KEY, A PER-SQP-SOLVE LOCAL and not a member: that is what makes
-    // the "one symbolic analysis per SQP solve" rule true by construction. An OPTIMISATION
-    // key only -- `IpqpKktLayout::sync` is the guard; cross-solve reuse is not attempted.
-    std::optional<StructureEpoch> ipqp_analysis_epoch;
-
-    // ---- the SSN proximal carry, spent once -------------------------------
-    double ssn_prox_ingested = 0.0;
-
-    // ---- funnel state ---------------------------------------------------------
-    bool funnel_started = false;
-
-    // ---- the non-finite step rollback --------------------------
-    // THE ITERATE THE LAST COMMIT LEFT, kept until the first subproblem built at the
-    // committed point passes the finiteness guard. A model can be finite in f, c and
-    // the gradient at a trial point and still have a non-finite Hessian or Jacobian
-    // there (a |t|^p term, 1 < p < 2, at t = 0 exactly: YORKNET's pipe flows); the
-    // strategy judged the trial on values alone, so that is first seen here. Moved,
-    // not copied, at the commit; `valid` only between that commit and the guard.
-    struct NonfiniteRollback {
-        bool valid = false;
-        Vec x, lambda_e, lambda_i;
-        NlpEval ev;
-        // The radius the committed step was taken under, BEFORE any growth, and that
-        // step's ||d||inf (the subproblem's step: MajorRow::step_norm), which
-        // sqp.trust_region_shrink_to_step shrinks from.
-        double delta = 0.0;
-        double step_inf = std::numeric_limits<double>::quiet_NaN();
-        Index rejections_at_iterate = 0;
-        Index counted_run_at_iterate = 0;
-        std::optional<detail::LeftIterate> left_downhill; // before the step
-        bool way_down_here = false;                       // the same
-        bool moved_onto_bounds = false;                   // the same
-        EndCheck::Since since_end;                        // before the step
-        bool counted = false; // a zero step: its trial evaluation failed and is counted
-    };
-    NonfiniteRollback rollback;
-
-    // ---- push accounting: the exactly-once invariant itself ----------------
-    // THE PUSH INVARIANT, GUARDED. A later change moved the verdict
-    // block's single push into its branches, so "exactly one row per major" is
-    // no longer true by construction.
-    //
-    // `rows_pushed` counts what `push_history` pushed; `rows_at_major_entry`
-    // is its value when the current major began.
-    //
-    // A branch added later that returns or continues without pushing trips the
-    // check below.
-    Index rows_pushed = 0;
-    // I19-1, report-only: the solve's running QP counters as of the previous pushed row, so a row
-    // reports the work charged since. `row_work_base_*` also advance past a restoration phase's
-    // folded work (a depth-1 solve's own rows carry it); `row_delta_base_fact` does not.
-    Index row_work_base_minor = 0;
-    Index row_work_base_fact = 0;
-    Index row_delta_base_fact = 0;
-    Index rows_at_major_entry = 0;
-    // REPORT-ONLY: the row pushed before the one being pushed (this solve, this depth),
-    // the tier that solved its QP and the engine point it was measured at. The record builder
-    // reads the attempt that ended at the new row's point from it, and push_history measures the
-    // displacement between the two points. Nothing in the iteration reads it.
-    struct PushedRow {
-        SqpMajorRow row;
-        QpTraceMode mode = QpTraceMode::kWalk;
-        Vec point;
-    };
-    std::optional<PushedRow> prev_pushed;
-    // Terminal records pushed (at most one, on the exit that ends this (sub-)solve): the
-    // exactly-once check of the last major counts it beside the major's own row.
-    Index terminal_rows = 0;
-
-    // ---- the previous major's activity carry -------------------------------
-    // THE PREVIOUS MAJOR'S QP ACTIVE SET, and the slack scratch.
-    // EMPTY here, which IS the empty set `SqpMajorRow::active_set_delta` has the
-    // first reporting major count against; a non-reporting major leaves them.
-    std::vector<bool> prev_ineq_active;
-    std::vector<BoundState> prev_bound_state;
-    Vec activity_slack;
-
-    // ---- the full-step mode's funnel, by POINTER IDENTITY -------------------
-    // FULL-STEP-FIRST. See this header's FULL-STEP-FIRST WARM RULE note
-    // for every decision below; only the state is here.
-    //
-    // NON-NULL IFF THE MODE IS ARMED, and it is the SAME object
-    // `strategy` owns -- the loop's mirror of the strategy's own mode
-    // flag. A POINTER rather than a bool because the watchdog needs the
-    // funnel's WIDTH to clamp its re-base, and because one piece of
-    // state that answers both "is the mode on" and "on which funnel"
-    // cannot disagree with itself. Cleared exactly where the strategy's
-    // own flag is (the watchdog exit and a restoration resume, both via
-    // resume_from_restoration).
-    FunnelStrategy *full_step_funnel = nullptr;
-
-    // ---- the iteration callback's own state -------------------
     // THE LATCH. Set when the shared per-iteration callback returns kStop --
     // at this driver's own dispatch, or through the forwarder the restoration
     // sub-driver is handed -- and read at the exit conjunction, which is
@@ -629,6 +559,51 @@ struct SqpSolverImpl::SolveState {
     // returns the best iterate when the tracker holds one. Meaningful only with
     // `interrupted` and not `token_interrupt`; cleared where the latch is.
     bool stop_return_best = false;
+};
+
+// Repairs already tried, so that none is repeated.
+struct SqpSolverImpl::RepairsTried {
+    std::vector<Vec> prices_fitted_at;
+    // The same after a refusal in the caller's units: the last x and multipliers it was taken at.
+    // The two never ask at the same point and multipliers: that one needs the engine's stationarity
+    // to fail, this one needs it to pass.
+    Vec polish_x, polish_lambda_e, polish_lambda_i;
+    // THE MOVE ONTO THE BOUNDS (try_move_onto_bounds): the last x and multipliers it was tried
+    // at; whether the returned point is a moved one is IterateState's.
+    Vec bound_move_x, bound_move_lambda_e, bound_move_lambda_i;
+};
+
+// The result, the best point kept for it, and what is reported of the way to it.
+struct SqpSolverImpl::RecordState {
+    SqpResult out;
+    double last_dual_mu = 0.0;
+    // THE PUSH INVARIANT, GUARDED. A later change moved the verdict
+    // block's single push into its branches, so "exactly one row per major" is
+    // no longer true by construction.
+    //
+    // `rows_pushed` counts what `push_history` pushed; `rows_at_major_entry`
+    // is its value when the current major began.
+    //
+    // A branch added later that returns or continues without pushing trips the
+    // check below.
+    Index rows_pushed = 0;
+    // I19-1, report-only: the solve's running QP counters as of the previous pushed row, so a row
+    // reports the work charged since. `row_work_base_*` also advance past a restoration phase's
+    // folded work (a depth-1 solve's own rows carry it); `row_delta_base_fact` does not.
+    Index row_work_base_minor = 0;
+    Index row_work_base_fact = 0;
+    Index row_delta_base_fact = 0;
+    Index rows_at_major_entry = 0;
+    std::optional<PushedRow> prev_pushed;
+    // Terminal records pushed (at most one, on the exit that ends this (sub-)solve): the
+    // exactly-once check of the last major counts it beside the major's own row.
+    Index terminal_rows = 0;
+    // THE PREVIOUS MAJOR'S QP ACTIVE SET, and the slack scratch.
+    // EMPTY here, which IS the empty set `SqpMajorRow::active_set_delta` has the
+    // first reporting major count against; a non-reporting major leaves them.
+    std::vector<bool> prev_ineq_active;
+    std::vector<BoundState> prev_bound_state;
+    Vec activity_slack;
     // THE BEST TRACKER IS ARMED, latched at the solve's entry: a
     // callback that uninstalls itself mid-solve does not stop the tracking.
     bool best_armed = false;
@@ -639,6 +614,45 @@ struct SqpSolverImpl::SolveState {
     // the engine stationarity, which the scaled test already passed there and which therefore
     // says nothing. Set at the exit.
     bool caller_guard_acceptable = false;
+    // EVENTS FIRED, beside `rows_pushed` and for the same reason: the identity
+    // `events_fired == rows_pushed` is what proves nothing but `push_history`
+    // fires the callback, exactly as `rows_pushed == history.size()` proves
+    // nothing but `push_history` pushes. A LOCAL of the solve, deliberately NOT
+    // a field on SqpCounters -- the callback is not a counted quantity, and a
+    // new counter would move every trace golden file that carries the counters
+    // object.
+    Index events_fired = 0;
+    BudgetBest mb;
+    // THE BEST AS IT STOOD BEFORE THE PASS THAT IMPROVED IT.
+    // `mb` and this swap on every improving pass, so a rollback of the point that
+    // pass recorded (roll_back_nonfinite_step) puts the previous best back. Valid
+    // only while the major's `mb_improved` flag (MajorState) is set.
+    BudgetBest mb_before;
+};
+
+// The acceptance strategy and its full-step phase.
+struct SqpSolverImpl::GlobalizationState {
+    // Moved in from the caller and never re-wrapped: `full_step_funnel` below
+    // is a non-owning pointer AT this object, so replacing it would dangle.
+    std::unique_ptr<GlobalizationStrategy> strategy;
+    bool funnel_started = false;
+    // FULL-STEP-FIRST. See this header's FULL-STEP-FIRST WARM RULE note
+    // for every decision below; only the state is here.
+    //
+    // NON-NULL IFF THE MODE IS ARMED, and it is the SAME object
+    // `strategy` owns -- the loop's mirror of the strategy's own mode
+    // flag. A POINTER rather than a bool because the watchdog needs the
+    // funnel's WIDTH to clamp its re-base, and because one piece of
+    // state that answers both "is the mode on" and "on which funnel"
+    // cannot disagree with itself. Cleared exactly where the strategy's
+    // own flag is (the watchdog exit and a restoration resume, both via
+    // resume_from_restoration).
+    FunnelStrategy *full_step_funnel = nullptr;
+    FullStepWatchdog fs;
+};
+
+// This solver's side while it is itself a restoration.
+struct SqpSolverImpl::AsRestorationState {
     // THE RESTORATION ORDER'S INCUMBENT, on the sub-driver only: the parent
     // violation of the last captured point, or of the phase's start before any capture. NaN
     // until the first measured pass sets it.
@@ -653,34 +667,32 @@ struct SqpSolverImpl::SolveState {
     // can still move; so it can after a step that moves the point and only counts as no motion.
     bool stepped_zero = false;
     Vec zero_step_lambda_e, zero_step_lambda_i;
-    // EVENTS FIRED, beside `rows_pushed` and for the same reason: the identity
-    // `events_fired == rows_pushed` is what proves nothing but `push_history`
-    // fires the callback, exactly as `rows_pushed == history.size()` proves
-    // nothing but `push_history` pushes. A LOCAL of the solve, deliberately NOT
-    // a field on SqpCounters -- the callback is not a counted quantity, and a
-    // new counter would move every trace golden file that carries the counters
-    // object.
-    Index events_fired = 0;
+};
 
-    // ---- SqpOptions::equality_basis ----------------------------------------
-    EqualityBasisState eqb;
+struct SqpSolverImpl::SolveState {
+    explicit SolveState(const IpqpOptions &iopts) : subproblem(iopts) {}
 
-    // ---- the three named sub-bundles ----------------------------------------
+    // ---- fixed for the solve, and what is in no group --------------------
+    Index n = 0;
+    bool ssn_mode = false;
+    // A COPY, taken once, and NOT a reference into the seam: `finish` puts the
+    // seam back to the identity for the length of one evaluation, and a
+    // reference would alias the member being overwritten. Empty and free when
+    // the solve is unscaled -- both factor blocks are then empty vectors.
+    detail::ProblemScaling solve_scaling;
+    StartLevel resolved_level = StartLevel::kCold;
+    bool warm_state_ingest = false;
+
+    // ---- the groups -------------------------------------------------------
+    IterateState iterate;
+    SubproblemState subproblem;
+    LimitState limits;
+    RepairsTried repairs_tried;
+    RecordState record;
+    GlobalizationState globalization;
+    EndCheck end;
     RestorationExit resto;
-    FullStepWatchdog fs;
-    BudgetBest mb;
-    // THE BEST AS IT STOOD BEFORE THE PASS THAT IMPROVED IT.
-    // `mb` and this swap on every improving pass, so a rollback of the point that
-    // pass recorded (roll_back_nonfinite_step) puts the previous best back. Valid
-    // only while the major's `mb_improved` flag (MajorState) is set.
-    BudgetBest mb_before;
-
-    // ---- SqpOptions::hessian_mode == kLbfgsDamped -------------
-    // Both engaged at the first subproblem build and never under kExact; `qn_bridge`
-    // borrows `qn`. `qn_skip_streak` counts refused updates in a row, whatever the reason.
-    std::unique_ptr<detail::QnModel> qn;
-    std::optional<detail::QnLiftBridge> qn_bridge;
-    Index qn_skip_streak = 0;
+    AsRestorationState as_restoration;
 };
 
 // ---------------------------------------------------------------------------
@@ -741,7 +753,7 @@ struct SqpSolverImpl::MajorState {
     // The failed end of this major's main QP with a proof; for the first rung of its ladder.
     std::optional<detail::kernel::KernelStart> infeasible_end;
     // x has passed the first-order test, and the subproblem is asked first
-    // (SolveState::way_down_here). `converged` is false meanwhile. Where this major gives no step
+    // (IterateState::way_down_here). `converged` is false meanwhile. Where this major gives no step
     // and does not go on, whatever the reason, the solve ends optimal at x (solve_impl's loop).
     bool passed_before_asking = false;
     // The subproblem of this major is that of ask_at_end().
@@ -811,7 +823,7 @@ struct SqpSolverImpl::MajorState {
     // the same latch.
     bool interrupted_exit = false;
     // THIS MAJOR'S BUDGET BLOCK RECORDED ITS POINT as the new best, and swapped the
-    // previous best into `SolveState::mb_before`. Per major, so
+    // previous best into `RecordState::mb_before`. Per major, so
     // a rollback that fires before the block ran (the gradient route) sees false.
     bool mb_improved = false;
     // THE WHOLE OF WHAT THE EVENT REPORTS, snapshotted by `measure_iterate`
@@ -820,8 +832,8 @@ struct SqpSolverImpl::MajorState {
     //
     // WHY A SNAPSHOT AND NOT A LIVE READ. Four of the ten push sites sit AFTER
     // an `enter_restoration` call, and that function REPLACES the driver's
-    // point before it returns: `st.x = x_r` on both routes, and `st.ev` too on
-    // the resumed one. An event that read `st.x`, `st.ev.ce` and `st.ev.ci`
+    // point before it returns: `st.iterate.x = x_r` on both routes, and `st.iterate.ev` too on
+    // the resumed one. An event that read `st.iterate.x`, `st.iterate.ev.ce` and `.ci`
     // live at the push therefore reported the RESTORED point's coordinates and
     // constraint residuals beside the stalled row's `f`, `step_norm`, `radius`,
     // `stationarity` and prices -- one event describing two points, measured on
@@ -838,7 +850,8 @@ struct SqpSolverImpl::MajorState {
     Vec event_x;
     // REPORT-ONLY: the engine point the row was measured at (taken by measure_iterate on
     // every solve, re-taken with the row), for the next record's step_norm. Four push sites sit
-    // after an enter_restoration that replaced st.x, so the push cannot read the point live.
+    // after an enter_restoration that replaced st.iterate.x, so the push cannot read the point
+    // live.
     Vec row_point;
     Vec event_lambda_e, event_lambda_i, event_z;
     // kConstraints: the two constraint blocks, caller units.
