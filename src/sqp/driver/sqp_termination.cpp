@@ -954,11 +954,10 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
         // `!guard_stall_exhausted`: the guard's stall reports the point the scaled test
         // passed at, the one its caller-unit verdict is about.
         if (!mj.converged && !probe_exhausted && !guard_stall_exhausted &&
-            st.record.best.snap_valid &&
-            detail::return_best_applies(opts_.common.return_best,
-                                        st.limits.limit_exit != SolveStatus::kOptimal
-                                            ? st.limits.limit_exit
-                                            : SolveStatus::kIterationLimit)) {
+            returns_best_point(st, mj,
+                               st.limits.limit_exit != SolveStatus::kOptimal
+                                   ? st.limits.limit_exit
+                                   : SolveStatus::kIterationLimit)) {
             // BUDGETED MODE: the caller reports the best-by-(h, f) iterate
             // rather than the last one, and computes `best_is_current` from
             // `mj.row` and `st.record.best` -- both of which this major has finished
@@ -998,9 +997,8 @@ SqpSolverImpl::end_major_on_stopped_qp(SolveState &st, MajorState &mj, Index ite
         return end_major_on_stop(st, mj, !st.limits.interrupted);
     st.limits.limit_exit = SolveStatus::kTimeLimit;
     push_history(st, mj, mj.row);
-    const bool best = st.record.best.snap_valid &&
-                      detail::return_best_applies(opts_.common.return_best, st.limits.limit_exit);
-    return best ? MajorOutcome::kFinishBudgetBest : MajorOutcome::kFinishCurrent;
+    return returns_best_point(st, mj, st.limits.limit_exit) ? MajorOutcome::kFinishBudgetBest
+                                                            : MajorOutcome::kFinishCurrent;
 }
 
 // THE STOP EXIT: the one exit of a major a stop ended, at the exit test above or on an abandoned
@@ -1039,10 +1037,8 @@ SqpSolverImpl::end_major_on_repeated_subproblem(SolveState &st, MajorState &mj,
     ++counter_on_use(st.record.out.counters.diagnostics.experimental,
                      detail::kExpSlotSqpRepeatedQpEnds);
     push_history(st, mj, mj.row);
-    return st.record.best.snap_valid &&
-                   detail::return_best_applies(opts_.common.return_best, st.limits.limit_exit)
-               ? MajorOutcome::kFinishBudgetBest
-               : MajorOutcome::kFinishCurrent;
+    return returns_best_point(st, mj, st.limits.limit_exit) ? MajorOutcome::kFinishBudgetBest
+                                                            : MajorOutcome::kFinishCurrent;
 }
 
 bool SqpSolverImpl::trust_region_floor_exit(const MajorState &mj, double f, double pred) const {
@@ -1243,8 +1239,7 @@ std::optional<SqpResult> SqpSolverImpl::end_after_commit_stop(SolveState &st, Ma
         publish_stop_at(iter, passed ? StopReason::kNone : interrupt_reason(mj),
                         passed && st.iterate.moved_onto_bounds ? kMovedOntoBoundsNote
                                                                : std::string());
-        if (!passed && st.limits.interrupted && st.limits.stop_return_best && !mj.token_exit &&
-            st.record.best.snap_valid) {
+        if (!passed && returns_best_point(st, mj, SolveStatus::kInterrupted)) {
             return finish_best(st, mj, seam, SolveStatus::kInterrupted);
         }
         if (passed) {
@@ -1257,8 +1252,7 @@ std::optional<SqpResult> SqpSolverImpl::end_after_commit_stop(SolveState &st, Ma
 }
 
 SqpResult SqpSolverImpl::end_at_current_point(SolveState &st, MajorState &mj,
-                                              AssemblyEvalSeam &seam, Index iter,
-                                              bool stop_returns_best) {
+                                              AssemblyEvalSeam &seam, Index iter) {
     // No FRESH subproblem was solved at this exact iterate this
     // pass (the check runs before build_subproblem); `seed` (if
     // any) is the most recent QP solved AT this same x -- see
@@ -1304,7 +1298,8 @@ SqpResult SqpSolverImpl::end_at_current_point(SolveState &st, MajorState &mj,
                                       : StopReason::kNone,
                         std::move(guard_detail));
     }
-    if (!mj.converged && mj.interrupted_exit && stop_returns_best) {
+    if (!mj.converged && mj.interrupted_exit &&
+        returns_best_point(st, mj, SolveStatus::kInterrupted)) {
         return finish_best(st, mj, seam, SolveStatus::kInterrupted);
     }
     // THE EVALUATION IS LIVE HERE: `st.iterate.ev` is at `st.iterate.x`, which is the
@@ -1339,7 +1334,7 @@ SqpResult SqpSolverImpl::end_at_nonfinite_point(SolveState &st, MajorState &mj,
                                                 AssemblyEvalSeam &seam, Index iter) {
     publish_stop_at(iter, st.limits.exit_reason, st.limits.exit_detail);
     check_major_pushed_once(st.record, iter);
-    if (best_applies(st.record, st.record.out.status)) {
+    if (returns_best_point(st, mj, st.record.out.status)) {
         return finish_best(st, mj, seam, st.record.out.status, false);
     }
     attach_best_iterate(st.record, st.record.out.status, st.record.out);
@@ -1381,7 +1376,7 @@ SqpResult SqpSolverImpl::end_on_qp_failure(SolveState &st, MajorState &mj, Assem
     // engine's non-finite exits do: the point's derivatives are not
     // finite, so no price at it is evidence. The residuals stay what was
     // measured at the point.
-    if (best_applies(st.record, qp_exit_status)) {
+    if (returns_best_point(st, mj, qp_exit_status)) {
         return finish_best(st, mj, seam, qp_exit_status, false);
     }
     const bool nonfinite_exit = st.limits.exit_reason == StopReason::kNonFiniteStart ||
@@ -1426,7 +1421,7 @@ SolveStatus SqpSolverImpl::map_status(QpStatus) {
 
 SqpResult SqpSolverImpl::end_after_restoration(SolveState &st, MajorState &mj,
                                                AssemblyEvalSeam &seam, Index iter,
-                                               MajorOutcome outcome, bool stop_returns_best) {
+                                               MajorOutcome outcome) {
     const auto finish_restoration = [&](SqpResult finished) {
         if (st.restoration.duals_cleared) {
             clear_bound_prices(finished);
@@ -1448,7 +1443,7 @@ SqpResult SqpSolverImpl::end_after_restoration(SolveState &st, MajorState &mj,
                                        : outcome == MajorOutcome::kFinishRestorationQp ? &mj.qs
                                        : st.subproblem.have_seed ? &st.subproblem.seed
                                                                  : nullptr;
-    if (mj.interrupted_exit && stop_returns_best) {
+    if (mj.interrupted_exit && returns_best_point(st, mj, SolveStatus::kInterrupted)) {
         publish_stop_at(iter, StopReason::kCallbackStop, std::string());
         check_major_pushed_once(st.record, iter);
         return finish_best(st, mj, seam, SolveStatus::kInterrupted);
@@ -1456,7 +1451,7 @@ SqpResult SqpSolverImpl::end_after_restoration(SolveState &st, MajorState &mj,
     publish_stop_at(iter, mj.interrupted_exit ? interrupt_reason(mj) : st.restoration.reason,
                     mj.interrupted_exit ? interrupt_detail(st.restoration) : st.restoration.detail);
     check_major_pushed_once(st.record, iter);
-    if (!mj.interrupted_exit && best_applies(st.record, st.restoration.status)) {
+    if (!mj.interrupted_exit && returns_best_point(st, mj, st.restoration.status)) {
         return finish_best(st, mj, seam, st.restoration.status, false);
     }
     return finish_restoration(finish(
@@ -1532,9 +1527,11 @@ SqpResult SqpSolverImpl::finish_best(SolveState &st, const MajorState &mj, Assem
         st.record.best.diag);
 }
 
-// THE NON-LIMIT NON-OPTIMAL EXITS (kOnAnyNonOptimal): the shared rule
-// decides, by the status the exit would report. kInfeasible and kInterrupted never
-// substitute; no recorded best falls back to the ordinary exit.
+// LAST POINT OR BEST POINT: the one place that decides it, for every end without an answer.
+//
+// A stop returns the best point only where the callback asked for it (kStopReturnBest); a stop
+// token never does. Any other status asks the option `return_best` (detail::return_best_applies);
+// kInfeasible never substitutes. Where no point was recorded, the last one is returned.
 //
 // THE CURVATURE-SWITCH RUN'S SWITCH EXIT HANDS BACK NO BEST POINT: a run
 // told to switch that took the switch ends at its switch point -- the iterate
@@ -1544,12 +1541,19 @@ SqpResult SqpSolverImpl::finish_best(SolveState &st, const MajorState &mj, Assem
 // being a later, phase-infeasible iterate) started a restart that cost ~690 factorizations
 // a major, hit the stall window and ended the solve at major 1. A switch run that ends
 // otherwise (a limit, a stall) is the phase's only run and keeps the hand-back.
-bool SqpSolverImpl::best_applies(const RecordState &record, SolveStatus status) {
-    if (phase_.stop_on_qp_failure &&
-        record.out.counters.diagnostics.restoration_curvature_switches > 0) {
+bool SqpSolverImpl::returns_best_point(const SolveState &st, const MajorState &mj,
+                                       SolveStatus status) const {
+    if (!st.record.best.snap_valid) {
         return false;
     }
-    return record.best.snap_valid && detail::return_best_applies(opts_.common.return_best, status);
+    if (status == SolveStatus::kInterrupted) {
+        return st.limits.interrupted && st.limits.stop_return_best && !mj.token_exit;
+    }
+    if (phase_.stop_on_qp_failure &&
+        st.record.out.counters.diagnostics.restoration_curvature_switches > 0) {
+        return false;
+    }
+    return detail::return_best_applies(opts_.common.return_best, status);
 }
 
 // The point at hand, whose evaluation, prices and measurement are still `st.iterate.ev`,

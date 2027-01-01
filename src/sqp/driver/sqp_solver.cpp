@@ -936,12 +936,6 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 st.subproblem.eqb.refuse_pending = true;
             }
         }
-        // A CALLBACK'S kStopReturnBest: the exit returns the best
-        // iterate the tracker holds, by the budgeted exit's own arguments. Without a
-        // recorded best (the tracker is empty) the stop is kStop's. A token stop
-        // never takes it.
-        const bool stop_returns_best = st.limits.interrupted && st.limits.stop_return_best &&
-                                       !mj.token_exit && st.record.best.snap_valid;
         if (auto end = end_at_kept_point(st, mj, seam, iter, outcome)) {
             return std::move(*end);
         }
@@ -960,7 +954,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         case MajorOutcome::kFinishManual:
             return end_at_nonfinite_point(st, mj, seam, iter);
         case MajorOutcome::kFinishCurrent: {
-            SqpResult ended = end_at_current_point(st, mj, seam, iter, stop_returns_best);
+            SqpResult ended = end_at_current_point(st, mj, seam, iter);
             // AN END THAT IS NO LOWER POINT THAN THE KEPT ONE is returned only with its word.
             // finish and the last measurement can take that away, so both are done here, and the
             // kept end is then the answer as after any other rest that has reached nothing.
@@ -983,7 +977,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         }
         case MajorOutcome::kFinishRestorationSeed:
         case MajorOutcome::kFinishRestorationQp: {
-            return end_after_restoration(st, mj, seam, iter, outcome, stop_returns_best);
+            return end_after_restoration(st, mj, seam, iter, outcome);
         }
         }
     }

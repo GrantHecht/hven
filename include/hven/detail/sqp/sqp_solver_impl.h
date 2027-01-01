@@ -2757,7 +2757,7 @@ class SqpSolverImpl {
 
     /// The exit after a restoration that ends the solve.
     SqpResult end_after_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                    Index iter, MajorOutcome outcome, bool stop_returns_best);
+                                    Index iter, MajorOutcome outcome);
 
     /// Where an optimal end is kept and the solve ends without a lower point: the exit there. Empty
     /// where none is kept, where the solve goes on, or where this end is the better one.
@@ -2778,7 +2778,7 @@ class SqpSolverImpl {
 
     /// The exit at the current iterate, converged or not.
     SqpResult end_at_current_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                   Index iter, bool stop_returns_best);
+                                   Index iter);
 
     /// Takes the accepted step: radius, iterate, multipliers, quasi-Newton pair and seed.
     void commit_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
@@ -2799,8 +2799,9 @@ class SqpSolverImpl {
     SqpResult finish_here(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                           SolveStatus status);
 
-    /// Whether this exit hands back the best iterate.
-    bool best_applies(const RecordState &record, SolveStatus status);
+    /// Whether a solve that ends with `status`, without an answer, returns the best point it has
+    /// seen and not its last one. Every such end asks here.
+    bool returns_best_point(const SolveState &st, const MajorState &mj, SolveStatus status) const;
 
     /// Clears the bound prices of an exit that cleared the row multipliers, in the warm start too.
     void clear_bound_prices(SqpResult &finished);
