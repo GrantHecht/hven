@@ -429,7 +429,8 @@ guarded by `#ifdef HVEN_TESTING`:
   `post_pardisoinit_factor_nnz_request_iparm`) described under "A canary
   for a design decision's backend-default premise" below. NOT a fault
   injector — see "A read-only variant" below.
-- `ThreadCountObserver` (MKL) — `recorded`, `last_applied_num_threads`. Also
+- `ThreadCountObserver` (MKL) — `recorded`, `last_config_num_threads`,
+  `analysis_config_num_threads`, `factorize_config_num_threads`. Also
   a read-only observer rather than an injector, and the one that needs no
   deviation at all: it is taken purely at the adapter boundary. See
   "Observing what a backend call is about to apply" below.
@@ -623,26 +624,54 @@ field exists.
 ## Observing what a backend call is about to apply
 
 `ThreadCountObserver` (MKL) is the seam's simplest use and the one that
-takes no deviation whatsoever: both of its records are made in the adapter
-(`symmetric_factor_mkl.cpp`), in the shared `run_solve` bodies, immediately
-before the session's own `solve()` is called, and both read the count
+takes no deviation whatsoever: all its records are made in the adapter
+(`symmetric_factor_mkl.cpp`), immediately before the session's own
+`analyze()`, `factorize()` or `solve()` is called, and all read the count
 through `FactorSession::config()` — ordinary, unconditional, non-test-gated
 session API. Only the recording is `HVEN_TESTING`-gated.
 
-It exists for `SymmetricFactor::set_threads`, whose contract is that a
-mid-life thread change reaches SUBSEQUENT backend calls without rebuilding
-the session or dropping the symbolic analysis. The second half of that is
-plain public-API coverage (`test_symmetric_factor.cpp`'s
-`ANewThreadCountKeepsTheAnalysisTheSessionAndTheNumerics`: session id,
-epoch, analyze counter, and a working refactorize/solve after the setter).
-The first half has no public observable at all — a thread count is licensed
-to reassociate arithmetic, not to change a result, and MKL exposes no query
-for the thread-local override in force. `SymmetricFactor::threads()` does
-read a live session's STORED count back (it reads through to the session, so
-a co-owner's `set_num_threads` is visible through it), but a count that is
-stored is not a count that was APPLIED: nothing outside reports what a backend
-call actually ran at, which is the whole of what this observer records. So
-without it the first half would rest on inspection.
+It exists for the rule that one analysis has one count: the analysis, the
+numeric phase and the solves of a session are issued on the same number of
+threads, no number is above `kMaxFactorizationThreads`, and
+`SymmetricFactor::set_threads` reaches a session only through a new analysis at
+the next `factorize()`. None of the three counts has a public observable. MKL
+exposes no query for what a call ran on, and `SymmetricFactor::threads()` answers
+with the count as it was set.
+
+The rule is there because of three observed effects. A factorization on fewer
+threads than its analysis was wrong, crashed or did not end. At an unchanged
+count of 8 it was wrong for some matrices, every time or now and then, with no
+error reported. A factorization
+after a solve on fewer threads than its analysis was wrong or crashed. The first
+has tests of its own:
+`SymmetricFactor.AFactorizationOnAnotherCountThanTheOneBeforeIsRight`, on a small
+matrix that came out wrong without a crash, and `IpmThreadCountChangeDeathTest`,
+whose solves run in a child process because without the rule they can end in a
+segmentation fault. Both switch `MKL_DYNAMIC` off, or MKL could use fewer threads
+than it is given on a machine with few cores. The second effect has no test of its
+own. What stands against it here is the recorded count, which the limit holds at 6. The third is covered by the solve-alone
+`ThreadCountObservation` tests below.
+
+That a user may set any count is tested on both engines. `ThreadLimitSeam.*`
+(`tests/solver/seam/test_thread_limit_seams.cpp`) solves with `common.threads = 64`
+and reads 6 from the record of each of the three calls, and
+`KernelLowRankSeams.TheThreadCountReachesTheReducedFactorCall` finds the 64 unchanged
+at the dense Cholesky factorization.
+
+MKL's OpenMP runtime may also give it fewer threads than it asks for, and MKL does
+not say so. Tests cover the places where hven counts one thread for that
+reason. `ThreadCountObservation.InsideAParallelRegionTheCountIsOne` factorizes
+inside a region of that runtime, with nested regions forbidden and allowed; it is
+built where the tests are compiled for OpenMP, as on Linux.
+`WhereNoParallelRegionIsAllowedTheCountIsOne` and
+`WhereTheRuntimeAdjustsItsTeamsTheCountIsOne` change a setting of the runtime. Each
+factorizes outside, there, and outside again, and checks the counts, the inertia
+and a solve. `ASolveAloneInsideAParallelRegionCostsTheNextFactorizationAnAnalysis`
+and the tests beside it have the other cases there: no analysis inside, then the
+next factorization outside takes one, for a single- and two-right-hand-side solve,
+`solve_partial`, `OMP_DYNAMIC` and a solve through an adopted factor.
+`IpmThreadCountChangeDeathTest` has the region for the interior-point solver, and a solve
+outside after it, with the number of analyses each reports.
 
 What it deliberately does NOT cover, and why that is acceptable: the final
 link, from the session's stored count to `mkl_set_num_threads_local`, is one
@@ -3150,7 +3179,7 @@ Two kinds of process stay separate, as they must:
 | `hven_linear_seam_tests` | the backend fault seam (formerly `hven_fault_injection_tests`) | `linear/seam/test_fault_injection.cpp` |
 | `hven_kkt_seam_tests` | the KKT factorization's failed-factorization and failed-analysis paths (same convention, formerly the second source of `hven_fault_injection_tests`) | `kkt/seam/test_kkt_factorization_faults.cpp` |
 | `hven_qp_seam_tests` | the IPQP tier seam, the walk seam and the SSN dense-solve wound seam, one executable (formerly `hven_ipqp_seam_tests`, `hven_qp_walk_seam_tests` and one source of `hven_sqp_seam_tests`) | `qp/seam/test_ipqp_seams.cpp`, the walk-seam sources, `qp/seam/test_dense_solve_wound_seams.cpp` |
-| `hven_solver_seam_tests` | the shared-engine seams (backend errors, intra-iteration stop polls); whole library from `hven_testing_library` | `solver/seam/test_backend_error_seams.cpp`, `solver/seam/test_stop_poll_seams.cpp` |
+| `hven_solver_seam_tests` | the shared-engine seams (backend errors, intra-iteration stop polls, the limit of the thread count); whole library from `hven_testing_library` | `solver/seam/test_backend_error_seams.cpp`, `solver/seam/test_stop_poll_seams.cpp`, `solver/seam/test_thread_limit_seams.cpp` |
 | `hven_ipm_seam_tests` | the IPM dense guard seam; whole library from `hven_testing_library` | `ipm/seam/test_ipm_dense_guard_seams.cpp` |
 | `hven_sqp_seam_tests` | the equality-basis and ladder seams; whole library from `hven_testing_library` | `sqp/seam/test_sqp_equality_basis_seams.cpp`, `sqp/seam/test_sqp_ladder_seams.cpp` |
 | `hven_linear_alloc_tests` | the dense arm's allocation-free hot path; replaces the global `operator new` and wraps malloc at link time (formerly `hven_dense_alloc_tests`) | `linear/test_dense_arm_allocation.cpp` |

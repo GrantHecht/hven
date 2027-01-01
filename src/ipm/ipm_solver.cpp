@@ -968,10 +968,8 @@ hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(op
 // transcription, marks the analysis stale, so the next solve re-runs
 // set_qp_params() and re-analyses instead of reusing an analysis laid under the
 // old value. The fields are the ones compared below; a new one joins that list.
-// common.threads is one only under CNR, whose count is set there, and the
-// comparison is of the RESOLVED counts: 0 and an explicit count that resolves to
-// the same number leave the analysis in place. Otherwise each solve entry hands
-// the resolved count to the factor.
+// common.threads is NOT one: each solve entry hands the count to the factor, which
+// knows whether its analysis serves it and analyzes again if not (refactorize_kkt()).
 void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
     if (this->solve_in_flight_ || this->public_solve_in_flight_)
         throw std::logic_error(
@@ -990,9 +988,6 @@ void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
         o.linear.conditional_reproducibility != opts_.linear.conditional_reproducibility
 #ifdef USE_ACCELERATE_SPARSE
         || o.linear.accelerate_zero_tol != opts_.linear.accelerate_zero_tol
-#else
-        || (o.linear.conditional_reproducibility &&
-            resolve_threads(o.common.threads) != this->resolved_threads())
 #endif
         ;
     if (transcription_field_moved) {
@@ -1122,6 +1117,17 @@ void hven::detail::IpmSolverImpl::analyze_kkt_sparsity(bool reconfigure_factor) 
     this->analyzed_owner_id_ = next_owner_id();
     this->nlp_->set_analyzed_owner_id(this->analyzed_owner_id_);
     ++this->kkt_analysis_count_;
+    this->factor_analyses_at_lay_ = this->kkt_sol_.counters().analyze_count;
+}
+
+void hven::detail::IpmSolverImpl::refactorize_kkt() {
+    // The lay has counted the first analysis of its pattern, even if a non-finite matrix left it
+    // owed until now.
+    const Index counted =
+        std::max(this->kkt_sol_.counters().analyze_count, this->factor_analyses_at_lay_ + 1);
+    this->kkt_sol_.refactorize(this->kkt_pattern_check());
+    this->kkt_analysis_count_ +=
+        std::max<Index>(this->kkt_sol_.counters().analyze_count - counted, 0);
 }
 
 void hven::detail::IpmSolverImpl::clear_reported_constraint_blocks() {
@@ -2848,7 +2854,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
     // is one atomic load, and it is the same signal the solve-entry
     // re-analysis is gated on, so the two cannot come to different conclusions
     // about whether the buffer holds the analyzed pattern.
-    auto Refactor = [&]() { this->kkt_sol_.refactorize(this->kkt_pattern_check()); };
+    auto Refactor = [&]() { this->refactorize_kkt(); };
     auto Compute = [&]() { this->kkt_sol_.compute(); };
     auto PerturbC = [&](double p) { this->nlp_->perturb_kkt_c_diags(p, this->kkt_sol_.matrix()); };
     // On-demand dual regularization (delta_c). dual_shift is the magnitude
@@ -7743,6 +7749,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // nothing between here and there writes to the console: no message site
     // lives in this function.
 
+    const Index analyses_before = this->kkt_analysis_count_;
     if (docompute) {
         // THE MARK FOLLOWS THE ANALYSIS. It is down while the backend works and goes
         // up only below, on a factorization that has one. A call that left before
@@ -7752,7 +7759,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
         this->qp_analyzed_ = false;
         this->kkt_sol_.compute();
     } else {
-        this->kkt_sol_.refactorize(this->kkt_pattern_check());
+        this->refactorize_kkt();
     }
     // A dense-arm singular report (DenseSingularPolicy::kReport): the system is
     // singular, which is an answer of this system, not a failed factorization.
@@ -7786,7 +7793,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
         analysis.kkt_nonzeros = this->kkt_sol_.matrix().nonZeros();
         analysis.factor_mem = this->result_.factor_memory;
         analysis.factor_flops = this->result_.factor_flops;
-        analysis.docompute = docompute;
+        analysis.docompute = docompute || this->kkt_analysis_count_ != analyses_before;
         analysis.analysis_seconds = pretime;
         sink->on_ipm_kkt_analysis(analysis);
     }
@@ -7832,7 +7839,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
         if (singular) {
             this->nlp_->perturb_kkt_c_diags(-hven::detail::dual_regularization(mu),
                                             this->kkt_sol_.matrix());
-            this->kkt_sol_.refactorize(this->kkt_pattern_check());
+            this->refactorize_kkt();
             if (this->kkt_sol_.info() == Eigen::Success)
                 this->kkt_sol_.solve(RHS, dx);
             else
@@ -8941,10 +8948,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // count. What DOES need refreshing is the count the factor itself holds:
     // it was captured at the last configuration, so a set_qp_threads() call
     // between transcription and this solve would otherwise not reach the
-    // backend at all. The refresh is unconditional and costs a store: the
-    // count is applied per backend call. With CNR off, changing it keeps the
-    // analysis and numerics. With CNR on, set_options() already invalidated
-    // the analysis so the configured CNR count is refreshed too.
+    // backend at all. The refresh is unconditional and costs a store; where the
+    // analysis does not serve the new count, the next factorization repeats it,
+    // on the new CNR count too (refactorize_kkt()).
 #ifdef USE_ACCELERATE_SPARSE
     const AccelerateThreadScope accelerate_threads(this->resolved_threads());
 #else

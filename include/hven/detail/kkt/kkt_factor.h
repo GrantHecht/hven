@@ -104,11 +104,13 @@ enum class PlatformRetake : std::uint8_t {
 /// THE KEY is the pattern hash with the order and the stored-entry count, and a
 /// hit is CONFIRMED by an exact comparison of K's outer and inner index arrays
 /// against the copy the entry keeps, so a hash collision can never select
-/// another pattern's symbolic. Nothing else reaches the symbolic phase of a
-/// KktFactor's session: its options are fixed at construction (the per-factor
-/// list cannot mix them), weighted matching and scaling are off (the analysis
-/// reads the pattern only), and the thread count is applied at call scope. The
-/// retake sessions (scaled_session, matched_session) are not retained.
+/// another pattern's symbolic. Nothing else asks for an analysis through the
+/// pattern decision: the factor's options are fixed at construction (the
+/// per-factor list cannot mix them), and weighted matching and scaling are off
+/// (the analysis reads the pattern only). On MKL, SymmetricFactor::factorize()
+/// also analyzes when the thread count moved or a solve on fewer threads spent
+/// the analysis. The retake sessions
+/// (scaled_session, matched_session) are not retained.
 ///
 /// LIFETIME. The list is freed at every QP solve's exit (the walk's K0 factor and
 /// the SSN engine's factor; release_retained_analyses()); the walk's per-solve
@@ -296,11 +298,12 @@ struct AnalysisDecision {
 
 /// @brief The analyze-or-not decision for K, with the hash it was taken on
 /// kept for the caller to hand back to factorize_checked(). The pair
-/// `analysis_decision()` + `factorize_checked(k, K, decision)` is the form
-/// every call site that counts symbolic_analyses should use.
+/// `analysis_decision()` + `factorize_checked(k, K, decision)`, with an
+/// AnalysisChargeScope around the second, is the form every call site that
+/// counts symbolic_analyses should use.
 AnalysisDecision analysis_decision(const KktFactor &k, const SpMatRM &K);
 
-/// @brief True iff factorize_checked() would run an analysis for K. SQP call
+/// @brief True iff factorize_checked() would run an analysis for K's pattern. SQP call
 /// sites consult this before factorize_checked() to preserve their
 /// symbolic_analyses counting contract. It is `analysis_decision(k, K).needed`
 /// and cannot disagree with it -- one is implemented in terms of the other.
@@ -411,6 +414,31 @@ class DenseTallyScope {
     Index &refactors_;
     Index &retakes_;
     DenseResponseTally before_;
+};
+
+/// @brief Charges `analyses` for the factorize_checked() that follows on `decision`, a throw
+/// included: one where the decision asks for an analysis, else the one the factor makes by
+/// itself, for another thread count (SymmetricFactor::set_threads), a solve on fewer threads
+/// that spent it, or owed since a non-finite K.
+class AnalysisChargeScope {
+  public:
+    AnalysisChargeScope(const KktFactor &k, const AnalysisDecision &decision, Index &analyses)
+        : k_(k), analyses_(analyses), decided_(decision.needed),
+          before_(k.factor.counters().analyze_count) {
+        analyses_ += decided_ ? 1 : 0;
+    }
+    ~AnalysisChargeScope() {
+        // Without a decision `k.factor` is the same object all along: no swap has moved its counts.
+        analyses_ += decided_ ? 0 : k_.factor.counters().analyze_count - before_;
+    }
+    AnalysisChargeScope(const AnalysisChargeScope &) = delete;
+    AnalysisChargeScope &operator=(const AnalysisChargeScope &) = delete;
+
+  private:
+    const KktFactor &k_;
+    Index &analyses_;
+    bool decided_;
+    Index before_;
 };
 
 /// @brief Allocate and solve, returning the solution by value (through the

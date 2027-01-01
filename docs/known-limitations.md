@@ -745,7 +745,9 @@ experimental options).*
       factorizations at a fixed `common.threads`; it needs `linear.dense_policy = kNever` and
       `linear.ordering = kNestedDissection` (the default). Do not expect the same digits after a
       change of `common.threads`, and results repeat across machines only with a count that is
-      set: hven hands the resolved count to MKL as the count to reproduce.
+      set: hven hands the count the factorization runs on, which is at most 6, to MKL as the count
+      to reproduce. You can set any count; that MKL's sparse factorization uses at most 6 threads of
+      it is explained in [concurrency.md](concurrency.md#how-many-threads-a-factorization-uses).
     - On macOS, set the environment variable `VECLIB_MAXIMUM_THREADS=1` before the program starts,
       and `common.threads = 1` as well. The sparse factorization takes its count from the variable;
       before macOS 15 the interior-point engine overwrites the variable with `common.threads`

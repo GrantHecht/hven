@@ -127,7 +127,7 @@ MKL_INT FactorSession::run_phase(MKL_INT phase, bool use_matrix, MKL_INT nrhs, c
     // module this is derived from does.
     void *b_ptr = const_cast<double *>(b);
 
-    const MklThreadScope threads(cfg_.num_threads);
+    const MklThreadScope threads(call_threads());
     ::pardiso(pt_.data(), &maxfct, &mnum, &mtype, &phase, &n, a, ia, ja, perm_.data(), &nrhs,
               iparm_.data(), &msglvl, b_ptr, x, &error);
     return error;

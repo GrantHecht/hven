@@ -579,27 +579,21 @@ TEST_F(KernelLowRankSeams, OnlyADefiniteModelDeclaresItsQuasiNewtonHessianConvex
 }
 
 // common.threads reaches dense_cholesky: each solve hands the reduced factor the count it was
-// configured with.
+// configured with, also one above the limit of MKL's sparse factorization.
 TEST_F(KernelLowRankSeams, TheThreadCountReachesTheReducedFactorCall) {
     using DenseObserver = hven::linear::detail::testing::DenseCholeskyObserver;
     const test_support::HsProblem p = test_support::make_hs(26);
     SqpOptions o = damped_options();
-    o.common.threads = 3;
-    DenseObserver::reset();
-    SqpSolver driver(o);
-    const SqpResult sol = driver.solve(detail::problem_ref(*p.model), p.model->start_point());
-    ASSERT_EQ(sol.status, SolveStatus::kOptimal);
-    ASSERT_TRUE(DenseObserver::recorded);
-    EXPECT_EQ(DenseObserver::last_threads, 3);
-
-    o.common.threads = 1;
-    DenseObserver::reset();
-    SqpSolver second(o);
-    const SqpResult second_sol =
-        second.solve(detail::problem_ref(*p.model), p.model->start_point());
-    ASSERT_EQ(second_sol.status, SolveStatus::kOptimal);
-    ASSERT_TRUE(DenseObserver::recorded);
-    EXPECT_EQ(DenseObserver::last_threads, 1);
+    for (const int threads : {3, 1, 64}) {
+        SCOPED_TRACE(threads);
+        o.common.threads = threads;
+        DenseObserver::reset();
+        SqpSolver driver(o);
+        const SqpResult sol = driver.solve(detail::problem_ref(*p.model), p.model->start_point());
+        ASSERT_EQ(sol.status, SolveStatus::kOptimal);
+        ASSERT_TRUE(DenseObserver::recorded);
+        EXPECT_EQ(DenseObserver::last_threads, threads);
+    }
 }
 
 } // namespace

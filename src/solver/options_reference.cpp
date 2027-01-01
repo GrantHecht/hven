@@ -201,8 +201,11 @@ void write_options_reference(std::ostream &os) {
     }
     emit(os, "\n`common.threads` = 0 on the interior-point engine chooses the smaller of "
              "`HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may use, at "
-             "least 1; on the SQP engine it leaves the backend's own default alone. On small "
-             "problems fewer threads can be faster.\n\n");
+             "least 1; on the SQP engine it leaves the backend's own default alone. Any count of 0 "
+             "or more is accepted, with no warning. With MKL the sparse factorization uses at most "
+             "6 threads, whatever the count: "
+             "[concurrency.md](concurrency.md#how-many-threads-a-factorization-uses) says why, and "
+             "what else the count reaches. On small problems fewer threads can be faster.\n\n");
     emit(os,
          "### What `optimality_tol` and `feasibility_tol` test, and what `optimal` guarantees\n\n"
          "Both engines compare the tolerances with measures of the problem they actually "

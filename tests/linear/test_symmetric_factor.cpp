@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -18,7 +19,11 @@
 
 #include <hven/core/pattern_hash.h>
 #include <hven/core/types.h>
+#include <hven/detail/linear/analysis_tally.h>
+#include <hven/detail/linear/thread_scope.h>
 #include <hven/linear/symmetric_factor.h>
+
+#include "linear/support/grid_control_kkt.h"
 #include "support/mkl_threading.h"
 
 namespace {
@@ -674,16 +679,25 @@ TEST(SymmetricFactor, APerInstanceThreadCountRestoresTheCallersOwnThreadLocalOve
            "override, not reset the thread to MKL's global setting";
 }
 
-// The live setter's whole point: the thread count is applied at call scope,
-// so moving it mid-life costs nothing that was already computed. Everything
-// that names the current factorization -- the analysis, the session, the
-// epoch -- has to survive, and the surface's own throw contract is what makes
-// "the analysis survived" observable rather than merely asserted: factorize()
-// throws when there is no symbolic analysis to factorize into, so a
-// factorize() that succeeds after the setter had one to reuse. The analyze
-// counter says the same thing from the other side (it never moved), which is
-// the currency this suite already trades in.
-TEST(SymmetricFactor, ANewThreadCountKeepsTheAnalysisTheSessionAndTheNumerics) {
+// MKL may use fewer threads than it is given on a machine with few cores; off for one test.
+class MklDynamicOff {
+  public:
+    MklDynamicOff() : before_(mkl_get_dynamic()) { mkl_set_dynamic(0); }
+    ~MklDynamicOff() { mkl_set_dynamic(before_); }
+    MklDynamicOff(const MklDynamicOff &) = delete;
+    MklDynamicOff &operator=(const MklDynamicOff &) = delete;
+
+  private:
+    int before_;
+};
+
+// The setter moves nothing that was computed: the session, the epoch and the
+// numerics stand, and a solve works. One analysis has one count, so the next
+// factorize() takes an analysis of its own, on a session of its own, whose
+// epochs go on from the old one's.
+TEST(SymmetricFactor, ANewThreadCountKeepsTheNumericsAndTheNextFactorizationAnalyzesAgain) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const MklDynamicOff dynamic_off;
     const Mat dense = spd4();
     const SpMatRM A = upper_csr(dense);
     const Vec x_exact = (Vec(4) << 1.0, 2.0, 3.0, 4.0).finished();
@@ -704,20 +718,18 @@ TEST(SymmetricFactor, ANewThreadCountKeepsTheAnalysisTheSessionAndTheNumerics) {
 
     factor.set_threads(2);
 
-    // No new session, no new numerics, no re-analysis: the setter moved a
-    // value the backend reads per call and nothing else.
+    EXPECT_EQ(factor.threads(), 2);
     EXPECT_EQ(factor.session_id(), session_before);
     EXPECT_EQ(factor.epoch(), epoch_before);
     EXPECT_EQ(factor.counters().analyze_count, 1);
 
-    // Solving needs no re-analysis, and neither does the next numeric
-    // factorization -- which is exactly what analyze()'s absence would have
-    // made throw.
     Vec x_after(4);
     factor.solve(b, x_after);
     expect_vec_near(x_after, x_exact);
+    EXPECT_EQ(factor.counters().analyze_count, 1);
     factorize_ok(factor, A);
-    EXPECT_EQ(factor.counters().analyze_count, 1) << "the symbolic analysis survived the setter";
+    EXPECT_EQ(factor.counters().analyze_count, 2);
+    EXPECT_NE(factor.session_id(), session_before);
     EXPECT_EQ(factor.epoch(), epoch_before + 1) << "the second factorization committed normally";
 
     Vec x_refactorized(4);
@@ -768,6 +780,123 @@ TEST(SymmetricFactor, ANegativeThreadCountIsRejectedAndChangesNothing) {
     Vec x(4);
     factor.solve(b, x);
     expect_vec_near(x, x_exact);
+}
+
+// Lowered from 4 to 1 on one analysis, the factorization of this matrix returned no error, a wrong
+// inertia and a wrong answer (MKL 2026.2); larger matrices crashed there, and lower counts above 1
+// could hang. Raised on one analysis, it was right but no faster, as if on the analysis's threads.
+TEST(SymmetricFactor, AFactorizationOnAnotherCountThanTheOneBeforeIsRight) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const MklDynamicOff dynamic_off;
+    const Index m = 12;
+    const SpMatRM K = hven::test::grid_control_kkt(m);
+    const Vec b = Vec::LinSpaced(K.rows(), 1.0, 2.0);
+
+    SymmetricFactor::Options opts = default_options();
+    opts.ordering = SymmetricFactor::Options::Ordering::kNestedDissection;
+    opts.weighted_matching = true; // as the interior-point engine has it, where it came out wrong
+    constexpr int kMost = hven::linear::detail::kMaxFactorizationThreads;
+    opts.threads = kMost;
+    SymmetricFactor factor(opts);
+    const hven::linear::detail::AnalysisTally tally;
+    factor.analyze(K);
+    Index analyses = 1;
+    for (const int threads : {kMost, 1, kMost, 1}) {
+        SCOPED_TRACE(threads);
+        analyses += factor.threads() == threads ? 0 : 1;
+        factor.set_threads(threads);
+        const FactorizeOutcome outcome = factor.factorize(K);
+        EXPECT_EQ(outcome.status, FactorizeOutcome::Status::kOk);
+        EXPECT_EQ(factor.counters().analyze_count, analyses);
+        EXPECT_EQ(outcome.inertia.positive, 2 * m * m);
+        EXPECT_EQ(outcome.inertia.negative, m * m);
+        Vec x(K.rows());
+        factor.solve(b, x);
+        const Vec r = b - K.selfadjointView<Eigen::Upper>() * x;
+        EXPECT_LE(r.lpNorm<Eigen::Infinity>(), 1e-9 * (1.0 + x.lpNorm<Eigen::Infinity>()));
+    }
+    // An analysis on another count cannot be reused, one on the same count could be.
+    EXPECT_EQ(tally.analyses(), 4);
+    EXPECT_EQ(tally.repeats(), 2);
+}
+
+// Two counts that the limit brings to the same number are one count.
+TEST(SymmetricFactor, CountsAboveTheLimitShareOneAnalysis) {
+    const MklDynamicOff dynamic_off;
+    const SpMatRM K = hven::test::grid_control_kkt(12);
+    SymmetricFactor::Options opts = default_options();
+    opts.threads = hven::linear::detail::kMaxFactorizationThreads;
+    SymmetricFactor factor(opts);
+    factor.analyze(K);
+    factorize_ok(factor, K);
+    factor.set_threads(opts.threads + 4);
+    factorize_ok(factor, K);
+    EXPECT_EQ(factor.threads(), opts.threads + 4);
+    EXPECT_EQ(factor.counters().analyze_count, 1);
+}
+
+// The new analysis has a session of its own: a handle goes on with the old factorization, on the
+// count it was made on.
+TEST(SymmetricFactor, AHandleOutlivesItsEmittersNewThreadCount) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const MklDynamicOff dynamic_off;
+    const SpMatRM K = hven::test::grid_control_kkt(12);
+    SpMatRM twice = K;
+    twice.coeffs() *= 2.0;
+    const Vec b = Vec::LinSpaced(K.rows(), 1.0, 2.0);
+    SymmetricFactor::Options opts = default_options();
+    opts.threads = hven::linear::detail::kMaxFactorizationThreads;
+    SymmetricFactor factor(opts);
+    factor.analyze(K);
+    factorize_ok(factor, K);
+    Vec before(K.rows());
+    factor.solve(b, before);
+    const auto handle = factor.share();
+
+    factor.set_threads(1);
+    factorize_ok(factor, twice);
+    Vec half(K.rows());
+    factor.solve(b, half);
+    Vec after(K.rows());
+    handle->solve(b, after);
+    const double scale = before.lpNorm<Eigen::Infinity>();
+    EXPECT_LE((after - before).lpNorm<Eigen::Infinity>(), 1e-9 * scale);
+    EXPECT_LE((2.0 * half - before).lpNorm<Eigen::Infinity>(), 1e-9 * scale);
+
+    SymmetricFactor adopted = SymmetricFactor::adopt(handle);
+    EXPECT_EQ(adopted.threads(), opts.threads) << "the count of the session it drives";
+    factorize_ok(adopted, K);
+    EXPECT_EQ(adopted.counters().analyze_count, 0);
+}
+
+// The thread that made the analysis is gone when another one factorizes: a count is given per call,
+// to the thread that calls.
+TEST(SymmetricFactor, AnAnalysisOutlivesTheThreadThatMadeIt) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const MklDynamicOff dynamic_off;
+    const Index m = 12;
+    const SpMatRM K = hven::test::grid_control_kkt(m);
+    const Vec b = Vec::LinSpaced(K.rows(), 1.0, 2.0);
+    for (const int second : {hven::linear::detail::kMaxFactorizationThreads, 1}) {
+        SCOPED_TRACE(second);
+        SymmetricFactor::Options opts = default_options();
+        opts.ordering = SymmetricFactor::Options::Ordering::kNestedDissection;
+        opts.weighted_matching = true;
+        opts.threads = hven::linear::detail::kMaxFactorizationThreads;
+        SymmetricFactor factor(opts);
+        std::thread([&] { factor.analyze(K); }).join();
+        Vec x = Vec::Zero(K.rows());
+        std::thread([&] {
+            factor.set_threads(second);
+            EXPECT_EQ(factor.factorize(K).status, FactorizeOutcome::Status::kOk);
+            factor.solve(b, x);
+        }).join();
+        EXPECT_EQ(factor.counters().analyze_count, second == opts.threads ? 1 : 2);
+        EXPECT_EQ(factor.inertia().positive, 2 * m * m);
+        EXPECT_EQ(factor.inertia().negative, m * m);
+        const Vec r = b - K.selfadjointView<Eigen::Upper>() * x;
+        EXPECT_LE(r.lpNorm<Eigen::Infinity>(), 1e-9 * (1.0 + x.lpNorm<Eigen::Infinity>()));
+    }
 }
 
 // =============================================================================

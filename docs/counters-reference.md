@@ -156,7 +156,8 @@ An ordinary driver keeping a single unshared BorderState should see this
 stay small (1, or 0 on an immediate-convergence solve) across the whole
 solve regardless of how many factorizations were paid; a large value on an
 otherwise-ordinary solve is the regression signal it exists to catch.
-`backend_symbolic_analyses` (below) is the count of every analysis.
+`backend_symbolic_analyses` (below) counts every analysis but the dense
+arm's sparse fallback.
 
 ### `steps_accepted`
 
@@ -488,7 +489,9 @@ walk_engine.h's rebuild_k0() found the analysis decision `needed` before
 calling `factorize_checked()`. Counted at the call site rather than inside
 the factor, so it stays a QP-engine-level observable. NOT every analysis
 the walk pays: the elimination path's EQP factors (solve_eqp) analyze
-uncounted here; SqpCounters::diagnostics.backend_symbolic_analyses sees them all (PF-4).
+uncounted here; SqpCounters::diagnostics.backend_symbolic_analyses sees them all
+but the dense arm's sparse fallback (PF-4).
+A repeat for another thread count or after a solve on fewer threads is counted too.
 
 A never-shared solve should read 1 (or 0, if the pattern never needed
 rebuilding) regardless of how many `factorizations` it pays; a fixture
@@ -1964,8 +1967,8 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        equality basis's, the platform-solve retake sessions), the
        restoration sub-solve included. `symbolic_analyses` counts the
        border/rebuild path and the IPQP's only, and so reads far lower on
-       a solve that uses the elimination path (PF-4). The dense arm runs
-       no symbolic phase and adds nothing here. Appended last.
+       a solve that uses the elimination path (PF-4). The dense arm, its
+       sparse fallback included, adds nothing here. Appended last.
 
 ### `diagnostics.backend_symbolic_repeats`
 

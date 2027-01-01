@@ -32,6 +32,7 @@ set(_hven_ipm_sources
     test_ipm_solver_entry.cpp
     test_ipm_solver_presets.cpp
     test_ipm_stop_reason.cpp
+    test_ipm_thread_count_change.cpp
     test_ipm_trace.cpp
     test_ipm_warm_start.cpp
     test_ipm_watchdog_returned_point.cpp

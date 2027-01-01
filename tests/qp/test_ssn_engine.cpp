@@ -2,19 +2,26 @@
 // (see LICENSE).
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
+
+#ifndef USE_ACCELERATE_SPARSE
+#include <mkl_service.h>
+#endif
 
 #include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/sqp/sqp_options.h>
 
 #include "qp/support/ssn_fixtures.h"
+#include "support/mkl_threading.h"
 
 using hven::detail::QpSolveOverrides;
 
@@ -1497,6 +1504,52 @@ TEST(SsnEngineLocal, SymbolicAnalysisIsPaidOncePerStructure) {
     engine.solve(other, cold, SsnOptions{}, &third);
     EXPECT_EQ(third.symbolic_analyses, 1);
 }
+
+#ifndef USE_ACCELERATE_SPARSE
+// On MKL an analysis serves one thread count. An engine without a count of its own takes the
+// caller's, and when that moves between two solves of one structure, the second one pays an
+// analysis and reports it: here, and for the same count in the walk's rebuild of K0.
+TEST(SsnEngineLocal, AnAnalysisForAnotherThreadCountIsCounted) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    struct CallersThreads {
+        int dynamic = mkl_get_dynamic();
+        int count = mkl_set_num_threads_local(1);
+        ~CallersThreads() {
+            mkl_set_num_threads_local(count);
+            mkl_set_dynamic(dynamic);
+        }
+    };
+    const CallersThreads callers;
+    mkl_set_dynamic(0);
+    const std::array<std::pair<int, Index>, 4> solves{{{1, 1}, {1, 0}, {2, 1}, {2, 0}}};
+
+    QpProblem box = box_qp(20);
+    SsnStart start;
+    start.activity_hint.bounds.assign(20, BoundState::kAtLower);
+    SsnEngine ssn(default_opts(), 0, hven::linear::DensePolicy::kNever);
+    for (const auto &[count, analyses] : solves) {
+        mkl_set_num_threads_local(count);
+        SsnResult res;
+        ssn.solve(box, start, SsnOptions{}, &res);
+        ASSERT_EQ(res.status, QpStatus::kOptimal);
+        EXPECT_GT(res.factorizations, 0);
+        EXPECT_EQ(res.symbolic_analyses, analyses);
+        box.g *= -1.0;
+    }
+
+    QpProblem rows = equality_only_qp();
+    QpEngine walk(default_opts(), 0, hven::linear::DensePolicy::kNever,
+                  hven::detail::QpExperimental{});
+    for (const auto &[count, analyses] : solves) {
+        mkl_set_num_threads_local(count);
+        const QpSolution sol = walk.solve(rows);
+        ASSERT_EQ(sol.status, QpStatus::kOptimal);
+        EXPECT_GT(sol.counters.factorizations, 0);
+        EXPECT_EQ(sol.counters.symbolic_analyses, analyses);
+        rows.H *= 2.0; // other values, so that K0 is factorized again
+    }
+}
+#endif
 
 // The pattern must not depend on which branch a row is in: the SAME QP solved
 // from an all-active hint and from an all-inactive hint produces the same

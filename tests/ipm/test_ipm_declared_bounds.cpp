@@ -25,6 +25,8 @@
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
 
+#include "support/mkl_threading.h"
+
 namespace {
 
 using hven::ConstVecRef;
@@ -593,7 +595,8 @@ TEST(IpmSetOptions, DensePolicySwitchesTheFactorizationArmOnTheNextSolve) {
 }
 
 #ifndef USE_ACCELERATE_SPARSE
-TEST(IpmSetOptions, OnlyReproducibleFactorsNeedNewAnalysisAfterAThreadCountChange) {
+TEST(IpmSetOptions, EveryChangedThreadCountIsANewAnalysisReproducibleOrNot) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
     for (const bool reproducible : {false, true}) {
         SCOPED_TRACE(reproducible);
         const auto model = std::make_shared<ShiftedBound>(1.0);
@@ -611,9 +614,12 @@ TEST(IpmSetOptions, OnlyReproducibleFactorsNeedNewAnalysisAfterAThreadCountChang
         options = solver.options();
         options.common.threads = 2;
         solver.set_options(options);
-        // Inspect the reuse decision before making any backend call at the new count.
-        EXPECT_EQ(solver.kkt_pattern_is_analyzed(hven::detail::problem_ref(*program)),
-                  !reproducible);
+        // Asked before any backend call at the new count: the solver keeps its transcription, and
+        // the factor, which compares the counts, analyzes again in the next solve.
+        EXPECT_TRUE(solver.kkt_pattern_is_analyzed(hven::detail::problem_ref(*program)));
+        const IpmResult second = solver.solve(hven::detail::problem_ref(*program), model->start());
+        ASSERT_EQ(second.status, SolveStatus::kOptimal) << second.message;
+        EXPECT_EQ(second.counters.symbolic_analyses, 1);
     }
 }
 #endif

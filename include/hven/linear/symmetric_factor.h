@@ -255,12 +255,15 @@ class Factorization;
 //
 // LIFECYCLE. analyze(A) runs the symbolic analysis and captures A's pattern
 // hash as this instance's structural key. factorize(A) runs the numeric
-// factorization into that existing symbolic -- it verifies the pattern hash
-// and NEVER re-analyzes (it only performs an analysis that analyze() of a
-// non-finite matrix left owed), so a value update on a fixed pattern costs
-// exactly one numeric factorization. solve()/solve_partial() run against the current
-// factorization, unlimited times, freely interleaved with other instances'
-// work.
+// factorization into that existing symbolic -- it verifies the pattern hash,
+// never analyzes a new pattern, and performs an analysis only when one is
+// owed (after analyze() of a non-finite matrix, or on MKL after another thread
+// count or a solve on fewer threads), so a value update on a fixed pattern
+// normally costs one numeric factorization. The dense arm's sparse fallback
+// also analyzes inside factorize() where it has no analysis to reuse.
+// solve()/solve_partial() run
+// against the current factorization, unlimited times, freely interleaved with
+// other instances' work.
 //
 // SHARING. share() hands out a co-owning, read-only handle on the CURRENT
 // factorization. It does not empty this engine and does not copy anything:
@@ -294,16 +297,29 @@ class SymmetricFactor {
         Decomposition decomposition = Decomposition::kLdlt;
 
         // Threads for this instance's backend calls. 0 leaves the backend's
-        // own default alone. A positive value is applied at call scope and
+        // own default alone (with MKL, the calling thread's MKL count, at most
+        // the limit below). A positive value is applied at call scope and
         // undone afterward -- never by touching a process-global or
         // environment setting, which would leak into every other solver in
         // the process. Best-effort-absent on backends with no thread
         // control.
         //
+        // Any count >= 0 is accepted. MKL's sparse factorization uses at most 6
+        // threads, whatever the count, and the dense arm one there
+        // (docs/concurrency.md, "How many threads a factorization uses").
+        //
+        // One analysis has one count: analyze() fixes it (for 0 from the MKL count of the
+        // calling thread at that moment), and every factorization and solve on
+        // that analysis is given it. A factorization on fewer threads than its
+        // analysis was observed to be wrong, to crash or not to end. The count is
+        // 1 where MKL's OpenMP runtime may give it fewer threads than it asks
+        // for: inside a parallel region, nested regions allowed or not, and with
+        // OMP_DYNAMIC on. Entering or leaving a region is another count, and the
+        // next factorize() analyzes again. A solve on fewer threads than the
+        // analysis spends it, so the next factorize() analyzes again too.
+        //
         // The ONE option on this struct that is not frozen at construction:
-        // because it is applied per backend call rather than baked into the
-        // symbolic factorization, set_threads() can move it mid-life
-        // without disturbing the analysis. Every other field here is fixed
+        // set_threads() can move it mid-life. Every other field here is fixed
         // for the engine's lifetime and changes only by building a new
         // engine.
         int threads = 0;
@@ -387,7 +403,8 @@ class SymmetricFactor {
         //   kNestedDissection          MKL: iparm[1] = 2 (METIS)
         //                              Accelerate: SparseOrderMetis
         //   kParallelNestedDissection  MKL: iparm[1] = 3 (its OpenMP-
-        //                              parallel variant)
+        //                              parallel variant, on the analysis's
+        //                              count of threads: see threads)
         //                              Accelerate: SparseOrderMTMetis,
         //                              downgraded to SparseOrderMetis at
         //                              runtime on a host that lacks it
@@ -516,11 +533,21 @@ class SymmetricFactor {
         FactorizationAlgorithm factorization_algorithm = FactorizationAlgorithm::kBackendDefault;
 
         // Parallel forward/backward solve control (Pardiso iparm[24]).
-        // DON'T-WRITE-BY-DEFAULT: kBackendDefault leaves iparm[24]
-        // untouched. Every other value WRITES iparm[24] explicitly --
-        // including kAdaptivePartitioning, which pins Pardiso's own
-        // default strategy against version drift the same way `ordering`'s
-        // non-default values do.
+        // kBackendDefault on MKL: where the factorization runs on one thread,
+        // iparm[24] is left untouched; where it runs on more, 1 is written, the
+        // serial forward and backward solve. Every other value WRITES
+        // iparm[24] explicitly and is used as it is -- including
+        // kAdaptivePartitioning, which pins Pardiso's own default strategy
+        // against version drift the same way `ordering`'s non-default values
+        // do.
+        //
+        // With weighted matching, a parallel solve with a single right-hand side
+        // was observed to return wrong solutions from 4 threads up on a few
+        // matrices, although the factorization was right, with every MKL version
+        // we tried, 2025.3 to 2026.3. That is the
+        // solve kAdaptivePartitioning and kMatrixPartitionParallel ask for. The
+        // serial solve costs time on large systems. The default is serial for
+        // every solve; the evidence is about single right-hand sides.
         //
         // The three non-default values are EXACTLY Pardiso's own documented
         // iparm[24] codes (Intel's oneMKL Developer Reference, "pardiso
@@ -565,9 +592,12 @@ class SymmetricFactor {
         // Thread count for conditional numerical reproducibility (CNR)
         // mode (Pardiso iparm[33]). 0 (default) leaves iparm[33] untouched
         // -- CNR mode off, matching Pardiso's own default; a positive value
-        // WRITES iparm[33] to that count and turns CNR mode on, trading
-        // some performance for a bitwise-reproducible reduction order
-        // across runs using that many threads.
+        // turns CNR mode on, trading some performance for a
+        // bitwise-reproducible reduction order across runs on one count of
+        // threads. The count WRITTEN to iparm[33] is the one the analysis runs
+        // on (see `threads`), whatever positive value is given here: the
+        // symbolic phase plans for the written count, and no phase may run on
+        // another. Results are therefore not the same across thread counts.
         //
         // REQUIRED interaction with `ordering`, documented by Intel
         // (oneMKL Developer Reference, "pardiso iparm Parameter", the
@@ -737,11 +767,11 @@ class SymmetricFactor {
     // something other than a backend call, and says so in its own entry.
     struct Counters {
         // +1 per completed symbolic analysis, when it is performed.
-        // factorize() increments it only for an analysis that analyze() of a
-        // non-finite matrix left owed, which is what makes "the symbolic is
+        // factorize() increments it only for an analysis that is owed (by
+        // analyze() of a non-finite matrix, or on MKL by another thread count
+        // or a solve on fewer threads), which is what makes "the symbolic is
         // reused" checkable rather than merely claimed. Adopting a shared
-        // factorization does not increment it either: no analysis was
-        // performed.
+        // factorization does not increment it either: no analysis was performed.
         Index analyze_count = 0;
 
         // +1 per factorize() call that reached the backend, whether the
@@ -820,18 +850,24 @@ class SymmetricFactor {
 
     // --- configuration ---
 
-    // Repoint this engine's thread count, effective from the next backend call.
-    // The backend session, the analyzed pattern, the symbolic analysis and the
-    // current numerics all survive: no re-analysis, no refactorization.
+    // Set this engine's thread count. The current numerics survive, and no
+    // pattern has to be analyzed by hand afterwards.
+    //
+    // MKL, sparse: a solve after this call still runs on the count of the
+    // factorization it solves with; another count takes effect at the next
+    // factorize(), which then analyzes again, on a new session. That shows in
+    // analyze_count and session_id(), and handles keep the old session. A count
+    // that the limits of Options::threads bring to the same number changes
+    // nothing. The dense arm: from the next backend call on.
     //
     // Throws std::invalid_argument for a negative count, and leaves the engine
     // untouched when it throws.
     //
-    // The count belongs to the backend session, which this engine may co-own
-    // with handles from share() and engines from adopt(): a change here governs
-    // every co-owner's subsequent calls on that session, and a later round trip
-    // reports the current count. Before the first analyze() there is no session,
-    // and the value set here is what the next analyze() builds one with.
+    // On MKL the count of a sparse engine is its own: a co-owner of the session,
+    // by share() or adopt(), goes on with the session as it was. On the dense arm
+    // and on Accelerate the count belongs to the session, and a change here
+    // governs every co-owner's subsequent calls on it. Before the first analyze()
+    // there is no session, and the value set here is what analyze() goes by.
     //
     // Not internally synchronized, exactly like a solve: a caller must serialize
     // it against any call in flight on that session, including one issued by a
@@ -842,16 +878,14 @@ class SymmetricFactor {
     // nothing.
     void set_threads(int threads);
 
-    // The thread count that governs this engine's next backend call.
+    // This engine's thread count, as the constructor was given it or
+    // set_threads() moved it; 0 stays 0, and the limit of Options::threads is not
+    // applied to it.
     //
-    // Once there is a session, that is the session's current count, read through
-    // on every query rather than snapshotted: a set_threads() on any one
-    // co-owner moves the count for all of them.
-    //
-    // Before the first analyze() there is no session, so this reports what the
-    // constructor was given as moved by set_threads(). A later analyze()
-    // resets what this reports: it forks a fresh session from this engine's own
-    // Options.
+    // On the dense arm and on Accelerate, once there is a session, it is the
+    // session's current count, read through on every query: a set_threads() on
+    // any one co-owner moves it for all of them, and a later analyze() puts this
+    // engine back on its own Options' count.
     int threads() const noexcept;
 
     // --- lifecycle ---
@@ -875,8 +909,10 @@ class SymmetricFactor {
     // arm's analyze() reads no values.
     void analyze(const SpMatRM &A);
 
-    // Numeric factorization into the EXISTING symbolic -- never re-analyzes, but
-    // performs an analysis that is still owed (see analyze()).
+    // Numeric factorization into the EXISTING symbolic -- analyzes a pattern
+    // only when an analysis is owed: still, from analyze(), or again, on MKL,
+    // because the thread count is another one (see set_threads()) or a solve on
+    // fewer threads spent the analysis.
     //
     // Throws std::logic_error if no symbolic analysis is available (call
     // analyze() first, or adopt() a handle that carries one), and
@@ -900,8 +936,8 @@ class SymmetricFactor {
     // makes no dense attempt and leaves them. The right-hand sides of a solve are
     // not looked at: a NaN or an infinity in one reaches the backend.
     //
-    // Throws hven::BackendError if it performs an analysis that analyze() left
-    // owed and the backend's symbolic phase fails; the analysis stays owed. When it
+    // Throws hven::BackendError if it performs an owed analysis and the backend's
+    // symbolic phase fails; the analysis stays owed, and solves throw. When it
     // succeeds, session_id() is that of the newly analyzed session.
     //
     // On a dense-selected pattern, a dense attempt that finds the matrix
@@ -1053,9 +1089,11 @@ class SymmetricFactor {
     // The process-unique id of the backend session this engine currently
     // drives; 0 before the first analyze() and before adopting a handle.
     // Fixed for the life of the session: analyze() moves this engine onto a
-    // NEW session (and a new id), adopt() moves it onto the emitter's, and
-    // nothing else changes it. This is the conjunct that makes an epoch an
-    // identity rather than a per-branch counter.
+    // NEW session (and a new id), and so does a factorize() that has to analyze
+    // again because the thread count has changed (set_threads(), a parallel
+    // region); adopt() moves it onto the emitter's. Nothing else changes it.
+    // This is the conjunct that makes an epoch an identity rather than a
+    // per-branch counter.
     //
     // Not stable across processes -- it names a session that exists, so it
     // is never written down and read back. The pattern hash is the part of
@@ -1069,28 +1107,32 @@ class SymmetricFactor {
     //
     //   - session and epoch both match: full reuse. Solves work immediately
     //     against the shared session, and a later factorize() reuses the
-    //     symbolic with no re-analysis.
+    //     symbolic unless its analysis is owed again (see factorize()).
     //   - session or epoch MISMATCH (a co-owner has refactorized since the
     //     handle was emitted): symbolic-only reuse. The handle's numerics are
     //     stale, so solves through this engine are REFUSED with a
     //     std::logic_error explaining the staleness -- but the symbolic is
-    //     still good, so the first factorize() reuses it with no re-analysis
-    //     and clears the refusal.
+    //     still good, so the first factorize() reuses it unless its analysis
+    //     is owed again (see factorize()), and clears the refusal.
     //   - pattern mismatch: the structural key travels with the handle and
     //     is checked at the first factorize(), which throws
     //     std::invalid_argument for a different pattern. The recovery is an
     //     explicit analyze(), from which point the handle contributes
     //     nothing.
     //
+    // A session whose analysis a solve on fewer threads has spent is adopted as
+    // it is; the first factorize() of the adopter, like the emitter's, takes a
+    // new analysis.
+    //
     // The adopting engine takes its Options from the SESSION, not from the
     // emitting engine: it is driving that session, and the session's
     // configuration is already baked into the factorization it is adopting.
     // For every option but one those are the same thing, since the rest are
-    // frozen when the session is built. The exception is threads, which
-    // set_threads() can move on a live session -- so what an adopter
-    // receives is the count in force NOW, which may be one a co-owner set
-    // after this factorization was computed, not the count the session was
-    // analyzed with.
+    // frozen when the session is built. The exception is threads: an adopter
+    // receives the count the session runs on, which on MKL is the one it was
+    // analyzed on (never 0, at most the limit of Options::threads), and on the
+    // dense arm and on Accelerate the count in force NOW, which a co-owner may
+    // have set after this factorization was computed.
     //
     // The dense-arm policy (dense_policy, max_dense_dimension) is the
     // emitter's on either kind of handle: a dense session stores its Options,
