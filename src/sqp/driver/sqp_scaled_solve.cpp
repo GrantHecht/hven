@@ -32,11 +32,8 @@
 
 namespace hven::detail {
 
-// THE CARRIED COLUMN DECISION (SqpWarmState::column_factors): usable
-// when it is sized to this problem and every factor is a finite positive power of
-// two inside [1/limit, limit] -- the only values the rule produces. A record that is
-// not is ignored and the rule runs, so a hand-edited object can cost a probe and
-// nothing else.
+// Whether the column factors of a warm start can be used: of this size, and each a power of two
+// within the limit, as the rule makes them. If not, the rule is asked.
 static bool carried_column_factors_usable(const Vec &f, Index n, double limit) {
     if (f.size() != n || n == 0) {
         return false;
@@ -51,9 +48,8 @@ static bool carried_column_factors_usable(const Vec &f, Index n, double limit) {
     return true;
 }
 
-// The carried factors as the rule's own value: active iff any factor is not 1, the
-// extremes and spread read over every variable (the record does not say which
-// columns carried data, so the identity entries are included).
+// The factors of a warm start in the form of the rule's answer. The record does not say which
+// columns had data, so the extremes are taken over all.
 static detail::ColumnScaling carried_column_scaling(const Vec &f) {
     detail::ColumnScaling cs;
     cs.col_min = f.minCoeff();
@@ -66,13 +62,9 @@ static detail::ColumnScaling carried_column_scaling(const Vec &f) {
     return cs;
 }
 
-// True when no bound of the assembly's box (read through its absent-bound threshold, as
-// ColumnScaledModel reads it) and no entry of `x0` leaves the double range on the wrong side when
-// divided by its column factor `d` (column_scaling.h, OVERFLOW). A negative lower or a positive
-// upper bound that overflows becomes the infinity of its own side, which is exactly a dropped
-// bound, so it is not a veto; a positive lower or a negative upper bound that overflows would
-// describe no point. A warm-start point is not checked: one that overflows is non-finite after
-// the division and the ingest gate then starts the solve from `x0` rather than throwing.
+// Whether x0 and the bounds can be divided by the factors. An overflow that only drops a bound is
+// allowed; one that puts an infinity on the wrong side is not, because no point would satisfy it. A
+// warm start's point is not tested here: if it overflows, the solve starts from `x0`.
 static bool column_factors_representable(const NlpModelAssembly &nlp_assembly, const Vec &x0,
                                          const Vec &d) {
     const Vec &lower = nlp_assembly.model().lower();
@@ -90,17 +82,9 @@ static bool column_factors_representable(const NlpModelAssembly &nlp_assembly, c
     return true;
 }
 
-// ===========================================================================
-// THE COLUMN LAYER'S DRIVER-SIDE HALF. detail/sqp/column_scaling.h
-// describes the transformation and the rule and declares the scaled model (the code is
-// in sqp/problem_scaling.cpp); this is the one entry
-// that decides the factors, runs solve_impl in the scaled variables, and maps the
-// answer back. It sits OUTSIDE solve_impl so that everything inside -- the trust
-// region, the funnel, SOC, the elastic ladder and restoration (whose feasibility
-// model is built around `nlp_assembly.model()`, here the scaled one) -- runs on ONE
-// consistent problem; the only inner reads of the layer are the two hand-off
-// members (sqp_solver.h).
-// ===========================================================================
+// Chooses the column factors, runs solve_impl in the scaled variables and lets finish_columns map
+// the answer back. All of the solve is inside, a restoration phase too, so that every part works on
+// the same problem.
 
 SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAssembly &nlp_assembly,
                                              const Vec &x0, const detail::SqpWarmState &warm,
@@ -109,31 +93,22 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
         return solve_impl(seam, nlp_assembly, x0, warm, budget);
     }
     const Index n = seam.n();
-    // solve_impl's own refusals, handed to it unscaled so they throw as they
-    // always did and the rule never evaluates a point no solve would accept.
+    // solve_impl refuses these arguments. They go to it as they are, before the model is evaluated
+    // for the rule.
     if (&seam.aggregate() != &nlp_assembly || x0.size() != n || !x0.allFinite() ||
         variable_fixed_at_infinity(seam.lower(), seam.upper()) >= 0) {
         return solve_impl(seam, nlp_assembly, x0, warm, budget);
     }
-    // THE POINT THE RULE READS: where the ingest gate admits the solve to stand
-    // (sqp_solver.h: a seeded ingest the dual clamp later degrades stands on x0).
-    // warm.x when solve_impl's ingest gate would take it (a ceiling above kCold,
-    // plausible dimensions, finite vectors -- `warm_ingest_allowed` there); else x0. Either is
-    // projected onto the box iff project_start_point, as solve_impl projects it.
+    // The rule reads the Jacobians at the point of the warm start if that can be used, else at x0;
+    // moved into the bounds if the solve moves it. A solve that gives the warm start up later, and
+    // starts from x0, keeps the factors.
     const bool warm_point = warm_ingest_allowed(warm, seam);
-    // THE CARRIED DECISION (SqpWarmState::column_factors): a warm start the ingest
-    // gate admits and that records the factors its producer ran under hands them on
-    // as they are -- no probe, no rule -- so a warm chain keeps its cold root's
-    // variables. Anything else runs the rule.
+    // Factors that came with the warm start are used as they are, so that a chain of solves keeps
+    // the variables of its first one.
     detail::ColumnScaling cs;
     Index probe_evals = 0;
-    // The carried record is also refused when the scaled start point or scaled warm
-    // vectors it would produce are not all finite: a warm start degrades to the rule,
-    // it never throws.
-    // THE POLICY THIS SOLVE WOULD RUN THE RULE UNDER, which a carried decision must match: the
-    // mode, the gate and the factor limit as the rule receives them, the no-data floor. A record
-    // made under any other policy (or under none: a hand-built one) is not taken -- the rule runs,
-    // with its confirmation read -- so a decision never outlives the settings that justified it.
+    // Only if they were chosen under the same settings. And only if the start stays finite when it
+    // is scaled.
     detail::ColumnDecisionPolicy policy;
     policy.mode = static_cast<int>(opts_.column_scaling);
     policy.threshold =
@@ -151,13 +126,11 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
         cs = carried_column_scaling(warm.column_factors);
     } else {
         Vec x_rule = warm_point ? warm.x : x0;
-        // Projected as solve_impl projects the point it stands on: x0, and since 0.2.2 warm.x.
         if (opts_.project_start_point) {
             x_rule = x_rule.cwiseMax(seam.lower()).cwiseMin(seam.upper());
         }
-        // THE JACOBIANS ALONE -- the rule reads nothing else -- through the moment the
-        // warm-start probe uses, and counted as that probe is: one `evals_values`,
-        // charged by solve_impl before its emission (column_probe_evals_).
+        // The Jacobians alone. Counted as one evaluation of values, which solve_impl adds
+        // (column_probe_evals_).
         NlpEval at;
         at.grad = Vec::Zero(n);
         at.ce = Vec::Zero(seam.me());
@@ -171,17 +144,12 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
             opts_.column_scaling == SqpColumnScaling::kAuto ? opts_.column_scaling_threshold : 1.0;
         cs = detail::compute_column_scaling(n, at.Je, at.Ji, rule);
         probe_evals = 1;
-        // THE CONFIRMATION READ (column_scaling.h): a rule that would install factors is
-        // re-run on the entrywise max of this read and one at column_probe_point. If that
-        // does not fire, the spread was the start point's (a column small only because its
-        // variable sits near a zero of its derivatives), not the problem's: nothing is
-        // installed. If it does, the one-point factors stand unchanged. Charged as the
-        // first probe is.
+        // Before factors are used, the rule is asked again with the larger entries of two points: a
+        // column is small, too, where its variable is near a zero of its derivatives. If the rule
+        // then asks for no factors, none are used. If it does, those of the first point stay.
         if (cs.active) {
-            // A confirmation that cannot be made is a veto: no finite probe point, a read
-            // that throws EvaluationError (the model valid at the start but not here), or a
-            // read with a non-finite stored Jacobian entry. Only the model's own
-            // EvaluationError is caught; the attempted read is charged either way.
+            // Without a second point, or if its Jacobians cannot be evaluated or are not finite, no
+            // factors are used. Only an EvaluationError is caught. A failed evaluation counts too.
             const std::optional<Vec> probe =
                 detail::column_probe_point(x_rule, seam.lower(), seam.upper());
             bool confirmed_usable = false;
@@ -214,19 +182,14 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
         }
     }
 
-    // THE SCALED PROBLEM MUST STAY REPRESENTABLE (column_scaling.h, OVERFLOW): a factor set
-    // under which a positive lower or a negative upper bound, or x0, divided by its factor leaves
-    // the double range is not installed, as a confirmation that cannot be made is not. Such a
-    // bound would otherwise become an infinity on the wrong side, which describes no point, and
-    // such an x0 a non-finite one (which the solve refuses).
     if (cs.active && !column_factors_representable(nlp_assembly, x0, cs.cols)) {
         cs.active = false;
         cs.cols = Vec();
     }
 
-    // THE HAND-OFF, for exactly the length of the inner call, a throw included. The
-    // SSN prox block record_solve attaches from the four members below holds
-    // scaled-space vectors on a fired solve, so it is cleared here too.
+    // What the solve is told of its column factors, taken back after it, also by an exception. The
+    // proximal centre of a scaled solve is in the scaled variables, so record_solve must not see
+    // it.
     struct Handoff {
         SqpSolverImpl &self;
         bool fired;
@@ -249,8 +212,8 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
     };
 
     if (!cs.active) {
-        // NOT SCALED: the kOff solve, plus the probe's count (0 on a carried
-        // decision) and the spread the rule read; the decision rides the export.
+        // Not scaled. The count of evaluations and the spread are reported all the same, and the
+        // decision goes into the exported warm start.
         SqpResult out;
         {
             const Handoff handoff{*this, false};
@@ -268,20 +231,15 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
     const Vec &d = cs.cols;
     auto scaled_model = std::make_shared<const detail::ColumnScaledModel>(
         nlp_assembly.model(), d, nlp_assembly.infinite_bound());
-    // THE SCALED BOX IS ALREADY READ: the scaled model divides the box as the
-    // caller's threshold reads it, so an absent side is an infinity and stays one;
-    // a finite scaled bound is a real one however large, and the scaled assembly
-    // takes every finite value as real.
+    // The scaled model has applied the caller's limit for an absent bound already. Whatever is
+    // finite in it is a bound, however large it became.
     NlpModelAssembly scaled_assembly{scaled_model, std::numeric_limits<double>::infinity()};
     AssemblyEvalSeam scaled_seam{scaled_assembly};
 
-    // THE WARM START, IN: x~ = x / d and z~ = z * d (a bound price is a gradient
-    // coordinate); the row prices are unchanged because no row is scaled here.
-    // Everything that lives in the scaled space -- the radius, the funnel width,
-    // the regularization pair, the hot factorization, the prox block -- is not
-    // carried (the row layer's own ingest refusal, for the same reasons), and
-    // neither is a payload's interior-point tier seed, which is built in the
-    // caller's variables: the tier cold-starts.
+    // The warm start in the scaled variables: x / d, and z d, as z is a component of a gradient.
+    // The multipliers of the rows do not change. What belongs to another scaling is dropped, and
+    // the radius too. So is a start for the interior-point engine, which is in the caller's
+    // variables.
     detail::SqpWarmState scaled_warm = warm;
     if (scaled_warm.x.size() == n) {
         scaled_warm.x.array() /= d.array();
@@ -321,14 +279,14 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
     if (out.x.size() == n) {
         out.x.array() *= d.array();
     }
-    // The bound price, mapped; replaced below where it is re-measured.
+    // Mapped; measured again further down where that is possible.
     if (out.z.size() == n) {
         out.z.array() /= d.array();
     }
     const bool ask = missing_at_return_.measurable(rests_on_rows(out.status));
     if (!ask) {
-        // A POINT THAT HAS JUST FAILED IS NOT EVALUATED AGAIN, and what was measured in the scaled
-        // variables is not the caller's. The row values are: they are read in the caller's box.
+        // A point where the model has just failed is not evaluated again. The measures in the
+        // scaled variables are not the caller's; the values of the rows are.
         if (missing_at_return_.f) {
             out.f = std::numeric_limits<double>::quiet_NaN();
         }
@@ -339,26 +297,21 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
                             detail::engine_rows(out).lambda_e.size() == seam.me() &&
                             detail::engine_rows(out).lambda_i.size() == seam.mi();
     if (measurable) {
-        // RE-MEASURED ON THE CALLER'S MODEL at the returned point and prices, so the
-        // terminal residuals and the bound prices describe the problem the caller
-        // posed rather than being mapped back through the factors.
+        // Measured anew on the caller's model, not converted from the scaled measures.
         const FinalMeasurement measured = final_measurement(
             seam, rests_on_rows(out.status), out.x, detail::engine_rows(out).lambda_e,
             detail::engine_rows(out).lambda_i, opts_.common.feasibility_tol, missing_at_return_.f,
             missing_at_return_.gradient, out.evaluation_errors);
         ++out.counters.evals_full;
         const SqpKkt &k = measured.kkt;
-        // The value read here, or NaN: the held one is the caller's to rounding only where the
-        // solve scaled the objective.
+        // As read here, or NaN. The value in hand can differ from it by rounding if the solve has
+        // scaled the objective.
         out.f = measured.ev.f;
         if (feasibility_price && out.status == SolveStatus::kInfeasible) {
             finish_record_.returned_rows = detail::linearized_rows(out.x, measured.ev);
         }
-        // THE BOUND PRICE FOLLOWS WHAT finish EXPORTED: the feasibility problem's own
-        // price (finish's note on the adopting restoration exits, every status) is
-        // not a measurement of this model, so it stays the mapped one; grad L's is
-        // re-measured, and stays the mapped one where the measurement had no gradient to
-        // form it with.
+        // `finish` can have exported the bounds' multipliers of the feasibility problem. Those are
+        // not in this measurement and stay the mapped ones.
         if (!feasibility_price && !finish_record_.cleared_prices && k.finite &&
             measured.gradient_measured) {
             out.z = k.z;
@@ -368,8 +321,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
             const detail::DeclaredDiagnostics dd = declared_diagnostics_of(
                 measured, seam, out.x, detail::engine_rows(out).lambda_e,
                 detail::engine_rows(out).lambda_i, out.z, opts_.common.feasibility_tol);
-            // Each shared diagnostic is replaced only where the inner solve MEASURED it:
-            // a NaN there means unmeasured (sqp_solver_types.h) and stays NaN.
+            // NaN means that the solve has not measured it, and it stays NaN.
             if (!std::isnan(out.stationarity)) {
                 out.stationarity = dd.stationarity;
             }
@@ -392,8 +344,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
             settle_verdict(out, measured.verdict_measured, measured.failure);
         }
     }
-    // THE EXPORTED WARM START, in the caller's variables, stripped of the
-    // scaled-space state its ingest would refuse anyway.
+    // The warm start in the caller's variables, without what belongs to the scaled problem.
     detail::SqpWarmState &w = detail::SqpWarmAccess::mutable_state(out.sqp_warm_start);
     if (w.x.size() == n) {
         w.x.array() *= d.array();
@@ -410,8 +361,8 @@ void SqpSolverImpl::finish_columns(SqpResult &out) {
         confirm_status_in_caller_units(out);
         return;
     }
-    // An exception of another type that this last evaluation throws still leaves
-    // solve(); what the solve had reached is kept for last_result().
+    // Another exception than an EvaluationError still leaves solve(). What the solve has reached is
+    // kept for last_result().
     try {
         map_column_scaled_answer(out);
     } catch (...) {
