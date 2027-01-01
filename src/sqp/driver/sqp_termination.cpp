@@ -25,7 +25,10 @@
 #include <hven/detail/solver/result_message.h>
 #include <hven/detail/solver/return_best.h>
 #include <hven/detail/sqp/asked_subproblems.h>
+#include <hven/detail/sqp/curvature_excess.h>
 #include <hven/detail/sqp/inner_boundary.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/qp_row_limit.h>
 #include <hven/detail/sqp/sqp_engine_selection.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -33,6 +36,7 @@
 #include <hven/detail/warmstart/sqp_warm_state.h>
 
 #include "sqp_evaluation.h"
+#include "sqp_qp_engines.h"
 #include "sqp_record.h"
 #include "sqp_solver_state.h"
 
@@ -729,6 +733,124 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::end_major_at_optimal_end(SolveState &
 bool SqpSolverImpl::end_is_checked() const noexcept {
     return kernel_alone() && !is_restoration_sub_driver_ &&
            opts_.hessian_mode == SqpHessianMode::kExact;
+}
+
+detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
+                                          const AssemblyEvalSeam &seam) {
+    using detail::EndWord;
+    using detail::kernel::DescentSearch;
+    detail::EndCheckCounts &count = kernel_counts_.end;
+    // Without a negative d'Hd the excess below is never positive, and there is nothing to ask. This
+    // is read from the entries of H, by the test that the walk decides with; the caller's
+    // declaration does not count. H is finite: the major has refused any other subproblem. With a
+    // negative inequality multiplier this is not taken for an answer: finish() sets it to zero, and
+    // the Hessian for the multipliers that are returned would be another one.
+    if ((st.iterate.lambda_i.array() >= 0.0).all() &&
+        detail::hessian_is_nonneg_diagonal(st.subproblem.qp.H)) {
+        ++count.convex;
+        return EndWord::kDiagonalNotAsked;
+    }
+    detail::KernelQpAdapter &kernel = main_kernel();
+    const detail::QpInexactBounds bounds = main_kernel_bounds(); // the kernel alone, here
+    const double radius = st.end_check.open ? st.iterate.delta : opts_.trust_region_initial;
+    // The activity of the last answer can hide the way down, so the start names no inequality row,
+    // and it has no list of bounds, with which it could be taken for that answer's own. The kernel
+    // holds the equality rows from any seed; without one it adds them one at a time. And without
+    // the caller's declaration that H is convex, which would answer the question unasked.
+    QpSolution no_side;
+    no_side.x = Vec::Zero(st.n);
+    no_side.ineq_active.assign(static_cast<std::size_t>(st.subproblem.qp.mi()), false);
+    tag_qp_dump(*engine_, is_restoration_sub_driver_, mj.row.trial, "end");
+    detail::KernelQpAnswer a =
+        detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, kernel, [&] {
+            return solve_and_dump(
+                kernel, *engine_,
+                {.qp = st.subproblem.qp,
+                 .seed = &no_side,
+                 .radius = std::min(radius, opts_.qp.trust_region_radius),
+                 .stop = qp_stop_,
+                 .deadline = st.limits.kernel_deadline,
+                 .inexact = &bounds,
+                 .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                 .use_declaration = false,
+                 .row_limit = detail::qp_row_limit({st.subproblem.qp, st.iterate.x,
+                                                    std::min(radius, opts_.qp.trust_region_radius),
+                                                    st.solve_scaling, opts_.common.feasibility_tol,
+                                                    opts_.qp.feasibility_tol}),
+                 .cap_prices = true});
+        });
+    ++count.asked;
+    count.iterations += a.iterations;
+    count.factorizations += a.factorizations;
+    const auto ends = [&](EndWord word) { // the step is not used, and its work is counted here
+        st.record.out.counters.qp_minor_iters += a.iterations;
+        st.record.out.counters.factorizations += a.factorizations;
+        return word;
+    };
+    const EndWord unverified =
+        a.search == DescentSearch::kSeenNotMade || a.search == DescentSearch::kGivenBack
+            ? EndWord::kWayDownLeft
+            : EndWord::kNotVerified;
+    QpSolution &qs = a.solution;
+    if (!a.usable() || admit_qp_answer(*engine_, st.subproblem.qp, qs) ||
+        (qs.status != QpStatus::kOptimal && qs.status != QpStatus::kInexact)) {
+        return ends(unverified);
+    }
+    // The step that would be tried: inside the bounds. A zero step by the driver's test is none.
+    Vec d = qs.x;
+    Vec x_trial;
+    (void)detail::project_step_onto_box(st.iterate.x, seam.lower(), seam.upper(), d, x_trial);
+    const double length = d.size() > 0 ? d.lpNorm<Eigen::Infinity>() : 0.0;
+    const bool zero = !region_limited_after_pins(qs, st.subproblem.step_limit_sides) &&
+                      length <= qp_no_motion_tol(opts_.qp.feasibility_tol, length);
+    // All in the units of the solve; the model's Hessian was refused if it had an entry below the
+    // diagonal.
+    const double excess =
+        zero ? 0.0
+             : detail::curvature_excess({st.iterate.ev, st.subproblem.qp.H, st.iterate.x,
+                                         st.iterate.lambda_e, st.iterate.lambda_i, mj.kkt.z,
+                                         seam.lower(), seam.upper(), d});
+    if (!detail::falls_by_curvature(excess, st.iterate.ev.f)) {
+        // Along a variable that the subproblem does not see, nothing is known: -x^4 is in no term
+        // of it at its maximum.
+        if (qs.status != QpStatus::kOptimal || std::isnan(excess) || a.columns_aside > 0) {
+            return ends(unverified);
+        }
+        ++count.passed;
+        count.passed_with_step += length > 0.0 ? 1 : 0;
+        count.unproved =
+            a.report == detail::cert::SecondOrder::kIndicated && !opts_.qp.hessian_known_convex;
+        return ends(EndWord::kQpPassed);
+    }
+    if (!st.end_check.open && st.end_check.left &&
+        !detail::may_leave_again(st.iterate.ev.f, *st.end_check.left)) {
+        ++count.withheld;
+        return ends(EndWord::kWayDownLeft);
+    }
+    // From here on the answer is an ordinary one, and its work is counted with it.
+    detail::resolve_qp_inexact(qs, bounds, detail::QpInexactSite::kMain, st.record.out.counters);
+    ++count.trials;
+    mj.qs = std::move(qs);
+    mj.fall_since_left = a.fall_since_left;
+    mj.row.kernel_step = true;
+    mj.converged = false;
+    engine_->invalidate_hot_state();
+    if (!st.end_check.open) {
+        st.end_check.kept = std::move(st.end_check.here);
+        st.end_check.open = true;
+        st.end_check.at_floor = false;
+        st.end_check.since = {};
+    }
+    st.end_check.here.reset();
+    st.iterate.delta = radius;
+    mj.row.tr_radius = radius;
+    if (st.globalization.full_step_funnel != nullptr) {
+        // That mode takes every step unseen. It ends here as the watchdog ends it.
+        st.globalization.strategy->resume_from_restoration(
+            std::min(mj.row.violation_l1, st.globalization.full_step_funnel->width()));
+        st.globalization.full_step_funnel = nullptr;
+    }
+    return EndWord::kGoesOn;
 }
 
 void SqpSolverImpl::keep_end(SolveState &st, const MajorState &mj) const {
