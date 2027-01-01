@@ -1080,4 +1080,58 @@ Index SqpSolverImpl::install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0
     return 1;
 }
 
+// THE OUT-OF-BOX START POINT, under
+// `SqpOptions::project_start_point` and nowhere else.
+//
+// WHEN. `solve_impl` calls it after the two argument refusals -- so a NaN `x0` is still
+// refused rather than projected, which it could not be anyway -- and before it reports the
+// begin of the solve, so the whole solve, its trace and its counters describe ONE point: the
+// one the loop actually stands on.
+//
+// THE RULE is `min(max(x, l), u)` componentwise, which is the rule
+// `NlpProblemModel::start_point()` already applies to the origin
+// (src/model/nlp_problem_model.cpp) -- the same operation on a different
+// input, not a second notion of "inside the box". It is spelled here rather
+// than called there because that member projects a FIXED value (the origin),
+// takes no point and belongs to one model class, while the box this needs is
+// the seam's materialized `lower()`/`upper()` pair. A fixed variable
+// (l == u) lands exactly on its value by construction; an infinite bound is
+// a no-op, because max(x, -inf) and min(x, +inf) are x.
+//
+// OFF IS BYTE-IDENTICAL BY CONSTRUCTION: at false this is not called. At
+// true with every component already inside its box the count is 0, `projected`
+// is left alone and the ORIGINAL vector is what the solve receives, so
+// an in-box solve cannot differ from the same solve with the toggle off,
+// not even by an allocation.
+Index move_start_into_bounds(const AssemblyEvalSeam &seam, const Vec &x0, Vec &projected) {
+    const Index n = seam.n();
+    const Vec &lo = seam.lower();
+    const Vec &up = seam.upper();
+    if (lo.size() != n || up.size() != n) {
+        throw std::logic_error(fmt::format(
+            "SqpSolver::solve: the seam's materialized box is {} / {} rows against n = {}; the "
+            "start-point projection reads the box the seam laid, and it is n-sized by "
+            "construction",
+            lo.size(), up.size(), n));
+    }
+    // THE COUNT IS A PROPERTY OF THE POINT, spelled as its own definition
+    // rather than read off the repair: `SqpCounters::diagnostics.start_point_clamps` is
+    // "components STRICTLY OUTSIDE the declared box", so that the IPM's
+    // interior push -- which moves in-box coordinates too -- can carry a
+    // twin that means the same thing. On THIS engine's clamp the two
+    // readings coincide, because min(max(x, l), u) moves exactly the
+    // outside components; `x0` is finite here, so neither comparison can be
+    // a NaN ordering.
+    Index outside = 0;
+    for (Index i = 0; i < n; ++i) {
+        if (x0[i] < lo[i] || x0[i] > up[i]) {
+            ++outside;
+        }
+    }
+    if (outside > 0) {
+        projected = x0.cwiseMax(lo).cwiseMin(up);
+    }
+    return outside;
+}
+
 } // namespace hven::detail

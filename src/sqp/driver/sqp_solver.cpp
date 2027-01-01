@@ -647,61 +647,11 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
     // caller who supplies an assembly directly had its box validated when the
     // assembly laid.
 
-    // THE OUT-OF-BOX START POINT, under
-    // `SqpOptions::project_start_point` and nowhere else.
-    //
-    // WHY HERE. It is after the two argument refusals -- so a NaN `x0` is still
-    // refused rather than projected, which it could not be anyway -- and above
-    // the `begin` line, so the whole solve, its trace and its counters describe
-    // ONE point: the one the loop below actually stands on. Below this block
-    // `*x0_used` is that point and the caller's own vector is not read again.
-    //
-    // THE RULE is `min(max(x, l), u)` componentwise, which is the rule
-    // `NlpProblemModel::start_point()` already applies to the origin
-    // (src/model/nlp_problem_model.cpp) -- the same operation on a different
-    // input, not a second notion of "inside the box". It is spelled here rather
-    // than called there because that member projects a FIXED value (the origin),
-    // takes no point and belongs to one model class, while the box this needs is
-    // the seam's materialized `lower()`/`upper()` pair. A fixed variable
-    // (l == u) lands exactly on its value by construction; an infinite bound is
-    // a no-op, because max(x, -inf) and min(x, +inf) are x.
-    //
-    // OFF IS BYTE-IDENTICAL BY CONSTRUCTION: at false nothing below runs. At
-    // true with every component already inside its box the count is 0 and the
-    // ORIGINAL vector is what the body receives -- no copy is substituted -- so
-    // an in-box solve cannot differ from the same solve with the toggle off,
-    // not even by an allocation.
-    Index start_point_clamps = 0;
+    // Below this block `x0_used` is the start point and the caller's own vector is not read again.
     Vec x0_projected;
-    const Vec *x0_used = &x0;
-    if (opts_.project_start_point) {
-        const Vec &lo = seam.lower();
-        const Vec &up = seam.upper();
-        if (lo.size() != n || up.size() != n) {
-            throw std::logic_error(fmt::format(
-                "SqpSolver::solve: the seam's materialized box is {} / {} rows against n = {}; the "
-                "start-point projection reads the box the seam laid, and it is n-sized by "
-                "construction",
-                lo.size(), up.size(), n));
-        }
-        // THE COUNT IS A PROPERTY OF THE POINT, spelled as its own definition
-        // rather than read off the repair: `SqpCounters::diagnostics.start_point_clamps` is
-        // "components STRICTLY OUTSIDE the declared box", so that the IPM's
-        // interior push -- which moves in-box coordinates too -- can carry a
-        // twin that means the same thing. On THIS engine's clamp the two
-        // readings coincide, because min(max(x, l), u) moves exactly the
-        // outside components; `x0` is finite here, so neither comparison can be
-        // a NaN ordering.
-        for (Index i = 0; i < n; ++i) {
-            if (x0[i] < lo[i] || x0[i] > up[i]) {
-                ++start_point_clamps;
-            }
-        }
-        if (start_point_clamps > 0) {
-            x0_projected = x0.cwiseMax(lo).cwiseMin(up);
-            x0_used = &x0_projected;
-        }
-    }
+    const Index start_point_clamps =
+        opts_.project_start_point ? move_start_into_bounds(seam, x0, x0_projected) : 0;
+    const Vec &x0_used = start_point_clamps > 0 ? x0_projected : x0;
 
     // ONE strategy per solve() call, so funnel state never leaks between
     // solves and solve() stays repeatable. See SqpOptions::make_strategy.
@@ -807,8 +757,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
     // THE REUSE TALLY (PF-5), over the same scope: the analyses retained sessions
     // replaced, which the analysis tally above therefore no longer sees.
     const detail::AnalysisReuseTally reuse_tally;
-    SqpResult out =
-        solve_impl_body(seam, nlp_assembly, *x0_used, warm, budget, std::move(strategy));
+    SqpResult out = solve_impl_body(seam, nlp_assembly, x0_used, warm, budget, std::move(strategy));
     out.counters.diagnostics.backend_symbolic_analyses = analysis_tally.analyses();
     out.counters.diagnostics.backend_symbolic_repeats = analysis_tally.repeats();
     {

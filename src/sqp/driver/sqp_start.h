@@ -14,6 +14,9 @@
 
 namespace hven::detail {
 
+/// The start point moved into the box of `seam`, into `projected`; returns how many components of
+/// `x0` were outside. `projected` is written only where there is one.
+Index move_start_into_bounds(const AssemblyEvalSeam &seam, const Vec &x0, Vec &projected);
 void require_consistent_core(const WarmStart &data);
 void require_finite_core(const WarmStart &data);
 void validate_staged_polish(const WarmStart &data);
