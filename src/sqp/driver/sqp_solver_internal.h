@@ -28,6 +28,13 @@ namespace hven::detail {
 
 // ---- templates -------------------------------------------------------------------------------
 
+// Runs `f` when the scope is left, by return or by a throw.
+template <class F> struct OnExit {
+    F f_;
+    explicit OnExit(F f) : f_(std::move(f)) {}
+    ~OnExit() { f_(); }
+};
+
 template <class Build> void SqpSolverImpl::emit_message(Build &&build) const {
     if (ipqp_trace_ != nullptr) {
         ipqp_trace_->on_message(build());

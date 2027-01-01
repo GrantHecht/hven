@@ -2910,6 +2910,10 @@ class SqpSolverImpl {
     detail::FeasibilityGates gates_at(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                       const Vec &x, const NlpEval &ev, const SqpKkt &kkt);
 
+    /// The restoration exit's verdict, reason and detail, set together.
+    void set_restoration_exit(SolveState &st, SolveStatus status, StopReason reason,
+                              std::string detail = {});
+
     /// Adds the work of a restoration phase to the solve's counters.
     void fold_phase(SolveState &st, const SqpResult &phase, const RestorationModel &wrapper);
 

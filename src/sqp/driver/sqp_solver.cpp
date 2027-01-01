@@ -575,11 +575,8 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     // through the handle ever re-enter solve_impl on it, the inner scope's exit
     // would clear the flag while the outer solve is still running -- at which
     // point this must become a depth counter, not a flag.
-    struct SolveInFlightGuard {
-        bool &flag_;
-        explicit SolveInFlightGuard(bool &f) : flag_(f) { flag_ = true; }
-        ~SolveInFlightGuard() { flag_ = false; }
-    } solve_guard(solve_in_flight_);
+    solve_in_flight_ = true;
+    const OnExit solve_guard{[this] { solve_in_flight_ = false; }};
     // THE RECORDS A FINISHED SOLVE READS ARE THIS CALL'S.
     clear_call_records();
     validate(budget);
@@ -1252,13 +1249,10 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
     dual_sign_seam_ = &seam;
     seam.read_row_values_of(callback_rows_);
     dual_sign_ev_ = &st.ev;
-    struct DualSignSourcesReset {
-        SqpSolverImpl &self;
-        ~DualSignSourcesReset() {
-            self.dual_sign_seam_ = nullptr;
-            self.dual_sign_ev_ = nullptr;
-        }
-    } dual_sign_sources_reset{*this};
+    const OnExit dual_sign_sources_reset{[this] {
+        dual_sign_seam_ = nullptr;
+        dual_sign_ev_ = nullptr;
+    }};
     st.best_armed =
         opts_.common.return_best != ReturnBest::kNever ||
         (!is_restoration_sub_driver_ && (iteration_callback_ || budget.stop.stop_possible()));

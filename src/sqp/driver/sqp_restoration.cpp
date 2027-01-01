@@ -130,6 +130,14 @@ template <class F> class OnUnwind {
 
 } // namespace
 
+// The restoration exit's verdict, reason and detail, set together.
+void SqpSolverImpl::set_restoration_exit(SolveState &st, SolveStatus status, StopReason reason,
+                                         std::string detail) {
+    st.resto.status = status;
+    st.resto.reason = reason;
+    st.resto.detail = std::move(detail);
+}
+
 // The phase's reading at the point it handed back (read_phase).
 struct SqpSolverImpl::PhaseReading {
     Vec lambda_e;
@@ -279,31 +287,21 @@ void SqpSolverImpl::fold_phase(SolveState &st, const SqpResult &phase,
     // rejected_steps' argument two paragraphs above: those two describe what
     // happened to the CALLER's iterate, and a radius shrunk under the
     // feasibility wrapper's own point is not that.
-    st.out.counters.diagnostics.qp_maxiter_exits += phase.counters.diagnostics.qp_maxiter_exits;
-    st.out.counters.diagnostics.qp_numerical_exits += phase.counters.diagnostics.qp_numerical_exits;
-    st.out.counters.diagnostics.qp_cap_retries += phase.counters.diagnostics.qp_cap_retries;
-    st.out.counters.diagnostics.qp_retry_rung_shrink +=
-        phase.counters.diagnostics.qp_retry_rung_shrink;
-    st.out.counters.diagnostics.qp_retry_rung_cold += phase.counters.diagnostics.qp_retry_rung_cold;
-    st.out.counters.diagnostics.qp_retry_rung_algebra +=
-        phase.counters.diagnostics.qp_retry_rung_algebra;
-    st.out.counters.diagnostics.qp_retry_rung_regularization +=
-        phase.counters.diagnostics.qp_retry_rung_regularization;
-    st.out.counters.diagnostics.qp_retry_replays += phase.counters.diagnostics.qp_retry_replays;
-    st.out.counters.diagnostics.qp_failure_box_projections +=
-        phase.counters.diagnostics.qp_failure_box_projections;
-    st.out.counters.diagnostics.trust_region_floor_exits +=
-        phase.counters.diagnostics.trust_region_floor_exits;
-    st.out.counters.diagnostics.soc_qp_iteration_limits +=
-        phase.counters.diagnostics.soc_qp_iteration_limits;
-    st.out.counters.diagnostics.qp_failure_steps_judged +=
-        phase.counters.diagnostics.qp_failure_steps_judged;
-    st.out.counters.diagnostics.qp_failure_steps_accepted +=
-        phase.counters.diagnostics.qp_failure_steps_accepted;
-    st.out.counters.diagnostics.nonfinite_subproblems +=
-        phase.counters.diagnostics.nonfinite_subproblems;
-    st.out.counters.diagnostics.nonfinite_box_projections +=
-        phase.counters.diagnostics.nonfinite_box_projections;
+    for (const auto field :
+         {&SqpDiagnosticCounters::qp_maxiter_exits, &SqpDiagnosticCounters::qp_numerical_exits,
+          &SqpDiagnosticCounters::qp_cap_retries, &SqpDiagnosticCounters::qp_retry_rung_shrink,
+          &SqpDiagnosticCounters::qp_retry_rung_cold, &SqpDiagnosticCounters::qp_retry_rung_algebra,
+          &SqpDiagnosticCounters::qp_retry_rung_regularization,
+          &SqpDiagnosticCounters::qp_retry_replays,
+          &SqpDiagnosticCounters::qp_failure_box_projections,
+          &SqpDiagnosticCounters::trust_region_floor_exits,
+          &SqpDiagnosticCounters::soc_qp_iteration_limits,
+          &SqpDiagnosticCounters::qp_failure_steps_judged,
+          &SqpDiagnosticCounters::qp_failure_steps_accepted,
+          &SqpDiagnosticCounters::nonfinite_subproblems,
+          &SqpDiagnosticCounters::nonfinite_box_projections}) {
+        st.out.counters.diagnostics.*field += phase.counters.diagnostics.*field;
+    }
     st.out.counters.nonfinite_step_rollbacks += phase.counters.nonfinite_step_rollbacks;
     st.out.counters.diagnostics.elastic_last_rung_fallbacks +=
         phase.counters.diagnostics.elastic_last_rung_fallbacks;
@@ -322,16 +320,13 @@ void SqpSolverImpl::fold_phase(SolveState &st, const SqpResult &phase,
     // The fallback partition folds exactly as the two above do, so the identities stay
     // stated over a WHOLE solve. Today the five are identically zero here: restoration
     // runs at kWalk (`ropts.qp_mode`), which never reaches the certified fallback.
-    st.out.counters.diagnostics.elastic_from_ipqp_escape +=
-        phase.counters.diagnostics.elastic_from_ipqp_escape;
-    st.out.counters.diagnostics.ipqp_suspicion_disproved +=
-        phase.counters.diagnostics.ipqp_suspicion_disproved;
-    st.out.counters.diagnostics.ipqp_fallback_rung_b +=
-        phase.counters.diagnostics.ipqp_fallback_rung_b;
-    st.out.counters.diagnostics.elastic_rho0_ceiling_hits +=
-        phase.counters.diagnostics.elastic_rho0_ceiling_hits;
-    st.out.counters.diagnostics.elastic_floor_retries +=
-        phase.counters.diagnostics.elastic_floor_retries;
+    for (const auto field : {&SqpDiagnosticCounters::elastic_from_ipqp_escape,
+                             &SqpDiagnosticCounters::ipqp_suspicion_disproved,
+                             &SqpDiagnosticCounters::ipqp_fallback_rung_b,
+                             &SqpDiagnosticCounters::elastic_rho0_ceiling_hits,
+                             &SqpDiagnosticCounters::elastic_floor_retries}) {
+        st.out.counters.diagnostics.*field += phase.counters.diagnostics.*field;
+    }
     // The VALUES-only counters ARE folded, exactly like every other
     // WORK counter above (qp_minor_iters, factorizations, ...):
     // the sub-solve's own solve_impl runs through the SAME three
@@ -705,12 +700,8 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &bridge, Res
     // every exit including a throw out of the sub-solve -- a callback that
     // throws out of a depth-1 event unwinds through here, and a dangling
     // pointer to a destroyed sub-driver would be read by the next apply point.
-    struct ActiveSubGuard {
-        SqpSolverImpl *parent;
-        ~ActiveSubGuard() { parent->restoration_sub_ = nullptr; }
-    };
     restoration_sub_ = &sub;
-    const ActiveSubGuard active_sub_guard{this};
+    const OnExit active_sub_guard{[this] { restoration_sub_ = nullptr; }};
     // THE TOKEN TRAVELS INTO THE SUB-SOLVE: it polls it at its own
     // boundaries and returns kInterrupted, which the stop-in-recovery handling
     // below turns into this solve's stop at the restoration-entry point.
@@ -940,9 +931,7 @@ SqpSolverImpl::leave_unusable_point(SolveState &st, MajorState &mj, AssemblyEval
     // measured, so nothing may be reported as evidence.
     st.lambda_e.setZero();
     st.lambda_i.setZero();
-    st.resto.status = SolveStatus::kNumericalError;
-    st.resto.reason = StopReason::kRestorationNonFinite;
-    st.resto.detail.clear();
+    set_restoration_exit(st, SolveStatus::kNumericalError, StopReason::kRestorationNonFinite);
     st.resto.kkt = mj.kkt;
     st.resto.f = st.ev.f;
     // AND THE EXIT'S SHARED DIAGNOSTICS LOSE THEIR DUAL HALF WITH THEM.
@@ -1484,9 +1473,7 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
         // spelling. Exact in the raw frame the sub-solve ran in; on a scaled solve the
         // measure is the convergence test's own, as the claim test's is.
         if (!ph.optimal_claims) {
-            st.resto.status = SolveStatus::kNumericalError;
-            st.resto.reason = StopReason::kRestorationNoClaim;
-            st.resto.detail.clear();
+            set_restoration_exit(st, SolveStatus::kNumericalError, StopReason::kRestorationNoClaim);
             break;
         }
         // A point the second-order check refuted, past the entry's escape budget (or whose
@@ -1512,28 +1499,25 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
                 fault = detail::InfeasibleExitFault::kRounding;
             }
             if (fault != detail::InfeasibleExitFault::kNone) {
-                st.resto.status = SolveStatus::kNumericalError;
-                st.resto.reason = StopReason::kRestorationNoClaim;
-                st.resto.detail =
+                set_restoration_exit(
+                    st, SolveStatus::kNumericalError, StopReason::kRestorationNoClaim,
                     ph.dropped_row_violated && !ph.iterations_left
                         ? "a constraint that was set aside as dependent is violated, and no "
                           "iterations were left to go on over all constraints"
-                        : detail::infeasible_exit_fault_words(fault);
+                        : detail::infeasible_exit_fault_words(fault));
                 break;
             }
         } else if (!slope_against_the_rest(seam, ph.x_r, ph.ev_r, st.lambda_e, st.lambda_i)
                         .passes()) {
-            st.resto.status = SolveStatus::kNumericalError;
-            st.resto.reason = StopReason::kRestorationNoClaim;
-            st.resto.detail =
-                detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kSlopeOfRest);
+            set_restoration_exit(
+                st, SolveStatus::kNumericalError, StopReason::kRestorationNoClaim,
+                detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kSlopeOfRest));
             break;
         } else if (may_be_rounding(st, seam, bridge, ph.model_unevaluated, ph.x_r, ph.ev_r,
                                    st.lambda_e, st.lambda_i)) {
-            st.resto.status = SolveStatus::kNumericalError;
-            st.resto.reason = StopReason::kRestorationNoClaim;
-            st.resto.detail =
-                detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kRounding);
+            set_restoration_exit(
+                st, SolveStatus::kNumericalError, StopReason::kRestorationNoClaim,
+                detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kRounding));
             break;
         }
         // NO "INFEASIBLE" ONCE A FEASIBLE POINT WAS EVALUATED (judge_). THE ONE PLACE the word is
@@ -1578,17 +1562,13 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
         }
         break;
     case SolveStatus::kIterationLimit:
-        st.resto.status = SolveStatus::kIterationLimit;
-        st.resto.reason = StopReason::kNone;
-        st.resto.detail.clear();
+        set_restoration_exit(st, SolveStatus::kIterationLimit, StopReason::kNone);
         break;
     case SolveStatus::kWorkLimit:
         // THE PHASE'S STALL WINDOW is not the caller's limit: the phase
         // stalled, and the point it handed back did not pass the resume gates above.
         if (ph.phase_stalled) {
-            st.resto.status = SolveStatus::kStalled;
-            st.resto.reason = StopReason::kRestorationStalled;
-            st.resto.detail.clear();
+            set_restoration_exit(st, SolveStatus::kStalled, StopReason::kRestorationStalled);
             break;
         }
         [[fallthrough]];
@@ -1596,9 +1576,7 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
         // A WORK OR TIME LIMIT STOPPED THE SUB-SOLVE. The sub-solve ran on what was
         // left of this solve's limits, so the limit is this solve's own: reported
         // with the restored point, as every non-certified restoration exit is.
-        st.resto.status = ph.rs.status;
-        st.resto.reason = StopReason::kNone;
-        st.resto.detail.clear();
+        set_restoration_exit(st, ph.rs.status, StopReason::kNone);
         break;
     case SolveStatus::kInterrupted:
         // THE CALLER STOPPED THE SUB-SOLVE. The restored point is
@@ -1608,16 +1586,13 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
         // sub-solve's kInterrupted would fall through a switch that has no
         // `default`, leaving `st.resto.status` at whatever the previous
         // restoration of this solve left there.
-        st.resto.status = SolveStatus::kInterrupted;
-        st.resto.reason = StopReason::kCallbackStop;
-        st.resto.detail.clear();
+        set_restoration_exit(st, SolveStatus::kInterrupted, StopReason::kCallbackStop);
         break;
     case SolveStatus::kStalled:
         // THE INNER SOLVE REACHED ONE OF ITS QPs AGAIN (no stop reason): this solve stalled.
         if (ph.sub_reason == StopReason::kNone) {
-            st.resto.status = SolveStatus::kStalled;
-            st.resto.reason = StopReason::kNone;
-            st.resto.detail = fmt::format("in restoration: {}", ph.sub_detail);
+            set_restoration_exit(st, SolveStatus::kStalled, StopReason::kNone,
+                                 fmt::format("in restoration: {}", ph.sub_detail));
             break;
         }
         [[fallthrough]];
@@ -1628,9 +1603,8 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
     // never returns kInfeasible.
     case SolveStatus::kAcceptable:
     case SolveStatus::kDiverging:
-        st.resto.status = SolveStatus::kNumericalError;
-        st.resto.reason = StopReason::kRestorationFailed;
-        st.resto.detail = describe_sub_solve_failure(ph.sub_reason, ph.sub_detail);
+        set_restoration_exit(st, SolveStatus::kNumericalError, StopReason::kRestorationFailed,
+                             describe_sub_solve_failure(ph.sub_reason, ph.sub_detail));
         break;
     }
 }
@@ -1668,9 +1642,7 @@ SqpSolverImpl::check_restoration_allowed(SolveState &st, const MajorState &mj, I
         // feasible (DALLASM at h = 3.6e-13, SAWPATH at h = 0).
         // kInfeasible is the certified arm's alone. kStalled is not used: a refusal is a
         // failed restoration (kRestorationRefused), not a stall.
-        st.resto.status = SolveStatus::kNumericalError;
-        st.resto.reason = StopReason::kRestorationRefused;
-        st.resto.detail.clear();
+        set_restoration_exit(st, SolveStatus::kNumericalError, StopReason::kRestorationRefused);
         st.resto.kkt = mj.kkt;
         st.resto.f = st.ev.f;
         return RestorationOutcome::kRefused;
@@ -1685,9 +1657,7 @@ SqpSolverImpl::check_restoration_allowed(SolveState &st, const MajorState &mj, I
         // outcome, not an infeasibility one, and is reported as
         // such rather than borrowing the verdict the phase never
         // got to render.
-        st.resto.status = SolveStatus::kIterationLimit;
-        st.resto.reason = StopReason::kNone;
-        st.resto.detail.clear();
+        set_restoration_exit(st, SolveStatus::kIterationLimit, StopReason::kNone);
         st.resto.kkt = mj.kkt;
         st.resto.f = st.ev.f;
         return RestorationOutcome::kRefused;
