@@ -17,6 +17,9 @@
   a point and no longer moves to one. All this can happen where a variable comes near the largest
   number a double can hold and the model stays finite at infinity, and for the multiplier where
   constraint derivatives are that large.
+- SQP with column scaling: `acceptable` now reads the misses of the variable bounds in your units.
+  A point inside the acceptable tolerances in your units could end `numerical_error` or `stalled`
+  because a column factor below 1 made its miss look larger.
 - Interior-point engine, experimental `ipm.relax_inequality_rows`: a solve no longer ends `optimal`
   when an inequality row is violated, as you declared it, by more than `feasibility_tol`. The row
   relaxation is capped by `feasibility_tol`, and a refused point's message says why.

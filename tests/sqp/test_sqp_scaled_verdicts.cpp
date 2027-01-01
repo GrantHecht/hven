@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -706,6 +707,83 @@ TEST_P(SqpScaledVerdicts, ASlopeThatOnlyAColumnFactorHidesIsNoInfeasibility) {
     ASSERT_LE(0.1 * r.scaling.column_min, 1e-6) << "the premise: hidden from the sub-solve";
     EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
     EXPECT_FALSE(r.infeasibility_certified);
+}
+
+// min 0.5 |x - x0|^2  s.t.  a' x <= 1e9, x <= 1, from x0, which misses x(0) <= 1. f can be
+// evaluated at x0 only, so the solve ends at x0 through a failure exit.
+class OnlyAtStart : public NlpModel {
+  public:
+    OnlyAtStart(double a0, double a1, double miss)
+        : a_(vec({a0, a1})), x0_(vec({1.0 + miss, 1.0})) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override {
+        if ((x - x0_).lpNorm<Eigen::Infinity>() > 1e-12) {
+            throw EvaluationError("only at the start");
+        }
+        return 0.5 * (x - x0_).squaredNorm();
+    }
+    Vec eval_grad(const Vec &x) const override { return x - x0_; }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, a_.dot(x) - 1e9); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2); // rows() drops zeros, and s can be 0
+        h.insert(0, 0) = s;
+        h.insert(1, 1) = s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override { return rows({{a_(0), a_(1)}}, 2); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return x0_; }
+
+  private:
+    Vec a_, x0_;
+    Vec lo_ = Vec::Constant(2, -10.0);
+    Vec up_ = Vec::Ones(2);
+};
+
+SqpOptions only_at_start_options(SqpColumnScaling columns) {
+    SqpOptions o;
+    o.column_scaling = columns;
+    o.project_start_point = false;
+    o.trust_region_initial = 0.5;
+    o.advanced.max_restoration_entries = 0;
+    return o;
+}
+
+// x(0) has a factor below 1, so its miss of 5e-5 is larger than the tolerance in scaled variables.
+TEST_P(SqpScaledVerdicts, AMissInsideTheToleranceInYourUnitsIsAcceptable) {
+    const OnlyAtStart m(0x1p14, 0x1p-14, 5e-5);
+    for (const auto columns :
+         {SqpColumnScaling::kOff, SqpColumnScaling::kAuto, SqpColumnScaling::kAlways}) {
+        SCOPED_TRACE(static_cast<int>(columns));
+        const SqpResult r = solve(m, only_at_start_options(columns));
+        EXPECT_EQ(r.status, SolveStatus::kAcceptable) << r.message;
+        EXPECT_NEAR(r.feasibility, 5e-5, 1e-8);
+        ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
+    }
+}
+
+// x(0) has a factor above 1: its miss of 1e-2 is about 1e-5 in scaled variables. A guard: the
+// confirmation after the solve refuses the label too, so this holds without the reading in
+// `finish`.
+TEST_P(SqpScaledVerdicts, AMissAboveTheToleranceInYourUnitsIsNotAcceptable) {
+    const OnlyAtStart m(0x1p-10, 1.0, 1e-2);
+    for (const auto columns :
+         {SqpColumnScaling::kOff, SqpColumnScaling::kAuto, SqpColumnScaling::kAlways}) {
+        SCOPED_TRACE(static_cast<int>(columns));
+        const SqpResult r = solve(m, only_at_start_options(columns));
+        EXPECT_NE(r.status, SolveStatus::kAcceptable) << r.message;
+        EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.feasibility, 1e-2, 1e-8);
+        if (columns == SqpColumnScaling::kAlways) {
+            ASSERT_TRUE(r.scaling.columns_active) << "premise";
+        }
+    }
 }
 
 } // namespace
