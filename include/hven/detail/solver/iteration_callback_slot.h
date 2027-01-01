@@ -15,8 +15,8 @@ namespace hven::detail {
 class IterationCallbackSlot {
   public:
     /// @brief Installs @p cb; an empty one removes the callback and resets payload and scope. In
-    ///        the callback the change waits until that returns; elsewhere in a solve
-    ///        (@p in_solve), until the next solve. The last call counts.
+    ///        the callback the change waits until that returns; else, with @p in_solve set, until
+    ///        the next solve. The last call counts.
     void set(IterationCallback cb, IterationPayload payload, CallbackScope scope, bool in_solve) {
         Installed next;
         if (cb) {

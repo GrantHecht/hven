@@ -4,6 +4,10 @@
 
 #### What changes for you
 
+- SQP: clearing the iteration callback from inside it during a feasibility restoration no longer
+  makes `solve()` throw `std::bad_function_call`, and asking for a smaller payload (or the top
+  level only) from inside the callback now holds from the next event, restoration included.
+- SQP with column scaling: a `SolveBudget` below 1 is now refused before your model is evaluated.
 - Interior-point engine, MKL: the default `linear.dense_policy` (`kAuto`) now looks at the entries
   of the KKT system as well as at its dimension. Some sparse systems of dimension 167 or less now
   use sparse factorization, and full systems through dimension 220 use dense factorization (before:
