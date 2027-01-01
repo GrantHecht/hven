@@ -449,9 +449,10 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
     const Vec &x0_used = start_point_clamps > 0 ? x0_projected : x0;
 
     // A new one for each solve, so that nothing of an earlier solve is left in it.
-    std::unique_ptr<GlobalizationStrategy> strategy = opts_.advanced.make_strategy
-                                                          ? opts_.advanced.make_strategy()
-                                                          : std::make_unique<FunnelStrategy>();
+    std::unique_ptr<GlobalizationStrategy> strategy =
+        opts_.advanced.make_strategy
+            ? opts_.advanced.make_strategy()
+            : std::make_unique<FunnelStrategy>(experimental_.first_violation_limit);
     if (strategy == nullptr) {
         throw std::invalid_argument(
             "SqpSolver::solve: SqpOptions::make_strategy returned a null strategy; leave it "

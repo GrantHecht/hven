@@ -35,10 +35,8 @@ target_compile_options(hven_sqp_f7_cold PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_sqp_f7_cold PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tests")
 
 # hven_sqp_tau_bar_sweep_probe — the hs_sweeps.h cold-arm reproduction vehicle
-# for the archived elastic-tau tuning note's §4.4 sweep. The shipped build
-# only ever reads the one kFunnelTauBar the library ships; SWEEPING it is a
-# scratch, patched-header recompile outside this build (the probe's own banner
-# documents the exact invocation), never a CMake option here.
+# for the archived elastic-tau tuning note's §4.4 sweep. The value is the
+# program's argument (the option sqp.first_violation_limit); see its banner.
 add_executable(hven_sqp_tau_bar_sweep_probe tau_bar_sweep_probe.cpp)
 target_link_libraries(hven_sqp_tau_bar_sweep_probe PRIVATE hven::hven)
 target_compile_options(hven_sqp_tau_bar_sweep_probe PRIVATE ${COMPILE_FLAGS})

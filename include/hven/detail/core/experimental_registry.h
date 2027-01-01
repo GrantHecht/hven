@@ -124,7 +124,19 @@
       "The kernel solves the main QPs, corrections, elastic rungs and restoration QPs. With "      \
       "exact second derivatives it checks an optimal end for a way down. Coupled subproblems "     \
       "that need more than 3000 variables and rows to move together can fail. See entries 42 "     \
-      "and 43 of docs/known-limitations.md for limits, budgets and diagnostics.")
+      "and 43 of docs/known-limitations.md for limits, budgets and diagnostics.")                  \
+    X(32, first_violation_limit, 100.0, 100.0, r_gt(0.0), "0.2.4",                                \
+      "EXPERIMENTAL -- the first funnel width is max(value, 1.25 h0). h0 is the sum of the "       \
+      "constraint violations at the start of the solve: |residual| for an equality, only the "     \
+      "violated part for an inequality, variable bounds excluded, in the solver's units (the "     \
+      "scaled model's on a scaled solve). The value is an absolute floor, so a start whose "       \
+      "violation is larger than value / 1.25 still uses 1.25 h0. A smaller value keeps the "       \
+      "iterates of a good start closer to the constraints. A warm start of an unscaled solve "     \
+      "that carries its own width re-bases from that width after the first width is formed. "      \
+      "Where a funnel judges a restoration solve's steps (the walk), that solve forms its own "    \
+      "first width at its own start; with the default QP engine (the active-set kernel) the "      \
+      "restoration has no such width. With advanced.make_strategy set, the main solve does not "   \
+      "read the key; a restoration solved by the walk still does.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X)                                                           \
     X(7, line_search_alpha_min, true, false, r_any(), "0.2.1",                                     \
       "EXPERIMENTAL -- on by default since 0.2.1 (an unset key is off under acceptance_mode "      \

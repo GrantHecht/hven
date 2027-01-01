@@ -56,8 +56,7 @@
 // symmetry of the damped element -- are an `inline constexpr` in
 // include/hven/detail/qp/ssn/ssn_engine.h and straight-line code in
 // src/qp/ssn/ssn_engine.cpp, so comparing the shipped classification against a
-// variant of either is a PATCHED-SOURCE RECOMPILE outside this build, exactly
-// as bench/tau_bar_sweep_probe.cpp documents for kFunnelTauBar. `band` prints
+// variant of either is a PATCHED-SOURCE RECOMPILE outside this build. `band` prints
 // the per-tau aggregate that such a diff is taken on.
 //
 // **THE ENGINE IS NO LONGER HEADER-ONLY** -- M6 W0.1b carved SsnEngine's member

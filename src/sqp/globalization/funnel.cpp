@@ -17,6 +17,15 @@ using namespace hven::detail;
 
 namespace hven {
 
+FunnelStrategy::FunnelStrategy(double tau_bar) : tau_bar_(tau_bar) {
+    if (!(tau_bar > 0.0) || !std::isfinite(tau_bar)) { // the !(>) form also catches NaN
+        throw std::invalid_argument(
+            fmt::format("FunnelStrategy: tau_bar ({}) must be finite and > 0 (it is the Eq. (9) "
+                        "absolute floor on the initial width)",
+                        tau_bar));
+    }
+}
+
 void FunnelStrategy::reset(double h0) {
     if (!(h0 >= 0.0) || !std::isfinite(h0)) { // the !(>=) form also catches NaN
         throw std::invalid_argument(
@@ -24,7 +33,7 @@ void FunnelStrategy::reset(double h0) {
                         "constraint violation at the start point)",
                         h0));
     }
-    width_ = std::max(kFunnelTauBar, kFunnelKappaBar * h0);
+    width_ = std::max(tau_bar_, kFunnelKappaBar * h0);
     width_at_last_judge_ = width_;
     judged_since_ = false;
     initialized_ = true;

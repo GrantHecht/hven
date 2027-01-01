@@ -41,5 +41,6 @@
     X(SqpCertifySecondOrder, 28, "sqp.certify_second_order", bool)                         \
     X(SqpRelativeOptimalityTest, 29, "sqp.relative_optimality_test", bool)                 \
     X(SqpActiveSetKernel, 30, "sqp.active_set_kernel", bool)                               \
-    X(IpmViolationLimitFactor, 31, "ipm.violation_limit_factor", double)
+    X(IpmViolationLimitFactor, 31, "ipm.violation_limit_factor", double)               \
+    X(SqpFirstViolationLimit, 32, "sqp.first_violation_limit", double)
 // clang-format on
