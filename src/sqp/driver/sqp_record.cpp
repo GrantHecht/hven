@@ -976,10 +976,10 @@ StopReason SqpSolverImpl::interrupt_reason(const MajorState &mj) noexcept {
 
 // THE kInterrupted EXIT'S WORDS: empty, except when the stop landed
 // inside the restoration phase and the exit returned the point it was entered from.
-std::string SqpSolverImpl::interrupt_detail(const SolveState &st) {
-    return st.resto.stopped_in_recovery ? std::string("returned the point before feasibility "
-                                                      "restoration")
-                                        : std::string();
+std::string SqpSolverImpl::interrupt_detail(const RestorationExit &resto) {
+    return resto.stopped_in_recovery ? std::string("returned the point before feasibility "
+                                                   "restoration")
+                                     : std::string();
 }
 
 // ---------------------------------------------------------------------------
@@ -1146,14 +1146,14 @@ void SqpSolverImpl::push_payload_to_restoration_sub() {
 // goes through these two: the shared block below and the exhausted-elastic no-restoration
 // exit above it. `k` is the driver's run of failures after the exit was handled; a notice
 // while the solve goes on, a warning when it ends the solve.
-const char *SqpSolverImpl::count_qp_failure(SolveState &st, const MajorState &mj) {
+const char *SqpSolverImpl::count_qp_failure(RecordState &record, const MajorState &mj) {
     switch (mj.qs.status) {
     case QpStatus::kIterationLimit:
-        ++st.record.out.counters.diagnostics.qp_maxiter_exits;
+        ++record.out.counters.diagnostics.qp_maxiter_exits;
         return "iteration_limit";
     case QpStatus::kNumericalError:
     case QpStatus::kInexact: // resolved at the solve site; a failure if not
-        ++st.record.out.counters.diagnostics.qp_numerical_exits;
+        ++record.out.counters.diagnostics.qp_numerical_exits;
         return "numerical_error";
     case QpStatus::kOptimal:
     case QpStatus::kInfeasible:

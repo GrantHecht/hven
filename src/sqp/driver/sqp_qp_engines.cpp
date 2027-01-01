@@ -1398,13 +1398,13 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
 }
 
 std::optional<detail::ElasticRungKernel>
-SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
+SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const LimitState &limits) {
     if (kernel_alone()) {
         if (kernel_rung_engine_ == nullptr) {
             kernel_rung_engine_ = make_kernel_adapter();
         }
         return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_,
-                                         st.limits.kernel_deadline};
+                                         limits.kernel_deadline};
     }
     return std::nullopt;
 }

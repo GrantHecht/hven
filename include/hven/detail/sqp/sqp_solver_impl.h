@@ -2525,10 +2525,10 @@ class SqpSolverImpl {
     /// @return False, with the multipliers and the seed untouched, if there is none, if the step is
     ///         the elastic ladder's, or if the multipliers do not lift to all equality rows.
     bool take_left_end(SolveState &st, MajorState &mj);
-    /// @brief At an optimal end: makes the row values of st.iterate.ev, which are those at
-    /// st.iterate.x, the
+    /// @brief At an optimal end: makes the row values of iterate.ev, which are those at
+    /// iterate.x, the
     ///        problem's last ones again, for the result's g (SolveResult::g).
-    void put_back_row_values(const SolveState &st) const;
+    void put_back_row_values(const IterateState &iterate) const;
     /// @brief The inputs of this major's main QP besides its own data.
     detail::SubproblemKey subproblem_key(const SolveState &st, const MajorState &mj) const;
     /// @brief The least-squares estimate of the multipliers (polish_stationarity_multipliers) at
@@ -2777,7 +2777,7 @@ class SqpSolverImpl {
                           SolveStatus status);
 
     /// Whether this exit hands back the best iterate.
-    bool best_applies(const SolveState &st, SolveStatus status);
+    bool best_applies(const RecordState &record, SolveStatus status);
 
     /// Clears the bound prices of an exit that cleared the row multipliers, in the warm start too.
     void clear_prices(SqpResult &finished);
@@ -2787,7 +2787,7 @@ class SqpSolverImpl {
                           SolveStatus status, bool may_seed = true);
 
     /// Throws where the major the solve leaves from did not push exactly one history row.
-    void check_major_pushed_once(const SolveState &st, Index at_major);
+    void check_major_pushed_once(const RecordState &record, Index at_major);
 
     /// The verdict on the trial: the funnel, the restoration request and the second-order
     /// correction.
@@ -2913,7 +2913,7 @@ class SqpSolverImpl {
                                            const Vec &lambda_i, const Vec &z);
 
     /// The same with the curvature of the priced rows.
-    bool may_be_rounding(SolveState &st, AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
+    bool may_be_rounding(RecordState &record, AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
                          bool &model_unevaluated, const Vec &x, const NlpEval &ev,
                          const Vec &lambda_e, const Vec &lambda_i);
 
@@ -2927,14 +2927,15 @@ class SqpSolverImpl {
                                       const Vec &x, const NlpEval &ev, const SqpKkt &kkt);
 
     /// The restoration exit's verdict, reason and detail, set together.
-    void set_restoration_exit(SolveState &st, SolveStatus status, StopReason reason,
+    void set_restoration_exit(RestorationExit &resto, SolveStatus status, StopReason reason,
                               std::string detail = {});
 
     /// Adds the work of a restoration phase to the solve's counters.
-    void fold_phase(SolveState &st, const SqpResult &phase, const RestorationModel &wrapper);
+    void fold_phase(RecordState &record, const SqpResult &phase, const RestorationModel &wrapper);
 
     /// Closes the entry into a restoration in the trace.
-    void note_exit(SolveState &st, Index iter, const char *exit_s, std::optional<double> violation);
+    void note_exit(RestorationExit &resto, Index iter, const char *exit_s,
+                   std::optional<double> violation);
 
     /// A rejected step: a smaller radius, or what follows at the floor.
     MajorOutcome shrink_or_restore_after_rejection(SolveState &st, MajorState &mj,
@@ -3028,7 +3029,7 @@ class SqpSolverImpl {
     void note_qp_failure(SolveState &st, Index iter, const char *failure_s, bool ends_solve);
 
     /// Counts a failed subproblem that ends an attempt and names it; null where it did not fail.
-    const char *count_qp_failure(SolveState &st, const MajorState &mj);
+    const char *count_qp_failure(RecordState &record, const MajorState &mj);
 
     /// Takes a rung of the retry ladder: what it changes in the next solve, and the seed it leaves.
     void take_rung(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter,
@@ -3086,7 +3087,7 @@ class SqpSolverImpl {
     /// @brief The words that follow a kInterrupted exit's label:
     ///        empty, except when the stop landed inside the restoration phase
     ///        and the exit returned the point restoration was entered from.
-    static std::string interrupt_detail(const SolveState &st);
+    static std::string interrupt_detail(const RestorationExit &resto);
 
     /// @brief Builds ONE IterationEvent from the row being pushed and hands it
     ///        to the installed per-iteration callback.
@@ -3700,7 +3701,7 @@ class SqpSolverImpl {
     /// Whether the subproblems, rungs, corrections and phases of a solve are the kernel's.
     bool kernel_alone() const noexcept { return kernel_selected_; }
     /// What a ladder of this solve is given for its rungs: nothing where they are not the kernel's.
-    std::optional<ElasticRungKernel> elastic_rung_kernel(const SolveState &st);
+    std::optional<ElasticRungKernel> elastic_rung_kernel(const LimitState &limits);
     // What a ladder of this solve is given for its multiplier stop: null is off.
     ElasticStopCounts *elastic_stop() noexcept {
         return kernel_alone() ? &elastic_stop_counts_ : nullptr;
@@ -3785,9 +3786,9 @@ class SqpSolverImpl {
     // ones.
     double ssn_prox_center_sigma_out_ = 0.0;
     Vec ssn_prox_center_x_out_, ssn_prox_center_lambda_out_;
-    // Writes `out.best_iterate` from `st.record.mb` when the tracker
+    // Writes `out.best_iterate` from `record.mb` when the tracker
     // ran and `status` is not kOptimal or kAcceptable.
-    void attach_best_iterate(const SolveState &st, SolveStatus status, SqpResult &out) const;
+    void attach_best_iterate(const RecordState &record, SolveStatus status, SqpResult &out) const;
     // Prox-centre lifts through the solve's equality basis whose inflated a-posteriori estimate
     // failed its check since the driver last folded them into
     // SqpEqualityBasisReport::lift_refusals.
@@ -3848,7 +3849,7 @@ class SqpSolverImpl {
     ///        Counts its refusals in @p st.
     bool phase_may_end_here(SolveState &st, const AssemblyEvalSeam &seam) const;
     /// @brief The original rows' values at a restoration sub-driver's iterate.
-    void restoration_wrapper_original_rows(const SolveState &st, Vec &ce, Vec &ci) const;
+    void restoration_wrapper_original_rows(const IterateState &iterate, Vec &ce, Vec &ci) const;
     /// @brief The convergence test's reading of the point @p x with evaluation @p ev,
     ///        measurement @p k and these prices: the conjuncts and, on a scaled solve, the
     ///        caller-unit feasibility guard and caller_optimal_verdict. No model call, no

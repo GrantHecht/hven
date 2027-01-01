@@ -287,10 +287,9 @@ void SqpSolverImpl::prove_returned_infeasibility(const AssemblyEvalSeam &caller_
     proved_distance_ = std::move(reading.distance);
 }
 
-void SqpSolverImpl::put_back_row_values(const SolveState &st) const {
-    if (callback_rows_ != nullptr && st.iterate.ev.rows.size() > 0) {
-        detail::ProblemAccess::put_back_row_values(*callback_rows_, st.iterate.x,
-                                                   st.iterate.ev.rows);
+void SqpSolverImpl::put_back_row_values(const IterateState &iterate) const {
+    if (callback_rows_ != nullptr && iterate.ev.rows.size() > 0) {
+        detail::ProblemAccess::put_back_row_values(*callback_rows_, iterate.x, iterate.ev.rows);
     }
 }
 
@@ -339,7 +338,7 @@ void SqpSolverImpl::put_back_end(SolveState &st, MajorState &mj, KeptEnd &&end) 
     }
     st.record.out.infeasibility_second_order = end.infeasibility_second_order;
     st.iterate.moved_onto_bounds = end.moved_onto_bounds;
-    put_back_row_values(st);
+    put_back_row_values(st.iterate);
 }
 
 double SqpSolverImpl::feasibility_moves_f(const SolveState &st, const Vec &lambda_e,
@@ -428,26 +427,26 @@ detail::SqpWarmState SqpSolverImpl::make_warm_start(AssemblyEvalSeam &seam,
     return w;
 }
 
-void SqpSolverImpl::attach_best_iterate(const SolveState &st, SolveStatus status,
+void SqpSolverImpl::attach_best_iterate(const RecordState &record, SolveStatus status,
                                         SqpResult &out) const {
     out.best_iterate.reset();
-    if (!st.record.mb.snap_valid || status == SolveStatus::kOptimal ||
+    if (!record.mb.snap_valid || status == SolveStatus::kOptimal ||
         status == SolveStatus::kAcceptable) {
         return;
     }
-    out.best_iterate = st.record.mb.snap;
+    out.best_iterate = record.mb.snap;
     IterationSnapshot &best = *out.best_iterate;
     // The same export-boundary sign repair the primary point's inequality prices
     // get, so a best iterate returned as the primary carries what it would
     // carry on any other exit. Its disclosure counters are the primary's, not
     // the snapshot's, so the sweep's own are discarded.
-    Vec lambda_i = st.record.mb.rows_lambda_i;
+    Vec lambda_i = record.mb.rows_lambda_i;
     SsnCounters discarded;
     sweep_negative_face_prices(lambda_i, discarded);
     // Into the row space by the event's own maps.
-    detail::compose_event_lambda(callback_rows_, st.record.mb.rows_lambda_e, lambda_i, best.lambda);
-    detail::compose_event_rows(callback_rows_, best.x, st.record.mb.rows_ce, st.record.mb.rows_ci,
-                               best.g, best.row_violation);
+    detail::compose_event_lambda(callback_rows_, record.mb.rows_lambda_e, lambda_i, best.lambda);
+    detail::compose_event_rows(callback_rows_, best.x, record.mb.rows_ce, record.mb.rows_ci, best.g,
+                               best.row_violation);
     detail::split_bound_multipliers(best.z, best.z_lower, best.z_upper);
 }
 
@@ -684,10 +683,10 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
     finish_record_.absolute_at_cut = true;
     finished_radius_ = warm.tr_radius;
     out.status = status;
-    attach_best_iterate(st, status, out);
+    attach_best_iterate(st.record, status, out);
     if (status == SolveStatus::kOptimal && (sc.active || column_units_ != nullptr)) {
         // Set aside for a final measurement that fails (settle_verdict).
-        attach_best_iterate(st, SolveStatus::kNumericalError, out);
+        attach_best_iterate(st.record, SolveStatus::kNumericalError, out);
         finish_record_.withheld_best = std::move(out.best_iterate);
         out.best_iterate.reset();
     }
@@ -1047,7 +1046,7 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
                                          stationary ? "complementarity" : "stationarity"),
                              stop_detail_));
             out.status = acceptable ? SolveStatus::kAcceptable : SolveStatus::kStalled;
-            attach_best_iterate(st, out.status, out);
+            attach_best_iterate(st.record, out.status, out);
         }
     }
     return out;
@@ -1220,16 +1219,15 @@ bool SqpSolverImpl::convergence_conjuncts(const SqpKkt &k,
 
 // The original rows at a restoration sub-driver's iterate: the wrapper's without their slacks
 // (RestorationModel::original_violation_l1's identities).
-void SqpSolverImpl::restoration_wrapper_original_rows(const SolveState &st, Vec &ce,
+void SqpSolverImpl::restoration_wrapper_original_rows(const IterateState &iterate, Vec &ce,
                                                       Vec &ci) const {
     const RestorationModel &phase = *phase_.wrapper;
-    const Index me = st.iterate.ev.ce.size();
-    const Index mi = st.iterate.ev.ci.size();
-    const Index nx = st.iterate.x.size() - 2 * me - mi;
-    ce = st.iterate.ev.ce - phase.slack_scale_e().cwiseProduct(Vec(
-                                st.iterate.x.segment(nx, me) - st.iterate.x.segment(nx + me, me)));
-    ci = st.iterate.ev.ci +
-         phase.slack_scale_i().cwiseProduct(st.iterate.x.segment(nx + 2 * me, mi));
+    const Index me = iterate.ev.ce.size();
+    const Index mi = iterate.ev.ci.size();
+    const Index nx = iterate.x.size() - 2 * me - mi;
+    ce = iterate.ev.ce - phase.slack_scale_e().cwiseProduct(
+                             Vec(iterate.x.segment(nx, me) - iterate.x.segment(nx + me, me)));
+    ci = iterate.ev.ci + phase.slack_scale_i().cwiseProduct(iterate.x.segment(nx + 2 * me, mi));
 }
 
 bool SqpSolverImpl::phase_may_end_here(SolveState &st, const AssemblyEvalSeam &seam) const {
@@ -1237,7 +1235,7 @@ bool SqpSolverImpl::phase_may_end_here(SolveState &st, const AssemblyEvalSeam &s
     const Vec x = phase.original_x(st.iterate.x);
     const Index nx = x.size();
     Vec ce, ci;
-    restoration_wrapper_original_rows(st, ce, ci);
+    restoration_wrapper_original_rows(st.iterate, ce, ci);
     if (!(largest_miss(ce, ci) > opts_.common.feasibility_tol)) {
         return true; // restored
     }

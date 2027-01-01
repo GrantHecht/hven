@@ -736,7 +736,7 @@ void SqpSolverImpl::track_best(SolveState &st, MajorState &mj, AssemblyEvalSeam 
         const double parent_h =
             phase_.wrapper->original_violation_l1(st.iterate.x, st.iterate.ev.ce, st.iterate.ev.ci);
         Vec ce, ci;
-        restoration_wrapper_original_rows(st, ce, ci);
+        restoration_wrapper_original_rows(st.iterate, ce, ci);
         const Vec x = phase_.wrapper->original_x(st.iterate.x);
         // An iterate is measured where it is new: it was evaluated since the pass before. One
         // whose rows are not held any more was measured then.
@@ -1099,7 +1099,7 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::answer_by_elastic_ladd
     set_row_accuracy(st, rung_accuracy);
     // CONSUMED, NEVER RE-RUN: `++elastic_activations` lives inside the ladder, so a
     // second run on the fallback's own report would double-charge the activation.
-    std::optional<detail::ElasticRungKernel> rung_kernel = elastic_rung_kernel(st);
+    std::optional<detail::ElasticRungKernel> rung_kernel = elastic_rung_kernel(st.limits);
     if (rung_kernel) {
         rung_kernel->row_limit =
             detail::qp_row_limit({st.subproblem.qp, st.iterate.x, window, st.solve_scaling,
@@ -1281,7 +1281,7 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::answer_by_elastic_ladd
                 // THE FAILED-SUBPROBLEM ACCOUNTING, as at every exit on a failed main
                 // subproblem: counted by what it was, traced once, a notice (the solve goes
                 // on).
-                note_qp_failure(st, iter, count_qp_failure(st, mj), false);
+                note_qp_failure(st, iter, count_qp_failure(st.record, mj), false);
                 count_rejected_step(st, detail::RejectCause::kNone);
                 mj.row.verdict = StepVerdict::kReject;
                 push_history(st, mj, mj.row);
@@ -1298,7 +1298,7 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::answer_by_elastic_ladd
         // Uno enters it only on an infeasible subproblem).
         if (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) {
             mj.row.verdict = StepVerdict::kReject;
-            note_qp_failure(st, iter, count_qp_failure(st, mj), true);
+            note_qp_failure(st, iter, count_qp_failure(st.record, mj), true);
             return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
         }
         const RestorationOutcome elastic_outcome =
@@ -1360,7 +1360,7 @@ SqpSolverImpl::retry_or_end_after_qp_failure(SolveState &st, MajorState &mj, Ass
     // of that status.
     // One `subproblem_failure` per counted exit; `k` is the driver's run of failures after the
     // exit was handled; a notice while the solve goes on, a warning when it ends the solve.
-    const char *const failure_s = count_qp_failure(st, mj);
+    const char *const failure_s = count_qp_failure(st.record, mj);
     const auto note_failure = [&](bool ends_solve) {
         note_qp_failure(st, iter, failure_s, ends_solve);
     };
@@ -2273,7 +2273,7 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::route_failed_qp_answer
         describe_answer(st, mj, route);
         if (offer_failure_step(st, mj, seam, route)) {
             census_answer(st, mj);
-            note_qp_failure(st, iter, count_qp_failure(st, mj), false);
+            note_qp_failure(st, iter, count_qp_failure(st.record, mj), false);
             push_history(st, mj, mj.row);
             return MajorOutcome::kCommitAccepted;
         }

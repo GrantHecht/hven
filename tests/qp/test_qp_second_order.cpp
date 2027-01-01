@@ -1278,7 +1278,7 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
          "rec.sqp->qp_solved, rec.sqp->qp_inexact_reason, rec.sqp->qp_second_order,"},
         {"src/sqp/driver/sqp_record.cpp", "row.qp_second_order_diagnostics));"},
         {"src/sqp/driver/sqp_restoration.cpp",
-         "detail::fold_qp_second_order_counters(st.record.out.counters, phase.counters);"},
+         "detail::fold_qp_second_order_counters(record.out.counters, phase.counters);"},
         {"src/sqp/driver/sqp_record.cpp", "if (record.sqp && record.sqp->qp_second_order) {"},
         {"src/sqp/driver/sqp_record.cpp", "switch (*record.sqp->qp_second_order) {"},
         {"src/sqp/driver/sqp_record.cpp", "case QpSecondOrder::kCertified:"},

@@ -881,13 +881,13 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
 // THE LAST MAJOR'S OWN EXACTLY-ONCE CHECK. The entry check above
 // never sees the major the solve LEAVES from -- there is no next entry,
 // so every `return` out of this loop must call this one first.
-void SqpSolverImpl::check_major_pushed_once(const SolveState &st, Index at_major) {
-    if (st.record.rows_pushed != st.record.rows_at_major_entry + 1 + st.record.terminal_rows) {
+void SqpSolverImpl::check_major_pushed_once(const RecordState &record, Index at_major) {
+    if (record.rows_pushed != record.rows_at_major_entry + 1 + record.terminal_rows) {
         throw std::logic_error(fmt::format(
             "SqpSolver::solve: major {} pushed {} history rows before the solve returned, "
             "expected exactly 1 -- every path through a major records its iterate exactly "
             "once, and the exit taken here did not",
-            at_major, st.record.rows_pushed - st.record.rows_at_major_entry));
+            at_major, record.rows_pushed - record.rows_at_major_entry));
     }
 }
 
@@ -931,12 +931,12 @@ void SqpSolverImpl::clear_prices(SqpResult &finished) {
 // being a later, phase-infeasible iterate) started a restart that cost ~690 factorizations
 // a major, hit the stall window and ended the solve at major 1. A switch run that ends
 // otherwise (a limit, a stall) is the phase's only run and keeps the hand-back.
-bool SqpSolverImpl::best_applies(const SolveState &st, SolveStatus status) {
+bool SqpSolverImpl::best_applies(const RecordState &record, SolveStatus status) {
     if (phase_.stop_on_qp_failure &&
-        st.record.out.counters.diagnostics.restoration_curvature_switches > 0) {
+        record.out.counters.diagnostics.restoration_curvature_switches > 0) {
         return false;
     }
-    return st.record.mb.snap_valid && detail::return_best_applies(opts_.common.return_best, status);
+    return record.mb.snap_valid && detail::return_best_applies(opts_.common.return_best, status);
 }
 
 // The point at hand, whose evaluation, prices and measurement are still `st.iterate.ev`,
@@ -968,7 +968,7 @@ SqpResult SqpSolverImpl::finish_kept(SolveState &st, MajorState &mj, AssemblyEva
     st.record.out.returned_pre_restoration_point = false;
     publish_stop_at(iter, StopReason::kNone,
                     st.iterate.moved_onto_bounds ? kMovedOntoBoundsNote : std::string());
-    check_major_pushed_once(st, iter);
+    check_major_pushed_once(st.record, iter);
     return finish_here(st, mj, seam, SolveStatus::kOptimal);
 }
 
@@ -997,7 +997,7 @@ std::optional<SqpResult> SqpSolverImpl::end_after_commit_stop(SolveState &st, Ma
     if (st.limits.interrupted || budget.stop.stop_requested()) {
         mj.interrupted_exit = true;
         mj.token_exit = !st.limits.interrupted;
-        check_major_pushed_once(st, iter);
+        check_major_pushed_once(st.record, iter);
         // THE STEP IS NOT TAKEN, so nothing of its acceptance stands: the
         // funnel width an h-type acceptance tightened goes back (the
         // warm start below must describe x_k, not the untaken step), and the
@@ -1030,7 +1030,7 @@ std::optional<SqpResult> SqpSolverImpl::end_after_commit_stop(SolveState &st, Ma
             return finish_best(st, mj, seam, SolveStatus::kInterrupted);
         }
         if (passed) {
-            put_back_row_values(st);
+            put_back_row_values(st.iterate);
         }
         return finish_here(st, mj, seam,
                            passed ? SolveStatus::kOptimal : SolveStatus::kInterrupted);
@@ -1046,13 +1046,13 @@ SqpResult SqpSolverImpl::end_at_current_point(SolveState &st, MajorState &mj,
     // any) is the most recent QP solved AT this same x -- see
     // the WARM SEEDING note for why it always still describes
     // this x rather than some earlier one.
-    check_major_pushed_once(st, iter);
+    check_major_pushed_once(st.record, iter);
     // A check that has found an answer has the later word on it.
     kernel_counts_.way_down_refused = mj.converged && st.iterate.way_down_here &&
                                       !detail::nothing_found(kernel_counts_.end.word) &&
                                       kernel_counts_.end.word != detail::EndWord::kWayDownLeft;
     if (mj.converged) {
-        put_back_row_values(st);
+        put_back_row_values(st.iterate);
     }
     {
         const bool guard_stall = !mj.converged && !mj.interrupted_exit && !mj.repeated_qp &&
@@ -1140,13 +1140,13 @@ SqpResult SqpSolverImpl::end_on_qp_failure(SolveState &st, MajorState &mj, Assem
                     : minor_cap_exit ? StopReason::kSubproblemIterationLimit
                                      : StopReason::kSubproblemFailure,
                     st.limits.exit_detail);
-    check_major_pushed_once(st, iter);
+    check_major_pushed_once(st.record, iter);
     // THE NON-FINITE SUBPROBLEM EXIT CLEARS THE MULTIPLIERS,
     // as the non-finite evaluation exit does and as the interior-point
     // engine's non-finite exits do: the point's derivatives are not
     // finite, so no price at it is evidence. The residuals stay what was
     // measured at the point.
-    if (best_applies(st, qp_exit_status)) {
+    if (best_applies(st.record, qp_exit_status)) {
         return finish_best(st, mj, seam, qp_exit_status, false);
     }
     const bool nonfinite_exit = st.limits.exit_reason == StopReason::kNonFiniteStart ||
@@ -1208,13 +1208,13 @@ SqpResult SqpSolverImpl::end_after_restoration(SolveState &st, MajorState &mj,
                                                                  : nullptr;
     if (mj.interrupted_exit && stop_returns_best) {
         publish_stop_at(iter, StopReason::kCallbackStop, std::string());
-        check_major_pushed_once(st, iter);
+        check_major_pushed_once(st.record, iter);
         return finish_best(st, mj, seam, SolveStatus::kInterrupted);
     }
     publish_stop_at(iter, mj.interrupted_exit ? interrupt_reason(mj) : st.resto.reason,
-                    mj.interrupted_exit ? interrupt_detail(st) : st.resto.detail);
-    check_major_pushed_once(st, iter);
-    if (!mj.interrupted_exit && best_applies(st, st.resto.status)) {
+                    mj.interrupted_exit ? interrupt_detail(st.resto) : st.resto.detail);
+    check_major_pushed_once(st.record, iter);
+    if (!mj.interrupted_exit && best_applies(st.record, st.resto.status)) {
         return finish_best(st, mj, seam, st.resto.status, false);
     }
     return finish_restoration(
@@ -1380,11 +1380,11 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         }
         case MajorOutcome::kFinishManual:
             publish_stop_at(iter, st.limits.exit_reason, st.limits.exit_detail);
-            check_major_pushed_once(st, iter);
-            if (best_applies(st, st.record.out.status)) {
+            check_major_pushed_once(st.record, iter);
+            if (best_applies(st.record, st.record.out.status)) {
                 return finish_best(st, mj, seam, st.record.out.status, false);
             }
-            attach_best_iterate(st, st.record.out.status, st.record.out);
+            attach_best_iterate(st.record, st.record.out.status, st.record.out);
             // `out` is a member of the solve state, not a local, so this is a
             // MOVE and not the copy the alias would otherwise make. Every other
             // exit already moves it into `finish`.
@@ -1397,7 +1397,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // best iterate IS the current one -- otherwise it describes a point the
             // returned x has moved away from, exactly the st.resto.moved_x
             // reasoning elsewhere in this loop.
-            check_major_pushed_once(st, iter);
+            check_major_pushed_once(st.record, iter);
             if (mj.repeated_qp) {
                 publish_stop_at(iter, StopReason::kNone, st.limits.exit_detail);
             }
