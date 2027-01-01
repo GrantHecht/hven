@@ -688,16 +688,9 @@ TEST(SqpColumnImage, ARefutationStandsBesideABoundMultiplierThatIsInfiniteInYour
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
 }
 
-// One other line can write the word: SqpSolverImpl::map_status, for a QP status kInfeasible at the
-// exit after a failed subproblem. No slope is read there. That it does not get that status is known
-// from reading the driver only, no test shows it: the iteration hands every kInfeasible to the
-// elastic step first, whose answer replaces it or which ends in restoration. Whoever changes that
-// order has to guard this line as well.
-//
-// THE EXIT TEST IS THE ONLY GUARD between restoration's sub-solve and the word. The sub-solve runs
-// in the scaled columns and is not told their factors. Here x has the factor 2^-17 for the sake of
-// a slack row, so the violation of 0.1 x + 1 <= 0 falls with slope 0.1 in the caller's units and
-// 7.6e-7 in the sub-solve's, which calls the point optimal. The slope is a single term, not a
+// A slope that a column factor hides from restoration's sub-solve gives no word. Here x has the
+// factor 2^-17 for the sake of a slack row, so the violation of 0.1 x + 1 <= 0 falls with slope 0.1
+// in the caller's units and 7.6e-7 in the scaled columns. The slope is a single term, not a
 // difference of large ones; x = -10 is feasible.
 TEST_P(SqpScaledVerdicts, ASlopeThatOnlyAColumnFactorHidesIsNoInfeasibility) {
     const QpAsNlpModel m = lp({0.0, 0.0}, {1e4, 0.1}, {}, {{0.1, 0.0}, {1e10, 1.0}}, {-1.0, 1e15});

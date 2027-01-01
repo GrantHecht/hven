@@ -19,9 +19,9 @@
 //
 // THE TRANSFORMATION, exact in floating point because every d_j is a power of two
 // (the power-of-the-radix rule of LAPACK's xGEEQUB): multiplying or dividing by a
-// d_j changes only an exponent, so x = d*(x/d) bit for bit, the box maps without
-// rounding, and the scaled problem is the caller's problem reparametrized, not an
-// approximation of it.
+// d_j changes only an exponent, so, where nothing underflows or overflows,
+// x = d*(x/d) bit for bit, the box maps without rounding, and the scaled problem is
+// the caller's problem reparametrized, not an approximation of it.
 //
 //     f~(x~)  = f(D x~)            grad f~ = D grad f
 //     c~(x~)  = c(D x~)            J~      = J D          (rows are NOT touched)
@@ -200,8 +200,8 @@ enum class ColumnMap { kTimes, kOver };
 
 /// @brief The caller's model seen in the scaled variables x~ = x / d.
 ///
-/// Borrows the model (which must outlive it) and the factors. Every evaluation maps
-/// x~ to x = d * x~ (exact; see the banner), calls the model, and scales what comes
+/// Borrows the model (which must outlive it) and keeps the factors. Every evaluation maps
+/// x~ to x = d * x~ (see the banner), calls the model, and scales what comes
 /// back: the gradient by d, each Jacobian column by its d, each Hessian entry (i, j)
 /// by d_i d_j -- so every returned pattern is the model's own, values only rescaled.
 /// Values (f, cE, cI) are the model's, untouched. Where d * x~ is not finite the model is

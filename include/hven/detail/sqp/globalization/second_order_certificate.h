@@ -232,8 +232,9 @@ struct SecondOrderCheckResult {
 };
 
 /// @brief The second-order check of a restoration certificate (file note). Never throws on a
-/// model failure: an evaluation that throws EvaluationError or is not finite makes the outcome
-/// kLimited (kEvaluationFailed), never kRefuted. An exception of any other type out of the model
+/// model failure: an evaluation that throws EvaluationError or is not finite refutes nothing,
+/// and where no lower point was established without it the outcome is kLimited
+/// (kEvaluationFailed). An exception of any other type out of the model
 /// propagates unchanged. A limit in force at entry (poll() not kNone, or
 /// factorizations_left == 0) makes it kStopped with no callback or decomposition.
 /// @throws std::invalid_argument on a null model or mis-sized input.
