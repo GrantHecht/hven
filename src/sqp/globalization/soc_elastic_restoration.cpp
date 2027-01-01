@@ -6,7 +6,7 @@
 // exact-penalty tier (elastic.h), and the restoration phase's
 // feasibility-model wrapper (restoration.h). Every contract, derivation and
 // "why" stays in those headers.
-// Builders only. The driver solves them in sqp/driver/: sqp_subproblem.cpp (the correction),
+// Builders only. The driver solves them in sqp/driver/: sqp_qp_engines.cpp (the correction),
 // sqp_elastic_ladder.cpp (the elastic form), sqp_restoration.cpp (the restoration phase).
 
 // One include, deliberately not the three obvious ones: soc.h and restoration.h

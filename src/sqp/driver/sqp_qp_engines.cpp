@@ -32,6 +32,7 @@
 #include <hven/detail/sqp/qp_row_limit.h>
 #include <hven/detail/sqp/sqp_engine_selection.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/detail/warmstart/sqp_warm_state.h>
 #include <hven/detail/warmstart/warm_start_access.h>
 
 #include "sqp_evaluation.h"
@@ -39,6 +40,292 @@
 #include "sqp_solver_internal.h"
 
 namespace hven::detail {
+
+void SqpSolverImpl::dispatch_subproblem(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                        const detail::SqpWarmState &warm, Index iter,
+                                        bool tr_shrink_retry, const QpSolveOverrides &overrides,
+                                        bool adaptive_mu_active) {
+    mj.row.mu = adaptive_mu_active ? overrides.dual_regularization : opts_.qp.dual_regularization;
+    st.record.last_dual_mu = mj.row.mu; // this trial's EFFECTIVE dual_mu; see the declaration note
+    // ... and under kIpqp it is CORRECTED after the dispatch, once the kernel that solved
+    // this row is known. `last_dual_mu` is deliberately NOT corrected -- it names the WALK
+    // configuration the exported warm start was produced under, the hot-state reuse key.
+
+    // The hot handle is offered ONLY on this solve's very FIRST
+    // subproblem (iter == 0) -- every later major on this same
+    // engine_ already benefits from its OWN instance-level border_
+    // persistence (walk_engine.h's HOT-START REUSE note), so
+    // re-offering `warm.hot` there would be a no-op at best. Whether
+    // the engine actually reuses anything is entirely its own call
+    // (conditions (a)-(e)); this driver never inspects the handle's
+    // contents, only whether it is present.
+    const bool offer_hot = iter == 0 && st.resolved_level == StartLevel::kHot;
+    // THE CRASH BASIS, CONSUMED. One-shot, at the FIRST subproblem
+    // this solve builds and nowhere else: from the second subproblem
+    // on, `have_seed` is true and the seed is the previous QP's own
+    // answer, which is strictly better information than any estimate
+    // read off the geometry. `crash_pending` is cleared whether or not
+    // the seed found anything, so a solve whose first subproblem is
+    // retried at a shrunken radius does not re-derive it.
+    bool use_crash = false;
+    if (st.subproblem.crash_pending && !mj.is_end_check) {
+        st.subproblem.crash_pending = false;
+        // ACCUMULATED, not assigned: a restoration sub-solve's own
+        // seed counts fold into these same two fields (see fold_phase, sqp_restoration.cpp), so
+        // writing them would make this site's
+        // ordering relative to that fold load-bearing. It is not,
+        // today -- every enter_restoration() call site sits after this
+        // solve -- and this keeps it from becoming so.
+        Index seeded_rows = 0;
+        Index seeded_bounds = 0;
+        use_crash = !st.subproblem.have_seed &&
+                    crash_basis_seed(st.subproblem.qp, opts_.common.feasibility_tol,
+                                     st.subproblem.crash_seed, seeded_rows, seeded_bounds);
+        st.record.out.counters.diagnostics.crash_seeded_rows += seeded_rows;
+        st.record.out.counters.diagnostics.crash_seeded_bounds += seeded_bounds;
+    }
+
+    // THE QP KERNEL DISPATCH -- THE SECTION 2.3 ROUTING CHAIN, whose contract is
+    // docs/notes/2026-08-m6-w1-ipqp-spec.md section 2.3 as amended. A `switch` with NO
+    // `default:` label, so `-Wswitch` still sees a missing arm.
+    //
+    // THE WALK IS THE LAST BRANCH, NEVER THE ORDINARY SUCCESSOR, and
+    // `mj.walk_owns_this_qp` is what says so. Its initializer, on `MajorState`, is
+    // SAFE rather than convenient: an unhandled mode falls to the walk, not to a
+    // default kOptimal `qs`.
+    // A value outside the enumerators is refused by validate() at construction and
+    // at set_options, and qp_mode cannot change during a solve.
+    tag_qp_dump(*engine_, is_restoration_sub_driver_, iter, "main");
+    switch (opts_.qp_mode) {
+    case QpMode::kWalk:
+        break;
+    case QpMode::kSsn:
+        route_through_ssn_tier(st, mj);
+        break;
+    case QpMode::kIpqp:
+        route_through_ipqp_tier(st, mj, seam, iter, tr_shrink_retry, overrides);
+        break;
+    }
+    // `SqpMajorRow::mu` REPORTS WHAT THE KERNEL THAT SOLVED THIS ROW USED. Under kIpqp the
+    // schedule stays on for the walk subproblems and off for the tier's own, so the value
+    // is a per-row fact; corrected here because the dispatch is where it becomes known.
+    if (mj.ipqp_chain_owns_the_step) {
+        mj.row.mu = opts_.qp.dual_regularization;
+    }
+    st.subproblem.last_solve_warm_nonempty = false;
+    if (mj.is_end_check) {
+        mj.row.mu = 0.0; // the kernel has answered above
+    } else if (mj.walk_owns_this_qp) {
+        solve_with_walk(st, mj, warm, overrides, offer_hot, use_crash);
+    }
+    // A pending R3/R4 rung is one re-solve's change, consumed by this dispatch.
+    st.subproblem.pending_rung = RetryRung::kNone;
+    if (offer_hot) {
+        // start_level_used RECORDS WHAT WAS OBSERVED, not merely what was
+        // offered (see the WARM-START INGEST note in sqp_start.cpp). This reads
+        // qs.counters.k0_reused -- walk_engine.h's OWN report of whether its
+        // reuse gate (conditions (a)-(e)) actually judged the cache
+        // trustworthy -- rather than inferring reuse from
+        // `qp_factorizations == 0`, which can be zero for reasons that
+        // have nothing to do with hot-start reuse at all (an empty reduced
+        // system with nothing to factorize, or a crossed-bounds box
+        // reported kInfeasible before the loop ever runs). Any OTHER
+        // outcome -- a values-hash mismatch, a different effective
+        // (primal_delta, dual_mu) pair, a seed working set the engine's
+        // own border stack did not already match, or a stale generation --
+        // silently degrades to kWarm here, never throws and never
+        // mis-reports.
+        //
+        // A subproblem the SSN tier certified was never offered the
+        // hot handle at all (SsnEngine has no hot-state seam), and
+        // ssn_result_to_qp_solution leaves `k0_reused` at its default
+        // false -- so such a solve degrades to kWarm right here, which
+        // is precisely what was OBSERVED: no cached factorization was
+        // reused, because none was consulted.
+        st.record.out.counters.start_level_used =
+            mj.qs.counters.diagnostics.k0_reused ? StartLevel::kHot : StartLevel::kWarm;
+    }
+}
+
+void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
+                                    const detail::SqpWarmState &warm,
+                                    const QpSolveOverrides &overrides, bool offer_hot,
+                                    bool use_crash) {
+    // The names this successor knows the state by. ALIASES, not copies.
+    QpProblem &qp = st.subproblem.qp;
+    QpSolution &seed = st.subproblem.seed;
+    bool &have_seed = st.subproblem.have_seed;
+    QpSolution &crash_seed = st.subproblem.crash_seed;
+    QpSolution &qs = mj.qs;
+    mj.row_qp_mode = QpTraceMode::kWalk;
+    detail::QnLiftBridge *const qn =
+        st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr;
+    // R2's condition: did this solve start from a non-empty working set?
+    const QpSolution *start = (offer_hot || have_seed) ? &seed : use_crash ? &crash_seed : nullptr;
+    st.subproblem.last_solve_warm_nonempty =
+        start != nullptr && (std::any_of(start->bound_state.begin(), start->bound_state.end(),
+                                         [](BoundState b) { return b != BoundState::kFree; }) ||
+                             std::any_of(start->ineq_active.begin(), start->ineq_active.end(),
+                                         [](bool b) { return b; }));
+    // A phase on the kernel always has a start (use_active_set_kernel): without a seed the activity
+    // of the iterate, within the tolerance of the subproblem's rows, so that a held side hardly
+    // moves the start off them. There the cold rung after it would be the same solve again. So has
+    // the first subproblem from a warm start that names no activity: also where none is found, the
+    // equality rows are held from the start, which the kernel would else add one at a time.
+    const bool unhinted = mj.row.trial == 0 && st.resolved_level != StartLevel::kCold;
+    if ((is_restoration_sub_driver_ || unhinted) && kernel_alone() && !offer_hot && !have_seed) {
+        if (start == nullptr) {
+            Index rows = 0;
+            Index bounds = 0;
+            (void)detail::crash_basis_seed(qp, opts_.qp.feasibility_tol, crash_seed, rows, bounds);
+            start = &crash_seed;
+        }
+        st.subproblem.last_solve_warm_nonempty = !is_restoration_sub_driver_;
+    }
+    // A hot handle is not used, and the retry rungs of the walk are never taken (next_rung).
+    if (kernel_alone()) {
+        solve_with_kernel(st, mj, start);
+        return;
+    }
+    // R3: a retry that takes the algebra rung runs on the other algebra.
+    QpEngine &eng =
+        st.subproblem.pending_rung == RetryRung::kAlgebra ? algebra_retry_engine() : *engine_;
+    if (&eng != engine_.get()) {
+        tag_qp_dump(eng, is_restoration_sub_driver_, mj.row.trial, "rung_algebra");
+    }
+#ifdef HVEN_TESTING
+    mj.walk_engine = &eng;
+#endif
+    HVEN_SQP_SEAM_ROUTE(kWalk);
+    qs = detail::inner_walk(detail::InnerPlace::kWalk, &inner_failures_, eng, qn, qp, [&] {
+        return qn != nullptr ? (offer_hot   ? qn->solve(eng, qp, seed, overrides, warm.hot)
+                                : have_seed ? qn->solve(eng, qp, seed, overrides)
+                                : use_crash ? qn->solve(eng, qp, crash_seed, overrides)
+                                            : qn->solve(eng, qp, overrides))
+               : offer_hot   ? eng.solve(qp, seed, overrides, warm.hot)
+               : have_seed   ? eng.solve(qp, seed, overrides)
+               : use_crash   ? eng.solve(qp, crash_seed, overrides)
+                             : eng.solve(qp, overrides);
+    });
+    HVEN_SQP_SEAM_SOURCE(qs);
+    // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the inexact rule, the trace
+    // line and every consumer below read it.
+    (void)admit_qp_answer(eng, qp, qs);
+    // An inexact answer is decided HERE, before any consumer reads the status
+    // (qp_inexact_acceptance.h): accepted, it is the major's ordinary step; refused, it is the
+    // failed subproblem it was before the contract.
+    detail::resolve_qp_inexact(qs, inexact_bounds(), detail::QpInexactSite::kMain,
+                               st.record.out.counters);
+    // THE WALK'S OWN LINE, at the invocation and not at the `kWalk`
+    // dispatch arm: this is where the kernel has actually run, so the
+    // status and the minor count are the ones it produced.
+    emit_qp_mode_line(ipqp_trace_, QpTraceMode::kWalk, trace_outcome_of(qs.status),
+                      QpTraceModeSite::kDispatch, qs.counters.minor_iters);
+}
+
+bool crash_basis_seed(const QpProblem &qp, double feas_tol, QpSolution &seed, Index &rows,
+                      Index &bounds) {
+    const Index n = qp.n();
+    const Index mi = qp.mi();
+    rows = 0;
+    bounds = 0;
+
+    seed.x = Vec::Zero(n);
+    seed.bound_state.assign(static_cast<std::size_t>(n), BoundState::kFree);
+    seed.ineq_active.assign(static_cast<std::size_t>(mi), false);
+
+    for (Index j = 0; j < mi; ++j) {
+        if (qp.bi(j) <= feas_tol) { // cI_j(x0) >= -feas_tol
+            seed.ineq_active[static_cast<std::size_t>(j)] = true;
+            ++rows;
+        }
+    }
+    for (Index i = 0; i < n; ++i) {
+        // kAtLower wins a variable that satisfies both tests -- see
+        // SqpOptions::crash_basis for why that choice is arbitrary and
+        // recorded rather than derived.
+        if (qp.lower(i) >= -feas_tol) { // x0(i) - l(i) <= feas_tol
+            seed.bound_state[static_cast<std::size_t>(i)] = BoundState::kAtLower;
+            ++bounds;
+        } else if (qp.upper(i) <= feas_tol) { // u(i) - x0(i) <= feas_tol
+            seed.bound_state[static_cast<std::size_t>(i)] = BoundState::kAtUpper;
+            ++bounds;
+        }
+    }
+    return rows > 0 || bounds > 0;
+}
+
+void SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start) {
+    detail::KernelQpAdapter &kernel = main_kernel();
+    const detail::QpInexactBounds bounds = main_kernel_bounds();
+    detail::QnLiftBridge *const qn =
+        st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr;
+    mj.kernel_asked = true;
+    const bool search = st.iterate.looks_for_descent();
+    kernel_counts_.descents_withheld += search ? 0 : 1;
+    detail::KernelQpAnswer a =
+        detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, kernel, [&] {
+            return solve_and_dump(
+                kernel, *engine_,
+                {.qp = with_hessian(st.subproblem.qp, qn),
+                 .seed = start,
+                 // as the walk resolves it
+                 .radius = std::min(st.iterate.delta, opts_.qp.trust_region_radius),
+                 .stop = qp_stop_,
+                 .deadline = st.limits.kernel_deadline,
+                 .inexact = &bounds,
+                 .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                 .give_last_point = true,
+                 .leave_points = search,
+                 .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
+                 .row_limit = mj.asked_feasibility_limit,
+                 .cap_prices = true,
+                 .low_rank = low_rank_of(qn)});
+        });
+    count_kernel_call(kernel_counts_, a);
+    if (qn != nullptr) {
+        a.solution.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;
+    }
+    mj.fall_since_left = a.fall_since_left;
+    mj.left_end = mj.fall_since_left ? std::move(a.left_end) : std::nullopt;
+    mj.infeasible_end = std::move(a.infeasible_end);
+    if (!a.usable()) {
+        // A failed subproblem. Without a last point (an exception, a call that did not begin) the
+        // zero step stands in, as for a walk that threw.
+        if (a.last_point) {
+            mj.qs = std::move(*a.last_point);
+        } else {
+            detail::refuse_broken_qp_answer(mj.qs, st.subproblem.qp.n(), st.subproblem.qp.me(),
+                                            st.subproblem.qp.mi());
+            mj.qs.x = Vec::Zero(st.subproblem.qp.n());
+            mj.qs.x_stands_in = true;
+        }
+        mj.qs.status = a.solution.status; // kIterationLimit or kNumericalError
+        kernel_counts_.last_points += mj.qs.x_stands_in ? 0 : 1;
+        mj.qs.counters.minor_iters = a.iterations; // the caller adds them to the solve's
+        mj.qs.counters.factorizations = a.factorizations;
+        mj.kernel_failed = true;
+        mj.row.kernel_step = true;
+        mj.row.mu = 0.0;
+        engine_->invalidate_hot_state();
+        return;
+    }
+    mj.qs = std::move(a.solution);
+    mj.row.kernel_step = true;
+    mj.row.mu = 0.0; // the kernel regularizes nothing; st.record.last_dual_mu stays the walk's
+    // The state kept in the walk's engine is of an earlier subproblem.
+    engine_->invalidate_hot_state();
+    (void)admit_qp_answer(*engine_, st.subproblem.qp, mj.qs);
+    // The adapter has asked the same rule; here it is counted and the answer marked as accepted.
+    detail::resolve_qp_inexact(mj.qs, bounds, detail::QpInexactSite::kMain, st.record.out.counters);
+}
+
+detail::KernelQpAdapter &SqpSolverImpl::main_kernel() {
+    if (kernel_engine_ == nullptr) {
+        kernel_engine_ = make_kernel_adapter();
+    }
+    return *kernel_engine_;
+}
 
 // A face refinement's outcome as it enters the driver: THE ANSWER GUARD AT THE SOURCE
 // (qp_inexact_acceptance.h), after the seam's injector.
@@ -1452,6 +1739,46 @@ const QpProblem &with_hessian(const QpProblem &qp, detail::QnLiftBridge *qn) {
 // auxiliary columns.
 const detail::LowRankHessian *low_rank_of(detail::QnLiftBridge *qn) {
     return qn != nullptr ? qn->low_rank() : nullptr;
+}
+
+QpSolution SqpSolverImpl::solve_correction_on_kernel(SolveState &st, const QpProblem &qp,
+                                                     const QpSolution &seed, const Vec &start_x) {
+    const detail::QpInexactBounds bounds = main_kernel_bounds();
+    detail::QnLiftBridge *const qn =
+        st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr;
+    // The value of the model at 0 is no reference: the correction has other sides than the
+    // subproblem whose step it corrects, and 0 misses them. No stop flag, as for the walk's.
+    // Only the main subproblem looks for a way down where its second order is not verified
+    // (IterateState::looks_for_descent), so a correction does not.
+    if (engine_->dump_enabled()) [[unlikely]] {
+        engine_->set_dump_site("soc"); // beside the main subproblem of this major
+    }
+    SideAnswer a = solve_side_on_kernel(
+        detail::InnerPlace::kCorrectionKernel, main_kernel(), *engine_, qp,
+        correction_kernel_counts_,
+        /*infeasible_is_failure=*/false, &inner_failures_, qn, [&] {
+            return detail::KernelQpRequest{
+                .qp = with_hessian(qp, qn),
+                .seed = &seed,
+                .start_x = &start_x,
+                // as the walk resolves it
+                .radius = std::min(st.iterate.delta, opts_.qp.trust_region_radius),
+                .deadline = st.limits.kernel_deadline,
+                .inexact = &bounds,
+                .compare_with_zero = false,
+                .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                .leave_points = false,
+                .use_declaration = qn == nullptr || qn->declares_convex_hessian(),
+                .row_limit = detail::qp_row_limit(
+                    {qp, st.iterate.x, std::min(st.iterate.delta, opts_.qp.trust_region_radius),
+                     st.solve_scaling, opts_.common.feasibility_tol, opts_.qp.feasibility_tol}),
+                .low_rank = low_rank_of(qn)};
+        });
+    (void)admit_qp_answer(*engine_, qp, a.solution);
+    // Decided here, by the bounds that the adapter has asked, as for a main subproblem.
+    detail::resolve_qp_inexact(a.solution, bounds, detail::QpInexactSite::kSoc,
+                               st.record.out.counters);
+    return std::move(a.solution);
 }
 
 std::optional<IpqpSeed> build_ipqp_staged_seed(const WarmStart &data, Index n, Index me, Index mi) {
