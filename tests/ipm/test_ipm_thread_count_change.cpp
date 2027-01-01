@@ -90,36 +90,36 @@ struct GridControl : hven::Nlp {
         }
     }
     void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
-        int near[4];
+        int adjacent[4];
         for (int c = 0; c < cells; ++c) {
             g[c] = 4.0 * x[c] + x[c] * x[c] * x[c] - x[cells + c];
-            for (int k = neighbours(c, near) - 1; k >= 0; --k) {
-                g[c] -= x[near[k]];
+            for (int k = neighbours(c, adjacent) - 1; k >= 0; --k) {
+                g[c] -= x[adjacent[k]];
             }
         }
     }
     void jacobian_structure(hven::IndexVecRef rows, hven::IndexVecRef cols) const override {
-        int near[4];
+        int adjacent[4];
         int e = 0;
         for (int c = 0; c < cells; ++c) {
             rows[e] = c;
             cols[e++] = c;
             rows[e] = c;
             cols[e++] = cells + c;
-            const int n = neighbours(c, near);
+            const int n = neighbours(c, adjacent);
             for (int k = 0; k < n; ++k) {
                 rows[e] = c;
-                cols[e++] = near[k];
+                cols[e++] = adjacent[k];
             }
         }
     }
     void eval_jacobian(hven::ConstVecRef x, hven::VecRef values) const override {
-        int near[4];
+        int adjacent[4];
         int e = 0;
         for (int c = 0; c < cells; ++c) {
             values[e++] = 4.0 + 3.0 * x[c] * x[c];
             values[e++] = -1.0;
-            for (int k = neighbours(c, near); k > 0; --k) {
+            for (int k = neighbours(c, adjacent); k > 0; --k) {
                 values[e++] = -1.0;
             }
         }
