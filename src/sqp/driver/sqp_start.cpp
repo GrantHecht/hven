@@ -424,87 +424,86 @@ Index SqpSolverImpl::install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0
     return 1;
 }
 
-// ---------------------------------------------------------------------------
-// THE PRE-LOOP SETUP, lifted OUT of `solve_impl_body` whole.
-//
-// It initialises the caller`s `SolveState` IN PLACE -- every write below lands
-// in `st`, through the reference names this function knows the members by, and
-// no copy of the state exists at any point. The order of the computation is
-// unchanged from when it was inline, and it is load-bearing: the scaling is
-// installed after every argument refusal and before every evaluation, the warm
-// probe runs before the ingest it gates, the ingest runs before the first
-// `eval_nlp`, and the seeded degrade-to-cold undoes the ingest by re-running
-// that evaluation.
-//
-// The members it does NOT touch carry their initial values as default member
-// initialisers on `SolveState` itself, where a reader can see them all at once
-// rather than hunting them out of 650 lines of setup.
-// ---------------------------------------------------------------------------
-void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
-                                  const detail::SqpWarmState &warm,
-                                  std::unique_ptr<GlobalizationStrategy> strategy) {
-    // POINTER IDENTITY, taken first: `full_step_funnel` will aim at this object.
-    st.strategy = std::move(strategy);
-
-    // The names this function knows the state by. ALIASES, not copies -- there
-    // is one instance and it is `st`.
+bool SqpSolverImpl::warm_structure_matches(SolveState &st, AssemblyEvalSeam &seam,
+                                           const detail::SqpWarmState &warm,
+                                           const Vec &warm_point) {
     SqpResult &out = st.out;
-    // The experimental counters this solve's configuration owns (restoration's sub-driver solves
-    // through the same body, so its store is activated by its own configuration).
-    detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
-    // The kernel's labels and basis layer go from major to major and not from solve to solve: a
-    // second solve on this driver does what the first one did.
-    for (const auto &kernel : {kernel_engine_, kernel_rung_engine_}) {
-        if (kernel != nullptr) {
-            kernel->forget();
+    detail::ProblemScaling &solve_scaling = st.solve_scaling;
+    const Index n = seam.n();
+
+    // THE CURVATURE BLOCK'S PATTERN: the laid Hessian's, or under kLbfgsDamped the
+    // diagonal on the structural variables that the solve's subproblems carry.
+    SpMatRM probe_hessian;
+    if (opts_.hessian_mode == SqpHessianMode::kLbfgsDamped) {
+        const Index n_struct = qn_probe_struct(n);
+        std::vector<Eigen::Triplet<double>> diagonal;
+        diagonal.reserve(static_cast<std::size_t>(n_struct));
+        for (Index i = 0; i < n_struct; ++i) {
+            diagonal.emplace_back(i, i, 1.0);
+        }
+        probe_hessian = SpMatRM(n, n);
+        probe_hessian.setFromTriplets(diagonal.begin(), diagonal.end());
+        probe_hessian.makeCompressed();
+    } else {
+        probe_hessian = seam.hessian_pattern();
+    }
+    bool matches = combined_pattern_hash(probe_hessian, seam.equality_pattern(),
+                                         seam.inequality_pattern()) == warm.structure_hash;
+    if (!matches && opts_.advanced.equality_basis && seam.me() > 0) {
+        // THE VALUES AND THE JACOBIANS, and nothing else: the split reads Je and the
+        // projection be, so no gradient and no Hessian is asked for.
+        NlpEval probe_ev = seam.eval_nlp_values(warm_point);
+        ++out.counters.diagnostics.evals_values;
+        // The Jacobians-alone moment: the two Jacobian calls this block needs,
+        // in one request that names exactly them (see the seam's
+        // jacobians_only).
+        seam.jacobians_only(probe_ev, warm_point);
+        if (probe_ev.all_finite && jacobian_values_finite(probe_ev)) {
+            QpProblem probe = seam.build_subproblem_without_hessian(probe_ev, warm_point, 1.0,
+                                                                    /*n_struct=*/0, 1.0);
+            probe.H = probe_hessian;
+            detail::EqualityBasis probe_basis;
+            probe_basis.set_row_units(detail::caller_row_units(solve_scaling, nullptr).eq);
+            detail::inner_basis(detail::InnerPlace::kBasisWarmProbe, &inner_failures_, probe_basis,
+                                probe_ev.Je, seam.lower(), seam.upper());
+            record_computation(out.equality_basis, probe_basis);
+            // A refused split (kLift) or a refused projection leaves the probe
+            // unreduced; its hash then degrades the level. Counted, never silent
+            // (SqpEqualityBasisReport::warm_probe_refusals).
+            bool probe_reduced = probe_basis.refusal() != detail::EqualityBasisRefusal::kLift;
+            if (probe_reduced) {
+#ifdef HVEN_TESTING
+                const QpProblem probe_unreduced = probe;
+#endif
+                double probe_bound = 0.0;
+                probe_reduced =
+                    detail::inner_reduce(detail::InnerPlace::kProjectionWarmProbe, &inner_failures_,
+                                         probe_basis, probe, &probe_bound);
+#ifdef HVEN_TESTING
+                const double seam_tol = detail::testing::EqualityBasisSeam::warm_probe_forward_tol;
+                if (probe_reduced && probe_basis.reduces() && seam_tol > 0.0 &&
+                    !(probe_bound <= seam_tol)) {
+                    probe_reduced = false;
+                    probe = probe_unreduced; // reduce()'s own failure contract: qp untouched
+                }
+#endif
+            }
+            if (!probe_reduced) {
+                ++out.equality_basis.warm_probe_refusals;
+                ++out.equality_basis.lift_refusals;
+            }
+            matches = detail::structural_hash(probe) == warm.structure_hash;
         }
     }
-#ifdef HVEN_TESTING
-    // The SQP-layer probe counter (docs/testing.md, "the registry probe"): one count per solve
-    // body under its owner `test.probe`, so a test sees an SQP-only counter a solve writes, and
-    // the activation above is the only thing that marks it written.
-    if (experimental_.probe) {
-        ++detail::exp_slot(out.counters.diagnostics.experimental,
-                           detail::experimental_counter_slot(4294967271u));
-    }
-#endif
+    return matches;
+}
+
+void SqpSolverImpl::resolve_start_level(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
+                                        const detail::SqpWarmState &warm, Vec &warm_point) {
+    SqpResult &out = st.out;
     detail::ProblemScaling &solve_scaling = st.solve_scaling;
     StartLevel &resolved_level = st.resolved_level;
-    Vec &x = st.x;
-    Vec &lambda_e = st.lambda_e;
-    Vec &lambda_i = st.lambda_i;
-    NlpEval &ev = st.ev;
-    QpSolution &seed = st.seed;
-    bool &have_seed = st.have_seed;
-    bool &crash_pending = st.crash_pending;
-    double &delta = st.delta;
-    double &last_dual_mu = st.last_dual_mu;
-    double &ssn_prox_ingested = st.ssn_prox_ingested;
-
     const Index n = seam.n();
-    st.n = n;
-
-    // Read once, here, rather than at each of the three sites below
-    // that branch on it -- the mode cannot change during a solve, and
-    // one named bool keeps "is this an SSN solve" from being three
-    // independently maintained expressions.
-    st.ssn_mode = opts_.qp_mode == QpMode::kSsn;
-    // ... and the same read for the interior-point tier. TWO NAMED BOOLS, not one mode
-    // variable: `ssn_mode` also gates the adaptive-mu schedule below, and the dispatch itself
-    // is an exhaustive `switch` over `opts_.qp_mode` rather than a chain of these.
-    const bool ipm_mode = opts_.qp_mode == QpMode::kIpqp;
-    // The cross-major carry is scoped to ONE SQP solve,
-    // while the engine outlives the solve; dropped here so a second solve on
-    // this driver never restarts from the first one's last iterate.
-    if (ipm_mode && ipqp_engine_ != nullptr) {
-        ipqp_engine_->reset_warm_carry();
-    }
-    // The proximal EXPORT accumulator, cleared per solve so nothing leaks
-    // from a previous solve() call on this same driver. See the members.
-    ssn_prox_sigma_out_ = 0.0;
-    ssn_prox_center_sigma_out_ = 0.0;
-    ssn_prox_center_x_out_ = Vec();
-    ssn_prox_center_lambda_out_ = Vec();
 
     // WARM-START INGEST.
     //
@@ -671,7 +670,6 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // box exactly as x0 is (min(max(x, l), u), componentwise), before the first evaluation, so a
     // warm solve too evaluates nothing outside the bounds. Not counted in start_point_clamps,
     // which is stated against the x0 argument. A point inside its box is untouched.
-    Vec warm_point;
     if (ingest_allowed) {
         warm_point = warm.x;
         if (opts_.project_start_point && warm_point.size() == seam.lower().size() &&
@@ -696,71 +694,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // both factor blocks are then empty vectors.
     solve_scaling = seam.scaling();
     if (probe_is_worth_running) {
-        // THE CURVATURE BLOCK'S PATTERN: the laid Hessian's, or under kLbfgsDamped the
-        // diagonal on the structural variables that the solve's subproblems carry.
-        SpMatRM probe_hessian;
-        if (opts_.hessian_mode == SqpHessianMode::kLbfgsDamped) {
-            const Index n_struct = qn_probe_struct(n);
-            std::vector<Eigen::Triplet<double>> diagonal;
-            diagonal.reserve(static_cast<std::size_t>(n_struct));
-            for (Index i = 0; i < n_struct; ++i) {
-                diagonal.emplace_back(i, i, 1.0);
-            }
-            probe_hessian = SpMatRM(n, n);
-            probe_hessian.setFromTriplets(diagonal.begin(), diagonal.end());
-            probe_hessian.makeCompressed();
-        } else {
-            probe_hessian = seam.hessian_pattern();
-        }
-        bool matches = combined_pattern_hash(probe_hessian, seam.equality_pattern(),
-                                             seam.inequality_pattern()) == warm.structure_hash;
-        if (!matches && opts_.advanced.equality_basis && seam.me() > 0) {
-            // THE VALUES AND THE JACOBIANS, and nothing else: the split reads Je and the
-            // projection be, so no gradient and no Hessian is asked for.
-            NlpEval probe_ev = seam.eval_nlp_values(warm_point);
-            ++out.counters.diagnostics.evals_values;
-            // The Jacobians-alone moment: the two Jacobian calls this block needs,
-            // in one request that names exactly them (see the seam's
-            // jacobians_only).
-            seam.jacobians_only(probe_ev, warm_point);
-            if (probe_ev.all_finite && jacobian_values_finite(probe_ev)) {
-                QpProblem probe = seam.build_subproblem_without_hessian(probe_ev, warm_point, 1.0,
-                                                                        /*n_struct=*/0, 1.0);
-                probe.H = probe_hessian;
-                detail::EqualityBasis probe_basis;
-                probe_basis.set_row_units(detail::caller_row_units(solve_scaling, nullptr).eq);
-                detail::inner_basis(detail::InnerPlace::kBasisWarmProbe, &inner_failures_,
-                                    probe_basis, probe_ev.Je, seam.lower(), seam.upper());
-                record_computation(out.equality_basis, probe_basis);
-                // A refused split (kLift) or a refused projection leaves the probe
-                // unreduced; its hash then degrades the level. Counted, never silent
-                // (SqpEqualityBasisReport::warm_probe_refusals).
-                bool probe_reduced = probe_basis.refusal() != detail::EqualityBasisRefusal::kLift;
-                if (probe_reduced) {
-#ifdef HVEN_TESTING
-                    const QpProblem probe_unreduced = probe;
-#endif
-                    double probe_bound = 0.0;
-                    probe_reduced =
-                        detail::inner_reduce(detail::InnerPlace::kProjectionWarmProbe,
-                                             &inner_failures_, probe_basis, probe, &probe_bound);
-#ifdef HVEN_TESTING
-                    const double seam_tol =
-                        detail::testing::EqualityBasisSeam::warm_probe_forward_tol;
-                    if (probe_reduced && probe_basis.reduces() && seam_tol > 0.0 &&
-                        !(probe_bound <= seam_tol)) {
-                        probe_reduced = false;
-                        probe = probe_unreduced; // reduce()'s own failure contract: qp untouched
-                    }
-#endif
-                }
-                if (!probe_reduced) {
-                    ++out.equality_basis.warm_probe_refusals;
-                    ++out.equality_basis.lift_refusals;
-                }
-                matches = detail::structural_hash(probe) == warm.structure_hash;
-            }
-        }
+        const bool matches = warm_structure_matches(st, seam, warm, warm_point);
         if (matches) {
             resolved_level = warm.hot != nullptr ? StartLevel::kHot : StartLevel::kWarm;
         }
@@ -773,6 +707,24 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // IGNORED AND COUNTED, as the interior-point engine's kCold rung.
     out.counters.payload_ignored =
         (warm.valid && opts_.common.start_level == StartLevel::kCold) ? 1 : 0;
+}
+
+bool SqpSolverImpl::ingest_warm_point(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
+                                      const detail::SqpWarmState &warm, const Vec &warm_point) {
+    SqpResult &out = st.out;
+    detail::ProblemScaling &solve_scaling = st.solve_scaling;
+    StartLevel &resolved_level = st.resolved_level;
+    Vec &x = st.x;
+    Vec &lambda_e = st.lambda_e;
+    Vec &lambda_i = st.lambda_i;
+    QpSolution &seed = st.seed;
+    bool &have_seed = st.have_seed;
+    bool &crash_pending = st.crash_pending;
+    double &delta = st.delta;
+    double &last_dual_mu = st.last_dual_mu;
+    double &ssn_prox_ingested = st.ssn_prox_ingested;
+    const Index n = seam.n();
+
     // THE TWO INGEST PREDICATES. `warm_ingest` means "the values were taken"
     // and is true from kSeeded up. `warm_state_ingest` carries what a seeded
     // object may not claim: the globalization/regularization state gated at
@@ -914,6 +866,20 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             : 0.0;
 
     last_dual_mu = opts_.qp.dual_regularization;
+    return warm_ingest;
+}
+
+void SqpSolverImpl::evaluate_start(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
+                                   bool warm_ingest) {
+    SqpResult &out = st.out;
+    detail::ProblemScaling &solve_scaling = st.solve_scaling;
+    StartLevel &resolved_level = st.resolved_level;
+    Vec &x = st.x;
+    Vec &lambda_e = st.lambda_e;
+    Vec &lambda_i = st.lambda_i;
+    NlpEval &ev = st.ev;
+    bool &have_seed = st.have_seed;
+    bool &crash_pending = st.crash_pending;
 
     // ONE model evaluation per ITERATE, shared by the convergence test and
     // the subproblem (see NlpEval). After the first, every iterate's
@@ -1017,7 +983,83 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             ++out.counters.evals_full;
         }
     }
+}
 
+// ---------------------------------------------------------------------------
+// THE PRE-LOOP SETUP, lifted OUT of `solve_impl_body` whole.
+//
+// It initialises the caller`s `SolveState` IN PLACE -- every write below lands
+// in `st`, through the reference names this function knows the members by, and
+// no copy of the state exists at any point. The order of the computation is
+// unchanged from when it was inline, and it is load-bearing: the scaling is
+// installed after every argument refusal and before every evaluation, the warm
+// probe runs before the ingest it gates, the ingest runs before the first
+// `eval_nlp`, and the seeded degrade-to-cold undoes the ingest by re-running
+// that evaluation.
+//
+// The members it does NOT touch carry their initial values as default member
+// initialisers on `SolveState` itself, where a reader can see them all at once
+// rather than hunting them out of 650 lines of setup.
+// ---------------------------------------------------------------------------
+void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
+                                  const detail::SqpWarmState &warm,
+                                  std::unique_ptr<GlobalizationStrategy> strategy) {
+    // POINTER IDENTITY, taken first: `full_step_funnel` will aim at this object.
+    st.strategy = std::move(strategy);
+
+    // The names this function knows the state by. ALIASES, not copies -- there
+    // is one instance and it is `st`.
+    SqpResult &out = st.out;
+    // The experimental counters this solve's configuration owns (restoration's sub-driver solves
+    // through the same body, so its store is activated by its own configuration).
+    detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
+    // The kernel's labels and basis layer go from major to major and not from solve to solve: a
+    // second solve on this driver does what the first one did.
+    for (const auto &kernel : {kernel_engine_, kernel_rung_engine_}) {
+        if (kernel != nullptr) {
+            kernel->forget();
+        }
+    }
+#ifdef HVEN_TESTING
+    // The SQP-layer probe counter (docs/testing.md, "the registry probe"): one count per solve
+    // body under its owner `test.probe`, so a test sees an SQP-only counter a solve writes, and
+    // the activation above is the only thing that marks it written.
+    if (experimental_.probe) {
+        ++detail::exp_slot(out.counters.diagnostics.experimental,
+                           detail::experimental_counter_slot(4294967271u));
+    }
+#endif
+    NlpEval &ev = st.ev;
+
+    const Index n = seam.n();
+    st.n = n;
+
+    // Read once, here, rather than at each of the three sites below
+    // that branch on it -- the mode cannot change during a solve, and
+    // one named bool keeps "is this an SSN solve" from being three
+    // independently maintained expressions.
+    st.ssn_mode = opts_.qp_mode == QpMode::kSsn;
+    // ... and the same read for the interior-point tier. TWO NAMED BOOLS, not one mode
+    // variable: `ssn_mode` also gates the adaptive-mu schedule below, and the dispatch itself
+    // is an exhaustive `switch` over `opts_.qp_mode` rather than a chain of these.
+    const bool ipm_mode = opts_.qp_mode == QpMode::kIpqp;
+    // The cross-major carry is scoped to ONE SQP solve,
+    // while the engine outlives the solve; dropped here so a second solve on
+    // this driver never restarts from the first one's last iterate.
+    if (ipm_mode && ipqp_engine_ != nullptr) {
+        ipqp_engine_->reset_warm_carry();
+    }
+    // The proximal EXPORT accumulator, cleared per solve so nothing leaks
+    // from a previous solve() call on this same driver. See the members.
+    ssn_prox_sigma_out_ = 0.0;
+    ssn_prox_center_sigma_out_ = 0.0;
+    ssn_prox_center_x_out_ = Vec();
+    ssn_prox_center_lambda_out_ = Vec();
+
+    Vec warm_point;
+    resolve_start_level(st, seam, x0, warm, warm_point);
+    bool warm_ingest = ingest_warm_point(st, seam, x0, warm, warm_point);
+    evaluate_start(st, seam, x0, warm_ingest);
     st.eqb.basis.reset(seam.me());
     st.eqb.on = opts_.advanced.equality_basis && seam.me() > 0;
     st.eqb.failures = &inner_failures_;

@@ -2687,6 +2687,22 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// The first model evaluation, and the fall back to a cold start where the seeded prices
+    /// refuse.
+    void evaluate_start(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0, bool warm_ingest);
+
+    /// Takes the point, the multipliers, the seed and the radius from `warm`, or from x0.
+    bool ingest_warm_point(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
+                           const detail::SqpWarmState &warm, const Vec &warm_point);
+
+    /// Whether the subproblem's structure at the warm point is the one `warm` was made under.
+    bool warm_structure_matches(SolveState &st, AssemblyEvalSeam &seam,
+                                const detail::SqpWarmState &warm, const Vec &warm_point);
+
+    /// The start level that `warm` earns, and the point it would be taken at.
+    void resolve_start_level(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
+                             const detail::SqpWarmState &warm, Vec &warm_point);
+
     /// The exit after a restoration that ends the solve.
     SqpResult end_after_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                     Index iter, MajorOutcome outcome, bool stop_returns_best);
