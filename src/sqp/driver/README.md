@@ -23,9 +23,13 @@ Names that the code uses in many places:
 6. May the solve end here, or must it? `sqp_termination.cpp`, see below.
 7. The QP subproblem: rebuilt or kept, dependent equality rows left out, regularization, a
    subproblem that was asked before: `sqp_subproblem.cpp` (quasi-Newton: `sqp/quasi_newton/`).
+   How accurately the active-set kernel must meet the rows of this QP is set there too, in
+   `set_qp_overrides`.
 8. An engine solves it: `sqp_qp_engines.cpp`, see below.
 9. Trial point, its judgement, second-order correction, trust region, and the best point so far:
-   `sqp_major.cpp` (default acceptance test: `sqp/globalization/funnel.cpp`).
+   `sqp_major.cpp` (default acceptance test: `sqp/globalization/funnel.cpp`). The decrease that the
+   judgement expects is computed by `predicted_decrease` in `sqp_evaluation.cpp` (quasi-Newton:
+   `sqp/quasi_newton/`).
 10. Restoration, a solve that works on the constraint violation in place of the objective. Whether
     it is allowed, and whether the solve goes on from its point: `sqp_restoration.cpp`.
 11. Taking an accepted step, or taking it back (`roll_back_nonfinite_step`): `sqp_major.cpp`.
@@ -46,6 +50,8 @@ History rows, trace lines, callback events and many of the counters: `sqp_record
 
 - In which order the step of the failed solve, the elastic ladder, another solve and a restoration
   are tried: `route_failed_qp_answer` in `sqp_major.cpp`.
+- The last point of the failed solve can still be judged as a trial step: `offer_failure_step` in
+  `sqp_major.cpp`.
 - The elastic ladder, which puts a price on violated rows, and when it is entered:
   `sqp_elastic_ladder.cpp`. It calls some engines itself. `sqp_major.cpp` can refuse its answer.
 - Which retry comes next, and what follows when none is left: `sqp_qp_failure.cpp`.
