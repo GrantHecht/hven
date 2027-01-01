@@ -162,11 +162,9 @@ SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts)
 }
 
 SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
-    : opts_(validated(opts)), experimental_(resolve_sqp_experimental(opts_.experimental)),
-      engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
-                                         opts.linear.dense_policy, experimental_.qp)),
-      allow_restoration_(false), is_restoration_sub_driver_(true) {
-    engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
+    : SqpSolverImpl(opts) {
+    allow_restoration_ = false;
+    is_restoration_sub_driver_ = true;
 }
 
 // OUT OF LINE FOR THE FORWARD-DECLARED SINKS. Defaulted, and
@@ -221,7 +219,8 @@ SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0) {
     return solve(model, x0, SolveBudget{});
 }
 
-SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, SolveBudget budget) {
+template <class... Rest>
+SqpResult SqpSolverImpl::solve_on_model(const NlpModel &model, Rest &&...rest) {
     require_declared_box(model);
     // THE SHARED CLOCK, at THIS public entry and immediately after the
     // argument check above. The bridge lay below is real
@@ -236,24 +235,19 @@ SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, SolveBudget
     // delegate used to take a stamp of its OWN, below the bridge lay, and
     // IterationEvent::elapsed_seconds then omitted the lay while
     // SqpResult::wall_seconds included it -- two boundaries for one call.
-    SqpResult out = solve_from_entry(bridge, x0, budget, entry);
+    SqpResult out = solve_from_entry(bridge, std::forward<Rest>(rest)..., entry);
     out.wall_seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
     return out;
 }
 
+SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, SolveBudget budget) {
+    return solve_on_model(model, x0, budget);
+}
+
 SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0,
                                const detail::SqpWarmState &warm, SolveBudget budget) {
-    require_declared_box(model);
-    // The shared clock, on the same boundary as the cold model overload above
-    // and for the same reason: the bridge lay is this call's work.
-    const auto entry = std::chrono::steady_clock::now();
-    NlpModelAssembly bridge{borrow_model(model), opts_.common.infinite_bound};
-    // The outer stamp, carried down; see the cold model overload above.
-    SqpResult out = solve_from_entry(bridge, x0, warm, budget, entry);
-    out.wall_seconds =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
-    return out;
+    return solve_on_model(model, x0, warm, budget);
 }
 
 SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0) {
@@ -363,16 +357,7 @@ SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, const WarmS
     // THE MODEL'S OWN DEFECT FIRST, before the payload is looked at and before
     // the bridge lay: a model that cannot describe a problem is not worth a
     // derivative-pattern walk, and its diagnostic is the more actionable one.
-    require_declared_box(model);
-    // The shared clock, on the same boundary as every other model-taking
-    // overload: the bridge lay is this call's work.
-    const auto entry = std::chrono::steady_clock::now();
-    NlpModelAssembly bridge{borrow_model(model), opts_.common.infinite_bound};
-    // The outer stamp, carried down; see the cold model overload above.
-    SqpResult out = solve_from_entry(bridge, x0, warm, budget, entry);
-    out.wall_seconds =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
-    return out;
+    return solve_on_model(model, x0, warm, budget);
 }
 
 SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0, const WarmStart &warm,

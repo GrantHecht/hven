@@ -333,7 +333,7 @@ detail::SqpWarmState SqpSolverImpl::consume_payload(const AssemblyEvalSeam &seam
     // (`SqpCounters::polish_ignored`, written through record_solve).
     //
     // `warm.x = x0` is what makes the level resolve at all: prepare_solve's
-    // `warm_dims_plausible` requires `warm.x.size() == n`, so the earlier
+    // `warm_ingest_allowed` requires `warm.x.size() == n`, so the earlier
     // shape -- which copied an EMPTY `primal_` into `warm.x` -- failed that
     // gate and resolved kCold with the multipliers silently DROPPED. This line is
     // the behaviour change that fixed it.
@@ -498,12 +498,32 @@ bool SqpSolverImpl::warm_structure_matches(SolveState &st, AssemblyEvalSeam &sea
     return matches;
 }
 
+// The warm-start ingest gate, shared by resolve_start_level and solve_column_scaled.
+bool SqpSolverImpl::warm_ingest_allowed(const detail::SqpWarmState &warm,
+                                        const AssemblyEvalSeam &seam) const {
+    // FINITENESS GATES EVERY INGEST ROUTE, not just the seeded one. SqpWarmState
+    // is an aggregate with public fields: a hand-assembled or
+    // foreign-solver object can carry warm.x(0) = NaN and a structure_hash
+    // that matches, resolve kWarm, and be ingested -- which would contradict
+    // solver_counters.h's documented contract that a non-finite ingested
+    // vector resolves kCold unconditionally. The three conjuncts sit in
+    // `warm_ingest_allowed` so the seeded gate and the probe gate share one
+    // answer, which is what that contract says. The three vectors tested are
+    // exactly the three that are ingested; `z` is not (this ingest never
+    // reads it), and `tr_radius`/`funnel_width` are guarded by their own
+    // `>= 0.0` tests, which a NaN fails.
+    return opts_.common.start_level != StartLevel::kCold && warm.valid &&
+           warm.x.size() == seam.n() && warm.lambda_e.size() == seam.me() &&
+           warm.lambda_i.size() == seam.mi() && warm.qp_working_set.n() == seam.n() &&
+           warm.qp_working_set.mi() == seam.mi() && warm.x.allFinite() &&
+           warm.lambda_e.allFinite() && warm.lambda_i.allFinite();
+}
+
 void SqpSolverImpl::resolve_start_level(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
                                         const detail::SqpWarmState &warm, Vec &warm_point) {
     SqpResult &out = st.out;
     detail::ProblemScaling &solve_scaling = st.solve_scaling;
     StartLevel &resolved_level = st.resolved_level;
-    const Index n = seam.n();
 
     // WARM-START INGEST.
     //
@@ -630,34 +650,18 @@ void SqpSolverImpl::resolve_start_level(SolveState &st, AssemblyEvalSeam &seam, 
     // conjunct that solve can pay the probe's model evaluation for a
     // resolved_level the very next statement is going to discard.
     //
-    // The condition is split in two across `warm_dims_plausible` and
-    // `probe_is_worth_running` below. `warm_dims_plausible` carries
-    // `valid` plus the five size checks; the two conjuncts that are about
-    // the PROBE rather than about the object (`structure_hash != 0`, and
-    // the ceiling short-circuit) live in `probe_is_worth_running`,
-    // because the dimension answer is also needed by the SEEDED gate and
-    // the seeded gate cares about neither. The ceiling conjunct is
-    // "the ceiling is below kWarm", so a driver capped at kSeeded skips the
-    // probe for exactly the reason a kCold-capped one does -- the probe's
-    // only possible product is a level the ceiling is about to discard.
-    const bool warm_dims_plausible =
-        warm.valid && warm.x.size() == n && warm.lambda_e.size() == seam.me() &&
-        warm.lambda_i.size() == seam.mi() && warm.qp_working_set.n() == n &&
-        warm.qp_working_set.mi() == seam.mi();
-    // FINITENESS GATES EVERY INGEST ROUTE, not just the seeded one. SqpWarmState
-    // is an aggregate with public fields: a hand-assembled or
-    // foreign-solver object can carry warm.x(0) = NaN and a structure_hash
-    // that matches, resolve kWarm, and be ingested -- which would contradict
-    // solver_counters.h's documented contract that a non-finite ingested
-    // vector resolves kCold unconditionally. The three conjuncts sit in
-    // `ingest_allowed` so the seeded gate and the probe gate share one
-    // answer, which is what that contract says. The three vectors tested are
-    // exactly the three that are ingested; `z` is not (this ingest never
-    // reads it), and `tr_radius`/`funnel_width` are guarded by their own
-    // `>= 0.0` tests, which a NaN fails.
-    const bool ingest_allowed = opts_.common.start_level != StartLevel::kCold &&
-                                warm_dims_plausible && warm.x.allFinite() &&
-                                warm.lambda_e.allFinite() && warm.lambda_i.allFinite();
+    // The condition is split in two across `warm_ingest_allowed` and
+    // `probe_is_worth_running` below. `warm_ingest_allowed` carries
+    // `valid`, the five size checks and the three finiteness tests; the two
+    // conjuncts that are about the PROBE rather than about the object
+    // (`structure_hash != 0`, and the ceiling short-circuit) live in
+    // `probe_is_worth_running`, because the dimension answer is also needed by
+    // the SEEDED gate and the seeded gate cares about neither. The ceiling
+    // conjunct is "the ceiling is below kWarm", so a driver capped at kSeeded
+    // skips the probe for exactly the reason a kCold-capped one does -- the
+    // probe's only possible product is a level the ceiling is about to
+    // discard.
+    const bool ingest_allowed = warm_ingest_allowed(warm, seam);
     // THE SEEDED GATE: dimensions plus FINITENESS, and nothing else --
     // no hash, no probe, no model evaluation.
     if (ingest_allowed) {

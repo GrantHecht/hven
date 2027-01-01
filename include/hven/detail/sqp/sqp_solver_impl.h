@@ -2726,6 +2726,10 @@ class SqpSolverImpl {
     void resolve_start_level(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,
                              const detail::SqpWarmState &warm, Vec &warm_point);
 
+    /// The warm-start ingest gate: the point this solve may stand on `warm` -- a ceiling above
+    /// kCold, dimensions that fit this problem, and finite ingested vectors.
+    bool warm_ingest_allowed(const detail::SqpWarmState &warm, const AssemblyEvalSeam &seam) const;
+
     /// The exit after a restoration that ends the solve.
     SqpResult end_after_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                     Index iter, MajorOutcome outcome, bool stop_returns_best);
@@ -3158,6 +3162,12 @@ class SqpSolverImpl {
     SqpResult solve_at_entry(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget,
                              std::optional<std::chrono::steady_clock::time_point> outer_entry,
                              const MakeWarm &make_warm);
+
+    // THE ONE FRAME EVERY MODEL-TAKING PUBLIC solve() OVERLOAD RUNS IN: the box check, the shared
+    // clock opened before the bridge lay, the lay itself, the forwarded solve_from_entry, and the
+    // wall time measured to that entry's own boundary. Its own arguments are the overload's own,
+    // less the bridge and the stamp, which the frame supplies.
+    template <class... Rest> SqpResult solve_on_model(const NlpModel &model, Rest &&...rest);
 
     // Reached only after the one-shot retry has been spent, and never with
     // kInfeasible (the elastic tier consumes that status upstream). Never

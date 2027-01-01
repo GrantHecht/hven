@@ -117,13 +117,9 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
     // THE POINT THE RULE READS: where the ingest gate admits the solve to stand
     // (sqp_solver.h: a seeded ingest the dual clamp later degrades stands on x0).
     // warm.x when solve_impl's ingest gate would take it (a ceiling above kCold,
-    // plausible dimensions, finite vectors -- `ingest_allowed` there); else x0. Either is
+    // plausible dimensions, finite vectors -- `warm_ingest_allowed` there); else x0. Either is
     // projected onto the box iff project_start_point, as solve_impl projects it.
-    const bool warm_point = opts_.common.start_level != StartLevel::kCold && warm.valid &&
-                            warm.x.size() == n && warm.lambda_e.size() == seam.me() &&
-                            warm.lambda_i.size() == seam.mi() && warm.qp_working_set.n() == n &&
-                            warm.qp_working_set.mi() == seam.mi() && warm.x.allFinite() &&
-                            warm.lambda_e.allFinite() && warm.lambda_i.allFinite();
+    const bool warm_point = warm_ingest_allowed(warm, seam);
     // THE CARRIED DECISION (SqpWarmState::column_factors): a warm start the ingest
     // gate admits and that records the factors its producer ran under hands them on
     // as they are -- no probe, no rule -- so a warm chain keeps its cold root's

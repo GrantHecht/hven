@@ -1493,6 +1493,15 @@ SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSe
     return v;
 }
 
+// Marks @p out the interrupted partial both recorders keep.
+static void mark_interrupted(SqpResult &out) {
+    out.status = SolveStatus::kInterrupted;
+    out.returned_best_iterate = false;
+    out.returned_pre_restoration_point = false;
+    out.infeasibility_certified = false;
+    out.infeasibility_second_order = SecondOrderCheckState::kNotRun;
+}
+
 void SqpSolverImpl::record_interrupted_solve(SolveState &st,
                                              const AssemblyEvalSeam &seam) noexcept {
     if (interrupted_ready_) {
@@ -1501,11 +1510,7 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
     try {
         const double nan = std::numeric_limits<double>::quiet_NaN();
         SqpResult out = std::move(st.out);
-        out.status = SolveStatus::kInterrupted;
-        out.returned_best_iterate = false;
-        out.returned_pre_restoration_point = false;
-        out.infeasibility_certified = false;
-        out.infeasibility_second_order = SecondOrderCheckState::kNotRun;
+        mark_interrupted(out);
         out.iterations = out.counters.major_iters;
         out.x = st.x.size() == seam.n() ? st.x : Vec();
         auto &rows = detail::engine_rows(out);
@@ -1566,11 +1571,7 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
 
 void SqpSolverImpl::keep_interrupted_answer(SqpResult out) noexcept {
     try {
-        out.status = SolveStatus::kInterrupted;
-        out.returned_best_iterate = false;
-        out.returned_pre_restoration_point = false;
-        out.infeasibility_certified = false;
-        out.infeasibility_second_order = SecondOrderCheckState::kNotRun;
+        mark_interrupted(out);
         out.best_iterate.reset();
         out.iterations = out.counters.major_iters;
         // UNMEASURED, as in record_interrupted_solve.
