@@ -239,13 +239,15 @@ static double elastic_rung_row_residual_l1(const ElasticQp &elastic, const Vec &
 // (ElasticKernelCounts). The value of the model at 0 is no reference here: 0 misses the relaxed
 // rows. A rung does not look for a way down where its second order is not verified: measured, that
 // wins nothing.
-static QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel,
-                                               const QpEngine &engine, const QpProblem &qp,
+static QpSolution solve_elastic_rung_on_kernel(const QpEngine &engine, const QpProblem &qp,
                                                const QpSolution &seed, const SqpOptions &opts,
-                                               const detail::DualSignUnits *units,
-                                               detail::InnerFailures *failures, bool &taken_refused,
-                                               const detail::kernel::KernelStart *start,
-                                               detail::QnLiftBridge *qn) {
+                                               const ElasticLadderServices &services,
+                                               bool &taken_refused,
+                                               const detail::kernel::KernelStart *start) {
+    detail::ElasticRungKernel &kernel = *services.kernel;
+    const detail::DualSignUnits *const units = services.dual_sign_units;
+    detail::InnerFailures *const failures = services.failures;
+    detail::QnLiftBridge *const qn = services.qn;
     const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
     SideAnswer a = solve_side_on_kernel(
         detail::InnerPlace::kElasticKernel, kernel.adapter, engine, qp, kernel.counts,
@@ -323,14 +325,21 @@ SqpElasticLadderRow make_elastic_ladder_row(const ElasticLadderReport &report,
     return lr;
 }
 
-ElasticLadderReport
-run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed,
-                   double window, const SqpOptions &opts, SqpCounters &out,
-                   std::optional<double> rho_0_override, TraceSink *sink, IpqpEngine *tier,
-                   detail::QnLiftBridge *qn, double row_accuracy_cap, Index row_accuracy_eq_rows,
-                   const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures,
-                   detail::ElasticStopCounts *stop, detail::ElasticRungKernel *kernel,
-                   const detail::CallerRowUnits *row_units) {
+ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
+                                       const ElasticSeedSource &seed, double window,
+                                       const SqpOptions &opts, SqpCounters &out,
+                                       std::optional<double> rho_0_override,
+                                       const ElasticLadderServices &services) {
+    TraceSink *const sink = services.trace;
+    IpqpEngine *const tier = services.tier;
+    detail::QnLiftBridge *const qn = services.qn;
+    const double row_accuracy_cap = services.row_accuracy_cap;
+    const Index row_accuracy_eq_rows = services.row_accuracy_eq_rows;
+    const detail::DualSignUnits *const dual_sign_units = services.dual_sign_units;
+    detail::InnerFailures *const failures = services.failures;
+    detail::ElasticStopCounts *const stop = services.stop;
+    detail::ElasticRungKernel *const kernel = services.kernel;
+    const detail::CallerRowUnits *const row_units = services.row_units;
     // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
     // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
     if (!(window >= 0.0)) {
@@ -442,9 +451,8 @@ run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSourc
             if (!has_prev_rung && kernel->failed_end != nullptr) {
                 start = detail::widen_start(elastic, qp, *kernel->failed_end, kernel_limit);
             }
-            qs_e = solve_elastic_rung_on_kernel(*kernel, engine, elastic.qp, seed_elastic, opts,
-                                                dual_sign_units, failures, taken,
-                                                start ? &*start : nullptr, qn);
+            qs_e = solve_elastic_rung_on_kernel(engine, elastic.qp, seed_elastic, opts, services,
+                                                taken, start ? &*start : nullptr);
             (void)admit_qp_answer(engine, elastic.qp, qs_e);
             if (taken && qs_e.status == QpStatus::kInexact) {
                 detail::take_refused_qp_inexact(qs_e, detail::QpInexactSite::kElastic, out);
@@ -760,14 +768,18 @@ run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSourc
     return report;
 }
 
-QpSolution certified_feasibility_fallback(
-    QpEngine &engine, const QpProblem &qp, const NlpEval &ev, const QpSolution *seed,
-    const IpqpInfeasibilityEvidence &evidence, const QpSolveOverrides &overrides,
-    const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
-    std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
-    TraceSink *sink, IpqpEngine *tier, detail::QnLiftBridge *qn,
-    const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures,
-    detail::ElasticStopCounts *stop, const detail::CallerRowUnits *row_units) {
+QpSolution certified_feasibility_fallback(QpEngine &engine, const QpProblem &qp, const NlpEval &ev,
+                                          const QpSolution *seed,
+                                          const IpqpInfeasibilityEvidence &evidence,
+                                          const QpSolveOverrides &overrides, const SqpOptions &opts,
+                                          double window, SqpCounters &out, SqpMajorRow &row,
+                                          std::optional<ElasticLadderReport> &fallback_report,
+                                          SqpFallbackVerdictTraceEvent &verdict,
+                                          const ElasticLadderServices &services) {
+    TraceSink *const sink = services.trace;
+    detail::QnLiftBridge *const qn = services.qn;
+    const detail::DualSignUnits *const dual_sign_units = services.dual_sign_units;
+    detail::InnerFailures *const failures = services.failures;
     // VALIDATED AT THE BOUNDARY, on the same terms as the ladder's own (CLAUDE.md section 4).
     // P6's "no evidence CONTENT throws" is untouched: this is the window, not the block.
     if (!(window >= 0.0)) {
@@ -816,10 +828,14 @@ QpSolution certified_feasibility_fallback(
     // the counter is named for activations, so the first attempt is charged here and the retry
     // below charges its own -- `elastic_activations == walk-route + elastic_from_ipqp_escape`.
     ++out.diagnostics.elastic_from_ipqp_escape;
-    ElasticLadderReport report =
-        run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink,
-                           tier, qn, overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows,
-                           dual_sign_units, failures, stop, nullptr, row_units);
+    // Rung A takes the caller's services with two changes: its rows are held to the cap of this
+    // subproblem's overrides, and it gets no kernel, since this branch asks the tier or the walk.
+    ElasticLadderServices rung_services = services;
+    rung_services.row_accuracy_cap = overrides.row_accuracy_cap;
+    rung_services.row_accuracy_eq_rows = overrides.row_accuracy_eq_rows;
+    rung_services.kernel = nullptr;
+    ElasticLadderReport report = run_elastic_ladder(engine, qp, elastic_seed_source, window, opts,
+                                                    out, std::nullopt, rung_services);
     // THE ENTRY'S CLAMP, kept across the retry below: an OVERRIDE placement reads UNCLAMPED, and
     // a clamp the engine then declined is the most interesting row this telemetry has.
     const bool entry_ceiling_hit = report.rho0_ceiling_hit;
@@ -838,9 +854,7 @@ QpSolution certified_feasibility_fallback(
         const Index first_minor = report.total_minor_iters; // I19-1, report-only
         const Index first_fact = report.total_factorizations;
         report = run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out,
-                                    kElasticRhoInit, sink, tier, qn, overrides.row_accuracy_cap,
-                                    overrides.row_accuracy_eq_rows, dual_sign_units, failures, stop,
-                                    nullptr, row_units);
+                                    kElasticRhoInit, rung_services);
         report.total_minor_iters += first_minor;
         report.total_factorizations += first_fact;
     }

@@ -987,8 +987,8 @@ TEST(SqpInnerBoundarySeam, TheWalkAfterAnUnusableLadder) {
         InnerFailures failures;
         const QpSolution qs = certified_feasibility_fallback(
             engine, qp, NlpEval{}, nullptr, evidence, QpSolveOverrides{}, opts,
-            std::numeric_limits<double>::infinity(), counters, row, report, verdict, nullptr,
-            nullptr, nullptr, nullptr, &failures);
+            std::numeric_limits<double>::infinity(), counters, row, report, verdict,
+            {.failures = &failures});
         ASSERT_EQ(calls(InnerPlace::kFallbackAfterLadder, false), 1);
         EXPECT_EQ(verdict.verdict, SqpTraceFallbackVerdict::kRungB);
         EXPECT_EQ(qs.status, throws ? QpStatus::kNumericalError : QpStatus::kOptimal);

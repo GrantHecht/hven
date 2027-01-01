@@ -1304,6 +1304,45 @@ struct ElasticRungKernel {
     const kernel::KernelStart *failed_end = nullptr;
 };
 
+/// @brief What an elastic ladder needs from the solver beyond its problem and its options: where it
+/// traces, the other engines a rung may go to, the accuracy asked of the rows, and what its rungs
+/// report to. A default-constructed value is the walk's ladder with no cap and nothing noted.
+struct ElasticLadderServices {
+    /// Non-null makes each rung's walk write its own `qp.mode` line at site `elastic_rung`.
+    TraceSink *trace = nullptr;
+    /// Non-null hands EVERY rung to the interior-point kernel instead of the walk's engine
+    /// (`SqpOptions::elastic_rung_engine == kTier`), with that engine's own `warm_carry()` as the
+    /// rung-to-rung chain and its status derived from `ipqp_exit_is_a_usable_step`. The engine
+    /// passed here must carry `tr_radius = +inf` in its own QpOptions: the tier resolves the
+    /// override sentinel to that field and would otherwise window the slack columns a second time.
+    IpqpEngine *tier = nullptr;
+    /// Non-null under `SqpHessianMode::kLbfgsDamped`: every rung (walk or tier) is solved through
+    /// the mixed lift, after the elastic augmentation (the slack columns carry no curvature), and
+    /// the exhaustion test's predicted decrease reads B. Null is the exact-Hessian ladder.
+    QnLiftBridge *qn = nullptr;
+    /// THE ROW-ACCURACY CAP every walk rung is solved under (QpSolveOverrides' two fields of the
+    /// same meaning; the defaults are no cap). Not read by the tier arm.
+    double row_accuracy_cap = std::numeric_limits<double>::infinity();
+    Index row_accuracy_eq_rows = -1;
+    /// The units that a rung's inexact answer is read in, on a scaled solve.
+    const DualSignUnits *dual_sign_units = nullptr;
+    /// Where an exception out of a rung's engine, answered as a failed rung, is noted
+    /// (inner_boundary.h); null notes it nowhere.
+    InnerFailures *failures = nullptr;
+    /// Non-null switches the multiplier stop on (LeastViolationTest) and counts what it did: an
+    /// open rung whose violation is proved least ends the ladder, with weight_exhausted true.
+    ElasticStopCounts *stop = nullptr;
+    /// Non-null, with `tier` and `qn` null, hands every rung to the active-set kernel
+    /// (ElasticRungKernel); the walk is not asked. The first rung starts from the main QP's failed
+    /// end if there is one, else from the walk's seed; the next ones go on from the last rung's
+    /// point, and every row that misses the reference point by more than qp.feasibility_tol is
+    /// relaxed. A rung without an answer ends the ladder with the last answered one, or as a failed
+    /// rung if there is none. certified_feasibility_fallback does not read it.
+    ElasticRungKernel *kernel = nullptr;
+    /// The units of the caller's rows, on a scaled solve.
+    const CallerRowUnits *row_units = nullptr;
+};
+
 // Preconditions are documented, not validated: every arm of `seed` degrades to
 // "no hint" on a size it cannot use or a block that never fired, and the ladder
 // never reads it for a verdict. `approach_from` is no arm and is read for `usable`.
@@ -1325,47 +1364,15 @@ struct ElasticRungKernel {
 ///               binding sets `rho0_ceiling_hit`. A non-finite or non-positive
 ///               dual_mu disables that cap. The margin binds the first rung
 ///               only: the ladder still climbs to kElasticRhoMax.
-/// @param sink   Optional trace sink; non-null makes each rung's walk write its
-///               own `qp.mode` line at site `elastic_rung`.
+/// @param services What the ladder needs from the solver (ElasticLadderServices).
 /// @return The ladder's report.
 /// @throws std::invalid_argument if `window` is negative or NaN, or if an
 ///         override is NaN or non-positive (+inf is legal and clamps).
-/// @param tier   Non-null hands EVERY rung to the interior-point kernel instead
-///               of @p engine (`SqpOptions::elastic_rung_engine ==
-///               kTier`), with that engine's own `warm_carry()` as the
-///               rung-to-rung chain and its status derived from
-///               `ipqp_exit_is_a_usable_step`. NULL -- the default -- is the
-///               walk, unchanged in every respect. The engine passed here must
-///               carry `tr_radius = +inf` in its own QpOptions: the tier
-///               resolves the override sentinel to that field and would
-///               otherwise window the slack columns a second time.
-/// @param qn     Non-null under `SqpHessianMode::kLbfgsDamped`: every rung (walk or tier) is
-///               solved through the mixed lift, after the elastic augmentation (the slack
-///               columns carry no curvature), and the exhaustion test's predicted decrease
-///               reads B. NULL -- the default -- is the exact-Hessian ladder, unchanged.
-/// @param row_accuracy_cap, row_accuracy_eq_rows  THE ROW-ACCURACY CAP every walk rung is solved
-///               under (QpSolveOverrides' two fields; the defaults are no cap). Not read by the
-///               tier arm.
-/// @param failures  Where an exception out of a rung's engine, answered as a failed rung, is noted
-///               (inner_boundary.h); null notes it nowhere.
-/// @param stop   Non-null switches the multiplier stop on (LeastViolationTest) and counts what it
-///               did: an open rung whose violation is proved least ends the ladder, with
-///               weight_exhausted true. NULL -- the default -- is the ladder without it, unchanged.
-/// @param kernel Non-null, with @p tier and @p qn null, hands every rung to the active-set kernel
-///               (ElasticRungKernel); the walk is not asked. The first rung starts from the main
-///               QP's failed end if there is one, else from the walk's seed; the next ones go on
-///               from the last rung's point, and every row that misses the reference point by more
-///               than qp.feasibility_tol is relaxed. A rung without an answer ends the ladder with
-///               the last answered one, or as a failed rung if there is none. NULL -- the default
-///               -- is the walk, unchanged.
-ElasticLadderReport run_elastic_ladder(
-    QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
-    const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override = std::nullopt,
-    TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
-    double row_accuracy_cap = std::numeric_limits<double>::infinity(),
-    Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr,
-    InnerFailures *failures = nullptr, ElasticStopCounts *stop = nullptr,
-    ElasticRungKernel *kernel = nullptr, const CallerRowUnits *row_units = nullptr);
+ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
+                                       const ElasticSeedSource &seed, double window,
+                                       const SqpOptions &opts, SqpCounters &out,
+                                       std::optional<double> rho_0_override = std::nullopt,
+                                       const ElasticLadderServices &services = {});
 
 /// @brief The escape branch's single entry: a bounded two-rung ladder. Rung A is
 ///        the elastic QP at the evidence's own rho_0; rung B is a cold walk,
@@ -1388,28 +1395,23 @@ ElasticLadderReport run_elastic_ladder(
 ///                  solution.
 /// @param verdict   Overwritten on every entry, fired or not: this entry's own
 ///                  fallback verdict event, which the caller emits.
-/// @param sink      Optional trace sink; non-null makes rung B's cold walk write
-///                  a `qp.mode` line at site `fallback_rung_b` at both of its
-///                  return sites, and is forwarded into rung A's ladder.
-/// @param tier      Forwarded to rung A's ladder; see `run_elastic_ladder`.
-///                  RUNG B IS THE WALK WHATEVER THIS IS: it is the engine's
-///                  refusal path, and the single-penalty ladder's body is what
-///                  carries that refusal.
-/// @param qn        Forwarded to rung A's ladder, and rung B's cold walk goes through it;
-///                  see `run_elastic_ladder`.
-/// @param failures  As `run_elastic_ladder`'s, for both rungs.
-/// @param stop      As `run_elastic_ladder`'s, for rung A.
+/// @param services  Handed to rung A's ladder (ElasticLadderServices); `kernel` is not read, and
+///                  the row-accuracy cap is the one of @p overrides. A
+///                  trace sink makes rung B's cold walk write a `qp.mode` line at site
+///                  `fallback_rung_b` at both of its return sites. RUNG B IS THE WALK WHATEVER
+///                  `tier` IS: it is the engine's refusal path, and the single-penalty ladder's
+///                  body is what carries that refusal. `qn` and `failures` serve rung B too.
 /// @return Rung A's step in the original variables, or rung B's walk solution
 ///         unchanged.
 /// @throws std::invalid_argument if `window` is negative or NaN.
-QpSolution certified_feasibility_fallback(
-    QpEngine &engine, const QpProblem &qp, const NlpEval &ev, const QpSolution *seed,
-    const IpqpInfeasibilityEvidence &evidence, const QpSolveOverrides &overrides,
-    const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
-    std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
-    TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
-    const detail::DualSignUnits *dual_sign_units = nullptr, InnerFailures *failures = nullptr,
-    ElasticStopCounts *stop = nullptr, const CallerRowUnits *row_units = nullptr);
+QpSolution certified_feasibility_fallback(QpEngine &engine, const QpProblem &qp, const NlpEval &ev,
+                                          const QpSolution *seed,
+                                          const IpqpInfeasibilityEvidence &evidence,
+                                          const QpSolveOverrides &overrides, const SqpOptions &opts,
+                                          double window, SqpCounters &out, SqpMajorRow &row,
+                                          std::optional<ElasticLadderReport> &fallback_report,
+                                          SqpFallbackVerdictTraceEvent &verdict,
+                                          const ElasticLadderServices &services = {});
 
 // --- Adaptive dual regularization -------------------------------------------
 //

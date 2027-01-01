@@ -1115,13 +1115,20 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::answer_by_elastic_ladd
     const ElasticLadderReport report =
         mj.fallback_report
             ? std::move(*mj.fallback_report)
-            : run_elastic_ladder(
-                  *engine_, st.subproblem.qp, elastic_seed_source, window, opts_,
-                  st.record.out.counters, std::nullopt, ipqp_trace_, elastic_rung_tier(),
-                  st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr,
-                  rung_accuracy.row_accuracy_cap, rung_accuracy.row_accuracy_eq_rows,
-                  dual_sign_units(), &inner_failures_, elastic_stop(),
-                  rung_kernel ? &*rung_kernel : nullptr, &row_units);
+            : run_elastic_ladder(*engine_, st.subproblem.qp, elastic_seed_source, window, opts_,
+                                 st.record.out.counters, std::nullopt,
+                                 {.trace = ipqp_trace_,
+                                  .tier = elastic_rung_tier(),
+                                  .qn = st.subproblem.quasi_newton.bridge
+                                            ? &*st.subproblem.quasi_newton.bridge
+                                            : nullptr,
+                                  .row_accuracy_cap = rung_accuracy.row_accuracy_cap,
+                                  .row_accuracy_eq_rows = rung_accuracy.row_accuracy_eq_rows,
+                                  .dual_sign_units = dual_sign_units(),
+                                  .failures = &inner_failures_,
+                                  .stop = elastic_stop(),
+                                  .kernel = rung_kernel ? &*rung_kernel : nullptr,
+                                  .row_units = &row_units});
     if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
         return abandon_stopped_qp(st, mj, iter, row_at_xk, true);
     }

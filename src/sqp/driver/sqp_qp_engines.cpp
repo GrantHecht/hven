@@ -1229,11 +1229,17 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         const detail::CallerRowUnits row_units = detail::caller_row_units(
             st.solve_scaling,
             st.subproblem.eqb.basis.reduces() ? &st.subproblem.eqb.basis.retained() : nullptr);
-        qs = certified_feasibility_fallback(
-            *engine_, qp, ev, have_seed ? &seed : nullptr, ires.infeasibility_evidence, overrides,
-            opts_, std::min(delta, opts_.qp.trust_region_radius), out.counters, mj.row,
-            fallback_report, fallback_verdict, ipqp_trace_, elastic_rung_tier(), qn,
-            dual_sign_units(), &inner_failures_, elastic_stop(), &row_units);
+        qs = certified_feasibility_fallback(*engine_, qp, ev, have_seed ? &seed : nullptr,
+                                            ires.infeasibility_evidence, overrides, opts_,
+                                            std::min(delta, opts_.qp.trust_region_radius),
+                                            out.counters, mj.row, fallback_report, fallback_verdict,
+                                            {.trace = ipqp_trace_,
+                                             .tier = elastic_rung_tier(),
+                                             .qn = qn,
+                                             .dual_sign_units = dual_sign_units(),
+                                             .failures = &inner_failures_,
+                                             .stop = elastic_stop(),
+                                             .row_units = &row_units});
         mj.fallback_main_status = ires.status;
         emit_trace_fallback_verdict(fallback_verdict);
         // --- 5b. THE DISPROVED ENTRY'S RECOVERABLE STATE ---
