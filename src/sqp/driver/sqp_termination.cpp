@@ -1447,4 +1447,24 @@ SqpResult SqpSolverImpl::take_interrupted_result() {
     return std::move(interrupted_result_);
 }
 
+void SqpSolverImpl::see_lower_point(SolveState &st, MajorState &mj) {
+    if (st.end.kept && !st.end.open) {
+        st.end.since.lower_point = st.end.since.lower_point ||
+                                   (mj.feasibility_gates().within(opts_.common.feasibility_tol) &&
+                                    detail::may_leave_again(st.ev.f, *st.end.left));
+    }
+}
+
+// The end stands: the exit above, with what the check knows.
+SqpSolverImpl::MajorOutcome SqpSolverImpl::end_stands(SolveState &st, MajorState &mj,
+                                                      detail::EndWord word) {
+    if (!st.end.open) {
+        kernel_counts_.end.word = word;
+        put_back_end(st, mj, std::move(*st.end.here));
+        st.end.here.reset();
+    }
+    push_history(st, mj, mj.row);
+    return MajorOutcome::kFinishCurrent;
+}
+
 } // namespace hven::detail

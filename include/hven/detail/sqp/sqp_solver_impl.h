@@ -2682,6 +2682,35 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// The kept end stands: the solve ends there.
+    MajorOutcome end_stands(SolveState &st, MajorState &mj, detail::EndWord word);
+
+    /// Ends the solve at x_k where its subproblem was given up on a stop or on the time limit.
+    MajorOutcome abandon_stopped_qp(SolveState &st, MajorState &mj, Index iter,
+                                    const std::optional<SqpMajorRow> &row_at_xk, bool counted,
+                                    bool time = false);
+
+    /// The exit of a major that a stop ended.
+    MajorOutcome stop_exit(SolveState &st, MajorState &mj, bool token);
+
+    /// Notes for a kept end whether the solve has seen a point below it.
+    void see_lower_point(SolveState &st, MajorState &mj);
+
+    /// Takes the last step back after the fact, where the model has no finite derivatives; false
+    /// where there is no step to take back.
+    bool roll_back_nonfinite_step(SolveState &st, MajorState &mj, Index iter,
+                                  const std::string *cause = nullptr, bool model_failed = true);
+
+    /// Ends a major that asked for a restoration.
+    MajorOutcome leave_restoration(SolveState &st, MajorState &mj, RestorationOutcome outcome,
+                                   MajorOutcome refused);
+
+    /// Ends the solve with one more row for the attempt that ended it.
+    MajorOutcome end_with_attempt(SolveState &st, MajorState &mj, MajorOutcome outcome);
+
+    /// The equality rows of the QPs changed: every warm state in their coordinates is dropped.
+    void drop_row_coordinate_carries(SolveState &state);
+
     /// The iterate in the caller's units.
     CallerPoint caller_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                              bool want_diagnostics, bool want_rows = false, bool swept = false,

@@ -1085,4 +1085,15 @@ QpProblem SqpSolverImpl::build_exact_subproblem(SolveState &st, AssemblyEvalSeam
     }
 }
 
+// The QPs' equality rows changed (a new split, a refusal, a hand-off): every
+// warm state held in the previous rows' coordinates is dropped.
+void SqpSolverImpl::drop_row_coordinate_carries(SolveState &state) {
+    state.have_seed = false;
+    if (ipqp_engine_ != nullptr) {
+        ipqp_engine_->reset_warm_carry();
+    }
+    ipqp_staged_seed_.reset();
+    ++state.out.equality_basis.split_changes;
+}
+
 } // namespace hven::detail

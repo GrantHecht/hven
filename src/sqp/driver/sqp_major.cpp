@@ -77,6 +77,143 @@ static bool outside_box_by_rounding(const Vec &x, const Vec &lo, const Vec &up) 
     return outside;
 }
 
+// THE TERMINAL RECORD: an attempt that ENDS the solve -- a subproblem failure,
+// the trust-region floor, a restoration phase that ended the solve or a refused one -- would
+// otherwise sit on no record, since a record carries the attempt that reached its point and
+// no point follows. One more record is pushed at the SAME point, exactly like a rejected
+// attempt's: state unchanged, step members = the terminating attempt (step_norm 0). Reporting
+// only: no counter moves, and the latch a callback could set on this record's event is put
+// back -- the exit and its status were decided before the record existed.
+SqpSolverImpl::MajorOutcome SqpSolverImpl::end_with_attempt(SolveState &st, MajorState &mj,
+                                                            MajorOutcome outcome) {
+    const bool interrupted = st.interrupted;
+    const bool stop_return_best = st.stop_return_best;
+    push_history(st, mj, mj.row);
+    ++st.terminal_rows;
+    st.interrupted = interrupted;
+    st.stop_return_best = stop_return_best;
+    return outcome;
+}
+
+// A major that asked for a restoration ends here; `refused` is the end where the solve does not
+// go on. The row is pushed AFTER the call, so that it says whether the phase was entered.
+// THE PARENT'S LATCH IS READ BEFORE THIS ROW'S OWN EVENT FIRES. A stop taken INSIDE the
+// restoration sub-solve -- through the forwarder, or as the sub-solve's own kInterrupted
+// arriving in the status switch -- has already set it, and the parent must then exit
+// kInterrupted on EVERY restoration-return arm (except that a stop on a CONVERGED phase's
+// terminal row is cleared by enter_restoration on the exits, and the verdict it reached there
+// is the exit). Read ABOVE the push for the same reason the exit conjunction reads it above its
+// own: a kStop returned on THIS row, which is the public call's terminal row on the kExited
+// routes, is a no-op.
+SqpSolverImpl::MajorOutcome SqpSolverImpl::leave_restoration(SolveState &st, MajorState &mj,
+                                                             RestorationOutcome outcome,
+                                                             MajorOutcome refused) {
+    mj.interrupted_exit = st.interrupted;
+    mj.token_exit = st.token_interrupt;
+    mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
+    push_history(st, mj, mj.row);
+    return outcome == RestorationOutcome::kResumed ? MajorOutcome::kContinue
+                                                   : end_with_attempt(st, mj, refused);
+}
+
+// THE NON-FINITE STEP ROLLBACK. The strategy judges a trial on f and
+// c alone, so a point whose gradient, Jacobian or Hessian is not finite can be
+// ACCEPTED and committed (YORKNET: free pipe flows landing on q = 0 exactly, where
+// the |q|^1.852 element's second derivative is infinite). Reached from the two
+// places that first see such a point -- the iterate measurement (a non-finite
+// gradient) and the subproblem guard (a non-finite H, A or g) -- and only in the
+// first major after the commit, while the snapshot it took is valid. The step is
+// then treated as REJECTED after the fact, the trust-region response to a trial the
+// model cannot be evaluated at: the previous iterate, its evaluation and its prices
+// are restored, so is the funnel width the acceptance moved, the radius the step was
+// taken under is shrunk, and the subproblem is rebuilt there. That iterate's own
+// subproblem was finite (it was solved), so nothing non-finite is ever stepped
+// from. The row this major pushes describes the abandoned point, with no subproblem
+// solved. BOUNDED: each rollback halves the radius and none is taken across the
+// floor; outside the full-step mode only. Otherwise -- no valid snapshot, the
+// floor, the mode -- the caller's exit stands.
+// `model_failed` is false where the model is finite and the solver's own code gave no
+// subproblem at the point: no evaluation error is noted.
+bool SqpSolverImpl::roll_back_nonfinite_step(SolveState &st, MajorState &mj, Index iter,
+                                             const std::string *cause, bool model_failed) {
+    if (!st.rollback.valid || st.full_step_funnel != nullptr ||
+        rejection_hits_floor(st.rollback.delta, st.rollback.step_inf)) {
+        st.rollback.valid = false;
+        return false;
+    }
+    ++st.out.counters.nonfinite_step_rollbacks;
+    // COUNTED AS A REJECTED EVALUATION, in the model's own words when
+    // it threw.
+    if (model_failed && !st.rollback.counted) {
+        note_evaluation_error(st.out.evaluation_errors,
+                              (cause != nullptr ? *cause : describe_nonfinite_point(st, iter)) +
+                                  "; the step to it was rolled back");
+    }
+    st.derivative_failure.clear();
+    mj.row.qp_solved = false;
+    mj.row.rolled_back = true;
+    push_history(st, mj, mj.row);
+    st.x.swap(st.rollback.x);
+    std::swap(st.ev, st.rollback.ev);
+    st.lambda_e = st.rollback.lambda_e;
+    st.lambda_i = st.rollback.lambda_i;
+    st.delta = rejected_radius(st.rollback.delta, st.rollback.step_inf);
+    st.rejections_at_iterate = st.rollback.rejections_at_iterate + 1;
+    st.counted_run_at_iterate = st.rollback.counted_run_at_iterate;
+    st.left_downhill = st.rollback.left_downhill;
+    st.way_down_here = st.rollback.way_down_here;
+    st.moved_onto_bounds = st.rollback.moved_onto_bounds;
+    st.end.since = st.rollback.since_end;
+    st.subproblem_is_stale = true;
+    st.rollback.valid = false;
+    // THE BUDGET-BEST THIS PASS RECORDED IS THE ABANDONED POINT (the budget block runs
+    // before the subproblem guard): the best that stood before it is put back, so
+    // kFinishBudgetBest can never hand back a point whose subproblem was refused.
+    if (mj.mb_improved) {
+        std::swap(st.mb, st.mb_before);
+        mj.mb_improved = false;
+    }
+    // A REJECTED STEP NEVER MOVES THE FUNNEL: the width an h-type acceptance of the
+    // abandoned step tightened is put back (no judge() has run since). A strategy
+    // this driver cannot see into keeps whatever its acceptance did.
+    if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.strategy.get())) {
+        funnel->retract_last_judgement();
+    }
+    // THE SEED IS KEPT: the commit made it the restored iterate's own subproblem
+    // solution (x zeroed), exactly what a rejection at that iterate re-seeds from.
+    return true;
+}
+
+// THE STOP EXIT: the one exit of a major a stop ended, at the exit test
+// below or on an abandoned subproblem. `token` selects kStopRequested over
+// kCallbackStop. READ BEFORE THIS ROW'S OWN EVENT FIRES: a kStop returned on the
+// terminal row is a no-op, the exit and the verdict were already decided.
+SqpSolverImpl::MajorOutcome SqpSolverImpl::stop_exit(SolveState &st, MajorState &mj, bool token) {
+    mj.interrupted_exit = true;
+    mj.token_exit = token;
+    push_history(st, mj, mj.row);
+    return MajorOutcome::kFinishCurrent;
+}
+
+SqpSolverImpl::MajorOutcome
+SqpSolverImpl::abandon_stopped_qp(SolveState &st, MajorState &mj, Index iter,
+                                  const std::optional<SqpMajorRow> &row_at_xk, bool counted,
+                                  bool time) {
+    st.out.counters.major_iters = iter;
+    if (counted && st.full_step_funnel != nullptr) {
+        --st.out.counters.diagnostics.full_step_majors;
+    }
+    mj.row = *row_at_xk;
+    mj.row_qp_mode = trace_mode_of(opts_.qp_mode);
+    if (!time)
+        return stop_exit(st, mj, !st.interrupted);
+    st.limit_exit = SolveStatus::kTimeLimit;
+    push_history(st, mj, mj.row);
+    const bool best =
+        st.mb.snap_valid && detail::return_best_applies(opts_.common.return_best, st.limit_exit);
+    return best ? MajorOutcome::kFinishBudgetBest : MajorOutcome::kFinishCurrent;
+}
+
 // ---------------------------------------------------------------------------
 // ONE MAJOR, from the KKT measurement of the iterate it
 // starts at to the history row it emits, returning the CONTROL DECISION its
@@ -102,16 +239,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                                      NlpModelAssembly &bridge,
                                                      const detail::SqpWarmState &warm,
                                                      const SolveBudget &budget, Index iter) {
-    // The QPs' equality rows changed (a new split, a refusal, a hand-off): every
-    // warm state held in the previous rows' coordinates is dropped.
-    auto drop_row_coordinate_carries = [this](SolveState &state) {
-        state.have_seed = false;
-        if (ipqp_engine_ != nullptr) {
-            ipqp_engine_->reset_warm_carry();
-        }
-        ipqp_staged_seed_.reset();
-        ++state.out.equality_basis.split_changes;
-    };
     // RE-TAKEN, NOT FIXED: the full-step watchdog below may restore
     // an EARLIER iterate before this pass records or tests anything,
     // and the row and the convergence test must then describe the
@@ -125,107 +252,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // CONFIGURED mode -- which is what a row with `qp_solved == false`
     // reports -- and is corrected at the dispatch, where the arm is known.
     mj.row_qp_mode = trace_mode_of(opts_.qp_mode);
-    // THE TERMINAL RECORD: an attempt that ENDS the solve -- a subproblem failure,
-    // the trust-region floor, a restoration phase that ended the solve or a refused one -- would
-    // otherwise sit on no record, since a record carries the attempt that reached its point and
-    // no point follows. One more record is pushed at the SAME point, exactly like a rejected
-    // attempt's: state unchanged, step members = the terminating attempt (step_norm 0). Reporting
-    // only: no counter moves, and the latch a callback could set on this record's event is put
-    // back -- the exit and its status were decided before the record existed.
-    auto end_with_attempt = [&](MajorOutcome outcome) {
-        const bool interrupted = st.interrupted;
-        const bool stop_return_best = st.stop_return_best;
-        push_history(st, mj, mj.row);
-        ++st.terminal_rows;
-        st.interrupted = interrupted;
-        st.stop_return_best = stop_return_best;
-        return outcome;
-    };
-    // A major that asked for a restoration ends here; `refused` is the end where the solve does not
-    // go on. The row is pushed AFTER the call, so that it says whether the phase was entered.
-    // THE PARENT'S LATCH IS READ BEFORE THIS ROW'S OWN EVENT FIRES. A stop taken INSIDE the
-    // restoration sub-solve -- through the forwarder, or as the sub-solve's own kInterrupted
-    // arriving in the status switch -- has already set it, and the parent must then exit
-    // kInterrupted on EVERY restoration-return arm (except that a stop on a CONVERGED phase's
-    // terminal row is cleared by enter_restoration on the exits, and the verdict it reached there
-    // is the exit). Read ABOVE the push for the same reason the exit conjunction reads it above its
-    // own: a kStop returned on THIS row, which is the public call's terminal row on the kExited
-    // routes, is a no-op.
-    auto leave_restoration = [&](RestorationOutcome outcome, MajorOutcome refused) {
-        mj.interrupted_exit = st.interrupted;
-        mj.token_exit = st.token_interrupt;
-        mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
-        push_history(st, mj, mj.row);
-        return outcome == RestorationOutcome::kResumed ? MajorOutcome::kContinue
-                                                       : end_with_attempt(refused);
-    };
-    // THE NON-FINITE STEP ROLLBACK. The strategy judges a trial on f and
-    // c alone, so a point whose gradient, Jacobian or Hessian is not finite can be
-    // ACCEPTED and committed (YORKNET: free pipe flows landing on q = 0 exactly, where
-    // the |q|^1.852 element's second derivative is infinite). Reached from the two
-    // places that first see such a point -- the iterate measurement (a non-finite
-    // gradient) and the subproblem guard (a non-finite H, A or g) -- and only in the
-    // first major after the commit, while the snapshot it took is valid. The step is
-    // then treated as REJECTED after the fact, the trust-region response to a trial the
-    // model cannot be evaluated at: the previous iterate, its evaluation and its prices
-    // are restored, so is the funnel width the acceptance moved, the radius the step was
-    // taken under is shrunk, and the subproblem is rebuilt there. That iterate's own
-    // subproblem was finite (it was solved), so nothing non-finite is ever stepped
-    // from. The row this major pushes describes the abandoned point, with no subproblem
-    // solved. BOUNDED: each rollback halves the radius and none is taken across the
-    // floor; outside the full-step mode only. Otherwise -- no valid snapshot, the
-    // floor, the mode -- the caller's exit stands.
-    // `model_failed` is false where the model is finite and the solver's own code gave no
-    // subproblem at the point: no evaluation error is noted.
-    auto roll_back_nonfinite_step = [&](const std::string *cause = nullptr,
-                                        bool model_failed = true) -> bool {
-        if (!st.rollback.valid || st.full_step_funnel != nullptr ||
-            rejection_hits_floor(st.rollback.delta, st.rollback.step_inf)) {
-            st.rollback.valid = false;
-            return false;
-        }
-        ++st.out.counters.nonfinite_step_rollbacks;
-        // COUNTED AS A REJECTED EVALUATION, in the model's own words when
-        // it threw.
-        if (model_failed && !st.rollback.counted) {
-            note_evaluation_error(st.out.evaluation_errors,
-                                  (cause != nullptr ? *cause : describe_nonfinite_point(st, iter)) +
-                                      "; the step to it was rolled back");
-        }
-        st.derivative_failure.clear();
-        mj.row.qp_solved = false;
-        mj.row.rolled_back = true;
-        push_history(st, mj, mj.row);
-        st.x.swap(st.rollback.x);
-        std::swap(st.ev, st.rollback.ev);
-        st.lambda_e = st.rollback.lambda_e;
-        st.lambda_i = st.rollback.lambda_i;
-        st.delta = rejected_radius(st.rollback.delta, st.rollback.step_inf);
-        st.rejections_at_iterate = st.rollback.rejections_at_iterate + 1;
-        st.counted_run_at_iterate = st.rollback.counted_run_at_iterate;
-        st.left_downhill = st.rollback.left_downhill;
-        st.way_down_here = st.rollback.way_down_here;
-        st.moved_onto_bounds = st.rollback.moved_onto_bounds;
-        st.end.since = st.rollback.since_end;
-        st.subproblem_is_stale = true;
-        st.rollback.valid = false;
-        // THE BUDGET-BEST THIS PASS RECORDED IS THE ABANDONED POINT (the budget block runs
-        // before the subproblem guard): the best that stood before it is put back, so
-        // kFinishBudgetBest can never hand back a point whose subproblem was refused.
-        if (mj.mb_improved) {
-            std::swap(st.mb, st.mb_before);
-            mj.mb_improved = false;
-        }
-        // A REJECTED STEP NEVER MOVES THE FUNNEL: the width an h-type acceptance of the
-        // abandoned step tightened is put back (no judge() has run since). A strategy
-        // this driver cannot see into keeps whatever its acceptance did.
-        if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.strategy.get())) {
-            funnel->retract_last_judgement();
-        }
-        // THE SEED IS KEPT: the commit made it the restored iterate's own subproblem
-        // solution (x zeroed), exactly what a rejection at that iterate re-seeds from.
-        return true;
-    };
     measure_iterate(st, mj, seam);
 
     // NON-FINITE ITERATE. The model cannot be evaluated at x (or
@@ -246,7 +272,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // finite (judged on f and c alone), which the non-finite step
     // rollback above turns back into a rejection when it can.
     if (!mj.kkt.finite) {
-        if (roll_back_nonfinite_step()) {
+        if (roll_back_nonfinite_step(st, mj, iter)) {
             return MajorOutcome::kContinue;
         }
         // THE STOP REASON: the start point, or an iterate no rollback
@@ -695,15 +721,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             opts_.common.feasibility_tol)) {
         mj.converged = true;
     }
-    const auto see_lower_point = [&] {
-        if (st.end.kept && !st.end.open) {
-            st.end.since.lower_point =
-                st.end.since.lower_point ||
-                (mj.feasibility_gates().within(opts_.common.feasibility_tol) &&
-                 detail::may_leave_again(st.ev.f, *st.end.left));
-        }
-    };
-    see_lower_point();
+    see_lower_point(st, mj);
     if (st.end.kept && !st.end.open) {
         SolveState::EndCheck::Since &since = st.end.since;
         since.falling = st.ev.f < since.least_f;
@@ -863,16 +881,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // A default token is a null test; a callback stop already latched wins the
     // label.
     const bool token_stop = !mj.converged && !st.interrupted && budget.stop.stop_requested();
-    // THE STOP EXIT: the one exit of a major a stop ended, at the exit test
-    // below or on an abandoned subproblem. `token` selects kStopRequested over
-    // kCallbackStop. READ BEFORE THIS ROW'S OWN EVENT FIRES: a kStop returned on the
-    // terminal row is a no-op, the exit and the verdict were already decided.
-    const auto stop_exit = [&](bool token) {
-        mj.interrupted_exit = true;
-        mj.token_exit = token;
-        push_history(st, mj, mj.row);
-        return MajorOutcome::kFinishCurrent;
-    };
     // THE GUARD'S STALL ends the solve on the limits' terms: never costing an answer
     // already found, never buying another major.
     const bool guard_stall_exhausted = !mj.converged && st.guard_stalled;
@@ -884,7 +892,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         iter + st.out.counters.restoration_iters < st.eff_max_iter &&
         try_move_onto_bounds(st, mj, seam)) {
         measure_iterate(st, mj, seam);
-        see_lower_point(); // x is another one
+        see_lower_point(st, mj); // x is another one
         mj.converged = true;
     }
     // x stands after an unjudged step: the prices are estimated again, once.
@@ -917,7 +925,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         work_exhausted || stall_exhausted || time_exhausted || guard_stall_exhausted ||
         iter + st.out.counters.restoration_iters >= st.eff_max_iter) {
         if ((st.interrupted || token_stop) && !mj.converged) {
-            return stop_exit(token_stop);
+            return stop_exit(st, mj, token_stop);
         }
         mj.interrupted_exit = false;
         mj.token_exit = false;
@@ -986,31 +994,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     if (qp_stop_ != nullptr || st.kernel_deadline) [[unlikely]] {
         row_at_xk = mj.row;
     }
-    const auto abandon_stopped_qp = [&](bool counted, bool time = false) {
-        st.out.counters.major_iters = iter;
-        if (counted && st.full_step_funnel != nullptr) {
-            --st.out.counters.diagnostics.full_step_majors;
-        }
-        mj.row = *row_at_xk;
-        mj.row_qp_mode = trace_mode_of(opts_.qp_mode);
-        if (!time)
-            return stop_exit(!st.interrupted);
-        st.limit_exit = SolveStatus::kTimeLimit;
-        push_history(st, mj, mj.row);
-        const bool best = st.mb.snap_valid &&
-                          detail::return_best_applies(opts_.common.return_best, st.limit_exit);
-        return best ? MajorOutcome::kFinishBudgetBest : MajorOutcome::kFinishCurrent;
-    };
-    // The end stands: the exit above, with what the check knows.
-    const auto end_stands = [&](detail::EndWord word) {
-        if (!st.end.open) {
-            kernel_counts_.end.word = word;
-            put_back_end(st, mj, std::move(*st.end.here));
-            st.end.here.reset();
-        }
-        push_history(st, mj, mj.row);
-        return MajorOutcome::kFinishCurrent;
-    };
     if (mj.end_check && !st.end.open) {
         keep_end(st, mj);
     }
@@ -1082,7 +1065,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // and not the solve: neither another point nor other multipliers are looked for.
     if (mj.end_check && !subproblem_admissible(st.qp, nullptr, detail::InnerPlace::kQuasiNewton,
                                                &inner_failures_, false)) {
-        return end_stands(stored_values_finite(st.qp.H) ? detail::EndWord::kNotVerified
+        return end_stands(st, mj,
+                          stored_values_finite(st.qp.H) ? detail::EndWord::kNotVerified
                                                         : detail::EndWord::kNotEvaluated);
     }
 
@@ -1191,7 +1175,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                       (at_start_point(st) ? std::string(" at the start point")
                                           : fmt::format(" at major {}", iter))
                 : describe_nonfinite_point(st, iter);
-        if (roll_back_nonfinite_step(&cause, !lift_threw)) {
+        if (roll_back_nonfinite_step(st, mj, iter, &cause, !lift_threw)) {
             return MajorOutcome::kContinue;
         }
         st.exit_reason = lift_threw           ? StopReason::kSubproblemFailure
@@ -1228,19 +1212,20 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.qs = std::move(failed);
         mj.row.qp_solved = false;
         push_history(st, mj, mj.row);
-        return end_with_attempt(MajorOutcome::kFinishQpFailure);
+        return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
     }
     // The committed point's subproblem is finite: its snapshot is no longer needed.
     st.rollback.valid = false;
     // A STOP DURING THE BUILD: no kernel is set up for an abandoned major.
     if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
         // An end stands, and whole: the build may have changed the rows that its seed is for.
-        return mj.end_check ? end_stands(detail::EndWord::kNotVerified) : abandon_stopped_qp(false);
+        return mj.end_check ? end_stands(st, mj, detail::EndWord::kNotVerified)
+                            : abandon_stopped_qp(st, mj, iter, row_at_xk, false);
     }
     if (mj.end_check) {
         const detail::EndWord word = ask_at_end(st, mj, seam);
         if (word != detail::EndWord::kGoesOn) {
-            return end_stands(word);
+            return end_stands(st, mj, word);
         }
     }
 
@@ -1472,10 +1457,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     }
     detail::accumulate_qp_counters(st.out.counters, mj.qs.counters);
     if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
-        return abandon_stopped_qp(true);
+        return abandon_stopped_qp(st, mj, iter, row_at_xk, true);
     }
     if (deadline_passed(st.kernel_deadline))
-        return abandon_stopped_qp(true, true);
+        return abandon_stopped_qp(st, mj, iter, row_at_xk, true, true);
 
     // THE CAP RETRY, BEHIND `SqpOptions::
     // qp_iteration_limit_retry` AND OFF BY DEFAULT. A `kIterationLimit` exit says the subproblem
@@ -2133,10 +2118,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                       rung_accuracy.row_accuracy_eq_rows, dual_sign_units(), &inner_failures_,
                       elastic_stop(), rung_kernel ? &*rung_kernel : nullptr, &row_units);
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
-            return abandon_stopped_qp(true);
+            return abandon_stopped_qp(st, mj, iter, row_at_xk, true);
         }
         if (deadline_passed(st.kernel_deadline))
-            return abandon_stopped_qp(true, true);
+            return abandon_stopped_qp(st, mj, iter, row_at_xk, true, true);
         rho0_ceiling_hit = report.rho0_ceiling_hit;
         bool ladder_usable = report.usable;
 #ifdef HVEN_TESTING
@@ -2316,7 +2301,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.row.verdict = StepVerdict::kReject;
                 note_qp_failure(count_qp_failure(), true);
                 push_history(st, mj, mj.row);
-                return end_with_attempt(MajorOutcome::kFinishQpFailure);
+                return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
             }
             const RestorationOutcome elastic_outcome =
                 enter_restoration(st, mj, seam, bridge, iter, elastic_cand);
@@ -2336,7 +2321,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // valid activity source here -- THE SEED IS THE FALLBACK, which
             // is why this exit's tag is kFinishRestorationSeed and not the
             // kFinishRestorationQp the other three restoration exits use.
-            return leave_restoration(elastic_outcome, MajorOutcome::kFinishRestorationSeed);
+            return leave_restoration(st, mj, elastic_outcome, MajorOutcome::kFinishRestorationSeed);
         }
 
         mj.qs = elastic_answer ? std::move(*elastic_answer)
@@ -2390,7 +2375,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                             st.counted_run_at_iterate + 1);
             note_failure(false);
             push_history(st, mj, mj.row);
-            return end_with_attempt(MajorOutcome::kFinishQpFailure);
+            return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
         }
         // THE FAILED SUBPROBLEM'S OWN STEP, unless it was offered ahead of the ladder.
         if (!failure_step_offered && offer_failure_step()) {
@@ -2478,7 +2463,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     ++st.out.counters.diagnostics.trust_region_floor_exits;
                     st.exit_reason = StopReason::kTrustRegionFloor;
                     push_history(st, mj, mj.row);
-                    return end_with_attempt(MajorOutcome::kFinishQpFailure);
+                    return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
                 }
                 // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT (the
                 // elastic requester above states the rule): the retry ladder is spent, and the
@@ -2486,7 +2471,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (subproblem_failure_at_feasible_point(mj)) {
                     note_failure(true);
                     push_history(st, mj, mj.row);
-                    return end_with_attempt(MajorOutcome::kFinishQpFailure);
+                    return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
                 }
                 if (st.qn) {
                     qn_reset(*st.qn, *st.qn_bridge, st.qn_skip_streak,
@@ -2500,7 +2485,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 // meaningful even though the solve failed. Not used
                 // if restoration moved x away from it, which is exactly what
                 // the caller's kFinishRestorationQp arm decides.
-                return leave_restoration(outcome, MajorOutcome::kFinishRestorationQp);
+                return leave_restoration(st, mj, outcome, MajorOutcome::kFinishRestorationQp);
             }
             push_history(st, mj, mj.row);
             take_rung(rung);
@@ -2515,7 +2500,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // activity (bound_state/ineq_active) is exactly the region
         // around the point being returned. The caller finalizes this exit
         // from `mj.qs.status` and from that activity.
-        return end_with_attempt(MajorOutcome::kFinishQpFailure);
+        return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
     }
     st.qp_failures_in_a_row = 0;
     st.retry_rungs_used = 0;
@@ -3020,7 +3005,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 ++st.out.counters.diagnostics.trust_region_floor_exits;
                 st.exit_reason = StopReason::kTrustRegionFloor;
                 push_history(st, mj, mj.row);
-                return end_with_attempt(MajorOutcome::kFinishQpFailure);
+                return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
             }
             if (st.qn) {
                 qn_reset(*st.qn, *st.qn_bridge, st.qn_skip_streak,
@@ -3035,7 +3020,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // still describing the region around x (x has not moved
             // -- unless restoration itself moved it; see
             // st.resto.moved_x's own note).
-            return leave_restoration(outcome, MajorOutcome::kFinishRestorationQp);
+            return leave_restoration(st, mj, outcome, MajorOutcome::kFinishRestorationQp);
         }
         push_history(st, mj, mj.row);
         // THE REJECTION SHRINK (KLV Sec. 2.3.1 under sqp.trust_region_shrink_to_step: below
@@ -3071,7 +3056,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         // Same reasoning as the kReject/floor exit just above: `mj.qs`
         // still describes x unless restoration moved it.
-        return leave_restoration(outcome, MajorOutcome::kFinishRestorationQp);
+        return leave_restoration(st, mj, outcome, MajorOutcome::kFinishRestorationQp);
     }
 
     push_history(st, mj, mj.row);
