@@ -325,98 +325,36 @@ SqpElasticLadderRow make_elastic_ladder_row(const ElasticLadderReport &report,
     return lr;
 }
 
-ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
-                                       const ElasticSeedSource &seed, double window,
-                                       const SqpOptions &opts, SqpCounters &out,
-                                       std::optional<double> rho_0_override,
-                                       const ElasticLadderServices &services) {
-    TraceSink *const sink = services.trace;
+// One climb of the ladder: where it stands and what it has cost.
+struct ElasticClimb {
+    QpSolution qs_e;      ///< the answer of the rung that the climb stands on
+    QpSolution qs_e_prev; ///< the rung before, where has_prev_rung: the stall test compares the two
+    bool has_prev_rung = false;
+    /// `qs_e` is a step that the rule refuses, taken as one (KernelQpAnswer::taken_refused). It is
+    /// no minimizer, so the evidence at the cap reads neither this rung nor the one before.
+    bool taken = false;
+    bool prev_taken = false; ///< the same of `qs_e_prev`
+    /// The climb ended on the proof of the multiplier stop, or at the cap on the evidence that
+    /// raising the weight no longer lowers the violation. The stall test sets nothing here.
+    bool exhausted_exit = false;
+    double rho = 0.0;       ///< the penalty of the last rung
+    double row_limit = 0.0; ///< the miss of a row that the kernel's rungs relax from
+    Index rungs_climbed = 0;
+    Index ladder_minor_total = 0; // report-only, as the next
+    Index ladder_fact_total = 0;
+};
+
+// Solves rung after rung at rising weights until one of the ladder's reasons to end holds.
+static void climb_elastic_ladder(QpEngine &engine, const QpProblem &qp, ElasticQp &elastic,
+                                 QpSolution &seed_elastic, const SqpOptions &opts, SqpCounters &out,
+                                 const ElasticLadderServices &services, ElasticClimb &climb) {
     IpqpEngine *const tier = services.tier;
     detail::QnLiftBridge *const qn = services.qn;
-    const double row_accuracy_cap = services.row_accuracy_cap;
-    const Index row_accuracy_eq_rows = services.row_accuracy_eq_rows;
-    const detail::DualSignUnits *const dual_sign_units = services.dual_sign_units;
-    detail::InnerFailures *const failures = services.failures;
-    detail::ElasticStopCounts *const stop = services.stop;
     detail::ElasticRungKernel *const kernel = services.kernel;
-    const detail::CallerRowUnits *const row_units = services.row_units;
-    // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
-    // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
-    if (!(window >= 0.0)) {
-        throw std::invalid_argument(
-            fmt::format("run_elastic_ladder: window is {}, expected >= 0 (+inf legal)", window));
-    }
-    // AND THE OVERRIDE ON THE SAME TERMS: it is CLAMPED rather than read, so a NaN
-    // would resolve silently to the floor and a caller's mistake would look like a placement.
-    if (rho_0_override.has_value() && !(*rho_0_override > 0.0)) {
-        throw std::invalid_argument(
-            fmt::format("run_elastic_ladder: rho_0_override is {}, expected > 0 (+inf legal, "
-                        "clamped to kElasticRhoMax)",
-                        *rho_0_override));
-    }
-    ++out.elastic_activations;
-    Index rungs_climbed = 0;
 
-    // BOTH HARD-WIRED SITES MOVE TOGETHER -- the construction's penalty and the ladder's own
-    // `rho` -- or the ladder would start at one penalty and escalate from another.
-    bool rho0_ceiling_hit = false;
-    // AN OVERRIDDEN PLACEMENT IS THE CALLER'S OWN, not a reading of the evidence: it is clamped
-    // into the ladder's own range and reported as UNCLAMPED, because no cap refused anything.
-    const double rho_0 = rho_0_override.has_value()
-                             ? std::min(kElasticRhoMax, std::max(kElasticRhoInit, *rho_0_override))
-                             : elastic_initial_rho(seed, opts.qp.dual_regularization,
-                                                   opts.advanced.elastic_rho_initial_headroom_rungs,
-                                                   rho0_ceiling_hit);
-    if (rho0_ceiling_hit) {
-        ++out.diagnostics.elastic_rho0_ceiling_hits;
-    }
-    // A row that misses p_ref by no more than this tolerance gets no slack. The kernel holds its
-    // rows to the QP's own tolerance and proves a rung infeasible that has neither the slack nor a
-    // point, so for it the rows are relaxed from that tolerance on. The walk's rung is as it was.
-    // On a scaled solve each row is read in the caller's units, and the kernel's tolerance is the
-    // limit of this entry's rungs.
-    const double kernel_limit = kernel == nullptr         ? std::numeric_limits<double>::infinity()
-                                : kernel->row_limit > 0.0 ? kernel->row_limit
-                                                          : opts.qp.feasibility_tol;
-    ElasticQp elastic = build_elastic_subproblem(qp, window, rho_0, opts.common.feasibility_tol,
-                                                 row_units, kernel_limit);
-    // WHICH RULE A STEP THAT LEAVES ROWS OPEN IS READ BY (ElasticLadderReport::usable). Without the
-    // stricter one no fall is asked for, and the multiplier stop has nothing to hide.
-    const bool must_approach = seed.approach_from.has_value();
-    if (!must_approach) {
-        elastic.useful_fall = -std::numeric_limits<double>::infinity();
-    }
-    QpSolution seed_elastic =
-        seed.evidence != nullptr
-            ? elastic_evidence_seed(elastic, qp, *seed.evidence, opts)
-            : elastic_seed(elastic, seed.failed != nullptr ? *seed.failed : QpSolution{});
-    // THE WITNESS START (elastic.h): the walk rung starts feasible instead of at (0, 0). The
-    // window is in the box and the solve's own radius is +inf, so x is no window centre here.
-    if (opts.advanced.elastic_witness_start && tier == nullptr) {
-        place_elastic_seed_at_witness(elastic, qp, seed_elastic);
-    }
-
-    QpSolution qs_e;
-    // THE STALL EARLY-EXIT's own state: the PREVIOUS rung's
-    // augmented solution, valid once has_prev_rung is true
-    // (i.e. from the second solve on), so it can be compared
-    // against the CURRENT rung's -- see THE STALL EARLY-EXIT
-    // note above for the derivation.
-    QpSolution qs_e_prev;
-    bool has_prev_rung = false;
-    double rho = rho_0;
-    Index ladder_minor_total = 0; // I19-1, report-only
-    Index ladder_fact_total = 0;
-    // WHAT ElasticLadderReport::weight_exhausted READS: the violation bound of the previous rung,
-    // and whether the loop ended on the proof of the multiplier stop, or at the cap on the evidence
-    // that raising the weight no longer lowers it (the stall early-exit is neither).
+    QpSolution &qs_e = climb.qs_e;
     double prev_rung_bound = std::numeric_limits<double>::infinity();
-    bool exhausted_exit = false;
     double prev_rho = 0.0;
-    // A rung taken although the rule refuses it (KernelQpAnswer::taken_refused) is a step, not a
-    // minimizer: the evidence at the cap does not read it, this one or the one before.
-    bool taken = false;
-    bool prev_taken = false;
     std::optional<detail::LeastViolationTest> least; // the multiplier stop, built at its first use
     for (;;) {
         // WHICH ENGINE SOLVES THIS RUNG. `tier` is non-null iff the
@@ -432,29 +370,29 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
         // THE ROW-ACCURACY CAP (sqp_solver_impl.h) is the one lever a walk rung takes: the
         // caller's, or no cap.
         QpSolveOverrides elastic_overrides;
-        elastic_overrides.row_accuracy_cap = row_accuracy_cap;
-        elastic_overrides.row_accuracy_eq_rows = row_accuracy_eq_rows;
+        elastic_overrides.row_accuracy_cap = services.row_accuracy_cap;
+        elastic_overrides.row_accuracy_eq_rows = services.row_accuracy_eq_rows;
         if (engine.dump_enabled()) [[unlikely]] {
-            engine.set_dump_site(fmt::format("rung{}", rungs_climbed));
+            engine.set_dump_site(fmt::format("rung{}", climb.rungs_climbed));
         }
         // THE RUNG'S OWN SCREEN: the rung is built from the screened subproblem, but its slack
         // columns, its slack ceilings and its penalty gradient rho * max(1, |residual|) are new
         // data, and they overflow on a residual near the top of the double range. A rung the
         // screen refuses is not solved: it fails as a kernel's kNumericalError rung does, which
         // ends the ladder below.
-        taken = false;
+        climb.taken = false;
         if (!subproblem_admissible(elastic.qp, qn, detail::InnerPlace::kQuasiNewtonElastic,
-                                   failures, kernel != nullptr)) {
+                                   services.failures, kernel != nullptr)) {
             qs_e = screened_subproblem_failure(elastic.qp);
         } else if (kernel != nullptr) {
             std::optional<detail::kernel::KernelStart> start;
-            if (!has_prev_rung && kernel->failed_end != nullptr) {
-                start = detail::widen_start(elastic, qp, *kernel->failed_end, kernel_limit);
+            if (!climb.has_prev_rung && kernel->failed_end != nullptr) {
+                start = detail::widen_start(elastic, qp, *kernel->failed_end, climb.row_limit);
             }
             qs_e = solve_elastic_rung_on_kernel(engine, elastic.qp, seed_elastic, opts, services,
-                                                taken, start ? &*start : nullptr);
+                                                climb.taken, start ? &*start : nullptr);
             (void)admit_qp_answer(engine, elastic.qp, qs_e);
-            if (taken && qs_e.status == QpStatus::kInexact) {
+            if (climb.taken && qs_e.status == QpStatus::kInexact) {
                 detail::take_refused_qp_inexact(qs_e, detail::QpInexactSite::kElastic, out);
             }
         } else {
@@ -464,10 +402,11 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
                            ? qn->solve(engine, elastic.qp, seed_elastic, elastic_overrides)
                            : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
             };
-            qs_e = tier != nullptr ? solve_elastic_rung_on_tier(*tier, elastic, opts, has_prev_rung,
-                                                                qn, failures)
-                                   : detail::inner_walk(detail::InnerPlace::kElasticWalk, failures,
-                                                        engine, qn, elastic.qp, walk);
+            qs_e = tier != nullptr
+                       ? solve_elastic_rung_on_tier(*tier, elastic, opts, climb.has_prev_rung, qn,
+                                                    services.failures)
+                       : detail::inner_walk(detail::InnerPlace::kElasticWalk, services.failures,
+                                            engine, qn, elastic.qp, walk);
             if (tier == nullptr) {
                 HVEN_SQP_SEAM_SOURCE(qs_e);
             }
@@ -483,7 +422,7 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
         }
         // A rung's inexact answer is decided by the driver's one rule; refused,
         // it ends the ladder as a non-optimal rung does.
-        detail::resolve_qp_inexact(qs_e, scaled_solve_bounds(opts, dual_sign_units),
+        detail::resolve_qp_inexact(qs_e, scaled_solve_bounds(opts, services.dual_sign_units),
                                    detail::QpInexactSite::kElastic, out);
 #ifdef HVEN_TESTING
         if (detail::testing::SqpLadderSeam::corrupt_elastic_rungs > 0 &&
@@ -497,15 +436,16 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
         // missized step would project to a silent zero step).
         demote_unusable_optimal_answer(elastic.qp, qs_e);
         accumulate_qp_counters(out, qs_e.counters);
-        ladder_minor_total += qs_e.counters.minor_iters;
-        ladder_fact_total += qs_e.counters.factorizations;
+        climb.ladder_minor_total += qs_e.counters.minor_iters;
+        climb.ladder_fact_total += qs_e.counters.factorizations;
         // ONE LINE PER RUNG, written where the rung has run and
         // BEFORE the four breaks below, so a climb stopping here still reports.
         //
         // The count over a solve is `elastic_activations + elastic_escalations`.
         // The kernel's rungs have none, as its main subproblems: QpTraceMode has no value for it.
         if (kernel == nullptr) {
-            emit_qp_mode_line(sink, tier != nullptr ? QpTraceMode::kIpqp : QpTraceMode::kWalk,
+            emit_qp_mode_line(services.trace,
+                              tier != nullptr ? QpTraceMode::kIpqp : QpTraceMode::kWalk,
                               trace_outcome_of(qs_e.status), QpTraceModeSite::kElasticRung,
                               qs_e.counters.minor_iters);
         }
@@ -514,14 +454,15 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
             // above a solved one hands back the solved rung -- an optimal l1-penalty step at
             // the lower rho -- instead of the failure. Its cost is already folded above.
             // Always so for the kernel, which refuses for a missing proof where the walk ends.
-            if ((opts.advanced.elastic_last_optimal_rung || kernel != nullptr) && has_prev_rung) {
-                qs_e = std::move(qs_e_prev);
-                taken = prev_taken;
+            if ((opts.advanced.elastic_last_optimal_rung || kernel != nullptr) &&
+                climb.has_prev_rung) {
+                qs_e = std::move(climb.qs_e_prev);
+                climb.taken = climb.prev_taken;
                 ++out.diagnostics.elastic_last_rung_fallbacks;
             }
             if (kernel != nullptr) {
-                ++(has_prev_rung ? kernel->counts.ended_by_last_answer
-                                 : kernel->counts.ended_without_answer);
+                ++(climb.has_prev_rung ? kernel->counts.ended_by_last_answer
+                                       : kernel->counts.ended_without_answer);
             }
             break;
         }
@@ -553,27 +494,28 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
         const bool open = !(miss.slack_max + miss.residual_sum <= opts.common.feasibility_tol);
         // The stop's proof speaks of the QP's rows. Where the model has more
         // (ElasticSeedSource::all_rows) it proves nothing about them: THE LIMIT, below.
-        if (stop != nullptr && open) {
+        if (services.stop != nullptr && open) {
             if (!least) {
-                least.emplace(elastic, kernel != nullptr ? kernel_limit : opts.qp.feasibility_tol);
+                least.emplace(elastic,
+                              kernel != nullptr ? climb.row_limit : opts.qp.feasibility_tol);
             }
-            if (least->proves_least(qs_e.x, qs_e.lambda_e, qs_e.lambda_i, rho, qs_e_prev.lambda_e,
-                                    qs_e_prev.lambda_i, prev_rho,
+            if (least->proves_least(qs_e.x, qs_e.lambda_e, qs_e.lambda_i, climb.rho,
+                                    climb.qs_e_prev.lambda_e, climb.qs_e_prev.lambda_i, prev_rho,
                                     opts.common.feasibility_tol * elastic.largest_slack_unit(),
-                                    *stop)) {
-                exhausted_exit = true;
+                                    *services.stop)) {
+                climb.exhausted_exit = true;
                 break;
             }
         }
-        if (!(rho < kElasticRhoMax)) {
+        if (!(climb.rho < kElasticRhoMax)) {
             // At the cap: exhausted when the last increase left the bound flat -- |gain| <=
             // kElasticWeightGainRel of max(1, own bound), either sign (the two bounds agree to
             // rounding, and the sign of rounding is a property of the build) -- or when there was
             // no earlier rung to compare (a first rung placed at the cap). A real worsening or a
             // real gain is not exhaustion.
-            exhausted_exit =
-                !taken && !(has_prev_rung && prev_taken) &&
-                elastic_weight_gain_exhausted(has_prev_rung, prev_rung_bound, rung_bound);
+            climb.exhausted_exit =
+                !climb.taken && !(climb.has_prev_rung && climb.prev_taken) &&
+                elastic_weight_gain_exhausted(climb.has_prev_rung, prev_rung_bound, rung_bound);
             break;
         }
         if (!open) {
@@ -589,20 +531,20 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
         // slack violations `v` above: a stall is "this rung
         // changed nothing", and the slacks alone cannot rule out
         // a p that moved while s happened not to.
-        if (opts.advanced.elastic_ladder_early_exit && has_prev_rung &&
-            (qs_e.x - qs_e_prev.x).lpNorm<Eigen::Infinity>() <=
-                kElasticStallScale * std::max(1.0, qs_e_prev.x.lpNorm<Eigen::Infinity>())) {
+        if (opts.advanced.elastic_ladder_early_exit && climb.has_prev_rung &&
+            (qs_e.x - climb.qs_e_prev.x).lpNorm<Eigen::Infinity>() <=
+                kElasticStallScale * std::max(1.0, climb.qs_e_prev.x.lpNorm<Eigen::Infinity>())) {
             break;
         }
-        prev_rho = rho;
-        rho = std::min(rho * kElasticRhoFactor, kElasticRhoMax);
-        set_elastic_penalty(elastic, rho);
+        prev_rho = climb.rho;
+        climb.rho = std::min(climb.rho * kElasticRhoFactor, kElasticRhoMax);
+        set_elastic_penalty(elastic, climb.rho);
         ++out.diagnostics.elastic_escalations;
-        ++rungs_climbed;
-        qs_e_prev = qs_e;
-        prev_taken = taken;
+        ++climb.rungs_climbed;
+        climb.qs_e_prev = qs_e;
+        climb.prev_taken = climb.taken;
         prev_rung_bound = rung_bound;
-        has_prev_rung = true;
+        climb.has_prev_rung = true;
         // CHAIN THE SEED. Only g changes between rungs, so
         // H/Ae/Ai's hashes and the effective (primal_delta,
         // dual_mu) pair are already unchanged -- but walk_engine.h's
@@ -626,12 +568,18 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
             seed_elastic.x.setZero();
         }
     }
+}
+
+// Keeps the step of a taken rung only where it closes the rows or approaches them.
+static void keep_step_if_violation_falls(const ElasticQp &elastic, const SqpOptions &opts,
+                                         ElasticClimb &climb) {
+    QpSolution &qs_e = climb.qs_e;
 
     // THE STEP OF A TAKEN RUNG is handed back only if it closes the rows or misses them by less
     // than p_ref does (beyond rounding, kElasticStallScale). One that lowers the model's value
     // alone is good for climbing on, but as a step it would keep a problem without a feasible point
     // from the restoration that finds this out.
-    if (taken) {
+    if (climb.taken) {
         const Vec v = elastic.slack_violations(qs_e.x);
         const double bound =
             (v.size() > 0 ? v.lpNorm<1>() : 0.0) + elastic_rung_row_residual_l1(elastic, qs_e.x);
@@ -642,26 +590,28 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
             // This also drops a proof by the multiplier stop: with an ordinary earlier rung its
             // step is handed back, as after a rung without an answer, and the driver judges that
             // step as any other.
-            exhausted_exit = false;
-            if (has_prev_rung && !prev_taken) {
-                qs_e = std::move(qs_e_prev);
-                taken = prev_taken;
+            climb.exhausted_exit = false;
+            if (climb.has_prev_rung && !climb.prev_taken) {
+                qs_e = std::move(climb.qs_e_prev);
+                climb.taken = climb.prev_taken;
             } else {
                 qs_e.status = QpStatus::kNumericalError;
-                taken = false;
+                climb.taken = false;
             }
         }
     }
+}
 
-#ifdef HVEN_TESTING
-    // THE WALK-CAP SEAM (ladder_testing.h): the rung the uncapped footprint excuse returned.
-    if (detail::testing::SqpLadderSeam::off_rows_rungs > 0 && qs_e.status == QpStatus::kOptimal) {
-        --detail::testing::SqpLadderSeam::off_rows_rungs;
-        ++detail::testing::SqpLadderSeam::off_rows_forced;
-        qs_e.x.head(elastic.n_orig) = elastic.p_ref;
-        qs_e.x.segment(elastic.n_orig, elastic.ns).setZero();
-    }
-#endif
+// What the rung that the climb stands on says of the subproblem: the slacks, the rows, whether the
+// step can be used. The rungs' costs and the penalties are the caller's to fill. `must_approach`
+// says which rule a step that leaves rows open is read by, as read before the climb.
+static ElasticLadderReport read_elastic_answer(const ElasticQp &elastic, const QpProblem &qp,
+                                               const ElasticSeedSource &seed, bool must_approach,
+                                               double window, const SqpOptions &opts,
+                                               detail::QnLiftBridge *qn,
+                                               const ElasticClimb &climb) {
+    const QpSolution &qs_e = climb.qs_e;
+
     // THE EXHAUSTION SIGNATURE (see the note): the ladder is
     // spent and the tier has nothing to offer -- the relaxation
     // is still materially open, no admissible step reduces the
@@ -745,26 +695,111 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
     report.rung_residual_l1 = rung_residual_l1;
     report.p_elastic = p_elastic;
     report.closed = closed;
-    report.prices_verified = closed && !taken;
-    report.taken_for_step = taken && qs_e.status == QpStatus::kOptimal;
+    report.prices_verified = closed && !climb.taken;
+    report.taken_for_step = climb.taken && qs_e.status == QpStatus::kOptimal;
     report.closed_in_solver_units =
         qs_e.status == QpStatus::kOptimal && step_violation_bound <= opts.common.feasibility_tol;
     report.reduced = reduced;
     report.promises_f = promises_f;
     report.usable = usable;
-    report.weight_exhausted = qs_e.status == QpStatus::kOptimal && exhausted_exit;
+    report.weight_exhausted = qs_e.status == QpStatus::kOptimal && climb.exhausted_exit;
     report.qp_status = qs_e.status;
     report.qp_minor_iters = qs_e.counters.minor_iters;
     report.qp_factorizations = qs_e.counters.factorizations;
     report.step_norm = p_elastic.size() > 0 ? p_elastic.lpNorm<Eigen::Infinity>() : 0.0;
+    return report;
+}
+
+ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
+                                       const ElasticSeedSource &seed, double window,
+                                       const SqpOptions &opts, SqpCounters &out,
+                                       std::optional<double> rho_0_override,
+                                       const ElasticLadderServices &services) {
+    IpqpEngine *const tier = services.tier;
+    detail::QnLiftBridge *const qn = services.qn;
+    detail::ElasticRungKernel *const kernel = services.kernel;
+    const detail::CallerRowUnits *const row_units = services.row_units;
+    // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
+    // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
+    if (!(window >= 0.0)) {
+        throw std::invalid_argument(
+            fmt::format("run_elastic_ladder: window is {}, expected >= 0 (+inf legal)", window));
+    }
+    // AND THE OVERRIDE ON THE SAME TERMS: it is CLAMPED rather than read, so a NaN
+    // would resolve silently to the floor and a caller's mistake would look like a placement.
+    if (rho_0_override.has_value() && !(*rho_0_override > 0.0)) {
+        throw std::invalid_argument(
+            fmt::format("run_elastic_ladder: rho_0_override is {}, expected > 0 (+inf legal, "
+                        "clamped to kElasticRhoMax)",
+                        *rho_0_override));
+    }
+    ++out.elastic_activations;
+
+    // BOTH HARD-WIRED SITES MOVE TOGETHER -- the construction's penalty and the ladder's own
+    // `rho` -- or the ladder would start at one penalty and escalate from another.
+    bool rho0_ceiling_hit = false;
+    // AN OVERRIDDEN PLACEMENT IS THE CALLER'S OWN, not a reading of the evidence: it is clamped
+    // into the ladder's own range and reported as UNCLAMPED, because no cap refused anything.
+    const double rho_0 = rho_0_override.has_value()
+                             ? std::min(kElasticRhoMax, std::max(kElasticRhoInit, *rho_0_override))
+                             : elastic_initial_rho(seed, opts.qp.dual_regularization,
+                                                   opts.advanced.elastic_rho_initial_headroom_rungs,
+                                                   rho0_ceiling_hit);
+    if (rho0_ceiling_hit) {
+        ++out.diagnostics.elastic_rho0_ceiling_hits;
+    }
+    // A row that misses p_ref by no more than this tolerance gets no slack. The kernel holds its
+    // rows to the QP's own tolerance and proves a rung infeasible that has neither the slack nor a
+    // point, so for it the rows are relaxed from that tolerance on. The walk's rung is as it was.
+    // On a scaled solve each row is read in the caller's units, and the kernel's tolerance is the
+    // limit of this entry's rungs.
+    const double kernel_limit = kernel == nullptr         ? std::numeric_limits<double>::infinity()
+                                : kernel->row_limit > 0.0 ? kernel->row_limit
+                                                          : opts.qp.feasibility_tol;
+    ElasticQp elastic = build_elastic_subproblem(qp, window, rho_0, opts.common.feasibility_tol,
+                                                 row_units, kernel_limit);
+    // WHICH RULE A STEP THAT LEAVES ROWS OPEN IS READ BY (ElasticLadderReport::usable). Without the
+    // stricter one no fall is asked for, and the multiplier stop has nothing to hide.
+    const bool must_approach = seed.approach_from.has_value();
+    if (!must_approach) {
+        elastic.useful_fall = -std::numeric_limits<double>::infinity();
+    }
+    QpSolution seed_elastic =
+        seed.evidence != nullptr
+            ? elastic_evidence_seed(elastic, qp, *seed.evidence, opts)
+            : elastic_seed(elastic, seed.failed != nullptr ? *seed.failed : QpSolution{});
+    // THE WITNESS START (elastic.h): the walk rung starts feasible instead of at (0, 0). The
+    // window is in the box and the solve's own radius is +inf, so x is no window centre here.
+    if (opts.advanced.elastic_witness_start && tier == nullptr) {
+        place_elastic_seed_at_witness(elastic, qp, seed_elastic);
+    }
+
+    ElasticClimb climb;
+    climb.rho = rho_0;
+    climb.row_limit = kernel_limit;
+    climb_elastic_ladder(engine, qp, elastic, seed_elastic, opts, out, services, climb);
+    keep_step_if_violation_falls(elastic, opts, climb);
+
+#ifdef HVEN_TESTING
+    // THE WALK-CAP SEAM (ladder_testing.h): the rung the uncapped footprint excuse returned.
+    if (detail::testing::SqpLadderSeam::off_rows_rungs > 0 &&
+        climb.qs_e.status == QpStatus::kOptimal) {
+        --detail::testing::SqpLadderSeam::off_rows_rungs;
+        ++detail::testing::SqpLadderSeam::off_rows_forced;
+        climb.qs_e.x.head(elastic.n_orig) = elastic.p_ref;
+        climb.qs_e.x.segment(elastic.n_orig, elastic.ns).setZero();
+    }
+#endif
+    ElasticLadderReport report =
+        read_elastic_answer(elastic, qp, seed, must_approach, window, opts, qn, climb);
     report.rho_0 = rho_0;
     report.rho0_ceiling_hit = rho0_ceiling_hit;
-    report.total_minor_iters = ladder_minor_total;
-    report.total_factorizations = ladder_fact_total;
-    report.rungs_climbed = rungs_climbed;
-    report.rho_final = rho;
+    report.total_minor_iters = climb.ladder_minor_total;
+    report.total_factorizations = climb.ladder_fact_total;
+    report.rungs_climbed = climb.rungs_climbed;
+    report.rho_final = climb.rho;
     report.elastic = std::move(elastic);
-    report.qs_e = std::move(qs_e);
+    report.qs_e = std::move(climb.qs_e);
     return report;
 }
 
