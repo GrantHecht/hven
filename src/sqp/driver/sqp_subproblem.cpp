@@ -1097,6 +1097,30 @@ void SqpSolverImpl::drop_row_coordinate_carries(SolveState &state) {
     ++state.out.equality_basis.split_changes;
 }
 
+// The subproblem of a major at the current iterate, reduced with the retained equality basis and
+// built anew (`subproblem_is_stale` false, `qp_built` true). `place` names this build for the inner
+// boundary.
+void SqpSolverImpl::build_major_subproblem(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                           detail::InnerPlace place) {
+    // THE CURVATURE SOURCE: every subproblem build below is the model's
+    // eval_hess under kExact and build_qn_subproblem under kLbfgsDamped.
+    if (opts_.hessian_mode == SqpHessianMode::kLbfgsDamped) {
+        st.qp = build_qn_subproblem(st, mj.kkt, seam);
+    } else {
+        st.qp = build_exact_subproblem(st, seam, mj.end_check || mj.passed_before_asking);
+        ++st.out.counters.diagnostics.eval_hess_calls;
+    }
+    limit_subproblem_step(st);
+    if (!detail::inner_reduce(place, &inner_failures_, st.eqb.basis, st.qp)) {
+        ++st.out.equality_basis.lift_refusals;
+        ++st.out.equality_basis.lift_refusal_sites.qp_projection;
+        refuse_equality_basis(st.eqb, st.out.equality_basis, seam.me());
+        drop_row_coordinate_carries(st);
+    }
+    st.subproblem_is_stale = false;
+    st.qp_built = true;
+}
+
 std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::refresh_subproblem(SolveState &st,
                                                                              MajorState &mj,
                                                                              AssemblyEvalSeam &seam,
@@ -1123,26 +1147,8 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::refresh_subproblem(Sol
             drop_row_coordinate_carries(st);
         }
     }
-    // THE CURVATURE SOURCE: every subproblem build below is the model's
-    // eval_hess under kExact and build_qn_subproblem under kLbfgsDamped.
-    const bool qn_mode = opts_.hessian_mode == SqpHessianMode::kLbfgsDamped;
     if (st.subproblem_is_stale) {
-        if (qn_mode) {
-            st.qp = build_qn_subproblem(st, mj.kkt, seam);
-        } else {
-            st.qp = build_exact_subproblem(st, seam, mj.end_check || mj.passed_before_asking);
-            ++st.out.counters.diagnostics.eval_hess_calls;
-        }
-        limit_subproblem_step(st);
-        if (!detail::inner_reduce(detail::InnerPlace::kProjection, &inner_failures_, st.eqb.basis,
-                                  st.qp)) {
-            ++st.out.equality_basis.lift_refusals;
-            ++st.out.equality_basis.lift_refusal_sites.qp_projection;
-            refuse_equality_basis(st.eqb, st.out.equality_basis, seam.me());
-            drop_row_coordinate_carries(st);
-        }
-        st.subproblem_is_stale = false;
-        st.qp_built = true;
+        build_major_subproblem(st, mj, seam, detail::InnerPlace::kProjection);
     }
     // x HAS PASSED THE TEST: a Hessian that is not finite, or that raised an EvaluationError, ends
     // the solve there, and neither another point nor other multipliers are looked for. It rejects

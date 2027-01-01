@@ -2956,6 +2956,11 @@ class SqpSolverImpl {
                                                       AssemblyEvalSeam &seam, Index iter,
                                                       std::optional<SqpMajorRow> &row_at_xk);
 
+    /// Builds this major's subproblem at the current iterate and reduces it with the retained
+    /// equality basis; `place` names this build for the inner boundary.
+    void build_major_subproblem(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                detail::InnerPlace place);
+
     /// Builds the subproblem where the iterate has moved.
     std::optional<MajorOutcome> refresh_subproblem(SolveState &st, MajorState &mj,
                                                    AssemblyEvalSeam &seam, Index iter);

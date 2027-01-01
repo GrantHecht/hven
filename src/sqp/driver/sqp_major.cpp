@@ -864,20 +864,7 @@ SqpSolverImpl::check_subproblem_data(SolveState &st, MajorState &mj, AssemblyEva
         if (row_at_xk) {
             row_at_xk = mj.row;
         }
-        if (opts_.hessian_mode == SqpHessianMode::kLbfgsDamped) {
-            st.qp = build_qn_subproblem(st, mj.kkt, seam);
-        } else {
-            st.qp = build_exact_subproblem(st, seam, mj.end_check || mj.passed_before_asking);
-            ++st.out.counters.diagnostics.eval_hess_calls;
-        }
-        limit_subproblem_step(st);
-        if (!detail::inner_reduce(detail::InnerPlace::kProjectionMovedPoint, &inner_failures_,
-                                  st.eqb.basis, st.qp)) {
-            ++st.out.equality_basis.lift_refusals;
-            ++st.out.equality_basis.lift_refusal_sites.qp_projection;
-            refuse_equality_basis(st.eqb, st.out.equality_basis, seam.me());
-            drop_row_coordinate_carries(st);
-        }
+        build_major_subproblem(st, mj, seam, detail::InnerPlace::kProjectionMovedPoint);
     }
 
     // A NON-FINITE SUBPROBLEM: no kernel is called on it. The model's
