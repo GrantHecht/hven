@@ -733,9 +733,9 @@ experimental options).*
       Repeated runs of one program on one QP did not all end with the same status; with one thread
       they did.
     - *Linux and Windows, Intel MKL:* the same is possible in principle; not measured for this entry.
-    - The active-set kernel (the SQP default) factors the reduced Hessian, exact or quasi-Newton,
-      with the library's dense Cholesky at `common.threads`, so its results can depend on that count
-      as well.
+    - With MKL, the active-set kernel (the SQP default) factors the reduced Hessian, exact or
+      quasi-Newton, with the library's dense Cholesky at `common.threads`, so its results can depend
+      on that count as well.
 
     *Today:* use one thread where runs must agree.
     - With MKL, set `common.threads = 1`. Both engines default it to 0: the interior-point engine
@@ -746,8 +746,10 @@ experimental options).*
       `linear.ordering = kNestedDissection` (the default). Do not expect the same digits after a
       change of `common.threads`, and results repeat across machines only with a count that is
       set: hven hands the resolved count to MKL as the count to reproduce.
-    - On macOS, set the environment variable `VECLIB_MAXIMUM_THREADS=1` before the program starts.
-      Do not rely on `common.threads` there: the factorization stores it and does not apply it.
+    - On macOS, set the environment variable `VECLIB_MAXIMUM_THREADS=1` before the program starts,
+      and `common.threads = 1` as well. The sparse factorization takes its count from the variable;
+      before macOS 15 the interior-point engine overwrites the variable with `common.threads`
+      (as the code reads; not observed).
 
     One thread removes this cause, not every difference: the last digits, and in rare cases a
     counter, can still differ between two runs ([concurrency.md](concurrency.md),

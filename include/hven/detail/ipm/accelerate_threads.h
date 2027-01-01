@@ -21,9 +21,12 @@
 // it here: the startup initialization, the per-solve repair of a lingering
 // single-thread pin, and Jet's per-worker pin.
 //
-// Whether these BLAS controls govern Accelerate's Sparse routines at all
-// remains unobserved; the mechanism is retained because dropping it would be a
-// new, unexplained behavior change, not because its reach has been measured.
+// What they reach, observed on Apple silicon with macOS 27: the thread count of
+// Accelerate's Sparse factorization followed VECLIB_MAXIMUM_THREADS as it was at
+// the first dense BLAS or sparse call in the process, so the value that
+// ensure_accelerate_initialized() writes reaches it. BLASSetThreading, or a
+// setenv() after that call, did not change it. BLASSetThreading reached dense
+// BLAS. Other systems are unobserved (docs/concurrency.md, exception 3).
 
 #include <cstdlib>
 #include <optional>

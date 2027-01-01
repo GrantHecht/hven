@@ -57,8 +57,8 @@ namespace hven::linear::detail {
 // inside a scope and catches outside it. The session throw seam once registered
 // for that job was declined and RETIRED -- see `docs/testing.md`.
 //
-// ON APPLE THIS IS A NO-OP -- UNOBSERVED. A count is STORED by every hven
-// factor on Apple and applied to nothing; no Apple value is estimated anywhere.
+// ON APPLE THIS IS A NO-OP. A count is STORED by every hven factor on Apple and
+// applied to nothing (docs/concurrency.md, exception 3).
 // The interior-point solver's driver-level thread setting is restored on exit
 // by AccelerateThreadScope on macOS 15+.
 class MklThreadScope {

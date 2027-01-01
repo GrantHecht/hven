@@ -55,7 +55,9 @@ namespace hven {
 struct IpmLinearOptions {
     /// Fill-reducing ordering of the KKT factorization.
     ///
-    /// Default `kNestedDissection`.
+    /// Default `kNestedDissection`. On macOS, the analysis with
+    /// `kParallelNestedDissection` can wait until other work in the process leaves the
+    /// system's thread pool.
     IpmOrdering ordering = IpmOrdering::kNestedDissection;
     /// WORK IN PROGRESS — kOneByOne (kTwoByTwo, the default, is not), at this engine's level: never
     /// run in an interior-point solve test, and no interior-point role is established (pending the
