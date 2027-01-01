@@ -36,6 +36,7 @@
 #include <hven/detail/qp/working_set.h>
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
+#include <hven/detail/solver/iteration_callback_slot.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/solver/solve_in_flight.h>
 #include <hven/detail/sqp/asked_subproblems.h>
@@ -1200,36 +1201,15 @@ class SqpSolverImpl {
     void clear_call_records();
 
     // --- The callback for each iteration ---
-    /// @brief See SqpSolver::set_iteration_callback(). During a solve the change waits: made in the
-    ///        callback, until that returns; made elsewhere, such as in a trace sink, until the next
-    ///        solve.
+    /// @brief See SqpSolver::set_iteration_callback() and IterationCallbackSlot::set().
     void set_iteration_callback(IterationCallback cb,
                                 IterationPayload payload = kDefaultIterationPayload,
                                 CallbackScope scope = CallbackScope::kTopLevel) {
-        // An empty function is the same as clear_iteration_callback(), which also resets the
-        // payload and the scope.
-        const IterationPayload effective = cb ? payload : kDefaultIterationPayload;
-        const CallbackScope effective_scope = cb ? scope : CallbackScope::kTopLevel;
-        if (callback_in_flight_ || solve_in_flight_) {
-            pending_callback_ = std::move(cb);
-            pending_payload_ = effective;
-            pending_scope_ = effective_scope;
-            // There is one place for a waiting change, also for clear_iteration_callback(): the
-            // last call counts. A callback that runs for a restoration phase runs through this
-            // object, so `callback_in_flight_` is set here for it too.
-            pending_callback_at_entry_ = !callback_in_flight_;
-            return;
-        }
-        // A change can still be waiting after a callback that threw. It is older than this call.
-        pending_callback_.reset();
-        pending_callback_at_entry_ = false;
-        iteration_callback_ = std::move(cb);
-        iteration_payload_ = effective;
-        iteration_scope_ = effective_scope;
+        own_callback_.set(std::move(cb), payload, scope, solve_in_flight_);
     }
 
     /// @brief The scope of the callback in force, or kTopLevel.
-    CallbackScope iteration_scope() const noexcept { return iteration_scope_; }
+    CallbackScope iteration_scope() const noexcept { return own_callback_.scope(); }
 
     /// @brief The problem in whose rows an event's `lambda` is given; null: in the solver's own,
     ///        equalities first. The public handle sets it for one solve.
@@ -1248,24 +1228,10 @@ class SqpSolverImpl {
 
     /// @brief The payload of the callback in force, or the default. A change that waits does not
     ///        show yet.
-    IterationPayload iteration_payload() const noexcept { return iteration_payload_; }
+    IterationPayload iteration_payload() const noexcept { return own_callback_.payload(); }
     /// @brief Removes the callback and resets its payload and scope. During a solve it waits as in
     ///        set_iteration_callback().
-    void clear_iteration_callback() {
-        if (callback_in_flight_ || solve_in_flight_) {
-            pending_callback_ = IterationCallback{};
-            pending_payload_ = kDefaultIterationPayload;
-            pending_scope_ = CallbackScope::kTopLevel;
-            pending_callback_at_entry_ = !callback_in_flight_;
-            return;
-        }
-        // As in set_iteration_callback().
-        pending_callback_.reset();
-        pending_callback_at_entry_ = false;
-        iteration_callback_ = nullptr;
-        iteration_payload_ = kDefaultIterationPayload;
-        iteration_scope_ = CallbackScope::kTopLevel;
-    }
+    void clear_iteration_callback() { set_iteration_callback({}); }
 
     const SqpOptions &options() const noexcept { return opts_; }
 
@@ -2026,13 +1992,6 @@ class SqpSolverImpl {
     void fire_iteration_event(SolveState &st, const SqpMajorRow &exported, const MajorState &mj,
                               const IterationRecord &record);
 
-    /// Calls the callback. A change that it makes to itself is applied when it has returned.
-    CallbackAction invoke_iteration_callback(const IterationEvent &event);
-
-    /// Applies a change of the callback that was made while it could not be: after the callback,
-    /// or, with `at_solve_entry`, at the start of the next solve.
-    void apply_pending_iteration_callback(bool at_solve_entry = false);
-
     // Refuses an assembly built for another `infinite_bound` than that of this solve, because an
     // assembly reads its bounds once. Notes how many bounds count as absent.
     void adopt_assembly_threshold(const NlpModelAssembly &nlp_assembly);
@@ -2563,6 +2522,9 @@ class SqpSolverImpl {
         RestorationStallWindow *stall = nullptr;
         Index stall_offset = 0;
         bool stall_fired = false;
+        // Shows an event of the phase to the callback of the solve around it. Empty outside a
+        // phase.
+        std::function<CallbackAction(const IterationEvent &)> show_event;
     };
     PhaseInputs phase_;
 
@@ -2585,14 +2547,11 @@ class SqpSolverImpl {
     // point; else 0. Set before solve_impl, which writes it into the result.
     Index payload_polish_ignored_ = 0;
 
-    // The callback of the caller; empty: none. The solver of a restoration phase gets one that
-    // passes its events on to this one.
-    IterationCallback iteration_callback_;
+    // The callback of the caller. The solver of a restoration phase reads that of the solve
+    // around it.
+    IterationCallbackSlot own_callback_;
+    IterationCallbackSlot *callback_ = &own_callback_;
 
-    // What it wants to see, which is all that is prepared for it.
-    IterationPayload iteration_payload_ = kDefaultIterationPayload;
-    // Whether it is called in a restoration phase too.
-    CallbackScope iteration_scope_ = CallbackScope::kTopLevel;
     // The problem in whose rows an event's `lambda` is given, or null: in the solver's own,
     // equalities first.
     const Problem *callback_rows_ = nullptr;
@@ -2600,22 +2559,6 @@ class SqpSolverImpl {
     Vec event_lambda_scratch_;
     Vec event_g_scratch_;
     Vec event_violation_scratch_;
-
-    // True while the callback runs. A change of it then waits in `pending_callback_`; an empty
-    // function there means "remove it".
-    bool callback_in_flight_ = false;
-    std::optional<IterationCallback> pending_callback_;
-    // The payload and the scope that wait with it.
-    IterationPayload pending_payload_ = kDefaultIterationPayload;
-    CallbackScope pending_scope_ = CallbackScope::kTopLevel;
-    // The solver of the restoration phase that is running, or null. Not owned. For
-    // push_payload_to_restoration_sub().
-    SqpSolverImpl *restoration_sub_ = nullptr;
-    // Gives `iteration_payload_` to that solver.
-    void push_payload_to_restoration_sub();
-    // The waiting change was made outside the callback: it is applied at the next solve, not after
-    // the callback.
-    bool pending_callback_at_entry_ = false;
 
     // When the running call began, for IterationEvent::elapsed_seconds.
     std::chrono::steady_clock::time_point entry_time_{};

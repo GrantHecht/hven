@@ -574,15 +574,14 @@ SqpSolverImpl::caller_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &se
 void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
     // Only what the callback asks for. The measures need the point in the caller's units too, so it
     // is made for them even where it is not shown.
-    const bool want_vectors =
-        iteration_callback_ && payload_requests(iteration_payload_, IterationPayload::kVectors);
-    const bool want_diagnostics =
-        iteration_callback_ && payload_requests(iteration_payload_, IterationPayload::kDiagnostics);
-    const bool want_constraints =
-        iteration_callback_ && payload_requests(iteration_payload_, IterationPayload::kConstraints);
-    const bool want_sides =
-        iteration_callback_ &&
-        payload_requests(iteration_payload_, IterationPayload::kBoundMultipliers);
+    const bool shown = callback_->shows(is_restoration_sub_driver_);
+    const auto wants = [this, shown](IterationPayload part) {
+        return shown && payload_requests(callback_->payload(), part);
+    };
+    const bool want_vectors = wants(IterationPayload::kVectors);
+    const bool want_diagnostics = wants(IterationPayload::kDiagnostics);
+    const bool want_constraints = wants(IterationPayload::kConstraints);
+    const bool want_sides = wants(IterationPayload::kBoundMultipliers);
     auto snapshot_populated = [&mj] {
         return mj.event_x.size() != 0 || mj.event_lambda_e.size() != 0 ||
                mj.event_lambda_i.size() != 0 || mj.event_z.size() != 0 || mj.event_ce.size() != 0 ||
@@ -599,7 +598,7 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
             mj.event_ci.resize(0);
         }
     };
-    if (iteration_callback_) {
+    if (shown) {
         // NaN means "not asked for" or "not measured". A 0 would look converged.
         mj.event_diag = detail::DeclaredDiagnostics{};
         mj.event_rows_measured = false;
@@ -625,7 +624,7 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
             mj.event_diag = cp.diag;
             mj.event_diag_taken = mj.kkt.finite;
         }
-    } else if (iteration_callback_) {
+    } else if (shown) {
         drop_snapshot();
     } else if (snapshot_populated()) {
         // Without a callback nothing is copied; this tests it.
@@ -733,7 +732,8 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
     if (ipqp_trace_ != nullptr) {
         emit_trace_iter(record);
     }
-    if (iteration_callback_) {
+    const bool shown = callback_->shows(is_restoration_sub_driver_);
+    if (shown) {
         fire_iteration_event(st, exported, mj, record);
     }
     if (st.record.best.snap_row == static_cast<Index>(st.record.out.history.size())) {
@@ -770,7 +770,7 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
                         st.record.out.history.size(), st.record.rows_pushed));
     }
     // And nothing else may call the callback.
-    if (iteration_callback_ && st.record.events_fired != st.record.rows_pushed) {
+    if (shown && st.record.events_fired != st.record.rows_pushed) {
         throw std::logic_error(
             fmt::format("SqpSolver::solve: {} iteration events fired against {} history rows -- "
                         "something other than push_history called the iteration callback",
@@ -834,21 +834,19 @@ std::string SqpSolverImpl::interrupt_detail(const RestorationState &restoration)
 // may have moved since.
 void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &exported,
                                          const MajorState &mj, const IterationRecord &record) {
-    if (!iteration_callback_) {
-        return;
-    }
-    // A callback in a restoration phase can ask for more after this row was measured. What was not
-    // taken stays empty; the next row has it.
-    const bool want_vectors =
-        payload_requests(iteration_payload_, IterationPayload::kVectors) && mj.event_x.size() != 0;
+    const auto wants = [this](IterationPayload part) {
+        return callback_->wants(part, is_restoration_sub_driver_);
+    };
+    // The payload can have changed since this row was measured. What is no longer asked for is
+    // left out; what was not taken stays empty, and the next row has it.
+    const bool want_vectors = wants(IterationPayload::kVectors) && mj.event_x.size() != 0;
     if (want_vectors) {
         detail::compose_event_lambda(callback_rows_, mj.event_lambda_e, mj.event_lambda_i,
                                      event_lambda_scratch_);
     } else {
         event_lambda_scratch_.resize(0);
     }
-    const bool want_rows = payload_requests(iteration_payload_, IterationPayload::kConstraints) &&
-                           mj.event_rows_measured;
+    const bool want_rows = wants(IterationPayload::kConstraints) && mj.event_rows_measured;
     if (want_rows) {
         detail::compose_event_rows(callback_rows_, mj.event_x, mj.event_ce, mj.event_ci,
                                    event_g_scratch_, event_violation_scratch_);
@@ -856,27 +854,26 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
         event_g_scratch_.resize(0);
         event_violation_scratch_.resize(0);
     }
-    const bool want_sides =
-        payload_requests(iteration_payload_, IterationPayload::kBoundMultipliers) &&
-        mj.event_z.size() != 0;
+    const bool want_sides = wants(IterationPayload::kBoundMultipliers) && mj.event_z.size() != 0;
     Vec z_lower, z_upper;
     if (want_sides) {
         detail::split_bound_multipliers(mj.event_z, z_lower, z_upper);
     }
     const Vec no_vector;
+    const detail::DeclaredDiagnostics diag =
+        wants(IterationPayload::kDiagnostics) ? mj.event_diag : detail::DeclaredDiagnostics{};
     IterationEvent event{
         .iteration = static_cast<Index>(st.record.out.history.size()),
         .event_index = event_count_++,
         .recovering = false,
         .f = exported.f,
-        .stationarity = mj.event_diag.stationarity,
-        .feasibility =
-            detail::combine_feasibility(mj.event_diag.feasibility_e, mj.event_diag.feasibility_i),
-        .complementarity = mj.event_diag.complementarity,
+        .stationarity = diag.stationarity,
+        .feasibility = detail::combine_feasibility(diag.feasibility_e, diag.feasibility_i),
+        .complementarity = diag.complementarity,
         .step_norm = record.step_norm,
         .elapsed_seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - entry_time_).count(),
-        .x = mj.event_x,
+        .x = want_vectors ? mj.event_x : no_vector,
         .lambda = event_lambda_scratch_,
         .z = want_vectors ? mj.event_z : no_vector,
         .g = event_g_scratch_,
@@ -888,56 +885,11 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
     };
     event.sqp->depth = 0; // run_phase sets the depth of a phase's events
     ++st.record.events_fired;
-    if (const CallbackAction action = invoke_iteration_callback(event);
-        action != CallbackAction::kContinue) {
+    const CallbackAction action =
+        phase_.show_event ? phase_.show_event(event) : callback_->call(event);
+    if (action != CallbackAction::kContinue) {
         st.limits.interrupted = true;
         st.limits.stop_return_best = action == CallbackAction::kStopReturnBest;
-    }
-}
-
-// The only call of the callback. A callback that replaces or removes itself would destroy the
-// function that is running, so the change waits until the call has returned. After an exception it
-// waits for the next solve, because to make it can throw.
-CallbackAction SqpSolverImpl::invoke_iteration_callback(const IterationEvent &event) {
-    callback_in_flight_ = true;
-    CallbackAction action = CallbackAction::kContinue;
-    try {
-        action = iteration_callback_(event);
-    } catch (...) {
-        callback_in_flight_ = false;
-        throw;
-    }
-    callback_in_flight_ = false;
-    apply_pending_iteration_callback();
-    return action;
-}
-
-void SqpSolverImpl::apply_pending_iteration_callback(bool at_solve_entry) {
-    if (!pending_callback_.has_value()) {
-        return;
-    }
-    // A change made by a trace sink waits for the next solve, also if a callback returns before
-    // that.
-    if (pending_callback_at_entry_ && !at_solve_entry) {
-        return;
-    }
-    iteration_callback_ = std::move(*pending_callback_);
-    // What a callback asks for belongs to that callback.
-    iteration_payload_ = pending_payload_;
-    iteration_scope_ = pending_scope_;
-    pending_callback_.reset();
-    pending_payload_ = kDefaultIterationPayload;
-    pending_scope_ = CallbackScope::kTopLevel;
-    pending_callback_at_entry_ = false;
-    // If the callback was called for a phase, the phase's solver must know it for its next row.
-    push_payload_to_restoration_sub();
-}
-
-// Set at once and not kept waiting: it is a plain value, and the phase reads it when it measures
-// its next row.
-void SqpSolverImpl::push_payload_to_restoration_sub() {
-    for (SqpSolverImpl *sub = restoration_sub_; sub != nullptr; sub = sub->restoration_sub_) {
-        sub->iteration_payload_ = iteration_payload_;
     }
 }
 

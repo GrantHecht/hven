@@ -4,6 +4,10 @@
 
 #### What changes for you
 
+- SQP: clearing the iteration callback from inside it during a feasibility restoration no longer
+  makes `solve()` throw `std::bad_function_call`, and asking for a smaller payload (or the top
+  level only) from inside the callback now holds from the next event, restoration included.
+- SQP with column scaling: a `SolveBudget` below 1 is now refused before your model is evaluated.
 - Interior-point engine, experimental `ipm.relax_inequality_rows`: a solve no longer ends `optimal`
   when an inequality row is violated, as you declared it, by more than `feasibility_tol`. The row
   relaxation is capped by `feasibility_tol`, and a refused point's message says why.

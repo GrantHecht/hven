@@ -252,7 +252,9 @@ class SqpSolver {
     ///
     /// Setting or clearing from inside the callback is safe: the change is
     /// deferred until the invocation returns, or failing that to the next
-    /// solve entry. One slot serves each setter and the last write wins.
+    /// solve entry. One slot serves each setter and the last write wins. A change
+    /// made from a trace sink, or from the model while the iterations run, takes
+    /// effect at the next solve.
     ///
     /// @param payload Which parts of `IterationEvent` the consumer reads; the
     ///        solver prepares nothing else (see `IterationPayload`); the default
@@ -260,9 +262,10 @@ class SqpSolver {
     ///        callable, parked through the same in-flight guard, reset to that
     ///        default by
     ///        `clear_iteration_callback()` and by passing an empty callable,
-    ///        and, under `kIncludeRestoration`, forwarded into a restoration
-    ///        sub-solve with the callback itself. A mask changed from inside a
-    ///        callback takes effect at the next event, at any depth.
+    ///        and in force with it at every depth. A mask changed from inside a
+    ///        callback takes effect at the next event, at any depth: parts no
+    ///        longer asked for are left out at once, while rows of the caller
+    ///        measured before the change can lack parts that are new in the mask.
     /// @param scope `kTopLevel` (the default) shows the callback only the
     ///        caller's own rows (`sqp->depth` 0); the restoration sub-solves run
     ///        without it. `kIncludeRestoration` also delivers their rows,

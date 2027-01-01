@@ -243,7 +243,7 @@ SqpSolverImpl::solve_at_entry(NlpModelAssembly &nlp_assembly, const Vec &x0, Sol
     event_count_ = 0;
     // An iteration callback that was set during the last solve and is not in effect yet takes
     // effect here, before anything reads it.
-    apply_pending_iteration_callback(/*at_solve_entry=*/true);
+    own_callback_.begin_solve();
     // The seam evaluates the assembly. The assembly itself goes along too, because a restoration
     // phase builds its model from it.
     adopt_assembly_threshold(nlp_assembly);
@@ -411,7 +411,6 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
     solve_in_flight_ = true;
     const OnExit solve_guard{[this] { solve_in_flight_ = false; }};
     clear_call_records();
-    validate(budget);
 
     // The arguments are tested before the first trace line: a refused call writes none.
     const Index n = seam.n();
@@ -588,7 +587,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
     }};
     st.record.best_armed =
         opts_.common.return_best != ReturnBest::kNever ||
-        (!is_restoration_sub_driver_ && (iteration_callback_ || budget.stop.stop_possible()));
+        (!is_restoration_sub_driver_ &&
+         (callback_->shows(/*in_restoration=*/false) || budget.stop.stop_possible()));
 
     // An exception that leaves this function, such as one out of a callback: the recorder keeps
     // what the solve has reached while `st` and the seam still exist, and the public handle makes a

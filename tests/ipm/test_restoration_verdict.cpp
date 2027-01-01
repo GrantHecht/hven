@@ -874,4 +874,50 @@ TEST(RestorationVerdict, AStallAtAFeasiblePointReturnsTheBestIterateWhenAsked) {
     EXPECT_TRUE(violation[1] <= violation[0] || violation[1] <= tol) << violation[1];
 }
 
+// The running callable stays alive until it returns, on an event of a restoration phase too.
+TEST(RestorationVerdict, ACallbackChangedOnARecoveringEventWaitsForTheCallToReturn) {
+    const double tol = 1e-6;
+    for (const bool replace : {false, true}) {
+        SCOPED_TRACE(replace ? "replaced" : "cleared");
+        const auto refusing = std::make_shared<RefusesRows>(300, 2.0 * tol);
+        hven::IpmSolver solver(entering_restoration(quiet(1.0, tol), tol));
+        std::weak_ptr<int> alive;
+        bool changed = false;
+        int after = 0, later = 0;
+        {
+            const auto owner = std::make_shared<int>(0);
+            alive = owner;
+            solver.set_iteration_callback([&, replace, owner](const hven::IterationEvent &e) {
+                if (e.iteration == 0)
+                    refusing->refusals = kRefusedTrials;
+                if (changed) {
+                    ++after;
+                } else if (e.recovering) {
+                    changed = true;
+                    // Locals: a change made at once would destroy this closure.
+                    const std::weak_ptr<int> watch = alive;
+                    hven::IpmSolver &running = solver;
+                    int &count = later;
+                    if (replace) {
+                        running.set_iteration_callback([&count](const hven::IterationEvent &) {
+                            ++count;
+                            return hven::CallbackAction::kContinue;
+                        });
+                    } else {
+                        running.clear_iteration_callback();
+                    }
+                    EXPECT_FALSE(watch.expired()) << "the running callable was destroyed";
+                }
+                return hven::CallbackAction::kContinue;
+            });
+        }
+        hven::Problem problem(refusing);
+        (void)solver.solve(problem, Eigen::VectorXd::Zero(1));
+        ASSERT_TRUE(changed) << "PREMISE: a recovering event";
+        EXPECT_TRUE(alive.expired());
+        EXPECT_EQ(after, 0);
+        EXPECT_EQ(later > 0, replace);
+    }
+}
+
 } // namespace
