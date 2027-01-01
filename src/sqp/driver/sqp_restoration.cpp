@@ -130,6 +130,308 @@ template <class F> class OnUnwind {
 
 } // namespace
 
+void SqpSolverImpl::note_exit(SolveState &st, Index iter, const char *exit_s,
+                              std::optional<double> violation) {
+    st.resto.entry_open = false;
+    emit_message([&] {
+        MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationExited, iter);
+        m.s = exit_s;
+        m.a = violation;
+        m.b = opts_.common.feasibility_tol;
+        m.severity = std::string_view(exit_s) == "resumed" ? MessageSeverity::kNotice
+                                                           : MessageSeverity::kWarning;
+        return m;
+    });
+}
+
+void SqpSolverImpl::fold_phase(SolveState &st, const SqpResult &phase,
+                               const RestorationModel &wrapper) {
+    // EVERY WORK counter the sub-solve moved is folded in: the
+    // work was spent (the SOC/elastic convention, ported). Its
+    // majors are the ONE work quantity that gets its own field
+    // rather than joining major_iters -- see SqpCounters.
+    //
+    // steps_accepted AND rejected_steps ARE DELIBERATELY NOT
+    // FOLDED, and that is not an omission: they do not measure
+    // work, they describe WHAT HAPPENED TO THE CALLER'S ITERATE
+    // (how many times it moved, how many times the radius shrank
+    // under it). The sub-solve's acceptances move a point in the
+    // WRAPPER's variables, on a different objective; adding them
+    // would make steps_accepted stop being "the number of times
+    // x moved" -- which is exactly what SqpCounters promises and
+    // what the major_iters identity there is written against.
+    st.out.counters.restoration_iters += phase.counters.major_iters;
+    st.out.counters.qp_minor_iters += phase.counters.qp_minor_iters;
+    fold_walk_work(st.out.counters, phase.counters);
+    st.row_work_base_minor += phase.counters.qp_minor_iters; // I19-1: not this row's work
+    st.row_work_base_fact += phase.counters.factorizations;
+    detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
+    detail::fold_qp_second_order_counters(st.out.counters, phase.counters);
+    detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics,
+                                            phase.counters.diagnostics);
+    {
+        // The peak is a maximum, not a sum: the store's fold adds slots.
+        const Index list_peak = std::max(
+            detail::exp_slot(st.out.counters.diagnostics.experimental,
+                             detail::kExpSlotSqpUnjudgedQpListPeak),
+            detail::ExperimentalCounterAccess::slot(phase.counters.diagnostics.experimental,
+                                                    detail::kExpSlotSqpUnjudgedQpListPeak));
+        const Index peak = std::max(
+            detail::exp_slot(st.out.counters.diagnostics.experimental,
+                             detail::kExpSlotSqpBoxProjectionPeakChangeEps),
+            detail::ExperimentalCounterAccess::slot(phase.counters.diagnostics.experimental,
+                                                    detail::kExpSlotSqpBoxProjectionPeakChangeEps));
+        st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
+        detail::exp_slot(st.out.counters.diagnostics.experimental,
+                         detail::kExpSlotSqpBoxProjectionPeakChangeEps) = peak;
+        detail::exp_slot(st.out.counters.diagnostics.experimental,
+                         detail::kExpSlotSqpUnjudgedQpListPeak) = list_peak;
+    }
+    st.out.counters.dense_solve_residual_refusals += phase.counters.dense_solve_residual_refusals;
+    // THE SUBPROBLEM-EXIT GROUP'S WORK HALF FOLDS, on the
+    // qp_minor_iters argument: all three count QP SOLVES, and the sub-solve's
+    // subproblems are QP solves this solve caused. Its ROUTING half --
+    // qp_failures_routed and qp_failures_in_a_row_peak -- does NOT fold, on
+    // rejected_steps' argument two paragraphs above: those two describe what
+    // happened to the CALLER's iterate, and a radius shrunk under the
+    // feasibility wrapper's own point is not that.
+    st.out.counters.diagnostics.qp_maxiter_exits += phase.counters.diagnostics.qp_maxiter_exits;
+    st.out.counters.diagnostics.qp_numerical_exits += phase.counters.diagnostics.qp_numerical_exits;
+    st.out.counters.diagnostics.qp_cap_retries += phase.counters.diagnostics.qp_cap_retries;
+    st.out.counters.diagnostics.qp_retry_rung_shrink +=
+        phase.counters.diagnostics.qp_retry_rung_shrink;
+    st.out.counters.diagnostics.qp_retry_rung_cold += phase.counters.diagnostics.qp_retry_rung_cold;
+    st.out.counters.diagnostics.qp_retry_rung_algebra +=
+        phase.counters.diagnostics.qp_retry_rung_algebra;
+    st.out.counters.diagnostics.qp_retry_rung_regularization +=
+        phase.counters.diagnostics.qp_retry_rung_regularization;
+    st.out.counters.diagnostics.qp_retry_replays += phase.counters.diagnostics.qp_retry_replays;
+    st.out.counters.diagnostics.qp_failure_box_projections +=
+        phase.counters.diagnostics.qp_failure_box_projections;
+    st.out.counters.diagnostics.trust_region_floor_exits +=
+        phase.counters.diagnostics.trust_region_floor_exits;
+    st.out.counters.diagnostics.soc_qp_iteration_limits +=
+        phase.counters.diagnostics.soc_qp_iteration_limits;
+    st.out.counters.diagnostics.qp_failure_steps_judged +=
+        phase.counters.diagnostics.qp_failure_steps_judged;
+    st.out.counters.diagnostics.qp_failure_steps_accepted +=
+        phase.counters.diagnostics.qp_failure_steps_accepted;
+    st.out.counters.diagnostics.nonfinite_subproblems +=
+        phase.counters.diagnostics.nonfinite_subproblems;
+    st.out.counters.diagnostics.nonfinite_box_projections +=
+        phase.counters.diagnostics.nonfinite_box_projections;
+    st.out.counters.nonfinite_step_rollbacks += phase.counters.nonfinite_step_rollbacks;
+    st.out.counters.diagnostics.elastic_last_rung_fallbacks +=
+        phase.counters.diagnostics.elastic_last_rung_fallbacks;
+    // THE EXCURSION RECORD DOES NOT FOLD AND CANNOT: this sub-solve
+    // runs with `allow_restoration_` false, so its own `restoration_entries` is
+    // structurally 0 and its four absolutes are untouched defaults. Folding a
+    // guaranteed zero would only suggest it might not be one -- the
+    // full-step-mode counters' argument, a few lines below.
+    st.out.counters.soc_steps += phase.counters.soc_steps;
+    st.out.counters.diagnostics.soc_applied += phase.counters.diagnostics.soc_applied;
+    st.out.counters.diagnostics.soc_qp_infeasible += phase.counters.diagnostics.soc_qp_infeasible;
+    st.out.counters.diagnostics.soc_rejected += phase.counters.diagnostics.soc_rejected;
+    st.out.counters.elastic_activations += phase.counters.elastic_activations;
+    st.out.counters.diagnostics.elastic_escalations +=
+        phase.counters.diagnostics.elastic_escalations;
+    // The fallback partition folds exactly as the two above do, so the identities stay
+    // stated over a WHOLE solve. Today the five are identically zero here: restoration
+    // runs at kWalk (`ropts.qp_mode`), which never reaches the certified fallback.
+    st.out.counters.diagnostics.elastic_from_ipqp_escape +=
+        phase.counters.diagnostics.elastic_from_ipqp_escape;
+    st.out.counters.diagnostics.ipqp_suspicion_disproved +=
+        phase.counters.diagnostics.ipqp_suspicion_disproved;
+    st.out.counters.diagnostics.ipqp_fallback_rung_b +=
+        phase.counters.diagnostics.ipqp_fallback_rung_b;
+    st.out.counters.diagnostics.elastic_rho0_ceiling_hits +=
+        phase.counters.diagnostics.elastic_rho0_ceiling_hits;
+    st.out.counters.diagnostics.elastic_floor_retries +=
+        phase.counters.diagnostics.elastic_floor_retries;
+    // The VALUES-only counters ARE folded, exactly like every other
+    // WORK counter above (qp_minor_iters, factorizations, ...):
+    // the sub-solve's own solve_impl runs through the SAME three
+    // call sites the values/full split exists for, so its
+    // split is real work spent evaluating `feasibility`, not a
+    // property of the WRAPPER's variables the way steps_accepted/
+    // rejected_steps are (see the note just below for that
+    // distinction).
+    st.out.counters.evals_full += phase.counters.evals_full;
+    st.out.counters.diagnostics.evals_values += phase.counters.diagnostics.evals_values;
+    // AND THE REGULARIZED CURVATURE'S OWN READS OF h: values-only model
+    // queries the wrapper made for mu at a point whose rows it did not have in hand.
+    st.out.counters.diagnostics.evals_values += wrapper.curvature_residual_evals();
+    // The crash-basis counters ARE folded, for the same reason
+    // the values counters are and NOT for the reason the
+    // full-step pair below is omitted. The sub-solve inherits
+    // `crash_basis` from `opts_` like every other lever in ropts,
+    // it is COLD by construction (a fresh 2-arg solve()), and its
+    // own first subproblem therefore gets a crash basis of its
+    // own -- real seeding work, on the feasibility wrapper's
+    // geometry, that this solve caused. It is NOT identically
+    // zero and folding a live quantity is the only honest option:
+    // the restoration wrapper's slack columns start AT their own
+    // lower bound of 0, so a restoration entered with the lever
+    // on seeds every one of them.
+    st.out.counters.diagnostics.crash_seeded_rows += phase.counters.diagnostics.crash_seeded_rows;
+    st.out.counters.diagnostics.crash_seeded_bounds +=
+        phase.counters.diagnostics.crash_seeded_bounds;
+    // The SSN counters ARE folded, and for the exact OPPOSITE of the
+    // "identically zero, so folding it would only suggest it might not
+    // be" argument the next paragraph makes about the warm-start
+    // pair's counters. They are identically zero too --
+    // `ropts.qp_mode` is reset to kWalk above, so the sub-solve has no
+    // SSN kernel to run -- and folding them is what makes that reset
+    // OBSERVABLE FROM OUTSIDE. THE SIGN-SWEEP PAIR IS ZERO FOR A DIFFERENT
+    // REASON, because the sign sweep is NOT conditioned on qp_mode and
+    // does run on this sub-solve: it is zero because the sub-solve is a
+    // WALK solve, and an active-set price is non-negative by the walk's
+    // own drop rule, so there is nothing to clamp. With the fold in place a kSsn solve
+    // that entered restoration reports its main loop's SSN work and
+    // nothing else, and any future change that let the mode leak back
+    // in shows up here as a number instead of as silence. The fold
+    // also keeps the aggregate honest against the factorization fold
+    // above, which does NOT discriminate by kernel: without it,
+    // restoration-nested SSN work would contribute factorizations that
+    // `ssn_iters` denied, breaking sqp_solver_types.h's `ssn_iters <=
+    // factorizations` in the direction that hides work.
+    //
+    // DELETING THIS LINE IS AN EQUIVALENT MUTANT, AND SAYING SO IS
+    // NOT A HOLE IN THE TESTING -- it is the same statement as
+    // "the reset above works", read from the other side. Because
+    // `ropts.qp_mode` is kWalk, `phase.counters.ssn` is all-zero, so
+    // removing this fold changes no observable of the SHIPPED
+    // code. What it removes is a MEASUREMENT: it is only with this
+    // fold present that letting the mode leak back in moves
+    // `ssn_iters` (131 -> 140). The two mutations are therefore
+    // not independent, and the one that matters -- deleting the
+    // reset -- dies on this fixture with or without this line,
+    // since the folded FACTORIZATIONS move too (234 -> 247).
+    accumulate_ssn_counters(st.out.counters.diagnostics.ssn, phase.counters.diagnostics.ssn);
+    // AND THE IPQP TIER'S, folded for exactly the same reason and
+    // subject to exactly the same argument: `ropts.qp_mode` is kWalk,
+    // so `phase.counters.ipqp` is all-zero (bar the two min-folded alpha
+    // fields, which fold their +inf identity), and this line changes
+    // no observable of the shipped code. What it preserves is the
+    // MEASUREMENT: it is only with the fold present that letting the
+    // mode leak back in would move the tier's counters.
+    accumulate_ipqp_counters(st.out.counters.diagnostics.ipqp, phase.counters.diagnostics.ipqp);
+    // THE CURVATURE-SOURCE GROUP folds: eval_hess calls are work this solve
+    // caused, and the QN events are the sub-solve's own instance's.
+    fold_restoration_qn_counters(st.out.counters, phase.counters);
+    // The full-step-mode counters are deliberately absent from this
+    // fold, and they are absent because they are IDENTICALLY ZERO
+    // on the sub-solve: it runs the 2-arg solve() on a fresh
+    // driver, which is cold by construction, and the full-step
+    // mode never engages on a cold solve. Folding a guaranteed
+    // zero would only suggest it might not be one.
+    // THE PHASE'S CURVATURE SWITCHES fold as work: each is a sub-solve
+    // stopped at its first failed subproblem to be restarted on the regularized model.
+    st.out.counters.diagnostics.restoration_curvature_switches +=
+        phase.counters.diagnostics.restoration_curvature_switches;
+    // THE SUB-SOLVE'S REJECTED EVALUATIONS are this solve's: the
+    // feasibility wrapper evaluated the caller's model at them.
+    st.out.evaluation_errors.count += phase.evaluation_errors.count;
+    if (!phase.evaluation_errors.last_message.empty()) {
+        st.out.evaluation_errors.last_message = phase.evaluation_errors.last_message;
+    }
+}
+
+detail::FeasibilityGates SqpSolverImpl::gates_at(SolveState &st, MajorState &mj,
+                                                 AssemblyEvalSeam &seam, const Vec &x,
+                                                 const NlpEval &ev, const SqpKkt &kkt) {
+    detail::FeasibilityGates g{kkt.feasibility, std::numeric_limits<double>::quiet_NaN(),
+                               mj.caller_guard};
+    if (mj.caller_guard) {
+        g.caller = caller_scale_row_measures(seam.lower(), seam.upper(), ev, x, st.solve_scaling,
+                                             column_units_)
+                       .feasibility;
+    }
+    return g;
+}
+
+// relative_end_test.h at a restored point, in the caller's row units.
+detail::RelativeEndTest
+SqpSolverImpl::slope_against_the_rest(AssemblyEvalSeam &seam, const Vec &x, const NlpEval &ev,
+                                      const Vec &lambda_e, const Vec &lambda_i, const SpMatRM *W) {
+    NlpEval rows = ev;
+    seam.to_caller_scale(rows);
+    return detail::relative_end_test(rows.Je, rows.Ji, rows.ce, rows.ci, x, seam.lower(),
+                                     seam.upper(), lambda_e, lambda_i, opts_.common.feasibility_tol,
+                                     column_units_, W);
+}
+
+// The same with the priced rows' curvature, which only makes the test stricter: asked last, at
+// a point that passed everything else, since it costs one Hessian of the rows. Only the
+// caller's exact one is read; a quasi-Newton matrix says nothing about the rounding of a row's
+// value. One that throws or is not finite is counted as an evaluation error; the test has then
+// not run, and no verdict of infeasibility is given (model_unevaluated).
+bool SqpSolverImpl::may_be_rounding(SolveState &st, AssemblyEvalSeam &seam,
+                                    NlpModelAssembly &bridge, bool &model_unevaluated, const Vec &x,
+                                    const NlpEval &ev, const Vec &lambda_e, const Vec &lambda_i) {
+    if (opts_.hessian_mode != SqpHessianMode::kExact || !bridge.model().has_hessian()) {
+        return false;
+    }
+    SpMatRM W;
+    ++st.out.counters.diagnostics.eval_hess_calls;
+    try {
+        bridge.model().eval_hess_in_place(x, 0.0, lambda_e, Vec(lambda_i.cwiseMax(0.0)), W);
+    } catch (const EvaluationError &e) {
+        note_evaluation_error(st.out.evaluation_errors, e.what());
+        model_unevaluated = true;
+        return false;
+    }
+    if (!stored_values_finite(W)) {
+        note_evaluation_error(st.out.evaluation_errors, "non-finite Hessian at the restored point");
+        model_unevaluated = true;
+        return false;
+    }
+    return !slope_against_the_rest(seam, x, ev, lambda_e, lambda_i, &W).passes();
+}
+
+// The infeasible exit's own test at a restored point (detail::infeasible_exit_fault). The phase
+// ran on the caller's rows, so the prices are in their units; its x-block is the solve's.
+// It is the only test between a sub-solve that ran in scaled columns and the word.
+detail::InfeasibleExitFault SqpSolverImpl::exit_fault(SolveState &st, AssemblyEvalSeam &seam,
+                                                      const Vec &x, const NlpEval &ev,
+                                                      const Vec &lambda_e, const Vec &lambda_i,
+                                                      const Vec &z) {
+#ifdef HVEN_TESTING
+    if (detail::testing::SqpLadderSeam::refuse_restored_point) {
+        return detail::InfeasibleExitFault::kSlope;
+    }
+#endif
+    NlpEval rows = ev;
+    seam.to_caller_scale(rows);
+    Vec ones;
+    const Vec *factors =
+        caller_units_differ(st) ? &column_factors_or_ones(column_units_, st.n, ones) : nullptr;
+    return detail::infeasible_exit_fault(std::move(rows), x, seam.lower(), seam.upper(), lambda_e,
+                                         lambda_i, z, opts_.common.feasibility_tol,
+                                         opts_.common.optimality_tol, factors, column_units_);
+}
+
+// THE CLAIM IS ABOUT EVERY ROW. On a split solve the phase carried the retained rows only.
+// Where it would claim, a dropped row violated beyond the claim's margin (in the caller's
+// units) was never priced: there is no claim, and the phase goes on over every row from that
+// point. So it does from a lower point that the second-order check found over every row. One
+// that misses by one to two tolerances is counted by that check, after which the phase goes on
+// over every row too (below).
+double
+SqpSolverImpl::worst_dropped_row(SolveState &st, AssemblyEvalSeam &seam,
+                                 const std::optional<detail::EqualityRowSubsetModel> &resto_rows,
+                                 const NlpEval &ev) {
+    double worst = 0.0;
+    if (resto_rows) {
+        NlpEval rows = ev;
+        seam.to_caller_scale(rows);
+        for (const Index i : st.eqb.basis.dropped()) {
+            worst = std::max(worst, std::abs(rows.ce(i)));
+        }
+    }
+    return worst;
+}
+
 SqpSolverImpl::RestorationOutcome
 SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                  NlpModelAssembly &bridge, Index iter, RestorationCandidate cand,
@@ -218,19 +520,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         });
         st.resto.entry_open = true;
     }
-    const auto note_exit = [&](const char *exit_s, std::optional<double> violation) {
-        st.resto.entry_open = false;
-        emit_message([&] {
-            MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationExited, iter);
-            m.s = exit_s;
-            m.a = violation;
-            m.b = opts_.common.feasibility_tol;
-            m.severity = std::string_view(exit_s) == "resumed" ? MessageSeverity::kNotice
-                                                               : MessageSeverity::kWarning;
-            return m;
-        });
-    };
-
     // THE ENTRY'S OWNER ON AN EXCEPTION (resto-followup). An exception out of the phase -- a
     // callback's at a depth-1 event, a model's, an allocation's -- bypasses every `note_exit`
     // below, and would leave the trace with a `restoration_entered` that has no
@@ -243,7 +532,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // (`run_phase`).
     const OnUnwind close_entry_on_exception{[&] {
                                                 if (st.resto.entry_open) {
-                                                    note_exit("interrupted", std::nullopt);
+                                                    note_exit(st, iter, "interrupted",
+                                                              std::nullopt);
                                                 }
                                             },
                                             !continuation};
@@ -518,203 +808,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     bool phase_stalled = false;
     // The radius the last sub-solve of the phase ended with.
     double phase_end_radius = 0.0;
-    const auto fold_phase = [&](const SqpResult &phase, const RestorationModel &wrapper) {
-        // EVERY WORK counter the sub-solve moved is folded in: the
-        // work was spent (the SOC/elastic convention, ported). Its
-        // majors are the ONE work quantity that gets its own field
-        // rather than joining major_iters -- see SqpCounters.
-        //
-        // steps_accepted AND rejected_steps ARE DELIBERATELY NOT
-        // FOLDED, and that is not an omission: they do not measure
-        // work, they describe WHAT HAPPENED TO THE CALLER'S ITERATE
-        // (how many times it moved, how many times the radius shrank
-        // under it). The sub-solve's acceptances move a point in the
-        // WRAPPER's variables, on a different objective; adding them
-        // would make steps_accepted stop being "the number of times
-        // x moved" -- which is exactly what SqpCounters promises and
-        // what the major_iters identity there is written against.
-        st.out.counters.restoration_iters += phase.counters.major_iters;
-        st.out.counters.qp_minor_iters += phase.counters.qp_minor_iters;
-        fold_walk_work(st.out.counters, phase.counters);
-        st.row_work_base_minor += phase.counters.qp_minor_iters; // I19-1: not this row's work
-        st.row_work_base_fact += phase.counters.factorizations;
-        detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
-        detail::fold_qp_second_order_counters(st.out.counters, phase.counters);
-        detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics,
-                                                phase.counters.diagnostics);
-        {
-            // The peak is a maximum, not a sum: the store's fold adds slots.
-            const Index list_peak = std::max(
-                detail::exp_slot(st.out.counters.diagnostics.experimental,
-                                 detail::kExpSlotSqpUnjudgedQpListPeak),
-                detail::ExperimentalCounterAccess::slot(phase.counters.diagnostics.experimental,
-                                                        detail::kExpSlotSqpUnjudgedQpListPeak));
-            const Index peak =
-                std::max(detail::exp_slot(st.out.counters.diagnostics.experimental,
-                                          detail::kExpSlotSqpBoxProjectionPeakChangeEps),
-                         detail::ExperimentalCounterAccess::slot(
-                             phase.counters.diagnostics.experimental,
-                             detail::kExpSlotSqpBoxProjectionPeakChangeEps));
-            st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
-            detail::exp_slot(st.out.counters.diagnostics.experimental,
-                             detail::kExpSlotSqpBoxProjectionPeakChangeEps) = peak;
-            detail::exp_slot(st.out.counters.diagnostics.experimental,
-                             detail::kExpSlotSqpUnjudgedQpListPeak) = list_peak;
-        }
-        st.out.counters.dense_solve_residual_refusals +=
-            phase.counters.dense_solve_residual_refusals;
-        // THE SUBPROBLEM-EXIT GROUP'S WORK HALF FOLDS, on the
-        // qp_minor_iters argument: all three count QP SOLVES, and the sub-solve's
-        // subproblems are QP solves this solve caused. Its ROUTING half --
-        // qp_failures_routed and qp_failures_in_a_row_peak -- does NOT fold, on
-        // rejected_steps' argument two paragraphs above: those two describe what
-        // happened to the CALLER's iterate, and a radius shrunk under the
-        // feasibility wrapper's own point is not that.
-        st.out.counters.diagnostics.qp_maxiter_exits += phase.counters.diagnostics.qp_maxiter_exits;
-        st.out.counters.diagnostics.qp_numerical_exits +=
-            phase.counters.diagnostics.qp_numerical_exits;
-        st.out.counters.diagnostics.qp_cap_retries += phase.counters.diagnostics.qp_cap_retries;
-        st.out.counters.diagnostics.qp_retry_rung_shrink +=
-            phase.counters.diagnostics.qp_retry_rung_shrink;
-        st.out.counters.diagnostics.qp_retry_rung_cold +=
-            phase.counters.diagnostics.qp_retry_rung_cold;
-        st.out.counters.diagnostics.qp_retry_rung_algebra +=
-            phase.counters.diagnostics.qp_retry_rung_algebra;
-        st.out.counters.diagnostics.qp_retry_rung_regularization +=
-            phase.counters.diagnostics.qp_retry_rung_regularization;
-        st.out.counters.diagnostics.qp_retry_replays += phase.counters.diagnostics.qp_retry_replays;
-        st.out.counters.diagnostics.qp_failure_box_projections +=
-            phase.counters.diagnostics.qp_failure_box_projections;
-        st.out.counters.diagnostics.trust_region_floor_exits +=
-            phase.counters.diagnostics.trust_region_floor_exits;
-        st.out.counters.diagnostics.soc_qp_iteration_limits +=
-            phase.counters.diagnostics.soc_qp_iteration_limits;
-        st.out.counters.diagnostics.qp_failure_steps_judged +=
-            phase.counters.diagnostics.qp_failure_steps_judged;
-        st.out.counters.diagnostics.qp_failure_steps_accepted +=
-            phase.counters.diagnostics.qp_failure_steps_accepted;
-        st.out.counters.diagnostics.nonfinite_subproblems +=
-            phase.counters.diagnostics.nonfinite_subproblems;
-        st.out.counters.diagnostics.nonfinite_box_projections +=
-            phase.counters.diagnostics.nonfinite_box_projections;
-        st.out.counters.nonfinite_step_rollbacks += phase.counters.nonfinite_step_rollbacks;
-        st.out.counters.diagnostics.elastic_last_rung_fallbacks +=
-            phase.counters.diagnostics.elastic_last_rung_fallbacks;
-        // THE EXCURSION RECORD DOES NOT FOLD AND CANNOT: this sub-solve
-        // runs with `allow_restoration_` false, so its own `restoration_entries` is
-        // structurally 0 and its four absolutes are untouched defaults. Folding a
-        // guaranteed zero would only suggest it might not be one -- the
-        // full-step-mode counters' argument, a few lines below.
-        st.out.counters.soc_steps += phase.counters.soc_steps;
-        st.out.counters.diagnostics.soc_applied += phase.counters.diagnostics.soc_applied;
-        st.out.counters.diagnostics.soc_qp_infeasible +=
-            phase.counters.diagnostics.soc_qp_infeasible;
-        st.out.counters.diagnostics.soc_rejected += phase.counters.diagnostics.soc_rejected;
-        st.out.counters.elastic_activations += phase.counters.elastic_activations;
-        st.out.counters.diagnostics.elastic_escalations +=
-            phase.counters.diagnostics.elastic_escalations;
-        // The fallback partition folds exactly as the two above do, so the identities stay
-        // stated over a WHOLE solve. Today the five are identically zero here: restoration
-        // runs at kWalk (`ropts.qp_mode`), which never reaches the certified fallback.
-        st.out.counters.diagnostics.elastic_from_ipqp_escape +=
-            phase.counters.diagnostics.elastic_from_ipqp_escape;
-        st.out.counters.diagnostics.ipqp_suspicion_disproved +=
-            phase.counters.diagnostics.ipqp_suspicion_disproved;
-        st.out.counters.diagnostics.ipqp_fallback_rung_b +=
-            phase.counters.diagnostics.ipqp_fallback_rung_b;
-        st.out.counters.diagnostics.elastic_rho0_ceiling_hits +=
-            phase.counters.diagnostics.elastic_rho0_ceiling_hits;
-        st.out.counters.diagnostics.elastic_floor_retries +=
-            phase.counters.diagnostics.elastic_floor_retries;
-        // The VALUES-only counters ARE folded, exactly like every other
-        // WORK counter above (qp_minor_iters, factorizations, ...):
-        // the sub-solve's own solve_impl runs through the SAME three
-        // call sites the values/full split exists for, so its
-        // split is real work spent evaluating `feasibility`, not a
-        // property of the WRAPPER's variables the way steps_accepted/
-        // rejected_steps are (see the note just below for that
-        // distinction).
-        st.out.counters.evals_full += phase.counters.evals_full;
-        st.out.counters.diagnostics.evals_values += phase.counters.diagnostics.evals_values;
-        // AND THE REGULARIZED CURVATURE'S OWN READS OF h: values-only model
-        // queries the wrapper made for mu at a point whose rows it did not have in hand.
-        st.out.counters.diagnostics.evals_values += wrapper.curvature_residual_evals();
-        // The crash-basis counters ARE folded, for the same reason
-        // the values counters are and NOT for the reason the
-        // full-step pair below is omitted. The sub-solve inherits
-        // `crash_basis` from `opts_` like every other lever in ropts,
-        // it is COLD by construction (a fresh 2-arg solve()), and its
-        // own first subproblem therefore gets a crash basis of its
-        // own -- real seeding work, on the feasibility wrapper's
-        // geometry, that this solve caused. It is NOT identically
-        // zero and folding a live quantity is the only honest option:
-        // the restoration wrapper's slack columns start AT their own
-        // lower bound of 0, so a restoration entered with the lever
-        // on seeds every one of them.
-        st.out.counters.diagnostics.crash_seeded_rows +=
-            phase.counters.diagnostics.crash_seeded_rows;
-        st.out.counters.diagnostics.crash_seeded_bounds +=
-            phase.counters.diagnostics.crash_seeded_bounds;
-        // The SSN counters ARE folded, and for the exact OPPOSITE of the
-        // "identically zero, so folding it would only suggest it might not
-        // be" argument the next paragraph makes about the warm-start
-        // pair's counters. They are identically zero too --
-        // `ropts.qp_mode` is reset to kWalk above, so the sub-solve has no
-        // SSN kernel to run -- and folding them is what makes that reset
-        // OBSERVABLE FROM OUTSIDE. THE SIGN-SWEEP PAIR IS ZERO FOR A DIFFERENT
-        // REASON, because the sign sweep is NOT conditioned on qp_mode and
-        // does run on this sub-solve: it is zero because the sub-solve is a
-        // WALK solve, and an active-set price is non-negative by the walk's
-        // own drop rule, so there is nothing to clamp. With the fold in place a kSsn solve
-        // that entered restoration reports its main loop's SSN work and
-        // nothing else, and any future change that let the mode leak back
-        // in shows up here as a number instead of as silence. The fold
-        // also keeps the aggregate honest against the factorization fold
-        // above, which does NOT discriminate by kernel: without it,
-        // restoration-nested SSN work would contribute factorizations that
-        // `ssn_iters` denied, breaking sqp_solver_types.h's `ssn_iters <=
-        // factorizations` in the direction that hides work.
-        //
-        // DELETING THIS LINE IS AN EQUIVALENT MUTANT, AND SAYING SO IS
-        // NOT A HOLE IN THE TESTING -- it is the same statement as
-        // "the reset above works", read from the other side. Because
-        // `ropts.qp_mode` is kWalk, `phase.counters.ssn` is all-zero, so
-        // removing this fold changes no observable of the SHIPPED
-        // code. What it removes is a MEASUREMENT: it is only with this
-        // fold present that letting the mode leak back in moves
-        // `ssn_iters` (131 -> 140). The two mutations are therefore
-        // not independent, and the one that matters -- deleting the
-        // reset -- dies on this fixture with or without this line,
-        // since the folded FACTORIZATIONS move too (234 -> 247).
-        accumulate_ssn_counters(st.out.counters.diagnostics.ssn, phase.counters.diagnostics.ssn);
-        // AND THE IPQP TIER'S, folded for exactly the same reason and
-        // subject to exactly the same argument: `ropts.qp_mode` is kWalk,
-        // so `phase.counters.ipqp` is all-zero (bar the two min-folded alpha
-        // fields, which fold their +inf identity), and this line changes
-        // no observable of the shipped code. What it preserves is the
-        // MEASUREMENT: it is only with the fold present that letting the
-        // mode leak back in would move the tier's counters.
-        accumulate_ipqp_counters(st.out.counters.diagnostics.ipqp, phase.counters.diagnostics.ipqp);
-        // THE CURVATURE-SOURCE GROUP folds: eval_hess calls are work this solve
-        // caused, and the QN events are the sub-solve's own instance's.
-        fold_restoration_qn_counters(st.out.counters, phase.counters);
-        // The full-step-mode counters are deliberately absent from this
-        // fold, and they are absent because they are IDENTICALLY ZERO
-        // on the sub-solve: it runs the 2-arg solve() on a fresh
-        // driver, which is cold by construction, and the full-step
-        // mode never engages on a cold solve. Folding a guaranteed
-        // zero would only suggest it might not be one.
-        // THE PHASE'S CURVATURE SWITCHES fold as work: each is a sub-solve
-        // stopped at its first failed subproblem to be restarted on the regularized model.
-        st.out.counters.diagnostics.restoration_curvature_switches +=
-            phase.counters.diagnostics.restoration_curvature_switches;
-        // THE SUB-SOLVE'S REJECTED EVALUATIONS are this solve's: the
-        // feasibility wrapper evaluated the caller's model at them.
-        st.out.evaluation_errors.count += phase.evaluation_errors.count;
-        if (!phase.evaluation_errors.last_message.empty()) {
-            st.out.evaluation_errors.last_message = phase.evaluation_errors.last_message;
-        }
-    };
     // Over every run of this entry (a restart, an escape, the all-rows attempt).
     LeastPoint &least_point = st.resto.least_point;
     if (!continuation) {
@@ -967,7 +1060,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 inner_failures_.fold(sub.inner_failures());
                 fold_elastic_stop_counts(sub);
                 keep_kernel_counts(sub);
-                fold_phase(sub.take_interrupted_result(), wrapper);
+                fold_phase(st, sub.take_interrupted_result(), wrapper);
             } catch (...) {
             }
             throw;
@@ -984,7 +1077,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     };
     SqpResult rs = run_phase(feasibility, ropts.common.max_iterations, regularize_on_failure);
 
-    fold_phase(rs, feasibility);
+    fold_phase(st, rs, feasibility);
 
     // THE REGULARIZED RESTART (kModelThenRegularized). The first sub-solve
     // stopped at its first failed subproblem: the phase continues FROM THAT POINT on
@@ -1017,7 +1110,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 regularized_restart.emplace(resto_base, x_switch, ev_switch, true,
                                             bridge.infinite_bound());
                 rs = run_phase(*regularized_restart, left, false);
-                fold_phase(rs, *regularized_restart);
+                fold_phase(st, rs, *regularized_restart);
                 phase_wrapper = &*regularized_restart;
             }
         }
@@ -1077,16 +1170,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                                opts_.common.feasibility_tol);
         return r;
     };
-    const auto gates_at = [&](const Vec &x, const NlpEval &ev, const SqpKkt &kkt) {
-        detail::FeasibilityGates g{kkt.feasibility, std::numeric_limits<double>::quiet_NaN(),
-                                   mj.caller_guard};
-        if (mj.caller_guard) {
-            g.caller = caller_scale_row_measures(seam.lower(), seam.upper(), ev, x,
-                                                 st.solve_scaling, column_units_)
-                           .feasibility;
-        }
-        return g;
-    };
     // A kOptimal SUB-SOLVE CLAIMS INFEASIBILITY ONLY BEYOND 2 * feas_tol (the
     // certificate-claim arm of the switch below has the argument), and ON THE ROWS THE PHASE
     // PRICED:
@@ -1100,7 +1183,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // reduced basis it is `kkt.feasibility` itself, and on a scaled solve the larger of that
     // and the same rows read in the caller's units.
     const auto larger_reading = [&](const Vec &x, const NlpEval &ev, const SqpKkt &kkt) {
-        const detail::FeasibilityGates g = gates_at(x, ev, kkt);
+        const detail::FeasibilityGates g = gates_at(st, mj, seam, x, ev, kkt);
         return g.caller_guard ? std::max(g.caller, g.engine) : g.engine;
     };
     const auto priced_feasibility_of = [&](const Vec &lambda_e, const Vec &x, const NlpEval &ev,
@@ -1148,84 +1231,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // on.
     bool model_unevaluated = false; // a test of the word could not evaluate the model
     bool not_stationary = false;    // the last second-order check: the multipliers are not
-    // relative_end_test.h at a restored point, in the caller's row units.
-    const auto slope_against_the_rest = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
-                                            const Vec &lambda_i, const SpMatRM *W = nullptr) {
-        NlpEval rows = ev;
-        seam.to_caller_scale(rows);
-        return detail::relative_end_test(rows.Je, rows.Ji, rows.ce, rows.ci, x, seam.lower(),
-                                         seam.upper(), lambda_e, lambda_i,
-                                         opts_.common.feasibility_tol, column_units_, W);
-    };
-    // The same with the priced rows' curvature, which only makes the test stricter: asked last, at
-    // a point that passed everything else, since it costs one Hessian of the rows. Only the
-    // caller's exact one is read; a quasi-Newton matrix says nothing about the rounding of a row's
-    // value. One that throws or is not finite is counted as an evaluation error; the test has then
-    // not run, and no verdict of infeasibility is given (model_unevaluated).
-    const auto may_be_rounding = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
-                                     const Vec &lambda_i) {
-        if (opts_.hessian_mode != SqpHessianMode::kExact || !bridge.model().has_hessian()) {
-            return false;
-        }
-        SpMatRM W;
-        ++st.out.counters.diagnostics.eval_hess_calls;
-        try {
-            bridge.model().eval_hess_in_place(x, 0.0, lambda_e, Vec(lambda_i.cwiseMax(0.0)), W);
-        } catch (const EvaluationError &e) {
-            note_evaluation_error(st.out.evaluation_errors, e.what());
-            model_unevaluated = true;
-            return false;
-        }
-        if (!stored_values_finite(W)) {
-            note_evaluation_error(st.out.evaluation_errors,
-                                  "non-finite Hessian at the restored point");
-            model_unevaluated = true;
-            return false;
-        }
-        return !slope_against_the_rest(x, ev, lambda_e, lambda_i, &W).passes();
-    };
-    // The infeasible exit's own test at a restored point (detail::infeasible_exit_fault). The phase
-    // ran on the caller's rows, so the prices are in their units; its x-block is the solve's.
-    // It is the only test between a sub-solve that ran in scaled columns and the word.
-    const auto exit_fault = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
-                                const Vec &lambda_i, const Vec &z) {
-#ifdef HVEN_TESTING
-        if (detail::testing::SqpLadderSeam::refuse_restored_point) {
-            return detail::InfeasibleExitFault::kSlope;
-        }
-#endif
-        NlpEval rows = ev;
-        seam.to_caller_scale(rows);
-        Vec ones;
-        const Vec *factors =
-            caller_units_differ(st) ? &column_factors_or_ones(column_units_, st.n, ones) : nullptr;
-        return detail::infeasible_exit_fault(std::move(rows), x, seam.lower(), seam.upper(),
-                                             lambda_e, lambda_i, z, opts_.common.feasibility_tol,
-                                             opts_.common.optimality_tol, factors, column_units_);
-    };
     PhaseReading reading = read_phase();
     std::optional<RestorationModel> escape_restart;
     Index escapes_this_entry = continuation ? st.resto.escapes_carry : 0;
     bool second_order_refuted = false;
     SecondOrderCheckState second_order_state = SecondOrderCheckState::kNotRun;
     std::string second_order_detail; // the last check's message detail (limited / refuted exits)
-    // THE CLAIM IS ABOUT EVERY ROW. On a split solve the phase carried the retained rows only.
-    // Where it would claim, a dropped row violated beyond the claim's margin (in the caller's
-    // units) was never priced: there is no claim, and the phase goes on over every row from that
-    // point. So it does from a lower point that the second-order check found over every row. One
-    // that misses by one to two tolerances is counted by that check, after which the phase goes on
-    // over every row too (below).
-    const auto worst_dropped_row = [&](const NlpEval &ev) {
-        double worst = 0.0;
-        if (resto_rows) {
-            NlpEval rows = ev;
-            seam.to_caller_scale(rows);
-            for (const Index i : st.eqb.basis.dropped()) {
-                worst = std::max(worst, std::abs(rows.ce(i)));
-            }
-        }
-        return worst;
-    };
     bool go_on_over_every_row = false;
     std::optional<Vec> lower_x; // over every row, with its evaluation in engine units
     NlpEval lower_ev;
@@ -1243,7 +1254,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
            priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
                kCertificateViolationMargin * opts_.common.feasibility_tol) {
         SqpCounters &c = st.out.counters;
-        const double dropped = worst_dropped_row(reading.ev);
+        const double dropped = worst_dropped_row(st, seam, resto_rows, reading.ev);
         if (dropped > kCertificateViolationMargin * opts_.common.feasibility_tol) {
             go_on_over_every_row = true;
             break;
@@ -1478,7 +1489,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         phase_wrapper = &*escape_restart;
         ropts.trust_region_initial = std::min(phase_radius, escape_radius(so.x_escape));
         rs = run_phase(*escape_restart, left, false);
-        fold_phase(rs, *escape_restart);
+        fold_phase(st, rs, *escape_restart);
         reading = read_phase();
     }
 
@@ -1565,7 +1576,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             evaluate_kkt_without_objective(seam, point.ev, x, least_point.lambda_e,
                                            least_point.lambda_i, opts_.common.feasibility_tol);
         if (kkt.finite) {
-            const detail::FeasibilityGates gates = gates_at(x, point.ev, kkt);
+            const detail::FeasibilityGates gates = gates_at(st, mj, seam, x, point.ev, kkt);
             least.emplace(LeastReading{std::move(x), std::move(point.ev), std::move(kkt), gates});
         }
     };
@@ -1575,7 +1586,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // follows either: a feasible point has then been held (judge_, on every solve that has one).
     if (!stopped_in_recovery && least_point.miss <= opts_.common.feasibility_tol &&
         !(x_r.allFinite() && kkt_r.finite &&
-          gates_at(x_r, ev_r, kkt_r).within(opts_.common.feasibility_tol))) {
+          gates_at(st, mj, seam, x_r, ev_r, kkt_r).within(opts_.common.feasibility_tol))) {
         read_least();
         if (least && least->gates.within(opts_.common.feasibility_tol)) {
             x_r = std::move(least->x);
@@ -1632,7 +1643,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // a declared stationarity read off it would be a residual at prices
         // this call does not return. See the flag's own note.
         st.resto.duals_cleared = true;
-        note_exit("non_finite", std::nullopt);
+        note_exit(st, iter, "non_finite", std::nullopt);
         if (stopped_in_recovery) {
             return_entry_point();
             return RestorationOutcome::kExited;
@@ -1652,7 +1663,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // THE CONVERGENCE TEST'S FEASIBILITY GATES at the restored point and at the entry point:
     // the engine inf-norm and, on a scaled solve, the caller-unit one. The retained-rows
     // retry and the no-worse exit compare them gate by gate, in every active unit system.
-    const detail::FeasibilityGates gates_r = gates_at(x_r, ev_r, kkt_r);
+    const detail::FeasibilityGates gates_r = gates_at(st, mj, seam, x_r, ev_r, kkt_r);
 
     // THE RETAINED ROWS ARE NOT THE PROBLEM. A reduced-basis phase restores the retained rows
     // only, and the dropped rows are dependent on them only to first order at the split point:
@@ -1673,7 +1684,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const bool iterations_left = iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter;
     const bool better_than_entry = gates_r.improves_on(entry_gates, opts_.common.feasibility_tol);
     // In the caller's units; 0 where the phase carried every row.
-    const bool dropped_row_violated = worst_dropped_row(ev_r) > opts_.common.feasibility_tol;
+    const bool dropped_row_violated =
+        worst_dropped_row(st, seam, resto_rows, ev_r) > opts_.common.feasibility_tol;
     if (resto_rows && !stopped_in_recovery && !latch_is_phase_terminal_stop &&
         rs.status != SolveStatus::kInterrupted && rs.status != SolveStatus::kTimeLimit &&
         !(rs.status == SolveStatus::kWorkLimit && !phase_stalled) &&
@@ -1743,7 +1755,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         if (reduction_resume) {
             ++st.out.counters.diagnostics.restoration_reduction_resumes;
         }
-        note_exit("resumed", h_r);
+        note_exit(st, iter, "resumed", h_r);
         // THE EXCURSION RECORD, WRITTEN BEFORE THE MOVE BELOW takes `ev_r`
         // apart. This is the RESUME arm, so `feas_out` is
         // inside `feas_tol` by the test above -- or the entry is counted in
@@ -1915,7 +1927,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             // THE STATEMENT OF kInfeasible WITH kNone, TESTED ON EVERY ROW at the point and the
             // multipliers that are returned, whatever run produced them.
             detail::InfeasibleExitFault fault =
-                exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z);
+                exit_fault(st, seam, x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z);
             // NO WORD WITHOUT THE CHECK, whatever kept it from running; the linearized proof, made
             // later, is no substitute. Where a feasible point was evaluated, the exit below says
             // more.
@@ -1926,7 +1938,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                   : detail::InfeasibleExitFault::kSlopeOfActive;
             }
             if (fault == detail::InfeasibleExitFault::kNone &&
-                may_be_rounding(x_r, ev_r, st.lambda_e, st.lambda_i)) {
+                may_be_rounding(st, seam, bridge, model_unevaluated, x_r, ev_r, st.lambda_e,
+                                st.lambda_i)) {
                 fault = detail::InfeasibleExitFault::kRounding;
             }
             if (fault != detail::InfeasibleExitFault::kNone) {
@@ -1939,13 +1952,14 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                         : detail::infeasible_exit_fault_words(fault);
                 break;
             }
-        } else if (!slope_against_the_rest(x_r, ev_r, st.lambda_e, st.lambda_i).passes()) {
+        } else if (!slope_against_the_rest(seam, x_r, ev_r, st.lambda_e, st.lambda_i).passes()) {
             st.resto.status = SolveStatus::kNumericalError;
             st.resto.reason = StopReason::kRestorationNoClaim;
             st.resto.detail =
                 detail::infeasible_exit_fault_words(detail::InfeasibleExitFault::kSlopeOfRest);
             break;
-        } else if (may_be_rounding(x_r, ev_r, st.lambda_e, st.lambda_i)) {
+        } else if (may_be_rounding(st, seam, bridge, model_unevaluated, x_r, ev_r, st.lambda_e,
+                                   st.lambda_i)) {
             st.resto.status = SolveStatus::kNumericalError;
             st.resto.reason = StopReason::kRestorationNoClaim;
             st.resto.detail =
@@ -2088,7 +2102,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         missing_at_return_.gradient = !ev_r.grad.allFinite();
         unmeasured_reason_ = reading.failure;
     }
-    note_exit(st.resto.status == SolveStatus::kInfeasible    ? "locally_infeasible"
+    note_exit(st, iter,
+              st.resto.status == SolveStatus::kInfeasible    ? "locally_infeasible"
               : st.resto.status == SolveStatus::kInterrupted ? "interrupted"
                                                              : "failed",
               st.resto.moved_x ? std::optional<double>(reports_least ? least_h : h_r)

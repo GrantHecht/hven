@@ -2683,6 +2683,36 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// The largest violation of a row that the phase did not carry, in the caller's units.
+    double worst_dropped_row(SolveState &st, AssemblyEvalSeam &seam,
+                             const std::optional<detail::EqualityRowSubsetModel> &resto_rows,
+                             const NlpEval &ev);
+
+    /// What speaks against the word "infeasible" at a restored point.
+    detail::InfeasibleExitFault exit_fault(SolveState &st, AssemblyEvalSeam &seam, const Vec &x,
+                                           const NlpEval &ev, const Vec &lambda_e,
+                                           const Vec &lambda_i, const Vec &z);
+
+    /// The same with the curvature of the priced rows.
+    bool may_be_rounding(SolveState &st, AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
+                         bool &model_unevaluated, const Vec &x, const NlpEval &ev,
+                         const Vec &lambda_e, const Vec &lambda_i);
+
+    /// relative_end_test.h at a restored point, in the caller's row units.
+    detail::RelativeEndTest slope_against_the_rest(AssemblyEvalSeam &seam, const Vec &x,
+                                                   const NlpEval &ev, const Vec &lambda_e,
+                                                   const Vec &lambda_i, const SpMatRM *W = nullptr);
+
+    /// The feasibility of a restored point in the solver's and the caller's units.
+    detail::FeasibilityGates gates_at(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                      const Vec &x, const NlpEval &ev, const SqpKkt &kkt);
+
+    /// Adds the work of a restoration phase to the solve's counters.
+    void fold_phase(SolveState &st, const SqpResult &phase, const RestorationModel &wrapper);
+
+    /// Closes the entry into a restoration in the trace.
+    void note_exit(SolveState &st, Index iter, const char *exit_s, std::optional<double> violation);
+
     /// A rejected step: a smaller radius, or what follows at the floor.
     MajorOutcome shrink_or_restore_after_rejection(SolveState &st, MajorState &mj,
                                                    AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
