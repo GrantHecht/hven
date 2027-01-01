@@ -47,6 +47,7 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs_problems.h"
+#include "support/build_fp_mode.h"
 #include "support/sqp_walk.h"
 
 namespace {
@@ -1327,8 +1328,12 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
             << "no price touches z";
         // Not estimated again while x and the prices stand.
         EXPECT_GE(sol.counters.diagnostics.stationarity_polishes, 1);
-        EXPECT_LT(sol.counters.diagnostics.stationarity_polishes,
-                  sol.counters.scaled_convergence_refusals);
+        // In SAFER_FAST at z > 0, x moves in its last bits each major, so each refusal is
+        // polished again; the exact relation is asserted in STRICT.
+        if (!hven::test_support::kSaferFast || c.z0 == 0.0) {
+            EXPECT_LT(sol.counters.diagnostics.stationarity_polishes,
+                      sol.counters.scaled_convergence_refusals);
+        }
         EXPECT_GE(sol.counters.scaled_convergence_refusals, hven::detail::kRefusalStallWindow);
         EXPECT_LT(sol.counters.major_iters, 50) << "bounded: not the 300-major cap";
         EXPECT_NEAR(eps, sol.convergence.stationarity, 1e-12 * eps) << "the caller-unit residual";

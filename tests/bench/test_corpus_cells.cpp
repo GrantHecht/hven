@@ -42,6 +42,7 @@
 
 #include "bench/corpus_cells.h"
 #include "bench/ipm_corpus_leg.h"
+#include "support/build_fp_mode.h"
 #include "support/route_reference.h"
 #include "support/sqp_walk.h"
 
@@ -4080,7 +4081,8 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // absolute. A factor of 1e-5 therefore holds on the derivation build only.
         const U0Residuals &exp9 = kU0ReleaseResiduals.at(id);
         ::testing::Test::RecordProperty(fmt::format("task6b_residuals_observed_{}", id), residuals);
-        constexpr double kHostRelTol = HVEN_TEST_ROUTE_REFERENCE ? 1e-5 : 1e-4;
+        constexpr double kHostRelTol =
+            (HVEN_TEST_ROUTE_REFERENCE && !hven::test_support::kSaferFast) ? 1e-5 : 1e-4;
         const auto close = [&](double observed, const char *derived, const char *what) {
             const double want = std::stod(derived);
             // A NON-FINITE VALUE NEVER REACHES THE ARITHMETIC BELOW. With `observed` infinite and

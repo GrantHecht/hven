@@ -1070,7 +1070,7 @@ void hven::detail::IpmSolverImpl::transcribe_bound_program() {
     // applies its own thread count at backend-call scope and undoes it
     // afterwards, so a driver-level thread-local set would only be reaching
     // past it to touch other components' work.
-    accelerate_set_num_threads(this->resolved_threads());
+    const AccelerateThreadScope accelerate_threads(this->resolved_threads());
 #endif
 
     // The pattern is laid out directly into the assembly buffer; the symbolic
@@ -8805,7 +8805,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // analysis and numerics. With CNR on, set_options() already invalidated
     // the analysis so the configured CNR count is refreshed too.
 #ifdef USE_ACCELERATE_SPARSE
-    accelerate_set_num_threads(this->resolved_threads());
+    const AccelerateThreadScope accelerate_threads(this->resolved_threads());
 #else
     this->kkt_sol_.set_num_threads(this->resolved_threads());
 #endif

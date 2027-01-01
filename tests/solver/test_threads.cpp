@@ -61,8 +61,8 @@
 // STORES the count and applies it to nothing, so the accessor pins below hold
 // there and the MKL state pins do not compile there. The SQP deliberately does
 // NOT mirror the interior-point solver's driver-level
-// `accelerate_set_num_threads()`, which is a process-wide call that is never
-// restored -- see CommonOptions::threads. The Apple application is DEFERRED
+// `accelerate_set_num_threads()`, which before macOS 15 sets a process-wide
+// variable that stays -- see CommonOptions::threads. The Apple application is DEFERRED
 // until it can be observed on Mac hardware. No Apple value is estimated here.
 //
 // TWO PINS THAT LIVE ELSEWHERE AND ARE CITED, NOT REWRITTEN:

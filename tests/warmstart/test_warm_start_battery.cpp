@@ -284,6 +284,7 @@
 
 #include "model/support/parametric_families.h"
 #include "model/support/scale_problems.h"
+#include "support/build_fp_mode.h"
 #include "support/route_reference.h"
 
 namespace {
@@ -1424,33 +1425,38 @@ const FamilyPin kPins[] = {
 #else
          {5, 15, 39, 11, 0, 10, 1, 4, 0, 0, 43, 0},
 #endif
-         // RE-MEASURED after a repair. The only row in the corpus
-         // where accepting a zero-major hand-off changes WORK and not just the
-         // level histogram: 2/3/0 -> 1/4/0, and with the reseeded working set and
-         // multipliers the step that used to re-solve cold now costs one fewer
-         // factorization (11 -> 10) and one fewer QP minor (94 -> 93, mirrored in
-         // border_refine), while full_step_majors rises 5 -> 6 because the extra
-         // warm-resolved solve arms the full-step rule for its own first major.
-         // Majors (11) and the step count are unchanged.
-         //
-         // RE-MEASURED AGAIN (the ratio-tested predictor path):
-         // 11 majors / 93 minors / 10 factorizations -> 7 / 18 / 6, with
-         // full_step_majors 6 -> 2. Same shape as the F3n1000 row above -- this
-         // family is the same ceiling crossing at n = 200 with dp pinned at 0.5,
-         // so it overshot the same way and is repaired the same way.
-         //
-         // RE-MEASURED at U0 (phase-C flag unification, 2026-08-16, declared --
-         // docs/notes/2026-08-16-m3-u0-design.md): Release, then built with fast-math, moved to 8
-         // majors / 21 minors / full_step_majors 3 while Debug kept 7 / 19 / 2, and the row was
-         // config-split.
-         //
-         // STRICT DEFAULT (fast-math removed; declared): Release reads Debug's 7 majors / 19 minors
-         // / full_step_majors 2 again, so the split is gone. Observed on Linux x86-64-v3 (twice)
-         // and native, and on macOS (apple-m1, Accelerate); Windows is not re-observed.
-         // Factorizations (6), steps, the level histogram and the predictor-call count are
-         // unchanged. border_refine is recorded, not pinned (below); Linux Release and Debug both
-         // read 20.
+// RE-MEASURED after a repair. The only row in the corpus
+// where accepting a zero-major hand-off changes WORK and not just the
+// level histogram: 2/3/0 -> 1/4/0, and with the reseeded working set and
+// multipliers the step that used to re-solve cold now costs one fewer
+// factorization (11 -> 10) and one fewer QP minor (94 -> 93, mirrored in
+// border_refine), while full_step_majors rises 5 -> 6 because the extra
+// warm-resolved solve arms the full-step rule for its own first major.
+// Majors (11) and the step count are unchanged.
+//
+// RE-MEASURED AGAIN (the ratio-tested predictor path):
+// 11 majors / 93 minors / 10 factorizations -> 7 / 18 / 6, with
+// full_step_majors 6 -> 2. Same shape as the F3n1000 row above -- this
+// family is the same ceiling crossing at n = 200 with dp pinned at 0.5,
+// so it overshot the same way and is repaired the same way.
+//
+// RE-MEASURED at U0 (phase-C flag unification, 2026-08-16, declared --
+// docs/notes/2026-08-16-m3-u0-design.md): Release, then built with fast-math, moved to 8
+// majors / 21 minors / full_step_majors 3 while Debug kept 7 / 19 / 2, and the row was
+// config-split.
+//
+// STRICT DEFAULT (fast-math removed; declared): Release reads Debug's 7 majors / 19 minors
+// / full_step_majors 2 again, so the split is gone. Observed on Linux x86-64-v3 (twice)
+// and native, and on macOS (apple-m1, Accelerate); Windows is not re-observed.
+// Factorizations (6), steps, the level histogram and the predictor-call count are
+// unchanged. border_refine is recorded, not pinned (below); Linux Release and Debug both
+// read 20.
+// SAFER_FAST: the fast-math numbers above (8 / 21 / 3) apply again in Release.
+#if defined(NDEBUG) && HVEN_TEST_SAFER_FAST
+         {5, 8, 21, 6, 0, 3, 1, 4, 0, 4, 20, 0},
+#else
          {5, 7, 19, 6, 0, 2, 1, 4, 0, 4, 20, 0},
+#endif
 #ifdef NDEBUG
          {5, 15, 39, 11, 4, 10, 1, 0, 4, 0, 42, 0},
 #else
@@ -1531,20 +1537,24 @@ void check_pinned_corpus_totals() {
         // at most one pass per solve of the sweep was decided differently, so the band is the
         // number of solves; the lower bound and the hot-equals-warm equality are those of the two
         // families above.
+        const bool safer_band = hven::test_support::kSaferFast &&
+                                (std::string(fp.name) == "F2" || std::string(fp.name) == "F2far");
         const bool refine_near_pin = column == hven::test_support::RoundingColumn::kNone &&
                                      !dense_unpinned && !refine_unpinned;
-        const bool refine_pinned = !(dense_unpinned || refine_unpinned || refine_near_pin);
         for (int a = 0; a < kArmCount; ++a) {
             const CellStats &c = f.cell[0][a];
             const Pin &p = fp.arm[a];
             SCOPED_TRACE(fmt::format("{} / {}", fp.name, arm_name(a)));
-            if (!refine_pinned) {
+            const bool safer_arm = safer_band && (a == kArmWarm || a == kArmHot);
+            const bool near_pin = refine_near_pin || safer_arm;
+            const bool pinned = !(dense_unpinned || refine_unpinned || near_pin);
+            if (!pinned) {
                 ::testing::Test::RecordProperty(
                     fmt::format("{}_{}_border_refine", fp.name, arm_name(a)),
                     static_cast<int>(c.border_refine));
             }
-            check_pin(c, p, corpus_table(), refine_pinned);
-            if (refine_near_pin) {
+            check_pin(c, p, corpus_table(), pinned);
+            if (near_pin) {
                 EXPECT_GE(c.border_refine, c.minors) << corpus_table();
                 EXPECT_LE(std::abs(c.border_refine - p.border_refine), static_cast<Index>(c.steps))
                     << corpus_table();
@@ -1582,7 +1592,7 @@ void check_pinned_corpus_totals() {
             // itself is checked inside check_pin() above, against p.
             EXPECT_EQ(c.restoration_iters, 0);
         }
-        if (refine_unpinned || refine_near_pin) {
+        if (refine_unpinned || refine_near_pin || safer_band) {
             // The exact equality the unpinned column keeps, because both sides
             // come from THIS run: the hot arm is the warm arm's trajectory with
             // the K0 reuse on top (section (7) already pins its majors and

@@ -106,6 +106,10 @@ class IpmSolver {
     /// @throws std::invalid_argument if `o` fails validation.
     /// @throws std::logic_error if a solve is in flight (a call from inside a
     ///         callback, the KKT hook, a trace sink or the model).
+    ///
+    /// A solver object belongs to one thread at a time: calling this while
+    /// another thread solves on it is a data race, which the refusal does not
+    /// detect.
     void set_options(IpmOptions o);
 
     /// True when `problem`'s interior-point transcription is the one the solver's

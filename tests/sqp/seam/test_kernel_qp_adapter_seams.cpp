@@ -1082,15 +1082,16 @@ void expect_same_solution(const std::optional<QpSolution> &a, const std::optiona
 // Every member of KernelQpAnswer.
 void expect_same_answer(const KernelQpAnswer &a, const KernelQpAnswer &b) {
     const auto plain = [](const KernelQpAnswer &o) {
-        const auto &[refusal, solution, proof_e, proof_i, window_cuts, without_window, sides_let_go,
-                     let_go, against_zero, taken_refused, zero, zero_first_excess, last_point,
-                     infeasible_end, solves, status, reason, basis_reason, report, columns_aside,
-                     search, searched, fall_since_left, left_end, start, start_refused,
-                     basic_structurals, superbasics, iterations, factorizations] = o;
-        return std::tie(refusal, proof_e, proof_i, window_cuts, without_window, sides_let_go,
-                        against_zero, taken_refused, zero_first_excess, solves, status, reason,
-                        basis_reason, report, columns_aside, search, fall_since_left, start,
-                        start_refused, basic_structurals, superbasics, iterations, factorizations);
+        const auto &[refusal, stopped_by, solution, proof_e, proof_i, window_cuts, without_window,
+                     sides_let_go, let_go, against_zero, taken_refused, zero, zero_first_excess,
+                     last_point, infeasible_end, solves, status, reason, basis_reason, report,
+                     columns_aside, search, searched, fall_since_left, left_end, start,
+                     start_refused, basic_structurals, superbasics, iterations, factorizations] = o;
+        return std::tie(refusal, stopped_by, proof_e, proof_i, window_cuts, without_window,
+                        sides_let_go, against_zero, taken_refused, zero_first_excess, solves,
+                        status, reason, basis_reason, report, columns_aside, search,
+                        fall_since_left, start, start_refused, basic_structurals, superbasics,
+                        iterations, factorizations);
     };
     test_support::expect_same_members(plain(a), plain(b), "KernelQpAnswer, its plain members");
     expect_same_solution(a.solution, b.solution);
@@ -1518,7 +1519,7 @@ TEST_F(KernelQpAdapterModeSeams, AZeroThatTheReadingRefusesIsNotTheAnswer) {
         SCOPED_TRACE(static_cast<int>(reason) + (judged ? 100 : 0));
         const bool given = reason == Reason::kSign && !judged;
         int readings = 0;
-        Seam::on_reading = [&readings, reason](bool, TerminalCertificate &c) {
+        Seam::on_reading = [&readings, reason = reason](bool, TerminalCertificate &c) {
             if (++readings == 1) {
                 c.holds = false;
                 c.reason = reason;

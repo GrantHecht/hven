@@ -45,6 +45,10 @@ in that directory's `hven_add_seam_executable` (`WHOLE_LIBRARY` takes the librar
 `hven_testing_library`, compiled once with `HVEN_TESTING` and shared; a narrow seam names its few
 `LIBRARY_SOURCES`). The configure refuses a seam source outside `seam/`, an ordinary source inside
 it, a seam that links `hven::hven`, and an ordinary executable that defines `HVEN_TESTING`.
+Define a `thread_local` hook that has a constructor (a `std::function`) out of line, in the source
+file that calls it: Clang 18.1.3, the compiler of Ubuntu 24.04, can lose the first value given to an
+inline one ([llvm/llvm-project#91312](https://github.com/llvm/llvm-project/issues/91312)). Older
+hooks are still inline; the weekly `linux-weekly` job shows when one is hit.
 
 **Which list to edit.** Ordinary test: the `_hven_<dir>_sources` list. Every
 ordinary suite builds and runs on Windows; the one exclusion is `tests/bench`'s three runner-driving
@@ -2352,7 +2356,9 @@ column as a whole. A test with such a count asks
 exact count for `kRelease` or `kDebug`, and for `kNone` what the count is there
 to guard (the status, a relation between two arms, a budget, or a band with its
 width explained). The answer is recorded as the gtest property
-`rounding_column`, so a run's XML shows which arm it took.
+`rounding_column`, so a run's XML shows which arm it took. In SAFER_FAST a few
+pins have a band or their own value, read through `tests/support/build_fp_mode.h`;
+exact pins belong to STRICT.
 
 **A route claim across two processes is a route claim too** (`QpDump.PythonReader`).
 The dump self-test (`tests/qp/oracle_harness/qpio_selftest.py`) replays a

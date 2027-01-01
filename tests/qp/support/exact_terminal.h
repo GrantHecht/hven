@@ -84,6 +84,14 @@ struct Held {
     double upper;
 };
 
+/// The kernel's midpoint: each half is rounded on its own before the addition.
+inline double separately_halved_midpoint(double lower, double upper) {
+    const volatile double half_lower = 0.5 * lower;
+    const volatile double half_upper = 0.5 * upper;
+    return std::min(
+        std::max(static_cast<double>(half_lower) + static_cast<double>(half_upper), upper), lower);
+}
+
 /// A pair that crosses is held at its midpoint, or has the range between its two values once it was
 /// opened. The midpoint is the kernel's (cert::snap_value()): each half is rounded, so among the
 /// smallest numbers it can be one unit beside the nearest double.
@@ -98,7 +106,7 @@ inline Held held_sides(const detail::kernel::KernelInput &in, double lower, doub
             return {upper, lower};
         }
     }
-    const double middle = std::min(std::max(0.5 * lower + 0.5 * upper, upper), lower);
+    const double middle = separately_halved_midpoint(lower, upper);
     return {middle, middle};
 }
 
@@ -113,9 +121,8 @@ inline Held held_box(const detail::kernel::KernelInput &in, std::size_t j,
     if (!is_finite(in.trust_radius)) {
         return b;
     }
-    const double centre = lower > upper
-                              ? std::min(std::max(0.5 * lower + 0.5 * upper, upper), lower)
-                              : std::min(std::max(0.0, b.lower), b.upper);
+    const double centre = lower > upper ? separately_halved_midpoint(lower, upper)
+                                        : std::min(std::max(0.0, b.lower), b.upper);
     const auto outside = [&](double end) {
         return !is_finite(end) ||
                dy_cmp(dy_abs(dy_sub(decode(end), decode(centre))), decode(in.trust_radius)) > 0;

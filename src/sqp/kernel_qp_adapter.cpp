@@ -879,8 +879,21 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     c.factorizations += static_cast<Index>(made - factorizations);
     factorizations = made;
 
+    const auto stopped_from = [](KernelReason why) {
+        if (why == KernelReason::kStopRequested) {
+            return Refusal::kStopped;
+        }
+        if (why == KernelReason::kTimeLimit) {
+            return Refusal::kTimeLimit;
+        }
+        return Refusal::kNone;
+    };
     a.status = r.status;
     a.reason = r.reason;
+    a.stopped_by = stopped_from(r.reason);
+    if (a.stopped_by == Refusal::kNone && r.replaced) {
+        a.stopped_by = stopped_from(r.replaced->reason);
+    }
     a.basis_reason = r.basis_reason;
     a.report = r.finished ? r.finished->report : cert::SecondOrder::kUnverified;
     a.columns_aside = r.finished ? static_cast<Index>(r.finished->evidence.columns_aside) : 0;
@@ -1445,3 +1458,13 @@ void KernelQpAdapter::forget() noexcept { impl_->forget(); }
 bool KernelQpAdapter::keeps_labels() const noexcept { return impl_->has_kept; }
 
 } // namespace hven::detail
+
+#ifdef HVEN_TESTING
+namespace hven::detail::testing {
+thread_local decltype(KernelQpAdapterSeam::on_result) KernelQpAdapterSeam::on_result{};
+thread_local decltype(KernelQpAdapterSeam::on_reading) KernelQpAdapterSeam::on_reading{};
+thread_local decltype(KernelQpAdapterSeam::on_start) KernelQpAdapterSeam::on_start{};
+thread_local decltype(KernelQpAdapterSeam::on_input) KernelQpAdapterSeam::on_input{};
+thread_local decltype(KernelQpAdapterSeam::on_options) KernelQpAdapterSeam::on_options{};
+} // namespace hven::detail::testing
+#endif

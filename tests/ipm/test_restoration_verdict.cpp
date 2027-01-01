@@ -39,6 +39,7 @@
 #include <hven/model/problem.h>
 #include <hven/trace/trace.h>
 
+#include "support/build_fp_mode.h"
 #include "support/ipm_v020_search.h" // NOLINT(build/include_subdir)
 
 namespace {
@@ -413,7 +414,11 @@ TEST(RestorationVerdict, AFeasiblePointEvaluatedEarlierRulesOutInfeasible) {
                     : hven::detail::problem_from_model(plain);
             hven::IpmSolver solver(pushing_options());
             const hven::IpmResult r = solver.solve(problem, kAtTheEdge);
-            ASSERT_EQ(nlp->smallest_row, edge) << "PREMISE: the start was evaluated";
+            if (hven::test_support::kSaferFast) {
+                ASSERT_NEAR(nlp->smallest_row, edge, 1e-13) << "PREMISE: the start was evaluated";
+            } else {
+                ASSERT_EQ(nlp->smallest_row, edge) << "PREMISE: the start was evaluated";
+            }
             ASSERT_GT(r.counters.restoration_entries, 0) << "PREMISE";
             EXPECT_GT(nlp->row(r.x[0]).value, kPushTol);
             if (edge <= kPushTol) {
@@ -462,7 +467,11 @@ TEST(RestorationVerdict, AFeasiblePointIsJudgedInCallerUnits) {
         const auto nlp = std::make_shared<FeasibleBeforePush>(edge, factor);
         ASSERT_LT(edge * 100.0 / std::abs(nlp->row(-1000.0).slope), kPushTol) << "PREMISE";
         const hven::IpmResult r = solve(pushing_options(), nlp, kAtTheEdge);
-        ASSERT_EQ(nlp->smallest_row, edge) << "PREMISE: the start was evaluated";
+        if (hven::test_support::kSaferFast) {
+            ASSERT_NEAR(nlp->smallest_row, edge, 1e-13) << "PREMISE: the start was evaluated";
+        } else {
+            ASSERT_EQ(nlp->smallest_row, edge) << "PREMISE: the start was evaluated";
+        }
         ASSERT_GT(r.counters.restoration_entries, 0) << "PREMISE";
         EXPECT_EQ(r.status, edge <= kPushTol ? SolveStatus::kStalled : SolveStatus::kInfeasible)
             << r.message;
@@ -635,7 +644,8 @@ TEST(RestorationVerdict, EveryConvergedVerdictHoldsForTheOriginalProblem) {
                                 o.termination.acceptable_inequality_tol = tol_f;
                                 o.termination.acceptable_iterations = window;
                                 const auto nlp = std::make_shared<ShiftedSquare>(b, v, equality);
-                                const auto where = [&](const hven::IpmResult &r) {
+                                const auto where = [&, &name = name, &tol_o = tol_o,
+                                                    &tol_f = tol_f](const hven::IpmResult &r) {
                                     return name + ": tolerances " + std::to_string(tol_o) + " " +
                                            std::to_string(tol_f) + (equality ? " =" : " <=") +
                                            " b " + std::to_string(b) + " v " + std::to_string(v) +

@@ -215,7 +215,11 @@ class ShortPriced final : public NlpModel {
     double eval_f(const Vec &x) const override { return -c_ * (x(0) - kX0); }
     Vec eval_grad(const Vec &) const override { return Vec::Constant(1, -c_); }
     Vec eval_ce(const Vec &) const override { return Vec(0); }
-    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, (x(0) - kX0) - d_); }
+    Vec eval_ci(const Vec &x) const override {
+        const volatile double offset = x(0) - kX0;
+        const volatile double gap = static_cast<double>(offset) - d_;
+        return Vec::Constant(1, static_cast<double>(gap));
+    }
     SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
         SpMatRM h(1, 1);
         h.insert(0, 0) = s * h_;
@@ -295,7 +299,10 @@ class ShortPricedAtABound final : public NlpModel {
     Vec eval_grad(const Vec &) const override { return (Vec(2) << -kC, kC - kH * kD).finished(); }
     Vec eval_ce(const Vec &) const override { return Vec(0); }
     Vec eval_ci(const Vec &x) const override {
-        return Vec::Constant(1, ((x(0) - kX0) - (x(1) - kX1)) - kD);
+        const volatile double dx0 = x(0) - kX0;
+        const volatile double dx1 = x(1) - kX1;
+        const volatile double gap = static_cast<double>(dx0) - static_cast<double>(dx1) - kD;
+        return Vec::Constant(1, static_cast<double>(gap));
     }
     SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
         SpMatRM h(2, 2);
@@ -644,7 +651,10 @@ class TurnedByAPrice final : public NlpModel {
     double eval_f(const Vec &) const override { return 0.0; }
     Vec eval_grad(const Vec &) const override { return (Vec(2) << 0.0, 0x1p-10).finished(); }
     Vec eval_ce(const Vec &) const override { return Vec(0); }
-    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, (x(0) - kX0) - 0x1p-31); }
+    Vec eval_ci(const Vec &x) const override {
+        const volatile double offset = x(0) - kX0;
+        return Vec::Constant(1, static_cast<double>(offset) - 0x1p-31);
+    }
     SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &li) const override {
         SpMatRM h(2, 2);
         h.insert(0, 0) = -0x1p20 * s + 0x1p33 * li(0); // the price is 2^-11

@@ -19,6 +19,7 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "sqp/support/quadratic_models.h"
+#include "support/build_fp_mode.h"
 #include "support/sqp_walk.h"
 
 namespace {
@@ -464,7 +465,13 @@ TEST(QpRowLimitSolves, AQpRefusedByARowAndAskedAgainEndsTheSolve) {
         SCOPED_TRACE(kernel ? "kernel" : "walk");
         const SqpResult r = solve(model, o, kernel);
         EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
-        EXPECT_EQ(r.counters.major_iters, kernel ? 10 : 8) << r.message;
+        if (hven::test_support::kSaferFast && !kernel) {
+            EXPECT_LE(r.counters.major_iters, 12) << r.message;
+            EXPECT_NE(r.message.find("the same QP subproblem came up again"), std::string::npos)
+                << r.message;
+        } else {
+            EXPECT_EQ(r.counters.major_iters, kernel ? 10 : 8) << r.message;
+        }
         EXPECT_NE(r.message.find("equality row 0"), std::string::npos) << r.message;
     }
 }

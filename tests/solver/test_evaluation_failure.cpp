@@ -1222,6 +1222,15 @@ TEST(RiderThreadPool, AForeignExceptionFromAnyLaneIsRethrownOverAnEvaluationErro
         EXPECT_THROW(ctx.rethrow_if_exception(thrown(foreign)), Sentinel);
     }
     {
+        SCOPED_TRACE("a full set of pool evaluation errors cannot hide a pool foreign one");
+        hven::detail::DispatchContext ctx(0);
+        for (int k = 0; k < hven::detail::DispatchContext::kMaxCaptured; ++k) {
+            store_thrown(ctx, eval);
+        }
+        store_thrown(ctx, foreign);
+        EXPECT_THROW(ctx.rethrow_if_exception(), Sentinel);
+    }
+    {
         SCOPED_TRACE("only evaluation errors: one of them, unchanged");
         hven::detail::DispatchContext ctx(0);
         store_thrown(ctx, eval);

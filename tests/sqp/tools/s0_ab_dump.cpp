@@ -535,10 +535,11 @@ std::vector<Cell> cells() {
             for (const bool declared : {false, true}) {
                 const std::string base =
                     std::string("walk_") + fx.name + "_" + an + (declared ? "_declared" : "");
-                c.push_back(
-                    {base, [fx, alg, declared] { return walk_cell(fx, alg, declared, false); }});
+                c.push_back({base, [fx, alg = alg, declared] {
+                                 return walk_cell(fx, alg, declared, false);
+                             }});
                 if (std::string(fx.name) == "L1" || std::string(fx.name) == "L2") {
-                    c.push_back({base + "_seeded", [fx, alg, declared] {
+                    c.push_back({base + "_seeded", [fx, alg = alg, declared] {
                                      return walk_cell(fx, alg, declared, true);
                                  }});
                 }

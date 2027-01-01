@@ -156,7 +156,9 @@ Solve::Work Solve::judge_finished_point() {
         out_.finished.reset(); // these tests were of other labels
         return read;
     }
-    if (f.caps.outcome == cert::CapsOutcome::kFailed) {
+    if (judging_cut_) {
+        end(KernelStatus::kInexact, *judging_cut_);
+    } else if (f.caps.outcome == cert::CapsOutcome::kFailed) {
         if (f.caps.rows.holds && f.caps.by_column.only_beyond_exact_limit()) {
             ++out_.optimality.ends_beyond_exact_limit;
         }
@@ -202,13 +204,14 @@ Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, Bas
     }
     std::sort(labels.begin(), labels.end());
     const auto count = static_cast<Index>(labels.size());
+    judging_cut_.reset();
     // Without the refactorization before an end the factors can be updated ones.
     if (!e.convex && !e.declared && count <= options_.superbasic_limit && !factors_are_updated()) {
         LayerSolver solver(layer_, point(), superbasic_limit());
         const double condition = m_ > 0 ? estimated_condition(layer_.factor()) : 1.0;
         ++out_.reduced.judged_runs;
         ReducedDefinite whole;
-        if (count > 0) {
+        if (count > 0 && !(judging_cut_ = stop_cause())) {
             whole = reduced_definite_at_once(columns(), hessian_, labels, solver, &two_.reuse,
                                              condition, options_.threads);
         }
@@ -216,14 +219,19 @@ Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, Bas
         out_.reduced.columns_formed += whole.formed;
         ReducedReason reason = whole.reason;
         Index pivots = count;
-        if (reason == ReducedReason::kNone && !whole.definite) {
-            cert::ReducedFactor factor(count);
-            const ReducedStart made = start_reduced_factor(columns(), hessian_, labels, solver,
-                                                           factor, &two_.reuse, condition);
-            out_.reduced.judged_columns += made.columns;
-            out_.reduced.columns_formed += made.formed;
-            reason = made.reason;
-            pivots = factor.size();
+        if (!judging_cut_ && reason == ReducedReason::kNone && !whole.definite) {
+            if (count > 0) {
+                judging_cut_ = stop_cause();
+            }
+            if (!judging_cut_) {
+                cert::ReducedFactor factor(count);
+                const ReducedStart made = start_reduced_factor(columns(), hessian_, labels, solver,
+                                                               factor, &two_.reuse, condition);
+                out_.reduced.judged_columns += made.columns;
+                out_.reduced.columns_formed += made.formed;
+                reason = made.reason;
+                pivots = factor.size();
+            }
         }
         const LayerOutcome &o = solver.outcome();
         if (o.event == LayerEvent::kStatus && o.repaired.empty() && !ends_every_solve(o.reason)) {
@@ -231,12 +239,12 @@ Solve::Work Solve::factorize_jointly(std::span<const cert::Standing> before, Bas
         } else if (const Work work = settle(solver); work == Work::kDone || work == Work::kEnd) {
             return work;
         }
-        if (reason == ReducedReason::kNone) {
+        if (!judging_cut_ && reason == ReducedReason::kNone) {
             e.joint_labels = count;
             e.joint_pivots = pivots;
         }
     }
-    f.report = cert::second_order(e);
+    f.report = judging_cut_ ? cert::SecondOrder::kUnverified : cert::second_order(e);
     return Work::kGoOn;
 }
 
@@ -344,6 +352,9 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
         // the solve before.
         if (m_ > 0 && layer_.superbasics() != static_cast<Index>(free.size())) {
             raise(BasisReason::kLuContractViolation);
+            return Work::kEnd;
+        }
+        if (stop_cause()) { // only the certificate reads here: its word stays
             return Work::kEnd;
         }
         LayerSolver solver(layer_, point(), superbasic_limit());

@@ -44,6 +44,7 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/build_fp_mode.h"
 
 namespace {
 
@@ -539,7 +540,11 @@ void expect_snapshot_equals(const IterationSnapshot &best, const IterationSnapsh
     EXPECT_TRUE(bit_equal(best.x, ev.x));
     EXPECT_TRUE(bit_equal(best.lambda, ev.lambda));
     EXPECT_TRUE(bit_equal(best.z, ev.z));
-    EXPECT_TRUE(same_scalar(best.f, ev.f)) << best.f << " vs " << ev.f;
+    if (hven::test_support::kSaferFast) {
+        EXPECT_NEAR(best.f, ev.f, 1e-14 * std::abs(ev.f)); // equal to rounding
+    } else {
+        EXPECT_TRUE(same_scalar(best.f, ev.f)) << best.f << " vs " << ev.f;
+    }
     EXPECT_TRUE(same_scalar(best.stationarity, ev.stationarity));
     EXPECT_TRUE(same_scalar(best.feasibility, ev.feasibility));
     EXPECT_TRUE(same_scalar(best.complementarity, ev.complementarity));

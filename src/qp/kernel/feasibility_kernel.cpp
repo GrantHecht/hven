@@ -323,6 +323,9 @@ bool Solve::set_start(const KernelStart &start) {
     if (m_ == 0) { // the basis layer needs a row
         return true;
     }
+    if (stopped()) {
+        return false;
+    }
     started_ = true;
     // The labels of an earlier solve only are compared with the layer's condition record.
     const basis::SeedOrigin origin =
@@ -342,6 +345,9 @@ bool Solve::phase0() {
         }
         if (nothing) {
             return true;
+        }
+        if (stopped()) {
+            return false;
         }
         std::fill(d_.begin(), d_.end(), 0.0);
         bool repaired = false;
@@ -2045,3 +2051,22 @@ KernelResult minimize(const KernelInput &in, const KernelStart &start, const Ker
 }
 
 } // namespace hven::detail::kernel
+
+#ifdef HVEN_TESTING
+namespace hven::detail::testing {
+thread_local decltype(FeasibilityKernelSeam::after_phase0) FeasibilityKernelSeam::after_phase0{};
+thread_local decltype(FeasibilityKernelSeam::on_end_point) FeasibilityKernelSeam::on_end_point{};
+thread_local decltype(FeasibilityKernelSeam::refuses_superbasic)
+    FeasibilityKernelSeam::refuses_superbasic{};
+thread_local decltype(FeasibilityKernelSeam::hides_after_release)
+    FeasibilityKernelSeam::hides_after_release{};
+thread_local decltype(FeasibilityKernelSeam::barred_at_return)
+    FeasibilityKernelSeam::barred_at_return{};
+thread_local decltype(FeasibilityKernelSeam::on_multipliers)
+    FeasibilityKernelSeam::on_multipliers{};
+thread_local decltype(FeasibilityKernelSeam::skips_opening) FeasibilityKernelSeam::skips_opening{};
+thread_local decltype(FeasibilityKernelSeam::refuses) FeasibilityKernelSeam::refuses{};
+thread_local decltype(FeasibilityKernelSeam::bars) FeasibilityKernelSeam::bars{};
+thread_local decltype(FeasibilityKernelSeam::on_place) FeasibilityKernelSeam::on_place{};
+} // namespace hven::detail::testing
+#endif

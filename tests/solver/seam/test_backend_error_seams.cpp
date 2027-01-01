@@ -294,6 +294,41 @@ TEST(BackendErrorSeam, AFailedSolveLeavesTheInteriorPointEngineAsABackendError) 
     EXPECT_GE(failed, 5) << "at least one solve in each iteration";
 }
 
+// No step of a failed solve, nor of the one before it, is taken: the interrupted result holds the
+// last iterate reported before the failure, bit for bit (the start point where none was).
+TEST(BackendErrorSeam, AFailedSolveAppliesNoStepOnTheInteriorPointEngine) {
+    IpmSolver solver(backend_seam_ipm());
+    hven::Vec last;
+    solver.set_iteration_callback([&last](const hven::IterationEvent &event) {
+        last = event.x;
+        return hven::CallbackAction::kContinue;
+    });
+    int failed = 0;
+    for (;; ++failed) {
+        SCOPED_TRACE(failed);
+        Problem problem(std::make_shared<Hs071Problem>());
+        last = hs071_start();
+        bool threw = false;
+        {
+            const BackendSeamArmedSolve armed(failed);
+            try {
+                (void)solver.solve(problem, hs071_start());
+                EXPECT_EQ(SolveThrowInjector::thrown, 0) << "a failure the solve kept to itself";
+            } catch (const BackendError &) {
+                threw = true;
+            }
+        }
+        if (!threw) {
+            break;
+        }
+        const auto &partial = solver.last_result();
+        ASSERT_EQ(partial.x.size(), last.size());
+        EXPECT_TRUE((partial.x.array() == last.array()).all())
+            << partial.x.transpose() << " / " << last.transpose();
+    }
+    EXPECT_GE(failed, 5) << "at least one solve in each iteration";
+}
+
 // The QP engines run inside the driver's inner boundary (detail/sqp/inner_boundary.h), which lets
 // a BackendError pass and answers any other exception as a failed subproblem. Some places of the
 // engines guard a solve of their own and go on without it; there `solve` returns.

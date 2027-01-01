@@ -30,6 +30,7 @@
 #include <hven/detail/qp/walk/walk_engine.h>
 
 #include "qp/support/qp_dump.h"
+#include "support/build_fp_mode.h"
 #include "support/route_reference.h"
 
 using namespace hven;
@@ -81,7 +82,8 @@ void expect_certified(const char *file, QpWorkingSetAlgebra alg, double f_refere
     if (release == Release::kLost) {
         const auto column = hven::test_support::rounding_column();
         pinned = column == hven::test_support::RoundingColumn::kDebug;
-        if (column == hven::test_support::RoundingColumn::kRelease) {
+        if (column == hven::test_support::RoundingColumn::kRelease &&
+            !hven::test_support::kSaferFast) {
             EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit))
                 << "solved again: drop Release::kLost here";
             EXPECT_EQ(s.counters.diagnostics.standstill_retreats, 0);

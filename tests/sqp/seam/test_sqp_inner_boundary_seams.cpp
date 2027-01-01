@@ -625,7 +625,7 @@ TEST(SqpInnerBoundarySeam, AWalkThatAlwaysThrowsIsNotAStall) {
         const Arranged s{name, make, quiet(), [] {}, {}, {}};
         const SeamReset guard;
         const std::unique_ptr<TwoVariableModel> model = s.model();
-        const SqpResult r = solve(s, *model, [&] {
+        const SqpResult r = solve(s, *model, [&, &skip = skip] {
             Throw::place = InnerPlace::kWalk;
             Throw::skip = skip;
             Throw::times = -1;

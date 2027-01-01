@@ -1221,6 +1221,7 @@ TEST(KernelQpAdapter, AStopAndALimitGiveNoAnswer) {
     KernelQpAdapter adapter{QpOptions{}};
     KernelQpAnswer a = adapter.solve({.qp = p.qp, .stop = &stop});
     EXPECT_EQ(a.refusal, Refusal::kStopped);
+    EXPECT_EQ(a.stopped_by, Refusal::kStopped);
     EXPECT_EQ(a.iterations, 0);
     EXPECT_EQ(a.solution.x.size(), 0);
     EXPECT_EQ(a.solution.status, QpStatus::kNumericalError);

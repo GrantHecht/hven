@@ -25,6 +25,13 @@
   solve of the same program. Before, that solve kept the old factorization setup.
 - Option descriptions of both engines that were untrue or incomplete are corrected; no default and
   no option name changes.
+- SQP with the active-set kernel: a stop request or the time limit is now also seen at the start of
+  a subproblem and while a finished point is judged, so a solve ends sooner after it. An answer that
+  was already judged is kept.
+- If your functions throw on several worker threads, an exception that is not an evaluation error is
+  now always the one you get, however many evaluation errors came before it.
+- Interior-point engine, macOS 15 and later: a solve puts back the calling thread's Accelerate
+  threading mode. Before, it stayed as the solve had set it.
 
 #### Internal
 
