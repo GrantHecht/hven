@@ -1565,4 +1565,53 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     return false;
 }
 
+void SqpSolverImpl::retry_at_iteration_limit(SolveState &st, MajorState &mj, Index iter,
+                                             const QpSolveOverrides &overrides) {
+    // The cap THIS subproblem was solved under, from the engine's own
+    // derivation rather than a second copy of it: the sentinel resolves to
+    // max(kQpMaxIterFloor, kQpMaxIterCoeff * (n + mi + #bounded)) and a
+    // caller's engaged value wins outright, so doubling the resolved value
+    // means "twice what this solve was actually given" under either.
+    // Under the lift the cap is the LIFTED problem's, which is what the walk was given.
+    // A lift that throws here is the retry's failure: without the lifted problem's size the
+    // subproblem's own stands in, and the retry's solve, which lifts again, is what counts.
+    const QpProblem *const capped =
+        st.qn_bridge ? detail::inner_lift_of(detail::InnerPlace::kQuasiNewtonCapRetry,
+                                             &inner_failures_, *st.qn_bridge, st.qp)
+                     : &st.qp;
+    const Index cap =
+        detail::effective_qp_max_iter(capped != nullptr ? *capped : st.qp, opts_.qp.max_iterations);
+    QpSolution retry_seed = mj.qs;
+    retry_seed.x.setZero(); // never re-center the radius; see WARM SEEDING
+    QpEngine &retry_engine = cap_retry_engine(2 * cap);
+    tag_qp_dump(retry_engine, is_restoration_sub_driver_, iter, "retry");
+    HVEN_SQP_SEAM_ROUTE(kCapRetry);
+    QpSolution retried = detail::inner_walk(
+        detail::InnerPlace::kCapRetry, &inner_failures_, retry_engine,
+        st.qn_bridge ? &*st.qn_bridge : nullptr, st.qp, [&] {
+            return st.qn_bridge ? st.qn_bridge->solve(retry_engine, st.qp, retry_seed, overrides)
+                                : retry_engine.solve(st.qp, retry_seed, overrides);
+        });
+    HVEN_SQP_SEAM_SOURCE(retried);
+    (void)admit_qp_answer(retry_engine, st.qp, retried); // THE ANSWER GUARD AT THE SOURCE
+    // The retry is the major's subproblem too.
+    detail::resolve_qp_inexact(retried, inexact_bounds(), detail::QpInexactSite::kMain,
+                               st.out.counters);
+    // THE RETRY ANNOUNCES ITSELF, like every other kernel invocation in
+    // this driver (a contract held in place by the source scan in
+    // tests/sqp/test_qp_mode_sites.cpp). Its own site, on `kSocResolve`'s
+    // precedent -- that is also a walk RE-SOLVE with a site of its own --
+    // so a reader can tell a retry's minors from the attempt's.
+    emit_qp_mode_line(ipqp_trace_, QpTraceMode::kWalk, trace_outcome_of(retried.status),
+                      QpTraceModeSite::kCapRetry, retried.counters.minor_iters);
+    ++st.out.counters.diagnostics.qp_cap_retries;
+    // The retry's work folds in exactly like the attempt's above. `k0_reused` is deliberately
+    // NOT re-read: start_level_used describes what the FIRST subproblem of this solve observed
+    // on the engine the caller's hot handle was offered to, and this is a different engine.
+    detail::accumulate_qp_counters(st.out.counters, retried.counters);
+    // THE RETRY IS THIS MAJOR'S ANSWER from here down, whatever it says:
+    // the row, the census, the routing and map_status all read `mj.qs`.
+    mj.qs = std::move(retried);
+}
+
 } // namespace hven::detail

@@ -2683,6 +2683,79 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// A rejected step: a smaller radius, or what follows at the floor.
+    MajorOutcome shrink_or_restore_after_rejection(SolveState &st, MajorState &mj,
+                                                   AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
+                                                   Index iter, StepVerdict verdict,
+                                                   detail::RejectCause reject_cause);
+
+    /// The second-order correction of a rejected step.
+    void try_second_order_correction(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                     Index iter, const QpAnswerRoute &route, StepVerdict &verdict);
+
+    /// What follows a subproblem that no engine answered: the retry ladder, a restoration, the end.
+    MajorOutcome retry_or_end_after_qp_failure(SolveState &st, MajorState &mj,
+                                               AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
+                                               Index iter, QpAnswerRoute &route);
+
+    /// Solves the elastic problem in place of a subproblem without an answer.
+    std::optional<MajorOutcome>
+    answer_by_elastic_ladder(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                             NlpModelAssembly &bridge, Index iter,
+                             const std::optional<SqpMajorRow> &row_at_xk, QpAnswerRoute &route);
+
+    /// Which failed subproblems go to the elastic ladder.
+    void choose_failure_route(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                              QpAnswerRoute &route);
+
+    /// An optimal step that the variables' bounds project to zero: committed, kept or refused.
+    void read_projected_zero_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                  QpAnswerRoute &route);
+
+    /// One more walk where the first one ended at its iteration limit.
+    void retry_at_iteration_limit(SolveState &st, MajorState &mj, Index iter,
+                                  const QpSolveOverrides &overrides);
+
+    /// The subproblem has been asked before with the same answer: an exit, or once more with
+    /// nothing kept.
+    std::optional<MajorOutcome> handle_repeated_subproblem(SolveState &st, MajorState &mj,
+                                                           AssemblyEvalSeam &seam);
+
+    /// The settings of this major's subproblem; whether its dual regularization is the adaptive
+    /// one.
+    bool set_qp_overrides(SolveState &st, MajorState &mj, Index iter, QpSolveOverrides &overrides);
+
+    /// The exits where no engine can be handed the subproblem.
+    std::optional<MajorOutcome> check_subproblem_data(SolveState &st, MajorState &mj,
+                                                      AssemblyEvalSeam &seam, Index iter,
+                                                      std::optional<SqpMajorRow> &row_at_xk);
+
+    /// Builds the subproblem where the iterate has moved.
+    std::optional<MajorOutcome> refresh_subproblem(SolveState &st, MajorState &mj,
+                                                   AssemblyEvalSeam &seam, Index iter);
+
+    /// The exit of a major at the convergence test, at a limit or at a stop.
+    std::optional<MajorOutcome> exit_at_test_or_limit(SolveState &st, MajorState &mj,
+                                                      AssemblyEvalSeam &seam, Index iter,
+                                                      const SolveBudget &budget);
+
+    /// The convergence test, in the solver's units and in the caller's (`mj.converged`).
+    void test_convergence(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter);
+
+    /// Keeps the best iterate, and the least violation of a restoration phase.
+    void track_best(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+
+    /// The watch over the full steps of a warm start.
+    void leave_full_step_mode_if_stalled(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+
+    /// Starts the step acceptance at the first point that could be measured.
+    void start_globalization(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm);
+
+    /// The exit at a point where the model has no finite values, unless the step to it is taken
+    /// back.
+    MajorOutcome roll_back_or_end_at_nonfinite_point(SolveState &st, MajorState &mj,
+                                                     AssemblyEvalSeam &seam, Index iter);
+
     /// Offers the step of a failed subproblem as a trial; true where it was accepted.
     bool offer_failure_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                             QpAnswerRoute &route);

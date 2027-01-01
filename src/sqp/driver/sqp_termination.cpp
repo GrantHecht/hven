@@ -447,6 +447,164 @@ void SqpSolverImpl::attach_best_iterate(const SolveState &st, SolveStatus status
     detail::split_bound_multipliers(best.z, best.z_lower, best.z_upper);
 }
 
+void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                     Index iter) {
+    // THE BUDGET IS SHARED WITH THE RESTORATION PHASE (sqp_solver_types.h's
+    // SqpOptions note): max_iter bounds subproblems solved across
+    // BOTH, so majors already spent restoring are not available here.
+    //
+    // THE THIRD CONJUNCT, NLP COMPLEMENTARITY max_j |lambda_i(j)| max(0, -cI_j(x)) (one-sided
+    // since v0.2.2: a violated row's price is not charged; the violation is feasibility's), IS
+    // ARMED ON EVERY MAJOR. It used to be armed only while the
+    // multipliers were the ingested ones or carried across a failed
+    // subproblem's own step, on the argument that a QP-priced lambda_i makes
+    // |lambda_i(j) cI_j| = O(||lambda_i|| ||p||). That argument presumes the
+    // subproblem's own complementarity is exact, and the walk does not certify
+    // it: its KKT-point test reads only the violated side of a working
+    // inequality row, so a row STRICTLY SLACK at the iterate can carry a
+    // positive price and a zero step (reproducer and measurements:
+    // docs/notes/data/2026-10-m7-wx-r1/). Stationarity and feasibility are then
+    // both met at a point that is
+    // not a KKT point. The tolerance is kkt_tol, absolute, as for stationarity.
+    const detail::FeasibilityGates feasibility_gates = mj.feasibility_gates();
+    //
+    // THE FOURTH CONJUNCT, DUAL FEASIBILITY (always on). Bound prices
+    // are model-implied and their sign is already inside `stationarity`; an INEQUALITY price enters
+    // grad L unsigned, so a wrong-signed lambda_i can cancel the objective gradient at an active
+    // row and pass the three conjuncts above at a point that is not a KKT point. It is read in the
+    // stationarity measure's units (SqpKkt::dual_sign) against the same optimality_tol.
+    // (convergence_conjuncts: the four, shared with read_test.)
+    mj.converged = convergence_conjuncts(mj.kkt, feasibility_gates);
+    const bool stood_still = std::exchange(st.stepped_zero, false) &&
+                             st.lambda_e == st.zero_step_lambda_e &&
+                             st.lambda_i == st.zero_step_lambda_i;
+    if (mj.converged && restoration_wrapper_ != nullptr && !stood_still &&
+        !phase_may_end_here(st, seam)) {
+        mj.converged = false;
+    }
+    // A PHASE JUDGED BY THE VIOLATION ENDS AT A FEASIBLE POINT (restoration.h): there is nothing
+    // left to restore, whatever the multipliers in hand say.
+    if (phase_judged_by_violation_ &&
+        detail::restoration_phase_restored(
+            restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci),
+            opts_.common.feasibility_tol)) {
+        mj.converged = true;
+    }
+    see_lower_point(st, mj);
+    if (st.end.kept && !st.end.open) {
+        SolveState::EndCheck::Since &since = st.end.since;
+        since.falling = st.ev.f < since.least_f;
+        since.least_f = std::min(since.least_f, st.ev.f);
+    }
+    // THE CALLER-UNIT FEASIBILITY GUARD. On a scaled solve the test
+    // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
+    // at |c_j| <= feas_tol / s_j, and a box violation is read in units of d_j. A
+    // kOptimal must be feasible for the problem the CALLER posed, so the same
+    // tolerance is required of the caller-unit measure too, and a refusal keeps the
+    // solve iterating (it ends kOptimal at a point that passes both, or at the cap).
+    // Stationarity and complementarity are held to it below.
+    // Unscaled solves never enter: the identity is untouched.
+    if (mj.converged && !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
+        mj.converged = false;
+        mj.refused_by_row = true;
+        ++st.out.counters.scaled_convergence_refusals;
+        emit_note(MessageKind::kScaledConvergenceRefused, iter);
+    }
+    // THE CALLER-UNIT STATIONARITY GUARD
+    // (docs/notes/2026-12-caller-stationarity-guard.md) AND COMPLEMENTARITY (v0.2.2), on every
+    // scaled solve. The objective factor multiplies every stationarity and complementarity
+    // reading and a column factor each stationarity component, so a small objective factor, or
+    // a factor read where its column nearly vanishes, can pass the scaled test at a point whose
+    // caller-unit grad L or complementarity is O(1). Each stationarity component must be
+    // <= optimality_tol in the caller's units, as on an unscaled solve
+    // (detail::caller_stationarity_guard, unit column factors when no column is scaled), and so
+    // must the one-sided complementarity over the objective factor (caller_optimal_verdict).
+    // Unscaled solves never enter.
+    //
+    // A REFUSAL MAKES PROGRESS OR ENDS. First the multiplier polish: the prices
+    // re-estimated by least squares at the same x in the guard's own weights
+    // (detail::polish_stationarity_multipliers), re-measured from scratch and adopted only
+    // when the convergence test and both caller-unit tests pass at them -- the scaled iteration
+    // resolves each engine component only to an absolute floor, so a price whose component
+    // the scaling made small is left inaccurate by exactly what the guard reads. Otherwise
+    // the major is refused and the solve iterates on; a window of refusals in which x has
+    // stopped (to rounding level) and the refusing measure stops falling ends the solve
+    // kStalled (kCallerStationarityStalled, its detail naming the measure; detail::RefusalWindow).
+    // The polish factorizes, so it is polled against max_factorizations first and charged to
+    // `factorizations`.
+    if (mj.converged && caller_units_differ(st)) {
+        const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
+        Vec ones;
+        const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
+        const detail::CallerOptimalVerdict verdict = caller_optimal_verdict(
+            st, seam, st.ev, st.x, mj.kkt, st.lambda_e, st.lambda_i, mj.kkt.limits);
+        if (!verdict.accepted()) {
+            bool adopted = false;
+            // At or over CommonOptions::max_factorizations no polish is attempted and the refusal
+            // stands (the exit below then ends the solve kWorkLimit).
+            // A refusal by complementarity alone is not polished: the polish is a least-squares
+            // fit on stationarity and cannot cure it, so it would only spend a factorization.
+            // Nor is it taken again at the same x and prices, bit for bit: it would give the same.
+            const bool polish_allowed =
+                !verdict.stationarity.accepted &&
+                (!opts_.common.max_factorizations ||
+                 st.out.counters.factorizations < *opts_.common.max_factorizations) &&
+                !(detail::same_bits(st.x, st.polish_x) &&
+                  detail::same_bits(st.lambda_e, st.polish_lambda_e) &&
+                  detail::same_bits(st.lambda_i, st.polish_lambda_i));
+            std::optional<std::pair<Vec, Vec>> polished;
+            if (polish_allowed) {
+                st.polish_x = st.x;
+                st.polish_lambda_e = st.lambda_e;
+                st.polish_lambda_i = st.lambda_i;
+                ++st.out.counters.diagnostics.stationarity_polishes;
+                polished = estimate_prices(st, mj.kkt, seam);
+            }
+            if (polished) {
+                const SqpKkt k = measure_kkt(seam, st.ev, st.x, polished->first, polished->second);
+                // The shared convergence test at the polished prices; the gates object is built
+                // from the re-measured engine feasibility and the major's own caller-unit gate,
+                // so engine_within is the comparison k.feasibility <= feasibility_tol.
+                const detail::FeasibilityGates polished_gates{
+                    k.feasibility, mj.caller_row.feasibility, mj.caller_guard};
+                if (convergence_conjuncts(k, polished_gates) &&
+                    caller_optimal_verdict(st, seam, st.ev, st.x, k, polished->first,
+                                           polished->second, k.limits)
+                        .accepted()) {
+                    st.lambda_e = polished->first;
+                    st.lambda_i = polished->second;
+                    mj.kkt = k;
+                    measure_iterate(st, mj, seam);
+                    ++st.out.counters.diagnostics.stationarity_polish_adoptions;
+                    adopted = true;
+                }
+            }
+            if (!adopted) {
+                mj.converged = false;
+                mj.caller_refused = true;
+                ++st.out.counters.scaled_convergence_refusals;
+                emit_note(MessageKind::kScaledConvergenceRefused, iter);
+                // THE STASIS RULE (RefusalWindow): the stall exit fires only on a window of
+                // refused majors that left x unchanged to rounding level AND whose refusing
+                // measure has not fallen by kRefusalStallFactor. An iterate still moving is
+                // making progress the measure may not show yet; it restarts the window.
+                if (st.guard_window.refuse(verdict.refusal_measure(), st.x)) {
+                    st.guard_stalled = true;
+                    st.guard_stall_stationarity = !verdict.stationarity.accepted;
+                    st.guard_stall_complementarity = !verdict.complementarity_accepted;
+                    caller_guard_acceptable_ =
+                        detail::caller_stationarity_guard(
+                            mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(),
+                            seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_, objf, d,
+                            detail::effective_acceptable_tolerances(opts_)
+                                .acceptable_stationarity_tol)
+                            .accepted;
+                }
+            }
+        }
+    }
+}
+
 SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStatus status,
                                 const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                                 const SqpKkt &kkt, double f, detail::SqpWarmState warm,
