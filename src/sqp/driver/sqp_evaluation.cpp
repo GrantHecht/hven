@@ -56,7 +56,7 @@ bool deadline_passed(const std::optional<std::chrono::steady_clock::time_point> 
 }
 
 // Seconds elapsed since the solve's limit clock started: the time limit's measure.
-double elapsed_seconds(std::chrono::steady_clock::time_point start) {
+double seconds_since(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
@@ -89,14 +89,15 @@ std::shared_ptr<const NlpModel> borrow_model(const NlpModel &model) {
 
 // One block of a laid bridge's structure as a matrix over the block's own rows: the pattern the
 // model's evaluations return. The values mean nothing.
-SpMatRM laid_pattern(const NlpModelAssembly &bridge, ClaimBlock block, Index row_offset,
+SpMatRM laid_pattern(const NlpModelAssembly &nlp_assembly, ClaimBlock block, Index row_offset,
                      Index rows) {
     std::vector<Eigen::Triplet<double>> t;
     t.reserve(static_cast<std::size_t>(block.count));
     for (int k = block.start; k < block.start + block.count; ++k) {
-        t.emplace_back(bridge.kkt_claim_rows()(k) - row_offset, bridge.kkt_claim_cols()(k), 1.0);
+        t.emplace_back(nlp_assembly.kkt_claim_rows()(k) - row_offset,
+                       nlp_assembly.kkt_claim_cols()(k), 1.0);
     }
-    SpMatRM m(rows, bridge.model().n());
+    SpMatRM m(rows, nlp_assembly.model().n());
     m.setFromTriplets(t.begin(), t.end());
     m.makeCompressed();
     return m;

@@ -87,13 +87,13 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::refresh_subproblem(Sol
 
     // AT AN END the Hessian that is not finite, or that raised an EvaluationError, ends the check
     // and not the solve: neither another point nor other multipliers are looked for.
-    if (mj.end_check &&
+    if (mj.is_end_check &&
         !subproblem_admissible(st.subproblem.qp, nullptr, detail::InnerPlace::kQuasiNewton,
                                &inner_failures_, false)) {
-        return end_stands(st, mj,
-                          stored_values_finite(st.subproblem.qp.H)
-                              ? detail::EndWord::kNotVerified
-                              : detail::EndWord::kNotEvaluated);
+        return end_major_at_optimal_end(st, mj,
+                                        stored_values_finite(st.subproblem.qp.H)
+                                            ? detail::EndWord::kNotVerified
+                                            : detail::EndWord::kNotEvaluated);
     }
     return std::nullopt;
 }
@@ -300,7 +300,7 @@ void SqpSolverImpl::build_major_subproblem(SolveState &st, MajorState &mj, Assem
         st.subproblem.qp = build_qn_subproblem(st, mj.kkt, seam);
     } else {
         st.subproblem.qp =
-            build_exact_subproblem(st, seam, mj.end_check || mj.passed_before_asking);
+            build_exact_subproblem(st, seam, mj.is_end_check || mj.passed_before_asking);
         ++st.record.out.counters.diagnostics.eval_hess_calls;
     }
     limit_subproblem_step(st);
@@ -552,7 +552,7 @@ SqpSolverImpl::handle_repeated_subproblem(SolveState &st, MajorState &mj, Assemb
         ++counter_on_use(st.record.out.counters.diagnostics.experimental,
                          detail::kExpSlotSqpRepeatedQpEnds);
         push_history(st, mj, mj.row);
-        return st.record.mb.snap_valid &&
+        return st.record.best.snap_valid &&
                        detail::return_best_applies(opts_.common.return_best, st.limits.limit_exit)
                    ? MajorOutcome::kFinishBudgetBest
                    : MajorOutcome::kFinishCurrent;
@@ -1136,7 +1136,7 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     }
     detail::KernelQpAdapter &kernel = main_kernel();
     const detail::QpInexactBounds bounds = main_kernel_bounds(); // the kernel alone, here
-    const double radius = st.end.open ? st.iterate.delta : opts_.trust_region_initial;
+    const double radius = st.end_check.open ? st.iterate.delta : opts_.trust_region_initial;
     // The activity of the last answer can hide the way down, so the start names no inequality row,
     // and it has no list of bounds, with which it could be taken for that answer's own. The kernel
     // holds the equality rows from any seed; without one it adds them one at a time. And without
@@ -1206,7 +1206,8 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
             a.report == detail::cert::SecondOrder::kIndicated && !opts_.qp.hessian_known_convex;
         return ends(EndWord::kQpPassed);
     }
-    if (!st.end.open && st.end.left && !detail::may_leave_again(st.iterate.ev.f, *st.end.left)) {
+    if (!st.end_check.open && st.end_check.left &&
+        !detail::may_leave_again(st.iterate.ev.f, *st.end_check.left)) {
         ++count.withheld;
         return ends(EndWord::kWayDownLeft);
     }
@@ -1218,13 +1219,13 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     mj.row.kernel_step = true;
     mj.converged = false;
     engine_->invalidate_hot_state();
-    if (!st.end.open) {
-        st.end.kept = std::move(st.end.here);
-        st.end.open = true;
-        st.end.at_floor = false;
-        st.end.since = {};
+    if (!st.end_check.open) {
+        st.end_check.kept = std::move(st.end_check.here);
+        st.end_check.open = true;
+        st.end_check.at_floor = false;
+        st.end_check.since = {};
     }
-    st.end.here.reset();
+    st.end_check.here.reset();
     st.iterate.delta = radius;
     mj.row.tr_radius = radius;
     if (st.globalization.full_step_funnel != nullptr) {

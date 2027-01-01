@@ -529,12 +529,11 @@ void SqpSolverImpl::emit_trace_iter(const IterationRecord &record) const {
 // call. `carried`, when the sweep moved no price, is this point's measurement
 // at exactly these prices already in hand (the event's): it is carried, not
 // re-taken.
-SqpSolverImpl::CallerPoint SqpSolverImpl::caller_point(SolveState &st, MajorState &mj,
-                                                       AssemblyEvalSeam &seam,
-                                                       bool want_diagnostics, bool want_rows,
-                                                       bool swept,
-                                                       const detail::DeclaredDiagnostics *carried) {
-    CallerPoint cp;
+SqpSolverImpl::PointInCallerUnits
+SqpSolverImpl::caller_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                            bool want_diagnostics, bool want_rows, bool swept,
+                            const detail::DeclaredDiagnostics *carried) {
+    PointInCallerUnits cp;
     const detail::ProblemScaling &sc = st.solve_scaling;
     const bool scaled = sc.active;
     cp.x = st.iterate.x;
@@ -710,7 +709,7 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
     if (want_vectors || want_diagnostics || want_constraints || want_sides) {
         // THE MAP, ONE DEFINITION (caller_point above): shared with the best
         // tracker, so an event and best_iterate describe a point in one arithmetic.
-        CallerPoint cp = caller_point(st, mj, seam, want_diagnostics, want_constraints);
+        PointInCallerUnits cp = caller_point(st, mj, seam, want_diagnostics, want_constraints);
         drop_snapshot();
         if (want_vectors) {
             mj.event_x = std::move(cp.x);
@@ -879,10 +878,10 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
     if (iteration_callback_) {
         fire_iteration_event(st, exported, mj, record);
     }
-    if (st.record.mb.snap_row == static_cast<Index>(st.record.out.history.size())) {
-        st.record.mb.snap.step_norm = record.step_norm;
-        st.record.mb.snap.sqp = record.sqp;
-        st.record.mb.snap.sqp->depth = 0;
+    if (st.record.best.snap_row == static_cast<Index>(st.record.out.history.size())) {
+        st.record.best.snap.step_norm = record.step_norm;
+        st.record.best.snap.sqp = record.sqp;
+        st.record.best.snap.sqp->depth = 0;
     }
     // THE SECOND-ORDER COUNTERS: counted when the public record is pushed,
     // never when the row is built, so an attempt no record exposes is not counted.
@@ -976,10 +975,10 @@ StopReason SqpSolverImpl::interrupt_reason(const MajorState &mj) noexcept {
 
 // THE kInterrupted EXIT'S WORDS: empty, except when the stop landed
 // inside the restoration phase and the exit returned the point it was entered from.
-std::string SqpSolverImpl::interrupt_detail(const RestorationExit &resto) {
-    return resto.stopped_in_recovery ? std::string("returned the point before feasibility "
-                                                   "restoration")
-                                     : std::string();
+std::string SqpSolverImpl::interrupt_detail(const RestorationState &restoration) {
+    return restoration.stopped_in_recovery ? std::string("returned the point before feasibility "
+                                                         "restoration")
+                                           : std::string();
 }
 
 // ---------------------------------------------------------------------------
@@ -1162,7 +1161,7 @@ const char *SqpSolverImpl::count_qp_failure(RecordState &record, const MajorStat
     return nullptr;
 }
 
-void SqpSolverImpl::census_answer(SolveState &st, MajorState &mj) {
+void SqpSolverImpl::count_active_set_changes(SolveState &st, MajorState &mj) {
     // THE MODE-SELECTION TELEMETRY, here because THIS is where
     // `qs` is this major's answer -- the same statement block that gives
     // `region_limited` its meaning, which is the rule the six fields carry.

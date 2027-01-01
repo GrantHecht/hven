@@ -79,9 +79,9 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
             opts_.common.feasibility_tol)) {
         mj.converged = true;
     }
-    see_lower_point(st, mj);
-    if (st.end.kept && !st.end.open) {
-        EndCheck::Since &since = st.end.since;
+    mark_lower_feasible_point(st, mj);
+    if (st.end_check.kept && !st.end_check.open) {
+        EndCheck::Since &since = st.end_check.since;
         since.falling = st.iterate.ev.f < since.least_f;
         since.least_f = std::min(since.least_f, st.iterate.ev.f);
     }
@@ -244,11 +244,12 @@ void SqpSolverImpl::restoration_wrapper_original_rows(const IterateState &iterat
     ci = iterate.ev.ci + phase.slack_scale_i().cwiseProduct(iterate.x.segment(nx + 2 * me, mi));
 }
 
-void SqpSolverImpl::see_lower_point(SolveState &st, MajorState &mj) {
-    if (st.end.kept && !st.end.open) {
-        st.end.since.lower_point = st.end.since.lower_point ||
-                                   (mj.feasibility_gates().within(opts_.common.feasibility_tol) &&
-                                    detail::may_leave_again(st.iterate.ev.f, *st.end.left));
+void SqpSolverImpl::mark_lower_feasible_point(SolveState &st, MajorState &mj) {
+    if (st.end_check.kept && !st.end_check.open) {
+        st.end_check.since.lower_point =
+            st.end_check.since.lower_point ||
+            (mj.feasibility_gates().within(opts_.common.feasibility_tol) &&
+             detail::may_leave_again(st.iterate.ev.f, *st.end_check.left));
     }
 }
 
@@ -693,23 +694,23 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
 void SqpSolverImpl::attach_best_iterate(const RecordState &record, SolveStatus status,
                                         SqpResult &out) const {
     out.best_iterate.reset();
-    if (!record.mb.snap_valid || status == SolveStatus::kOptimal ||
+    if (!record.best.snap_valid || status == SolveStatus::kOptimal ||
         status == SolveStatus::kAcceptable) {
         return;
     }
-    out.best_iterate = record.mb.snap;
+    out.best_iterate = record.best.snap;
     IterationSnapshot &best = *out.best_iterate;
     // The same export-boundary sign repair the primary point's inequality prices
     // get, so a best iterate returned as the primary carries what it would
     // carry on any other exit. Its disclosure counters are the primary's, not
     // the snapshot's, so the sweep's own are discarded.
-    Vec lambda_i = record.mb.rows_lambda_i;
+    Vec lambda_i = record.best.rows_lambda_i;
     SsnCounters discarded;
     sweep_negative_face_prices(lambda_i, discarded);
     // Into the row space by the event's own maps.
-    detail::compose_event_lambda(callback_rows_, record.mb.rows_lambda_e, lambda_i, best.lambda);
-    detail::compose_event_rows(callback_rows_, best.x, record.mb.rows_ce, record.mb.rows_ci, best.g,
-                               best.row_violation);
+    detail::compose_event_lambda(callback_rows_, record.best.rows_lambda_e, lambda_i, best.lambda);
+    detail::compose_event_rows(callback_rows_, best.x, record.best.rows_ce, record.best.rows_ci,
+                               best.g, best.row_violation);
     detail::split_bound_multipliers(best.z, best.z_lower, best.z_upper);
 }
 
@@ -1063,7 +1064,7 @@ std::string SqpSolverImpl::describe_failing_test(const SolveState &st, const Maj
 // held against the measures this result returns: stationarity, the two feasibility halves and
 // `convergence.complementarity`, the one-sided reading the tolerances speak of (`complementarity`
 // is two-sided, at any distance). A NaN fails.
-void SqpSolverImpl::hold_word_in_caller_units(SqpResult &out) {
+void SqpSolverImpl::confirm_status_in_caller_units(SqpResult &out) {
     const bool optimal = out.status == SolveStatus::kOptimal;
     if (is_restoration_sub_driver_ || (!optimal && out.status != SolveStatus::kAcceptable) ||
         (column_units_ == nullptr && !out.scaling.active)) {
@@ -1121,7 +1122,7 @@ void SqpSolverImpl::put_back_row_values(const IterateState &iterate) const {
 }
 
 void SqpSolverImpl::keep_end(SolveState &st, const MajorState &mj) const {
-    KeptEnd &end = st.end.here.emplace();
+    KeptEnd &end = st.end_check.here.emplace();
     end.x = st.iterate.x;
     end.lambda_e = st.iterate.lambda_e;
     end.lambda_i = st.iterate.lambda_i;
@@ -1635,12 +1636,12 @@ SqpResult SqpSolverImpl::take_interrupted_result() {
 }
 
 // The end stands: the exit above, with what the check knows.
-SqpSolverImpl::MajorOutcome SqpSolverImpl::end_stands(SolveState &st, MajorState &mj,
-                                                      detail::EndWord word) {
-    if (!st.end.open) {
+SqpSolverImpl::MajorOutcome SqpSolverImpl::end_major_at_optimal_end(SolveState &st, MajorState &mj,
+                                                                    detail::EndWord word) {
+    if (!st.end_check.open) {
         kernel_counts_.end.word = word;
-        put_back_end(st, mj, std::move(*st.end.here));
-        st.end.here.reset();
+        put_back_end(st, mj, std::move(*st.end_check.here));
+        st.end_check.here.reset();
     }
     push_history(st, mj, mj.row);
     return MajorOutcome::kFinishCurrent;

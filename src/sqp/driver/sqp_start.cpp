@@ -868,8 +868,8 @@ void validate_staged_polish(const WarmStart &data) {
 // --- WARM-START CURRENCY: THE TWO PUBLIC ENTRIES AND THEIR TWO HOOKS ---
 
 detail::SqpWarmState SqpSolverImpl::consume_payload(const AssemblyEvalSeam &seam,
-                                                    const NlpModelAssembly &bridge, const Vec &x0,
-                                                    const WarmStart &data) {
+                                                    const NlpModelAssembly &nlp_assembly,
+                                                    const Vec &x0, const WarmStart &data) {
     // The tier's seed is per solve and spent once; nothing may leak from the
     // previous one. Same for the polish-ignored count this call may raise.
     ipqp_staged_seed_.reset();
@@ -886,7 +886,7 @@ detail::SqpWarmState SqpSolverImpl::consume_payload(const AssemblyEvalSeam &seam
     // -- the sizes and the stamp have to be answered against the same reading,
     // and on a provider whose declaration() does real work one reading is also
     // the cheaper shape.
-    const AssemblyDeclaration &declaration = bridge.declaration();
+    const AssemblyDeclaration &declaration = nlp_assembly.declaration();
 
     // THE SIZES, against that problem -- the check that had nowhere to stand at
     // staging time.

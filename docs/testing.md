@@ -1459,7 +1459,7 @@ reading the iterate after a forced failure reads a better point than the engine
 would hand back. Fixtures: `tests/sqp/seam/test_sqp_ladder_seams.cpp`
 (`SqpLadderSeam.*`), compiled into `hven_sqp_seam_tests` beside the fifth seam's (the two sources of that executable since RS-6a).
 One more member, `refuse_restored_point`, makes the test of a restored point at the exit
-(`exit_fault` in `src/sqp/driver/sqp_restoration.cpp`) find that the slope of the violation is not zero: the
+(`fault_of_infeasible_claim` in `src/sqp/driver/sqp_restoration.cpp`) find that the slope of the violation is not zero: the
 tests that use it have no problem whose converged phase ends at such a point in the caller's units.
 Faithful for what follows, where nothing is claimed and the best of the phase's end, its earlier
 points and the point it was entered from is reported; it says nothing about the test itself, which

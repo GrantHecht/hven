@@ -174,7 +174,7 @@ SqpSolverImpl::AfterFailure SqpSolverImpl::retry_failed_subproblem(SolveState &s
         st.record.out.counters.diagnostics.qp_failures_in_a_row_peak =
             std::max(st.record.out.counters.diagnostics.qp_failures_in_a_row_peak,
                      st.subproblem.qp_failures_in_a_row);
-        note_qp_failure(st, iter, failure_s, false);
+        emit_qp_failure(st, iter, failure_s, false);
         count_rejected_step(st, detail::RejectCause::kNone);
         // THE RUNG, or none left at this iterate.
         const RetryRung rung = next_rung(st, mj);
@@ -217,7 +217,7 @@ SqpSolverImpl::AfterFailure SqpSolverImpl::retry_failed_subproblem(SolveState &s
             // retry_or_end_after_elastic_ladder states the rule): the retry ladder is spent, and
             // the exit is this failed subproblem's own.
             if (subproblem_failure_at_feasible_point(mj)) {
-                note_qp_failure(st, iter, failure_s, true);
+                emit_qp_failure(st, iter, failure_s, true);
                 return AfterFailure::kEnd;
             }
             if (st.subproblem.quasi_newton.model) {
@@ -232,7 +232,7 @@ SqpSolverImpl::AfterFailure SqpSolverImpl::retry_failed_subproblem(SolveState &s
         // BEFORE the outcome leaves: the caller only advances the loop.
         return AfterFailure::kRetry;
     }
-    note_qp_failure(st, iter, failure_s, true);
+    emit_qp_failure(st, iter, failure_s, true);
     // No restoration was consulted on this path -- x is still
     // the pre-trial iterate `mj.qs` was solved at, so its own
     // activity (bound_state/ineq_active) is exactly the region
@@ -241,7 +241,7 @@ SqpSolverImpl::AfterFailure SqpSolverImpl::retry_failed_subproblem(SolveState &s
     return AfterFailure::kEnd;
 }
 
-void SqpSolverImpl::note_qp_failure(SolveState &st, Index iter, const char *failure_s,
+void SqpSolverImpl::emit_qp_failure(SolveState &st, Index iter, const char *failure_s,
                                     bool ends_solve) {
     if (failure_s == nullptr) {
         return;
@@ -341,8 +341,8 @@ SqpSolverImpl::retry_or_end_after_elastic_ladder(SolveState &st, MajorState &mj,
         is_restoration_sub_driver_ || !allow_restoration_ ||
         (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) ||
         !detail::restoration_entry_admissible(
-            st.resto.entries, opts_.advanced.max_restoration_entries,
-            st.record.out.counters.steps_accepted, st.resto.accepted_at_resume);
+            st.restoration.entries, opts_.advanced.max_restoration_entries,
+            st.record.out.counters.steps_accepted, st.restoration.accepted_at_resume);
     if (ladder_exit_is_terminal && !phase_.stop_on_qp_failure && mj.walk_owns_this_qp &&
         st.subproblem.qp_failures_in_a_row < opts_.advanced.max_consecutive_qp_failures &&
         mj.qs.x.size() == st.subproblem.qp.n() && mj.qs.x.allFinite()) {
@@ -357,7 +357,7 @@ SqpSolverImpl::retry_or_end_after_elastic_ladder(SolveState &st, MajorState &mj,
             // THE FAILED-SUBPROBLEM ACCOUNTING, as at every exit on a failed main
             // subproblem: counted by what it was, traced once, a notice (the solve goes
             // on).
-            note_qp_failure(st, iter, count_qp_failure(st.record, mj), false);
+            emit_qp_failure(st, iter, count_qp_failure(st.record, mj), false);
             count_rejected_step(st, detail::RejectCause::kNone);
             mj.row.verdict = StepVerdict::kReject;
             push_history(st, mj, mj.row);
@@ -374,7 +374,7 @@ SqpSolverImpl::retry_or_end_after_elastic_ladder(SolveState &st, MajorState &mj,
     // Uno enters it only on an infeasible subproblem).
     if (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) {
         mj.row.verdict = StepVerdict::kReject;
-        note_qp_failure(st, iter, count_qp_failure(st.record, mj), true);
+        emit_qp_failure(st, iter, count_qp_failure(st.record, mj), true);
         return AfterFailure::kEnd;
     }
     return AfterFailure::kRestore;

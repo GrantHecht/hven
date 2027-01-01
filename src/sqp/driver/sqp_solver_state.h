@@ -174,7 +174,7 @@ struct SqpSolverImpl::EndCheck {
 // `enter_restoration` writes these and the two tagged finish arms
 // (`kFinishRestorationSeed`, `kFinishRestorationQp`) read them.
 // `RestorationOutcome` is a TAG and carries no second copy.
-struct SqpSolverImpl::RestorationExit {
+struct SqpSolverImpl::RestorationState {
     // AT LEAST ONE RESTORATION PHASE HAS RUN in this solve.
     bool used = false;
     // THE PHASES SERVICED SO FAR, and the main loop's accepted-step count at the
@@ -216,7 +216,7 @@ struct SqpSolverImpl::RestorationExit {
     // TRUE ON THE ARM THAT CLEARS THE MULTIPLIERS AFTER THE LAST
     // MEASUREMENT: the restoration walked somewhere the
     // main model cannot be measured, so the requesting point is returned
-    // with `lambda_e`/`lambda_i` ZEROED -- while `st.resto.kkt` is still
+    // with `lambda_e`/`lambda_i` ZEROED -- while `st.restoration.kkt` is still
     // the major's own KKT, whose `grad_lag` was folded at the multipliers
     // that have just been discarded. The point's PRIMAL diagnostics are
     // still measured; its dual ones are not, and the stash built at the
@@ -418,7 +418,7 @@ struct SqpSolverImpl::SubproblemState {
     //                   exited at a smaller mu than recorded and the
     //                   warm-start stamp over-states the footprint, which is
     //                   the safe direction.
-    //   resto.moved_x   true iff `enter_restoration` actually moved
+    //   restoration.moved_x   true iff `enter_restoration` actually moved
     //                   `x` to a RESTORED point (the
     //                   "not feasible enough" outcome). On every other
     //                   restoration outcome x is untouched, so the
@@ -622,12 +622,12 @@ struct SqpSolverImpl::RecordState {
     // new counter would move every trace golden file that carries the counters
     // object.
     Index events_fired = 0;
-    BudgetBest mb;
+    BudgetBest best;
     // THE BEST AS IT STOOD BEFORE THE PASS THAT IMPROVED IT.
-    // `mb` and this swap on every improving pass, so a rollback of the point that
+    // `best` and this swap on every improving pass, so a rollback of the point that
     // pass recorded (roll_back_nonfinite_step) puts the previous best back. Valid
-    // only while the major's `mb_improved` flag (MajorState) is set.
-    BudgetBest mb_before;
+    // only while the major's `best_improved` flag (MajorState) is set.
+    BudgetBest previous_best;
 };
 
 // The acceptance strategy and its full-step phase.
@@ -648,7 +648,7 @@ struct SqpSolverImpl::GlobalizationState {
     // own flag is (the watchdog exit and a restoration resume, both via
     // resume_from_restoration).
     FunnelStrategy *full_step_funnel = nullptr;
-    FullStepWatchdog fs;
+    FullStepWatchdog full_step_watchdog;
 };
 
 // This solver's side while it is itself a restoration.
@@ -690,8 +690,8 @@ struct SqpSolverImpl::SolveState {
     RepairsTried repairs_tried;
     RecordState record;
     GlobalizationState globalization;
-    EndCheck end;
-    RestorationExit resto;
+    EndCheck end_check;
+    RestorationState restoration;
     AsRestorationState as_restoration;
 };
 
@@ -757,7 +757,7 @@ struct SqpSolverImpl::MajorState {
     // and does not go on, whatever the reason, the solve ends optimal at x (solve_impl's loop).
     bool passed_before_asking = false;
     // The subproblem of this major is that of ask_at_end().
-    bool end_check = false;
+    bool is_end_check = false;
 
     // ---- the iterate this major starts from ------------------------------
     // Re-taken by the full-step watchdog when it restores an earlier point, so
@@ -823,9 +823,9 @@ struct SqpSolverImpl::MajorState {
     // the same latch.
     bool interrupted_exit = false;
     // THIS MAJOR'S BUDGET BLOCK RECORDED ITS POINT as the new best, and swapped the
-    // previous best into `RecordState::mb_before`. Per major, so
+    // previous best into `RecordState::previous_best`. Per major, so
     // a rollback that fires before the block ran (the gradient route) sees false.
-    bool mb_improved = false;
+    bool best_improved = false;
     // THE WHOLE OF WHAT THE EVENT REPORTS, snapshotted by `measure_iterate`
     // ONLY when a callback is installed (widened from the two
     // price blocks to the complete measurement).
@@ -919,7 +919,7 @@ struct SqpSolverImpl::MajorState {
 };
 
 // The iterate in the caller's units (SqpSolverImpl::caller_point).
-struct SqpSolverImpl::CallerPoint {
+struct SqpSolverImpl::PointInCallerUnits {
     Vec x, lambda_e, lambda_i, z, ce, ci;
     detail::DeclaredDiagnostics diag;
 };

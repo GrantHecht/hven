@@ -48,10 +48,10 @@ struct FinalMeasurement {
 std::optional<std::chrono::steady_clock::time_point>
 deadline_from(std::chrono::steady_clock::time_point start, double seconds);
 bool deadline_passed(const std::optional<std::chrono::steady_clock::time_point> &deadline);
-double elapsed_seconds(std::chrono::steady_clock::time_point start);
+double seconds_since(std::chrono::steady_clock::time_point start);
 const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage);
 std::shared_ptr<const NlpModel> borrow_model(const NlpModel &model);
-SpMatRM laid_pattern(const NlpModelAssembly &bridge, ClaimBlock block, Index row_offset,
+SpMatRM laid_pattern(const NlpModelAssembly &nlp_assembly, ClaimBlock block, Index row_offset,
                      Index rows);
 void require_declared_box(const NlpModel &model);
 Index variable_fixed_at_infinity(const Vec &lower, const Vec &upper);
