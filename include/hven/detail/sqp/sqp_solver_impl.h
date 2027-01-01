@@ -2461,6 +2461,7 @@ class SqpSolverImpl {
     struct MajorState;
     struct CallerPoint;
     struct QpAnswerRoute;
+    struct ElasticReasonsWithoutProof;
     struct TrialJudgement;
     struct PhaseReading;
     struct RestorationPhase;
@@ -2957,11 +2958,23 @@ class SqpSolverImpl {
                                                AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
                                                Index iter, QpAnswerRoute &route);
 
+    /// Why a failure of the walk enters the elastic ladder without a proof of infeasibility, or
+    /// that it does not (sqp_elastic_ladder.cpp). Only reads.
+    ElasticReasonsWithoutProof elastic_reasons_without_proof(const SolveState &st,
+                                                             const MajorState &mj,
+                                                             const AssemblyEvalSeam &seam,
+                                                             bool rung_left) const;
+    /// Why the elastic ladder is entered for the answer of this iteration, or that it is not
+    /// (sqp_elastic_ladder.cpp). Only reads.
+    static std::optional<SqpElasticEntry> elastic_entry_reason(const MajorState &mj,
+                                                               const QpAnswerRoute &route);
+
     /// Solves the elastic problem in place of a subproblem without an answer.
     std::optional<MajorOutcome>
     answer_by_elastic_ladder(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                              NlpModelAssembly &bridge, Index iter,
-                             const std::optional<SqpMajorRow> &row_at_xk, QpAnswerRoute &route);
+                             const std::optional<SqpMajorRow> &row_at_xk, QpAnswerRoute &route,
+                             SqpElasticEntry entry);
 
     /// Which failed subproblems go to the elastic ladder.
     void choose_failure_route(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,

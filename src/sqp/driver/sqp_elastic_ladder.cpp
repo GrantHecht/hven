@@ -2,9 +2,9 @@
 // (see LICENSE).
 
 // sqp_elastic_ladder.cpp -- solves the elastic form of a subproblem over rising penalty weights,
-// and the fallback behind an infeasible answer. The elastic QP is built in
-// sqp/globalization/soc_elastic_restoration.cpp. Restoration phase: sqp_restoration.cpp.
-// A rung is solved on an engine (sqp_qp_engines.cpp), whose interior-point route calls back.
+// the fallback behind an infeasible answer, and why a failed subproblem goes there. The QP is built
+// in sqp/globalization/soc_elastic_restoration.cpp. Restoration phase: sqp_restoration.cpp. A rung
+// is solved on an engine (sqp_qp_engines.cpp), whose interior-point route calls back.
 
 #include "sqp_elastic_ladder.h"
 
@@ -934,6 +934,77 @@ QpSolution certified_feasibility_fallback(QpEngine &engine, const QpProblem &qp,
     qs.counters = QpCounters{};
     fallback_report = std::move(report);
     return qs;
+}
+
+// Why a failure of the walk enters the elastic ladder although the linearization is not proved
+// infeasible, or that it does not. Only reads. rung_left: the retry ladder has a rung for it.
+SqpSolverImpl::ElasticReasonsWithoutProof
+SqpSolverImpl::elastic_reasons_without_proof(const SolveState &st, const MajorState &mj,
+                                             const AssemblyEvalSeam &seam, bool rung_left) const {
+    ElasticReasonsWithoutProof reasons;
+    // THE WORKING-SET TERMINATION ROUTE, WITH THE GUARD. A walk subproblem that ends
+    // kNumericalError THROUGH a dependency-blocker termination is a QP the working set could not
+    // finish, which at an infeasible linearization the shrink ladder cannot fix (a
+    // smaller box is a subset). It opens the elastic tier -- but only where there
+    // is violation for the slacks to carry: at h <= feas_tol the elastic QP has no
+    // slacks and IS the failed QP (DALLASM major 1), so the shrink ladder
+    // stays. h reads the box.
+    const bool linearization_violated =
+        mj.off_rows(constraint_violation_l1(st.iterate.ev) +
+                        box_violation_l1(st.iterate.x, seam.lower(), seam.upper()),
+                    opts_.common.feasibility_tol);
+    reasons.e2_termination_to_elastic =
+        mj.walk_owns_this_qp && mj.qs.status == QpStatus::kNumericalError &&
+        (mj.qs.counters.diagnostics.dep_blocker_terminations > 0 ||
+         mj.qs.counters.diagnostics.zero_motion_cap_hits > 0 ||
+         mj.qs.counters.diagnostics.dep_certificate_rejections > 0) &&
+        linearization_violated;
+    // A certificate BOUND-HALF refusal (formerly kInfeasible) is a QP the working set could not
+    // finish, routed as a dependency-blocker termination -- and at any h when its iterate stands
+    // too far off its box for the shrink ladder (qp_failure_is_retryable), which would otherwise
+    // end the solve.
+    // A retryable bound refusal is a trust-region-window-only leak (the model box met within
+    // feas_tol): the certificate's box includes the window, the ladder's does not. A ROW-HALF
+    // refusal (formerly kInfeasible without a verified certificate) goes to elastic AT ANY
+    // h: at h <= feas_tol the shrink ladder replayed it (MSS2 sqp-qn).
+    // NOT ON THE PHASE'S CURVATURE-SWITCH RUN, as the other failure routes are
+    // not: there a failed subproblem is the switch's trigger, and a row refusal keeps the
+    // bound refusal's rule. Routed to elastic at the phase's feasible start, it bypassed the
+    // regularized restart (CRESC50: the phase went on, on the exact model, to another resume
+    // point, and the solve later certified a local infeasibility of a feasible problem).
+    const bool any_h_row_refusal =
+        mj.qs.counters.diagnostics.certificate_row_refusals > 0 && !phase_.stop_on_qp_failure;
+    reasons.bound_refusal_to_elastic =
+        mj.walk_owns_this_qp && mj.qs.status == QpStatus::kNumericalError &&
+        (any_h_row_refusal ||
+         ((mj.qs.counters.diagnostics.certificate_bound_refusals > 0 ||
+           mj.qs.counters.diagnostics.certificate_row_refusals > 0) &&
+          (linearization_violated ||
+           !qp_failure_is_retryable(st.subproblem.qp, mj.qs, opts_.common.feasibility_tol))));
+    // AFTER THE RUNGS, AN INFEASIBLE LINEARIZATION GOES TO THE ELASTIC LADDER,
+    // entered as a working-set termination: a walk failure the routing gate (sqp_major.cpp) would
+    // refuse (budget spent, no rung left) at h > feas_tol. Decided ahead of the
+    // failure-step trial, because the elastic tier runs before it.
+    reasons.rungs_exhausted_to_elastic =
+        mj.walk_owns_this_qp && !phase_.stop_on_qp_failure && linearization_violated &&
+        (mj.qs.status == QpStatus::kNumericalError || mj.qs.status == QpStatus::kIterationLimit) &&
+        !reasons.e2_termination_to_elastic && !reasons.bound_refusal_to_elastic && !rung_left;
+    return reasons;
+}
+
+// Why the elastic ladder is entered for the answer of this iteration, or that it is not. Only
+// reads.
+std::optional<SqpElasticEntry> SqpSolverImpl::elastic_entry_reason(const MajorState &mj,
+                                                                   const QpAnswerRoute &route) {
+    if (!(mj.qs.status == QpStatus::kInfeasible || route.without_proof.e2_termination_to_elastic ||
+          route.without_proof.bound_refusal_to_elastic ||
+          route.without_proof.rungs_exhausted_to_elastic)) {
+        return std::nullopt;
+    }
+    return mj.fallback_report                             ? SqpElasticEntry::kIpqpFallback
+           : mj.qs.status == QpStatus::kInfeasible        ? SqpElasticEntry::kVerifiedInfeasible
+           : route.without_proof.bound_refusal_to_elastic ? SqpElasticEntry::kRefusedCertificate
+                                                          : SqpElasticEntry::kWorkingSetTermination;
 }
 
 } // namespace hven::detail

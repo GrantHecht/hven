@@ -21,7 +21,7 @@ Files of this folder are named alone; others by their path below `src/` or `incl
    interior-point engine through `sqp_qp_engines.cpp`. The engines themselves are in `qp/`.
 9. No usable answer: which retry comes next is in `sqp_qp_failure.cpp`, running it in
    `sqp_major.cpp`.
-10. Elastic form of a subproblem over rising penalty weights: `sqp_elastic_ladder.cpp`.
+10. Elastic form of a subproblem, and why one goes there: `sqp_elastic_ladder.cpp`.
 11. Trial point, its verdict and a smaller trust region: `sqp_major.cpp`
     (`sqp/globalization/funnel.cpp`).
 12. Second-order correction: decided in `sqp_major.cpp`, solved in `sqp_subproblem.cpp`.
