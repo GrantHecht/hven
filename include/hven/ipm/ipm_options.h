@@ -86,14 +86,18 @@ struct IpmLinearOptions {
     int max_refinement_steps = 0;
     /// Parallelism of the solve phase. Pardiso only.
     ///
-    /// Default `kAdaptivePartitioning`. Pardiso only.
-    IpmSolveParallelism solve_parallelism = IpmSolveParallelism::kAdaptivePartitioning;
+    /// Default `kSequential`. Pardiso only. With weighted matching, a parallel solve with a single
+    /// right-hand side was observed to return wrong solutions from 4 threads up on a few matrices,
+    /// although the factorization was right; so the default is the serial solve, for several
+    /// right-hand sides too. On large systems it
+    /// costs time, and `kAdaptivePartitioning` chooses the parallel solve.
+    IpmSolveParallelism solve_parallelism = IpmSolveParallelism::kSequential;
     /// Conditional numerical reproducibility: MKL's mode for reproducible factorizations at a fixed
     /// `common.threads`. Pardiso only; requires dense_policy = kNever and ordering =
     /// kNestedDissection.
     ///
-    /// Conditional numerical reproducibility: hands MKL the resolved `common.threads` (never
-    /// 0, even when `common.threads` is 0) as its CNR thread count, so it holds at a fixed
+    /// Conditional numerical reproducibility: hands MKL the count the factorization runs on
+    /// (`common.threads` resolved, at most 6) as its CNR thread count, so it holds at a fixed
     /// thread count and not across thread counts; results repeat across machines only with a
     /// count that is set. Read when the factorization is configured. Default false. Pardiso
     /// only. Requires `dense_policy = kNever` (the dense arm's LAPACK has no reproducibility

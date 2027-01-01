@@ -12,6 +12,7 @@
 // validation, pattern-hash discipline, counters, epochs, the entitlement
 // rules around shared sessions -- and none of the backend's vocabulary.
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <stdexcept>
@@ -28,7 +29,19 @@
 #include <hven/detail/linear/fault_injection.h>
 #include <hven/detail/linear/non_finite_values.h>
 #include <hven/detail/linear/pardiso_session.h>
+#include <hven/detail/linear/thread_scope.h>
 #include <hven/linear/symmetric_factor.h>
+
+#ifndef HVEN_MKL_NO_OPENMP
+// Questions to the OpenMP runtime that MKL opens its parallel regions with, which hven links with
+// MKL. Declared here because an MKL installation need not have the header.
+extern "C" {
+int omp_get_active_level(void);
+int omp_get_dynamic(void);
+int omp_get_max_active_levels(void);
+int omp_get_thread_limit(void);
+}
+#endif
 
 namespace {
 
@@ -67,6 +80,8 @@ void analyze_session(hven::linear::detail::FactorSession &session, const hven::S
         throw hven::BackendError(fmt::format(
             "SymmetricFactor::analyze: symbolic analysis failed, backend error {}", code));
     }
+    hven::linear::detail::testing::ThreadCountObserver::analysis_config_num_threads =
+        session.config().num_threads;
 #endif
     backend_call([&] { session.analyze(A); });
 
@@ -159,7 +174,7 @@ SymmetricFactor::Options::Ordering pardiso_ordering_of(std::optional<int> code) 
 }
 
 // Maps SymmetricFactor::Options::PivotStrategy onto the raw iparm[20]
-// override PardisoConfig carries (std::nullopt = don't write, matching
+// override PardisoConfig carries (std::nullopt = nothing chosen, see
 // kBackendDefault exactly). Explicit switch, not a bare cast, for the same
 // reason pardiso_ordering_code is one. The four non-default codes are
 // EXACTLY Intel's own documented iparm[20] values -- see PivotStrategy's
@@ -204,8 +219,8 @@ SymmetricFactor::Options::PivotStrategy pardiso_pivot_strategy_of(std::optional<
 }
 
 // Maps SymmetricFactor::Options::SolveParallelism onto the raw iparm[24]
-// override PardisoConfig carries (std::nullopt = don't write, matching
-// kBackendDefault exactly). The three non-default codes are EXACTLY
+// override PardisoConfig carries (std::nullopt = nothing chosen, see
+// config_from for what is written then). The three non-default codes are EXACTLY
 // Intel's own documented iparm[24] values -- see SolveParallelism's own
 // doc comment in symmetric_factor.h for the citation and for why this is
 // an enum rather than a bool.
@@ -295,12 +310,57 @@ void validate_num_threads(int num_threads, const char *where) {
     }
 }
 
+// The threads an MKL call issued HERE can count on, at most kMaxFactorizationThreads. One wherever
+// MKL's OpenMP runtime may give a parallel region fewer threads than it asks for, or not the same
+// number each time: inside an active region, where regions share one limit if they may nest at all;
+// where no region is allowed; and where the runtime adjusts the number itself (OMP_DYNAMIC). MKL
+// does not say so: mkl_get_max_threads() names the count it was given. A region of another OpenMP
+// runtime is not seen here, nor by MKL, which then opens its own.
+int available_threads() {
+#ifdef HVEN_MKL_NO_OPENMP
+    return 1;
+#else
+    if (omp_get_active_level() > 0 || omp_get_max_active_levels() < 1 || omp_get_dynamic() != 0) {
+        return 1;
+    }
+    return std::clamp(omp_get_thread_limit(), 1, detail::kMaxFactorizationThreads);
+#endif
+}
+
+// ONE COUNT PER ANALYSIS. A session is built on the count this names and keeps it for
+// every phase: with MKL 2026.2 a factorization on fewer threads than its analysis had run
+// on was observed to be wrong, to crash or not to end, and after an analysis on one thread
+// one on several took as long as on one. Another count takes another analysis (count_moved),
+// on a session of its own and BEFORE the factorization: after one factorization on fewer
+// threads the later ones of that session, on the old count again, were wrong as well. A solve
+// on fewer threads than the session's count spends the analysis too, so the next factorization
+// after it takes a new one.
+// 0 is the calling thread's MKL count NOW; no count is above what a call can count on here.
+int session_threads(int requested) {
+    return std::clamp(requested > 0 ? requested : mkl_get_max_threads(), 1, available_threads());
+}
+
+// Whether a factorization under `opts` would now run on another count than the one
+// `session` was analyzed on, or on an analysis a solve has spent.
+bool count_moved(const detail::FactorSession &session, const SymmetricFactor::Options &opts) {
+    return session.analysis_spent() ||
+           session.config().num_threads != session_threads(opts.threads);
+}
+
+// A solve on fewer threads than the session's count spends its analysis (never taken
+// back), so the next factorization takes a new one.
+void note_solve_threads(const detail::FactorSession &session) {
+    if (available_threads() < session.config().num_threads) {
+        session.spend_analysis();
+    }
+}
+
 detail::PardisoConfig config_from(const SymmetricFactor::Options &opts) {
     detail::PardisoConfig cfg;
     // Real symmetric indefinite. Only kLdlt reaches here -- the constructor
     // rejects the kinds whose backend paths have not landed.
     cfg.mtype = -2;
-    cfg.num_threads = opts.threads;
+    cfg.num_threads = session_threads(opts.threads);
     cfg.pivot_perturb_exp = opts.pivot_perturbation_exponent;
     cfg.max_refinement_iters = opts.max_refinement_steps;
     cfg.ordering = pardiso_ordering_code(opts.ordering);
@@ -310,7 +370,17 @@ detail::PardisoConfig config_from(const SymmetricFactor::Options &opts) {
     cfg.factorization_algorithm =
         pardiso_factorization_algorithm_code(opts.factorization_algorithm);
     cfg.solve_parallelism = pardiso_solve_parallelism_code(opts.solve_parallelism);
-    cfg.cnr_threads = opts.conditional_reproducibility_threads;
+    // Where the caller chose nothing and the session has several threads, the forward and backward
+    // solve is serial: with weighted matching, a parallel solve with one right-hand side was
+    // observed to be wrong from 4 threads up on a few matrices whose factorization was right, with
+    // no error code (MKL 2025.3 to 2026.3). One thread writes nothing.
+    if (!cfg.solve_parallelism.has_value() && cfg.num_threads > 1) {
+        cfg.solve_parallelism =
+            pardiso_solve_parallelism_code(SymmetricFactor::Options::SolveParallelism::kSequential);
+    }
+    // The session's count and no other: the symbolic phase plans for it, and a count of 8 was
+    // observed to be wrong on fewer threads too.
+    cfg.cnr_threads = opts.conditional_reproducibility_threads > 0 ? cfg.num_threads : 0;
     cfg.collect_factor_mflops = opts.collect_factor_mflops;
     return cfg;
 }
@@ -413,8 +483,8 @@ FactorEvidence factor_evidence_of(const detail::FactorSession &session) {
 
 #ifdef HVEN_TESTING
 // Records the thread count STORED IN THE SESSION CONFIG as the backend call
-// about to run is issued -- the field FactorSession::run_phase's own thread
-// scope reads, not a measurement of what MKL then ran at. See
+// about to run is issued, and the count FactorSession::run_phase's own thread
+// scope asks for; not a measurement of what MKL then ran at. See
 // ThreadCountObserver (fault_injection.h) for exactly what that does and
 // does not establish. A boundary read through FactorSession's ordinary
 // config() accessor; compiles to nothing outside the fault-injection test
@@ -422,6 +492,7 @@ FactorEvidence factor_evidence_of(const detail::FactorSession &session) {
 void record_config_thread_count(const detail::FactorSession &session) {
     detail::testing::ThreadCountObserver::recorded = true;
     detail::testing::ThreadCountObserver::last_config_num_threads = session.config().num_threads;
+    detail::testing::ThreadCountObserver::last_call_num_threads = session.call_threads();
 }
 #endif
 
@@ -459,6 +530,7 @@ SolveInfo run_solve(const detail::FactorSession &session, ConstMatRef RHS, MatRe
         target = scratch.data();
     }
 
+    note_solve_threads(session);
 #ifdef HVEN_TESTING
     record_config_thread_count(session);
 #endif
@@ -496,6 +568,7 @@ SolveInfo run_solve(const detail::FactorSession &session, ConstVecRef rhs, VecRe
     }
 
     Vec rhs_buffer = rhs;
+    note_solve_threads(session);
 #ifdef HVEN_TESTING
     record_config_thread_count(session);
 #endif
@@ -670,33 +743,20 @@ void SymmetricFactor::set_threads(int num_threads) {
     // symbolic phase.
     validate_num_threads(num_threads, "SymmetricFactor::set_threads");
 
+    // The platform session is left alone: its analysis fixed its count, and the
+    // numerics it holds are solved with on that count. The next factorize() finds
+    // that the two differ and analyzes again (count_moved).
     opts_.threads = num_threads;
-    if (session_) {
-        // The live session is where a backend call reads the count from, and
-        // Pardiso reads it at CALL SCOPE -- the count is not in the parameter
-        // array and the symbolic phase never saw it -- so moving it here
-        // takes effect on the next call and invalidates nothing. `opts_`
-        // above is what a LATER analyze() would build its session from, and
-        // the two must not disagree.
-        session_->set_num_threads(num_threads);
-    }
     if (dense_) {
         dense_->set_num_threads(num_threads);
     }
 }
 
 int SymmetricFactor::threads() const noexcept {
-    // Read THROUGH to the session rather than reporting `opts_`, whose copy
-    // goes stale the moment a CO-OWNER of this session moves the count (the
-    // setter above writes both, but it writes only ITS OWN engine's `opts_`).
-    // The session's copy is the one Pardiso is handed at call scope, so it is
-    // the only one that answers the question this reader is asked. `opts_`
-    // remains the answer before the first analyze(), when there is no session
-    // to read and `opts_` is what the next one will be built from.
-    if (dense_) {
-        return dense_->num_threads();
-    }
-    return session_ ? session_->config().num_threads : opts_.threads;
+    // The count as it was set, not the session's: that one is resolved, capped and
+    // fixed (session_threads), and a co-owner cannot move it. The dense session's
+    // count is live, and a co-owner's set_threads() moves it.
+    return dense_ ? dense_->num_threads() : opts_.threads;
 }
 
 void SymmetricFactor::analyze(const SpMatRM &A) {
@@ -741,7 +801,8 @@ void SymmetricFactor::analyze(const SpMatRM &A) {
     refused_epoch_ = 0;
     if (finite) {
         ++counters_.analyze_count;
-        detail::AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
+        detail::AnalysisTally::record(
+            detail::analysis_key(pattern_hash_, A, opts_, session_->config().num_threads));
     }
 }
 
@@ -770,8 +831,8 @@ void SymmetricFactor::check_factorize_input(const SpMatRM &A, PatternCheck check
         if (hash != pattern_hash_) {
             throw std::invalid_argument(fmt::format(
                 "SymmetricFactor::{}: the matrix's sparsity pattern (hash {:#018x}) is not "
-                "the analyzed one (hash {:#018x}) -- factorize() never re-analyzes; call analyze() "
-                "for a new pattern",
+                "the analyzed one (hash {:#018x}) -- factorize() never re-analyzes another "
+                "pattern; call analyze() for a new pattern",
                 what, hash, pattern_hash_));
         }
     }
@@ -804,6 +865,10 @@ FactorizeOutcome SymmetricFactor::factorize(const SpMatRM &A, PatternCheck check
         refused_epoch_ = 0;
         return refused_values(FactorArm::kSparse);
     }
+    if (count_moved(*session_, opts_)) {
+        // The analysis is owed again, on the new count. Handles keep the old session.
+        session_ = std::make_shared<detail::FactorSession>(config_from(opts_), epoch());
+    }
     if (analysis_owed(*session_, A)) {
         // On a session of its own, taken only once it is analyzed: after a failure the
         // analysis is still owed.
@@ -815,7 +880,8 @@ FactorizeOutcome SymmetricFactor::factorize(const SpMatRM &A, PatternCheck check
         }
         session_ = std::move(session);
         ++counters_.analyze_count;
-        detail::AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
+        detail::AnalysisTally::record(
+            detail::analysis_key(pattern_hash_, A, opts_, session_->config().num_threads));
     }
 
     int backend_code;
@@ -832,6 +898,10 @@ FactorizeOutcome SymmetricFactor::factorize(const SpMatRM &A, PatternCheck check
     } else
 #endif
     {
+#ifdef HVEN_TESTING
+        detail::testing::ThreadCountObserver::factorize_config_num_threads =
+            session_->config().num_threads;
+#endif
         backend_code = session_->factorize(A);
     }
     if (refused_for_values(numerics_refused_, refused_epoch_)) {
@@ -989,8 +1059,14 @@ FactorizeOutcome SymmetricFactor::factorize_on_platform(const SpMatRM &A) {
     // dropped (a retake_on_platform() after a flagged factorization would
     // otherwise leave them solvable), so solves throw and the epoch does not
     // advance, as on any failed factorize().
+    //
+    // A moved count leaves the analysis owed (count_moved): an unanalyzed session takes
+    // the old one's place first, so a failure leaves no numerics behind here either.
     FactorizeOutcome outcome;
-    if (!session_ || dense_active_) {
+    if (session_ && count_moved(*session_, dense_->options())) {
+        session_ = std::make_shared<detail::FactorSession>(config_from(dense_->options()), epoch());
+    }
+    if (!session_ || dense_active_ || analysis_owed(*session_, A)) {
         auto session =
             std::make_shared<detail::FactorSession>(config_from(dense_->options()), epoch());
         try {
@@ -1116,6 +1192,7 @@ SolveInfo SymmetricFactor::solve_partial(SolvePhase phase, ConstVecRef rhs, VecR
     }
 
     Vec rhs_buffer = rhs;
+    note_solve_threads(*session_);
     backend_call([&] { session_->solve_partial(backend_phase, rhs_buffer.data(), x.data()); });
     ++counters_.partial_solve_count;
     detail::SolveTally::record(1, 0);
@@ -1204,6 +1281,7 @@ SymmetricFactor SymmetricFactor::adopt(std::shared_ptr<const Factorization> hand
     // one on a factorization that has already been computed.
     Options opts;
     opts.decomposition = Decomposition::kLdlt;
+    // The count the session runs on, not the one its emitter asked for (session_threads).
     opts.threads = cfg.num_threads;
     opts.pivot_perturbation_exponent = cfg.pivot_perturb_exp;
     opts.max_refinement_steps = cfg.max_refinement_iters;

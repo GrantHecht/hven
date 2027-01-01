@@ -50,7 +50,8 @@ enum class IpmOrdering {
     /// Serial nested dissection (METIS). The default.
     kNestedDissection,
     /// Parallel nested dissection; downgraded to the serial variant on a host
-    /// that lacks it.
+    /// that lacks it. On MKL it runs on the count of the factorization, at most 6
+    /// threads (`common.threads`).
     kParallelNestedDissection,
 };
 
@@ -65,9 +66,12 @@ enum class IpmPivotStrategy {
 /// @brief Parallelism of the forward and backward solves.
 enum class IpmSolveParallelism {
     /// Partition the matrix for a single right-hand side, otherwise parallelize
-    /// over right-hand sides. The default.
+    /// over right-hand sides. With weighted matching, this parallel solve with a
+    /// single right-hand side was observed to return wrong solutions from 4 threads
+    /// up on a few matrices, although the factorization was right, with every MKL
+    /// version we tried, 2025.3 to 2026.3.
     kAdaptivePartitioning,
-    /// Sequential.
+    /// Sequential. The default. On large systems it costs time.
     kSequential,
 };
 

@@ -12,6 +12,7 @@
 // standalone target tests/CMakeLists.txt builds -- exactly one half is ever
 // active in a given build, mirroring the production backend split.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -46,7 +47,20 @@
 // left behind. Same platform scope as the rest of the MKL half.
 #include <mkl_service.h>
 
+#include "linear/support/grid_control_kkt.h"
 #include "support/mkl_threading.h"
+
+#if !HVEN_TEST_MKL_SEQUENTIAL
+// Of MKL's OpenMP runtime. Declared here because the compiler's omp.h need not be installed.
+extern "C" {
+int omp_get_active_level(void);
+int omp_get_dynamic(void);
+int omp_get_max_active_levels(void);
+int omp_get_thread_num(void);
+void omp_set_dynamic(int);
+void omp_set_max_active_levels(int);
+}
+#endif
 #endif
 
 namespace {
@@ -55,6 +69,7 @@ using hven::Index;
 using hven::Mat;
 using hven::SpMatRM;
 using hven::Vec;
+using hven::linear::Factorization;
 using hven::linear::FactorizeOutcome;
 using hven::linear::InertiaEvidence;
 using hven::linear::SymmetricFactor;
@@ -100,6 +115,16 @@ class FactorizeFaultGuard {
 
     FactorizeFaultGuard(const FactorizeFaultGuard &) = delete;
     FactorizeFaultGuard &operator=(const FactorizeFaultGuard &) = delete;
+};
+
+// Every symbolic analysis fails while it lives.
+class AnalyzeFaultGuard {
+  public:
+    AnalyzeFaultGuard() { hven::linear::detail::testing::AnalyzeFaultInjector::active = true; }
+    ~AnalyzeFaultGuard() { hven::linear::detail::testing::AnalyzeFaultInjector::active = false; }
+
+    AnalyzeFaultGuard(const AnalyzeFaultGuard &) = delete;
+    AnalyzeFaultGuard &operator=(const AnalyzeFaultGuard &) = delete;
 };
 
 // =============================================================================
@@ -366,6 +391,25 @@ TEST(DenseArmFallbackFault, AFailedRetakeAfterAFlaggedFactorLeavesNothingSolvabl
 
 #if !defined(__APPLE__)
 
+// MKL_DYNAMIC off and the caller's own thread-local count as given, for one test.
+class CallersThreads {
+  public:
+    explicit CallersThreads(int count)
+        : dynamic_(mkl_get_dynamic()), count_(mkl_set_num_threads_local(count)) {
+        mkl_set_dynamic(0);
+    }
+    ~CallersThreads() {
+        mkl_set_num_threads_local(count_);
+        mkl_set_dynamic(dynamic_);
+    }
+    CallersThreads(const CallersThreads &) = delete;
+    CallersThreads &operator=(const CallersThreads &) = delete;
+
+  private:
+    int dynamic_;
+    int count_;
+};
+
 // The MKL factorize-failure epoch test the factorize-failure disclosure
 // carried as an open item: no real fixture makes Pardiso refuse a symmetric
 // indefinite factorization (static pivot perturbation gets through
@@ -470,7 +514,9 @@ using hven::linear::detail::testing::PardisoIparmObserver;
 // moves pardisoinit's own default.
 TEST(PardisoIparmObservation, DefaultOptionsLeaveOrderingAndMatchingAtThePardisoinitDefault) {
     PardisoIparmObserver::reset();
-    SymmetricFactor factor{SymmetricFactor::Options{}};
+    SymmetricFactor::Options opts;
+    opts.threads = 1; // on more threads iparm[24] is written
+    SymmetricFactor factor{opts};
     factor.analyze(upper_csr(spd3()));
 
     const PardisoinitReference reference = pardisoinit_reference();
@@ -606,21 +652,64 @@ TEST(PardisoIparmObservation, SolveParallelismWritesItsOwnContractCode) {
     }
 }
 
-// cnr_threads writes its OWN value (not a fixed 0/1 flag) to iparm[33].
+// With nothing chosen, one thread writes nothing and more threads write 1, the serial solve; a
+// chosen value is written as it is on any count.
+TEST(PardisoIparmObservation, SolveParallelismUnchosenIsSerialOnSeveralThreads) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const CallersThreads callers(0);
+    using SolveParallelism = SymmetricFactor::Options::SolveParallelism;
+    const std::vector<std::pair<SolveParallelism, int>> chosen = {
+        {SolveParallelism::kAdaptivePartitioning, 0},
+        {SolveParallelism::kSequential, 1},
+        {SolveParallelism::kMatrixPartitionParallel, 2},
+    };
+    for (const int threads : {1, 4}) {
+        SCOPED_TRACE(threads);
+        SymmetricFactor::Options opts;
+        opts.threads = threads;
+        PardisoIparmObserver::reset();
+        SymmetricFactor unchosen{opts};
+        unchosen.analyze(upper_csr(spd3()));
+        ASSERT_TRUE(PardisoIparmObserver::recorded);
+        EXPECT_EQ(PardisoIparmObserver::solve_parallelism_was_written, threads > 1);
+        if (threads > 1) {
+            EXPECT_EQ(PardisoIparmObserver::solve_parallelism_written_value, 1);
+        }
+        for (const auto &[mode, code] : chosen) {
+            opts.solve_parallelism = mode;
+            PardisoIparmObserver::reset();
+            SymmetricFactor factor{opts};
+            factor.analyze(upper_csr(spd3()));
+            ASSERT_TRUE(PardisoIparmObserver::recorded);
+            EXPECT_TRUE(PardisoIparmObserver::solve_parallelism_was_written);
+            EXPECT_EQ(PardisoIparmObserver::solve_parallelism_written_value, code);
+        }
+    }
+}
+
+// A positive cnr_threads writes the count of the analysis to iparm[33], not its own value: the
+// symbolic phase plans for the count it finds there, and every phase runs on the analysis's.
 // Ordering is pinned to kNestedDissection -- the only ordering CNR mode is
 // documented compatible with (see cnr_threads' own doc comment); without
 // it, construction itself would throw before analyze() ever ran.
-TEST(PardisoIparmObservation, CnrThreadsWritesTheRequestedCount) {
-    PardisoIparmObserver::reset();
-    SymmetricFactor::Options opts;
-    opts.conditional_reproducibility_threads = 5;
-    opts.ordering = SymmetricFactor::Options::Ordering::kNestedDissection;
-    SymmetricFactor factor{opts};
-    factor.analyze(upper_csr(spd3()));
+TEST(PardisoIparmObservation, CnrThreadsWritesTheCountOfTheAnalysis) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const CallersThreads callers(0);
+    constexpr int kLimit = hven::linear::detail::kMaxFactorizationThreads;
+    for (const int threads : {1, 3, 2 * kLimit}) {
+        SCOPED_TRACE(threads);
+        PardisoIparmObserver::reset();
+        SymmetricFactor::Options opts;
+        opts.threads = threads;
+        opts.conditional_reproducibility_threads = 5;
+        opts.ordering = SymmetricFactor::Options::Ordering::kNestedDissection;
+        SymmetricFactor factor{opts};
+        factor.analyze(upper_csr(spd3()));
 
-    ASSERT_TRUE(PardisoIparmObserver::recorded);
-    EXPECT_TRUE(PardisoIparmObserver::cnr_was_written);
-    EXPECT_EQ(PardisoIparmObserver::cnr_written_value, 5);
+        EXPECT_TRUE(PardisoIparmObserver::recorded);
+        EXPECT_TRUE(PardisoIparmObserver::cnr_was_written);
+        EXPECT_EQ(PardisoIparmObserver::cnr_written_value, std::min(threads, kLimit));
+    }
 }
 
 // collect_factor_mflops = true writes iparm[18] = -1 (the Pardiso request
@@ -987,50 +1076,565 @@ TEST(BackendDefaultPremise, MklPardisoinitAlreadyRequestsTheFactorNonzeroCount) 
 
 using hven::linear::detail::testing::ThreadCountObserver;
 
-// SymmetricFactor::set_threads claims that a mid-life change reaches
-// SUBSEQUENT backend calls while the analysis, the session and the numerics
-// all stand. The second half is checkable through the public API alone (see
-// SymmetricFactor.ANewThreadCountKeepsTheAnalysisTheSessionAndTheNumerics in
-// tests/linear/test_symmetric_factor.cpp, and the backend-neutral trio in
-// test_symmetric_factor_evidence_invariants.cpp).
-//
-// This test covers the first half, and covers it EXACTLY AS FAR AS THE
-// BOUNDARY REACHES: what it asserts is that the new count is sitting in the
-// session's configuration -- the very field FactorSession::run_phase's
-// thread scope reads -- as the next solve is issued, with no re-analysis in
-// between. It does NOT measure what MKL ran at, and would pass unchanged if
-// that thread scope were deleted; the scope's own behaviour is covered
-// separately by
-// SymmetricFactor.APerInstanceThreadCountRestoresTheCallersOwnThreadLocalOverride.
-// See ThreadCountObserver's own doc comment (fault_injection.h) for the
-// traced data flow that joins the two, and for why closing the seam from
-// inside the session file is deliberately not done.
-TEST(ThreadCountObservation, ANewCountLandsInTheConfigTheNextSolveReadsWithoutReAnalyzing) {
+// ONE COUNT PER ANALYSIS (session_threads, symmetric_factor_mkl.cpp), read at the boundary: the
+// count in the session's configuration -- the field FactorSession::run_phase's thread scope reads
+// -- as each phase is issued. It is NOT what MKL ran at, and the tests here would pass unchanged
+// if that scope were deleted; the scope has its own,
+// SymmetricFactor.APerInstanceThreadCountRestoresTheCallersOwnThreadLocalOverride. What the rule
+// is for, right factors on a changed count, is in tests/linear/test_symmetric_factor.cpp.
+
+struct PhaseCounts {
+    int analysis, factorize, solve;
+    bool operator==(const PhaseCounts &) const = default;
+    friend std::ostream &operator<<(std::ostream &os, const PhaseCounts &c) {
+        return os << c.analysis << '/' << c.factorize << '/' << c.solve;
+    }
+};
+
+// What one factorize() and one solve were issued on, and the analysis if there was one (-1).
+PhaseCounts phases_of(SymmetricFactor &factor, const SpMatRM &A, const SpMatRM *analyze = nullptr) {
+    ThreadCountObserver::reset();
+    if (analyze != nullptr) {
+        factor.analyze(*analyze);
+    }
+    EXPECT_EQ(factor.factorize(A).status, FactorizeOutcome::Status::kOk);
+    const Vec b = Vec::Ones(A.rows());
+    Vec x(A.rows());
+    factor.solve(b, x);
+    return {ThreadCountObserver::analysis_config_num_threads,
+            ThreadCountObserver::factorize_config_num_threads,
+            ThreadCountObserver::last_config_num_threads};
+}
+
+constexpr int kLimit = hven::linear::detail::kMaxFactorizationThreads;
+
+TEST(ThreadCountObservation, EveryPhaseIsIssuedOnTheCountOfTheAnalysis) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const CallersThreads callers(0);
+    const SpMatRM A = upper_csr(spd3());
+    for (const int set : {1, 2, kLimit, kLimit + 1, 2 * kLimit}) {
+        SCOPED_TRACE(set);
+        const int used = std::min(set, kLimit);
+        SymmetricFactor::Options opts;
+        opts.threads = set;
+        SymmetricFactor factor{opts};
+        EXPECT_EQ(phases_of(factor, A, &A), (PhaseCounts{used, used, used}));
+        EXPECT_EQ(factor.threads(), set);
+
+        // An analysis that analyze() left owed.
+        SpMatRM not_finite = A;
+        not_finite.valuePtr()[0] = std::numeric_limits<double>::quiet_NaN();
+        EXPECT_EQ(phases_of(factor, A, &not_finite), (PhaseCounts{used, used, used}));
+    }
+}
+
+TEST(ThreadCountObservation, AnotherCountReachesTheSolvesOnlyThroughANewAnalysis) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const CallersThreads callers(0);
+    const SpMatRM A = upper_csr(spd3());
     SymmetricFactor::Options opts;
     opts.threads = 1;
     SymmetricFactor factor{opts};
-    const SpMatRM A = upper_csr(spd3());
-    factor.analyze(A);
-    ASSERT_EQ(factor.factorize(A).status, FactorizeOutcome::Status::kOk);
+    ASSERT_EQ(phases_of(factor, A, &A), (PhaseCounts{1, 1, 1}));
+    EXPECT_EQ(phases_of(factor, A), (PhaseCounts{-1, 1, 1}));
 
+    factor.set_threads(2);
+    ThreadCountObserver::reset();
     const Vec b = Vec::Ones(A.rows());
     Vec x(A.rows());
-
-    ThreadCountObserver::reset();
     factor.solve(b, x);
     ASSERT_TRUE(ThreadCountObserver::recorded);
     EXPECT_EQ(ThreadCountObserver::last_config_num_threads, 1)
-        << "the configured count is what the first solve applied";
+        << "a solve runs on the count of the factorization it solves with";
+    EXPECT_EQ(factor.counters().analyze_count, 1);
 
-    factor.set_threads(2);
+    EXPECT_EQ(phases_of(factor, A), (PhaseCounts{2, 2, 2}));
+    EXPECT_EQ(factor.counters().analyze_count, 2);
+    factor.set_threads(1);
+    EXPECT_EQ(phases_of(factor, A), (PhaseCounts{1, 1, 1}));
+    EXPECT_EQ(factor.counters().analyze_count, 3);
+}
 
+// 0 is the calling thread's MKL count at the analysis, and the caller can move it afterwards.
+TEST(ThreadCountObservation, ZeroIsTheCallersCountWhenTheAnalysisIsMade) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const CallersThreads callers(2);
+    const SpMatRM A = upper_csr(spd3());
+    SymmetricFactor factor{SymmetricFactor::Options{}};
+    EXPECT_EQ(phases_of(factor, A, &A), (PhaseCounts{2, 2, 2}));
+    EXPECT_EQ(factor.threads(), 0);
+    mkl_set_num_threads_local(1);
+    EXPECT_EQ(phases_of(factor, A), (PhaseCounts{1, 1, 1}));
+    mkl_set_num_threads_local(2 * kLimit);
+    EXPECT_EQ(phases_of(factor, A), (PhaseCounts{kLimit, kLimit, kLimit}));
+    mkl_set_num_threads_local(kLimit);
+    EXPECT_EQ(phases_of(factor, A), (PhaseCounts{-1, kLimit, kLimit})) << "the same number";
+    EXPECT_EQ(factor.counters().analyze_count, 3);
+}
+
+#if !HVEN_TEST_MKL_SEQUENTIAL
+// Where MKL's OpenMP runtime may give a region fewer threads than MKL asks for, the count is one.
+// An analysis made outside on several threads does not serve a factorization there (it was seen to
+// leave a wrong inertia), and the one made there is not kept for a factorization outside.
+
+// The runtime's settings for one test.
+class RuntimeSettings {
+  public:
+    RuntimeSettings() = default;
+    ~RuntimeSettings() { put_back(); }
+    RuntimeSettings(const RuntimeSettings &) = delete;
+    RuntimeSettings &operator=(const RuntimeSettings &) = delete;
+    void put_back() const {
+        omp_set_max_active_levels(levels_);
+        omp_set_dynamic(dynamic_);
+    }
+
+  private:
+    int levels_ = omp_get_max_active_levels();
+    int dynamic_ = omp_get_dynamic();
+};
+
+constexpr Index kGrid = 12;
+
+SymmetricFactor::Options grid_options() {
+    SymmetricFactor::Options opts;
+    opts.ordering = SymmetricFactor::Options::Ordering::kNestedDissection;
+    opts.weighted_matching = true;
+    opts.threads = kLimit;
+    return opts;
+}
+
+// The inertia of grid_control_kkt(kGrid), and a solve with it.
+void expect_right_factor(const SymmetricFactor &factor, const SpMatRM &K) {
+    EXPECT_EQ(factor.inertia().positive, 2 * kGrid * kGrid);
+    EXPECT_EQ(factor.inertia().negative, kGrid * kGrid);
+    const Vec b = Vec::LinSpaced(K.rows(), 1.0, 2.0);
+    Vec x(K.rows());
+    factor.solve(b, x);
+    const Vec r = b - K.selfadjointView<Eigen::Upper>() * x;
+    EXPECT_LE(r.lpNorm<Eigen::Infinity>(), 1e-9 * (1.0 + x.lpNorm<Eigen::Infinity>()));
+}
+
+// K x = b to solver tolerance, for one right-hand side.
+void expect_grid_solve_right(const SpMatRM &K, const Vec &b, const Vec &x) {
+    const Vec r = b - K.selfadjointView<Eigen::Upper>() * x;
+    EXPECT_LE(r.lpNorm<Eigen::Infinity>(), 1e-9 * (1.0 + x.lpNorm<Eigen::Infinity>()));
+}
+
+// One factor outside, then twice where `there` calls it, then twice outside again. `there` leaves
+// the settings of the runtime as it found them.
+template <class There> void expect_one_thread_there(const There &there) {
+    const CallersThreads callers(0);
+    const SpMatRM K = hven::test::grid_control_kkt(kGrid);
+    SymmetricFactor factor{grid_options()};
+    const auto expect_right = [&] { expect_right_factor(factor, K); };
+    EXPECT_EQ(phases_of(factor, K, &K), (PhaseCounts{kLimit, kLimit, kLimit}));
+    expect_right();
+    there([&] {
+        EXPECT_EQ(phases_of(factor, K), (PhaseCounts{1, 1, 1}));
+        expect_right();
+        EXPECT_EQ(phases_of(factor, K), (PhaseCounts{-1, 1, 1})) << "one analysis serves there";
+        expect_right();
+    });
+    EXPECT_EQ(phases_of(factor, K), (PhaseCounts{kLimit, kLimit, kLimit}));
+    expect_right();
+    EXPECT_EQ(phases_of(factor, K), (PhaseCounts{-1, kLimit, kLimit})) << "one serves outside";
+    expect_right();
+    EXPECT_EQ(factor.counters().analyze_count, 3);
+}
+
+TEST(ThreadCountObservation, WhereNoParallelRegionIsAllowedTheCountIsOne) {
+    const RuntimeSettings settings;
+    expect_one_thread_there([&](const auto &body) {
+        omp_set_max_active_levels(0);
+        body();
+        settings.put_back();
+    });
+}
+
+TEST(ThreadCountObservation, WhereTheRuntimeAdjustsItsTeamsTheCountIsOne) {
+    const RuntimeSettings settings;
+    omp_set_dynamic(0);
+    expect_one_thread_there([](const auto &body) {
+        omp_set_dynamic(1);
+        body();
+        omp_set_dynamic(0);
+    });
+}
+
+#ifdef _OPENMP
+template <class Body> void inside_a_parallel_region(const Body &body) {
+#pragma omp parallel num_threads(2)
+    if (omp_get_thread_num() == 0) {
+        // No exception may leave the region.
+        try {
+            EXPECT_EQ(omp_get_active_level(), 1);
+            body();
+        } catch (const std::exception &e) {
+            ADD_FAILURE() << e.what();
+        }
+    }
+}
+
+// The second case allows nested regions, where MKL could get several threads.
+TEST(ThreadCountObservation, InsideAParallelRegionTheCountIsOne) {
+    const RuntimeSettings settings;
+    for (const int levels : {1, 2}) {
+        SCOPED_TRACE(levels);
+        omp_set_max_active_levels(levels);
+        expect_one_thread_there([](const auto &body) { inside_a_parallel_region(body); });
+    }
+}
+
+// A solve alone inside a region takes no analysis and is right, but spends the analysis: the next
+// factorization outside takes a new one, and the factorization after that takes none.
+TEST(ThreadCountObservation, ASolveAloneInsideAParallelRegionCostsTheNextFactorizationAnAnalysis) {
+    const RuntimeSettings settings;
+    const CallersThreads callers(0);
+    const SpMatRM K = hven::test::grid_control_kkt(kGrid);
+    for (const int levels : {1, 2}) {
+        SCOPED_TRACE(levels);
+        omp_set_max_active_levels(levels);
+        SymmetricFactor factor{grid_options()};
+        EXPECT_EQ(phases_of(factor, K, &K), (PhaseCounts{kLimit, kLimit, kLimit}));
+        const std::uint64_t epoch = factor.epoch();
+        const std::uint64_t session = factor.session_id();
+        ThreadCountObserver::reset();
+        inside_a_parallel_region([&] {
+            SCOPED_TRACE("solve inside the region");
+            expect_right_factor(factor, K);
+        });
+        {
+            SCOPED_TRACE("no analysis inside the region");
+            EXPECT_EQ(ThreadCountObserver::last_config_num_threads, kLimit);
+            EXPECT_EQ(factor.epoch(), epoch);
+            EXPECT_EQ(factor.session_id(), session);
+        }
+        {
+            SCOPED_TRACE("solves outside after the region");
+            expect_right_factor(factor, K);
+            expect_right_factor(factor, K);
+            EXPECT_EQ(factor.epoch(), epoch);
+            EXPECT_EQ(factor.session_id(), session);
+        }
+        {
+            SCOPED_TRACE("next factorization outside");
+            EXPECT_EQ(phases_of(factor, K), (PhaseCounts{kLimit, kLimit, kLimit}));
+            expect_right_factor(factor, K);
+            EXPECT_NE(factor.session_id(), session);
+            EXPECT_EQ(factor.counters().analyze_count, 2);
+        }
+        {
+            SCOPED_TRACE("factorization after that");
+            EXPECT_EQ(phases_of(factor, K), (PhaseCounts{-1, kLimit, kLimit}));
+            expect_right_factor(factor, K);
+            EXPECT_EQ(factor.counters().analyze_count, 2);
+        }
+    }
+}
+
+// A solve of any kind alone inside a region spends the analysis: the next factorization outside
+// takes one new analysis, and is right.
+TEST(ThreadCountObservation, ASolveAloneInsideAParallelRegionSpendsTheAnalysisForEverySolveKind) {
+    const RuntimeSettings settings;
+    const CallersThreads callers(0);
+    const SpMatRM K = hven::test::grid_control_kkt(kGrid);
+    const Vec b = Vec::LinSpaced(K.rows(), 1.0, 2.0);
+    Mat B(K.rows(), 2);
+    B.col(0) = b;
+    B.col(1) = Vec::LinSpaced(K.rows(), 2.0, 3.0);
+    omp_set_max_active_levels(1);
+    for (const int kind : {0, 1, 2}) {
+        SCOPED_TRACE(kind == 0   ? "single right-hand side"
+                     : kind == 1 ? "two right-hand sides"
+                                 : "solve_partial");
+        SymmetricFactor::Options opts = grid_options();
+        if (kind == 2) {
+            opts.weighted_matching = false;
+        }
+        SymmetricFactor factor{opts};
+        EXPECT_EQ(phases_of(factor, K, &K), (PhaseCounts{kLimit, kLimit, kLimit}));
+        if (kind == 2) {
+            ASSERT_TRUE(factor.supports_partial_solve());
+        }
+        const std::uint64_t epoch = factor.epoch();
+        const std::uint64_t session = factor.session_id();
+        inside_a_parallel_region([&] {
+            ThreadCountObserver::reset();
+            if (kind == 0) {
+                Vec x(K.rows());
+                factor.solve(b, x);
+                expect_grid_solve_right(K, b, x);
+            } else if (kind == 1) {
+                Mat X(K.rows(), 2);
+                factor.solve(B, X);
+                for (int j = 0; j < 2; ++j) {
+                    const Vec bj = B.col(j);
+                    const Vec xj = X.col(j);
+                    expect_grid_solve_right(K, bj, xj);
+                }
+            } else {
+                Vec y(K.rows()), z(K.rows()), x(K.rows());
+                factor.solve_partial(SymmetricFactor::SolvePhase::kForward, b, y);
+                factor.solve_partial(SymmetricFactor::SolvePhase::kDiagonal, y, z);
+                factor.solve_partial(SymmetricFactor::SolvePhase::kBackward, z, x);
+                expect_grid_solve_right(K, b, x);
+            }
+        });
+        if (kind < 2) {
+            ASSERT_TRUE(ThreadCountObserver::recorded);
+            EXPECT_EQ(ThreadCountObserver::last_config_num_threads, kLimit);
+            EXPECT_EQ(ThreadCountObserver::last_call_num_threads, 1);
+        }
+        EXPECT_EQ(ThreadCountObserver::analysis_config_num_threads, -1)
+            << "no analysis inside the region";
+        EXPECT_EQ(factor.epoch(), epoch);
+        EXPECT_EQ(factor.session_id(), session);
+        EXPECT_EQ(factor.counters().analyze_count, 1);
+        {
+            SCOPED_TRACE("next factorization outside");
+            EXPECT_EQ(phases_of(factor, K), (PhaseCounts{kLimit, kLimit, kLimit}));
+            expect_right_factor(factor, K);
+            EXPECT_NE(factor.session_id(), session);
+            EXPECT_EQ(factor.counters().analyze_count, 2);
+        }
+        {
+            SCOPED_TRACE("factorization after that");
+            EXPECT_EQ(phases_of(factor, K), (PhaseCounts{-1, kLimit, kLimit}));
+            EXPECT_EQ(factor.counters().analyze_count, 2);
+        }
+    }
+}
+
+// A solve alone under omp_set_dynamic(1) spends the analysis in the same way.
+TEST(ThreadCountObservation, ASolveAloneUnderOmpDynamicCostsTheNextFactorizationAnAnalysis) {
+    const RuntimeSettings settings;
+    const CallersThreads callers(0);
+    omp_set_dynamic(0);
+    const SpMatRM K = hven::test::grid_control_kkt(kGrid);
+    SymmetricFactor factor{grid_options()};
+    EXPECT_EQ(phases_of(factor, K, &K), (PhaseCounts{kLimit, kLimit, kLimit}));
+    expect_right_factor(factor, K);
+    const std::uint64_t epoch = factor.epoch();
+    const std::uint64_t session = factor.session_id();
+    const Vec b = Vec::LinSpaced(K.rows(), 1.0, 2.0);
+    Vec x(K.rows());
+    omp_set_dynamic(1);
     ThreadCountObserver::reset();
     factor.solve(b, x);
+    omp_set_dynamic(0);
+    EXPECT_EQ(ThreadCountObserver::last_config_num_threads, kLimit);
+    EXPECT_EQ(ThreadCountObserver::last_call_num_threads, 1);
+    expect_grid_solve_right(K, b, x);
+    EXPECT_EQ(factor.epoch(), epoch);
+    EXPECT_EQ(factor.session_id(), session);
+    EXPECT_EQ(factor.counters().analyze_count, 1);
+    EXPECT_EQ(phases_of(factor, K), (PhaseCounts{kLimit, kLimit, kLimit}));
+    expect_right_factor(factor, K);
+    EXPECT_NE(factor.session_id(), session);
+    EXPECT_EQ(factor.counters().analyze_count, 2);
+    EXPECT_EQ(phases_of(factor, K), (PhaseCounts{-1, kLimit, kLimit}));
+    EXPECT_EQ(factor.counters().analyze_count, 2);
+}
+
+// An adopter shares the emitter's session, so its solve inside a region spends the analysis for
+// both: each engine's next factorization takes a new analysis of its own and is right.
+TEST(ThreadCountObservation, AnAdoptedFactorSolveInsideAParallelRegionSpendsTheSharedAnalysis) {
+    const RuntimeSettings settings;
+    const CallersThreads callers(0);
+    const SpMatRM K = hven::test::grid_control_kkt(kGrid);
+    SymmetricFactor emitter{grid_options()};
+    EXPECT_EQ(phases_of(emitter, K, &K), (PhaseCounts{kLimit, kLimit, kLimit}));
+    expect_right_factor(emitter, K);
+    const std::uint64_t session = emitter.session_id();
+    const auto handle = emitter.share();
+    SymmetricFactor adopter = SymmetricFactor::adopt(handle);
+    ASSERT_EQ(adopter.session_id(), session);
+    ASSERT_EQ(adopter.threads(), kLimit) << "the count of the session it drives";
+    omp_set_max_active_levels(1);
+    inside_a_parallel_region([&] {
+        SCOPED_TRACE("adopter solve inside the region");
+        expect_right_factor(adopter, K);
+    });
+    EXPECT_EQ(emitter.session_id(), session);
+    EXPECT_EQ(adopter.session_id(), session);
+    {
+        SCOPED_TRACE("the emitter's next factorization");
+        EXPECT_EQ(phases_of(emitter, K), (PhaseCounts{kLimit, kLimit, kLimit}));
+        expect_right_factor(emitter, K);
+        EXPECT_NE(emitter.session_id(), session);
+        EXPECT_EQ(emitter.counters().analyze_count, 2);
+    }
+    {
+        SCOPED_TRACE("the adopter's next factorization");
+        EXPECT_EQ(phases_of(adopter, K), (PhaseCounts{kLimit, kLimit, kLimit}));
+        expect_right_factor(adopter, K);
+        EXPECT_NE(adopter.session_id(), session);
+        EXPECT_EQ(adopter.counters().analyze_count, 1);
+    }
+}
+
+// A solve through a shared handle inside a region spends the factor's analysis; the factor's next
+// factorization takes a new analysis, and the handle still solves rightly from the old session.
+TEST(ThreadCountObservation, AHandleSolveInsideAParallelRegionSpendsTheFactorsAnalysis) {
+    const RuntimeSettings settings;
+    const CallersThreads callers(0);
+    const SpMatRM K = hven::test::grid_control_kkt(kGrid);
+    const auto expect_right = [&](const Factorization &handle) {
+        const Vec b = Vec::LinSpaced(K.rows(), 1.0, 2.0);
+        Vec x(K.rows());
+        handle.solve(b, x);
+        const Vec r = b - K.selfadjointView<Eigen::Upper>() * x;
+        EXPECT_LE(r.lpNorm<Eigen::Infinity>(), 1e-9 * (1.0 + x.lpNorm<Eigen::Infinity>()));
+    };
+    for (const int levels : {1, 2}) {
+        SCOPED_TRACE(levels);
+        omp_set_max_active_levels(levels);
+        SymmetricFactor factor{grid_options()};
+        EXPECT_EQ(phases_of(factor, K, &K), (PhaseCounts{kLimit, kLimit, kLimit}));
+        const std::shared_ptr<const Factorization> handle = factor.share();
+        const std::uint64_t epoch = factor.epoch();
+        const std::uint64_t session = factor.session_id();
+        inside_a_parallel_region([&] {
+            SCOPED_TRACE("solve through the handle inside the region");
+            expect_right(*handle);
+        });
+        {
+            SCOPED_TRACE("the factor's next factorization");
+            EXPECT_EQ(factor.epoch(), epoch);
+            EXPECT_EQ(factor.session_id(), session);
+            EXPECT_EQ(phases_of(factor, K), (PhaseCounts{kLimit, kLimit, kLimit}));
+            expect_right_factor(factor, K);
+            EXPECT_NE(factor.session_id(), session);
+            EXPECT_EQ(factor.counters().analyze_count, 2);
+        }
+        {
+            SCOPED_TRACE("the handle afterwards");
+            expect_right(*handle);
+            EXPECT_EQ(handle->session_id(), session);
+            EXPECT_EQ(handle->epoch(), epoch);
+        }
+    }
+}
+
+// A solve on the full count marks nothing: the next factorization reuses the analysis.
+TEST(ThreadCountObservation, ASolveOnTheFullCountSpendsNoAnalysis) {
+    const CallersThreads callers(0);
+    const SpMatRM K = hven::test::grid_control_kkt(kGrid);
+    SymmetricFactor factor{grid_options()};
+    EXPECT_EQ(phases_of(factor, K, &K), (PhaseCounts{kLimit, kLimit, kLimit}));
+    {
+        SCOPED_TRACE("a solve on the full count");
+        expect_right_factor(factor, K);
+    }
+    {
+        SCOPED_TRACE("the factorization after it");
+        EXPECT_EQ(phases_of(factor, K), (PhaseCounts{-1, kLimit, kLimit}));
+        expect_right_factor(factor, K);
+    }
+    EXPECT_EQ(factor.counters().analyze_count, 1);
+}
+
+// A solve alone inside a region spends the analysis of the dense arm's sparse fallback session
+// too: the next factorization takes a new session, and the one after that keeps it.
+TEST(ThreadCountObservation, TheDenseFallbackSessionSpentByASolveInARegionIsReplaced) {
+    const RuntimeSettings settings;
+    const CallersThreads callers(0);
+    omp_set_dynamic(0);
+    omp_set_max_active_levels(1);
+    Mat singular = Mat::Zero(3, 3);
+    singular(0, 0) = singular(0, 1) = singular(1, 0) = singular(1, 1) = 1.0;
+    const SpMatRM S = upper_csr(singular);
+    const Vec b = Vec::Zero(3);
+    Vec x(3);
+    SymmetricFactor::Options opts;
+    opts.dense_policy = hven::linear::DensePolicy::kAlways;
+    opts.threads = kLimit;
+    SymmetricFactor factor{opts};
+    factor.analyze(S);
+    ASSERT_EQ(factor.factorize(S).arm, hven::linear::FactorArm::kSparse);
+    const std::uint64_t session = factor.session_id();
+    inside_a_parallel_region([&] {
+        ThreadCountObserver::reset();
+        factor.solve(b, x);
+    });
     ASSERT_TRUE(ThreadCountObserver::recorded);
-    EXPECT_EQ(ThreadCountObserver::last_config_num_threads, 2)
-        << "the new count must reach the very next backend call, with no rebuild in between";
-    EXPECT_EQ(factor.counters().analyze_count, 1)
-        << "and must reach it without costing a symbolic analysis";
+    EXPECT_EQ(ThreadCountObserver::last_config_num_threads, kLimit);
+    EXPECT_EQ(factor.session_id(), session);
+
+    ASSERT_EQ(factor.factorize(S).arm, hven::linear::FactorArm::kSparse);
+    const std::uint64_t next = factor.session_id();
+    EXPECT_NE(next, session);
+    ASSERT_EQ(factor.factorize(S).arm, hven::linear::FactorArm::kSparse);
+    EXPECT_EQ(factor.session_id(), next);
+}
+#endif
+#endif
+
+// The dense arm's fallback session: its analysis is not recorded, its solves are.
+TEST(ThreadCountObservation, TheDenseFallbackSessionFollowsTheSameRule) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const CallersThreads callers(0);
+    Mat singular = Mat::Zero(3, 3);
+    singular(0, 0) = singular(0, 1) = singular(1, 0) = singular(1, 1) = 1.0;
+    const SpMatRM S = upper_csr(singular);
+    const Vec b = Vec::Zero(3);
+    Vec x(3);
+    SymmetricFactor::Options opts;
+    opts.dense_policy = hven::linear::DensePolicy::kAlways;
+    opts.threads = 2 * kLimit;
+    SymmetricFactor factor{opts};
+    factor.analyze(S);
+    std::uint64_t session = 0;
+    for (const int set : {2 * kLimit, 1, 2}) {
+        SCOPED_TRACE(set);
+        factor.set_threads(set);
+        ASSERT_EQ(factor.factorize(S).arm, hven::linear::FactorArm::kSparse);
+        EXPECT_NE(factor.session_id(), session);
+        session = factor.session_id();
+        ThreadCountObserver::reset();
+        factor.solve(b, x);
+        EXPECT_EQ(ThreadCountObserver::last_config_num_threads, std::min(set, kLimit));
+    }
+    const std::uint64_t epoch = factor.epoch();
+
+    // A failed analysis for a new count leaves no numerics of the old one behind.
+    factor.set_threads(1);
+    {
+        const AnalyzeFaultGuard fault;
+        EXPECT_EQ(factor.factorize(S).backend_code, hven::linear::kDenseFallbackAnalyzeFailed);
+    }
+    EXPECT_THROW(factor.solve(b, x), std::logic_error);
+    EXPECT_EQ(factor.epoch(), epoch);
+    ASSERT_EQ(factor.factorize(S).status, FactorizeOutcome::Status::kOk);
+    EXPECT_EQ(factor.epoch(), epoch + 1);
+}
+
+// The same for factorize() on the sparse path: the analysis stays owed, solves throw, and the
+// next factorization performs it.
+TEST(ThreadCountObservation, AFailedAnalysisForANewCountLeavesNoNumericsBehind) {
+    HVEN_SKIP_IF_MKL_SEQUENTIAL();
+    const CallersThreads callers(0);
+    const SpMatRM A = upper_csr(spd3());
+    SymmetricFactor::Options opts;
+    opts.threads = 2;
+    SymmetricFactor factor{opts};
+    ASSERT_EQ(phases_of(factor, A, &A), (PhaseCounts{2, 2, 2}));
+    const std::uint64_t epoch = factor.epoch();
+
+    factor.set_threads(1);
+    {
+        const AnalyzeFaultGuard fault;
+        EXPECT_THROW(static_cast<void>(factor.factorize(A)), hven::BackendError);
+    }
+    const Vec b = Vec::Ones(A.rows());
+    Vec x(A.rows());
+    EXPECT_THROW(factor.solve(b, x), std::logic_error);
+    EXPECT_EQ(factor.epoch(), epoch);
+
+    EXPECT_EQ(phases_of(factor, A), (PhaseCounts{1, 1, 1}));
+    EXPECT_EQ(factor.epoch(), epoch + 1);
+    EXPECT_EQ(factor.counters().analyze_count, 2);
 }
 
 // ---------------------------------------------------------------------------

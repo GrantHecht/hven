@@ -7724,10 +7724,8 @@ void QpEngine::rebuild_k0(const QpProblem &qp, const WorkingSet &ws, BorderState
     // costs one pattern hash at this layer (kkt_factor.h's
     // AnalysisDecision).
     const detail::AnalysisDecision analysis = detail::analysis_decision(border.kkt, k0.K);
-    if (analysis.needed) {
-        ++counters.symbolic_analyses;
-    }
     {
+        const detail::AnalysisChargeScope charge(border.kkt, analysis, counters.symbolic_analyses);
         const detail::DenseTallyScope tally(border.kkt, counters.dense_factorizations,
                                             counters.diagnostics.dense_flagged_factorizations,
                                             counters.diagnostics.dense_singular_refactors,

@@ -215,8 +215,9 @@ add_compile_definitions(HVEN_TEST_RELEASE_BUILD=$<IF:$<CONFIG:Release>,1,0>)
 add_compile_definitions(HVEN_TEST_SAFER_FAST=$<IF:$<AND:$<STREQUAL:${HVEN_FP_MODE},SAFER_FAST>,$<CONFIG:Release,RelWithDebInfo>>,1,0>)
 
 # PF-6: 1 when hven links mkl_sequential (HVEN_MKL_THREADING=sequential). Tests whose premise is that
-# MKL honours a thread-count override skip themselves under it (support/mkl_threading.h).
-if(HVEN_MKL_THREADING STREQUAL "sequential" AND NOT APPLE)
+# MKL honours a thread-count override skip themselves under it (support/mkl_threading.h). Also 1 with
+# the TBB layer on Windows: by Intel's documentation MKL ignores the thread counts hven sets there.
+if((HVEN_MKL_THREADING STREQUAL "sequential" AND NOT APPLE) OR (WIN32 AND MKL_USE_TBB))
     add_compile_definitions(HVEN_TEST_MKL_SEQUENTIAL=1)
 else()
     add_compile_definitions(HVEN_TEST_MKL_SEQUENTIAL=0)

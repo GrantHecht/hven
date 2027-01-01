@@ -149,8 +149,13 @@ struct CommonOptions {
     /// 0 on the interior-point engine chooses the smaller of `HVEN_DEFAULT_IPM_THREADS`
     /// (8) and the physical cores this process may use (CPU affinity is counted;
     /// hyperthreads and a container's CPU quota are not), at least 1. 0 on the SQP engine
-    /// leaves the backend's own default alone (the process-wide `MKL_NUM_THREADS` then
-    /// governs). On small problems fewer threads can be faster.
+    /// leaves the backend's own default alone (`MKL_NUM_THREADS` then governs, or a count the
+    /// calling thread set with `mkl_set_num_threads_local`). Any count of 0 or more is accepted,
+    /// with no warning. With MKL, Pardiso
+    /// (the sparse factorization and its solves) uses at most 6 of them, whatever the count;
+    /// the limit is Pardiso's alone, and the other parts of hven that take the count are
+    /// given it as set (docs/concurrency.md, "How many threads a factorization uses"). On
+    /// small problems fewer threads can be faster.
     ///
     /// On macOS set the environment variable `VECLIB_MAXIMUM_THREADS` before the program
     /// starts: Accelerate reads the thread count of its sparse factorization from it,

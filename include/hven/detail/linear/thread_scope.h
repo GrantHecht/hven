@@ -33,6 +33,16 @@
 
 namespace hven::linear::detail {
 
+// The most threads Pardiso is given on MKL, whatever count is set: its analysis, its
+// numeric phase and its solves. With MKL 2026.2 the factorization itself was observed to
+// be wrong on some matrices on 8 threads, with no error reported; at 4 to 7 on one
+// exactly singular matrix (a dependent constraint) and on no other.
+// The reproducibility count is the session's count and so within this limit too: a count
+// of 8 was observed to be wrong on fewer threads as well. The documents name the number:
+// docs/concurrency.md, "How many threads a factorization uses", and the texts that point
+// there.
+inline constexpr int kMaxFactorizationThreads = 6;
+
 // Applies a per-instance thread count for the duration of one backend call.
 //
 // mkl_set_num_threads_local sets a THREAD-LOCAL override: an hven instance

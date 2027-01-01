@@ -77,6 +77,8 @@ EOF
     printf 'int f() { return 1; }\n' > src/f.cpp
     printf '# Options reference\n' > docs/options-reference.md
     printf 'a = 1\n' > tests/solver/fixtures/options_dump/sqp_default.txt
+    printf 'a = 2\n' > tests/solver/fixtures/options_dump/sqp_perturbed.txt
+    printf 'a = 2\n' > tests/solver/fixtures/options_dump/ipm_default.txt
     printf '# README\n' > tests/solver/fixtures/experimental_dump/README.md
     printf 'static_assert(sizeof(S) == 4);\n' > tests/solver/test_options_dump.cpp
     printf 'layout sizeof hven::S 4\n' > tests/compat/manifest/v0.2.0.txt
@@ -191,6 +193,8 @@ DECL=tests/compat/declared_default_changes.txt
 HDR2="printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int a = 2; // a\\n};\\n' > include/hven/solver/s.h"
 DECLARE="mkdir -p tests/compat && printf 'include/hven/solver/s.h | a | 1 | 2 | a | 1 | 2\\n' > $DECL"
 FIX2="printf 'a = 2\\n' > tests/solver/fixtures/options_dump/sqp_default.txt"
+FIXPERT="printf 'a = 1\\n' > tests/solver/fixtures/options_dump/sqp_perturbed.txt"
+FIXDEFREV="printf 'a = 1\\n' > tests/solver/fixtures/options_dump/ipm_default.txt"
 LOG2="printf '### Unreleased\\n- a is now 2 (was 1)\\n' > CHANGELOG.md"
 DH=include/hven/solver/d.h
 MH=include/hven/solver/m.h
@@ -208,6 +212,30 @@ DUP_DECL="mkdir -p tests/compat && printf '$DUPH | a | 5 | 2 | a | 1 | 2\\n' > $
 E_HDR2="printf '#pragma once\\n/// An enumerator.\\nenum class E {\\n    a = 2,\\n    b = 6\\n};\\n' > $EH"
 E_DECL="mkdir -p tests/compat && printf '$EH | a | 5 | 2 | a | 1 | 2\\n' > $DECL"
 case_ declared-default-change pass "$HDR2 && $DECLARE && $FIX2 && $LOG2"
+# A declared default change appears forward in a defaults fixture and reversed in a perturbed one;
+# the reversed pair is accepted only as a complete pair in the same perturbed file, and never
+# stands in for the forward pair in the defaults fixture.
+case_ declared-default-change-perturbed-reversed pass \
+    "$HDR2 && $DECLARE && $FIX2 && $FIXPERT && $LOG2"
+case_ declared-default-change-reversed-in-defaults fail \
+    "$HDR2 && $DECLARE && $FIX2 && $FIXDEFREV && $LOG2"
+says_ declared-default-change-reversed-in-defaults \
+    "an options-dump fixture line changes without a declaration: -a = 2"
+case_ declared-default-change-perturbed-one-reversed-line fail \
+    "$HDR2 && $DECLARE && $FIX2 && $LOG2 && printf '' > tests/solver/fixtures/options_dump/sqp_perturbed.txt"
+says_ declared-default-change-perturbed-one-reversed-line \
+    "an options-dump fixture line changes without a declaration: -a = 2"
+case_ declared-default-change-perturbed-one-reversed-added-line fail \
+    "$HDR2 && $DECLARE && $FIX2 && $LOG2 && printf 'a = 1\\n' > tests/solver/fixtures/options_dump/new_perturbed.txt"
+says_ declared-default-change-perturbed-one-reversed-added-line \
+    "an options-dump fixture line changes without a declaration: +a = 1"
+case_ declared-default-change-perturbed-reversed-without-forward fail \
+    "$HDR2 && $DECLARE && $FIXPERT && $LOG2"
+says_ declared-default-change-perturbed-reversed-without-forward "missing line: -a = 1"
+case_ declared-default-change-perturbed-undeclared-key fail \
+    "$HDR2 && $DECLARE && $FIX2 && $LOG2 && printf 'a = 2\\nb = 5\\n' > tests/solver/fixtures/options_dump/sqp_perturbed.txt"
+says_ declared-default-change-perturbed-undeclared-key \
+    "an options-dump fixture line changes without a declaration: +b = 5"
 case_ undeclared-default-change fail "$HDR2 && $FIX2 && $LOG2"
 case_ declared-but-header-unchanged fail "$DECLARE && $FIX2 && $LOG2"
 case_ declared-but-fixture-unchanged fail "$HDR2 && $DECLARE && $LOG2"

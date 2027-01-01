@@ -115,11 +115,12 @@ else()
 endif()
 
 ################################################################################
-# Shared-engine seam tests (docs/testing.md, "Seam tests"). Both sources drive BOTH engines through
+# Shared-engine seam tests (docs/testing.md, "Seam tests"). The sources drive BOTH engines through
 # the public handles, so the executable takes the whole library from hven_testing_library and does
 # not link hven::hven. test_backend_error_seams: the backend-failure half of the exception
 # contract, on the linear layer's analyze/factorize injectors. test_stop_poll_seams: the
-# intra-iteration stop polls (StopPollSeam, detail/core/stop_poll.h).
+# intra-iteration stop polls (StopPollSeam, detail/core/stop_poll.h). test_thread_limit_seams: a
+# count above the limit of MKL's sparse factorization.
 ################################################################################
 
 hven_add_seam_executable(hven_solver_seam_tests
@@ -128,8 +129,16 @@ hven_add_seam_executable(hven_solver_seam_tests
         seam/test_backend_error_seams.cpp
         seam/test_experimental_registry_seams.cpp
         seam/test_stop_poll_seams.cpp
+        seam/test_thread_limit_seams.cpp
     DEFINITIONS
         HVEN_OPTIONS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/options_dump")
+
+# The thread limit's tests once more where OpenMP allows a process fewer threads than that limit:
+# the runtime reads the variable at its start, so it takes a process of its own.
+add_test(NAME ThreadLimitSeam.UnderAnOpenMpThreadLimit
+         COMMAND hven_solver_seam_tests --gtest_filter=ThreadLimitSeam.*)
+set_tests_properties(ThreadLimitSeam.UnderAnOpenMpThreadLimit PROPERTIES ENVIRONMENT
+    OMP_THREAD_LIMIT=2)
 
 # Under ctest --parallel: this test's time-limit exit uses a 50 ms limit and a callback that sleeps
 # past it from the second event on. On a loaded machine the first iteration alone can outlast the

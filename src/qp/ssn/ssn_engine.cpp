@@ -569,9 +569,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         bool dw_dense_refused = false;
         try {
             const detail::AnalysisDecision analysis = detail::analysis_decision(kkt_, k_);
-            if (analysis.needed) {
-                ++out->symbolic_analyses;
-            }
+            const detail::AnalysisChargeScope charge(kkt_, analysis, out->symbolic_analyses);
             const detail::DenseTallyScope tally(
                 kkt_, out->dense_factorizations, out->dense_flagged_factorizations,
                 out->dense_singular_refactors, out->dense_platform_retakes);
@@ -974,9 +972,7 @@ bool SsnEngine::finish_deferred_certification(SsnResult *out) {
     const QpFormulation so_formulation = out->second_order.diagnostics.formulation;
     try {
         const detail::AnalysisDecision analysis = detail::analysis_decision(kkt_, k_);
-        if (analysis.needed) {
-            ++out->symbolic_analyses;
-        }
+        const detail::AnalysisChargeScope charge(kkt_, analysis, out->symbolic_analyses);
         const detail::DenseTallyScope tally(
             kkt_, out->dense_factorizations, out->dense_flagged_factorizations,
             out->dense_singular_refactors, out->dense_platform_retakes);
