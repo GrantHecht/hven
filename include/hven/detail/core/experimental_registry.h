@@ -125,7 +125,7 @@
       "exact second derivatives it checks an optimal end for a way down. Coupled subproblems "     \
       "that need more than 3000 variables and rows to move together can fail. See entries 42 "     \
       "and 43 of docs/known-limitations.md for limits, budgets and diagnostics.")                  \
-    X(32, first_violation_limit, 100.0, 100.0, r_gt(0.0), "0.2.4",                                \
+    X(32, first_violation_limit, 100.0, 100.0, r_gt(0.0), "0.2.5",                                \
       "EXPERIMENTAL -- the first funnel width is max(value, 1.25 h0). h0 is the sum of the "       \
       "constraint violations at the start of the solve: |residual| for an equality, only the "     \
       "violated part for an inequality, variable bounds excluded, in the solver's units (the "     \
@@ -136,7 +136,20 @@
       "Where a funnel judges a restoration solve's steps (the walk), that solve forms its own "    \
       "first width at its own start; with the default QP engine (the active-set kernel) the "      \
       "restoration has no such width. With advanced.make_strategy set, the main solve does not "   \
-      "read the key; a restoration solved by the walk still does.")
+      "read the key; a restoration solved by the walk still does.")                                \
+    X(33, estimate_initial_multipliers, false, false, r_any(), "0.2.5",                           \
+      "EXPERIMENTAL -- on a cold start with exact Hessians and no multipliers from you, the "      \
+      "multipliers are estimated by least squares from the objective and constraint gradients "    \
+      "before the first step. All equalities take part, and the inequalities that are active "      \
+      "within feasibility_tol or violated; variables at a bound are left out. The estimate is "     \
+      "refused as a whole, leaving zero multipliers, when its largest entry in IPOPT's scaling "    \
+      "(in your units: the objective and each row scaled to a largest gradient entry of at most "   \
+      "100) is above 1000 (IPOPT's constr_mult_init_max), when it is not finite, or when the "      \
+      "stationarity is not smaller than with zero multipliers. The estimate costs one "            \
+      "factorization, and one more each time inequalities with a negative multiplier are "         \
+      "dropped, at most nine. From a good starting point the first steps stay nearer the "        \
+      "solution. Multipliers you supply are used when the start is a warm start that is "         \
+      "accepted; then there is no estimate.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X)                                                           \
     X(7, line_search_alpha_min, true, false, r_any(), "0.2.1",                                     \
       "EXPERIMENTAL -- on by default since 0.2.1 (an unset key is off under acceptance_mode "      \

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <optional>
@@ -41,6 +42,11 @@
 #include "sqp_subproblem.h"
 
 namespace hven::detail {
+
+// IPOPT's constr_mult_init_max: the largest initial multiplier estimate it accepts. The estimate
+// is read in the caller's problem and IPOPT's scaling, with the objective and each row scaled to
+// a largest gradient entry of at most 100 (see estimate_initial_multipliers below).
+inline constexpr double kColdMultiplierEstimateMax = 1000.0;
 
 // --- the start of a solve ---
 
@@ -91,6 +97,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     resolve_start_level(st, seam, x0, warm, warm_point);
     bool warm_ingest = ingest_warm_point(st, seam, x0, warm, warm_point);
     evaluate_start(st, seam, x0, warm_ingest);
+    estimate_initial_multipliers(st, seam);
     st.subproblem.eqb.basis.reset(seam.me());
     st.subproblem.eqb.on = opts_.advanced.equality_basis && seam.me() > 0;
     st.subproblem.eqb.failures = &inner_failures_;
@@ -104,6 +111,91 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             ipqp_staged_seed_->lambda_est_e = Vec::Zero(ipqp_staged_seed_->lambda_e.size());
         }
     }
+}
+
+void SqpSolverImpl::estimate_initial_multipliers(SolveState &st, AssemblyEvalSeam &seam) {
+    if (!experimental_.estimate_initial_multipliers || is_restoration_sub_driver_ ||
+        st.resolved_level != StartLevel::kCold || opts_.hessian_mode != SqpHessianMode::kExact ||
+        st.subproblem.have_seed) {
+        return;
+    }
+    const Vec &x = st.iterate.x;
+    const NlpEval &ev = st.iterate.ev;
+    if (!ev.all_finite || !jacobian_values_finite(ev) || (ev.ce.size() == 0 && ev.ci.size() == 0)) {
+        return;
+    }
+    if (!st.iterate.lambda_e.isZero(0.0) || !st.iterate.lambda_i.isZero(0.0)) {
+        return;
+    }
+    if (opts_.common.max_factorizations &&
+        st.record.out.counters.factorizations >= *opts_.common.max_factorizations) {
+        return;
+    }
+    if (st.limits.interrupted || st.limits.stop_token.stop_requested()) {
+        return;
+    }
+
+    SqpResult &out = st.record.out;
+    const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
+    Vec ones;
+    const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
+    Index factorizations = 0;
+    const auto measure = [&](const Vec &le, const Vec &li) {
+        return measure_kkt(seam, ev, x, le, li);
+    };
+    const double before = measure(st.iterate.lambda_e, st.iterate.lambda_i).stationarity;
+    const auto cand = detail::hessian_free_multipliers(
+        ev, x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, phase_.bound_tol, objf, d,
+        opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_policy, measure,
+        &factorizations);
+    out.counters.factorizations += factorizations;
+    if (!cand) {
+        return;
+    }
+    if (!cand->first.allFinite() || !cand->second.allFinite()) {
+        return;
+    }
+
+    // Read the estimate as IPOPT reads its initial multipliers, in the caller's problem: undo
+    // the solve's objective, row and column scaling, then scale the caller's objective gradient
+    // and each row's gradient to a largest entry of at most 100, and compare the largest scaled
+    // multiplier with constr_mult_init_max.
+    const detail::ProblemScaling &sc = st.solve_scaling;
+    const double obj_scale = sc.active ? sc.obj : 1.0;
+    Vec caller_e = cand->first;
+    Vec caller_i = cand->second;
+    if (sc.active) {
+        sc.to_caller_multipliers(caller_e, caller_i);
+    }
+    const auto factor = [](double largest) { return largest > 100.0 ? 100.0 / largest : 1.0; };
+    double grad_largest = 0.0;
+    for (Index j = 0; j < ev.grad.size(); ++j) {
+        grad_largest = std::max(grad_largest, std::abs(ev.grad(j)) / (obj_scale * d(j)));
+    }
+    const double obj_factor = factor(grad_largest);
+    double scaled = 0.0;
+    const auto read = [&](const SpMatRM &J, const Vec &row_factors, const Vec &lambda) {
+        for (Index i = 0; i < lambda.size(); ++i) {
+            const double r = sc.active ? row_factors(i) : 1.0;
+            double largest = 0.0;
+            for (SpMatRM::InnerIterator it(J, i); it; ++it) {
+                largest = std::max(largest, std::abs(it.value()) / (r * d(it.col())));
+            }
+            scaled = std::max(scaled, std::abs(lambda(i)) * obj_factor / factor(largest));
+        }
+    };
+    read(ev.Je, sc.eq_rows, caller_e);
+    read(ev.Ji, sc.ineq_rows, caller_i);
+    if (!std::isfinite(scaled) || !(scaled <= kColdMultiplierEstimateMax)) {
+        return;
+    }
+
+    const double after = measure(cand->first, cand->second).stationarity;
+    if (!(after < before)) {
+        return;
+    }
+    st.iterate.lambda_e = cand->first;
+    st.iterate.lambda_i = cand->second;
 }
 
 void SqpSolverImpl::resolve_start_level(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,

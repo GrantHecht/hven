@@ -30,6 +30,7 @@ list(APPEND _hven_sqp_sources
     test_funnel.cpp
     test_hs_battery.cpp
     test_hs_sweeps.cpp
+    test_initial_multiplier_estimate.cpp
     test_ipqp_dispatch.cpp
     test_infeasibility_flag.cpp
     test_inner_boundary.cpp
