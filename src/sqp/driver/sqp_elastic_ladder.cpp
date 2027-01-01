@@ -1,12 +1,14 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_elastic_ladder.cpp -- solves the elastic form of a subproblem, which has a solution where the
-// subproblem has none, and tells why a failed subproblem goes there. A rung is one solve of the
-// elastic QP at one penalty weight; the ladder is the sequence of rungs with rising weights.
+// sqp_elastic_ladder.cpp -- solves the elastic form of a subproblem, which puts a price on violated
+// rows and so has a solution where the subproblem has none. A rung is one solve at one price; the
+// ladder raises the price rung by rung. Decided here: whether a failed subproblem goes to the
+// ladder (`elastic_entry_reason`) and whether the ladder's answer can be used
+// (`read_elastic_answer`).
 // Not here: building the elastic QP (sqp/globalization/soc_elastic_restoration.cpp), the
 // restoration phase (sqp_restoration.cpp). A rung is solved by sqp_qp_engines.cpp, which calls back
-// into this file from its interior-point way.
+// into this file from its interior-point path.
 
 #include "sqp_elastic_ladder.h"
 

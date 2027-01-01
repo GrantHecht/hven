@@ -1,13 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_qp_engines.cpp -- solves a QP on the semismooth-Newton or the interior-point engine: the
-// options, the start, reading the answer, adding up its counters. Also side problems on the kernel
-// engine, and the second try of the active-set engine after an iteration limit.
-// Not here: the choice of the engine (`dispatch_subproblem` in sqp_major.cpp), what follows an
-// answer that cannot be used (sqp_qp_failure.cpp). The elastic ladder is solved on these engines
-// and the interior-point way falls back on the ladder, so this file and sqp_elastic_ladder.cpp call
-// each other.
+// sqp_qp_engines.cpp -- solves a QP. Decided here: which of the four engines gets the subproblem
+// (`dispatch_subproblem`), which one goes on where an engine has no usable answer, as after
+// negative curvature in the interior-point engine (`route_through_ipqp_tier`), and the second try
+// after an iteration limit. Also the options and the start of each engine, and its counters.
+// Not here: what follows when no engine has an answer (sqp_major.cpp, sqp_qp_failure.cpp). The
+// elastic ladder is solved on these engines and the interior-point path falls back on the ladder,
+// so this file and sqp_elastic_ladder.cpp call each other.
 
 #include "sqp_qp_engines.h"
 
@@ -1749,7 +1749,7 @@ bool SqpSolverImpl::solve_correction(SolveState &st, MajorState &mj, const QpPro
     // THE CORRECTION'S OWN SCREEN: its right-hand side -ce - (ce_trial - ce - Ae p) is new
     // data, formed from finite values that can overflow (a trial whose constraint values sit
     // near the top of the double range). A correction the screen refuses is not solved: it
-    // is a failed re-solve, as a kernel's kNumericalError exit is (soc_qp_infeasible below).
+    // is a failed re-solve, as a kernel's kNumericalError exit is (soc_qp_infeasible).
     detail::QnLiftBridge *const soc_qn =
         st.subproblem.quasi_newton.bridge ? &*st.subproblem.quasi_newton.bridge : nullptr;
     bool soc_on_kernel = false;

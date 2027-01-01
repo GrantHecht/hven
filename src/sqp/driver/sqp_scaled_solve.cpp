@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_scaled_solve.cpp -- the solve in scaled variables and the way back to the caller's variables.
+// sqp_scaled_solve.cpp -- the solve in scaled variables, and its result in the caller's variables.
 // It runs a whole solve (sqp_solver.cpp) on the scaled model.
 // Not here: the scaling factors and the scaled model (`compute_column_scaling`, `ColumnScaledModel`
 // in sqp/problem_scaling.cpp), the scaling of objective and rows (sqp_start.cpp).

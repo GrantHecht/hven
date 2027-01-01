@@ -1,9 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_termination.cpp -- whether the solve may end at a point, and the result it returns: the tests
-// of convergence, the same tests in the caller's units, the optimal point that is kept while the
-// solve looks for a lower one, the warm start handed back, the result of an interrupted solve.
+// sqp_termination.cpp -- every end of a solve, in three parts.
+// May it end at this point: the tests of convergence, and the search for a lower point after they
+// have passed (`ask_at_end`). What ends it without an answer: limits, stop requests, no progress
+// (`exit_at_test_or_limit` and the functions after it). What is handed back: the last or the best
+// point (`returns_best_point`), the result, the warm start, the result of an interrupted solve.
 // Not here: judging a step (sqp_major.cpp), measuring a point (sqp_evaluation.cpp), the decision to
 // end as infeasible (sqp_restoration.cpp).
 
@@ -977,7 +979,7 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
     // restoration it has no budget for.
     // THE LATCH JOINS THE CONJUNCTION, and this is the whole of
     // "the stop is honoured before the next build_subproblem": this test
-    // already sits above the rebuild below, so an interrupt reaches the
+    // is asked before run_major builds a subproblem, so an interrupt reaches the
     // ORDINARY terminal exit at the CURRENT iterate without a subproblem being
     // solved for it. `history.size() == major_iters + 1` therefore holds on an
     // interrupted solve exactly as it does on a capped one.
@@ -1123,7 +1125,7 @@ SqpSolverImpl::end_major_on_stopped_qp(SolveState &st, MajorState &mj, Index ite
                                                             : MajorOutcome::kFinishCurrent;
 }
 
-// THE STOP EXIT: the one exit of a major a stop ended, at the exit test above or on an abandoned
+// THE STOP EXIT: the one exit of a major a stop ended, in exit_at_test_or_limit or on an abandoned
 // subproblem. `token` selects kStopRequested over
 // kCallbackStop. READ BEFORE THIS ROW'S OWN EVENT FIRES: a kStop returned on the
 // terminal row is a no-op, the exit and the verdict were already decided.
@@ -1213,7 +1215,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::end_major_at_nonfinite_point(SolveSta
     // and a zeroed residual would read as a converged one.
     record_terminal_kkt(st.record.out, mj.kkt);
     // No subproblem has ever been built here (this is a
-    // start-point condition -- see the caller's own note above),
+    // start-point condition -- see the note in run_major),
     // so there is no activity to attribute -- AND NO USABLE
     // HAND-OFF AT ALL. The null `probe_ev`/`probe_x` is this
     // exit's own signal to make_warm_start (its THE UNEVALUABLE
@@ -1320,7 +1322,7 @@ std::optional<SqpResult> SqpSolverImpl::end_after_commit_stop(SolveState &st, Ma
                                                               const SolveBudget &budget,
                                                               Index iter) {
     // THE POST-PUSH STOP POLL. The accepted row is
-    // already in `history` and its event has fired; the commit below would
+    // already in `history` and its event has fired; commit_step would
     // move the iterate. A stop latched by that event's callback, or a
     // requested stop token, is honoured HERE instead, so it spends no
     // further step: the solve returns the point the row describes -- the
@@ -1338,7 +1340,7 @@ std::optional<SqpResult> SqpSolverImpl::end_after_commit_stop(SolveState &st, Ma
         // funnel width an h-type acceptance tightened goes back (the
         // warm start below must describe x_k, not the untaken step), and the
         // acceptance counters bumped on the way here are undone, consistent
-        // with steps_accepted, which the commit below owns and never reaches.
+        // with steps_accepted, which commit_step owns and never reaches.
         if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.globalization.strategy.get())) {
             funnel->retract_last_judgement();
         }
@@ -1440,8 +1442,8 @@ SqpResult SqpSolverImpl::end_at_best_point(SolveState &st, MajorState &mj, Assem
     // BUDGETED MODE: report the best-by-(h, f) iterate rather than the
     // last one. `seed` is only this best point's own activity when the
     // best iterate IS the current one -- otherwise it describes a point the
-    // returned x has moved away from, exactly the st.restoration.moved_x
-    // reasoning elsewhere in this loop.
+    // returned x has moved away from (as with st.restoration.moved_x in
+    // end_after_restoration).
     check_major_pushed_once(st.record, iter);
     if (mj.repeated_qp) {
         publish_stop_at(iter, StopReason::kNone, st.limits.exit_detail);
@@ -1595,7 +1597,7 @@ SqpResult SqpSolverImpl::end_after_restoration(SolveState &st, MajorState &mj,
         // THE STASH FOLLOWS THE POINT, exactly as `moved_x` decides
         // everything else on this arm: restoration's own, taken at the
         // restored point inside enter_restoration, when it moved x;
-        // this loop's live one at the unchanged `st.iterate.x` when it did not.
+        // the live one at the unchanged `st.iterate.x` when it did not.
         st.restoration.moved_x
             ? st.restoration.diag
             : stash_declared_diagnostics(st.iterate.ev, mj.kkt, st.iterate.x, st.iterate.lambda_i,
@@ -1701,9 +1703,9 @@ void SqpSolverImpl::clear_bound_prices(SqpResult &finished) {
     finish_record_.cleared_prices = true;
 }
 
-// THE LAST MAJOR'S OWN EXACTLY-ONCE CHECK. The entry check above
+// THE LAST MAJOR'S OWN EXACTLY-ONCE CHECK. The check at the top of the loop (sqp_solver.cpp)
 // never sees the major the solve LEAVES from -- there is no next entry,
-// so every `return` out of this loop must call this one first.
+// so every end of the solve must call this one first.
 void SqpSolverImpl::check_major_pushed_once(const RecordState &record, Index at_major) {
     if (record.rows_pushed != record.rows_at_major_entry + 1 + record.terminal_rows) {
         throw std::logic_error(fmt::format(

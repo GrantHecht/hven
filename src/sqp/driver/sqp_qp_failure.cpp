@@ -1,11 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_qp_failure.cpp -- what follows a subproblem without a usable answer: whether it goes to the
-// elastic ladder or is solved again, which retry comes next, and whether the solve ends or asks for
-// a restoration when no retry is left. Also the message that reports the failure.
+// sqp_qp_failure.cpp -- what follows a subproblem without a usable answer. Decided here: which
+// retry comes next, and whether the solve ends or asks for a restoration when none is left. Also
+// the message that reports the failure.
 // Not here: the order in which step, ladder and retry are tried (`route_failed_qp_answer` in
-// sqp_major.cpp), the elastic ladder (sqp_elastic_ladder.cpp).
+// sqp_major.cpp), whether the ladder is entered (sqp_elastic_ladder.cpp).
 
 #include <algorithm>
 #include <cassert>

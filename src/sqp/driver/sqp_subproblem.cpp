@@ -1,12 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_subproblem.cpp -- builds the QP subproblem: equality rows, quasi-Newton data, step limit. It
-// also builds and solves the second-order correction, solves a QP on the active-set or the kernel
-// engine, and handles a subproblem that was asked before.
-// Not here: the choice of the engine (`dispatch_subproblem` in sqp_major.cpp), the other engines
-// (sqp_qp_engines.cpp), the elastic form (sqp_elastic_ladder.cpp), the checks of the data
-// (sqp_evaluation.cpp), the quasi-Newton matrix (sqp/quasi_newton/).
+// sqp_subproblem.cpp -- builds the QP subproblem and the second-order correction. Decided here:
+// when it is built anew, which equality rows are left out as dependent, the regularization, the
+// step limit, the quasi-Newton data, and what is done with a subproblem that was asked before.
+// Not here: solving it (sqp_qp_engines.cpp), the elastic form (sqp_elastic_ladder.cpp), the checks
+// of the data (sqp_evaluation.cpp), the quasi-Newton matrix (sqp/quasi_newton/).
 
 #include "sqp_subproblem.h"
 

@@ -2,11 +2,12 @@
 // (see LICENSE).
 
 // sqp_major.cpp -- one iteration, from the measured point to the accepted or rejected step.
-// `run_major` lists the steps. Here are: which engine gets the subproblem (`dispatch_subproblem`),
-// what is tried when it has no usable answer (`route_failed_qp_answer`), the trial point and its
-// judgement, the radius, and taking an accepted step (`commit_step`).
-// Not here: the loop (sqp_solver.cpp), building the subproblem (sqp_subproblem.cpp), the retry of a
-// failed one (sqp_qp_failure.cpp), the tests for the end of the solve (sqp_termination.cpp).
+// `run_major` lists the steps. Decided here: in which order a failed subproblem's step, the elastic
+// ladder, a retry and a restoration are tried (`route_failed_qp_answer`), whether a trial step is
+// taken or corrected (`judge_step`), the radius, the best point so far (`track_best`), and whether
+// a step to a point without finite derivatives is taken back. `commit_step` takes an accepted step.
+// Not here: the subproblem (sqp_subproblem.cpp) and its engine (sqp_qp_engines.cpp), the retry of a
+// failed one (sqp_qp_failure.cpp), every end of the solve (sqp_termination.cpp).
 
 #include <algorithm>
 #include <cassert>

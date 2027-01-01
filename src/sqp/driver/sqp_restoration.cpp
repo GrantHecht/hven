@@ -1,9 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_restoration.cpp -- the restoration phase: a solve that only lowers the constraint violation,
-// and what follows from its result: go on from the restored point, or end, as infeasible where that
-// is shown. `enter_restoration` lists the steps.
+// sqp_restoration.cpp -- the restoration phase: a solve that only lowers the constraint violation.
+// Decided here: whether a restoration is allowed, where it starts, whether the solve goes on from
+// the restored point, and whether it ends, as infeasible where that is shown. `enter_restoration`
+// lists the steps.
 // Not here: the model of that problem (sqp/globalization/soc_elastic_restoration.cpp), the elastic
 // form of one subproblem (sqp_elastic_ladder.cpp). The phase runs a whole solve (sqp_solver.cpp)
 // inside an iteration.

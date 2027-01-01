@@ -2,9 +2,9 @@
 // (see LICENSE).
 
 // sqp_evaluation.cpp -- measures a point: the values of the model, the KKT residuals, the bound
-// multipliers. Also the checks of a subproblem's data and the projection of a step onto its bounds,
-// which several files use. A trial point that the model cannot evaluate is caught in
-// `trial_values`.
+// multipliers. Also, for several files: the checks of a subproblem's data, the projection of a step
+// onto its bounds, and which bounds of an answer are only the step limit. A trial point that the
+// model cannot evaluate is caught in `trial_values`.
 // Not here: building subproblems (sqp_subproblem.cpp), the end of a solve (sqp_termination.cpp).
 
 #include "sqp_evaluation.h"
